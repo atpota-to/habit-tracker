@@ -459,7 +459,12 @@ same.
 
 **An Atmosphere Group is an account of its own** ([GROUPS.md](../GROUPS.md)), so
 its space is one they are in, never one they made: what they added there goes,
-and the group and their place in it stay, whoever started it.
+and the group and their place in it stay, whoever started it. That holds on the
+group host we run too (`groups.ethogram.app`, `group-host/`, since 2026-12-31):
+what it keeps of a person is their place in a group, which Leave ends, and a
+deletion calls no group host. The policy says to leave or delete a group first
+(§15.1). Whether a deletion should do it for them there is the owner's to
+decide.
 
 ## 7. Holding this device still
 
@@ -1652,6 +1657,10 @@ what isn't there. What each promise rests on, at the longest:
 | "keep a mark that they ended for a year" | §9.3 |
 | "The App Store random ID: until you delete your [App name] data" | §3.2 |
 | the reports you sent go; those others sent about you stay | §3.2 |
+| "Deleting your [App name] data doesn’t take you out of a group or delete a group you started" | §6: an Atmosphere Group is an account of its own, and a deletion calls no group host, ours included |
+| "The group host keeps its own logs of requests for up to 30 days" | group-host keeps no line longer (`logs.sqlite`), and `group-host/setup.sh` holds the droplet's journal to 30 days in a day's files |
+| "its backups are kept for up to three weeks" | `group-host/backup.sh` keeps 14 days of snapshots, and each sits in DigitalOcean's daily backup of the droplet for 7 more |
+| a sign-in at the group host: "until it has gone unused for up to 90 days" | group-host: a grant lapses 90 days unrefreshed for a confidential client, 14 for a public one |
 
 ### 15.2 App Review
 

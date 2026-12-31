@@ -1786,9 +1786,50 @@ Just you).
   headline the whole width, six tiles (Run and Mood wide, as on the
   board), then the challenge. Each tile is a different way of keeping
   track, so "Track anything" is shown, not explained; nothing on it opens.
-  A "Sample" line under the board says whose week it is (a visually hidden
-  "A sample week" heads the tiles). The one section of words left is How
-  your data works, under the board. The landing's header keeps its quieter
+  Six of the tiles take a press (2026-12-31; `utils/landingPlay.js`,
+  `hooks/useLandingPlay.js`). The sample is its Sunday evening with
+  tonight's check-in still to come, so a press answers tonight, and each is
+  an entry run through the board's own tile model again, so what moves is
+  what the app would draw: Run logs the run its dashed bar waits for (the
+  5.9 km that reach the week's goal) and the challenge's standings rank it
+  ("Now 2nd. 4.8 km to 1st."); Water adds a glass, up to the day's goal;
+  Stretch ticks today's box; Mood rates today Good, then Great, then not
+  at all; Kitchen reno ticks its next step; and Reading's clock is running
+  when the page opens ("Running · 12:00" in place of its note, counting
+  each second, the week's time with it), a press stopping it and logging
+  the session ("1h 25m today"), another starting it again. Every press
+  comes back to where it began, so there is no reset: Run and Stretch are
+  on or off, Water, Mood and Kitchen reno go round. Weight and Garden log
+  take none (this morning's weight is in, and a note is words). The whole
+  tile is the control (Tile's `onSelect`; Water's "+" is a drawing, not a
+  second control), named from the tile's own words and what the press does
+  ("Water. Add 1", "Water. Back to 5 glasses", "Mood. Rate today Good",
+  "Kitchen reno. Tick Splashback", "Reading. Stop the clock"); Run and
+  Stretch keep one name and say on or off (`aria-pressed`: "Run, 5.9 km
+  logged today", "Stretch done today"). A polite status line says what a
+  press changed ("Water, 6 of 8 glasses today.", "Logged 19m of Reading.
+  Reading, 4h 50m this week."), and the running clock is a `timer` read as
+  "Running for 12 minutes", silent as it counts. A pressed tile dips by 2%
+  (`--dur-quick`; not under reduced motion) and a changed figure is a
+  Tick, as on the board. Nothing is written anywhere, signed out there is
+  nowhere to write it, and a reload forgets it.
+  A "Sample" line under the board says whose week it is and that a press
+  saves nothing ("Someone’s week, on a Sunday evening. Press a tile to try
+  it: nothing is saved."; a visually hidden "A sample week" heads the
+  tiles). Two sections of words follow the board.
+  The first is How your data works. The second (the owner's ask, 2026-12-31)
+  is **Coming soon to iPhone and iPad**, in the same shape, an h2, a lede
+  and three cards: "An app for iPhone and iPad is on its way to the App
+  Store. It uses the same account and the same trackers, and adds a few
+  things a website can't do.", then **Apple Health** ("Fill a tracker in
+  from Apple Health, or save what you log to it. It's off until you turn it
+  on, and figures from Health stay on your device unless you copy them into
+  your account."), **Shortcuts and Siri** ("Log a value, mark a habit done
+  or start a timer from Shortcuts, Siri or Spotlight.") and **Widgets**
+  ("Your next check-in and today's progress on the Home Screen, controls in
+  Control Center, and a Live Activity while a timer runs."). Nothing in it
+  is a link while the app isn't on the App Store, and a card says only what
+  the app does. The landing's header keeps its quieter
   pair; on a phone Create an account and Sign in share the foot in equal
   halves from 360px and stack below it. The private space adds "Spaces are
   new, so you may not be able to make one yet.", since a signed-out page

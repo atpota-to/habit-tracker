@@ -116,6 +116,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   A push to `main` that touches it deploys it (`.github/workflows/consumer.yml`,
   `droplet/`; its `README.md`, "Deploy"): apply new SQL first, and don't edit it
   on the server.
+- `group-host/`: how to run an Atmosphere Groups host of our own (Bluesky's
+  group-host, pinned, on a droplet of its own at `groups.ethogram.app`, a
+  group's address `<name>.ethogram.app`): the settings, the proxy, and the
+  setup, upgrade and backup scripts. Installed 2026-12-31 on the droplet
+  `ethogram-groups`, and where New group starts groups since then. This folder is the
+  source: change a file here and send it, never on the droplet. Its
+  `README.md` says where it stands, and the one rule it puts on everything
+  else: nothing of ours sets a cookie for `.ethogram.app`.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
@@ -249,7 +257,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate; a sheet's fill under the iOS keyboard; the sign-in's
   identity lookup words, the accounts model and
-  the client's several accounts against a fake backend), `check-welcome` (landing, first run, its areas and an emoji for every idea); units `check-units`
+  the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, first run, its areas and an emoji for every idea); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
@@ -613,10 +621,12 @@ effective date), drawn by `src/screens/legal/LegalPage.jsx`, public signed out
 About section, and named in the OAuth client metadata as `policy_uri` and
 `tos_uri` (`backend/lib/config.js#legalUris`). A change to what the app or the
 server keeps, where data goes, or which services it uses should be carried
-into those pages, with `POLICY_DATE` moved on. `TERMS_VERSION`, beside it, is
-the version every account is asked to accept (D-39): raise it only for a
-change people must agree to again, since everyone is then asked at their next
-launch.
+into those pages, with `POLICY_DATE` moved on. That includes the group host
+(`group-host/`): how long it keeps logs and backups are periods the policy
+names (`docs/design/account-deletion.md` §15.1). `TERMS_VERSION`, beside
+`POLICY_DATE`, is the version every account is asked to accept (D-39): raise
+it only for a change people must agree to again, since everyone is then asked
+at their next launch.
 
 **An account's email address** (D-40) is the one thing the server keeps about
 a person that is not public anywhere: read from the account's host at sign-in
@@ -1729,7 +1739,11 @@ the picks come from, `utils/areas.js#firstRunAreas`, through
 the setup step says so in one line, `firstRunAreasLine`), the check-ins and this
 device's times, then `completeOnboarding`; Skip only completes it. Signed out, `/` is the
 landing (`screens/landing/`: the headline and a sample week's tiles as one
-board, then how your data works in `DataLevels.jsx`), `/create-account` is Create an account
+board, then how your data works in `DataLevels.jsx` and that the iPhone and
+iPad app is coming in `IosSoon.jsx`; six of the tiles take a
+press, which logs into the sample and saves nothing, and Reading's clock is
+running when the page opens: `utils/landingPlay.js`, `hooks/useLandingPlay.js`,
+P7.6, web only, iOS spec 00's I-136), `/create-account` is Create an account
 (`screens/auth/CreateAccount.jsx`: a host from `config/pdsHosts.js`, signed up
 through the same `login()`, since a PDS URL is a valid sign-in identifier), and
 the sign-in (`screens/auth/SignIn.jsx`) returns to the deep link it was opened on,
@@ -2003,8 +2017,10 @@ only guesses what to offer; a refusal is said in the host's words
 (`groupErrorWords`).
 
 Gated on both `ENABLE_SPACES` and `ENABLE_GROUPS`, with `GROUP_HOST_URL` naming
-the host New group starts groups on (`https://canopy.site` in production; unset,
-groups can be joined and run but not started). `/oauth/session`'s
+the host New group starts groups on (`https://groups.ethogram.app` in production
+since 2026-12-31, the host of our own in `group-host/`; `https://canopy.site`
+before it, where groups started earlier stay; unset, groups can be joined and
+run but not started). `/oauth/session`'s
 `capabilities` says `groups`, `groupHost`, `groupGrant` (false for a sign-in
 from before groups were on: sign out and in again) and `groupNotify`. Sign-in
 adds the published set `include:org.atgrp.authParticipate`, a grant to list your

@@ -143,7 +143,7 @@ nonisolated final class ShellTests: XCTestCase {
     @MainActor func testAVisitorReadsAPageWithTheWayInUnderIt() {
         let app = open("signed-out", "-route", "/profile/mira.bsky.social")
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
-        let landing = app.staticTexts["Check in once or twice a day. Track anything."]
+        let landing = app.staticTexts["Track anything in your life, alone or with friends."]
         XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 60))
         XCTAssertEqual(app.tabBars.count, 0, "none of the places is a visitor's")
         XCTAssertFalse(landing.exists)

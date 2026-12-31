@@ -195,7 +195,7 @@ import Testing
         #expect(world.messages.isEmpty, "up for 2.5 seconds")
         let post = try #require(world.services.posts.first)
         #expect(post.message == "Logged Run: 8" && post.ogImageUrl?.query()?.hasSuffix("&value=8") == true)
-        #expect(post.embed?["external"]?.objectValue?["description"] == "8 · Check in once or twice a day. Track anything.")
+        #expect(post.embed?["external"]?.objectValue?["description"] == "8 · Track anything in your life, alone or with friends.")
         #expect(world.host.records(did: V.me, collection: PostService.collection).map(\.value["text"]) == [.string(post.message)])
     }
 

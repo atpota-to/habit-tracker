@@ -1,0 +1,8 @@
+[Unit]
+Description=Snapshot the group host's database and files (/opt/group-host/backup.sh)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/group-host/backup.sh
+SyslogIdentifier=group-host-backup

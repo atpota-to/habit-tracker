@@ -44,8 +44,17 @@ on a server of its own) — plus **Supabase**.
   bsky.social both take the sign-in and show it; no sign-in with the new grants
   has been finished yet, so no space or group has been used on the live site.
   Leave `ENABLE_SPACES` on (SPACES.md says why). `GROUP_HOST_URL` is
-  `https://canopy.site`, so New group can start an Atmosphere Group there, if
-  that host lets the person (no group has been started from here yet).
+  `https://groups.ethogram.app` since 2026-12-31 (`https://canopy.site` before
+  it), the host of our own below, so New group starts an Atmosphere Group
+  there (none has been started from the app yet).
+- ✅ **A group host of our own**: Bluesky's group-host 0.16.0 runs at
+  `groups.ethogram.app` since 2026-12-31, on a droplet of its own
+  (`ethogram-groups`, 162.243.106.183), with a group's address
+  `<name>.ethogram.app`; `group-host/` is its source and its `README.md` the
+  runbook. The `groups` and `*` records of `ethogram.app` point at it, DNS
+  only. Its first group, `community.ethogram.app`, was started in its console
+  and resolves, and `GROUP_HOST_URL` points the app at it. Not yet tried: New
+  group from the app with a real account.
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
   The consumer indexes `org.atgrp.declaration` since 2026-12-29 (§6); Find a
   group stays hidden until there is one.

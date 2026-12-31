@@ -110,7 +110,7 @@ export function logCardEmbed({ link, trackerName, event = 'log', valueText, stre
   return externalEmbed({
     uri: link,
     title,
-    description: val ? `${val}${period ? ` ${period}` : ''} · ${TAGLINE}` : `${TAGLINE} Your records stay in your own account, not in the app.`,
+    description: val ? `${val}${period ? ` ${period}` : ''} · ${TAGLINE}` : `${TAGLINE} Your records stay in your own account.`,
     image,
   })
 }
@@ -182,7 +182,7 @@ export function inviteCardEmbed({ link, handle }) {
   return externalEmbed({
     uri: link,
     title: `Join ${who} on ${APP_NAME}`.replace(/\s+/g, ' ').trim(),
-    description: `${TAGLINE} Your records stay in your own account, not in the app.`,
+    description: `${TAGLINE} Your records stay in your own account.`,
   })
 }
 
