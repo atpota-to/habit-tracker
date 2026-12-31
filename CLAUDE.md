@@ -1709,8 +1709,9 @@ has been deleted yet. Preview: `--variant deleting:<state>` and
 `deleted:<left>`.
 
 **Accepting the terms and the account's email** (P17, D-40, D-41;
-`docs/EMAIL.md`; built 2026-12-31 on top of the email branch, #170; what is
-applied and switched on is in `docs/SETUP.md`'s status). Every account is
+`docs/EMAIL.md`; built 2026-12-31 on top of the email branch, #170, and live
+that day: `sql/034` applied, `ENABLE_EMAIL` on in production; what was
+checked there is in `docs/SETUP.md`'s status). Every account is
 asked once for each `TERMS_VERSION` (`constants/legal.js`) to accept the
 terms and the privacy policy: the gate's `terms` phase (`app/gate.js`, after
 `deleting`, before the store's load is waited for and before first run),
@@ -2151,8 +2152,9 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/034` is applied, 034 on 2026-12-31; where `ENABLE_EMAIL` stands
-is in `docs/SETUP.md`'s status, and connecting Resend is its §9a; 027 went in
+through `sql/034` is applied, 034 on 2026-12-31; `ENABLE_EMAIL` is on in
+production since the same day, and connecting Resend is `docs/SETUP.md`'s
+§9a; 027 went in
 on 2026-12-17,
 minutes after the backend that needs it, and a backend from before 027 must
 never run again: its webhook would drop Stripe's events unretried,
