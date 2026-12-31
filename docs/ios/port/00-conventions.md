@@ -182,6 +182,16 @@ brought in` and `Brought in 31 Dec` (`pastFromOf`; 05, 12).
 nothing else. No Swift changed, and none was compiled or run: the session
 was on Linux and could not fetch a toolchain, so the new vector has not been
 through `PreviewWorldTests` or `PreviewStoreTests`.
+**A helper nothing called, removed (2026-12-31).**
+`utils/feedItem.js#feedDetailText` printed a form's number column that has a
+`scale` and no `dimension` as the integer it is stored as (`550` for 55 kg).
+Neither app called it, only the checks, so the web removed it and the app
+follows: `FeedWords.detailText` is gone with its tests (06 §1.2, §2.2, §3.3,
+§5.7 and its last update log; [web-faults.md](../web-faults.md) §2). It
+needed no ruling. No exporter reads `feedItem.js`;
+`export-trackerkit-data.mjs` was run and wrote nothing. The session was on
+Linux: TrackerKit's tests were run there, and nothing under `ios/Tracker`
+changed or was compiled.
 
 **teal.fm's plays, in both collections (2026-12-31).** The web's
 `KNOWN_SOURCES` names teal.fm's plays under two collections: `fm.teal.feed.play`,
