@@ -209,10 +209,10 @@ when everyone checked in, which D-2 chose not to do.
 
 ## Going live
 
-The lexicons are published first (`scripts/publish-lexicons.mjs`), then
-`sql/035` and the web app go out together. Between the two, your own level and
-the one other people see can differ; nothing breaks in either order. The iOS app
-isn't out yet.
+`sql/035` was applied to the live project on 2026-12-31, as the web app was
+merged. The lexicons are still to be published with `reached`
+(`scripts/publish-lexicons.mjs`, the owner's; `docs/SETUP.md`'s status), which
+holds nothing up. The iOS app isn't out yet.
 
 A level that was said before (`claimedLevel`, and the device's `levelSaid`) can be
 higher than the new one. Nothing announces a drop; the next toast comes when the

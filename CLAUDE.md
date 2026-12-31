@@ -799,7 +799,7 @@ free limits (D-43): "Free limits", below. Phase 17 is the terms
 step and the account's email address (P17.1, P17.2, D-40, D-41), on the
 server and the web, not in the iOS app:
 "Accepting the terms and the account's email", below. Phase 19 is levels
-(P19.1 to P19.4, D-44), built and not live yet: "Leveling", below.
+(P19.1 to P19.4, D-44): "Leveling", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -2232,9 +2232,8 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/034` is applied, 034 on 2026-12-31, and `sql/035` is not: it goes in
-as the web app with D-44's scoring deploys, the lexicons published first
-(the trackers' gained `reached`); `ENABLE_EMAIL` is on in
+through `sql/035` is applied, 034 and 035 on 2026-12-31; the lexicons are still to
+be published with the trackers' `reached`, `docs/SETUP.md`'s status; `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,

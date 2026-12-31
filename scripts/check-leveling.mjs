@@ -306,6 +306,13 @@ else {
     const row = (name) => db.query('SELECT * FROM trackerapp.trackerapp_levels WHERE did = $1', [EVERYONE.find((p) => p.name.startsWith(name)).did]).then((r) => r.rows[0])
     eq([Number((await row('Weeks of')).full_weeks), Number((await row('Steps in')).milestones)], [3, 16], 'its counts')
     eq([Number((await row('24 books by hand')).reached), Number((await row('Goals in')).reached)], [4, 22], 'what was reached')
+    // What another app could write: the same follow and like again and again, and yourself as who invited you.
+    await db.exec(`INSERT INTO trackerapp.trackerapp_follow_records (uri, did, collection, subject_did, record) SELECT 'at://did:plc:farm/f/' || i, 'did:plc:farm', 'x', 'did:plc:one', '{}' FROM generate_series(1, 9) i;
+      INSERT INTO trackerapp.trackerapp_like_records (uri, did, collection, subject, record) SELECT 'at://did:plc:farm/l/' || i, 'did:plc:farm', 'x', 'at://did:plc:one/x/1', '{}' FROM generate_series(1, 9) i;
+      INSERT INTO trackerapp.trackerapp_referral_records (uri, did, collection, referrer_did, record) VALUES ('at://did:plc:farm/r/self', 'did:plc:farm', 'x', 'did:plc:farm', '{}')`)
+    const farm = (await db.query("SELECT follows, likes, referrals, xp FROM trackerapp.trackerapp_levels WHERE did = 'did:plc:farm'")).rows[0]
+    eq([farm.follows, farm.likes, farm.referrals, farm.xp].map(Number), [1, 1, 0, XP.follow + XP.like], 'each subject once, and nobody invites themselves')
+    seen['did:plc:farm'] = Number(farm.xp)
     // Replacing a view drops the options it isn't given again.
     eq((await db.query("SELECT reloptions FROM pg_class WHERE oid = 'trackerapp.trackerapp_levels'::regclass")).rows[0].reloptions, ['security_invoker=true'])
     // The tables' grants are Supabase's own defaults; who reads which rows is the policies'.

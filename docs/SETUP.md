@@ -77,14 +77,21 @@ on a server of its own) — plus **Supabase**.
 - ✅ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` was
   applied on 2026-12-28, and the consumer that fills it is live since
   2026-12-29 (§6). Nobody has turned it on yet.
-- ▢ **`sql/035_level_scoring.sql`** (D-44) is not applied. It replaces the levels
-  view alone, takes no lock worth planning for and can be run again. Apply it as
-  the web app with the same scoring deploys: between the two your own level and
-  the one other people see can differ, and nothing breaks in either order. Publish
-  the lexicons first (`node scripts/publish-lexicons.mjs --publish`):
-  the six trackers' gained `reached`, which that web app writes. To go
-  back, drop the view (nothing else reads it), make it from `sql/023` again, and
-  set `security_invoker = true` on it, which 023 leaves out.
+- ✅ **`sql/035_level_scoring.sql` is applied** (D-44, 2026-12-31, on
+  `zdzjtziydmwkxbzlkwxv`, as `trackerapp_035_level_scoring`), as the web app with
+  the same scoring was merged. It replaces the levels view alone and can be run
+  again. The view there before it was not 023's but one
+  `trackerapp_025_review_fixes` made (§1), and 035 keeps what that one added:
+  a follow or a like counts once however many records name it, naming yourself
+  as your referrer earns nothing, and one account is read by the tables' `did`
+  indexes. To go back, drop the view (nothing else reads it), make it from that
+  migration's text (in `supabase_migrations.schema_migrations`), and set
+  `security_invoker = true` on it, which that text leaves out.
+- ▢ **The six trackers' lexicons aren't published with `reached`** (D-44):
+  `node scripts/publish-lexicons.mjs --publish`, the owner's, since it signs in as
+  the brand account. The web app writes the field already. Until then the
+  published schemas don't describe it, and nothing refuses it: a schema lets a
+  record hold fields it doesn't name, and no permission changes with it.
 - ✅ **The feeds' view** (D-38): the shared project has had
   `trackerapp_feed_entries` as `sql/033_feed_view.sql` makes it since
   `trackerapp_025_review_fixes`, so there is nothing to apply there. A fresh
@@ -199,7 +206,8 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > project also has `trackerapp_025_review_fixes`, from a branch never merged:
 > the leaderboard's newest-participant dedupe and its `score` column, the
 > `trackerapp_feed_entries` view, `trackerapp_inactive_accounts` and a purge
-> function, and supporters' column grants. `025_units.sql` and
+> function, supporters' column grants, and a levels view read one account at a
+> time (`035_level_scoring.sql` replaced it and keeps its rules). `025_units.sql` and
 > `026_routes.sql` are written over it, so they keep what it added.
 >
 > **`027_supporters_apple.sql` is ✅ applied** (2026-12-17, as
