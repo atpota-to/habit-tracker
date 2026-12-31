@@ -2,12 +2,16 @@
  * The landing (P6.1; a board since P7.5). No artboard: it speaks D5, DD3 and
  * D1's language. Phone: the page on --page with the 16px gutter, the board
  * two across (the headline's tile the whole width, then six tiles and the
- * challenge), the sample line, how your data works, and the way in as a
- * sticky flow foot (spec 4.1: 12px 16px 30px, a rule on top).
+ * challenge), the sample line, then three sections (what else it does, how
+ * your data works, the iPhone and iPad app), and the way in as a sticky
+ * flow foot (spec 4.1: 12px 16px 30px, a rule on top).
  * Desktop (1000px): the canvas, a centred 1120px measure, the header with the
  * way in at its right, then the board four across: the headline's tile two
  * by two at the top left, four tiles beside it, two under it and the
- * challenge two by two beside those, then the last two tiles.
+ * challenge two by two beside those, then the last two tiles. The sections
+ * under it keep the board's four columns: the feature cards on them, and a
+ * section of words as its heading in the left two, its rows on a panel in
+ * the right two.
  */
 
 .frame {
@@ -104,6 +108,13 @@
   color: var(--checkin-ink);
 }
 
+.heroHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
 .title {
   margin: 0;
   font-family: var(--font-display);
@@ -112,6 +123,23 @@
   font-weight: var(--fw-heavy);
   letter-spacing: var(--ls-tight);
   text-wrap: balance;
+}
+
+/* The headline's second line: whose the data is. Quieter than the headline,
+   louder than the sign-in line under the way in. */
+.sub {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-bold);
+  color: var(--checkin-dim);
+}
+
+/* Each sentence is one piece: a tile too narrow for both on a line breaks
+   between them, and only a tile narrower than one sentence breaks inside. */
+.subLine {
+  display: inline-block;
 }
 
 .heroFoot {
@@ -266,14 +294,27 @@
   }
 }
 
-/* ---- the sections of words (how your data works: DataLevels; the iPhone
-   and iPad app: IosSoon) ------------------------------------------------ */
+/* ---- the sections under the board (what else it does: Features; how
+   your data works: DataLevels; the iPhone and iPad app: IosSoon) -------- */
 
-.data {
+.section,
+.split {
   display: flex;
   flex-direction: column;
-  gap: var(--s-5);
+  gap: var(--s-4);
   min-width: 0;
+}
+
+.splitHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+/* A section's rows: on a phone they sit on the page at the titles' inset. */
+.panel {
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
 }
 
 .h2 {
@@ -286,7 +327,7 @@
   letter-spacing: var(--ls-tight);
 }
 
-.dataLede {
+.lede {
   margin: 0;
   padding: 0 calc(var(--gutter-title) - var(--gutter));
   max-width: 60ch;
@@ -344,8 +385,8 @@
 
   .hero {
     grid-row: span 2;
-    gap: var(--s-8);
-    padding: var(--s-8) var(--s-8) 28px;
+    gap: var(--s-6);
+    padding: var(--s-7) var(--s-8) var(--s-6);
     border-radius: var(--r-hero-desk);
   }
 
@@ -355,8 +396,9 @@
     letter-spacing: var(--ls-tighter);
   }
 
-  .heroFoot {
-    gap: var(--s-4);
+  .sub {
+    font-size: var(--fs-section);
+    line-height: 24px;
   }
 
   /* Two tiles tall: the gap line sits at the card's foot. */
@@ -380,7 +422,36 @@
   }
 
   .h2,
-  .dataLede {
+  .lede {
     padding: 0;
+  }
+
+  .section {
+    gap: var(--s-6);
+  }
+
+  /* The heading and its lede in the board's left two columns, the rows on a
+     panel in its right two. */
+  .split {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 14px;
+  }
+
+  .splitHead {
+    gap: var(--s-4);
+    padding: var(--s-5) var(--s-8) 0 0;
+  }
+
+  .lede {
+    max-width: 46ch;
+  }
+
+  .panel {
+    padding: var(--s-1) var(--s-5);
+    border-radius: var(--r-card-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
   }
 }

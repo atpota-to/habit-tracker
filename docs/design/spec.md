@@ -1793,7 +1793,12 @@ Just you).
 - **Landing** (a board since P7.5, the owner's pick of five directions:
   more shown, less said). The page is one board of the sample week's real
   tiles, the headline its first cell: a tile on the check-in ink
-  (`--checkin`, `data-surface="dark"`) holding the h1, the way in on desktop
+  (`--checkin`, `data-surface="dark"`) holding the h1, a second line under
+  it in the display face on `--checkin-dim` ("You own the data. Other apps
+  can use it too.", `utils/landingFeatures.js#HERO_SUB_LINES`, 2026-12-31,
+  the owner's pick of three: two sentences, each one piece, so the line is
+  one on desktop and breaks between them on a phone, never inside one), the
+  way in on desktop
   (Create an account on the queue chip's fill, Sign in white) and "Sign in
   with Bluesky, or any Atmosphere account." On desktop the board is
   four across at DD3's 14px, rows at least a large tile tall (164px): the
@@ -1834,19 +1839,53 @@ Just you).
   A "Sample" line under the board says whose week it is and that a press
   saves nothing ("Someone’s week, on a Sunday evening. Press a tile to try
   it: nothing is saved."; a visually hidden "A sample week" heads the
-  tiles). Two sections of words follow the board.
-  The first is How your data works. The second (the owner's ask, 2026-12-31)
-  is **Coming soon to iPhone and iPad**, in the same shape, an h2, a lede
-  and three cards: "An app for iPhone and iPad is on its way to the App
-  Store. It uses the same account and the same trackers, and adds a few
-  things a website can't do.", then **Apple Health** ("Fill a tracker in
+  tiles). Three sections follow the board (recut 2026-12-31, the owner's
+  ask: what sits under the board quieter, and more of what the app does
+  shown).
+  The first is **What else it does** (`screens/landing/Features.jsx`; its
+  words and samples are `utils/landingFeatures.js`, held by
+  `check-welcome`): three cards, each a title, one sentence and a sample of
+  three rows drawn as the app draws a row (a tracker's emoji on its
+  colour's tint, a name, a reading; a person or a group an Avatar), then
+  four shorter items with no card. **Trackers that log themselves**
+  ("Connect a tracker to another Atmosphere app and it counts what you do
+  there, from Bluesky posts to any other app’s records in your account."):
+  Posts, New artists and Writing, each with a chip saying where it counts
+  from in From another app's own words ("Bluesky posts", "teal.fm plays",
+  and for an app the form has no name for, its collection,
+  `site.standard.document`, as the form shows one). **Challenges** ("Set a
+  goal, invite friends, and everyone counts toward it with a tracker of
+  their own."): three challenges, each a figure and a rank ("7 of 12 books
+  · 2nd of 5"). **Groups**, tagged Beta ("A group keeps its name, members
+  and roles in every app that supports Atmosphere Groups."): a group ("24
+  members · Open to join", `GROUP_COPY`'s words) and two of its members
+  with their roles. The shorter items are Check-ins, Books and films,
+  Workouts and routes, and Agent access, a sentence or two each; reminders
+  are not among them while production has no scheduler to send one. Every
+  sample is made up, each is a list named "Sample: …", and nothing in the
+  section is a link or a control. On a phone the cards stack and a row's
+  chip sits under its words; from 1000px the first card takes the whole
+  row above the other two and the items sit two across; from 1160px the
+  three cards share a row, the first two columns wide, with the four items
+  across under them.
+  The second is How your data works and the third (the owner's ask,
+  2026-12-31) is Coming soon to iPhone and iPad, both in one shape
+  (`screens/landing/WordRows.jsx`): from 1000px the h2 and its lede on the
+  left and, beside them, one panel of three rows parted by hairlines (an
+  icon on a sunken tile, the word, its sentence); on a phone the h2, the
+  lede, then the rows on the page itself, no card around them. Their words
+  did not change in the recut.
+  **Coming soon to iPhone and iPad** reads: "An app for iPhone and iPad is
+  on its way to the App Store. It uses the same account and the same
+  trackers, and adds a few things a website can't do.", then **Apple
+  Health** ("Fill a tracker in
   from Apple Health, or save what you log to it. It's off until you turn it
   on, and figures from Health stay on your device unless you copy them into
   your account."), **Shortcuts and Siri** ("Log a value, mark a habit done
   or start a timer from Shortcuts, Siri or Spotlight.") and **Widgets**
   ("Your next check-in and today's progress on the Home Screen, controls in
   Control Center, and a Live Activity while a timer runs."). Nothing in it
-  is a link while the app isn't on the App Store, and a card says only what
+  is a link while the app isn't on the App Store, and a row says only what
   the app does. The landing's header keeps its quieter
   pair; on a phone Create an account and Sign in share the foot in equal
   halves from 360px and stack below it. The private space adds "Spaces are

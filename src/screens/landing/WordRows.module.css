@@ -1,0 +1,99 @@
+/* A short list of words as rows (the three visibility words, what the
+   iPhone and iPad app adds, the shorter items under "What else it does"):
+   an icon on a --sunken tile, the word, its sentence, a hairline between
+   rows. No card of its own: the landing puts it on a panel on desktop. */
+.list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* The tile sits in the row's left inset, so the word and its sentence stay
+   a plain dt and dd. */
+.row {
+  position: relative;
+  min-width: 0;
+  min-height: calc(36px + 2 * var(--s-4));
+  padding: var(--s-4) 0 var(--s-4) calc(36px + var(--s-3));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row:not(:last-child) {
+  box-shadow: var(--shadow-hairline);
+}
+
+.icon {
+  position: absolute;
+  left: 0;
+  top: var(--s-4);
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--sunken);
+  color: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.row dt {
+  font-family: var(--font-display);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-heavy);
+}
+
+.row dd {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+}
+
+.more {
+  color: var(--dim);
+}
+
+@media (min-width: 1000px) {
+  /* Side by side at a card's inset, two across and from 1160px one to a
+     column of the board above: the icon leads the word on its line, with
+     no tile. */
+  .list[data-layout='columns'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-6) 14px;
+  }
+
+  .list[data-layout='columns'] .row {
+    min-height: 0;
+    padding: 0 var(--s-5);
+    gap: var(--s-1);
+    box-shadow: none;
+  }
+
+  .list[data-layout='columns'] dt {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+  }
+
+  .list[data-layout='columns'] .icon {
+    position: static;
+    width: auto;
+    height: auto;
+    background: none;
+  }
+}
+
+@media (min-width: 1160px) {
+  .list[data-layout='columns'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

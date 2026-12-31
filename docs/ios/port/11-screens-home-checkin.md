@@ -4102,7 +4102,9 @@ runs on under it:
      anything in your life, alone or with friends.` (the same words as
      `AppInfo.tagline`; the web types them in the screen, not from the
      constant) and, under it, small `Sign in with Bluesky, or any Atmosphere
-     account.` (`--checkin-dim`).
+     account.` (`--checkin-dim`). (Since 2026-12-31 the web has a second
+     line between the two, `You own the data. Other apps can use it too.`
+     Not carried: 00, I-139.)
    - A hidden heading (level 2) `A sample week`, then the first six tiles:
      Run and Mood wide (both columns; Run in the tile's row layout with its
      bars), Water, Stretch, Reading and Kitchen reno half width; a half tile
@@ -4126,7 +4128,11 @@ runs on under it:
    Atmosphere, and it moves with you if you change hosts.` + `DataLevelsView`.
    The web has one more section after it, `Coming soon to iPhone and iPad`
    (`IosSoon.jsx`: what this app adds), which the app leaves out (00 §7,
-   C-303).
+   C-303). Since 2026-12-31 the web also has a section before it, `What
+   else it does` (`Features.jsx`, `utils/landingFeatures.js`), and draws
+   this one as three rows in a panel beside its heading, where the app has
+   three cards (§10.2); the words are the same. Neither is carried: 00,
+   I-139.
 6. **The legal links** (#168), quietly at the end of the page, above the
    foot: a container labelled `Legal` holding three text links, `Privacy
    policy` · `Terms of use` · `Contact` (the dots decorative, hidden from

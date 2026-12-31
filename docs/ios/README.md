@@ -52,8 +52,9 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   widgets 19.4 MB; no warnings, and none of Debug's types, fixtures or paths).
   Nothing has been signed or uploaded.
 - **Since that run**, on 31 December, in cloud sessions with no Mac: the tagline and the cards' last
-  sentence, and the free limits (web D-43, C-304). The package builds and passes on Linux with them; the
-  app has not been compiled with any of it.
+  sentence, and the free limits (web D-43, C-304). The package builds on Linux with them and
+  its tests pass, but for the six checks the log's last entries name; the app has
+  not been compiled with any of it.
 - **It follows the web at `349a8a6d`** (`main` on 30 December 2026): with
   what came after `d56a583` (#179), the commit most specs name, so the fixes of 25
   and 26 December, new trackers starting Public (web D-35, C-282), your Bluesky
@@ -3139,6 +3140,16 @@ What the research could not confirm without Xcode, and what the build found:
   - Not built and not run: the app and its two test targets. Before the next archive, build it, run `ColourTokenTests`,
     and look at the icon and the mark as "Next session" says.
   - The next free numbers are as they were.
+- 2026-12-31 (Linux cloud session, no Swift touched): **The web's landing under its board, recut**, and none of it
+  carried.
+  - On the web the headline has a second line (`You own the data. Other apps can use it too.`, the owner's pick), a
+    section follows the board (`What else it does`: trackers that log themselves, challenges and groups as cards with
+    sample rows, then four shorter items), and `How your data works` is three rows in a panel beside its heading
+    where it was three cards. The words of `How your data works` did not change.
+  - The app's landing is as it was: I-139 (00 §8; 11 §10.1 names the differences). `landingModel.js` and
+    `landingSample.js` are unchanged and no exporter reads the new `landingFeatures.js`, so none was run.
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers: C-304, I-140.
 - 2026-12-31 (Linux cloud session, Swift 6.4.1 in Docker, no Mac): **The free limits** (web D-43, plan P18.5; C-304).
   Without supporting the app, so many active trackers and custom boards are in use, the oldest first, and the rest are
   read only. The numbers are the server's and it sends none yet, so nothing changes until the owner turns it on.
@@ -3148,7 +3159,9 @@ What the research could not confirm without Xcode, and what the build found:
   - The screens: `Screens/Shared/LimitNote.swift` in New tracker, the boards, New area, first run, a new challenge, Join,
     a challenge's page, the log sheet, a tracker's foot and its More section. The Support sheet says what there is
     without supporting (24 §8).
+  - Run: the package's tests on Linux, 6,072 tests in 502 suites, 6 issues, the same six as before this: four
+    Linux-only in `TypedNumberTests`, two in `DesignMetricsTests` from the web's `--tabbar-inset` and `--tabbar-h`.
   - **Not compiled**: everything under `ios/Tracker` and `ios/TrackerTests`, which only parses here. Build the app, run
     its tests, and look at each screen above with the limits on before the next archive. `-limits 5/1`
     sets them in a Debug build.
-  - The next free numbers: C-305, I-137, and AW in web-faults.
+  - The next free numbers: C-305, I-140, and AW in web-faults.

@@ -8,13 +8,12 @@
 // landing can't know which), so the space card says so rather than promise
 // one.
 //
-//   <DataLevels />                    a stack of sunken cards (a phone)
-//   <DataLevels layout="landing" />   on desktop, three surface cards in a row
+//   <DataLevels className={…} />      three rows, a hairline between
 //
-// Drawn by WordCards.jsx, which the iPhone and iPad section shares.
+// Drawn by WordRows.jsx, which the iPhone and iPad section shares.
 import { Icons } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import WordCards from './WordCards.jsx'
+import WordRows from './WordRows.jsx'
 
 export const DATA_WORDS = [
   {
@@ -38,6 +37,6 @@ export const DATA_WORDS = [
   },
 ]
 
-export default function DataLevels({ layout = 'stack', className }) {
-  return <WordCards words={DATA_WORDS} layout={layout} className={className} />
+export default function DataLevels({ className }) {
+  return <WordRows words={DATA_WORDS} className={className} />
 }
