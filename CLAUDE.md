@@ -97,8 +97,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
   a session per DID and the accounts this device has signed in with, P9.1).
-- `api/`: the frontend project's own Vercel functions: `og.js` (the share card,
-  Edge) and `share.js` (served at `/s` by `vercel.json`); `docs/OG.md`.
+- `api/`: the frontend project's own Vercel functions, all Edge: `og.js` (a
+  link preview's card: a page's, a share link's, the app's own), `page.js`
+  (the app's shell with a page's tags, for link readers) and `share.js`
+  (served at `/s` by `vercel.json`); `docs/OG.md`.
+- `og/`: what those functions are made of, outside `api/` so it isn't deployed
+  as functions and outside `src/` because the app never runs it: `read.js`
+  (an address to its card, from public reads), `board.js` (the card's look),
+  `tags.js` (a page's tags). Status, "Link previews".
 - `public/`: the PWA PNGs (icons, maskable, apple-touch, the notification badge)
   and `favicon.svg`, all written by `scripts/icons/render-icons.mjs` from the
   mark's one drawing (`src/ui/brandMark.js`, D-42), never edited by hand, and
@@ -183,7 +189,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `docs/`: `SETUP.md` deploy and config; `EMAIL.md` the terms step and the
   account's email address (D-40, D-41); `SPACES.md` atproto Spaces (private data);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
-  `OG.md` share cards; `tracker-framework*.md` the data model;
+  `OG.md` link previews (the cards and the page tags); `tracker-framework*.md` the data model;
   `books-and-films.md` the study behind Books and films (D-31, built as
   P10: writing Bookhive's and Popfeed's records from a tracker).
 - `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6), built (Status,
@@ -313,6 +319,13 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-limits` (`utils/limits.js`: what counts, what stays in use, the 30
   days, unknown answers, the words; and the store over a fake host: what it
   refuses, what it never does);
+  link previews `check-link-previews` (`utils/pagePreview.js`, `og/` and the
+  two functions over the harness's fakes, in UTC and en-US: which address
+  gets which card, the cards' words, every private or off-profile thing
+  getting the app's own card byte for byte, the hosts that may be asked and
+  the limits on a read, a failed read never read as none, the page tags and
+  their escaping, `vercel.json`'s rule against real `User-Agent` strings,
+  `og/board.js`'s colours against `tokens.css`);
   the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
   pairs over a sweep of 7,102 custom colours, a tint that shows against the
@@ -798,7 +811,8 @@ apps. Phase 16 is Trackers opening on the board (D-39). Phase 18 is the
 free limits (D-43): "Free limits", below. Phase 17 is the terms
 step and the account's email address (P17.1, P17.2, D-40, D-41), on the
 server and the web, not in the iOS app:
-"Accepting the terms and the account's email", below. Phase 20 is levels
+"Accepting the terms and the account's email", below. Phase 19 is link
+previews (P19.1, D-44): "Link previews", below. Phase 20 is levels
 (P20.1 to P20.4, D-45): "Leveling", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -925,7 +939,7 @@ and Any colour (`ui/Swatches`' `more`), which opens the colour sheet
 upper case, in the `color` field, which the lexicons already allow, so there
 is no lexicon, SQL or consumer change. A legacy hex draws as itself, no
 longer as its nearest label. The share card draws a route in a custom
-colour's mark (`api/og.js#routeMark`). A form submitted in a sheet stays in
+colour's mark (`og/board.js#rolesOf`). A form submitted in a sheet stays in
 it (`ui/Sheet`), since both pickers open from inside a page's form. The
 sheets' words and rules are `utils/pickers.js` (pure), which the iOS app's
 `TrackerPickers.swift` is held to. In the iOS app (P14.4) the
@@ -1918,6 +1932,54 @@ mentions), the invites page, and a tracker's Sharing section (Preview a post,
 route-specific `og:*`/`twitter:*` meta, then redirects into the app keeping
 `?ref=` (never off-site); `utils/og.js` builds both URLs. Posting rides the base
 scope's `repo:app.bsky.feed.post?action=create&action=update` (`backend/lib/scopes.js`).
+
+**Link previews** (P19.1, D-44; `docs/OG.md`, read it before touching any of
+this). A link pasted anywhere shows a card and a title, and there are three
+kinds. A page a visitor can open signed out (a profile, a tracker, a
+challenge, an entry, a group) shows its own, on its own address; a share link
+(`/s?…`) shows its params'; every other address shows the app's own. One look
+for all three, the Board: the light canvas, an ink panel saying who or what
+it is, the record as the app's board tiles in the tracker's colour.
+
+`src/utils/pagePreview.js` (pure) says which card an address gets
+(`previewTarget`) and builds each as a model of words and figures.
+`og/read.js#cardFor` reads what a page's card needs with no session (the
+account's host, Bluesky's AppView, this app's index with the anon key) and
+never throws; `og/board.js` lays a model out for Satori; `api/og.js` draws
+the PNG (`?path=<address>`, a share link's params, or neither). A link
+reader doesn't run the app, so `vercel.json` sends requests whose
+`User-Agent` is a reader's, on those pages' addresses, to `api/page.js`,
+which answers with the app's own shell wearing the page's tags
+(`og/tags.js`); a person gets `index.html` as before, and nothing redirects.
+`index.html` carries the default tags, its `og:image` at `APP_ORIGIN`
+(`src/constants/app.js`; a build's `VITE_APP_URL` wins).
+
+**A preview is a broadcast surface**, held to what the feeds and public
+profiles are: a tracker Off your profile, an entry moved off it (D-38),
+anything in a space, an undeclared group and an address that names nothing
+all get the app's own card, byte for byte, so a preview never says whether
+something private is there; a form's private and off-profile columns never
+reach a card. Anything new a card says goes through the same filters
+(`feedItem.js#broadcastItemFields`, `entryOnProfile`), and
+`check-link-previews` fails when it doesn't. A group's card says its handle
+only: a group's name, about and members are not public.
+
+Every host `og/read.js` asks is named by a stranger, so it asks only https
+to a name (no address, no port, no credentials), follows no redirect (one
+hop for a picture), and stops at a size and a time. An edge function can't
+look a name's addresses up before connecting, as `backend/lib/hosts.js`
+does: `docs/OG.md` says what that leaves open. A read that failed is never
+read as none (`settled: false`, the card kept a minute, not an hour). A
+card is a snapshot: dates as dates, never time left; figures in the owner's
+saved units, else metric; "this week" in UTC. Emoji are pictures Satori
+fetches, and a card draws without them when they can't be had.
+
+It has run in Node only. Vercel's side (the rewrite's rule, the address the
+function is handed, the shell fetch) follows the documentation and is
+unseen deployed, and no real service has fetched a page: `docs/OG.md`,
+"What only a deployment can show" (plan P19.2). Not built (P19.3): a Share
+button on a tracker's page, the app's share links pointing at real
+addresses, a share link's card in its tracker's colour.
 
 **Referrals** (`sql/018`). Every shared link carries `?ref=<handle>`; `main.jsx`
 captures it before the OAuth redirect (`referralService.captureRefFromUrl`), and

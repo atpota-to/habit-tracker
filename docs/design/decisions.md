@@ -54,6 +54,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-41 | The account's email address: everyone's, for notices; the newsletter and email notifications only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
 | D-42 | The app's mark: its icon and logo | P7.2 | decided |
 | D-43 | What is free, and what supporting unlocks: active trackers and custom boards | the store, every screen that logs or makes a tracker or a board, the Support sheet, the Terms | decided; the details are defaults, group size open |
+| D-44 | What a pasted link shows | P19.1 to P19.3, `docs/OG.md` | decided |
 | D-45 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
@@ -74,6 +75,9 @@ address at sign-in, two opt-ins, sending through Resend), which the owner
 chose to keep the same day.
 D-43 (the free limits) is the owner's of the same day, its two boards too; ten
 trackers and the numbered details are defaults, and group size is still theirs to decide.
+D-44 (what a pasted link shows) is the owner's of the same day: they picked
+the Board from three drawn options; its numbered details are defaults chosen
+while building.
 D-45 (levels) is the owner's of the same day too, drafted for them and taken with
 one change.
 
@@ -1462,6 +1466,65 @@ is kept on its creator's own host, and a group on another host isn't ours.
 
 Built on the server and the web the same day (Phase 18), and off until Stripe can
 take a payment and the two numbers are in the backend's environment.
+
+## D-44 · What a pasted link shows
+
+**Question.** A link to the app got a preview only when the app's own share
+buttons made it (`/s?…`, P7.2's card). A page's own address, copied from the
+browser, got none: the shell has no tags of its own and link readers don't
+run the app. Which pages get a preview, what does it look like, and what may
+it say?
+
+**Decision (2026-12-31).** The owner chose the look from three drawn
+directions (a sheet, a board, a card): **the Board**. The rest follows the
+app's existing rules and is recorded here so they are not re-argued.
+
+1. **The look.** The light canvas, an ink panel on the left saying who or
+   what the link is (the mark and the name, then a face and a name, or a
+   label and a title), and on the right the record as the app's own board
+   tiles in the tracker's colour, its emoji on a white tile, the week drawn
+   under the figure. One look for every card, the share links' included, so
+   P7.2's ink-on-white card is gone.
+2. **Which pages.** The five a visitor can open signed out (D-22): a
+   profile, a tracker, a challenge, an entry and a group. Every other
+   address gets the app's own card and words.
+3. **On the page's own address.** A link reader that asks for one of those
+   pages is handed the app's shell with the page's tags; a person gets the
+   app, as before. Nothing redirects, and no address changes.
+4. **A preview is a broadcast surface**, held to what the feeds and public
+   profiles are held to. A tracker that is Off your profile, an entry moved
+   off it (D-38), anything in a space, and a form's private or off-profile
+   columns never reach a card or a page's words. Each gets the app's own
+   card, the same as an address that names nothing, so a preview never says
+   whether something private is there.
+5. **A group says its handle only**, and only when it published a
+   declaration. Its name, about and members are kept in its space and are
+   not public, so "24 members", drawn on the option the owner was shown,
+   can't be said. This is a finding, not a choice: if groups publish a
+   public profile one day, the card can carry it.
+6. **A card is a snapshot.** It says dates as dates, never time left, and
+   figures in the owner's saved units, else metric. A page's card is kept an
+   hour; services that show previews keep their own copies for longer, and
+   that can't be undone from here. Setting a tracker to Off your profile
+   stops new previews; it doesn't recall old ones, as with any public
+   record.
+7. **Stand-ins rather than failures.** No picture, or one that isn't a JPEG
+   or a PNG: initials. Emoji that can't be fetched: the card without them.
+   The index not answering: the page's card without a figure, kept a minute.
+   The account's host not answering: the app's own card, kept a minute.
+
+**Not done, and the owner's to ask for.** A Share button on a tracker's
+page; the app's own share links pointing at real addresses instead of `/s`;
+a share link's card in its tracker's colour and emoji (the link doesn't
+carry them); an area's page (someone else's opens their profile, so it gets
+the profile's card).
+
+**Not checked.** Everything about Vercel's routing (the rule that tells a
+link reader from a browser, the address the function is handed, the shell
+fetch) was written from the documentation and run in Node, not on Vercel;
+`docs/OG.md`, "What only a deployment can show", lists what to look at after
+the first deploy. No real service has fetched one of these pages yet. The
+iOS app is untouched: it shares the same links.
 
 ---
 

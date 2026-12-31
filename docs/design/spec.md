@@ -1488,9 +1488,10 @@ Just you).
     reading (yours, a private one too; an import that answered the card),
     and its post's OG card draws a
     coarse copy of the route when exactly one shared answer has a public
-    one: a line in the tracker's colour beside the card's text, which
-    stays ink, no map (`docs/OG.md` "The route"). No other post or card
-    carries one.
+    one: a line in the tracker's colour at the foot of the card's tile,
+    which then wears the tracker's tint, no map (`docs/OG.md` "The
+    route"). No other post carries one; an entry's own link preview
+    draws its public route the same way (Link previews, below).
   - **Import from a file.** A workout of yours that isn't archived has
     Import beside Edit in the head's back row (a workout in a space too:
     its figures, no route); never on someone else's. It opens a sheet,
@@ -2105,6 +2106,42 @@ Just you).
     they do signed in (§7: the record can still be looked up).
   - A page whose code didn't load leaves out "Your changes are kept" (§10.5).
     What the pages leave open is §10.24.
+- **Link previews** (D-44, P19.1; `docs/OG.md`; no artboard). A link pasted
+  into another app shows a card (1200×630) and a title. One look, the
+  Board: the light canvas (`--canvas`), an ink panel on the left with the
+  mark and the name at its head and who or what the link is at its foot,
+  and on the right the record as board tiles in the tracker's colour (its
+  tint, its emoji on a white tile, the figure in Gabarito, the week drawn
+  in its mark). The light theme always: an image can't follow its reader's.
+  - **A profile**: the face (initials on the plum tint with none), the
+    name, `@handle`, a chip "Level 9 · Committed" when the index says it;
+    up to four public trackers as tiles, those with something this week
+    first; with none, the bio in one tile. Title "Mira Okafor
+    (@mira.example.com)", description the bio.
+  - **A tracker**: its owner in the panel; one large tile with its emoji
+    and name, "This week", the figure, "Goal: 20 km a week" and the week.
+    Title "Run · Alex Rivera".
+  - **A challenge**: "Challenge", its name, its rule ("Most km") and "6
+    people · 1 to 31 Oct"; a tile headed Standings with the first four
+    rows, each a bar against the leader's. With no board to show, the rule
+    as the tile's words. Title "Autumn kilometres · a challenge on
+    Ethogram". Dates are said as dates, never as time left: a card is kept
+    long after it is drawn.
+  - **A check-in's entry**: who logged it and the day ("Sunday 18 October");
+    the tile says it in the Friends card's words (an amount with its unit,
+    a form's row, a note as a quote), with a public route as a line.
+  - **A group**: "Group", `@handle`, and one tile, "Sign in to see this
+    group." Nothing else about a group is public.
+  - **A share link** (`/s`): the kind's label, the title and the handle in
+    the panel; the figure and its line in a white tile.
+  - **Everything else**, and everything that isn't public: the app's own
+    card, the tagline in the panel beside the landing's sample tiles, and
+    the app's name and description. That covers a tracker that is Off
+    your profile, an entry moved off it, anything in a space and a group
+    that didn't ask to be found. An Off your profile tracker's page still
+    opens from its link (above); its link just has no preview of its own.
+  - No status colour, no gradient, no "time left", and no figure the page
+    itself wouldn't show a visitor. What it leaves open is §10.44.
 
 ## 7. Copy
 
@@ -2936,8 +2973,8 @@ accessibility, product and privacy, a first-time user) led to:
       change both `leveling.js` and the levels view, which must match (the
       XP parity contract).
     - **The OG card's line is the tracker's colour** (D-28 decision 3 draws
-      the route in its colour), over `docs/OG.md`'s older rule that a card
-      is ink and grey only; the card's text stays ink.
+      the route in its colour). Since D-44 the tile it sits in wears that
+      colour's tint too; the card's text stays ink.
     - **Someone else's tracker page draws no route**, public or not; their
       public route is drawn on the Friends card and Activity only. Whether
       their page should draw it is open. Your own tracker kept off your
@@ -3098,8 +3135,9 @@ accessibility, product and privacy, a first-time user) led to:
       owner picks one, and are never asked.
     - **Someone else's colour is theirs.** A profile, a feed card and a
       challenge draw another person's tracker in the colour they picked.
-    - **The share card** draws a route in a custom colour's derived mark and
-      no emoji (`docs/OG.md`).
+    - **A link preview** (D-44) draws a tracker's tile in a custom colour's
+      derived light roles. A share link's card carries no emoji: its link
+      doesn't say its tracker's (`docs/OG.md`).
     - **axe's "needs review"** on the emoji sheet's nine group buttons
       (`label-content-name-mismatch`): each shows an emoji and is named by
       its group ("Smileys"), as an icon button is.
@@ -3153,3 +3191,30 @@ accessibility, product and privacy, a first-time user) led to:
     - **The end of support** is said on the Support sheet alone in those 30
       days.
     - **Group size** (D-43, "Open").
+44. **Link previews** (§6; D-44). No artboard: the owner picked the Board
+    from three drawn options, and the cards are made of the board's tiles.
+    What they leave open:
+    - **Unseen where they run.** The cards and the page tags have run in
+      Node, over fakes. Vercel's routing of link readers, and what a real
+      service (Bluesky, Slack, Discord, iMessage) makes of a page, are
+      unseen until a deploy (`docs/OG.md`, "What only a deployment can
+      show"; plan P19.2).
+    - **A group's card says only its handle.** The option the owner was
+      shown said "24 members"; a group's name, about and members are not
+      public, so it can't.
+    - **A preview can't be recalled.** Setting a tracker to Off your
+      profile stops new previews within the hour; a service that already
+      drew one keeps it. Nothing in the app says so beyond the public
+      record sentence.
+    - **"This week" is UTC's**, and figures are in the owner's saved units,
+      else metric: a server has neither a zone nor a region to go by.
+    - **Emoji are Twemoji**, fetched when a card is drawn, not the reader's
+      own; a card draws without any when they can't be fetched.
+    - **A share link's card is plain**: white, no emoji. Its link doesn't
+      carry its tracker's colour or emoji (plan P19.3).
+    - **No Share button on a tracker's page**, and the app's own share links
+      still go through `/s` (plan P19.3).
+    - **The index is nearly empty**, so most real cards will be the kind
+      with no figure until it fills.
+    - **iOS** is untouched: it shares the same links.
+

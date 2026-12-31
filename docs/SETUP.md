@@ -78,15 +78,17 @@ on a server of its own) — plus **Supabase**.
   applied on 2026-12-28, and the consumer that fills it is live since
   2026-12-29 (§6). Nobody has turned it on yet.
 - ✅ **`sql/035_level_scoring.sql` is applied** (D-45, 2026-12-31, on
-  `zdzjtziydmwkxbzlkwxv`, as `trackerapp_035_level_scoring`), as the web app with
-  the same scoring was merged. It replaces the levels view alone and can be run
-  again. The view there before it was not 023's but one
-  `trackerapp_025_review_fixes` made (§1), and 035 keeps what that one added:
-  a follow or a like counts once however many records name it, naming yourself
-  as your referrer earns nothing, and one account is read by the tables' `did`
-  indexes. To go back, drop the view (nothing else reads it), make it from that
-  migration's text (in `supabase_migrations.schema_migrations`), and set
-  `security_invoker = true` on it, which that text leaves out.
+  `zdzjtziydmwkxbzlkwxv`, as `trackerapp_035_level_scoring`), as the web app
+  with the same scoring was merged. It replaces the levels view alone and can be
+  run again. The copy applied differs from the file only in its comments, which
+  call the decision D-44, its number before `main`'s came in. The view there
+  before it was not 023's but one `trackerapp_025_review_fixes` made (§1), and
+  035 keeps what that one added: a follow or a like counts once however many
+  records name it, naming yourself as your referrer earns nothing, and one
+  account is read by the tables' `did` indexes. To go back, drop the view
+  (no other view reads it), make it from that migration's text (in
+  `supabase_migrations.schema_migrations`), and set `security_invoker = true` on
+  it, which that text leaves out.
 - ▢ **The six trackers' lexicons aren't published with `reached`** (D-45):
   `node scripts/publish-lexicons.mjs --publish`, the owner's, since it signs in as
   the brand account. The web app writes the field already. Until then the
