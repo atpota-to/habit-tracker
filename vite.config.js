@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { readFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
-import { APP_NAME, APP_SHORT_NAME, APP_DESCRIPTION } from './src/constants/app.js'
+import { APP_NAME, APP_SHORT_NAME, APP_DESCRIPTION, APP_ORIGIN } from './src/constants/app.js'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url)))
 
@@ -26,18 +26,21 @@ function buildInfo() {
   }
 }
 
-// index.html can't import, so its <title>, apple-mobile-web-app-title and
-// description say %APP_NAME% and %APP_DESCRIPTION%, and this fills them in
-// from src/constants/app.js in dev and in the build. It runs before Vite's own
-// %ENV% replacement, which leaves names it doesn't know alone.
+// index.html can't import, so its <title>, apple-mobile-web-app-title,
+// description and default link-preview tags say %APP_NAME%, %APP_DESCRIPTION%
+// and %APP_ORIGIN%, and this fills them in from src/constants/app.js in dev
+// and in the build (the origin from VITE_APP_URL where a build sets one). It
+// runs before Vite's own %ENV% replacement, which leaves names it doesn't
+// know alone.
 function appWords() {
-  const words = { APP_NAME, APP_DESCRIPTION }
+  const origin = String(process.env.VITE_APP_URL || APP_ORIGIN).replace(/\/+$/, '')
+  const words = { APP_NAME, APP_DESCRIPTION, APP_ORIGIN: origin }
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   return {
     name: 'app-words',
     transformIndexHtml: {
       order: 'pre',
-      handler: (html) => html.replace(/%(APP_NAME|APP_DESCRIPTION)%/g, (_, key) => esc(words[key])),
+      handler: (html) => html.replace(/%(APP_NAME|APP_DESCRIPTION|APP_ORIGIN)%/g, (_, key) => esc(words[key])),
     },
   }
 }
