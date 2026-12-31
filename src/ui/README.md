@@ -245,7 +245,7 @@ Then read the PNGs and compare them with `docs/design/artboards/png/`.
 | `21-Tiles` | Tile on a Board (phone and desktop, with Select tools and the Inspector), Tile actions held and busy, Ledger in a Card, TrackerRow (and with its metrics), Disclosure |
 | `22-Checkin` | Progress, CheckinHero (every state), CheckinCatchUp, CheckinCard with each input, the DD2 desktop check-in with CheckinQueue and CheckinPanel, the inputs on a page, UndoStrip |
 | `23-Social` | FeedCard (with a Menu, with a public route as its `media`, and read only as a visitor sees it: the likes as a figure with Replies on a phone, both figures over a read-only thread on desktop), FeedReplies, Standings, LevelCard (link and button), Card |
-| `24-Shell` | TabBar, Sidebar, PageBody with PageColumns, MainColumn, Rail and Cards, scroll edges (ScrollFoot with and without the arrow, a box and a row that scroll), FocusBar, StepList |
+| `24-Shell` | BrandMark, TabBar, Sidebar, PageBody with PageColumns, MainColumn, Rail and Cards, scroll edges (ScrollFoot with and without the arrow, a box and a row that scroll), FocusBar, StepList |
 
 ---
 
@@ -262,6 +262,13 @@ Every UI and tracker glyph the artboards draw, on one 24px grid. Primitives impo
 - Props (each icon): `forwardRef({ size = 20, strokeWidth, className, style })`; `Icons.heart` also takes `filled`, and defaults to 18px.
 - Glyphs: trackers `run`, `water`, `mood`, `stretch`, `strength`, `garden`, `book`, `meditate`, `weight`, `sleep`, `trophy`; kinds `yesNo`, `count`, `amount`, `rating`, `time`, `notes`, `form`, `project`, `plug`; UI `check`, `dash`, `plus`, `minus`, `close`, `arrowRight`, `chevronLeft`, `chevronRight`, `chevronDown`, `dots`, `search`, `invite`, `bell`, `share`, `globe`, `eyeOff`, `lock`, `pencil` (Add a note), `edit`, `noteDoc`, `alert`, `calendar`, `bubble`, `heart`, `flag`, `block`, `leave`, `people`, `star`, `offline`, `play`, `stop`.
 - Accessibility: always `aria-hidden` and `focusable="false"`; the control carries the name.
+
+#### BrandMark (`BrandMark.jsx`, `brandMark.js`)
+The app's mark (D-42): a sheet of days, tilted, on two sheets of paper, on the ink tile. Not drawn on an artboard (they show the earlier dot).
+- Props: `{ size = 34, className }`. The sidebar, the sign-in, the landing and a public page's bar draw it at 34px, first run's top row at 30px (`screens/auth/Brand.jsx`'s `sm`).
+- Drawing: `brandMark.js` holds the geometry on a 1024 grid and no colour (the sheet, its three turns round one pivot, the fifteen cells and which row colours each, the shadow) and `markSvg(paints, opts)`, which builds the same drawing as an SVG file for everything that can't run a component: `scripts/icons/render-icons.mjs` (`public/`'s icons, the favicon, the badge), `scripts/brand/render-brand.mjs` (`brand/`) and `api/og.js` (the share card). Change the drawing there and all of them follow.
+- Colour: the `--brand-*` tokens, the same in both themes, since the mark is a picture; the tile is `--checkin` with `--solid-ring` inset, so in dark it lifts off the page as every solid does.
+- Accessibility: `aria-hidden`; the name beside it says what it is. Each mark's shadow filter has its own id (`useId`), so two on a page don't share one.
 
 #### LinkOrButton (`LinkOrButton.jsx`)
 The one decision between a link and a button: `href` renders `linkAs` (or `<a>`), otherwise a `<button type="button">`. `forwardRef({ href, linkAs, type = 'button', children, ...rest })`. Used by Section, LevelCard, FeedCard, Standings, TrackerRow, CheckinHero, Ledger, FocusBar, StepList and the shell (`NavLink` is this).
@@ -727,6 +734,7 @@ The phone's bottom bar: four destinations, an icon over a 12px word. Artboard: D
 
 #### Sidebar (`shell/Sidebar.jsx`)
 The desktop navigation column, 232px with a rule on its right edge. Artboards: DD1, DD3, DD5.
+- The head is `BrandMark` and `appName`, unless `brand` gives a node of its own.
 - Props: `{ as = 'div', brand, appName = 'Ethogram', items = DESTINATIONS, current, currentSub = false, onNavigate, linkAs, navLabel = 'Main', newTracker, checkin, account, sync, label, className }`; the shell passes `as="aside"` with `label="App"`, so everything in the column sits in a landmark
   - `newTracker`: `{ label?, href | onClick, kbd = 'N' (null hides) }`; `checkin`: `{ name, text, startLabel?, href | onClick, ariaLabel? }` (pages other than Home); `account`: `{ name, handle, initials?, avatarSrc?, href | onClick }` or a node; `sync`: a node under the account (spec 10.5).
 - States: the check-in button is `--checkin-sidebar`: the dark check-in in light; in dark, where the sidebar is the surface grey, it lifts to the chip grey and its Start becomes the hero's white button, so it stays the sidebar's one strong thing.

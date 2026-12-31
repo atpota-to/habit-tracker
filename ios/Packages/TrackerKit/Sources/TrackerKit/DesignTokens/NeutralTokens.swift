@@ -186,6 +186,38 @@ public enum NeutralTokens {
     /// `--night-faint`, the same as `--checkin-faint`
     public static var nightFaint: ThemedColor { checkinFaint }
 
+    // MARK: The app's mark
+
+    /// `--brand-sheet`: the front sheet
+    public static let brandSheet = ThemedColor(RGBA(0xFFFFFF))
+
+    /// `--brand-paper`: the sheet of paper behind it
+    public static let brandPaper = ThemedColor(RGBA(0xD5D3DC))
+
+    /// `--brand-paper-far`: the last sheet
+    public static let brandPaperFar = ThemedColor(RGBA(0xA9A7B3))
+
+    /// `--brand-cell`: a cell that isn't filled
+    public static let brandCell = ThemedColor(RGBA(0xE8E8E8))
+
+    /// `--brand-brick`: the rows, top to bottom
+    public static let brandBrick = ThemedColor(RGBA(0xC8432B))
+
+    /// `--brand-mustard`
+    public static let brandMustard = ThemedColor(RGBA(0xF2B53A))
+
+    /// `--brand-moss`
+    public static let brandMoss = ThemedColor(RGBA(0x1F7A50))
+
+    /// `--brand-slate`
+    public static let brandSlate = ThemedColor(RGBA(0x2563C9))
+
+    /// `--brand-plum`
+    public static let brandPlum = ThemedColor(RGBA(0x5B47D6))
+
+    /// `--brand-shadow`: under each sheet, drawn at half strength
+    public static let brandShadow = ThemedColor(RGBA(0x000000))
+
     // MARK: On a label solid
 
     /// `--on-solid-wash`: chips, nudge buttons, unselected picks
@@ -294,6 +326,16 @@ public enum NeutralTokens {
         "--night-track": nightTrack,
         "--night-dim": nightDim,
         "--night-faint": nightFaint,
+        "--brand-sheet": brandSheet,
+        "--brand-paper": brandPaper,
+        "--brand-paper-far": brandPaperFar,
+        "--brand-cell": brandCell,
+        "--brand-brick": brandBrick,
+        "--brand-mustard": brandMustard,
+        "--brand-moss": brandMoss,
+        "--brand-slate": brandSlate,
+        "--brand-plum": brandPlum,
+        "--brand-shadow": brandShadow,
         "--on-solid-wash": onSolidWash,
         "--on-solid-wash-2": onSolidWash2,
         "--focus": focus,

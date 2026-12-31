@@ -85,6 +85,14 @@ Connect and the upload. When the setting is live, sign in once on a simulator
 through the app's own scheme, `app.ethogram://oauth/callback`: no build has done
 it yet.
 
+**The app's mark changed on 31 December 2026 (D-42)**, the web's and this
+app's at once: the icon, and the mark beside the name, are a tilted sheet on
+two sheets of paper where the white dot was (10 §3.6). The images and the
+Swift that draws them were written on Linux and never built. Before the
+first archive, build once and look at the icon on a home screen and at the
+mark in the sidebar, the sign-in, the landing, first run and a public page's
+bar, in light and dark.
+
 The app took its name, Ethogram, on 27 December 2026, and Apple's identities
 followed the same day (D-14): nothing says
 `to.atpota.tracker` any more but the history. The bundle ids, the App Group,
@@ -1053,8 +1061,9 @@ code, or seen only in a simulator, is said at the top of this file and in
     configuration, came with N6.5) and `Config/` (§1.4). `xcodegen generate`
     writes the plists, the entitlements (§2) and the project, which are
     committed; never hand-edit them.
-  - Both asset catalogs: the app's `AppIcon` (from the web's
-    `scripts/icons/icon-apple.svg`, 10 §3.6), `AccentColor` and
+  - Both asset catalogs: the app's `AppIcon` (then from the web's
+    `scripts/icons/icon-apple.svg`; since D-42 the mark, written by
+    `ios/Tools/export-mark.mjs`, 10 §3.6), `AccentColor` and
     `LaunchBackground` (the page colour per appearance, I-50); the widgets'
     `WidgetBackground`, `AccentColor` and `Paper` (00 §4.3–4.4).
   - `AppBundleTests` (7) and `PrivacyManifestTests` (5) read the built app's
@@ -3108,3 +3117,22 @@ What the research could not confirm without Xcode, and what the build found:
   - Not compiled and not run, as above. The exporter wrote nothing new.
   - The next free numbers: C-304, I-137 (I-136 is the web's pressable landing's, merged in from `main` the same day),
     and AW in web-faults.
+- 2026-12-31 (Linux cloud session; Swift 6.4.1 for the package, no Xcode): **The app's mark** (web D-42), carried in
+  when the web's branch was merged with `main`.
+  - `ios/Tools/export-mark.mjs` (new) writes `AppIcon.png` (the full-bleed tile at 1024, no alpha channel; byte for
+    byte the brand kit's `icon-square-1024.png`) and `AppMark.imageset` (the stack alone at 34 points, 1x to 3x) from
+    `src/ui/brandMark.js` and the `--brand-*` tokens. `AppMark` (`Screens/Auth/BrandMark.swift`) draws that image on
+    its `checkin` tile in place of the dot; `Radius.sidebarMark` is 7.6 (22.37% of 34), was 11.
+  - `export-tokens.mjs` run: ten `brand*` tokens in `NeutralTokens` (71 in all). `ContrastTests`' table has their rows,
+    and `Palette` and the gallery's token lists have the ten colours, which `ColourTokenTests` asks for.
+  - Run: the package's tests on Linux, 6,051 tests in 499 suites, 6 issues. Four are the Linux-only ones in
+    `TypedNumberTests`. Two are in `DesignMetricsTests` (`everyLengthIsTheWebs`, `nothingInTheFileIsLeftOut`) and are
+    not the mark's: the web's `--tabbar-h` became `calc(60px + var(--tabbar-inset))` the same day (the tab bar in a
+    mobile browser), and `DesignMetrics` still has 84 and no number for `--tabbar-inset`. Left as found, for a session
+    that can decide what the app's tab bar should do. `NotificationStoreTests` gained `import Observation`: without
+    it the package's tests had not built on Linux since `f3291bc2`.
+  - The app's three Swift files that changed (`BrandMark.swift`, `Color+Tokens.swift`, `GalleryTokens.swift`) and the
+    package's `DesignMetrics.swift` parse (`swiftc -frontend -parse`).
+  - Not built and not run: the app and its two test targets. Before the next archive, build it, run `ColourTokenTests`,
+    and look at the icon and the mark as "Next session" says.
+  - The next free numbers are as they were.
