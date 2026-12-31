@@ -1523,12 +1523,17 @@ a share link's card in its tracker's colour and emoji (the link doesn't
 carry them); an area's page (someone else's opens their profile, so it gets
 the profile's card).
 
-**Not checked.** Everything about Vercel's routing (the rule that tells a
-link reader from a browser, the address the function is handed, the shell
-fetch) was written from the documentation and run in Node, not on Vercel;
-`docs/OG.md`, "What only a deployment can show", lists what to look at after
-the first deploy. No real service has fetched one of these pages yet. The
-iOS app is untouched: it shares the same links.
+**Checked, and not.** Deployed on 2026-12-31 and asked from outside with
+`curl` under link readers' and browsers' `User-Agent`: Vercel's routing, the
+shell, the emoji, the index at the edge and cards for real profiles,
+trackers, entries and a group work (`docs/OG.md`, "What the first deploy
+showed"). It showed two faults, mended since: every face was initials
+(Bluesky's picture host answers a WebP, which the renderer can't draw), and
+a bio of handles ran off its tile (the renderer never starts a line with a
+word led by `@`, `#` or `-`). Not checked: the two mends deployed, and what
+a real service makes of a page, since no link has been pasted into one
+(`docs/OG.md`, "What only a deployment can show"). The iOS app is
+untouched: it shares the same links.
 
 ## D-45 · Trackers suggested from your other apps
 
