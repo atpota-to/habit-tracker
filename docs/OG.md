@@ -35,8 +35,9 @@ white ground (`--page`), ink type (`--ink`) and `--dim` for what is secondary.
 An image can't follow the reader's theme, so the card is the light one, the
 page the welcome artboard (D0a) and the landing are drawn on.
 
-- **Top row**, as D0a's: the brand mark (the ink tile with the white dot and
-  its halo, `src/screens/auth/Brand.jsx`) and the app's name on the left, the
+- **Top row**, as D0a's: the brand mark (D-42: the tilted sheet on its ink
+  tile, `src/ui/brandMark.js#markSvg`, drawn at 56px as an image of its SVG
+  so the sheets keep their shadows) and the app's name on the left, the
   `@handle` on the right, cut with an ellipsis before it reaches the name.
   The handle is left off when the title already names it (a referral's
   "Join @handle on …"): one fact, one place.
@@ -69,7 +70,8 @@ page the welcome artboard (D0a) and the landing are drawn on.
   other scripts) are fetched by Satori itself.
 - **Colour**: ink and grey only, plus the mark and a route's line (below).
   Any status stays off the card; no gradients. The colours are literals that
-  copy `src/ui/tokens.css`, each commented with its token.
+  copy `src/ui/tokens.css`, each commented with its token (the mark's are
+  the `MARK` table, the `--brand-*` tokens).
 
 ## The route
 
@@ -117,7 +119,8 @@ a manual log never carry a route.
 - **`/s`** forwards `route` and `color` into its `og:image` with the others.
 
 `api/share.js`'s page body (seen only for the moment before the redirect, or
-with scripts and meta refresh off) is the page colour, the mark and one link,
+with scripts and meta refresh off) is the page colour, the mark (the app's
+`/favicon.svg`, which follows the scheme itself) and one link,
 "Continue to Ethogram", in both themes by `prefers-color-scheme`. Its
 redirect is always a path on the app's own origin: a `to` that resolves
 elsewhere lands on Home, and leading slashes collapse to one (a path that

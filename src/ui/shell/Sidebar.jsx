@@ -1,4 +1,5 @@
 import Avatar from '../Avatar.jsx'
+import BrandMark from '../BrandMark.jsx'
 import Kbd from '../Kbd.jsx'
 import { Icons } from '../icons.jsx'
 import { DESTINATIONS, NAV_ICONS, NavLink, badgeText, badgeWords } from './navIcons.jsx'
@@ -54,9 +55,7 @@ export default function Sidebar({
         <div className={s.brand}>
           {brand ?? (
             <>
-              <span className={s.mark} aria-hidden="true">
-                <span className={s.markDot} />
-              </span>
+              <BrandMark />
               <span className={s.appName}>{appName}</span>
             </>
           )}

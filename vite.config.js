@@ -67,8 +67,8 @@ export default defineConfig({
         // jump: a white splash on a dark device is a glare in a dark room,
         // where an ink one on a light device is a beat of the app's own dark
         // surface (the Home hero, the check-in) before white. The splash icon
-        // is then the tile on its own colour, which reads as the white dot
-        // and its halo: the mark at splash size. theme_color matches it so the
+        // is then the tile on its own colour, which reads as the mark's
+        // sheets alone on the ink. theme_color matches it so the
         // status bar over the splash does too; once the page loads,
         // index.html's two theme-color metas and src/app/theme.js paint the
         // bar per theme.

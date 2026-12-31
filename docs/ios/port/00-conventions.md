@@ -112,6 +112,18 @@ the wait drew. `GatePhase.bootChrome` still has the two answers of 11 §2.1
 (I-138). No exporter reads `gate.js`, `nav.js` or `pageTransition.js`, so none
 was run, and no Swift changed: the session was on Linux with no toolchain.
 
+**The app's mark (web D-42; 2026-12-31).** The web's mark is a tilted sheet
+on two sheets of paper on the ink tile, in place of the white dot and its
+halo: one drawing, `src/ui/brandMark.js`, coloured by ten `--brand-*` tokens
+(10 §3.2, §3.6, §5.1, §9.12). The app follows. `ios/Tools/export-mark.mjs`
+(new) writes the app icon and the stack as an image (`AppMark`, PNGs at 34
+points) from that drawing; `AppMark` draws the image on its tile;
+`Radius.sidebarMark` is 7.6; `Palette` and the gallery's lists have the ten
+colours. It needed no ruling: the two apps draw the same picture.
+`export-tokens.mjs` was run (71 neutral tokens). The session was on Linux:
+TrackerKit's tests were run there, and the app's Swift was parsed, not
+built, so nobody has seen the new icon or mark in a simulator.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·

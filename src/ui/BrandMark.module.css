@@ -1,0 +1,33 @@
+/* The mark: the check-in's tile (the lifted grey with its ring in dark), its
+   corner the icon's (22.37% of the side), and the drawing's paints. */
+.mark {
+  flex: none;
+  display: block;
+  width: var(--mark-size, 34px);
+  height: var(--mark-size, 34px);
+  border-radius: 22.37%;
+  background: var(--checkin);
+  box-shadow: inset 0 0 0 1px var(--solid-ring);
+  overflow: hidden;
+}
+
+.mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sheet { fill: var(--brand-sheet); }
+.paper { fill: var(--brand-paper); }
+.paperFar { fill: var(--brand-paper-far); }
+.cell { fill: var(--brand-cell); }
+.brick { fill: var(--brand-brick); }
+.mustard { fill: var(--brand-mustard); }
+.moss { fill: var(--brand-moss); }
+.slate { fill: var(--brand-slate); }
+.plum { fill: var(--brand-plum); }
+
+.shadow {
+  flood-color: var(--brand-shadow);
+  flood-opacity: .5;
+}

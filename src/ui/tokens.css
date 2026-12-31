@@ -90,6 +90,22 @@
   --night-dim: var(--checkin-dim);
   --night-faint: var(--checkin-faint);
 
+  /* @group The app's mark */
+  /* The app's mark (D-42; src/ui/BrandMark.jsx draws it from brandMark.js): a
+     picture, so the same in both themes. Its tile is --checkin. The rows are
+     the label solids as they were when it was drawn, and stay if a label's
+     colour is ever changed. */
+  --brand-sheet: #FFFFFF;        /* the front sheet */
+  --brand-paper: #D5D3DC;        /* the sheet of paper behind it */
+  --brand-paper-far: #A9A7B3;    /* the last sheet */
+  --brand-cell: #E8E8E8;         /* a cell that isn't filled */
+  --brand-brick: #C8432B;        /* the rows, top to bottom */
+  --brand-mustard: #F2B53A;
+  --brand-moss: #1F7A50;
+  --brand-slate: #2563C9;
+  --brand-plum: #5B47D6;
+  --brand-shadow: #000000;       /* under each sheet, drawn at half strength */
+
   /* @group On a label solid */
   /* Overlays on a check-in card or any label solid; the same in both themes. */
   --on-solid-wash: rgba(23, 22, 29, .18);    /* chips, nudge buttons, unselected picks */

@@ -2301,11 +2301,14 @@ Built in P2.8 to P2.11 and finished by P7.2:
    `background_color`, the check-in ink `#17161D` (`--checkin`), so the splash
    on a dark device isn't a white glare; once the page loads, the two metas
    and `app/theme.js` paint the status bar per theme. Every icon is the
-   Concept D mark (P7.2): the raster ones (`public/pwa-192.png`,
-   `pwa-512.png`, `pwa-maskable-512.png`, `apple-touch-icon.png` and the
-   notification badge `pwa-badge-96.png`) are rendered from
-   `scripts/icons/*.svg` by `scripts/icons/render-icons.mjs`; the favicon is
-   `public/favicon.svg` itself, the mark drawn to read at 16px.
+   mark (D-42; P7.2), written by `scripts/icons/render-icons.mjs` from
+   `ui/brandMark.js#markSvg` and the `--brand-*` tokens: `public/pwa-192.png`
+   and `pwa-512.png` (the rounded tile, clear outside it),
+   `pwa-maskable-512.png` (the stack at 0.81, inside any mask),
+   `apple-touch-icon.png` (the full square), the notification badge
+   `pwa-badge-96.png` (the sheet as a white silhouette) and
+   `public/favicon.svg` (two sheets, to read at 16px; its tile lifts in a
+   dark scheme).
 5. **`ui/tokens.css`**: light on `:root`, dark on `:root[data-theme="dark"]`
    (architecture). Components never branch on the theme.
 6. **Harness**: `shoot.mjs --theme light|dark|system|both|all` (with `--os`
