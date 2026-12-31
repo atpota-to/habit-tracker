@@ -21,6 +21,7 @@ import { goalFigure } from './figureHelpers.js'
 import { fieldOnBroadcast } from './fieldPrivacy.js'
 import { workoutWeek } from './trackerPage.js'
 import { isWorkout, sportOf } from './workout.js'
+import { emojiFor } from './trackerGlyph.js'
 
 /* ==========================================================================
    Tabs
@@ -200,6 +201,8 @@ function weekTile(row, entries, now) {
   const base = {
     uri: row?.uri || null,
     color: labelOf(v.color) || 'grey',
+    // The emoji it wears on every screen (D-37): its own, else its stand-in.
+    emoji: emojiFor({ substrate, value: v.name ? v : { ...v, name: row?.name } }),
     title: v.name || row?.name || 'A tracker',
     value: null,
     unit: '',
@@ -380,7 +383,15 @@ export function goalPhrase(row) {
  * "Yes or no · every day", "A project · 9 steps", "Notes".
  */
 export function discoverLine(row) {
-  return [kindWords(row), goalPhrase(row)].filter(Boolean).join(' · ')
+  return discoverParts(row).join(' · ')
+}
+
+/**
+ * That line's phrases, apart: `['An amount', '20 km a week']`, `['Notes']`.
+ * A narrow tile breaks the line between them, never inside one.
+ */
+export function discoverParts(row) {
+  return [kindWords(row), goalPhrase(row)].filter(Boolean)
 }
 
 /**

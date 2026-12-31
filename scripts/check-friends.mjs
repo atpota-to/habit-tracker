@@ -46,6 +46,7 @@ import { PROFILE_TABS as ROUTED_TABS, parseRecordRoute } from '../src/utils/perm
 import { notificationTitle } from '../src/utils/youNotifications.js'
 import * as W from '../src/utils/workout.js'
 import * as R from '../src/utils/route.js'
+import { emojiFor } from '../src/utils/trackerGlyph.js'
 
 let passed = 0
 let failed = 0
@@ -597,6 +598,10 @@ check('Discover: what a tracker tracks, in plain words, and its kind filter', ()
   eq(P.discoverLine(rowOf(byName('Garden log'))), 'Notes')
   eq(P.discoverLine(rowOf(byName('Kitchen reno'))), 'A project · 9 steps')
   ok(/^A form/.test(P.discoverLine(rowOf(byName('Strength')))))
+  // The phrases apart (a tile breaks the line between them), the line their join.
+  eq(P.discoverParts(rowOf(byName('Run'))), ['An amount', '20 km a week'])
+  eq(P.discoverParts(rowOf(byName('Garden log'))), ['Notes'])
+  for (const t of S.trackers) eq(P.discoverParts(rowOf(t)).join(' · '), P.discoverLine(rowOf(t)))
   eq(P.matchesKind(rowOf(byName('Water')), 'counter'), true)
   eq(P.matchesKind(rowOf(byName('Water')), 'value'), false)
   eq(P.matchesKind(rowOf(byName('Run')), 'value'), true)
@@ -610,6 +615,21 @@ check('a tile with nothing public this week shows its description', () => {
   const tile = P.trackerTile(t, [], NOW)
   eq([tile.value, tile.note, tile.color], [null, 'Ten thousand a day.', 'moss'])
   eq(P.tileLabel({ title: 'Run', value: '32.1', unit: 'km', note: 'this week' }), 'Run, 32.1 km this week')
+})
+
+check('a tile wears the emoji its tracker wears everywhere (D-37): its own, else its stand-in', () => {
+  const row = (record, extra = {}) => ({ uri: 'at://x/number/y', kind: 'number', name: record.name, record, ...extra })
+  // Its own, as picked (a skin tone and a ZWJ sequence kept whole).
+  eq(P.trackerTile(row({ name: 'Steps', icon: '🥾', inputMethod: 'counter' }), [], NOW).emoji, '🥾')
+  eq(P.trackerTile(row({ name: 'Morning', icon: '🏃🏽‍♀️', inputMethod: 'value' }), [], NOW).emoji, '🏃🏽‍♀️')
+  // None of its own: a word in its name, else how it is logged, else what it is.
+  eq(P.trackerTile(row({ name: 'Evening jog', inputMethod: 'value' }), [], NOW).emoji, '🏃')
+  eq(P.trackerTile(row({ name: 'Pages', inputMethod: 'counter' }), [], NOW).emoji, '🔢')
+  eq(P.trackerTile({ uri: 'at://x/list/y', kind: 'list', name: 'Ideas', record: { name: 'Ideas' } }, [], NOW).emoji, '📝')
+  // The discovery row's name stands in for a record without one.
+  eq(P.trackerTile({ uri: 'at://x/number/y', kind: 'number', name: 'Sleep', record: {} }, [], NOW).emoji, '😴')
+  // The same answer the owner's own screens give (utils/trackerGlyph.js#emojiFor).
+  for (const t of S.trackers) eq(P.trackerTile(rowOf(t), [], NOW).emoji, emojiFor(t), t.value.name)
 })
 
 /* ---- groups and challenges ---- */

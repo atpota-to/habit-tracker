@@ -73,6 +73,16 @@ drawing: what a load brings in is never celebrated (`completions.js#rebaseOnLoad
 carried: a toast pushed away with a swipe, and the motion where a view, a figure
 or a check-in's card changes in place.
 
+**From the web's polish of 2026-12-31** (someone else's tracker's tile, on
+Discover and a profile's Trackers; web spec §10.40). Not carried yet: the
+tracker's emoji on a surface chip at the tile's head with More level with it,
+the name at the section size (two lines at most), whose it is held at the foot
+above Track this too, and "An amount · 20 km a week" broken between its
+phrases, the dot dropped where the line breaks
+(`friendsProfile.js#discoverParts`; `trackerTile` now answers `emoji`,
+`trackerGlyph.js#emojiFor`'s). `PublicTilesGrid` draws the tile as 13 §5.6 has
+it until then. No exporter reads `friendsProfile.js`, so no fixture moved.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·

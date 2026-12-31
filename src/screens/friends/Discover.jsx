@@ -3,9 +3,10 @@
 // none of their entries, your default visibility, D-20).
 //
 // A search by name, the kind of tracker (D7's words), most saved or newest,
-// and "Show more". Each tile says what the tracker tracks before you copy it
-// ("An amount · 20 km a week", its description) and whose it is, with
-// Report in its More menu. The AppView serves the list: while it is unset
+// and "Show more". Each tile leads with the tracker's emoji and name, says
+// what it tracks before you copy it ("An amount · 20 km a week", its
+// description) and whose it is, with Report in its More menu. The AppView
+// serves the list: while it is unset
 // the tab says Discover is coming online; set but not yet answering, an
 // empty list hedges; offline says so; a failed read says so with Try again.
 //
@@ -15,7 +16,7 @@ import { useId } from 'react'
 import { Button, Empty, Icons, Loading, Menu, SearchField, Select, Skeleton } from '../../ui'
 import { useFriendsDiscover } from '../../hooks/useFriendsDiscover.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
-import { DISCOVER_KINDS, discoverLine, tileNames, trackerTile } from '../../utils/friendsProfile.js'
+import { DISCOVER_KINDS, discoverParts, tileNames, trackerTile } from '../../utils/friendsProfile.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import PublicTiles from '../profile/PublicTiles.jsx'
 import { reportItem } from '../moderation/items.jsx'
@@ -30,14 +31,22 @@ const SORTS = [
 ]
 const KIND_OPTIONS = DISCOVER_KINDS.map((k) => ({ value: k.value, label: k.label }))
 
-/** What the tile says under its title: what it tracks, its description, whose it is. */
+/**
+ * What the tile says under its title: what it tracks ("An amount · 20 km a
+ * week", each phrase kept whole where the line breaks; the dot between them
+ * is the stylesheet's, dropped at a line's start), then its description.
+ */
 function TileWords({ row }) {
   const description = String(row.record?.description || row.description || '').trim()
+  const parts = discoverParts(row)
   return (
     <span className={s.discWords}>
-      <span className={s.discWhat}>{discoverLine(row)}</span>
+      <span className={s.discWhat}>
+        {parts.map((part) => (
+          <span key={part} className={s.discPart}>{part}</span>
+        ))}
+      </span>
       {description && <span className={s.discDesc}>{description}</span>}
-      {row.handle && <span className={s.discBy}>@{row.handle}</span>}
     </span>
   )
 }
@@ -83,7 +92,7 @@ export default function Discover({ now, mod, filters = DISCOVER_DEFAULTS, onFilt
     content = (
       <Loading label="Loading trackers to discover" className={s.tileSkeletons}>
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} height={150} radius={24} />
+          <Skeleton key={i} height="var(--tile-skeleton-h)" radius={24} />
         ))}
       </Loading>
     )
@@ -108,8 +117,8 @@ export default function Discover({ now, mod, filters = DISCOVER_DEFAULTS, onFilt
       const tile = trackerTile(row, [], now)
       const collection = splitAtUri(row.uri)?.collection || undefined
       const report = mod ? reportItem({ type: 'tracker', uri: row.uri, did: row.did, collection, handle: row.handle, label: tile.title }, viewerDid, 'Report this tracker') : null
-      const meta = report ? <Menu label={`More: report ${names[i]}`} items={[report]} /> : undefined
-      return { row, tile, copy: d.savedCopy(row.uri), meta, note: <TileWords row={row} />, name: names[i] }
+      const menu = report ? <Menu label={`More: report ${names[i]}`} items={[report]} /> : undefined
+      return { row, tile, copy: d.savedCopy(row.uri), menu, note: <TileWords row={row} />, byline: row.handle ? `@${row.handle}` : undefined, name: names[i] }
     })
     content = (
       <>

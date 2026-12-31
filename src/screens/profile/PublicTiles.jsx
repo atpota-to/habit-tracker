@@ -3,11 +3,16 @@
 // of it (utils/friendsProfile.js#trackerTile) and one action, "Track this
 // too", or, once you have your copy, "Tracking it", which opens your copy.
 //
+// Every tile is laid out the same: the tracker's emoji on its chip with the
+// More menu level with it (`menu`), the name as the tile's heading, its
+// words, then whose it is (`byline`, Discover's "@handle") and the action
+// held at the foot, so a row of tiles lines up whatever each one says.
+//
 // A caller may replace the tile's words under its title (`note`, Discover's
-// "what it tracks" and "By @handle") and put a control in its head (`meta`,
-// Discover's More menu). `name` is what the action's accessible name calls
-// the tracker when its title alone wouldn't tell it apart from the next
-// tile's (utils/friendsProfile.js#tileNames: "Run by @jonasberg.bsky.social").
+// "what it tracks" and its description). `name` is what the action's
+// accessible name calls the tracker when its title alone wouldn't tell it
+// apart from the next tile's (utils/friendsProfile.js#tileNames: "Run by
+// @jonasberg.bsky.social").
 //
 // Until the store has loaded your trackers no copy proves nothing: the action
 // stays, its name says why it holds, and a press says so (trackToo.js). It
@@ -22,9 +27,10 @@ import { openTracker } from '../../app/nav.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { TRACK_TOO_WAITS, trackThisToo } from '../friends/trackToo.js'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import s from './Profile.module.css'
 
-export function PublicTile({ row, tile, copy, meta, caption, note, name }) {
+export function PublicTile({ row, tile, copy, menu, caption, note, byline, name }) {
   const named = name || tile.title
   const own = useOwnRecords()
   const signedOut = useSignedOut()
@@ -45,8 +51,10 @@ export function PublicTile({ row, tile, copy, meta, caption, note, name }) {
     <Tile
       as="li"
       color={tile.color}
+      icon={<TrackerGlyph emoji={tile.emoji} size={20} />}
+      control={menu}
       title={tile.title}
-      meta={meta}
+      titleSize="lg"
       value={tile.value ?? undefined}
       unit={tile.unit || undefined}
       valueSize="sm"
@@ -54,6 +62,7 @@ export function PublicTile({ row, tile, copy, meta, caption, note, name }) {
       // action keeps the foot to itself.
       note={note !== undefined ? note : tile.quote ? `“${tile.quote.text}”` : tile.note || undefined}
       caption={caption}
+      byline={byline}
       action={signedOut ? undefined : action}
       size="auto"
       className={tile.quote && note === undefined ? `${s.tile} ${s.quoteTile}` : s.tile}

@@ -461,6 +461,11 @@ artboard.
   boxes for a yes/no streak, a line for a rating, the last session for a
   workout, the last note for a list, a trend line for a measurement. D5, DD3.
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
+  Someone else's tracker's tile (Discover, a profile's Trackers) is laid out
+  the same every time: the tracker's emoji on a 40px surface chip with the
+  More menu level with it, its dots on the content's edge; the name as the
+  tile's heading (19px display, two lines at most); its figure or words;
+  then whose it is and Track this too at the foot, level across a row (§10.40).
 - `ProgressBar`: a bar toward a target. The label's solid on its tint (D6's
   head, DD3's inspector), ink (the level), white on a solid hero, and the
   tint tone for a bar on a tile: the label's mark on its soft track, no ring
@@ -696,7 +701,8 @@ Just you).
   (`utils/trackerGlyph.js#emojiFor`; nothing is written for it). Its colour
   is its label or its own hex, else grey (`#colorIdOf`). Every screen draws
   the same pair (`screens/shared/TrackerGlyph.jsx`): on the colour's tint in
-  a list, on a white tile on a solid (the check-in card, a tracker's head).
+  a list, on a white tile on a solid (the check-in card, a tracker's head),
+  on a surface chip on someone else's tile (Discover, a profile).
   The line glyphs stay for what is not a tracker: the kinds in New tracker,
   navigation, actions.
 - **Emoji and colour** (D-37; no artboard). In New tracker's Details and a
@@ -1711,7 +1717,11 @@ Just you).
     and what it counts never change.
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
-  Track this too away. DD5's "You follow them on Bluesky" card hides while
+  Track this too away. A tile leads with the tracker's emoji and name, then
+  what it tracks ("An amount · 20 km a week", broken between its phrases on
+  a narrow tile, never inside one, the dot dropped where the line breaks)
+  and its description in two lines at most,
+  with whose it is and Track this too at the foot. DD5's "You follow them on Bluesky" card hides while
   there is nobody to show (the AppView dark, or none of them here yet).
 - **Groups and challenges.** On desktop (D12 draws the phone) the rail puts
   Start something together above Starting soon, so Starting soon arriving
@@ -2917,3 +2927,26 @@ accessibility, product and privacy, a first-time user) led to:
       (`label-content-name-mismatch`): each shows an emoji and is named by
       its group ("Smileys"), as an icon button is.
 
+40. **Someone else's tracker's tile** (Discover, a profile's Trackers; the
+    owner's review of 2026-12-31). D15 draws the name at 15px over the
+    figure, with no emoji and no menu; the More menu was then put in the
+    title row's text slot, where a 44px button on a baseline pushed the name
+    down and left the dots short of the edge. Built instead (§5 `Tile`): the
+    tracker's emoji on a surface chip (D-37), More level with it, the name
+    at 19px display, and whose it is with Track this too held at the foot.
+    A tile with its action is 30px taller for it (212px on a phone, 216px
+    on desktop). Signed out, where a tile had no menu to make room for, it
+    is 54px taller (160px and 164px), so a phone shows four tiles above the
+    bar where it showed six. What it leaves open:
+    - **axe's "needs review" on a signed-out profile on a phone**
+      (`color-contrast`, ten nodes) is §10.25's false positive, where a
+      background overlaps: the third row now runs under the bar, so axe
+      can't read the colour behind those tiles' words or, through the
+      bar's fade, behind the bar's two buttons. The same tiles pass on
+      desktop, where nothing covers them.
+    - **The Trackers board's own tiles** (D5, DD3) still lead with their
+      figure and chart and draw no emoji.
+    - **A tile is not a link.** Nothing on Discover opens the tracker's page
+      before you copy it; the tile says what it tracks instead.
+    - **The iOS app** draws the earlier tile until this is carried there
+      (iOS spec 00, "Web baseline").
