@@ -168,15 +168,23 @@ import Testing
 
     /// A template's tracker that counts another app's records starts counting.
     @Test func seedAreaCounts() async throws {
-        let world = World(), play = "fm.teal.alpha.feed.play"
+        // The collection teal.fm writes now, which the Music lover ideas count
+        // (the older one, `fm.teal.alpha.feed.play`, is picked by hand).
+        let world = World(), play = "fm.teal.feed.play"
         for rkey in ["1", "2"] {
-            world.parts.host.put(["playedTime": .string("2026-10-18T09:0\(rkey):00.000Z")], did: V.me, collection: play, rkey: rkey)
+            world.parts.host.put(["trackName": "Norupo", "artists": [["artistName": "Heilung"]],
+                                  "playedTime": .string("2026-10-18T09:0\(rkey):00.000Z")],
+                                 did: V.me, collection: play, rkey: rkey)
         }
         await world.parts.signIn()
         let made = world.store.seedArea(name: "Listening", draft: Areas.templateDraft(id: "musiclover")).created
         await world.app.settle()
         let songs = try #require(made.first { $0.value["connection"]?.objectValue?["metric"] == "count" })
         #expect(world.store.entries(for: songs.uri).map { [$0.value["date"], $0.value["value"], $0.value["auto"]] } == [["2026-10-18", 2, true]])
+        // And its new artists: one, heard twice (a play's artists are a list).
+        let artists = try #require(made.first { $0.value["connection"]?.objectValue?["metric"] == "distinct" })
+        #expect(artists.value["connection"]?.objectValue?["field"] == "artists.artistName")
+        #expect(world.store.entries(for: artists.uri).map { [$0.value["date"], $0.value["value"], $0.value["auto"]] } == [["2026-10-18", 1, true]])
     }
 
     // MARK: Its order

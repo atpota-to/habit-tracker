@@ -1,6 +1,6 @@
 // Auto-tracking: derive a tracker's datapoints from another AT Protocol
 // collection in the user's own repo (e.g. app.bsky.feed.post → posts per day,
-// fm.teal.alpha.feed.play → scrobbles / unique artists).
+// fm.teal.feed.play → scrobbles / unique artists).
 //
 // These are PURE, network-free helpers. connectionService.js does the reads;
 // here we only map raw record values onto synthetic entries shaped exactly like
@@ -22,10 +22,19 @@ export function hasConnection(tracker) {
  * by when they played, not when they were written). `units` are other units
  * the app writes on a tracker counting it, each with its singular (a Films
  * tracker's). utils/connectionForm.js re-exports it; the tracker page and check-in setup name a source from it.
+ *
+ * teal.fm keeps plays in two collections: `fm.teal.feed.play`, the one its
+ * scrobblers write now, and the older `fm.teal.alpha.feed.play`, which some
+ * still write (a few write both). Both are known under one name, the newer
+ * first, and the older one's line says which it is, since an account can
+ * hold both. Neither record carries a `createdAt`: a play has only its
+ * `playedTime`, so a teal.fm source that isn't known here counts nothing
+ * until its date field is changed by hand.
  */
 export const KNOWN_SOURCES = [
   { collection: 'app.bsky.feed.post', name: 'Bluesky posts', one: 'post', many: 'posts', about: 'Each post you write', dateField: 'createdAt' },
-  { collection: 'fm.teal.alpha.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play', dateField: 'playedTime' },
+  { collection: 'fm.teal.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play', dateField: 'playedTime' },
+  { collection: 'fm.teal.alpha.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play, in the older collection', dateField: 'playedTime' },
   { collection: 'app.bsky.feed.like', name: 'Bluesky likes', one: 'like', many: 'likes', about: 'Each post you like', dateField: 'createdAt' },
   { collection: 'app.bsky.feed.repost', name: 'Bluesky reposts', one: 'repost', many: 'reposts', about: 'Each post you repost', dateField: 'createdAt' },
   { collection: 'app.bsky.graph.follow', name: 'Bluesky follows', one: 'follow', many: 'follows', about: 'Each account you follow', dateField: 'createdAt' },
@@ -51,6 +60,24 @@ export function usualDateField(collection) {
   return knownSource(collection)?.dateField || 'createdAt'
 }
 
+/**
+ * The path a connection's stored field reads. A play has no `artistName` of
+ * its own: its artists are a list (`artists: [{ artistName }]`). Until
+ * 2026-12-31 the idea "Discover 100 new artists" and the field's placeholder
+ * named `artistName`, so trackers were stored with it and counted nothing. On
+ * either of teal.fm's collections that field is read as the path it meant,
+ * and stored as it the next time the connection is saved (cleanConnection).
+ * Any other field, and `artistName` on any other collection, is itself.
+ */
+const OLD_FIELDS = {
+  'fm.teal.feed.play': { artistName: 'artists.artistName' },
+  'fm.teal.alpha.feed.play': { artistName: 'artists.artistName' },
+}
+export function fieldPath(collection, field) {
+  const old = OLD_FIELDS[String(collection ?? '').trim()]
+  return old && typeof field === 'string' && Object.hasOwn(old, field) ? old[field] : field
+}
+
 /** Does a connected tracker count records (how many, or how many new ones), rather than add up a number? */
 export function countsRecords(tracker) {
   if (!hasConnection(tracker)) return false
@@ -72,12 +99,33 @@ export function unitFor(tracker, n) {
   return unit === 'records' ? 'record' : unit
 }
 
+// One hop of a dot-path. A list on the way is read through: a part that is
+// not the list's own (an index, `length`) is read from each thing the list
+// holds, so `artists.artistName` on `artists: [{ artistName }, …]` is every
+// artist's name. Only objects and lists inside are read (a text in a list has
+// no parts), nothing missing or null is kept, a list found inside joins the
+// answer rather than nesting, and a list that gives nothing is a missing hop.
+function hop(o, k) {
+  if (o == null) return undefined
+  if (!Array.isArray(o) || Object.hasOwn(o, k)) return o[k]
+  const out = []
+  for (const x of o) {
+    if (x == null || typeof x !== 'object') continue
+    const v = hop(x, k)
+    if (v == null) continue
+    if (Array.isArray(v)) for (const inner of v) out.push(inner)
+    else out.push(v)
+  }
+  return out.length ? out : undefined
+}
+
 // Resolve a dot-path ("a.b.c") against a record; undefined if any hop is missing.
+// Through a list it gives a list (`hop`), which every reader already takes
+// value by value: new ones count each, a condition passes on any of them. A
+// total and a date read one value, so a list of several is neither.
 export function getByPath(obj, path) {
   if (!path) return undefined
-  return String(path)
-    .split('.')
-    .reduce((o, k) => (o == null ? undefined : o[k]), obj)
+  return String(path).split('.').reduce(hop, obj)
 }
 
 // Local civil date (YYYY-MM-DD) from a record's timestamp field. Falls back to
@@ -208,6 +256,9 @@ export function deriveEntries(records, connection, scale = 0, opts = {}) {
   const metric = connection.metric || 'count'
   const dateField = connection.dateField || 'createdAt'
   const since = opts.since || null
+  // What the field reads: a tracker stored before a play's artists were read
+  // as a list names `artistName` (fieldPath).
+  const field = fieldPath(connection.collection, connection.field)
   const withDate = []
   for (const r of records || []) {
     if (!matchesFilters(r, connection.filters)) continue
@@ -220,7 +271,7 @@ export function deriveEntries(records, connection, scale = 0, opts = {}) {
   if (metric === 'distinct') {
     const firstSeen = new Map() // field value → earliest local date seen (all records)
     for (const { r, date } of withDate) {
-      const raw = getByPath(r, connection.field)
+      const raw = getByPath(r, field)
       // A list (a post's langs) is its values, element-wise like a condition;
       // each value is keyed by its text, so a new array is not a new value.
       for (const v of Array.isArray(raw) ? raw : [raw]) {
@@ -240,7 +291,7 @@ export function deriveEntries(records, connection, scale = 0, opts = {}) {
   for (const { r, date } of withDate) {
     if (since && date < since) continue
     if (metric === 'sum') {
-      const raw = Number(getByPath(r, connection.field))
+      const raw = Number(getByPath(r, field))
       if (!Number.isFinite(raw)) continue
       perDay[date] = (perDay[date] || 0) + raw
     } else {
@@ -257,7 +308,7 @@ export function cleanConnection(draft) {
   if (!collection) return null
   const metric = draft.metric || 'count'
   const out = { collection, metric }
-  if (metric !== 'count' && draft.field) out.field = draft.field.trim()
+  if (metric !== 'count' && draft.field) out.field = fieldPath(collection, draft.field.trim())
   // A date field left blank is the source's usual one (teal.fm's playedTime),
   // which is what the form shows as its placeholder.
   const dateField = (draft.dateField || '').trim() || usualDateField(collection)

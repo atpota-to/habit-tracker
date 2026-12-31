@@ -104,6 +104,36 @@ import Testing
         #expect(world.queued.count == 2)
     }
 
+    /// A play keeps its artists in a list. A tracker made before that list was
+    /// read through was stored with `artistName`, which no play carries: it is
+    /// read as the path it meant, and its record is left as it was (the web's
+    /// check-sync, "a tracker stored with a play's old field counts its
+    /// artists"; 05 §5.15).
+    @Test func aPlaysOldField() async {
+        for collection in ["fm.teal.alpha.feed.play", "fm.teal.feed.play"] {
+            let world = StoreWorld()
+            await world.signInThenOffline()
+            let connection: JSONObject = ["collection": .string(collection), "metric": "distinct", "field": "artistName",
+                                          "dateField": "playedTime", "connectedAt": "2026-09-01T08:00:00.000Z"]
+            let tracker = V.row("number", "artists", ["name": "Artists", "inputMethod": "value", "scale": 0,
+                                                      "visibility": "public", "connection": .object(connection)])
+            world.store.trackers = [tracker]
+            // The first from before it was connected, so the second is not new.
+            let plays: [(String, [String])] = [("2026-08-20", ["Heilung"]), ("2026-09-02", ["Heilung"]),
+                                               ("2026-09-03", ["Blood Orange", "Samantha Urbani"]), ("2026-10-17", ["Nick Drake"])]
+            for (i, (day, names)) in plays.enumerated() {
+                world.host.put(["trackName": "A song", "artists": .array(names.map { ["artistName": .string($0)] }),
+                                "playedTime": .string("\(day)T10:00:00.000Z")],
+                               did: V.me, collection: collection, rkey: "p\(i)")
+            }
+            #expect(await world.store.syncConnectedTracker(tracker) == Result(ok: true, capped: false, changed: 2))
+            #expect(days(world, tracker) == ["09-03 = 2", "10-17 = 1"], "\(collection)")
+            // Nothing wrote the tracker: its record says what it said.
+            #expect(world.queued.allSatisfy { $0.collection == TrackerCollection.entry.nsid })
+            #expect(world.store.trackers.first?.value["connection"]?.objectValue?["field"] == "artistName")
+        }
+    }
+
     @Test func history() async {
         await world.signInThenOffline()
         let tracker = counting(on: world)
