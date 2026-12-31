@@ -269,8 +269,8 @@ the solid alone to be found.
 - **Spacing:** 4px base. Phone side gutter 16px (headings sit at 22px). Desktop
   main padding `clamp(16px, 4vw, 48px)`, content max 1120px.
 - **Sizes:** controls 44px minimum; primary buttons 56px (52 in a desktop
-  panel); list rows 50–64px; chips 32px; tab bar 84px including the home
-  indicator inset.
+  panel); list rows 50–64px; chips 32px; tab bar 60px and the home
+  indicator inset (`--tabbar-inset`), at least 8px.
 - **Depth:** hairlines are `box-shadow: 0 1px 0 var(--rule)`, not borders. The
   selected segment is raised: `0 1px 2px rgba(23,22,29,.14), 0 0 0 1px var(--line)`.
   The only real shadows are the check-in card on dark
@@ -342,7 +342,9 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 
 ### 4.1 Phone (< 1000px)
 
-- **Tab bar** at the bottom, 84px: Home, Trackers, Friends, You. Icon over a
+- **Tab bar** at the bottom, 60px and the home indicator inset, or 8px where
+  there is none (a browser showing its own toolbar; owner, 2026-12-31: D1's
+  84px left a gap over Safari's): Home, Trackers, Friends, You. Icon over a
   12px label. Active: the whole tab, icon and label together, on one
   `--fill-on` shape (50px tall, at most 84px wide, 16px corners), label at
   800 (owner, 2026-12-29: D1 drew a 60×30 pill behind the icon alone, which

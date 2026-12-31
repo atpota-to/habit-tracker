@@ -194,7 +194,12 @@
   --checkbox: 22px;
   --avatar-size: 40px;
   --icon: 20px;
-  --tabbar-h: 84px;         /* includes the home indicator inset */
+  /* Under the tabs: the home indicator's inset where there is one (an app on
+     the home screen), else the 8px the bar has above them. A mobile browser
+     with its own toolbar showing reports no inset, and draws that toolbar
+     below the bar. */
+  --tabbar-inset: max(8px, var(--safe-bottom));
+  --tabbar-h: calc(60px + var(--tabbar-inset));
   --sidebar-w: 232px;
   --rail-w: 320px;          /* 300-340 */
   --inspector-w: 340px;
