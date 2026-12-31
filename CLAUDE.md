@@ -116,6 +116,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   A push to `main` that touches it deploys it (`.github/workflows/consumer.yml`,
   `droplet/`; its `README.md`, "Deploy"): apply new SQL first, and don't edit it
   on the server.
+- `group-host/`: how to run an Atmosphere Groups host of our own (Bluesky's
+  group-host, pinned, on a droplet of its own at `groups.ethogram.app`, a
+  group's address `<name>.ethogram.app`): the settings, the proxy, and the
+  setup, upgrade and backup scripts. Installed 2026-12-31 on the droplet
+  `ethogram-groups`; the app isn't pointed at it yet. This folder is the
+  source: change a file here and send it, never on the droplet. Its
+  `README.md` says where it stands, and the one rule it puts on everything
+  else: nothing of ours sets a cookie for `.ethogram.app`.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
@@ -1945,8 +1953,10 @@ only guesses what to offer; a refusal is said in the host's words
 (`groupErrorWords`).
 
 Gated on both `ENABLE_SPACES` and `ENABLE_GROUPS`, with `GROUP_HOST_URL` naming
-the host New group starts groups on (`https://canopy.site` in production; unset,
-groups can be joined and run but not started). `/oauth/session`'s
+the host New group starts groups on (`https://canopy.site` in production; the
+host of our own, `https://groups.ethogram.app`, is up since 2026-12-31 and the
+setting hasn't been moved to it: `group-host/README.md`, "Pointing the app at
+it"; unset, groups can be joined and run but not started). `/oauth/session`'s
 `capabilities` says `groups`, `groupHost`, `groupGrant` (false for a sign-in
 from before groups were on: sign out and in again) and `groupNotify`. Sign-in
 adds the published set `include:org.atgrp.authParticipate`, a grant to list your

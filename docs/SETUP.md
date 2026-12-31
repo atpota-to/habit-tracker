@@ -46,6 +46,15 @@ on a server of its own) — plus **Supabase**.
   Leave `ENABLE_SPACES` on (SPACES.md says why). `GROUP_HOST_URL` is
   `https://canopy.site`, so New group can start an Atmosphere Group there, if
   that host lets the person (no group has been started from here yet).
+- ▢ **A group host of our own** (installed; the app isn't pointed at it yet):
+  Bluesky's group-host 0.16.0 runs at
+  `groups.ethogram.app` since 2026-12-31, on a droplet of its own
+  (`ethogram-groups`, 162.243.106.183), with a group's address
+  `<name>.ethogram.app`; `group-host/` is its source and its `README.md` the
+  runbook. The `groups` and `*` records of `ethogram.app` point at it, DNS
+  only. Its first group, `community.ethogram.app`, was started in its console
+  and resolves. Still to do: move `GROUP_HOST_URL` to it with the privacy
+  page's words (the README's "Pointing the app at it").
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
   The consumer indexes `org.atgrp.declaration` since 2026-12-29 (§6); Find a
   group stays hidden until there is one.
