@@ -107,7 +107,6 @@ import Testing
             YouSettings.signOutMessage(2, true, hasHealth: true), YouSettings.signOutClockWords, YouSettings.yourDataWords,
             YouSettings.updateCheckWords(true), YouSettings.updateCheckWords(false), YouSettings.updateCheckWords(nil),
             YouSettings.xpDifferenceWords(4000, 4160, locale: Self.locale),
-            YouSettings.xpDifferenceWords(4160, 4000, locale: Self.locale),
             YouSettings.agentAccessWords, YouSettings.agentTrackersWords(7), YouSettings.agentSpaceWords(1),
             YouSettings.agentSpaceWords(2), YouSettings.unitsWord(.metric), YouSettings.unitsWord(.imperial),
         ]
@@ -258,13 +257,13 @@ import Testing
         #expect(YouSettings.streakHonesty.contains("public") && YouSettings.streakHonestyFull.contains("public"))
     }
 
-    /// Streak badges are read at the moment given; XP never depends on the clock.
+    /// Streak badges are for the longest streak there has been, so time takes
+    /// none back; XP never depends on the clock.
     @Test func monthsLater() throws {
         let input = try PreviewAccount().levelingInput
         let then = Self.leveling(input), later = Self.leveling(input, now: Self.cal.make(2027, 2, 1, 12))
-        #expect(then.stats?.bestStreak == 13 && then.stats?.streakSum == 18)
-        #expect(later.stats?.bestStreak == 0 && later.stats?.streakSum == 0 && later.xp == then.xp)
-        #expect(then.earnedIds.contains("onFire") && !later.earnedIds.contains("onFire"))
+        #expect(then.stats?.bestStreak == 13 && later.stats?.bestStreak == 13 && later.xp == then.xp)
+        #expect(then.earnedIds.contains("onFire") && later.earnedIds == then.earnedIds)
     }
 
     // MARK: Badges
@@ -277,7 +276,7 @@ import Testing
             #expect(look.name.dropFirst() == look.name.dropFirst().lowercased())
         }
         #expect(YouSettings.badgeLook("onFire")
-            == BadgeLook(id: "onFire", icon: "run", color: .brick, name: "On fire", how: "Keep a tracker’s streak for 7 days."))
+            == BadgeLook(id: "onFire", icon: "run", color: .brick, name: "On fire", how: "Keep a streak for 7 days."))
         #expect(YouSettings.badgeLook("nope")
             == BadgeLook(id: "nope", icon: "star", color: .grey, name: "A badge", how: ""))
     }
@@ -364,15 +363,13 @@ import Testing
     @Test func whichTotalIsHigher() {
         func words(_ counted: Int, _ xp: Int) -> String { YouSettings.xpDifferenceWords(counted, xp, locale: Self.locale) }
         #expect(words(4160, 4160) == "" && words(0, 0) == "" && words(-5, 0) == "")
-        #expect(words(4172, 4160) == "This device counts 4,172 XP. Your total, 4,160 XP, comes from the server, "
-            + "which hasn’t counted your latest yet.")
+        // A server that is behind isn't counted, so there is nothing to say.
+        #expect(words(4172, 4160) == "" && words(1200, 0) == "")
         #expect(words(4160, 4260) == "This device counts 4,160 XP. Your total, 4,260 XP, comes from the server, "
             + "which also sees what other people’s records add.")
-        #expect(words(1200, 0) == "This device counts 1,200 XP. Your total, 0 XP, comes from the server, "
-            + "which hasn’t counted your latest yet.")
         #expect(words(0, 5) == "This device counts 0 XP. Your total, 5 XP, comes from the server, "
             + "which also sees what other people’s records add.")
-        #expect(words(1140, 1240).contains("Your total, 1,240 XP") && words(1240, 1140).contains("counts 1,240 XP"))
+        #expect(words(1140, 1240).contains("Your total, 1,240 XP"))
     }
 
     // MARK: Who can like and reply, for every tracker

@@ -232,6 +232,9 @@ import Observation
     /// snapshot too: the next launch counts them when this one ends before it
     /// could.
     @ObservationIgnored var recounts: Set<String> = []
+    /// The highest level this device has said, in the snapshot and never in a
+    /// record (`LevelClaim`); nil before the first.
+    @ObservationIgnored public internal(set) var levelSaid: Int?
     /// The posts that are due are being sent.
     @ObservationIgnored var isSharing = false
     /// A clock being stopped: `stopClock` must not start again inside itself.
@@ -385,7 +388,7 @@ import Observation
 
     /// The account's records as they are kept on this device: what a file of
     /// the whole account is made from.
-    public var snapshot: StoreSnapshot { StoreSnapshot(slices, runningTimer: runningTimer, known: known, recounts: recounts) }
+    public var snapshot: StoreSnapshot { StoreSnapshot(slices, runningTimer: runningTimer, known: known, recounts: recounts, levelSaid: levelSaid) }
 
     /// Writes the snapshot, Apple Health's figures, and what the outbox's log
     /// misses, now: the app is leaving the screen.

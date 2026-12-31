@@ -357,7 +357,7 @@ check('every badge has a look: an icon, a label colour, a name and how to earn i
 
 check('the gallery splits earned and locked, and wears only an earned badge', () => {
   const g = Y.badgeGallery(leveling.earnedIds, 'onFire')
-  eq(g.earned.map((b) => b.id), ['firstSteps', 'onFire', 'centurion', 'collector', 'finisher', 'dedicated', 'competitor'])
+  eq(g.earned.map((b) => b.id), ['firstSteps', 'onFire', 'unstoppable', 'centurion', 'collector', 'finisher', 'dedicated', 'competitor'])
   eq(g.earned.length + g.locked.length, BADGES.length)
   eq(g.wearing?.id, 'onFire')
   eq(Y.badgeGallery(leveling.earnedIds, 'ambassador').wearing, null, 'a badge not earned is not worn')
@@ -365,7 +365,7 @@ check('the gallery splits earned and locked, and wears only an earned badge', ()
   eq(Y.badgeGallery(leveling.earnedIds, 'onFire').lost, null)
   eq(Y.badgeGallery([], '').wearing, null)
   eq(Y.badgeGallery([], '').lost, null)
-  eq(Y.stackOrder(g.earned, g.wearing).slice(0, 3), ['onFire', 'firstSteps', 'centurion'], 'the worn badge leads the stack')
+  eq(Y.stackOrder(g.earned, g.wearing).slice(0, 3), ['onFire', 'firstSteps', 'unstoppable'], 'the worn badge leads the stack')
   eq(Y.stackOrder(g.earned, null).slice(0, 2), ['firstSteps', 'onFire'])
   eq(Y.stackOrder(g.earned, Y.badgeLook('ambassador')).slice(0, 1), ['firstSteps'], 'a badge not held never jumps the stack')
   eq(Y.badgesWord(7), '7 badges')
@@ -374,10 +374,11 @@ check('the gallery splits earned and locked, and wears only an earned badge', ()
 })
 
 // ---------------------------------------------------------------- XP
-check('streak badges are read at the moment given, not the real clock', () => {
-  ok(leveling.stats.bestStreak > 0, `the fixture has a streak at its moment (${leveling.stats.bestStreak})`)
+check('streak badges are for the longest streak there has been, so time takes none back', () => {
+  eq(leveling.stats.bestStreak, 31, 'the fixture’s longest, a check-in’s')
   const later = deriveLeveling({ ...state, now: new Date(2027, 2, 1, 12) })
-  eq(later.stats.bestStreak, 0, 'months later, with nothing logged since, no streak is current')
+  eq(later.stats.bestStreak, 31, 'months later, with nothing logged since')
+  eq(later.earnedIds, leveling.earnedIds)
   eq(later.xp, leveling.xp, 'XP never depends on the clock (streaks feed badges only)')
 })
 
@@ -489,11 +490,10 @@ check('"Use it for all" says a sentence for every mode, never the label dropped 
   for (const m of ['everyone', 'followers', 'following', 'mutuals', 'nobody']) ok(!/\b(use|uses)\b/.test(Y.engagementAppliedWords(m, 2)), `no "now use ${m}": ${Y.engagementAppliedWords(m, 2)}`)
 })
 
-check('the XP note gives the reason that fits which total is higher', () => {
+check('the XP note speaks only when the server has seen more (check-leveling has the totals)', () => {
   eq(Y.xpDifferenceWords(4160, 4160), '', 'agreeing totals say nothing')
-  ok(/hasn’t counted your latest/.test(Y.xpDifferenceWords(4172, 4160)) && !/other people/.test(Y.xpDifferenceWords(4172, 4160)), 'the server behind: not counted yet')
-  ok(/other people’s records/.test(Y.xpDifferenceWords(4160, 4260)), 'the server ahead: what others add (invites)')
-  ok(Y.xpDifferenceWords(4172, 4160).startsWith('This device counts 4,172 XP. Your total, 4,160 XP,'), 'both figures, in the locale')
+  eq(Y.xpDifferenceWords(4172, 4160), '', 'a server that is behind isn’t counted')
+  eq(Y.xpDifferenceWords(4160, 4260), 'This device counts 4,160 XP. Your total, 4,260 XP, comes from the server, which also sees what other people’s records add.')
 })
 
 check('agent access names how many trackers the instructions cover', () => {

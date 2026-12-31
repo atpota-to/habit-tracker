@@ -110,7 +110,7 @@ let sessionGen = 0
 // session read them whole (ms), or null; `bskyFailed`, that the last read
 // didn't come back. Screens read `graph`, isFollowing, isBlocked and
 // blockedDids; only XP, the export and Delete account count the records.
-const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, entryParts: [], partsAt: null, folderParts: [], folderPartsAt: null, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], bsky: null, bskyAt: null, bskyFailed: false, graph: EMPTY_GRAPH, loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
+const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, entryParts: [], partsAt: null, folderParts: [], folderPartsAt: null, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], levelSaid: null, bsky: null, bskyAt: null, bskyFailed: false, graph: EMPTY_GRAPH, loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
 let state = { ...INITIAL_STATE }
 // The 'self' singletons whose value the PDS confirmed (a record, or null for
 // absent): by a load this session, or by the one the snapshot was saved after.
@@ -234,6 +234,7 @@ function persist() {
         runningTimer: state.runningTimer,
         checkins: state.checkins,
         checkinRecords: state.checkinRecords,
+        levelSaid: state.levelSaid,
         known: [...known],
       }),
     )
@@ -340,6 +341,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
       timerConflicts: findSessionConflicts(cached.entriesByTracker || {}),
       checkins: cached.checkins || null,
       checkinRecords: cached.checkinRecords || [],
+      levelSaid: Number.isFinite(cached.levelSaid) ? cached.levelSaid : null,
       bsky,
       bskyAt: null,
       bskyFailed: false,
@@ -6640,10 +6642,18 @@ export async function saveProgress(fields = {}) {
 export function equipBadge(badgeId) {
   return saveProgress({ equippedBadge: badgeId || '' })
 }
-// Record that the user has seen the celebration up to `level` (so we don't replay
-// it). Also used to silently initialize claimedLevel for existing accounts.
+// Record that a level was said (so it isn't said again), in the public progress
+// record: never a level private spaces lifted (utils/levelClaim.js). Also used
+// to silently initialize claimedLevel for existing accounts.
 export function markLevelClaimed(level) {
   return saveProgress({ claimedLevel: Math.max(0, Math.floor(level) || 0) })
+}
+// The same on this device alone (`levelSaid`, in its snapshot and never a
+// record), where your own level counts whole.
+export function markLevelSaid(level) {
+  if (!did) return
+  set({ levelSaid: Math.max(0, Math.floor(level) || 0) })
+  persist()
 }
 
 // ---- referral attribution (synced singleton, rkey 'self') ------------------

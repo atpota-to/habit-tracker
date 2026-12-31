@@ -978,10 +978,24 @@ export function streak(checkin, occurrenceRecords, today, opts = {}) {
 
   const cur = walk(current)
 
-  // A run can only be longest at its last kept period (one whose next isn't kept).
-  let longest = cur.length
-  for (const k of kept.keys()) {
-    if (judge(k) === 'met' && judge(addDays(k, step)) !== 'met') longest = Math.max(longest, walk(k).length)
+  // The longest run ending at any period, in one pass on from the first kept
+  // (walking back from each run's end costs the square of a long history):
+  // `fresh` is the run ending where the pass has got to, `spent` the same run
+  // once its week's rest day has gone to a later day.
+  let longest = 0
+  let fresh = 0
+  let spent = 0
+  for (let k = earliest; k && k <= current; k = addDays(k, step)) {
+    if (weekStart(k) === k) spent = fresh
+    const j = judge(k)
+    if (j === 'met') {
+      fresh++
+      spent++
+      longest = Math.max(longest, fresh)
+    } else if (j === 'miss') {
+      fresh = restAllowed ? spent : 0
+      spent = 0
+    }
   }
   return { length: cur.length, unit, longest, thisPeriodMet: judge(current) === 'met', rested: cur.rested }
 }

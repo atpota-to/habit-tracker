@@ -66,6 +66,7 @@ public extension TrackerStore {
         }
         known = snapshot.knownSlices
         recounts = Set(snapshot.recount ?? [])
+        levelSaid = snapshot.levelSaid
         slices = painted
         runningTimer = running
         timerConflicts = Analytics.findSessionConflicts(painted.entriesByTracker)
@@ -161,6 +162,7 @@ public extension TrackerStore {
         deletedRows = []
         syncing = []
         recounts = []
+        levelSaid = nil
         isSharing = false
         isStoppingClock = false
         heldRkeys = nil

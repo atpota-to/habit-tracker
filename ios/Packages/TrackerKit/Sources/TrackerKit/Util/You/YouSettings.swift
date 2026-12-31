@@ -451,8 +451,8 @@ public extension YouSettings {
     private static let looks: [String: BadgeLook] = {
         let rows: [(String, String, TrackerLabel, String, String)] = [
             ("firstSteps", "garden", .moss, "First steps", "Log your first entry."),
-            ("onFire", "run", .brick, "On fire", "Keep a tracker’s streak for 7 days."),
-            ("unstoppable", "star", .plum, "Unstoppable", "Keep a tracker’s streak for 30 days."),
+            ("onFire", "run", .brick, "On fire", "Keep a streak for 7 days."),
+            ("unstoppable", "star", .plum, "Unstoppable", "Keep a streak for 30 days."),
             ("centurion", "count", .slate, "Centurion", "Log 100 entries."),
             ("collector", "form", .kraft, "Collector", "Keep 5 trackers."),
             ("finisher", "flag", .mustard, "Finisher", "Finish a step of a project."),
@@ -554,18 +554,19 @@ public extension YouSettings {
         }
     }
 
-    /// Achievements' note when the server's total and this device's count
-    /// differ, with the reason that fits: under the count, it hasn't caught up
-    /// with the latest records yet; over it, it also sees what other people's
-    /// records add (invites). "" when they agree.
+    /// Achievements' note when the server's total is over this device's count:
+    /// it also sees what other people's records add (invites). "" otherwise: a
+    /// server that is behind isn't counted (`Leveling.own`).
     static func xpDifferenceWords(_ counted: Int, _ xp: Int, locale: Locale) -> String {
         let here = max(0, counted), total = max(0, xp)
-        if here == total { return "" }
-        let start = "This device counts \(grouped(here, locale)) XP. "
-            + "Your total, \(grouped(total, locale)) XP, comes from the server"
-        return here > total ? "\(start), which hasn’t counted your latest yet."
-            : "\(start), which also sees what other people’s records add."
+        if total <= here { return "" }
+        return "This device counts \(grouped(here, locale)) XP. "
+            + "Your total, \(grouped(total, locale)) XP, comes from the server, which also sees what other people’s records add."
     }
+
+    /// Where your own XP includes what private spaces earned: what other
+    /// people's view leaves out.
+    static let privateXpNote = "What you keep in private spaces counts here, but not in the level other people see."
 }
 
 // MARK: Sign out

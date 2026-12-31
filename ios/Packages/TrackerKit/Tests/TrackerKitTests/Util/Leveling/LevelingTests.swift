@@ -128,7 +128,7 @@ import Testing
         #expect(only(LevelStats(challengesJoined: 1)) == ["competitor"])
         #expect(only(LevelStats(follows: 5)) == ["connected"])
         #expect(only(LevelStats(dashboards: 1)) == ["analyst"])
-        #expect(only(LevelStats(autoEntries: 999, streakSum: 999, folders: 999, groupNames: 9, challengesCreated: 9,
+        #expect(only(LevelStats(autoEntries: 999, folders: 999, groupNames: 9, challengesCreated: 9,
                                 likes: 999)) == [])
     }
 
@@ -191,19 +191,79 @@ import Testing
         #expect(Self.stats(linked, []).milestones == 0)
     }
 
-    /// A streak is a number's or a clock's (sessions a day); a journal's isn't counted.
-    @Test func streaks() {
-        let goal: JSONValue = ["type": "streak", "cadence": ["frequency": "daily", "timesPerPeriod": 1]]
-        let days = ["2026-10-16", "2026-10-17", "2026-10-18"]
-        func input(_ kinds: [String]) -> LevelingInput {
-            let trackers = kinds.map { Self.tracker($0, $0, ["goal": goal]) }
-            let rows = days.map { Self.entry($0, ["date": .string($0), "value": 1]) }
-            return LevelingInput(trackers: trackers, entriesByTracker: Dictionary(uniqueKeysWithValues: trackers.map { ($0.uri, rows) }))
+    static let streakGoal: JSONValue = ["type": "streak", "cadence": ["frequency": "daily", "timesPerPeriod": 1]]
+
+    /// The last `n` days up to `ending`, a log on each.
+    static func daily(_ n: Int, ending: String = "2026-10-18") -> [EntryRef] {
+        let cal = leveling.cal, last = cal.parseLocal(day: ending)!
+        return (0..<n).map { entry("e\($0)", ["date": .string(cal.dayKey(cal.addingDays(-$0, to: last))), "value": 1]) }
+    }
+
+    /// Every tracker with a streak goal, whatever it is made of; none without.
+    @Test(arguments: ["number", "time", "list", "dataset", "game"])
+    func streaksOnATracker(_ kind: String) {
+        let t = Self.tracker(kind, "x", ["goal": Self.streakGoal])
+        #expect(Self.stats(t, Self.daily(30)).bestStreak == 30)
+        #expect(Self.stats(Self.tracker(kind, "x"), Self.daily(30)).bestStreak == 0)
+    }
+
+    /// The longest there has been: a break takes nothing back.
+    @Test func aStreakThatEnded() {
+        let t = Self.tracker("number", "x", ["goal": Self.streakGoal])
+        let rows = Self.daily(31, ending: "2026-08-20") + Self.daily(3)
+        let got = Self.leveling.derive(LevelingInput(trackers: [t], entriesByTracker: [t.uri: rows]), now: Self.now)
+        #expect(got.stats?.bestStreak == 31 && got.earnedIds.contains("unstoppable"))
+        // Nothing after today counts.
+        #expect(Self.stats(t, Self.daily(9, ending: "2026-10-20")).bestStreak == 7)
+    }
+
+    static func occurrence(_ id: String, _ day: String) -> OccurrenceRecord {
+        OccurrenceRecord(rkey: "\(id)-\(day)-1", value: ["checkin": .string(id), "date": .string(day), "n": 1, "finishedAt": .string("\(day)T20:00:00.000Z")])
+    }
+
+    /// A check-in's by its own rules (a rest day a week), and it outlives the
+    /// check-in.
+    @Test func streaksOnACheckin() {
+        let days = Self.daily(12).compactMap { $0.value["date"]?.stringValue }.filter { $0 != "2026-10-14" }
+        let evening = CheckinsValue(raw: ["checkins": [["id": "evening", "name": "Evening", "trackers": [], "schedule": ["kind": "times", "count": 1]]]])
+        let records = days.map { Self.occurrence("evening", $0) }
+        func best(_ checkins: CheckinsValue?, _ records: [OccurrenceRecord], _ memory: Leveling.Memory = .init()) -> Int {
+            Self.leveling.deriveStats(LevelingInput(checkins: checkins, occurrences: records), now: Self.now, memory: memory).bestStreak
         }
-        let two = Self.leveling.deriveStats(input(["number", "time"]), now: Self.now)
-        #expect(two.streakSum == 6 && two.bestStreak == 3)
-        let none = Self.leveling.deriveStats(input(["list", "dataset", "game"]), now: Self.now)
-        #expect(none.streakSum == 0 && none.bestStreak == 0)
+        #expect(best(evening, records) == 11)
+        #expect(best(CheckinsValue(raw: ["checkins": []]), records) == 11 && best(nil, records) == 11, "the check-in removed")
+        #expect(best(evening, []) == 0 && best(evening, [OccurrenceRecord(value: [:])]) == 0)
+        let memory = Leveling.Memory()
+        #expect(best(evening, records, memory) == 11 && best(evening, Array(records.prefix(3)), memory) == 3 && best(evening, records, memory) == 11)
+        #expect(Self.leveling.derive(LevelingInput(checkins: evening, occurrences: records), now: Self.now).xp == 0, "a badge, never XP")
+    }
+
+    // MARK: Yours, and what other people see
+
+    @Test func whatIsInASpaceCountsForYouAlone() {
+        let me = "did:plc:me/app.ethogram", at = "at:space/did:plc:me/app.ethogram.group/3abc/\(me)"
+        let mine = TrackerRef(uri: "\(at).number/a", rkey: "a", collection: "app.ethogram.number", value: [:])
+        let seen = TrackerRef(uri: "at://\(me).number/b", rkey: "b", collection: "app.ethogram.number", value: [:])
+        let log = Self.entry("e", ["date": "2026-10-18", "value": 1])
+        let got = Self.leveling.derive(LevelingInput(
+            trackers: [mine, seen], entriesByTracker: [mine.uri: [log], seen.uri: [log]], folders: [Self.folder("\(at).folder/self")],
+            challenges: 1, participations: 1, spaceChallenges: 1, spaceParticipations: 1), now: Self.now)
+        // check-leveling's figures.
+        #expect(got.xp == 2 * 20 + 2 * 12 + 4 + 8 + 50 + 30)
+        #expect(got.publicXp == 20 + 12 + 4 && got.privateXp == got.xp - 36 && got.publicLevel == 1)
+        let open = Self.leveling.derive(LevelingInput(trackers: [seen], entriesByTracker: [seen.uri: [log]], challenges: 1), now: Self.now)
+        #expect(open.publicXp == open.xp && open.privateXp == 0)
+    }
+
+    @Test func theHigherOfTheTwo() {
+        let t = Self.tracker("number", "x")
+        let local = Self.leveling.derive(LevelingInput(trackers: [t], entriesByTracker: [t.uri: Self.daily(5)]), now: Self.now)
+        #expect(local.xp == 100 && local.level == 2)
+        for remote in [nil, 0, 84, 100] as [Int?] { #expect(Leveling.own(local, remote: remote) == local) }
+        let more = Leveling.own(local, remote: 300)
+        #expect(more.xp == 300 && more.level == 3 && more.publicLevel == 3 && more.title == "Habitual")
+        #expect(more.sources == local.sources && more.earnedIds == local.earnedIds && more.stats == local.stats)
+        #expect(Leveling.own(local, remote: .max).xp > 1 << 61)
     }
 
     // MARK: Areas and the groups you named
@@ -237,7 +297,7 @@ import Testing
         let s = LevelStats(entries: 3, activeDays: 2, trackers: 2, folders: 3, groupNames: 1)
         #expect(Leveling.computeXp(s).sources.map { "\($0.label) \($0.count) / \($0.xp)" }
             == ["Logs 3 / 36", "Active days 2 / 8", "Trackers 2 / 40", "Areas 2 / 16", "Groups you named 1 / 8"])
-        let one = LevelStats(entries: 1, autoEntries: 1, activeDays: 1, streakSum: 1, bestStreak: 1, milestones: 1,
+        let one = LevelStats(entries: 1, autoEntries: 1, activeDays: 1, bestStreak: 1, milestones: 1,
                              trackers: 1, folders: 2, groupNames: 1, challengesCreated: 1, challengesJoined: 1,
                              dashboards: 1, follows: 1, likes: 1, referrals: 1)
         #expect(Leveling.computeXp(one).sources.map { "\($0.key) \($0.label) \($0.xp)" } == [
@@ -301,6 +361,8 @@ import Testing
     struct Account {
         var input: LevelingInput
         var did: String
+        /// `input` with the account's check-ins and their occurrences.
+        var withCheckins: LevelingInput
 
         /// A variant of `preview-london-2026-10-18T2020.json`, as the store holds it.
         init(_ variant: String) throws {
@@ -322,6 +384,9 @@ import Testing
                 folders: records(snapshot["folders"], "app.ethogram.folder"),
                 challenges: count("challenges"), participations: count("participations"), dashboards: count("dashboards"),
                 follows: count("follows"), likes: count("likes"))
+            withCheckins = input
+            withCheckins.checkins = snapshot["checkins"]?.objectValue?["value"]?.objectValue.map(CheckinsValue.init(raw:))
+            withCheckins.occurrences = try records(snapshot["checkinRecords"], "app.ethogram.checkin").map(OccurrenceRecord.init)
         }
     }
 
@@ -329,7 +394,7 @@ import Testing
         let got = Self.leveling.derive(try Account("artboard").input, now: Self.now)
         #expect(got.xp == 4160 && got.level == 9 && got.title == "Committed")
         // Node.
-        #expect(got.stats == LevelStats(entries: 282, activeDays: 58, streakSum: 18, bestStreak: 13, milestones: 5,
+        #expect(got.stats == LevelStats(entries: 282, activeDays: 58, bestStreak: 13, milestones: 5,
                                         trackers: 10, folders: 2, challengesCreated: 2, challengesJoined: 2, follows: 3))
         #expect(got.earnedIds == ["firstSteps", "onFire", "centurion", "collector", "finisher", "dedicated", "competitor"])
         #expect(got.earnedBadges.map(\.id) == got.earnedIds)
@@ -337,21 +402,25 @@ import Testing
         #expect(got.progress.toNext == 340)
     }
 
-    /// XP never reads the clock; the streak badges do.
+    /// XP never reads the clock, and time takes no streak badge back.
     @Test func monthsLater() throws {
         let got = Self.leveling.derive(try Account("artboard").input, now: Self.at("2027-03-01T12:00:00Z"))
-        #expect(got.xp == 4160)
-        #expect(got.stats?.bestStreak == 0 && got.stats?.streakSum == 0)
-        #expect(!got.earnedIds.contains("onFire"))
+        #expect(got.xp == 4160 && got.stats?.bestStreak == 13 && got.earnedIds.contains("onFire"))
+    }
+
+    /// With its check-ins: `check-you`'s 31, the evening one's longest.
+    @Test func withItsCheckins() throws {
+        let account = try Account("artboard")
+        let got = Self.leveling.derive(account.withCheckins, now: Self.now)
+        #expect(got.stats?.bestStreak == 31 && got.earnedIds.contains("unstoppable") && got.xp == 4160 && got.publicXp == 4160)
     }
 
     /// Node, for each account the fixture holds.
-    @Test(arguments: [("count", 4160, 18), ("evening:2", 4172, 19), ("no-checkins", 4160, 18), ("random-due", 4160, 18),
-                      ("dashboards", 4160, 18), ("metrics,private-fields", 4440, 18), ("workouts", 4520, 18),
-                      ("areas", 4160, 18)])
-    func everyAccount(_ variant: String, _ xp: Int, _ streakSum: Int) throws {
+    @Test(arguments: [("count", 4160), ("evening:2", 4172), ("no-checkins", 4160), ("random-due", 4160), ("dashboards", 4160),
+                      ("metrics,private-fields", 4440), ("workouts", 4520), ("areas", 4160)])
+    func everyAccount(_ variant: String, _ xp: Int) throws {
         let got = Self.leveling.derive(try Account(variant).input, now: Self.now)
-        #expect(got.xp == xp && got.stats?.streakSum == streakSum && got.stats?.bestStreak == 13)
+        #expect(got.xp == xp && got.stats?.bestStreak == 13)
         #expect(got.earnedIds.contains("analyst") == (variant == "dashboards"))
     }
 

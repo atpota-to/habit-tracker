@@ -18,7 +18,7 @@ import TrackerKit
         goals = GoalWatcher(store: store, celebrations: celebrations, clock: clock)
         celebration = CelebrationEffect(celebrations: celebrations, toasts: toasts)
         levels = LevelWatcher(store: store, celebrations: celebrations, toasts: toasts, router: router,
-                              level: { leveling.status == .ready ? leveling.level : nil })
+                              level: { leveling.status == .ready ? (leveling.level, leveling.publicLevel) : nil })
         stops = ReconcileTimerWatcher(store: store, toasts: toasts, router: router)
     }
 

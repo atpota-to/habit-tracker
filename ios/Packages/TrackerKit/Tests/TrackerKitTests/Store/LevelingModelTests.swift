@@ -16,7 +16,7 @@ private let levels = "trackerapp_levels", referrals = "trackerapp_referrals"
         social.world.log(run, 1)
     }
 
-    @Test func onThisDeviceUntilTheAppViewSays() async throws {
+    @Test func onThisDeviceUntilTheAppViewHasMore() async throws {
         let social = try await SocialWorld()
         await social.world.signIn()
         logged(social)
@@ -32,6 +32,79 @@ private let levels = "trackerapp_levels", referrals = "trackerapp_referrals"
         // No proof that it is up: a level can be read where a feed can't.
         #expect(!social.appView.live)
         model.stop()
+    }
+
+    /// A log counts at once: the AppView is always a moment behind it.
+    @Test func aServerThatIsBehindIsNotCounted() async throws {
+        let social = try await SocialWorld()
+        await social.world.signIn()
+        logged(social)
+        social.net.rows(levels, [["did": .string(me), "xp": 52, "equipped_badge": ""]])
+        let model = LevelingModel(social.cx)
+        model.start()
+        await social.settle()
+        #expect(model.source == .local && model.summary.xp == 52 && model.level == 1)
+        for day in ["2026-10-14", "2026-10-15", "2026-10-16"] { social.world.log(social.store.trackers[0], 1, on: day) }
+        #expect(model.summary.xp == 100 && model.level == 2 && model.publicLevel == 2, "before anything answers")
+        await social.settle()
+        #expect(model.summary.xp == 100 && model.level == 2 && model.source == .local, "the server still says 52")
+        model.stop()
+    }
+
+    /// Higher than this device's count: other people's records, or a deleted
+    /// one it hasn't heard of yet, so it is asked once more.
+    @Test func aHigherOneIsAskedOnceMore() async throws {
+        let social = try await SocialWorld()
+        await social.world.signIn()
+        logged(social)
+        social.net.rows(levels, [["did": .string(me), "xp": 68, "equipped_badge": ""]])
+        let model = LevelingModel(social.cx)
+        model.start()
+        await social.until { model.source == .appView }
+        #expect(model.summary.xp == 68 && social.net.asked(levels).count == 1)
+        social.net.rows(levels, [["did": .string(me), "xp": 52, "equipped_badge": ""]])
+        social.world.timers.advance(ms: 5000)
+        await social.settle()
+        #expect(model.summary.xp == 52 && model.source == .local && social.net.asked(levels).count == 2)
+        social.world.timers.advance(ms: 60_000)
+        await social.settle()
+        #expect(social.net.asked(levels).count == 2)
+        model.stop()
+    }
+
+    /// What a private space holds counts for you, whatever the server has.
+    @Test func whatPrivateSpacesEarn() async throws {
+        let social = try await SocialWorld()
+        await social.world.signIn()
+        logged(social)
+        let home = "at:space/\(me)/app.ethogram.personal/self/\(me)/app.ethogram"
+        let sleep = RepoRecord(uri: "\(home).number/sleep", rkey: "sleep", collection: "app.ethogram.number", value: ["name": "Sleep"])
+        social.store.trackers.append(sleep)
+        social.store.entriesByTracker[sleep.uri] = (1...9).map {
+            RepoRecord(uri: "\(home).entry/s\($0)", rkey: "s\($0)", collection: "app.ethogram.entry", value: ["date": .string("2026-10-0\($0)"), "value": 1])
+        }
+        let model = LevelingModel(social.cx)
+        // 52, and a tracker × 20, 9 logs × 12, 9 days × 4.
+        #expect(model.summary.xp == 216 && model.summary.publicXp == 52 && model.summary.privateXp == 164)
+        #expect(model.level == 2 && model.publicLevel == 1)
+        social.net.rows(levels, [["did": .string(me), "xp": 152, "equipped_badge": ""]])
+        model.start()
+        await social.until { model.source == .appView }
+        #expect(model.summary.xp == 316 && model.level == 3 && model.summary.publicXp == 152 && model.publicLevel == 2)
+        model.stop()
+    }
+
+    /// The mark this device keeps of the level it said, whole; the record has
+    /// only what other people see.
+    @Test func theLevelThisDeviceSaid() async throws {
+        let social = try await SocialWorld()
+        social.store.markLevelSaid(5)
+        #expect(social.store.levelSaid == nil, "signed out")
+        await social.world.signIn()
+        social.store.markLevelSaid(13)
+        #expect(social.store.levelSaid == 13 && social.store.snapshot.levelSaid == 13 && social.store.progress == nil)
+        await social.change(to: "did:plc:two")
+        #expect(social.store.levelSaid == nil)
     }
 
     @Test func itIsAskedAgainAsYouLog() async throws {

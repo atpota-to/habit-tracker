@@ -1410,11 +1410,17 @@ started from `TrackerApp`) that:
   repeats.
 - **LevelWatcher**: when `useLeveling` (TrackerKit `LevelingModel`) is
   ready and the level holds for 1.5 s, and a load this session came back
-  complete (`loadedAt`): no `claimedLevel` → `markLevelClaimed(level)`
-  silently; `level > claimed` → toast `Level {n} · {title}` (info, 8 s;
-  title = `titleUnlockedBetween(claimed, level) ?? titleForLevel(level)`)
-  with `See it` → `openAchievements()`, then `markLevelClaimed(level)`.
-  Never lowers. Waits while celebrations are held (§4.1) unless adopting.
+  complete (`loadedAt`), it does what `LevelClaim.step` says
+  (`utils/levelClaim.js#claimStep`): a rise over the highest mark → toast
+  `Level {n} · {title}` (info, 8 s; title = `titleUnlockedBetween(from, level)
+  ?? titleForLevel(level)`) with `See it` → `openAchievements()`. Two marks,
+  neither ever lowered: the progress record's `claimedLevel`
+  (`markLevelClaimed`), which is public and so holds at most the level other
+  people see (`publicLevel`), and this device's `levelSaid` (`markLevelSaid`,
+  in the snapshot), your own level whole. The first level ever read is taken
+  without a word, and so is the first on a device with no mark where private
+  spaces make up part of it. Waits while celebrations are held (§4.1) unless
+  nothing was ever said.
 - **GoalWatcher**: on every store change while ready, read (and, while not
   held, say): diff
   `Completions.snapshot(trackers, entriesByTracker, now:, partsState:,

@@ -769,6 +769,19 @@ group('streak · daily, one rest day a week (D3)', () => {
   const runs = [...Array.from({ length: 10 }, (_, i) => occ('evening', back(30 + i), 1)), ...Array.from({ length: 4 }, (_, i) => occ('evening', back(1 + i), 1))]
   const lr = streak(evening, runs, TODAY)
   ok(lr.length === 4 && lr.longest === 10, 'a 10-day run then a fresh 4')
+  // It is the most the streak ever read, day by day, on any history.
+  let seed = 11
+  const chance = (p) => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648 < p
+  const off = []
+  for (const schedule of [{ kind: 'times' }, { kind: 'times', days: [1, 2, 4, 5, 7] }, { kind: 'random', count: 2 }, { kind: 'count', count: 2 }, { kind: 'count', count: 3, per: 'week' }, { kind: 'anytime' }]) {
+    for (let run = 0; run < 12; run++) {
+      const c = { id: 'any', schedule, ...(run % 3 ? {} : { pauses: [{ start: iso(back(31), '08:00'), end: iso(back(24), '08:00') }] }) }
+      const recs = Array.from({ length: 60 }, (_, i) => i).flatMap((i) => [1, 2].filter((n) => chance(n === 1 ? 0.8 : 0.6)).map((n) => occ('any', back(i), n)))
+      const most = Math.max(...Array.from({ length: 61 }, (_, i) => streak(c, recs, back(60 - i)).length))
+      if (streak(c, recs, TODAY).longest !== most) off.push(`${JSON.stringify(schedule)}: ${streak(c, recs, TODAY).longest}, not ${most}`)
+    }
+  }
+  ok(off.length === 0, `the longest is the most it ever read${off.length ? ` (${off[0]})` : ''}`)
 
   // Malformed.
   ok(same(streak(evening, [], TODAY), { length: 0, unit: 'day', longest: 0, thisPeriodMet: false, rested: 0 }), 'no records')

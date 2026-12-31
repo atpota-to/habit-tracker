@@ -3,10 +3,14 @@
 // on any device and offline. Streaks and dashboards earn badges only.
 //
 // PARITY: `XPWeights` is mirrored by the `trackerapp_levels` view
-// (`sql/017`, re-created in `018`, `019`, `022` and `023`). The AppView's
-// number wins online; this is the offline fallback, and the two must score the
-// same records the same way. Referrals are the AppView's alone (other people
-// write them), passed in.
+// (`sql/017`, re-created in `018`, `019`, `022` and `023`): the view is what
+// other people see of your level, this is what you see, and the two must score
+// the same public records the same way. Referrals are the AppView's alone
+// (other people write them), passed in.
+//
+// Two totals. Yours counts everything you log, what you keep in a private space
+// included; the public one leaves the spaces out, since no server ever sees
+// them (`publicXp`, `own(_:remote:)`).
 //
 // The JS reads the real clock when it is given none, or an Invalid Date; here
 // `now` is always passed (C-31). XP is a whole number, so `Int`; a figure too
@@ -133,7 +137,7 @@ public struct LevelStats: Sendable, Hashable {
     /// Connected or imported, counted the same way.
     public var autoEntries: Int
     public var activeDays: Int
-    public var streakSum: Int
+    /// The longest streak ever kept, on a tracker or a check-in.
     public var bestStreak: Int
     public var milestones: Int
     public var trackers: Int
@@ -148,14 +152,13 @@ public struct LevelStats: Sendable, Hashable {
     public var likes: Int
     public var referrals: Int
 
-    public init(entries: Int = 0, autoEntries: Int = 0, activeDays: Int = 0, streakSum: Int = 0, bestStreak: Int = 0,
+    public init(entries: Int = 0, autoEntries: Int = 0, activeDays: Int = 0, bestStreak: Int = 0,
                 milestones: Int = 0, trackers: Int = 0, folders: Int = 0, groupNames: Int = 0,
                 challengesCreated: Int = 0, challengesJoined: Int = 0, dashboards: Int = 0, follows: Int = 0,
                 likes: Int = 0, referrals: Int = 0) {
         self.entries = entries
         self.autoEntries = autoEntries
         self.activeDays = activeDays
-        self.streakSum = streakSum
         self.bestStreak = bestStreak
         self.milestones = milestones
         self.trackers = trackers
@@ -244,10 +247,17 @@ public struct LevelingInput: Sendable {
     public var likes: Int
     /// The AppView's count, 0 offline.
     public var referrals: Int
+    /// The check-ins as they are set up, and every occurrence of one.
+    public var checkins: CheckinsValue?
+    public var occurrences: [OccurrenceRecord]
+    /// How many of `challenges` and `participations` are in a space.
+    public var spaceChallenges: Int
+    public var spaceParticipations: Int
 
     public init(trackers: [TrackerRef] = [], entriesByTracker: [String: [EntryRef]] = [:], folders: [FolderRef] = [],
                 challenges: Int = 0, participations: Int = 0, dashboards: Int = 0, follows: Int = 0, likes: Int = 0,
-                referrals: Int = 0) {
+                referrals: Int = 0, checkins: CheckinsValue? = nil, occurrences: [OccurrenceRecord] = [],
+                spaceChallenges: Int = 0, spaceParticipations: Int = 0) {
         self.trackers = trackers
         self.entriesByTracker = entriesByTracker
         self.folders = folders
@@ -257,6 +267,25 @@ public struct LevelingInput: Sendable {
         self.follows = follows
         self.likes = likes
         self.referrals = referrals
+        self.checkins = checkins
+        self.occurrences = occurrences
+        self.spaceChallenges = spaceChallenges
+        self.spaceParticipations = spaceParticipations
+    }
+
+    /// `publicState`: without what is kept in a space, which no server sees;
+    /// nil when there is nothing in one.
+    fileprivate var outsideSpaces: LevelingInput? {
+        func isOut(_ uri: String) -> Bool { !SpaceURI.isSpace(uri) }
+        var out = self
+        out.trackers = trackers.filter { isOut($0.uri) }
+        out.entriesByTracker = entriesByTracker.filter { isOut($0.key) }
+        out.folders = folders.filter { isOut($0.uri) }
+        out.challenges = max(0, challenges - spaceChallenges)
+        out.participations = max(0, participations - spaceParticipations)
+        let isSame = out.trackers.count == trackers.count && out.entriesByTracker.count == entriesByTracker.count
+            && out.folders.count == folders.count && out.challenges == challenges && out.participations == participations
+        return isSame ? nil : out
     }
 }
 
@@ -265,12 +294,20 @@ public struct LevelingInput: Sendable {
 public struct LevelingSummary: Sendable, Hashable {
     public var stats: LevelStats?
     public var xp: Int
+    /// The part of `xp` that public records earned: all of it, but for what
+    /// is kept in a space.
+    public var publicXp: Int
     public var sources: [XPSource]
     public var level: Int
     public var progress: LevelProgress
     public var title: String
     public var earnedIds: [String]
     public var earnedBadges: [Badge]
+
+    /// What private spaces earned: it counts for you alone.
+    public var privateXp: Int { max(0, xp - publicXp) }
+    /// The level other people see, or will once the index has caught up.
+    public var publicLevel: Int { LevelCurve.level(forXp: publicXp) }
 }
 
 // MARK: Leveling
@@ -308,8 +345,10 @@ public struct Leveling: Sendable {
     /// changed.
     public final class Memory {
         fileprivate struct Context: Equatable { var day: String, zone: TimeZone }
+        fileprivate struct Checkins { var context: Context, value: CheckinsValue?, records: [OccurrenceRecord], longest: Int }
         fileprivate var logged = TrackerMemory<Context, Logged>()
         fileprivate var streaks = TrackerMemory<Context, Int?>()
+        fileprivate var checkins: Checkins?
 
         public init() {}
     }
@@ -322,13 +361,24 @@ public struct Leveling: Sendable {
     }
 
     /// `deriveStats(state)`: the records rolled up into counts, streaks read
-    /// at `now`. Backfilled entries count for nothing, not even an active day.
+    /// up to `now`. Backfilled entries count for nothing, not even an active day.
     public func deriveStats(_ s: LevelingInput, now: Date, memory: Memory = Memory()) -> LevelStats {
-        let byUri = Dictionary(s.trackers.map { ($0.uri, $0) }, uniquingKeysWith: { $1 })
         // A streak is read at its day, never at the time of day.
         let context = Memory.Context(day: cal.dayKey(now), zone: cal.timeZone)
         memory.logged.begin(context, count: s.entriesByTracker.count)
         memory.streaks.begin(context, count: s.trackers.count)
+        var stats = counts(s, memory: memory)
+        let streaks = s.trackers.compactMap { t in
+            let list = s.entriesByTracker[t.uri] ?? []
+            return memory.streaks.value(t.uri, t, list) { streak(t, list, now: now) }
+        }
+        stats.bestStreak = max(streaks.max() ?? 0, checkinsStreak(s, context, memory: memory))
+        return stats
+    }
+
+    /// Everything but the streaks: all that XP reads.
+    private func counts(_ s: LevelingInput, memory: Memory) -> LevelStats {
+        let byUri = Dictionary(s.trackers.map { ($0.uri, $0) }, uniquingKeysWith: { $1 })
         var days = SeenKeys()
         var entries = 0, autoEntries = 0
         for (uri, list) in s.entriesByTracker {
@@ -338,13 +388,8 @@ public struct Leveling: Sendable {
             entries += one.entries
             autoEntries += one.autoEntries
         }
-        let streaks = s.trackers.compactMap { t in
-            let list = s.entriesByTracker[t.uri] ?? []
-            return memory.streaks.value(t.uri, t, list) { streak(t, list, now: now) }
-        }
         return LevelStats(
             entries: entries, autoEntries: autoEntries, activeDays: days.count,
-            streakSum: streaks.reduce(0, +), bestStreak: streaks.max() ?? 0,
             milestones: s.trackers.reduce(0) { $0 + Self.stepsDone($1) },
             trackers: s.trackers.count, folders: s.folders.count,
             groupNames: s.folders.filter(TrackerList.isSpaceDescriptor).count,
@@ -370,18 +415,33 @@ public struct Leveling: Sendable {
         return out
     }
 
-    /// The streak of a number or time tracker with a streak goal (a time
-    /// tracker's counts sessions a day); nil for any other.
+    /// `trackerStreak`: the longest streak a tracker with a streak goal has
+    /// had, read as `deriveStreak` reads it (a number's own values, any
+    /// other's rows or sessions a day); nil with no such goal.
     private func streak(_ t: TrackerRef, _ entries: [EntryRef], now: Date) -> Int? {
         guard t.value["goal"]?.objectValue?["type"] == .string("streak") else { return nil }
-        let series: [DayValue]
-        switch t.substrate {
-        case .number: series = entries.map(\.dayValue)
-        case .time: series = Analytics.dailyItemCounts(entries)
-        default: return nil
-        }
-        return Metrics(cal: cal).habitStreak(series, period: Metrics.habitPeriod(t), target: Metrics.habitTarget(t),
-                                             now: now)
+        let series = t.substrate == .number ? entries.map(\.dayValue) : Analytics.dailyItemCounts(entries)
+        return Metrics(cal: cal).longestStreak(series, period: Metrics.habitPeriod(t), target: Metrics.habitTarget(t),
+                                               now: now)
+    }
+
+    /// `checkinsStreak`: the longest a check-in has had, by its own rules
+    /// (rest days, pauses: `CheckinModel.streak`). One since removed left its
+    /// occurrences behind, and they are read as a daily check-in's, its
+    /// schedule being gone. Only a check-in changes the answer, so the last
+    /// one is kept.
+    private func checkinsStreak(_ s: LevelingInput, _ context: Memory.Context, memory: Memory) -> Int {
+        guard !s.occurrences.isEmpty else { return 0 }
+        if let last = memory.checkins, last.context == context, last.value == s.checkins, last.records == s.occurrences { return last.longest }
+        let list = (s.checkins?.checkins ?? []).filter { $0.id != nil }
+        let kept = Set(list.compactMap(\.id))
+        let gone = Set(s.occurrences.compactMap { $0.value["checkin"]?.stringValue }).subtracting(kept)
+        let model = CheckinModel(cal: cal)
+        let opts = CheckinOptions(pausedUntil: s.checkins?.pausedUntil, pauses: s.checkins?.pauses)
+        let longest = (list + gone.sorted().map { CheckinDef(raw: ["id": .string($0), "schedule": ["kind": "times"]]) })
+            .map { model.streak($0, records: s.occurrences, today: context.day, opts: opts).longest }.max() ?? 0
+        memory.checkins = Memory.Checkins(context: context, value: s.checkins, records: s.occurrences, longest: longest)
+        return longest
     }
 
     /// A project's steps ticked by hand: a linked step (`trackerUri`) earns
@@ -421,11 +481,11 @@ public struct Leveling: Sendable {
         return (total, sources)
     }
 
-    /// `levelingFromXp(xp)`: the summary when only the total is known (the
-    /// AppView's, or someone else's).
+    /// `levelingFromXp(xp)`: the summary when only the total is known (someone
+    /// else's).
     public static func fromXp(_ xp: Int) -> LevelingSummary {
         let progress = LevelCurve.progress(xp)
-        return LevelingSummary(stats: nil, xp: progress.xp, sources: [], level: progress.level, progress: progress,
+        return LevelingSummary(stats: nil, xp: progress.xp, publicXp: progress.xp, sources: [], level: progress.level, progress: progress,
                                title: LevelCurve.title(forLevel: progress.level), earnedIds: [], earnedBadges: [])
     }
 
@@ -437,10 +497,26 @@ public struct Leveling: Sendable {
         let earned = Self.badges.filter { $0.test(stats) }
         var summary = Self.fromXp(xp)
         summary.stats = stats
+        if let outside = s.outsideSpaces { summary.publicXp = Self.computeXp(counts(outside, memory: memory)).total }
         summary.sources = sources
         summary.earnedIds = earned.map(\.id)
         summary.earnedBadges = earned
         return summary
+    }
+
+    /// `ownLeveling(local, remoteXp)`: your own total, from this device's
+    /// count and the AppView's figure for you (nil for none). The AppView is
+    /// always a moment behind a log just made, and never sees a private space,
+    /// so its figure counts only where it is the higher of the two public
+    /// ones: it also has what this device hasn't loaded. What a private space
+    /// earned goes on top. The breakdown and the badges stay this device's.
+    public static func own(_ local: LevelingSummary, remote: Int?) -> LevelingSummary {
+        var own = local
+        own.publicXp = max(remote ?? 0, local.publicXp)
+        let (xp, overflow) = own.publicXp.addingReportingOverflow(local.privateXp)
+        let total = fromXp(overflow ? .max : xp)
+        (own.xp, own.level, own.progress, own.title) = (total.xp, total.level, total.progress, total.title)
+        return own
     }
 }
 

@@ -357,8 +357,8 @@ export function levelNote(leveling) {
 // stay in the lexicon-side catalog; the ids are the contract.
 const LOOK = {
   firstSteps: { icon: 'garden', color: 'moss', name: 'First steps', how: 'Log your first entry.' },
-  onFire: { icon: 'run', color: 'brick', name: 'On fire', how: 'Keep a tracker’s streak for 7 days.' },
-  unstoppable: { icon: 'star', color: 'plum', name: 'Unstoppable', how: 'Keep a tracker’s streak for 30 days.' },
+  onFire: { icon: 'run', color: 'brick', name: 'On fire', how: 'Keep a streak for 7 days.' },
+  unstoppable: { icon: 'star', color: 'plum', name: 'Unstoppable', how: 'Keep a streak for 30 days.' },
   centurion: { icon: 'count', color: 'slate', name: 'Centurion', how: 'Log 100 entries.' },
   collector: { icon: 'form', color: 'kraft', name: 'Collector', how: 'Keep 5 trackers.' },
   finisher: { icon: 'flag', color: 'mustard', name: 'Finisher', how: 'Finish a step of a project.' },
@@ -387,8 +387,9 @@ export const wornBadge = (id) => (BADGES.some((b) => b.id === id) ? badgeLook(id
  * in the catalog's order. `wearing` is the equipped badge's look when it is
  * still earned, else null (a badge no longer earned is never shown as worn).
  * `lost` is the equipped badge's look when the record still names it but it
- * is no longer earned (most streak badges can be lost), so the screen can
- * offer to take it off; null otherwise.
+ * is no longer earned (its trackers deleted, the people unfollowed; a streak
+ * that ended takes nothing back), so the screen can offer to take it off; null
+ * otherwise.
  */
 export function badgeGallery(earnedIds = [], equipped = '') {
   const have = new Set(earnedIds || [])
@@ -472,19 +473,21 @@ export function xpRows(sources = []) {
 export const xpRowsTotal = (rows) => (rows || []).reduce((n, r) => n + (Number(r.xp) || 0), 0)
 
 /**
- * Achievements' note when the server's total and this device's count differ,
- * with the reason that fits the direction: a server total under the count
- * hasn't caught up with the latest records yet (most often right after
- * logging); one over it also sees what other people's records add (invites).
- * '' when they agree.
+ * Achievements' note when the server's total is over this device's count: it
+ * also sees what other people's records add (invites). '' otherwise: a server
+ * that is behind isn't counted (leveling.js#ownLeveling).
  */
 export function xpDifferenceWords(counted, xp) {
   const here = Math.max(0, Number(counted) || 0)
   const total = Math.max(0, Number(xp) || 0)
-  if (here === total) return ''
-  const start = `This device counts ${here.toLocaleString()} XP. Your total, ${total.toLocaleString()} XP, comes from the server`
-  return here > total ? `${start}, which hasn’t counted your latest yet.` : `${start}, which also sees what other people’s records add.`
+  if (total <= here) return ''
+  return `This device counts ${here.toLocaleString()} XP. Your total, ${total.toLocaleString()} XP, comes from the server, which also sees what other people’s records add.`
 }
+
+/** Where your own XP includes what private spaces earned (`privateXp`): what other people's view leaves out. */
+export const PRIVATE_XP_NOTE = 'What you keep in private spaces counts here, but not in the level other people see.'
+/** The same on the leaderboard, whose figures are the public ones. */
+export const PRIVATE_XP_BOARD_NOTE = 'What you keep in private spaces doesn’t count here.'
 
 /* ==========================================================================
    Sign out

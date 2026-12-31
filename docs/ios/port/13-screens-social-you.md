@@ -3845,6 +3845,10 @@ Phone: sub-page, title `Leaderboard`, the list (padding top 16). iPad: a
 680 pt column, the board in a surface card (radius `--r-card-lg`, a 1 pt
 `fill2` ring).
 
+- Over the list, when `privateXp > 0` and there are rows:
+  `LeaderboardWords.privateXpNote`, `What you keep in private spaces doesn’t
+  count here.` (caption 500 `dim`). The board is the public total, so the
+  words under it and your own row are `publicXp` and `publicLevel`.
 - Not settled, no rows: `LoadingRegion` `Loading the leaderboard`, four
   skeleton rows in a list labelled `Leaderboard`.
 - Rows: a list labelled `Accounts by XP`; each `ListRow(size: .lg)`:
@@ -3901,10 +3905,15 @@ link builds `[.achievements]`.
   `Unstoppable` 20, `Legendary` 30.
 - `referrals`: `referralService.loadReferralCount(did)` (AV, 0 dark),
   injected into the local derivation.
-- Authoritative XP: `levelingService.loadLevel(did)` (AV), re-read when the
-  local XP changes; when it answers, `levelingFromXp(remoteXp)` wins for
-  `xp`, `level`, `progress`, `title` (`source: appview`), else local.
+- The AppView's XP: `levelingService.loadLevel(did)` (AV), re-read when the
+  local public XP changes. It is always a moment behind a log just made and
+  never sees a private space, so it counts only where it is the higher of the
+  two public totals (`source: appview`), and is then asked once more after
+  5 s (a deleted record it hadn't heard of). What private spaces earned goes
+  on top (`Leveling.own`, 04 §2.14.5a). `publicLevel` is what other people see.
 - `equippedBadge` and `claimedLevel` from the store's `progress` record.
+- The input carries the store's check-ins and their occurrences (their streaks
+  earn badges) and how many of its challenges and participations are in a space.
 
 ### 10.3 Layout
 
@@ -3967,13 +3976,12 @@ main column and a rail.
   part never counts) (§20.2). Value
   **`{1,704} XP`**; biggest first, ties by title. Under it: when the source
   is the AppView (`source == appview`, i.e. `loadLevel` answered with an
-  `xp`), `YouSettings.xpDifferenceWords(xpRowsTotal(rows), xp)`, the reason
-  fitting the direction: the device counts more → `This device counts {x}
-  XP. Your total, {y} XP, comes from the server, which hasn’t counted your
-  latest yet.` (most often right after logging); the server more → `This
-  device counts {x} XP. Your total, {y} XP, comes from the server, which
-  also sees what other people’s records add.`; equal → `""`, and then (and
+  `xp`), `YouSettings.xpDifferenceWords(xpRowsTotal(rows), xp)`: the server more
+  → `This device counts {x} XP. Your total, {y} XP, comes from the server,
+  which also sees what other people’s records add.`; else `""`, and then (and
   whenever the source is local) `Streaks and boards earn badges, not XP.`
+  Above either, when `privateXp > 0`, `YouSettings.privateXpNote`: `What you
+  keep in private spaces counts here, but not in the level other people see.`
   (§19.1 item 12: the shipped words are the proposal's; vectors in §20.1).
   No rows:
   `Nothing yet. Logging, showing up each day and joining challenges all earn
@@ -3983,9 +3991,9 @@ main column and a rail.
 
 Each badge id has a look: an icon from the DesignSystem set on a label's
 tint, the icon in the label's ink: `firstSteps` garden/moss `First steps`
-(`Log your first entry.`); `onFire` run/brick `On fire` (`Keep a tracker’s
-streak for 7 days.`); `unstoppable` star/plum `Unstoppable` (`Keep a
-tracker’s streak for 30 days.`); `centurion` count/slate `Centurion` (`Log
+(`Log your first entry.`); `onFire` run/brick `On fire` (`Keep a streak for
+7 days.`); `unstoppable` star/plum `Unstoppable`
+(`Keep a streak for 30 days.`); `centurion` count/slate `Centurion` (`Log
 100 entries.`); `collector` form/kraft `Collector` (`Keep 5 trackers.`);
 `finisher` flag/mustard `Finisher` (`Finish a step of a project.`);
 `dedicated` calendar/slate `Dedicated` (`Log something on 30 different
@@ -5151,8 +5159,7 @@ and `("weird", 3)` → `Anyone can like and reply on all 3 trackers now.`;
 `("nobody", 0)` → `No one can like or reply on any of your 0 trackers now.`
 
 `YouSettings.xpDifferenceWords(counted, xp)`: `(1140, 1140)` → `""`;
-`(1240, 1140)` → `This device counts 1,240 XP. Your total, 1,140 XP, comes
-from the server, which hasn’t counted your latest yet.`; `(1140, 1240)` →
+`(1240, 1140)` → `""`; `(1140, 1240)` →
 `This device counts 1,140 XP. Your total, 1,240 XP, comes from the server,
 which also sees what other people’s records add.`; `(0, 5)` → `This device
 counts 0 XP. Your total, 5 XP, comes from the server, which also sees what

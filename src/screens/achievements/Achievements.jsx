@@ -5,13 +5,15 @@
 // badges still to earn and how, and how your XP was earned. The level-up
 // toast's "See it" opens this page.
 //
-// XP is derived, never stored (utils/leveling.js): from the AppView when it
-// answers (it also counts invites, which only other people's records hold),
-// else from this device's records. Badges always come from this device.
+// XP is derived, never stored (utils/leveling.js): from this device's records,
+// or the AppView's figure where that is the higher (it also counts invites,
+// which only other people's records hold). What a private space earned counts
+// here and not in the level other people see, which the page says when there is
+// any. Badges always come from this device.
 // The badge you wear is the one thing written: the progress record's
 // `equippedBadge`, through the offline-first outbox (equipBadge), and a public
 // one, so its section says so (the page's one privacy sentence). A badge
-// you wore and then lost (a streak badge, once the streak breaks) is still
+// you wore and then lost (its trackers deleted, the people unfollowed) is still
 // named by the record, so the page says so and offers to take it off.
 //
 // Before the first load lands (a new device, no snapshot) the store is empty,
@@ -45,7 +47,7 @@ import { useYouBack } from '../../hooks/useYouBack.js'
 import { supabase } from '../../services/supabase.js'
 import { equipBadge, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { badgeGallery, levelCardProps, levelNote, xpDifferenceWords, xpRows, xpRowsTotal } from '../../utils/youSettings.js'
+import { PRIVATE_XP_NOTE, badgeGallery, levelCardProps, levelNote, xpDifferenceWords, xpRows, xpRowsTotal } from '../../utils/youSettings.js'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
 import LoadFailed from '../you/LoadFailed.jsx'
 import s from './Achievements.module.css'
@@ -119,7 +121,7 @@ function ToEarn({ locked }) {
 
 function Earned({ leveling }) {
   const rows = xpRows(leveling.sources)
-  // The server's total against this device's count: the reason fits which is higher.
+  // The server's total, where it is over this device's count.
   const differs = leveling.source === 'appview' ? xpDifferenceWords(xpRowsTotal(rows), leveling.xp) : ''
   if (!rows.length) {
     return <p className={s.note}>Nothing yet. Logging, showing up each day and joining challenges all earn XP.</p>
@@ -131,6 +133,7 @@ function Earned({ leveling }) {
           <ListRow key={r.key} title={r.title} subtitle={r.detail} value={<strong>{r.xpText}</strong>} size="lg" />
         ))}
       </List>
+      {leveling.privateXp > 0 && <p className={s.note}>{PRIVATE_XP_NOTE}</p>}
       <p className={s.note}>{differs || 'Streaks and boards earn badges, not XP.'}</p>
     </div>
   )

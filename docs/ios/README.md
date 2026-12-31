@@ -3108,3 +3108,12 @@ What the research could not confirm without Xcode, and what the build found:
   - Not compiled and not run, as above. The exporter wrote nothing new.
   - The next free numbers: C-304, I-137 (I-136 is the web's pressable landing's, merged in from `main` the same day),
     and AW in web-faults.
+- 2026-12-31 (Linux cloud session, with Swift 6.4.1): **Levels, four faults mended with the web** (web plan P18.1).
+  - `Leveling.own` takes the higher of this device's public count and the AppView's, and adds what private spaces
+    earned; `LevelingModel` asks once more after 5 s when the server's is the higher. Streak badges count every kind of
+    tracker and check-ins, for the longest streak there has been (`Metrics.longestStreak`). `LevelClaim.step` and
+    `StoreSnapshot.levelSaid` keep the level said on this device apart from the public record's.
+  - Specs: 02 §2.7 and the snapshot, 04 §2.14.4 and §2.14.5a, 05's badges and XP note, 11 §2.11, 13 §10.2 to §10.4 and the
+    leaderboard.
+  - `NotificationStoreTests` didn't compile on Linux: it needed `import Observation`, which macOS brings in by itself.
+  - @@IOS@@

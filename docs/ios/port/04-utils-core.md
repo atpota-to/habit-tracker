@@ -4160,9 +4160,12 @@ directly (the JS probes the closure; same answers: 1, 3, 10). The icons
 #### 2.14.4 `deriveStats(state)`
 
 `state = { trackers, entriesByTracker, folders, challenges, participations,
-dashboards, follows, likes, referrals, now }` (store state; `referrals` injected by
-`useLeveling` from the AppView; `now`, new since 80b1978, the moment
-streaks are read at: `useLeveling` passes its minute clock).
+dashboards, follows, likes, checkins, checkinRecords, referrals, now }` (store
+state; `referrals` injected by `useLeveling` from the AppView; `now`, new since
+80b1978, the moment streaks are read up to: `useLeveling` passes its minute
+clock). The web's change of 2026-12-31 is in below: streaks on every kind of
+tracker and on check-ins, the longest there has been, and the public total
+(§2.14.5a).
 
 ```
 now = state.now is a valid Date ? state.now : new Date()          // the real clock only without one
@@ -4178,10 +4181,13 @@ for [uri, list] of entriesByTracker:
            v.auto ? (first time key in seenAuto → autoEntries++) : (first time key in seenManual → entries++)
       else v.auto ? autoEntries++ : entries++
 milestones = Σ over project trackers of milestones with done truthy and no trackerUri
-streakSum = Σ over trackers with goal type 'streak': number → habitStreak(entries, habitPeriod, habitTarget, now)
-                                                     time   → habitStreak(dailyItemCounts(entries), ..., now)
-bestStreak = max of the same per tracker, at now (list/dataset/game streaks are not counted)
-→ { entries, autoEntries, activeDays: days.size, streakSum, bestStreak, milestones, trackers: trackers.length,
+trackerStreak = max over trackers with goal type 'streak' of longestStreak(series, habitPeriod, habitTarget, now),
+                series = entries for a number, dailyItemCounts(entries) for any other (as deriveStreak reads it)
+checkinsStreak = max of checkin.streak(c, checkinRecords, dayKey(now), { pausedUntil, pauses }).longest over the
+                 check-ins set up, and over { id, schedule: { kind: 'times' } } for an id only the occurrences name
+                 (a check-in since removed); the last answer kept by (checkinRecords, checkins, day)
+bestStreak = max(trackerStreak, checkinsStreak)
+→ { entries, autoEntries, activeDays: days.size, bestStreak, milestones, trackers: trackers.length,
     folders: folders.length, groupNames: folders.filter(isSpaceDescriptor).length,
     challengesCreated: challenges.length, challengesJoined: participations.length, dashboards,
     follows, likes, referrals: max(0, Number(state.referrals) || 0) }
@@ -4206,11 +4212,25 @@ Phase 8 (web P8.4, P8.6), with no change to the weights or the SQL view:
   log and an import on the same day score one of each (`seenManual` and
   `seenAuto` are separate sets); 5.13 has the vector.
 
-`habitStreak` reads the streaks at `now` (at 80b1978 it took no `now` and
-read the real clock, so the streak badges depended on when it ran); Swift's
-`deriveStats(_:now:)` already takes it, from the store's clock (13's
-`LevelingModel` passes its minute, as `useLeveling` does). XP never depends
-on the clock (streaks feed badges only). The `days` set uses the raw
+`longestStreak(entries, period, target, now)` (`metrics.js`, new) is the
+longest run of met periods up to `now`'s: what `habitStreak` has ever read, so
+a streak that ends takes no badge back. Swift's `deriveStats(_:now:)` takes
+`now` from the store's clock (13's `LevelingModel` passes its minute, as
+`useLeveling` does). XP never depends on the clock (streaks feed badges only).
+
+**2.14.5a The public total and yours.** `deriveLeveling` also returns
+`publicXp`: the same sum over the state without what is kept in a space
+(trackers, their entries, folders, challenges and participations whose uri is
+a space's), which no server ever sees; the same as `xp` with nothing in one.
+`ownLeveling(local, remoteXp)` is what your screens read: `publicXp =
+max(remoteXp ?? 0, local.publicXp)`, `privateXp = max(0, local.xp -
+local.publicXp)`, and `xp`, `level`, `progress`, `title` of their sum;
+`publicLevel` the level of `publicXp`; `source` `'appview'` only when the
+AppView's figure is the higher. Swift: `LevelingSummary.publicXp`,
+`.privateXp`, `.publicLevel`, `Leveling.own(_:remote:)`; `LevelingInput` takes
+`checkins`, `occurrences`, and how many of its challenges and participations
+are in a space.
+ The `days` set uses the raw
 `v.date` string (no validation). `seenManual`/`seenAuto` are per tracker.
 The SQL view (`sql/017`, re-created in `018`, `019`, `022`, `023`)
 implements the same de-duplication; the AppView XP is authoritative when
@@ -6487,7 +6507,7 @@ public enum LevelStat: String, Sendable { case entries, bestStreak, trackers, mi
 public struct Badge: Sendable, Hashable, Identifiable { public let id: String, icon: String, name: String, desc: String; public let stat: LevelStat; public let atLeast: Int
     public func test(_ s: LevelStats) -> Bool }
 public struct LevelStats: Sendable, Hashable {
-    public var entries, autoEntries, activeDays, streakSum, bestStreak, milestones, trackers, folders: Int
+    public var entries, autoEntries, activeDays, bestStreak, milestones, trackers, folders: Int
     public var groupNames: Int            // P8.4: the folders that are a group's descriptor (computeXp splits folders by it)
     public var challengesCreated, challengesJoined, dashboards, follows, likes, referrals: Int
     public func value(_ s: LevelStat) -> Int
@@ -8593,9 +8613,9 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | an `auto` number entry | autoEntries 1 |
 | entries under an unknown tracker URI | scored per entry (number) |
 | a linked done milestone | milestones 0 |
-| `deriveLeveling({ ...previewFixture, now: 2026-10-18T20:20 London })` (check-you's state, `en-GB`) | `xp 4160`, `stats.bestStreak 13`, `stats.streakSum 18`, earned `firstSteps, onFire, centurion, collector, finisher, dedicated, competitor` |
-| the same with `now: D(2027, 2, 1, 12)` | `xp 4160` (XP never reads the clock), `bestStreak 0`, `streakSum 0`, `onFire` not earned |
-| the same with `now: Invalid Date` | the real clock (`bestStreak 13` with check-you's clock pinned at the fixture's moment) |
+| `deriveLeveling({ ...previewFixture, now: 2026-10-18T20:20 London })` (check-you's state, `en-GB`) | `xp 4160`, `stats.bestStreak 31` (the evening check-in's; 13 on its trackers alone), earned `firstSteps, onFire, unstoppable, centurion, collector, finisher, dedicated, competitor` |
+| the same with `now: D(2027, 2, 1, 12)` | `xp 4160` (XP never reads the clock), `bestStreak 31` and the same badges: time takes none back |
+| the same with `now: Invalid Date` | the real clock |
 | `levelWords({9, 'Committed', {560, 900}})` | head `9 · Committed`, toNext `340 XP to 10`, left 340, pct 62 |
 | `levelWords({7, 'Sapling', {240, 700}}).xp` | `240 of 700 XP to level 8` |
 | `levelWords({1, '', {0, 100}}).head` | `1` |
@@ -9635,7 +9655,8 @@ the repo changed except this file.
   (`readings.js#soloFigure`).
 - 2.14.2: `schemesUnlockedBetween` and `nextSchemeUnlock` have no caller
   (`leveling.js` comments).
-- 2.14.4 `deriveStats`: reads `state.now` (a valid Date, else the real
+- 2.14.4 `deriveStats` (changed again on 2026-12-31: §2.14.4 and §2.14.5a
+  above stand): reads `state.now` (a valid Date, else the real
   clock) for `habitStreak` in `streakSum` and `bestStreak`; `useLeveling`
   passes its minute (`leveling.js#deriveStats`, `bestStreakOf`;
   `hooks/useLeveling.js`). Swift's `deriveStats(_:now:)` already had the

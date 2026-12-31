@@ -4,14 +4,22 @@
 //
 // Everything here is a pure function of the offline-first store's state (trackers,
 // entriesByTracker, folders, challenges, participations, follows, likes,
-// dashboards). The only persisted progression data (in the app.ethogram.
-// progress record) is the equipped-badge flair + a claimedLevel bookkeeping value
-// used to decide when to fire a level-up celebration.
+// dashboards, checkins, checkinRecords). The only persisted progression data (in
+// the app.ethogram.progress record) is the equipped-badge flair + a claimedLevel
+// bookkeeping value used to decide when to say a level was reached
+// (utils/levelClaim.js).
+//
+// Two totals. Yours counts everything you log, what you keep in a private space
+// included; the public one leaves the spaces out, since no server ever sees
+// them, and is the level other people see (`publicXp`, `ownLeveling`).
 
-import { habitStreak, habitPeriod, habitTarget } from './metrics.js'
+import { longestStreak, habitPeriod, habitTarget } from './metrics.js'
 import { dailyItemCounts } from './analytics.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import { isSpaceDescriptor } from './trackers.js'
+import { isSpaceUri } from './spaceUri.js'
+import { streak as checkinStreak } from './checkin.js'
+import { dayKey } from './dates.js'
 import { UNLOCKABLE_SCHEMES } from '../constants/schemes.js'
 
 // ---- XP weights -------------------------------------------------------------
@@ -20,12 +28,11 @@ import { UNLOCKABLE_SCHEMES } from '../constants/schemes.js'
 // history doesn't count at all (it'd let you "import" a high level).
 //
 // PARITY: these weights are mirrored server-side in the trackerapp_levels view
-// (sql/017_leveling.sql, last re-created in sql/023_game_substrate.sql). The
-// AppView is the source of truth for the number; this table is the
-// offline/pre-deploy fallback and MUST match the SQL. Only
-// quantities the AppView can see are scored here — so habit streaks and
-// dashboards (not indexed by the consumer) feed BADGES only, never XP, keeping
-// the two sides identical.
+// (sql/017_leveling.sql, last re-created in sql/023_game_substrate.sql) and MUST
+// match the SQL: the view is what other people see of your level, and this table
+// is what you see. Only quantities the AppView can see are scored here — so
+// streaks and dashboards (not indexed by the consumer) feed BADGES only, never
+// XP, keeping the two sides identical for everything public.
 export const XP = {
   entry: 12, // each manual logged datapoint
   autoEntry: 3, // a connected/auto-tracked datapoint (lower — it's automated)
@@ -133,8 +140,9 @@ export const BADGES_BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]))
 // ---- derivation -------------------------------------------------------------
 // Roll the store's raw records up into the counts used by XP + badges. `state`
 // is the trackerStore shape ({ trackers, entriesByTracker, folders, challenges,
-// participations, follows, likes, dashboards }), plus an optional `now` (a
-// Date: the moment streaks are read at; the real clock without one).
+// participations, follows, likes, dashboards, checkins, checkinRecords }), plus
+// an optional `now` (a Date: the moment streaks are read at; the real clock
+// without one).
 export function deriveStats(state = {}) {
   const now = state.now instanceof Date && !Number.isNaN(state.now.getTime()) ? state.now : new Date()
   const trackers = state.trackers || []
@@ -176,19 +184,7 @@ export function deriveStats(state = {}) {
     }
   }
   let milestones = 0
-  let streakSum = 0
   for (const t of trackers) {
-    // Streaks live on Number or Time trackers carrying a streak goal. (Streaks
-    // feed BADGES only, never XP — so this has no SQL-parity constraint.) Time
-    // counts SESSIONS PER DAY (dailyItemCounts), matching goals.js deriveStreak.
-    if (goalOf(t)?.type === 'streak') {
-      const sub = substrateOf(t)
-      if (sub === 'number') {
-        streakSum += habitStreak(entriesByTracker[t.uri] || [], habitPeriod(t), habitTarget(t), now)
-      } else if (sub === 'time') {
-        streakSum += habitStreak(dailyItemCounts(entriesByTracker[t.uri] || []), habitPeriod(t), habitTarget(t), now)
-      }
-    }
     // Only MANUAL milestones earn XP — linked (derived) completions carry no
     // stored `done` and grant nothing (parity with sql/019's trackerUri IS NULL).
     if (substrateOf(t) === 'project') {
@@ -200,8 +196,7 @@ export function deriveStats(state = {}) {
     entries,
     autoEntries,
     activeDays: days.size,
-    streakSum,
-    bestStreak: bestStreakOf(trackers, entriesByTracker, now),
+    bestStreak: Math.max(trackerStreak(trackers, entriesByTracker, now), checkinsStreak(state, now)),
     milestones,
     trackers: trackers.length,
     // Every folder record scores (XP.folder), as it always has: the areas
@@ -220,21 +215,58 @@ export function deriveStats(state = {}) {
   }
 }
 
-function bestStreakOf(trackers, entriesByTracker, now) {
+// The longest streak ever kept (streaks feed BADGES only, never XP, so this has
+// no SQL-parity constraint), so a badge earned by one outlives its end.
+//
+// On a tracker: any with a streak goal, read as goals.js#deriveStreak reads it
+// (a number's own values, any other's rows or sessions a day).
+function trackerStreak(trackers, entriesByTracker, now) {
   let best = 0
   for (const t of trackers) {
     if (goalOf(t)?.type !== 'streak') continue
-    const sub = substrateOf(t)
-    const series =
-      sub === 'number'
-        ? entriesByTracker[t.uri] || []
-        : sub === 'time'
-          ? dailyItemCounts(entriesByTracker[t.uri] || [])
-          : null
-    if (!series) continue
-    best = Math.max(best, habitStreak(series, habitPeriod(t), habitTarget(t), now))
+    const list = entriesByTracker[t.uri] || []
+    const series = substrateOf(t) === 'number' ? list : dailyItemCounts(list)
+    best = Math.max(best, longestStreak(series, habitPeriod(t), habitTarget(t), now))
   }
   return best
+}
+
+// On a check-in, by its own rules (rest days, pauses: checkin.js#streak). One
+// since removed left its occurrences behind, and they are read as a daily
+// check-in's, its schedule being gone. The last answer is kept, since every log
+// asks again and only a check-in changes it.
+let checkinsRead = null
+function checkinsStreak(state, now) {
+  const records = state.checkinRecords || []
+  if (!records.length) return 0
+  const config = state.checkins?.value || {}
+  const day = dayKey(now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date())
+  if (checkinsRead?.records === records && checkinsRead.config === state.checkins && checkinsRead.day === day) return checkinsRead.best
+  const list = (Array.isArray(config.checkins) ? config.checkins : []).filter((c) => c && typeof c.id === 'string')
+  const kept = new Set(list.map((c) => c.id))
+  const gone = new Set(records.map((r) => r?.value?.checkin).filter((id) => typeof id === 'string' && !kept.has(id)))
+  let best = 0
+  for (const c of [...list, ...[...gone].map((id) => ({ id, schedule: { kind: 'times' } }))]) {
+    try {
+      best = Math.max(best, checkinStreak(c, records, day, { pausedUntil: config.pausedUntil, pauses: config.pauses }).longest)
+    } catch {
+      continue
+    }
+  }
+  checkinsRead = { records, config: state.checkins, day, best }
+  return best
+}
+
+// The state without what is kept in a space, which no server sees; the same
+// object when there is nothing in one.
+const inSpace = (r) => isSpaceUri(r?.uri)
+function publicState(state) {
+  const lists = ['trackers', 'folders', 'challenges', 'participations'].filter((k) => (state[k] || []).some(inSpace))
+  const uris = Object.keys(state.entriesByTracker || {})
+  if (!lists.length && !uris.some(isSpaceUri)) return state
+  const out = { ...state, entriesByTracker: Object.fromEntries(uris.filter((u) => !isSpaceUri(u)).map((u) => [u, state.entriesByTracker[u]])) }
+  for (const k of lists) out[k] = state[k].filter((r) => !inSpace(r))
+  return out
 }
 
 // XP total + a per-source breakdown (for the "how you earned it" list). Scores
@@ -265,29 +297,54 @@ export function computeXp(stats) {
   return { total, sources }
 }
 
-// Build a leveling summary straight from an XP number — used for the AppView's
-// authoritative XP (own level) and for other users on feeds/leaderboards, where
-// only the XP total is known (no local records to derive badges/stats from).
+// Build a leveling summary straight from an XP number — used where only the XP
+// total is known (other users on feeds and leaderboards: no local records to
+// derive badges/stats from).
 export function levelingFromXp(xp) {
   const progress = levelProgress(xp)
   return { xp: progress.xp, level: progress.level, progress, title: titleForLevel(progress.level) }
 }
 
 // The single entry point the UI uses. Returns everything about the user's
-// progression derived from the store state.
+// progression derived from the store state. `publicXp` is the part of `xp` that
+// public records earned.
 export function deriveLeveling(state = {}) {
   const stats = deriveStats(state)
   const { total: xp, sources } = computeXp(stats)
+  const seen = publicState(state)
   const progress = levelProgress(xp)
   const earnedIds = BADGES.filter((b) => b.test(stats)).map((b) => b.id)
   return {
     stats,
     xp,
+    publicXp: seen === state ? xp : computeXp(deriveStats({ ...seen, checkinRecords: [] })).total,
     sources,
     level: progress.level,
     progress,
     title: titleForLevel(progress.level),
     earnedIds,
     earnedBadges: earnedIds.map((id) => BADGES_BY_ID[id]),
+  }
+}
+
+// Your own total, from this device's count (`deriveLeveling`) and the AppView's
+// figure for you (`remoteXp`, null for none). The AppView is always a moment
+// behind a log just made, and never sees a private space, so its figure counts
+// only where it is the higher of the two public ones: it also has what this
+// device hasn't loaded. What a private space earned goes on top.
+//
+// → { xp, level, progress, title } yours; `publicXp`, `publicLevel` what other
+// people see (or will, once the index has caught up); `privateXp` the
+// difference; `source` 'appview' when the AppView's figure is the one counted.
+export function ownLeveling(local, remoteXp = null) {
+  const remote = remoteXp == null ? 0 : Math.max(0, Number(remoteXp) || 0)
+  const privateXp = Math.max(0, local.xp - local.publicXp)
+  const publicXp = Math.max(remote, local.publicXp)
+  return {
+    ...levelingFromXp(publicXp + privateXp),
+    publicXp,
+    publicLevel: levelForXp(publicXp),
+    privateXp,
+    source: remote > local.publicXp ? 'appview' : 'local',
   }
 }

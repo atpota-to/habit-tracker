@@ -160,7 +160,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   feeds read (one that adds a column to the entry table makes it again). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
-  Commands); `build-emojis.js`; `icons/` (the SVG masters, `render-icons.mjs`);
+  Commands); `leveling/` (`simulate.mjs`, a year under today's scoring and
+  the proposed one, D-43); `build-emojis.js`; `icons/` (the SVG masters, `render-icons.mjs`);
   `design/` (`check-tokens.mjs`, `check-controls.mjs`, `shoot-gallery.mjs`,
   `shoot-artboards.mjs`); `preview/`, the headless harness (`shoot.mjs` boots the
   app against a fake BFF and PDS with the artboards' sample account, `fixture.mjs`;
@@ -258,7 +259,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   space type in the lists a deletion goes by, its words, and whole runs
   against a fake host stopped at every step), `check-health-data` (which
   trackers are about health, D-35),
-  `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
+  `check-social-models`, `check-leveling` (levels and XP: every kind of
+  streak and the longest there has been, your total against the server's,
+  private spaces, the level toast, and the device's count against the real
+  SQL view over the made-up people in `scripts/leveling/people.mjs`; that
+  last needs PGlite and says when it is skipped); the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate; a sheet's fill under the iOS keyboard; the sign-in's
   identity lookup words, the accounts model and
   the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, first run, its areas and an emoji for every idea); units `check-units`
@@ -1812,18 +1817,26 @@ follows, likes, referrals), then to a level on `cumulativeXpForLevel = 50·L·(L
 (each level costs 100 XP more than the last). Backfilled entries score nothing;
 time, list, dataset and game score **per active day** (de-duped
 `(tracker,date)`, so rows can't be farmed); linked-milestone completions earn
-nothing. Habit streaks and dashboards feed `BADGES` only, never XP, which keeps the
-SQL and JS totals identical. `deriveLeveling(state)` is the entry point;
-`hooks/useLeveling.js` prefers the AppView's **`trackerapp_levels`** view
-(`sql/017`, re-cut in `018` for referrals, `019` for the substrate recut, then
-`022` and `023`; its weights mirror `XP`, a documented
-parity contract like `TRACKER_COLLECTIONS`) through `services/levelingService.js`
-(`loadLevel`/`loadLevels`/`loadLeaderboard`), and falls back to the local
-derivation offline or while the index is empty. Referral XP is the one
+nothing. Streaks (any tracker with a streak goal, and check-ins: the longest there has
+been, so one that ends takes no badge back) and dashboards feed `BADGES` only,
+never XP, which keeps the SQL and JS totals identical. New scoring is drafted
+and undecided (D-43, `docs/design/leveling.md`): don't change a weight until
+it is. `deriveLeveling(state)` is the entry point, and `ownLeveling` makes your
+own total of it: the higher of this device's public count and the server's, so
+a log counts at once, plus what private spaces earned, which only you see
+(`publicLevel` is what others do). `hooks/useLeveling.js` asks the AppView's
+**`trackerapp_levels`** view (`sql/017`, re-cut in `018` for referrals, `019`
+for the substrate recut, then `022` and `023`; its weights mirror `XP`, a
+documented parity contract like `TRACKER_COLLECTIONS`, which `check-leveling`
+runs) through `services/levelingService.js`
+(`loadLevel`/`loadLevels`/`loadLeaderboard`), and once more after 5 s where the
+server's figure is the higher. Referral XP is the one
 AppView-authoritative source (the records are other people's), injected by
 `useLeveling`. The singleton **`app.ethogram.progress`** (rkey `self`) holds
 only `equippedBadge` and `claimedLevel` (`saveProgress`/`equipBadge`/
-`markLevelClaimed`); the consumer indexes it into `trackerapp_progress_records`,
+`markLevelClaimed`), never a level private spaces lifted: the level this device
+has said, yours whole, is the snapshot's `levelSaid` (`markLevelSaid`), and
+`utils/levelClaim.js` decides between the two; the consumer indexes it into `trackerapp_progress_records`,
 which the view joins. Rank titles go by level (Sprout to Legendary). The premium
 scheme ids (`constants/schemes.js`) are kept for the lexicon; nothing shows them.
 UI: `ui/LevelCard` on You (level, title, the XP bar, the check-in streak) and the

@@ -52,6 +52,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-39 | Trackers opens on the board | the tab bar, the sidebar, every plain way to Trackers | decided |
 | D-40 | Accepting the terms: everyone, once per version | the gate, first run, the legal pages, the backend | decided |
 | D-41 | The account's email address: everyone's, for notices; the newsletter and email notifications only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
+| D-43 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **open**, with a proposal |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -1331,3 +1332,21 @@ Chosen while building, and open to change:
     account that signs in there is asked for the same permission and its
     address is kept. The App Store privacy label has to say so before a build
     goes to review (`docs/ios/app-review.md`).
+
+---
+
+## D-43 · What earns XP, what a level costs, and the badges
+
+**Question.** The owner asked for levels to feel rich, meaningful and fun, and
+for new scoring to be drafted for approval. Which rules?
+
+**Proposed (2026-12-31), waiting on the owner.** `docs/design/leveling.md` has
+the rules, a year under both sets for sixteen made-up people
+(`scripts/leveling/simulate.mjs`), and what building it takes. In short: the
+first tracker logged in a day earns the most and the fifth nothing; a week with
+four days logged, a goal and a checkpoint earn XP; what can be made in one
+sitting is capped; a level never costs more than 500 XP; badges go on arriving
+all year; the check-in's summary says what it earned. Check-ins themselves would
+stay out of XP, as D-2 has it.
+
+Until it is decided the weights in `utils/leveling.js` stand.

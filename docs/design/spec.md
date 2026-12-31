@@ -1751,7 +1751,12 @@ Just you).
   opens everything is marked seen; read state is per device.
 - **Achievements** puts its one privacy sentence before the badge choice:
   "The badge you wear is public. It shows beside your name wherever your
-  level does." A level-up is a toast, never a modal ("Level 7 · Committed",
+  level does." Your level counts everything you log, at once; where some of it
+  is kept in a private space a line under the XP says so ("What you keep in
+  private spaces counts here, but not in the level other people see."), and
+  one over the leaderboard ("What you keep in private spaces doesn't count
+  here."). A streak badge is for the longest streak there has been, on a
+  tracker or a check-in, so one that ends takes nothing back. A level-up is a toast, never a modal ("Level 7 · Committed",
   with See it opening Achievements). The leaderboard sits under You, reached
   from Achievements.
 - **The composer.** The budget reads "275 left" ("167 left, mentions

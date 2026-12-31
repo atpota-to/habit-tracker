@@ -338,6 +338,7 @@ The two check-in NSIDs differ by one letter: always go through the constants.
 | `timerConflicts` | `[{ trackerUri, startedAt, sessions: [{ rkey, endedAt, seconds }] }]` | from `findSessionConflicts` |
 | `pendingReferrer` | `{ did, ref } \| null` | resolved `?ref=` code awaiting the user's yes/no |
 | `checkinRecords` | `Row[]` | occurrence records, sorted `byOccurrence` |
+| `levelSaid` | `Int \| null` | the highest level this device has said, yours whole (11 §2.11); in the snapshot, never a record |
 | `loadedAt` | `ms \| null` | last load this session whose EVERY read came back (never from the snapshot) |
 | `settledAt` | `ms \| null` | last load this session that came back at all (complete, partial or failed) |
 | `error` | `string \| null` | message of a failed first load; a retry that fails again replaces it with its own message |
@@ -400,7 +401,7 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `addStamped` | private `(list) → Promise` | No op in `list` is stamped (`isPartOp`, or an entry/folder op with no space) → plain `addOp`/`addOps`. Else under the outbox lock: read what is queued (one `getOp(key)` for a single op, else `getOps(did)` by key), `stampOps(list, queued)`, then `addOp`/`addOps`. A read that fails queues nothing |
 | `enqueueDelete` | `(collection, rkey, space = null)` | op `{ key: opKey(did, collection, rkey, space), did, type:'delete', collection, rkey, space, ts }` (no inference) |
 | `enqueueDeletes` | `async (collection, rkeys, space = null)` | Empty or no did → return. Builds all ops (ids now), journals all, ONE `addStamped(ops)` (one transaction); failure → forget all + same toast. Then `bumpPending`, `scheduleFlush` |
-| `persist` | private | No did → nothing. `localStorage[tracker-cache-v2-<did>] = JSON.stringify({trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins, checkinRecords, known: [...known]})`, then `persistHere()`: what only this device knows, `{ recount, clock }`, the trackers to count again and a clock on a space tracker, in `tracker-only-here-<did>`, writing only what this tab changed over what is there by then, since two tabs save the snapshot over each other (iOS has one page: `recount` and the clock stay in `StoreSnapshot`); errors swallowed (a quota overflow keeps the LAST snapshot that fit: never strip parts or routes to make it fit, an edit from a cold paint re-puts the row it holds). `partsAt`/`folderPartsAt` are never written |
+| `persist` | private | No did → nothing. `localStorage[tracker-cache-v2-<did>] = JSON.stringify({trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins, checkinRecords, levelSaid, known: [...known]})`, then `persistHere()`: what only this device knows, `{ recount, clock }`, the trackers to count again and a clock on a space tracker, in `tracker-only-here-<did>`, writing only what this tab changed over what is there by then, since two tabs save the snapshot over each other (iOS has one page: `recount` and the clock stay in `StoreSnapshot`); errors swallowed (a quota overflow keeps the LAST snapshot that fit: never strip parts or routes to make it fit, an edit from a cold paint re-puts the row it holds). `partsAt`/`folderPartsAt` are never written |
 | `readCache` | private | parse or null |
 
 ### 1.4 Load internals
@@ -631,7 +632,8 @@ columns below list what follows it.
 | `importBskyProfile` | `async () → { ok, empty?, refused? }` | a failed read throws, nothing written; none → `{ ok:false, empty:true }`; copy truthy `displayName`, `description`, `avatar`, `banner` (blob refs as is); `saveProfile`; `{ ok: res?.ok !== false, refused: res?.ok === false }` |
 | `saveProgress` | `async (fields = {})` | no did → return; not known and `confirmSingleton` false → return QUIETLY (no toast); merge like preferences |
 | `equipBadge` | `(badgeId)` | `saveProgress({ equippedBadge: badgeId \|\| '' })` |
-| `markLevelClaimed` | `(level)` | `saveProgress({ claimedLevel: Math.max(0, Math.floor(level) \|\| 0) })` |
+| `markLevelClaimed` | `(level)` | `saveProgress({ claimedLevel: Math.max(0, Math.floor(level) \|\| 0) })` (never above the level other people see: 11 §2.11) |
+| `markLevelSaid` | `(level)` | no did → nothing; `set({ levelSaid: Math.max(0, Math.floor(level) \|\| 0) })`; persist: this device's own mark, in the snapshot and never a record |
 | `recordReferral` | `async (referrerDid, via = 'link') → { ok, reason? }` | §2.20 |
 | `resolvePendingReferrer` | private async | §2.20 |
 | `acceptReferral` | `async () → { ok, reason }` | §2.20 |

@@ -7844,8 +7844,8 @@ grouped digits (`JSFormat.formatNum` with the device locale).
 | id | icon | color | name | how |
 |---|---|---|---|---|
 | firstSteps | garden | moss | First steps | Log your first entry. |
-| onFire | run | brick | On fire | Keep a tracker’s streak for 7 days. |
-| unstoppable | star | plum | Unstoppable | Keep a tracker’s streak for 30 days. |
+| onFire | run | brick | On fire | Keep a streak for 7 days. |
+| unstoppable | star | plum | Unstoppable | Keep a streak for 30 days. |
 | centurion | count | slate | Centurion | Log 100 entries. |
 | collector | form | kraft | Collector | Keep 5 trackers. |
 | finisher | flag | mustard | Finisher | Finish a step of a project. |
@@ -7856,8 +7856,6 @@ grouped digits (`JSFormat.formatNum` with the device locale).
 | recruiter | invite | brick | Recruiter | Bring one friend to the app. |
 | evangelist | share | kraft | Evangelist | Bring 3 friends to the app. |
 | ambassador | globe | plum | Ambassador | Bring 10 friends to the app. |
-
-(`tracker’s` with U+2019.)
 
 - `badgeLook(id)`: LOOK → `{ id, ...look }`; else
   `{ id, icon: 'star', color: 'grey', name: badge?.name || 'A badge', how: badge?.desc ? `${desc}.` : '' }`.
@@ -7884,11 +7882,11 @@ xpRows(sources = []): rows with count > 0 → [one, many] = SOURCE_NOUNS[key] ||
      xp: r.xp, xpText: `${Number(r.xp || 0).toLocaleString()} XP` }
    sorted by xp descending, then title localeCompare
 xpRowsTotal(rows) = Σ Number(xp) || 0
-xpDifferenceWords(counted, xp):                       // new: Achievements' note when the two totals differ
-   here = max(0, Number(counted) || 0); total = max(0, Number(xp) || 0); here === total → ''
-   start = `This device counts ${here.toLocaleString()} XP. Your total, ${total.toLocaleString()} XP, comes from the server`
-   here > total → `${start}, which hasn’t counted your latest yet.`          // most often right after logging
-   else         → `${start}, which also sees what other people’s records add.`   // invites (referral XP)
+xpDifferenceWords(counted, xp):                       // Achievements' note when the server's total is the higher
+   here = max(0, Number(counted) || 0); total = max(0, Number(xp) || 0); total <= here → ''                             // 2026-12-31: a server that is behind isn't counted (04 §2.14.5a)
+   else `This device counts ${here.toLocaleString()} XP. Your total, ${total.toLocaleString()} XP, comes from the server, which also sees what other people’s records add.`   // invites (referral XP)
+PRIVATE_XP_NOTE = 'What you keep in private spaces counts here, but not in the level other people see.'       // Achievements, with privateXp > 0
+PRIVATE_XP_BOARD_NOTE = 'What you keep in private spaces doesn’t count here.'                                 // over the leaderboard, the same
 ```
 
 `counted` is this device's breakdown (`xpRowsTotal(xpRows(sources))`), `xp`
@@ -13035,10 +13033,9 @@ from 12345 XP → level 16 `Relentless`, `xpToNext 1255` (=
 `'Level 17, Relentless. 1,140 XP to 18.'` (the card prints `1,140 XP to
 18`, never `NaN`); `levelCardProps(null)` → `{ level: 1, title: '',
 xpToNext: null, nextLevel: 2, progress: 0, label: 'Level 1.' }`; no title
-→ `'Level 3. 250 XP to 4.'` (generated). Streak badges are read at the
-`now` given: months later (`now: new Date(2027, 2, 1, 12)`) `bestStreak`
-0 and `streakSum` 0 (13 and 18 at the fixture's moment), the same 4160 XP,
-and `onFire` no longer earned. `nextTitle(9)` → `{ title: 'Dedicated', level: 10 }`;
+→ `'Level 3. 250 XP to 4.'` (generated). Streak badges are for the longest
+streak there has been: months later (`now: new Date(2027, 2, 1, 12)`) the
+same `bestStreak`, the same 4160 XP and the same badges. `nextTitle(9)` → `{ title: 'Dedicated', level: 10 }`;
 `nextTitle(1)` → `{ title: 'Habitual', level: 3 }`; `nextTitle(30)` →
 `null`. `levelNote(leveling)` → `'4,160 XP in all · Dedicated at level 10'`;
 `levelNote(levelingFromXp(999999))` → `'999,999 XP in all'`.
@@ -13070,12 +13067,10 @@ follow detail `'3 people followed × 6 XP'`; sorted by XP descending;
 → `'1 like given × 2 XP'`; `xpRows([])` → `[]`.
 
 XP note (`xpDifferenceWords`, new; `en-GB`): `(4160, 4160)` → `''`;
-`(4172, 4160)` →
-`'This device counts 4,172 XP. Your total, 4,160 XP, comes from the server, which hasn’t counted your latest yet.'`;
+`(4172, 4160)` → `''` (a server that is behind);
 `(4160, 4260)` →
 `'This device counts 4,160 XP. Your total, 4,260 XP, comes from the server, which also sees what other people’s records add.'`;
-`(0, 0)` and `(-5, 0)` → `''`; `(1200, 'x')` → the "hasn’t counted"
-sentence with `0 XP`; `(null, 1000)` → the "other people’s" sentence with
+`(0, 0)` and `(-5, 0)` → `''`; `(1200, 'x')` → `''`; `(null, 1000)` → the "other people’s" sentence with
 `0 XP` and `1,000 XP` (generated).
 
 "Use it for all" (`engagementAppliedWords`, new):

@@ -48,6 +48,11 @@ div.body {
   color: var(--dim);
 }
 
+/* Over the board, clear of it: what the figures under it leave out. */
+.scope {
+  margin: 0 6px var(--s-3);
+}
+
 .mine {
   margin-top: var(--s-4);
 }
