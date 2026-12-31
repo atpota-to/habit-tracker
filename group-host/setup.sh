@@ -91,6 +91,18 @@ install -m 644 group-host-backup.service group-host-backup.timer /etc/systemd/sy
 systemctl daemon-reload
 systemctl enable --now group-host-backup.timer >/dev/null
 
+say 'logs'
+# The host keeps a line 30 days at most (logs.sqlite), and the privacy page says so. Its
+# lines also go to the machine's journal, which by default is pruned by size alone, and by
+# whole files: a day's files, gone after 30 days.
+conf=/etc/systemd/journald.conf.d/group-host.conf
+want=$'[Journal]\nMaxRetentionSec=30day\nMaxFileSec=1day'
+if [[ "$(cat "$conf" 2>/dev/null)" != "$want" ]]; then
+	install -d /etc/systemd/journald.conf.d
+	printf '%s\n' "$want" >"$conf"
+	systemctl restart systemd-journald
+fi
+
 cat <<EOF
 
 Done on this machine. What is left (README.md has each):
