@@ -3088,3 +3088,23 @@ What the research could not confirm without Xcode, and what the build found:
   - Run: "Status", at the top, has the counts. Not done by anyone: a signed
     archive, an upload, a device, a real account, a real group host.
   - The next free numbers: C-303, I-136, and AW in web-faults.
+- 2026-12-31 (Linux cloud session, no Swift toolchain): **The tagline**, the owner's words on the web and here at once:
+  `Track anything in your life, alone or with friends.` (`APP_TAGLINE`; 00, "The tagline").
+  - `AppInfo.tagline`, so `AppInfo.description`, the landing's headline and every card that ends on the tagline; the
+    landing's scene title is `Track anything in your life` (`LandingView`).
+  - The tests that quote them were edited to the new words: `AppInfoTests` (the lengths are 51 and 88, from node),
+    `ShareTextTests` (the invite link's `subtitle`, from the web's `shareUrl`: the comma is `%2C`), `ShareBoardTests`,
+    `SharingStoreTests`, `SharingBench`, and in `TrackerUITests` `PublicPagesUITests`, `ShellTests` and `AuthScreensTests`
+    (its reading order now begins `Track anything`).
+  - Not compiled and not run: this session had no Swift, so the package's tests and the app's are as they were on
+    30 December but for these strings. Run them on a Mac before the next archive. The exporter wrote nothing new.
+- 2026-12-31 (the same session, still no Swift toolchain): **The cards' last sentence, and a section the app leaves out.**
+  - A card with no figure, and the invite's card, end `Your records stay in your own account.` on the web and here
+    (`ShareText.yours`, `SharingBench.yours`; 06 §2.16 and its vectors, 13): `, not in the app` went, since the privacy
+    page says the server keeps its own copy of public records.
+  - The web's landing has a new section, `Coming soon to iPhone and iPad`, saying what this app adds (Apple Health,
+    Shortcuts and Siri, widgets). The app's landing doesn't draw it: C-303 (00 §7, 11 §10). When the app is on the App
+    Store, the web's section wants a link and new words.
+  - Not compiled and not run, as above. The exporter wrote nothing new.
+  - The next free numbers: C-304, I-137 (I-136 is the web's pressable landing's, merged in from `main` the same day),
+    and AW in web-faults.

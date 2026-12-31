@@ -843,8 +843,8 @@ screen's `.navigationTitle` is its h1's words (the back button's title too),
 and the words a screen names itself with become the scene's title
 (`UIWindowScene.title`, which the app switcher and Stage Manager show) while
 it is up: Home `Home`, the check-in `{Evening check-in}`, its summary
-`{Evening check-in} summary`, first run `Welcome`, the landing `Check in once
-or twice a day`, the sign-in pages `Sign in` / `Create an account`, and
+`{Evening check-in} summary`, first run `Welcome`, the landing `Track anything
+in your life`, the sign-in pages `Sign in` / `Create an account`, and
 signed out each public page (12, 13). The web's ` · Ethogram` suffix is
 dropped: the system names the app beside the scene.
 
@@ -4042,8 +4042,8 @@ Everything is offline-first except the Bluesky probe and a picked picture.
 
 ## 10. The landing (`screens/landing/*`, signed out at `/`)
 
-The signed-out root (`NavigationStack`); its scene title `Check in once or
-twice a day` (the web's tab `Ethogram · Check in once or twice a day`,
+The signed-out root (`NavigationStack`); its scene title `Track anything in
+your life` (the web's tab `Ethogram · Track anything in your life`,
 §2.3). Recut as a board in P7.5 (#162, the owner's pick of five directions:
 more shown, less said): the page is one board of a sample week's real
 tiles, the headline its first cell, then a challenge's standings, and under
@@ -4091,8 +4091,8 @@ runs on under it:
    (`signInErrorWords`), announced.
 3. The board, two columns (10 pt gaps):
    - The headline cell across both columns, on the check-in ink
-     (`--checkin`, the one dark surface, 22 pt side padding): `h1` `Check
-     in once or twice a day. Track anything.` (the same words as
+     (`--checkin`, the one dark surface, 22 pt side padding): `h1` `Track
+     anything in your life, alone or with friends.` (the same words as
      `AppInfo.tagline`; the web types them in the screen, not from the
      constant) and, under it, small `Sign in with Bluesky, or any Atmosphere
      account.` (`--checkin-dim`).
@@ -4117,6 +4117,9 @@ runs on under it:
    Bluesky runs one, so do others, and you can run your own. Every tracker
    and every entry is a record in that account, readable by any app in the
    Atmosphere, and it moves with you if you change hosts.` + `DataLevelsView`.
+   The web has one more section after it, `Coming soon to iPhone and iPad`
+   (`IosSoon.jsx`: what this app adds), which the app leaves out (00 §7,
+   C-303).
 6. **The legal links** (#168), quietly at the end of the page, above the
    foot: a container labelled `Legal` holding three text links, `Privacy
    policy` · `Terms of use` · `Contact` (the dots decorative, hidden from

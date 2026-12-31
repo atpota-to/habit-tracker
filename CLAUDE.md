@@ -1678,7 +1678,8 @@ the picks come from, `utils/areas.js#firstRunAreas`, through
 the setup step says so in one line, `firstRunAreasLine`), the check-ins and this
 device's times, then `completeOnboarding`; Skip only completes it. Signed out, `/` is the
 landing (`screens/landing/`: the headline and a sample week's tiles as one
-board, then how your data works in `DataLevels.jsx`; six of the tiles take a
+board, then how your data works in `DataLevels.jsx` and that the iPhone and
+iPad app is coming in `IosSoon.jsx`; six of the tiles take a
 press, which logs into the sample and saves nothing, and Reading's clock is
 running when the page opens: `utils/landingPlay.js`, `hooks/useLandingPlay.js`,
 P7.6, web only, iOS spec 00's I-136), `/create-account` is Create an account

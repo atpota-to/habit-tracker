@@ -90,7 +90,7 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         } else {
             landing.tap()
         }
-        XCTAssertTrue(app.staticTexts["Check in once or twice a day. Track anything."].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Track anything in your life, alone or with friends."].waitForExistence(timeout: 30))
         app.navigationBars.buttons["Profile"].tap()
         XCTAssertTrue(app.buttons["Share profile"].waitForExistence(timeout: 30))
     }
@@ -145,7 +145,7 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         XCTAssertEqual(way.count, 1)
         readsOnly(app, "One that isn't there")
         way.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Check in once or twice a day. Track anything."].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Track anything in your life, alone or with friends."].waitForExistence(timeout: 30))
     }
 
     /// The page the way in was pressed on is where it comes back to, on the tab
@@ -177,7 +177,7 @@ nonisolated final class PublicPagesUITests: XCTestCase {
             XCTAssertFalse(app.buttons["All trackers"].exists)
             readsOnly(app, record)
             way.firstMatch.tap()
-            XCTAssertTrue(app.staticTexts["Check in once or twice a day. Track anything."].waitForExistence(timeout: 30))
+            XCTAssertTrue(app.staticTexts["Track anything in your life, alone or with friends."].waitForExistence(timeout: 30))
         }
     }
 

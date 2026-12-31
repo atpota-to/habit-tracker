@@ -40,7 +40,7 @@ struct LandingView: View {
             .foregroundStyle(Palette.ink)
         }
         .background(layout == .phone ? Palette.page : Palette.canvas)
-        .sceneTitle("Check in once or twice a day")
+        .sceneTitle("Track anything in your life")
         .scrollFoot(isShown: layout == .phone) { PublicBar() }
         .modifier(LandingBar(isRoot: isRoot))
     }

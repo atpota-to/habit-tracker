@@ -5,9 +5,10 @@
 // over the store's own record shapes (utils/landingModel.js over
 // utils/landingSample.js#buildLandingWeek, run through the board's own tile
 // model), one of each way of keeping track, and a challenge's standings.
-// Under the board, the one section of words: how your data works on the AT
+// Under the board, two sections of words: how your data works on the AT
 // Protocol (your account's host, Public, Off your profile, a private space
-// with SPACE_COPY.notEncrypted). Sign in and Create an account are the way
+// with SPACE_COPY.notEncrypted), then that an app for iPhone and iPad is
+// coming and what it adds (IosSoon.jsx). Sign in and Create an account are the way
 // in: a sticky foot on a phone, the header and the headline's tile on
 // desktop.
 //
@@ -29,8 +30,8 @@
 // press changed is said in a polite status. Nothing on the page opens a
 // tracker. An OAuth error returns here (the backend sends every
 // failure to the bare origin), so useAuth().authError is said at the top in
-// the sign-in's words. The tab reads "Ethogram · Check in once or twice a
-// day". A visitor sent here from a shared link's sign-in ("What is
+// the sign-in's words. The tab reads "Ethogram · Track anything in your
+// life". A visitor sent here from a shared link's sign-in ("What is
 // Ethogram?", location state `from`) keeps it: Sign in and Create an account
 // carry it on, so OAuth still returns to the link (screens/auth/SignIn.jsx).
 //
@@ -54,6 +55,7 @@ import Brand, { APP_NAME } from '../auth/Brand.jsx'
 import { returnPathFor, signInErrorWords } from '../auth/authWords.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import DataLevels from './DataLevels.jsx'
+import IosSoon from './IosSoon.jsx'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import s from './Landing.module.css'
 
@@ -175,9 +177,10 @@ function WayIn({ size = 'lg', quiet = false, onDark = false, from = '/', classNa
 
 export default function Landing() {
   useRouteFocus()
-  useDocumentTitle(`${APP_NAME} · Check in once or twice a day`)
+  useDocumentTitle(`${APP_NAME} · Track anything in your life`)
   const titleId = useId()
   const dataId = useId()
+  const iosId = useId()
   const phone = useIsMobile()
   const { authError } = useAuth()
   const errorWords = signInErrorWords(authError)
@@ -218,7 +221,7 @@ export default function Landing() {
             <div className={s.board}>
               <div className={s.hero} data-surface="dark">
                 <h1 id={titleId} className={s.title}>
-                  Check in once or twice a day. Track anything.
+                  Track anything in your life, alone or with friends.
                 </h1>
                 <div className={s.heroFoot}>
                   {!phone && <WayIn onDark from={from} />}
@@ -257,6 +260,17 @@ export default function Landing() {
               record in that account, readable by any app in the Atmosphere, and it moves with you if you change hosts.
             </p>
             <DataLevels layout="landing" />
+          </section>
+
+          <section className={s.data} aria-labelledby={iosId}>
+            <h2 id={iosId} className={s.h2}>
+              Coming soon to iPhone and iPad
+            </h2>
+            <p className={s.dataLede}>
+              An app for iPhone and iPad is on its way to the App Store. It uses the same account and the same trackers, and adds a few things a
+              website can’t do.
+            </p>
+            <IosSoon layout="landing" />
           </section>
 
           <nav className={s.legal} aria-label="Legal">

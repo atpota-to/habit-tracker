@@ -266,7 +266,8 @@
   }
 }
 
-/* ---- how your data works (the levels: DataLevels) ---------------------- */
+/* ---- the sections of words (how your data works: DataLevels; the iPhone
+   and iPad app: IosSoon) ------------------------------------------------ */
 
 .data {
   display: flex;

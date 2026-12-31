@@ -1814,8 +1814,20 @@ Just you).
   A "Sample" line under the board says whose week it is and that a press
   saves nothing ("Someone’s week, on a Sunday evening. Press a tile to try
   it: nothing is saved."; a visually hidden "A sample week" heads the
-  tiles). The one section of words left is How your data works, under the
-  board. The landing's header keeps its quieter
+  tiles). Two sections of words follow the board.
+  The first is How your data works. The second (the owner's ask, 2026-12-31)
+  is **Coming soon to iPhone and iPad**, in the same shape, an h2, a lede
+  and three cards: "An app for iPhone and iPad is on its way to the App
+  Store. It uses the same account and the same trackers, and adds a few
+  things a website can't do.", then **Apple Health** ("Fill a tracker in
+  from Apple Health, or save what you log to it. It's off until you turn it
+  on, and figures from Health stay on your device unless you copy them into
+  your account."), **Shortcuts and Siri** ("Log a value, mark a habit done
+  or start a timer from Shortcuts, Siri or Spotlight.") and **Widgets**
+  ("Your next check-in and today's progress on the Home Screen, controls in
+  Control Center, and a Live Activity while a timer runs."). Nothing in it
+  is a link while the app isn't on the App Store, and a card says only what
+  the app does. The landing's header keeps its quieter
   pair; on a phone Create an account and Sign in share the foot in equal
   halves from 360px and stack below it. The private space adds "Spaces are
   new, so you may not be able to make one yet.", since a signed-out page
