@@ -49,7 +49,7 @@ is merged and deployed, and `ENABLE_EMAIL` is on in production
 (P17.3). Reading the policy's words, one sign-in to look at the host's page,
 and connecting Resend are the owner's (P17.4, `docs/EMAIL.md`); a sender for
 notices to everyone and onboarding mail aren't built (P17.5).
-**Phase 18** is D-43: 10 active trackers and 1 custom board free, more for
+**Phase 18** is D-43: 10 active trackers and 2 custom boards free, more for
 supporters. Decided and built 2026-12-31 on the server, the web and iOS (P18.1
 to P18.5; the iOS app's screens not yet compiled). It changes nothing until
 Stripe is set up and the numbers are in the backend's environment (P18.7);

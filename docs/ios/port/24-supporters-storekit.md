@@ -3702,9 +3702,9 @@ your name.`, or with limits set `Support pays for running the app. You can keep
 as many active trackers and custom boards as you like, and a supporter badge
 shows beside your name.` (web, verbatim; `LimitsWords.pitch`). To someone who
 isn't a supporter the sheet then says what there is without it, over the
-reading: `Without it you can keep 10 active trackers and 1 custom board.`, or
+reading: `Without it you can keep 10 active trackers and 2 custom boards.`, or
 for 30 days after support ended `Your support has ended. From 26 October you can
-keep 10 active trackers and 1 custom board, and the rest will be read only.`, in
+keep 10 active trackers and 2 custom boards, and the rest will be read only.`, in
 place of `Your support ended on …` (`LimitsWords.without`; 00 C-304). Renewal
 sentence = `It renews automatically until you cancel. To stop the next
 payment, cancel at least a day before it renews.` Offline line = `You’re

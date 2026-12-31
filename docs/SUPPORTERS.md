@@ -318,7 +318,7 @@ STRIPE_PRICE_MONTHLY=price_...
 STRIPE_PRICE_YEARLY=price_...
 STRIPE_PORTAL_CONFIGURATION=bpc_...  (this app's own; unset, the account's default)
 FREE_TRACKERS=10                    (the free limits; unset, no limit)
-FREE_BOARDS=1
+FREE_BOARDS=2
 
 APPSTORE_BUNDLE_ID=app.ethogram
 APPSTORE_APP_APPLE_ID=<the app's Apple ID>

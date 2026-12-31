@@ -2013,7 +2013,7 @@ Just you).
     and has no Add, Arrange or Edit. New board's sheet says there is no room in
     place of the form.
   - **The Support sheet** says what support gives and what there is without it
-    ("Without it you can keep 10 active trackers and 1 custom board."), then
+    ("Without it you can keep 10 active trackers and 2 custom boards."), then
     Monthly, Yearly and On Patreon, each where it is set up. For 30 days after
     support ends it gives the day the limits apply from.
 

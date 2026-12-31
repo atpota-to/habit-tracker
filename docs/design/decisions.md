@@ -71,8 +71,8 @@ D-40 and D-41 (the terms, and the account's email address) are the owner's of
 while building. D-41 stands on the owner's earlier email branch (#170: the
 address at sign-in, two opt-ins, sending through Resend), which the owner
 chose to keep the same day.
-D-43 (the free limits) is the owner's of the same day; its numbers and numbered
-details are defaults, and group size is still theirs to decide.
+D-43 (the free limits) is the owner's of the same day, its two boards too; ten
+trackers and the numbered details are defaults, and group size is still theirs to decide.
 
 ---
 
@@ -1401,8 +1401,8 @@ charge for specific features though".
   past the cap this app doesn't let you use it. A cap on New tracker alone
   would be walked around by writing the record some other way.
 
-**The numbers, as proposed to the owner and not objected to: 10 active
-trackers and 1 custom board.** One area template adds 3 to 7 trackers, so a
+**The numbers: 10 active trackers and 2 custom boards.** Ten was proposed and
+not objected to; the owner made one board two (2026-12-31). One area template adds 3 to 7 trackers, so a
 cap of 3 or 4, common in habit apps, would break first run. There is no usage
 to go by yet (two accounts in the index, 4 trackers at most), so they are a
 guess, and they live in one place on the server so they can be raised without

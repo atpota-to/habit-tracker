@@ -161,7 +161,7 @@ await group('the words', () => {
   eq([4, 3, 1, 0, null].map(L.roomNote), ['', 'You can add 3 more trackers without supporting the app.', 'You can add 1 more tracker without supporting the app.', '', ''], 'said only when little is left')
   eq(L.tooManyWords(5, 2), 'You picked 5 new trackers. You can add 2 more trackers without supporting the app.', 'too many')
   eq(L.tooManyWords(1, 0), 'You picked 1 new tracker. You can’t add more trackers without supporting the app.', 'and none left')
-  eq([L.boardsFullWords(1), L.boardsFullWords(0)], ['You can keep 1 custom board without supporting the app.', 'Custom boards come with supporting the app.'], 'boards')
+  eq([L.boardsFullWords(2), L.boardsFullWords(1), L.boardsFullWords(0)], ['You can keep 2 custom boards without supporting the app.', 'You can keep 1 custom board without supporting the app.', 'Custom boards come with supporting the app.'], 'boards')
   const now = Date.parse('2026-06-10T00:00:00Z')
   eq(L.withoutSupportWords(TEN, now), 'Without it you can keep 10 active trackers and 1 custom board.', 'without it')
   eq(L.withoutSupportWords({ ...TEN, endedAt: '2026-06-01T00:00:00Z' }, now), 'Your support has ended. From 1 July you can keep 10 active trackers and 1 custom board, and the rest will be read only.', 'ended lately')

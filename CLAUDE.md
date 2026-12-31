@@ -1942,7 +1942,7 @@ profiles.
 
 **Free limits** (P18, D-43; `docs/SUPPORTERS.md`, "The free limits"). Without
 supporting the app, so many active trackers and custom boards can be used at
-once (10 and 1 as decided); no feature is paid. The numbers are the backend's
+once (10 and 2 as decided); no feature is paid. The numbers are the backend's
 (`FREE_TRACKERS`, `FREE_BOARDS`; `backend/lib/limits.js`), sent by
 `/api/stripe/status` as `limits`, and null, so nothing is limited, unless Stripe
 can take a payment. `utils/limits.js` holds the rules and every word (pure;
