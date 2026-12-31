@@ -41,6 +41,7 @@ const LOADERS = {
   Achievements: () => import('../screens/achievements/Achievements.jsx'),
   Leaderboard: () => import('../screens/leaderboard/Leaderboard.jsx'),
   FirstRun: () => import('../screens/onboarding/FirstRun.jsx'),
+  AcceptTerms: () => import('../screens/terms/AcceptTerms.jsx'),
   SignIn: () => import('../screens/auth/SignIn.jsx'),
   CreateAccount: () => import('../screens/auth/CreateAccount.jsx'),
   Privacy: () => import('../screens/legal/Privacy.jsx'),

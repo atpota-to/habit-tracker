@@ -127,6 +127,7 @@ const signInId = await load('src/utils/signInIdentity.js')
 const accountsModel = await load('src/utils/accounts.js')
 const share = await load('api/share.js')
 const updateGate = await load('src/utils/updateGate.js')
+const { TERMS_VERSION } = await load('src/constants/legal.js')
 
 const ME = 'did:plc:me'
 const NS = 'app.ethogram'
@@ -567,7 +568,18 @@ await group('gate · gatePhase', () => {
   ok(G({ store: empty, sync: { online: false } }) === 'ready', 'empty while offline: not first run')
   ok(G({ store: { ...empty, preferences: { value: { onboardedAt: 'x' } } } }) === 'ready', 'onboarded already')
   ok(G({ onboardingOpen: true }) === 'onboarding', 'a replay')
-  ok(gate.GATE_PHASES.length === 6, 'six phases')
+  ok(gate.GATE_PHASES.length === 7, 'seven phases')
+
+  // Accepting the terms (D-40): on what this launch's session check said.
+  const T = (termsAccepted, o = {}) => G({ ...o, auth: { ...signedIn, termsAccepted, ...o.auth } })
+  ok(T(0) === 'terms', 'never accepted: the terms')
+  ok(T(TERMS_VERSION - 1) === 'terms' && T(TERMS_VERSION) === 'ready' && T(TERMS_VERSION + 1) === 'ready', 'an older version asks again; this one or a later one doesn’t')
+  for (const unknown of [null, undefined, '0', 0.5, -1, NaN]) ok(T(unknown) === 'ready', `unknown (${String(unknown)}) never asks`)
+  for (const store of [{ status: 'idle' }, { status: 'loading' }, empty, { ...empty, loadedAt: null }]) ok(T(0, { store }) === 'terms', 'before the store loads, and before first run')
+  ok(T(0, { onboardingOpen: true }) === 'terms' && T(0, { sync: { online: false } }) === 'terms', 'before a replay; and offline, once this launch was told')
+  ok(T(0, { auth: { isAuthenticated: false } }) === 'signed-out' && T(0, { auth: { isReady: false } }) === 'booting', 'never signed out, never before the session is known')
+  ok(T(TERMS_VERSION, { store: empty }) === 'onboarding', 'accepted: first run next')
+  ok(gate.GATE_PHASES.indexOf('terms') === gate.GATE_PHASES.indexOf('onboarding') - 1 && gate.GATE_PHASES.indexOf('terms') > gate.GATE_PHASES.indexOf('deleting'), 'after a deletion, before first run')
 
   // Delete account (docs/design/account-deletion.md §4.2).
   const D = (deletion, o) => G({ deletion: { note: null, clearing: null, flag: null, ...deletion }, ...o })
@@ -577,6 +589,7 @@ await group('gate · gatePhase', () => {
   for (const store of [{ status: 'idle' }, { status: 'loading' }, empty, { ...empty, loadedAt: null }]) ok(D({ flag: {} }, { store }) === 'deleting', 'before the store loads, and never first run')
   ok(D({ flag: {} }, { onboardingOpen: true, sync: { online: false } }) === 'deleting', 'offline, or with a replay asked for')
   ok(D({ flag: {} }, { auth: { ...signedIn, needsSignIn: true, offline: true } }) === 'deleting', 'with the sign-in ended, or our server unreachable')
+  ok(D({ flag: {} }, { auth: { ...signedIn, termsAccepted: 0 } }) === 'deleting' && D({ note: {} }, { auth: { ...signedIn, termsAccepted: 0 } }) === 'deleted', 'a deletion comes before the terms')
   ok(D({ flag: {} }, { auth: out }) === 'signed-out', 'signed out it waits: the sign-in says so')
   ok(D({ clearing: ME }) === 'deleting' && D({ clearing: ME }, { auth: out }) === 'deleting', 'a device that hasn’t let go of everything, whoever is in')
   for (const o of [{}, { auth: out }, { store: empty }, { store: { status: 'idle' } }]) ok(D({ note: {}, flag: {}, clearing: ME }, o) === 'deleted', 'Done until it is read, whoever is in')
