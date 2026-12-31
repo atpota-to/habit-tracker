@@ -305,6 +305,7 @@ else {
     for (const p of EVERYONE) eq(seen[p.did] ?? 0, deriveLeveling(stateOf(p, DAYS - 1)).publicXp, p.name)
     const row = (name) => db.query('SELECT * FROM trackerapp.trackerapp_levels WHERE did = $1', [EVERYONE.find((p) => p.name.startsWith(name)).did]).then((r) => r.rows[0])
     eq([Number((await row('Weeks of')).full_weeks), Number((await row('Steps in')).milestones)], [3, 16], 'its counts')
+    eq([Number((await row('24 books by hand')).reached), Number((await row('Goals in')).reached)], [4, 22], 'what was reached')
     // Replacing a view drops the options it isn't given again.
     eq((await db.query("SELECT reloptions FROM pg_class WHERE oid = 'trackerapp.trackerapp_levels'::regclass")).rows[0].reloptions, ['security_invoker=true'])
     // The tables' grants are Supabase's own defaults; who reads which rows is the policies'.

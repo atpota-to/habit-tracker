@@ -4774,7 +4774,8 @@ export async function createTracker(substrate, fields, opts = {}) {
 // stored done off LINKED milestones (their completion re-derives from the
 // linked tracker).
 export async function copyTracker(substrate, record, source, opts = {}) {
-  const { $type, createdAt, updatedAt, archivedAt, visibility: sourceVisibility, ...rest } = record || {}
+  // What the original reached is its own (D-43): the copy starts with nothing.
+  const { $type, createdAt, updatedAt, archivedAt, reached, visibility: sourceVisibility, ...rest } = record || {}
   let fields = { ...rest }
   const foreign = !!source?.did && source.did !== did
   if (opts.visibility) fields.visibility = opts.visibility === 'public' ? 'public' : 'unlisted'
@@ -4857,6 +4858,20 @@ function cleanPrompt(record) {
   const text = record.prompt == null ? '' : clampText(record.prompt, PROMPT_MAX)
   if (text) record.prompt = text
   else delete record.prompt
+}
+/**
+ * Writes down what a tracker has reached (D-43: utils/reached.js works it out,
+ * app/effects/GoalWatcher.jsx asks). `updatedAt` stays as it was: the trackers
+ * load in its order, and reaching a goal isn't an edit that should move one.
+ */
+export async function recordReached(uri, reached) {
+  const cur = noAccount() ? null : currentTracker(uri)
+  if (!cur) return
+  const { reached: _was, ...rest } = cur.value
+  const record = reached.length ? { ...rest, reached } : rest
+  set({ trackers: state.trackers.map((t) => (t.uri === uri ? { ...t, value: record } : t)) })
+  persist()
+  await enqueuePut(svc.TRACKER_COLLECTIONS[substrateOf(cur)], cur.rkey, record, spaceOf(cur))
 }
 // Add or replace the tracker's embedded goal object.
 export function setGoal(tracker, goal) {

@@ -180,6 +180,30 @@
   flex: none;
 }
 
+/* What the answers earned, one line under the streak (D-43). */
+.earned {
+  margin: 10px 0 0;
+  padding: 12px 20px;
+  border-radius: var(--r-card);
+  background: var(--fill);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px var(--s-3);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+.earned strong {
+  font-weight: var(--fw-heavy);
+}
+.earnedRule {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
 /* The streak with its rule (D3). */
 .streak {
   margin-top: 14px;

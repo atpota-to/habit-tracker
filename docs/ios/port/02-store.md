@@ -571,6 +571,7 @@ columns below list what follows it.
 | `copyTracker` | `async (substrate, record, source, opts = { visibility?, space? }) → tracker` | §2.15 (P8.6: a copy of someone else's tracker, Track this too, drops `routes`; P9.3: a goal with a plan restarts, its dates moved from its `startDate` (else the source's `createdAt`) to start today, and any other goal's `startDate` moves to today; a connection, a Books or Films tracker's too, is re-stamped, §2.11) |
 | `updateTracker` | `async (tracker, fields)` | §2.15 (the same three backstops; a form's `entryMode` stays as created) |
 | `cleanPrompt` | private `(record)` | `text = record.prompt == null ? '' : clampText(record.prompt, 120)`; set or delete |
+| `recordReached` | `async (uri, reached)` | the current record with `reached` replaced (no key when the list is empty), state, snapshot and one put; `updatedAt` as it was, since the trackers load in its order and reaching a goal isn't an edit (web P18.3; §2.24) |
 | `setGoal` | `(tracker, goal)` | `updateTracker(tracker, { goal })` |
 | `clearGoal` | `(tracker)` | `updateTracker(tracker, { goal: undefined })` (key removed) |
 | `toggleArchive` | `(tracker)` | `updateTracker(tracker, { archivedAt: tracker.value?.archivedAt ? undefined : nowIso() })` (reads the passed object, not current) |
@@ -2519,7 +2520,8 @@ return tracker
 ```
 
 `copyTracker(substrate, record, source, opts)`: drop `$type, createdAt,
-updatedAt, archivedAt, visibility` from the source; `opts.visibility` → set
+updatedAt, archivedAt, reached, visibility` from the source (what the original reached
+is its own, web P18.3); `opts.visibility` → set
 `'public'` or `'unlisted'`; milestones: linked rows lose `done`/`doneAt`, manual
 rows get `done: false, doneAt: undefined`; connection re-stamped (§2.11);
 then (P9.2, P9.3, D-30) the goal's plan starts when the copy does, since the
@@ -3210,6 +3212,19 @@ a host that couldn't be read is `.unread`, not `.absent`.
   deferred payload (only the last one is shown on release). `celebrate`
   returns its id; `retractCelebration(id)` drops one not yet said, or marks
   `retracted` so the toast already up comes down.
+- **What was reached** (web P18.3, D-43; `GoalWatcher.jsx`, 04 §2.22):
+  `ReachedRecorder(store)`, `follow()`ed by the app container for as long as the app
+  runs, looks at the store on every change of its trackers, entries, private parts,
+  units or account while it is ready, takes a `Completions.snapshot` with the one
+  before as `prev`, and writes what `Reached.changes` gives through
+  `TrackerStore.recordReached`. Its first look at an account writes nothing. The web
+  does this in the watcher that celebrates; that one waits for a window here, and a
+  goal can be reached by a log Siri or a widget makes with none, so it is a class of
+  its own (C-304). Unlike the watcher it doesn't take a load's changes as its
+  baseline: a goal reached by a log from elsewhere is written unless whoever logged it
+  has. It reads `store.entriesByTracker`, never `effectiveEntriesByTracker`: the list
+  is public and Apple Health's own figures stay on the device (C-304). Suite:
+  `ReachedRecorderTests`.
 - **Sync**: `waited` turns true only after `WAIT_MS` (3000 ms) of unbroken
   busy (`pending > 0 || syncing`) and false the moment it is not busy.
 - **Notifications**: `markAllRead` with an item whose date doesn't parse makes
@@ -8267,3 +8282,8 @@ read. Suites: `AtGroupMeanwhileTests` new, `AtGroupStoreTests`, `AtGroupSpacesTe
 §2.23a: `setRuleOrder` for `moveRule`, one save for as many moves as were made (13
 §6.10). What another admin does meanwhile it treats as `moveRule` did. Suites:
 `AtGroupActionsTests`, `AtGroupMeanwhileTests`, `AtGroupLeavingTests`.
+
+## Update log (2026-12-31: what a tracker reached)
+
+Web D-43, P18.3; 00 C-304. §1.11 `recordReached`; §2.15 a copy drops `reached`; §2.24
+`ReachedRecorder`. Suite: `ReachedRecorderTests`.

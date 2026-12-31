@@ -112,10 +112,19 @@ import Testing
 
     @Test func badgeThresholds() {
         #expect(Leveling.badges.map(\.id) == [
-            "firstSteps", "onFire", "unstoppable", "centurion", "collector", "finisher", "dedicated", "competitor",
-            "connected", "analyst", "recruiter", "evangelist", "ambassador",
+            "firstSteps", "onFire", "unstoppable", "streak100", "streak365", "centurion", "collector", "finisher", "project1",
+            "days10", "dedicated", "days100", "days200", "days365", "comeback", "goal1", "goal5", "workouts10", "workouts50",
+            "workouts150", "journal10", "journal50", "journal150", "hours10", "hours100", "hours500", "books1", "books12",
+            "books24", "films1", "films12", "films24", "competitor", "connected", "analyst", "recruiter", "evangelist", "ambassador",
         ])
-        #expect(Leveling.badges.map(\.atLeast) == [1, 7, 30, 100, 5, 1, 30, 1, 5, 1, 1, 3, 10])
+        #expect(Leveling.badges.map(\.atLeast) == [
+            1, 7, 30, 100, 365, 100, 5, 1, 1, 10, 30, 100, 200, 365, 7, 1, 5, 10, 50, 150, 10, 50, 150, 10, 100, 500, 1, 12, 24, 1, 12, 24,
+            1, 5, 1, 1, 3, 10,
+        ])
+        // A family asks for more of one thing each time.
+        for steps in Dictionary(grouping: Leveling.badges.filter { $0.family != nil }, by: \.family).values {
+            #expect(zip(steps, steps.dropFirst()).allSatisfy { $0.atLeast < $1.atLeast || $0.stat != $1.stat })
+        }
         for (id, need) in [("recruiter", 1), ("evangelist", 3), ("ambassador", 10)] {
             let badge = Leveling.badgesById[id]
             #expect(badge?.test(LevelStats(referrals: need)) == true)
@@ -132,12 +141,20 @@ import Testing
         #expect(only(LevelStats(bestStreak: 30)) == ["onFire", "unstoppable"])
         #expect(only(LevelStats(trackers: 5)) == ["collector"])
         #expect(only(LevelStats(milestones: 1)) == ["finisher"])
-        #expect(only(LevelStats(activeDays: 30)) == ["dedicated"])
+        #expect(only(LevelStats(activeDays: 30)) == ["days10", "dedicated"])
+        #expect(only(LevelStats(projectsFinished: 1)) == ["project1"])
+        #expect(only(LevelStats(comebackDays: 10)) == ["comeback"])
+        #expect(only(LevelStats(goalsReached: 5)) == ["goal1", "goal5"])
+        #expect(only(LevelStats(workoutDays: 49)) == ["workouts10"])
+        #expect(only(LevelStats(journalDays: 50)) == ["journal10", "journal50"])
+        #expect(only(LevelStats(clockHours: 500)) == ["hours10", "hours100", "hours500"])
+        #expect(only(LevelStats(books: 12)) == ["books1", "books12"])
+        #expect(only(LevelStats(films: 1)) == ["films1"])
         #expect(only(LevelStats(challengesJoined: 1)) == ["competitor"])
         #expect(only(LevelStats(follows: 5)) == ["connected"])
         #expect(only(LevelStats(dashboards: 1)) == ["analyst"])
-        #expect(only(LevelStats(autoEntries: 999, folders: 999, groupNames: 9, challengesCreated: 9,
-                                likes: 999)) == [])
+        #expect(only(LevelStats(autoEntries: 999, streakNow: 999, folders: 999, groupNames: 9, challengesCreated: 9,
+                                likes: 999, checkpointsReached: 999)) == [])
     }
 
     @Test func theIconsKeepTheirScalars() {
@@ -320,6 +337,71 @@ import Testing
         #expect(Self.leveling.derive(LevelingInput(checkins: evening, occurrences: records), now: Self.now).xp == 0, "a badge, never XP")
     }
 
+    /// check-leveling: a weekly goal's weeks are seven days each and a monthly
+    /// one's months thirty, from the second on.
+    @Test(arguments: [("weekly", 1, 1), ("weekly", 2, 14), ("weekly", 5, 35), ("monthly", 1, 1), ("monthly", 3, 90), ("daily", 9, 9)])
+    func aStreakIsInDays(_ frequency: String, _ n: Int, _ days: Int) {
+        let step = frequency == "weekly" ? 7 : frequency == "monthly" ? 30 : 1
+        let t = Self.tracker("number", "x", ["goal": ["type": "streak", "cadence": ["frequency": .string(frequency), "timesPerPeriod": 1]]])
+        let cal = Self.leveling.cal, last = cal.parseLocal(day: "2026-10-18")!
+        let rows = (0..<n).map { Self.entry("e\($0)", ["date": .string(cal.dayKey(cal.addingDays(-$0 * step, to: last))), "value": 1]) }
+        let s = Self.stats(t, rows)
+        #expect(s.bestStreak == days && s.streakNow == days)
+        var archived = t
+        archived.value["archivedAt"] = "2026-10-18T10:00:00.000Z"
+        let put = Self.stats(archived, rows)
+        #expect(put.bestStreak == days && put.streakNow == 0, "one put away has none going")
+    }
+
+    // MARK: What the badges count
+
+    @Test func daysAfterComingBack() {
+        func days(_ list: Int...) -> Int { Self.stats(Self.tracker("number", "x"), list.map { Self.logged($0) }).comebackDays }
+        #expect(days(1, 2, 3) == 0 && days(1, 15, 16) == 0, "fourteen days on is no break")
+        #expect(days(1, 16) == 1 && days(1, 16, 17, 45) == 3 && days(1, 16, 17, 46) == 2, "within thirty days of it")
+        #expect(days(1, 16, 40, 60, 61, 62) == 4, "the best of them")
+    }
+
+    @Test func whatTheDaysWere() {
+        let rows = [Self.logged(1), Self.logged(1, on: 2), Self.logged(3)]
+        #expect(Self.stats(Self.tracker("list", "x", ["inputMethod": "note"]), rows).journalDays == 2)
+        #expect(Self.stats(Self.tracker("list", "x", ["inputMethod": "choice"]), rows).journalDays == 0, "a list you pick from")
+        #expect(Self.stats(Self.tracker("dataset", "x", ["entryMode": "workout"]), rows).workoutDays == 2)
+        let hours = Self.stats(Self.tracker("time", "x"), [Self.logged(1, ["value": 3000]), Self.logged(1, ["value": 4100]), Self.logged(2, ["value": -9])])
+        #expect(hours.clockHours == 1, "whole hours of them all")
+        for shelf in LibraryID.allCases {
+            let t = Self.tracker("number", "x", ["connection": .object(Library.libraryConnection(shelf.rawValue) ?? [:])])
+            let read = Self.stats(t, [Self.logged(1, ["value": 2, "auto": true]), Self.logged(9, ["value": 3, "auto": true])])
+            #expect(read.books == (shelf == .books ? 5 : 0) && read.films == (shelf == .films ? 5 : 0))
+        }
+    }
+
+    // MARK: What was reached
+
+    static func reached(_ list: (String, String)...) -> JSONValue {
+        .array(list.map { ["kind": .string($0.0), "value": 1, "at": .string("\($0.1)T12:00:00.000Z")] })
+    }
+
+    /// check-leveling: the best one a month on each tracker, then the month's
+    /// best three.
+    @Test func whatWasReachedEarns() {
+        func got(_ lists: JSONValue...) -> LevelingSummary {
+            Self.leveling.derive(LevelingInput(trackers: lists.enumerated().map { Self.tracker("number", "t\($0)", ["reached": $1]) }), now: Self.now)
+        }
+        func xp(_ g: LevelingSummary) -> Int { g.sources.filter { ["goal", "project", "checkpoint"].contains($0.key) }.reduce(0) { $0 + $1.xp } }
+        #expect(xp(got(Self.reached(("goal", "2026-03-02")))) == 100 && xp(got(Self.reached(("project", "2026-03-02")))) == 100)
+        #expect(xp(got(Self.reached(("checkpoint", "2026-03-02")))) == 25)
+        let one = got(Self.reached(("checkpoint", "2026-03-02"), ("goal", "2026-03-30"), ("checkpoint", "2026-04-01")))
+        #expect(xp(one) == 125 && one.stats?.goalsReached == 1 && one.stats?.checkpointsReached == 2 && one.stats?.scoredCheckpoints == 1)
+        let goal = Self.reached(("goal", "2026-03-02")), mark = Self.reached(("checkpoint", "2026-03-09"))
+        let many = got(goal, mark, goal, mark, mark)
+        #expect(xp(many) == 225, "a month's best three")
+        #expect(many.sources.first { $0.key == "checkpoint" } == XPSource(key: "checkpoint", label: "Checkpoints reached", count: 1, xp: 25, each: 25, of: 3))
+        #expect(YouSettings.reachedCut(many.sources) && !YouSettings.reachedCut(got(goal).sources))
+        #expect(xp(got(Self.reached(("streak", "2026-03-02")), "soon", ["soon"])) == 0)
+        #expect(got(goal).publicXp == 120)
+    }
+
     // MARK: Yours, and what other people see
 
     @Test func whatIsInASpaceCountsForYouAlone() {
@@ -381,17 +463,20 @@ import Testing
         let s = LevelStats(trackers: 2, folders: 3, groupNames: 1, handDays: 2, handXp: 50)
         #expect(Leveling.computeXp(s).sources.map { "\($0.label) \($0.count) / \($0.xp)" }
             == ["Days logged 2 / 50", "Trackers 2 / 40", "Areas 2 / 16", "Groups you named 1 / 8"])
-        let one = LevelStats(entries: 1, autoEntries: 1, activeDays: 1, bestStreak: 1, milestones: 1,
+        let one = LevelStats(entries: 1, autoEntries: 1, activeDays: 1, bestStreak: 1, streakNow: 1, milestones: 1,
                              trackers: 1, folders: 2, groupNames: 1, challengesCreated: 1, challengesJoined: 1,
-                             dashboards: 1, follows: 1, likes: 1, referrals: 1,
-                             handDays: 1, handXp: 20, autoDays: 1, autoXp: 5, fullWeeks: 1, scoredSteps: 1)
+                             dashboards: 1, follows: 1, likes: 1, referrals: 1, comebackDays: 1, workoutDays: 1, journalDays: 1,
+                             clockHours: 1, books: 1, films: 1, goalsReached: 1, projectsFinished: 1, checkpointsReached: 1,
+                             handDays: 1, handXp: 20, autoDays: 1, autoXp: 5, fullWeeks: 1, scoredSteps: 1, scoredGoals: 1,
+                             scoredProjects: 1, scoredCheckpoints: 1)
         #expect(Leveling.computeXp(one).sources.map { "\($0.key) \($0.label) \($0.xp)" } == [
             "day Days logged 20", "auto Auto-tracked 5", "week Full weeks 30", "milestone Milestones 30",
+            "goal Goals reached 100", "project Projects finished 100", "checkpoint Checkpoints reached 25",
             "tracker Trackers 20", "folder Areas 8", "groupFolder Groups you named 8",
             "challengeCreated Challenges started 50", "challengeJoined Challenges joined 30", "follow Following 6",
             "like Likes given 2", "referral Referrals 100",
         ])
-        #expect(Leveling.computeXp(one).total == 309)
+        #expect(Leveling.computeXp(one).total == 534)
     }
 
     // MARK: Workouts and imports (P8.5, P8.6)
@@ -407,8 +492,9 @@ import Testing
             return Self.leveling.derive(LevelingInput(trackers: [t], entriesByTracker: [t.uri: rows]), now: Self.now)
         }
         let workout = derive(["name": "Running", "entryMode": "workout", "sport": "run"])
-        #expect(workout.stats?.entries == 2 && workout.stats?.activeDays == 2)
-        #expect(workout == derive(["name": "Log"]))
+        #expect(workout.stats?.entries == 2 && workout.stats?.activeDays == 2 && workout.stats?.workoutDays == 2)
+        let form = derive(["name": "Log"])
+        #expect(workout.xp == form.xp && workout.sources == form.sources && form.stats?.workoutDays == 0)
     }
 
     @Test func imports() {
@@ -479,10 +565,11 @@ import Testing
         let got = Self.leveling.derive(try Account("artboard").input, now: Self.now)
         #expect(got.xp == 2870 && got.level == 8 && got.title == "Committed")
         // Node.
-        #expect(got.stats == LevelStats(entries: 282, activeDays: 58, bestStreak: 13, milestones: 5,
+        #expect(got.stats == LevelStats(entries: 282, activeDays: 58, bestStreak: 42, streakNow: 42, milestones: 5,
                                         trackers: 10, folders: 2, challengesCreated: 2, challengesJoined: 2, follows: 3,
-                                        handDays: 58, handXp: 2186, fullWeeks: 8, scoredSteps: 5))
-        #expect(got.earnedIds == ["firstSteps", "onFire", "centurion", "collector", "finisher", "dedicated", "competitor"])
+                                        journalDays: 15, clockHours: 28, handDays: 58, handXp: 2186, fullWeeks: 8, scoredSteps: 5))
+        #expect(got.earnedIds == ["firstSteps", "onFire", "unstoppable", "centurion", "collector", "finisher", "days10", "dedicated",
+                                  "journal10", "hours10", "competitor"])
         #expect(got.earnedBadges.map(\.id) == got.earnedIds)
         #expect(got.sources.map(\.xp) == [2186, 240, 150, 100, 16, 100, 60, 18])
         #expect(got.progress.toNext == 280)
@@ -491,14 +578,18 @@ import Testing
     /// XP never reads the clock, and time takes no streak badge back.
     @Test func monthsLater() throws {
         let got = Self.leveling.derive(try Account("artboard").input, now: Self.at("2027-03-01T12:00:00Z"))
-        #expect(got.xp == 2870 && got.stats?.bestStreak == 13 && got.earnedIds.contains("onFire"))
+        #expect(got.xp == 2870 && got.stats?.bestStreak == 42 && got.stats?.streakNow == 0 && got.earnedIds.contains("unstoppable"))
     }
 
-    /// With its check-ins: `check-you`'s 31, the evening one's longest.
+    /// With its check-ins, whose 31 is under a weekly goal's six weeks.
     @Test func withItsCheckins() throws {
         let account = try Account("artboard")
         let got = Self.leveling.derive(account.withCheckins, now: Self.now)
-        #expect(got.stats?.bestStreak == 31 && got.earnedIds.contains("unstoppable") && got.xp == 2870 && got.publicXp == 2870)
+        #expect(got.stats?.bestStreak == 42 && got.xp == 2870 && got.publicXp == 2870)
+        var alone = account.withCheckins
+        (alone.trackers, alone.entriesByTracker) = ([], [:])
+        let own = Self.leveling.deriveStats(alone, now: Self.now)
+        #expect(own.bestStreak == 31)
     }
 
     /// Node, for each account the fixture holds.
@@ -506,8 +597,9 @@ import Testing
                       ("metrics,private-fields", 2970), ("workouts", 2900), ("areas", 2870)])
     func everyAccount(_ variant: String, _ xp: Int) throws {
         let got = Self.leveling.derive(try Account(variant).input, now: Self.now)
-        #expect(got.xp == xp && got.stats?.bestStreak == 13)
+        #expect(got.xp == xp && got.stats?.bestStreak == 42)
         #expect(got.earnedIds.contains("analyst") == (variant == "dashboards"))
+        #expect(got.stats?.workoutDays == (variant == "workouts" ? 25 : 0))
     }
 
     /// check-preview-social: the social account is this one and one like.

@@ -3935,7 +3935,8 @@ main column and a rail.
   labelled `More about your level` with one row `Leaderboard`, subtitle
   `Everyone’s levels, ranked by XP` (configured) or `Comes online soon`, →
   `.leaderboard`.
-- **The badge you wear** (`Section`, meta `{3} of {13} earned`):
+- **The badge you wear** (`Section`, meta `{11} of {38} earned`, from the gallery's
+  `earned` and `total`):
   - none earned and none lost: `EmptyState` (star) `No badges yet` / `Log
     your first entry to earn one. The ones you earn can be worn beside your
     name.`
@@ -3949,21 +3950,26 @@ main column and a rail.
     public `progress` record; it describes the choice group, its
     `.accessibilityHint`). Shipped words; §19.1 item 12.
   - earned: `ChoiceGroup` (legend `Wear one beside your name`, hidden):
-    `None` / `Just your name.`, then each earned badge (`BadgeIcon(24)` as
+    `None` / `Just your name.`, then each of the gallery's `wear` (web P18.4:
+    of a family the furthest earned, and the one worn; `BadgeIcon(24)` as
     its icon, title its name, description how it is earned). Choosing →
     `equipBadge(id)` (OFF, writes the public `progress` record). With a lost
     badge, none is selected (so choosing None is a real change).
 - **Still to earn** (`Section`): a list labelled `Badges still to earn`,
-  rows (lg): leading `BadgeIcon(44, locked)`, title, subtitle how; or `You
-  have every badge there is.`
+  rows (lg): leading `BadgeIcon(44, locked)`, title, subtitle how, value how far
+  along it is (`24 of 30`) where the gallery has it; the first of them, if it has
+  one, also draws a small ink `ProgressBar` under its words, and reads `{how}, {24 of
+  30}` as its value. Only the next of each family is listed, the nearest first (web
+  P18.4). Or `You have every badge there is.`
 - **How you earned XP** (`Section` in the rail on iPad, last on phone):
   a list labelled `XP by where it came from` of `YouSettings.xpRows(sources)`
   (sources with `count > 0` only) as rows (lg): title (`Logging`, `From other
-  apps`, `Full weeks`, `Projects`, `Trackers`, `Areas`, `Groups you named`,
+  apps`, `Full weeks`, `Project steps`, `Goals reached`, `Projects finished`,
+  `Checkpoints reached`, `Trackers`, `Areas`, `Groups you named`,
   `Challenges you started`, `Challenges you joined`, `Following`, `Likes`,
   `Invites`),
   subtitle `{142} days, up to 40 XP each` (nouns: days, days logged for you,
-  weeks with 4 days logged, steps finished, trackers, areas, groups named, challenges started,
+  weeks with 4 days logged, steps finished, goals, projects, checkpoints, trackers, areas, groups named, challenges started,
   challenges joined, people followed, likes given, friends brought in;
   singular for one; `× {w} XP` from the source's `each`; past a cap `The first
   {5} of {10} trackers × 20 XP`, 05 §2.31.3). Since `ddecb23` (P8.4) the old
@@ -3974,7 +3980,9 @@ main column and a rail.
   part never counts) (§20.2). Value
   **`{1,704} XP`**; biggest first, ties by title. Under it, with any row,
   `YouSettings.xpDayNote` (`The first tracker you log in a day earns 20 XP, and
-  the next three 10, 6 and 4.`, web D-43). Then: when the source
+  the next three 10, 6 and 4.`, web D-43), and `YouSettings.xpReachedNote` where
+  `YouSettings.reachedCut(sources)` (a month held more goals, checkpoints and finished
+  projects than earn). Then: when the source
   is the AppView (`source == appview`, i.e. `loadLevel` answered with an
   `xp`), `YouSettings.xpDifferenceWords(xpRowsTotal(rows), xp)`: the server more
   → `This device counts {x} XP. Your total, {y} XP, comes from the server,
@@ -3990,19 +3998,9 @@ main column and a rail.
 ### 10.4 Badges on iOS (`BadgeIcon`, `utils/youSettings.js#badgeLook`)
 
 Each badge id has a look: an icon from the DesignSystem set on a label's
-tint, the icon in the label's ink: `firstSteps` garden/moss `First steps`
-(`Log your first entry.`); `onFire` run/brick `On fire` (`Keep a streak for
-7 days.`); `unstoppable` star/plum `Unstoppable`
-(`Keep a streak for 30 days.`); `centurion` count/slate `Centurion` (`Log
-100 entries.`); `collector` form/kraft `Collector` (`Keep 5 trackers.`);
-`finisher` flag/mustard `Finisher` (`Finish a step of a project.`);
-`dedicated` calendar/slate `Dedicated` (`Log something on 30 different
-days.`); `competitor` trophy/mustard `Competitor` (`Join a challenge.`);
-`connected` people/moss `Connected` (`Follow 5 people.`); `analyst`
-amount/plum `Analyst` (`Make a board of your own.`); `recruiter`
-invite/brick `Recruiter` (`Bring one friend to the app.`); `evangelist`
-share/kraft `Evangelist` (`Bring 3 friends to the app.`); `ambassador`
-globe/plum `Ambassador` (`Bring 10 friends to the app.`). An unknown id
+tint, the icon in the label's ink, a sentence-case name and how it is earned: 05
+§2.31.3's table has all 38 (web P18.4; `unstoppable` is `A month straight` and
+`dedicated` `30 days in` since). An unknown id
 reads `star`/`grey`, its catalog name (else `A badge`) and `{desc}.`.
 Sizes 24 (beside a name, in a choice card), 34 (the default; You's stack,
 up to 3, each after the first overlapping the one before by 8 with a 2 pt
@@ -4527,7 +4525,7 @@ badge (file 11 §2.3).
      "only you see this" is dropped: the records are public, D-10); the
      card is a link → `.achievements`;
    - the badges row: a card-variant `ListRow` (60 pt): leading the stack of
-     up to three earned badges (the worn one first, `stackOrder`) or a
+     up to three of the gallery's `wear` (the worn one first, `stackOrder`) or a
      locked `firstSteps`; title `{12} badges` / `1 badge` / `No badges yet`
      (16/700) → `.achievements`.
 5. **Settings** (`Section` titled `Settings`, 20 pt below; its action `All
@@ -6206,3 +6204,9 @@ were bare words; they are filled, as on the web. A member's `Roles` and `Remove`
 either kind of group, are in three dots on the row: as buttons they crowded a list of
 people, two to a row. Suites: `AtGroupsUITests`, `GroupsUITests`,
 `GroupPageTests`.
+
+## Update log (2026-12-31: badges in families)
+
+Web D-43, P18.3 and P18.4. §10.3: the choice has the furthest badge of each family, Still
+to earn the next one with how far along it is, and the XP rows for what was reached.
+§10.4: the looks are 05's table. `LevelingModel.earned(by:locale:)` gives 11 §5 its line.

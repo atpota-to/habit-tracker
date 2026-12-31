@@ -2,6 +2,10 @@
 // `src/screens/achievements/Achievements.jsx`): your level, the badge you wear
 // beside your name, the ones still to earn, and where your XP came from.
 //
+// Badges come in families (a streak of 7, 30, 100 and 365 days; D-43): the
+// choice offers the furthest of each, and Still to earn only the next one, the
+// nearest first with how far along it is ("24 of 30"), the first with a bar.
+//
 // Before the account's first load the page holds its shapes, not "Level 1" and
 // "No badges yet".
 
@@ -45,12 +49,13 @@ private struct AchievementsPage: View {
 
     private var page: some View {
         let summary = leveling.summary
-        let badges = YouSettings.badgeGallery(summary.earnedIds, equipped: leveling.equippedBadge)
+        let badges = YouSettings.badgeGallery(
+            summary.earnedIds, equipped: leveling.equippedBadge, stats: summary.stats, locale: locale)
         return PageColumns {
             MainColumn {
                 LevelPanel(summary: summary, hasLeaderboard: hasLeaderboard)
                 SectionBlock(
-                    title: "The badge you wear", meta: "\(badges.earned.count) of \(badges.earned.count + badges.locked.count) earned"
+                    title: "The badge you wear", meta: "\(badges.earned.count) of \(badges.total) earned"
                 ) { WornBadge(badges: badges) }
                     .youPanel()
                 SectionBlock(title: "Still to earn") { BadgesToEarn(locked: badges.locked) }
@@ -141,7 +146,7 @@ private struct WornBadge: View {
     private var choice: some View {
         ChoiceGroup(legend: "Wear one beside your name", hideLegend: true, selection: worn) {
             ChoiceCard(value: "", title: "None", description: "Just your name.").accessibilityFocused($isAtNone)
-            ForEach(badges.earned) { badge in
+            ForEach(badges.wear) { badge in
                 ChoiceCard(
                     value: badge.id, title: badge.name, description: badge.how, picture: AnyView(BadgeIcon(badge.id, size: .small)))
             }
@@ -157,7 +162,7 @@ private struct WornBadge: View {
         }
     }
 
-    /// The record names one you hold no more: most streak badges can be lost.
+    /// The record names one you hold no more: what earned it was deleted.
     private func stillWorn(_ badge: BadgeLook) -> some View {
         let words = "You still wear \(badge.name), which you no longer hold. Take it off, or wear one you have."
         return VStack(alignment: .leading, spacing: Space.s2) {
@@ -184,7 +189,7 @@ private struct WornBadge: View {
 }
 
 private struct BadgesToEarn: View {
-    let locked: [BadgeLook]
+    let locked: [LockedBadge]
 
     var body: some View {
         if locked.isEmpty {
@@ -192,9 +197,29 @@ private struct BadgesToEarn: View {
         } else {
             ConceptList(label: "Badges still to earn") {
                 ForEach(locked) { badge in
-                    ListRow(title: badge.name, subtitle: badge.how, size: .lg) { BadgeIcon(badge.id, size: .large, locked: true) }
+                    if let along = badge.along, badge.id == locked.first?.id {
+                        nearest(badge.look, along)
+                    } else {
+                        ListRow(title: badge.look.name, subtitle: badge.look.how, value: badge.along.map { ListRowValue($0.words) }, size: .lg) {
+                            BadgeIcon(badge.id, size: .large, locked: true)
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    private func nearest(_ badge: BadgeLook, _ along: BadgeAlong) -> some View {
+        ListRow(title: badge.name, a11yValue: "\(badge.how), \(along.words)", size: .lg) {
+            BadgeIcon(badge.id, size: .large, locked: true)
+        } subtitle: {
+            VStack(alignment: .leading, spacing: Space.s2) {
+                Text(verbatim: badge.how)
+                ProgressBar(value: Double(along.n), max: Double(along.at), tone: .ink, size: .sm)
+            }
+            .padding(.bottom, Space.s1)
+        } value: {
+            ListRowValueText(value: ListRowValue(along.words))
         }
     }
 }
@@ -218,6 +243,7 @@ private struct EarnedXP: View {
                     }
                 }
                 if rows.contains(where: { $0.key == "day" }) { EarnedNote(YouSettings.xpDayNote) }
+                if YouSettings.reachedCut(summary.sources) { EarnedNote(YouSettings.xpReachedNote) }
                 if summary.privateXp > 0 { EarnedNote(YouSettings.privateXpNote) }
                 EarnedNote(differs(rows) ?? "Streaks and boards earn badges, not XP.")
             }

@@ -53,7 +53,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-40 | Accepting the terms: everyone, once per version | the gate, first run, the legal pages, the backend | decided |
 | D-41 | The account's email address: everyone's, for notices; the newsletter and email notifications only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
 | D-42 | The app's mark: its icon and logo | P7.2 | decided |
-| D-43 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; the score is built |
+| D-43 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -1398,7 +1398,10 @@ four days logged earns XP; what can be made in one sitting is capped; a log
 written more than a week late earns none. Check-ins themselves stay out of XP,
 as D-2 has it.
 
-Built (P18.2): the score and the curve. One rule changed while building: the draft
-counted the first 20 steps of each project, which making more projects gets
-round, so it is three steps a day instead. Agreed and still to build: XP for goals
-and checkpoints (P18.3), the badges and the check-in summary's line (P18.4).
+Built: the score and the curve (P18.2), XP for goals, finished projects and
+checkpoints (P18.3), and the badges and the check-in summary's line (P18.4). Two
+rules changed while building. The draft counted the first 20 steps of each project,
+which making more projects gets round, so it is three steps a day instead. And it
+asked for a limit a day on goals besides one a month on each tracker; that is three
+a month across the account, which holds against the same trick and is easier to
+say. Goals reached needed no change to the consumer after all, only the view.

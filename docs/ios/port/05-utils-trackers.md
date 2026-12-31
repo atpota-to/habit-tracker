@@ -7845,11 +7845,36 @@ grouped digits (`JSFormat.formatNum` with the device locale).
 |---|---|---|---|---|
 | firstSteps | garden | moss | First steps | Log your first entry. |
 | onFire | run | brick | On fire | Keep a streak for 7 days. |
-| unstoppable | star | plum | Unstoppable | Keep a streak for 30 days. |
+| unstoppable | star | plum | A month straight | Keep a streak for 30 days. |
+| streak100 | star | brick | 100 days straight | Keep a streak for 100 days. |
+| streak365 | star | mustard | A year straight | Keep a streak for 365 days. |
 | centurion | count | slate | Centurion | Log 100 entries. |
 | collector | form | kraft | Collector | Keep 5 trackers. |
 | finisher | flag | mustard | Finisher | Finish a step of a project. |
-| dedicated | calendar | slate | Dedicated | Log something on 30 different days. |
+| project1 | project | mustard | All done | Finish every step of a project. |
+| days10 | calendar | moss | 10 days in | Log something on 10 different days. |
+| dedicated | calendar | slate | 30 days in | Log something on 30 different days. |
+| days100 | calendar | plum | 100 days in | Log something on 100 different days. |
+| days200 | calendar | brick | 200 days in | Log something on 200 different days. |
+| days365 | calendar | mustard | 365 days in | Log something on 365 different days. |
+| comeback | play | moss | Back at it | Log on 7 days in a month, after two weeks away. |
+| goal1 | check | moss | First goal | Reach a goal that builds up, such as 100 km or 12 books. |
+| goal5 | check | plum | Five goals | Reach 5 goals that build up. |
+| workouts10 | strength | moss | 10 workouts | Log a workout on 10 different days. |
+| workouts50 | strength | slate | 50 workouts | Log a workout on 50 different days. |
+| workouts150 | strength | plum | 150 workouts | Log a workout on 150 different days. |
+| journal10 | pencil | moss | 10 pages | Write in a journal on 10 different days. |
+| journal50 | pencil | slate | 50 pages | Write in a journal on 50 different days. |
+| journal150 | pencil | plum | 150 pages | Write in a journal on 150 different days. |
+| hours10 | time | moss | 10 hours | Track 10 hours on the clock. |
+| hours100 | time | slate | 100 hours | Track 100 hours on the clock. |
+| hours500 | time | plum | 500 hours | Track 500 hours on the clock. |
+| books1 | book | moss | First book | Finish a book, kept in Bookhive. |
+| books12 | book | slate | 12 books | Finish 12 books, kept in Bookhive. |
+| books24 | book | plum | 24 books | Finish 24 books, kept in Bookhive. |
+| films1 | film | moss | First film | Log a film, kept in Popfeed. |
+| films12 | film | slate | 12 films | Log 12 films, kept in Popfeed. |
+| films24 | film | plum | 24 films | Log 24 films, kept in Popfeed. |
 | competitor | trophy | mustard | Competitor | Join a challenge. |
 | connected | people | moss | Connected | Follow 5 people. |
 | analyst | amount | plum | Analyst | Make a board of your own. |
@@ -7859,30 +7884,44 @@ grouped digits (`JSFormat.formatNum` with the device locale).
 
 - `badgeLook(id)`: LOOK → `{ id, ...look }`; else
   `{ id, icon: 'star', color: 'grey', name: badge?.name || 'A badge', how: badge?.desc ? `${desc}.` : '' }`.
-- `badgeGallery(earnedIds = [], equipped = '')`: in `BADGES` order (04:
-  firstSteps, onFire, unstoppable, centurion, collector, finisher, dedicated,
-  competitor, connected, analyst, recruiter, evangelist, ambassador) split
-  into `earned`/`locked` looks; `wearing = equipped && earned ? look : null`;
-  `lost = equipped && !earned ? look : null`.
+- `badgeGallery(earnedIds = [], equipped = '', stats = null)` (web P18.4), over
+  `BADGES` (04 2.14.3): `earned` every badge earned and `wear` the ones to choose
+  from, both in that order; `wear` has the furthest earned of each family, a badge of
+  no family, and `equipped` whatever it is. `locked` has the first of each family
+  still to earn, each look with `along`, the largest `share` first (stable, so
+  `BADGES`' order among the rest); `total` is how many there are. `wearing = equipped
+  && earned ? look : null`; `lost = equipped && !earned ? look : null`.
+  `along = { n, at, share: n / at, words: '24 of 30' }` (both in the locale's digits),
+  `n = min(floor(stats[stat] || 0), at)`, null when `n` is 0 or `at` is 1. A streak
+  badge reads `streakNow`, the one going now; `comeback` never says one. Swift:
+  `badgeGallery(_:equipped:stats:locale:) -> BadgeGallery { earned, wear, locked:
+  [LockedBadge { look, along: BadgeAlong? }], total, wearing, lost }`.
 - `stackOrder(earned = [], wearing = null)`: ids; the worn one first when held.
 - `badgesWord(n)`: `c ? plural(c, 'badge') : 'No badges yet'`.
 
 ```
 SOURCE_NOUNS = { day: ['day', 'days'], auto: ['day logged for you', 'days logged for you'], week: ['week with 4 days logged', 'weeks with 4 days logged'],
   milestone: ['step finished', 'steps finished'], tracker: ['tracker', 'trackers'], folder: ['area', 'areas'],
+  goal: ['goal', 'goals'], project: ['project', 'projects'], checkpoint: ['checkpoint', 'checkpoints'],             // web P18.3
   groupFolder: ['group named', 'groups named'],                                                   // ddecb23
   challengeCreated: ['challenge started', 'challenges started'], challengeJoined: ['challenge joined', 'challenges joined'],
   follow: ['person followed', 'people followed'], like: ['like given', 'likes given'], referral: ['friend brought in', 'friends brought in'] }
-SOURCE_TITLES = { day: 'Logging', auto: 'From other apps', week: 'Full weeks', milestone: 'Projects', tracker: 'Trackers', folder: 'Areas',
+SOURCE_TITLES = { day: 'Logging', auto: 'From other apps', week: 'Full weeks', milestone: 'Project steps', tracker: 'Trackers', folder: 'Areas',
+  goal: 'Goals reached', project: 'Projects finished', checkpoint: 'Checkpoints reached',                             // web P18.3
   groupFolder: 'Groups you named',                                                                // ddecb23
   challengeCreated: 'Challenges you started', challengeJoined: 'Challenges you joined', follow: 'Following', like: 'Likes', referral: 'Invites' }
 XP_DAY_NOTE = 'The first tracker you log in a day earns 20 XP, and the next three 10, 6 and 4.'          // from XP.day; under the rows (web D-43)
 xpRows(sources = []): rows with count > 0 → [one, many] = SOURCE_NOUNS[key] || ['time', 'times']
-   counted = of > count ? `${key === 'milestone' ? '' : 'The first '}${count} of ${of} ${many}` : `${count} ${count === 1 ? one : many}`      // toLocaleString
+   counted = of > count ? `${key is milestone, goal, project or checkpoint ? '' : 'The first '}${count} of ${of} ${many}` : `${count} ${count === 1 ? one : many}`      // toLocaleString
    tail = key === 'day' ? ', up to 40 XP each' : key === 'auto' ? ', at half XP' : each ? ` × ${each} XP` : ''
    { key, title: SOURCE_TITLES[key] || r.label || 'Other', detail: counted + tail, xp: r.xp, xpText: `${Number(r.xp || 0).toLocaleString()} XP` }
    sorted by xp descending, then title localeCompare
 xpRowsTotal(rows) = Σ Number(xp) || 0
+XP_REACHED_NOTE = `Goals, checkpoints and finished projects earn for one a month on each tracker, and ${XP_CAPS.reached} a month in all.`
+reachedCut(sources = []) = some goal, project or checkpoint source with of > count                                  // when that note is shown
+earnedWords(xp, leveling):                             // the check-in summary's line (web P18.4; 04 2.14.5b)
+   n = max(0, Math.round(Number(xp) || 0)); !n → null
+   { value: `${n.toLocaleString()} XP`, rule: xpToNext == null ? '' : `${xpToNext.toLocaleString()} to level ${nextLevel}` }   // levelCardProps'
 xpDifferenceWords(counted, xp):                       // Achievements' note when the server's total is the higher
    here = max(0, Number(counted) || 0); total = max(0, Number(xp) || 0); total <= here → ''                             // 2026-12-31: a server that is behind isn't counted (04 §2.14.5a)
    else `This device counts ${here.toLocaleString()} XP. Your total, ${total.toLocaleString()} XP, comes from the server, which also sees what other people’s records add.`   // invites (referral XP)
@@ -13050,13 +13089,20 @@ and mentions `its own settings`; neither says all or every tracker.
 
 Badges: every badge has an icon, a label colour, a sentence-case name and
 a `how` ending `.`; `badgeLook('nope').color 'grey'`;
-`badgeGallery(earnedIds, 'onFire')` → earned
-`firstSteps, onFire, centurion, collector, finisher, dedicated, competitor`,
-`wearing.id 'onFire'`; `'ambassador'` (not earned) → `wearing null`,
-`lost.id 'ambassador'`; `'onFire'` → `lost null`; `([], '')` → both
-`null`. `stackOrder(earned, wearing).slice(0, 3)` →
-`onFire, firstSteps, centurion`; with `null` → `firstSteps, onFire`; with a
-badge not held → `firstSteps` first. `badgesWord(7)` `'7 badges'`, `(1)`
+`badgeGallery(earnedIds, 'onFire', stats)` over the preview's account → earned
+`firstSteps, onFire, unstoppable, centurion, collector, finisher, days10, dedicated,
+journal10, hours10, competitor`; wear the same without `days10`; locked `connected 3 of
+5, days100 58 of 100, streak100 42 of 100, journal50 15 of 50, hours100 28 of 100`, then
+with no `along` `project1, comeback, goal1, workouts10, books1, films1, analyst,
+recruiter`; total 38; `wearing.id 'onFire'`; `'ambassador'` (not earned) → `wearing
+null`, `lost.id 'ambassador'`; `'onFire'` → `lost null`; `([], '')` → both `null`.
+Stats `entries 40, activeDays 34, bestStreak 31, streakNow 5, trackers 4, journalDays 49,
+comebackDays 6` → wear `firstSteps, unstoppable, dedicated, journal10`, locked first
+`journal50 49 of 50, collector 4 of 5, centurion 40 of 100, days100 34 of 100, streak100
+5 of 100`. `stackOrder(earned, wearing).slice(0, 3)` → `onFire, firstSteps,
+unstoppable`; with `null` → `firstSteps, onFire`; with a badge not held → `firstSteps`
+first. `earnedWords(36, level 7 with 385 of 525)` → `36 XP`, `140 to level 8`; 0 →
+`null`. `badgesWord(7)` `'7 badges'`, `(1)`
 `'1 badge'`, `(0)` `'No badges yet'`.
 
 XP rows (web D-43): `xpRowsTotal(xpRows(sources)) === 2870`; `rows[0]` →
@@ -13064,7 +13110,9 @@ XP rows (web D-43): `xpRowsTotal(xpRows(sources)) === 2870`; `rows[0]` →
 `{ auto, 1, 10 }` → `'1 day logged for you, at half XP'`; `{ week, 4, 120,
 each 30 }` → `'4 weeks with 4 days logged × 30 XP'`; `{ tracker, 5, 100, each
 20, of 10 }` → `'The first 5 of 10 trackers × 20 XP'`; `{ milestone, 3, 90,
-each 30, of 7 }` → `'3 of 7 steps finished × 30 XP'`;
+each 30, of 7 }` → `'3 of 7 steps finished × 30 XP'`; `{ goal, 1, 100, each 100 }` →
+`Goals reached`, `'1 goal × 100 XP'`; `{ checkpoint, 2, 50, each 25, of 5 }` →
+`Checkpoints reached`, `'2 of 5 checkpoints × 25 XP'`, and `reachedCut` true;
 follow detail `'3 people followed × 6 XP'`; sorted by XP descending;
 `xpRows([{ key: 'like', label: 'Likes given', count: 1, xp: 2, each: 2 }])[0].detail`
 → `'1 like given × 2 XP'`; `xpRows([])` → `[]`.
@@ -14816,3 +14864,10 @@ their score without yours, `LogSheetState.yourScoreToo` (00 C-271).
 ## Update log (2026-12-28: Atmosphere Groups)
 
 §2.31.5: the three rows about a group, and an invite's message as its quote.
+
+## Update log (2026-12-31: badges in families, and what was reached)
+
+Web D-43, P18.3 and P18.4. §2.31.3: 38 badge looks, two of them renamed (`A month
+straight`, `30 days in`); `badgeGallery`'s `wear`, `total` and how far along each badge
+still to earn is; the XP rows for what was reached and their note; `Projects` is
+`Project steps`; `earnedWords`. Suite: `YouSettingsTests`.

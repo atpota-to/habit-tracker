@@ -485,7 +485,8 @@ struct PreviewAppView: Sendable {
     /// sql/035, written out again as the web's stand-in does (`appview.mjs`)
     /// and not read from `Leveling`, whose own count the tests hold to it: a
     /// day's first four trackers 20, 10, 6 and 4, an app's worth half; a week
-    /// with four days; the first three steps of a day; the caps.
+    /// with four days; the first three steps of a day; what each tracker
+    /// reached, its best one a month and the month's best three; the caps.
     private static func levels(_ rows: (String) -> [JSONObject], handles: [String: String], referred: Tally, people: PreviewPeople,
                                exempt: Set<String>) -> [JSONObject] {
         func did(_ row: JSONObject) -> String? { row["did"]?.stringValue }
@@ -524,6 +525,17 @@ struct PreviewAppView: Sendable {
                 steps[did(t) ?? "", default: [:]][String((step["doneAt"]?.stringValue ?? "").prefix(10)), default: 0] += 1
             }
         }
+        var reached: [String: Int] = [:], months: [String: [String: [Int]]] = [:] // did, the month, each tracker's best
+        for t in rows("tracker") {
+            var best: [String: Int] = [:]
+            for r in (t["record"]?.objectValue?["reached"]?.arrayValue ?? []).compactMap(\.objectValue) {
+                guard let xp = ["goal": 100, "project": 100, "checkpoint": 25][r["kind"]?.stringValue ?? ""] else { continue }
+                reached[did(t) ?? "", default: 0] += 1
+                let month = String((r["at"]?.stringValue ?? "").prefix(7))
+                best[month] = max(best[month] ?? 0, xp)
+            }
+            for (month, xp) in best { months[did(t) ?? "", default: [:]][month, default: []].append(xp) }
+        }
         let folders = Tally(rows("folder"), by: did), made = Tally(rows("challenge"), by: did)
         let joined = Tally(rows("challenge_participant"), by: did), follows = Tally(rows("follow"), by: did)
         let likes = Tally(rows("like").filter { !exempt.contains($0["uri"]?.stringValue ?? "") }, by: did)
@@ -534,6 +546,7 @@ struct PreviewAppView: Sendable {
         return everyone.map { did in
             let log = logs[did] ?? Days(), ticked = (steps[did] ?? [:]).values
             var xp = log.xp + log.weeks * 30 + ticked.reduce(0) { $0 + min($1, 3) } * 30
+            for month in (months[did] ?? [:]).values { xp += month.sorted(by: >).prefix(3).reduce(0, +) }
             xp += min(trackers[did], 5) * 20 + min(folders[did], 5) * 8 + min(made[did], 5) * 50 + min(joined[did], 10) * 30
             xp += min(follows[did], 20) * 6 + min(likes[did], 100) * 2 + referred[did] * 100
             var out: JSONObject = [
@@ -551,6 +564,7 @@ struct PreviewAppView: Sendable {
             out["xp"] = .int(people[did]?.xp ?? xp)
             out["referrals"] = .int(referred[did])
             out["full_weeks"] = .int(log.weeks)
+            out["reached"] = .int(reached[did] ?? 0)
             return out
         }
     }

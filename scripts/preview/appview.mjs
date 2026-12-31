@@ -326,6 +326,24 @@ export function computeViews(tables, social) {
       on.set(day, (on.get(day) || 0) + 1)
     }
   }
+  // What each tracker says it reached: its best a month, and the month's best three.
+  const reachedXp = new Map()
+  const reachedCounts = new Map()
+  const months = new Map() // 'did month' -> each tracker's best
+  for (const t of trackers) {
+    const best = new Map()
+    for (const r of Array.isArray(t.record?.reached) ? t.record.reached : []) {
+      if (!['goal', 'project', 'checkpoint'].includes(r?.kind)) continue
+      reachedCounts.set(t.did, (reachedCounts.get(t.did) || 0) + 1)
+      const month = typeof r.at === 'string' ? r.at.slice(0, 7) : ''
+      best.set(month, Math.max(best.get(month) || 0, r.kind === 'checkpoint' ? 25 : 100))
+    }
+    for (const [month, xp] of best) months.set(`${t.did} ${month}`, [...(months.get(`${t.did} ${month}`) || []), xp])
+  }
+  for (const [key, list] of months) {
+    const did = key.split(' ')[0]
+    reachedXp.set(did, (reachedXp.get(did) || 0) + list.sort((a, b) => b - a).slice(0, 3).reduce((a, b) => a + b, 0))
+  }
   const folders = groupCount(T('trackerapp_folder_records'), (r) => r.did)
   const created = groupCount(T('trackerapp_challenge_records'), (r) => r.did)
   const joined = groupCount(T('trackerapp_challenge_participant_records'), (r) => r.did)
@@ -359,6 +377,7 @@ export function computeViews(tables, social) {
       e.xp +
       e.weeks * 30 +
       ticked.reduce((a, b) => a + Math.min(b, 3), 0) * 30 +
+      n(reachedXp) +
       Math.min(row.trackers, 5) * 20 +
       Math.min(row.folders, 5) * 8 +
       Math.min(row.challenges_created, 5) * 50 +
@@ -367,6 +386,7 @@ export function computeViews(tables, social) {
       Math.min(row.likes, 100) * 2 +
       n(refCounts) * 100
     row.full_weeks = e.weeks
+    row.reached = n(reachedCounts)
     row.referrals = n(refCounts)
     // A named person's level is the artboards' (their history is older than the fixture's).
     const fixed = social.directory.get(did)?.xp
@@ -427,7 +447,7 @@ export const VIEW_COLUMNS = {
   // re-creates it with `score`, the measure it ranks by)
   trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by', 'score'],
   // sql/023_game_substrate.sql
-  trackerapp_levels: ['did', 'handle', 'manual_entries', 'auto_entries', 'active_days', 'milestones', 'trackers', 'folders', 'challenges_created', 'challenges_joined', 'follows', 'likes', 'equipped_badge', 'xp', 'referrals', 'full_weeks'],
+  trackerapp_levels: ['did', 'handle', 'manual_entries', 'auto_entries', 'active_days', 'milestones', 'trackers', 'folders', 'challenges_created', 'challenges_joined', 'follows', 'likes', 'equipped_badge', 'xp', 'referrals', 'full_weeks', 'reached'],
   // sql/032_bluesky_graph.sql
   trackerapp_follow_edges: ['did', 'subject_did', 'indexed_at'],
   trackerapp_block_edges: ['did', 'subject_did', 'indexed_at'],

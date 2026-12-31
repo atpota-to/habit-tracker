@@ -13,13 +13,15 @@
 // included; the public one leaves the spaces out, since no server ever sees
 // them, and is the level other people see (`publicXp`, `ownLeveling`).
 
-import { longestStreak, habitPeriod, habitTarget } from './metrics.js'
+import { habitStreak, longestStreak, habitPeriod, habitTarget } from './metrics.js'
 import { dailyItemCounts } from './analytics.js'
-import { substrateOf, goalOf } from '../constants/kinds.js'
+import { substrateOf, goalOf, inputMethodOf } from '../constants/kinds.js'
 import { isSpaceDescriptor } from './trackers.js'
 import { isSpaceUri } from './spaceUri.js'
 import { streak as checkinStreak } from './checkin.js'
 import { dayKey } from './dates.js'
+import { isWorkout } from './workout.js'
+import { libraryOf } from './library.js'
 import { UNLOCKABLE_SCHEMES } from '../constants/schemes.js'
 
 // ---- XP weights -------------------------------------------------------------
@@ -46,9 +48,15 @@ export const XP = {
   follow: 6, // each account followed
   like: 2, // each like given
   referral: 100, // each person you brought to the app (mirrors referralService.REFERRAL_XP)
+  goal: 100, // a goal reached (one that builds over time: utils/reached.js)
+  project: 100, // a project finished
+  checkpoint: 25, // a goal's checkpoint reached
 }
-// How many of each count. A project's steps: this many a day.
-export const XP_CAPS = { milestone: 3, tracker: 5, folder: 5, challengeCreated: 5, challengeJoined: 10, follow: 20, like: 100 }
+// How many of each count. A project's steps: this many a day. What was reached
+// (goals, projects and checkpoints together): the best one a month on each
+// tracker, and this many a month in all, so a goal set to 1 on tracker after
+// tracker can't be farmed.
+export const XP_CAPS = { milestone: 3, reached: 3, tracker: 5, folder: 5, challengeCreated: 5, challengeJoined: 10, follow: 20, like: 100 }
 export const WEEK_DAYS = 4
 // A log written more than this many days after its day earns nothing. (Nor one
 // for a day still to come; a day ahead of UTC is only somebody's time zone.)
@@ -145,20 +153,49 @@ export function nextSchemeUnlock(level) {
 // ---- badges (achievement flair) --------------------------------------------
 // Each badge's `test` runs against the derived stats object (see deriveStats).
 // Earned badges can be equipped as flair beside the profile name.
+// One of a family (`family`: the same thing at 7, 30, 100 and 365 days) stands
+// for the ones before it: a screen shows the furthest earned and the next to earn
+// (youSettings.js#badgeGallery).
+const badge = (id, icon, name, desc, stat, at, family) => ({ id, icon, name, desc, stat, at, ...(family ? { family } : {}), test: (s) => s[stat] >= at })
 export const BADGES = [
-  { id: 'firstSteps', icon: '🌱', name: 'First Steps', desc: 'Log your first entry', test: (s) => s.entries >= 1 },
-  { id: 'onFire', icon: '🔥', name: 'On Fire', desc: 'Reach a 7-day streak', test: (s) => s.bestStreak >= 7 },
-  { id: 'unstoppable', icon: '⚡', name: 'Unstoppable', desc: 'Reach a 30-day streak', test: (s) => s.bestStreak >= 30 },
-  { id: 'centurion', icon: '💯', name: 'Centurion', desc: 'Log 100 entries', test: (s) => s.entries >= 100 },
-  { id: 'collector', icon: '🗂️', name: 'Collector', desc: 'Keep 5 trackers', test: (s) => s.trackers >= 5 },
-  { id: 'finisher', icon: '🏁', name: 'Finisher', desc: 'Complete a project milestone', test: (s) => s.milestones >= 1 },
-  { id: 'dedicated', icon: '📅', name: 'Dedicated', desc: 'Be active on 30 days', test: (s) => s.activeDays >= 30 },
-  { id: 'competitor', icon: '🏆', name: 'Competitor', desc: 'Join a challenge', test: (s) => s.challengesJoined >= 1 },
-  { id: 'connected', icon: '🤝', name: 'Connected', desc: 'Follow 5 people', test: (s) => s.follows >= 5 },
-  { id: 'analyst', icon: '📊', name: 'Analyst', desc: 'Build a dashboard', test: (s) => s.dashboards >= 1 },
-  { id: 'recruiter', icon: '🎟️', name: 'Recruiter', desc: 'Refer your first friend', test: (s) => s.referrals >= 1 },
-  { id: 'evangelist', icon: '📣', name: 'Evangelist', desc: 'Refer 3 people', test: (s) => s.referrals >= 3 },
-  { id: 'ambassador', icon: '🌟', name: 'Ambassador', desc: 'Refer 10 people', test: (s) => s.referrals >= 10 },
+  badge('firstSteps', '🌱', 'First Steps', 'Log your first entry', 'entries', 1),
+  badge('onFire', '🔥', 'On Fire', 'Reach a 7-day streak', 'bestStreak', 7, 'streak'),
+  badge('unstoppable', '⚡', 'A Month Straight', 'Reach a 30-day streak', 'bestStreak', 30, 'streak'),
+  badge('streak100', '🔥', '100 Days Straight', 'Reach a 100-day streak', 'bestStreak', 100, 'streak'),
+  badge('streak365', '🔥', 'A Year Straight', 'Reach a 365-day streak', 'bestStreak', 365, 'streak'),
+  badge('centurion', '💯', 'Centurion', 'Log 100 entries', 'entries', 100),
+  badge('collector', '🗂️', 'Collector', 'Keep 5 trackers', 'trackers', 5),
+  badge('finisher', '🏁', 'Finisher', 'Complete a project milestone', 'milestones', 1, 'project'),
+  badge('project1', '🏁', 'All Done', 'Finish a project', 'projectsFinished', 1, 'project'),
+  badge('days10', '📅', '10 Days In', 'Be active on 10 days', 'activeDays', 10, 'days'),
+  badge('dedicated', '📅', '30 Days In', 'Be active on 30 days', 'activeDays', 30, 'days'),
+  badge('days100', '📅', '100 Days In', 'Be active on 100 days', 'activeDays', 100, 'days'),
+  badge('days200', '📅', '200 Days In', 'Be active on 200 days', 'activeDays', 200, 'days'),
+  badge('days365', '📅', '365 Days In', 'Be active on 365 days', 'activeDays', 365, 'days'),
+  badge('comeback', '👋', 'Back At It', 'Log on 7 days in a month after 2 weeks away', 'comebackDays', 7),
+  badge('goal1', '🎯', 'First Goal', 'Reach a goal', 'goalsReached', 1, 'goals'),
+  badge('goal5', '🎯', 'Five Goals', 'Reach 5 goals', 'goalsReached', 5, 'goals'),
+  badge('workouts10', '👟', '10 Workouts', 'Work out on 10 days', 'workoutDays', 10, 'workouts'),
+  badge('workouts50', '👟', '50 Workouts', 'Work out on 50 days', 'workoutDays', 50, 'workouts'),
+  badge('workouts150', '👟', '150 Workouts', 'Work out on 150 days', 'workoutDays', 150, 'workouts'),
+  badge('journal10', '📓', '10 Pages', 'Write in a journal on 10 days', 'journalDays', 10, 'journal'),
+  badge('journal50', '📓', '50 Pages', 'Write in a journal on 50 days', 'journalDays', 50, 'journal'),
+  badge('journal150', '📓', '150 Pages', 'Write in a journal on 150 days', 'journalDays', 150, 'journal'),
+  badge('hours10', '⏱️', '10 Hours', 'Track 10 hours', 'clockHours', 10, 'hours'),
+  badge('hours100', '⏱️', '100 Hours', 'Track 100 hours', 'clockHours', 100, 'hours'),
+  badge('hours500', '⏱️', '500 Hours', 'Track 500 hours', 'clockHours', 500, 'hours'),
+  badge('books1', '📚', 'First Book', 'Finish a book', 'books', 1, 'books'),
+  badge('books12', '📚', '12 Books', 'Finish 12 books', 'books', 12, 'books'),
+  badge('books24', '📚', '24 Books', 'Finish 24 books', 'books', 24, 'books'),
+  badge('films1', '🎬', 'First Film', 'Log a film', 'films', 1, 'films'),
+  badge('films12', '🎬', '12 Films', 'Log 12 films', 'films', 12, 'films'),
+  badge('films24', '🎬', '24 Films', 'Log 24 films', 'films', 24, 'films'),
+  badge('competitor', '🏆', 'Competitor', 'Join a challenge', 'challengesJoined', 1),
+  badge('connected', '🤝', 'Connected', 'Follow 5 people', 'follows', 5),
+  badge('analyst', '📊', 'Analyst', 'Build a dashboard', 'dashboards', 1),
+  badge('recruiter', '🎟️', 'Recruiter', 'Refer your first friend', 'referrals', 1, 'referrals'),
+  badge('evangelist', '📣', 'Evangelist', 'Refer 3 people', 'referrals', 3, 'referrals'),
+  badge('ambassador', '🌟', 'Ambassador', 'Refer 10 people', 'referrals', 10, 'referrals'),
 ]
 export const BADGES_BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]))
 
@@ -170,6 +207,13 @@ export const BADGES_BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]))
 // without one).
 export function deriveStats(state = {}) {
   const now = state.now instanceof Date && !Number.isNaN(state.now.getTime()) ? state.now : new Date()
+  const counts = deriveCounts(state)
+  const on = [trackerStreak(state.trackers || [], state.entriesByTracker || {}, now), checkinsStreak(state, now)]
+  return { ...counts, bestStreak: Math.max(...on.map((x) => x.best)), streakNow: Math.max(...on.map((x) => x.current)) }
+}
+
+// Everything but the streaks, which take the longest to read and earn no XP.
+function deriveCounts(state) {
   const trackers = state.trackers || []
   const entriesByTracker = state.entriesByTracker || {}
   const byUri = Object.fromEntries(trackers.map((t) => [t.uri, t]))
@@ -177,6 +221,10 @@ export function deriveStats(state = {}) {
   const scored = new Map() // a day's number -> { hand, all }, how many trackers were logged on it in time
   let entries = 0
   let autoEntries = 0
+  const workoutDays = new Set()
+  const journalDays = new Set()
+  let clockSeconds = 0
+  const library = { books: 0, films: 0 }
   for (const [uri, list] of Object.entries(entriesByTracker)) {
     const t = byUri[uri]
     const sub = t ? substrateOf(t) : 'number'
@@ -185,11 +233,16 @@ export function deriveStats(state = {}) {
     const manyPerDay = sub === 'time' || sub === 'list' || sub === 'dataset' || sub === 'game'
     const seenManual = manyPerDay ? new Set() : null
     const seenAuto = manyPerDay ? new Set() : null
+    const daysOf = isWorkout(t) ? workoutDays : isJournal(t) ? journalDays : null
+    const shelf = libraryOf(t)
     const mine = new Map() // a day's number -> whether any of this tracker's was by hand
     for (const e of list || []) {
       const v = e.value || {}
       if (v.backfill) continue // imported history doesn't earn XP
       if (v.date) days.add(v.date)
+      if (v.date) daysOf?.add(v.date)
+      if (sub === 'time') clockSeconds += Math.max(0, Number(v.value) || 0)
+      if (shelf) library[shelf] += Math.max(0, Number(v.value) || 0)
       const day = scoredDay(v)
       if (day !== null) mine.set(day, mine.get(day) || !v.auto)
       if (manyPerDay) {
@@ -232,7 +285,6 @@ export function deriveStats(state = {}) {
     entries,
     autoEntries,
     activeDays: days.size,
-    bestStreak: Math.max(trackerStreak(trackers, entriesByTracker, now), checkinsStreak(state, now)),
     milestones,
     trackers: trackers.length,
     // Every folder record scores (XP.folder), as it always has: the areas
@@ -248,8 +300,66 @@ export function deriveStats(state = {}) {
     likes: (state.likes || []).length,
     // AppView-authoritative (injected by useLeveling); 0 in the local fallback.
     referrals: Math.max(0, Number(state.referrals) || 0),
+    comebackDays: comebackDays(days),
+    workoutDays: workoutDays.size,
+    journalDays: journalDays.size,
+    clockHours: Math.floor(clockSeconds / 3600),
+    ...library,
     ...scoredDays(scored),
+    ...reachedCounts(trackers),
     scoredSteps: [...stepDays.values()].reduce((n, c) => n + Math.min(c, XP_CAPS.milestone), 0),
+  }
+}
+
+// A journal is written in; a list you pick from is not.
+const isJournal = (t) => !!t && substrateOf(t) === 'list' && inputMethodOf(t) !== 'choice'
+
+// The most days logged within a month of coming back, after two weeks or more
+// with nothing logged (Back at it).
+const AWAY_DAYS = 14
+const BACK_WITHIN = 30
+function comebackDays(days) {
+  const at = [...days].map((d) => Date.parse(d) / DAY_MS).filter(Number.isFinite).sort((a, b) => a - b)
+  let best = 0
+  for (let i = 1; i < at.length; i++) {
+    if (at[i] - at[i - 1] <= AWAY_DAYS) continue
+    let n = 0
+    while (i + n < at.length && at[i + n] - at[i] < BACK_WITHIN) n++
+    best = Math.max(best, n)
+  }
+  return best
+}
+
+// What the trackers say they reached (`reached`, written by utils/reached.js),
+// and which of it earns: the best one a month on each tracker, then the month's
+// best XP_CAPS.reached. By the month it was written down, in UTC, as the SQL
+// view has it.
+const REACHED = ['goal', 'project', 'checkpoint'] // the ones worth most first
+function reachedCounts(trackers) {
+  const all = { goal: 0, project: 0, checkpoint: 0 }
+  const months = new Map() // a month -> what each tracker's best was
+  for (const t of trackers) {
+    const best = new Map()
+    for (const r of Array.isArray(t.value?.reached) ? t.value.reached : []) {
+      const rank = REACHED.indexOf(r?.kind)
+      if (rank < 0) continue
+      all[r.kind]++
+      const month = typeof r.at === 'string' ? r.at.slice(0, 7) : ''
+      if (!best.has(month) || rank < REACHED.indexOf(best.get(month))) best.set(month, r.kind)
+    }
+    for (const [month, kind] of best) months.set(month, [...(months.get(month) || []), kind])
+  }
+  const scored = { goal: 0, project: 0, checkpoint: 0 }
+  for (const kinds of months.values()) {
+    for (const k of kinds.sort((a, b) => REACHED.indexOf(a) - REACHED.indexOf(b)).slice(0, XP_CAPS.reached)) scored[k]++
+  }
+  return {
+    goalsReached: all.goal,
+    projectsFinished: all.project,
+    checkpointsReached: all.checkpoint,
+    scoredGoals: scored.goal,
+    scoredProjects: scored.project,
+    scoredCheckpoints: scored.checkpoint,
   }
 }
 
@@ -259,7 +369,7 @@ const DAY_MS = 864e5
  * written too long after it (LATE_DAYS), earns nothing. By the entry's own
  * `createdAt` in UTC, as the SQL view has it.
  */
-function scoredDay(v) {
+export function scoredDay(v) {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(v.date) ? Date.parse(v.date) / DAY_MS : NaN
   if (!Number.isFinite(day)) return null
   const written = Math.floor(Date.parse(v.createdAt) / DAY_MS)
@@ -284,20 +394,26 @@ function scoredDays(scored) {
   return out
 }
 
-// The longest streak ever kept (streaks feed BADGES only, never XP, so this has
+// The longest streak ever kept, and the one going now (streaks feed BADGES only, never XP, so this has
 // no SQL-parity constraint), so a badge earned by one outlives its end.
 //
 // On a tracker: any with a streak goal, read as goals.js#deriveStreak reads it
-// (a number's own values, any other's rows or sessions a day).
+// (a number's own values, any other's rows or sessions a day). In days: a
+// weekly goal's weeks are seven each and a monthly one's months thirty, from the
+// second on (one alone is no streak yet).
+const DAYS_IN = { weekly: 7, monthly: 30 }
+const inDays = (n, period) => (n > 1 ? n * (DAYS_IN[period] || 1) : n)
 function trackerStreak(trackers, entriesByTracker, now) {
   let best = 0
+  let current = 0
   for (const t of trackers) {
     if (goalOf(t)?.type !== 'streak') continue
     const list = entriesByTracker[t.uri] || []
     const series = substrateOf(t) === 'number' ? list : dailyItemCounts(list)
-    best = Math.max(best, longestStreak(series, habitPeriod(t), habitTarget(t), now))
+    best = Math.max(best, inDays(longestStreak(series, habitPeriod(t), habitTarget(t), now), habitPeriod(t)))
+    if (!t.value?.archivedAt) current = Math.max(current, inDays(habitStreak(series, habitPeriod(t), habitTarget(t), now), habitPeriod(t)))
   }
-  return best
+  return { best, current }
 }
 
 // On a check-in, by its own rules (rest days, pauses: checkin.js#streak). One
@@ -307,23 +423,27 @@ function trackerStreak(trackers, entriesByTracker, now) {
 let checkinsRead = null
 function checkinsStreak(state, now) {
   const records = state.checkinRecords || []
-  if (!records.length) return 0
+  if (!records.length) return { best: 0, current: 0 }
   const config = state.checkins?.value || {}
   const day = dayKey(now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date())
-  if (checkinsRead?.records === records && checkinsRead.config === state.checkins && checkinsRead.day === day) return checkinsRead.best
+  if (checkinsRead?.records === records && checkinsRead.config === state.checkins && checkinsRead.day === day) return checkinsRead
   const list = (Array.isArray(config.checkins) ? config.checkins : []).filter((c) => c && typeof c.id === 'string')
   const kept = new Set(list.map((c) => c.id))
   const gone = new Set(records.map((r) => r?.value?.checkin).filter((id) => typeof id === 'string' && !kept.has(id)))
   let best = 0
+  let current = 0
   for (const c of [...list, ...[...gone].map((id) => ({ id, schedule: { kind: 'times' } }))]) {
     try {
-      best = Math.max(best, checkinStreak(c, records, day, { pausedUntil: config.pausedUntil, pauses: config.pauses }).longest)
+      const kept = checkinStreak(c, records, day, { pausedUntil: config.pausedUntil, pauses: config.pauses })
+      const period = kept.unit === 'week' ? 'weekly' : 'daily'
+      best = Math.max(best, inDays(kept.longest, period))
+      if (!gone.has(c.id)) current = Math.max(current, inDays(kept.length, period))
     } catch {
       continue
     }
   }
-  checkinsRead = { records, config: state.checkins, day, best }
-  return best
+  checkinsRead = { records, config: state.checkins, day, best, current }
+  return checkinsRead
 }
 
 // The state without what is kept in a space, which no server sees; the same
@@ -357,11 +477,15 @@ export function computeXp(stats) {
   const areas = some('folder', 'Areas', n(s.folders) - groupNames)
   const named = Math.min(groupNames, XP_CAPS.folder - areas.count)
   const steps = Math.min(n(s.milestones), n(s.scoredSteps))
+  const reached = (key, label, all, scored) => ({ key, label, count: n(scored), xp: n(scored) * XP[key], each: XP[key], ...(n(all) > n(scored) ? { of: n(all) } : {}) })
   const sources = [
     { key: 'day', label: 'Days logged', count: n(s.handDays), xp: n(s.handXp) },
     { key: 'auto', label: 'Auto-tracked', count: n(s.autoDays), xp: n(s.autoXp) },
     { key: 'week', label: 'Full weeks', count: n(s.fullWeeks), xp: n(s.fullWeeks) * XP.week, each: XP.week },
     { key: 'milestone', label: 'Milestones', count: steps, xp: steps * XP.milestone, each: XP.milestone, ...(n(s.milestones) > steps ? { of: n(s.milestones) } : {}) },
+    reached('goal', 'Goals reached', s.goalsReached, s.scoredGoals),
+    reached('project', 'Projects finished', s.projectsFinished, s.scoredProjects),
+    reached('checkpoint', 'Checkpoints reached', s.checkpointsReached, s.scoredCheckpoints),
     some('tracker', 'Trackers', s.trackers),
     areas,
     { key: 'groupFolder', label: 'Groups you named', count: named, xp: named * XP.folder, each: XP.folder, ...(groupNames > named ? { of: groupNames } : {}) },
@@ -395,7 +519,7 @@ export function deriveLeveling(state = {}) {
   return {
     stats,
     xp,
-    publicXp: seen === state ? xp : computeXp(deriveStats({ ...seen, checkinRecords: [] })).total,
+    publicXp: seen === state ? xp : computeXp(deriveCounts(seen)).total,
     sources,
     level: progress.level,
     progress,
@@ -403,6 +527,40 @@ export function deriveLeveling(state = {}) {
     earnedIds,
     earnedBadges: earnedIds.map((id) => BADGES_BY_ID[id]),
   }
+}
+
+/**
+ * What a check-in earned: your XP with its answers, less your XP without.
+ * `uris` are the trackers it asked and `rkeys` the entries that answered them.
+ * `since` and `until` (ISO) are when it began and ended: an answer logged
+ * before it isn't its own, what its trackers reached from then on is, and a log
+ * made after it changes nothing (the day's first tracker stays the first).
+ */
+export function checkinXp(state = {}, { uris = [], rkeys = [], since = '', until = '' } = {}) {
+  const from = Date.parse(since)
+  const to = Date.parse(until)
+  const on = new Set(uris)
+  const answers = new Set(rkeys)
+  const its = (at) => !(Date.parse(at) < from)
+  const entries = Object.entries(state.entriesByTracker || {})
+  const xpWith = (own) =>
+    computeXp(
+      deriveCounts({
+        ...state,
+        trackers: (state.trackers || []).map((t) => {
+          const list = t.value?.reached
+          if (own || !on.has(t.uri) || Number.isNaN(from) || !Array.isArray(list)) return t
+          return { ...t, value: { ...t.value, reached: list.filter((r) => !its(r?.at)) } }
+        }),
+        entriesByTracker: Object.fromEntries(
+          entries.map(([uri, list]) => [
+            uri,
+            (list || []).filter((e) => (on.has(uri) && answers.has(e?.rkey) && its(e.value?.createdAt) ? own : !(Date.parse(e?.value?.createdAt) > to))),
+          ]),
+        ),
+      }),
+    ).total
+  return Math.max(0, xpWith(true) - xpWith(false))
 }
 
 // Your own total, from this device's count (`deriveLeveling`) and the AppView's

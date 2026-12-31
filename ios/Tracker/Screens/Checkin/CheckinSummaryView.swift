@@ -14,7 +14,9 @@ struct CheckinSummaryView: View {
     @Environment(TrackerStore.self) private var store
     @Environment(AuthSession.self) private var auth
     @Environment(HealthDeviceStore.self) private var health: HealthDeviceStore?
+    @Environment(LevelingModel.self) private var leveling
     @Environment(\.layoutMode) private var layout
+    @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.pageColorScheme) private var pageColorScheme
     /// What Undo here takes back, and the card it came back from: handed over
@@ -94,6 +96,7 @@ struct CheckinSummaryView: View {
                 .padding(.top, 14)
             }
             if let streak = summary.streak { SummaryStreak(value: streak.value, rule: streak.rule).padding(.top, 14) }
+            if let earned = leveling.earned(by: summary, locale: locale) { SummaryEarned(words: earned).padding(.top, 10) }
             CheckinSummaryRace(trackers: summary.answered, now: now)
             if let privacy = summary.privacy {
                 PrivacyNote(kind: privacy.kind == "public" ? .public : .offProfile) { Text(verbatim: privacy.text) }
@@ -253,6 +256,37 @@ private struct SummaryStreak: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "Check-in streak, \(value)"))
         .accessibilityValue(Text(verbatim: rule))
+    }
+}
+
+/// What the answers earned, and how far the next level is: one line.
+private struct SummaryEarned: View {
+    let words: EarnedWords
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.s3) {
+                value
+                Spacer(minLength: 0)
+                rule
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                value
+                rule
+            }
+        }
+        .padding(.vertical, Space.s3)
+        .padding(.horizontal, Space.s5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.fill, in: .rounded(Radius.card))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "This check-in earned \(words.value)"))
+        .accessibilityValue(Text(verbatim: words.rule))
+    }
+
+    private var value: some View { Text(verbatim: words.value).type(.body, weight: .heavy) }
+    @ViewBuilder private var rule: some View {
+        if !words.rule.isEmpty { Text(verbatim: words.rule).type(.caption, weight: .semibold).foregroundStyle(Palette.dim) }
     }
 }
 

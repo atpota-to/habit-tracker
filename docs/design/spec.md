@@ -1776,11 +1776,24 @@ Just you).
   one over the leaderboard ("What you keep in private spaces doesn't count
   here."). Under the XP rows one line says what a day earns ("The first
   tracker you log in a day earns 20 XP, and the next three 10, 6 and 4."),
-  and a row past its cap says so ("The first 5 of 10 trackers × 20 XP"). A
+  and a row past its cap says so ("The first 5 of 10 trackers × 20 XP",
+  "2 of 5 checkpoints × 25 XP"). Where a month held more goals, checkpoints
+  and finished projects than earn, a line gives that rule too ("Goals,
+  checkpoints and finished projects earn for one a month on each tracker, and
+  3 a month in all."); otherwise it isn't there. A
   streak badge is for the longest streak there has been, on a
-  tracker or a check-in, so one that ends takes nothing back. A level-up is a toast, never a modal ("Level 7 · Committed",
+  tracker or a check-in, so one that ends takes nothing back. **Badges come in
+  families** (7, 30, 100 and 365 days straight): the choice offers the furthest
+  earned of each and the one worn, "11 of 38 earned" counts them all, and Still
+  to earn lists only the next of each, the nearest first, with how far along it
+  is where that is a count ("24 of 30"; a streak's is the one going now) and a
+  bar under the first. A level-up is a toast, never a modal ("Level 7 · Committed",
   with See it opening Achievements). The leaderboard sits under You, reached
   from Achievements.
+- **What a check-in earned** is one line on its summary, under the streak: "36
+  XP" and "140 to level 8". It is the difference its answers made, so a later
+  check-in that day can earn less, and one that earned nothing has no line. No
+  other log says what it earned.
 - **The composer.** The budget reads "275 left" ("167 left, mentions
   included"); mentions are removable; then the link card, Copy link and
   Post. Posted, it toasts "Shared to Bluesky" with View. A tracker's first

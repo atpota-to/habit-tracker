@@ -5,6 +5,9 @@
 //
 // Each person is `{ name, did, records }`; a record is `{ coll, rkey, uri, day,
 // value, space }`, `day` the day of the year (0 to 364) it was written on.
+import { completionSnapshot } from '../../src/utils/completions.js'
+import { reachedChanges } from '../../src/utils/reached.js'
+
 export const NS = 'app.ethogram.'
 export const DAYS = 365
 const DAY = 864e5
@@ -65,10 +68,36 @@ export function stateOf(person, day = DAYS - 1) {
   return s
 }
 
-/** A record's value on `day`: a project's steps are done from their `doneDay` on. */
+/**
+ * A record's value on `day`: a project's steps are done from their `doneDay`
+ * on, and what it reached is there from the day it was.
+ */
 export function valueOn(r, day = DAYS - 1) {
-  if (!Array.isArray(r.value.milestones) || !r.value.milestones.some((m) => m?.doneDay != null)) return r.value
-  return { ...r.value, milestones: r.value.milestones.map(({ doneDay, ...m }) => (doneDay <= day ? { ...m, done: true, doneAt: momentOf(doneDay).toISOString() } : m)) }
+  let value = r.value
+  if (r.reached?.length) {
+    const reached = r.reached.filter((x) => x.day <= day).map(({ day: _day, ...x }) => x)
+    if (reached.length) value = { ...value, reached }
+  }
+  if (!Array.isArray(value.milestones) || !value.milestones.some((m) => m?.doneDay != null)) return value
+  return { ...value, milestones: value.milestones.map(({ doneDay, ...m }) => (doneDay <= day ? { ...m, done: true, doneAt: momentOf(doneDay).toISOString() } : m)) }
+}
+
+/** Walks the year as the app does, writing down what each tracker reaches (utils/reached.js). */
+function reach(p) {
+  const mine = p.records.filter((r) => r.coll === 'project' || r.value.goal?.type === 'reach')
+  if (!mine.length) return
+  const on = new Set([0, ...p.records.flatMap((r) => [r.day, ...(Array.isArray(r.value.milestones) ? r.value.milestones : []).map((m) => m?.doneDay)])])
+  let before = null
+  for (const d of [...on].filter((x) => x >= 0).sort((a, b) => a - b)) {
+    const s = stateOf(p, d)
+    const next = completionSnapshot(s.trackers, s.entriesByTracker, { prev: before, now: s.now })
+    for (const c of reachedChanges(before, next, s.trackers, s.entriesByTracker, s.now)) {
+      const r = mine.find((x) => x.uri === c.uri)
+      const had = r.reached || []
+      r.reached = c.reached.map((x) => had.find((h) => h.at === x.at && h.kind === x.kind && h.value === x.value) || { ...x, day: d })
+    }
+    before = next
+  }
 }
 
 const DAILY = { type: 'streak', cadence: { frequency: 'daily', timesPerPeriod: 1 } }
@@ -196,6 +225,22 @@ const EDGES = {
     p.tracker('project', 'C', { milestones: [step('c1', { done: 'banana' }), step('c2', { done: 1 }), step('c3', { doneAt: at(12), trackerUri: `at://did:plc:me/${NS}number/x` }), { id: 'c4', title: 'Open' }, null, 'text', step('c5', { doneAt: 'whenever' })] })
     p.tracker('project', 'D', { milestones: 'none' })
   },
+  'Goals in a hurry, and odd ones': (p) => {
+    const at = (month, day = '10') => `2026-0${month}-${day}T12:00:00.000Z`
+    const got = (kind, when, extra) => ({ kind, at: when, value: 1, ...extra })
+    // Five trackers in one month: only three of them earn.
+    for (const i of [1, 2, 3, 4, 5]) p.tracker('number', `Goal ${i}`, { reached: [got('goal', at(3, `0${i}`))] })
+    // The best a tracker has each month, and the best of the month's trackers.
+    p.tracker('number', 'Steps up', { reached: [got('checkpoint', at(4)), got('checkpoint', at(4, '20')), got('goal', at(4, '30')), got('checkpoint', at(5))] })
+    p.tracker('project', 'Shed', { milestones: [], reached: [got('project', at(5)), got('project', at(5, '11'))] })
+    for (const i of [1, 2, 3]) p.tracker('list', `Small ${i}`, { reached: [got('checkpoint', at(5)), got('checkpoint', at(6))] })
+    // The turn of a month, by the moment it was written in UTC.
+    p.tracker('time', 'Edge', { reached: [got('goal', '2026-07-31T23:59:59.000Z'), got('goal', '2026-08-01T00:00:00.000Z')] })
+    // Not something reached, or with no day to it.
+    p.tracker('game', 'Odd', { reached: [null, 'goal', 7, [], {}, got('streak', at(9)), got('goal', undefined), got('checkpoint', 20260901), got('goal', null)] })
+    p.tracker('dataset', 'None', { reached: 'goal' })
+    p.tracker('dataset', 'One thing', { reached: got('goal', at(9)) })
+  },
 }
 
 const made = (all, seed) =>
@@ -205,4 +250,8 @@ const made = (all, seed) =>
     return p
   })
 export const edgePeople = () => made(EDGES, 70)
-export const people = () => made(PEOPLE, 7)
+export const people = () => {
+  const all = made(PEOPLE, 7)
+  all.forEach(reach)
+  return all
+}

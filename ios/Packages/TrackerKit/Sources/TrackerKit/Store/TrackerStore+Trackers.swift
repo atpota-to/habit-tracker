@@ -96,7 +96,7 @@ public extension TrackerStore {
                      heart: TrackerVisibility? = nil, space: String? = nil) -> RepoRecord? {
         guard !noAccount else { return nil }
         var fields = record
-        for key in ["$type", "createdAt", "updatedAt", "archivedAt", "visibility", "health"] { fields[key] = nil }
+        for key in ["$type", "createdAt", "updatedAt", "archivedAt", "visibility", "health", "reached"] { fields[key] = nil }
         let isForeign = source?.did.map { !$0.isEmpty && $0 != did } ?? false
         if let visibility {
             fields["visibility"] = .string(visibility.rawValue)
@@ -182,6 +182,17 @@ public extension TrackerStore {
         let gone = Set(before.keys).subtracting(after.raw.keys)
         let patch = RecordPatch(after.raw.filter { before[$0.key] != $0.value }, removing: gone)
         if !patch.isEmpty { updateTracker(t, patch) }
+    }
+
+    /// `recordReached`: writes down what a tracker has reached (D-43: `Reached`
+    /// works it out). `updatedAt` stays as it was: the trackers load in its
+    /// order, and reaching a goal isn't an edit that should move one.
+    func recordReached(_ uri: String, _ reached: [JSONValue]) {
+        guard !noAccount, let i = trackers.firstIndex(where: { $0.uri == uri }), let substrate = trackers[i].substrate else { return }
+        trackers[i].value["reached"] = reached.isEmpty ? nil : .array(reached)
+        let t = trackers[i]
+        persist()
+        enqueuePut(substrate.collection, t.rkey, t.value, space: spaceOf(t))
     }
 
     /// Adds the goal, or puts it in place of the one there.

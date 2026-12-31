@@ -262,7 +262,7 @@ import Testing
     @Test func monthsLater() throws {
         let input = try PreviewAccount().levelingInput
         let then = Self.leveling(input), later = Self.leveling(input, now: Self.cal.make(2027, 2, 1, 12))
-        #expect(then.stats?.bestStreak == 13 && later.stats?.bestStreak == 13 && later.xp == then.xp)
+        #expect(then.stats?.bestStreak == 42 && later.stats?.bestStreak == 42 && later.xp == then.xp)
         #expect(then.earnedIds.contains("onFire") && later.earnedIds == then.earnedIds)
     }
 
@@ -282,23 +282,52 @@ import Testing
     }
 
     @Test func theGallery() throws {
-        let earned = try Self.leveling(PreviewAccount().levelingInput).earnedIds
-        let gallery = YouSettings.badgeGallery(earned, equipped: "onFire")
-        #expect(gallery.earned.map(\.id)
-            == ["firstSteps", "onFire", "centurion", "collector", "finisher", "dedicated", "competitor"])
-        #expect(gallery.earned.count + gallery.locked.count == Leveling.badges.count)
+        let level = try Self.leveling(PreviewAccount().levelingInput), earned = level.earnedIds
+        let gallery = YouSettings.badgeGallery(earned, equipped: "onFire", stats: level.stats, locale: Self.locale)
+        #expect(gallery.earned.map(\.id) == ["firstSteps", "onFire", "unstoppable", "centurion", "collector", "finisher", "days10",
+                                             "dedicated", "journal10", "hours10", "competitor"])
+        // Node.
+        #expect(gallery.wear.map(\.id) == ["firstSteps", "onFire", "unstoppable", "centurion", "collector", "finisher", "dedicated",
+                                           "journal10", "hours10", "competitor"])
+        #expect(gallery.locked.map { "\($0.id) \($0.along?.words ?? "-")" } == [
+            "connected 3 of 5", "days100 58 of 100", "streak100 42 of 100", "journal50 15 of 50", "hours100 28 of 100", "project1 -",
+            "comeback -", "goal1 -", "workouts10 -", "books1 -", "films1 -", "analyst -", "recruiter -",
+        ])
+        #expect(gallery.total == Leveling.badges.count)
         #expect(gallery.wearing?.id == "onFire" && gallery.lost == nil)
-        let gone = YouSettings.badgeGallery(earned, equipped: "ambassador")
+        let gone = YouSettings.badgeGallery(earned, equipped: "ambassador", locale: Self.locale)
         #expect(gone.wearing == nil && gone.lost?.id == "ambassador")
-        for none in [YouSettings.badgeGallery([], equipped: ""), YouSettings.badgeGallery([], equipped: nil)] {
+        for none in [YouSettings.badgeGallery([], equipped: "", locale: Self.locale), YouSettings.badgeGallery([], equipped: nil, locale: Self.locale)] {
             #expect(none.wearing == nil && none.lost == nil && none.earned.isEmpty)
         }
         #expect(YouSettings.stackOrder(gallery.earned, wearing: gallery.wearing).prefix(3)
-            == ["onFire", "firstSteps", "centurion"])
+            == ["onFire", "firstSteps", "unstoppable"])
         #expect(YouSettings.stackOrder(gallery.earned, wearing: nil).prefix(2) == ["firstSteps", "onFire"])
         #expect(YouSettings.stackOrder(gallery.earned, wearing: YouSettings.badgeLook("ambassador")).first == "firstSteps")
         #expect(YouSettings.badgesWord(7) == "7 badges" && YouSettings.badgesWord(1) == "1 badge")
         #expect(YouSettings.badgesWord(0) == "No badges yet")
+    }
+
+    /// Of a family, the furthest earned to wear and the next to earn, the
+    /// nearest first (check-you).
+    @Test func aFamilyOfBadges() {
+        func of(_ stats: LevelStats, _ equipped: String = "") -> BadgeGallery {
+            YouSettings.badgeGallery(Leveling.badges.filter { $0.test(stats) }.map(\.id), equipped: equipped, stats: stats, locale: Self.locale)
+        }
+        let g = of(LevelStats(entries: 40, activeDays: 34, bestStreak: 31, streakNow: 5, trackers: 4, comebackDays: 6, journalDays: 49))
+        #expect(g.wear.map(\.id) == ["firstSteps", "unstoppable", "dedicated", "journal10"])
+        #expect(of(LevelStats(entries: 40, bestStreak: 31), "onFire").wear.map(\.id) == ["firstSteps", "onFire", "unstoppable"], "the one worn stays there")
+        #expect(g.locked.prefix(5).map { "\($0.id) \($0.along?.words ?? "")" }
+            == ["journal50 49 of 50", "collector 4 of 5", "centurion 40 of 100", "days100 34 of 100", "streak100 5 of 100"])
+        #expect(g.locked.first { $0.id == "comeback" }?.along == nil && g.locked.first { $0.id == "goal1" }?.along == nil)
+        #expect(YouSettings.badgeGallery(Leveling.badges.map(\.id), equipped: nil, locale: Self.locale).locked.isEmpty)
+        let names = Leveling.badges.map { YouSettings.badgeLook($0.id).name }
+        #expect(Set(names).count == names.count)
+    }
+
+    @Test func whatACheckinEarned() {
+        #expect(YouSettings.earnedWords(36, Leveling.fromXp(1885), locale: Self.locale) == EarnedWords(value: "36 XP", rule: "140 to level 7"))
+        #expect(YouSettings.earnedWords(0, Leveling.fromXp(1885), locale: Self.locale) == nil)
     }
 
     // MARK: XP
@@ -319,6 +348,12 @@ import Testing
         #expect(app == [XPRow(key: "auto", title: "From other apps", detail: "1 day logged for you, at half XP", xp: 10, xpText: "10 XP")])
         let steps = YouSettings.xpRows([XPSource(key: "milestone", label: "", count: 3, xp: 90, each: 30, of: 7)], locale: Self.locale)
         #expect(steps.first?.detail == "3 of 7 steps finished × 30 XP")
+        let reached = [XPSource(key: "goal", label: "", count: 1, xp: 100, each: 100), XPSource(key: "checkpoint", label: "", count: 2, xp: 50, each: 25, of: 5)]
+        #expect(YouSettings.xpRows(reached, locale: Self.locale).map { "\($0.title) / \($0.detail)" }
+            == ["Goals reached / 1 goal × 100 XP", "Checkpoints reached / 2 of 5 checkpoints × 25 XP"])
+        #expect(!YouSettings.reachedCut([reached[0], XPSource(key: "like", label: "", count: 1, xp: 2, of: 3)]) && YouSettings.reachedCut(reached))
+        #expect(YouSettings.xpReachedNote
+            == "Goals, checkpoints and finished projects earn for one a month on each tracker, and 3 a month in all.")
         #expect(YouSettings.xpDayNote == "The first tracker you log in a day earns 20 XP, and the next three 10, 6 and 4.")
         #expect(YouSettings.xpRows([], locale: Self.locale).isEmpty)
         #expect(YouSettings.xpRows([XPSource(key: "like", label: "Likes", count: 0, xp: 0)], locale: Self.locale).isEmpty)

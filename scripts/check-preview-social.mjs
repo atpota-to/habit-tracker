@@ -2228,8 +2228,8 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
   const { createHash } = await import('node:crypto')
   const h = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16)
   const WANT = {
-    artboard: { records: 'f1f7a95396d47220', snapshot: '95ad4b8bfb432289', storage: 'fd75489b21ebe083', spaces: '0af36d7a3f32c12a', social: '1f24e0afa75ce196', socialSnap: '32c8a7b51ad25974', tables: '71129c5829a73600', views: '215d1a3900d83b7c' },
-    metrics: { records: '6e07e8e162178358', snapshot: '533197fbc26c348c', storage: 'fd75489b21ebe083', spaces: 'a227176180a1a46f', social: 'cac9e1302d875423', socialSnap: '190f6b4d979367dd', tables: '8207829e77618c9d', views: '2f56ee328ed7a5e0' },
+    artboard: { records: 'f1f7a95396d47220', snapshot: '95ad4b8bfb432289', storage: 'fd75489b21ebe083', spaces: '0af36d7a3f32c12a', social: '1f24e0afa75ce196', socialSnap: '32c8a7b51ad25974', tables: '71129c5829a73600', views: '373349b0dea3d4a8' },
+    metrics: { records: '6e07e8e162178358', snapshot: '533197fbc26c348c', storage: 'fd75489b21ebe083', spaces: 'a227176180a1a46f', social: 'cac9e1302d875423', socialSnap: '190f6b4d979367dd', tables: '8207829e77618c9d', views: 'd1d0a7a20d9a1bd2' },
   }
   for (const [v, want] of Object.entries(WANT)) {
     const f = buildFixture(PREVIEW_DID, now, { variant: v })

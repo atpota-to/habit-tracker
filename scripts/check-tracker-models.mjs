@@ -2746,6 +2746,22 @@ export function subscribeSpaces() { return () => {} }
         const undated = await store.copyTracker('number', { ...since.value }, undefined)
         ok([before, dates.dayKey(new Date())].includes(undated.value.goal.startDate.slice(0, 10)), `with no clock given, today: ${undated.value.goal.startDate}`)
 
+        // ---- what a tracker reached (D-43): kept, not an edit, never copied
+        const got = [{ kind: 'goal', value: 24, at: '2031-03-05T10:00:00.000Z' }]
+        const held = () => S().trackers.find((x) => x.uri === copied.uri).value
+        const wasAt = held().updatedAt
+        await store.recordReached(copied.uri, got)
+        ok(same(held().reached, got) && held().updatedAt === wasAt && same(held().goal, copied.value.goal), 'what was reached is kept, and moves nothing else')
+        ok(same([...ops.values()].find((o) => o.rkey === copied.rkey && o.collection === C.number)?.record?.reached, got), 'and is on its way to the host')
+        await store.updateTracker(copied, { name: 'Books read' })
+        ok(same(held().reached, got), 'an edit from a page opened before it keeps it')
+        ok((await store.copyTracker('number', { ...held() }, undefined)).value.reached === undefined, 'a copy has reached nothing')
+        await store.recordReached(copied.uri, [])
+        ok(!('reached' in held()), 'taken back, the field goes')
+        const kept = S().trackers.length
+        await store.recordReached('at://did:plc:wkme/app.ethogram.number/none', got)
+        ok(S().trackers.length === kept, 'a tracker that is gone')
+
         // ---- an Undo puts an entry back in its day's place
         const list = async (substrate, over) => {
           const t = await store.createTracker(substrate, { name: 'Garden', visibility: 'unlisted', ...over })

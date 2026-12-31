@@ -2016,6 +2016,11 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
           { value: 18, date: iso(dayOf(now, -30)) },
         ],
       },
+      // Written down as the 8th and the 12th book were logged (utils/reached.js).
+      reached: [
+        { kind: 'checkpoint', value: 8, startDate: iso(dayOf(now, 120)), at: iso(at(now, 59, 21, 10)) },
+        { kind: 'checkpoint', value: 12, startDate: iso(dayOf(now, 120)), name: 'Halfway', at: iso(at(now, 27, 21, 10)) },
+      ],
       visibility: 'public',
     }))
     // 15 books, one every eight days from 115 days ago.
@@ -2064,6 +2069,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
         countFrom: 'start',
         checkpoints: [{ value: 6, date: iso(dayOf(now, 55)) }],
       },
+      reached: [{ kind: 'checkpoint', value: 6, startDate: iso(dayOf(now, 100)), at: iso(at(now, 45, 21, 30)) }],
       visibility: 'public',
     })
     for (let i = 0; i < 4; i++) numberEntry(films, at(now, 150 - 10 * i, 21, 30), 1)

@@ -1,6 +1,8 @@
 // `src/utils/leveling.js` (docs/ios/port/04-utils-core.md §2.14, §3.7): XP is
 // derived from the person's own records, never stored, so it comes out the same
-// on any device and offline. Streaks and dashboards earn badges only.
+// on any device and offline. Streaks and dashboards earn badges only. What was
+// reached (goals, projects, checkpoints) is read from the trackers, which say
+// so themselves (`Reached`).
 //
 // PARITY: `XPWeights` and the rules around it are mirrored by the
 // `trackerapp_levels` view (`sql/035_level_scoring.sql`): the view is what
@@ -38,6 +40,12 @@ public enum XPWeights {
     public static let follow = 6
     public static let like = 2
     public static let referral = 100
+    /// A goal reached, one that builds over time (`Reached`).
+    public static let goal = 100
+    /// A project finished.
+    public static let project = 100
+    /// A goal's checkpoint reached.
+    public static let checkpoint = 25
 
     /// `WEEK_DAYS`.
     public static let weekDays = 4
@@ -45,9 +53,12 @@ public enum XPWeights {
     /// nothing.
     public static let lateDays = 7
 
-    /// How many of each count. A project's steps: this many a day.
+    /// How many of each count. A project's steps: this many a day. What was
+    /// reached (goals, projects and checkpoints together): the best one a month
+    /// on each tracker, and this many a month in all, so a goal set to 1 on
+    /// tracker after tracker can't be farmed.
     public enum Cap {
-        public static let milestone = 3, tracker = 5, folder = 5, challengeCreated = 5, challengeJoined = 10, follow = 20, like = 100
+        public static let milestone = 3, reached = 3, tracker = 5, folder = 5, challengeCreated = 5, challengeJoined = 10, follow = 20, like = 100
     }
 
     /// The most a day can come to.
@@ -175,8 +186,10 @@ public struct LevelStats: Sendable, Hashable {
     /// Connected or imported, counted the same way.
     public var autoEntries: Int
     public var activeDays: Int
-    /// The longest streak ever kept, on a tracker or a check-in.
+    /// The longest streak ever kept, on a tracker or a check-in, in days.
     public var bestStreak: Int
+    /// The longest one going now.
+    public var streakNow: Int
     public var milestones: Int
     public var trackers: Int
     /// Every folder record, areas and descriptors.
@@ -189,6 +202,20 @@ public struct LevelStats: Sendable, Hashable {
     public var follows: Int
     public var likes: Int
     public var referrals: Int
+    /// The most days logged within a month of coming back, after two weeks away.
+    public var comebackDays: Int
+    /// The days with a workout, and with something written in a journal.
+    public var workoutDays: Int
+    public var journalDays: Int
+    /// Whole hours on the clock.
+    public var clockHours: Int
+    /// What the Books and Films trackers counted.
+    public var books: Int
+    public var films: Int
+    /// What the trackers say they reached.
+    public var goalsReached: Int
+    public var projectsFinished: Int
+    public var checkpointsReached: Int
     /// The days with something logged by hand in time, and their XP.
     public var handDays: Int
     public var handXp: Int
@@ -199,16 +226,24 @@ public struct LevelStats: Sendable, Hashable {
     public var fullWeeks: Int
     /// The steps that earn: the first three of the day they were ticked.
     public var scoredSteps: Int
+    /// What was reached and earns: the month's best few.
+    public var scoredGoals: Int
+    public var scoredProjects: Int
+    public var scoredCheckpoints: Int
 
-    public init(entries: Int = 0, autoEntries: Int = 0, activeDays: Int = 0, bestStreak: Int = 0,
+    public init(entries: Int = 0, autoEntries: Int = 0, activeDays: Int = 0, bestStreak: Int = 0, streakNow: Int = 0,
                 milestones: Int = 0, trackers: Int = 0, folders: Int = 0, groupNames: Int = 0,
                 challengesCreated: Int = 0, challengesJoined: Int = 0, dashboards: Int = 0, follows: Int = 0,
-                likes: Int = 0, referrals: Int = 0, handDays: Int = 0, handXp: Int = 0, autoDays: Int = 0,
-                autoXp: Int = 0, fullWeeks: Int = 0, scoredSteps: Int = 0) {
+                likes: Int = 0, referrals: Int = 0, comebackDays: Int = 0, workoutDays: Int = 0, journalDays: Int = 0,
+                clockHours: Int = 0, books: Int = 0, films: Int = 0, goalsReached: Int = 0, projectsFinished: Int = 0,
+                checkpointsReached: Int = 0, handDays: Int = 0, handXp: Int = 0, autoDays: Int = 0,
+                autoXp: Int = 0, fullWeeks: Int = 0, scoredSteps: Int = 0, scoredGoals: Int = 0, scoredProjects: Int = 0,
+                scoredCheckpoints: Int = 0) {
         self.entries = entries
         self.autoEntries = autoEntries
         self.activeDays = activeDays
         self.bestStreak = bestStreak
+        self.streakNow = streakNow
         self.milestones = milestones
         self.trackers = trackers
         self.folders = folders
@@ -219,12 +254,24 @@ public struct LevelStats: Sendable, Hashable {
         self.follows = follows
         self.likes = likes
         self.referrals = referrals
+        self.comebackDays = comebackDays
+        self.workoutDays = workoutDays
+        self.journalDays = journalDays
+        self.clockHours = clockHours
+        self.books = books
+        self.films = films
+        self.goalsReached = goalsReached
+        self.projectsFinished = projectsFinished
+        self.checkpointsReached = checkpointsReached
         self.handDays = handDays
         self.handXp = handXp
         self.autoDays = autoDays
         self.autoXp = autoXp
         self.fullWeeks = fullWeeks
         self.scoredSteps = scoredSteps
+        self.scoredGoals = scoredGoals
+        self.scoredProjects = scoredProjects
+        self.scoredCheckpoints = scoredCheckpoints
     }
 
     /// The count a badge reads.
@@ -239,6 +286,14 @@ public struct LevelStats: Sendable, Hashable {
         case .follows: follows
         case .dashboards: dashboards
         case .referrals: referrals
+        case .comebackDays: comebackDays
+        case .workoutDays: workoutDays
+        case .journalDays: journalDays
+        case .clockHours: clockHours
+        case .books: books
+        case .films: films
+        case .goalsReached: goalsReached
+        case .projectsFinished: projectsFinished
         }
     }
 }
@@ -246,9 +301,13 @@ public struct LevelStats: Sendable, Hashable {
 /// The counts a badge can ask for.
 public enum LevelStat: String, Sendable {
     case entries, bestStreak, trackers, milestones, activeDays, challengesJoined, follows, dashboards, referrals
+    case comebackDays, workoutDays, journalDays, clockHours, books, films, goalsReached, projectsFinished
 }
 
-/// One of `BADGES`. The JS's `test` closures are all "a count at least n".
+/// One of `BADGES`. The JS's `test` closures are all "a count at least n". One
+/// of a family (the same thing at 7, 30, 100 and 365 days) stands for the ones
+/// before it: a screen shows the furthest earned and the next to earn
+/// (`YouSettings.badgeGallery`).
 public struct Badge: Sendable, Hashable, Identifiable {
     public let id: String
     public let icon: String
@@ -256,14 +315,16 @@ public struct Badge: Sendable, Hashable, Identifiable {
     public let desc: String
     public let stat: LevelStat
     public let atLeast: Int
+    public let family: String?
 
-    init(_ id: String, _ icon: String, _ name: String, _ desc: String, _ stat: LevelStat, _ atLeast: Int) {
+    init(_ id: String, _ icon: String, _ name: String, _ desc: String, _ stat: LevelStat, _ atLeast: Int, _ family: String? = nil) {
         self.id = id
         self.icon = icon
         self.name = name
         self.desc = desc
         self.stat = stat
         self.atLeast = atLeast
+        self.family = family
     }
 
     public func test(_ stats: LevelStats) -> Bool { stats.value(stat) >= atLeast }
@@ -382,18 +443,43 @@ public struct Leveling: Sendable {
     /// `BADGES`, in order.
     public static let badges: [Badge] = [
         Badge("firstSteps", "🌱", "First Steps", "Log your first entry", .entries, 1),
-        Badge("onFire", "🔥", "On Fire", "Reach a 7-day streak", .bestStreak, 7),
-        Badge("unstoppable", "⚡", "Unstoppable", "Reach a 30-day streak", .bestStreak, 30),
+        Badge("onFire", "🔥", "On Fire", "Reach a 7-day streak", .bestStreak, 7, "streak"),
+        Badge("unstoppable", "⚡", "A Month Straight", "Reach a 30-day streak", .bestStreak, 30, "streak"),
+        Badge("streak100", "🔥", "100 Days Straight", "Reach a 100-day streak", .bestStreak, 100, "streak"),
+        Badge("streak365", "🔥", "A Year Straight", "Reach a 365-day streak", .bestStreak, 365, "streak"),
         Badge("centurion", "💯", "Centurion", "Log 100 entries", .entries, 100),
         Badge("collector", "🗂️", "Collector", "Keep 5 trackers", .trackers, 5),
-        Badge("finisher", "🏁", "Finisher", "Complete a project milestone", .milestones, 1),
-        Badge("dedicated", "📅", "Dedicated", "Be active on 30 days", .activeDays, 30),
+        Badge("finisher", "🏁", "Finisher", "Complete a project milestone", .milestones, 1, "project"),
+        Badge("project1", "🏁", "All Done", "Finish a project", .projectsFinished, 1, "project"),
+        Badge("days10", "📅", "10 Days In", "Be active on 10 days", .activeDays, 10, "days"),
+        Badge("dedicated", "📅", "30 Days In", "Be active on 30 days", .activeDays, 30, "days"),
+        Badge("days100", "📅", "100 Days In", "Be active on 100 days", .activeDays, 100, "days"),
+        Badge("days200", "📅", "200 Days In", "Be active on 200 days", .activeDays, 200, "days"),
+        Badge("days365", "📅", "365 Days In", "Be active on 365 days", .activeDays, 365, "days"),
+        Badge("comeback", "👋", "Back At It", "Log on 7 days in a month after 2 weeks away", .comebackDays, 7),
+        Badge("goal1", "🎯", "First Goal", "Reach a goal", .goalsReached, 1, "goals"),
+        Badge("goal5", "🎯", "Five Goals", "Reach 5 goals", .goalsReached, 5, "goals"),
+        Badge("workouts10", "👟", "10 Workouts", "Work out on 10 days", .workoutDays, 10, "workouts"),
+        Badge("workouts50", "👟", "50 Workouts", "Work out on 50 days", .workoutDays, 50, "workouts"),
+        Badge("workouts150", "👟", "150 Workouts", "Work out on 150 days", .workoutDays, 150, "workouts"),
+        Badge("journal10", "📓", "10 Pages", "Write in a journal on 10 days", .journalDays, 10, "journal"),
+        Badge("journal50", "📓", "50 Pages", "Write in a journal on 50 days", .journalDays, 50, "journal"),
+        Badge("journal150", "📓", "150 Pages", "Write in a journal on 150 days", .journalDays, 150, "journal"),
+        Badge("hours10", "⏱️", "10 Hours", "Track 10 hours", .clockHours, 10, "hours"),
+        Badge("hours100", "⏱️", "100 Hours", "Track 100 hours", .clockHours, 100, "hours"),
+        Badge("hours500", "⏱️", "500 Hours", "Track 500 hours", .clockHours, 500, "hours"),
+        Badge("books1", "📚", "First Book", "Finish a book", .books, 1, "books"),
+        Badge("books12", "📚", "12 Books", "Finish 12 books", .books, 12, "books"),
+        Badge("books24", "📚", "24 Books", "Finish 24 books", .books, 24, "books"),
+        Badge("films1", "🎬", "First Film", "Log a film", .films, 1, "films"),
+        Badge("films12", "🎬", "12 Films", "Log 12 films", .films, 12, "films"),
+        Badge("films24", "🎬", "24 Films", "Log 24 films", .films, 24, "films"),
         Badge("competitor", "🏆", "Competitor", "Join a challenge", .challengesJoined, 1),
         Badge("connected", "🤝", "Connected", "Follow 5 people", .follows, 5),
         Badge("analyst", "📊", "Analyst", "Build a dashboard", .dashboards, 1),
-        Badge("recruiter", "🎟️", "Recruiter", "Refer your first friend", .referrals, 1),
-        Badge("evangelist", "📣", "Evangelist", "Refer 3 people", .referrals, 3),
-        Badge("ambassador", "🌟", "Ambassador", "Refer 10 people", .referrals, 10),
+        Badge("recruiter", "🎟️", "Recruiter", "Refer your first friend", .referrals, 1, "referrals"),
+        Badge("evangelist", "📣", "Evangelist", "Refer 3 people", .referrals, 3, "referrals"),
+        Badge("ambassador", "🌟", "Ambassador", "Refer 10 people", .referrals, 10, "referrals"),
     ]
 
     /// `BADGES_BY_ID`.
@@ -404,17 +490,34 @@ public struct Leveling: Sendable {
     /// changed.
     public final class Memory {
         fileprivate struct Context: Equatable { var day: String, zone: TimeZone }
-        fileprivate struct Checkins { var context: Context, value: CheckinsValue?, records: [OccurrenceRecord], longest: Int }
+        fileprivate struct Checkins { var context: Context, value: CheckinsValue?, records: [OccurrenceRecord], kept: Kept }
         fileprivate var logged = TrackerMemory<Context, Logged>()
-        fileprivate var streaks = TrackerMemory<Context, Int?>()
+        fileprivate var streaks = TrackerMemory<Context, Kept?>()
         fileprivate var checkins: Checkins?
 
         public init() {}
     }
 
+    /// A streak in days: the longest there has been, and the one going now.
+    fileprivate struct Kept {
+        var best = 0, current = 0
+
+        mutating func add(_ other: Kept) {
+            best = max(best, other.best)
+            current = max(current, other.current)
+        }
+    }
+
     /// One tracker's entries, counted.
     fileprivate struct Logged {
         var days = SeenKeys()
+        /// The same as days since 1970, those that name one.
+        var dayNumbers: Set<Int> = []
+        /// What the days were, where a badge asks.
+        var isWorkout = false, isJournal = false
+        var clockSeconds = 0.0
+        var library: LibraryID?
+        var libraryCount = 0.0
         var entries = 0
         var autoEntries = 0
         /// The days it scores on, as days since 1970, and whether anything
@@ -430,24 +533,32 @@ public struct Leveling: Sendable {
         memory.logged.begin(context, count: s.entriesByTracker.count)
         memory.streaks.begin(context, count: s.trackers.count)
         var stats = counts(s, memory: memory)
-        let streaks = s.trackers.compactMap { t in
+        var kept = checkinsStreak(s, context, memory: memory)
+        for t in s.trackers {
             let list = s.entriesByTracker[t.uri] ?? []
-            return memory.streaks.value(t.uri, t, list) { streak(t, list, now: now) }
+            if let one = memory.streaks.value(t.uri, t, list, { streak(t, list, now: now) }) { kept.add(one) }
         }
-        stats.bestStreak = max(streaks.max() ?? 0, checkinsStreak(s, context, memory: memory))
+        stats.bestStreak = kept.best
+        stats.streakNow = kept.current
         return stats
     }
 
     /// Everything but the streaks: all that XP reads.
     private func counts(_ s: LevelingInput, memory: Memory) -> LevelStats {
         let byUri = Dictionary(s.trackers.map { ($0.uri, $0) }, uniquingKeysWith: { $1 })
-        var days = SeenKeys()
+        var days = SeenKeys(), workoutDays = SeenKeys(), journalDays = SeenKeys(), dayNumbers: Set<Int> = []
         var entries = 0, autoEntries = 0
+        var clockSeconds = 0.0, library: [LibraryID: Double] = [:]
         var scored: [Int: (hand: Int, all: Int)] = [:]
         for (uri, list) in s.entriesByTracker {
             let tracker = byUri[uri]
-            let one = memory.logged.value(uri, tracker, list) { logged(list, manyPerDay: tracker?.substrate?.usesTidRkey ?? false) }
+            let one = memory.logged.value(uri, tracker, list) { logged(list, of: tracker) }
             days.formUnion(one.days)
+            dayNumbers.formUnion(one.dayNumbers)
+            if one.isWorkout { workoutDays.formUnion(one.days) }
+            if one.isJournal { journalDays.formUnion(one.days) }
+            clockSeconds += one.clockSeconds
+            if let shelf = one.library { library[shelf, default: 0] += one.libraryCount }
             entries += one.entries
             autoEntries += one.autoEntries
             for (day, byHand) in one.scored { // however many rows, its tracker counts once
@@ -463,10 +574,51 @@ public struct Leveling: Sendable {
             trackers: s.trackers.count, folders: s.folders.count,
             groupNames: s.folders.filter(TrackerList.isSpaceDescriptor).count,
             challengesCreated: s.challenges, challengesJoined: s.participations, dashboards: s.dashboards,
-            follows: s.follows, likes: s.likes, referrals: max(0, s.referrals))
+            follows: s.follows, likes: s.likes, referrals: max(0, s.referrals),
+            comebackDays: Self.comebackDays(dayNumbers), workoutDays: workoutDays.count, journalDays: journalDays.count,
+            clockHours: Self.whole(clockSeconds / 3600), books: Self.whole(library[.books] ?? 0), films: Self.whole(library[.films] ?? 0))
         stats.scoredSteps = stepDays.values.reduce(0) { $0 + min($1, XPWeights.Cap.milestone) }
         Self.score(scored, into: &stats)
+        Self.countReached(s.trackers, into: &stats)
         return stats
+    }
+
+    private static func whole(_ n: Double) -> Int { Int(min(n, 9_007_199_254_740_991).rounded(.down)) }
+
+    /// `comebackDays`: the most days logged within a month of coming back,
+    /// after two weeks or more with nothing logged (Back at it).
+    private static func comebackDays(_ days: Set<Int>) -> Int {
+        let at = days.sorted()
+        var best = 0
+        for i in at.indices.dropFirst() where at[i] - at[i - 1] > awayDays {
+            best = max(best, at[i...].prefix { $0 - at[i] < backWithin }.count)
+        }
+        return best
+    }
+    private static let awayDays = 14, backWithin = 30
+
+    /// `reachedCounts`: what the trackers say they reached (`reached`, written
+    /// by `Reached`), and which of it earns: the best one a month on each
+    /// tracker, then the month's best `XPWeights.Cap.reached`. By the month it
+    /// was written down, in UTC, as the SQL has it.
+    private static func countReached(_ trackers: [TrackerRef], into stats: inout LevelStats) {
+        // The ones worth most first.
+        let ranks: [CompletionKind] = [.goal, .project, .checkpoint]
+        var all = [0, 0, 0], scored = [0, 0, 0]
+        var months: [String: [Int]] = [:]
+        for t in trackers {
+            var best: [String: Int] = [:]
+            for r in Reached.of(t) {
+                guard let kind = r["kind"]?.stringValue, let rank = ranks.firstIndex(where: { $0.rawValue == kind }) else { continue }
+                all[rank] += 1
+                let month = String((r["at"]?.stringValue ?? "").prefix(7))
+                best[month] = min(best[month] ?? rank, rank)
+            }
+            for (month, rank) in best { months[month, default: []].append(rank) }
+        }
+        for ranks in months.values { for rank in ranks.sorted().prefix(XPWeights.Cap.reached) { scored[rank] += 1 } }
+        (stats.goalsReached, stats.projectsFinished, stats.checkpointsReached) = (all[0], all[1], all[2])
+        (stats.scoredGoals, stats.scoredProjects, stats.scoredCheckpoints) = (scored[0], scored[1], scored[2])
     }
 
     /// `scoredDays`: what the days logged come to, and the full weeks.
@@ -486,7 +638,7 @@ public struct Leveling: Sendable {
     /// `scoredDay`: the day an entry earns for, as days since 1970; nil with no
     /// day, or written too long after it. By its own `createdAt` in UTC, as the
     /// SQL has it; a day ahead of that is only somebody's time zone.
-    private func scoredDay(_ value: JSONObject) -> Int? {
+    static func scoredDay(_ value: JSONObject, cal: JSCalendar) -> Int? {
         guard let day = CheckinModel.number(ofDay: value["date"]?.stringValue) else { return nil }
         guard let written = JSDate.parseMs(value["createdAt"]?.stringValue, cal: cal) else { return day }
         let late = JSEpoch.floorDiv(Int(written), JSEpoch.msPerDay) - day
@@ -496,13 +648,27 @@ public struct Leveling: Sendable {
     /// Many rows a day are one for the badges' counts, by hand and automatic
     /// apart. A number has one a day anyway, and a deleted tracker's entries
     /// count as a number's.
-    private func logged(_ list: [EntryRef], manyPerDay: Bool) -> Logged {
+    private func logged(_ list: [EntryRef], of t: TrackerRef?) -> Logged {
+        let manyPerDay = t?.substrate?.usesTidRkey ?? false
         var out = Logged(), seenManual = SeenKeys(), seenAuto = SeenKeys()
+        out.isWorkout = Workout.isWorkout(t)
+        // A journal is written in; a list you pick from is not.
+        out.isJournal = t?.substrate == .list && t?.inputMethod != .choice
+        out.library = Library.libraryOf(t)
+        func figure(_ e: EntryRef) -> Double {
+            let n = jsNumber(e.value["value"])
+            return n.isFinite ? max(0, n) : 0
+        }
         for e in list where !jsTruthy(e.value["backfill"]) {
             let date = e.value["date"].flatMap { jsTruthy($0) ? $0 : nil }
-            if let date { _ = out.days.insert(date) }
+            if let date {
+                _ = out.days.insert(date)
+                if let day = CheckinModel.number(ofDay: date.stringValue) { out.dayNumbers.insert(day) }
+            }
+            if t?.substrate == .time { out.clockSeconds += figure(e) }
+            if out.library != nil { out.libraryCount += figure(e) }
             let auto = jsTruthy(e.value["auto"])
-            if let day = scoredDay(e.value) { out.scored[day] = out.scored[day] == true || !auto }
+            if let day = Self.scoredDay(e.value, cal: cal) { out.scored[day] = out.scored[day] == true || !auto }
             let key = date ?? .string(e.rkey)
             if auto {
                 if !manyPerDay || seenAuto.insert(key) { out.autoEntries += 1 }
@@ -513,33 +679,49 @@ public struct Leveling: Sendable {
         return out
     }
 
-    /// `trackerStreak`: the longest streak a tracker with a streak goal has
-    /// had, read as `deriveStreak` reads it (a number's own values, any
-    /// other's rows or sessions a day); nil with no such goal.
-    private func streak(_ t: TrackerRef, _ entries: [EntryRef], now: Date) -> Int? {
-        guard t.value["goal"]?.objectValue?["type"] == .string("streak") else { return nil }
-        let series = t.substrate == .number ? entries.map(\.dayValue) : Analytics.dailyItemCounts(entries)
-        return Metrics(cal: cal).longestStreak(series, period: Metrics.habitPeriod(t), target: Metrics.habitTarget(t),
-                                               now: now)
+    /// `inDays`: a weekly streak's weeks are seven days each and a monthly
+    /// one's months thirty, from the second on (one alone is no streak yet).
+    private static func inDays(_ n: Int, _ period: String) -> Int {
+        n > 1 ? n * (period == "weekly" ? 7 : period == "monthly" ? 30 : 1) : n
     }
 
-    /// `checkinsStreak`: the longest a check-in has had, by its own rules
-    /// (rest days, pauses: `CheckinModel.streak`). One since removed left its
+    /// `trackerStreak`: the streaks of a tracker with a streak goal, read as
+    /// `deriveStreak` reads them (a number's own values, any other's rows or
+    /// sessions a day); nil with no such goal. An archived one has none going.
+    private func streak(_ t: TrackerRef, _ entries: [EntryRef], now: Date) -> Kept? {
+        guard t.value["goal"]?.objectValue?["type"] == .string("streak") else { return nil }
+        let series = t.substrate == .number ? entries.map(\.dayValue) : Analytics.dailyItemCounts(entries)
+        let metrics = Metrics(cal: cal), period = Metrics.habitPeriod(t), target = Metrics.habitTarget(t)
+        var kept = Kept(best: Self.inDays(metrics.longestStreak(series, period: period, target: target, now: now), period))
+        if !jsTruthy(t.value["archivedAt"]) {
+            kept.current = Self.inDays(metrics.habitStreak(series, period: period, target: target, now: now), period)
+        }
+        return kept
+    }
+
+    /// `checkinsStreak`: the streaks of the check-ins, by their own rules (rest
+    /// days, pauses: `CheckinModel.streak`). One since removed left its
     /// occurrences behind, and they are read as a daily check-in's, its
     /// schedule being gone. Only a check-in changes the answer, so the last
     /// one is kept.
-    private func checkinsStreak(_ s: LevelingInput, _ context: Memory.Context, memory: Memory) -> Int {
-        guard !s.occurrences.isEmpty else { return 0 }
-        if let last = memory.checkins, last.context == context, last.value == s.checkins, last.records == s.occurrences { return last.longest }
+    private func checkinsStreak(_ s: LevelingInput, _ context: Memory.Context, memory: Memory) -> Kept {
+        guard !s.occurrences.isEmpty else { return Kept() }
+        if let last = memory.checkins, last.context == context, last.value == s.checkins, last.records == s.occurrences { return last.kept }
         let list = (s.checkins?.checkins ?? []).filter { $0.id != nil }
-        let kept = Set(list.compactMap(\.id))
-        let gone = Set(s.occurrences.compactMap { $0.value["checkin"]?.stringValue }).subtracting(kept)
+        let ids = Set(list.compactMap(\.id))
+        let gone = Set(s.occurrences.compactMap { $0.value["checkin"]?.stringValue }).subtracting(ids)
         let model = CheckinModel(cal: cal)
         let opts = CheckinOptions(pausedUntil: s.checkins?.pausedUntil, pauses: s.checkins?.pauses)
-        let longest = (list + gone.sorted().map { CheckinDef(raw: ["id": .string($0), "schedule": ["kind": "times"]]) })
-            .map { model.streak($0, records: s.occurrences, today: context.day, opts: opts).longest }.max() ?? 0
-        memory.checkins = Memory.Checkins(context: context, value: s.checkins, records: s.occurrences, longest: longest)
-        return longest
+        func streak(_ c: CheckinDef, isGone: Bool) -> Kept {
+            let read = model.streak(c, records: s.occurrences, today: context.day, opts: opts)
+            let period = read.unit == .week ? "weekly" : "daily"
+            return Kept(best: Self.inDays(read.longest, period), current: isGone ? 0 : Self.inDays(read.length, period))
+        }
+        var kept = Kept()
+        for c in list { kept.add(streak(c, isGone: false)) }
+        for id in gone.sorted() { kept.add(streak(CheckinDef(raw: ["id": .string(id), "schedule": ["kind": "times"]]), isGone: true)) }
+        memory.checkins = Memory.Checkins(context: context, value: s.checkins, records: s.occurrences, kept: kept)
+        return kept
     }
 
     /// The day each of a project's steps was ticked by hand, "" for one that
@@ -568,6 +750,9 @@ public struct Leveling: Sendable {
             XPSource(key: "auto", label: "Auto-tracked", count: s.autoDays, xp: s.autoXp),
             some("week", "Full weeks", s.fullWeeks, XPWeights.week),
             some("milestone", "Milestones", s.milestones, XPWeights.milestone, steps),
+            some("goal", "Goals reached", s.goalsReached, XPWeights.goal, s.scoredGoals),
+            some("project", "Projects finished", s.projectsFinished, XPWeights.project, s.scoredProjects),
+            some("checkpoint", "Checkpoints reached", s.checkpointsReached, XPWeights.checkpoint, s.scoredCheckpoints),
             some("tracker", "Trackers", s.trackers, XPWeights.tracker, XPWeights.Cap.tracker),
             areas,
             some("groupFolder", "Groups you named", groupNames, XPWeights.folder, XPWeights.Cap.folder - areas.count),
@@ -605,6 +790,56 @@ public struct Leveling: Sendable {
         summary.earnedIds = earned.map(\.id)
         summary.earnedBadges = earned
         return summary
+    }
+
+    /// The answers of one occurrence of a check-in.
+    public struct CheckinAnswers: Sendable, Hashable {
+        /// The trackers it asked, and the entries that answered them.
+        public var uris: Set<String>
+        public var rkeys: Set<String>
+        /// When it began and ended (ISO).
+        public var since: String?
+        public var until: String?
+
+        public init(uris: Set<String> = [], rkeys: Set<String> = [], since: String? = nil, until: String? = nil) {
+            self.uris = uris
+            self.rkeys = rkeys
+            self.since = since
+            self.until = until
+        }
+    }
+
+    /// `checkinXp(state, …)`: what a check-in earned: your XP with its answers,
+    /// less your XP without. An answer logged before it began isn't its own,
+    /// what its trackers reached from then on is, and a log made after it ended
+    /// changes nothing (the day's first tracker stays the first).
+    public func checkinXp(_ s: LevelingInput, _ answers: CheckinAnswers) -> Int {
+        let from = JSDate.parseMs(answers.since, cal: cal), to = JSDate.parseMs(answers.until, cal: cal)
+        func at(_ value: JSONValue?) -> Double? { JSDate.parseMs(value?.stringValue, cal: cal) }
+        func isIts(_ value: JSONValue?) -> Bool {
+            guard let from, let at = at(value) else { return true }
+            return at >= from
+        }
+        func isBefore(_ e: EntryRef) -> Bool {
+            guard let to, let at = at(e.value["createdAt"]) else { return true }
+            return at <= to
+        }
+        func isAnswer(_ uri: String, _ e: EntryRef) -> Bool {
+            answers.uris.contains(uri) && answers.rkeys.contains(e.rkey) && isIts(e.value["createdAt"])
+        }
+        var with = s, without = s
+        for (uri, list) in s.entriesByTracker {
+            with.entriesByTracker[uri] = list.filter { isAnswer(uri, $0) || isBefore($0) }
+            without.entriesByTracker[uri] = list.filter { !isAnswer(uri, $0) && isBefore($0) }
+        }
+        if from != nil {
+            for (i, t) in s.trackers.enumerated() where answers.uris.contains(t.uri) {
+                guard case .array(let list)? = t.value["reached"] else { continue }
+                without.trackers[i].value["reached"] = .array(list.filter { !isIts($0.objectValue?["at"]) })
+            }
+        }
+        func xp(_ input: LevelingInput) -> Int { Self.computeXp(counts(input, memory: Memory())).total }
+        return max(0, xp(with) - xp(without))
     }
 
     /// `ownLeveling(local, remoteXp)`: your own total, from this device's

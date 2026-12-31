@@ -44,6 +44,11 @@ import Observation
     /// What the store's own records come to: the breakdown and the badges are
     /// always these.
     public var local: LevelingSummary {
+        let (key, now) = held
+        return localOnce.value(for: key) { Leveling(cal: cx.clock.cal).derive(Self.input(key), now: now, memory: counted) }
+    }
+
+    private var held: (key: Key, now: Date) {
         let store = cx.store, cal = cx.clock.cal, now = hours.now
         func inSpaces(_ records: [RepoRecord]) -> Int { records.count { SpaceURI.isSpace($0.uri) } }
         // The stored entries, not what Apple Health adds to a page (00 C-87).
@@ -52,14 +57,25 @@ import Observation
                       likes: store.likes.count, referrals: referrals, spaceChallenges: inSpaces(store.challenges),
                       spaceParticipations: inSpaces(store.participations), checkins: store.checkins, occurrences: store.checkinRecords,
                       today: cal.dayKey(now))
-        return localOnce.value(for: key) {
-            Leveling(cal: cal).derive(
-                LevelingInput(trackers: key.trackers, entriesByTracker: key.entries, folders: key.folders, challenges: key.challenges,
-                              participations: key.participations, dashboards: key.dashboards, follows: key.follows, likes: key.likes,
-                              referrals: key.referrals, checkins: key.checkins?.checkins, occurrences: key.occurrences.map(OccurrenceRecord.init),
-                              spaceChallenges: key.spaceChallenges, spaceParticipations: key.spaceParticipations),
-                now: now, memory: counted)
-        }
+        return (key, now)
+    }
+
+    private static func input(_ key: Key) -> LevelingInput {
+        LevelingInput(trackers: key.trackers, entriesByTracker: key.entries, folders: key.folders, challenges: key.challenges,
+                      participations: key.participations, dashboards: key.dashboards, follows: key.follows, likes: key.likes,
+                      referrals: key.referrals, checkins: key.checkins?.checkins, occurrences: key.occurrences.map(OccurrenceRecord.init),
+                      spaceChallenges: key.spaceChallenges, spaceParticipations: key.spaceParticipations)
+    }
+
+    private struct Earned: Equatable { var key: Key, answers: Leveling.CheckinAnswers }
+    @ObservationIgnored private let earnedOnce = Memo<Earned, Int>()
+
+    /// What a check-in's answers earned, for its summary: "36 XP", "140 to
+    /// level 8"; nil when they earned nothing.
+    public func earned(by checkin: CheckinSummary, locale: Locale) -> EarnedWords? {
+        let earned = Earned(key: held.key, answers: checkin.answers)
+        let xp = earnedOnce.value(for: earned) { Leveling(cal: cx.clock.cal).checkinXp(Self.input(earned.key), earned.answers) }
+        return YouSettings.earnedWords(xp, summary, locale: locale)
     }
 
     // MARK: What a screen reads

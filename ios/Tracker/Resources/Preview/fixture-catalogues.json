@@ -248,6 +248,7 @@
       "likes",
       "manual_entries",
       "milestones",
+      "reached",
       "referrals",
       "trackers",
       "xp"

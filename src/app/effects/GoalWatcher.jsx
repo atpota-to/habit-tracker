@@ -28,10 +28,16 @@
 // A goal over a private column (D-26) waits for the private parts: while it
 // can't be worked out it keeps what the last snapshot said, so reading the
 // parts later never celebrates a goal met long ago.
+//
+// It also writes down what was reached (D-43, utils/reached.js), at once and
+// whatever holds the celebration, from what changed since the last look. What a
+// load brought in is written down too, unless whoever logged it has done it: a
+// log made by an agent reaches a goal like any other.
 import { useEffect, useRef } from 'react'
-import { usePartsState, useTrackers } from '../../state/trackerStore.js'
+import { recordReached, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { celebrate, retractCelebration, useCelebrationsHeld } from '../../state/celebrationStore.js'
 import { completionEvents, completionSnapshot, completionTitle, rebaseOnLoad } from '../../utils/completions.js'
+import { reachedChanges } from '../../utils/reached.js'
 
 // Is a celebrated completion no longer true in `snap` (a completionSnapshot)?
 // A goal or project no longer met (or its tracker gone), a streak back under
@@ -53,7 +59,9 @@ export default function GoalWatcher() {
 
   useEffect(() => {
     if (status !== 'ready') return
-    const next = completionSnapshot(trackers, entriesByTracker, { partsState, prev: latest.current || prev.current, now: new Date() })
+    const now = new Date()
+    const next = completionSnapshot(trackers, entriesByTracker, { partsState, prev: latest.current || prev.current, now })
+    for (const c of reachedChanges(latest.current, next, trackers, entriesByTracker, now)) recordReached(c.uri, c.reached)
     // A load came back since the last look: what it moved is the baseline now.
     if (settled.current !== settledAt) {
       settled.current = settledAt

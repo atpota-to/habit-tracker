@@ -14,9 +14,7 @@ import TrackerKit
     /// An icon the app can't draw would show as a star, as a badge it doesn't
     /// know does.
     @Test func everyBadgeHasItsIcon() {
-        let ids = YouSettings.badgeGallery([], equipped: "").locked.map(\.id)
-        #expect(ids.count == 13)
-        for id in ids {
+        for id in Leveling.badges.map(\.id) {
             #expect(ConceptIcon(rawValue: YouSettings.badgeLook(id).icon) != nil, "\(id)")
         }
     }

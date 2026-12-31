@@ -269,9 +269,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   trackers are about health, D-35),
   `check-social-models`, `check-leveling` (levels and XP: every kind of
   streak and the longest there has been, your total against the server's,
-  private spaces, the level toast, and the device's count against the real
+  private spaces, the level toast, what was reached, the badges, what a
+  check-in earned, and the device's count against the real
   SQL view over the made-up people in `scripts/leveling/people.mjs`; that
-  last needs PGlite and says when it is skipped); the shell `check-shell` (nav, gate, overlays, keyboard,
+  last needs PGlite and says when it is skipped), `check-reached` (what is
+  written down as a goal, a checkpoint or a project is reached, and what
+  isn't); the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate; a sheet's fill under the iOS keyboard; the sign-in's
   identity lookup words, the accounts model and
   the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, first run, its areas and an emoji for every idea); units `check-units`
@@ -790,7 +793,8 @@ Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
 apps. Phase 16 is Trackers opening on the board (D-39). Phase 17 is the terms
 step and the account's email address (P17.1, P17.2, D-40, D-41), on the
 server and the web, not in the iOS app:
-"Accepting the terms and the account's email", below.
+"Accepting the terms and the account's email", below. Phase 18 is levels
+(P18.1 to P18.4, D-43), built and not live yet: "Leveling", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1821,23 +1825,38 @@ replies as figures, Back by `app/nav.js#usePublicBack` (a tracker or a check-in 
 its owner's profile; a profile or a challenge opened cold, "What is Ethogram?" to
 the landing on a phone), and the bar's Sign in returning to the page.
 
-**Leveling** (D-43, `docs/design/leveling.md`: the rules, why, and what is still
-to build). XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
+**Leveling** (D-43, `docs/design/leveling.md`: the rules and why). XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
 store's own records to XP. A day's first four trackers earn 20, 10, 6 and 4
 (`XP.day`, `dayXp`), however many rows each has, half where only an app logged
 it (`auto`); a Monday-start week with four scored days 30; a project's step
 ticked by hand 30, three a day by `doneAt`; and trackers, folders (areas, and the
 group descriptors as "Groups you named"; never a part), challenges made and
-joined, follows and likes up to a cap each (`XP_CAPS`); a referral 100.
+joined, follows and likes up to a cap each (`XP_CAPS`); a referral 100; and what a
+tracker reached (below), a goal or a finished project 100 and a checkpoint 25, the
+best one a month on each tracker and three a month in all.
 Backfilled entries, linked steps and a log written more than seven days after its
 day (`LATE_DAYS`, by the entry's `createdAt`, which `logNumber` keeps when a past
 day is logged again) score nothing; a late log still counts for badges. A level
 costs 100 to 500 XP for the first five, then `LEVEL_RISE` (25) more each time
 (`cumulativeXpForLevel`); the server keeps XP, never a level. Streaks (any
 tracker with a streak goal, and check-ins: the longest there has been, so one
-that ends takes no badge back) and dashboards feed `BADGES` only, never XP,
-which keeps the SQL and JS totals identical. Goals' and checkpoints' XP, and the
-new badges, are agreed and not built (plan P18.3, P18.4).
+that ends takes no badge back; counted in days, a week as 7) and dashboards feed
+`BADGES` only, never XP, which keeps the SQL and JS totals identical.
+
+**What was reached is stored** (P18.3), the one part of a goal that is: a target
+raised or a plan begun again would take it back. A tracker's own `reached` list
+(`#reached`, the six tracker lexicons, at most 500: `kind` goal, checkpoint or
+project, `at`, `value`, `startDate`, `name`) is written by `GoalWatcher` through
+`trackerStore.recordReached` as it happens; `utils/reached.js` (pure;
+`check-reached`) says what counts: never where things stood at the first look, by an
+edit to the goal, by imported history or by a log over a week late, never a goal
+over a private column (the record is public), and off again when it is undone the
+same day. `copyTracker` drops it. The view reads it from the record the consumer
+keeps whole. **Badges** (P18.4) are 38, most in families (`BADGES`' `family`, in
+rising order): screens show the furthest earned and the next to earn, with how far
+along it is (`youSettings.js#badgeGallery`). The check-in summary's "36 XP" is
+`checkinXp`, your XP with its answers less without them (`earnedWords`).
+
 `deriveLeveling(state)` is the entry point, and `ownLeveling` makes your own
 total of it: the higher of this device's public count and the server's, so
 a log counts at once, plus what private spaces earned, which only you see
@@ -2181,8 +2200,9 @@ theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
 through `sql/034` is applied, 034 on 2026-12-31, and `sql/035` is not: it goes in
-as the web app with D-43's scoring deploys; `ENABLE_EMAIL` is on in
-production since the same day, and connecting Resend is `docs/SETUP.md`'s
+as the web app with D-43's scoring deploys, the lexicons published a day before
+(the trackers' gained `reached`); `ENABLE_EMAIL` is on in
+production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,
 minutes after the backend that needs it, and a backend from before 027 must

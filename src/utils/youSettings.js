@@ -9,7 +9,7 @@
 
 import { streak as checkinStreak, isValidCheckinId } from './checkin.js'
 import { ENGAGEMENT_OPTIONS, engagementLabel } from './engagement.js'
-import { BADGES, TITLES, XP } from './leveling.js'
+import { BADGES, TITLES, XP, XP_CAPS } from './leveling.js'
 import { levelWords } from './levelText.js'
 import { VISIBILITY } from './trackerForm.js'
 import { SYSTEM_WORDS, systemFromPreference } from './units.js'
@@ -355,50 +355,95 @@ export function levelNote(leveling) {
 // the screen looks it up) on a label's tint, a sentence-case name, and how
 // it is earned in plain words. The legacy emoji in utils/leveling.js#BADGES
 // stay in the lexicon-side catalog; the ids are the contract.
+const look = (icon, color, name, how) => ({ icon, color, name, how })
 const LOOK = {
-  firstSteps: { icon: 'garden', color: 'moss', name: 'First steps', how: 'Log your first entry.' },
-  onFire: { icon: 'run', color: 'brick', name: 'On fire', how: 'Keep a streak for 7 days.' },
-  unstoppable: { icon: 'star', color: 'plum', name: 'Unstoppable', how: 'Keep a streak for 30 days.' },
-  centurion: { icon: 'count', color: 'slate', name: 'Centurion', how: 'Log 100 entries.' },
-  collector: { icon: 'form', color: 'kraft', name: 'Collector', how: 'Keep 5 trackers.' },
-  finisher: { icon: 'flag', color: 'mustard', name: 'Finisher', how: 'Finish a step of a project.' },
-  dedicated: { icon: 'calendar', color: 'slate', name: 'Dedicated', how: 'Log something on 30 different days.' },
-  competitor: { icon: 'trophy', color: 'mustard', name: 'Competitor', how: 'Join a challenge.' },
-  connected: { icon: 'people', color: 'moss', name: 'Connected', how: 'Follow 5 people.' },
-  analyst: { icon: 'amount', color: 'plum', name: 'Analyst', how: 'Make a board of your own.' },
-  recruiter: { icon: 'invite', color: 'brick', name: 'Recruiter', how: 'Bring one friend to the app.' },
-  evangelist: { icon: 'share', color: 'kraft', name: 'Evangelist', how: 'Bring 3 friends to the app.' },
-  ambassador: { icon: 'globe', color: 'plum', name: 'Ambassador', how: 'Bring 10 friends to the app.' },
+  firstSteps: look('garden', 'moss', 'First steps', 'Log your first entry.'),
+  onFire: look('run', 'brick', 'On fire', 'Keep a streak for 7 days.'),
+  unstoppable: look('star', 'plum', 'A month straight', 'Keep a streak for 30 days.'),
+  streak100: look('star', 'brick', '100 days straight', 'Keep a streak for 100 days.'),
+  streak365: look('star', 'mustard', 'A year straight', 'Keep a streak for 365 days.'),
+  centurion: look('count', 'slate', 'Centurion', 'Log 100 entries.'),
+  collector: look('form', 'kraft', 'Collector', 'Keep 5 trackers.'),
+  finisher: look('flag', 'mustard', 'Finisher', 'Finish a step of a project.'),
+  project1: look('project', 'mustard', 'All done', 'Finish every step of a project.'),
+  days10: look('calendar', 'moss', '10 days in', 'Log something on 10 different days.'),
+  dedicated: look('calendar', 'slate', '30 days in', 'Log something on 30 different days.'),
+  days100: look('calendar', 'plum', '100 days in', 'Log something on 100 different days.'),
+  days200: look('calendar', 'brick', '200 days in', 'Log something on 200 different days.'),
+  days365: look('calendar', 'mustard', '365 days in', 'Log something on 365 different days.'),
+  comeback: look('play', 'moss', 'Back at it', 'Log on 7 days in a month, after two weeks away.'),
+  goal1: look('check', 'moss', 'First goal', 'Reach a goal that builds up, such as 100 km or 12 books.'),
+  goal5: look('check', 'plum', 'Five goals', 'Reach 5 goals that build up.'),
+  workouts10: look('strength', 'moss', '10 workouts', 'Log a workout on 10 different days.'),
+  workouts50: look('strength', 'slate', '50 workouts', 'Log a workout on 50 different days.'),
+  workouts150: look('strength', 'plum', '150 workouts', 'Log a workout on 150 different days.'),
+  journal10: look('pencil', 'moss', '10 pages', 'Write in a journal on 10 different days.'),
+  journal50: look('pencil', 'slate', '50 pages', 'Write in a journal on 50 different days.'),
+  journal150: look('pencil', 'plum', '150 pages', 'Write in a journal on 150 different days.'),
+  hours10: look('time', 'moss', '10 hours', 'Track 10 hours on the clock.'),
+  hours100: look('time', 'slate', '100 hours', 'Track 100 hours on the clock.'),
+  hours500: look('time', 'plum', '500 hours', 'Track 500 hours on the clock.'),
+  books1: look('book', 'moss', 'First book', 'Finish a book, kept in Bookhive.'),
+  books12: look('book', 'slate', '12 books', 'Finish 12 books, kept in Bookhive.'),
+  books24: look('book', 'plum', '24 books', 'Finish 24 books, kept in Bookhive.'),
+  films1: look('film', 'moss', 'First film', 'Log a film, kept in Popfeed.'),
+  films12: look('film', 'slate', '12 films', 'Log 12 films, kept in Popfeed.'),
+  films24: look('film', 'plum', '24 films', 'Log 24 films, kept in Popfeed.'),
+  competitor: look('trophy', 'mustard', 'Competitor', 'Join a challenge.'),
+  connected: look('people', 'moss', 'Connected', 'Follow 5 people.'),
+  analyst: look('amount', 'plum', 'Analyst', 'Make a board of your own.'),
+  recruiter: look('invite', 'brick', 'Recruiter', 'Bring one friend to the app.'),
+  evangelist: look('share', 'kraft', 'Evangelist', 'Bring 3 friends to the app.'),
+  ambassador: look('globe', 'plum', 'Ambassador', 'Bring 10 friends to the app.'),
 }
 
 /** `{ id, icon, color, name, how }` for a badge id (an unknown id reads plainly). */
 export function badgeLook(id) {
   const b = BADGES.find((x) => x.id === id)
-  const look = LOOK[id]
-  if (look) return { id, ...look }
+  if (b && LOOK[id]) return { id, ...LOOK[id] }
   return { id, icon: 'star', color: 'grey', name: b?.name || 'A badge', how: b?.desc ? `${b.desc}.` : '' }
 }
 
 /** The badge someone else wears, as You and Achievements have it; null for none, or an id the app doesn't know. */
 export const wornBadge = (id) => (BADGES.some((b) => b.id === id) ? badgeLook(id) : null)
 
+// What says how far along a badge is, where that isn't its own count: a streak
+// is the one going now, however long the last was; coming back has no such count.
+const ALONG = { bestStreak: 'streakNow', comebackDays: null }
+function alongOf(b, stats) {
+  const n = Math.min(Math.floor(Number(stats?.[b.stat in ALONG ? ALONG[b.stat] : b.stat]) || 0), b.at)
+  return n > 0 && b.at > 1 ? { n, at: b.at, share: n / b.at, words: `${n.toLocaleString()} of ${b.at.toLocaleString()}` } : null
+}
+
 /**
- * The gallery: `{ earned, locked, wearing, lost }`, each badge with its look,
- * in the catalog's order. `wearing` is the equipped badge's look when it is
+ * The gallery: `{ earned, wear, locked, total, wearing, lost }`, each badge with
+ * its look. `earned` is every one earned and `wear` the ones to choose from,
+ * both in the catalog's order: of a family (7, 30 and 100 days straight) only
+ * the furthest, and the one worn. `locked` is what is still to earn, only the
+ * next of each family, the nearest first by `stats` (leveling.js#deriveStats);
+ * one begun has `along: { n, at, share, words }` ("24 of 30"). `wearing` is the
+ * equipped badge's look when it is
  * still earned, else null (a badge no longer earned is never shown as worn).
  * `lost` is the equipped badge's look when the record still names it but it
  * is no longer earned (its trackers deleted, the people unfollowed; a streak
  * that ended takes nothing back), so the screen can offer to take it off; null
  * otherwise.
  */
-export function badgeGallery(earnedIds = [], equipped = '') {
+export function badgeGallery(earnedIds = [], equipped = '', stats = null) {
   const have = new Set(earnedIds || [])
-  const earned = []
-  const locked = []
-  for (const b of BADGES) (have.has(b.id) ? earned : locked).push(badgeLook(b.id))
-  const wearing = equipped && have.has(equipped) ? badgeLook(equipped) : null
-  const lost = equipped && !have.has(equipped) ? badgeLook(equipped) : null
-  return { earned, locked, wearing, lost }
+  const got = BADGES.filter((b) => have.has(b.id))
+  const furthest = new Map(got.map((b) => [b.family || b.id, b.id]))
+  const next = new Map()
+  for (const b of BADGES) if (!have.has(b.id) && !next.has(b.family || b.id)) next.set(b.family || b.id, b)
+  const locked = [...next.values()].map((b) => ({ ...badgeLook(b.id), along: alongOf(b, stats) }))
+  return {
+    earned: got.map((b) => badgeLook(b.id)),
+    wear: got.filter((b) => b.id === equipped || furthest.get(b.family || b.id) === b.id).map((b) => badgeLook(b.id)),
+    locked: locked.sort((a, b) => (b.along?.share || 0) - (a.along?.share || 0)),
+    total: BADGES.length,
+    wearing: equipped && have.has(equipped) ? badgeLook(equipped) : null,
+    lost: equipped && !have.has(equipped) ? badgeLook(equipped) : null,
+  }
 }
 
 /** Earned badge ids with the worn one first (You's stack shows the first three). */
@@ -423,6 +468,9 @@ const SOURCE_NOUNS = {
   auto: ['day logged for you', 'days logged for you'],
   week: ['week with 4 days logged', 'weeks with 4 days logged'],
   milestone: ['step finished', 'steps finished'],
+  goal: ['goal', 'goals'],
+  project: ['project', 'projects'],
+  checkpoint: ['checkpoint', 'checkpoints'],
   tracker: ['tracker', 'trackers'],
   folder: ['area', 'areas'],
   groupFolder: ['group named', 'groups named'],
@@ -436,7 +484,10 @@ const SOURCE_TITLES = {
   day: 'Logging',
   auto: 'From other apps',
   week: 'Full weeks',
-  milestone: 'Projects',
+  milestone: 'Project steps',
+  goal: 'Goals reached',
+  project: 'Projects finished',
+  checkpoint: 'Checkpoints reached',
   tracker: 'Trackers',
   folder: 'Areas',
   groupFolder: 'Groups you named',
@@ -449,6 +500,22 @@ const SOURCE_TITLES = {
 
 /** Under the breakdown: what a day comes to, which no row can show as a sum. */
 export const XP_DAY_NOTE = `The first tracker you log in a day earns ${XP.day[0]} XP, and the next three ${XP.day.slice(1, -1).join(', ')} and ${XP.day.at(-1)}.`
+
+/** Under the breakdown, when a month held more goals, checkpoints and finished projects than earn. */
+export const XP_REACHED_NOTE = `Goals, checkpoints and finished projects earn for one a month on each tracker, and ${XP_CAPS.reached} a month in all.`
+const REACHED_KEYS = ['goal', 'project', 'checkpoint']
+export const reachedCut = (sources = []) => (sources || []).some((r) => REACHED_KEYS.includes(r?.key) && r.of > r.count)
+
+/**
+ * What a check-in earned, for its summary: `{ value: '36 XP', rule: '140 to
+ * level 8' }`, or null when it earned nothing (its trackers had scored already).
+ */
+export function earnedWords(xp, leveling) {
+  const n = Math.max(0, Math.round(Number(xp) || 0))
+  if (!n) return null
+  const card = levelCardProps(leveling)
+  return { value: `${n.toLocaleString()} XP`, rule: card.xpToNext == null ? '' : `${card.xpToNext.toLocaleString()} to level ${card.nextLevel}` }
+}
 
 const DAY_MOST = XP.day.reduce((a, b) => a + b, 0)
 // The two rows whose days aren't all worth the same.
@@ -466,8 +533,8 @@ export function xpRows(sources = []) {
     .map((r) => {
       const [one, many] = SOURCE_NOUNS[r.key] || ['time', 'times']
       const n = r.count.toLocaleString()
-      // A project's steps are cut by the day, not to the first ones.
-      const counted = r.of > r.count ? `${r.key === 'milestone' ? '' : 'The first '}${n} of ${r.of.toLocaleString()} ${many}` : `${n} ${r.count === 1 ? one : many}`
+      // Steps are cut by the day and what was reached by the month, not to the first ones.
+      const counted = r.of > r.count ? `${r.key === 'milestone' || REACHED_KEYS.includes(r.key) ? '' : 'The first '}${n} of ${r.of.toLocaleString()} ${many}` : `${n} ${r.count === 1 ? one : many}`
       return {
         key: r.key,
         title: SOURCE_TITLES[r.key] || r.label || 'Other',

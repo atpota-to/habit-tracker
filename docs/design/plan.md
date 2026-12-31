@@ -54,9 +54,11 @@ draws it, and `brand/` holds the kit; the artboards still draw the dot (spec
 §10.42). The iOS app has the same icon and mark, written on Linux and not yet
 built or seen in a simulator (iOS spec 10 §3.6).
 **Phase 18** (2026-12-31) is levels (D-43, `docs/design/leveling.md`): four faults
-mended (P18.1) and the new scoring built (P18.2), on the web, in SQL and in
-TrackerKit. `sql/035` isn't applied: it goes in as the web app deploys. XP for
-goals and the new badges are agreed and not built (P18.3, P18.4).
+mended (P18.1), the new scoring (P18.2), XP for goals, checkpoints and finished
+projects (P18.3) and badges in families (P18.4), on the web, in SQL and in
+TrackerKit. None of it is live: the lexicons are published first, since a tracker
+gained `reached`, then `sql/035` goes in as the web app deploys. The iOS app's
+screens for it were written on Linux and never built.
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -707,11 +709,23 @@ your own", §6 "One emoji and colour per tracker" and "Emoji and colour",
   (`trackerStore.js#logNumber`), which is how a late log is told from one made
   on the day. `check-leveling` runs both counts over the same people, the edges
   of every rule among them.
-- [ ] **P18.3** Goals and checkpoints written down as they are reached (a new
-  optional field on a tracker), and their XP. Needs a limit a day as well as the
-  one a tracker a month, since trackers aren't limited.
-- [ ] **P18.4** The new badges, the two renamed ones, and the check-in summary's
-  line. Needs nothing from the server.
+- [x] **P18.3** What a tracker reached (`utils/reached.js`): a goal, a checkpoint or a
+  finished project is written into the tracker's own `reached` list as it happens
+  (`#reached`, the six tracker lexicons; `app/effects/GoalWatcher.jsx`,
+  `trackerStore.js#recordReached`), and comes off again if it is undone the same
+  day. 100 XP for a goal or a project, 25 for a checkpoint; the best one a month on
+  each tracker, and three a month in all, the limit the item asked for. The view
+  reads the list from the tracker's record, which the consumer already keeps whole,
+  so nothing changed there. A goal over a private column is never written down: the
+  record is public (D-26). `check-reached`, `check-leveling`.
+- [x] **P18.4** 38 badges, most of them in families (a streak of 7, 30, 100 and 365
+  days; days logged; goals; workouts, journal days, timer hours, books and films),
+  coming back after two weeks away, and `unstoppable` and `dedicated` renamed, since
+  both were titles too. A streak is counted in days, so five weeks of a weekly goal
+  is 35. Achievements shows the next badge of each family with how far along it is,
+  nearest first; You and Achievements offer the furthest of each to wear. The
+  check-in's summary says what it earned ("36 XP", "140 to level 8":
+  `leveling.js#checkinXp`). `check-leveling`, `check-you`.
 
 ## Session log
 
@@ -720,6 +734,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-31 | claude/festive-cannon-jqq64j | P18.3, P18.4 | "Build badges & goals". **Built** as `docs/design/leveling.md` had it, on the web, in `sql/035` (still not applied, so amended in place), in TrackerKit, and in the iOS app's three screens. **Changed from the draft**: what was reached scores three a month across the account, where the draft had one a tracker and nothing over all of them, which more trackers would get round. **Decided on the way**: a goal met by editing it, by imported history or by a log over a week late isn't written down; a private column's goal never is; an Apple Health figure kept on the device never causes one (iOS C-304). **To go live**: publish the lexicons, a day before the app writes `reached`, then `sql/035` with the web app. **Checked**: every `scripts/check-*.mjs`, the levels view in PGlite against the device's count over the same people, `/achievements` and both check-in summaries in the browser, TrackerKit's tests on Linux (`docs/ios/README.md`, the session log). Not checked: the iOS app, which this session can only parse, and anything against the live index. |
 | 2026-12-31 | claude/festive-cannon-jqq64j | P18.2; D-43 decided | The owner took the draft with one change, that levels go on asking for more XP over time. **Built**: a day's first four trackers 20, 10, 6 and 4, an app's worth half, full weeks, caps on what can be made in one sitting, nothing for a log over a week late, and a level that costs 25 more than the last after the fifth (`LEVEL_RISE`); in `utils/leveling.js`, `sql/035` and `Leveling.swift`, and in both previews' stand-in servers. **Changed from the draft**: steps count three a day, not 20 a project, which more projects would get round. **On the way**: a past day logged again lost its `createdAt`, so it would have read as late; it keeps it now, on the web and in TrackerKit. Replacing the levels view would have dropped the live one's `security_invoker`; 035 states it and `check-leveling` holds it. **Checked**: every `scripts/check-*.mjs` (the SQL half in PGlite), `check-tokens`, `validate-lexicons` and the build; Achievements, the leaderboard and You shot in both themes and sizes; TrackerKit's tests on Linux. **Not done**: `sql/035` isn't applied, and the iOS app was only parsed. Next: P18.3 (goals' XP) and P18.4 (badges, the summary's line) |
 | 2026-12-31 | claude/festive-cannon-jqq64j | P18.1; D-43 drafted | The owner asked how levels work and whether they feel rich and fun, then for the four faults found to be fixed and new scoring drafted. **Found** by running a year of made-up people (`scripts/leveling/people.mjs`) through the web's count and the real SQL view: the two agree on everything public, but the screens took the server's figure over the device's, so a level-up came one log late and a private tracker's XP vanished once anything public existed; list, form, game and check-in streaks earned no badge, and a badge went when its streak did. **On the way**: `checkin.js#streak` worked the longest run out again for every day, about 80 ms a check-in over three years; it is one pass now, as the iOS port already was, the same on 6,000 random cases. **Drafted**: `docs/design/leveling.md`, with nothing applied. The weights, the SQL and the consumer are untouched. **Checked**: all 41 `scripts/check-*.mjs` with `check-leveling` new among them (its SQL half run in PGlite), `check-tokens`, `validate-lexicons` and the build, on the tree merged with `main`; the level toast coming on the right log, in a browser against the fake backend; Achievements, the leaderboard and You shot. Not seen against the live index. TrackerKit has the same and its tests ran on Linux; the iOS app was only parsed (`docs/ios/README.md`) |
 | 2026-12-31 | claude/sleepy-cori-19gb0u | D-42 (the app's mark), P7.2's icons again | The owner chose the app's mark from drawn options: a tilted sheet of days on two sheets of paper, on the ink tile, its filled cells an E ("Paper"). **One drawing**: `src/ui/brandMark.js` (geometry, no colour; `markSvg(paints, opts)` builds the file form) and ten `--brand-*` tokens, the same in both themes. `ui/BrandMark.jsx` draws it in the Sidebar and `screens/auth/Brand.jsx` (the dot's CSS in `Sidebar.module.css` and `Brand.module.css` is gone; the tile's radius is 22.37%, was a third). `scripts/icons/render-icons.mjs` now generates everything in `public/` from it, the favicon too (two sheets, larger, since three run together under 24px; its tile lifts in a dark scheme), and the badge as a white silhouette with the E cut out; the four SVG masters in `scripts/icons/` are deleted, and `scripts/icons/lib.mjs` reads the paints from `tokens.css` so no script types a colour. `api/og.js` draws the mark as an image of its SVG (Satori has no filters of its own; the renderer draws the SVG's), `api/share.js` shows `/favicon.svg`. **`brand/`** is the kit for use outside the app (icons, profile pictures, five banners, a README), from `scripts/brand/render-brand.mjs` and `banners.mjs`; the banners copy the landing's sample week by hand, so a change to `landingSample.js` doesn't reach them. iOS: `NeutralTokens.swift` regenerated (71 tokens), `ContrastTests`' table and 10 §3.2, §3.6, §9.12 carried. **At the merge with `main`**, which had gained 1,832 commits: the decision is D-42 and its spec note §10.42 (it was written as D-32 and §10.36, numbers `main` had since given to Delete account, and D-40 and §10.41 went to the terms step, #204, while this was being checked); the tokens are `--brand-*`, not `--mark-*`, since a tracker's mark is now its emoji (D-37) and each label has a `mark` colour; the two banners with a headline say the new tagline; and the iOS app, built on `main` by then, has the mark too: `ios/Tools/export-mark.mjs` (new) writes its `AppIcon.png` and the `AppMark` image, `AppMark` draws it, `Palette` has the ten colours. **Checked** after the merge: the build, all 40 check scripts, `check-tokens`, `check-controls`, the lexicon lint, the sidebar, landing, sign-in, first run and boot screen shot in both themes, a share card rendered locally, and TrackerKit's tests on Linux (6,051 tests, 6 issues: the four known Linux-only ones, and two in `DesignMetricsTests` that come from the tab bar's `--tabbar-h` change, not from the mark). Not done: the artboards (spec §10.42), a trademark search (D-42), and a build of the iOS app, whose Swift was only parsed on Linux. |

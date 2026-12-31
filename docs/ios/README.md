@@ -3158,3 +3158,18 @@ What the research could not confirm without Xcode, and what the build found:
     `PreviewAppView.levels` has the new rules too, written out again as the web's stand-in does.
   - Run: the package's tests on Linux, 6,071 tests in 499 suites, 6 issues, the same six as the two entries above.
   - Not built and not run: the app and its two test targets. `AchievementsView` and the two UI test files parse.
+- 2026-12-31 (the same session): **Goals, checkpoints and badges** (web D-43, plan P18.3 and P18.4).
+  - A tracker keeps what it reached (`reached`, `#reached` on the six tracker lexicons): `Reached` works out what is new
+    between two looks (04 §2.22), and `ReachedRecorder` writes it, a window or none, from the stored entries only, so an
+    Apple Health figure kept on the device never causes one (C-304). The model has `ReachedMark` and `ReachedKind`.
+  - `Leveling` has the XP for it, 38 badges in families and `checkinXp`; `YouSettings.badgeGallery` the furthest of each
+    family to wear and the next to earn, with how far along it is. On screen: Achievements, You's stack of badges, and
+    the check-in summary's "36 XP".
+  - Specs: 01 §2.2, 02 §2.24, 04 §2.14 and §2.22, 05 §2.31.3, 11 §5, 13 §10.3, 00 C-304.
+  - Run: the package's tests on Linux, 6,097 tests in 501 suites, 6 issues, the same six as the entries above. The
+    device's count was also held to the web's over 22 made-up people at two dates each, in a scratch suite that isn't
+    kept. The exporter wrote four files (the preview's pace and catalogue fixtures, and the two worlds' figures).
+  - Not built and not run: the app and its two test targets. `AppContainer`, `AchievementsView`, `CheckinSummaryView`,
+    `YouView` and `YouTests` parse. Look at Achievements and a check-in's summary the first time it is built: the bar
+    under the nearest badge and the summary's line have never been drawn.
+  - The next free numbers: C-305 and I-139.

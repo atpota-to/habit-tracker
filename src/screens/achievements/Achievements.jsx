@@ -5,6 +5,10 @@
 // badges still to earn and how, and how your XP was earned. The level-up
 // toast's "See it" opens this page.
 //
+// Badges come in families (a streak of 7, 30, 100 and 365 days; D-43): the
+// choice offers the furthest of each, and Still to earn only the next one, the
+// nearest first with how far along it is ("24 of 30"), the first with a bar.
+//
 // XP is derived, never stored (utils/leveling.js): from this device's records,
 // or the AppView's figure where that is the higher (it also counts invites,
 // which only other people's records hold). What a private space earned counts
@@ -35,6 +39,7 @@ import {
   MainColumn,
   PageColumns,
   PrivacyNote,
+  ProgressBar,
   Rail,
   Section,
   Skeleton,
@@ -47,7 +52,7 @@ import { useYouBack } from '../../hooks/useYouBack.js'
 import { supabase } from '../../services/supabase.js'
 import { equipBadge, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { PRIVATE_XP_NOTE, XP_DAY_NOTE, badgeGallery, levelCardProps, levelNote, xpDifferenceWords, xpRows, xpRowsTotal } from '../../utils/youSettings.js'
+import { PRIVATE_XP_NOTE, XP_DAY_NOTE, XP_REACHED_NOTE, badgeGallery, levelCardProps, levelNote, reachedCut, xpDifferenceWords, xpRows, xpRowsTotal } from '../../utils/youSettings.js'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
 import LoadFailed from '../you/LoadFailed.jsx'
 import s from './Achievements.module.css'
@@ -56,7 +61,7 @@ import s from './Achievements.module.css'
 // None is a real change (a checked radio fires no change when clicked).
 const LOST = '__lost__'
 
-function Wear({ earned, wearing, lost }) {
+function Wear({ badges, wearing, lost }) {
   const noneRef = useRef(null)
   const noteId = useId()
   // The button goes with the note: focus lands on None, now chosen.
@@ -65,7 +70,7 @@ function Wear({ earned, wearing, lost }) {
     pushToast(`Took off ${lost.name}.`)
     requestAnimationFrame(() => (noneRef.current || document.getElementById('main'))?.focus())
   }
-  if (!earned.length && !lost) {
+  if (!badges.length && !lost) {
     return (
       <Empty icon={<Icons.star size={22} />} title="No badges yet">
         Log your first entry to earn one. The ones you earn can be worn beside your name.
@@ -90,7 +95,7 @@ function Wear({ earned, wearing, lost }) {
       <PrivacyNote kind="public" id={noteId} className={s.note}>
         The badge you wear is public. It shows beside your name wherever your level does.
       </PrivacyNote>
-      {earned.length > 0 && (
+      {badges.length > 0 && (
         <ChoiceGroup
           legend="Wear one beside your name"
           hideLegend
@@ -99,7 +104,7 @@ function Wear({ earned, wearing, lost }) {
           aria-describedby={noteId}
         >
           <ChoiceCard ref={noneRef} value="" title="None" description="Just your name." />
-          {earned.map((b) => (
+          {badges.map((b) => (
             <ChoiceCard key={b.id} value={b.id} icon={<BadgeIcon id={b.id} size={24} />} title={b.name} description={b.how} />
           ))}
         </ChoiceGroup>
@@ -112,8 +117,24 @@ function ToEarn({ locked }) {
   if (!locked.length) return <p className={s.note}>You have every badge there is.</p>
   return (
     <List label="Badges still to earn">
-      {locked.map((b) => (
-        <ListRow key={b.id} title={b.name} subtitle={b.how} leading={<BadgeIcon id={b.id} size={44} locked />} size="lg" />
+      {locked.map((b, i) => (
+        <ListRow
+          key={b.id}
+          title={b.name}
+          subtitle={
+            i === 0 && b.along ? (
+              <>
+                {b.how}
+                <ProgressBar value={b.along.n} max={b.along.at} tone="ink" size="sm" className={s.bar} />
+              </>
+            ) : (
+              b.how
+            )
+          }
+          value={b.along?.words}
+          leading={<BadgeIcon id={b.id} size={44} locked />}
+          size="lg"
+        />
       ))}
     </List>
   )
@@ -134,6 +155,7 @@ function Earned({ leveling }) {
         ))}
       </List>
       {rows.some((r) => r.key === 'day') && <p className={s.note}>{XP_DAY_NOTE}</p>}
+      {reachedCut(leveling.sources) && <p className={s.note}>{XP_REACHED_NOTE}</p>}
       {leveling.privateXp > 0 && <p className={s.note}>{PRIVATE_XP_NOTE}</p>}
       <p className={s.note}>{differs || 'Streaks and boards earn badges, not XP.'}</p>
     </div>
@@ -180,7 +202,7 @@ export default function Achievements() {
   const again = useLoadRetry('level', status === 'error')
   if (status !== 'ready') return <Holding back={back} failed={status === 'error'} again={again} />
   const card = levelCardProps(leveling)
-  const { earned, locked, wearing, lost } = badgeGallery(leveling.earnedIds, leveling.equippedBadge)
+  const { earned, wear, locked, total, wearing, lost } = badgeGallery(leveling.earnedIds, leveling.equippedBadge, leveling.stats)
 
   return (
     <Page name="achievements" title="Achievements" back={back}>
@@ -206,8 +228,8 @@ export default function Achievements() {
               />
             </List>
           </div>
-          <Section title="The badge you wear" meta={`${earned.length} of ${earned.length + locked.length} earned`} className={s.panel}>
-            <Wear earned={earned} wearing={wearing} lost={lost} />
+          <Section title="The badge you wear" meta={`${earned.length} of ${total} earned`} className={s.panel}>
+            <Wear badges={wear} wearing={wearing} lost={lost} />
           </Section>
           <Section title="Still to earn" className={s.panel}>
             <ToEarn locked={locked} />

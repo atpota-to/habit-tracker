@@ -15,6 +15,8 @@
 --     however many rows each has; one only another app logged is worth half;
 --   * a week, Monday to Sunday, with four days logged: 30;
 --   * a project's step ticked by hand: 30, the first three of a day;
+--   * a goal reached or a project finished 100, a goal's checkpoint 25: the best
+--     one a month on each tracker, and the best three a month in all;
 --   * trackers 20 and folders 8 (five of each), challenges started 50 (five) and
 --     joined 30 (ten), follows 6 (twenty), likes 2 (a hundred), referrals 100.
 -- Not counted: imported history (`backfill`), and a log written more than seven
@@ -27,7 +29,12 @@
 -- The columns keep their names, order and types, so this is one
 -- CREATE OR REPLACE. `manual_entries` and `auto_entries` are now trackers
 -- logged a day (by hand; only by another app), and `active_days` the days that
--- count. `full_weeks` is new, at the end.
+-- count. `full_weeks` and `reached` (goals, projects and checkpoints, whether or
+-- not they earned) are new, at the end.
+--
+-- What was reached is read out of the tracker's own record (`reached`, written
+-- by the app: src/utils/reached.js). The consumer already keeps each record
+-- whole, so it needs no column and no change there.
 --
 -- security_invoker is said here because replacing a view drops any option the
 -- new statement leaves out: the live one has it (set after 023 made the view),
@@ -96,6 +103,29 @@ milestones AS (
   FROM steps
   GROUP BY did
 ),
+marks AS (
+  -- What each tracker says it reached, by the month it was written down. Read
+  -- as JSON throughout, as the steps are.
+  SELECT t.did, t.uri,
+    CASE WHEN jsonb_typeof(r->'at') = 'string' THEN LEFT(r->>'at', 7) ELSE '' END AS on_month,
+    CASE WHEN r->>'kind' = 'checkpoint' THEN 25 ELSE 100 END AS xp
+  FROM trackerapp.trackerapp_tracker_records t
+  CROSS JOIN LATERAL jsonb_array_elements(
+    CASE WHEN jsonb_typeof(t.record->'reached') = 'array' THEN t.record->'reached' ELSE '[]'::jsonb END
+  ) r
+  WHERE jsonb_typeof(r) = 'object'
+    AND r->>'kind' IN ('goal', 'project', 'checkpoint')
+),
+reached AS (
+  SELECT did, SUM(n) AS reached, COALESCE(SUM(best) FILTER (WHERE nth <= 3), 0) AS xp
+  FROM (
+    SELECT did, COUNT(*) AS n, MAX(xp) AS best,
+      ROW_NUMBER() OVER (PARTITION BY did, on_month ORDER BY MAX(xp) DESC, uri) AS nth
+    FROM marks
+    GROUP BY did, on_month, uri
+  ) m
+  GROUP BY did
+),
 trackers   AS (SELECT did, COUNT(*) AS trackers           FROM trackerapp.trackerapp_tracker_records GROUP BY did),
 folders    AS (SELECT did, COUNT(*) AS folders            FROM trackerapp.trackerapp_folder_records GROUP BY did),
 challenges AS (SELECT did, COUNT(*) AS challenges_created FROM trackerapp.trackerapp_challenge_records GROUP BY did),
@@ -140,6 +170,7 @@ SELECT
   ( COALESCE(e.day_xp, 0)
   + COALESCE(w.full_weeks, 0)                    * 30
   + COALESCE(ms.scored, 0)                       * 30
+  + COALESCE(rc.xp, 0)
   + LEAST(COALESCE(t.trackers, 0), 5)            * 20
   + LEAST(COALESCE(f.folders, 0), 5)             * 8
   + LEAST(COALESCE(c.challenges_created, 0), 5)  * 50
@@ -149,11 +180,13 @@ SELECT
   + COALESCE(rf.referrals, 0)                    * 100
   )::numeric                          AS xp,
   COALESCE(rf.referrals, 0)           AS referrals,
-  COALESCE(w.full_weeks, 0)           AS full_weeks
+  COALESCE(w.full_weeks, 0)           AS full_weeks,
+  COALESCE(rc.reached, 0)             AS reached
 FROM universe u
 LEFT JOIN entries    e  ON e.did  = u.did
 LEFT JOIN weeks      w  ON w.did  = u.did
 LEFT JOIN milestones ms ON ms.did = u.did
+LEFT JOIN reached    rc ON rc.did = u.did
 LEFT JOIN trackers   t  ON t.did  = u.did
 LEFT JOIN folders    f  ON f.did  = u.did
 LEFT JOIN challenges c  ON c.did  = u.did

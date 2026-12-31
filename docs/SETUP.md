@@ -80,7 +80,9 @@ on a server of its own) — plus **Supabase**.
 - ▢ **`sql/035_level_scoring.sql`** (D-43) is not applied. It replaces the levels
   view alone, takes no lock worth planning for and can be run again. Apply it as
   the web app with the same scoring deploys: between the two your own level and
-  the one other people see can differ, and nothing breaks in either order. To go
+  the one other people see can differ, and nothing breaks in either order. Publish
+  the lexicons first (`node scripts/publish-lexicons.mjs --publish`), a day ahead:
+  the six trackers' gained `reached`, which that web app writes. To go
   back, drop the view (nothing else reads it), make it from `sql/023` again, and
   set `security_invoker = true` on it, which 023 leaves out.
 - ✅ **The feeds' view** (D-38): the shared project has had
