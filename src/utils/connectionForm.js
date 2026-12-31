@@ -537,8 +537,9 @@ export function checkinStopWords(names = []) {
 /**
  * The read-only rows of a connected tracker's settings:
  * `[{ id, title, value }]` (Counts, As, Reads, Only when, Day from, Since, The days before).
+ * `pastFrom` (pastFromOf): the first day of a past brought in only in part.
  */
-export function summaryRows(connection) {
+export function summaryRows(connection, { pastFrom = '' } = {}) {
   if (!connection?.collection) return []
   const s = sourceOf(connection.collection)
   const rows = [
@@ -552,8 +553,27 @@ export function summaryRows(connection) {
   const date = connection.dateField || 'createdAt'
   if (date !== s.dateField) rows.push({ id: 'date', title: 'Day from', value: date })
   rows.push({ id: 'since', title: 'Since', value: shortDate(connection.connectedAt) || 'It was connected' })
-  rows.push({ id: 'past', title: 'The days before', value: connection.backfilledAt ? `Brought in ${shortDate(connection.backfilledAt)}` : 'Not brought in' })
+  const past = connection.backfilledAt ? `Brought in ${shortDate(connection.backfilledAt)}` : pastFrom ? `From ${shortDate(pastFrom)}` : 'Not brought in'
+  rows.push({ id: 'past', title: 'The days before', value: past })
   return rows
+}
+
+/**
+ * The first day a part import brought in: the earliest day counted from
+ * before the tracker was connected, when its whole past wasn't (no
+ * `backfilledAt`). One suggested in first run starts with its last 30 days
+ * (D-45, utils/appSuggestions.js#pastFor), so its settings say "From 1 Dec"
+ * about days that are there rather than "Not brought in". '' with none.
+ */
+export function pastFromOf(connection, entries) {
+  if (!connection?.collection || connection.backfilledAt) return ''
+  let first = ''
+  for (const e of entries || []) {
+    const v = e?.value
+    if (!v?.auto || !v.backfill || typeof v.date !== 'string') continue
+    if (!first || v.date < first) first = v.date
+  }
+  return first
 }
 
 /** The local day a stored connection started ('' when none). */

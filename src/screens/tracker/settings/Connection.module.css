@@ -160,3 +160,15 @@
 .skeletonBars > * {
   flex: 1;
 }
+
+/* "From your other apps" over New tracker's draft (D-45): the cards, then "Show n more". */
+.suggested {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.moreSuggested {
+  align-self: flex-start;
+}

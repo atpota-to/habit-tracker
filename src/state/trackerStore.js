@@ -10,6 +10,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import * as svc from '../services/trackerService.js'
 import * as connSvc from '../services/connectionService.js'
 import { hasConnection, deriveEntries, localDateOf, reachedDay, connectionDefinition } from '../utils/connection.js'
+import { suggestionReads } from '../utils/appSuggestions.js'
 import { generateRkey, deterministicEntryRkey, deterministicRkey } from '../utils/tid.js'
 import { checkGuardrail } from '../utils/guardrails.js'
 import { todayValueScaled, habitStreak, habitPeriod, habitTarget, targetCurrentScaled, meanScaled, goalReached, allTimeMaxScaled, streakMilestone } from '../utils/metrics.js'
@@ -1255,7 +1256,11 @@ const sameConnection = (a, b) => connectionDefinition(a) === connectionDefinitio
 // `records` (with `capped`): the source's record values when the caller has
 // just read the whole collection (a Books or Films page, D-31), so it isn't
 // read twice.
-export async function syncConnectedTracker(tracker, { history = false, records: given = null, capped: givenCapped = false } = {}) {
+// `from` (a local day, with history): an import of part of the past, the days
+// from that one on (first run's suggestions, D-45). Days before it are neither
+// brought in nor taken away, and the connection isn't stamped `backfilledAt`,
+// so the rest can still be brought in from the tracker's settings.
+export async function syncConnectedTracker(tracker, { history = false, from = null, records: given = null, capped: givenCapped = false } = {}) {
   if (!agent || !did) return { ok: false }
   const cur = currentTracker(tracker.uri) || tracker
   // Connections are Number-only (List/Dataset are TID-many-per-day; a day-rkey
@@ -1271,7 +1276,8 @@ export async function syncConnectedTracker(tracker, { history = false, records: 
   try {
     const scale = cur.value?.scale || 0
     const connectedDate = localDateOf(conn.connectedAt) || svc.todayLocalDate()
-    const since = history ? null : connectedDate
+    const partFrom = history && typeof from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : null
+    const since = history ? partFrom : connectedDate
     const { records, capped } = Array.isArray(given) ? { records: given, capped: !!givenCapped } : await connSvc.listForeignRecords(agent, did, conn.collection)
     const edge = capped ? reachedDay(records, conn) : null
     const derived = deriveEntries(records, conn, scale, { since }) // [{ value:{date,value} }]
@@ -1331,6 +1337,7 @@ export async function syncConnectedTracker(tracker, { history = false, records: 
       if (live?.collection && (!capped || (recount && edge))) {
         for (const [date] of autoByDate) {
           if (!history && date < connectedDate) continue // pre-connect history: leave alone
+          if (partFrom && date < partFrom) continue // before a part import's first day: not read, so not judged
           if (edge && date <= edge) continue
           if (!derivedByDate.has(date)) deletes.push(date)
         }
@@ -1418,6 +1425,24 @@ export async function backfillConnectedTracker(tracker) {
   return res
 }
 
+// Part of the past, quietly: the days from `from` (a local day) on, as first
+// run's suggestions start (D-45, utils/appSuggestions.js#pastFor). The whole
+// collection is still read (listRecords can't ask for a date), but only those
+// days are written, so a year of plays is 30 records, not 365. Not stamped
+// `backfilledAt`: "Bring in past history" stays, for the rest.
+export function importPastFrom(tracker, from) {
+  // Anything but a day would read as no first day at all, the whole past.
+  if (typeof from !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return Promise.resolve({ ok: false })
+  return syncConnectedTracker(tracker, { history: true, from })
+}
+
+// A sync already reading this tracker (a load's forward one, landing between
+// its create and here) would turn the import away: wait it out, a little.
+async function onceFree(uri, run) {
+  for (let i = 0; i < 40 && _syncing.has(uri); i++) await new Promise((r) => setTimeout(r, 250))
+  return run()
+}
+
 // Backfill + say what happened. Shared by the create flow's "import past
 // history", the connection editor's same toggle, and the Backfill now button,
 // so all three report one result in one wording.
@@ -1472,6 +1497,35 @@ export function previewConnection(connection, scale = 0) {
 export function fetchRepoCollections() {
   if (!agent || !did) return Promise.resolve([])
   return connSvc.listRepoCollections(agent, did)
+}
+/**
+ * What the account's other apps hold, for the trackers to suggest (D-45):
+ * the repo's collections, then the newest pages of each one the catalogue
+ * knows (utils/appSuggestions.js#suggestionReads), read side by side.
+ * `{ reads }` maps a collection to `{ records, capped }`; one whose read
+ * failed is left out, and null means the repo itself couldn't be listed (a
+ * failed read is never read as none: nothing is suggested, and nothing says
+ * there is nothing). Reads only, of public records, with no permission
+ * needed; nothing is kept.
+ */
+export async function readOtherApps() {
+  const who = did
+  const via = agent
+  if (!via || !who || !mayWriteHere(who)) return null
+  const collections = await connSvc.listRepoCollections(via, who)
+  if (collections == null || who !== did || !mayWriteHere(who)) return null
+  const reads = {}
+  await Promise.all(
+    suggestionReads(collections).map(async ({ collection, pages }) => {
+      try {
+        reads[collection] = await connSvc.listForeignRecords(via, who, collection, { maxPages: pages })
+      } catch {
+        // Left out: that app suggests nothing this time.
+      }
+    }),
+  )
+  if (who !== did || !mayWriteHere(who)) return null
+  return { reads }
 }
 // Sample fields from a collection, for the condition builder's field suggestions.
 export function fetchSampleFields(collection) {
@@ -6792,8 +6846,10 @@ export async function completeOnboarding() {
 }
 
 // Seed a batch of starter trackers (and optional persona areas) chosen in the
-// onboarding wizard. `items` is [{ id, substrate, fields }] where `fields` is
-// already shaped for createTracker; `groups` is [{ name, ids }] where `ids`
+// onboarding wizard. `items` is [{ id, substrate, fields, past? }] where `fields` is
+// already shaped for createTracker (`past`: how far back a tracker counting
+// another app's records starts, 'all' or a local day; utils/appSuggestions.js
+// #pastFor); `groups` is [{ name, ids }] where `ids`
 // reference item ids to gather into an area (createArea; an `icon` is no
 // longer written). Duplicate ids are created once, so
 // presets shared by several personas collapse into a single tracker that can sit
@@ -6802,6 +6858,7 @@ export async function completeOnboarding() {
 export async function seedOnboarding(items = [], groups = []) {
   if (noAccount()) return []
   const uriById = new Map()
+  const pastOf = new Map()
   const created = []
   for (const it of items) {
     if (!it || !it.substrate || (it.id && uriById.has(it.id))) continue
@@ -6809,6 +6866,7 @@ export async function seedOnboarding(items = [], groups = []) {
     if (!t) break // no room for the rest (D-43)
     if (it.id) uriById.set(it.id, t.uri)
     created.push(t)
+    if (it.past) pastOf.set(t.uri, it.past)
   }
   // Each group is an area (D-27), made quietly: no icon, no description.
   for (const g of groups || []) {
@@ -6818,8 +6876,15 @@ export async function seedOnboarding(items = [], groups = []) {
   }
   // Kick off the first sync for any auto-tracking (e.g. teal.fm) trackers seeded
   // here, so their data starts materializing without waiting for the next load().
+  // One suggested from another app starts with some of its past (D-45): an
+  // import derives every day it reads, today's too, so it stands in for the
+  // forward sync. Quiet either way; one that fails (offline) is left to the
+  // next load's forward sync, and its past to the tracker's settings.
   for (const t of created) {
-    if (hasConnection(t)) refreshConnection(t)?.catch?.(() => {})
+    if (!hasConnection(t)) continue
+    const past = pastOf.get(t.uri)
+    const first = past === 'all' ? onceFree(t.uri, () => backfillConnectedTracker(t)) : past ? onceFree(t.uri, () => importPastFrom(t, past)) : refreshConnection(t)
+    first?.catch?.(() => {})
   }
   return created
 }

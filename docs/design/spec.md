@@ -1732,6 +1732,60 @@ Just you).
     "Kept in · Bookhive", "Counts · Books you finish", and Count the books
     you’ve already finished while it hasn't been done. The kind, the app
     and what it counts never change.
+- **From your other apps** (D-45, P20.1 to P20.3; not drawn). An account's
+  repo holds every app's records, so first run and New tracker look at what
+  is already there and offer trackers that count it. The rules are
+  `utils/appSuggestions.js` (pure, `check-app-suggestions`); the read is
+  `trackerStore#readOtherApps` behind `hooks/useAppSuggestions.js`.
+  - **What is offered** (`APP_SUGGESTIONS`, in this order): Songs played
+    (teal.fm's plays, `fm.teal.feed.play` or the older
+    `fm.teal.alpha.feed.play`, or Rocksky's scrobbles; one row for the
+    three), Books and Films (D-31's trackers), Episodes watched (Popfeed's
+    logs of a TV episode), Links saved (Semble's cards that are a link),
+    Articles published (`site.standard.document`). Each is a number tracker
+    counting records, with a name, an emoji, a colour and a unit of its own.
+  - **By the dates inside the records**, a play's `playedTime`, a book's
+    `finishedAt`, never by a collection being there or by when a record was
+    written. The figure reads over the first window holding anything (plays
+    7 days then 30; episodes and links 30 then 90; articles 90 then a year;
+    books and films a year), and one with nothing in its last window isn't
+    offered. One a live tracker already counts isn't offered either.
+  - **First run's first step.** A section headed "From your other apps" (an
+    h2), one line under it, "Each counts itself, from records already in
+    your account.", then a checkbox group of wide choice cards: the emoji on
+    its colour's tint, the name, and what was found, "154 in the last 7
+    days · teal.fm", "4 finished in the last year · Bookhive" ("300+ in the
+    last 7 days · teal.fm" when the read stopped inside the window). None
+    is ticked for you. Three rows, then the text button "Show 2 more"; a
+    ticked row is never folded away. It sits above the ideas when it arrives
+    before anything is picked or typed, and under the typed field when
+    picking has begun, and never moves after that. While the read is out,
+    when it fails and offline the step is as it was: no placeholder and no
+    line about it. More ideas leaves out an idea a suggestion names ("Songs
+    played").
+  - **First run's last step.** A suggestion is listed under Who can see each
+    one like any pick, and no check-in asks about it. Under that list one
+    line says how far back the picked ones start: "Books starts with
+    everything already there, Songs played and Links saved with your last 30
+    days." ("Songs played starts with your last 30 days."). When nothing
+    picked can be asked about, the step's sentence is "Songs played stays on
+    Trackers, with nothing for a check-in to ask." ("Songs played and Books
+    stay on Trackers, …", "All four stay on Trackers, …" past three), and
+    the button is Done.
+  - **How far back.** Finish makes the tracker, then brings in its past
+    quietly: Books and Films everything (D-31), the others the last 30 days
+    (`trackerStore#importPastFrom`). Each past day is an entry marked
+    `backfill`. The tracker's From another app then reads "The days before ·
+    From 1 Dec", where it reads "Not brought in" or "Brought in 31 Dec" for
+    the others, and Bring in past history is still offered. Made offline, it
+    is counted from today once the device is back.
+  - **New tracker.** From another app's details open with the same rows as a
+    radio group named "From your other apps", above Where it counts from,
+    with "Show 2 more". A press fills in the source, its condition, and the
+    name, unit and emoji where nothing was typed or picked (or where the
+    last row pressed filled them in); Books and Films turn the draft into
+    that kind. Its past is the form's own choice, Bring in past history, off
+    as for any source. Nothing is drawn when there is nothing to suggest.
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. DD5's "You follow them on Bluesky" card hides while
@@ -3195,4 +3249,16 @@ accessibility, product and privacy, a first-time user) led to:
     - **The index is nearly empty**, so most real cards will be the kind
       with no figure until it fills.
     - **iOS** is untouched: it shares the same links.
-
+45. **From your other apps** (§6; D-45). No artboard draws the section in
+    first run or the rows in New tracker. What it leaves open:
+    - **Plays only.** Songs played counts plays. Nothing suggests a tracker
+      of distinct artists, whose field differs between teal.fm's two
+      formats.
+    - **A capped first import.** The 30 days are read at most 40 pages deep
+      (about 4,000 records), so a very heavy listener starts with fewer
+      whole days. The settings' row names the first day reached; nothing
+      else says it.
+    - **No word on a failed read.** Offline, or when the account's host
+      doesn't answer, the suggestions are simply absent, in first run and
+      in New tracker alike.
+    - **Not in the iOS app** (iOS spec 00, I-140).
