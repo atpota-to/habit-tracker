@@ -35,6 +35,12 @@ tracker is made, and its colour can be any colour. Built on the web (P14.1 to
 P14.3; what it leaves open is spec §10.39) and in the iOS app (P14.4).
 **Phase 15** (2026-12-29) is D-38: a tracker's old check-ins follow it off the
 profile. Built on the web (P15.1) and in the iOS app (P15.2).
+**Phase 16** (2026-12-31) is D-39 and D-40: every account is asked once to
+accept the terms, and the server can keep the email address an account's host
+gives at sign-in. Built on the server and the web (P16.1, P16.2); the iOS app
+has neither yet (P16.3), and applying `sql/034`, reading the policy's words
+and setting `ENABLE_EMAIL` are the owner's (P16.4, `docs/EMAIL.md`). Nothing
+sends mail.
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -604,6 +610,39 @@ your own", §6 "One emoji and colour per tracker" and "Emoji and colour",
   out (`FriendCard.choosable`); `WhoWords.loggedBefore` takes the web's note;
   `PreviewAppView` answers the view, and the exporters ran again.
 
+## Phase 16 · The terms step and the account's email (D-39, D-40)
+
+`docs/EMAIL.md` has how both work and what is unverified.
+
+- [x] **P16.1** The server. `sql/034_terms_and_email.sql`: two private tables
+  (`trackerapp_terms_acceptances`, `trackerapp_account_emails`), the trigger
+  behind `withheld`, and `trackerapp_account_dids` and
+  `trackerapp_forget_private` again, so Delete account and an account that is
+  gone take both. `backend/lib/account-contact.js` and
+  `api/account/contact.js` (`/account/terms`, `/account/email`); the
+  `account:email` scope behind `ENABLE_EMAIL` (`lib/scopes.js`, `lib/config.js`,
+  the fallback ladders in `api/oauth/login.js` and `step-up.js`); the callback
+  reads the address before it hands the session over; `/oauth/session` says
+  `terms` and `email`, never the address. `check-account-contact`, and 034
+  run for real in `check-account-sql`.
+- [x] **P16.2** The web. The gate's `terms` phase (`app/gate.js`,
+  `AppRoot.jsx`), `screens/terms/AcceptTerms.jsx`, the legal pages open under
+  it and lead back; Settings' Email row and sheet (`EmailSheet.jsx`,
+  `hooks/useEmailSettings.js`); every word in `utils/terms.js`; the client's
+  `acceptTerms`, `loadEmail` and `setEmailNews`; the policy's and the terms'
+  lines, `TERMS_VERSION` and `POLICY_DATE`. `check-terms`; the harness's
+  `--terms` and `--email`.
+- [ ] **P16.3** iOS. The step before first run (the gate's phase in
+  `GatePhase.swift`), the Email row and sheet, the words through an exporter,
+  and Email Address in `PrivacyInfo.xcprivacy` and the App Store answers
+  (`docs/ios/app-review.md`). Needs a Mac. Until then an account that signs in
+  on iOS first meets the step on the web.
+- [ ] **P16.4** The owner's. Apply `sql/034`; deploy; read the policy's lines
+  (ideally with someone qualified); then, separately, `ENABLE_EMAIL=true`.
+  Before any message is sent: a mail service and its line in the policy, a
+  sending domain, an unsubscribe link in each news message, the postal
+  address in each (`docs/EMAIL.md`, "Before the first message is sent").
+
 ---
 
 ## Session log
@@ -613,6 +652,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-31 | claude/elegant-pascal-m72ww3 | P16.1, P16.2; D-39, D-40 | The owner asked for a step where people accept the terms, and for the account's email address at sign-in so there is a list of the people who use the app. Two questions, both answered the same day: everyone is asked once (D-39), and everyone's address is kept for notices, with tips and news only for those who say yes (D-40). **Built**: `sql/034` (two private tables; Delete account takes both), `/account/terms` and `/account/email`, the `account:email` scope behind `ENABLE_EMAIL` (off), the gate's `terms` phase and its page, Settings' Email row and sheet, the policy's and the terms' lines (`POLICY_DATE` December 31, `TERMS_VERSION` 1). The address is read from the host only, never taken from a browser, never on the device, in a record or in a log. **Checked**: `cd backend && npm run check` whole (`check-account-contact` 183, `check-account-sql` 738 with 034 run in PGlite, the trigger behind `withheld` among them); `check-terms` 291 (the client against a fake backend), `check-shell`, `check-you`, `check-account-deletion`, `check-welcome`, `check-oauth-scopes`, `check-tokens`, `check-preview-social`; the build; the terms page and the Email sheet shot at both sizes in both themes with axe (0 violations) and a focus walk (0 problems), agreeing, a failed save, the legal pages under the step and Back from them, first run after it, the sheet's six states; `--all` on a phone in light, 80 routes, no problems. **Not checked**: no real host has been asked for `account:email` by this app, and nothing ran against the live project; whether a host lets someone decline that one line is unknown; the words have had no legal review. **Next**: P16.4 is the owner's, in the order `docs/EMAIL.md` gives (034, deploy, read the policy, then the switch). P16.3 (iOS) needs a Mac: with the switch on, an iOS sign-in's address is kept too, so the App Store privacy label must say so first (`docs/ios/app-review.md`). Nothing sends mail and no mail service is chosen. |
 | 2026-12-31 | claude/tabbar-browser-inset | The tab bar in a mobile browser | Owner's screenshot (iOS 26 Safari): too much space under the tabs. The bar kept at least 24px for the home indicator, also where there is none: Safari reports no bottom inset while its own toolbar shows. The least is now 8px, as above the tabs, in one token (`--tabbar-inset`, `ui/tokens.css`) that the bar, the clock strip, the sticky Saves and the scroll padding read; `--tabbar-h` follows it (spec §4.1). **Checked**: `check-tokens`, `check-shell`, the build, and Home and a tracker's Goal shot before and after: with a 34px inset not a pixel moves. Not seen on a real iPhone. **Seen, not changed**: the tab bar's fade can dim the foot of a sticky Save that has nothing under it (a tracker's Goal, after a pick), and the feet with a floor of their own (30px) may look loose in Safari too. |
 | 2026-12-30 | claude/testflight-ready | P15.2, D-38; the polish pass's two rules (iOS) | The iOS app level with the web again, and ready for a first TestFlight build but for the owner's steps (`docs/ios/README.md`, "Yours to do, in order": 11, 12, 13's record, 15). A tracker's old check-ins leave the feeds with it; what a load brings in is never celebrated; one confirmation shows at a time; and the Friends feed reads on, or offers Try again, where it used to say there was nothing. **Checked**: TrackerKit's 6,063 tests; `TrackerTests` and the whole of `TrackerUITests` on an iPhone and an iPad simulator, with `FriendsUITests` again over the feed's last fixes; an unsigned release archive with the real addresses through `check-release.mjs`. **Not checked**: a signed build, a device, a real account. Not carried: a toast's swipe, and the web's motion in place. |
 | 2026-12-29 | claude/feeds-follow-tracker | P15.1, D-38 | A tracker taken off its owner's profile takes its old check-ins with it, in the feeds and on the profile, as the privacy policy already said. The app reads a view that was already in the shared project; `sql/033` makes it on a fresh one. **Checked**: the web's `check-*.mjs` but two, `check-account-delete`, `sql/033`'s own group of `check-account-sql`, and the feeds' query against the live view with the app's key. **Not checked**, for want of memory where it was built: `check-sync` (the store it tests compiles to the same code as before), `check-services` but for the three tests that load what changed, and the rest of `check-account-sql`. Nor the harness's screens (no Playwright there). Next: P15.2, iOS. |

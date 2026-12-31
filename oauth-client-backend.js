@@ -76,6 +76,9 @@ const PROFILE_PREFIX = 'tracker-backend-profile-'
 const SESSION_CHECK_TIMEOUT_MS = 8000
 // The server answers `/account/delete` after about 35 seconds, 80 at most.
 const DELETE_TIMEOUT_MS = 120 * 1000
+// The terms and the email (/account/terms, /account/email): the backend may
+// ask the account's host on the way, which it gives a few seconds.
+const ACCOUNT_TIMEOUT_MS = 20 * 1000
 
 // The sign-ins this browser started and hasn't seen come back: `[{ nonce,
 // at }]`, newest last. In localStorage, not sessionStorage, since the OAuth
@@ -207,6 +210,17 @@ export class BackendOAuthClient {
     // The authorization server this account signs in at (the token's `iss`),
     // or null when the backend didn't say.
     this.issuer = null
+    // The newest terms version this account accepted, `{ accepted }` (0:
+    // none), and whether an email address is kept for it, `{ held, news }`,
+    // as the backend last said; null when it didn't (D-39, D-40). Never the
+    // address itself, which only loadEmail() reads, for the sheet that shows it.
+    this.terms = null
+    this.email = null
+    // `terms.accepted` as this launch's own session check gave it, or null
+    // when that check gave none (offline, a backend with nowhere to keep
+    // acceptances). The gate asks for the terms on this alone, so a later
+    // answer never pulls a screen out from under a draft.
+    this.termsAtLaunch = null
     // The account this very launch signed in to, by the address it came back
     // on: a queue left on the device from before is checked first.
     this.signedInNow = null
@@ -326,7 +340,10 @@ export class BackendOAuthClient {
   }
   _writeProfile(did) {
     try {
-      localStorage.setItem(PROFILE_PREFIX + did, JSON.stringify({ session: this.session, capabilities: this.capabilities, grants: this.grants, issuer: this.issuer }))
+      localStorage.setItem(
+        PROFILE_PREFIX + did,
+        JSON.stringify({ session: this.session, capabilities: this.capabilities, grants: this.grants, issuer: this.issuer, terms: this.terms, email: this.email }),
+      )
     } catch {}
   }
   _clearProfile(did) {
@@ -345,6 +362,8 @@ export class BackendOAuthClient {
     this.capabilities = cached?.capabilities || { spaces: false }
     this.grants = cached?.grants || null
     this.issuer = cached?.issuer || null
+    this.terms = cached?.terms || null
+    this.email = cached?.email || null
     this.offline = true
     this.agent = this._buildAgent()
     this._writeAccounts(rememberAccount(this._readAccounts(), this.session))
@@ -361,6 +380,8 @@ export class BackendOAuthClient {
     this.capabilities = data.capabilities || { spaces: false }
     this.grants = data.grants || null
     this.issuer = typeof data.issuer === 'string' && data.issuer ? data.issuer : null
+    this.terms = Number.isInteger(data.terms?.accepted) ? { accepted: data.terms.accepted } : null
+    this.email = data.email && typeof data.email === 'object' ? { held: data.email.held === true, news: data.email.news === true } : null
     this.session = {
       did: u.did,
       sub: u.did,
@@ -659,6 +680,9 @@ export class BackendOAuthClient {
       this.capabilities = { spaces: false }
       this.grants = null
       this.issuer = null
+      this.terms = null
+      this.email = null
+      this.termsAtLaunch = null
       this.offline = false
       this.needsSignIn = false
       this.signInReason = null
@@ -805,6 +829,7 @@ export class BackendOAuthClient {
       return { authenticated: false, session: null }
     }
     this._applySession(data)
+    this.termsAtLaunch = this.capabilities.terms === true && this.terms ? this.terms.accepted : null
     // A `?error=` in the URL describes the sign-in that just finished. If we
     // are signed in anyway — the backend replayed a duplicate callback, or a
     // good token was already in storage — that error is stale, and printing
@@ -912,6 +937,93 @@ export class BackendOAuthClient {
     }
   }
 
+  // ---- the terms and the account's email (D-39, D-40) ----
+
+  // A JSON call to one of the backend's /account endpoints, as this session.
+  // Resolves its answer; rejects with an Error carrying `status` (0 for no
+  // answer, or one that isn't the backend's) and `code`.
+  async _account(path, { method = 'GET', body } = {}) {
+    if (!this.sessionToken || !this.backendUrl) throw Object.assign(new Error('Not authenticated'), { status: 0 })
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), ACCOUNT_TIMEOUT_MS) : null
+    try {
+      const res = await fetch(`${this.backendUrl}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${this.sessionToken}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+      })
+      const data = await res.json().catch(() => null)
+      if (res.ok && data?.success === true) return data
+      const err = this._failure(res, data, `No answer (${res.status})`)
+      if (res.ok) err.status = 0
+      throw err
+    } catch (e) {
+      // No answer at all (offline, a timeout): status 0, as a page that isn't ours.
+      throw typeof e?.status === 'number' ? e : Object.assign(new Error(e?.message || 'No answer'), { status: 0 })
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+  }
+
+  /**
+   * Keep that this account accepted the terms as the app showed them
+   * (backend/api/account/contact.js): `version` and `policyDate` are the
+   * app's own (constants/legal.js), `news: true` a yes to news by email.
+   * Resolves the newest version now kept, and the gate's copy moves with it;
+   * rejects as `_account` does, with nothing changed.
+   */
+  async acceptTerms({ version, policyDate, news } = {}) {
+    const did = this.userDid
+    const data = await this._account('/account/terms', {
+      method: 'POST',
+      body: { version, policyDate, client: 'web', ...(typeof news === 'boolean' ? { news } : {}) },
+    })
+    const accepted = Number.isInteger(data.accepted) ? data.accepted : version
+    if (did !== this.userDid) return accepted
+    this.terms = { accepted }
+    this.termsAtLaunch = accepted
+    if (news === true && this.email) this.email = { ...this.email, news: true }
+    this._writeProfile(did)
+    this._emit()
+    return accepted
+  }
+
+  /**
+   * The email address kept for this account, read again from its host on the
+   * way: `{ address, confirmed, news, granted }` (`address` null for none;
+   * `granted` false when this sign-in can't read one, null when that couldn't
+   * be told). Only what `email` holds is kept on the device: never the address.
+   */
+  async loadEmail() {
+    const did = this.userDid
+    const data = await this._account('/account/email')
+    const out = {
+      address: typeof data.address === 'string' && data.address ? data.address : null,
+      confirmed: typeof data.confirmed === 'boolean' ? data.confirmed : null,
+      news: data.news === true,
+      granted: typeof data.granted === 'boolean' ? data.granted : null,
+    }
+    if (did === this.userDid) {
+      this.email = { held: !!out.address, news: out.news }
+      this._writeProfile(did)
+      this._emit()
+    }
+    return out
+  }
+
+  /** Say yes or no to news by email. Resolves the choice kept; rejects as `_account` does. */
+  async setEmailNews(news) {
+    const did = this.userDid
+    const data = await this._account('/account/email', { method: 'POST', body: { news: news === true } })
+    if (did === this.userDid) {
+      this.email = { held: this.email?.held === true, news: data.news === true }
+      this._writeProfile(did)
+      this._emit()
+    }
+    return data.news === true
+  }
+
   /**
    * Redirect to the backend to begin OAuth. It returns to the page sign-in
    * started from, or to `redirectPath` (a same-origin path, '/…'): Create an
@@ -962,6 +1074,9 @@ export class BackendOAuthClient {
     this.capabilities = { spaces: false }
     this.grants = null
     this.issuer = null
+    this.terms = null
+    this.email = null
+    this.termsAtLaunch = null
     this.offline = false
     this.needsSignIn = false
     this.signInReason = null

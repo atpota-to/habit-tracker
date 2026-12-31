@@ -60,7 +60,7 @@ const group = async (name, fn) => {
 
 const FILES = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f)).sort();
 const OLDER = FILES.filter((f) => f < '028');
-const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031 and 032 make some of 028's functions again
+const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031, 032 and 034 make some of 028's functions again
 
 /**
  * `postgres` on Supabase is no superuser and passes row security; exposing a
@@ -187,6 +187,9 @@ async function seed(db, did, other, tag) {
   await insert(db, 'trackerapp_appstore_accounts', { did, app_account_token: `00000000-0000-4000-8000-0000000000${tag === 'ann' ? 'aa' : 'bb'}` });
   await insert(db, 'trackerapp_appstore_notifications', { notification_uuid: `00000000-0000-4000-8000-1111111111${tag === 'ann' ? 'aa' : 'bb'}`, notification_type: 'DID_RENEW', original_transaction_id: `apple_live_${tag}` });
   await insert(db, 'trackerapp_away_accounts', { did, said: 'silent' });
+  // sql/034: the terms they accepted, and how they can be reached.
+  await insert(db, 'trackerapp_terms_acceptances', { did, version: 1, policy_date: 'December 31, 2026', client: 'web' });
+  await insert(db, 'trackerapp_account_emails', { did, email: `${tag}@example.com`, confirmed: true, news: tag === 'ann' });
 }
 
 async function seeded() {
@@ -531,6 +534,8 @@ await group('who may call what', async () => {
     trackerapp_apply_entitlement: `SELECT * FROM trackerapp.trackerapp_apply_entitlement('stripe','x',NULL,'inactive',NULL,NULL,NULL,TRUE,NULL,NULL,NULL,NULL,NULL)`,
     trackerapp_account_dids: 'SELECT * FROM trackerapp.trackerapp_account_dids LIMIT 1',
     trackerapp_away_accounts: 'SELECT * FROM trackerapp.trackerapp_away_accounts LIMIT 1',
+    trackerapp_terms_acceptances: 'SELECT * FROM trackerapp.trackerapp_terms_acceptances LIMIT 1',
+    trackerapp_account_emails: 'SELECT * FROM trackerapp.trackerapp_account_emails LIMIT 1',
   };
   const made = (await q(db, `SELECT p.proname AS n FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'trackerapp'`)).map((r) => r.n);
   const named = [...readFileSync(FILE_028, 'utf8').matchAll(/CREATE OR REPLACE FUNCTION trackerapp\.(\w+)/g)].map((m) => m[1]);
@@ -542,7 +547,7 @@ await group('who may call what', async () => {
     const open = (await q(db, `SELECT p.proname AS n FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname = 'trackerapp' AND p.proname = ANY($2) AND has_function_privilege($1, p.oid, 'EXECUTE')`, [role, named])).map((r) => r.n);
     ok(!open.length, `${role} has no right to call ${open.join(', ') || 'any of them'}`);
-    for (const t of ['trackerapp_account_dids', 'trackerapp_away_accounts']) {
+    for (const t of ['trackerapp_account_dids', 'trackerapp_away_accounts', 'trackerapp_terms_acceptances', 'trackerapp_account_emails']) {
       const has = (await q(db, `SELECT has_table_privilege($1, $2, 'SELECT, INSERT, UPDATE, DELETE') AS h`, [role, `trackerapp.${t}`]))[0].h;
       ok(has === false, `${role} has no right to ${t}`);
     }
@@ -565,6 +570,38 @@ await group('who may call what', async () => {
   await db.exec('RESET ROLE');
   const definer = (await q(db, `SELECT p.proname AS n FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'trackerapp' AND p.prosecdef`)).map((r) => r.n);
   ok(definer.join() === 'trackerapp_refresh_leaderboard', `only the refresh runs as its owner: ${definer}`);
+  await db.close();
+});
+
+await group('sql/034: an address someone asked us not to keep is never kept again', async () => {
+  const db = await seeded();
+  const T = 'trackerapp.trackerapp_account_emails';
+  const row = async (did) => (await q(db, `SELECT email, confirmed, read_at, news, withheld FROM ${T} WHERE did = $1`, [did]))[0];
+  // The backend's upsert, as PostgREST runs it: only the columns it names.
+  const keep = (did, email) => db.query(
+    `INSERT INTO ${T} (did, email, confirmed, read_at, updated_at) VALUES ($1, $2, TRUE, NOW(), NOW())
+     ON CONFLICT (did) DO UPDATE SET email = EXCLUDED.email, confirmed = EXCLUDED.confirmed, read_at = EXCLUDED.read_at, updated_at = EXCLUDED.updated_at`, [did, email]);
+  const news = (did, yes) => db.query(
+    `INSERT INTO ${T} (did, news, news_at, updated_at) VALUES ($1, $2, NOW(), NOW())
+     ON CONFLICT (did) DO UPDATE SET news = EXCLUDED.news, news_at = EXCLUDED.news_at, updated_at = EXCLUDED.updated_at`, [did, yes]);
+  ok((await row(ANN)).email === 'ann@example.com' && (await row(ANN)).withheld === false, 'kept, and not withheld, to begin with');
+  await keep(ANN, 'ann@new.example');
+  ok((await row(ANN)).email === 'ann@new.example' && (await row(ANN)).news === true, 'a later sign-in brings a new address, and leaves the choice');
+  await db.query(`UPDATE ${T} SET withheld = TRUE WHERE did = $1`, [ANN]);
+  let r = await row(ANN);
+  ok(r.email === null && r.confirmed === null && r.read_at === null && r.withheld === true, 'withheld by hand: the address goes at once');
+  await keep(ANN, 'ann@again.example');
+  r = await row(ANN);
+  ok(r.email === null && r.confirmed === null && r.read_at === null, 'a later sign-in keeps nothing');
+  await news(ANN, false);
+  r = await row(ANN);
+  ok(r.news === false && r.email === null && r.withheld === true, 'the choice still changes, and stays withheld');
+  ok((await row(BEN)).email === 'ben@example.com', 'the other account is as it was');
+  await db.query(`UPDATE ${T} SET withheld = FALSE WHERE did = $1`, [ANN]);
+  await keep(ANN, 'ann@back.example');
+  ok((await row(ANN)).email === 'ann@back.example', 'put back by hand, the next sign-in keeps it again');
+  await db.exec(readFileSync(join(SQL, '034_terms_and_email.sql'), 'utf8'));
+  ok((await row(ANN)).email === 'ann@back.example' && (await row(BEN)).withheld === false, 'run again: the same');
   await db.close();
 });
 

@@ -97,9 +97,21 @@ const GROUP_SESSION_SCOPE = [
   'blob:image/*',
 ].join(' ');
 
-// The opt-in words every sign-in adds to the base: the `space:` grants, and
-// the groups' (as their set, or spelled out).
+// ─── The account's email address (opt-in) ───────────────────────────────────
+// D-40, docs/EMAIL.md. With ENABLE_EMAIL = 'true' every sign-in also asks to
+// read the account's email address (`account:email`, lib/scopes.js), a line of
+// its own on the host's consent page, and the callback keeps what the host
+// answers (lib/account-contact.js, sql/034). Off by default: turn it on only
+// once sql/034 is applied and the privacy policy says the address is kept.
+// A host that refuses the word is asked again without it (api/oauth/login.js),
+// so it never stands between a person and signing in.
+const EMAIL_ENABLED = process.env.ENABLE_EMAIL === 'true';
+const EMAIL_SCOPE_TOKENS = Object.freeze(EMAIL_ENABLED ? [scopes.EMAIL_SCOPE] : []);
+
+// The opt-in words every sign-in adds to the base: the email word, the
+// `space:` grants, and the groups' (as their set, or spelled out).
 const extraTokens = (plain) => [
+  ...EMAIL_SCOPE_TOKENS,
   ...(SPACES_ENABLED ? SPACE_SCOPES.split(' ') : []),
   ...(GROUPS_ENABLED ? [...(plain ? PARTICIPATE_SCOPES : [PARTICIPATE_SET]), GROUP_LIST_SCOPE, rpcScope(GROUP_HOST_METHODS)] : []),
 ];
@@ -228,6 +240,8 @@ class Config {
     // is reported to the frontend by /oauth/session so the UI can show the
     // Spaces surfaces only where they can actually work.
     this.spacesEnabled = SPACES_ENABLED;
+    // The account's email address (above): asked for at sign-in and kept.
+    this.emailEnabled = EMAIL_ENABLED;
     // The native app's exact redirect addresses (above), each kind apart;
     // refused entries are reported by validate().
     const scheme = parseNativeRedirects(process.env.NATIVE_REDIRECT_URIS);
@@ -287,6 +301,7 @@ class Config {
     console.log(`🔧 Environment: ${this.nodeEnv}`);
     console.log(`🛰️  atproto Spaces: ${this.spacesEnabled ? 'enabled' : 'disabled'}`);
     console.log(`👥 Atmosphere Groups: ${this.groupsEnabled ? `enabled${this.groupHostUrl ? `, new groups on ${this.groupHostUrl}` : ', joining only'}` : 'disabled'}`);
+    console.log(`✉️  Account email: ${this.emailEnabled ? 'asked for at sign-in' : 'not asked for'}`);
     if (process.env.ENABLE_GROUPS === 'true' && !this.spacesEnabled) {
       console.warn('⚠️ ENABLE_GROUPS needs ENABLE_SPACES: groups stay off.');
     }
@@ -523,3 +538,5 @@ module.exports.SPACES_ENABLED = SPACES_ENABLED;
 module.exports.parseNativeRedirects = parseNativeRedirects;
 module.exports.parseNativeHttpsRedirects = parseNativeHttpsRedirects;
 module.exports.GROUPS_ENABLED = GROUPS_ENABLED;
+module.exports.EMAIL_ENABLED = EMAIL_ENABLED;
+module.exports.EMAIL_SCOPE_TOKENS = EMAIL_SCOPE_TOKENS;

@@ -39,7 +39,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-38, all
+- `docs/design/decisions.md`: product decisions D-1 to D-40, all
   decided (D-36's numbered details are defaults). Ask the owner rather than
   guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
@@ -131,7 +131,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `033`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `034`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
@@ -141,7 +141,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and the private tables only the backend touches (`021`'s reports, `024`'s
   push reminders, `025_oauth_scopes`' connected collections, `027`'s supporter
   entitlements and App Store tables, `028`'s accounts that are away, `029`'s
-  group invites by push). `032` is Bluesky follows and blocks, `033` the view the
+  group invites by push, `034`'s terms acceptances and account emails, which
+  also makes 031's `trackerapp_forget_private` and 032's
+  `trackerapp_account_dids` again: after any re-run of `028`, `031` or `032`,
+  run `034` again). `032` is Bluesky follows and blocks, `033` the view the
   feeds read (one that adds a column to the entry table makes it again). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
@@ -156,7 +159,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `reminders.md` (web push), `companion-app.md` (the native companion app's
   design, planned, not built: D-28), `artboards/` (reference `.dc.html` +
   `png/` renders).
-- `docs/`: `SETUP.md` deploy and config; `SPACES.md` atproto Spaces (private data);
+- `docs/`: `SETUP.md` deploy and config; `EMAIL.md` the terms step and the
+  account's email address (D-39, D-40); `SPACES.md` atproto Spaces (private data);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
   `OG.md` share cards; `tracker-framework*.md` the data model;
   `books-and-films.md` the study behind Books and films (D-31, built as
@@ -272,6 +276,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-library` (`utils/library.js`: the records each save writes and the
   fields it keeps, a film's log, review and list items, the counts, the
   head's, row's and tile's words, the one tap, New tracker's two kinds);
+  the terms step and the account's email `check-terms` (`utils/terms.js`:
+  when the terms are due, the words of the step and of Settings' Email
+  sheet; the gate's order; the client's `acceptTerms`, `loadEmail` and
+  `setEmailNews` against a fake backend; no address ever in the cached
+  profile; the policy's lines);
   the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
   pairs over a sweep of 7,102 custom colours, a tint that shows against the
@@ -282,7 +291,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (`check-hosts`, the public hosts it may ask; `check-push`, the reminder
   schedule; `check-native-auth`, the native app's sign-in redirect;
   `check-appstore`, App Store supporters; `check-account-delete` and
-  `check-account-sql`, Delete account; `check-spaces` and `check-groups`).
+  `check-account-sql`, Delete account; `check-account-contact`, accepting
+  the terms and the account's email; `check-spaces` and `check-groups`).
   The sign-in's scopes: `node scripts/check-oauth-scopes.mjs`.
 - `node scripts/preview/shoot.mjs / /friends --size both --theme both`: screenshot
   routes with fixture data. `--all` shoots every route and checks each lands on
@@ -337,7 +347,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
   or one read: `hold:alex/listRecords` holds a page's entries while its record
   answers), `--referral`, `--share`,
-  `--stripe`, `--report`, `--offline` (implies `--preload`), `--cold`,
+  `--stripe`, `--report`, `--terms accepted|due|fail` (the step that asks
+  an account to accept the terms; without it nobody is asked), `--email
+  kept|news|unconfirmed|none|old|fail` (a backend that keeps addresses:
+  Settings' Email row and sheet), `--offline` (implies `--preload`), `--cold`,
   `--first-load fail|hold`, `--fail-writes 5xx|4xx[:<collection>]`, `--writes`
   (`<out>/writes.jsonl`: every PDS write whole, `public: false` for a space
   write). Motion:
@@ -600,7 +613,15 @@ effective date), drawn by `src/screens/legal/LegalPage.jsx`, public signed out
 About section, and named in the OAuth client metadata as `policy_uri` and
 `tos_uri` (`backend/lib/config.js#legalUris`). A change to what the app or the
 server keeps, where data goes, or which services it uses should be carried
-into those pages, with `POLICY_DATE` moved on.
+into those pages, with `POLICY_DATE` moved on. `TERMS_VERSION`, beside it, is
+the version every account is asked to accept (D-39): raise it only for a
+change people must agree to again, since everyone is then asked at their next
+launch.
+
+**An account's email address** (D-40) is the one thing the server keeps about
+a person that is not public anywhere: read from the account's host at sign-in
+when `ENABLE_EMAIL` is on, kept in a private table, never on the device, in a
+record, in a log or in `/oauth/session`'s answer (`docs/EMAIL.md`).
 
 ## Frontend state & offline
 
@@ -724,7 +745,10 @@ their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
 is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
 Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
-apps. The iOS app is built too: "The iOS app", below.
+apps. Phase 16 is the terms step and the account's email address (P16.1,
+P16.2, D-39, D-40), on the server and the web, not in the iOS app and not
+deployed: "Accepting the terms and the account's email", below.
+The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -1643,12 +1667,49 @@ whatever is added gets a place in the lists a deletion goes by, or the checks
 fail: a collection in `DELETION_STEPS`, a storage key in `DEVICE_KEYS`, a space
 type in `SPACE_RULES` (all in `utils/accountDeletion.js`), a table in
 `backend/scripts/account-tables.mjs`, the contract's §3.2 and the newest
-migration with the function that deletes it (`sql/031` now). Another of the
+migration with the function that deletes it (`sql/034` now, for the private
+tables; `sql/032` for the index). Another of the
 person's devices learns of it from the server (`DATA_DELETED`) and clears
 itself. The backend, web and SQL are live since 2026-12-27, the consumer's part
 (an account the network says is gone) since 2026-12-29; no real account
 has been deleted yet. Preview: `--variant deleting:<state>` and
 `deleted:<left>`.
+
+**Accepting the terms and the account's email** (P16, D-39, D-40;
+`docs/EMAIL.md`; built 2026-12-31, not deployed: `sql/034` isn't applied and
+`ENABLE_EMAIL` is off). Every account is asked once for each `TERMS_VERSION`
+(`constants/legal.js`) to accept the terms and the privacy policy: the gate's
+`terms` phase (`app/gate.js`, after `deleting`, before the store's load is
+waited for and before first run), drawn by `screens/terms/AcceptTerms.jsx` in
+`FocusLayout` at every address but the legal pages, which open under it and
+lead back. It asks only on what this launch's session check said
+(`useAuth().termsAccepted`, `utils/terms.js#termsDue`): offline, a failed
+read or a backend without `sql/034` is never due, so it is a record of
+agreement, not a lock. Agreeing is `useAuth().acceptTerms({ news })` → `POST
+/account/terms`, kept in the private `trackerapp_terms_acceptances` (the
+first acceptance of a version stands). With `ENABLE_EMAIL` the sign-in also
+asks the account's host for `account:email` (`backend/lib/scopes.js#EMAIL_SCOPE`,
+its own line on the host's page; a host that refuses it is asked again
+without, `api/oauth/login.js#signInScopes`), and the callback reads the
+address from the host (`lib/account-contact.js#refreshEmail`, never from a
+request) into the private `trackerapp_account_emails`, with whether the host
+confirmed it, the news choice (off until someone says yes, on the terms step
+or in Settings) and `withheld`, set by hand for someone who asked us not to
+keep it (a trigger then never keeps it again). `/oauth/session` says
+`capabilities.terms`, `.email`, `.emailGrant`, `terms: { accepted }` and
+`email: { held, news }`, never the address. Settings' Email row (Your
+account, after Accounts, only where the backend keeps addresses) opens
+`screens/settings/EmailSheet.jsx` over `hooks/useEmailSettings.js`, which
+reads the address through `GET /account/email` each time and holds it in
+memory only. Every word of both is `utils/terms.js` (pure). Delete account
+takes both tables (`account-tables.mjs`, the contract's §3.2, `sql/034`'s
+`trackerapp_forget_private`). Nothing sends mail and no mail service is
+chosen; what the first message needs is in `docs/EMAIL.md`. Not carried into
+the iOS app (plan P16.3), whose sign-ins go through the same backend: before
+`ENABLE_EMAIL` is on, the App Store privacy label needs Email Address
+(`docs/ios/app-review.md`). No real host has been asked for the scope by
+this app, and the words have had no legal review. Spec §6 "Terms and
+privacy", "Email", §10.40. Preview: `--terms due`, `--email kept`.
 
 **First run and signing in.** `preferences.onboardedAt` gates first run
 (`trackerStore.completeOnboarding`, set on finish and on skip, so a second device
@@ -2039,7 +2100,9 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/033` is applied, `docs/SETUP.md`; 027 went in on 2026-12-17,
+through `sql/033` is applied, `sql/034` (the terms step and the account's
+email) is not, and `ENABLE_EMAIL` waits for it and for the policy's words to
+be read, `docs/EMAIL.md`; `docs/SETUP.md`; 027 went in on 2026-12-17,
 minutes after the backend that needs it, and a backend from before 027 must
 never run again: its webhook would drop Stripe's events unretried,
 `docs/SUPPORTERS.md`): the `APPSTORE_*` settings for App Store supporters, a

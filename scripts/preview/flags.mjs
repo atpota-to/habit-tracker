@@ -96,6 +96,72 @@ export const billingOf = (stripe) => BILLING_OF[stripe] || []
  */
 export const REPORT_MODES = ['sent', 'not-set-up', 'signed-out', 'rate-limited', 'error', 'hold']
 
+/**
+ * --terms <mode>: what the fake BFF says about the terms (D-39), so the step
+ * that asks an account to accept them can be shot: accepted (this version is
+ * kept: the app as ever, but from a backend that keeps acceptances), due
+ * (none kept: the terms screen, and Agree and continue is kept), fail (due,
+ * and the acceptance isn't kept: 503). Without the flag the backend keeps no
+ * acceptances, as one from before sql/034, and nobody is asked.
+ */
+export const TERMS_MODES = ['accepted', 'due', 'fail']
+
+/**
+ * --email <mode>: a fake BFF that keeps addresses (D-40: capabilities.email),
+ * and what /account/email answers: kept (an address, confirmed), news (kept,
+ * with tips and news on), unconfirmed, none (the host gave no address), old
+ * (a sign-in from before: no grant, no address), fail (503). Settings gets
+ * its Email row, and with --terms due the terms screen its email line and
+ * the news choice.
+ */
+export const EMAIL_MODES = ['kept', 'news', 'unconfirmed', 'none', 'old', 'fail']
+/** The address the fake BFF shows. */
+export const PREVIEW_EMAIL = 'alex@example.com'
+
+/** What /oauth/session adds for --terms and --email; `state` remembers an acceptance and the news choice. */
+export function contactSession({ terms, email, state, version }) {
+  const out = { capabilities: {} }
+  if (terms) {
+    out.capabilities.terms = true
+    out.terms = { accepted: state.termsAccepted ?? (terms === 'accepted' ? version : 0) }
+  }
+  if (email) {
+    out.capabilities.email = true
+    out.capabilities.emailGrant = email !== 'old'
+    out.email = { held: ['kept', 'news', 'unconfirmed'].includes(email), news: state.emailNews ?? email === 'news' }
+  }
+  return out
+}
+
+/** The fake BFF's /account/terms and /account/email, or null for any other route. */
+export function contactAnswer(route, { http, postData, terms, email, state }) {
+  if (route !== '/account/terms' && route !== '/account/email') return null
+  const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
+  let b = {}
+  try {
+    b = JSON.parse(postData || '{}')
+  } catch {}
+  if (route === '/account/terms') {
+    if (!terms || terms === 'fail') return json({ success: false, error: 'not_configured' }, 503)
+    state.termsAccepted = b.version
+    if (b.news === true && email) state.emailNews = true
+    return json({ success: true, accepted: b.version })
+  }
+  if (!email || email === 'fail') return json({ success: false, error: 'not_configured' }, 503)
+  if (http === 'POST') {
+    state.emailNews = b.news === true
+    return json({ success: true, news: state.emailNews })
+  }
+  const held = ['kept', 'news', 'unconfirmed'].includes(email)
+  return json({
+    success: true,
+    address: held ? PREVIEW_EMAIL : null,
+    confirmed: held ? email !== 'unconfirmed' : null,
+    news: state.emailNews ?? email === 'news',
+    granted: email !== 'old',
+  })
+}
+
 /** --bsky-profile: the account's own Bluesky bio, on the record and the public profile. */
 export const BSKY_BIO = 'Runner, lifter, slow gardener.'
 
@@ -500,6 +566,8 @@ export function flagSuffix(sc = {}) {
     sc.referral && 'referral',
     sc.referrals && `referrals-${sc.referrals}`,
     sc.stripe && `stripe-${sc.stripe}`,
+    sc.terms && `terms-${sc.terms}`,
+    sc.email && `email-${sc.email}`,
     sc.bskyProfile && 'bsky-profile',
     sc.offline && 'offline',
     sc.updating && (sc.updating === 'reload' ? 'updating-reload' : 'updating'),

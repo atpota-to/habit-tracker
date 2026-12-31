@@ -17,6 +17,10 @@
 //   Keyboard shortcuts · On       (spec §8, D-17; this device)
 //   Accounts · 2 signed in        (P9.1: switch, add, sign out of another,
 //                                 forget; the value only once there are two)
+//   Email · Notices only          (Settings only, D-40: the address kept to
+//                                 reach the account and the news choice,
+//                                 EmailSheet; only where the backend keeps
+//                                 addresses)
 //   Notifications · 2 new, Blocked accounts · 2
 //   Bluesky follows and blocks · On   (Settings only, D-36: whether they count
 //                                 here, BskyGraphSheet; once the AppView can)
@@ -118,8 +122,10 @@ import {
   visibilityWord,
 } from '../../utils/youSettings.js'
 import { GRAPH_ROW, graphSettings, graphWord } from '../../utils/bskyGraph.js'
+import { EMAIL_WORDS, emailRowValue } from '../../utils/terms.js'
 import AgentSheet from './AgentSheet.jsx'
 import BskyGraphSheet from './BskyGraphSheet.jsx'
+import EmailSheet from './EmailSheet.jsx'
 import ChoiceSheet from './ChoiceSheet.jsx'
 import NotLoadedNote from './NotLoadedNote.jsx'
 import PauseSheet from './PauseSheet.jsx'
@@ -153,7 +159,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
   const support = useSupportInfo()
   const now = useMinute()
   const own = useOwnGraph('block')
-  const { accounts } = useAuth()
+  const { accounts, contact } = useAuth()
   const p = preferences?.value
   const bsky = graphSettings(p)
   const graphOffered = useGraphOffered(full) || bsky.follows || bsky.blocks
@@ -202,6 +208,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     { id: 'keys', group: 'device', title: 'Keyboard shortcuts', value: onOffWord(keyboardShortcuts), ...opens('keys') },
     full && canVibrate() ? { id: 'haptics', group: 'device', title: 'Vibrate on a tap', value: when(onOffWord(p?.haptics !== false)), ...opens('haptics') } : null,
     { id: 'accounts', group: 'account', title: 'Accounts', value: accountsRowValue((accounts || []).filter((a) => a.signedIn).length), onClick: () => openAccounts(), dialog: true },
+    full && contact.offered ? { id: 'email', group: 'account', title: EMAIL_WORDS.title, value: emailRowValue(contact), ...opens('email') } : null,
     { id: 'notifications', group: 'account', title: 'Notifications', value: notificationsWord(unreadCount(items, lastSeen)), href: '/notifications' },
     // "None" only once the blocks are known to be all of them (hooks/useOwnRecords).
     { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || graph.blocks.length ? blockedWord(graph.blocks.length) : '', href: '/settings/blocked' },
@@ -484,6 +491,8 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
       {full && <BskyGraphSheet open={sheet === 'bskyGraph'} onClose={close} />}
 
       {full && <AgentSheet open={sheet === 'agent'} onClose={close} />}
+
+      {full && <EmailSheet open={sheet === 'email'} onClose={close} />}
 
       <ChoiceSheet open={sheet === 'theme'} onClose={close} title="Theme" options={themeChoices()} value={theme} onChange={chooseTheme} />
 

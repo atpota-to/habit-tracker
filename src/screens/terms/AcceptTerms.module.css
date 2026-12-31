@@ -1,0 +1,49 @@
+/*
+ * Terms and privacy: the sign-in pages' column (Auth.module.css) with what to
+ * read, the one choice, and Agree and continue. Sign out sits last, apart.
+ */
+
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+
+.line {
+  margin: 0;
+}
+
+.words a {
+  font-weight: var(--fw-semibold);
+}
+
+/* The checkbox's box sits on the words' edge (22px on a phone). */
+.news {
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
+}
+
+.agree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+/* SignOut brings its own top margin and side padding (Settings' foot). */
+.out {
+  margin-top: calc(-1 * var(--s-4));
+  padding: 0 calc(var(--gutter-title) - var(--gutter) - 6px);
+}
+
+@media (min-width: 1000px) {
+  .news {
+    padding: 0;
+  }
+
+  .out {
+    padding: 0;
+    margin-left: -6px;
+  }
+}

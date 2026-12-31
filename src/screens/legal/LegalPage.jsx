@@ -16,6 +16,7 @@ import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useDeletedNote, useDeletionFlag } from '../../state/deletionStore.js'
 import { APP_NAME } from '../../constants/app.js'
 import { CONTACT, CONTACT_PATH, POLICY_DATE, PRIVACY, PRIVACY_PATH, TERMS, TERMS_PATH } from '../../constants/legal.js'
+import { termsDue } from '../../utils/terms.js'
 import s from './LegalPage.module.css'
 
 export const LEGAL_PAGES = {
@@ -78,10 +79,11 @@ function Blocks({ blocks }) {
 export default function LegalPage({ page }) {
   const { name, title, blocks, dated } = LEGAL_PAGES[page]
   const titleId = useId()
-  const { isAuthenticated, session } = useAuth()
-  // Opened from an account's deletion, or its done page: back is to that.
+  const { isAuthenticated, session, termsAccepted } = useAuth()
+  // Opened from an account's deletion, its done page, or the step that asks
+  // the account to accept the terms (app/gate.js's 'terms'): back is to that.
   const flagged = useDeletionFlag(session?.did)
-  const deleting = !!useDeletedNote() || !!flagged
+  const deleting = !!useDeletedNote() || !!flagged || (isAuthenticated && termsDue(termsAccepted))
   // Signed in, a sub-page of Settings; signed out, a public page (a cold
   // visit on a phone leads to the landing).
   const inApp = useBack(SETTINGS_PATH, 'Settings')

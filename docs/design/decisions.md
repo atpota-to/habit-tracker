@@ -49,6 +49,8 @@ Status key: `open` · `decided` · `deferred`.
 | D-36 | Your Bluesky follows and blocks here | P13.1, P13.2, P13.4 | decided; the details are defaults |
 | D-37 | A tracker's mark is an emoji, and its colour can be any colour | every screen that draws a tracker, New tracker, a tracker's settings | decided |
 | D-38 | Old check-ins follow their tracker off the profile | the feeds, profiles, a check-in's More, a tracker's settings | decided |
+| D-39 | Accepting the terms: everyone, once per version | the gate, first run, the legal pages, the backend | decided |
+| D-40 | The account's email address: everyone's, for notices; news only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -60,6 +62,10 @@ decided on 2026-12-01, on a branch merged on 2026-12-27. D-36 (Bluesky's follows
 and blocks) is the owner's of 2026-12-27; its numbered details aren't. D-37
 (emoji and any colour) was asked for by the owner on 2026-12-27, from a
 mock-up. D-38 (old check-ins follow their tracker) is the owner's of 2026-12-29.
+D-39 and D-40 (the terms, and the account's email address) are the owner's of
+2026-12-31, each to one question; their numbered details are defaults chosen
+while building, and D-40's words need the owner's review before the switch
+that turns it on (`ENABLE_EMAIL`) is set.
 
 ---
 
@@ -1175,3 +1181,107 @@ feeds and on a profile only while its tracker is public **and** it is itself.
   by this, and a record that is off your profile can still be looked up.
 
 The iOS app does the same (plan P15.2).
+
+## D-39 · Accepting the terms
+
+**Question.** The terms and the privacy policy were pages a person could read
+(the landing's foot, Settings' About, the host's sign-in page), and "By using
+it, you agree" was the whole of the agreement. Nothing recorded that anyone had
+seen them, so the 30 days the arbitration opt-out counts "from first accepting
+these terms" had no first day. Who is asked to accept, and when?
+
+**Options.** New accounts only, as a step of first run; everyone, once; nobody
+(leave it as it was).
+
+**Decision (the owner, 2026-12-31): everyone, once.** A new account meets the
+step before first run. The few accounts that already exist meet it once, at
+their next launch. The server keeps each acceptance with the terms' version and
+date, so a material change later can ask again.
+
+Chosen while building, and open to change:
+
+1. **A step of the gate, not a route** (`app/gate.js`'s `terms`, after a
+   deletion, before first run and the app): one page in the sign-in pages'
+   column, at every address but the legal pages, which open beside it so they
+   can be read and lead back. The way out is Sign out.
+2. **One press agrees.** "Agree and continue", under a line that says what the
+   press means and the age the terms ask for. No box to tick first: the button
+   is the act, and a box that only unlocks a button is one more thing to miss.
+3. **The server keeps it, not the account's records** (`sql/034`,
+   `trackerapp_terms_acceptances`: the account, the version, the date the pages
+   carried, which app, when). An acceptance in the public repo would publish it
+   and could be written by any app. The first acceptance of a version stands.
+4. **Versions.** `TERMS_VERSION` (`src/constants/legal.js`) is what is asked
+   for. Raise it only for a change people must agree to again; a rewording moves
+   `POLICY_DATE` alone. Someone who accepted an earlier version reads "Updated
+   terms and privacy" and the date.
+5. **It fails open.** The gate asks only on what this launch's own session
+   check said. Offline, with a backend that has nowhere to keep acceptances
+   (before `sql/034`), or on a failed read, nobody is held and nothing comes up
+   over a page already drawn. So the step can't lock anyone out of their own
+   data, and it is not a security control.
+6. **The app goes on loading behind it.** The store loads and syncs while the
+   page is up, so agreeing opens the app at once. An account that existed
+   before is not held still the way a deletion holds it.
+7. **Delete account deletes the acceptances** with everything else the server
+   keeps (`docs/design/account-deletion.md` §3.2).
+8. **iOS** has no such step yet (plan P16.3). An account that signs in there
+   first meets the step the first time it opens the web app.
+
+## D-40 · The account's email address
+
+**Question.** The app knew no way to reach anyone: no address, no list. The
+owner asked for the address on each account, read with the account's
+permission at sign-in, to have a list of the people who use the app, for
+notices now and perhaps notifications and onboarding by email later. Whose
+address is kept, and what may be sent to it?
+
+**Options.** Only those who ask (an opt-in in Settings, the permission asked
+for then); everyone's, at sign-in.
+
+**Decision (the owner, 2026-12-31): everyone's.** Sign-in asks the account's
+host for permission to read the address (`account:email`, its own line on the
+host's page), and the server keeps it for every account whose host gives it.
+It may be used for notices about the account, security and changes to the
+terms. Anything else by email (tips, onboarding, news) goes only to someone
+who said yes to that, separately: permission to read an address at sign-in is
+not consent to marketing mail in the EU, the UK or Canada.
+
+Chosen while building, and open to change:
+
+1. **Off until switched on.** `ENABLE_EMAIL=true` on the backend, after
+   `sql/034` is applied and the policy's words are live. Off, sign-in asks for
+   nothing new and nothing is kept.
+2. **From the host, and nowhere else.** The backend reads
+   `com.atproto.server.getSession` with the account's own sign-in, at sign-in
+   and when Settings' Email sheet opens. Nothing a browser sends is ever kept
+   as an address, and there is no field to type one in.
+3. **Never on the device, never in a record.** The session answer says only
+   whether an address is kept and whether news is on. The sheet reads the
+   address when it opens and keeps it in memory.
+4. **A host that says no still signs in.** A host that refuses the new
+   permission is asked again without it (`scopes.askInTurn`), as for spaces.
+   Whether a host lets a person untick that one line is the host's to decide,
+   and has not been seen.
+5. **People already signed in** have no such permission on their sign-in. The
+   address comes with their next one (sessions last 30 days), and the sheet
+   says so.
+6. **News is a separate yes, off to begin with**: a box on the terms step
+   ("Also email me tips and news about Ethogram") and in Settings' Email
+   sheet, changed at any time. Kept with when it was last changed.
+7. **Nothing sends mail yet.** No mail service is chosen. Before the first
+   message: a service (and its line in the policy's Services we rely on), a
+   way to stop news from the message itself, and the company's postal address
+   in each one (`docs/EMAIL.md`).
+8. **Stopping.** Delete account deletes the address. Someone who only wants
+   the address gone asks through Contact, and the owner sets `withheld` on
+   their row (`sql/034`): the address is cleared and no later sign-in keeps it
+   again. There is no switch for that in the app, by the decision above.
+9. **The policy** names the address, what it is for, where it comes from and
+   how long it is kept (`src/constants/legal.js`, effective 2026-12-31). It
+   was written from the code, and nobody qualified has read it against data
+   protection law.
+10. **iOS** signs in through the same backend, so with the switch on an
+    account that signs in there is asked for the same permission and its
+    address is kept. The App Store privacy label has to say so before a build
+    goes to review (`docs/ios/app-review.md`).

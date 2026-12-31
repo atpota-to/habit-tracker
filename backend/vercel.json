@@ -163,6 +163,14 @@
       "destination": "/api/account/delete"
     },
     {
+      "source": "/account/terms",
+      "destination": "/api/account/contact?what=terms"
+    },
+    {
+      "source": "/account/email",
+      "destination": "/api/account/contact?what=email"
+    },
+    {
       "source": "/moderation/report",
       "destination": "/api/moderation/report"
     },

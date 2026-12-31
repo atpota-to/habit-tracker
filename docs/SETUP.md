@@ -56,6 +56,13 @@ on a server of its own) — plus **Supabase**.
   `trackerapp_feed_entries` as `sql/033_feed_view.sql` makes it since
   `trackerapp_025_review_fixes`, so there is nothing to apply there. A fresh
   project needs 033 before the app.
+- ▢ **The terms step and the account's email** (D-39, D-40; `docs/EMAIL.md`):
+  apply `sql/034_terms_and_email.sql`, then deploy the backend and the web.
+  From then on every account is asked once to accept the terms. Until 034 is
+  in, nobody is asked and nothing breaks. `ENABLE_EMAIL` is a second, separate
+  step: set it only once the policy's words (`src/constants/legal.js`) have
+  been read and are live, since it adds a line to the host's sign-in page and
+  starts keeping addresses. Nothing sends mail.
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
   and the consumer runs on them (§6).
 - ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
@@ -110,6 +117,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/030_group_declarations.sql` | `trackerapp_group_declarations` (the `org.atgrp.declaration` records the consumer indexes, for Find a group); apply before the consumer that indexes them | on + public SELECT |
 | `sql/031_groups_account_deletion.sql` | `trackerapp_account_dids`, `trackerapp_forget_index`, `trackerapp_forget_private` and `trackerapp_sweep_sessions` again, now knowing 029's and 030's tables and the app's sessions as a group; after 028 to 030, and again after any re-run of 028 | (functions and a view) |
 | `sql/032_bluesky_graph.sql` | `trackerapp_graph_settings`, `trackerapp_bsky_follow_records`, `trackerapp_bsky_block_records` (the Bluesky follows and blocks of accounts that count them here, D-36), the views over both sources, `trackerapp_accounts_here`, `trackerapp_settle_graph`, and 031's `trackerapp_account_dids` and `trackerapp_forget_index` again; after 031, before the consumer that writes it, and again after any re-run of 028 or 031 | on + public SELECT (public records, all of them); the settling is service-role only |
+| `sql/034_terms_and_email.sql` | `trackerapp_terms_acceptances` (who accepted which version of the terms, D-39) and `trackerapp_account_emails` (the address an account's host gave at sign-in, whether it is confirmed, the news choice, and `withheld`, set by hand for someone who asked us not to keep it; D-40), with 032's `trackerapp_account_dids` and 031's `trackerapp_forget_private` again; after 032, before the backend that reads them, and again after any re-run of 028, 031 or 032 | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/033_feed_view.sql` | `trackerapp_feed_entries`, what the Following and All feeds and a profile's check-ins read (D-38): public entries of trackers that are public now. After 026, before the app that reads it, and again after any migration that adds a column to `…_entry_records` | (a view, `security_invoker`) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
@@ -259,6 +267,7 @@ import the same repo twice.
 | `FRONTEND_URL` | `https://<frontend-domain>` (allowed redirect target) |
 | `ENABLE_SPACES` | optional, `true` for private spaces (atproto Spaces, `docs/SPACES.md`) |
 | `ENABLE_GROUPS` | optional, `true` for Atmosphere Groups (needs `ENABLE_SPACES`; `docs/GROUPS.md`) |
+| `ENABLE_EMAIL` | optional, `true` to ask each account's host for its email address at sign-in (`account:email`) and keep it (D-40, `docs/EMAIL.md`; needs `sql/034`). Off, nothing is asked for or kept |
 | `GROUP_HOST_URL` | optional, the group host New group starts groups on; unset, groups can be joined but not started |
 | `OAUTH_GROUP_REDIRECT_URI` | optional, defaults to `/groups/callback` beside `OAUTH_REDIRECT_URI` |
 | `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in, and signing in as a group: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
@@ -275,6 +284,11 @@ import the same repo twice.
 > deploy — that would make `client_uri` and `jwks_uri` (derived from `BASE_URL`)
 > point at a dead URL and break OAuth. `NODE_ENV=production` is set by Vercel
 > automatically (it's also what enforces "a private key is required").
+>
+> `ENABLE_EMAIL` adds one scope too (`account:email`, its own line on the
+> host's page). People signed in before keep working without it, and bring
+> their address with their next sign-in. A host that refuses the word is asked
+> again without it.
 >
 > Turning on `ENABLE_SPACES` or `ENABLE_GROUPS` adds scopes to sign-in, so people
 > signed in before need to sign out and in again; an authorization server that
