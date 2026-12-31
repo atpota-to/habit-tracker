@@ -16,7 +16,7 @@
 
 // The date the pages take effect, printed at the top of Privacy and Terms:
 // the day they went live. Move it on with every change to their words.
-export const POLICY_DATE = 'December 29, 2026'
+export const POLICY_DATE = 'December 31, 2026'
 
 export { CONTACT_EMAIL } from './app.js'
 
@@ -34,6 +34,7 @@ export const PRIVACY = [
     'Workout routes are off unless you turn them on, and a public route stays public.',
     'We keep our own copy of public records, including “Off your profile” trackers and their entries, so we can show feeds, friends, challenges and levels. Nothing you keep in a private space is in that copy.',
     'Besides that copy, our server keeps only what it needs to sign you in and run a few features: sign-in details, reports you send, reminder times if you turn reminders on, and supporter status if you choose to pay (and, in the iOS app, a random ID that links App Store purchases to your account).',
+    'A group started in {app} is kept on a group host we run: the group’s own account, who is in it and who has asked to join. What members put in a group stays in their own accounts.',
     'On iPhone and iPad, Apple Health is optional. What the app reads from it stays on your device unless you choose to copy a tracker’s figures into your account.',
     'We don’t sell your data, show ads, or use analytics or advertising trackers.',
   ]],
@@ -57,7 +58,7 @@ export const PRIVACY = [
     '**Totals and goals:** anything worked out from a private column is kept just as private.',
     '**Areas:** if an Area includes trackers from your private space, that list is kept in your private space, not in the public Area.',
   ]],
-  ['p', '**Atmosphere Groups.** You can join, start or run a group that has an account of its own, kept by a group host. That host has its own privacy policy. It knows who is in the group, who has asked to join and what they wrote when they asked. What you put in a group’s space stays with your account host, off the public network. The group’s members, its host and any app a member signs in to can read it. A group’s admins can choose to list it publicly so other people can find it.'],
+  ['p', '**Atmosphere Groups.** You can join, start or run a group that has an account of its own, kept by a group host. A group started in {app} since December 31, 2026 is kept by a host we run, at groups.ethogram.app, and this policy covers it (see What our server keeps). Any other group is kept by another host, which has its own privacy policy. A group’s host knows who is in the group, who has asked to join and what they wrote when they asked. What you put in a group’s space stays with your account host, off the public network. The group’s members, its host and any app a member signs in to can read it. A group’s admins can choose to list it publicly so other people can find it.'],
   ['h', 'Location'],
   ['p', 'Workout routes are off unless you turn them on for a tracker. When you do, you choose Public or A private space.'],
   ['ul', [
@@ -82,13 +83,14 @@ export const PRIVACY = [
   ['h', 'What our server keeps'],
   ['ul', [
     '**Sign-in:** your account ID, the access tokens your account host gives us so we can save records on your behalf, and a session token for your browser that runs out after 30 days. Sign-in steps in progress are deleted within about a day. If you help run an Atmosphere Group, we keep the access tokens its host gives us for that too. Signing out deletes your sessions.',
+    '**Groups we host:** for a group kept at groups.ethogram.app, we keep the group’s own account: its name, address, picture, description, rules and roles, and its public listing if its admins list it. We keep who is in it and their roles, invites, and requests to join with what was written in them. For its moderators, we keep reports sent to the group and what was done about them, including who was removed and by whom. When you sign in to the group host, or let an app act for a group you help run, the host keeps that sign-in until you sign out there, or until it has gone unused for up to 90 days. Leaving a group takes you off its member list. The people who run a group can delete it, which deletes what the host keeps for it. All of this covers people who use that host from another app, too.',
     '**Access to other apps’ data:** signing in also lets {app} save Bookhive and Popfeed records in your account, which it does only when you add a book or a film. If you allow {app} to work with another app’s records in your account, we remember which kinds of records you allowed, so a later sign-in asks for them again. The kinds of records are listed publicly in the app’s sign-in details; who allowed them is not.',
     '**Reports:** when you report an account or a post, we keep your account ID, what you reported, the reason you picked and any details you wrote. Only the people who moderate {app} see reports, and the person you report isn’t told who reported them. We keep a report as long as we need it to review and act on it. Deleting your {app} data deletes the reports you sent, but not those others sent about you.',
     '**Reminders:** if you turn on reminders for a check-in, we keep that device’s push address and keys, and that check-in’s times or random window and time zone, so we know when to remind you. These are deleted when you turn the reminder off, when you sign out, or when your browser’s push service tells us the device is gone. With reminders on, we may also ask your account host to tell us when a group invites you, so we can notify you; that ends when you sign out. On iPhone and iPad, the app makes its reminders on the device itself, and sends us nothing about them.',
     '**Supporters:** if you choose to support {app}, Stripe, Apple’s App Store or Patreon handles the payment, and we never see your card or your Apple Account. We keep your account ID, your plan, whether your support is active, when it renews or ends, and the payment service’s IDs for it: Stripe’s customer and subscription IDs, the App Store’s transaction ID and whether it was a test purchase, or your Patreon member ID, which we record by hand when you support {app} on Patreon and ask for the supporter badge. For the App Store, the iOS app asks us for a random ID for your account (when you open its support options, or when it finds an App Store subscription on your device), so we can match Apple’s updates to your account, and we keep a log of those updates. Supporter records from before December 2026 also keep your handle. Being a supporter shows as a public badge, but not your plan or how you pay.',
     '**Index of public records:** to show feeds, friends, challenges, levels and notifications, we keep a copy of the public {app} records published on the network, including ones set to “Off your profile”. Those stay out of feeds and off your profile, but they count toward your level and toward challenges you join. Nothing kept in a private space is in the index. When a record is deleted from an account, or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within about six weeks if your account host stops answering us and the network has nothing new from your account.',
     '**Bluesky follows and blocks:** if you choose to count who you follow and block on Bluesky in {app} too, we keep a copy of those lists while the setting is on. They’re already public in your account, and they include people who don’t use {app}. Anyone here you follow is told that you do. Turning the setting off, or deleting your {app} data, deletes the copy.',
-    '**Server logs:** our hosting provider keeps standard request logs (such as IP addresses and times) to run and secure the service, and our own logs may include your account ID.',
+    '**Server logs:** our hosting provider keeps standard request logs (such as IP addresses and times) to run and secure the service, and our own logs may include your account ID. The group host keeps its own logs of requests for up to 30 days, which may include account IDs.',
   ]],
   ['h', 'On your device'],
   ['p', 'The app keeps a copy of your data, your session token and changes waiting to sync in your browser’s storage, so it opens quickly and works offline. Signing out removes the session token. Deleting your {app} data clears that account from the device you do it on, and from your other devices the next time they connect while signed in. On a device you’ve signed out of, forget the account in Accounts. Clearing your browser’s data for {app} removes the rest.'],
@@ -103,12 +105,13 @@ export const PRIVACY = [
     '**Your account host** (for example Bluesky) stores your records.',
     '**Vercel** hosts the app and our server.',
     '**Supabase** hosts our database, including our index of public records.',
+    '**DigitalOcean** hosts our group host, with daily backups, and the server that keeps our index of public records up to date.',
     '**Stripe** handles payments, only if you support {app}.',
     '**Apple’s App Store** handles payments made in the iOS app, only if you support {app} there.',
     '**Patreon** handles payments if you support {app} there.',
     '**Apple Health** on your iPhone or iPad, only if you link a tracker to it (see Apple Health). Apple’s privacy policy covers what it keeps.',
     '**Your browser’s push service** (Google, Apple or Mozilla, depending on your browser) delivers reminders, only if you turn them on. The message is encrypted for your browser.',
-    '**Group hosts:** if you join, start or run an Atmosphere Group, our server passes what you do there to that group’s host.',
+    '**Group hosts:** if you join, start or run an Atmosphere Group, our server passes what you do there to that group’s host. For a group at groups.ethogram.app, that host is ours.',
     '**Bluesky’s public services, the PLC directory and Google Public DNS:** the app looks up profiles and checks handles through these, which means they can see your IP address when it does.',
     '**Bluesky posts:** when you share something to Bluesky, it becomes a public Bluesky post in your account.',
     '**Bookhive and Wikidata:** when you look for a book or a film, the words you type go to Bookhive’s or Wikidata’s search, and a book’s cover is loaded from where Bookhive keeps it (such as Goodreads’ image servers), which means they can see your IP address when it does.',
@@ -117,6 +120,7 @@ export const PRIVACY = [
   ['ul', [
     'Delete any tracker or entry in the app, or delete records with your account host.',
     'Delete your {app} data in Settings, under [[Delete account|/settings/delete-account]]: your records, what our server keeps under your account, and the copy on your device. The same page opens your account host’s own, where you can delete the whole account.',
+    'Leave an Atmosphere Group on its page. Deleting your {app} data doesn’t take you out of a group or delete a group you started, so leave or delete it first.',
     'Sign out to delete your sign-in sessions and reminder subscriptions from our server.',
     'Turn reminders off for a check-in at any time.',
     'Manage or cancel support from Settings, or, for support through the App Store, in your Apple Account’s subscription settings, and for support on Patreon, on Patreon.',
@@ -128,11 +132,12 @@ export const PRIVACY = [
     '**Our index of public records:** we keep a copy only while the original exists. When you delete a record or your account, we remove our copy once the network tells us.',
     '**Sign-in sessions:** until you sign out, or 30 days for a session token. When you delete your {app} data we take your account ID off them, and keep a mark that they ended for a year, so your other devices can clear themselves.',
     '**Reminders:** until you turn them off or sign out.',
+    '**Groups we host:** until the people who run a group delete it. Your place in a group goes when you leave it or are removed.',
     '**Supporter records:** we keep them after your support ends, marked as ended, along with the log of updates for App Store support. When you delete your {app} data we take your account ID off them. Stripe, Apple and Patreon keep their own billing records.',
     '**The App Store random ID:** until you delete your {app} data, whether or not you went on to support {app}, because a purchase made with it later must still find your account.',
     '**Reports:** as long as we need them to review and act on them. Those you sent go when you delete your {app} data.',
     '**Accounts that are gone:** if your account host tells us it no longer has your account, we delete what our server keeps under it, within about two weeks. If the account is deactivated, suspended or taken down, we remove our copy of its public records and its reminders, keep your account ID and check with your host once a day, and delete the rest after 90 days.',
-    '**Backups and logs:** copies in backups and server logs expire in the normal course of operations.',
+    '**Backups and logs:** copies in backups and server logs expire in the normal course of operations. The group host is backed up daily and its backups are kept for up to three weeks, so a deleted group can stay in one that long.',
   ]],
   ['h', 'Your rights'],
   ['p', 'Depending on where you live, you may have the right to see the personal data we hold about you, correct it, delete it, get a copy of it, or object to or limit how we use it. Since most of your {app} data is in your own account, you can already see, export and delete it with any Atmosphere app or tool. To ask us about anything on our server, email contact@atpota.to. We’ll confirm the request comes from you, usually by checking that you control the account it’s about, and reply within 30 days or sooner if the law requires.'],
@@ -168,7 +173,7 @@ export const TERMS = [
     'try to get into other people’s accounts or data, or interfere with the service, for example by overloading it',
   ]],
   ['h', 'Moderation'],
-  ['p', 'Anyone can report an account or post from inside the app. We may hide content or accounts from {app}’s feeds and stop serving an account that breaks these terms. We can’t delete records from your account, because your account host holds them, but we can stop showing them in {app}.'],
+  ['p', 'Anyone can report an account or post from inside the app. We may hide content or accounts from {app}’s feeds and stop serving an account that breaks these terms. We can’t delete records from your account, because your account host holds them, but we can stop showing them in {app}. A group kept on our group host is different: we can take down a group that breaks these terms.'],
   ['h', 'Supporting {app}'],
   ['p', 'Support is optional, through a monthly or yearly subscription handled by Stripe, or by Apple’s App Store in the iOS app, or through a membership on Patreon, which Patreon bills, cancels and refunds under its own terms. A subscription renews until you cancel, which you can do at any time from Settings, or for the App Store in your Apple Account’s subscription settings, and for Patreon on Patreon. Cancelling stops future charges. Supporters get a public badge.'],
   ['p', '**Refunds:** payments are generally final, and cancelling doesn’t refund the current period. If a problem on our side keeps you from using what you paid for, contact us within 7 days and we’ll look at it case by case. Please contact us before disputing a charge with your bank. For support through the App Store, Apple bills, cancels and refunds under its own terms, so ask Apple for a refund there, and for support on Patreon, ask Patreon. None of this limits refund rights the law gives you.'],

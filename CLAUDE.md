@@ -120,7 +120,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   group-host, pinned, on a droplet of its own at `groups.ethogram.app`, a
   group's address `<name>.ethogram.app`): the settings, the proxy, and the
   setup, upgrade and backup scripts. Installed 2026-12-31 on the droplet
-  `ethogram-groups`; the app isn't pointed at it yet. This folder is the
+  `ethogram-groups`, and where New group starts groups since then. This folder is the
   source: change a file here and send it, never on the droplet. Its
   `README.md` says where it stands, and the one rule it puts on everything
   else: nothing of ours sets a cookie for `.ethogram.app`.
@@ -608,7 +608,9 @@ effective date), drawn by `src/screens/legal/LegalPage.jsx`, public signed out
 About section, and named in the OAuth client metadata as `policy_uri` and
 `tos_uri` (`backend/lib/config.js#legalUris`). A change to what the app or the
 server keeps, where data goes, or which services it uses should be carried
-into those pages, with `POLICY_DATE` moved on.
+into those pages, with `POLICY_DATE` moved on. That includes the group host
+(`group-host/`): how long it keeps logs and backups are periods the policy
+names (`docs/design/account-deletion.md` §15.1).
 
 ## Frontend state & offline
 
@@ -1950,10 +1952,10 @@ only guesses what to offer; a refusal is said in the host's words
 (`groupErrorWords`).
 
 Gated on both `ENABLE_SPACES` and `ENABLE_GROUPS`, with `GROUP_HOST_URL` naming
-the host New group starts groups on (`https://canopy.site` in production; the
-host of our own, `https://groups.ethogram.app`, is up since 2026-12-31 and the
-setting hasn't been moved to it: `group-host/README.md`, "Pointing the app at
-it"; unset, groups can be joined and run but not started). `/oauth/session`'s
+the host New group starts groups on (`https://groups.ethogram.app` in production
+since 2026-12-31, the host of our own in `group-host/`; `https://canopy.site`
+before it, where groups started earlier stay; unset, groups can be joined and
+run but not started). `/oauth/session`'s
 `capabilities` says `groups`, `groupHost`, `groupGrant` (false for a sign-in
 from before groups were on: sign out and in again) and `groupNotify`. Sign-in
 adds the published set `include:org.atgrp.authParticipate`, a grant to list your
