@@ -24,10 +24,13 @@ public extension TrackerStore {
     ///   `visibility` it takes the account's (D-6). A health tracker has no
     ///   default: every flow asks first, so one that got here unasked stays off
     ///   your profile (D-35).
-    /// - Returns: nil with no account.
+    /// - Parameter free: it is for someone else's challenge, which counts
+    ///   toward no limit (D-43).
+    /// - Returns: nil with no account, or where the free limits leave no room
+    ///   for one (said).
     @discardableResult
-    func createTracker(_ substrate: Substrate, fields: JSONObject, space: String? = nil) -> RepoRecord? {
-        guard !noAccount else { return nil }
+    func createTracker(_ substrate: Substrate, fields: JSONObject, space: String? = nil, free: Bool = false) -> RepoRecord? {
+        guard !noAccount, free || refuseFull() == nil else { return nil }
         let collection = substrate.collection
         let space = space.flatMap { $0.isEmpty ? nil : $0 }
         let rkey = ids.tid(), now = nowIso
@@ -194,9 +197,16 @@ public extension TrackerStore {
         updateTracker(t, ["goal": .remove])
     }
 
-    /// Archives it, or brings it back, by what `t` says.
-    func toggleArchive(_ t: RepoRecord) {
-        updateTracker(t, ["archivedAt": jsTruthy(t.value["archivedAt"]) ? .remove : .set(.string(nowIso))])
+    /// Archives it, or brings it back, by what `t` says. Bringing one back
+    /// needs room under the free limits (D-43); without it, it is refused and
+    /// said.
+    @discardableResult
+    func toggleArchive(_ t: RepoRecord) -> OkResult {
+        guard !noAccount else { return OkResult(ok: false) }
+        let isArchived = jsTruthy(t.value["archivedAt"])
+        if isArchived, let refusal = refuseFull() { return OkResult(ok: false, refusal: refusal) }
+        updateTracker(t, ["archivedAt": isArchived ? .remove : .set(.string(nowIso))])
+        return OkResult(ok: true)
     }
 
     func setVisibility(_ t: RepoRecord, _ visibility: String) {

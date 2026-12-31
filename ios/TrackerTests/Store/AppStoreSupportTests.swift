@@ -102,7 +102,7 @@ import TrackerKit
     }
 
     private var sheet: SupportSheetContent {
-        SupportSheetModel.resolve(model.inputs(online: true, signedIn: true, backendConfigured: true)) { _ in "that day" }
+        SupportSheetModel.resolve(model.inputs(online: true, signedIn: true, backendConfigured: true), now: Date()) { _ in "that day" }
     }
 
     private var words: [String] { toasts.toasts.map(\.message) }

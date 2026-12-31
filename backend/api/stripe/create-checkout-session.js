@@ -19,7 +19,7 @@
 
 const config = require('../../lib/config');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
-const { getStripe, priceIdForPlan } = require('../../lib/stripe');
+const { DID_KEY, getStripe, priceIdForPlan } = require('../../lib/stripe');
 
 module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') {
@@ -61,7 +61,7 @@ module.exports = async (req, res) => {
     // Metadata rides on both the session and the subscription so the webhook can
     // recover the DID from whichever object it receives.
     const metadata = {
-      user_did: validation.userDid,
+      [DID_KEY]: validation.userDid,
       plan,
       source: 'tracker-app',
     };
@@ -75,6 +75,9 @@ module.exports = async (req, res) => {
       billing_address_collection: 'auto',
       line_items: [{ price: priceId, quantity: 1 }],
       allow_promotion_codes: true,
+      // Tax where the account is registered to collect it (Stripe's Tax
+      // settings), which is nowhere until it says so.
+      automatic_tax: { enabled: true },
       success_url: `${domain}/settings?support=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${domain}/settings?support=cancelled`,
       expires_at: expiresAt,

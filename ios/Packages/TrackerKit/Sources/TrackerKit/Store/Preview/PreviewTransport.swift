@@ -46,6 +46,7 @@ struct PreviewTransport: HTTPTransport {
     let appView: Later<PreviewAppView>?
     let catalogues: PreviewCatalogues
     var stripe: PreviewArguments.Stripe?
+    var limits: FreeLimits?
 
     /// Made when it is first asked for, once: indexing four thousand records
     /// has no place in a launch that never reads them.
@@ -171,7 +172,8 @@ struct PreviewTransport: HTTPTransport {
         case .appstore: ["active": true, "tier": "yearly", "source": "apple", "sources": ["apple"]]
         case .off, .configured, nil: .null
         }
-        return .previewJSON(["success": true, "authenticated": true, "stripeConfigured": .bool(stripe != .off),
+        let free: JSONValue = limits.map { ["trackers": $0.trackers.map { .int($0) } ?? .null, "boards": $0.boards.map { .int($0) } ?? .null] } ?? .null
+        return .previewJSON(["success": true, "authenticated": true, "limits": free, "stripeConfigured": .bool(stripe != .off),
                              "appStoreConfigured": .bool(stripe == .appstore), "supporter": supporter, "billing": Self.billing(host.faults.deletion.billing)])
     }
 

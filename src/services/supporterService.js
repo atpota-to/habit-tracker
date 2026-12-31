@@ -54,7 +54,8 @@ export function openBillingPortal(oauthClient) {
 }
 
 // Read the signed-in user's support info. Returns
-//   { ok, supporter: { active, tier, source, sources } | null, stripeConfigured: bool | null }
+//   { ok, supporter: { active, tier, source, sources, endedAt } | null, stripeConfigured: bool | null,
+//     limits: { trackers, boards } | null }
 // `ok` is true only for a status the backend actually answered (a 200 with a
 // JSON body): then `supporter: null` means "not a supporter". A failed read
 // (no backend or session, offline, a non-2xx such as a 503, a thrown fetch, a
@@ -65,9 +66,11 @@ export function openBillingPortal(oauthClient) {
 // `billing` is every support that isn't over, whatever it came through
 // (docs/design/account-deletion.md §9.2: `[{ provider, renews, until }]`), or
 // null when it couldn't be read or the backend is too old to say.
+// `limits` is what the app allows without supporting it (D-43), and
+// `supporter.endedAt` when support that is over ended (utils/limits.js).
 export async function fetchSupportInfo(oauthClient) {
   const token = oauthClient?.sessionToken
-  const unknown = { ok: false, supporter: null, stripeConfigured: null, billing: null }
+  const unknown = { ok: false, supporter: null, stripeConfigured: null, billing: null, limits: null }
   if (!BACKEND_URL || !token) return unknown
   try {
     const res = await fetch(`${BACKEND_URL}/api/stripe/status`, {
@@ -81,6 +84,7 @@ export async function fetchSupportInfo(oauthClient) {
       supporter: data.supporter || null,
       stripeConfigured: typeof data.stripeConfigured === 'boolean' ? data.stripeConfigured : null,
       billing: Array.isArray(data.billing) ? data.billing : null,
+      limits: data.limits || null,
     }
   } catch {
     return unknown

@@ -13,6 +13,7 @@ import { useTrackers } from '../../state/trackerStore.js'
 import { libraryOf } from '../../utils/library.js'
 import BookSheet from './BookSheet.jsx'
 import FilmSheet from './FilmSheet.jsx'
+import { isReadOnly, readOnlyWords } from '../../utils/limits.js'
 import c from './Library.module.css'
 
 /** The sheet for a tracker that is gone, archived, or not a library. */
@@ -28,7 +29,7 @@ export function GoneSheet({ open, onClose, tracker }) {
         </Button>
       }
     >
-      <p className={c.status}>{!tracker ? 'This tracker is gone.' : tracker.value?.archivedAt ? 'This tracker is archived.' : 'Only a Books or Films tracker keeps these.'}</p>
+      <p className={c.status}>{!tracker ? 'This tracker is gone.' : tracker.value?.archivedAt ? 'This tracker is archived.' : tracker.overLimit ? readOnlyWords(tracker.overLimit) : 'Only a Books or Films tracker keeps these.'}</p>
     </ResponsiveSheet>
   )
 }
@@ -108,7 +109,7 @@ export default function LibrarySheet({ open, onClose, trackerUri = null, uri = n
   const { trackers } = useTrackers()
   const tracker = (trackerUri && trackers.find((t) => t.uri === trackerUri)) || null
   const id = libraryOf(tracker)
-  if (!tracker || !id || tracker.value?.archivedAt) return <GoneSheet open={open} onClose={onClose} tracker={tracker} />
+  if (!tracker || !id || isReadOnly(tracker)) return <GoneSheet open={open} onClose={onClose} tracker={tracker} />
   if (id === 'books') return <BookSheet open={open} onClose={onClose} trackerUri={trackerUri} uri={uri} />
   return <FilmSheet open={open} onClose={onClose} trackerUri={trackerUri} uri={uri} film={film} />
 }

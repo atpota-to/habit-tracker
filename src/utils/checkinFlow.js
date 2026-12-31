@@ -69,6 +69,7 @@ import {
   weekStart,
 } from './checkin.js'
 import { paceClause, paceReading } from './trackerPage.js'
+import { isReadOnly } from './limits.js'
 
 // Noon on a day key, local: "now" for a card's day.
 const dayNoon = (key) => {
@@ -1081,7 +1082,7 @@ export function sequenceFor(checkin, occurrence, trackers, entriesByTracker, lat
     if (typeof uri !== 'string' || seen.has(uri) || isSpaceUri(uri)) continue
     seen.add(uri)
     const t = byUri.get(uri)
-    if (!t || t.value?.archivedAt || hasConnection(t)) continue
+    if (!t || isReadOnly(t) || hasConnection(t)) continue
     const q = queued.get(uri)
     const status = q ? 'ask' : answered.has(uri) ? 'answered' : skipped.has(uri) && !loggedOn(t) ? 'skipped' : 'logged'
     all.push({ uri, tracker: t, status, later: !!q?.later })

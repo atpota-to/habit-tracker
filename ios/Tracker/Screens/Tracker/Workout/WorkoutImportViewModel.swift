@@ -55,6 +55,7 @@ import TrackerKit
     var refusal: String? {
         guard let tracker else { return "This tracker is gone." }
         if tracker.tracker.isArchived { return "This tracker is archived." }
+        if let limit = tracker.overLimit { return LimitsWords.readOnly(limit) }
         return Workout.isWorkout(tracker) ? nil : "Only a workout takes files."
     }
 

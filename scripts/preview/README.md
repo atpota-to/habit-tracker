@@ -347,7 +347,9 @@ accessibility tree).
 --stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
                      configured (no subscription), supporter (an active one), appstore
                      (an active one through the App Store only), appstore-ending (that one
-                     cancelled, not over yet) or patreon
+                     cancelled, not over yet), patreon or ended (over ten days ago)
+--limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers
+                     and custom boards (5/1, 5, -/1); brings --stripe configured
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
 --terms <mode>       what the fake BFF says about the terms (D-40, below): accepted | due |
@@ -1214,7 +1216,7 @@ its 4 seconds and then presses the card's label, as `--click "A workout"`
 and `--click Run` do. After a `--type` the harness waits two frames, so what
 the typing shows (the offer) is in the shot.
 
-## `--stripe <off|configured|supporter|appstore|appstore-ending|patreon>`
+## `--stripe <off|configured|supporter|appstore|appstore-ending|patreon|ended>`
 
 What `/api/stripe/status` says (without the flag it answers an empty success,
 which the app reads as "unknown", as before): `off` (Stripe isn't set up: the
@@ -1222,7 +1224,8 @@ Support row goes), `configured` (no subscription: Monthly and Yearly),
 `supporter` (an active monthly one: "Supporter", Manage), `appstore` (an
 active yearly one bought in the iOS app and none through Stripe: no Manage,
 the line that says it is changed in the Apple Account's settings),
-`appstore-ending` (that one cancelled, with weeks left) and `patreon`. Each
+`appstore-ending` (that one cancelled, with weeks left), `patreon` and
+`ended` (a monthly one over ten days ago, inside the 30 days). Each
 answers `billing` as the server does, which Delete account's page reads
 (without the flag that page says what it says when it can't tell). Checkout and the
 billing portal are form POSTs; the fake BFF answers them 204, so the page
@@ -1232,6 +1235,19 @@ stays put, and `--verbose` prints the Stripe URL it would have opened.
 node scripts/preview/shoot.mjs --stripe supporter /settings --full
 node scripts/preview/shoot.mjs --stripe appstore /settings --click "Support the app" --tag sheet
 node scripts/preview/shoot.mjs --stripe configured --verbose /settings --click "Support the app" --click Monthly --tag checkout
+```
+
+## `--limits <trackers>[/<boards>]`
+
+The free limits the same answer carries (D-43): `5/1` leaves the sample
+account's five oldest active trackers in use and the rest read only, and the
+older of the `dashboards` variant's boards editable. A supporter
+(`--stripe supporter`) or `--stripe ended` lifts them. What a run says of them
+is `check-limits`' to assert; this is for looking.
+
+```
+node scripts/preview/shoot.mjs --limits 5/1 --variant dashboards detail:Run /trackers/board /trackers/new
+node scripts/preview/shoot.mjs --limits 5/1 --stripe ended /settings --click "Support the app" --tag sheet
 ```
 
 ## `--report <sent|not-set-up|signed-out|rate-limited|error|hold>`

@@ -563,7 +563,7 @@ public enum Challenge {
         let tplSport = wantsWorkout ? Workout.storedSportOf(tplWorkout) : nil
         return trackers.filter { t in
             let tv = t.value
-            guard !jsTruthy(tv["archivedAt"]), t.substrate?.rawValue == substrate else { return false }
+            guard !t.isReadOnly, t.substrate?.rawValue == substrate else { return false }
             if wantsWorkout {
                 guard Workout.isWorkout(t) else { return false }
                 if let tplSport, Workout.storedSportOf(t).map({ JSText.utf8Equal($0, tplSport) }) != true { return false }

@@ -15,6 +15,7 @@ import { LIBRARIES, libraryOf } from '../utils/library.js'
 import { listCollections, runOps } from '../services/libraryService.js'
 import { useSync } from './syncStore.js'
 import { getTrackerState, networkAccount, syncLibraryCount } from './trackerStore.js'
+import { isReadOnly } from '../utils/limits.js'
 
 const listeners = new Set()
 let state = {}
@@ -43,7 +44,7 @@ function entryFor(id) {
   return state[keyFor(acct.did, id)] || EMPTY
 }
 
-// Count every tracker of this library (not archived, never in a space) from
+// Count every tracker of this library (not read only, never in a space) from
 // the records just read.
 function countAll(id, records, capped) {
   const lib = LIBRARIES[id]
@@ -51,7 +52,7 @@ function countAll(id, records, capped) {
   if (!counted) return
   const trackers = getTrackerState().trackers || []
   for (const t of trackers) {
-    if (t.space || t.value?.archivedAt || libraryOf(t) !== id) continue
+    if (t.space || isReadOnly(t) || libraryOf(t) !== id) continue
     syncLibraryCount(t, counted, { capped })
   }
 }

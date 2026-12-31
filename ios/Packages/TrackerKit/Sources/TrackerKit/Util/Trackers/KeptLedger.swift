@@ -126,12 +126,12 @@ public extension Kept {
     // MARK: The day's count
 
     /// `keptOn(trackers, entriesByTracker, date, now)`: over the trackers with
-    /// a goal that aren't archived, how many met it on one day.
+    /// a goal that aren't read only, how many met it on one day.
     static func keptOn(_ trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]], date key: String, now: Date,
                        cal: JSCalendar, viewer: UnitsViewer, log: LogSink = .silent) -> KeptCount {
         let ctx = ProjectContext(trackers: trackers, entriesByTracker: entriesByTracker)
         var count = KeptCount(kept: 0, total: 0)
-        for t in trackers where !jsTruthy(t.value["archivedAt"]) && t.hasActiveGoal {
+        for t in trackers where !t.isReadOnly && t.hasActiveGoal {
             count.total += 1
             if keptOnDate(t, entries: entriesByTracker[t.uri] ?? [], date: key, now: now, cal: cal, viewer: viewer,
                           ctx: ctx, log: log) == true { count.kept += 1 }

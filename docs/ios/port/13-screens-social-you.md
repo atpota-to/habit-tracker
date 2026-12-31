@@ -4272,7 +4272,8 @@ session; `openBillingPortal` posts `{ session_token }`. On iOS the file
   and Stripe is on (`manageStripe`) → `Manage your support` (disabled
   offline) → `openBillingPortal(oauthClient)`; else nothing to press.
 - not a supporter: description `Support pays for running the app, and a
-  supporter badge shows beside your name. Nothing you track depends on it.`;
+  supporter badge shows beside your name.` (with free limits set, 24 §8's
+  words; 00 C-304);
   Stripe → `Monthly` (primary sm; busy `Opening checkout`) and `Yearly`
   (secondary sm) → `startCheckout(oauthClient, plan)`; Patreon → `On
   Patreon`; with Stripe the note `Checkout shows the price before you pay,

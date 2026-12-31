@@ -61,6 +61,7 @@ import MissingRecord, { useRefusedCard } from '../shared/MissingRecord.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { isWorkout, sportOf } from '../../utils/workout.js'
 import { APP_NAME } from '../auth/Brand.jsx'
+import { isReadOnly } from '../../utils/limits.js'
 import s from './Tracker.module.css'
 
 /** Is a record's repo the signed-in account's? */
@@ -272,7 +273,7 @@ function Page({ tracker }) {
   // On desktop a double stop comes before the foot, so Start is not the first thing under the head.
   const time = substrateOf(tracker) === 'time'
   // A workout's Import (P8.6): its name starts with the word it shows (WCAG 2.5.3).
-  const sport = isWorkout(tracker) && !tracker.value?.archivedAt ? sportOf(tracker) : null
+  const sport = isWorkout(tracker) && !isReadOnly(tracker) ? sportOf(tracker) : null
   return (
     <Screen name="tracker" labelledBy={titleId} data-tabbar={phone && hasFoot ? 'off' : undefined}>
       <div className={s.page}>

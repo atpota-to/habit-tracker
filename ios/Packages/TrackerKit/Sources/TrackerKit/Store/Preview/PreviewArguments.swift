@@ -36,6 +36,9 @@
 //                             unless said; `system` asks the phone itself
 //   -stripe <off|configured|supporter|appstore>   what the backend says of
 //                             supporting the app; left out, that it can't say
+//   -limits <trackers>[/<boards>]   what the backend lets an account use
+//                             without supporting the app (D-43): `5/1`, or
+//                             `5` for trackers alone; left out, no limit
 //   -support-state <name>     the Support sheet as it is in one state
 //                             (`SupportSample`), whatever anyone says
 //   -storekit                 ask the App Store what is sold, and buy from it.
@@ -171,6 +174,7 @@ public struct PreviewArguments: Sendable, Hashable {
     public var unread: Bool
     public var push: Push
     public var stripe: Stripe?
+    public var limits: FreeLimits?
     public var supportState: SupportSample?
     public var storeKit: Bool
     public var referrals: Int
@@ -199,7 +203,8 @@ public struct PreviewArguments: Sendable, Hashable {
     public init(_ variant: String = "default", route: String? = nil, now: String? = nil, clock: String? = nil, social: Bool = false,
                 appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false, offlineAfter: Int = 0,
                 offlineWhenTold: Bool = false, booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
-                region: String? = nil, unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, supportState: SupportSample? = nil,
+                region: String? = nil, unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, limits: FreeLimits? = nil,
+                supportState: SupportSample? = nil,
                 storeKit: Bool = false, referrals: Int = 0, referral: String? = nil, accounts: Bool = false,
                 bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil, glance: Bool = false,
                 deleting: Bool = false, deletes: DeletionSample? = nil, keep: Keep? = nil, groups: Bool = false,
@@ -236,7 +241,9 @@ public struct PreviewArguments: Sendable, Hashable {
         self.region = region
         self.unread = unread
         self.push = push
-        self.stripe = stripe
+        // Limits come only with something to buy.
+        self.stripe = stripe ?? (limits == nil ? nil : .configured)
+        self.limits = limits
         self.supportState = supportState
         self.storeKit = storeKit
         self.referrals = referrals
@@ -296,7 +303,7 @@ public struct PreviewArguments: Sendable, Hashable {
                   offline: has(.offline), offlineAfter: try value(.offline).map(Self.seconds) ?? 0, offlineWhenTold: value(.offline) == Self.told,
                   booting: has(.booting), firstLoad: try one(.firstLoad, FirstLoad.self),
                   cold: has(.cold), units: try value(.units).map(Self.units), region: value(.region), unread: has(.unread),
-                  push: try one(.push, Push.self) ?? .granted, stripe: try one(.stripe, Stripe.self),
+                  push: try one(.push, Push.self) ?? .granted, stripe: try one(.stripe, Stripe.self), limits: try value(.limits).flatMap(Self.limits),
                   supportState: try one(.supportState, SupportSample.self), storeKit: has(.storeKit),
                   referrals: try value(.referrals).map(Self.referrals) ?? 0, referral: value(.referral), accounts: has(.accounts),
                   bskyProfile: has(.bskyProfile), bskyLookup: try one(.bskyProfile, HostMode.self), health: try one(.health, Health.self),
@@ -308,7 +315,7 @@ public struct PreviewArguments: Sendable, Hashable {
     private enum Flag: String {
         case fixture = "-fixture", route = "-route", now = "-now", clock = "-clock", social = "-social", spaces = "-spaces", pds = "-pds"
         case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units", region = "-region"
-        case unread = "-unread", push = "-push", stripe = "-stripe", supportState = "-support-state", storeKit = "-storekit"
+        case unread = "-unread", push = "-push", stripe = "-stripe", limits = "-limits", supportState = "-support-state", storeKit = "-storekit"
         case referrals = "-referrals", referral = "-referral"
         case accounts = "-accounts", bskyProfile = "-bsky-profile", health = "-health", glance = "-glance"
         case deleting = "-deleting", deletes = "-deletes", keep = "-keep"
@@ -332,6 +339,17 @@ public struct PreviewArguments: Sendable, Hashable {
     private static func referrals(_ word: String) throws -> Int {
         guard let n = Int(word), 1...100 ~= n else { throw PreviewArgumentError("-referrals \(word): want a whole number from 1 to 100") }
         return n
+    }
+
+    /// `flags.mjs#parseLimits`, less its `-/1`: a value here never starts as a
+    /// flag does.
+    private static func limits(_ word: String) throws -> FreeLimits? {
+        let parts = word.split(separator: "/", omittingEmptySubsequences: false)
+        let counts = parts.compactMap { Int($0) }
+        guard 1...2 ~= parts.count, counts.count == parts.count, counts[0] > 0, counts.allSatisfy({ $0 >= 0 }) else {
+            throw PreviewArgumentError("-limits \(word): want <trackers>[/<boards>], as 5/1 or 5")
+        }
+        return FreeLimits(trackers: counts[0], boards: counts.count > 1 ? counts[1] : nil)
     }
 
     private static let told = "told"

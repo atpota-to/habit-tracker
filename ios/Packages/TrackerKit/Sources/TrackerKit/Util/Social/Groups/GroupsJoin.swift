@@ -49,6 +49,9 @@ public struct JoinModel: Sendable, Hashable {
     public var copyDescription: String
     /// nil in a space, and with no check-ins.
     public var checkin: JoinCheckin?
+    /// Why a copy can't be made: no room for another tracker (D-43). Someone
+    /// else's challenge has none, since its copy counts toward no limit.
+    public var copyRefusal: String?
 
     /// The value of the choice that makes a fresh copy.
     public static let copyValue = "copy"
@@ -104,7 +107,7 @@ public extension Groups {
     static func actionWords(_ main: ActionMain?, name: String?) -> String {
         guard let label = main?.label, !label.isEmpty else { return "" }
         let n = JSText.trim(name ?? "")
-        if n.isEmpty || JSText.includes(label, n) || main?.kind == "milestone" { return label }
+        if n.isEmpty || JSText.includes(label, n) || main?.kind == "milestone" || main?.kind == "support" { return label }
         switch (main?.kind, label) {
         case ("start"?, _), ("stop"?, _), ("unarchive"?, _): return "\(label) \(n)"
         case (_, "Add a note"): return "Add a note to \(n)"

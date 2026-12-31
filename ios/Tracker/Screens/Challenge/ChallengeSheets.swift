@@ -44,8 +44,11 @@ struct JoinChallengeSheet: View {
                             }
                         }
                     }
-                    ChoiceCard(value: JoinModel.copyValue, title: join.copyTitle, description: join.copyDescription) {
-                        if let checkin = join.checkin, state?.offersCheckin(join, inSpace: inSpace) == true {
+                    ChoiceCard(
+                        value: JoinModel.copyValue, title: join.copyTitle, description: join.copyRefusal ?? join.copyDescription,
+                        disabled: join.copyRefusal != nil
+                    ) {
+                        if let checkin = join.checkin, join.copyRefusal == nil, state?.offersCheckin(join, inSpace: inSpace) == true {
                             Toggle(isOn: Binding { state?.ask ?? true } set: { model.addsToCheckin($0) }) {
                                 CheckboxLabel(Groups.checkinWords(checkin))
                             }
@@ -67,6 +70,7 @@ struct JoinChallengeSheet: View {
             Button(JoinChallengeState.button) { Task { await model.join() } }
                 .buttonStyle(.concept(.primary, full: true, busy: busy, busyLabel: JoinChallengeState.busyLabel, waits: !blocker.isEmpty))
                 .accessibilityHint(Text(verbatim: blocker))
+                .disabled(state?.isRefused(join) == true)
         }
         .onChange(of: blocker) { if !blocker.isEmpty { AccessibilityNotification.Announcement(blocker).post() } }
     }

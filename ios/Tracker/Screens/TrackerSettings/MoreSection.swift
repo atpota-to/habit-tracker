@@ -24,7 +24,7 @@ struct MoreSection: View {
                 Button(archived ? "Unarchive" : "Archive", action: model.toggleArchive)
             }
             .buttonStyle(.concept(.secondary, size: .sm))
-            if archived { FormNote(SettingsWords.archivedNote) }
+            if archived { FormNote(SettingsWords.archivedNote) } else if let limit = tracker.overLimit { LimitNote(LimitsWords.readOnly(limit)) }
             FormTight {
                 let export = SettingsWords.export(tracker, entries: entries, parts: store.partsState, locale: clock.locale)
                 let files = TrackerExport(

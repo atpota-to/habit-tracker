@@ -37,6 +37,9 @@ public struct HealthTrackerFacts: Sendable, Hashable {
     /// The store still has it.
     public var exists: Bool
     public var archived: Bool
+    /// Past the free limit (D-43): read only, so it waits as an archived one
+    /// does.
+    public var pastLimit: Bool
     public var repo: HealthRepo
     /// It holds entries logged by hand.
     public var hasManualEntries: Bool
@@ -56,7 +59,7 @@ public struct HealthTrackerFacts: Sendable, Hashable {
     /// That tracker's name, when it's another.
     public var readerName: String?
 
-    public init(uri: String, name: String, exists: Bool = true, archived: Bool = false, repo: HealthRepo,
+    public init(uri: String, name: String, exists: Bool = true, archived: Bool = false, pastLimit: Bool = false, repo: HealthRepo,
                 hasManualEntries: Bool = false, copiedCount: Int = 0, scope: HealthCopyScope? = nil,
                 reads: HealthWorkoutReads? = nil, sport: String? = nil, reader: String? = nil,
                 readerName: String? = nil) {
@@ -64,6 +67,7 @@ public struct HealthTrackerFacts: Sendable, Hashable {
         self.name = name
         self.exists = exists
         self.archived = archived
+        self.pastLimit = pastLimit
         self.repo = repo
         self.hasManualEntries = hasManualEntries
         self.copiedCount = copiedCount
@@ -77,11 +81,15 @@ public struct HealthTrackerFacts: Sendable, Hashable {
     /// What the record itself says; the counts and the reader are the
     /// caller's, from the store.
     public init(tracker t: TrackerRef, hasManualEntries: Bool, copiedCount: Int, reader: TrackerRef?) {
-        self.init(uri: t.uri, name: t.tracker.name, archived: t.tracker.isArchived, repo: HealthRepo(tracker: t),
+        self.init(uri: t.uri, name: t.tracker.name, archived: t.tracker.isArchived, pastLimit: t.overLimit != nil, repo: HealthRepo(tracker: t),
                   hasManualEntries: hasManualEntries, copiedCount: copiedCount, scope: HealthCopyScope.of(tracker: t),
                   reads: HealthCopyScope.reads(tracker: t), sport: Workout.storedSportOf(t), reader: reader?.uri,
                   readerName: reader.flatMap { JSText.utf8Equal($0.uri, t.uri) ? nil : $0.tracker.name })
     }
+
+    /// Why nothing is read, saved or copied for it whatever its link says; nil
+    /// while it takes logs.
+    public var pausedFor: HoldReason? { archived ? .archived : pastLimit ? .pastLimit : nil }
 
     /// Another workout tracker reads this one's sport on this device.
     public var hasOtherReader: Bool {
@@ -113,7 +121,7 @@ public struct HealthDeviceFacts: Sendable, Hashable {
 public enum HoldReason: String, Sendable, Hashable, CaseIterable {
     case notLinked, noRead, noSave, unavailable, notSyncedHere, archived, sensitive, copyingOff
     case deviceOnly, noConsentHere, staleConsent, repoChanged, beforeFrom, derived, needsAccess, notAllowed
-    case widened, notReader
+    case widened, notReader, pastLimit
 }
 
 /// The daily sync, or the job that copies the days already here.
@@ -228,7 +236,7 @@ public enum HealthGate {
         guard let link, reads(link) else { return .skip(.noRead) }
         guard available else { return .skip(.unavailable) }
         guard entry?.syncHere == true else { return .skip(.notSyncedHere) }
-        guard !tracker.archived else { return .skip(.archived) }
+        if let paused = tracker.pausedFor { return .skip(paused) }
         guard fillsIn(link, tracker) else { return .skip(.notReader) }
         let copied = publish(link: link, source: source, entry: entry, tracker: tracker, day: today, mode: .forward,
                              flags: flags)
@@ -246,7 +254,7 @@ public enum HealthGate {
         guard source == .record, HealthPolicy.maySave(link.metric ?? "") else { return .hold(.sensitive) }
         guard preset(link, tracker).canSave else { return .hold(.noSave) }
         guard !isAuto else { return .hold(.derived) }
-        guard !tracker.archived else { return .hold(.archived) }
+        if let paused = tracker.pausedFor { return .hold(paused) }
         guard entry?.syncHere == true else { return .hold(.notSyncedHere) }
         switch status {
         case .notDetermined: return .hold(.needsAccess)
@@ -280,7 +288,7 @@ public enum HealthGate {
         guard let link else { return .hold(.notLinked) }
         guard reads(link) else { return .hold(.noRead) }
         guard tracker.exists else { return .hold(.notLinked) }
-        guard !tracker.archived else { return .hold(.archived) }
+        if let paused = tracker.pausedFor { return .hold(paused) }
         let copy: CopyConsent
         switch consent(link: link, source: source, entry: entry, tracker: tracker, flags: flags) {
         case .failure(let held): return .hold(held.reason)
@@ -337,7 +345,7 @@ public enum HealthGate {
                              flags: HealthFlags) -> HealthLinkState {
         guard let link, tracker.exists else { return .notLinked(offer) }
         let summary = summary(link: link, source: source, entry: entry, tracker: tracker, flags: flags)
-        if tracker.archived { return .paused(summary) }
+        if tracker.pausedFor != nil { return .paused(summary) }
         guard facts.available else { return .unavailableHere(summary) }
         guard entry?.syncHere == true else { return .elsewhere(summary) }
         if summary.read, !fillsIn(link, tracker) {

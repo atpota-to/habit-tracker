@@ -70,10 +70,10 @@ public enum Clocks {
         return max(0, JSEpoch.floorDiv(JSEpoch.ms(now) - Int(t), 1000))
     }
 
-    /// `timeTrackers(trackers)`: the live (not archived) time trackers, in
-    /// store order.
+    /// `timeTrackers(trackers)`: the time trackers that can be logged to
+    /// (not archived, nor past the free limit), in store order.
     public static func timeTrackers(_ t: [TrackerRef]) -> [TrackerRef] {
-        t.filter { $0.substrate == .time && !$0.tracker.isArchived }
+        t.filter { $0.substrate == .time && !$0.isReadOnly }
     }
 
     /// `armedClockTracker(trackers, running, lastUri)`: which tracker "Start"

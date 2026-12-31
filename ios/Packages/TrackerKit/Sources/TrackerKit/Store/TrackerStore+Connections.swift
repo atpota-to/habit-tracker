@@ -26,9 +26,10 @@ public extension TrackerStore {
                               capped givenCapped: Bool = false) async -> ConnectionSyncResult {
         guard let did else { return ConnectionSyncResult(ok: false) }
         let current = currentTracker(tracker.uri) ?? tracker
-        // An archived tracker waits: its days are counted once it is back.
+        // One that is archived, or past the free limit, waits: its days are
+        // counted once it is back.
         guard current.substrate?.isConnectable == true, let connection = current.tracker.connection,
-              jsTruthy(connection.raw["collection"]), !current.tracker.isArchived,
+              jsTruthy(connection.raw["collection"]), !current.isReadOnly,
               syncing.insert(current.uri).inserted else {
             return ConnectionSyncResult(ok: false)
         }
@@ -49,7 +50,7 @@ public extension TrackerStore {
         }
         // Deleted while its source was read, its entries' deletes are queued,
         // and a put under one of their rkeys would bring it back.
-        guard generation == self.generation, let held = currentTracker(current.uri), !held.tracker.isArchived else {
+        guard generation == self.generation, let held = currentTracker(current.uri), !held.isReadOnly else {
             return ConnectionSyncResult(ok: false)
         }
         let live = held.tracker.connection.flatMap { jsTruthy($0.raw["collection"]) ? $0 : nil }
@@ -122,7 +123,7 @@ public extension TrackerStore {
     @discardableResult
     func syncLibraryCount(_ tracker: RepoRecord, records: [JSONValue]?, capped: Bool = false) async -> ConnectionSyncResult {
         let current = currentTracker(tracker.uri) ?? tracker
-        guard let records, !current.tracker.isArchived else { return ConnectionSyncResult(ok: false) }
+        guard let records, !current.isReadOnly else { return ConnectionSyncResult(ok: false) }
         // The count reads values: a whole record has none of the fields it counts by.
         let values = records.map { record in
             guard let whole = record.objectValue, let value = whole["value"], jsTruthy(value), jsTruthy(whole["uri"]) else { return record }
@@ -155,7 +156,7 @@ public extension TrackerStore {
     /// happened.
     @discardableResult
     func backfillWithFeedback(_ tracker: RepoRecord) async -> ConnectionSyncResult {
-        guard !noAccount, !refuseArchived(tracker) else { return ConnectionSyncResult(ok: false) }
+        guard !noAccount, refuseReadOnly(tracker) == nil else { return ConnectionSyncResult(ok: false) }
         let generation = generation
         let result = await backfillConnectedTracker(tracker)
         guard generation == self.generation else { return result }
@@ -244,10 +245,10 @@ extension TrackerStore {
     }
 
     /// After every load: each connected tracker, from the day it was
-    /// connected. Not an archived one.
+    /// connected. Not one that is read only.
     func syncAllConnections(_ trackers: [RepoRecord]) async {
         let generation = generation
-        for tracker in trackers where Connections.hasConnection(tracker) && !tracker.tracker.isArchived {
+        for tracker in trackers where Connections.hasConnection(tracker) && !tracker.isReadOnly {
             await syncConnectedTracker(tracker)
             guard generation == self.generation else { return }
         }

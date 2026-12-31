@@ -29,7 +29,7 @@ import TrackerKit
     /// Next, or Make the area.
     func press() {
         guard let store else { return }
-        switch draft.press(trackers: store.trackers, starts: store.defaultVisibility) {
+        switch draft.press(trackers: store.trackers, starts: store.defaultVisibility, room: store.room) {
         case .busy: break
         case .moved(let next): send(next)
         case .stopped(let missing): send(missing)

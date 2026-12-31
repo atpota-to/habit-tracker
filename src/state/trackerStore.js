@@ -57,6 +57,8 @@ import { mergeOccurrenceValues, sameOccurrence } from '../utils/checkinFlowMerge
 import { isRecordMissing, isRecordNotFound } from '../utils/recordNotFound.js'
 import { isNameless } from '../utils/unclearAnswer.js'
 import { mayWriteHere, needsQueueCheck, queueChecked } from './deletionStore.js'
+import { forgetSupportOnDevice, getLimitsState, initLimits, subscribeLimits } from './limitsStore.js'
+import { NO_LIMITS, applyLimits, boardReadOnlyWords, boardsFullWords, challengeOwner, isReadOnly, limitsFor, readOnlyWords, roomOf, trackersFullWords } from '../utils/limits.js'
 import { emptiedWords, isOurs } from '../utils/accountDeletion.js'
 import { accountsHere, readBskyList } from '../services/bskyGraphService.js'
 import { EMPTY_GRAPH, blockList, graphOf, graphRecord, graphSettings, heldGraph, onBluesky, withException } from '../utils/bskyGraph.js'
@@ -110,7 +112,12 @@ let sessionGen = 0
 // session read them whole (ms), or null; `bskyFailed`, that the last read
 // didn't come back. Screens read `graph`, isFollowing, isBlocked and
 // blockedDids; only XP, the export and Delete account count the records.
-const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, entryParts: [], partsAt: null, folderParts: [], folderPartsAt: null, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], bsky: null, bskyAt: null, bskyFailed: false, graph: EMPTY_GRAPH, loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
+//
+// The free limits (D-43, utils/limits.js): set() marks each tracker and custom
+// board past them `overLimit`, beside its value and never in it, and says in
+// `room` what they are, how many more can be made (a count, or null for no
+// limit) and how many trackers are past it: { limits, trackers, boards, past }.
+const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, entryParts: [], partsAt: null, folderParts: [], folderPartsAt: null, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], bsky: null, bskyAt: null, bskyFailed: false, graph: EMPTY_GRAPH, room: NO_LIMITS, loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
 let state = { ...INITIAL_STATE }
 // The 'self' singletons whose value the PDS confirmed (a record, or null for
 // absent): by a load this session, or by the one the snapshot was saved after.
@@ -144,6 +151,7 @@ function set(patch) {
   state = { ...state, ...patch }
   syncGraph()
   syncUnitsViewer()
+  syncLimits()
   listeners.forEach((l) => l())
 }
 // Who you follow and block (D-36), worked out again only when something it is
@@ -157,6 +165,22 @@ function syncGraph() {
   const next = graphOf({ follows: state.follows, blocks: state.blocks, settings: graphSettings(state.preferences?.value), held: state.bsky })
   if (next.key !== state.graph.key) state = { ...state, graph: next }
 }
+// What the free limits leave in use (D-43), worked out again only when what it
+// is made of has changed, a grace that has just run out included.
+let limitsFrom = []
+function syncLimits() {
+  const { reading, over } = getLimitsState()
+  const limits = did ? limitsFor(reading, Date.now()) : null
+  const from = () => [state.trackers, state.dashboards, state.participations, limits, over, did]
+  if (limitsFrom.length && from().every((v, i) => v === limitsFrom[i])) return
+  const now = { limits, did, over }
+  const marked = applyLimits(state, now)
+  if (marked.trackers !== state.trackers || marked.dashboards !== state.dashboards) state = { ...state, ...marked }
+  const room = roomOf(state, now)
+  if (Object.keys(room).some((k) => room[k] !== state.room[k])) state = { ...state, room }
+  limitsFrom = from()
+}
+subscribeLimits(() => did && set({}))
 // Who reads the figures, and in which system (D-24, D-25): kept current
 // BEFORE listeners run, so every screen re-rendering on a change of the
 // Units setting already reads the new system (utils/units.js#setUnitsViewer).
@@ -302,6 +326,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
   if (loadedFor === did) return
   loadedFor = did
   initCheckinDevice(did)
+  initLimits(did)
 
   const cached = readCache(did)
   const bsky = readHeldGraph(did)
@@ -381,6 +406,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
     } catch {}
     forgetCheckinDeviceAccount(did, { keepSubscription: keepDeviceSubscription })
     forgetChallengesOnDevice(did)
+    forgetSupportOnDevice(did)
   }
   sessionGen++
   agent = null
@@ -429,6 +455,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   _dropped = { id: 0, count: 0, uris: [] }
   retries = 0
   initCheckinDevice(null)
+  initLimits(null)
   set({ ...INITIAL_STATE })
   setSync({ pending: 0, syncing: false })
 }
@@ -464,6 +491,7 @@ export function forgetAccountOnDevice(didArg, { keepDeviceSubscription = true } 
   } catch {}
   forgetCheckinDeviceAccount(didArg, { keepSubscription: keepDeviceSubscription })
   forgetChallengesOnDevice(didArg)
+  forgetSupportOnDevice(didArg)
 }
 
 /**
@@ -958,7 +986,7 @@ async function endUnlessLogged(tracker, running, endedAt) {
   if (!tracker || tracker.value?.archivedAt) return
   if (isLogged(state.entriesByTracker[tracker.uri], running)) return
   if (!(Date.parse(endedAt) - Date.parse(running.startedAt) >= 1000)) return
-  await addTimeEntry(tracker, { startedAt: running.startedAt, endedAt, category: running.category, note: running.note })
+  await addTimeEntry(tracker, { startedAt: running.startedAt, endedAt, category: running.category, note: running.note, wasRunning: true })
 }
 
 /**
@@ -1235,8 +1263,9 @@ export async function syncConnectedTracker(tracker, { history = false, records: 
   // ConnectionForm on isConnectable, so a non-Number tracker never reaches here.
   if (!isConnectable(cur)) return { ok: false }
   const conn = cur.value?.connection
-  // An archived tracker waits: its days are counted once it is back.
-  if (!conn?.collection || cur.value.archivedAt || _syncing.has(cur.uri)) return { ok: false }
+  // One that is archived, or past the free limit, waits: its days are counted
+  // once it is back.
+  if (!conn?.collection || isReadOnly(cur) || _syncing.has(cur.uri)) return { ok: false }
   _syncing.add(cur.uri)
   let changedMeanwhile = false
   try {
@@ -1256,7 +1285,7 @@ export async function syncConnectedTracker(tracker, { history = false, records: 
       // entry deletes are already queued, and writing now would resurrect orphaned
       // entries (our puts share the deterministic rkeys of the queued deletes).
       const now = currentTracker(cur.uri)
-      if (!now || now.value?.archivedAt) return null
+      if (!now || isReadOnly(now)) return null
       // Told to count something else meanwhile: what was read is the old count.
       // Disconnected, the days it read are kept and none is taken away.
       const live = now.value?.connection
@@ -1368,7 +1397,7 @@ export async function syncConnectedTracker(tracker, { history = false, records: 
 // Forward-sync every connected tracker (called after each load).
 async function syncAllConnections(trackers) {
   if (!mayWriteHere(did)) return
-  const connected = (trackers || []).filter((t) => hasConnection(t) && !t.value?.archivedAt)
+  const connected = (trackers || []).filter((t) => hasConnection(t) && !isReadOnly(t))
   for (const t of connected) await syncConnectedTracker(t, { history: false })
 }
 
@@ -1393,7 +1422,7 @@ export async function backfillConnectedTracker(tracker) {
 // history", the connection editor's same toggle, and the Backfill now button,
 // so all three report one result in one wording.
 export async function backfillWithFeedback(tracker) {
-  if (refuseArchived(currentTracker(tracker.uri) || tracker)) return { ok: false }
+  if (refuseReadOnly(currentTracker(tracker.uri) || tracker)) return { ok: false }
   const res = await backfillConnectedTracker(tracker)
   if (!res?.ok) {
     // Unlike a log, an import can't ride the outbox — it has to READ the source
@@ -1420,7 +1449,7 @@ export async function backfillWithFeedback(tracker) {
  */
 export function syncLibraryCount(tracker, records, { capped = false } = {}) {
   const cur = currentTracker(tracker?.uri) || tracker
-  if (!cur || cur.value?.archivedAt || !Array.isArray(records)) return Promise.resolve({ ok: false })
+  if (!cur || isReadOnly(cur) || !Array.isArray(records)) return Promise.resolve({ ok: false })
   // The page reads whole records ({ uri, cid, value }); the count reads their values.
   const values = records.map((r) => (r && r.value && r.uri ? r.value : r)).filter(Boolean)
   return syncConnectedTracker(cur, { history: !!cur.value?.connection?.backfilledAt, records: values, capped })
@@ -2743,11 +2772,22 @@ function upsertEntryByDate(list, entry, date) {
 function currentTracker(uri) {
   return state.trackers.find((t) => t.uri === uri)
 }
-// Archived trackers are retired — refuse new datapoints (the archived section in
-// TrackersView makes them reachable again, and the MCP server already refuses).
-function refuseArchived(tracker) {
-  if (!(currentTracker(tracker.uri) || tracker).value?.archivedAt) return false
-  pushToast('This tracker is archived. Unarchive it to log.')
+// A read-only tracker takes no new datapoints: one that is archived (the
+// archived section makes it reachable again, and the MCP server refuses it
+// too), or one past the free limit (D-43; this app's own rule: another app may
+// still write to it). `limit: false` asks about the archive alone.
+function refuseReadOnly(tracker, { limit = true } = {}) {
+  const cur = currentTracker(tracker.uri) || tracker
+  if (cur.value?.archivedAt) pushToast('This tracker is archived. Unarchive it to log.')
+  else if (limit && cur.overLimit) pushToast(readOnlyWords(cur.overLimit), 'info', 5000)
+  else return false
+  return true
+}
+// No room for another active tracker (D-43): said, and refused. A screen that
+// asks something before it makes one calls it first.
+export function refuseFull() {
+  if (state.room.trackers !== 0) return false
+  pushToast(trackersFullWords(state.room), 'info', 5000)
   return true
 }
 
@@ -2789,7 +2829,7 @@ function logShareContent(tracker, { note, event = 'log', valueScaled, share } = 
 function postsItself(cur) {
   if (!cur?.value?.share?.enabled) return false
   if (state.preferences?.value?.autoShareEnabled === false) return false // global pause
-  if (hasConnection(cur) || cur.value.archivedAt) return false
+  if (hasConnection(cur) || isReadOnly(cur)) return false
   // A tracker kept in a permissioned space must never auto-post to Bluesky.
   // The whole point of putting it there was to keep it off the public
   // network, and an accountability post would publish both the activity and
@@ -3044,7 +3084,7 @@ export function previewTrackerShare(tracker, { share, visibility } = {}) {
 export async function logNumber(tracker, value, opts = {}) {
   if (noAccount()) return { ok: false }
   if (!usesDayRkey(tracker)) return { ok: false } // list/dataset append via addListEntry/addRow
-  if (refuseArchived(tracker)) return { ok: false }
+  if (refuseReadOnly(tracker)) return { ok: false }
   // Connected trackers are auto-tracked (read-only); manual logs would be
   // clobbered on the next refresh, so refuse them up front.
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
@@ -3127,6 +3167,7 @@ export async function editDay(tracker, date, value, opts = {}) {
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = await deterministicEntryRkey(tracker.uri, date)
   const existing = (state.entriesByTracker[tracker.uri] || []).find((x) => x.value?.date === date)
+  if (!existing && refuseReadOnly(tracker)) return { ok: false } // a day with nothing on it: a log, not an edit
   const guard = checkGuardrail(tracker.value?.entry, value, tracker.value?.scale || 0, tracker.value?.unit, tracker)
   if (!guard.ok) {
     pushToast(guard.message)
@@ -3216,7 +3257,7 @@ async function _writeCounter(tracker, date, value, opts) {
 export function stepCounter(tracker, delta = 1, opts = {}) {
   if (noAccount()) return Promise.resolve({ ok: false })
   if (!usesDayRkey(tracker)) return Promise.resolve({ ok: false })
-  if (refuseArchived(tracker)) return Promise.resolve({ ok: false })
+  if (refuseReadOnly(tracker)) return Promise.resolve({ ok: false })
   if (hasConnection(currentTracker(tracker.uri) || tracker)) {
     pushToast('It logs itself from another app, so there’s nothing to log by hand.')
     return Promise.resolve({ ok: false })
@@ -3257,10 +3298,12 @@ export function stepCounter(tracker, delta = 1, opts = {}) {
 // the `…timer/self` singleton (startClock/stopClock below) — a session only
 // becomes a record on stop / manual add, flowing through the same optimistic
 // set + outbox as list entries.
-export async function addTimeEntry(tracker, { startedAt, endedAt, category, note, durationSeconds } = {}) {
+// `wasRunning`: a clock's session, begun while the tracker could be logged to,
+// so the free limit never loses it.
+export async function addTimeEntry(tracker, { startedAt, endedAt, category, note, durationSeconds, wasRunning = false } = {}) {
   if (noAccount()) return { ok: false }
   if (substrateOf(tracker) !== 'time') return { ok: false }
-  if (refuseArchived(tracker)) return { ok: false }
+  if (refuseReadOnly(tracker, { limit: !wasRunning })) return { ok: false }
   const startDate = new Date(startedAt)
   const endDate = new Date(endedAt)
   if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return { ok: false }
@@ -3527,7 +3570,7 @@ async function putClockChange(op, gen) {
 // startedAt captured here is persisted to the PDS so another device can continue.
 export async function startClock(tracker, { category, note } = {}) {
   if (noAccount()) return null
-  if (!tracker?.uri) return null
+  if (!tracker?.uri || refuseReadOnly(tracker)) return null
   const prior = state.runningTimer ? await stopClock() : null
   // If the prior clock couldn't be committed (e.g. archived → kept alive), don't
   // clobber it with a new one.
@@ -3591,6 +3634,7 @@ async function doStopClock() {
     endedAt: nowIso(),
     category: running.category,
     note: running.note,
+    wasRunning: true,
   })
   // Only clear once the session is safely committed; on a hard refusal keep it.
   if (result?.ok) await clearRunningTimer()
@@ -3677,7 +3721,7 @@ export async function addListEntry(tracker, { text, title, choice, date, images 
   const body = String(text || '').trim()
   const pick = String(choice || '').trim()
   if (!body && !pick) return { ok: false } // note-only or choice-only both allowed
-  if (refuseArchived(tracker)) return { ok: false }
+  if (refuseReadOnly(tracker)) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = generateRkey()
   const record = {
@@ -3761,7 +3805,7 @@ export async function deleteListEntry(tracker, entry) {
 // isn't saved, and a toast names it (the log sheet locks those inputs first).
 export async function addRow(tracker, { fields, date, note, images } = {}) {
   if (noAccount()) return { ok: false }
-  if (refuseArchived(tracker)) return { ok: false }
+  if (refuseReadOnly(tracker)) return { ok: false }
   const rows = Array.isArray(fields) ? fields.filter((f) => f && f.key != null) : []
   if (!rows.length) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
@@ -4017,7 +4061,7 @@ function importCell(fv, keys) {
 export async function importWorkouts(tracker, workouts, { now = new Date() } = {}) {
   const refused = (routes = 'none') => ({ ok: false, written: [], skipped: [], routes })
   if (noAccount()) return refused()
-  if (!tracker?.uri || refuseArchived(tracker)) return refused()
+  if (!tracker?.uri || refuseReadOnly(tracker)) return refused()
   const cur = currentTracker(tracker.uri) || tracker
   if (!isWorkout(cur)) return refused()
   const rv = routeVisibility(cur)
@@ -4249,7 +4293,7 @@ function withRounds(tracker, cur, rounds) {
 // Start a match: create the in-progress session entry.
 export async function startGameSession(tracker, { opponent, date } = {}) {
   if (noAccount()) return { ok: false }
-  if (refuseArchived(tracker)) return { ok: false }
+  if (refuseReadOnly(tracker)) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = generateRkey()
   const record = {
@@ -4348,7 +4392,7 @@ export const cancelGameSession = deleteGameSession
 // Manually log a completed past match in one shot (rounds already assembled).
 export async function logGameSession(tracker, { rounds, opponent, result, date } = {}) {
   if (noAccount()) return { ok: false }
-  if (refuseArchived(tracker)) return { ok: false }
+  if (refuseReadOnly(tracker)) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = generateRkey()
   const rs = (Array.isArray(rounds) ? rounds : []).map((r, i) => ({ index: i, ...normalizeRound(r) }))
@@ -4526,7 +4570,7 @@ export function toggleMilestone(tracker, milestoneId) {
   if (noAccount()) return Promise.resolve({ ok: false })
   const cur = currentTracker(tracker.uri) || tracker
   // An archived project is read only, like every archived tracker's logging.
-  if (refuseArchived(cur)) return Promise.resolve({ ok: false })
+  if (refuseReadOnly(cur)) return Promise.resolve({ ok: false })
   const target = (cur.value.milestones || []).find((m) => m.id === milestoneId)
   if (target?.trackerUri) {
     pushToast('This milestone completes automatically from its linked tracker.')
@@ -4705,9 +4749,12 @@ export function projectPercent(project) {
  * A tracker's destination is fixed at create. Moving one later would rewrite its
  * own at:// URI and every URI pointing at it (folder members, dashboard widgets,
  * challenge templates, linked milestones), so the app doesn't offer it.
+ *
+ * null, and a toast, where the free limits leave no room for one (D-43), unless
+ * `opts.free`: it is for someone else's challenge, which counts toward none.
  */
 export async function createTracker(substrate, fields, opts = {}) {
-  if (noAccount()) return null
+  if (noAccount() || (!opts.free && refuseFull())) return null
   const collection = svc.TRACKER_COLLECTIONS[substrate]
   const space = opts.space || null
   const rkey = generateRkey()
@@ -4863,8 +4910,13 @@ export function setGoal(tracker, goal) {
 export function clearGoal(tracker) {
   return updateTracker(tracker, { goal: undefined })
 }
-export function toggleArchive(tracker) {
-  return updateTracker(tracker, { archivedAt: tracker.value?.archivedAt ? undefined : nowIso() })
+// Archive or unarchive, which needs room under the free limits (D-43). → { ok }
+export async function toggleArchive(tracker) {
+  if (noAccount()) return { ok: false }
+  const archived = !!tracker.value?.archivedAt
+  if (archived && refuseFull()) return { ok: false }
+  await updateTracker(tracker, { archivedAt: archived ? undefined : nowIso() })
+  return { ok: true }
 }
 
 // ---- auto-tracking (connect a foreign collection as the data source) ----
@@ -5122,7 +5174,7 @@ export async function seedArea({ name, description, draft, system } = {}) {
   const created = []
   for (const it of items) {
     const t = await createTracker(it.substrate, it.fields)
-    if (!t) continue
+    if (!t) break // no room for the rest (D-43)
     made.set(it.id, t.uri)
     created.push(t)
   }
@@ -5537,7 +5589,9 @@ export async function joinChallengeByClone(challenge, displayName) {
   // Joining shares what the challenge counts, not a workout's heart rate: that
   // stays off your profile unless the challenge is about it (D-35).
   const shared = isHeartKey(v.goal?.key) ? record : withHeartVisibility(record, 'unlisted')
-  const tracker = await createTracker(substrate, shared, { space })
+  // Someone else's challenge can always be joined; a tracker for your own counts.
+  const tracker = await createTracker(substrate, shared, { space, free: challengeOwner(challenge.uri) !== did })
+  if (!tracker) return null
   // Backlink to the challenge as the copy source (parity with copyTracker).
   await updateTracker(tracker, { source: { uri: challenge.uri } })
   await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate, joinedVia: 'clone', displayName })
@@ -5835,9 +5889,20 @@ function currentDashboard(uri) {
 function currentWidget(uri) {
   return state.widgets.find((w) => w.uri === uri)
 }
+// A board past the free limit is view only (D-43): it can be read, shared and
+// deleted, and so can its charts, but not changed.
+function refuseBoard(uri) {
+  if (!currentDashboard(uri)?.overLimit) return false
+  pushToast(boardReadOnlyWords(state.room.limits?.boards ?? 0), 'info', 5000)
+  return true
+}
 
 export async function createDashboard(fields = {}) {
   if (noAccount()) return null
+  if (state.room.boards === 0) {
+    pushToast(boardsFullWords(state.room.limits.boards), 'info', 5000)
+    return null
+  }
   const collection = svc.TRACKER_COLLECTIONS.dashboard
   const rkey = generateRkey()
   const t0 = nowIso()
@@ -5850,7 +5915,10 @@ export async function createDashboard(fields = {}) {
 }
 
 export async function updateDashboard(dashboard, fields = {}) {
-  if (noAccount()) return
+  if (noAccount() || refuseBoard(dashboard.uri)) return
+  return writeDashboard(dashboard, fields)
+}
+async function writeDashboard(dashboard, fields) {
   const collection = svc.TRACKER_COLLECTIONS.dashboard
   const cur = currentDashboard(dashboard.uri) || dashboard
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
@@ -5877,7 +5945,7 @@ export async function deleteDashboard(dashboard) {
 
 // Create a widget, then append its URI to the parent dashboard's ordered list.
 export async function createWidget(dashboardUri, fields = {}) {
-  if (noAccount()) return null
+  if (noAccount() || refuseBoard(dashboardUri)) return null
   const collection = svc.TRACKER_COLLECTIONS.dashboardWidget
   // A widget is a personal report record in the PUBLIC repo, and it stores the
   // at:// URI of the tracker it charts. For a tracker in a permissioned space
@@ -5910,6 +5978,7 @@ export async function updateWidget(widget, fields = {}) {
     return null
   }
   const cur = currentWidget(widget.uri) || widget
+  if (refuseBoard(cur.value?.dashboard)) return null
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
   set({ widgets: state.widgets.map((w) => (w.uri === widget.uri ? { ...w, value: record } : w)) })
   persist()
@@ -5924,7 +5993,7 @@ export async function deleteWidget(widget) {
   persist()
   await enqueueDelete(collection, widget.rkey)
   const dash = currentDashboard(cur.value?.dashboard)
-  if (dash) await updateDashboard(dash, { widgets: (dash.value?.widgets || []).filter((u) => u !== widget.uri) })
+  if (dash) await writeDashboard(dash, { widgets: (dash.value?.widgets || []).filter((u) => u !== widget.uri) })
 }
 
 // Persist a new widget order (array of widget URIs) on the dashboard record.
@@ -6737,6 +6806,7 @@ export async function seedOnboarding(items = [], groups = []) {
   for (const it of items) {
     if (!it || !it.substrate || (it.id && uriById.has(it.id))) continue
     const t = await createTracker(it.substrate, it.fields)
+    if (!t) break // no room for the rest (D-43)
     if (it.id) uriById.set(it.id, t.uri)
     created.push(t)
   }
@@ -6861,6 +6931,11 @@ export function useTrackers() {
 // the first-run gate with needsOnboarding(getTrackerState(), getSync())).
 export function getTrackerState() {
   return state
+}
+// The free limits (D-43) and how many more trackers and boards they leave
+// (`room`, above), for a screen that offers to make one.
+export function useRoom() {
+  return useSyncExternalStore(subscribe, () => state.room)
 }
 export function foldersContaining(uri) {
   return state.folders.filter((f) => (f.value?.members || []).includes(uri))

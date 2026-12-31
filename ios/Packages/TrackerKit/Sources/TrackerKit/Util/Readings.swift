@@ -430,12 +430,12 @@ public struct Readings: Sendable {
 
     private static let resultWord = ["win": "Won", "loss": "Lost", "draw": "Drew"]
 
-    /// `notYetToday(trackers, entriesByTracker, now)`: the live trackers with
-    /// nothing logged today, a project never among them.
+    /// `notYetToday(trackers, entriesByTracker, now)`: the trackers in use
+    /// with nothing logged today, a project never among them.
     public func notYetToday(_ trackers: [TrackerRef], _ byTracker: [String: [EntryRef]], now: Date) -> [NotYetToday] {
         let today = cal.dayKey(now)
         return trackers.compactMap { t in
-            guard !jsTruthy(t.value["archivedAt"]), t.substrate != .project else { return nil }
+            guard !t.isReadOnly, t.substrate != .project else { return nil }
             let entries = Analytics.codeUnitLookup(byTracker, t.uri) ?? []
             guard !entries.contains(where: { Units.isString($0.value["date"], today) }) else { return nil }
             return NotYetToday(uri: t.uri, name: Self.first(Connections.text(t.value["name"]), else: "Untitled"),
@@ -553,12 +553,12 @@ public struct Readings: Sendable {
     // MARK: Picking an amount
 
     /// `quickInputFor(tracker)`: the one-tap input a tracker takes, nil when
-    /// it takes none: a connected one logs itself, an archived one refuses,
+    /// it takes none: a connected one logs itself, a read-only one refuses,
     /// and only a number tracker has a per-day figure. An input that isn't a
     /// number's (the retired `timer`, an unknown word) reads as an amount,
     /// which is how the JS treats each.
     public static func quickInputFor(_ t: TrackerRef?) -> QuickInput? {
-        guard let t, !jsTruthy(t.value["archivedAt"]), t.substrate == .number, !Connections.hasConnection(t) else { return nil }
+        guard let t, !t.isReadOnly, t.substrate == .number, !Connections.hasConnection(t) else { return nil }
         return t.inputMethod.flatMap { QuickInput(rawValue: $0.rawValue) } ?? .value
     }
 

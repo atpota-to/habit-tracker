@@ -28,14 +28,18 @@ struct NewTrackerFlow: View {
     @Environment(\.healthEngine) private var engine
     @Environment(IntelligenceService.self) private var intelligence: IntelligenceService?
     @State private var model: NewTrackerViewModel?
+    /// It opened with no room for another tracker (D-43). One already under way
+    /// when the room ran out stays; making it says so instead.
+    @State private var openedFull = false
 
     var body: some View {
         ZStack {
             (layout == .phone ? Palette.page : Palette.canvas).ignoresSafeArea()
-            if let model { NewTrackerScreen(model: model) }
+            if openedFull, store.room.isFull { NoRoomScreen() } else if let model { NewTrackerScreen(model: model) }
         }
         .onAppear {
             guard model == nil else { return }
+            openedFull = store.room.isFull
             let tools = TrackerSettingsTools(store: store, spaces: spaces, groups: groups, sync: sync, toasts: toasts, router: router, clock: clock)
             let made = NewTrackerViewModel(step: step, kind: kind, startIn: startIn, tools: tools, engine: engine, intelligence: intelligence)
 #if DEBUG
@@ -57,6 +61,39 @@ struct NewTrackerFlow: View {
     /// The router's address is the step's.
     private func follow(_ now: NewTrackerStep) {
         if now != step { router.openCreate(step: now, kind: kind, startIn: startIn) }
+    }
+}
+
+// MARK: - No room
+
+/// New tracker with no room for another past the free limit (D-43), said before
+/// anything is chosen.
+private struct NoRoomScreen: View {
+    @Environment(TrackerStore.self) private var store
+    @Environment(AppRouter.self) private var router
+    @Environment(\.layoutMode) private var layout
+
+    var body: some View {
+        let isPhone = layout == .phone
+        FocusScreen("New tracker", exit: FocusExit("Cancel", accessibilityLabel: CreateTrackerState.cancel) { router.goBack() }, title: "New tracker") {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.s4) {
+                    BalancedLines {
+                        Text(verbatim: "There’s no room for another").type(isPhone ? .flowTitle : .flowTitlePad).foregroundStyle(Palette.ink)
+                            .heading(1)
+                            .pageTitle()
+                    }
+                    LimitNote(LimitsWords.trackersFull(store.room), size: .md) {
+                        Button("See your trackers") { router.openTrackers() }.buttonStyle(.concept(.outline, size: .md))
+                    }
+                }
+                .padding(.horizontal, isPhone ? Space.gutterTitle : Space.s6)
+                .padding(.top, isPhone ? 18 : Space.s10)
+                .padding(.bottom, Space.s6)
+                .frame(maxWidth: 560, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: isPhone ? .leading : .center)
+            }
+        }
     }
 }
 
@@ -134,6 +171,7 @@ private struct NewTrackerPage: View {
     let model: NewTrackerViewModel
     let wentBack: Bool
     let go: (NewTrackerViewModel.Move) -> Void
+    @Environment(TrackerStore.self) private var store
     @AccessibilityFocusState private var isTitleFocused: Bool
     @Environment(\.formScroll) private var scroll
     @Environment(\.layoutMode) private var layout
@@ -235,6 +273,10 @@ private struct NewTrackerPage: View {
                     }
                     if step == .goal {
                         Text(verbatim: CreateTrackerState.goalLede).type(.body, weight: .medium).foregroundStyle(Palette.dim)
+                    }
+                    let room = LimitsWords.roomNote(store.room.trackers)
+                    if step == .kind || model.state.isOnePage, !room.isEmpty {
+                        Text(verbatim: room).type(.body, weight: .medium).foregroundStyle(Palette.dim)
                     }
                     if step == .details, model.isShaped, let device = model.shaper?.device { SuggestedNote(device: device) }
                 }

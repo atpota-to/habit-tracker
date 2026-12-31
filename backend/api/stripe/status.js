@@ -5,8 +5,13 @@
  * GET with the frontend session token (Bearer). Resolves the token → DID (same
  * store the OAuth session endpoint uses), then answers:
  *   200 { success, authenticated, stripeConfigured, appStoreConfigured,
- *         supporter: { active, tier, source, sources } | null,
+ *         supporter: { active, tier, source, sources, endedAt } | null,
+ *         limits: { trackers, boards } | null,
  *         billing: [{ provider, renews, until }] }
+ * `stripeConfigured` is whether someone can pay here and have it count.
+ * `limits` is what the app allows without supporting it (lib/limits.js), the
+ * same for everyone: the app lifts it for a supporter, and for 30 days after
+ * `endedAt`, when support that has ended did.
  * `source` and `tier` are the most recently updated active entitlement's (or,
  * with none active, the latest one's); `sources` lists every provider that is
  * active now ('apple', 'patreon', 'stripe'), empty when none is.
@@ -21,8 +26,9 @@
  */
 
 const { frontendSessionStore } = require('../../lib/oauth-storage');
-const { getSupporter, isStripeConfigured, SUPPORTER_READ_FAILED } = require('../../lib/stripe');
+const { getSupporter, isStripeReady, SUPPORTER_READ_FAILED } = require('../../lib/stripe');
 const { isAppStoreConfigured } = require('../../lib/appstore');
+const { freeLimits } = require('../../lib/limits');
 
 module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') {
@@ -60,15 +66,16 @@ module.exports = async (req, res) => {
       throw error;
     }
     const supporter = row
-      ? { active: !!row.active, tier: row.tier || null, source: row.source || 'stripe', sources: row.sources || [] }
+      ? { active: !!row.active, tier: row.tier || null, source: row.source || 'stripe', sources: row.sources || [], endedAt: row.endedAt || null }
       : null;
 
     res.json({
       success: true,
       authenticated: true,
-      stripeConfigured: isStripeConfigured(),
+      stripeConfigured: isStripeReady(),
       appStoreConfigured: isAppStoreConfigured(),
       supporter,
+      limits: freeLimits(),
       billing: row ? row.billing || [] : [],
     });
   } catch (error) {

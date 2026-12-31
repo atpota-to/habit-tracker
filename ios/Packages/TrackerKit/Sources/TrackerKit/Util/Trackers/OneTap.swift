@@ -41,13 +41,16 @@ public struct OneTapAction: Sendable, Hashable {
 
 public enum OneTap {
     /// `oneTapFor(tracker, entries, running)`. nil for a tracker that takes
-    /// no action from a row: archived, or filled in by another app or by
-    /// Apple Health (C-8). `device` is the tracker's entry in this device's
+    /// no action from a row: archived, past the free limit, or filled in by
+    /// another app or by Apple Health (C-8). `device` is the tracker's entry in this device's
     /// Health links, nil for none; it has no default, since leaving it out
     /// would offer a tap on a tracker that fills itself in.
     public static func action(for t: TrackerRef?, entries: [EntryRef], running: RunningClock?, device: HealthDeviceEntry?,
                               now: Date, cal: JSCalendar, locale: Locale) -> OneTapAction? {
-        guard let t, !t.uri.isEmpty, !t.tracker.isArchived else { return nil }
+        guard let t, !t.uri.isEmpty else { return nil }
+        // Past the free limit a clock already running can still be stopped (D-43).
+        let isRunning = t.substrate == .time && running?.trackerUri == t.uri
+        guard !t.isReadOnly || (isRunning && !t.tracker.isArchived) else { return nil }
         let name = t.tracker.name.isEmpty ? "this tracker" : t.tracker.name
         // Books and Films are kept in their app and added from the row.
         switch t.substrate == .number ? Library.libraryOf(t) : nil {
@@ -60,7 +63,7 @@ public enum OneTap {
         case .number:
             return number(t, name, entries, now, cal, locale)
         case .time:
-            return running?.trackerUri == t.uri
+            return isRunning
                 ? OneTapAction(kind: .stop, label: "Stop", ariaLabel: "Stop the clock on \(name)")
                 : OneTapAction(kind: .start, label: "Start", ariaLabel: "Start the clock on \(name)")
         case .list, .dataset:

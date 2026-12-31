@@ -19,6 +19,13 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
     case verified, otherAccount, unclaimed, rejected, retryLater
 }
 
+/// What the backend said of an account's support: a status read, or its answer
+/// to a purchase, which says nothing of the free limits.
+public enum SupportAnswer: Sendable, Equatable {
+    case status(SupportInfo)
+    case supporter(SupporterInfo?)
+}
+
 @MainActor @Observable public final class SupportModel {
     /// `RECENT_MS`: a read this soon after the last one isn't sent.
     public static let recentRead: Duration = .milliseconds(1500)
@@ -44,6 +51,9 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
     /// The backend has said this session that it is the active account's.
     public private(set) var claimed = false
     public private(set) var canMakePayments = true
+    /// Told of what the backend says of an account's support, and what the app
+    /// allows without it (D-43).
+    @ObservationIgnored public var didAnswer: ((_ did: String, _ answer: SupportAnswer) -> Void)?
 
     /// The session token an account's calls go out with; nil when it isn't
     /// signed in here.
@@ -115,17 +125,19 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
     @ObservationIgnored public var sample: SupportInputs?
     #endif
 
-    public func inputs(online: Bool, signedIn: Bool, backendConfigured: Bool) -> SupportInputs {
+    /// - Parameter reading: `TrackerStore.support`, for the sheet.
+    public func inputs(online: Bool, signedIn: Bool, backendConfigured: Bool, reading: SupportReading? = nil) -> SupportInputs {
         #if DEBUG
         if var sample {
             sample.online = online
+            sample.reading = sample.reading ?? reading
             return sample
         }
         #endif
         return SupportInputs(
             backendConfigured: backendConfigured, signedIn: signedIn, online: online, canMakePayments: canMakePayments, server: server,
             store: store, offers: offers, activity: activity, token: token, linkedElsewhere: linkedElsewhere,
-            unclaimed: unclaimed, claimed: claimed)
+            unclaimed: unclaimed, claimed: claimed, reading: reading)
     }
 
     /// Whether the active account wears the badge.
@@ -207,6 +219,12 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
         await reading?.task.value
     }
 
+    /// The app came back: the status again, once the last read is that old.
+    func readStatus(ifOlderThan age: Duration) {
+        if let lastRead, timers.now - lastRead <= age { return }
+        beginRead(force: false)
+    }
+
     private func beginRead(force: Bool) {
         guard let did, reading == nil else { return }
         if !force, let lastRead, timers.now - lastRead < Self.recentRead { return }
@@ -221,6 +239,7 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
         if info.ok {
             answered(info.supporter)
             billing = info.billing
+            didAnswer?(did, .status(info))
         } else if case .answered = server {
             // A failed read changes nothing this account already knew: a
             // supporter is never offered a plan again on a flaky connection.
@@ -315,6 +334,7 @@ public enum SupportVerifyOutcome: Sendable, Hashable {
         case .supporter(let info):
             holders[purchase] = did
             ownerless.remove(purchase)
+            didAnswer?(did, .supporter(info))
             if active {
                 answered(info)
                 place(held, for: did)

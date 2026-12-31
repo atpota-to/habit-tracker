@@ -53,6 +53,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-40 | Accepting the terms: everyone, once per version | the gate, first run, the legal pages, the backend | decided |
 | D-41 | The account's email address: everyone's, for notices; the newsletter and email notifications only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
 | D-42 | The app's mark: its icon and logo | P7.2 | decided |
+| D-43 | What is free, and what supporting unlocks: active trackers and custom boards | the store, every screen that logs or makes a tracker or a board, the Support sheet, the Terms | decided; the details are defaults, group size open |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -70,6 +71,8 @@ D-40 and D-41 (the terms, and the account's email address) are the owner's of
 while building. D-41 stands on the owner's earlier email branch (#170: the
 address at sign-in, two opt-ins, sending through Resend), which the owner
 chose to keep the same day.
+D-43 (the free limits) is the owner's of the same day, its two boards too; ten
+trackers and the numbered details are defaults, and group size is still theirs to decide.
 
 ---
 
@@ -1379,3 +1382,80 @@ mark beside its name are written from this drawing by
 `ios/Tools/export-mark.mjs` (`docs/ios/port/10-design-system.md` §3.6). That
 was done on Linux, where the app can't be built, so nobody has seen either
 in a simulator yet.
+
+## D-43 · What is free, and what supporting unlocks
+
+Until now supporting the app gave a badge and nothing else
+(`docs/SUPPORTERS.md`), and nothing in the app was limited. The owner asked for
+something simple to charge for, then chose limits over paid features
+(2026-12-31): "Let's start by capping active trackers and custom boards. No
+charge for specific features though".
+
+**Decided by the owner.**
+
+- Active trackers and custom boards are capped, and supporting lifts both.
+- **No feature is paid.** Metrics, From another app, workout import, colours
+  and the rest work the same for everyone.
+- **The app enforces the caps on use, not only on making.** What is in your
+  repo doesn't matter: a tracker made by another app or an agent counts, and
+  past the cap this app doesn't let you use it. A cap on New tracker alone
+  would be walked around by writing the record some other way.
+
+**The numbers: 10 active trackers and 2 custom boards.** Ten was proposed and
+not objected to; the owner made one board two (2026-12-31). One area template adds 3 to 7 trackers, so a
+cap of 3 or 4, common in habit apps, would break first run. There is no usage
+to go by yet (two accounts in the index, 4 trackers at most), so they are a
+guess, and they live in one place on the server so they can be raised without
+an app release.
+
+**Defaults, for the owner to change.**
+
+1. **What counts**: every tracker of yours that isn't archived, wherever it is
+   kept and whoever wrote it. Not one made by joining someone else's challenge
+   (`joinedVia: 'clone'`), while that challenge runs.
+2. **Past the cap, the extra ones are read only**, as an archived tracker is:
+   you see them, their history and their figures, and can export, archive or
+   delete them; you can't log to them, a check-in doesn't ask about them, and
+   a connected one stops counting. Nothing is ever deleted or hidden.
+3. **Which ones stay usable**: the oldest 10. Archiving one lets the next in,
+   so archiving is how you choose, with no new record and the same answer on
+   every device.
+4. **The same rule when support ends**, after 30 days. The other way, letting
+   everything made while supporting go on working, would make one month's
+   support a lifetime's.
+5. **Boards**: the board at `/trackers/board` is always free. Past the cap the
+   oldest custom board can be edited and the others only looked at.
+6. **When the app can't tell** whether you are a supporter (offline, the
+   status failing), it goes by the last answer this device had, and with none
+   it limits nothing.
+7. **Never limited**: logging to a tracker you can use, history, export,
+   privacy, deleting, blocking and reporting, joining a challenge or a group.
+8. **Off until it can be paid for.** The caps are switched on by the server,
+   once Stripe works on the web and the App Store products are approved.
+
+**How far it holds.** For anyone using this app, on the web or iOS, it holds
+whatever is in their repo. The rule runs on their device, since the app works
+offline, so a modified copy of the app could skip it. The server doesn't
+refuse the writes instead: the outbox drops a write that is refused for good,
+so a mistake there would lose what somebody logged.
+
+**Open: groups of more than 5 on our host.** The owner: "maybe also you can't
+have groups on our server of more than 5 people in size?" It can be done, with
+three things to settle first.
+
+- group-host has no setting for it (0.16.0; read at `df9a0ee`). People join
+  through our backend from this app, which can refuse the sixth, but the
+  host's own console and other apps ask the host directly. Holding it for them
+  takes a check in front of the host, or a change to group-host.
+- So, as with trackers, the cap would be on use: past 5 people, with nobody
+  who runs the group supporting the app, its challenges here are read only,
+  however the sixth got in.
+- Who pays is whoever runs the group, but who is turned away is the sixth
+  person, who may be new to the app. That is a reason for a higher number
+  (10), or for leaving it until groups are in use.
+
+It would reach only Atmosphere Groups at `groups.ethogram.app`. A private group
+is kept on its creator's own host, and a group on another host isn't ours.
+
+Built on the server and the web the same day (Phase 18), and off until Stripe can
+take a payment and the two numbers are in the backend's environment.

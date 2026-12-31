@@ -24,7 +24,7 @@ public extension TrackerStore {
     func addRow(_ tracker: RepoRecord, fields: [FieldValue], date: String? = nil, note: String? = nil,
                 images: [EntryImage]? = nil) -> OkResult {
         guard let did else { return OkResult(ok: false) }
-        if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
+        if let refusal = refuseReadOnly(tracker) { return OkResult(ok: false, refusal: refusal) }
         if let refusal = refuseFilledIn(tracker) { return OkResult(ok: false, refusal: refusal) }
         let cells = Self.cells(fields)
         guard !cells.isEmpty else { return OkResult(ok: false) }

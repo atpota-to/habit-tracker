@@ -126,6 +126,7 @@ public struct LibrarySheetState: Sendable, Hashable {
         guard let tracker else { return .gone(title: "This tracker", line: "This tracker is gone.") }
         let title = Library.text(tracker.value["name"], or: "This tracker")
         if jsTruthy(tracker.value["archivedAt"]) { return .gone(title: title, line: "This tracker is archived.") }
+        if let limit = tracker.overLimit { return .gone(title: title, line: LimitsWords.readOnly(limit)) }
         switch Library.libraryOf(tracker) {
         case .books: return .book
         case .films: return .film

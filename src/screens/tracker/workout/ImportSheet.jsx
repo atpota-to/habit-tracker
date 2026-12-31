@@ -37,6 +37,7 @@ import {
 } from '../../../utils/workoutImport.js'
 import { TrackerGlyph } from '../../shared/TrackerGlyph.jsx'
 import RouteFigure from '../../shared/RouteFigure.jsx'
+import { isReadOnly, readOnlyWords } from '../../../utils/limits.js'
 import s from './ImportSheet.module.css'
 
 export default function ImportSheet({ open, onClose, trackerUri = null }) {
@@ -46,8 +47,8 @@ export default function ImportSheet({ open, onClose, trackerUri = null }) {
   const privacyId = useId()
   const color = tracker ? colorIdOf(tracker) : 'grey'
 
-  // Gone (deleted on another device), archived since it opened, or not a workout.
-  if (!tracker || !isWorkout(tracker) || tracker.value?.archivedAt) {
+  // Gone (deleted on another device), read only since it opened, or not a workout.
+  if (!tracker || !isWorkout(tracker) || isReadOnly(tracker)) {
     return (
       <ResponsiveSheet
         open={open}
@@ -59,7 +60,7 @@ export default function ImportSheet({ open, onClose, trackerUri = null }) {
           </Button>
         }
       >
-        <p className={s.line}>{!tracker ? 'This tracker is gone.' : tracker.value?.archivedAt ? 'This tracker is archived.' : 'Only a workout takes files.'}</p>
+        <p className={s.line}>{!tracker ? 'This tracker is gone.' : tracker.value?.archivedAt ? 'This tracker is archived.' : tracker.overLimit ? readOnlyWords(tracker.overLimit) : 'Only a workout takes files.'}</p>
       </ResponsiveSheet>
     )
   }

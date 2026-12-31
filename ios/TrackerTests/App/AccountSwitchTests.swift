@@ -250,7 +250,7 @@ import UIKit
             support.did == Self.mira && support.token == .ready(SupportInputs.anothersToken) && c.auth.session?.did == Self.mira
         }
         #expect(!support.isSupporter && support.activity == .idle)
-        #expect(SupportSheetModel.resolve(support.inputs(online: true, signedIn: true, backendConfigured: true)) { _ in "" }.state == .linkedElsewhere)
+        #expect(SupportSheetModel.resolve(support.inputs(online: true, signedIn: true, backendConfigured: true), now: Date()) { _ in "" }.state == .linkedElsewhere)
         // Back at once, with nothing to ask for: a switch forgets no token.
         #expect(await c.auth.logout().ok)
         #expect(support.did == app.alex && support.isSupporter)

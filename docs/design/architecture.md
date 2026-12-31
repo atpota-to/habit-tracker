@@ -173,7 +173,8 @@ src/
                         onboardingStore, shareStore, spaceStore,
                         libraryStore (Books and Films' records as read,
                         P10), deletionStore (an account whose data is being
-                        deleted, rule 17); router.js (the
+                        deleted, rule 17), limitsStore (the free limits
+                        as last answered, rule 19); router.js (the
                         navigate bridge) and uiStore.js (the composer hand-off)
   services/             the PDS, AppView and backend calls (data-map §3);
                         routeFiles.js (Import from a file's reader, P8.6)
@@ -459,6 +460,17 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `healthData.js#startsAs` (`trackerStore#getDefaultVisibility`), never from
     the preferences record itself. A stored record with no `visibility` still
     reads as Off your profile: the default is only for what is being made.
+19. **What the free limits leave out is read only** (D-43). `utils/limits.js`
+    holds the rules and every word; the store applies them in `set()`, marking a
+    tracker or a board past a limit with `overLimit` beside its `value`, never
+    in the record (an export strips it). A screen asks
+    `limits.js#isReadOnly(tracker)` where it means "takes no log, isn't asked
+    about, doesn't sync", and tests `archivedAt` alone where it means archived.
+    Whatever makes a tracker or a board reads what room is left (`useRoom()`)
+    before anything is filled in, handles a null from `createTracker` and
+    `createDashboard` and an `{ ok: false }` from `toggleArchive`, and offers
+    `app/overlays.js#openSupport`. Archiving, deleting, exporting and joining
+    someone else's challenge are never refused.
 
 ## Theme
 
