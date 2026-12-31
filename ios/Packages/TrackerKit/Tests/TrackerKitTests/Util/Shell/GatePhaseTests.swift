@@ -153,16 +153,30 @@ import Testing
     }
 
     @Test func whichChromeBoots() {
-        func chrome(ready: Bool = true, onboardedAt: String? = nil, offline: Bool = false, had: Bool = false) -> BootChrome {
-            GatePhase.bootChrome(authReady: ready, onboardedAt: onboardedAt, offline: offline, hadSession: had)
+        func chrome(ready: Bool = true, idle: Bool = false, onboardedAt: String? = nil, offline: Bool = false, had: Bool = false,
+                    signingIn: Bool = false) -> BootChrome {
+            GatePhase.bootChrome(authReady: ready, storeIdle: idle, onboardedAt: onboardedAt, offline: offline, hadSession: had,
+                                 signingIn: signingIn)
         }
         let setUp = "2026-10-01T08:00:00Z"
-        #expect(chrome(ready: false) == .bare)
+        // check-shell.mjs, "gate · bootChrome": each answer is the web's.
+        #expect(chrome(ready: false) == .bare, "a visitor")
         #expect(chrome(ready: false, had: true) == .shell)
-        #expect(chrome() == .bare, "nothing known: first run may be next")
-        #expect(chrome(onboardedAt: "") == .bare)
+        #expect(chrome(ready: false, signingIn: true) == .side, "back from a sign-in: the sidebar, no tabs")
+        #expect(chrome(ready: false, had: true, signingIn: true) == .shell)
+        #expect(chrome() == .side, "nothing known: first run may be next")
+        #expect(chrome(onboardedAt: "") == .side)
+        #expect(chrome(had: true) == .side)
         #expect(chrome(onboardedAt: setUp) == .shell)
-        #expect(chrome(onboardedAt: setUp, offline: true) == .bare)
+        #expect(chrome(onboardedAt: setUp, offline: true) == .bare, "the loading screen says why")
+        #expect(chrome(offline: true) == .bare)
+        // The frame between the session's answer and the store starting keeps
+        // what the wait drew.
+        #expect(chrome(idle: true, had: true) == .shell)
+        #expect(chrome(idle: true, offline: true, had: true) == .shell, "the snapshot is about to paint")
+        #expect(chrome(idle: true) == .side)
+        #expect(chrome(idle: true, offline: true) == .side)
+        #expect(chrome(idle: true, signingIn: true) == .side)
         // What it stands on: once set up, first run never opens.
         #expect(phase(store(.ready, loaded: true, settled: true, onboardedAt: setUp)) == .ready)
     }

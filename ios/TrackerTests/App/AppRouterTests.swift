@@ -85,8 +85,12 @@ import UIKit
         }
         let late = router()
         late.open(address: "/trackers/board")
-        late.putBack(TrackersViewState())
+        late.putBack(TrackersViewState(mode: .list))
         #expect(late.trackersView.mode == .board)
+        // Nothing kept and nothing asked for: the board (web D-39).
+        let fresh = router()
+        fresh.select(.trackers)
+        #expect(fresh.trackersView.mode == .board && fresh.currentPath == "/trackers/board")
     }
 
     /// A link, a notification, a page opened meanwhile, first run, a sign-in and
@@ -188,7 +192,7 @@ import UIKit
     /// `FlowBoot`'s way out: a check-in is left to Home, a form to the page its
     /// own Cancel goes to.
     @Test func aBootingFlowIsLeft() {
-        for (address, out, path) in [("/check-in/evening", "/", "/"), ("/trackers/new", nil, "/trackers"),
+        for (address, out, path) in [("/check-in/evening", "/", "/"), ("/trackers/new", nil, "/trackers/board"),
                                      ("/friends/groups/new", nil, "/friends/groups"), ("/check-in/evening/done", "/", "/")] as [(String, String?, String)] {
             let router = router(.booting)
             router.open(address: address)
@@ -205,7 +209,8 @@ import UIKit
     @Test func eachMoverLandsOnItsPlace() {
         let rows: [(String, Place, [AppRoute], (AppRouter) -> Bool)] = [
             ("/", .home, [], { $0.openHome() }),
-            ("/trackers", .trackers, [], { $0.openTrackers() }),
+            ("/trackers/board", .trackers, [], { $0.openTrackers() }),
+            ("/trackers", .trackers, [], { $0.openList() }),
             ("/trackers/board", .trackers, [], { $0.openBoard() }),
             ("/friends", .friends, [], { $0.openFriends() }),
             ("/profile", .you, [], { $0.openYou() }),
@@ -252,7 +257,7 @@ import UIKit
     @Test func aRecordWithoutAnAddressFallsBack() {
         let router = router()
         router.openTracker("nonsense")
-        #expect(router.currentPath == "/trackers")
+        #expect(router.currentPath == "/trackers/board")
         router.openActivity("nonsense")
         #expect(router.currentPath == "/friends")
         router.openChallenge("nonsense")

@@ -170,7 +170,8 @@ import WidgetKit
             }
             return named(next, from: nil)
         }
-        system.reload([WidgetKinds.today, WidgetKinds.nextCheckin, WidgetKinds.challenge, WidgetKinds.markDoneControl]
+        system.reload([WidgetKinds.today, WidgetKinds.nextCheckin, WidgetKinds.challenge, WidgetKinds.tracker, WidgetKinds.quickLog,
+                       WidgetKinds.markDoneControl]
             + (next.trackers == last?.trackers ? [] : [WidgetKinds.timerControl])
             + (next.checkins == last?.checkins ? [] : [WidgetKinds.startCheckinControl]))
         named(next, from: last)

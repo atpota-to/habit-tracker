@@ -2016,8 +2016,11 @@ and App Store Connect with its sandbox and TestFlight. Five things are its
 own: Apple Health, synced both ways with trackers behind an opt-in (figures
 stay on the device unless a tracker's are copied into the account, and
 sensitive types never leave it; `port/20`, `25`, `26`); App Intents
-(Shortcuts, Siri, Spotlight, three Control Center controls, widgets and a
-Live Activity for the running clock; `21`); Apple Intelligence through the
+(Shortcuts, Siri, Spotlight, three Control Center controls, five widgets and
+a Live Activity for the running clock; `21`: Today, Next check-in and
+Challenge, and since 2026-12-31 one tracker's own, set up per widget, saying
+what its page's head says with a button to log it, and Log, a handful of
+trackers each one tap from logged, §10.4 and §10.5); Apple Intelligence through the
 on-device Foundation Models framework, always as suggestions to confirm
 (shaping a typed idea into a tracker, suggesting a check-in question;
 `22`); check-in reminders as local notifications, so the times never leave

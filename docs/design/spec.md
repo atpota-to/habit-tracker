@@ -2986,7 +2986,9 @@ accessibility, product and privacy, a first-time user) led to:
     - **Archived trackers and New area** are on the list only, one press
       from the board ("See them in the list" when every tracker is
       archived).
-    - **The iOS app** still opens the list first (iOS spec 00, I-137).
+    - **The iOS app** opens the board the first time too, and the view its
+      scene last showed after that: there the switch is state, not an
+      address (iOS spec 00, C-305).
 
 41. **Someone else's tracker's tile** (Discover, a profile's Trackers; the
     owner's review of 2026-12-31). D15 draws the name at 15px over the

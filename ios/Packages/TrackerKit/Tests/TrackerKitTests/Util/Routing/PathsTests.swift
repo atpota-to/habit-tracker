@@ -36,8 +36,8 @@ import Testing
         let me = Self.me, ns = Self.ns
         #expect(Paths.trackerPath(run) == "/profile/\(me)/\(ns).number/run1")
         #expect(Paths.trackerPath(spaceRun) == "/space/\(me)/\(ns).personal/self/\(me)/\(ns).number/r2")
-        #expect(Paths.trackerPath("nonsense") == "/trackers")
-        #expect(Paths.trackerPath(nil) == "/trackers")
+        #expect(Paths.trackerPath("nonsense") == Paths.trackersPath, "a bad uri falls back to Trackers")
+        #expect(Paths.trackerPath(nil) == Paths.trackersPath)
         #expect(Paths.trackerPath(run, suffix: "log") == "/profile/\(me)/\(ns).number/run1/log")
         #expect(Paths.trackerHistoryPath(run) == "/profile/\(me)/\(ns).number/run1/history")
         #expect(Paths.trackerSettingsPath(run) == "/profile/\(me)/\(ns).number/run1/edit")
@@ -81,12 +81,15 @@ import Testing
                     "/friends/groups/new-group", "/profile", "/profile/edit", "/check-ins", "/settings", "/settings/blocked",
                     "/settings/spaces", "/settings/invites", "/settings/delete-account", "/notifications", "/achievements", "/leaderboard", "/sign-in",
                     "/create-account", "/privacy", "/terms", "/contact"]
-        let got = [Paths.homePath, Paths.trackersPath, Paths.boardPath, Paths.newTrackerPath, Paths.friendsPath, Paths.groupsPath,
+        let got = [Paths.homePath, Paths.listPath, Paths.boardPath, Paths.newTrackerPath, Paths.friendsPath, Paths.groupsPath,
                    Paths.newChallengePath, Paths.newGroupPath, Paths.youPath, Paths.editProfilePath, Paths.checkinsPath,
                    Paths.settingsPath, Paths.blockedPath, Paths.spacesPath, Paths.invitesPath, Paths.deleteAccountPath, Paths.notificationsPath,
                    Paths.achievementsPath, Paths.leaderboardPath, Paths.signInPath, Paths.createAccountPath, Paths.privacyPath,
                    Paths.termsPath, Paths.contactPath]
         #expect(got == want)
+        // Trackers opens on its board (web D-39): both views keep their addresses.
+        #expect(Paths.trackersPath == "/trackers/board" && Paths.boardPath == Paths.trackersPath)
+        #expect(Paths.areasPath.hasPrefix("\(Paths.listPath)?"), "the list: only it makes areas and links their pages")
         #expect(TrackerSettingsSection.allCases.map(\.rawValue)
             == ["details", "input", "goal", "metrics", "checkins", "sharing", "connection", "health", "more"])
         #expect(NewTrackerStep.allCases.map(\.formStep) == [.kind, .details, .goal, .who, nil])

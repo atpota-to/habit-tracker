@@ -341,7 +341,8 @@ data-map §5.2 fix 1):
 | `.booting`, a flow's address (`RouteParser.flowOf(path) != nil`), `GatePhase.flowBootShape(…) == .flow` (the session resolved, or `hadSession()`, and not offline) | the flow's own boot inside `FocusScreen`, never inside the tabs: `BootView(shape: .checkin / .summary / .form)` |
 | `.booting`, a flow's address, `flowBootShape == .neutral` (nobody known yet: the sign-in may be next) | bare `BootView(shape: .neutral)` |
 | `.booting`, any other address, `GatePhase.bootChrome(…) == .shell` | the shell (`AppShell`) around `BootView()` in the address's shape (`GatePhase.bootShape(path:)`), tabs inert, no running clock, unread badge 0 |
-| `.booting`, `bootChrome == .bare` | bare `BootView(offline: auth.isReady && sync.online == false)` in the address's shape (bare, so the tabs never flash before first run) |
+| `.booting`, `bootChrome == .side` (someone signed in, first run not known to be done; 00 C-306) | `BootingShell(shape:, hasTabs: false)`: where the layout has a sidebar, the sidebar beside `BootView` in the address's shape, so the page doesn't move by the sidebar's width when the app lands; on a phone `BootView` alone, as `.bare`, so the tabs never flash before first run |
+| `.booting`, `bootChrome == .bare` | bare `BootView(offline: auth.isReady && sync.online == false)` in the address's shape: nobody is known to be signed in, or the device is offline with nothing to show |
 | `.signedOut` | by `GatePhase.signedOutView(path)` (§2.15): `.landing` → `LandingView`; `.createAccount` → `CreateAccountView`; `.publicPage` → `PublicLayout` around the route's own screen, read only; `.signIn` → `SignInView`, which opens on Welcome back when this device has accounts (§11.1) and returns to `path` after sign-in. All in one signed-out `NavigationStack` |
 | `.deleting`, `.deleted` | `DeletingAccountView` alone, for any address (13 §12.12; `docs/design/account-deletion.md` §3.3) |
 | `.onboarding` | `FirstRunView()` as the whole window (it is not a sheet; it replaces the shell); while it builds, `BootView(shape: .firstRun)` |
@@ -411,32 +412,39 @@ behind the Accounts row.
 of `gate.js`):
 
 ```swift
-public enum BootChrome: Sendable, Equatable { case shell, bare }
+public enum BootChrome: Sendable, Equatable { case shell, side, bare }
 public enum FlowBootShape: Sendable, Equatable { case flow, neutral }
 extension GatePhase {
-    /// gate.js#bootChrome: auth not ready → hadSession ? .shell : .bare;
-    /// offline → .bare; else .shell only when store.preferences?.value.onboardedAt != nil
+    /// gate.js#bootChrome: auth not ready → hadSession ? .shell : signingIn ? .side : .bare;
+    /// the store idle (the render between the session's answer and the load starting)
+    /// → hadSession ? .shell : .side; offline → .bare; else .shell only when
+    /// store.preferences?.value.onboardedAt != nil, .side until then
     /// (the load publishes the preferences record as soon as its read lands, 02).
-    public static func bootChrome(authReady: Bool, onboardedAt: String?, offline: Bool, hadSession: Bool) -> BootChrome
+    public static func bootChrome(authReady: Bool, storeIdle: Bool = false, onboardedAt: String?, offline: Bool,
+                                  hadSession: Bool, signingIn: Bool = false) -> BootChrome
     /// gate.js#flowBootShape: nil unless isFlow and not offline; .flow when authReady || hadSession, else .neutral.
     public static func flowBootShape(authReady: Bool, isFlow: Bool, offline: Bool, hadSession: Bool) -> FlowBootShape?
 }
 ```
 
-`offline` is `auth.isReady && sync.online == false`. Vectors (node, HEAD):
-`bootChrome`: resolving with a session before → `shell`; resolving without
-→ `bare`; ready, offline, onboarded → `bare`; ready, online, onboarded →
-`shell`; ready, online, no preferences record → `bare`; a preferences record
-without `onboardedAt` → `bare`. `flowBootShape`: a flow while resolving with
-no session before → `neutral`; with one → `flow`; ready → `flow`; offline →
-nil; not a flow → nil.
+`offline` is `auth.isReady && sync.online == false`; `storeIdle` is
+`store.status == .idle`; `hadSession` is `AuthSession.hadSessionAtLaunch`,
+the session hint read once when the session object is made, as the web reads
+it once at page load. Vectors (the web's `check-shell.mjs`, "gate ·
+bootChrome", and `gate.js` run in Node at `2b1fc737`): resolving, no session
+before → `bare`; with one → `shell`; resolving, a sign-in just back → `side`
+(with a session before too → `shell`); ready, the store idle → `side` (with a
+session before → `shell`; offline changes neither); ready, loading, no
+preferences record → `side`; `onboardedAt` empty → `side`; set up → `shell`;
+set up, offline → `bare`; no preferences record, offline → `bare`; no
+preferences record, a session before → `side`. `flowBootShape`: a flow while
+resolving with no session before → `neutral`; with one → `flow`; ready →
+`flow`; offline → nil; not a flow → nil.
 
-(Since 2026-12-31 the web's `bootChrome` has a third answer, `'side'`, the
-sidebar from 1000px and no tab bar, where the vectors above say `bare` for
-someone signed in: ready and online with no preferences record, or one
-without `onboardedAt`; and while the session of a sign-in that has just come
-back is checked. Its `flowBootShape` reads that return as a session known.
-Not carried: 00, I-138.)
+`.side` is the web's third answer (2026-12-31, P16.1): the sidebar from
+1000px and no tab bar under it. Nothing here passes `signingIn`, which on the
+web is a sign-in's return read from the address at page load: the app's
+sign-in comes back into the running app (00 C-306).
 
 `BootView` (port of `BootScreen.jsx` and `BootPlaces.jsx`): each page's own
 loading shape (#161), built from the same DesignSystem views the screen uses

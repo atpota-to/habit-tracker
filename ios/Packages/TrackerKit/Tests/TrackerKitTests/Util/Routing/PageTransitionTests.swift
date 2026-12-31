@@ -23,6 +23,11 @@ import Testing
             // Another place: a crossfade, from its own page or from deep in another.
             ("/", "/trackers", .push, .tab), ("/trackers", "/friends", .push, .tab), (run, "/profile", .push, .tab),
             ("/feed", "/friends", .replace, .tab),
+            // Trackers' own page is its board (web D-39); its list is reached the same way.
+            ("/", "/trackers/board", .push, .tab), ("/trackers/board", "/friends", .push, .tab),
+            ("/trackers/board", run, .push, .forward), (run, "/trackers/board", .push, .back), (run, "/trackers/board", .pop, .back),
+            ("/trackers/board", "/trackers/new", .push, .present), ("/trackers/new", "/trackers/board", .replace, .dismiss),
+            ("/profile/did:plc:me", Paths.trackersPath, .push, .tab),
             // Further in, and back out.
             ("/trackers", run, .push, .forward), (run, "\(run)/history", .push, .forward), ("/profile", "/settings", .push, .forward),
             ("/settings", "/settings/blocked", .push, .forward), ("/friends", mira, .push, .forward),
@@ -88,6 +93,6 @@ import Testing
     @Test func newTrackersSteps() {
         #expect(PageTransition.newTrackerSteps == ["", "details", "goal", "who", "all"])
         #expect(PageTransition.newTrackerSteps == FormStep.allCases.map { $0 == .kind ? "" : $0.rawValue } + ["all"])
-        #expect(PageTransition.placePaths == ["/", "/trackers", "/friends", "/profile"])
+        #expect(PageTransition.placePaths == ["/", "/trackers/board", "/friends", "/profile"])
     }
 }

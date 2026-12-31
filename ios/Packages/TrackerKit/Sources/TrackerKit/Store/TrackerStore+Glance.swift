@@ -22,7 +22,7 @@ public extension TrackerStore {
             trackers: trackers, entriesByTracker: glanceEntriesByTracker,
             areas: folders.filter { Areas.isAreaFolder($0, did: did) }.map { ($0, areaMembers(of: $0, known)) },
             checkins: checkins?.checkins, moments: checkinMoments(now: now, health: links), health: links,
-            challenge: challenge, viewer: unitsViewer, now: now, cal: clock.cal), glance)
+            challenge: challenge, partsState: partsState, viewer: unitsViewer, now: now, cal: clock.cal, locale: locale), glance)
     }
 
     /// A tracker as an intent names it.

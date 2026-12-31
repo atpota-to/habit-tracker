@@ -364,10 +364,30 @@ A deep link to `/trackers/board?board=<rkey>` sets `view = .board`,
 `boardKey = rkey`; `/trackers?group=folder` sets `view = .list`,
 `group = .folder`.
 
-(Since 2026-12-31 the web's Trackers tab opens the board, web D-39:
-`TRACKERS_PATH` is `/trackers/board`, and `/trackers` is still the list. The
-two addresses mean what they meant, so the links above hold; the default
-`view` here is still `.list`. Not carried: 00, I-137.)
+**The board first (web D-39, 2026-12-31; 00 C-305).** The web's Trackers tab
+opens the board: `TRACKERS_PATH` is `/trackers/board`, and `/trackers` is
+still the list (`LIST_PATH`). The two addresses mean what they meant, so the
+links above hold. Here:
+
+- `TrackersViewState()` starts on `.board`, and a stored `trackers.view`
+  that is neither word reads as `.board`; a stored `"list"` stays the list.
+  So a new scene and the shell starting over after an account change open
+  the board, and a scene that was left on the list comes back to the list.
+- `Paths.trackersPath` is `Paths.boardPath`; the list is `Paths.listPath`.
+  `PageTransition.placePaths` is `["/", "/trackers/board", "/friends",
+  "/profile"]`, and the list and the board are the two views of one screen
+  (`trackersViews`), so the list is a place's own page too (`isPlacePage`)
+  and the switch between them moves nothing. Vectors (`check-shell.mjs`'s,
+  in `PageTransition.Kind`'s words): Home to the board, or to the list →
+  `.tab`; the board to a tracker's page → `.forward`, and back → `.back`;
+  the board to New tracker → `.present`, and its close → `.dismiss`; the
+  list to the board and back → nil.
+- The router: `openTrackers()` opens the board (what the web's
+  `TRACKERS_PATH` links do: All trackers on Home, Your trackers, the page a
+  deleted tracker leaves for, a record with no address), `openList()` the
+  list, `openArchivedTrackers()` and `openAreas()` the list as they did.
+  Search (Spotlight, the intent) opens the list, where the search field is.
+  The legacy `/folder/*` redirects to the list, as the web's does.
 
 ### 1.4 Shared reading of the clock and the minute
 

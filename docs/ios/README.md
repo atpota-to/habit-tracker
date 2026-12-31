@@ -49,6 +49,10 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   was followed by a whole run: after the last `TrackerTests` (1,032 in 117)
   passed, and of `TrackerUITests` the five classes that draw the tile and the
   gallery's tiles audit, on both (the session log has which).
+  The board first, the boot screen's sidebar and two widgets came that day too:
+  the package (6,076 in 500) and `TrackerTests` (1,036 in 117, on both) ran
+  whole over them, and fifteen classes of `TrackerUITests` (the session log's
+  last entry has which, and on what).
   The app compiles without a warning. The tests don't: the ones in
   `SheetDetentsTests` and `SheetRoomTests` that are for one device ask
   `UIDevice` in their `.enabled(if:)`, and the compiler says so.
@@ -128,9 +132,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 302 rulings (§7, C-1 to C-302). §4 says where
+   concurrency rules (§6) and 307 rulings (§7, C-1 to C-307). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-303, and a new question 136.
+   free number, C-308, and a new question 140.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2118,12 +2122,20 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 135 (I-1 to I-135), each with its options, the
+`00-conventions.md` §8 lists 139 (I-1 to I-139), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
-you settled I-105 (how far back) on 2026-12-26. Everything else stands on its
-default until you answer. These matter most:
+you settled I-105 (how far back) on 2026-12-26, and on 2026-12-31 I-137 (the
+Trackers tab opens on the board, as the web's, C-305) and I-138 (an iPad's
+loading screen keeps its sidebar, C-306) by asking for both. Everything else
+stands on its default until you answer. These matter most:
+
+- **I-139 A count logged from a widget** without opening the app. Built on
+  the default: a yes or no is ticked on the widget, anything else opens its
+  log sheet. The other choice is a counter's +1 in place.
+- **I-136 The landing that takes presses** (web P7.6). Not built here: the
+  app's landing is the headline and the sample board, still.
 
 - **I-110 (decided 2026-12-25) Deleting an account**: one Delete account page
   in both apps ([account-deletion.md](../design/account-deletion.md)). Built;
@@ -3207,3 +3219,67 @@ What the research could not confirm without Xcode, and what the build found:
   - Not compiled and not run, as above. The exporter wrote nothing new.
   - The next free numbers: C-304, I-137 (I-136 is the web's pressable landing's, merged in from `main` the same day),
     and AW in web-faults.
+- 2026-12-31: **The board first, the boot screen's sidebar, the tab bar's height,
+  and two widgets**, on `claude/discover-tiles` with `main` merged in (`2b1fc737`:
+  the board first, the tagline, the pressable landing, our group host), on a Mac
+  with Xcode 27.2. The owner asked for what the web's sessions left open for this
+  app to be carried, and for widgets of a single tracker and for logging.
+  - **I-137, settled as C-305.** The Trackers tab opens on the board:
+    `TrackersViewState()` starts there, `Paths.trackersPath` is `Paths.boardPath`
+    and the list is `Paths.listPath`, `PageTransition`'s places follow, and the
+    router's `openTrackers()` opens the board, `openList()` the list (12 §1.3).
+  - **I-138, settled as C-306.** The loading screen keeps as much of the shell as
+    is known: `GatePhase.bootChrome` is the web's `gate.js#bootChrome` (`shell`,
+    `side`, `bare`), `AuthSession.hadSessionAtLaunch` what the web reads from its
+    stored session, and `BootingShell` draws the sidebar without the tab bar for
+    `side` (11 §2.1).
+  - **The tab bar's height** is the web's token of `616b1224`:
+    `DesignMetrics.tabbarRow`, `tabbarInset(safeBottom:)` and
+    `tabbarH(safeBottom:)`, held to the stylesheet's words by `DesignMetricsTests`.
+  - **A tracker's own widget and the Log widget** (C-307, I-139; 21 §10.4 and
+    §10.5; kinds `app.ethogram.widget.tracker` and `.log`). One tracker, chosen
+    in the widget's setup, says what its page's head says (`GlanceFigure` over
+    `TrackerPage.heroModel`), for now and for each day, month and year that
+    turns in the coming week, so it is right on a morning the app wasn't opened.
+    Small and medium on the Home Screen, the Lock Screen's three. Its one button
+    is the board tile's round one: a yes or no is ticked where it stands,
+    anything else has a plus that opens its log sheet (`OpenLogSheetIntent`, a
+    foreground intent). A medium one draws the last seven days beside the words
+    (`WidgetSnapshot.loggedDays`, `GlanceDay`). The Log widget is a grid of
+    trackers, 4 on a small one and 8 on a medium, each a button: a tick, or the
+    log sheet. No figure for a tracker whose figures show only in the app (C-85).
+  - **Seen on the iPhone simulator's Home Screen**, the sample account's snapshot
+    written by a Debug build launched with `-glance`: both widgets in the
+    system's gallery, the setup card and its picker of ten trackers, a yes or no
+    ticked in the Log widget, a plus bringing the app forward on Run's log
+    sheet, light and dark. What was seen changed the drawing three times (21's
+    update log): a note is whole or absent, the action is a button and not a
+    `Link`, and the medium widget's empty half took the week. The tests changed
+    it once more: with the name given a line of its own, a small widget at the
+    largest text overflowed by up to 22 points, so what gives way is now chosen
+    for the whole widget at once (21 §10.4, "What gives way").
+  - The next free numbers are C-308 and I-140. I-136, the landing that takes
+    presses, is still open and not built.
+  - Run. The package: 6,076 tests in 500 suites, all passing on macOS (it was
+    6,064 in 499 after the merge, the first run over `main`'s Swift of that
+    day, which a session with no toolchain had edited).
+    `TrackerTests`: 1,036 in 117, none failed, on the iPhone 17 and on the iPad
+    Air 11, over the final code. Of `TrackerUITests`, on the iPhone over the
+    final code: `AreaUITests`, `AuthScreensTests`, `BoardsTests`,
+    `ChoosingTests`, `FirstRunTests`, `FriendsUITests`, `HomeUITests`,
+    `LaunchTests`, `NewTrackerTests`, `PhoneSideUITests`, `PublicPagesUITests`,
+    `ShellTests`, `TrackerIntentsTests`, `TrackerSettingsTests` and
+    `TrackersTests` (136: 132 passed, 4 are for an iPad). On the iPad the same
+    but `PhoneSideUITests` (134: 4 skipped), over a build with the board first
+    and the boot's sidebar in it and the widgets as first drawn: 129 passed, and
+    `testNewArea` failed once, at a typing step while a release archive was
+    compiling beside it, and passed alone over the final code ("If a UI test
+    fails once", above). `TrackerIntentsTests` (8, with the new
+    `testAWidgetsButtonOpensTheLogSheet`) ran again on the iPad over the final
+    code. An unsigned release archive with placeholder addresses passes
+    `check-release.mjs` (36.6 MB, the widgets 19.6 MB). Looked at: the Trackers
+    tab on the iPhone, the iPad's loading screen with its first load held, and
+    the widgets as above.
+    Not done: a device, where the App Group is a signed one; the Lock Screen's
+    families anywhere but the tests' drawing; a tinted or clear Home Screen;
+    VoiceOver heard; the rest of `TrackerUITests`.

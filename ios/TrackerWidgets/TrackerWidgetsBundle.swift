@@ -1,5 +1,5 @@
 // The widget extension's entry point (docs/ios/port/00-conventions.md §4.4,
-// owner 21): three widgets, three controls and the running clock's Live
+// owner 21): five widgets, three controls and the running clock's Live
 // Activity. The extension opens no store and has no network: it draws what the
 // app last wrote (`WidgetSnapshot`), and its buttons run in the app.
 
@@ -19,6 +19,8 @@ struct TrackerWidgets: WidgetBundle {
     }
 
     var body: some Widget {
+        TrackerWidget()
+        QuickLogWidget()
         TodayHabitsWidget()
         NextCheckinWidget()
         ChallengeStandingWidget()

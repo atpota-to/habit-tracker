@@ -43,8 +43,7 @@ struct LogTrackerPicker: View {
             } else if picker.offersArchived {
                 Button("See archived trackers") {
                     close()
-                    router.openTrackers()
-                    router.trackersView.seeArchived()
+                    router.openArchivedTrackers()
                 }
                 .buttonStyle(.concept(.primary, full: true))
             } else if picker.offersNew {
