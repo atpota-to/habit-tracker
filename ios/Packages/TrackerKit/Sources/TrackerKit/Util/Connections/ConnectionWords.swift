@@ -34,9 +34,14 @@ public enum ConnectionWords {
     public static let field = "The field it reads"
     public static let fieldHint = "A dot path for a field inside, like embed.external.uri."
 
+    /// The field's placeholder: a play's on either of teal.fm's collections
+    /// (the web's `isPlays`, in `ConnectionFields.jsx`). A play's artists are
+    /// a list of objects, read through (`Connections.getByPath`).
     public static func fieldExample(_ metric: ConnectionMetric, _ source: KnownSource) -> String {
         if metric == .sum { return "duration" }
-        return JSText.utf8Equal(source.collection, "fm.teal.alpha.feed.play") ? "artistName" : "langs"
+        let plays = JSText.utf8Equal(source.collection, "fm.teal.feed.play")
+            || JSText.utf8Equal(source.collection, "fm.teal.alpha.feed.play")
+        return plays ? "artists.artistName" : "langs"
     }
 
     /// New ones and a total with no field, once a save or Next was tried; the

@@ -53,7 +53,7 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   Nothing has been signed or uploaded.
 - **Since that run**, on 31 December, in cloud sessions with no Mac: the tagline and the cards' last
   sentence, the free limits (web D-43, C-304), and a challenge's rule for a window inside one month
-  where the month is written first (web-faults AW). The package builds on Linux with them and
+  where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
 - **It follows the web at `349a8a6d`** (`main` on 30 December 2026): with
@@ -3166,8 +3166,80 @@ What the research could not confirm without Xcode, and what the build found:
     its tests, and look at each screen above with the limits on before the next archive. `-limits 5/1`
     sets them in a Debug build.
   - The next free numbers: C-305, I-140, and AW in web-faults.
+- 2026-12-31 (Linux cloud session, with Swift 6.4.1): **Levels, four faults mended with the web** (web plan P21.1).
+  - `Leveling.own` takes the higher of this device's public count and the AppView's, and adds what private spaces
+    earned; `LevelingModel` asks once more after 5 s when the server's is the higher. Streak badges count every kind of
+    tracker and check-ins, for the longest streak there has been (`Metrics.longestStreak`). `LevelClaim.step` and
+    `StoreSnapshot.levelSaid` keep the level said on this device apart from the public record's.
+  - Specs: 02 §2.7 and the snapshot, 04 §2.14.4 and §2.14.5a, 05's badges and XP note, 11 §2.11, 13 §10.2 to §10.4 and the
+    leaderboard.
+  - Run: the package's tests on Linux on the tree merged with `main`, 6,063 tests in 499 suites, 6 issues: the four
+    Linux-only ones in `TypedNumberTests`, and the two in `DesignMetricsTests` the entry above leaves as found. The
+    exporter wrote nothing new.
+  - The app's five Swift files that changed (`AppWatchers`, `LevelWatcher`, `AchievementsView`, `LeaderboardView`,
+    `AppEffectsTests`) parse. Not built and not run: the app and its two test targets.
+- 2026-12-31 (the same session): **The new scoring** (web D-46, plan P21.2).
+  - `Leveling.swift` has the web's new score and curve (04 §2.14): `XPWeights.day`, `.Cap`, `.weekDays`, `.lateDays`,
+    the levels' `rise` of 25, six new counts in `LevelStats` and `XPSource.of`. `YouSettings.xpRows` says the caps and
+    what a day earns, and Achievements prints `xpDayNote` under the rows. `TrackerStore.logNumber` keeps a past day's
+    `createdAt` when it is logged again, as the web's does now.
+  - The exporter wrote four files: the preview's people now stand at the XP their levels ask for under the new curve,
+    and Alex, the preview's own account, is Level 8 with 280 XP to go. `GroupsUITests` and `YouUITests` read that.
+    `PreviewAppView.levels` has the new rules too, written out again as the web's stand-in does.
+  - Run: the package's tests on Linux, 6,071 tests in 499 suites, 6 issues, the same six as the two entries above.
+  - Not built and not run: the app and its two test targets. `AchievementsView` and the two UI test files parse.
+- 2026-12-31 (the same session): **Goals, checkpoints and badges** (web D-46, plan P21.3 and P21.4).
+  - A tracker keeps what it reached (`reached`, `#reached` on the six tracker lexicons): `Reached` works out what is new
+    between two looks (04 §2.22), and `ReachedRecorder` writes it, a window or none, from the stored entries only, so an
+    Apple Health figure kept on the device never causes one (C-305). The model has `ReachedMark` and `ReachedKind`.
+  - `Leveling` has the XP for it, 38 badges in families and `checkinXp`; `YouSettings.badgeGallery` the furthest of each
+    family to wear and the next to earn, with how far along it is. On screen: Achievements, You's stack of badges, and
+    the check-in summary's "36 XP".
+  - Specs: 01 §2.2, 02 §2.24, 04 §2.14 and §2.22, 05 §2.31.3, 11 §5, 13 §10.3, 00 C-305.
+  - Run: the package's tests on Linux, on the tree merged with `main`'s free limits, 6,118 tests in 504 suites, 6
+    issues, the same six as the entries above. The
+    device's count was also held to the web's over 22 made-up people at two dates each, in a scratch suite that isn't
+    kept. The exporter wrote four files (the preview's pace and catalogue fixtures, and the two worlds' figures).
+  - Not built and not run: the app and its two test targets. `AppContainer`, `AchievementsView`, `CheckinSummaryView`,
+    `YouView` and `YouTests` parse. Look at Achievements and a check-in's summary the first time it is built: the bar
+    under the nearest badge and the summary's line have never been drawn.
+  - The next free numbers: C-306, I-141, and AW in web-faults.
+- 2026-12-31 (Linux cloud session; Swift 6.4.1 for the package in Docker, no Xcode): **teal.fm's plays in both
+  collections, and a path through a list** (web-faults AW), with the web in one change.
+  - teal.fm writes plays to `fm.teal.feed.play` now; the older `fm.teal.alpha.feed.play` stays known. Checked against
+    teal.fm's published lexicon and its repository before anything was changed (00, "teal.fm's plays, in both
+    collections"; `docs/design/plan.md`'s row of the same day has what was found and what was not). A play carries no
+    `createdAt`, so until now a count on the new collection counted nothing.
+  - `Connections.knownSources` has eight sources, both of teal.fm's dated by `playedTime`; `ConnectionForm.examples`,
+    `ConnectionWords.fieldExample` and the picker's play icon (`ConnectionFields.swift`, in the app) cover both. The two
+    Music lover ideas name the new collection (the exporter's `onboarding-presets.json`).
+  - `Connections.getByPath` reads through a list, as the web's does now (05 §2.21.2): a part that is not the list's own
+    is read from each object or list it holds, so `artists.artistName` is every artist of a play. The idea
+    "Discover 100 new artists" and the field's placeholder name that path.
+  - A tracker already saved with `artistName` as its field (the owner said to update those): `Connections.fieldPath`
+    reads that field as `artists.artistName` on either of teal.fm's collections. `deriveEntries` reads by it,
+    `cleanConnection` stores it, and `ConnectionForm.editableConnection` and `summaryRows` open and word a connection
+    by it, so the tracker counts on its next sync and its record takes the path when its connection is next saved.
+    No record is rewritten by itself. `ConnectedSyncTests.aPlaysOldField` runs it through the store.
+  - Specs first: 00's two Web-baseline paragraphs, 05 (§1.21, §2.21.1, §2.21.2, §2.22, the preset rows, §5.15's
+    vectors, §6 question 7, two update logs), 12 §10.9. No ruling was needed: the two apps do the same.
+  - `export-trackerkit-data.mjs` run with Node 22: four files written (`onboarding-presets.json`,
+    `preset-fields-london-2026-10-18T2020.json`, `tracker-marks.json`, `fixture-connected.json`, whose plays are now
+    shaped as real ones), none on a second run.
+  - Run: the package's tests on Linux, 6,062 tests in 499 suites, 6 issues, the same six as the entries above (four in
+    `TypedNumberTests`, two in `DesignMetricsTests`); with `--filter Connect`, 134 tests in 13 suites, all passing.
+    Eleven tests are new, and `AreasStoreTests.seedAreaCounts` puts its plays in the collection the idea counts now.
+  - Then merged with `main` (the free limits, levels, link previews, suggested trackers): 6,129 tests in 504 suites,
+    the same 6 issues, and the exporter writes nothing. The web's list of sources has ten now, the app's eight: the
+    two D-45 added are I-140's. `PreviewWorldTests.thereAreChecks` counted 91 worlds where `main`'s fixture has had 92
+    since D-45's `other-apps`, whose session ran no Swift: the count is corrected here, and that world passes
+    `PreviewWorldTests` and `PreviewStoreTests`, run for the first time.
+  - `ios/Tracker/Screens/TrackerSettings/ConnectionFields.swift` parses (`swiftc -frontend -parse`). Not built and not
+    run: the app and its two test targets. On a Mac, run `TrackerTests` and look at From another app with
+    `-fixture connected`.
+  - The next free numbers: C-306, I-141, and AX in web-faults.
 - 2026-12-31 (Linux cloud session; Swift 6.4.1 for the package, no Xcode): **A challenge's window inside one month**
-  (web-faults AW), a fault of the web's that the port had copied. `ruleLine` joined the start's bare day number to the
+  (web-faults AX), a fault of the web's that the port had copied. `ruleLine` joined the start's bare day number to the
   end's whole date, so en-US read "Reach 100 km between 1 and November 20"; en-GB, the artboards' locale and nearly
   every test's, read as designed.
   - The web: `groups.js#dayRange` (new) says the month once, on the side the reader's locale writes it ("between
@@ -3185,4 +3257,7 @@ What the research could not confirm without Xcode, and what the build found:
   - **Not compiled**: the app and its two test targets. None of their files changed. On a Mac, `DateWords.parts` has
     not run: Darwin's ICU may punctuate a pattern differently (00 §6.4 pitfall 12), which `parts` reads as it is
     given, so run `JSFormatTests` and `GroupsTests` there before the next archive.
-  - The next free numbers: C-305 and I-140 as they were, and AX in web-faults.
+  - Then merged with `main` (levels, link previews, suggested trackers, teal.fm's plays): five conflicts, all in logs
+    and specs, both sides kept. `main` had given AW to a path through a list the same day, so this fault is AX. On
+    the merged tree: 6,134 tests in 504 suites, the same 6 issues, and the exporter writes nothing (134 files).
+  - The next free numbers: C-306 and I-141 as `main` left them, and AY in web-faults.

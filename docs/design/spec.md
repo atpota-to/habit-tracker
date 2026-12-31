@@ -899,7 +899,8 @@ Just you).
   - **Elsewhere** Achievements' XP line reads Areas and Your data's file
     lists areas. Deleting a challenge, or leaving someone else's, takes it
     out of your areas.
-  - **XP.** Every folder record still scores `XP.folder`, unchanged. The
+  - **XP.** Every folder record scores `XP.folder`, areas first, up to the
+    first five (D-46). The
     breakdown separates the areas ("Areas · 2 areas × 8 XP", group
     descriptors left out, as Trackers leaves them out) from "Groups you
     named" ("1 group named × 8 XP"), the descriptor folders naming the
@@ -1487,9 +1488,10 @@ Just you).
     reading (yours, a private one too; an import that answered the card),
     and its post's OG card draws a
     coarse copy of the route when exactly one shared answer has a public
-    one: a line in the tracker's colour beside the card's text, which
-    stays ink, no map (`docs/OG.md` "The route"). No other post or card
-    carries one.
+    one: a line in the tracker's colour at the foot of the card's tile,
+    which then wears the tracker's tint, no map (`docs/OG.md` "The
+    route"). No other post carries one; an entry's own link preview
+    draws its public route the same way (Link previews, below).
   - **Import from a file.** A workout of yours that isn't archived has
     Import beside Edit in the head's back row (a workout in a space too:
     its figures, no route); never on someone else's. It opens a sheet,
@@ -1731,6 +1733,60 @@ Just you).
     "Kept in · Bookhive", "Counts · Books you finish", and Count the books
     you’ve already finished while it hasn't been done. The kind, the app
     and what it counts never change.
+- **From your other apps** (D-45, P20.1 to P20.3; not drawn). An account's
+  repo holds every app's records, so first run and New tracker look at what
+  is already there and offer trackers that count it. The rules are
+  `utils/appSuggestions.js` (pure, `check-app-suggestions`); the read is
+  `trackerStore#readOtherApps` behind `hooks/useAppSuggestions.js`.
+  - **What is offered** (`APP_SUGGESTIONS`, in this order): Songs played
+    (teal.fm's plays, `fm.teal.feed.play` or the older
+    `fm.teal.alpha.feed.play`, or Rocksky's scrobbles; one row for the
+    three), Books and Films (D-31's trackers), Episodes watched (Popfeed's
+    logs of a TV episode), Links saved (Semble's cards that are a link),
+    Articles published (`site.standard.document`). Each is a number tracker
+    counting records, with a name, an emoji, a colour and a unit of its own.
+  - **By the dates inside the records**, a play's `playedTime`, a book's
+    `finishedAt`, never by a collection being there or by when a record was
+    written. The figure reads over the first window holding anything (plays
+    7 days then 30; episodes and links 30 then 90; articles 90 then a year;
+    books and films a year), and one with nothing in its last window isn't
+    offered. One a live tracker already counts isn't offered either.
+  - **First run's first step.** A section headed "From your other apps" (an
+    h2), one line under it, "Each counts itself, from records already in
+    your account.", then a checkbox group of wide choice cards: the emoji on
+    its colour's tint, the name, and what was found, "154 in the last 7
+    days · teal.fm", "4 finished in the last year · Bookhive" ("300+ in the
+    last 7 days · teal.fm" when the read stopped inside the window). None
+    is ticked for you. Three rows, then the text button "Show 2 more"; a
+    ticked row is never folded away. It sits above the ideas when it arrives
+    before anything is picked or typed, and under the typed field when
+    picking has begun, and never moves after that. While the read is out,
+    when it fails and offline the step is as it was: no placeholder and no
+    line about it. More ideas leaves out an idea a suggestion names ("Songs
+    played").
+  - **First run's last step.** A suggestion is listed under Who can see each
+    one like any pick, and no check-in asks about it. Under that list one
+    line says how far back the picked ones start: "Books starts with
+    everything already there, Songs played and Links saved with your last 30
+    days." ("Songs played starts with your last 30 days."). When nothing
+    picked can be asked about, the step's sentence is "Songs played stays on
+    Trackers, with nothing for a check-in to ask." ("Songs played and Books
+    stay on Trackers, …", "All four stay on Trackers, …" past three), and
+    the button is Done.
+  - **How far back.** Finish makes the tracker, then brings in its past
+    quietly: Books and Films everything (D-31), the others the last 30 days
+    (`trackerStore#importPastFrom`). Each past day is an entry marked
+    `backfill`. The tracker's From another app then reads "The days before ·
+    From 1 Dec", where it reads "Not brought in" or "Brought in 31 Dec" for
+    the others, and Bring in past history is still offered. Made offline, it
+    is counted from today once the device is back.
+  - **New tracker.** From another app's details open with the same rows as a
+    radio group named "From your other apps", above Where it counts from,
+    with "Show 2 more". A press fills in the source, its condition, and the
+    name, unit and emoji where nothing was typed or picked (or where the
+    last row pressed filled them in); Books and Films turn the draft into
+    that kind. Its past is the form's own choice, Bring in past history, off
+    as for any source. Nothing is drawn when there is nothing to suggest.
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. DD5's "You follow them on Bluesky" card hides while
@@ -1769,9 +1825,30 @@ Just you).
   opens everything is marked seen; read state is per device.
 - **Achievements** puts its one privacy sentence before the badge choice:
   "The badge you wear is public. It shows beside your name wherever your
-  level does." A level-up is a toast, never a modal ("Level 7 · Committed",
+  level does." Your level counts everything you log, at once; where some of it
+  is kept in a private space a line under the XP says so ("What you keep in
+  private spaces counts here, but not in the level other people see."), and
+  one over the leaderboard ("What you keep in private spaces doesn't count
+  here."). Under the XP rows one line says what a day earns ("The first
+  tracker you log in a day earns 20 XP, and the next three 10, 6 and 4."),
+  and a row past its cap says so ("The first 5 of 10 trackers × 20 XP",
+  "2 of 5 checkpoints × 25 XP"). Where a month held more goals, checkpoints
+  and finished projects than earn, a line gives that rule too ("Goals,
+  checkpoints and finished projects earn for one a month on each tracker, and
+  3 a month in all."); otherwise it isn't there. A
+  streak badge is for the longest streak there has been, on a
+  tracker or a check-in, so one that ends takes nothing back. **Badges come in
+  families** (7, 30, 100 and 365 days straight): the choice offers the furthest
+  earned of each and the one worn, "11 of 38 earned" counts them all, and Still
+  to earn lists only the next of each, the nearest first, with how far along it
+  is where that is a count ("24 of 30"; a streak's is the one going now) and a
+  bar under the first. A level-up is a toast, never a modal ("Level 7 · Committed",
   with See it opening Achievements). The leaderboard sits under You, reached
   from Achievements.
+- **What a check-in earned** is one line on its summary, under the streak: "36
+  XP" and "140 to level 8". It is the difference its answers made, so a later
+  check-in that day can earn less, and one that earned nothing has no line. No
+  other log says what it earned.
 - **The composer.** The budget reads "275 left" ("167 left, mentions
   included"); mentions are removable; then the link card, Copy link and
   Post. Posted, it toasts "Shared to Bluesky" with View. A tracker's first
@@ -2083,6 +2160,42 @@ Just you).
     they do signed in (§7: the record can still be looked up).
   - A page whose code didn't load leaves out "Your changes are kept" (§10.5).
     What the pages leave open is §10.24.
+- **Link previews** (D-44, P19.1; `docs/OG.md`; no artboard). A link pasted
+  into another app shows a card (1200×630) and a title. One look, the
+  Board: the light canvas (`--canvas`), an ink panel on the left with the
+  mark and the name at its head and who or what the link is at its foot,
+  and on the right the record as board tiles in the tracker's colour (its
+  tint, its emoji on a white tile, the figure in Gabarito, the week drawn
+  in its mark). The light theme always: an image can't follow its reader's.
+  - **A profile**: the face (initials on the plum tint with none), the
+    name, `@handle`, a chip "Level 9 · Committed" when the index says it;
+    up to four public trackers as tiles, those with something this week
+    first; with none, the bio in one tile. Title "Mira Okafor
+    (@mira.example.com)", description the bio.
+  - **A tracker**: its owner in the panel; one large tile with its emoji
+    and name, "This week", the figure, "Goal: 20 km a week" and the week.
+    Title "Run · Alex Rivera".
+  - **A challenge**: "Challenge", its name, its rule ("Most km") and "6
+    people · 1 to 31 Oct"; a tile headed Standings with the first four
+    rows, each a bar against the leader's. With no board to show, the rule
+    as the tile's words. Title "Autumn kilometres · a challenge on
+    Ethogram". Dates are said as dates, never as time left: a card is kept
+    long after it is drawn.
+  - **A check-in's entry**: who logged it and the day ("Sunday 18 October");
+    the tile says it in the Friends card's words (an amount with its unit,
+    a form's row, a note as a quote), with a public route as a line.
+  - **A group**: "Group", `@handle`, and one tile, "Sign in to see this
+    group." Nothing else about a group is public.
+  - **A share link** (`/s`): the kind's label, the title and the handle in
+    the panel; the figure and its line in a white tile.
+  - **Everything else**, and everything that isn't public: the app's own
+    card, the tagline in the panel beside the landing's sample tiles, and
+    the app's name and description. That covers a tracker that is Off
+    your profile, an entry moved off it, anything in a space and a group
+    that didn't ask to be found. An Off your profile tracker's page still
+    opens from its link (above); its link just has no preview of its own.
+  - No status colour, no gradient, no "time left", and no figure the page
+    itself wouldn't show a visitor. What it leaves open is §10.44.
 
 ## 7. Copy
 
@@ -2910,7 +3023,7 @@ accessibility, product and privacy, a first-time user) led to:
       added since, the row's own `backfill` and its route where it is
       (routes already saved stay, whatever the setting says now).
     - **An import scores as an automatic entry.** An imported workout is
-      `auto`, so its day earns 3 XP where a run logged by hand earns 12.
+      `auto`, so its day earns half what a run logged by hand does (D-46).
       One that started more than 48 hours before it was imported
       (`backfill`, a watch archive) earns nothing, not even its active day,
       as a connected tracker's history doesn't (`leveling.js#deriveStats`,
@@ -2919,8 +3032,8 @@ accessibility, product and privacy, a first-time user) led to:
       change both `leveling.js` and the levels view, which must match (the
       XP parity contract).
     - **The OG card's line is the tracker's colour** (D-28 decision 3 draws
-      the route in its colour), over `docs/OG.md`'s older rule that a card
-      is ink and grey only; the card's text stays ink.
+      the route in its colour). Since D-44 the tile it sits in wears that
+      colour's tint too; the card's text stays ink.
     - **Someone else's tracker page draws no route**, public or not; their
       public route is drawn on the Friends card and Activity only. Whether
       their page should draw it is open. Your own tracker kept off your
@@ -3081,8 +3194,9 @@ accessibility, product and privacy, a first-time user) led to:
       owner picks one, and are never asked.
     - **Someone else's colour is theirs.** A profile, a feed card and a
       challenge draw another person's tracker in the colour they picked.
-    - **The share card** draws a route in a custom colour's derived mark and
-      no emoji (`docs/OG.md`).
+    - **A link preview** (D-44) draws a tracker's tile in a custom colour's
+      derived light roles. A share link's card carries no emoji: its link
+      doesn't say its tracker's (`docs/OG.md`).
     - **axe's "needs review"** on the emoji sheet's nine group buttons
       (`label-content-name-mismatch`): each shows an emoji and is named by
       its group ("Smileys"), as an icon button is.
@@ -3136,3 +3250,46 @@ accessibility, product and privacy, a first-time user) led to:
     - **The end of support** is said on the Support sheet alone in those 30
       days.
     - **Group size** (D-43, "Open").
+44. **Link previews** (§6; D-44). No artboard: the owner picked the Board
+    from three drawn options, and the cards are made of the board's tiles.
+    What they leave open:
+    - **Unseen in a real service.** Deployed, the routing of link readers
+      and the cards for real records work when asked from outside
+      (`docs/OG.md`, "What the first deploy showed"). What Bluesky, Slack,
+      Discord and iMessage make of a page is unseen until a link is pasted
+      into each ("What only a deployment can show"; plan P19.2).
+    - **A text's cut can come a word early.** A bio or a name with a word
+      led by `@`, `#` or `-` is laid out word by word and cut by the
+      faces' own widths; past ASCII a width is a guess on the wide side,
+      so such a text can lose a word it had room for.
+    - **A group's card says only its handle.** The option the owner was
+      shown said "24 members"; a group's name, about and members are not
+      public, so it can't.
+    - **A preview can't be recalled.** Setting a tracker to Off your
+      profile stops new previews within the hour; a service that already
+      drew one keeps it. Nothing in the app says so beyond the public
+      record sentence.
+    - **"This week" is UTC's**, and figures are in the owner's saved units,
+      else metric: a server has neither a zone nor a region to go by.
+    - **Emoji are Twemoji**, fetched when a card is drawn, not the reader's
+      own; a card draws without any when they can't be fetched.
+    - **A share link's card is plain**: white, no emoji. Its link doesn't
+      carry its tracker's colour or emoji (plan P19.3).
+    - **No Share button on a tracker's page**, and the app's own share links
+      still go through `/s` (plan P19.3).
+    - **The index is nearly empty**, so most real cards will be the kind
+      with no figure until it fills.
+    - **iOS** is untouched: it shares the same links.
+45. **From your other apps** (§6; D-45). No artboard draws the section in
+    first run or the rows in New tracker. What it leaves open:
+    - **Plays only.** Songs played counts plays. Nothing suggests a tracker
+      of distinct artists, whose field differs between teal.fm's two
+      formats.
+    - **A capped first import.** The 30 days are read at most 40 pages deep
+      (about 4,000 records), so a very heavy listener starts with fewer
+      whole days. The settings' row names the first day reached; nothing
+      else says it.
+    - **No word on a failed read.** Offline, or when the account's host
+      doesn't answer, the suggestions are simply absent, in first run and
+      in New tracker alike.
+    - **Not in the iOS app** (iOS spec 00, I-140).

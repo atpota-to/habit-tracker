@@ -496,7 +496,7 @@ import Testing
         let fromToday = try #require(tile(facts(today: 1, [1, nil, 3, 2, 2, 1, 1]), posts))
         #expect(fromToday.unit == "post" && fromToday.note == "Today, its first day")
         #expect(fromToday.values == [nil, nil, nil, nil, nil, nil, 1])
-        let plays = ConnectionConfig(raw: ["collection": "fm.teal.alpha.feed.play", "metric": "distinct", "field": "artistName"])
+        let plays = ConnectionConfig(raw: ["collection": "fm.teal.alpha.feed.play", "metric": "distinct", "field": "artists.artistName"])
         let artists = try #require(tile(facts(today: 3), plays, unit: "artists", past: true))
         #expect(artists.unit == "artists" && artists.note.hasPrefix("Today. 11 artists"))
         #expect(tile(nil) == nil && tile(facts(records: 0)) == nil && tile(facts(days: 0)) == nil)

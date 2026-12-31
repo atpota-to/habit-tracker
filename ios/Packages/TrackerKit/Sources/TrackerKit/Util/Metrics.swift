@@ -259,6 +259,25 @@ public struct Metrics: Sendable {
         return streak
     }
 
+    /// `longestStreak(entries, period, target, now)`: the longest run of met
+    /// periods up to `now`'s, the one under way or any before it: what
+    /// `habitStreak` has ever read. A target under 1 reads as 1, as there.
+    public func longestStreak(_ e: [DayValue], period: String = "daily", target: Int = 1, now: Date) -> Int {
+        let map = periodData(e, period: period)
+        let need = Double(Swift.max(target, 1)), today = periodKey(now, period)
+        var longest = 0, run = 0
+        var last: String?
+        // Day keys in order are days in order; one that doesn't read ("NaN-…")
+        // is past every day.
+        for key in map.lazy.filter({ $0.key <= today && $0.value.count >= need }).map(\.key).sorted() {
+            let before = cal.parseLocal(day: key).map { periodKey(prevPeriodStart($0, period), period) }
+            run = last != nil && before == last ? run + 1 : 1
+            longest = Swift.max(longest, run)
+            last = key
+        }
+        return longest
+    }
+
     /// `successCount(entries, period, target)`: periods whose count meets the target.
     public func successCount(_ e: [DayValue], period: String = "daily", target: Int = 1) -> Int {
         let need = Double(target)

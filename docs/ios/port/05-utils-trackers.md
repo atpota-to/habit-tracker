@@ -972,17 +972,18 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | Export | Signature | Purpose |
 |---|---|---|
 | `hasConnection` | `(tracker) → bool` | `value.connection.collection` truthy |
-| `KNOWN_SOURCES` | const (7) | apps by name (the last two Bookhive's books and Popfeed's diary, 14) |
+| `KNOWN_SOURCES` | const (8) | apps by name (teal.fm's plays under both of their collections, `fm.teal.feed.play` and the older `fm.teal.alpha.feed.play`; the last two Bookhive's books and Popfeed's diary, 14) |
 | `knownSource` | `(collection) → source \| null` | trimmed lookup |
 | `usualDateField` | `(collection) → string` | the known source's `dateField` (`playedTime` for teal.fm, `finishedAt` for Bookhive, `experiencedOn` for Popfeed), else `createdAt` |
 | `countsRecords` | `(tracker) → bool` | connected with metric count/distinct |
 | `unitFor` | `(tracker, n) → string` | singular unit for one record |
-| `getByPath` | `(obj, path) → any` | dot path |
+| `getByPath` | `(obj, path) → any` | dot path; a list on the way is read through (`artists.artistName`) |
 | `recordLocalDate` | `(rec, dateField = 'createdAt') → day \| null` | local day of a record (a bare `YYYY-MM-DD` is that day, an impossible one null) |
 | `localDateOf` | `(iso) → day \| null` | local day of an ISO |
 | `FILTER_OPS` | const (5) | condition operators |
 | `matchesFilters` | `(rec, filters) → bool` | AND of conditions |
 | `flattenPaths` | `(obj, prefix = '', out = [], seen = 0) → [{ path, preview, array? }]` | sample fields |
+| `fieldPath` | `(collection, field) → field` | the path a stored field reads: a play's old `artistName` is `artists.artistName`, anything else itself |
 | `deriveEntries` | `(records, connection, scale = 0, { since }) → syntheticEntry[]` | records → per-day entries |
 | `reachedDay` | `(records, connection) → day \| null` | the day a capped read stopped in |
 | `cleanConnection` | `(draft) → connection \| null` | a storable connection |
@@ -6927,7 +6928,8 @@ imperial `'Over the daily cap of 31.07 mi'`, `'Below the minimum of 1.24 mi'`
 ```js
 export const KNOWN_SOURCES = [
   { collection: 'app.bsky.feed.post', name: 'Bluesky posts', one: 'post', many: 'posts', about: 'Each post you write', dateField: 'createdAt' },
-  { collection: 'fm.teal.alpha.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play', dateField: 'playedTime' },
+  { collection: 'fm.teal.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play', dateField: 'playedTime' },
+  { collection: 'fm.teal.alpha.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play, in the older collection', dateField: 'playedTime' },
   { collection: 'app.bsky.feed.like', name: 'Bluesky likes', one: 'like', many: 'likes', about: 'Each post you like', dateField: 'createdAt' },
   { collection: 'app.bsky.feed.repost', name: 'Bluesky reposts', one: 'repost', many: 'reposts', about: 'Each post you repost', dateField: 'createdAt' },
   { collection: 'app.bsky.graph.follow', name: 'Bluesky follows', one: 'follow', many: 'follows', about: 'Each account you follow', dateField: 'createdAt' },
@@ -6942,7 +6944,16 @@ export const FILTER_OPS = [
 ]
 ```
 
-Seven sources; the last two are Bookhive's and Popfeed's (14), known so
+Eight sources. teal.fm's plays are two of them (2026-12-31): its
+scrobblers write `fm.teal.feed.play` now and a few still write the older
+`fm.teal.alpha.feed.play`, some both, so an account can hold either or
+both. They share a name, `'teal.fm plays'`, the newer first, and the
+older one's line says which it is (`about`), the only thing that tells
+two cards in the picker apart. Neither record carries a `createdAt`: a
+play has only its `playedTime`, which is why both are known by it (a play
+read by `createdAt` has no day and counts nothing, 2.21.2's
+`recordLocalDate`). A tracker stored on either keeps its collection:
+nothing moves one to the other. The last two are Bookhive's and Popfeed's (14), known so
 that their names read in plain words wherever a source is named: the
 preview card's source (2.3.10: `'Bookhive books'`, `'Popfeed diary'`),
 `trackerPage.sourceName`
@@ -6975,12 +6986,51 @@ map has no entry for either, so both draw the plug.
   2026). A unit someone typed stays as typed: `'1 books'` on a tracker that
   isn't connected (left, web-faults.md §1, B).
 - `getByPath(obj, path)`: `!path` → undefined;
-  `String(path).split('.').reduce((o, k) => o == null ? undefined : o[k], obj)`.
-  Array indices work (`'langs.0'`), and so do inherited JS properties (a
-  path `'text.length'` reads a string's length in JS). Swift over `JSONValue`:
-  object key lookup; array element by an integer segment; `length` of a
-  string/array → its length (UTF-16 for strings) to match; anything else
-  nil (open question 7).
+  `String(path).split('.').reduce(hop, obj)`, with the private
+
+  ```js
+  function hop(o, k) {
+    if (o == null) return undefined
+    if (!Array.isArray(o) || Object.hasOwn(o, k)) return o[k]
+    const out = []
+    for (const x of o) {
+      if (x == null || typeof x !== 'object') continue
+      const v = hop(x, k)
+      if (v == null) continue
+      if (Array.isArray(v)) for (const inner of v) out.push(inner)
+      else out.push(v)
+    }
+    return out.length ? out : undefined
+  }
+  ```
+
+  On anything but a list a hop is `o[k]`, as it always was: array indices
+  work (`'langs.0'`), and so do inherited JS properties (a path
+  `'text.length'` reads a string's length in JS). **A list on the way is
+  read through** (2026-12-31; it mended web-faults AW): a part that is not
+  the list's own (an index it holds, `length`) is read from each thing the
+  list holds, so `'artists.artistName'` on
+  `artists: [{ artistName }, …]` is the list of every artist's name. Only
+  objects and lists inside are read (a text in a list has no parts: its
+  `length` or a letter is not asked for), nothing missing or null is kept
+  (a blank and a `0` are), a list found inside joins the answer rather
+  than nesting in it (`facets.features.$type` is one flat list), and a
+  list that gives nothing is a missing hop (undefined). An index past the
+  end, `'01'`, `'-1'` are not the list's own, so they are asked of each
+  element and give nothing on a list of texts, as before. An inherited
+  name of a list (`'langs.map'`) is no longer a function in JS: it is
+  asked of each element, undefined on texts. Every reader already takes a
+  list value by value (new ones count each, a condition passes on any), so
+  nothing else changed; a total and a date read one value, so a list of
+  one is it (JS coercion, as for a list stored at the path itself) and a
+  list of several is neither. It is what makes `flattenPaths`' paths
+  through a list, which Suggest fields has always offered, readable.
+  Swift over `JSONValue`: object key lookup; on an array, `length` and
+  the canonical index of an element it holds; any other part of an array
+  is read from each element that is an object or an array, by the same
+  rule, dropping nil and null, joining arrays, nil when nothing is left;
+  `length` of a string → its UTF-16 length; anything else nil (open
+  question 7).
 - `recordLocalDate(rec, dateField = 'createdAt')`:
   `raw = getByPath(rec, dateField) ?? rec?.createdAt ?? rec?.indexedAt`;
   `!raw` → null; a string whose JS-trimmed text matches
@@ -7051,22 +7101,51 @@ preview `''`.
   `connection.dateField || 'createdAt'`) among the last 10, null when none of
   them has a day. That day was read in part and the ones before it weren't;
   the latest of ten, since any one record may be dated back (02 §2.11).
+- `fieldPath(collection, field)` (2026-12-31, exact):
+
+```js
+const OLD_FIELDS = {
+  'fm.teal.feed.play': { artistName: 'artists.artistName' },
+  'fm.teal.alpha.feed.play': { artistName: 'artists.artistName' },
+}
+export function fieldPath(collection, field) {
+  const old = OLD_FIELDS[String(collection ?? '').trim()]
+  return old && typeof field === 'string' && Object.hasOwn(old, field) ? old[field] : field
+}
+```
+
+  A play has no `artistName` of its own (its artists are a list), yet until
+  2026-12-31 the idea "Discover 100 new artists" and the field's placeholder
+  named it, so trackers are stored with it and counted nothing. On either
+  of teal.fm's collections (the collection trimmed, the field as written:
+  not trimmed, not another case) it is the path it meant; any other field,
+  and `artistName` on any other collection, is itself. Three callers and no
+  more: `deriveEntries` reads by it, `cleanConnection` stores it, and the
+  form opens and words a connection by it (2.22's `editableConnection`,
+  `summaryRows`). So a stored tracker counts at once, the same connection
+  whichever way it is written (`connectionDefinition` is equal, so opening
+  its settings is no change and the store counts nothing again), and its
+  record takes the new path only when its connection is next saved:
+  nothing rewrites a record by itself. A condition's path is not read by it.
+  Swift: `Connections.fieldPath(_ collection: String?, _ field: String) -> String`
+  (the collection trimmed and compared by its bytes).
 - `deriveEntries(records, connection, scale = 0, { since })` (exact):
 
 ```
 !connection?.collection → []
 metric = connection.metric || 'count'; dateField = connection.dateField || 'createdAt'; since = opts.since || null
+field = fieldPath(connection.collection, connection.field)
 withDate = records passing matchesFilters(r, connection.filters) with recordLocalDate(r, dateField) → { r, date }
 distinct:
   firstSeen = Map (insertion order)
-  for { r, date }: raw = getByPath(r, connection.field)
+  for { r, date }: raw = getByPath(r, field)
      for v of (Array.isArray(raw) ? raw : [raw]): skip v == null || v === ''
         key = typeof v === 'object' ? JSON.stringify(v) : String(v)
         prev = firstSeen.get(key); prev == null || date < prev → firstSeen.set(key, date)
   for date of firstSeen.values(): since && date < since → skip; perDay[date] += 1
 count|sum (any other metric reads as count):
   for { r, date }: since && date < since → skip
-     sum → raw = Number(getByPath(r, connection.field)); finite → perDay[date] += raw     // Number('') is 0: an empty string counts as 0
+     sum → raw = Number(getByPath(r, field)); finite → perDay[date] += raw     // Number('') is 0: an empty string counts as 0
      else perDay[date] += 1
 → toEntries(perDay, scale)
 ```
@@ -7084,7 +7163,7 @@ Use `jsNumber` (01). Per-day sums are doubles; `toStored` rounds once.
 ```
 collection = (draft?.collection || '').trim(); !collection → null
 metric = draft.metric || 'count'; out = { collection, metric }
-metric !== 'count' && draft.field → out.field = draft.field.trim()
+metric !== 'count' && draft.field → out.field = fieldPath(collection, draft.field.trim())
 dateField = (draft.dateField || '').trim() || usualDateField(collection); dateField !== 'createdAt' → out.dateField
 filters: for f of draft.filters || []: path = trim; !path → skip; op = f.op || 'eq'; needsValue = FILTER_OPS lookup ?? true
    needsValue && (equals === '' || equals == null) → skip
@@ -7119,6 +7198,7 @@ public struct SyntheticEntry: Sendable, Hashable {   // JS { synthetic: true, rk
 }
 extension Connections {
     public static func getByPath(_ obj: JSONValue?, _ path: String?) -> JSONValue?          // nil = JS undefined
+    public static func fieldPath(_ collection: String?, _ field: String) -> String
     public static func recordLocalDate(_ rec: JSONValue?, dateField: String = "createdAt", cal: JSCalendar) -> String?
     public static func localDateOf(_ iso: String?, cal: JSCalendar) -> String?
     public static func reachedDay(_ records: [JSONValue], connection: ConnectionConfig?, cal: JSCalendar) -> String?
@@ -7152,14 +7232,14 @@ the JS's missing connection (`[]`). `cal` gives the local day (fact
   name; else the last segment capitalized (first UTF-16 unit) or `'Posts'`.
 - `sourceChoices(collections, { query = '' })`: trimmed ids, deduped, not
   hidden, NSID-like → `{ value: id, title: s.name, description: s.about, known }`;
-  sorted by `rank(x) = known ? index in KNOWN_SOURCES : KNOWN_SOURCES.length` (7), then
+  sorted by `rank(x) = known ? index in KNOWN_SOURCES : KNOWN_SOURCES.length` (8), then
   `a.value.localeCompare(b.value)`; `q` lowercased and trimmed → keep those
   whose title, value or description lower-cased includes `q`. Fixture order:
   `post, play, like, follow, statusphere`.
 - `typedError(text)`: blank → `''`; not NSID-like →
   `'Write it like app.bsky.feed.post'`; else `hiddenWhy(t)`.
 - `METRICS = ['count', 'distinct', 'sum']`; `needsField(m) = m === 'distinct' || m === 'sum'`.
-- `EXAMPLES = { 'app.bsky.feed.post': { distinct: 'a new language', sum: '' }, 'fm.teal.alpha.feed.play': { distinct: 'a new artist', sum: 'the seconds played' }, 'app.bsky.graph.follow': { distinct: '', sum: '' } }`.
+- `EXAMPLES = { 'app.bsky.feed.post': { distinct: 'a new language', sum: '' }, 'fm.teal.feed.play': PLAY_EXAMPLES, 'fm.teal.alpha.feed.play': PLAY_EXAMPLES, 'app.bsky.graph.follow': { distinct: '', sum: '' } }`, with `PLAY_EXAMPLES = { distinct: 'a new artist', sum: 'the seconds played' }`: both of teal.fm's collections read the same words.
 - `metricOptions(source)`:
 
 ```
@@ -7184,8 +7264,10 @@ the JS's missing connection (`[]`). `cal` gives the local day (fact
   (module counter; only uniqueness matters; Swift: a UUID or a counter).
 - `editableConnection(connection)`: copy, or `{ metric: 'count', dateField: 'createdAt' }`;
   default `metric = 'count'`; `dateField ||= usualDateField(collection)`;
-  `filters = (filters || []).map(f => ({ id: f.id || rowId(), path: f.path || '', op: f.op || 'eq', equals: f.equals ?? '' }))`.
-  Other keys (`connectedAt`, `field`, `backfilledAt`) survive.
+  `filters = (filters || []).map(f => ({ id: f.id || rowId(), path: f.path || '', op: f.op || 'eq', equals: f.equals ?? '' }))`;
+  `if (c.field) c.field = fieldPath(c.collection, c.field)` (2026-12-31:
+  the form opens on the path the connection reads, 2.21.2).
+  Other keys (`connectedAt`, `backfilledAt`) survive.
 - `chooseSource(connection, collection)`:
 
 ```
@@ -7296,7 +7378,9 @@ capped → `It read your latest ${recordsWords(records, s)}. Older ones aren't c
   2 → `${a} and ${b}`; more → `a, b and c`; `The ${all} check-ins stop asking for it.`
 - `summaryRows(connection)`: `[]` without a collection; rows `source`
   (`Counts`, name), `metric` (`As`, `metricTitle`), `field` (`Reads`, when
-  needed and set), `filters` (`Only when`, conditionWords joined `'; '`),
+  needed and set; its value is
+  `fieldPath(connection.collection, String(connection.field || '').trim())`,
+  the path it reads), `filters` (`Only when`, conditionWords joined `'; '`),
   `date` (`Day from`, when `(dateField || 'createdAt') !== s.dateField`),
   `since` (`Since`, `shortDate(connectedAt) || 'It was connected'`), `past`
   (`The days before`, backfilledAt ? `Brought in ${shortDate(backfilledAt)}` : `'Not brought in'`).
@@ -7844,12 +7928,37 @@ grouped digits (`JSFormat.formatNum` with the device locale).
 | id | icon | color | name | how |
 |---|---|---|---|---|
 | firstSteps | garden | moss | First steps | Log your first entry. |
-| onFire | run | brick | On fire | Keep a tracker’s streak for 7 days. |
-| unstoppable | star | plum | Unstoppable | Keep a tracker’s streak for 30 days. |
+| onFire | run | brick | On fire | Keep a streak for 7 days. |
+| unstoppable | star | plum | A month straight | Keep a streak for 30 days. |
+| streak100 | star | brick | 100 days straight | Keep a streak for 100 days. |
+| streak365 | star | mustard | A year straight | Keep a streak for 365 days. |
 | centurion | count | slate | Centurion | Log 100 entries. |
 | collector | form | kraft | Collector | Keep 5 trackers. |
 | finisher | flag | mustard | Finisher | Finish a step of a project. |
-| dedicated | calendar | slate | Dedicated | Log something on 30 different days. |
+| project1 | project | mustard | All done | Finish every step of a project. |
+| days10 | calendar | moss | 10 days in | Log something on 10 different days. |
+| dedicated | calendar | slate | 30 days in | Log something on 30 different days. |
+| days100 | calendar | plum | 100 days in | Log something on 100 different days. |
+| days200 | calendar | brick | 200 days in | Log something on 200 different days. |
+| days365 | calendar | mustard | 365 days in | Log something on 365 different days. |
+| comeback | play | moss | Back at it | Log on 7 days in a month, after two weeks away. |
+| goal1 | check | moss | First goal | Reach a goal that builds up, such as 100 km or 12 books. |
+| goal5 | check | plum | Five goals | Reach 5 goals that build up. |
+| workouts10 | strength | moss | 10 workouts | Log a workout on 10 different days. |
+| workouts50 | strength | slate | 50 workouts | Log a workout on 50 different days. |
+| workouts150 | strength | plum | 150 workouts | Log a workout on 150 different days. |
+| journal10 | pencil | moss | 10 pages | Write in a journal on 10 different days. |
+| journal50 | pencil | slate | 50 pages | Write in a journal on 50 different days. |
+| journal150 | pencil | plum | 150 pages | Write in a journal on 150 different days. |
+| hours10 | time | moss | 10 hours | Track 10 hours on the clock. |
+| hours100 | time | slate | 100 hours | Track 100 hours on the clock. |
+| hours500 | time | plum | 500 hours | Track 500 hours on the clock. |
+| books1 | book | moss | First book | Finish a book, kept in Bookhive. |
+| books12 | book | slate | 12 books | Finish 12 books, kept in Bookhive. |
+| books24 | book | plum | 24 books | Finish 24 books, kept in Bookhive. |
+| films1 | film | moss | First film | Log a film, kept in Popfeed. |
+| films12 | film | slate | 12 films | Log 12 films, kept in Popfeed. |
+| films24 | film | plum | 24 films | Log 24 films, kept in Popfeed. |
 | competitor | trophy | mustard | Competitor | Join a challenge. |
 | connected | people | moss | Connected | Follow 5 people. |
 | analyst | amount | plum | Analyst | Make a board of your own. |
@@ -7857,38 +7966,51 @@ grouped digits (`JSFormat.formatNum` with the device locale).
 | evangelist | share | kraft | Evangelist | Bring 3 friends to the app. |
 | ambassador | globe | plum | Ambassador | Bring 10 friends to the app. |
 
-(`tracker’s` with U+2019.)
-
 - `badgeLook(id)`: LOOK → `{ id, ...look }`; else
   `{ id, icon: 'star', color: 'grey', name: badge?.name || 'A badge', how: badge?.desc ? `${desc}.` : '' }`.
-- `badgeGallery(earnedIds = [], equipped = '')`: in `BADGES` order (04:
-  firstSteps, onFire, unstoppable, centurion, collector, finisher, dedicated,
-  competitor, connected, analyst, recruiter, evangelist, ambassador) split
-  into `earned`/`locked` looks; `wearing = equipped && earned ? look : null`;
-  `lost = equipped && !earned ? look : null`.
+- `badgeGallery(earnedIds = [], equipped = '', stats = null)` (web P21.4), over
+  `BADGES` (04 2.14.3): `earned` every badge earned and `wear` the ones to choose
+  from, both in that order; `wear` has the furthest earned of each family, a badge of
+  no family, and `equipped` whatever it is. `locked` has the first of each family
+  still to earn, each look with `along`, the largest `share` first (stable, so
+  `BADGES`' order among the rest); `total` is how many there are. `wearing = equipped
+  && earned ? look : null`; `lost = equipped && !earned ? look : null`.
+  `along = { n, at, share: n / at, words: '24 of 30' }` (both in the locale's digits),
+  `n = min(floor(stats[stat] || 0), at)`, null when `n` is 0 or `at` is 1. A streak
+  badge reads `streakNow`, the one going now; `comeback` never says one. Swift:
+  `badgeGallery(_:equipped:stats:locale:) -> BadgeGallery { earned, wear, locked:
+  [LockedBadge { look, along: BadgeAlong? }], total, wearing, lost }`.
 - `stackOrder(earned = [], wearing = null)`: ids; the worn one first when held.
 - `badgesWord(n)`: `c ? plural(c, 'badge') : 'No badges yet'`.
 
 ```
-SOURCE_NOUNS = { entry: ['log', 'logs'], autoEntry: ['day logged for you', 'days logged for you'], activeDay: ['active day', 'active days'],
+SOURCE_NOUNS = { day: ['day', 'days'], auto: ['day logged for you', 'days logged for you'], week: ['week with 4 days logged', 'weeks with 4 days logged'],
   milestone: ['step finished', 'steps finished'], tracker: ['tracker', 'trackers'], folder: ['area', 'areas'],
+  goal: ['goal', 'goals'], project: ['project', 'projects'], checkpoint: ['checkpoint', 'checkpoints'],             // web P21.3
   groupFolder: ['group named', 'groups named'],                                                   // ddecb23
   challengeCreated: ['challenge started', 'challenges started'], challengeJoined: ['challenge joined', 'challenges joined'],
   follow: ['person followed', 'people followed'], like: ['like given', 'likes given'], referral: ['friend brought in', 'friends brought in'] }
-SOURCE_TITLES = { entry: 'Logging', autoEntry: 'From other apps', activeDay: 'Showing up', milestone: 'Projects', tracker: 'Trackers', folder: 'Areas',
+SOURCE_TITLES = { day: 'Logging', auto: 'From other apps', week: 'Full weeks', milestone: 'Project steps', tracker: 'Trackers', folder: 'Areas',
+  goal: 'Goals reached', project: 'Projects finished', checkpoint: 'Checkpoints reached',                             // web P21.3
   groupFolder: 'Groups you named',                                                                // ddecb23
   challengeCreated: 'Challenges you started', challengeJoined: 'Challenges you joined', follow: 'Following', like: 'Likes', referral: 'Invites' }
-xpRows(sources = []): rows with count > 0 → [one, many] = SOURCE_NOUNS[key] || ['time', 'times']; each = XP[key] ?? r.each (04)
-   // ddecb23: a source whose key isn't in XP (groupFolder, 04 leveling's split of folders) carries its own weight
-   { key, title: SOURCE_TITLES[key] || r.label || 'Other', detail: `${count.toLocaleString()} ${count === 1 ? one : many}${each ? ` × ${each} XP` : ''}`,
-     xp: r.xp, xpText: `${Number(r.xp || 0).toLocaleString()} XP` }
+XP_DAY_NOTE = 'The first tracker you log in a day earns 20 XP, and the next three 10, 6 and 4.'          // from XP.day; under the rows (web D-46)
+xpRows(sources = []): rows with count > 0 → [one, many] = SOURCE_NOUNS[key] || ['time', 'times']
+   counted = of > count ? `${key is milestone, goal, project or checkpoint ? '' : 'The first '}${count} of ${of} ${many}` : `${count} ${count === 1 ? one : many}`      // toLocaleString
+   tail = key === 'day' ? ', up to 40 XP each' : key === 'auto' ? ', at half XP' : each ? ` × ${each} XP` : ''
+   { key, title: SOURCE_TITLES[key] || r.label || 'Other', detail: counted + tail, xp: r.xp, xpText: `${Number(r.xp || 0).toLocaleString()} XP` }
    sorted by xp descending, then title localeCompare
 xpRowsTotal(rows) = Σ Number(xp) || 0
-xpDifferenceWords(counted, xp):                       // new: Achievements' note when the two totals differ
-   here = max(0, Number(counted) || 0); total = max(0, Number(xp) || 0); here === total → ''
-   start = `This device counts ${here.toLocaleString()} XP. Your total, ${total.toLocaleString()} XP, comes from the server`
-   here > total → `${start}, which hasn’t counted your latest yet.`          // most often right after logging
-   else         → `${start}, which also sees what other people’s records add.`   // invites (referral XP)
+XP_REACHED_NOTE = `Goals, checkpoints and finished projects earn for one a month on each tracker, and ${XP_CAPS.reached} a month in all.`
+reachedCut(sources = []) = some goal, project or checkpoint source with of > count                                  // when that note is shown
+earnedWords(xp, leveling):                             // the check-in summary's line (web P21.4; 04 2.14.5b)
+   n = max(0, Math.round(Number(xp) || 0)); !n → null
+   { value: `${n.toLocaleString()} XP`, rule: xpToNext == null ? '' : `${xpToNext.toLocaleString()} to level ${nextLevel}` }   // levelCardProps'
+xpDifferenceWords(counted, xp):                       // Achievements' note when the server's total is the higher
+   here = max(0, Number(counted) || 0); total = max(0, Number(xp) || 0); total <= here → ''                             // 2026-12-31: a server that is behind isn't counted (04 §2.14.5a)
+   else `This device counts ${here.toLocaleString()} XP. Your total, ${total.toLocaleString()} XP, comes from the server, which also sees what other people’s records add.`   // invites (referral XP)
+PRIVATE_XP_NOTE = 'What you keep in private spaces counts here, but not in the level other people see.'       // Achievements, with privateXp > 0
+PRIVATE_XP_BOARD_NOTE = 'What you keep in private spaces doesn’t count here.'                                 // over the leaderboard, the same
 ```
 
 `counted` is this device's breakdown (`xpRowsTotal(xpRows(sources))`), `xp`
@@ -7896,7 +8018,7 @@ the AppView's total; Achievements asks only when the level came from the
 AppView (`leveling.source === 'appview'`, 13's `LevelingModel`), else
 shows nothing. U+2019 in `hasn’t`, `people’s`.
 
-`×` is U+00D7. Vector: `{ key: 'entry', title: 'Logging', detail: '282 logs × 12 XP', xp: 3384, xpText: '3,384 XP' }`.
+`×` is U+00D7. Vectors (web D-46) are in 5's XP rows.
 
 #### 2.31.4 Sign out, names, data
 
@@ -8252,8 +8374,8 @@ Vectors in section 5.13.
 | `film-log` | dataset |  | Films watched | 🎬 | brick |  | fields: [{"key":"title","label":"Title","type":"text","required":true},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5},{"key":"year","label":"Year","type":"number","scale":0},{"key":"format","label":"Watched on","type":"choice","vocabulary":["Cinema","Streaming","Blu-ray / DVD","TV"]}] |  | Log every film — rating & where you saw it |
 | `film-count` | number | value | Watch 52 films in a year | 🍿 | slate | `films` |  | {"type":"reach","aggregation":"sum","targetValue":52,"dueInDays":365} | One a week |
 | `tv-log` | dataset |  | TV shows | 📺 | mustard |  | fields: [{"key":"title","label":"Show","type":"text","required":true},{"key":"status","label":"Status","type":"choice","vocabulary":["Watching","Finished","Dropped","Want to watch"]},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5}] |  | What you’re watching — status & rating |
-| `music-scrobbles` | number | value | Songs played | 🎵 | brick | `plays` | connection: {"collection":"fm.teal.alpha.feed.play","metric":"count","dateField":"playedTime"} |  | Auto-counts your teal.fm scrobbles each day |
-| `music-artists` | number | value | Discover 100 new artists | 🎧 | slate | `artists` | connection: {"collection":"fm.teal.alpha.feed.play","metric":"distinct","field":"artistName","dateField":"playedTime"} | {"type":"reach","aggregation":"sum","targetValue":100} | Unique artists, tallied automatically via teal.fm |
+| `music-scrobbles` | number | value | Songs played | 🎵 | brick | `plays` | connection: {"collection":"fm.teal.feed.play","metric":"count","dateField":"playedTime"} |  | Auto-counts your teal.fm scrobbles each day |
+| `music-artists` | number | value | Discover 100 new artists | 🎧 | slate | `artists` | connection: {"collection":"fm.teal.feed.play","metric":"distinct","field":"artists.artistName","dateField":"playedTime"} | {"type":"reach","aggregation":"sum","targetValue":100} | Unique artists, tallied automatically via teal.fm |
 | `music-albums` | dataset |  | Albums heard | 💿 | mustard |  | fields: [{"key":"album","label":"Album","type":"text","required":true},{"key":"artist","label":"Artist","type":"text"},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5}] |  | Log the records you spin, front to back |
 | `wine-journal` | dataset |  | Wine journal | 🍷 | brick |  | fields: [{"key":"wine","label":"Wine","type":"text","required":true},{"key":"kind","label":"Type","type":"choice","vocabulary":["Red","White","Rosé","Sparkling","Dessert","Fortified"]},{"key":"region","label":"Region","type":"text"},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5}] |  | Bottles tasted — type, region & rating |
 | `coffee-cups` | number | counter | Coffee | ☕ | slate | `cups` |  |  | Tap a cup each time |
@@ -8363,8 +8485,8 @@ reader-timer [clips, book]: {"name":"Reading time","icon":"⏳","color":"plum","
 film-log [rows, film]: {"name":"Films watched","icon":"🎬","color":"brick","inputMethod":"form","fields":[{"key":"title","label":"Title","type":"text","required":true},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5},{"key":"year","label":"Year","type":"number","scale":0},{"key":"format","label":"Watched on","type":"choice","vocabulary":["Cinema","Streaming","Blu-ray / DVD","TV"]}]}
 film-count [bars, film]: {"name":"Watch 52 films in a year","icon":"🍿","color":"slate","inputMethod":"value","unit":"films","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":52,"deadline":"2027-10-18T12:00:00.000Z","startDate":"2026-10-18T12:00:00.000Z"}}
 tv-log [rows, form]: {"name":"TV shows","icon":"📺","color":"mustard","inputMethod":"form","fields":[{"key":"title","label":"Show","type":"text","required":true},{"key":"status","label":"Status","type":"choice","vocabulary":["Watching","Finished","Dropped","Want to watch"]},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5}]}
-music-scrobbles [bars, plug]: {"name":"Songs played","icon":"🎵","color":"brick","inputMethod":"value","connection":{"collection":"fm.teal.alpha.feed.play","metric":"count","dateField":"playedTime","connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"plays","scale":0}
-music-artists [bars, plug]: {"name":"Discover 100 new artists","icon":"🎧","color":"slate","inputMethod":"value","connection":{"collection":"fm.teal.alpha.feed.play","metric":"distinct","field":"artistName","dateField":"playedTime","connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"artists","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100}}
+music-scrobbles [bars, plug]: {"name":"Songs played","icon":"🎵","color":"brick","inputMethod":"value","connection":{"collection":"fm.teal.feed.play","metric":"count","dateField":"playedTime","connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"plays","scale":0}
+music-artists [bars, plug]: {"name":"Discover 100 new artists","icon":"🎧","color":"slate","inputMethod":"value","connection":{"collection":"fm.teal.feed.play","metric":"distinct","field":"artists.artistName","dateField":"playedTime","connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"artists","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100}}
 music-albums [rows, form]: {"name":"Albums heard","icon":"💿","color":"mustard","inputMethod":"form","fields":[{"key":"album","label":"Album","type":"text","required":true},{"key":"artist","label":"Artist","type":"text"},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5}]}
 wine-journal [rows, form]: {"name":"Wine journal","icon":"🍷","color":"brick","inputMethod":"form","fields":[{"key":"wine","label":"Wine","type":"text","required":true},{"key":"kind","label":"Type","type":"choice","vocabulary":["Red","White","Rosé","Sparkling","Dessert","Fortified"]},{"key":"region","label":"Region","type":"text"},{"key":"rating","label":"Rating","type":"rating","min":1,"max":5}]}
 coffee-cups [ticks, count]: {"name":"Coffee","icon":"☕","color":"slate","inputMethod":"counter","scale":0,"unit":"cups"}
@@ -10563,7 +10685,7 @@ current):
   `note 'Today. 11 posts in the last 7 days'`, values `1,,3,2,2,1,2`,
   `subtitle '2 posts today · automatic'`. Without import, `today 1` →
   `unit 'post'`, `note 'Today, its first day'`, only the last value set
-  (`1`). teal.fm distinct `artistName`, unit `artists`, import →
+  (`1`). teal.fm distinct `artists.artistName`, unit `artists`, import →
   `unit 'artists'`, note starts `'Today. 11 artists'`. `null`,
   `records: 0`, `days: 0` → `null`.
 
@@ -13024,23 +13146,20 @@ Pause (`now` Sunday 18 October):
 → `'Off'`; `'garbage'` → `'Off'`; 2027-01-04 →
 `'Until Mon, 4 Jan 2027'` (en-GB puts the comma).
 
-Level (the fixture derives 4160 XP, `deriveLeveling({ ...state, now })`):
-`levelCardProps` → level 9, `title 'Committed'`, `xpToNext 340` (a
-number since 80b1978), `nextLevel 10`, progress 62%
-(`0.6222222222222222`), `label 'Level 9, Committed. 340 XP to 10.'`; from
+Level (the fixture derives 2870 XP, `deriveLeveling({ ...state, now })`):
+`levelCardProps` → level 8, `title 'Committed'`, `xpToNext 280` (a
+number since 80b1978), `nextLevel 9`, progress 51%
+(`0.5130434782608696`), `label 'Level 8, Committed. 280 XP to 9.'`; from
 0 XP → `[1, 'Sprout', 100, 0]`, label `'Level 1, Sprout. 100 XP to 2.'`;
-from 12345 XP → level 16 `Relentless`, `xpToNext 1255` (=
-`progress.toNext`), label `'Level 16, Relentless. 1,255 XP to 17.'`; from
-14160 XP → level 17, `xpToNext 1140`, label
-`'Level 17, Relentless. 1,140 XP to 18.'` (the card prints `1,140 XP to
-18`, never `NaN`); `levelCardProps(null)` → `{ level: 1, title: '',
+from 12345 XP → level 21 `Unstoppable`, `xpToNext 555` (=
+`progress.toNext`), label `'Level 21, Unstoppable. 555 XP to 22.'`; a card
+given `xpToNext 1140` prints `1,140 XP to 18` (never `NaN`); `levelCardProps(null)` → `{ level: 1, title: '',
 xpToNext: null, nextLevel: 2, progress: 0, label: 'Level 1.' }`; no title
-→ `'Level 3. 250 XP to 4.'` (generated). Streak badges are read at the
-`now` given: months later (`now: new Date(2027, 2, 1, 12)`) `bestStreak`
-0 and `streakSum` 0 (13 and 18 at the fixture's moment), the same 4160 XP,
-and `onFire` no longer earned. `nextTitle(9)` → `{ title: 'Dedicated', level: 10 }`;
+→ `'Level 3. 250 XP to 4.'` (generated). Streak badges are for the longest
+streak there has been: months later (`now: new Date(2027, 2, 1, 12)`) the
+same `bestStreak`, the same 2870 XP and the same badges. `nextTitle(9)` → `{ title: 'Dedicated', level: 10 }`;
 `nextTitle(1)` → `{ title: 'Habitual', level: 3 }`; `nextTitle(30)` →
-`null`. `levelNote(leveling)` → `'4,160 XP in all · Dedicated at level 10'`;
+`null`. `levelNote(leveling)` → `'2,870 XP in all · Dedicated at level 10'`;
 `levelNote(levelingFromXp(999999))` → `'999,999 XP in all'`.
 
 Streak: `yourStreak(checkins, records, now)` → `{ length: 24, unit: 'day' }`;
@@ -13054,28 +13173,39 @@ and mentions `its own settings`; neither says all or every tracker.
 
 Badges: every badge has an icon, a label colour, a sentence-case name and
 a `how` ending `.`; `badgeLook('nope').color 'grey'`;
-`badgeGallery(earnedIds, 'onFire')` → earned
-`firstSteps, onFire, centurion, collector, finisher, dedicated, competitor`,
-`wearing.id 'onFire'`; `'ambassador'` (not earned) → `wearing null`,
-`lost.id 'ambassador'`; `'onFire'` → `lost null`; `([], '')` → both
-`null`. `stackOrder(earned, wearing).slice(0, 3)` →
-`onFire, firstSteps, centurion`; with `null` → `firstSteps, onFire`; with a
-badge not held → `firstSteps` first. `badgesWord(7)` `'7 badges'`, `(1)`
+`badgeGallery(earnedIds, 'onFire', stats)` over the preview's account → earned
+`firstSteps, onFire, unstoppable, centurion, collector, finisher, days10, dedicated,
+journal10, hours10, competitor`; wear the same without `days10`; locked `connected 3 of
+5, days100 58 of 100, streak100 42 of 100, journal50 15 of 50, hours100 28 of 100`, then
+with no `along` `project1, comeback, goal1, workouts10, books1, films1, analyst,
+recruiter`; total 38; `wearing.id 'onFire'`; `'ambassador'` (not earned) → `wearing
+null`, `lost.id 'ambassador'`; `'onFire'` → `lost null`; `([], '')` → both `null`.
+Stats `entries 40, activeDays 34, bestStreak 31, streakNow 5, trackers 4, journalDays 49,
+comebackDays 6` → wear `firstSteps, unstoppable, dedicated, journal10`, locked first
+`journal50 49 of 50, collector 4 of 5, centurion 40 of 100, days100 34 of 100, streak100
+5 of 100`. `stackOrder(earned, wearing).slice(0, 3)` → `onFire, firstSteps,
+unstoppable`; with `null` → `firstSteps, onFire`; with a badge not held → `firstSteps`
+first. `earnedWords(36, level 7 with 385 of 525)` → `36 XP`, `140 to level 8`; 0 →
+`null`. `badgesWord(7)` `'7 badges'`, `(1)`
 `'1 badge'`, `(0)` `'No badges yet'`.
 
-XP rows: `xpRowsTotal(xpRows(sources)) === 4160`; `rows[0]` →
-`{ key: 'entry', title: 'Logging', detail: '282 logs × 12 XP', xp: 3384, xpText: '3,384 XP' }`;
+XP rows (web D-46): `xpRowsTotal(xpRows(sources)) === 2870`; `rows[0]` →
+`{ key: 'day', title: 'Logging', detail: '58 days, up to 40 XP each', xp: 2186, xpText: '2,186 XP' }`;
+`{ auto, 1, 10 }` → `'1 day logged for you, at half XP'`; `{ week, 4, 120,
+each 30 }` → `'4 weeks with 4 days logged × 30 XP'`; `{ tracker, 5, 100, each
+20, of 10 }` → `'The first 5 of 10 trackers × 20 XP'`; `{ milestone, 3, 90,
+each 30, of 7 }` → `'3 of 7 steps finished × 30 XP'`; `{ goal, 1, 100, each 100 }` →
+`Goals reached`, `'1 goal × 100 XP'`; `{ checkpoint, 2, 50, each 25, of 5 }` →
+`Checkpoints reached`, `'2 of 5 checkpoints × 25 XP'`, and `reachedCut` true;
 follow detail `'3 people followed × 6 XP'`; sorted by XP descending;
-`xpRows([{ key: 'like', label: 'Likes given', count: 1, xp: 2 }])[0].detail`
+`xpRows([{ key: 'like', label: 'Likes given', count: 1, xp: 2, each: 2 }])[0].detail`
 → `'1 like given × 2 XP'`; `xpRows([])` → `[]`.
 
 XP note (`xpDifferenceWords`, new; `en-GB`): `(4160, 4160)` → `''`;
-`(4172, 4160)` →
-`'This device counts 4,172 XP. Your total, 4,160 XP, comes from the server, which hasn’t counted your latest yet.'`;
+`(4172, 4160)` → `''` (a server that is behind);
 `(4160, 4260)` →
 `'This device counts 4,160 XP. Your total, 4,260 XP, comes from the server, which also sees what other people’s records add.'`;
-`(0, 0)` and `(-5, 0)` → `''`; `(1200, 'x')` → the "hasn’t counted"
-sentence with `0 XP`; `(null, 1000)` → the "other people’s" sentence with
+`(0, 0)` and `(-5, 0)` → `''`; `(1200, 'x')` → `''`; `(null, 1000)` → the "other people’s" sentence with
 `0 XP` and `1,000 XP` (generated).
 
 "Use it for all" (`engagementAppliedWords`, new):
@@ -13194,12 +13324,13 @@ plays: `a new artist`, `seconds played`; an unknown app:
 `'How many posts'`; `({ plays, distinct })` `'How many new ones'`;
 `({ metric: 'nonsense' })` `'How many records'`.
 
-Fields (sample: `$type`, `artistName 'Nick Drake'`, `artists '[1]'`
-array, `artists.artistName`, `duration '245'`, `playedTime` ISO,
-`createdAt` ISO, `trackName` long, `empty ''`):
+Fields (sample: `$type`, `artists '[1]'`
+array, `artists.artistName 'Nick Drake'`, `duration '245'`, `playedTime` ISO,
+`createdAt` ISO, `trackName` long, `empty ''`; a play has no `artistName`
+of its own, and the sample has none since 2026-12-31):
 `fieldChoices(fields, 'sum')` → `['duration']`;
 `fieldChoices(fields, 'distinct')` →
-`['artistName', 'artists.artistName', 'duration', 'trackName']`;
+`['artists.artistName', 'duration', 'trackName']`;
 `trackName`'s `sub` ends `…` and is at most 24 UTF-16 units;
 `fieldChoices(fields, 'distinct', 2).length 2`;
 `dateChoices(fields)` → `['createdAt', 'playedTime']`.
@@ -13237,7 +13368,7 @@ Create (`trackerForm.createBlocker`): a fresh auto draft ends
 `to continue`; nothing chosen → `'Pick where it counts from to continue'`;
 then a name; our own records → `'Pick records from another app to continue'`;
 plays distinct without a field → `'Choose the field it reads to continue'`;
-with `artistName` → `''`.
+with `artists.artistName` → `''`.
 
 Words: `conditionWords({ embed.$type eq app.bsky.embed.external })` →
 `'embed.$type is app.bsky.embed.external'`; `reply absent` →
@@ -13273,7 +13404,7 @@ Preview words, `facts = { records: 8, capped: false, days: 5, total: 8, past: 4,
 | `past 0, today null` | `past ''`, `today 'Today: none yet.'` |
 | `past 2`, `connectedAt` Oct 6 09:00 | past matches `/before it was connected on /` |
 | `capped, records 4000` | `It read your latest 4,000 posts. Older ones aren't counted.` |
-| `total 57`, plays distinct artistName, unit artists | `57 different values over 5 days`, `Today: 3 artists.` |
+| `total 57`, plays distinct `artists.artistName`, unit artists | `57 different values over 5 days`, `Today: 3 artists.` |
 | `total 1234.5`, plays sum duration, unit seconds | `1,234.5 seconds in all, over 5 days` |
 | `records 0, days 0` | `empty`, `No posts in your account yet`, `It starts counting with the next one.` |
 | `days 0` with a `langs eq fr` condition | `empty`, `None of your 8 posts count`, today mentions `conditions` |
@@ -13288,9 +13419,9 @@ Preview words, `facts = { records: 8, capped: false, days: 5, total: 8, past: 4,
 plays sum, unit seconds, `[245]` → `'Last 7 days: 2026-10-18: 245 seconds'`.
 
 Summary rows (`connectedAt '2026-10-06T09:00:00.000Z'`): plays distinct
-artistName, `playedTime`, `trackName contains Live` → ids
+`artists.artistName`, `playedTime`, `trackName contains Live` → ids
 `source, metric, field, filters, since, past`; values
-`teal.fm plays`, `How many new ones`, `artistName`, `trackName contains Live`,
+`teal.fm plays`, `How many new ones`, `artists.artistName`, `trackName contains Live`,
 ..., `Not brought in`; posts on `indexedAt` → a `date` row `indexedAt`,
 metric `How many posts`; a plain posts count brought in → ids
 `source, metric, since, past`, past starts `Brought in `;
@@ -13300,8 +13431,10 @@ metric `How many posts`; a plain posts count brought in → ids
 `'2026-10-06'`; `(null)` `''`.
 
 First seen (`deriveEntries`): plays (Nick Drake Sep 1, Bon Iver Oct 10,
-Nick Drake Oct 12, Neil Young Oct 12, Bon Iver Oct 14, at 12:00 local)
-distinct artistName on `playedTime` → `[['2026-09-01', 1], ['2026-10-10', 1], ['2026-10-12', 1]]`;
+Nick Drake Oct 12, Neil Young Oct 12, Bon Iver Oct 14, at 12:00 local;
+each `{ trackName: 'A song', artists: [{ artistName }], playedTime }`, as
+teal.fm writes a play)
+distinct `artists.artistName` on `playedTime` → `[['2026-09-01', 1], ['2026-10-10', 1], ['2026-10-12', 1]]`;
 `{ since: '2026-10-11' }` → `[['2026-10-12', 1]]`; posts with langs
 `['en'] d1, ['en'] d2, ['en', 'fr'] d3, ['fr'] d4, [] d5` →
 `[['2026-10-01', 1], ['2026-10-03', 1]]`; `n: 1` and `n: '1'` → one
@@ -13386,7 +13519,7 @@ book (`finishedAt '2026-10-07T19:00:00.000Z'`) and a `#reading` one →
 row). L349's source check on `syncLibraryCount` is 02's (the store).
 
 The two known sources (London, `05b/vec-unit.mjs`):
-`KNOWN_SOURCES.length` 7, the last two as 2.21.1 quotes them.
+`KNOWN_SOURCES.length` 8, the last two as 2.21.1 quotes them.
 `usualDateField('buzz.bookhive.book')` `finishedAt`,
 `('social.popfeed.feed.log')` `experiencedOn`,
 `(' buzz.bookhive.book ')` `finishedAt`.
@@ -13411,6 +13544,204 @@ values → `['app.bsky.feed.post', 'app.bsky.graph.follow', 'buzz.bookhive.book'
 and `(films, 2)` `'films'` (Popfeed's `many` is `entries`, so a Films
 tracker's own unit is never made singular; 5.9 has where it shows; a web
 fault, reported).
+
+teal.fm's two collections (London; `scripts/check-connection.mjs`, the
+group "teal.fm plays, in both collections: on the day they played", and
+its lines in the groups before it; 2026-12-31):
+`KNOWN_SOURCES` kept to `name 'teal.fm plays'`, their collections →
+`['fm.teal.feed.play', 'fm.teal.alpha.feed.play']`.
+`sourceOf('fm.teal.feed.play')` →
+`{ collection: 'fm.teal.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play', dateField: 'playedTime', known: true }`;
+`sourceOf('fm.teal.alpha.feed.play')` the same but
+`about 'Each song you play, in the older collection'`.
+`knownSource('fm.teal.feed')` → `null`.
+`usualDateField('fm.teal.feed.play')`, `(' fm.teal.feed.play ')` →
+`playedTime`. `sourceChoices([...repo, 'fm.teal.feed.play'])` values →
+`['app.bsky.feed.post', 'fm.teal.feed.play', 'fm.teal.alpha.feed.play', 'app.bsky.feed.like', 'app.bsky.graph.follow', 'xyz.statusphere.status']`,
+the second and third both titled `'teal.fm plays'` with different
+descriptions; query `teal` →
+`['fm.teal.feed.play', 'fm.teal.alpha.feed.play']`, `older` →
+`['fm.teal.alpha.feed.play']`.
+`namePlaceholderFor({ collection: 'fm.teal.feed.play' })` `'teal.fm plays'`;
+`recordsWords(1, source)` `'1 play'`, `(3, source)` `'3 plays'`;
+`isHiddenSource('fm.teal.feed.play')` false, `typedError` of it `''`.
+`metricOptions(sourceOf('fm.teal.feed.play'))` deep-equals the older
+collection's (`'…, like a new artist.'` and `'…, like the seconds played.'`
+included);
+`metricTitle({ collection: 'fm.teal.feed.play', metric: 'count' })`
+`'How many plays'`.
+`editableConnection({ collection: 'fm.teal.feed.play', metric: 'count' }).dateField`
+`'playedTime'`;
+`cleanConnection({ collection: 'fm.teal.feed.play', metric: 'count', dateField: ' ' })`
+→ `{ collection: 'fm.teal.feed.play', metric: 'count', dateField: 'playedTime' }`;
+`cleanConnection(chooseSource(null, 'fm.teal.feed.play'))` the same.
+`chooseSource` from the newer collection (metric distinct, a field, one
+condition) to the older → `dateField 'playedTime'`, no `field`, no
+conditions: another source, by the same date.
+`refineMeta({ collection: 'fm.teal.feed.play', dateField: 'playedTime' })`
+`'None'`, with `dateField 'createdAt'` → `'createdAt'`.
+`withSource(withSource(auto, 'app.bsky.feed.post'), 'fm.teal.feed.play')` →
+`name 'teal.fm plays'`, `config.unit 'plays'`, the connection's
+`dateField 'playedTime'`.
+`summaryRows({ collection: 'fm.teal.feed.play', metric: 'count', dateField: 'playedTime', connectedAt: '2026-10-06T09:00:00.000Z' })`
+→ ids `['source', 'metric', 'since', 'past']`, the first two values
+`'teal.fm plays'`, `'How many plays'`.
+
+Plays as the network holds them (the published `fm.teal.feed.play`
+lexicon requires only `trackName`; no play carries a `createdAt`), five
+records with `$type 'fm.teal.feed.play'`:
+
+```text
+0  trackName 'It is What It Is (feat. Samantha Urbani)', artists [{ artistMbId, artistName 'Blood Orange' }, { artistMbId, artistName 'Samantha Urbani' }], duration 307, playedTime '2026-12-31T20:45:18Z'
+1  trackName 'Norupo',   artists [{ artistName 'Heilung' }], playedTime '2019-12-12T14:04:45.000Z'
+2  trackName 'Galgaldr', artists [{ artistName 'Heilung' }], playedTime '2019-12-12T13:23:58.000Z'
+3  trackName 'Pink Moon', artists [{ artistName 'Nick Drake' }], playedTime '2026-07-04T23:30:00Z'
+4  trackName 'River Man'
+```
+
+`recordLocalDate(0, 'playedTime')` `'2026-12-31'` (a time with no
+fraction reads); `(3, 'playedTime')` `'2026-07-05'` (half past eleven at
+night in UTC is the next morning in London's summer);
+`(0, 'createdAt')` and `(4, 'playedTime')` → `null`.
+`deriveEntries(plays, { collection, metric: 'count', dateField: 'playedTime' }, 0)`
+→ `[['2019-12-12', 2], ['2026-07-05', 1], ['2026-12-31', 1]]`; with no
+`dateField` (a source that isn't known reads `createdAt`) → `[]`; with
+`{ since: '2026-07-05' }` → `[['2026-07-05', 1], ['2026-12-31', 1]]` (an
+import written today and played years ago stays in the past);
+`metric 'sum'`, `field 'duration'` → `[['2026-12-31', 307]]`.
+One record of the older collection
+(`$type 'fm.teal.alpha.feed.play'`, `playedTime '2026-12-31T18:17:02.409Z'`)
+under `cleanConnection(chooseSource(null, 'fm.teal.alpha.feed.play'))`
+(`{ collection, metric: 'count', dateField: 'playedTime' }`) →
+`[['2026-12-31', 1]]`: it counts as it did.
+`unitFor({ unit: 'plays', connection: { collection, metric: 'count' } }, 1)`
+`'play'` and `(…, 2)` `'plays'` on either collection.
+`buildPresetFields(PRESETS['music-scrobbles']).connection` less its
+`connectedAt` →
+`{ collection: 'fm.teal.feed.play', metric: 'count', dateField: 'playedTime' }`;
+`music-artists`' `collection 'fm.teal.feed.play'`, `metric 'distinct'`,
+`dateField 'playedTime'`.
+
+A path through a list (`scripts/check-connection.mjs`, the group "a path
+through a list reads each thing in it"; 2026-12-31). The record:
+
+```js
+{ a: { b: { c: 5 } }, langs: ['en', 'fr'], text: 'héy🙂', n: null,
+  artists: [{ artistName: 'Blood Orange', artistMbId: 'mbid:1' }, { artistName: 'Samantha Urbani' }],
+  facets: [{ index: { byteStart: 0, byteEnd: 5 }, features: [{ $type: 'x' }, { $type: 'y' }] }, { later: 1 }, { features: [{ $type: 'z' }] }],
+  pairs: [[{ a: 1 }], [{ a: 2 }], [3]],
+  mixed: [{ v: null }, { v: '' }, { w: 1 }, 'text', null, { v: 0 }],
+  empty: [] }
+```
+
+As before: `a.b.c` `5`; `a.b` `{ c: 5 }`; `a.z.c`, `a.b.c.d` undefined;
+`langs.0` `'en'`, `langs.1` `'fr'`, `langs.length` `2`, `text.length` `5`;
+`langs.2`, `langs.01`, `langs.-1`, `langs.x` undefined; `n` `null`, `n.x`
+undefined; `''` and a null record undefined.
+Through a list: `artists.artistName` →
+`['Blood Orange', 'Samantha Urbani']`; `artists.artistMbId` → `['mbid:1']`;
+`artists.0.artistName` `'Blood Orange'`; `artists.1.artistMbId` undefined;
+`artists.length` `2`; `artists.missing`, `artists.5.artistName`, `empty.x`
+undefined; `empty.length` `0`; `facets.index.byteStart` → `[0]`;
+`facets.later` → `[1]`; `facets.features` →
+`[{ $type: 'x' }, { $type: 'y' }, { $type: 'z' }]`;
+`facets.features.$type` → `['x', 'y', 'z']`; `pairs.a` → `[1, 2]`;
+`pairs.0` → `[{ a: 1 }]`; `pairs.0.a` → `[1]`; `mixed.v` → `['', 0]`;
+`mixed.w` → `[1]`.
+`flattenPaths` of the play
+`{ $type: 'fm.teal.feed.play', trackName: 'Norupo', artists: [{ artistName: 'Heilung', artistMbId: 'mbid:2' }], duration: 307, playedTime: '2026-12-31T20:45:18Z' }`
+→ paths
+`['$type', 'trackName', 'artists', 'artists.artistName', 'artists.artistMbId', 'duration', 'playedTime']`,
+and `getByPath` of each is not undefined; the same holds for every path of
+a post with the facets above and
+`embed: { images: [{ alt: 'A hill', aspectRatio: { width: 4, height: 3 } }, { alt: '' }] }`.
+Conditions on the record (`matchesFilters(rec, [{ path, op, equals }])`):
+`artists.artistName` `eq` `'Samantha Urbani'` passes, `eq` `'Heilung'`
+fails; `neq` `'Heilung'` passes, `neq` `'Blood Orange'` fails; `contains`
+`'Orange'` passes; `facets.features.$type` `eq` `'z'` passes;
+`artists.artistMbId` `exists` passes and `absent` fails; `artists.isrc`
+`absent` passes and `exists` fails.
+A total (London, `createdAt` at 12:00 local on Oct 1, 2, 3 of 2026):
+`{ parts: [{ secs: 100 }] }`, `{ parts: [{ secs: 100 }, { secs: 50 }] }`,
+`{ parts: [] }` under `{ metric: 'sum', field: 'parts.secs' }` →
+`[['2026-10-01', 100]]` (a list of several is no number, an empty one no
+value). A date:
+`recordLocalDate({ items: [{ at: '2026-10-18T12:00:00Z' }] }, 'items.at')`
+`'2026-10-18'`; with a second item dated the 19th → `null`.
+
+New artists on real plays (the group of that name; London, each
+`playedTime` at 12:00 local on the day given, October 2026; the
+connection `{ collection: 'fm.teal.feed.play', metric: 'distinct', field: 'artists.artistName', dateField: 'playedTime' }`):
+
+```text
+d1  'It is What It Is'  artists [{ artistMbId 'mbid:3d254f1e', artistName 'Blood Orange' }, { artistMbId 'mbid:258a0a6a', artistName 'Samantha Urbani' }]
+d2  'Norupo'            artists [{ artistName 'Heilung' }]
+d3  'Galgaldr'          artists [{ artistName 'Heilung', artistMbId 'mbid:6d5a0a5b' }]
+d3  'Champagne Coast'   artists [{ artistName 'Blood Orange' }]
+d4  'River Man'         (no artists)
+d4  'Pink Moon'         artists []
+d5  'Hazey Jane'        artists [{ artistName 'Nick Drake' }, { artistName '' }]
+```
+
+→ `[['2026-10-01', 2], ['2026-10-02', 1], ['2026-10-05', 1]]`; with
+`{ since: '2026-10-03' }` → `[['2026-10-05', 1]]`; the same on
+`fm.teal.alpha.feed.play`. `field: 'artists'` (the whole entries, keyed by
+their JSON) →
+`[['2026-10-01', 2], ['2026-10-02', 1], ['2026-10-03', 2], ['2026-10-05', 2]]`
+(an id makes another artist, and so does a blank name);
+`field: 'artists.0.artistName'` →
+`[['2026-10-01', 1], ['2026-10-02', 1], ['2026-10-05', 1]]`;
+`field: 'artistName'` (a tracker stored before 2026-12-31) → the first
+result, on either collection, and `[['2026-10-05', 1]]` with
+`{ since: '2026-10-03' }`; on `com.example.feed.play` → `[]` (a part a
+record does not carry). One play
+`{ artistName: 'Solo', artists: [{ artistName: 'Heilung' }], playedTime: d1 }`
+→ one value, `[1]`, on teal.fm's collection and on the other.
+`buildPresetFields(PRESETS['music-artists']).connection.field`
+`'artists.artistName'`, and it gives the first result. A count with the
+condition `artists.artistName` `eq` `'Heilung'` →
+`[['2026-10-02', 1], ['2026-10-03', 1]]`.
+
+A play's old field (the group "a play's old field is the path it meant";
+`NEW = 'fm.teal.feed.play'`, `OLD = 'fm.teal.alpha.feed.play'`):
+`fieldPath(NEW, 'artistName')`, `(OLD, 'artistName')` and
+`(' fm.teal.feed.play ', 'artistName')` → `'artists.artistName'`;
+`('app.bsky.feed.post', 'artistName')`, `('', 'artistName')`,
+`(undefined, 'artistName')` → `'artistName'`; on `NEW`,
+`'artists.artistName'`, `'trackName'`, `'artistname'`, `' artistName '`,
+`''`, `'constructor'`, `'toString'` → themselves (JS: `undefined` and
+`null` too).
+`stored = { collection: OLD, metric: 'distinct', field: 'artistName', dateField: 'playedTime', connectedAt: '2026-10-06T09:00:00.000Z' }`:
+`cleanConnection(stored)` →
+`{ collection: OLD, metric: 'distinct', field: 'artists.artistName', dateField: 'playedTime' }`;
+with `field: ' artistName '` or `metric: 'sum'` the same field; with
+`metric: 'count'` no field; with `collection: 'app.bsky.feed.post'` the
+field stays `'artistName'`.
+`connectionDefinition(stored)` equals that of
+`{ ...stored, field: 'artists.artistName' }` and not that of
+`{ ...stored, field: 'trackName' }`.
+`editableConnection(stored)`: `field 'artists.artistName'`, the collection
+and `connectedAt` kept; `definitionChanged(stored, thatDraft)` false, and
+true once its field is `'trackName'`; on `app.bsky.feed.post` the field
+stays `'artistName'`; `editableConnection({ collection: NEW, metric: 'count' })`
+has no `field`.
+`chooseMetric({ ...chooseSource(null, NEW), field: 'artistName' }, 'distinct').field`
+`'artists.artistName'`.
+`summaryRows(stored)[2]` → `{ id: 'field', title: 'Reads', value: 'artists.artistName' }`;
+on `app.bsky.feed.post` its value is `'artistName'`.
+`connectionDefinition({ collection: NEW, metric: 'distinct', field: 'artistName', dateField: 'playedTime' })`
+equals that of `buildPresetFields(PRESETS['music-artists']).connection`.
+
+The store, end to end (`scripts/check-sync.mjs`, "a tracker stored with a
+play's old field counts its artists, and its record is left as it was"; on
+each of the two collections): a tracker connected
+`2026-09-01T08:00:00.000Z` with
+`{ metric: 'distinct', field: 'artistName', dateField: 'playedTime' }`, and
+four plays at 10:00 UTC, `Heilung` on 2026-08-20, `Heilung` on 09-02,
+`Blood Orange` and `Samantha Urbani` on 09-03, `Nick Drake` on 10-17 →
+its days `{ '2026-09-03': 2, '2026-10-17': 1 }` on the device and on the
+host; the tracker's record still says `field: 'artistName'`, and nothing
+wrote the tracker.
 
 ### 5.16 `agentInstructions.js` (generated, byte-exact)
 
@@ -13824,7 +14155,10 @@ what this spec recommends; none blocks starting the port.
    ending `.length` gives a string's or array's length. Swift supports
    object keys, integer array indices and `length` (UTF-16 for strings)
    and returns nil for any other inherited name (`constructor`,
-   `toString`). Confirm nobody relies on more.
+   `toString`). Confirm nobody relies on more. Since 2026-12-31 a list's
+   inherited names are gone from the JS too (a part that is not the
+   list's own is read from its elements, 2.21.2); an object's, in a list
+   or not, are still read by the JS and not by Swift.
 8. **`flattenPaths` depends on JSON key order** (the field suggestions are
    offered in the sample record's own key order). 01's `JSONObject` is an
    unordered dictionary. Recommend 03's `ConnectionService` decodes sample
@@ -14818,3 +15152,62 @@ their score without yours, `LogSheetState.yourScoreToo` (00 C-271).
 ## Update log (2026-12-28: Atmosphere Groups)
 
 §2.31.5: the three rows about a group, and an invite's message as its quote.
+
+## Update log (2026-12-31: badges in families, and what was reached)
+
+Web D-46, P21.3 and P21.4. §2.31.3: 38 badge looks, two of them renamed (`A month
+straight`, `30 days in`); `badgeGallery`'s `wear`, `total` and how far along each badge
+still to earn is; the XP rows for what was reached and their note; `Projects` is
+`Project steps`; `earnedWords`. Suite: `YouSettingsTests`.
+
+## Update log (2026-12-31: teal.fm's plays, in both collections)
+
+The web knows teal.fm's plays under two collections since 2026-12-31:
+`fm.teal.feed.play`, which its scrobblers write now, beside the older
+`fm.teal.alpha.feed.play`, which stays known. What changed here: §1.21's
+`KNOWN_SOURCES` row (8); §2.21.1's block, with the new entry before the
+older one and the older one's `about`, `'Each song you play, in the older
+collection'`, and the paragraph under it; §2.22's `sourceChoices` rank (8)
+and `EXAMPLES`; the two Music lover rows of the preset table and of the
+built fields (their `collection` is `fm.teal.feed.play` now); §5.15's new
+vectors, from `scripts/check-connection.mjs`. 12 §10.9 has the picker's
+choices, the field's placeholder and the icon. Nothing else of
+`connection.js` changed with it, and a tracker stored on the older
+collection reads, counts and saves as before. The count of 8 is the app's
+list: the web's has two more at its end since D-45 (`app.rocksky.scrobble`,
+`network.cosmik.card`), which the app does not have (00's front matter,
+I-140).
+
+## Update log (2026-12-31: a path through a list)
+
+The same session, asked for by the owner: web-faults AW, mended in both
+apps. `getByPath` reads through a list (§1.21's row, §2.21.2 with the
+`hop` it reduces by, §6 question 7), so `artists.artistName` is each
+artist of a play. The Music lover idea `music-artists` stores
+`artists.artistName` (the preset table and the built fields), and the
+field's placeholder on either teal.fm collection is `artists.artistName`
+(12 §10.9). §5.15: the sample's `artistName` is gone, the first-seen plays
+are as teal.fm writes them, the drafts and words that typed `artistName`
+as a play's field type `artists.artistName` (the text of a field, nothing
+read), and two new groups of vectors, "a path through a list reads each
+thing in it" and "new artists on real plays".
+`deriveEntries`, `matchesFilters`, `recordLocalDate` and `flattenPaths`
+are unchanged: they read what `getByPath` gives.
+
+## Update log (2026-12-31: a play's old field)
+
+The same session, the owner's answer to what the last log left open: a
+tracker already stored with `field: 'artistName'` on teal.fm's plays is
+read as `artists.artistName`. `fieldPath` is new (§1.21's row, §2.21.2
+with its Swift signature); `deriveEntries` reads by it and
+`cleanConnection` stores it (§2.21.2); `editableConnection` and
+`summaryRows` open and word a connection by it (§2.22). §5.15: the vector
+that said such a tracker counted nothing says what it counts, and a new
+group, "a play's old field is the path it meant", with the store's check
+from `scripts/check-sync.mjs`. No record is rewritten by itself: a
+tracker's takes the new path the next time its connection is saved. A
+condition's path is left as typed. Left open, and the web's to decide
+first: teal.fm's lexicon still allows the deprecated `artistNames`, a list
+of texts, in place of `artists`, and teal.fm's own reader falls back to
+it; this reads only `artists`. None of 80 recent plays sampled that day
+(40 from each collection) had it.

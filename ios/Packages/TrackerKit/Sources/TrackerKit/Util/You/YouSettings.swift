@@ -94,14 +94,38 @@ public struct BadgeLook: Sendable, Hashable, Identifiable {
     public var how: String
 }
 
-/// `badgeGallery`'s reading, each list in the catalogue's order.
+/// How far along a badge still to earn is.
+public struct BadgeAlong: Sendable, Hashable {
+    public var n: Int
+    public var at: Int
+    /// "24 of 30".
+    public var words: String
+    public var share: Double { Double(n) / Double(at) }
+}
+
+/// One still to earn; `along` once it is begun.
+public struct LockedBadge: Sendable, Hashable, Identifiable {
+    public var look: BadgeLook
+    public var along: BadgeAlong?
+    public var id: String { look.id }
+}
+
+/// `badgeGallery`'s reading. Badges come in families (a streak of 7, 30, 100
+/// and 365 days; D-46).
 public struct BadgeGallery: Sendable, Hashable {
+    /// Every one earned, in the catalogue's order.
     public var earned: [BadgeLook]
-    public var locked: [BadgeLook]
+    /// The ones to choose from, in the same order: of a family only the
+    /// furthest, and the one worn.
+    public var wear: [BadgeLook]
+    /// Still to earn: only the next of each family, the nearest first.
+    public var locked: [LockedBadge]
+    /// How many there are.
+    public var total: Int
     /// The worn badge, only while it is still earned.
     public var wearing: BadgeLook?
-    /// The worn badge once it is no longer earned (most streak badges can be
-    /// lost), so the screen can offer to take it off.
+    /// The worn badge once it is no longer earned (its trackers deleted, the
+    /// people unfollowed), so the screen can offer to take it off.
     public var lost: BadgeLook?
 }
 
@@ -115,6 +139,14 @@ public struct XPRow: Sendable, Hashable, Identifiable {
     /// "1,704 XP".
     public var xpText: String
     public var id: String { key }
+}
+
+/// What a check-in's answers earned (D-46).
+public struct EarnedWords: Sendable, Hashable {
+    /// "36 XP".
+    public var value: String
+    /// "140 to level 8".
+    public var rule: String
 }
 
 /// You's head: the name, and whether the handle goes under it.
@@ -451,12 +483,37 @@ public extension YouSettings {
     private static let looks: [String: BadgeLook] = {
         let rows: [(String, String, TrackerLabel, String, String)] = [
             ("firstSteps", "garden", .moss, "First steps", "Log your first entry."),
-            ("onFire", "run", .brick, "On fire", "Keep a tracker’s streak for 7 days."),
-            ("unstoppable", "star", .plum, "Unstoppable", "Keep a tracker’s streak for 30 days."),
+            ("onFire", "run", .brick, "On fire", "Keep a streak for 7 days."),
+            ("unstoppable", "star", .plum, "A month straight", "Keep a streak for 30 days."),
+            ("streak100", "star", .brick, "100 days straight", "Keep a streak for 100 days."),
+            ("streak365", "star", .mustard, "A year straight", "Keep a streak for 365 days."),
             ("centurion", "count", .slate, "Centurion", "Log 100 entries."),
             ("collector", "form", .kraft, "Collector", "Keep 5 trackers."),
             ("finisher", "flag", .mustard, "Finisher", "Finish a step of a project."),
-            ("dedicated", "calendar", .slate, "Dedicated", "Log something on 30 different days."),
+            ("project1", "project", .mustard, "All done", "Finish every step of a project."),
+            ("days10", "calendar", .moss, "10 days in", "Log something on 10 different days."),
+            ("dedicated", "calendar", .slate, "30 days in", "Log something on 30 different days."),
+            ("days100", "calendar", .plum, "100 days in", "Log something on 100 different days."),
+            ("days200", "calendar", .brick, "200 days in", "Log something on 200 different days."),
+            ("days365", "calendar", .mustard, "365 days in", "Log something on 365 different days."),
+            ("comeback", "play", .moss, "Back at it", "Log on 7 days in a month, after two weeks away."),
+            ("goal1", "check", .moss, "First goal", "Reach a goal that builds up, such as 100 km or 12 books."),
+            ("goal5", "check", .plum, "Five goals", "Reach 5 goals that build up."),
+            ("workouts10", "strength", .moss, "10 workouts", "Log a workout on 10 different days."),
+            ("workouts50", "strength", .slate, "50 workouts", "Log a workout on 50 different days."),
+            ("workouts150", "strength", .plum, "150 workouts", "Log a workout on 150 different days."),
+            ("journal10", "pencil", .moss, "10 pages", "Write in a journal on 10 different days."),
+            ("journal50", "pencil", .slate, "50 pages", "Write in a journal on 50 different days."),
+            ("journal150", "pencil", .plum, "150 pages", "Write in a journal on 150 different days."),
+            ("hours10", "time", .moss, "10 hours", "Track 10 hours on the clock."),
+            ("hours100", "time", .slate, "100 hours", "Track 100 hours on the clock."),
+            ("hours500", "time", .plum, "500 hours", "Track 500 hours on the clock."),
+            ("books1", "book", .moss, "First book", "Finish a book, kept in Bookhive."),
+            ("books12", "book", .slate, "12 books", "Finish 12 books, kept in Bookhive."),
+            ("books24", "book", .plum, "24 books", "Finish 24 books, kept in Bookhive."),
+            ("films1", "film", .moss, "First film", "Log a film, kept in Popfeed."),
+            ("films12", "film", .slate, "12 films", "Log 12 films, kept in Popfeed."),
+            ("films24", "film", .plum, "24 films", "Log 24 films, kept in Popfeed."),
             ("competitor", "trophy", .mustard, "Competitor", "Join a challenge."),
             ("connected", "people", .moss, "Connected", "Follow 5 people."),
             ("analyst", "amount", .plum, "Analyst", "Make a board of your own."),
@@ -477,25 +534,33 @@ public extension YouSettings {
                          how: badge.map { "\($0.desc)." } ?? "")
     }
 
-    /// The gallery: what is earned, what isn't yet, and the badge you wear
+    /// The gallery: what is earned, what to earn next, and the badge you wear
     /// (`equipped`), which is lost once it is no longer earned.
-    static func badgeGallery(_ earnedIds: [String], equipped: String?) -> BadgeGallery {
-        let have = Set(earnedIds)
-        var gallery = BadgeGallery(earned: [], locked: [])
-        for badge in Leveling.badges {
-            if have.contains(badge.id) {
-                gallery.earned.append(badgeLook(badge.id))
-            } else {
-                gallery.locked.append(badgeLook(badge.id))
-            }
-        }
-        guard let equipped, !equipped.isEmpty else { return gallery }
-        if have.contains(equipped) {
-            gallery.wearing = badgeLook(equipped)
-        } else {
-            gallery.lost = badgeLook(equipped)
-        }
-        return gallery
+    ///
+    /// - Parameter stats: what says how far along the next ones are.
+    static func badgeGallery(_ earnedIds: [String], equipped: String?, stats: LevelStats? = nil, locale: Locale) -> BadgeGallery {
+        let have = Set(earnedIds), worn = equipped.flatMap { $0.isEmpty ? nil : $0 }
+        let got = Leveling.badges.filter { have.contains($0.id) }
+        let furthest = Dictionary(got.map { ($0.family ?? $0.id, $0.id) }, uniquingKeysWith: { $1 })
+        var families: Set<String> = []
+        let next = Leveling.badges.filter { !have.contains($0.id) && families.insert($0.family ?? $0.id).inserted }
+        return BadgeGallery(
+            earned: got.map { badgeLook($0.id) },
+            wear: got.filter { $0.id == worn || furthest[$0.family ?? $0.id] == $0.id }.map { badgeLook($0.id) },
+            locked: next.map { LockedBadge(look: badgeLook($0.id), along: along($0, stats, locale)) }
+                .stableSorted { ($0.along?.share ?? 0) > ($1.along?.share ?? 0) },
+            total: Leveling.badges.count,
+            wearing: worn.flatMap { have.contains($0) ? badgeLook($0) : nil },
+            lost: worn.flatMap { have.contains($0) ? nil : badgeLook($0) })
+    }
+
+    /// A streak's is the one going now, however long the last was; coming back
+    /// has no such count.
+    private static func along(_ badge: Badge, _ stats: LevelStats?, _ locale: Locale) -> BadgeAlong? {
+        guard let stats, badge.atLeast > 1, badge.stat != .comebackDays else { return nil }
+        let n = min(badge.stat == .bestStreak ? stats.streakNow : stats.value(badge.stat), badge.atLeast)
+        guard n > 0 else { return nil }
+        return BadgeAlong(n: n, at: badge.atLeast, words: "\(grouped(n, locale)) of \(grouped(badge.atLeast, locale))")
     }
 
     /// Earned badge ids with the worn one first; You's stack shows three.
@@ -512,36 +577,66 @@ public extension YouSettings {
 // MARK: How XP was earned
 
 public extension YouSettings {
-    /// `SOURCE_NOUNS`, `SOURCE_TITLES` and `XP`: each source's title, what one
-    /// and many of it are called, and its weight.
-    private static let xpSources: [String: (title: String, one: String, many: String, each: Int?)] = [
-        "entry": ("Logging", "log", "logs", XPWeights.entry),
-        "autoEntry": ("From other apps", "day logged for you", "days logged for you", XPWeights.autoEntry),
-        "activeDay": ("Showing up", "active day", "active days", XPWeights.activeDay),
-        "milestone": ("Projects", "step finished", "steps finished", XPWeights.milestone),
-        "tracker": ("Trackers", "tracker", "trackers", XPWeights.tracker),
-        "folder": ("Areas", "area", "areas", XPWeights.folder),
-        "groupFolder": ("Groups you named", "group named", "groups named", nil),
-        "challengeCreated": ("Challenges you started", "challenge started", "challenges started",
-                             XPWeights.challengeCreated),
-        "challengeJoined": ("Challenges you joined", "challenge joined", "challenges joined", XPWeights.challengeJoined),
-        "follow": ("Following", "person followed", "people followed", XPWeights.follow),
-        "like": ("Likes", "like given", "likes given", XPWeights.like),
-        "referral": ("Invites", "friend brought in", "friends brought in", XPWeights.referral),
+    /// `SOURCE_NOUNS` and `SOURCE_TITLES`: each source's title, and what one
+    /// and many of it are called.
+    private static let xpSources: [String: (title: String, one: String, many: String)] = [
+        "day": ("Logging", "day", "days"),
+        "auto": ("From other apps", "day logged for you", "days logged for you"),
+        "week": ("Full weeks", "week with 4 days logged", "weeks with 4 days logged"),
+        "milestone": ("Project steps", "step finished", "steps finished"),
+        "goal": ("Goals reached", "goal", "goals"),
+        "project": ("Projects finished", "project", "projects"),
+        "checkpoint": ("Checkpoints reached", "checkpoint", "checkpoints"),
+        "tracker": ("Trackers", "tracker", "trackers"),
+        "folder": ("Areas", "area", "areas"),
+        "groupFolder": ("Groups you named", "group named", "groups named"),
+        "challengeCreated": ("Challenges you started", "challenge started", "challenges started"),
+        "challengeJoined": ("Challenges you joined", "challenge joined", "challenges joined"),
+        "follow": ("Following", "person followed", "people followed"),
+        "like": ("Likes", "like given", "likes given"),
+        "referral": ("Invites", "friend brought in", "friends brought in"),
     ]
 
-    /// How XP was earned, biggest first: "Logging", "142 logs × 12 XP",
-    /// "1,704 XP". A source whose key has no weight of its own (the groups
-    /// you named) carries it.
+    /// `XP_DAY_NOTE`, under the breakdown: what a day comes to, which no row
+    /// can show as a sum.
+    static let xpDayNote = "The first tracker you log in a day earns \(XPWeights.day[0]) XP, and the next three \(XPWeights.day[1]), \(XPWeights.day[2]) and \(XPWeights.day[3])."
+
+    /// `XP_REACHED_NOTE`, under the breakdown when a month held more goals,
+    /// checkpoints and finished projects than earn (`reachedCut`).
+    static let xpReachedNote = "Goals, checkpoints and finished projects earn for one a month on each tracker, and \(XPWeights.Cap.reached) a month in all."
+    private static let reachedKeys: Set<String> = ["goal", "project", "checkpoint"]
+    static func reachedCut(_ sources: [XPSource]) -> Bool {
+        sources.contains { reachedKeys.contains($0.key) && ($0.of ?? 0) > $0.count }
+    }
+
+    /// `earnedWords`: what a check-in earned, for its summary: "36 XP", "140 to
+    /// level 8"; nil when it earned nothing (its trackers had scored already).
+    static func earnedWords(_ xp: Int, _ leveling: LevelingSummary, locale: Locale) -> EarnedWords? {
+        guard xp > 0 else { return nil }
+        let card = levelCardProps(leveling, locale: locale)
+        return EarnedWords(value: "\(grouped(xp, locale)) XP", rule: card.xpToNext.map { "\(grouped($0, locale)) to level \(card.nextLevel)" } ?? "")
+    }
+
+    /// How XP was earned, biggest first: "Logging", "142 days, up to 40 XP
+    /// each", "4,704 XP"; "Project steps", "4 steps finished × 30 XP". Where only
+    /// the first few of something earn, it says how many: "The first 5 of 12
+    /// trackers × 20 XP".
     static func xpRows(_ sources: [XPSource], locale: Locale) -> [XPRow] {
         sources.filter { $0.count > 0 }.map { source in
             let known = xpSources[source.key]
-            let each = known?.each ?? source.each ?? 0
-            let noun = source.count == 1 ? known?.one ?? "time" : known?.many ?? "times"
+            let many = known?.many ?? "times", n = grouped(source.count, locale)
             let title = known?.title ?? (source.label.isEmpty ? "Other" : source.label)
-            return XPRow(key: source.key, title: title,
-                         detail: "\(grouped(source.count, locale)) \(noun)\(each == 0 ? "" : " × \(each) XP")",
-                         xp: source.xp, xpText: "\(grouped(source.xp, locale)) XP")
+            // Steps are cut by the day and what was reached by the month, not to
+            // the first ones.
+            let isCut = source.key == "milestone" || reachedKeys.contains(source.key)
+            let counted = source.of.map { "\(isCut ? "" : "The first ")\(n) of \(grouped($0, locale)) \(many)" }
+                ?? "\(n) \(source.count == 1 ? known?.one ?? "time" : many)"
+            let tail = switch source.key {
+            case "day": ", up to \(XPWeights.dayMost) XP each"
+            case "auto": ", at half XP"
+            default: source.each.map { " × \($0) XP" } ?? ""
+            }
+            return XPRow(key: source.key, title: title, detail: counted + tail, xp: source.xp, xpText: "\(grouped(source.xp, locale)) XP")
         }
         .stableSorted { a, b in a.xp == b.xp ? jsLocaleCompare(a.title, b.title) < 0 : a.xp > b.xp }
     }
@@ -554,18 +649,19 @@ public extension YouSettings {
         }
     }
 
-    /// Achievements' note when the server's total and this device's count
-    /// differ, with the reason that fits: under the count, it hasn't caught up
-    /// with the latest records yet; over it, it also sees what other people's
-    /// records add (invites). "" when they agree.
+    /// Achievements' note when the server's total is over this device's count:
+    /// it also sees what other people's records add (invites). "" otherwise: a
+    /// server that is behind isn't counted (`Leveling.own`).
     static func xpDifferenceWords(_ counted: Int, _ xp: Int, locale: Locale) -> String {
         let here = max(0, counted), total = max(0, xp)
-        if here == total { return "" }
-        let start = "This device counts \(grouped(here, locale)) XP. "
-            + "Your total, \(grouped(total, locale)) XP, comes from the server"
-        return here > total ? "\(start), which hasn’t counted your latest yet."
-            : "\(start), which also sees what other people’s records add."
+        if total <= here { return "" }
+        return "This device counts \(grouped(here, locale)) XP. "
+            + "Your total, \(grouped(total, locale)) XP, comes from the server, which also sees what other people’s records add."
     }
+
+    /// Where your own XP includes what private spaces earned: what other
+    /// people's view leaves out.
+    static let privateXpNote = "What you keep in private spaces counts here, but not in the level other people see."
 }
 
 // MARK: Sign out

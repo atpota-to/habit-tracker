@@ -103,8 +103,7 @@ import Testing
 
     @Test func whyTheTotalsDiffer() {
         func words(_ counted: Int, _ xp: Int) -> String { YouSettings.xpDifferenceWords(counted, xp, locale: B.gb) }
-        #expect(words(1140, 1140).isEmpty)
-        #expect(words(1240, 1140) == "This device counts 1,240 XP. Your total, 1,140 XP, comes from the server, which hasn’t counted your latest yet.")
+        #expect(words(1140, 1140).isEmpty && words(1240, 1140).isEmpty)
         #expect(words(1140, 1240) == "This device counts 1,140 XP. Your total, 1,240 XP, comes from the server, which also sees what other people’s records add.")
     }
 

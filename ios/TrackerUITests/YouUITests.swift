@@ -195,7 +195,7 @@ nonisolated final class YouUITests: XCTestCase {
                 try auditSheet(app, "\(state)", covers: UIDevice.current.userInterfaceIdiom == .phone)
             } else {
                 if state == states[0] {
-                    try assertReads(app, ["Alex Rivera", "@alexrivera.bsky.social", "Edit your profile", "Level 9, Committed", "7 badges", "Settings",
+                    try assertReads(app, ["Alex Rivera", "@alexrivera.bsky.social", "Edit your profile", "Level 8, Committed", "7 badges", "Settings",
                                           "All settings", "Check-ins"], state.route)
                 }
                 try auditPage(app, "\(state)")

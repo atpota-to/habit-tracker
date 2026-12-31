@@ -5540,7 +5540,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - `countWords(212, true, "followers")` → `{212, followers}`; `(1, true, "followers")` → `{1, follower}`; `(180, true, "following")` →
   `{180, following}`; `(0, false, "followers")` → `{"", Followers}`; `(1234, true, "followers")` → `{1,234, followers}`;
   `(-3, true, "followers")` → `{0, followers}`; `(1, true, "following")` → `{1, following}`; `(0, false, "following")` → `{"", Following}`.
-- `levelChip(xp: 9000)` matches `^Level \d+ · \w+` (`Level 13 · Dedicated`); `xp 50` → `Level 1 · Sprout`; `100` → `Level 2 · Sprout`;
+- `levelChip(xp: 9000)` matches `^Level \d+ · \w+` (`Level 17 · Relentless`; web D-46); `6399`, `6400` → `Level 13`, `Level 14 · Dedicated`; `xp 50` → `Level 1 · Sprout`; `100` → `Level 2 · Sprout`;
   `0`, nil, `"x"` → `""`. Mira's AppView XP reads `Level 14 · Dedicated` (check-preview-social).
 - `streakWords({23, day})` → `23-day streak`; `{6, week}` → `6-week streak`; `{1, day}` → `1-day streak`; (`{2, month}` → `2-day streak` in the JS: a schedule has no month, so no Swift form); nil → `""`.
 - `bestStreak(false | nil, fixture.checkins.value, records, NOW_FRIENDS)` → nil; `(true, …)` → length ≥ 23, unit day.

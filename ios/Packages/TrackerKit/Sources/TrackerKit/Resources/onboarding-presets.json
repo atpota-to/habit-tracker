@@ -720,7 +720,7 @@
       "name": "Songs played",
       "icon": "🎵",
       "unit": "plays",
-      "connection": {"collection":"fm.teal.alpha.feed.play","metric":"count","dateField":"playedTime"},
+      "connection": {"collection":"fm.teal.feed.play","metric":"count","dateField":"playedTime"},
       "blurb": "Auto-counts your teal.fm scrobbles each day"
     },
     "music-artists": {
@@ -732,9 +732,9 @@
       "icon": "🎧",
       "unit": "artists",
       "connection": {
-        "collection": "fm.teal.alpha.feed.play",
+        "collection": "fm.teal.feed.play",
         "metric": "distinct",
-        "field": "artistName",
+        "field": "artists.artistName",
         "dateField": "playedTime"
       },
       "goal": {"type":"reach","aggregation":"sum","targetValue":100},
