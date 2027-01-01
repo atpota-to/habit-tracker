@@ -20,7 +20,7 @@
 //
 // Nothing read from a file is kept once the sheet closes. The log sheet and
 // a manual log never carry a route.
-import { useId, useRef } from 'react'
+import { memo, useId, useRef } from 'react'
 import { Button, Checkbox, CheckboxList, Icons, PrivacyNote, ResponsiveSheet, RowIcon } from '../../../ui'
 import { useWorkoutImport } from '../../../hooks/useWorkoutImport.js'
 import { IMPORT_ACCEPT } from '../../../utils/route.js'
@@ -39,6 +39,32 @@ import { TrackerGlyph } from '../../shared/TrackerGlyph.jsx'
 import RouteFigure from '../../shared/RouteFigure.jsx'
 import { isReadOnly, readOnlyWords } from '../../../utils/limits.js'
 import s from './ImportSheet.module.css'
+
+// One workout found. An archive is hundreds of them, each with its route, so a
+// box pressed draws its own row alone.
+const Found = memo(function Found({ found: c, tracker, checked, importing, route, toggle }) {
+  return (
+    <Checkbox
+      row
+      label={c.label}
+      description={
+        c.note ? (
+          <>
+            <span className={s.figure}>{c.figure}</span>
+            <span className={s.note}>{c.note}</span>
+          </>
+        ) : (
+          c.figure || undefined
+        )
+      }
+      checked={checked}
+      disabled={c.disabled || importing}
+      onChange={(e) => toggle(c.id, e.target.checked)}
+      trailing={route && c.route ? <RouteFigure size="sm" tracker={tracker} polyline={c.route.polyline} label={c.route.label} /> : undefined}
+      className={s.row}
+    />
+  )
+})
 
 export default function ImportSheet({ open, onClose, trackerUri = null }) {
   const imp = useWorkoutImport(trackerUri, { open, onClose })
@@ -125,26 +151,7 @@ export default function ImportSheet({ open, onClose, trackerUri = null }) {
         {imp.found.length > 0 && (
           <CheckboxList legend={foundLine} className={s.list}>
             {imp.found.map((c) => (
-              <Checkbox
-                key={c.id}
-                row
-                label={c.label}
-                description={
-                  c.note ? (
-                    <>
-                      <span className={s.figure}>{c.figure}</span>
-                      <span className={s.note}>{c.note}</span>
-                    </>
-                  ) : (
-                    c.figure || undefined
-                  )
-                }
-                checked={imp.isChecked(c)}
-                disabled={c.disabled || imp.importing}
-                onChange={(e) => imp.toggle(c.id, e.target.checked)}
-                trailing={imp.routesShown && c.route ? <RouteFigure size="sm" tracker={tracker} polyline={c.route.polyline} label={c.route.label} /> : undefined}
-                className={s.row}
-              />
+              <Found key={c.id} found={c} tracker={tracker} checked={imp.isChecked(c)} importing={imp.importing} route={imp.routesShown} toggle={imp.toggle} />
             ))}
           </CheckboxList>
         )}

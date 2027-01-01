@@ -31,6 +31,10 @@ import { useReader } from './useReader.js'
 
 const claimed = new Set()
 
+// A tracker with nothing logged has no list in the store: the same empty one
+// each time, so the files aren't compared again at every box pressed.
+const NO_ROWS = Object.freeze([])
+
 /** The sheet claims its own 'import' overlay (the newest unclaimed one for this tracker) and says when it is busy. */
 function useImportBusy(trackerUri, busy) {
   const id = useRef(null)
@@ -111,7 +115,7 @@ export function useWorkoutImport(trackerUri, { open = true, onClose = () => {} }
 
   const reads = readState.reads
   const pending = readsPending(readState)
-  const rows = (tracker && store.entriesByTracker[tracker.uri]) || []
+  const rows = (tracker && store.entriesByTracker[tracker.uri]) || NO_ROWS
   const trackersByUri = useMemo(() => new Map(store.trackers.map((t) => [t.uri, t])), [store.trackers])
   const held = heldEntryRkeys()
   const reader = useReader()
