@@ -39,9 +39,10 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-48, all
-  decided but D-43's group size (D-36's, D-43's, D-45's, D-47's and D-48's numbered
-  details are defaults). Ask the owner rather than guessing an undecided one.
+- `docs/design/decisions.md`: product decisions D-1 to D-49, all
+  decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's and
+  D-49's numbered details are defaults). Ask the owner rather than guessing
+  an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
 The Multitrack UI (and before it GRAIN and the Observatory) was deleted in the
@@ -66,7 +67,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
-    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47),
+    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49),
+    `commands.js` (what a row of Search and commands or a tracker page's key
+    does; imported only by lazy chunks, never the shell),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
     loading screen in each page's own shape; `earlyReads.js`, the script `index.html`
     carries that begins a public page's first reads before the app's code is here;
@@ -75,7 +78,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     to the app after an update, or out of a splash that is showing),
     `RunningClock.jsx`, `SyncStatus.jsx`,
     `nav.js` (paths and the `open*` movers), `pageTransition.js` +
-    `viewTransitions.js` (page and step transitions), `keyboard.js`, `theme.js`,
+    `viewTransitions.js` (page and step transitions), `keyboard.js` (single
+    keys, a chord and a sequence), `theme.js`,
     `effects/` (one global effect per file).
   - `ui/`: presentational primitives (`tokens.css` light and dark, `base.css`,
     `README.md`; `BrandMark` and `brandMark.js`, the app's mark and its one
@@ -90,7 +94,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   - `screens/<area>/`: one folder per place or flow (Status says which; `area/`
     is an area's page, P8.4; `tracker/workout/` a workout's Import from a
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
-    book and film sheets and a library tracker's page parts, P10), and `shared/` for what several draw
+    book and film sheets and a library tracker's page parts, P10; `palette/`
+    Search and commands and the Keyboard shortcuts sheet, P24), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `OrderList`, a
     list while its order is changed, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
@@ -326,7 +331,13 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   reload; a sheet's fill under the iOS keyboard; a toast's press and
   swipe, `utils/toastSwipe.js`; the sign-in's
   identity lookup words, the accounts model and
-  the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas, an emoji for every idea and a pick kept in a private space); units `check-units`
+  the client's several accounts against a fake backend; a chord and a
+  sequence in the key layer, the palette's overlays, the places the keys go
+  to), `check-palette` (Search and commands and the keys as data,
+  `utils/palette.js` and `utils/shortcuts.js`: what is listed before a search
+  and on a tracker's page, what a search finds and in which order, people
+  only when asked, nothing destructive, every key listed once and each
+  place's key going to a path), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas, an emoji for every idea and a pick kept in a private space); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
@@ -1031,7 +1042,9 @@ server and the web, not in the iOS app:
 previews (P19.1, D-44): "Link previews", below. Phase 21 is levels
 (P21.1 to P21.4, D-46): "Leveling", below. Phase 22 is speed
 (P22.1 to P22.12): `docs/performance.md` has what was measured, what was done
-and what is left, in order; read it before any work on speed.
+and what is left, in order; read it before any work on speed. Phase 24 is
+Search and commands and a fuller set of keys (P24.1 to P24.4, D-49), on the
+web only: "Search and commands", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1039,7 +1052,8 @@ paragraph below gives the data-layer facts, then where the UI lives;
 `docs/design/data-map.md` lists every screen's store, service and util calls.
 
 **Shell.** Four places, Home · Trackers · Friends · You (`ui/shell/navIcons.jsx#DESTINATIONS`):
-a TabBar under 1000px, a Sidebar from 1000px (`app/Shell.jsx`: the places, New
+a TabBar under 1000px, a Sidebar from 1000px (`app/Shell.jsx`: Search, which
+opens Search and commands, the places, New
 tracker with `N`, the next check-in on pages other than Home, your account, the
 sync words). Trackers opens on the board (D-39: `app/nav.js#TRACKERS_PATH` is
 `BOARD_PATH`; the list is `LIST_PATH`). While the app loads, the boot screen
@@ -1051,8 +1065,9 @@ a visitor or offline. The app-wide effects mount in `AppRoot`, above the gate
 preferences, toasts, the overlay host, the level, goal (and a checkpoint
 reached) and double-stop watchers, the celebration, the sign-in and
 failed-load prompts, the foreground resync,
-reminders, the updater and the keyboard layer (`N`, `/` search, `Space` on Home,
-the check-in's keys; single-character keys only
+reminders, the updater and the keyboard layer (`⌘K` or `Ctrl K`, `N`, `L`,
+`/` search, `?`, `G` then a letter, `Space` on Home, a tracker page's and
+the check-in's keys: "Search and commands", below; single-character keys only
 while this device's Keyboard shortcuts setting is on, D-17). App-wide sheets open
 through `app/overlays.js`: the log sheet (`openLogSheet`), the report sheet
 (`openReport`) and the Bluesky composer (held while a check-in's cards are up).
@@ -2406,6 +2421,57 @@ is left. UI: `screens/shared/LimitNote.jsx`, the Support sheet as an app overlay
 (`Util/Limits/`, held to `utils/limits.js` by `Fixtures/limits.json`; iOS spec
 00, C-304), and Siri, widgets and Apple Health go by them: change one, change
 both. Group size on our own host is open (P18.6). Preview: `--limits 5/1`, `--stripe ended`.
+
+**Search and commands** (P24, D-49; web only, iOS spec 00's C-311 and I-147;
+no artboard, spec §6 "Search and commands", §8 "Keys", §10.53). One field
+over one list, from anywhere in the signed-in app: `⌘K` on Apple's
+keyboards and `Ctrl K` elsewhere, the sidebar's Search button, and `/` on a
+page with no search of its own. Never signed out, in a flow or while the
+gate holds the app. A dialog pinned near the top from 1000px, a bottom sheet
+under it; **nothing on a phone's screen opens it yet** (§10.53).
+
+`utils/palette.js` (pure; `check-palette`) says what it lists and every
+word: before a search, On this page (your own tracker: log it, its clock,
+its history, its settings), Suggested (the check-in that is due, the running
+clock, Log something), Make something, then Go to; a search finds trackers
+(each also as "Log …"), check-ins, areas, boards, challenges, groups, each
+kind of tracker to make, pages and a few actions (the theme, the keys,
+Switch account). A row is data, `{ group, title, glyph, keys?, run }`, and
+`app/commands.js#runCommand` is the one place that turns `run` into a call
+(a path through `nav.js#goPlace`, which tells a page under You where it was
+opened from; an overlay; the clock; the theme). `hooks/usePalette.js` reads
+only what the device holds, so it opens at once and works offline.
+
+Three rules (architecture rule 20). **Nothing it lists deletes, archives
+or signs out**: a command that can't be undone stays on its page. **People
+are searched only when asked** (`isPeopleQuery`: a search that begins with
+`@`, or the row "Find “x” on Bluesky"), so what is typed to find a tracker
+never reaches Bluesky, and the privacy policy is unchanged; a failed people
+search is said, never read as no one. **The shell imports neither
+`palette.js` nor `commands.js`**: it opens the palette through
+`app/overlays.js#openPalette` and takes the few words it draws from
+`utils/shortcuts.js`, so the model, the runner and both sheets load with
+the palette (`/app.js` grew 8 kB for all of it).
+
+The keys are `utils/shortcuts.js` (pure): the one list the bindings
+(`GO_KEYS` through `nav.js#goBindings`, `TRACKER_KEYS` through
+`commands.js#trackerBindings`), the palette's hints and the Keyboard
+shortcuts sheet (`screens/palette/ShortcutsSheet.jsx`, `?`) all read, so a
+new key is added there first. `app/keyboard.js` takes three kinds of
+binding: a single key (off with D-17's setting, never in a text field or
+under a sheet), a chord (`'Mod+k'`: only the platform's own modifier, from a
+text field too, never over a sheet) and a sequence (a map of next keys, as
+`g: { h, t, … }`, within 1.5 s). `G` then `H`, `T`, `F`, `Y`, `C`, `G`,
+`N`, `S` go to Home, Trackers (the board), Friends, You, Check-ins, Groups,
+Notifications and Settings; `L` logs (this tracker on its page), `?` lists
+the keys, and your own tracker's page adds `E` (settings) and `H`
+(history). New area and New board are app overlays since (`openNewArea`,
+`openNewBoard`), and New tracker takes `?kind=<id>` for every kind
+(`nav.js#newTrackerKindPath`). A sheet's body that scrolls with nothing in
+it to Tab to is a Tab stop (`ui/Sheet`). Every detail of D-49 is a default
+the owner hasn't reviewed; not seen on a Mac, in Safari or Firefox, or with
+a screen reader. Preview: `--press Control+k`, then `--type` and
+`--press Enter`; `--press ?`.
 
 **Moderation** (`sql/021`, `docs/MODERATION.md`), three parts. **(1) Private
 reports**: the one sensitive artifact that is deliberately NOT a PDS record.
