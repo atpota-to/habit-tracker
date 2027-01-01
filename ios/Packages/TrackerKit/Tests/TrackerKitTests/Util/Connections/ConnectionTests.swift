@@ -42,10 +42,11 @@ import Testing
     // MARK: The apps we can name
 
     @Test func theKnownSources() {
-        #expect(Connections.knownSources.count == 8)
+        #expect(Connections.knownSources.count == 10)
         #expect(Connections.knownSources.map(\.collection) == [
             "app.bsky.feed.post", "fm.teal.feed.play", "fm.teal.alpha.feed.play", "app.bsky.feed.like",
             "app.bsky.feed.repost", "app.bsky.graph.follow", "buzz.bookhive.book", "social.popfeed.feed.log",
+            "app.rocksky.scrobble", "network.cosmik.card",
         ])
         #expect(Connections.knownSources.map { "\($0.name)|\($0.one)|\($0.many)|\($0.about)|\($0.dateField)" } == [
             "Bluesky posts|post|posts|Each post you write|createdAt",
@@ -56,6 +57,8 @@ import Testing
             "Bluesky follows|follow|follows|Each account you follow|createdAt",
             "Bookhive books|book|books|Each book on your Bookhive shelf|finishedAt",
             "Popfeed diary|entry|entries|Each film, show or book in your Popfeed diary|experiencedOn",
+            "Rocksky scrobbles|scrobble|scrobbles|Each song Rocksky scrobbled|createdAt",
+            "Semble cards|card|cards|Each link or note you save in Semble|createdAt",
         ])
         #expect(Connections.knownSource(" app.bsky.feed.post ")?.name == "Bluesky posts")
         #expect(Connections.knownSource("xyz.statusphere.status") == nil && Connections.knownSource(nil) == nil)

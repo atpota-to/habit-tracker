@@ -853,10 +853,12 @@ public enum ConnectionForm {
         return name
     }
 
-    /// `summaryRows(connection)`: the read-only rows of a connected tracker's
-    /// settings: Counts, As, Reads, Only when, Day from (a date field that
-    /// isn't the source's own), Since and The days before.
-    public static func summaryRows(_ connection: (any ConnectionReading)?, cal: JSCalendar, locale: Locale) -> [SummaryRow] {
+    /// `summaryRows(connection, { pastFrom })`: the read-only rows of a
+    /// connected tracker's settings: Counts, As, Reads, Only when, Day from (a
+    /// date field that isn't the source's own), Since and The days before.
+    /// `pastFrom` is `pastFrom(connection, entries)`.
+    public static func summaryRows(_ connection: (any ConnectionReading)?, pastFrom: String = "", cal: JSCalendar,
+                                   locale: Locale) -> [SummaryRow] {
         guard let c = connection?.raw, !collection(connection).isEmpty else { return [] }
         let s = sourceOf(collection(connection))
         let days = dates(cal, locale)
@@ -876,9 +878,21 @@ public enum ConnectionForm {
         let since = days.shortDate(Connections.text(c["connectedAt"]))
         rows.append(SummaryRow(id: "since", title: "Since", value: since.isEmpty ? "It was connected" : since))
         let backfilled = Connections.text(c["backfilledAt"])
-        rows.append(SummaryRow(id: "past", title: "The days before",
-                               value: backfilled.isEmpty ? "Not brought in" : "Brought in \(days.shortDate(backfilled))"))
+        let past = !backfilled.isEmpty ? "Brought in \(days.shortDate(backfilled))"
+            : pastFrom.isEmpty ? "Not brought in" : "From \(days.shortDate(pastFrom))"
+        rows.append(SummaryRow(id: "past", title: "The days before", value: past))
         return rows
+    }
+
+    /// `pastFromOf(connection, entries)`: the first day a part import brought
+    /// in, when the whole past wasn't: a tracker suggested in first run starts
+    /// with its last 30 days, so its settings say "From 1 Dec" of days that
+    /// are there and not "Not brought in". "" with none.
+    public static func pastFrom(_ connection: (any ConnectionReading)?, _ entries: [EntryRef]) -> String {
+        guard let connection, !collection(connection).isEmpty, !jsTruthy(connection.raw["backfilledAt"]) else { return "" }
+        return entries.compactMap { entry in
+            jsTruthy(entry.value["auto"]) && jsTruthy(entry.value["backfill"]) ? entry.value["date"]?.stringValue : nil
+        }.min { Analytics.precedes($0, $1) } ?? ""
     }
 
     /// `connectedDay(connection)`: the local day a stored connection started,

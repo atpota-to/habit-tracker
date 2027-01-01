@@ -100,6 +100,7 @@ ios/Tracker/
     SyncStatusView.swift
     RunningClockStrip.swift
     BootView.swift              the boot screen: offline, neutral, flow, summary, first-run shapes
+    BootSplash.swift            the splash: the mark in motion while nobody is known (§2.1a)
     BootPlaces.swift            each page's loading shape (port of BootPlaces.jsx, §2.1)
     ScreenErrorView.swift       "Something went wrong" (§2.14)
     Overlays/
@@ -124,10 +125,11 @@ ios/Tracker/
     Checkin/     CheckinFlowView, CheckinNotAskingView, CheckinCardInput (+ one file per kind),
                  WorkoutFormView, CheckinContextColumn, NoteSheet, CheckinSummaryView, CheckinSession
     Checkins/    CheckinsListView, PauseAllSection, CheckinSetupView (+ sections), RemindersSection
-    Log/         LogSheet, LogTrackerPicker, LogBodies, WorkoutLogBody, JournalBody, JournalPhotos
+    Log/         LogSheet, LogTrackerPicker, LogWords (§8.1a), LogBodies, WorkoutLogBody, JournalBody, JournalPhotos
     Onboarding/  FirstRunView, IdeasStepView, ProfileStepView, SetupStepView, FirstRunModel
-    Landing/     LandingView, LandingSampleTile, DataLevelsView, LegalLinks   (SampleMoodCard is gone: §10)
+    Landing/     LandingView, LandingSampleTile, FeaturesView (§10.1b), LandingWordList, DataLevelsView, LegalLinks   (SampleMoodCard is gone: §10)
     Auth/        AuthFrame, BrandMark, SignInView, CreateAccountView, HandleField
+    Terms/       AcceptTermsView   (§2.19)
     Accounts/    AccountsSheet, AccountFace (the face and AccountRow), IdentityLookup   (§11.3, P9.1)
     Shared/      TrackerGlyph, NotFoundView
 ```
@@ -313,6 +315,7 @@ if deletion.isDone                                → .deleted     // Delete acc
 if deletion.isStuck                               → .deleting    // this device's part is held, session or not
 if !auth.isAuthenticated                          → .signedOut
 if deletion.isUnderWay                            → .deleting    // the account in use has a flag
+if Terms.isDue(auth.termsAccepted)                → .terms       // accepting the terms (§2.19)
 if store.status is .idle or .loading              → .booting
 if onboardingOpen || needsOnboarding(store, sync) → .onboarding
 if awaitingFirstLoad(auth, store, sync)           → .booting
@@ -344,40 +347,31 @@ data-map §5.2 fix 1):
 | Phase | View |
 |---|---|
 | `.booting`, a flow's address (`RouteParser.flowOf(path) != nil`), `GatePhase.flowBootShape(…) == .flow` (the session resolved, or `hadSession()`, and not offline) | the flow's own boot inside `FocusScreen`, never inside the tabs: `BootView(shape: .checkin / .summary / .form)` |
-| `.booting`, a flow's address, `flowBootShape == .neutral` (nobody known yet: the sign-in may be next) | bare `BootView(shape: .neutral)` |
+| `.booting`, a flow's address, `flowBootShape == .neutral` (nobody known yet: the sign-in may be next) | the splash (§2.1a) over a bare `BootView(shape: .neutral)` |
 | `.booting`, any other address, `GatePhase.bootChrome(…) == .shell` | the shell (`AppShell`) around `BootView()` in the address's shape (`GatePhase.bootShape(path:)`), tabs inert, no running clock, unread badge 0 |
 | `.booting`, `bootChrome == .side` (someone signed in, first run not known to be done; 00 C-308) | `BootingShell(shape:, hasTabs: false)`: where the layout has a sidebar, the sidebar beside `BootView` in the address's shape, so the page doesn't move by the sidebar's width when the app lands; on a phone `BootView` alone, as `.bare`, so the tabs never flash before first run |
-| `.booting`, `bootChrome == .bare` | bare `BootView(offline: auth.isReady && sync.online == false)` in the address's shape: nobody is known to be signed in, or the device is offline with nothing to show |
+| `.booting`, `bootChrome == .bare` | the device is offline with nothing to show: bare `BootView(offline: true)`. Otherwise nobody is known to be signed in: the splash (§2.1a) over a bare `BootView(shape: .neutral)` |
 | `.signedOut` | by `GatePhase.signedOutView(path)` (§2.15): `.landing` → `LandingView`; `.createAccount` → `CreateAccountView`; `.publicPage` → `PublicLayout` around the route's own screen, read only; `.signIn` → `SignInView`, which opens on Welcome back when this device has accounts (§11.1) and returns to `path` after sign-in. All in one signed-out `NavigationStack` |
 | `.deleting`, `.deleted` | `DeletingAccountView` alone, for any address (13 §12.12; `docs/design/account-deletion.md` §3.3) |
+| `.terms` | `AcceptTermsView` alone, for any address (§2.19); where the person was going is kept for after it |
 | `.onboarding` | `FirstRunView()` as the whole window (it is not a sheet; it replaces the shell); while it builds, `BootView(shape: .firstRun)` |
 | `.ready` | `AppShell`: the tab bar where the window is narrow or low, the sidebar where it is wide and tall |
 
+The rows that boot are decided in one place, TrackerKit's
+`GatePhase.bootScreen(…) -> BootScreen` (`splash`, `shell`, `side`, `flow`,
+`offline`), from `bootChrome` and `flowBootShape` below.
+
 The web also holds `.booting` while its launch update gate asks for a new
 build and installs it behind the boot screen (`utils/updateGate.js`, #164,
-with the words `Updating the app`); the App Store updates a native app, so
-the port has no such hold, no `Updating the app` words and no neutral boot
-for a signed-out visitor (the web's only cause of that case).
-
-The web's reveal (#172; spec §3.5 "Motion", §10.5) rests on that hold: only
-when the update gate held the boot screen
-(`updateGate.js#wantsUpdateReveal`, here or before the reload, `REVEAL_KEY`
-in sessionStorage, the words carried at most `CARRY_MS` 4 s),
-`gate.js#drawnPhase` keeps drawing `booting` a moment past the gate's phase
-while `app/useBootReveal.js` lets `Updating the app` go
-(`html[data-reveal]`, `--dur-step`), waits on the next screen's code
-(`screens.jsx#whenScreenReady`, at most `REVEAL_WAIT_MS` 2 s), then
-crossfades the skeleton into the app as it settles
-(`viewTransitions.js#revealTransition`, `--dur-reveal` 480 ms, an 8 px rise;
-at once without the API or under reduced motion). Every other launch the
-boot screen is swapped for the app at once. The port has no update gate, so
-it has no reveal: `BootView` is replaced by the phase's view at once, with
-no animation, which is what the web does on every launch its gate did not
-hold. Not ported: `drawnPhase`, `useBootReveal`, `revealTransition`,
+with the words `Updating the app`), and lets the app in from behind it with a
+reveal (#172). The App Store updates a native app, so the port has no such
+hold and none of its words: not ported are `drawnPhase`, `useBootReveal`,
 `canTransition`, `screenAtPath`, `whenScreenReady`, `wantsUpdateReveal`,
-`REVEAL_KEY`, `CARRY_MS`, `html[data-reveal]`; 10 needs no `--dur-reveal`
-token for this slice. 10 §5.5 rests on this decision: a launch hold added
-here brings back its `--dur-reveal` row (settled by the fold).
+`REVEAL_KEY`, `CARRY_MS` and `html[data-reveal]`. What is ported is the
+crossfade itself (`viewTransitions.js#revealTransition`, `--dur-reveal`,
+480 ms: 10 §5.5), for the one other thing the web draws with it, the splash
+giving way (§2.1a). Any other boot view is replaced by the phase's view at
+once, as on the web.
 
 **An account change** (P9.1, D-29; 03 §2.2a: a switch is an in-process store
 swap, not a reload, the same stores rebound by 03's
@@ -557,6 +551,8 @@ sizes below are the web's, 1 px = 1 pt), not the CSS:
   three head lines (80%×32, 55%×32, 85%×14) and eleven 44 pt chips with
   radius 14, widths 82, 68, 62, 80, 62, 106, 92, 64, 74, 74, 92.
 - **Neutral**: a plain page holding only the status.
+- **`.neutral`** is the page alone, and only ever under the splash, which
+  says nothing to VoiceOver: this is what reads `Loading your trackers`.
 - **`offline: true`** (signed in, nothing on this device, offline): title
   `You’re offline`, text `Your trackers load as soon as you’re back
   online.`, announced as `You’re offline. Your trackers load as soon as
@@ -567,9 +563,40 @@ sizes below are the web's, 1 px = 1 pt), not the CSS:
   native equivalent (Swift views don't lazy-load); drop it, and with it
   `screens.jsx#preloadScreens` and `screenReady`.
 
-Launch: a plain `LaunchScreen` in `--page` colour (white / `#131218`), no
-logo animation, so the boot view follows seamlessly; the boot view then
-gives way to the first screen at once (no reveal, #172, above).
+Launch: a plain `LaunchScreen` in `--page` colour (white / `#131218`), with
+no mark on it, so the boot view follows seamlessly; the boot view then gives
+way to the first screen at once. Where nobody is known, the splash comes up
+on that same plain page (§2.1a).
+
+### 2.1a The splash (`ui/splash.js`, `ui/splash.css`; web P7.8, spec §10.5; C-312)
+
+What a launch shows while it finds out who is here, where this device holds no
+session: a first launch, or one signed out (`BootScreen.splash`). Signed in,
+loading keeps its page's shape (§2.1). `BootSplash`, laid over the gate by
+`SplashCover`: the app's mark in motion on its tile, and `Ethogram` under it
+(`AppInfo.name`, the button style at the heaviest weight, `--ink`), in the
+middle of the page.
+
+- **The drawing** is TrackerKit's `SplashMark`, a port of
+  `src/ui/brandMark.js` and `splash.js`, held to them by
+  `Fixtures/splash.json` (`ios/Tools/export-trackerkit-data.mjs`): three
+  sheets turned about the stack's foot, the front one a grid of days whose
+  ticked ones make an E. The tile is 96 pt on a phone and 112 on iPad, on
+  `--checkin` with its ring; the paints are the `--brand-*` tokens, the same
+  in both themes.
+- **The motion** is `SplashMotion.frame(after:still:)`, pure, in seconds from
+  when the wait began. Nothing for 0.6 s, so a launch that is over at once
+  draws no splash; then it fades in (0.24 s) as the tile settles from 0.88,
+  the sheets fan out one after another, and the E's days arrive in reading
+  order. From 2.1 s after that a wave runs through the days every 3 s, each
+  going and coming back, and the sheets give a little as it sets off.
+- **Reduce Motion**: the mark stands finished and only fades in.
+- **Giving way.** Still less than half faded in, it is gone at once. Showing,
+  it dissolves into what comes next over `Motion.reveal` (0.48 s); at once
+  under Reduce Motion.
+- It takes no touch and is hidden from VoiceOver: the boot view under it says
+  `Loading your trackers`. The web's line under the name says `Updating the
+  app` and nothing else, so the app keeps its room and no words.
 
 ### 2.2 Routes (`routes.jsx`, `screens.jsx`, `RecordRoute.jsx`, `nav.js`)
 
@@ -1339,6 +1366,18 @@ carries `leaving: Bool`.
   Keyboard Access focus is inside a toast, or a finger or pointer is on it
   (`.onHover`, a long-press gesture), call `toasts.hold(id, true)`; when
   both have left, `toasts.hold(id, false)`. None waits for ever.
+- **Pushed away** (`utils/toastSwipe.js`, `Toaster.jsx#useSwipeAway`;
+  `ToastSwipe` in TrackerKit, `ToastDrag` in `ToastHost`): a finger drags a
+  toast that can be closed along the way it first went, sideways or up and
+  down, and the toast fades as it goes (to 0.35 at 117 pt). Up or down it
+  follows toward the edge it came from and resists the other way (a fifth of
+  the move). Let go past 48 pt, or in a flick (over 16 pt at more than 400 pt
+  a second), it goes on the way it was going as it fades; short of that it
+  settles back. A touch is a drag once it has gone 8 pt, or 16 pt where it
+  went down on the action or the close button, which a finger that shifts as
+  it presses must still press; the button under a finger that dragged is not
+  pressed as it lets go. A touch the system takes away settles back. One that
+  stands for a state can't be pushed. VoiceOver has the close button.
 - **Focus when it goes**: a toast that goes with VoiceOver focus inside it
   (its action or close pressed, or taken down by what pushed it) posts
   `AccessibilityNotification.LayoutChanged` so VoiceOver lands back on the
@@ -1854,8 +1893,8 @@ Behaviour (`useLoadRetry`):
 
 10 owns the motion rules, the timings and the mapping of each kind (10
 §5.5); the View Transitions API (`app/viewTransitions.js`) is not ported,
-nor its launch reveal (`revealTransition`, #172: there is no update gate to
-reveal from, §2.1).
+but for its launch reveal (`revealTransition`, #172), which is how the splash
+gives way (§2.1a).
 `AppRouter` applies the mapping: for a path a mover or a link hands it, it
 asks TrackerKit `PageTransition.kind(from:to:action:me:)` (`Util/Routing/
 PageTransition.swift`, owner 11; an exact port of `transitionFor` and
@@ -1911,6 +1950,52 @@ The tab bar, sidebar, running clock and toasts hold still (they sit outside
 the stacks, toasts in their own window). Reduce Motion: the native push,
 pop and cover follow the system's own settings; the app's own transitions
 (the step slide, the iPad crossfade) run none.
+
+### 2.19 Accepting the terms (`screens/terms/AcceptTerms.jsx`, `utils/terms.js`; D-40, C-311)
+
+Every account is asked once for each version of the terms to accept them and
+the privacy policy. The gate's `.terms` (§2.1) comes after `.deleting` and
+before the store's load is waited for, so nothing of the account is asked
+about first, and before first run.
+
+- **When.** `Terms.isDue(accepted)`: `accepted` is the newest version this
+  launch's own session check said the account had accepted
+  (`AuthSession.termsAccepted`, from `/oauth/session`'s `terms`, 03 §2.2), 0
+  for none. Not known (offline, a failed check, a server with nowhere to keep
+  one) is nil, and never due: this is a record of agreement, not a lock.
+  `Terms.version` and `policyDate` are this build's copies of
+  `constants/legal.js`'s `TERMS_VERSION` and `POLICY_DATE`, held to them by
+  `Fixtures/terms.json`: a version raised on the web is asked for here from
+  the app's next release.
+- **The page** (`AcceptTermsView`, in 11.1's `AuthFrame`, the whole window at
+  any address): the title takes focus, the handle under it, then
+
+  | | First time | After an earlier version |
+  |---|---|---|
+  | Title | `Terms and privacy` | `Updated terms and privacy` |
+  | To read | `Ethogram has Terms of use and a Privacy policy. Please read them before you go on.` | `The Terms of use and the Privacy policy changed on January 1, 2027. Please read them before you go on.` |
+
+  with each page's name its link, opening the legal page in the Safari sheet
+  (§10.3) over the step. Then the public-record line with its globe (`What you
+  track is saved as public records in your Atmosphere account, unless you keep
+  it in a private space.`); where the server keeps addresses, `Ethogram keeps
+  the email address your account host shares with it, to reach you about your
+  account and about changes to these terms.`; and, where it keeps one for this
+  account, a checkbox, off: `Also email me the newsletter: tips and news about
+  Ethogram`.
+- **Agreeing.** `By choosing Agree and continue, you agree to both, and
+  confirm you’re 18 or older.` stands over the full-width `Agree and continue`
+  (busy `Saving…`), and is its VoiceOver hint too.
+  `AuthSession.acceptTerms(news:)` → `POST /account/terms` with the version,
+  the policy's date and the tick, never for an account being deleted; its
+  answer lets the gate through. Kept nothing: `That didn’t reach the server.
+  Check your connection and try again.` or `That wasn’t saved. Try again.`,
+  read out each time, and the step stays.
+- **Sign out** is the one way out (the Accounts row's own section, §11.3).
+- **Where the person was going** waits for it: an address opened at launch or
+  meanwhile, and the places kept from last time (§2.8); a legal page's address
+  opens over the step. Words: TrackerKit's `Terms.words`. Preview: `-terms due|accepted|fail`,
+  `-email kept`.
 
 ---
 
@@ -3598,6 +3683,40 @@ since 25 December 2026 (`LogSheet.jsx`, `trackerPageLog.js#keptDay`).
   projects are ticked…` · a connected one and a project → itself, `…log
   themselves, or are projects…` · none → none · a loggable one (even with
   `failed`) → `''`.
+- **Over the list**, when something can be picked: a card row `Log in your own
+  words`, `Ran 5k, slept badly` (§8.1a).
+
+### 8.1a Log in your own words (iOS only; 22 §11.1, C-316)
+
+A note about the day, read into a line for each tracker it is about, which the
+person goes over before any of it is logged. Two steps in the log sheet
+(`LogWordsView`); nothing is written before `Log`.
+
+1. **The note.** Title `Log in your own words`; a text area `What did you do?`
+   that takes the keyboard, its example `Ran 5k, slept badly`, at most 500
+   characters (`IntelligenceService.longest`). Foot: `Back` (to the trackers)
+   and `Find the trackers` (off while it is empty, busy `Reading it`). Under
+   the field, only where the person could do something about it or wait: `Turn
+   on Apple Intelligence in Settings for longer notes than these.`, `Apple
+   Intelligence is still getting ready on this iPhone.` or `Apple Intelligence
+   doesn’t read notes in Dansk yet.`
+2. **The lines.** Title `Log these?`, the suggestion note when the model wrote
+   them (22 §11.0), then a checkbox row a log, ticked: the tracker's name,
+   `5 km · today`, and under it what the day has already (`Today has 3 km
+   already. This adds to it.`) or why it can't be logged as it is. One that
+   can't has no tick. `Change` (VoiceOver `Change Run`) opens its answers to be
+   typed over, one field each, a form's every column among them, and `Today` or
+   `Yesterday`; `Done` closes it. A line that can't be logged opens so by
+   itself. Under the lines, what wasn't read: `Not logged: “call mum”. No
+   tracker matches.` with `New tracker` (opening it on those words), or `It
+   doesn’t say what to log for Run.` With nothing read at all: `Nothing here
+   matches a tracker.` Foot: `Change the words`, which keeps them, and `Log 3`
+   (`Tick one to log it.` with none).
+
+`Log` writes each ticked line through the log sheet's own store calls, then
+closes with the toast `Logged 3 entries`. One the store refuses says why, as it
+does from the sheet, and is the only one left listed. The lines are read again
+as the store or the day moves on, so nothing is logged as it stood before.
 
 ### 8.2 A tracker picked
 
@@ -3922,6 +4041,18 @@ Chrome:
   `Journal`, `Stretching`, `Gardening`, `Guitar practice`, `Coffee`,
   `Bluesky posts` (note `counts itself`), plus any typed ones. On a replay,
   ideas already tracked are disabled with the note `tracking`.
+- **`From your other apps`** (D-45, C-314; `FirstRun.jsx`, 05's
+  `AppSuggestions`), over the chips: `Each counts itself, from records already
+  in your account.`, then up to three choice cards with a tick, each the
+  tracker's emoji on its colour, its name, and what is there: `Songs played`,
+  `214 in the last 7 days · teal.fm`; `Books`, `9 finished in the last year ·
+  Bookhive`. `Show 2 more` shows the rest; a picked one is never folded away.
+  None is ticked for you, and one a tracker already counts isn't offered. The
+  read (02's `readOtherApps`, held for five minutes) goes on beside the page:
+  with none, a failed read or no connection there is no section, and one that
+  lands after picking has begun goes under the field instead, so nothing moves
+  under a finger. An idea of the same name (`Songs played`) leaves `More
+  ideas` while it is offered here.
 - `Something else? Type it` field (plus glyph, max 64, submit label
   `.done`) with an `Add` button while it has text: words naming an idea on
   the page press that chip; words for something already tracked say `You
@@ -4017,8 +4148,8 @@ Chrome:
 - With picks: `Who can see each one` (h2), `Public puts it on your profile,
   like a Bluesky post. Off your profile keeps it out of the feed here, but
   it’s still public data, like an unlisted link.`; one row per pick: a
-  label swatch, the name, a menu `Public` / `Off your profile` (accessibility
-  `{Running}: who can see it`). They start as the account's trackers do
+  label swatch, the name, a menu `Public` / `Off your profile` / `A private
+  space` (accessibility `{Running}: who can see it`). They start as the account's trackers do
   (`store.defaultVisibility`: Public until it is changed). **A health one
   (05's `HealthData`, D-35) starts on nothing**: its menu reads `Choose`
   (`WhoSelect`, 10's `placeholder`), and every way to finish waits.
@@ -4027,6 +4158,19 @@ Chrome:
   so over the foot: `Pick who can see {Mood} to go on.`, `… {Sleep and Mood}
   …`, or past two `Pick who can see each one to go on.` (`whoNote`), read out
   by VoiceOver. `Skip` still leaves.
+- **A private space** (C-315; spec §10.48) is the
+  menu's third word where spaces work here (`FirstRun.whoChoices`), your own
+  space only, and never for Books or Films, whose records are public in their
+  own app. Where a row offers it, one line with a lock follows the list's
+  words: `A private space keeps it to only you, and it can’t be moved out
+  later.` and `SpaceCopy.notEncrypted`. Such a pick joins no check-in, and the
+  sentence under the times says so: `{Mood} stays on Trackers: a check-in is a
+  public record, so it can’t ask about a tracker in a private space.` Where
+  spaces stop working before Finish, its row is open again, never public
+  because that is where it would have started.
+- **How far back** the picks from your other apps start, at the list's foot:
+  `Books starts with everything already there, Songs played and Links saved
+  with your last 30 days.` (`AppSuggestions.pastLine`).
 - No `How your data works` disclosure any more (the web dropped it in
   P6.18: it said the same two facts again, one fact one place, and its "New
   trackers start here" could disagree with the pickers on a replay whose
@@ -4038,13 +4182,20 @@ Chrome:
 
 ### 9.4 Finishing and skipping
 
-Finish (`First check-in`, `Not now`, `Done`), in order: the profile
+Finish (`First check-in`, `Not now`, `Done`), in order: **the private space**,
+when a pick asks for one and there is none yet (`ensurePersonalSpace`, over the
+network). Offline, or when it can't be made, Finish stops there with nothing
+written and the step stays (`FirstRunState.privateSpaceOffline`): a pick is
+never made public instead. Then the profile
 (`commitOnboardingProfile`: nothing for Use Bluesky; only typed fields for
 Start fresh; avatar upload NET best-effort; Import copies the Bluesky avatar
 and banner refs); the trackers (`seedOnboarding` one at a time through the New
 tracker producer, `seedItemsFor`, with the question as `prompt` and the
 chosen visibility; never twice on a retry; a pick ticked on the `health`
-step gets its `health` link and this device's entry, 25 §3.1); **the
+step gets its `health` link and this device's entry, 25 §3.1; one kept in a
+private space is made there; one from your other apps starts with its past
+behind it, quietly: everything for Books and Films, the last 30 days for the
+rest, 02 §2.11); **the
 areas** (P8.4; 05's `firstRun.js#areaWrites(areas, uris, folders:, partSpace:
 privatePartSpace())`, one write per area, each once: a retry skips a
 template already done, keyed by template id to the folder's URI, a
@@ -4074,7 +4225,8 @@ Skip (any step; Esc on iPad): with nothing to lose, `completeOnboarding()` at
 once; else a confirmation `Skip setting up?` / `Your picks won’t be saved.
 You can set up later from Settings.` with `Keep going` / `Skip`.
 
-Everything is offline-first except the Bluesky probe and a picked picture.
+Everything is offline-first except the Bluesky probe, a picked picture, a
+first private space and a suggestion's past.
 
 ---
 
@@ -4132,10 +4284,11 @@ runs on under it:
      (`--checkin`, the one dark surface, 22 pt side padding): `h1` `Track
      anything in your life, alone or with friends.` (the same words as
      `AppInfo.tagline`; the web types them in the screen, not from the
-     constant) and, under it, small `Sign in with Bluesky, or any Atmosphere
-     account.` (`--checkin-dim`). (Since 2026-12-31 the web has a second
-     line between the two, `You own the data. Other apps can use it too.`
-     Not carried: 00, I-139.)
+     constant); the second line `You own the data. Other apps can use it
+     too.` (`LandingFeatures.heroLines`, display face, bold, `--checkin-dim`:
+     on one line, or a sentence on each, never broken inside one); and, under
+     them, small `Sign in with Bluesky, or any Atmosphere account.`
+     (`--checkin-dim`).
    - A hidden heading (level 2) `A sample week`, then the first six tiles:
      Run and Mood wide (both columns; Run in the tile's row layout with its
      bars), Water, Stretch, Reading and Kitchen reno half width; a half tile
@@ -4152,17 +4305,13 @@ runs on under it:
      Tonight’s run counts.`
 4. Under the board: the tag `Sample` and `Someone’s week, on a Sunday
    evening. Press a tile to try it: nothing is saved.` (web P7.6).
-5. `How your data works` (h2): `Your account lives on a host you choose:
-   Bluesky runs one, so do others, and you can run your own. Every tracker
-   and every entry is a record in that account, readable by any app in the
-   Atmosphere, and it moves with you if you change hosts.` + `DataLevelsView`.
-   The web has one more section after it, `Coming soon to iPhone and iPad`
-   (`IosSoon.jsx`: what this app adds), which the app leaves out (00 §7,
-   C-303). Since 2026-12-31 the web also has a section before it, `What
-   else it does` (`Features.jsx`, `utils/landingFeatures.js`), and draws
-   this one as three rows in a panel beside its heading, where the app has
-   three cards (§10.2); the words are the same. Neither is carried: 00,
-   I-139.
+5. `What else it does` (§10.1b), then `How your data works` (h2): `Your
+   account lives on a host you choose: Bluesky runs one, so do others, and you
+   can run your own. Every tracker and every entry is a record in that
+   account, readable by any app in the Atmosphere, and it moves with you if
+   you change hosts.` + `DataLevelsView` (§10.2). The web has one more section
+   after it, `Coming soon to iPhone and iPad` (`IosSoon.jsx`: what this app
+   adds), which the app leaves out (00 §7, C-303).
 6. **The legal links** (#168), quietly at the end of the page, above the
    foot: a container labelled `Legal` holding three text links, `Privacy
    policy` · `Terms of use` · `Contact` (the dots decorative, hidden from
@@ -4178,8 +4327,10 @@ headline two by two at the top left with Run, Water, Stretch and Mood beside
 it, Reading and Kitchen reno under it, the challenge card two by two beside
 those (its line at the card's foot), then Weight and Garden log; tiles at the
 large size with `metaShort` where given and `deskNote` over `note`. It fits
-a 1280 by 800 window. The page sits at the 1120 pt measure on the canvas;
-`DataLevelsView` in its landing layout (three cards in a row).
+a 1280 by 800 window. The page sits at the 1120 pt measure on the canvas. Under
+the board `What else it does` keeps its columns, and `How your data works` is in
+two halves: its words, and `DataLevelsView` on a panel beside them (one under
+the other at the accessibility text sizes).
 
 Sign in and Create an account push `SignInView` / `CreateAccountView`
 carrying `from`: the link a sign-in page sent the visitor here from (`What
@@ -4243,9 +4394,36 @@ the app or signing in forgets them.
   Stretch ticked, the clock stopped, and a second launch opening on the
   same week).
 
+### 10.1b What else it does (`Features.jsx`, `utils/landingFeatures.js`; web P7.7, C-313)
+
+`FeaturesView` over `LandingFeatures`, whose words and samples are the web's
+(`Fixtures/landing-features.json`). Nothing in it is a control.
+
+Three cards (heading level 3, a sentence, then a sample of three rows drawn as
+the app draws a row, over hairlines):
+
+| Card | Words | Sample |
+|---|---|---|
+| `Trackers that log themselves` | `Connect a tracker to another Atmosphere app and it counts what you do there, from Bluesky posts to any other app’s records in your account.` | `Posts`, `12 posts this week`; `New artists`, `87 of 100 artists`; `Writing`, `3 essays this month`. Each says what it counts from as the connection form names it: the app's name where it knows one, else the address of its records |
+| `Challenges` | `Set a goal, invite friends, and everyone counts toward it with a tracker of their own.` | `Twelve books`, `7 of 12 books · 2nd of 5`; `Stretch every day`, `9-day streak · 1st of 4`; `Easy rides`, `3 rides this week · 4th of 9` |
+| `Groups`, with the tag `Beta` | `A group keeps its name, members and roles in every app that supports Atmosphere Groups.` | `Saturday Long Run`, `24 members · Open to join` (`AtGroupJoinPolicy.open`'s words); `Rowan`, `Pace setter`; `Imani`, `Member` |
+
+Then four shorter items, a word with its icon and a sentence
+(`LandingNote.words`): `Check-ins`, `Books and films`, `Workouts and routes`,
+`Agent access`.
+
+On a phone the cards are one under another and the items are rows with a line
+between. On iPad the cards stand on the board's four columns, the first across
+two of them, their samples lined up at the foot, and the items are four columns under
+them. VoiceOver reads each sample as `Sample: Three challenges`, and a row as
+`Posts, 12 posts this week, from app.bsky.feed.post`.
+
 ### 10.2 `DataLevelsView` (the landing's)
 
-A definition list of three cards (stacked on phone; three in a row on iPad):
+Three rows, a line between them (`LandingWordList`): the word's icon on a quiet
+tile (10's `RowIcon`, tone `quiet`), the word, its text, and under a private
+space's the not-encrypted sentence, dimmer. On iPad they stand on a panel
+beside the heading (§10.1):
 
 | Icon | Word | Text |
 |---|---|---|
@@ -5706,3 +5884,11 @@ account's handle alone, so its row keeps its height.
 
 Web D-46, P21.4. §5: the summary's XP line, under the streak. §2.11: what was reached is
 written down by 02's `ReachedRecorder`, not by the watcher.
+
+## Update log (2027-01-01: what the web had and the app didn't)
+
+Carried in (00 §7, C-311 to C-316): accepting the terms (§2.1, §2.19), the splash (§2.1a),
+trackers suggested from your other apps and a private space in first run (§9.1, §9.3,
+§9.4), the landing's second line and What else it does, with How your data works as rows
+(§10.1, §10.1b, §10.2), and a toast pushed away (§2.10). The app's own: Log in your own
+words (§8.1a). `Coming soon to iPhone and iPad` stays the web's (C-303).

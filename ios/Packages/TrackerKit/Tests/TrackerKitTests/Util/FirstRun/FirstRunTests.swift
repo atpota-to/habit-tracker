@@ -35,7 +35,7 @@ import Testing
     private static let evening = at(20, 20)
     private static func at(_ hour: Int, _ minute: Int = 0) -> Date { london.make(2026, 9, 18, hour, minute) }
 
-    private static func seeds(_ ideas: [FirstRunIdea?], _ visibility: [String: TrackerVisibility] = [:], skip: Set<String> = [],
+    private static func seeds(_ ideas: [FirstRunIdea?], _ visibility: [String: IdeaVisibility] = [:], skip: Set<String> = [],
                               _ system: UnitSystem = .metric) -> [SeedItem] {
         FirstRun.seedItems(ideas, visibility: visibility, skip: skip, now: evening, system: system, cal: london)
     }
@@ -125,8 +125,9 @@ import Testing
         #expect(FirstRun.joinSentence(Self.plan([], true, false)) == "")
         #expect(FirstRun.joinSentence(nil) == "")
         #expect(FirstRun.joinSentence(Self.plan(Self.ideas("water", "mood"), true, false)).hasPrefix("Both join"))
-        // Only what counts itself: no check-in, and nothing to say.
-        #expect(FirstRun.joinSentence(Self.plan(Self.ideas("bluesky"), true, false)) == "")
+        // Only what counts itself: no check-in, whatever the times above say.
+        #expect(FirstRun.joinSentence(Self.plan(Self.ideas("bluesky"), true, false))
+            == "Bluesky posts stays on Trackers, with nothing for a check-in to ask.")
         // One in each, and three in the evening by name.
         #expect(FirstRun.joinSentence(Self.plan(Self.ideas("sleep", "water"), true, true))
             == "Sleep joins the morning check-in. Water joins the evening one. You can move any of them later.")

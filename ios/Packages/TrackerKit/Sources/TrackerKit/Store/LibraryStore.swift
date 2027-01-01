@@ -53,6 +53,23 @@ public struct LibraryEntry: Sendable, Hashable {
     public func records(_ collection: String) -> [LibraryRecord]? {
         records?[collection]
     }
+
+    /// The records with what a plan wrote laid over them, a new one first
+    /// (`utils/library.js#withWritten`). Nothing where none were read: one
+    /// record isn't a library.
+    mutating func lay(_ written: [LibraryWritten]) {
+        for w in written {
+            guard var held = records?[w.op.collection] else { continue }
+            let at = held.firstIndex { $0.uri == w.uri }
+            if w.op.op == .delete {
+                if let at { held.remove(at: at) }
+            } else {
+                let record = LibraryRecord(uri: w.uri, cid: w.cid, value: w.op.record ?? [:])
+                if let at { held[at] = record } else { held.insert(record, at: 0) }
+            }
+            records?[w.op.collection] = held
+        }
+    }
 }
 
 /// Whose library, and the way to their host.
@@ -170,7 +187,8 @@ public final class LibraryStore {
 
     /// Runs a sheet's plan, then reads the library again whatever happened (a
     /// failure part way may have left an edit), so the shelf and the count
-    /// follow. Answers the plan's result.
+    /// follow. What landed is on the shelf and counted before that read, which
+    /// may fail. Answers the plan's result.
     ///
     /// - Parameter did: whose plan it is. Its records are that account's, so
     ///   it is refused once another one is signed in.
@@ -182,6 +200,14 @@ public final class LibraryStore {
         guard !ops.isEmpty else { return .ok(written: []) }
         let result = await environment.run(account, ops)
         // Whoever signed in meanwhile has a library of their own to read.
+        guard environment.account()?.did == did else { return result }
+        let key = Self.key(account.did, id), written = result.written
+        if !written.isEmpty, entries[key]?.records != nil {
+            entries[key]?.lay(written)
+            // The read after says it again: one that began before the plan ran must not land on this.
+            reads[key] = nil
+            await count(id) { self.environment.account()?.did == account.did && self.entries[key]?.records != nil }
+        }
         if environment.account()?.did == did { await load(id, force: true) }
         return result
     }
@@ -227,18 +253,22 @@ public final class LibraryStore {
             entry.error = nil
             entry.loadedAt = environment.now()
             entries[key] = entry
-
-            // Never a space's tracker, nor one that is read only.
-            let trackers = environment.trackers().filter {
-                ($0.space ?? "").isEmpty && !$0.isReadOnly && Library.libraryOf($0) == id
-            }
-            guard !trackers.isEmpty else { break }
-            let rows = (entry.records(library.collection) ?? []).map(\.json)
-            for tracker in trackers {
-                guard isCurrent() else { break }
-                await environment.count(tracker, rows, entry.capped)
-            }
+            await count(id, while: isCurrent)
         }
         return self.entry(id)
+    }
+
+    /// Counts a library's trackers from its records as they are held now:
+    /// never a space's, nor one that is read only.
+    private func count(_ id: LibraryID, while goesOn: () -> Bool) async {
+        let trackers = environment.trackers().filter {
+            ($0.space ?? "").isEmpty && !$0.isReadOnly && Library.libraryOf($0) == id
+        }
+        guard !trackers.isEmpty else { return }
+        let held = entry(id), rows = (held.records(Library.info(id).collection) ?? []).map(\.json)
+        for tracker in trackers {
+            guard goesOn() else { return }
+            await environment.count(tracker, rows, held.capped)
+        }
     }
 }

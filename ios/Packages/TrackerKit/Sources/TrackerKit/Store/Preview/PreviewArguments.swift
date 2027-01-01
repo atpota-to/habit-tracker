@@ -45,6 +45,14 @@
 //                             Only from Xcode's Run, whose scheme puts
 //                             `Config/Tracker.storekit` in its place: an app
 //                             started any other way reaches Apple's own
+//   -terms <accepted|due|fail>   what the backend says of the terms: this
+//                             version is accepted, none is (and accepting it
+//                             is kept), or none is and it can't be kept; left
+//                             out, it keeps none, and nobody is asked
+//   -email <kept|news|unconfirmed|none|fail>   a backend that keeps email
+//                             addresses: this account's, confirmed, both choices
+//                             off; the newsletter on; not confirmed; none kept;
+//                             or it can't say
 //   -referrals <n>            how many people joined through the account's link
 //                             (with -social; 1 to 100)
 //   -referral <who>           a pending invite from one of the people (first run asks)
@@ -136,6 +144,17 @@ public struct PreviewArguments: Sendable, Hashable {
     /// the web or in the app.
     public enum Stripe: String, Sendable, CaseIterable { case off, configured, supporter, appstore }
 
+    /// `--terms` (D-40).
+    public enum TermsMode: String, Sendable, CaseIterable { case accepted, due, fail }
+
+    /// `--email` (D-41).
+    public enum EmailMode: String, Sendable, CaseIterable {
+        case kept, news, unconfirmed, none, fail
+
+        /// Whether an address is kept for the account.
+        var isHeld: Bool { self == .kept || self == .news || self == .unconfirmed }
+    }
+
     /// `--units`: the account's own choice, or only the device's region.
     public struct Units: Sendable, Hashable {
         public var system: UnitSystem
@@ -176,6 +195,8 @@ public struct PreviewArguments: Sendable, Hashable {
     public var stripe: Stripe?
     public var limits: FreeLimits?
     public var supportState: SupportSample?
+    public var terms: TermsMode?
+    public var email: EmailMode?
     public var storeKit: Bool
     public var referrals: Int
     /// Whose link this account came by: a key, a name, a handle or a DID.
@@ -204,7 +225,7 @@ public struct PreviewArguments: Sendable, Hashable {
                 appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false, offlineAfter: Int = 0,
                 offlineWhenTold: Bool = false, booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
                 region: String? = nil, unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, limits: FreeLimits? = nil,
-                supportState: SupportSample? = nil,
+                supportState: SupportSample? = nil, terms: TermsMode? = nil, email: EmailMode? = nil,
                 storeKit: Bool = false, referrals: Int = 0, referral: String? = nil, accounts: Bool = false,
                 bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil, glance: Bool = false,
                 deleting: Bool = false, deletes: DeletionSample? = nil, keep: Keep? = nil, groups: Bool = false,
@@ -245,6 +266,8 @@ public struct PreviewArguments: Sendable, Hashable {
         self.stripe = stripe ?? (limits == nil ? nil : .configured)
         self.limits = limits
         self.supportState = supportState
+        self.terms = terms
+        self.email = email
         self.storeKit = storeKit
         self.referrals = referrals
         self.referral = referral
@@ -304,7 +327,8 @@ public struct PreviewArguments: Sendable, Hashable {
                   booting: has(.booting), firstLoad: try one(.firstLoad, FirstLoad.self),
                   cold: has(.cold), units: try value(.units).map(Self.units), region: value(.region), unread: has(.unread),
                   push: try one(.push, Push.self) ?? .granted, stripe: try one(.stripe, Stripe.self), limits: try value(.limits).flatMap(Self.limits),
-                  supportState: try one(.supportState, SupportSample.self), storeKit: has(.storeKit),
+                  supportState: try one(.supportState, SupportSample.self), terms: try one(.terms, TermsMode.self),
+                  email: try one(.email, EmailMode.self), storeKit: has(.storeKit),
                   referrals: try value(.referrals).map(Self.referrals) ?? 0, referral: value(.referral), accounts: has(.accounts),
                   bskyProfile: has(.bskyProfile), bskyLookup: try one(.bskyProfile, HostMode.self), health: try one(.health, Health.self),
                   glance: has(.glance), deleting: has(.deleting),
@@ -316,6 +340,7 @@ public struct PreviewArguments: Sendable, Hashable {
         case fixture = "-fixture", route = "-route", now = "-now", clock = "-clock", social = "-social", spaces = "-spaces", pds = "-pds"
         case offline = "-offline", booting = "-booting", firstLoad = "-first-load", cold = "-cold", units = "-units", region = "-region"
         case unread = "-unread", push = "-push", stripe = "-stripe", limits = "-limits", supportState = "-support-state", storeKit = "-storekit"
+        case terms = "-terms", email = "-email"
         case referrals = "-referrals", referral = "-referral"
         case accounts = "-accounts", bskyProfile = "-bsky-profile", health = "-health", glance = "-glance"
         case deleting = "-deleting", deletes = "-deletes", keep = "-keep"

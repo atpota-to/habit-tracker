@@ -57,7 +57,7 @@ public extension ChallengeStandingSnapshot {
         let fmt: (Double?) -> String = { isDays ? HomeModel.daysFmt($0) : amount($0) }
         let unit = isDays ? "" : Groups.challengeUnit(v, viewer: viewer)
         let gap = Groups.gapWords(board.ranked, v, fmt: fmt, unit: unit, locale: words.locale, viewer: viewer)
-        self.init(challenge: named, rank: you.rank, of: board.ranked.count,
+        self.init(challenge: named, rank: you.rank, of: you.of ?? board.ranked.count,
                   figure: [fmt(you.current), unit].filter { !$0.isEmpty }.joined(separator: " "), gapLine: gap.isEmpty ? nil : gap, endsAt: ends)
     }
 }

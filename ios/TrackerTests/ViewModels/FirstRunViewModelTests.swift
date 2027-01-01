@@ -105,6 +105,45 @@ import UIKit
         #expect(try await rig.sent(.checkins).count == 1)
     }
 
+    // MARK: What the web had first (2027-01-01)
+
+    /// A pick kept in a private space is made there, and no check-in asks
+    /// about it (C-315).
+    @Test func aPickInAPrivateSpace() async throws {
+        let rig = try await Rig("-fixture first-run -spaces -now 2026-10-14T19:10"), model = rig.model
+        let journal = try rig.idea("Journal")
+        try await rig.wait { model.state.whoChoices(journal).contains(.space) }
+        try rig.pick("Water", "Journal")
+        #expect(!model.state.needsPrivateSpace)
+        model.state.setVisibility(journal, .space)
+        #expect(model.state.needsPrivateSpace && model.first?.count == 1)
+        model.finish()
+        await model.ending?.value
+
+        let space = try #require(rig.app.spaces.personal)
+        func made(_ name: String) throws -> String { try #require(rig.store.trackers.first { $0.tracker.name == name }?.uri) }
+        #expect(try made("Journal").hasPrefix("\(space)/"))
+        #expect(try !SpaceURI.isSpace(made("Water")))
+        #expect(rig.names(rig.store.checkins?.checkins.checkins.first?.trackers) == ["Water"])
+        #expect(!rig.app.onboarding.open)
+    }
+
+    /// The other apps' records suggest trackers, and one picked starts with
+    /// some of its past (C-314).
+    @Test func otherAppsSuggest() async throws {
+        let rig = try await Rig("-fixture first-run,other-apps -now 2026-10-18T20:20"), model = rig.model
+        try await rig.wait { !model.state.suggestions.isEmpty }
+        #expect(model.state.picked.isEmpty)
+        let songs = try #require(model.state.suggestions.first { $0.label == "Songs played" })
+        model.state.pick(songs, true)
+        model.finish()
+        await model.ending?.value
+        let tracker = try #require(rig.store.trackers.first)
+        #expect(rig.store.trackers.count == 1 && tracker.tracker.connection?.raw["collection"] == "fm.teal.feed.play")
+        try await rig.wait { rig.store.entries(for: tracker.uri).contains { $0.value["backfill"] == true } }
+        #expect(tracker.tracker.connection?.raw["backfilledAt"] == nil)
+    }
+
     // MARK: Against the web
 
     nonisolated private final class BundleMark {}

@@ -958,10 +958,9 @@ is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
 Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
 apps. Phase 16 is Trackers opening on the board (D-39). Phase 18 is the
 free limits (D-43): "Free limits", below. Phase 20 is trackers suggested
-from the account's other apps (D-45), on the web only: "Suggested from your
+from the account's other apps (D-45): "Suggested from your
 other apps", below. Phase 17 is the terms
-step and the account's email address (P17.1, P17.2, D-40, D-41), on the
-server and the web, not in the iOS app:
+step and the account's email address (P17.1 to P17.3, D-40, D-41):
 "Accepting the terms and the account's email", below. Phase 19 is link
 previews (P19.1, D-44): "Link previews", below. Phase 21 is levels
 (P21.1 to P21.4, D-46): "Leveling", below. Phase 22 is speed
@@ -1159,8 +1158,8 @@ default). The consumer indexes `auto`/`backfill` into `trackerapp_entry_records`
 (`sql/015`), and the feed queries and your own items in Friends' All exclude
 `backfill=true` (`utils/feedItem.js`).
 
-**Suggested from your other apps** (P20.1 to P20.3, D-45; web only, iOS spec
-00's I-140; no artboard, spec §6 "From your other apps", §10.45). First run's
+**Suggested from your other apps** (P20.1 to P20.4, D-45; in the iOS app too, iOS
+spec 00's C-314; no artboard, spec §6 "From your other apps", §10.45). First run's
 ideas step and New tracker's From another app look at the other apps' records
 already in the account's repo and offer trackers that count them: Songs
 played (teal.fm's `fm.teal.feed.play`, then `fm.teal.alpha.feed.play`, then
@@ -2003,9 +2002,9 @@ account); nothing sends until `RESEND_API_KEY` and `EMAIL_FROM` are set
 (`docs/SETUP.md` §9a), and there is no sender for a notice to everyone and no
 onboarding sequence yet (plan P17.5). Delete account takes both tables
 (`account-tables.mjs`, the contract's §3.2, `sql/034`'s
-`trackerapp_forget_private`). Not carried into the iOS app (plan P17.3),
-whose sign-ins go through the same backend, so the App Store privacy label
-needs Email Address before a build goes to review (`docs/ios/app-review.md`).
+`trackerapp_forget_private`). The iOS app has the step and the two rows too
+(iOS spec 00's C-311), and its privacy manifest and App Store answers list
+Email Address (`docs/ios/app-review.md`).
 The words have had no legal review. Spec §6 "Terms and privacy", "Email",
 §10.41. Preview: `--terms due`, `--email kept`.
 
@@ -2024,7 +2023,7 @@ check-ins and who sees each: `SetupStep`, `utils/firstRun.js`; where spaces
 work a pick can be kept in A private space, never Books or Films,
 `whoChoices`, with one lock line carrying `SPACE_COPY.notEncrypted`,
 `SPACE_MEANS`; such a pick joins no check-in and the step's sentence says
-so, `planCheckins`' `apart`, `joinSentence`; web only, iOS spec 00's I-143;
+so, `planCheckins`' `apart`, `joinSentence`; iOS spec 00's C-315;
 spec §10.48). Finish makes the personal space first when a pick asks for it
 (`ensurePersonalSpace`, over the network: offline, or when it can't be made,
 the step stays and nothing is written, and such a pick is never made public
@@ -2038,7 +2037,7 @@ device's times, then `completeOnboarding`; Skip only completes it. Signed out, `
 landing (`screens/landing/`: the headline and a sample week's tiles as one
 board, then What else it does in `Features.jsx` (trackers that log
 themselves, challenges, groups and four shorter items, every sample made up:
-`utils/landingFeatures.js`, P7.7, web only, iOS spec 00's I-139), how your
+`utils/landingFeatures.js`, P7.7, iOS spec 00's C-313), how your
 data works in `DataLevels.jsx` and that the iPhone and iPad app is coming in
 `IosSoon.jsx`, both drawn by `WordRows.jsx`; six of the tiles take a
 press, which logs into the sample and saves nothing, and Reading's clock is
@@ -2499,8 +2498,9 @@ Challenge, and since 2026-12-31 one tracker's own, set up per widget, saying
 what its page's head says with a button to log it, and Log, a handful of
 trackers each one tap from logged, §10.4 and §10.5); Apple Intelligence through the
 on-device Foundation Models framework, always as suggestions to confirm
-(shaping a typed idea into a tracker, suggesting a check-in question;
-`22`); check-in reminders as local notifications, so the times never leave
+(shaping a typed idea into a tracker, suggesting a check-in question, logging
+in your own words from the log sheet, and Your week on You, whose every figure
+is checked against the app's own; `22`, `00`'s C-316); check-in reminders as local notifications, so the times never leave
 the device; and supporting the app through StoreKit (`24`).
 `docs/design/companion-app.md`, the companion app planned at D-28, is a
 separate design; whether this app takes its place is the owner's to say.
@@ -2516,7 +2516,10 @@ Mac with Xcode 27.2, and its last whole test run was on 30 December, over the
 web's `349a8a6d` with D-38 carried in: the package, `TrackerTests` and
 `TrackerUITests` on an iPhone and an iPad simulator (`docs/ios/README.md`,
 "Status", has the counts). An unsigned release archive passes
-`ios/Tools/check-release.mjs`; nothing has been signed or uploaded. It has
+`ios/Tools/check-release.mjs`; nothing has been signed or uploaded. What came on
+1 January 2027 (C-311 to C-317: the terms step, the splash, suggestions, first
+run's private space, the Apple Intelligence extras) was written on Linux: its
+core is tested there, and its screens have never been built. It has
 been seen only in simulators, never on a device; nobody has signed in to a
 real account with it, nothing has been bought, and its spaces and groups have
 met no real host.

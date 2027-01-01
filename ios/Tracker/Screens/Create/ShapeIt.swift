@@ -78,12 +78,16 @@ struct ShapeItButton: View {
     }
 }
 
-/// "Suggested by Apple Intelligence…", over what it filled in.
+/// "Suggested by Apple Intelligence…", over what it filled in, or whatever
+/// says whose words they are.
 struct SuggestedNote: View {
-    let device: DeviceWord
+    private let words: String
+
+    init(device: DeviceWord) { self.init(IntelligenceWords.label(device)) }
+    init(_ words: String) { self.words = words }
 
     var body: some View {
-        Text(verbatim: IntelligenceWords.label(device)).type(.caption, weight: .medium).foregroundStyle(Palette.dim)
+        Text(verbatim: words).type(.caption, weight: .medium).foregroundStyle(Palette.dim)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .reportsSuggestion()

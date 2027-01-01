@@ -1398,10 +1398,23 @@ settle()
 if left > 0: scheduleFlush()
 ```
 
-The web also tries again by itself what a pass couldn't send (`retryLater`,
-since 2027-01-01; data-map §2.1 has its rules). Not carried here yet: this
-app's next pass is the next change's, the next foreground's or the next time
-it is back online.
+**Trying again** (`retryLater`, `stopRetrying`, `writeLanded`; data-map §2.1;
+00 C-317; Swift `TrackerStore+Retry`). A pass that ends with writes left sets
+one timer, and all the timer does is `flush()`. It waits as long as a 429 asked
+(an hour at most), else three seconds, twice that after each try that ends the
+same way and two minutes at most (`StoreLimits.retryFirst`, `retryMost`,
+`retryAskedMost`), and up to a quarter longer, never the same, so phones turned
+away together don't come back together. A write that lands starts the wait over.
+
+- Only on screen and online. `setOnScreen(_:)`, told by `AppEffects` as the
+  scene goes to the background and comes back, stops the timer's work and, back
+  in view, sends what waits at once.
+- Never after a refusal that only signing in again mends (`asksToSignIn`: the
+  session is over, or its grant lacks the app's own records).
+- Never for a past copy from Apple Health, which has its own pause (below), nor
+  once nothing else waits.
+- The timer and its spread come from `StoreTimers`, so a test turns them by hand
+  (`RetryTests`).
 
 `decideRefused(op, gen)` (runs under the outbox lock; `op` is the refused
 public entry or folder op, or any other refused op, for which it only deletes):
@@ -1550,8 +1563,9 @@ So every other 4xx than 408/429 (400, 413 and the like by any name or none, and
 any other the host itself gave) is permanent and dropped. A dropped
 DELETE is silent and does not
 reload, unless its refusal decided a live part op (then it reloads, still with
-no toast). There is no retry timer or backoff: a stopped drain resumes on the next
-`online` event, foreground resync, enqueue (debounced flush) or pull to refresh.
+no toast). A stopped drain resumes on its own timer ("Trying again", above), or
+sooner on the next `online` event, foreground resync, enqueue (debounced flush) or
+pull to refresh.
 The BFF client raises its own `needsSignIn` flag on the session 401s (outside the
 store). Errors carry `status` and `code` (`oauth-client-backend.js#_failure`:
 `code = data.code`, a 401 with `authenticated: false` is tagged
@@ -1637,15 +1651,17 @@ try:
   if !partsRead && _partsDropped.size: merged.entryParts = merged.entryParts.filter(p => !_partsDropped.has(partRkey(p)))
   slices = overlayLocalWrites({ ...merged, follows, likes, blocks, dashboards, widgets, ...singletons, checkinRecords }, local)
   // parts of gone trackers: only after a load that read everything whole (the parts AND every tracker)
-  goneParts = partsRead && !partial ? partsOfGoneTrackers(slices.entryParts, [...slices.trackers, ...merged.trackers]) : []
-  if goneParts.length: slices.entryParts = slices.entryParts without goneParts
+  strayParts = partsRead && !partial ? partsOfGoneTrackers(slices.entryParts, [...slices.trackers, ...merged.trackers]) : []
+  if strayParts.length: slices.entryParts = slices.entryParts without strayParts
+  goneParts = partsRead && !partial ? stillGone(_strayParts, strayParts, seq) : []   // left out now, deleted by the next that finds them so
   // the join, AFTER the overlay (the overlay rebuilds a queued row from its public record alone)
   slices.entriesByTracker = joinEntryParts(slices.entriesByTracker, slices.entryParts, { did, trackers: slices.trackers })   // 08 fieldPrivacy
   // area parts of gone folders, the same way, never one this session deleted (its Undo may come)
-  goneFolderParts = folderPartsRead && !partial
+  strayFolderParts = folderPartsRead && !partial
       ? partsOfGoneFolders(slices.folderParts, [...slices.folders, ...merged.folders], { did }).filter(p => !_areasDeletedHere.has(partRkey(p)))   // 08 areas
       : []
-  if goneFolderParts.length: slices.folderParts = slices.folderParts without goneFolderParts
+  if strayFolderParts.length: slices.folderParts = slices.folderParts without strayFolderParts
+  goneFolderParts = folderPartsRead && !partial ? stillGone(_strayFolderParts, strayFolderParts, seq) : []
   clock = resolveClock(timerRec, local.get(opKey(did, timer, 'self')), epoch0, slices.entriesByTracker)
   timerConflicts = findSessionConflicts(slices.entriesByTracker)
   known ∪= confirmed
@@ -1730,7 +1746,15 @@ Gotchas:
   queued still counts as present: its parts are not swept by the load (the
   delete's own writer deletes them). Only a load with `partsRead` (the
   personal space's part read came back whole) and no partial read sweeps;
-  each part is queued for deletion once a session. A part whose tracker
+  each part is queued for deletion once a session.
+  **The first load to find one alone only leaves it out** (`stillGone`; Swift
+  `StrayParts`; web-faults AY, 2027-01-01). A load reads the parts a little
+  after the trackers and folders they name, so one that stands alone may have
+  been made with its tracker, on another device, in between, and deleting it
+  would lose the private value for good. It is deleted when a load begun after
+  the one that found it so finds it so again, by load number: two loads at once
+  saw the same moment. One found with its tracker in between starts again, and
+  a sign-out forgets what was seen. A part whose tracker
   stands but whose entry is gone is never swept, never joined and never
   deleted (another device's entry or Undo may still be on its way).
 - `partsAt`/`folderPartsAt` move only with a whole part read; a load that
@@ -2306,6 +2330,19 @@ finally: _syncing.delete(cur.uri); if changedMeanwhile: syncConnectedTracker(cur
   toast.
 - History (backfill) mode only adds when `capped` (a paging cap); when the
   whole collection was read it also deletes auto days that no longer count.
+- **From a day on** (D-45, C-314; `importPastFrom(tracker, day)`, a history sync
+  with `from`): only the days from that one on are brought in, earlier ones left
+  alone, counted or not. It isn't the whole past, so `backfilledAt` is not
+  stamped and Bring in past history can still bring in the rest. Anything but
+  a day answers `{ ok: false }` and reads nothing.
+- **`readOtherApps()`** (D-45; 11 §9.1, 12 §10.4): the newest records of each
+  collection `AppSuggestions.reads` names and the account's repo has
+  (`describeRepo` first, so an account with no such app costs one request), at
+  most three pages each, side by side. One that can't be read is left out. nil
+  when the collections can't be listed or the account changed meanwhile, which
+  is never read as having none. It asks `mayWrite(did)` before and after.
+  `AppSuggestionsModel` holds it for the two screens: in memory, five minutes,
+  one account (`OtherAppsKept`), asked again once the connection is back.
 - Disconnected while an import reads, the days it counted are kept (they are
   the owner's logs now), none is taken away, and nothing is stamped: writing
   `backfilledAt` would connect the tracker again.
@@ -2363,7 +2400,11 @@ finally: _syncing.delete(cur.uri); if changedMeanwhile: syncConnectedTracker(cur
   the copy as the same library, and the copy counts its own account's
   records from now, its past only once asked (`backfillWithFeedback`; 12
   §9.3).
-- `seedOnboarding` fires `refreshConnection` for each created connected tracker.
+- `seedOnboarding` fires `refreshConnection` for each created connected tracker,
+  or, for an item with a `past` (`SeedPast`, D-45), `backfillConnectedTracker`
+  (`.all`, Books and Films) or `importPastFrom` (`.from(day)`, the last 30 days)
+  with nothing said. Each waits out a count already reading that tracker, ten
+  seconds at most (`startConnections`, `onceFree`).
 
 ### 2.12 Auto-share hooks
 
@@ -2934,8 +2975,10 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
   it.fields)`, remember `id → uri`; for each group: members = ids mapped to
   uris (missing dropped); none → skip; `createArea({ name: g.name, members },
   { quiet: true })` (P8.4: each group is an area, no icon, no description,
-  nothing said about a member left out; §2.28); then `refreshConnection` for every created connected tracker
-  (fire-and-forget). Returns created trackers in order.
+  nothing said about a member left out; §2.28); then `refreshConnection` for every created connected tracker, or
+  its past (§2.11)
+  (fire-and-forget). An item with a `space` (a pick kept in a private space, C-315)
+  is made there, `createTracker`'s destination. Returns created trackers in order.
 - `saveQuickLog(next)`: `normalizeQuickLog(next)` (utils/quicklog.js) → `{ items,
   removed }`; keep `it.type === 'folder' || canReference(null, it.uri)`;
   folders keep only public children; `removed` filtered to public uris.
@@ -6755,7 +6798,8 @@ Heart rate turned private), l1 (Lift) `{reps 5}`. Parts in PERS: r1 `{hr
 | Group / test | Expected (JS) |
 |---|---|
 | sweep: a partial load, or a failed part read | no part delete |
-| sweep: a whole load | delete g1 in PERS (its tracker gone), never r9; held and host parts `[r1, r2, r9]` |
+| sweep: a whole load | g1 (its tracker gone) left out, nothing deleted, held `[r1, r2, r9]` with g1 still on the host; the next whole load: delete g1 in PERS, never r9; held and host parts `[r1, r2, r9]` |
+| sweep: made elsewhere while this one read | a part and an area's part read before their form and folder are there: left out, nothing deleted; the next load joins both |
 | queued after its entry | the part op's `ts` > the entry's; sent entry, then part; an edit or a visibility flip keeping the private values leaves the part op as it was (older); sent entry then part, the host's part still hr 142 |
 | an edit that can't keep a typed private value | unread: the loading words, entry `[km 9, hr 120]`; a held value sent back as it was, or a locked input left out: nothing said; spaces off: the unavailable words, only `put entry r2`, `[km 13]`; parts read: the part takes `[hr 171]`, nothing said |
 | `projectMilestoneStatus` | unread: `done false, indeterminate true, held loading`, `partsState { read false, reachable true }`; spaces off: `held unavailable`, `{ read false, reachable false }`; read: not indeterminate, no `held`, `goalStatus.current` 145.5; `partsState` is the same value until it changes |
@@ -7179,8 +7223,8 @@ reads are held until answered):
    the source recorded on the tracker record? `connection.collection` must stay
    an NSID the web app can read, so Health needs its own field (a lexicon
    decision).
-6. **Background drain**: add `BGAppRefreshTask` + retry backoff for a stopped
-   drain? The JS only retries on reconnect/foreground/next enqueue.
+6. **Background drain**: add `BGAppRefreshTask` for a stopped drain? On screen it
+   tries again by itself (§2.3, "Trying again"); in the background nothing does.
 7. **Notification `markAllRead` with an unparsable date**: port the NaN
    behaviour or skip such items?
 8. **Keyboard shortcuts flag** on iOS: keep it (hardware keyboards,
@@ -8294,3 +8338,12 @@ read. Suites: `AtGroupMeanwhileTests` new, `AtGroupStoreTests`, `AtGroupSpacesTe
 
 Web D-46, P21.3; 00 C-305. §1.11 `recordReached`; §2.15 a copy drops `reached`; §2.24
 `ReachedRecorder`. Suite: `ReachedRecorderTests`.
+
+## Update log (2027-01-01: the faults noted and left, and your other apps)
+
+§2.3 a pass that left something behind is tried again by itself (C-317, `RetryTests`).
+§2.5 a part found alone is left out first and deleted by the next load that finds it so
+(web-faults AY; `LoadSettlesTests`, `PartsStoreTests`, `AreasStoreTests`). §2.11
+`importPastFrom`, `readOtherApps`, and a seeded tracker's past (D-45, C-314;
+`OtherAppsTests`, `SeedOnboardingTests`); §2.20 a seeded tracker in a private space
+(C-315). The week's reflection (22 §11.3) is kept beside the snapshot: `WeekStoreTests`.

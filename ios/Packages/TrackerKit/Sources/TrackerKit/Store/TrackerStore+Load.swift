@@ -177,19 +177,22 @@ private extension TrackerStore {
         landed = LocalOverlay.overlay(landed, with: local, did: did)
 
         // The parts of trackers and folders that are gone, deleted where the
-        // personal space couldn't be reached. Only after a load that read all
-        // of it: what wasn't read is not gone.
+        // personal space couldn't be reached. Only a load that read all of it
+        // leaves them out: what wasn't read is not gone. The next such load
+        // that finds one gone too deletes it (`StrayParts`).
         var goneParts: [RepoRecord] = [], goneFolderParts: [RepoRecord] = []
         if merged.partsRead, !partial {
-            goneParts = PartBackstop.partsOfGoneTrackers(landed.entryParts,
-                                                         trackers: landed.trackers + merged.slices.trackers, did: did)
-            landed.entryParts.remove(goneParts)
+            let strays = PartBackstop.partsOfGoneTrackers(landed.entryParts,
+                                                          trackers: landed.trackers + merged.slices.trackers, did: did)
+            goneParts = strayParts.stillGone(strays, load: seq, newest: loadSeq)
+            landed.entryParts.remove(strays)
         }
         if merged.folderPartsRead, !partial {
-            goneFolderParts = Areas
+            let strays = Areas
                 .partsOfGoneFolders(landed.folderParts, folders: landed.folders + merged.slices.folders, did: did)
                 .filter { !areasDeletedHere.contains(PartBackstop.rkey(of: $0) ?? "") }
-            landed.folderParts.remove(goneFolderParts)
+            goneFolderParts = strayFolderParts.stillGone(strays, load: seq, newest: loadSeq)
+            landed.folderParts.remove(strays)
         }
         // After the overlay, which rebuilds a queued row from its public
         // record alone. A part whose entry is gone is kept, joined to nothing

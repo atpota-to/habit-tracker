@@ -52,6 +52,9 @@ import Testing
         let days = derived([("13", 1), ("15", 2), ("17", 7)])
         #expect(say(Diff.diff(derived: days, existing: existing, mode: .history())) == ["- 14", "13 = 1", "17 = 7"])
         #expect(say(Diff.diff(derived: days, existing: existing, mode: .history(cut: Diff.Cut(reached: "2026-10-12")))) == ["13 = 1", "17 = 7"])
+        // Worked out from a day on, an earlier one that was counted stays.
+        #expect(say(Diff.diff(derived: derived([("15", 2), ("17", 7)]), existing: existing, mode: .history(from: "2026-10-15"))) == ["17 = 7"])
+        #expect(say(Diff.diff(derived: days, existing: existing, mode: .history(from: "2026-10-13"))) == ["- 14", "13 = 1", "17 = 7"])
     }
 
     // MARK: A read cut short

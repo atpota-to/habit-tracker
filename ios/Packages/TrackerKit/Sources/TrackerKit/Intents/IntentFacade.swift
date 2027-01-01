@@ -147,12 +147,12 @@ public struct LoggedNumber: Sendable, Hashable, Codable {
     }
 }
 
-/// What `logWorkout` recorded.
+/// What `logWorkout` or `logRow` recorded.
 public struct LoggedRow: Sendable, Hashable, Codable {
     public var trackerName: String
-    /// "run".
+    /// "run", "row".
     public var noun: String
-    /// "10.2 km · 52:10 · 5:07 /km".
+    /// "10.2 km · 52:10 · 5:07 /km", "Squat · 3 · 8 · 82.5 kg".
     public var line: String
 
     public init(trackerName: String, noun: String, line: String) {
@@ -339,6 +339,9 @@ public protocol TrackerIntentService: Sendable {
     /// may place it.
     func logWorkout(trackerID: String, distance: Double?, distanceUnit: String?, moving: String?, elevation: Double?,
                     elevationUnit: String?, day: Date) async throws -> LoggedRow
+    /// A form's row from one line, "reps=10, weight=60 kg"
+    /// (`IntentLogging.resolveRow`). Only the app's own, as a workout is.
+    func logRow(trackerID: String, values: String, note: String?, day: Date) async throws -> LoggedRow
     /// The day as it was; nil when that changed nothing: said twice, it is
     /// still done.
     @discardableResult func setDone(trackerID: String, done: Bool, day: Date) async throws -> DayBefore?

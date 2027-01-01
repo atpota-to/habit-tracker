@@ -26,6 +26,8 @@ import UIKit
     private(set) var invite: ReferralInviteModel?
     /// Whether your Bluesky follows and blocks count here (D-36).
     let graph: BskyGraphModel
+    /// What the account's other apps suggest (D-45).
+    @ObservationIgnored private let apps: AppSuggestionsModel
     /// The sheet that asks Apple Health for the picks it fills in.
     var healthSheet: HealthLinkModel?
     /// Apple Health is being asked whether it would show its own.
@@ -54,6 +56,7 @@ import UIKit
         self.router = router
         did = cx.store.did
         graph = BskyGraphModel(cx.store)
+        apps = AppSuggestionsModel(cx.store)
         shaping = intelligence.map { IdeaShaping($0, device: DeviceTraits.word) }
         state = FirstRunState(Self.reading(cx, device), path: router.gatePath, store: cx.store.onboardingFacts)
         takeInvite()
@@ -69,12 +72,12 @@ import UIKit
             defaultVisibility: store.defaultVisibility,
             hasProfile: EffectiveProfile.resolve(store.profile?.profile, session: me).hasCustom,
             sessionName: me?.displayName ?? "", sessionHandle: me?.handle ?? "", referrer: store.pendingReferrer,
-            hasHealth: store.healthIsAvailable, room: store.room)
+            hasHealth: store.healthIsAvailable, room: store.room, spaces: cx.spaces.supported)
     }
 
     /// When Bluesky is worth asking, or asking again.
     private struct Ask: Equatable, Sendable { var ready: Bool, online: Bool }
-    private struct Now: Sendable { var reading: FirstRunState.Reading, ask: Ask }
+    private struct Now: Sendable { var reading: FirstRunState.Reading, ask: Ask, suggested: [FirstRunIdea] }
 
     /// Follows the store, this device and the network for as long as it is up.
     func keepUp() async {
@@ -84,11 +87,15 @@ import UIKit
         defer {
             invite?.stop()
             graph.stop()
+            apps.stop()
         }
-        for await now in Observations({ [cx, checkinDevice] in
-            Now(reading: Self.reading(cx, checkinDevice), ask: Ask(ready: cx.store.status == .ready, online: cx.sync.online))
+        for await now in Observations({ [cx, checkinDevice, apps] in
+            Now(reading: Self.reading(cx, checkinDevice), ask: Ask(ready: cx.store.status == .ready, online: cx.sync.online),
+                suggested: apps.suggestions)
         }) {
             state.update(now.reading)
+            state.suggest(now.suggested)
+            if now.ask.ready { apps.read(online: now.ask.online) }
             takeInvite()
             invite?.start()
             // Read while the ideas are picked, so its step has the answer.
@@ -264,6 +271,9 @@ import UIKit
     private struct AccountChanged: Error {}
     /// A tracker the store refused.
     private struct NotMade: Error {}
+    /// There is no private space to make a pick in: said already, or the pick is
+    /// open again. Nothing was written.
+    private struct NoPrivateSpace: Error {}
 
     private func end(_ way: FirstRunState.Way, _ work: @escaping @MainActor () async throws -> @MainActor () -> Void) {
         guard state.begin(way) else { return }
@@ -275,6 +285,8 @@ import UIKit
                 onboarding.close()
             } catch is AccountChanged {
                 // This one is over: the other account has its own.
+            } catch is NoPrivateSpace {
+                state.stopped()
             } catch {
                 state.failed()
                 cx.toasts.push(FirstRunState.failedWords, .error)
@@ -291,6 +303,7 @@ import UIKit
     ///
     /// - Returns: the check-ins, by which of the two each is.
     private func write(now: Date) async throws -> [IdeaSlot: String] {
+        let space = try await privateSpace()
         if let profile = state.profileWrite {
             await ProfileDraftModel.commitOnboarding(cx, start: profile.start, words: profile.words, avatar: picture?.file,
                                                      bluesky: state.bluesky)
@@ -298,18 +311,37 @@ import UIKit
         }
         await graph.commit()
         try check()
-        try makeTrackers(now: now)
+        try makeTrackers(in: space, now: now)
         makeAreas()
         let checkins = try await makeCheckins()
         await cx.store.completeOnboarding()
         return checkins
     }
 
-    private func makeTrackers(now: Date) throws {
+    /// The space the picks kept in one are made in, before anything else is
+    /// written; nil when no pick asks for it. It is made over the network, so
+    /// offline with none yet Finish stops here: a pick is never made public
+    /// instead.
+    private func privateSpace() async throws -> String? {
+        guard state.needsPrivateSpace else { return nil }
+        if let held = cx.spaces.personal { return held }
+        guard isOnline else {
+            cx.toasts.push(FirstRunState.privateSpaceOffline, .error)
+            throw NoPrivateSpace()
+        }
+        // One that can't be made is said there, unless spaces stopped working
+        // here: then the pick is open again, and the foot asks for it.
+        let made = await cx.spaces.ensurePersonalSpace()
+        try check()
+        guard let made else { throw NoPrivateSpace() }
+        return made
+    }
+
+    private func makeTrackers(in space: String?, now: Date) throws {
         let ideas = state.ideas, filled = Dictionary(state.filled.map { ($0.idea.id, $0.preset) }) { $1 }
         let visibility = Dictionary(ideas.compactMap { idea in state.visibility(of: idea).map { (idea.id, $0) } }) { $1 }
         // A replay keeps what it has, and a retry what it made.
-        let items = FirstRun.seedItems(ideas, visibility: visibility, skip: Set(state.uris.keys), now: now,
+        let items = FirstRun.seedItems(ideas, visibility: visibility, skip: Set(state.uris.keys), space: space, now: now,
                                        system: cx.store.unitsViewer.system, cal: cx.clock.cal)
         for item in items {
             guard let made = cx.store.seedOnboarding(items: [item], groups: []).first else {

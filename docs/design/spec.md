@@ -3324,7 +3324,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **What the host's page says** about the email permission, and whether
       a person can decline that one line there, has not been seen on a real
       host.
-    - **iOS** has neither (plan P17.3).
+    - **iOS** has both since 2027-01-01 (plan P17.3), not in a build yet.
     - **The words** on both, and the policy's lines, have had no legal
       review.
 42. **The app's mark** (§3.2a; D-42). The artboards draw the earlier mark, the
@@ -3384,7 +3384,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **No word on a failed read.** Offline, or when the account's host
       doesn't answer, the suggestions are simply absent, in first run and
       in New tracker alike.
-    - **Not in the iOS app** (iOS spec 00, I-140).
+    - **iOS** has them since 2027-01-01 (iOS spec 00, C-314), not in a build yet.
 46. **Someone else's tracker's tile** (Discover, a profile's Trackers; the
     owner's review of 2026-12-31). D15 draws the name at 15px over the
     figure, with no emoji and no menu; the More menu was then put in the
@@ -3490,7 +3490,7 @@ accessibility, product and privacy, a first-time user) led to:
       health pick still starts on "Choose": a space can't be left later, so
       it is always a press.
     - **Not on a real host.** Checked against the harness's fake host only.
-    - **Not in the iOS app** (iOS spec 00, I-143).
+    - **iOS** has it since 2027-01-01 (iOS spec 00, C-315), not in a build yet.
 49. **The badge beside your name, and one-line settings rows** (the owner's
     notes of 2027-01-01, with a phone shot of You). D16 draws no worn badge
     and no line under any row.

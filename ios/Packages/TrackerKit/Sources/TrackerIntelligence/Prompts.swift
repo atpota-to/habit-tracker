@@ -1,5 +1,5 @@
 // What the model is told (docs/ios/port/22-foundation-models.md §3.1, §11.2,
-// §11.4). English only (I-17), so these are constants and not a string
+// §11.3, §11.4). English only (I-17), so these are constants and not a string
 // catalogue. What a person typed, and a tracker's name, go in the prompt and
 // never in the instructions, which the model puts first.
 //
@@ -12,7 +12,7 @@ import FoundationModels
 import TrackerKit
 
 public enum Prompts {
-    public static let version = 1
+    public static let version = 2
 
     // MARK: A tracker from a sentence
 
@@ -44,6 +44,40 @@ public enum Prompts {
 
     static func questionInstructions(_ locale: Locale) -> Instructions { Instructions(withLocale(questionRules, locale)) }
     static func question(_ facts: QuestionFacts) -> String { facts.lines }
+
+    // MARK: A note about the day
+
+    static let logRules = """
+    You turn a short note about a person's day into logs for their trackers.
+    Only log what the note says. Never guess a value the note does not give.
+    Use only the trackers listed. Put words that fit none of them in unmatched, copied exactly.
+    For notes and text, copy the person's own words. How well something went is a rating: badly is near the bottom, well is near the top.
+    """
+
+    static func logInstructions(_ locale: Locale) -> Instructions { Instructions(withLocale(logRules, locale)) }
+    static let logPrefix = "Trackers:\n"
+    static func log(_ note: String, _ catalog: LogCatalog) -> String {
+        logPrefix + catalog.items.map(\.line).joined(separator: "\n") + "\n\nNote: \(note)"
+    }
+
+    // MARK: The week
+
+    static let weekRules = """
+    You write a short look back at a person's week for their own tracker app.
+    Use only the week's lines. Never write a figure that is not in them, and never work one out. What they wrote is there so you know what the week was like.
+    Plain sentences in sentence case, said to them as you. No exclamation marks and no dashes. Units after their figures.
+    Do not praise or scold, and give no advice, medical or other.
+    """
+
+    static func weekInstructions(_ locale: Locale) -> Instructions { Instructions(withLocale(weekRules, locale)) }
+    static let weekPrefix = "The week:\n"
+    /// - Parameter notes: How many of what the person wrote go with it, the
+    ///   newest first.
+    static func week(_ facts: WeekFacts, notes: Int) -> String {
+        let wrote = facts.notes.prefix(notes).map(\.line)
+        return weekPrefix + facts.facts.map(\.line).joined(separator: "\n")
+            + (wrote.isEmpty ? "" : "\n\nWhat they wrote:\n" + wrote.joined(separator: "\n"))
+    }
 
     // MARK: Whose words
 

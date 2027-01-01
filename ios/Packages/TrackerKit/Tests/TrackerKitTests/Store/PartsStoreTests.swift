@@ -285,13 +285,17 @@ import Testing
         return world
     }
 
-    /// A tracker that is gone takes its parts, once a load read all of it.
+    /// A tracker that is gone takes its parts, once two loads in a row have
+    /// read all of it and found it so. The first only leaves them out.
     @Test func partsOfATrackerThatIsGone() async {
         #expect(await worldQ(trackersFail: true).queued().isEmpty)
         #expect(await worldQ(unread: true).queued().isEmpty)
         let world = await worldQ()
-        #expect(world.queued() == ["delete entryPart/g1"] && world.app.queued[0].space == V.personal)
+        #expect(world.queued().isEmpty && world.hostPart("g1") != nil)
         #expect(Set(world.store.entryParts.map(\.rkey)) == ["r1", "r2", "r9"])
+        await world.store.load()
+        await world.app.settle()
+        #expect(world.queued() == ["delete entryPart/g1"] && world.app.queued.first?.space == V.personal)
         await world.drain()
         #expect(world.hostPart("g1") == nil && world.hostPart("r9") != nil)
         // Asked for once.
@@ -300,7 +304,7 @@ import Testing
     }
 
     /// The parts held through a read that failed are never swept, whatever
-    /// became of their tracker: that load didn't see them. The next one does.
+    /// became of their tracker: that load didn't see them. The next two do.
     @Test func partsNobodyCouldRead() async {
         let world = await World.signedIn()
         world.host.remove(did: V.me, collection: TrackerCollection.dataset.nsid, rkey: "ride")
@@ -310,7 +314,9 @@ import Testing
         #expect(Set(world.store.entryParts.map(\.rkey)) == ["r1", "r2"] && world.hostPart("r1") != nil)
         world.down.parts = []
         await world.reload()
-        #expect(world.store.entryParts.isEmpty && world.hostPart("r1") == nil && world.hostPart("r2") == nil)
+        #expect(world.store.entryParts.isEmpty && world.hostPart("r1") != nil && world.hostPart("r2") != nil)
+        await world.reload()
+        #expect(world.hostPart("r1") == nil && world.hostPart("r2") == nil)
     }
 
     /// An edit or a flip that leaves the private values alone leaves the
