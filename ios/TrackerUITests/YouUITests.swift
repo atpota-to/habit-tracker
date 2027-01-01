@@ -52,18 +52,21 @@ nonisolated final class YouUITests: XCTestCase {
     // MARK: Badges
 
     /// Chosen on Achievements, it is beside the name on You at once, and first
-    /// in the stack.
+    /// in the stack. The sample account's longest streak is past 30 days, so
+    /// A month straight is the streak badge the page offers: a family shows
+    /// the furthest one earned.
     @MainActor func testABadgeIsWorn() {
         let app = open("/profile")
-        let badges = named("7 badges", in: app)
+        let badges = named("11 badges", in: app)
         XCTAssertTrue(badges.waitForExistence(timeout: 60))
         badges.tap()
-        let onFire = app.buttons["On fire"].firstMatch
-        XCTAssertTrue(onFire.waitForExistence(timeout: 10))
-        onFire.tap()
-        XCTAssertTrue(onFire.isSelected)
+        let streak = app.buttons["A month straight"].firstMatch
+        XCTAssertTrue(streak.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["On fire"].exists, "the 7 days' badge gives way to the 30 days'")
+        streak.tap()
+        XCTAssertTrue(streak.isSelected)
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(named("Wearing On fire", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(named("Wearing A month straight", in: app).waitForExistence(timeout: 10))
         keep("you-wearing")
     }
 
@@ -195,7 +198,7 @@ nonisolated final class YouUITests: XCTestCase {
                 try auditSheet(app, "\(state)", covers: UIDevice.current.userInterfaceIdiom == .phone)
             } else {
                 if state == states[0] {
-                    try assertReads(app, ["Alex Rivera", "@alexrivera.bsky.social", "Edit your profile", "Level 8, Committed", "7 badges", "Settings",
+                    try assertReads(app, ["Alex Rivera", "@alexrivera.bsky.social", "Edit your profile", "Level 8, Committed", "11 badges", "Settings",
                                           "All settings", "Check-ins"], state.route)
                 }
                 try auditPage(app, "\(state)")

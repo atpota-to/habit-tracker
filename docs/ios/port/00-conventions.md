@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-149; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-151; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -26,9 +26,11 @@ I-143 that of a private space in the web's first run (both settled), I-144
 that of the badge beside your name, I-145 that of the web's pages under
 You going back to where they were opened, I-146 that of the web's Support
 card, priced sheet and supporter badge, I-147 that of the web's Search
-and commands, I-148 that of what the web's private space keeps and
-I-149 that of the web's Trends and Insights (all eight 2027-01-01). I-17,
-I-18, I-20 and I-96 are settled as C-316 says (2027-01-01). The build
+and commands, I-148 that of what the web's private space keeps,
+I-149 that of the web's Trends and Insights, I-150 that of the web's
+consistency pass and I-151 that of a yearly goal on the web (all ten
+2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
+(2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
@@ -605,6 +607,62 @@ and `utils/challengeLines.js` (asserted by `scripts/check-insights.mjs`),
 `export-tokens.mjs` and `export-collation.mjs` were run with Node 22 and
 wrote nothing. No Swift changed: the session was on Linux and compiled
 nothing.
+
+**The web's consistency pass (2027-01-01; web spec §10.56).** An audit of
+every web screen in both themes and sizes, and its 3 High and 16 Medium
+findings mended. Three things are carried, each in TrackerKit and tested on
+Linux. (1) A custom colour too near the page is drawn a shade off it in
+that theme (`customColor.js`'s rule 6; 10's rule 6, `CustomColor.swift`,
+`custom-colours.json`). (2) A finished check-in's group on Trackers reads
+`Done 07:12` in the board as in the list (`TrackersBoard.meta`; 12), and
+Home's row button is worded by `OneTap.sheetWord` as Trackers' is (Rate,
+Note), a counter that adds more than one saying how much (`+250`). (3) The
+free limits have one new sentence, `limits.js#pastLimitWords`, over Trackers
+while some trackers are past the limit ("3 trackers are read only. You can
+keep 10 active trackers without supporting the app, the oldest first.
+Archive older ones to use them."): `LimitsWords.pastLimit(_:)`, held by a
+new `pastLimit` row of `Fixtures/limits.json`; nothing in the app draws it
+yet. Three tokens are new in `tokens.css` and ported as numbers alone:
+`--sunken-edge` (`NeutralTokens.sunkenEdge`), `--sub-max`
+(`DesignMetrics.Space.subMax`) and `--hint-w`, `--hint-h`
+(`DesignMetrics.hintW`, `hintH`). The rest of the pass is how the web
+draws things and is not carried (I-150, which lists it).
+`export-trackerkit-data.mjs` and `export-tokens.mjs` were run and their
+output committed (`limits.json`, `custom-colours.json`,
+`NeutralTokens.swift`). The Swift was edited on Linux: the package's whole
+suite passes there but the four `TypedNumberTests` checks that fail on
+Linux only, and the three app files touched (`OneTapButton.swift`,
+`HomeTodaySections.swift`, `GalleryTiles.swift`) were only parsed (`swiftc
+-frontend -parse`), not built, run or seen.
+
+**This year in a goal's Counts (2027-01-01; web plan P9.4, D-30's 14).** Not
+carried (I-151). On the web a goal's Counts reads `Everything` · `This
+year` · `From a date` (`COUNTS`: `all`, `year`, `start`), where it read
+`Everything` · `From a date`. `This year` writes a goal the form could
+already write, with no date picked: `countFrom: 'start'`, `startDate`
+1 January and `deadline` 31 December of the year it is picked in (each
+the day's noon UTC, `dates.js#dayStamp`), and while it is picked neither
+From nor By when is drawn (web spec §6 "Pace toward a goal", §10.33). No
+lexicon changed and nothing is stored that wasn't. What the specs quote
+that changed: (1) `goalForm.js#goalFormFrom` takes a third argument,
+`{ now }`, and its form has two more keys, `yearly` (the goal counts from
+its start and its two dates are this year's ends) and `yearPrev` (what
+Counts, From and By when held before This year, put back on leaving it);
+(2) `goalForm.js` exports `yearDays`, `yearGoal`, `formIsYearly`,
+`formCounts` and `countsPatch`, and `GoalPlanFields.jsx` calls the last
+two where it set `countFrom` and `startDate` itself (04 §2.9's table, 12
+§10.6's Counts, §13's `COUNTS` row); (3) `GoalFields.jsx#startGoal` takes
+`{ now }` and starts Books' and Films' Reach as this year's, 12 in the
+year, where it was `defaultGoal`'s 10 a week (12 §10.6, §13;
+`trackerForm.js#defaultGoal` is unchanged). `goalFromForm`,
+`formCanCountFrom`, `formCountsFrom`, `formStartDay` and
+`checkpointIssues` are as they were, and so is every goal word. A goal the
+web made with This year is one the app already reads and paces; by 12
+§10.6 its form there reads `From a date`, From 1 January, By when
+31 December (not run). `scripts/check-goal-pace.mjs` asserts the new rules
+(its `This year:` groups). `export-trackerkit-data.mjs` was run with
+Node 22 and wrote nothing. No Swift changed: the session was on Linux and
+compiled nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3739,6 +3797,12 @@ at the end.
 **Raised by the web's Trends and Insights (2027-01-01): I-149**, under
 "Trends and Insights" at the end.
 
+**Raised by the web's consistency pass (2027-01-01): I-150**, under "The
+consistency pass" at the end.
+
+**Raised by the web's This year in a goal's Counts (2027-01-01): I-151**,
+under "A yearly goal" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -4953,6 +5017,75 @@ at the end.
   for, has not been run: it is under Trackers by `tabForPath`, and should
   open the board. Touches 05, 10, 11, 12, 13.
 
+**The consistency pass** (web spec §10.56, 2027-01-01)
+
+- **I-150 What the web's consistency pass changed in how things are
+  drawn.** The web was audited screen by screen and mended where two
+  screens drew the same thing two ways. What follows is the web's since
+  2027-01-01 and not the app's; each is a drawing, none changes a record,
+  a rule or a word the two apps share (those were carried: the front
+  matter). (1) **A yes/no's row button**: not done it is the tracker's tint
+  with its check, as every other row action, and done it fills with the
+  tracker's solid; the app's `OneTapButton` still draws the outlined pill
+  and the tint. (2) **The tracker's emoji** leads Home's hero chips, the
+  week ledger's rows, the iPad check-in's queue, first run's picks and a
+  board tile's name; the app draws the label's dot in the first three, a
+  colour square in first run's picks as the web did, and no mark on a board
+  tile. (3) **Titles by how far in a page is**: a
+  flow's step takes the page title, a record's page and a profile's name
+  the sub-page title; the app's titles are the system's and 10's, unchanged.
+  (4) **A sunken card's hairline** where its fill is as pale as its ground
+  (`--sunken-edge`): dark, and the iPad's canvas. (5) **One label per
+  button size**: a secondary's and an outline's label are the primary's
+  size and weight. (6) **Minus and plus** 48pt off a check-in card and 56pt
+  on it; **a quick pick** the height and corner of the control beside it.
+  (7) **Filled and outlined cards**: You's badges row is filled as the
+  level card is, and New tracker's From another app as the other kinds
+  are. (8) **The running clock's strip** on a page with its own foot is at
+  the bottom on a phone, over the foot, where the app puts it at the top
+  under the status bar (11 §2.7). (9) **The scroll arrow** is a tab on the
+  bar's top edge and shows on a tracker's and a challenge's page too; the
+  app draws none (10 §6.5). (10) **Someone else's tracker's head** says
+  what its tile on their profile says ("This week", "32.1 km";
+  `friendsProfile.js#trackerHead` over the tile's own model, which the app
+  has as `FriendsProfile.trackerTile`); the app's page still says only how
+  the tracker is set up. (11) **The not-encrypted sentence** is a press
+  away, under its lead-in, on the three screens that only show something
+  from a space (Friends' groups strip, Home's challenge card, the list of
+  private groups); the app prints it whole there. I-1's sentence is
+  unchanged and still follows every offer of a space in both apps. (12)
+  **Past the free limit** every board tile says Read only, a phone's half
+  tile under its figure, and Trackers says why once over its trackers
+  (`LimitsWords.pastLimit`, in the package). Options: (a) left so; (b) the
+  port, item by item, on a Mac where each can be seen in both appearances
+  and on iPad. **Default: (a)** for all twelve until they can be built and
+  seen: each is a view's drawing, and a session on Linux can only parse
+  the app. Recommended order once it can: (10) and (12), which say
+  something the app doesn't; (1) and (2), which a person meets on every
+  screen; (8); then the rest. (11) is the owner's to confirm on the web
+  first (web spec §10.56 says how to take it back). Touches 10, 11, 12, 13.
+
+**A yearly goal** (web plan P9.4, D-30's 14, 2027-01-01)
+
+- **I-151 This year in a goal's Counts.** On the web since 2027-01-01 (the
+  owner, from a phone shot of New tracker's goal step for Films with both
+  date pickers on 1 January: a yearly goal should be easy to set without
+  picking dates): Counts has a third choice, `This year`, which counts
+  from 1 January to reach by 31 December with neither date shown, and
+  Books' and Films' Reach starts on it, at 12. The app's Counts is
+  `Everything` · `From a date`, so a year's goal there is From a date with
+  its two dates picked, and one the web made with This year reads that way
+  in the app. Options: (a) left so; (b) the port: `yearDays`, `yearGoal`,
+  `formIsYearly`, `formCounts` and `countsPatch` to 04's `GoalFormModel`,
+  with `yearly` and `yearPrev` on `GoalFormDraft` and a `now` into
+  `formFrom(_:_:)`, fixtures from an exporter (the `This year:` cases of
+  `scripts/check-goal-pace.mjs`, which are worked by hand), a third
+  segment in the Goal section's Counts with From and By when not drawn
+  while it is picked (12 §10.6), and `GoalFormState.startGoal` for Books
+  and Films. **Default: (a)**, until it can be built and seen on a Mac
+  (three segments in a phone's width, at the larger text sizes); once it
+  is, (b), so a goal is set the same way in both apps. Touches 04, 12.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -4964,6 +5097,24 @@ at the end.
 ---
 
 ## Review notes
+
+**This year in a goal's Counts (2027-01-01; web plan P9.4).** The front
+matter says what the web changed and that none of it is carried. §8: I-151
+new (written as I-150, which `main` gave to the consistency pass while
+this was built). 04 §2.9 and 12 §10.6 and §13 say it where they quote the web.
+`export-trackerkit-data.mjs` was run and wrote nothing (140 files, over the
+merge with `main`), and no Swift changed or was compiled. The next free numbers are 320 for a ruling
+and 152 for an owner question.
+
+**The web's consistency pass (2027-01-01; web spec §10.56).** The front
+matter says what the web changed and the three things carried. §8: I-150
+new, with the twelve drawings not carried (written as I-146, then I-147,
+I-148 and I-149: `main` gave each away while this was built, to the Support
+card, to Search and commands, to what the private space keeps and to Trends
+and Insights, so it was renumbered at each merge).
+`export-trackerkit-data.mjs` and `export-tokens.mjs` were run. The package's
+suite was run on Linux; the app's three touched files were only parsed. The
+next free numbers are 320 for a ruling and 151 for an owner question.
 
 **What else the private space keeps (2027-01-01; web D-50).** The front matter
 says what the web changed and what was carried. §7: C-319 new (written as

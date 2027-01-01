@@ -41,7 +41,7 @@ Trackers · Friends · You), specified in `docs/design/`:
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-53, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's and D-53's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's and D-53's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -80,7 +80,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `RunningClock.jsx`, `SyncStatus.jsx`,
     `nav.js` (paths and the `open*` movers), `pageTransition.js` +
     `viewTransitions.js` (page and step transitions), `keyboard.js` (single
-    keys, a chord and a sequence), `theme.js`,
+    keys, a chord and a sequence), `theme.js`, `visits.js` (counting
+    visits with Vercel Web Analytics, D-52: Privacy, "Visits are counted"),
     `effects/` (one global effect per file).
   - `ui/`: presentational primitives (`tokens.css` light and dark, `base.css`,
     `README.md`; `BrandMark` and `brandMark.js`, the app's mark and its one
@@ -100,7 +101,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     book and film sheets and a library tracker's page parts, P10; `palette/`
     Search and commands and the Keyboard shortcuts sheet, P24), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `OrderList`, a
-    list while its order is changed, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
+    list while its order is changed, `rowAction`, a tracker's row button built
+    once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls; `ownRepo.js`, your own public records read straight from your
     host; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
@@ -296,7 +298,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   counting from the start, Start again, the head and the page's sections,
   the few words on other surfaces, the form's Counts, By when and
   checkpoints, their blockers, the goal words, the challenge's pace, the
-  lexicon's `#checkpoint` and `countFrom`), `check-timeprojgame` (time, projects, games),
+  lexicon's `#checkpoint` and `countFrom`; Counts' This year: the goal one
+  pick writes, what is read back and in which year, what leaving it puts
+  back), `check-timeprojgame` (time, projects, games),
   `check-journalboard` (journals, boards), `check-connection` (also the proof that a source hasn't
   changed, and a mark of the counting code that holds `COUNTED_AS`), `check-glyphs` (a
   tracker's emoji and colour: its own emoji, the stand-in's
@@ -439,12 +443,17 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   bad answer, the pictures it keeps); a page opened by its address `check-page-reads`
   (what is asked beside the record and taken once, a remembered host never believed
   over the directory, `index.html`'s copy of the early reads' script and what it may
-  ask for); and `check-names` (every name the
+  ask for); what a counted visit sends `check-visits` (`utils/visits.js`
+  over the real route table: an address as the kind of page, nothing of the
+  address itself, no query, a query's change not a second visit, whatever
+  can't be worked out not sent; `app/visits.js` only at the app's own
+  address, the one file that touches Vercel's analytics; the pages' referrer
+  rule; the policy's lines); and `check-names` (every name the
   app's code uses is declared, as written and as the build compiles it for its
   browsers: the dev server and the harness never show a missing one).
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
-  pairs over a sweep of 7,102 custom colours, a tint that shows against the
-  page, `customColor.js`'s copy of the neutrals, no hex outside
+  pairs over a sweep of 7,102 custom colours, a tint and a solid that show
+  against the page, `customColor.js`'s copy of the neutrals, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-selectors.mjs`
   (no `:has()` rule whose last part names nothing, which restyles the whole page
   at nearly every tap: put the state on the element as a class),
@@ -706,8 +715,10 @@ cover number, time, list and dataset, not game or project.
   `utils/labels.js#labelOf`) and set as `data-label={labelAttr(color)}` so the
   `--l-*` roles pick it up. A hex's roles are worked out by
   `utils/customColor.js` (to the labels' contrast rules; about a quarter of
-  colours are drawn a shade darker or lighter than picked, the record keeping
-  the pick) and written once per colour by `utils/labelStyles.js`: never set
+  colours are drawn a shade darker or lighter than picked, and one too near
+  the page to be a fill on it, a near white in light or a near black in dark,
+  a shade off the page in that theme, the record keeping the pick) and
+  written once per colour by `utils/labelStyles.js`: never set
   a `--l-*` role inline. `customColor.js` imports nothing (`api/og.js`
   bundles it) and copies the neutrals it measures against (`TOKEN_MIRROR`,
   which `check-tokens` holds to `tokens.css`). A tracker's mark is its emoji
@@ -822,7 +833,11 @@ the firehose, so no relay, AppView or other app crawls it. It is still **access
 control, not encryption** (the PDS and every app a member signs in to read it in
 clear), so the honesty rule gets *stricter* there, not looser. Never call a space
 encrypted or private-from-your-host; `SPACE_COPY.notEncrypted` is the one
-sentence every surface offering a space must show.
+sentence every surface offering a space must show. Where a space is chosen,
+made or written to it follows the words, in view; a screen that only shows
+something from a space (Friends' groups strip, Home's challenge card, the
+list of private groups) may keep it a press away under its lead-in
+(`ui/PrivacyNote`'s `fold`, spec §7), and nothing else folds it.
 
 **A private form column is the second exception** (P8.3, D-26): its values are
 kept in an `…entryPart` in the owner's personal space, off the firehose, while
@@ -873,6 +888,24 @@ out only through Resend (`backend/lib/email-send.js`, `email-runs.js`), only
 to accounts that turned the newsletter or email notifications on, only to a
 confirmed address, always with an unsubscribe link; the policy says what
 each is for, so change the two together.
+
+**Visits are counted** (D-52), on the web only, by Vercel Web Analytics: no
+cookie, and never an account. `app/visits.js` is the one file that touches
+it (`@vercel/analytics`, asked for once the page has loaded and is idle),
+and only at the app's own address (`APP_ORIGIN`, or a build's
+`VITE_APP_URL`): a preview, the dev server and the harness load nothing and
+send nothing. **An address is never sent.** Addresses here name people,
+records and private spaces, and a sign-in comes back with the session in
+the query, so every event passes `utils/visits.js#visitFilter`, which sends
+the route the address matched as the route table writes it
+(`/profile/[actor]`, and `/[...]` where none does), with no query and no
+fragment. `index.html` and the share page (`api/share.js`) say
+`referrer: strict-origin`, so a request from the app names only the site as
+where it came from, to this site too. No custom event is sent (`track`):
+one would carry words of our own to Vercel, so it goes into the privacy
+policy first. The policy says what is counted (the short version, and
+Vercel under Services we rely on); `check-visits` holds all of it. The iOS
+app counts nothing.
 
 ## Frontend state & offline
 
@@ -1046,6 +1079,9 @@ each is for, so change the two together.
   "under the keyboard"; iOS only): never try to cover that strip with
   anything fixed.
 - **Layout:** spec §4. Under 1000px a four-tab bar; from 1000px a sidebar.
+  A desktop sub-page of rows (Settings, Check-ins, Notifications) sits in
+  `ui/SubColumn`, 680px at the page's left edge, and a title's size goes by
+  how far in the page is (spec §3.4), not by which screen it is.
   Flows (a check-in and its summary, New tracker, New challenge, New group, and
   first run, which the gate draws rather than a route) use `FocusLayout` with a way
   out (`Esc`). Signed out, a public page uses `PublicLayout` (no tabs, no
@@ -1069,14 +1105,17 @@ each is for, so change the two together.
 
 Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
-last), and Phase 7 is the docs, the installed app and an accessibility pass.
+last), and Phase 7 is the docs, the installed app, an accessibility pass and
+a consistency pass (P7.10: an audit's High and Medium findings, spec §10.56;
+its Low ones are P7.11, not started).
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
 and routes with GPX and FIT import (P8.6). Phase 9 is P9.1 (D-29): the
 sign-in and several accounts on one device, anisota's pattern; and P9.2
 (D-30) and P9.3, its follow-up: pace toward a goal, a date to reach it by,
-checkpoints, counting from a date and Start again.
+checkpoints, counting from a date and Start again; and P9.4, This year, a
+yearly goal with no date to pick (web only).
 Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
 their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
@@ -1099,7 +1138,8 @@ Phase 25 is what else the private space keeps (P25.1 to P25.7, D-50): built on
 the web and the server, its lexicons published on 2027-01-01, no real host met yet;
 `docs/SPACES.md`, "Check-ins, boards, the clock and settings".
 Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
-"Trends and Insights", below.
+"Trends and Insights", below. Phase 27 is visits counted with Vercel Web
+Analytics (P27.1, D-52), on the web only: Privacy, "Visits are counted".
 Phase 28 is moderators' controls (P28.1 to P28.3, D-53), on the server, the
 web and the iOS app, and not turned on: "Moderation", below.
 The iOS app is built too: "The iOS app", below.
@@ -1197,7 +1237,9 @@ description; archived trackers wait, folded, at the foot, and only there, so
 a link to them names the list (`LIST_PATH`). A tracker's page is its
 public permalink (`screens/tracker/Tracker.jsx`, `TrackerBody.jsx`, `TrackerFoot.jsx`;
 the whole history at `…/history`, `History.jsx`; someone else's tracker is read
-only with Track this too, `RemoteTracker.jsx`). Settings at `…/edit[/:section]`
+only with Track this too, its head saying the figure its tile on their profile
+says, from their public entries this week in the index, `RemoteTracker.jsx`
+over `utils/friendsProfile.js#trackerHead`). Settings at `…/edit[/:section]`
 (`TrackerSettings.jsx`, `settings/Sections.jsx`: Details · How you log it · Goal ·
 Metrics · Check-ins · Sharing · From another app · More; Metrics in
 `settings/MetricsSection.jsx` and `MetricsEditor.jsx`, D-26) wait for one Save, which writes only
@@ -1370,8 +1412,9 @@ losers. Goals evaluate on summed seconds per local day (`goals.js#resolveSeries`
 `utils/duration.js#formatDuration` formats seconds. Challenge-eligible, not
 connectable, no photos; XP per active day. The consumer promotes
 `started_at`/`ended_at`/`categories`; the MCP server has `log_session`. UI:
-`app/RunningClock.jsx` shows the running clock anywhere (above the tab bar on a
-phone, sticky at the top on desktop, hidden on its own tracker's page: the name
+`app/RunningClock.jsx` shows the running clock anywhere (at the bottom on a
+phone, on the tab bar or a page's own foot, `app/usePageFoot.js`; sticky at
+the top on desktop, hidden on its own tracker's page: the name
 opens the tracker, a category select, Stop); the tracker page's
 `screens/tracker/time/` (`TimeTop`: the clock running here or a double stop to
 resolve, `ReconcileCard`; `TimeParts`: this week by category, today's sessions;
@@ -1530,11 +1573,25 @@ plan's start, or not past one dated before it, blocks Save
 cadence and a reading's period it doesn't show (`goalForm.js#keptShape`).
 Derived, never stored; nothing server side (the consumer, SQL, AppView
 and MCP are unchanged). UI (no artboard; spec §6 "Pace toward a goal"):
-Counts (Everything or From a date), By when and Checkpoints under the
-goal's amount in a tracker's Goal section and New tracker's goal step
-(`settings/GoalPlanFields.jsx` in `GoalFields.jsx`, over
+Counts (Everything, This year or From a date), By when and Checkpoints
+under the goal's amount in a tracker's Goal section and New tracker's goal
+step (`settings/GoalPlanFields.jsx` in `GoalFields.jsx`, over
 `goalForm.js#formBuilds`, `formCanCountFrom`, `checkpointIssues`,
-`nextCheckpoint`; `?add=checkpoint` opens it with one added); the goal's
+`nextCheckpoint`; `?add=checkpoint` opens it with one added). **This
+year** (P9.4, D-30 §14; web only, iOS spec 00's I-151) is a yearly goal
+with no date to pick: the same stored goal, counting from 1 January to
+reach by 31 December of the year it is picked in, with From and By when
+not shown. It is a choice of Counts and never a period beside a day, a
+week and a month: the lexicon's `period` is a closed list with no year,
+and it does not start again by itself (Start again does). Every rule is
+`goalForm.js` (`countsPatch`, `formCounts`, `formIsYearly`, `yearDays`,
+`yearGoal`): leaving This year puts back what the form held before it
+(`yearPrev`), so a choice is the same however it was reached (Counts is a
+radio group, and the arrow keys pass through the one between); a goal
+whose two dates are this year's ends reads back as This year
+(`goalFormFrom`'s `{ now }`), last year's as the dates it has. Books and
+Films start their Reach on it, at 12 (`GoalFields.jsx#startGoal`, not
+`trackerForm.js#defaultGoal`, which the iOS app ports); the goal's
 words end "by 31 Dec" or "from 1 Jan to 31 Dec" (`goalText.js#goalSpan`,
 `trackerForm.js#goalLineFor`); a number tracker's head says "Since 9 Oct"
 for a goal counting from a date, the pace in its note and marks the bar
@@ -2561,7 +2618,9 @@ rule 19). **The app enforces it and the server refuses no write**, since the
 outbox drops a refused write for good. `createTracker`, `createDashboard` and
 `toggleArchive` can refuse (null, null, `{ ok: false }`); `useRoom()` says what
 is left. UI: `screens/shared/LimitNote.jsx`, the Support sheet as an app overlay
-(`openSupport`), spec §6 "Free limits and Support the app". iOS has the same rules and words
+(`openSupport`), spec §6 "Free limits and Support the app"; both Trackers
+views say once, over their trackers, how many are read only and why
+(`pastLimitWords`, `TrackersTop.jsx#PastLimitNote`). iOS has the same rules and words
 (`Util/Limits/`, held to `utils/limits.js` by `Fixtures/limits.json`; iOS spec
 00, C-304), and Siri, widgets and Apple Health go by them: change one, change
 both. Group size on our own host is open (P18.6). Preview: `--limits 5/1`, `--stripe ended`.

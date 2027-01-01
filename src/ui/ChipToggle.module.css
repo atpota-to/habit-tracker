@@ -16,6 +16,7 @@
   padding: 0 14px;
   border-radius: var(--r-chip);
   background: var(--sunken);
+  box-shadow: var(--sunken-ring);
   color: var(--ink);
   font-size: var(--fs-row-sm);
   line-height: var(--lh-row-sm);

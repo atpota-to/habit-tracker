@@ -61,6 +61,7 @@ import { returnPathFor, signInErrorWords } from '../auth/authWords.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { FEATURES_TITLE, HERO_SUB_LINES } from '../../utils/landingFeatures.js'
 import DataLevels from './DataLevels.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import Features from './Features.jsx'
 import IosSoon from './IosSoon.jsx'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
@@ -140,6 +141,7 @@ function SampleTile({ tracker, model, press, clock, onPress, phone }) {
   return (
     <Tile
       color={tracker.value.color || 'grey'}
+      mark={<TrackerGlyph tracker={tracker} size={14} />}
       title={tracker.value.name}
       offProfile={tracker.value.visibility !== 'public'}
       meta={meta || undefined}

@@ -1,8 +1,11 @@
 /*
- * D4b (on the page): 52px, 16px radius, the tint with its ink, display 17 at
- * 800; the chosen one gets a 2px ink-of-the-label ring.
- * D2b (on a card): 60px, 18px radius, --l-glass; the chosen one is white with
- * the label's on-white text.
+ * A pick takes the height and the radius of the control it sits with:
+ * D4b (on the page, among a sheet's fields): a field's 52px and 16px, the
+ * tint with its ink, display 17 at 800; the chosen one gets a 2px
+ * ink-of-the-label ring.
+ * D2b (on a card): the card's button's 60px and 20px (D2b drew 18), --l-glass;
+ * the chosen one is white with the label's on-white text.
+ * D6 (a page foot, `size="lg"`): the button's 56px and 20px beside it.
  */
 .pick {
   --pick-h: var(--field-h);
@@ -87,7 +90,7 @@
 /* On a check-in card (the card sets data-label and data-surface="solid") */
 .onCard {
   --pick-h: 60px;
-  border-radius: var(--r-pick);
+  border-radius: var(--r-button);
   background: var(--l-glass);
   color: var(--l-on-solid);
 }

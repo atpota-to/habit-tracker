@@ -14,6 +14,7 @@ import Empty from '../../Empty.jsx'
 import Skeleton, { Loading, SkeletonRow, SkeletonText } from '../../Skeleton.jsx'
 import Button from '../../Button.jsx'
 import IconButton from '../../IconButton.jsx'
+import PrivacyNote from '../../PrivacyNote.jsx'
 import { AlertIcon } from '../../Field.jsx'
 import { Demo, Demos, Note, Row, Stack } from '../controls-demo.jsx'
 import { I, MoreDots } from '../controls-icons.jsx'
@@ -108,7 +109,7 @@ function SoFar() {
       />
       <ListRow
         as="div"
-        variant="card"
+        variant="filled"
         title="12 badges"
         leading={
           <span className={s.badges} aria-hidden="true">
@@ -356,8 +357,14 @@ export function Section() {
         <Challenges />
       </Demo>
 
-      <Demo title="Static rows and card rows" note="So far today, then two card links (D1, D16).">
+      <Demo title="Static rows and card rows" note="So far today, then a card link (outlined: a way to somewhere else, D1) and a filled one (a reading of your own that also opens, D16’s badges). Spec 5, Cards.">
         <SoFar />
+      </Demo>
+
+      <Demo title="A space note, folded" note="Where a screen only shows something from a space: the words on one 44px line, and a press opens the not-encrypted sentence under them (spec 7). Never where a space is chosen, made or written to.">
+        <PrivacyNote kind="space" fold notEncrypted="A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.">
+          These standings are in a private space.
+        </PrivacyNote>
       </Demo>
 
       <Demo title="A control beside the row" note="Follow sits outside the row's link (DD5).">

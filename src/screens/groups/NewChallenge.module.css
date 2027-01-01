@@ -89,8 +89,8 @@ div.body {
 .title {
   margin: 0 calc(var(--gutter-title) - var(--gutter)) 0;
   font-family: var(--font-display);
-  font-size: 32px;
-  line-height: 36px;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
   font-weight: var(--fw-heavy);
   letter-spacing: var(--ls-tight);
   text-wrap: balance;
@@ -100,8 +100,8 @@ div.body {
 @media (min-width: 1000px) {
   .title {
     margin: 0 0 2px;
-    font-size: 36px;
-    line-height: 42px;
+    font-size: var(--fs-title-xl);
+    line-height: var(--lh-title-xl);
   }
 }
 

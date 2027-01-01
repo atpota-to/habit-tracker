@@ -651,7 +651,9 @@ nonisolated final class AtGroupsUITests: XCTestCase {
               ["Pace setter", "Name", "What it’s for", "New members get it", "What it can do", "Back", "Save"]),
         Sheet("leave", here: "Stay", ["Leave Saturday Long Run?", "Stay", "Leave"]),
         Sheet("delete", here: "Keep it", ["Delete Saturday Long Run?", "Keep it", "Delete the group"]),
-        Sheet("ask", of: "track", here: "Message", ["Ask to join Tuesday Track Club", "Message", "Cancel", "Ask to join"]),
+        // Its title, not "Message": the toast region is named Messages, so
+        // waiting for that word waits for nothing.
+        Sheet("ask", of: "track", here: "Ask to join Tuesday Track Club", ["Ask to join Tuesday Track Club", "Message", "Cancel", "Ask to join"]),
         Sheet(on: "group:longrun", opens: "Change roles", inMenuOf: "Rowan", here: "Pace setter", ["Rowan’s roles", "Admin", "Pace setter", "Cancel", "Save"]),
         Sheet(on: "/friends/groups", opens: "Join a group", here: "Open it", ["Join a group", "The group’s handle", "Cancel", "Open it"]),
     ]

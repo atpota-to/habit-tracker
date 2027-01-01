@@ -13,10 +13,11 @@
 // session's category (setClockCategory, synced with the clock); Stop saves
 // the session and says what it logged ("Logged 42m of Reading").
 //
-// Where it sits: on a phone, just above the tab bar, under the thumb; on a
-// page that brings its own bottom bar (data-tabbar="off"), at the top
-// instead, so it never covers that bar; on desktop, at the top of the content
-// column, sticky as the page scrolls. It hides on its own tracker's page,
+// Where it sits: on a phone, just above the bottom bar, under the thumb:
+// the tab bar, or on a page that brings its own (data-tabbar="off") that
+// foot, which grows by the strip's height so the strip never covers its
+// buttons; on desktop, at the top of the content column, sticky as the page
+// scrolls. It hides on its own tracker's page,
 // which shows the same clock with its own Stop. The CSS module places it
 // (RunningClock.module.css says how it shares the safe areas with the shell).
 //

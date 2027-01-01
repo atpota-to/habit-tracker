@@ -6,6 +6,7 @@
 // thank-you lands here and the supporter row re-reads its status. Someone who
 // isn't a supporter has the Support card first (D-47), not a row.
 import { useId } from 'react'
+import { SubColumn } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { YOU_PATH, useBack } from '../../app/nav.js'
 import { useSupportReturn } from '../../hooks/useSupportReturn.js'
@@ -19,13 +20,13 @@ export default function Settings() {
   const titleId = useId()
   return (
     <Screen name="settings" labelledBy={titleId}>
-      <div className={s.column}>
+      <SubColumn>
         <ScreenHeader title="Settings" back={back} titleId={titleId} />
         <ScreenBody>
           <SupportCard className={s.supportCard} />
           <SettingsRows layout="sections" full />
         </ScreenBody>
-      </div>
+      </SubColumn>
     </Screen>
   )
 }

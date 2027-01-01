@@ -57,6 +57,17 @@
 // tiles are all its metrics (a new one's four defaults); its copy keeps its
 // entryMode and sport.
 //
+// Its head says what its tile on their profile and its link preview's card
+// say ("This week", "32.1 km"; a notes tracker's latest note in the panel),
+// from the same place: their public entries this week in the AppView
+// (hooks/usePeopleWeek, utils/friendsProfile.js#trackerHead), never their
+// repo. So only a Public tracker reads them: one Off their profile, or in a
+// space, says how it is set up and nothing of its owner's, as before, and a
+// project counts its steps from the record. While they load the figure's
+// place is held; an AppView that is dark or has nothing leaves the head as
+// it was. (It said only the setup until 2027-01-01, so a link whose card
+// said "32.1 km this week" opened a page that didn't.)
+//
 // Its trends (P26.2, D-51) follow the tiles, signed in and out: the chart,
 // the shaded month and the days of the week (Trends.jsx, TrackerBody's
 // MonthSection), read only and from the same entries, so every tracker with
@@ -77,7 +88,7 @@
 // page, not a broadcast surface. In a group's space every column shows.
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, SolidHero, SolidPanel } from '../../ui'
+import { Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, Skeleton, SolidHero, SolidPanel, TileQuote, labelAttr } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { FRIENDS_PATH, groupPagePath, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
@@ -87,6 +98,7 @@ import { loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useRemoteRecord } from '../../hooks/useRemoteRecord.js'
 import { useRemoteEntries } from '../../hooks/useRemoteEntries.js'
+import { usePeopleWeek } from '../../hooks/usePeopleWeek.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useReader } from '../../hooks/useReader.js'
 import { useSpaceRecord } from '../../hooks/useSpaceRecord.js'
@@ -101,7 +113,8 @@ import { SPACE_COPY, SPACE_TYPES, spaceAcceptsCollection } from '../../constants
 import { splitAtUri } from '../../utils/permalinks.js'
 import { spaceOfUri } from '../../utils/spaceUri.js'
 import { remoteSpaceWhy } from '../../utils/spacesView.js'
-import { foreignCopy, goalRowWords, metricTiles } from '../../utils/trackerPage.js'
+import { dayWords, foreignCopy, goalRowWords, metricTiles } from '../../utils/trackerPage.js'
+import { trackerHead } from '../../utils/friendsProfile.js'
 import { metricsOf } from '../../utils/trackerMetrics.js'
 import { isWorkout, sportOf } from '../../utils/workout.js'
 import { metricShownToOthers, viewerRows } from '../../utils/fieldPrivacy.js'
@@ -204,6 +217,29 @@ export default function RemoteTracker({ uri }) {
   const remote = useRemoteEntries(p?.did, uri, { space, enabled: wants && !blocked && !blockedBy && !down && by.known })
   const now = useMinute()
   const reader = useReader()
+  // Its head's figure: their public entries this week, as their profile's
+  // tile reads them (never a tracker off their profile or in a space, which
+  // the AppView's feed doesn't hold; a project has no entries).
+  const listed = shown && !space && substrate !== 'project' && (record.value.visibility || 'public') === 'public'
+  const week = usePeopleWeek(p?.did, { now, active: listed })
+  const head = useMemo(() => {
+    if (!shown) return null
+    if (!listed && substrate !== 'project') return null
+    return trackerHead({ uri, kind: substrate, record: record.value }, listed ? week.byTracker[uri] || [] : [], now, { partial: week.partial })
+    // `reader`: whose units the figure reads in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, listed, substrate, uri, record, week.byTracker, week.partial, now, reader])
+  // The figure's place is held while they load, for four seconds at most:
+  // an AppView that never answers leaves the head as it was (the figure
+  // still lands if it answers later).
+  const [waited, setWaited] = useState(false)
+  useEffect(() => {
+    if (!listed) return undefined
+    setWaited(false)
+    const t = setTimeout(() => setWaited(true), 4000)
+    return () => clearTimeout(t)
+  }, [listed, uri])
+  const headHeld = listed && week.loading && !waited
   // Until its entries are read the tiles wait (metricTiles' pending, for null).
   const ready = remote.status === 'ready'
   // Never a private column's values, even an old row's (viewerRows).
@@ -370,9 +406,17 @@ export default function RemoteTracker({ uri }) {
           title={name}
           titleId={titleId}
           description={v.description || undefined}
+          figureLabel={headHeld ? <Skeleton width={72} height={12} className={s.skeletonLine} /> : head?.label || undefined}
+          value={headHeld ? <Skeleton width={120} height={48} radius={12} className={s.skeletonFigure} /> : (head?.value ?? undefined)}
+          unit={headHeld ? undefined : head?.unit || undefined}
         />
         <SolidPanel className={s.panel}>
           <div className={s.mainCol}>
+            {head?.quote && (
+              <section className={s.remoteQuote} data-label={labelAttr(colorIdOf(tracker), 'RemoteTracker')} aria-label="Latest note">
+                <TileQuote text={head.quote.text} when={dayWords(head.quote.date, now) || undefined} />
+              </section>
+            )}
             <MetricTiles
               tracker={tracker}
               tiles={tiles}

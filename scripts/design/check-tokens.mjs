@@ -334,6 +334,12 @@ const sweep = new Set()
   const next = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 8) & 255
   for (let i = 0; i < 3000; i++) sweep.add(`#${h2(next())}${h2(next())}${h2(next())}`.toUpperCase())
 }
+// The words of a colour held off the page are no stronger than the grey
+// label's own on its tint.
+for (const theme of THEMES) {
+  const own = ratio(colorOf('--l-ink', theme, 'grey'), colorOf('--l-tint', theme, 'grey'))
+  if (own < custom.HELD_WORDS) failures.push(`CUSTOM HELD_WORDS (${custom.HELD_WORDS}) is above the grey label's own words on its tint, ${own.toFixed(2)}:1 (${theme})`)
+}
 // The floor a custom tint is held to is one every label's own tint clears.
 for (const theme of THEMES)
   for (const label of LABELS) {
@@ -363,6 +369,30 @@ for (const colour of sweep) {
       if (off < custom.TINT_SHOWS[theme]) {
         sweptFails++
         if (sweptFails <= 15) failures.push(`CUSTOM ${colour} (${theme}): its tint ${roles[theme].tint} is ${off.toFixed(2)}:1 on the page, under ${custom.TINT_SHOWS[theme]}`)
+      }
+    }
+    // Its solid is a fill on the page, the surface and the canvas: off each by
+    // lightness or by hue (customColor.js, rule 6). And the words of one held
+    // off the page are as strong on its tint as the grey label's own.
+    {
+      const solid = parseColor(String(roles[theme].solid))
+      for (const ground of ['--page', '--surface', '--canvas']) {
+        const bg = colorOf(ground, theme, 'grey')
+        const off = solid && bg ? ratio(solid, bg) : 0
+        const hue = solid && bg ? Math.max(Math.abs(solid.r - bg.r), Math.abs(solid.g - bg.g), Math.abs(solid.b - bg.b)) : 0
+        sweptChecks++
+        if (off < custom.SOLID_SHOWS[theme] && hue < custom.SOLID_HUE) {
+          sweptFails++
+          if (sweptFails <= 15) failures.push(`CUSTOM ${colour} (${theme}): its solid ${roles[theme].solid} is ${off.toFixed(2)}:1 on ${ground} and ${hue} of 255 off it: neither a lighter nor a different colour`)
+        }
+      }
+      if (roles.held[theme]) {
+        const words = ratio(parseColor(String(roles[theme].ink)), parseColor(String(roles[theme].tint)))
+        sweptChecks++
+        if (words < custom.HELD_WORDS) {
+          sweptFails++
+          if (sweptFails <= 15) failures.push(`CUSTOM ${colour} (${theme}): held off the page, and its words are ${words.toFixed(2)}:1 on its tint, under ${custom.HELD_WORDS}`)
+        }
       }
     }
     for (const p of pairs) {

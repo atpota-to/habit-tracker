@@ -1058,7 +1058,11 @@ so a focused control is never under them and nothing is ported.
 - Where: phone → `.tabViewBottomAccessory` (above the tab bar); on a page
   that hides the tab bar → a `safeAreaInset(edge: .top)` band under the
   status bar; iPad → a sticky band at the top of the detail column
-  (`safeAreaInset(edge: .top)` on the detail `NavigationStack`).
+  (`safeAreaInset(edge: .top)` on the detail `NavigationStack`). The web
+  put its strip at the top on such a page too until 2027-01-01; it now
+  keeps it at the bottom, lying over the page's own foot, which grows by
+  the strip's height (`app/usePageFoot.js`, web spec §10.56). Not carried:
+  00 §8, I-150.
 - Content: the band is the tracker's tint (`--l-tint`) with `--l-ink-deep`
   text; a 10 pt pulsing `--l-solid` dot (pulse off under Reduce Motion,
   decorative); the tracker's **name** as a button that opens its page

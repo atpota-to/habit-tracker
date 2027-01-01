@@ -39,7 +39,7 @@
 // Opened from You or from Settings, its way back names which
 // (hooks/useYouBack).
 import { useEffect, useId, useRef, useState } from 'react'
-import { AlertIcon, Button, Card, Icons, List, ListRow, Loading, PrivacyNote, ProgressBar, Section, Skeleton } from '../../ui'
+import { AlertIcon, Button, Card, Icons, List, ListRow, Loading, PrivacyNote, ProgressBar, Section, Skeleton, SubColumn } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useReferralStats } from '../../hooks/useReferralStats.js'
@@ -210,7 +210,7 @@ export default function Invites() {
   const payload = referralInvitePayload({ session })
   return (
     <Screen name="invites" labelledBy={titleId}>
-      <div className={s.column}>
+      <SubColumn>
         <ScreenHeader title="Invite friends" back={back} titleId={titleId} />
         <ScreenBody>
           <div className={s.sections}>
@@ -222,7 +222,7 @@ export default function Invites() {
             </PrivacyNote>
           </div>
         </ScreenBody>
-      </div>
+      </SubColumn>
     </Screen>
   )
 }

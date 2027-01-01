@@ -96,7 +96,14 @@ src/
                         takes it back, else <main>
     useFocusClear.js    scroll a focused control clear of what is drawn over
                         the page (the running clock strip, a toast that stays)
+    usePageFoot.js      a page's own bottom bar, measured for the shell
+                        (--foot-h): the running clock's strip sits on it on a
+                        phone, in the room the foot grows by (--clock-h)
     theme.js            System/Light/Dark: resolve, apply, persist; PREPAINT_SCRIPT
+    visits.js           counting visits (D-52): Vercel Web Analytics, asked for
+                        once the page has loaded, only at the app's own address,
+                        every event through utils/visits.js. The one file that
+                        imports @vercel/analytics
   ui/                   presentational primitives; no imports from state/, services/ or app/
     fonts.css           the self-hosted fonts (@fontsource)
     tokens.css          every colour, size and font token, light and dark
@@ -166,6 +173,9 @@ src/
                         TrackerGlyph, RouteFigure (a stored route decoded and
                         projected for RouteLine, in the tracker's colour),
                         OrderList (a list while its order is changed),
+                        rowAction (a tracker's row button, built once for
+                        Home and Trackers over utils/oneTap.js), LimitNote
+                        (a free limit's sentence with Support the app),
                         WhoCanSeeSheet (asked before a health tracker is
                         copied, D-35)
   hooks/                kept hooks plus new view hooks (useHomeModel,
@@ -208,6 +218,8 @@ src/
                         shortcuts.js (every key and its words: what the
                         bindings, the palette's hints and the Keyboard
                         shortcuts sheet all read; P24, rule 20);
+                        visits.js (what a counted visit says of an address:
+                        the route it matched, never the address; D-52);
                         trend.js (one tracker over time),
                         insights.js (everything at once) and
                         challengeLines.js (a challenge's people), the

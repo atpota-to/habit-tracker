@@ -18,6 +18,10 @@ import Testing
         let sample: [String]
         let read: [JSONObject]
         let tintShows: JSONObject
+        let solidShows: JSONObject
+        let solidHue: Double
+        let heldWords: Double
+        let held: JSONObject
 
         static let shared: Fixture? = try? {
             let json = try TrackerJSON.decode(Fixtures.data("custom-colours.json")).objectValue ?? [:]
@@ -25,7 +29,9 @@ import Testing
             return Fixture(
                 roles: strings("roles"), colours: strings("colours"), nudged: json["nudged"]?.intValue ?? -1,
                 digest: json["digest"]?.stringValue ?? "", sample: strings("sample"),
-                read: (json["read"]?.arrayValue ?? []).compactMap(\.objectValue), tintShows: json["tintShows"]?.objectValue ?? [:])
+                read: (json["read"]?.arrayValue ?? []).compactMap(\.objectValue), tintShows: json["tintShows"]?.objectValue ?? [:],
+                solidShows: json["solidShows"]?.objectValue ?? [:], solidHue: json["solidHue"]?.doubleValue ?? -1,
+                heldWords: json["heldWords"]?.doubleValue ?? -1, held: json["held"]?.objectValue ?? [:])
         }()
     }
 
@@ -42,6 +48,10 @@ import Testing
         #expect(fixture.roles == LabelRole.allCases.map(\.rawValue))
         #expect(fixture.tintShows["light"]?.doubleValue == CustomColor.tintShows(.light))
         #expect(fixture.tintShows["dark"]?.doubleValue == CustomColor.tintShows(.dark))
+        #expect(fixture.solidShows["light"]?.doubleValue == CustomColor.solidShows(.light))
+        #expect(fixture.solidShows["dark"]?.doubleValue == CustomColor.solidShows(.dark))
+        #expect(fixture.solidHue == CustomColor.solidHue)
+        #expect(fixture.heldWords == CustomColor.heldWords)
     }
 
     /// One colour in twenty, each role beside the web's.
@@ -62,12 +72,18 @@ import Testing
         #expect(fixture.colours.count == 7102)
         var lines: [String] = []
         var nudged = 0
+        var heldLight = 0
+        var heldDark = 0
         for hex in fixture.colours {
             let roles = try #require(CustomColor.roles(hex), "\(hex)")
             if roles.nudged { nudged += 1 }
+            if roles.heldLight { heldLight += 1 }
+            if roles.heldDark { heldDark += 1 }
             lines.append(Self.line(roles))
         }
         #expect(nudged == fixture.nudged)
+        #expect(heldLight == fixture.held["light"]?.intValue)
+        #expect(heldDark == fixture.held["dark"]?.intValue)
         let digest = SHA256.hash(Array(lines.joined(separator: "\n").utf8)).map { byte in
             let text = String(byte, radix: 16)
             return text.count < 2 ? "0" + text : text
@@ -76,7 +92,10 @@ import Testing
     }
 
     /// check-tokens' sweep, here: every pair it asserts for a label holds for
-    /// every swept colour in both themes, and a tile of its tint shows.
+    /// every swept colour in both themes, a tile of its tint shows, its solid
+    /// is a fill on the page, the surface and the canvas (off each by
+    /// lightness or by hue, rule 6), and the words of one held off the page
+    /// are as strong on its tint as the grey label's own.
     @Test func everySweptColourKeepsTheLabelsContrast() throws {
         let fixture = try #require(Fixture.shared)
         let pairs = ContrastPairs.all.filter(\.labels)
@@ -90,6 +109,22 @@ import Testing
                 if Contrast.ratio(tint, NeutralTokens.page[theme]) < CustomColor.tintShows(theme) {
                     failures.append("\(hex) \(theme): its tint \(tint.hexString) does not show on the page")
                 }
+                let solid = LabelTokens.color(.solid, label)[theme]
+                for ground in [NeutralTokens.page, NeutralTokens.surface, NeutralTokens.canvas] {
+                    let bg = ground[theme]
+                    let hue = max(abs(solid.r - bg.r), abs(solid.g - bg.g), abs(solid.b - bg.b))
+                    checks += 1
+                    if Contrast.ratio(solid, bg) < CustomColor.solidShows(theme), hue < CustomColor.solidHue {
+                        failures.append("\(hex) \(theme): its solid \(solid.hexString) is neither lighter nor another colour than \(bg.hexString)")
+                    }
+                }
+                let roles = try #require(CustomColor.roles(hex))
+                if theme == .light ? roles.heldLight : roles.heldDark {
+                    checks += 1
+                    if Contrast.ratio(LabelTokens.color(.ink, label)[theme], tint) < CustomColor.heldWords {
+                        failures.append("\(hex) \(theme): held off the page, and its words are under \(CustomColor.heldWords) on its tint")
+                    }
+                }
                 for pair in pairs {
                     let check = try #require(ContrastPairs.evaluate(pair, theme: theme, label: label), "\(hex) \(pair.fg) on \(pair.bg)")
                     checks += 1
@@ -97,8 +132,8 @@ import Testing
                 }
             }
         }
-        // check-tokens prints "340896 more over 7102 custom colours".
-        #expect(checks == 340_896)
+        // check-tokens prints "383727 more over 7102 custom colours".
+        #expect(checks == 383_727)
         #expect(failures.isEmpty, "\(failures.prefix(10))")
     }
 
@@ -149,6 +184,26 @@ import Testing
         #expect(CustomColor.roles(" #c2267a ") == plain)
         // A second ask answers the same roles.
         #expect(CustomColor.roles("#C2267A") == plain)
+    }
+
+    /// Rule 6: a colour too near a theme's page is drawn a shade off it
+    /// there, as picked in the other theme.
+    @Test func aColourTooNearThePage() throws {
+        let pale = try #require(CustomColor.roles("#EAF4EC"))
+        #expect(pale.solid == "#EAF4EC")
+        #expect(pale.heldLight)
+        #expect(!pale.heldDark)
+        #expect(pale.colors.solid.light.hexString == "#D7E0D9")
+        #expect(pale.colors.solid.dark.hexString == "#EAF4EC")
+        let deep = try #require(CustomColor.roles("#15161A"))
+        #expect(!deep.heldLight)
+        #expect(deep.heldDark)
+        #expect(deep.colors.solid.light.hexString == "#15161A")
+        #expect(deep.colors.solid.dark.hexString == "#3A3B3F")
+        // A pale yellow is no lighter than a cream, and shows by its hue.
+        let yellow = try #require(CustomColor.roles("#F7E36B"))
+        #expect(!yellow.heldLight)
+        #expect(!yellow.heldDark)
     }
 
     @Test func theCacheIsEmptiedNotOutgrown() throws {

@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <!--
+      A request or a link from here names only the site as where it came
+      from, this site's own included: an address in the app names people,
+      records and private spaces, and the visit count is never to have one
+      (src/app/visits.js, D-52).
+    -->
+    <meta name="referrer" content="strict-origin" />
+    <!--
       The description, the title, apple-mobile-web-app-title and the link
       preview's defaults are filled in from src/constants/app.js by
       vite.config.js (appWords), in dev and in the build. The name is decision

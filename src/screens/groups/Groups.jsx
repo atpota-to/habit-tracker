@@ -29,6 +29,7 @@ import { useId } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Card, Empty, Icons, List, ListRow, MainColumn, PageColumns, PrivacyNote, Rail, RowIcon, ScrollFoot, Section, Skeleton, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
+import { usePageFoot } from '../../app/usePageFoot.js'
 import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, groupPagePath, useBack } from '../../app/nav.js'
 import { entriesFor, spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { useOnline } from '../../state/syncStore.js'
@@ -194,7 +195,7 @@ function PrivateGroups({ groups, myDid, now, desk }) {
       ) : (
         <p className={s.line}>No private groups yet. Start something together and keep it to a group.</p>
       )}
-      <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.spaceNote}>
+      <PrivacyNote kind="space" fold notEncrypted={SPACE_COPY.notEncrypted} className={s.spaceNote}>
         Only members can open a group.
       </PrivacyNote>
     </>
@@ -260,6 +261,7 @@ function GroupsList() {
   const titleId = useId()
   const back = useBack(FRIENDS_PATH, 'Friends')
   const phone = useIsMobile()
+  const footRef = usePageFoot(phone)
   const now = useMinute()
   const { session } = useAuth()
   const myDid = session?.did || null
@@ -304,7 +306,11 @@ function GroupsList() {
             </Rail>
           )}
         </PageColumns>
-        {phone && <ScrollFoot className={s.foot}>{start}</ScrollFoot>}
+        {phone && (
+          <ScrollFoot ref={footRef} className={s.foot}>
+            {start}
+          </ScrollFoot>
+        )}
       </ScreenBody>
     </Screen>
   )

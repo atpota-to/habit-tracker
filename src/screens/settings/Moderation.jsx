@@ -16,7 +16,7 @@
 // failed says so, with Try again: an empty queue is only ever a whole answer.
 import { useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Avatar, Button, Empty, Icons, List, ListRow, Loading, ResponsiveSheet, Section, Segmented, SkeletonRow } from '../../ui'
+import { Avatar, Button, Empty, Icons, List, ListRow, Loading, ResponsiveSheet, Section, Segmented, SkeletonRow, SubColumn } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { activityPath, challengePath, profilePath, trackerPath } from '../../app/nav.js'
 import { openModerate } from '../../app/overlays.js'
@@ -352,10 +352,10 @@ export default function Moderation() {
 
   return (
     <Screen name="moderation" labelledBy={titleId}>
-      <div className={s.column}>
+      <SubColumn>
         <ScreenHeader title={MOD_ROW} back={back} titleId={titleId} />
         <ScreenBody>{body}</ScreenBody>
-      </div>
+      </SubColumn>
     </Screen>
   )
 }
