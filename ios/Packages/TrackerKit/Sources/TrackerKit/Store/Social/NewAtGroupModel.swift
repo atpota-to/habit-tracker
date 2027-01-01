@@ -145,7 +145,7 @@ import Observation
     private func went(_ landing: NewAtGroupState.Landing) -> Next {
         switch landing {
         case .nothing: return .stay
-        case .refused(let isAddress): return isAddress ? .fix(.address) : .stay
+        case .refused(let field): return field.map { .fix($0) } ?? .stay
         case .made(let did, _, let toast):
             cx.toasts.push(toast, .success)
             return .open(did: did)

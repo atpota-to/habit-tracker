@@ -47,6 +47,7 @@ const {
 const { readSpaceImage, sendImage } = require('../../lib/space-blob');
 const { didDocument, publicFetch } = require('../../lib/hosts');
 const { hostErrorCode } = require('../../lib/host-answer');
+const { checkCall } = require('../../lib/group-names');
 const { TtlCache } = require('../../lib/ttl-cache');
 
 const hostDidCache = new TtlCache({ ttlMs: 30 * 60 * 1000, max: 500 });
@@ -187,6 +188,17 @@ async function groupSession(personDid, groupDid) {
   return session;
 }
 
+/**
+ * The address and the name a call gives a group on this app's own host, held
+ * to what may be under its domain (lib/group-names.js). The host's own gate
+ * asks the same of every app (group-host/gate.cjs); asking here first answers
+ * before anyone else is asked, and with a code that says which of the two it was.
+ */
+function checkNames(method, input) {
+  const why = checkCall(method, input);
+  if (why) throw httpError(400, why.message, why.field === 'name' ? 'NameNotAllowed' : 'InvalidHandle');
+}
+
 /** Any space a call as the group names must be the group's own, or an invite into someone's inbox. */
 function checkActTarget(groupDid, method, params, input) {
   if (method.startsWith('com.atproto.repo.')) {
@@ -282,6 +294,8 @@ const handlers = {
     if (!http) throw httpError(400, `Not a method the app calls as a group: ${b.method}`);
     checkActTarget(groupDid, b.method, b.params, b.input);
     const session = await groupSession(personDid, groupDid);
+    // A group on another host is named by that host's rules.
+    if (config.groupHostUrl && session.serverMetadata?.issuer === new URL(config.groupHostUrl).origin) checkNames(b.method, b.input);
     const { data } = await callIn(session, b.method, { method: http, params: b.params || {}, body: b.input || {} });
     return data;
   },
@@ -316,6 +330,7 @@ const handlers = {
     let hostOrigin;
     if (HOST_LEVEL.has(b.method)) {
       if (!config.groupHostUrl) throw httpError(503, 'This app has no group host', 'NoGroupHost');
+      checkNames(b.method, b.input);
       hostOrigin = new URL(config.groupHostUrl).origin;
     } else {
       const g = await resolveGroup(b.group || b.input?.group || b.params?.group);

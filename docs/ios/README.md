@@ -3653,3 +3653,10 @@ What the research could not confirm without Xcode, and what the build found:
     wrote nothing (135 files).
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers: C-311 and I-147.
+- 2027-01-01 (Linux cloud session, no Xcode), what a group may not be called under our domain (web D-48):
+  - Carried: three more of the host's refusals have words (`AtGroups.errorWords`), and making a group goes back to
+    the name when it is the name that was refused, as it does to the address (`NewAtGroupState.Landing.refused(Field?)`,
+    `NewAtGroupModel`). The rules are the server's; the app holds none (13 §6.7, `00-conventions.md`'s front matter).
+  - Checked on Linux: `swift test --filter 'AtGroup|PreviewGroup'`, 350 tests in 29 suites, all passing. No file of
+    the app itself changed. Nothing was built with Xcode, run or seen.
+  - `export-trackerkit-data.mjs` was run and wrote nothing (135 files). The next free numbers: C-311 and I-147.
