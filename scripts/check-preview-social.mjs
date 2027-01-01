@@ -678,6 +678,7 @@ await check('the other hosts: profiles, handles, typeahead, DID documents, PDS r
   eq(get('https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=miraokafor.bsky.social').body.did, MIRA)
   eq(get('https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=nobody.test').status, 400)
   eq(get('https://public.api.bsky.app/xrpc/app.bsky.actor.searchActorsTypeahead?q=mi&limit=3').body.actors[0].handle, 'miraokafor.bsky.social')
+  eq(get('https://typeahead.waow.tech/xrpc/app.bsky.actor.searchActorsTypeahead?q=mi&limit=3').body.actors[0].handle, 'miraokafor.bsky.social', 'the index asked first')
   const doc = get(`https://plc.directory/${encodeURIComponent(MIRA)}`).body
   eq(doc.service[0].serviceEndpoint, S.SOCIAL_PDS)
   eq(get('https://plc.directory/did%3Aplc%3Anobody').status, 404)

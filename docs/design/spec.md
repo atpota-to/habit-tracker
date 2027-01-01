@@ -4266,9 +4266,13 @@ accessibility, product and privacy, a first-time user) led to:
     - **The platform is read from the browser** (`⌘` where it says Mac,
       iPhone or iPad, else `Ctrl`); an iPad with a keyboard that reports
       itself as a Mac is right by the same answer.
-    - **People search is Bluesky's**, through its public typeahead, as
-      Find people and invites use; an account that isn't on Bluesky isn't
-      found by name.
+    - **People search asks `typeahead.waow.tech`, then Bluesky**, as Find
+      people, invites and the sign-in do (since later the same day; it was
+      Bluesky's alone). The first knows every Atmosphere account, so one that
+      isn't on Bluesky can be found by name; the second is asked where the
+      first fails or finds nobody. The words still say Bluesky ("Find “x” on
+      Bluesky", "No one on Bluesky matches “x”."): whether they should say the
+      Atmosphere is the owner's.
     - **The sidebar is 52px taller.** With Search, the next check-in,
       Support the app (D-47), the account and the sync words all drawn, the
       column needs about 670px; a shorter window scrolls it, with room kept

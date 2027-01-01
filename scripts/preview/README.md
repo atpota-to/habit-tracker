@@ -1039,7 +1039,9 @@ real state until the consumer deploys. `--social` lights it up:
   with `--verbose`. The tables are a snapshot: what the app writes during a
   shot goes to the fake PDS, not here (the consumer hasn't indexed it yet,
   which is the app's honest situation too).
-- **The other hosts** (`socialNet.mjs`): the public Bluesky AppView answers
+- **The other hosts** (`socialNet.mjs`): `typeahead.waow.tech`, which a
+  search for people asks first, answers `searchActorsTypeahead` with the same
+  people as Bluesky's; the public Bluesky AppView answers
   `getProfiles` (400 for more than 25 actors, as Bluesky does), `getProfile`,
   `searchActorsTypeahead`, `resolveHandle` and `app.bsky.graph.getFollows`
   for everyone in the fixture (initials avatars, as the artboards draw them);
@@ -2074,8 +2076,8 @@ are the label ids every tracker's `color` field stores, resolved through
   redirects to.
 - **Some failures can't be shot.** A failed older page (Show older on the
   feeds, a profile's activity or Notifications: `--appview error` fails the
-  first page too), a failing people search (the public Bluesky AppView's
-  `searchActorsTypeahead`, which no flag fails), a Bluesky post held in
+  first page too), a failing people search (`searchActorsTypeahead`, on
+  `typeahead.waow.tech` and the public Bluesky AppView, which no flag fails), a Bluesky post held in
   flight (`--fail-writes` refuses one; nothing holds it), and a server that
   comes back: `--pds error` keeps the people's PDS down for the run, so Try
   again's recovery can't be shot. Check those by reading the code.
