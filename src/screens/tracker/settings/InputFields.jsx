@@ -280,7 +280,9 @@ function PolarityConfig({ form }) {
  * measured column is in WorkoutEditor's column cards, and its Routes after
  * them, both in settings), a
  * project's steps and due date, a game's scorecard, and what another app
- * counts.
+ * counts. `form.shared`: it sets up a challenge everyone joins (D-54), so
+ * what is a tracker's own is left out (a step's link, its finish by, its past
+ * brought in).
  */
 export function KindConfig({ form, linkedName }) {
   const { draft, setDraft, patchConfig, mode, locks } = form
@@ -321,8 +323,8 @@ export function KindConfig({ form, linkedName }) {
   if (k === 'project') {
     return (
       <div className={s.stack}>
-        <StepsEditor steps={draft.config?.milestones || []} onChange={(milestones) => patchConfig({ milestones })} space={draft.space || null} />
-        <Field label="Finish by" note="optional" type="date" value={draft.config?.targetDate || ''} onChange={(e) => patchConfig({ targetDate: e.target.value })} />
+        <StepsEditor steps={draft.config?.milestones || []} onChange={(milestones) => patchConfig({ milestones })} space={draft.space || null} links={!form.shared} />
+        {!form.shared && <Field label="Finish by" note="optional" type="date" value={draft.config?.targetDate || ''} onChange={(e) => patchConfig({ targetDate: e.target.value })} />}
       </div>
     )
   }

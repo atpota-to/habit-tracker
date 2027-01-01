@@ -38,14 +38,16 @@ if (process.env.CHECK_GROUPS_CHILD !== '1') {
 
 const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
 const G = await import('../src/utils/groups.js')
+const M = await import('../src/utils/challengeMake.js')
 const E = await import('../src/utils/challengeEdit.js')
-const { challengeProgressFor, challengeStoppedWords, compatibleTrackers } = await import('../src/utils/challenge.js')
+const { challengeProgressFor, challengeStoppedWords, compatibleTrackers, templateConnection, trackersOutside, withOutside } = await import('../src/utils/challenge.js')
 const { libraryConnection } = await import('../src/utils/library.js')
 const FG = await import('../src/utils/friendsGroups.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { substrateOf } = await import('../src/constants/kinds.js')
 const U = await import('../src/utils/units.js')
 const W = await import('../src/utils/workout.js')
+const F = await import('../src/utils/trackerForm.js')
 
 let failed = 0
 let passed = 0
@@ -590,8 +592,19 @@ check('joining a group: no check-in, the members see it', () => {
   const space = 'at:space/did:plc:preview7harness7fixturez/app.ethogram.group/3grp'
   const c = { uri: `${space}/did:plc:preview7harness7fixturez/app.ethogram.challenge/3c`, value: november.value }
   const m = G.joinModel(c, st.trackers, { checkins: st.checkins.value.checkins })
-  eq(m.options, [], 'a public tracker cannot count in a space')
+  eq(m.options.map((o) => o.title), ['Your Run tracker'], 'a public tracker of yours can count for a group (D-54)')
+  ok(/It stays public, not only the group’s\.$/.test(m.options[0].description), m.options[0].description)
   eq(m.checkin, null)
+  c.space = space
+  const spaceOfT = (t) => t?.space || null
+  const off = { ...run, uri: `${run.uri}off`, value: { ...run.value, name: 'Quiet run', visibility: 'unlisted' } }
+  const personal = { ...run, uri: 'at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/p', space: 'at:space/did:plc:me/app.ethogram.personal/self' }
+  const inIt = { ...run, uri: `${space}/did:plc:preview7harness7fixturez/app.ethogram.number/in`, space, value: { ...run.value, name: 'Crew km' } }
+  const j = G.joinModel(c, [off, personal, run, inIt], { spaceOf: spaceOfT })
+  eq(j.options.map((o) => o.title), ['Your Crew km tracker', 'Your Quiet run tracker', 'Your Run tracker'], 'in the group first; never one in another space')
+  ok(/It stays off your profile, not only the group’s\.$/.test(j.options[1].description), j.options[1].description)
+  ok(!/It stays/.test(j.options[0].description), j.options[0].description)
+  eq(G.joinModel(c, [off], { spaceOf: spaceOfT }).defaultValue, 'copy', 'one off your profile is offered, never picked for you')
   eq(G.joinSentence(c), 'Joining shows your name and November km to the group’s members. Leave any time; what you log stays yours.')
   ok(G.joinable(c.value, now), 'joinable before it starts')
   ok(!G.joinable(autumn.value, new Date('2026-11-05T10:00')), 'not after it ends')
@@ -599,8 +612,52 @@ check('joining a group: no check-in, the members see it', () => {
 
 /* ---- starting one ---- */
 
+check('what a challenge counts from another app is read as anyone’s record (D-54)', () => {
+  const chal = (connection, more = {}, tplMore = {}) => ({ uri: 'at://you/app.ethogram.challenge/1', value: { name: 'X', substrate: 'number', template: { inputMethod: 'value', unit: 'books', scale: 0, connection, ...tplMore }, goal: { type: 'reach', basis: 'value', aggregation: 'sum' }, startDate: '2026-10-01T12:00:00.000Z', ...more } })
+  eq(templateConnection(chal(libraryConnection('books')).value), libraryConnection('books'))
+  eq(templateConnection(chal({ collection: 'com.example.walk', connectedAt: 'x', backfilledAt: 'y' }).value), { collection: 'com.example.walk', metric: 'count' }, 'never when its owner connected it')
+  for (const bad of [null, 'x', 7, [], {}, { collection: 3 }, { collection: 'walks' }, { collection: '../x.y.z' }, { collection: 'com.example.walk', filters: 9 }, { collection: 'com.example.walk', filters: [{ path: {} }] }, { collection: 'com.example.walk', metric: 'sum', field: 4 }]) {
+    const c = chal(bad)
+    eq(templateConnection(c.value), null, JSON.stringify(bad))
+    eq(G.joinModel(c, []).copy.title, 'A new tracker for this', 'and the Join sheet still opens')
+  }
+  eq(templateConnection(chal(libraryConnection('books'), { substrate: 'time' }).value), null, 'only a number fills itself in')
+  eq(templateConnection(chal(libraryConnection('books'), {}, { inputMethod: 'counter' }).value), null, 'and only an amount')
+  eq([templateConnection(null), templateConnection({})], [null, null])
+  eq(G.joinModel(chal(libraryConnection('books')), []).copy.description, 'Fills itself in from your Bookhive.')
+  eq(G.joinModel(chal(libraryConnection('books')), [], { checkins: [{ id: 'evening', name: 'Evening', trackers: [] }] }).checkin, null, 'nothing to ask in a check-in')
+})
+
+check('a group’s board: who counts it with a tracker outside the group (D-54)', () => {
+  const grp = 'at:space/did:plc:me/app.ethogram.group/3g'
+  const chal = { uri: `${grp}/did:plc:me/app.ethogram.challenge/3c` }
+  const p = (did, tracker, challenge = chal.uri) => ({ did, value: { challenge, tracker } })
+  const mira = 'at://did:plc:mira/app.ethogram.number/books'
+  const field = {
+    participants: [
+      p('did:plc:mira', mira),
+      p('did:plc:mira', mira),
+      p('did:plc:jonas', `${grp}/did:plc:jonas/app.ethogram.number/k`),
+      p('did:plc:sam', mira),
+      p('did:plc:me', 'at://did:plc:me/app.ethogram.number/books'),
+      p('did:plc:lena', 'at://did:plc:lena/app.ethogram.number/x', `${grp}/did:plc:me/app.ethogram.challenge/other`),
+      p('did:plc:ana', null),
+    ],
+    trackers: [{ uri: 'in' }],
+    entriesByTracker: { in: [1] },
+    partial: false,
+  }
+  eq(trackersOutside(field, chal, 'did:plc:me'), [{ did: 'did:plc:mira', uri: mira }], 'once each, their own alone, in this challenge, not yours')
+  eq(trackersOutside(null, chal), [])
+  const joined = withOutside(field, { trackers: [{ uri: mira }], entriesByTracker: { [mira]: [2] }, missed: [] })
+  eq([joined.trackers, joined.entriesByTracker, joined.partial], [[{ uri: 'in' }, { uri: mira }], { in: [1], [mira]: [2] }, false])
+  ok(withOutside(field, { trackers: [], entriesByTracker: {}, missed: [mira] }).partial, 'one that couldn’t be read is said')
+  ok(withOutside({ ...field, partial: true }, { trackers: [], entriesByTracker: {}, missed: [] }).partial)
+})
+
 check('what it can count, and how it is won', () => {
-  eq(G.SCRATCH_KINDS.map((k) => k.id), ['amount', 'count', 'yesno', 'time', 'notes'])
+  eq(G.SCRATCH_KINDS.map((k) => k.id), ['amount', 'count', 'yesno', 'time', 'notes', 'rating', 'workout', 'form', 'project', 'books', 'films', 'auto'], 'every kind New tracker has, but a game')
+  eq(G.SCRATCH_KINDS.filter((k) => k.own).map((k) => k.id), ['rating', 'workout', 'form', 'project', 'books', 'films', 'auto'], 'the ones with a setup of their own')
   ok(G.SCRATCH_KINDS.every((k) => k.sub.length <= 21), 'each caption fits one line of a two-up tile at 390px')
   const fromRun = G.metricOf({ source: 'tracker', trackerUri: run.uri }, st.trackers)
   eq(fromRun, { substrate: 'number', inputMethod: 'value', unit: 'km', scale: 1, rating: null })
@@ -611,13 +668,12 @@ check('what it can count, and how it is won', () => {
   eq(G.winOptions({ substrate: 'project' }), [])
   const sources = G.sourceTrackers(st.trackers).map((t) => t.value.name)
   ok(sources.includes('Run') && sources.includes('Reading') && sources.includes('Kitchen reno'), 'trackers it can start from')
-  // One that fills itself in starts a challenge as it joins one (D-31): the
-  // template is a plain amount, which the tracker itself and a hand-logged one both fit.
-  const books = { uri: 'at://me/app.ethogram.number/books', substrate: 'number', value: { name: 'Books', visibility: 'public', inputMethod: 'value', unit: 'books', scale: 0, connection: { ...libraryConnection('books'), connectedAt: now.toISOString() } } }
+  // One that fills itself in starts a challenge like any other (D-31), and
+  // everyone's fills itself in (D-54).
+  const books = { uri: 'at://me/app.ethogram.number/books', substrate: 'number', value: { name: 'Books', visibility: 'public', inputMethod: 'value', unit: 'books', scale: 0, connection: { ...libraryConnection('books'), connectedAt: now.toISOString(), backfilledAt: now.toISOString() } } }
   eq(G.sourceTrackers([books, { ...books, value: { ...books.value, archivedAt: now.toISOString() } }]), [books], 'Books, until it is archived')
-  eq([books, run].map(G.sourceNote).concat(G.sourceNote(null)), ['Anyone who joins with a new tracker logs it by hand.', '', ''], 'said of one that fills itself in')
   const made = G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: books.uri, win: 'most', name: 'Winter reading' }, { trackers: [books] })
-  eq(made.template, { inputMethod: 'value', unit: 'books', scale: 0 }, 'never its connection')
+  eq(made.template, { inputMethod: 'value', unit: 'books', scale: 0, connection: libraryConnection('books') }, 'what it counts, never when yours was connected')
   const byHand = { ...books, uri: 'at://me/app.ethogram.number/hand', value: { ...books.value, connection: undefined } }
   eq(compatibleTrackers({ uri: 'at://me/app.ethogram.challenge/1', value: made }, [books, byHand]), [books, byHand], 'both count for it')
 })
@@ -703,27 +759,57 @@ check('the first problem names its control', () => {
   eq(G.draftProblem({ ...d, win: null, name: 'x', where: 'group' }, { trackers: st.trackers, now })?.step, 'rules', 'the last step finds an earlier one')
 })
 
-check('taking part as you make it: bound only where it can count as it is (D-3)', () => {
+check('taking part as you make it: what you can count it with (D-3, D-54)', () => {
   const spaceOfT = (t) => t?.space || null
-  const pub = { uri: 'at://me/app.ethogram.number/run', value: { name: 'Run', visibility: 'public' } }
-  const off = { uri: 'at://me/app.ethogram.number/mood', value: { name: 'Mood', visibility: 'unlisted' } }
+  const km = (rkey, name, visibility, more = {}) => ({ uri: `at://me/app.ethogram.number/${rkey}`, substrate: 'number', value: { name, visibility, inputMethod: 'value', unit: 'km', scale: 1 }, ...more })
+  const pub = km('run', 'Run', 'public')
+  const off = km('mood', 'Mood', 'unlisted')
   const grp = 'at:space/did:plc:me/app.ethogram.group/3g'
-  const inGroup = { uri: `${grp}/did:plc:me/app.ethogram.number/c`, space: grp, value: { name: 'Crew km', visibility: 'unlisted' } }
-  const personal = { uri: 'at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/p', space: 'at:space/did:plc:me/app.ethogram.personal/self', value: { name: 'Resting pulse', visibility: 'unlisted' } }
+  const inGroup = km('c', 'Crew km', 'unlisted', { uri: `${grp}/did:plc:me/app.ethogram.number/c`, space: grp })
+  const personal = km('p', 'Resting pulse', 'unlisted', { uri: 'at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/p', space: 'at:space/did:plc:me/app.ethogram.personal/self' })
   ok(G.bindsAsIs(pub, { where: 'public' }, spaceOfT), 'a public tracker in a public challenge')
   ok(!G.bindsAsIs(off, { where: 'public' }, spaceOfT), 'off your profile: a copy, as the join sheet would')
   ok(G.bindsAsIs(inGroup, { where: 'group', group: grp }, spaceOfT), 'in its own group')
   ok(!G.bindsAsIs(inGroup, { where: 'group', group: null }, spaceOfT), 'a new group')
   ok(!G.bindsAsIs(personal, { where: 'public' }, spaceOfT), 'a private space')
-  eq(G.takePartWords(pub, { where: 'public' }, spaceOfT), { label: 'Take part, counting Run', description: '' })
-  eq(G.takePartWords(off, { where: 'public' }, spaceOfT), { label: 'Take part with a tracker set up for it', description: 'Mood is off your profile, so a new public one set up the same way counts for you.' })
-  eq(G.takePartWords(personal, { where: 'public' }, spaceOfT).description, 'Resting pulse is in a private space, so a new one set up the same way counts for you.')
-  eq(G.takePartWords(null, { where: 'public' }, spaceOfT), { label: 'Take part with a tracker set up for it', description: '' })
-  // The copy of one that fills itself in doesn't.
-  const fills = (t) => ({ ...t, value: { ...t.value, connection: libraryConnection('books') } })
-  eq(G.takePartWords(fills(pub), { where: 'public' }, spaceOfT), { label: 'Take part, counting Run', description: '' })
-  eq(G.takePartWords(fills(off), { where: 'public' }, spaceOfT).description, 'Mood is off your profile, so a new public one you log by hand counts for you.')
-  eq(G.takePartWords(fills(pub), { where: 'group', group: grp }, spaceOfT).description, 'Run isn’t in the group, so a new one you log by hand counts for you there.')
+  ok(G.bindsAsIs(pub, { where: 'group', group: grp }, spaceOfT) && G.bindsAsIs(off, { where: 'group', group: null }, spaceOfT), 'from your public repo, in any group')
+  const from = (t, more = {}) => ({ ...G.emptyDraft(now), source: 'tracker', trackerUri: t.uri, win: 'most', name: 'Autumn', ...more })
+  const model = (d, trackers, more = {}) => G.countModel(d, { trackers, spaceOf: spaceOfT, locale: 'en-GB', ...more })
+  // Started from a public one: that one counts, a new one the other way.
+  const own = model(from(pub), [pub, off, personal])
+  eq([own.options.map((o) => o.label), own.value, own.tracker], [['Your Run tracker', 'A new tracker for this'], pub.uri, pub])
+  // Your other that fits is offered, the one it is built from first and picked.
+  const second = km('walk', 'Walk', 'public')
+  eq(model(from(pub), [second, pub]).options.map((o) => o.value), [pub.uri, second.uri, 'copy'])
+  eq(model(from(pub, { countWith: second.uri }), [second, pub]).tracker, second, 'the one you pick')
+  eq(model(from(pub, { countWith: 'copy' }), [second, pub]).tracker, null)
+  eq(model(from(pub, { countWith: 'at://me/app.ethogram.number/gone' }), [second, pub]).value, pub.uri, 'one that no longer fits: the one offered')
+  // Off your profile, or in a private space: a new one, and why.
+  const o = model(from(off), [off])
+  eq([o.options, o.value, o.copyNote], [[], 'copy', 'Mood is off your profile, so a new public one set up the same way counts for you.'])
+  eq(model(from(personal), [personal]).copyNote, 'Resting pulse is in a private space, so a new one set up the same way counts for you.')
+  const why = model(from(off), [off, pub])
+  eq([why.options.map((x) => x.label), why.value, why.options[1].note], [['Your Run tracker', 'A new tracker for this'], 'copy', 'Mood is off your profile, so a new public one set up the same way counts for you.'], 'another of yours is offered, not picked for you')
+  // Something new: yours that fit are offered, a new one picked.
+  const fresh = { ...G.emptyDraft(now), source: 'scratch', kind: 'amount', unit: 'km', scale: 1, win: 'most', name: 'Autumn' }
+  eq([model(fresh, [pub]).value, model(fresh, [pub]).options.length, model(fresh, [off]).options], ['copy', 2, []])
+  // No room for a new one (D-43): it is there, locked, and nothing is picked that can't be.
+  const full = model(fresh, [pub], { full: 'No room.' })
+  eq([full.value, full.options[1].disabled, full.options[1].note], [null, true, 'No room.'])
+  eq(G.draftProblem(fresh, { trackers: [pub], now, step: 'who', counting: full }), { step: 'who', field: 'countWith', message: 'Pick what you count it with.' })
+  eq(G.draftProblem({ ...fresh, takePart: false }, { trackers: [pub], now, step: 'who', counting: full }), null, 'nothing to pick when you don’t take part')
+  eq([model(from(pub), [pub], { full: 'No room.' }).value, model(fresh, [], { full: 'No room.' }).value], [pub.uri, null])
+  // One that fills itself in, and so does its copy; yours from the same records is picked.
+  const fills = (t) => ({ ...t, value: { ...t.value, name: 'Books', unit: 'books', scale: 0, connection: { ...libraryConnection('books'), connectedAt: now.toISOString() } } })
+  const mine = fills(pub)
+  const start = { start: '2026-10-01', end: '2026-10-31' }
+  eq(model(from(mine, start), [mine]).options.map((x) => x.note), ['What’s in Books from 1 October counts.', 'Fills itself in from your Bookhive.'])
+  eq(model(from(fills(off)), [fills(off)]).copyNote, 'Books is off your profile, so a new public one that fills itself in from your Bookhive counts for you.')
+  eq(model(from(mine, { ...start, where: 'group', group: grp }), [mine]).options.map((x) => x.note), ['What’s in Books from 1 October counts. It stays public, not only the group’s.', 'Fills itself in from your Bookhive, off your profile.'])
+  const made = { ...G.emptyDraft(now), source: 'scratch', kind: 'books', make: M.makeFor('books'), win: 'most', name: 'Winter', built: M.builtFrom(M.makeFor('books'), { now, system: 'metric' }) }
+  eq(model(made, [mine]).value, mine.uri, 'a new Books challenge counts with your Books')
+  eq(model(made, [pub]).value, 'copy')
+  eq(model({ ...made, where: 'group' }, [fills(off)]).value, 'copy', 'never one off your profile by itself')
   ok(G.setupLeaves(personal, { where: 'public' }, spaceOfT), 'a private tracker’s setup into a public challenge')
   ok(G.setupLeaves(inGroup, { where: 'group', group: 'at:space/did:plc:me/app.ethogram.group/other' }, spaceOfT), 'into another group')
   ok(!G.setupLeaves(inGroup, { where: 'group', group: grp }, spaceOfT), 'its own group')
@@ -1108,12 +1194,18 @@ check('a workout: a count reads in the sport’s nouns, never rows', () => {
 check('a workout: starting one from it offers the sport’s nouns, the record as it was', () => {
   const base = { substrate: 'dataset', inputMethod: 'form', unit: '', scale: 0, rating: null }
   const m = G.metricOf({ source: 'tracker', trackerUri: mineRunning.uri }, [mineRunning])
-  eq(m, { ...base, entryMode: 'workout', sport: 'run' }, 'its mode and sport ride the metric')
-  eq(G.winOptions(m).map((w) => w.title), ['Most runs', 'Reach a target', 'Every day'])
+  const km = W.workoutColumns('run').find((f) => f.key === 'distance')
+  eq(m, { ...base, unit: 'm', scale: 3, dimension: 'distance', entryMode: 'workout', sport: 'run', column: km }, 'its mode and sport ride the metric, its distance first (D-54)')
+  eq(G.winOptions(m).map((w) => w.title), ['Most km', 'Reach a target', 'Every day'])
+  eq(G.countChoices(mineRunning).slice(0, 3).map((x) => x.label), ['Distance', 'Runs', 'Moving time'])
+  const runs = G.metricOf({ source: 'tracker', trackerUri: mineRunning.uri, count: '' }, [mineRunning])
+  eq(runs, { ...base, entryMode: 'workout', sport: 'run' }, 'its runs, when they are picked')
+  eq(G.winOptions(runs).map((w) => w.title), ['Most runs', 'Reach a target', 'Every day'])
   const swim = workoutOf('wswim', 'swim')
-  eq(G.winOptions(G.metricOf({ source: 'tracker', trackerUri: swim.uri }, [swim]))[0].title, 'Most swims')
+  eq(G.winOptions(G.metricOf({ source: 'tracker', trackerUri: swim.uri, count: '' }, [swim]))[0].title, 'Most swims')
+  eq(G.winOptions(G.metricOf({ source: 'tracker', trackerUri: swim.uri }, [swim]))[0].title, 'Most m', 'a swim’s distance in metres')
   const noSport = workoutOf('wnone', undefined)
-  eq(G.metricOf({ source: 'tracker', trackerUri: noSport.uri }, [noSport]), { ...base, entryMode: 'workout' }, 'no sport: no key')
+  eq(G.metricOf({ source: 'tracker', trackerUri: noSport.uri, count: '' }, [noSport]), { ...base, entryMode: 'workout' }, 'no sport: no key')
   const lifts = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/app.ethogram.dataset/lift`, rkey: 'lift', value: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' } }
   const lm = G.metricOf({ source: 'tracker', trackerUri: lifts.uri }, [lifts])
   eq(lm, base, 'a plain form’s metric as it was')
@@ -1123,7 +1215,7 @@ check('a workout: starting one from it offers the sport’s nouns, the record as
   eq(G.metricOf({ source: 'tracker', trackerUri: generic.uri }, [generic]), base, 'a form saying generic: no key')
   // The words change; the challenge it writes doesn't (challengeFields reads
   // the substrate and goalForWin, which neither key moves).
-  const bare = { ...m }
+  const bare = { ...runs }
   delete bare.entryMode
   delete bare.sport
   for (const [win, target, goal] of [
@@ -1131,16 +1223,66 @@ check('a workout: starting one from it offers the sport’s nouns, the record as
     ['reach', '12', { type: 'reach', basis: 'count', targetValue: 12 }],
     ['daily', '', { type: 'streak', cadence: { frequency: 'daily' } }],
   ]) {
-    eq(G.goalForWin(win, m, target), G.goalForWin(win, bare, target), `${win}: the same goal`)
-    const draft = { ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win, target, name: 'Autumn runs', invitees: [{ did: 'did:plc:mira' }] }
+    eq(G.goalForWin(win, runs, target), G.goalForWin(win, bare, target), `${win}: the same goal`)
+    const draft = { ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, count: '', win, target, name: 'Autumn runs', invitees: [{ did: 'did:plc:mira' }] }
     const f = G.challengeFields(draft, { trackers: [mineRunning], myDid: PREVIEW_DID })
     eq(Object.keys(f), ['name', 'substrate', 'startDate', 'endDate', 'goal', 'template', 'icon', 'allowlist'], `${win}: its keys`)
     eq(f.goal, goal, `${win}: its goal`)
     eq(f.template, { inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: W.workoutColumns('run') }, `${win}: its template`)
     eq([f.name, f.substrate, f.icon, f.allowlist], ['Autumn runs', 'dataset', '🏃', [PREVIEW_DID, 'did:plc:mira']])
   }
-  eq(G.draftRule({ ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win: 'most', name: 'Autumn runs', start: '2026-11-01', end: '2026-11-30' }, { trackers: [mineRunning] }), 'Most runs in November', 'the summary agrees with the rules step')
+  const nov = { ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win: 'most', name: 'Autumn runs', start: '2026-11-01', end: '2026-11-30' }
+  eq(G.draftRule({ ...nov, count: '' }, { trackers: [mineRunning] }), 'Most runs in November', 'the summary agrees with the rules step')
+  eq(G.draftRule(nov, { trackers: [mineRunning] }), 'Most km in November')
+  eq(G.draftRule({ ...nov, count: 'moving' }, { trackers: [mineRunning] }), 'Most time in November')
+  eq(G.draftRule({ ...nov, count: 'elevation' }, { trackers: [mineRunning] }), 'Most elevation gain in November')
+  eq(G.challengeFields({ ...nov, win: 'reach', target: '100' }, { trackers: [mineRunning] }).goal, { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', direction: 'increase', targetValue: 100000000 })
+  eq(G.challengeFields({ ...nov, count: 'moving', win: 'reach', target: '5' }, { trackers: [mineRunning] }).goal.targetValue, 18000, 'hours, kept in seconds')
+  // A column kept in a private space is never what it is raced on (P8.3).
+  const shy = { ...mineRunning, value: { ...mineRunning.value, fields: mineRunning.value.fields.map((f) => (f.key === 'distance' ? { ...f, visibility: 'private' } : f)) } }
+  ok(!G.countChoices(shy).some((x) => x.value === 'distance'))
 })
+
+check('a kind with its own setup: what it still needs, and what it makes (D-54)', () =>
+  inUnits('metric', () => {
+    const made = (kind, edit = (x) => x) => {
+      const make = edit(M.makeFor(kind))
+      return { ...G.emptyDraft(now), source: 'scratch', kind, make, built: M.builtFrom(make, { now, system: 'metric' }), name: 'Autumn', start: '2026-11-01', end: '2026-11-30' }
+    }
+    const stop = (d) => G.draftProblem(d, { now, step: 'what', makeProblem: M.makeProblem(d.make) })
+    eq([M.makeFor('amount'), M.makeFor('nothing'), M.builtFrom(null), M.makeProblem(null)], [null, null, null, ''], 'a simple kind has none')
+    for (const k of G.SCRATCH_KINDS.filter((x) => x.own)) {
+      const d = made(k.id)
+      const p = stop(d)
+      eq(!!p, !d.built, `${k.id}: it makes something exactly when nothing is missing`)
+      if (p) ok(p.field === 'make' && /^[A-Z].*\.$/.test(p.message), `${k.id}: ${p.message}`)
+    }
+    eq(stop(made('workout')).message, 'Pick a sport.')
+    eq(stop(made('project')).message, 'Add a step.')
+    eq(stop(made('auto')).field, 'make')
+    const pick = (sport) => (d) => M.editedMake(d, F.pickSport(d, sport))
+    const runs = made('workout', pick('run'))
+    eq(G.winOptions(G.metricOf(runs)).map((w) => w.title), ['Most km', 'Reach a target', 'Every day'])
+    const tpl = G.challengeFields({ ...runs, win: 'most' }).template
+    eq([tpl.entryMode, tpl.sport], ['workout', 'run'])
+    ok(!tpl.fields.some((f) => /^hr/.test(f.key)), 'heart rate is never on for everyone by itself (D-35)')
+    const withHeart = made('workout', (d) => { const r = pick('run')(d); return M.editedMake(r, F.setWorkoutColumn(r, 'hr', true, { create: true })) })
+    ok(G.challengeFields({ ...withHeart, win: 'most' }).template.fields.some((f) => f.key === 'hr'), 'ticked, it is')
+    const steps = made('project', (d) => ({ ...d, config: { ...d.config, milestones: [{ id: 'a', title: 'Plan it' }, { id: 'b', title: 'Do it' }] } }))
+    eq(G.winOptions(G.metricOf(steps)), [])
+    eq(G.challengeFields(steps).template.milestones.map((m) => m.title), ['Plan it', 'Do it'])
+    const films = made('films')
+    eq(G.challengeFields({ ...films, win: 'most' }).template, { inputMethod: 'value', unit: 'films', scale: 0, connection: libraryConnection('films') })
+    eq(G.draftRule({ ...films, win: 'most' }), 'Most films in November')
+    const rating = made('rating')
+    eq(G.winOptions(G.metricOf(rating)).map((w) => w.id), ['average', 'daily'])
+    for (const d of [runs, steps, films, rating]) {
+      const f = G.challengeFields({ ...d, win: d.kind === 'rating' ? 'average' : 'most' })
+      const clone = { uri: 'at://me/x/1', substrate: f.substrate, value: { ...f.template, name: 'Mine', visibility: 'public' } }
+      eq(compatibleTrackers({ uri: 'at://you/app.ethogram.challenge/1', value: f }, [clone]), [clone], `${d.kind}: what joining it makes can count for it`)
+    }
+  }),
+)
 
 check('a workout: a goal on its moving time reads and is typed as a time, never seconds', () => {
   const tplOf = (t) => G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: t.uri, win: 'most' }, { trackers: [t] }).template
