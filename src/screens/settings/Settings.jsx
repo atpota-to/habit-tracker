@@ -3,11 +3,13 @@
 // that only live here: posting to Bluesky for every tracker, vibrate on a
 // tap, replaying first run and the app's version. It is also where Stripe's
 // checkout returns (`?support=success|cancelled`, useSupportReturn), so the
-// thank-you lands here and the supporter row re-reads its status.
+// thank-you lands here and the supporter row re-reads its status. Someone who
+// isn't a supporter has the Support card first (D-47), not a row.
 import { useId } from 'react'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { YOU_PATH, useBack } from '../../app/nav.js'
 import { useSupportReturn } from '../../hooks/useSupportReturn.js'
+import SupportCard from '../you/SupportCard.jsx'
 import SettingsRows from './SettingsRows.jsx'
 import s from './Settings.module.css'
 
@@ -20,6 +22,7 @@ export default function Settings() {
       <div className={s.column}>
         <ScreenHeader title="Settings" back={back} titleId={titleId} />
         <ScreenBody>
+          <SupportCard className={s.supportCard} />
           <SettingsRows layout="sections" full />
         </ScreenBody>
       </div>

@@ -1,0 +1,149 @@
+/*
+ * The Support sheet (D-47). The pitch is one sunken card in two parts, what
+ * is free and what support adds, a rule between them; then the plans, the
+ * line about stopping, and the button in the sheet's foot.
+ */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.note,
+.ended {
+  margin: 0;
+  padding: 0 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* Support that ended: what will change and from when, in ink, since it is the
+   reason the sheet matters now. */
+.ended {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  color: var(--ink);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  padding: 0 6px;
+}
+
+.other {
+  display: flex;
+  justify-content: center;
+}
+
+/* ---- the pitch ---- */
+.pitch {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--r-card);
+  background: var(--sunken);
+}
+
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: var(--s-4) 18px;
+}
+
+.part + .part {
+  box-shadow: inset 0 1px 0 var(--line-strong);
+}
+
+.partTitle {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-heavy);
+  color: var(--dim);
+}
+
+.partLine {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+}
+
+.points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.point {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-bold);
+}
+
+/* ChoiceCard's check badge, a size down: done, in ink, never a colour. */
+.tick {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-full);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.pointWords {
+  min-width: 0;
+}
+
+/* Your name as a supporter's reads, the way a feed card prints you: the face,
+   the name with the mark after it, the handle. A row across the part, on the
+   same left edge as the ticks over it. */
+.preview {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+  margin-top: var(--s-1);
+  padding: var(--s-3);
+  border-radius: var(--r-field);
+  background: var(--surface);
+}
+
+.previewWho {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.previewName {
+  min-width: 0;
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-heavy);
+  overflow-wrap: anywhere;
+}
+
+.previewHandle {
+  min-width: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}

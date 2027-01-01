@@ -12,13 +12,16 @@
 // openImportSheet, P8.6), 'accounts' (switching and adding accounts,
 // openAccounts, P9.1) and 'library' (a book or a film kept in Bookhive or
 // Popfeed, openLibrarySheet, D-31), and 'support' (Support the app,
-// openSupport: Settings' row and every place a free limit is met, D-43).
-// These seven act as the account
+// openSupport: the Support card, the sidebar's link and every place a free
+// limit is met, D-43, D-47).
+// These act as the account
 // (OVERLAY_NEEDS_ACCOUNT), so signed out (a public page, D-22) OverlayHost
 // closes one at once: signed out, the sign-in page lists the accounts. And
 // 'leave' (a trip to another site would lose a change: leaveHandler, asked
-// for through state/uiStore.js#askToLeave) and 'who' (who can see a health
-// tracker about to be copied, askWhoCanSee, D-35). A group's members
+// for through state/uiStore.js#askToLeave), 'who' (who can see a health
+// tracker about to be copied, askWhoCanSee, D-35) and 'supporter' (what a
+// supporter badge means, openSupporter, D-47: it only says, so it opens
+// signed out too). A group's members
 // are a block on the group page (screens/groups/GroupPage.jsx, whose sheets
 // for adding people and naming the group are its own), and the double-stop
 // resolver is a card on the tracker's page
@@ -121,6 +124,16 @@ export function openAccounts(intent = null) {
 /** Support the app: what it lifts and how to (D-43). Drawn by screens/settings/SupportSheet.jsx. */
 export function openSupport() {
   return openOverlay('support')
+}
+
+/**
+ * What a supporter badge means, and whose it is (D-47): opened by a press on
+ * the badge. `name` is the person's name as printed beside it, `own` your own
+ * badge. It acts as nobody, so it opens signed out too (a public profile).
+ * Drawn by screens/you/SupporterSheet.jsx.
+ */
+export function openSupporter({ name = '', own = false } = {}) {
+  return openOverlay('supporter', { name, own })
 }
 
 /**

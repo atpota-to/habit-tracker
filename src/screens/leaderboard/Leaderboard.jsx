@@ -91,7 +91,8 @@ export default function Leaderboard() {
                 supporters.has(r.did) ? (
                   <>
                     {r.you ? 'You' : r.name}
-                    <SupporterBadge size="xs" />
+                    {/* The row is a link, so the mark alone: its sheet is a press away on the profile. */}
+                    <SupporterBadge size="xs" still />
                   </>
                 ) : r.you ? (
                   'You'
