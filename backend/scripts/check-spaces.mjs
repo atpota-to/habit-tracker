@@ -19,7 +19,7 @@ let answer = null
 hosts.publicFetch = (input, init) => answer(input, init)
 hosts.ownHostFetch = hosts.publicFetch
 let directory = null
-hosts.didDocument = (did) => directory(did)
+hosts.didDocument = (did, init) => directory(did, init)
 globalThis.fetch = async (input) => { throw new Error(`a fetch that hosts.js doesn't guard: ${input}`) }
 const spaces = require('../lib/spaces.js')
 
@@ -246,17 +246,21 @@ await check('a host that never answers costs that one writer, and only the time 
 
 // ---- a large space: many at once, few at one host ----
 
+/** An answer that never comes: what asked is ended by its own limit. */
+const silence = (signal) =>
+  new Promise((_, no) => (signal.aborted ? no(signal.reason) : signal.addEventListener('abort', () => no(signal.reason))))
+
 // `hostsOf` is { origin: how many writers are on it }. What is asked is kept as
 // it comes: how many at once, and at which host. `host(origin, url, n)` may
 // answer its nth request instead.
-async function large(hostsOf, { collections = [`${NS}.entry`], until = Date.now() + 20000, host = () => null, lookup = () => null, dids, rows = () => 1 } = {}) {
+async function large(hostsOf, { collections = [`${NS}.entry`], until = Date.now() + 20000, host = () => null, lookup = () => null, did: named = () => null, dids, rows = () => 1 } = {}) {
   const writers = []
   const homes = new Map([[AUTH, 'https://host.test']])
   const counts = Object.entries(hostsOf)
   for (let i = 0; counts.some(([, n]) => i < n); i++) {
     for (const [origin, n] of counts) {
       if (i >= n) continue
-      const did = `did:plc:${new URL(origin).hostname.split('.')[0]}${i}`
+      const did = named(origin) || `did:plc:${new URL(origin).hostname.split('.')[0]}${i}`
       writers.push(did)
       homes.set(did, origin)
     }
@@ -274,11 +278,11 @@ async function large(hostsOf, { collections = [`${NS}.entry`], until = Date.now(
     }
   }
   const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-  directory = (did) => {
+  directory = (did, { signal } = {}) => {
     w.lookups.push(did)
-    return during('directory', async () => {
+    return during(did.startsWith('did:web:') ? did : 'directory', async () => {
       await wait(2)
-      return (await lookup(did)) || { id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: homes.get(did) }] }
+      return (await lookup(did, signal)) || { id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: homes.get(did) }] }
     })
   }
   const small = answer
@@ -293,7 +297,7 @@ async function large(hostsOf, { collections = [`${NS}.entry`], until = Date.now(
     times[url.origin] = (times[url.origin] || 0) + 1
     return during(url.origin, async () => {
       const instead = host(url.origin, url, times[url.origin])
-      if (instead === 'silence') return new Promise((_, no) => init.signal.addEventListener('abort', () => no(init.signal.reason)))
+      if (instead === 'silence') return silence(init.signal)
       await wait(4)
       if (instead) return instead
       const all = Array.from({ length: collection === LABEL ? 0 : rows(repo) }, (_, i) => ({ collection, rkey: `${i}`, cid: 'c', value: {} }))
@@ -354,6 +358,14 @@ await check('a host that isn’t answering: its own writers unread, every other 
   eq([w.read.partial, w.unread, w.read.records.length], [true, w.on(BIG), 41])
   ok(w.asked.filter((a) => a.at === BIG).length <= 6, 'six, not forty')
   ok(w.took < 2500, `${w.took} ms`)
+})
+
+await check('…nor do writers whose DIDs are at domains that don’t answer hold up those who were found', async () => {
+  const silent = Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`https://w${i}.test`, 1]))
+  const w = await large({ ...silent, [BIG]: 20, [MID]: 20 }, { until: Date.now() + 1500, did: (origin) => (silent[origin] ? `did:web:${new URL(origin).hostname}` : null), lookup: (did, signal) => (did.startsWith('did:web:') ? silence(signal) : null) })
+  eq([w.read.partial, w.read.records.length, w.unread.length], [true, 41, 120])
+  const last = Math.max(...w.asked.map((a) => a.when)) - w.at
+  ok(last < 1000, `the last of those found was asked for after ${last} ms`)
 })
 
 await check('a host asked too often is left alone as long as it says, then asked by fewer at once, and nobody is unread', async () => {

@@ -548,8 +548,8 @@ function atTheirHosts(jobs, read, until = Infinity) {
     for (const i of of) results[i] = { error: e.message, code: e.error };
   };
   const queues = new Map();
-  const queueOf = (key, lookup = false) => {
-    if (!queues.has(key)) queues.set(key, { lookup, tasks: [], out: 0, atOnce: PER_HOST, heard: false, since: 0, resting: false, rests: 0, restBy: 0, givenUp: null });
+  const queueOf = (key, turn = 1) => {
+    if (!queues.has(key)) queues.set(key, { turn, tasks: [], out: 0, atOnce: PER_HOST, heard: false, since: 0, resting: false, rests: 0, restBy: 0, givenUp: null });
     return queues.get(key);
   };
   const giveUp = (q, e) => {
@@ -567,13 +567,15 @@ function atTheirHosts(jobs, read, until = Infinity) {
       if (q.givenUp) return failed(of, q.givenUp);
       for (const i of of) q.tasks.push({ of: [i], run: async () => (results[i] = await read(jobs[i], host)) });
     };
-    queueOf(did.startsWith('did:web:') ? did : 'directory', true).tasks.push({ of, run });
+    (did.startsWith('did:web:') ? queueOf(did, 2) : queueOf('directory', 0)).tasks.push({ of, run });
   }
 
-  // Lookups before reads, since they find the rest of the work. Then the hosts
-  // that have answered before those that may never, the one with the most left
-  // first; of those not heard from yet, the one waiting on the least.
-  const sooner = (a, b) => b.lookup - a.lookup || b.heard - a.heard || (a.heard ? 0 : a.out - b.out) || b.tasks.length - a.tasks.length;
+  // The directory before reads, since it finds the rest of the work. Then the
+  // hosts that have answered before those that may never, the one with the most
+  // left first; of those not heard from yet, the one waiting on the least. The
+  // domain of a did:web last: anybody can name ones that never answer, and each
+  // finds the work of one writer.
+  const sooner = (a, b) => a.turn - b.turn || b.heard - a.heard || (a.heard ? 0 : a.out - b.out) || b.tasks.length - a.tasks.length;
 
   return new Promise((done) => {
     let out = 0;
