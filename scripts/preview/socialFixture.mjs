@@ -1007,7 +1007,7 @@ export function buildSocialFixture(base, now, opts = {}) {
     { did: byKey.get('priya').did, handle: byKey.get('priya').handle, status: 'active', tier: 'yearly', source: 'stripe', created_at: iso(at(now, 200, 12)), updated_at: iso(at(now, 200, 12)) },
     { did: byKey.get('jonas').did, handle: byKey.get('jonas').handle, status: 'canceled', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 300, 12)), updated_at: iso(at(now, 100, 12)) },
   ]
-  if (opts.stripe && opts.stripe !== 'off' && opts.stripe !== 'configured') supporters.push({ did: me.did, handle: me.handle, status: 'active', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 10, 12)), updated_at: iso(at(now, 10, 12)) })
+  if (opts.stripe && !['off', 'configured', 'ended', 'anisota-ended'].includes(opts.stripe)) supporters.push({ did: me.did, handle: me.handle, status: 'active', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 10, 12)), updated_at: iso(at(now, 10, 12)) })
 
   // ====================================== Alex's Bluesky follows (DD5's rail)
   // "You follow them on Bluesky": Priya ("Tracks climbing, sleep") and Ben

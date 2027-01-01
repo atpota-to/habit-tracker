@@ -204,7 +204,7 @@ async function call(handler, req, deps) {
 
 /* ── The list ────────────────────────────────────────────────────────────── */
 
-await group('every table of sql/ is in the list, and 028 (or 031, 032, 034) names it where the list says', () => {
+await group('every table of sql/ is in the list, and 028 (or 031, 032, 034, 037) names it where the list says', () => {
   const files = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f));
   const made = new Set();
   for (const f of files) {
@@ -215,11 +215,15 @@ await group('every table of sql/ is in the list, and 028 (or 031, 032, 034) name
   const listed = new Map(ACCOUNT_TABLES.map((t) => [t.table, t]));
   for (const t of made) ok(listed.has(t), `${t} is in scripts/account-tables.mjs (and §3.2)`);
   for (const t of listed.keys()) ok(made.has(t), `${t} is a table of sql/`);
-  // As the last file to make each function has it: 028, or 031, 032 and 034 after it.
+  // As the last file to make each function has it: 028, or 031, 032, 034 and 037 after it.
   const last = files.sort().filter((f) => f >= '028').map((f) => readFileSync(join(SQL, f), 'utf8').replace(/--.*$/gm, '')).reverse();
   const body = (fn) => { const at = (t) => t.indexOf(`FUNCTION trackerapp.${fn}(`); const t = last.find((x) => at(x) >= 0); return t ? t.slice(at(t), t.indexOf('$$;', at(t))) : ''; };
   ok(/starts_with\(sub, 'group:' \|\| p_did/.test(body('trackerapp_forget_private')), 'their sessions as groups go with them');
   for (const t of ACCOUNT_TABLES) if (t.in) ok(new RegExp(`\\b${t.table}\\b`).test(body(t.in)), `${t.in} names ${t.table}`);
+  // What was given by hand goes before anything looks at what may still bill them.
+  const whole = body('trackerapp_delete_account');
+  const given = whole.search(/DELETE FROM trackerapp\.trackerapp_supporter_entitlements\s+WHERE provider = 'grant'/);
+  ok(given > 0 && given < whole.indexOf('trackerapp_forget_private(p_did)'), 'full access given by hand goes, and first (sql/037)');
   ok(/trackerapp_forget_private\(p_did\)/.test(body('trackerapp_delete_account')) && /trackerapp_forget_index\(p_did\)/.test(body('trackerapp_delete_account')), 'and the deletion calls both');
 });
 

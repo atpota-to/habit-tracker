@@ -137,6 +137,12 @@ policy says so where it said there were no analytics. Built and checked in a
 browser against a stand-in for Vercel's script, and the real script read from
 the deployed site; no visit has been seen counted yet (P27.2).
 
+**Phase 30** (2027-01-01) is D-55: full access without paying, for people on a
+list admins keep (Settings, People with full access) and for Anisota's members.
+Built on the web and the server, with one line of it in the iOS app. **The owner
+has to apply `sql/037` before the backend goes live and make the first admin**
+(P30.4). Phase 29 was left for a branch open at the time.
+
 **Phase 28** (2027-01-01) is D-53: Trackers is grouped by area until you
 choose, on the list and on the board, and by check-in only where the address
 says `?group=checkin`. Built on the web (P28.1). In the iOS app it is written
@@ -1381,6 +1387,29 @@ No artboard (spec §10.63).
 - [ ] **P29.6** The iOS app (I-157). Games, if the owner wants them (a lexicon
   change).
 
+## Phase 30 · Full access without paying (D-55)
+
+No artboard (spec §10.62).
+
+- [x] **P30.1** The database and the server. `sql/037_full_access.sql` (the
+  `grant` provider, `trackerapp_anisota_members`, the public view again with
+  both in it, `trackerapp_set_access`, Delete account), `backend/lib/access.js`,
+  `GET`/`POST /admin/access`, and the status, the support line and the
+  limits reading both. `check-access` (run against the real SQL).
+- [x] **P30.2** The web. `/settings/access` (`screens/settings/Access.jsx`,
+  `hooks/useFullAccess.js`, `services/accessService.js`,
+  `utils/fullAccess.js`), its row in Settings for an admin, and what the
+  Support sheet, its row, the limits and your own badge say to someone who
+  doesn't pay. The privacy policy. `check-full-access`; the harness's
+  `--access` and three more `--stripe` modes.
+- [x] **P30.3** iOS, written on Linux: the Support sheet says how they came by
+  it instead of "You support the app on the web" (iOS spec 00, C-322).
+- [ ] **P30.4** The owner: apply `sql/037`, then merge, then make the first
+  admin (`docs/SETUP.md`). Then look at the page signed in, and at the limits
+  and the badge of someone who is an Anisota member.
+- [ ] **P30.5** The page that keeps the list, in the iOS app (I-156), if it is
+  wanted there.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -1388,6 +1417,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-01 | #248, claude/charming-lamport-ownpc8 | P30.1 to P30.3: full access without paying (D-55; SQL, server, web, iOS core) | **The owner: "can we make it so that … we can add people to the list of like paid supporters or members that have access to all the features? … easily add like admins, so like my own account to that list, and anyone else that I want to add, and then also be able to … automatically have all active current subscribers to Anisota paid membership given free access to Ethogram?"** Built as two more sources in the union `sql/027` already is. **The list**: a `grant` row per person, `admin` or `member`, written only by `trackerapp_set_access` (the asker checked and the last admin kept, one at a time under a lock); `/admin/access` for the page `/settings/access`. **Anisota**: both apps are in one Supabase project, so a private view reads its `membership_tiers` live; the four tiers are the ones its own server counts. **Two things worth knowing**: the public badge view is open to anyone, so it lists either kind only once the account has used this app; and Anisota can't drop or retype that table while the view stands on it (037's header says what to do). **Words**: nobody who doesn't pay is thanked for paying, offered a plan, or told their support ended; iOS says the same by the same fixture. The privacy policy says the server looks the membership up (`POLICY_DATE` moved, `TERMS_VERSION` not). **Checked**: `check-access` (129, the real SQL over PGlite), the backend's whole `npm run check`, `check-full-access` (67), `check-support`, `check-limits`, `check-referrals`, `check-you`, `check-names`, `check-shell`, `check-visits`, `check-palette`, `check-terms`, `check-account-deletion`, `check-link-previews`, `check-preview-social`, `check-page-reads`, `check-welcome`, `check-sync`, `check-build`, `check-tokens`, `check-selectors`; the harness on the page in both sizes and themes with axe and a Tab walk, and adding, changing, removing, Undo, taking yourself off, the only admin, offline, denied and failed; TrackerKit's suite on Linux. **Not checked**: the live project (037 isn't applied), a real admin, a real member's badge, the iOS sheet on a Mac. **Also**: the harness's `--stripe ended` no longer lists Alex as a supporter in the public view, as the real one wouldn't. **Next**: P30.4, the owner's: `sql/037`, the merge, the first admin, in that order. |
 | 2027-01-01 | #241, claude/wonderful-wozniak-u5g75q | P29.1 to P29.3: challenges of nearly any kind, counted with the trackers you have (D-56; web) | **The owner, with shots of New tracker's kinds beside Something new's five: challenges should take more kinds, and connect to the trackers you have.** Twelve kinds, New tracker's editors, Count it with at the start, at joining and later, public trackers in a group, and `sql/036` for the public board. **`sql/036` is not applied** (P29.4). Checked by the scripts (`check-challenge-board` is new: the SQL in PGlite against the app's own figures) and in the harness in both themes and sizes, never with a real account. The `#connection` in the challenge lexicon goes out when this is merged. |
 | 2027-01-01 | #241, claude/wonderful-wozniak-u5g75q | A challenge from a tracker that fills itself in (web; iOS core) | **The owner, from a phone shot of Start something together with One of my trackers greyed out: a Books tracker couldn't start a challenge.** `groups.js#sourceTrackers` left out every connected number tracker, though joining with one always worked (`compatibleTrackers`) and D-31 says challenges work for them; someone whose trackers are all connected had the whole card disabled. Now each is listed, Books and Films where they are kept ("Kept in Bookhive"). Seen in the harness (`--variant library`): Books started a challenge, the record's template a plain amount in books and the participant naming the tracker, the standings read from Bookhive, and the button "Add a book" (it read "Add a book: Books"). |
 | 2027-01-01 | #251, claude/books-percent-progress | P10.4: a book's place by percent, books in progress on the goal (web) | **The owner, with a phone shot of Books reading "0 of 24 books" over an empty bar and Exit Strategy under Reading now: book tracking "more compatible with not specifying necessarily a current page number", "defaulting to percentages", raised as you read, each "a new entry in your log or something", and the in-progress percentages showing on the goal "somehow".** **Found**: the sheet took On page and Pages only; Bookhive's own `bookProgress` already has `percent` (0 to 100), and the shelf's row already read "35% read" for a record with one. The owner's book held `{ totalPages: 172, updatedAt }`, no page. **Built** (D-31 §7, spec §6): the Reading shelf asks "Keep your place by" Percent or Page; Percent is a Stepper in 5s that keeps a typed figure; a new book and one with no page open by percent, one with a page by page. A percent writes `bookProgress.percent` and `updatedAt`, keeps `totalPages`, and removes `currentPage` only on a switch from Page; unchanged writes nothing. No record is migrated and no lexicon changes. The head (`heroModel`, `ctx.underWay` from `useBooksUnderWay`, the owner's own shelf): the figure stays the books finished; `progress.partial` is what is read of the books in progress (a share of a book each, one with no place adding nothing), drawn by ProgressBar's new `partial` as a lighter stretch under and past the fill, 6px at least, never past the goal; the note adds "1 in progress, 35% read." or "3 in progress.", with no goal too; Films has none. The inspector shows it only from a shelf already read (`load: false`). **Not built**: a log of each update (P10.6: Bookhive keeps only the latest place; a record of our own must be published a day ahead), the iOS app (P10.5), rows, tiles and Home. **Checks**: `check-library` 226 (41 new); `check-goal-pace`, `check-trackers`, `check-tracker-models`, `check-tracker-form`, `check-metrics`, `check-tokens`, `check-field-zoom` pass. The whole app also bundles with the `bun` already on the machine (`bun build src/main.jsx --no-install --packages external`, 843 modules: no syntax error and no import without its export). **Not checked**: in a browser or on a phone (no browser here, and the project's packages aren't installed, so Vite never built it, nothing was shot and the checks needing esbuild or Vite did not run; this branch got no Vercel preview); how Bookhive's own pages show a percent with no page. Every open PR (#227, #241, #244, #247, #248, #249) edits these docs too: keep this row and theirs. |

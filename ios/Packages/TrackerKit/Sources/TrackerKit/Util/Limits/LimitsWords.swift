@@ -91,6 +91,15 @@ public enum LimitsWords {
             limits.boards.map { $0 > 0 ? many($0, "custom board") : "no custom boards" },
         ].compactMap(\.self).joined(separator: " and ")
         guard let until = reading.graceEnds, now < until else { return "Without it you can keep \(has)." }
-        return "Your support has ended. From \(day(until)) you can keep \(has), and the rest will be read only."
+        return "\(ended(reading.via)) From \(day(until)) you can keep \(has), and the rest will be read only."
+    }
+
+    /// `endedWords`: what ended, support or what stood for it without paying.
+    public static func ended(_ via: SupportReading.Via?) -> String {
+        switch via {
+        case .anisota: "Your Anisota membership has ended."
+        case .grant: "Your full access has ended."
+        case nil: "Your support has ended."
+        }
     }
 }
