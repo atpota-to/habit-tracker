@@ -28,8 +28,10 @@
 //   sheet; "Report this check-in" when there is one) or block them, and each
 //   reply in the thread has its own (report it, block its author); on your
 //   own, for each of your entries on it, who can see it (Public or Off your
-//   profile) and Delete, with Undo (an entry with photos asks first and has
-//   no Undo: the PDS lets go of the photos with the record, data-map §2.3).
+//   profile; taking one off says so with Undo, since in a feed the entry
+//   leaves with it) and Delete, with Undo (an entry with photos asks first
+//   and has no Undo: the PDS lets go of the photos with the record, data-map
+//   §2.3).
 //   On a card of several entries each
 //   choice names its entry ("Take Water off your profile", "Delete Run
 //   8.4 km"); the lead comes first.
@@ -225,7 +227,14 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
   if (owns.length) {
     const setVis = async (o, what, v) => {
       const r = await setEntryVisibility(o.tracker, o.entry, v)
-      if (r?.ok) pushToast(v === 'public' ? `${what} is public: on your profile and in friends’ feeds.` : `${what} is off your profile. It can still be looked up.`, 'info', 4000)
+      if (!r?.ok) return
+      if (v === 'public') pushToast(`${what} is public: on your profile and in friends’ feeds.`, 'info', 4000)
+      // Off your profile it leaves the feed it was in, its card with it where
+      // it was the card's only entry: Undo is the way back from there.
+      else {
+        const off = { ...o.entry, value: { ...o.entry.value, visibility: 'unlisted' } }
+        pushToast(`${what} is off your profile. It can still be looked up.`, 'info', 6000, { label: 'Undo', onAction: () => setEntryVisibility(o.tracker, off, 'public') })
+      }
     }
     // One whose tracker is off your profile has nothing to choose here.
     const shown = owns.map((o, i) => {
