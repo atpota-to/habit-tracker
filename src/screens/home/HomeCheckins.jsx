@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom'
 import { Button, Card, CheckinCatchUp, CheckinHero, List, ListRow } from '../../ui'
 import { pushToast } from '../../state/toastStore.js'
 import { CHECKINS_PATH, checkinDonePath, checkinPath, checkinSetupPath, go } from '../../app/nav.js'
+import { FromHomeLink } from '../../hooks/useYouBack.js'
 import { listWords } from '../../utils/homeModel.js'
 import s from './Home.module.css'
 
@@ -192,7 +193,7 @@ export default function HomeCheckins({ checkins, layout, startKey, onLetGo }) {
           title="Check-ins are paused"
           subtitle="Resume them in your check-ins"
           href={CHECKINS_PATH}
-          linkAs={Link}
+          linkAs={FromHomeLink}
         />
       )}
       {others.length > 0 &&

@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-143; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-144; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -22,8 +22,9 @@ raised (2026-12-25; I-110, deleting an account, is settled), I-130 to
 I-134 those of 26, I-135 that of emoji and any colour (web D-37,
 2026-12-28), I-136 to I-140 those of the web's changes of 2026-12-31
 that the app doesn't carry, I-141 the widgets', I-142 that of the web's
-splash and I-143 that of a private space in the web's first run (both
-2027-01-01). The build proceeds on each open one's RECOMMENDED default
+splash, I-143 that of a private space in the web's first run and I-144
+that of the web's pages under You going back to where they were opened (all
+three 2027-01-01). The build proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
 
@@ -358,6 +359,38 @@ Called as the app's ports are (no `inSpace`, no `space`, only the two
 words), each answers what it did, so the fixtures hold:
 `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed:
 the session was on Linux and compiled nothing.
+
+**A page under You goes back to where it was opened (2027-01-01; web plan
+P7.9, web spec §10.49).** Not carried (I-144). The owner sent a recording of
+the web on a phone: Home's bell opened Notifications, the You tab lit up,
+and the page's `‹ You` then went to You, not back to Home. On the web a page
+under You (Notifications, Check-ins, Achievements, Blocked accounts, Private
+spaces, Invite friends, Delete account) now goes back to the page it was
+opened from and names it, and one that Home's own page opened stays in Home,
+the Home tab lit, until that Back. The app is as it was: a mover sets the
+tab `tabForPath` names and appends to that tab's stack (11 §1.2), so the
+bell still shows Notifications on the You tab and its back button shows You.
+What the specs quote that changed: (1) `hooks/useYouBack.js` (11 §1.2, §6;
+13 §1.2, §4.1): `backParent(location, fallback)` answers `{ parent, pushed,
+named }`; pushed from a parent the link named it is that parent's word and
+Back pops (`Home` is one now, beside `You` and `Settings`:
+`nav.js#YOU_PARENTS`, and `FromHomeLink` on Home's bell and its `Check-ins
+are paused` row); pushed from anywhere else its word is `Back` alone and it
+pops, where it read `‹ You` and was a link to You; not pushed, the
+fallback's word, and the parent replaces the page (`useBack`; it was a link
+that pushed). (2) New in `nav.js`: `openerOf(location)`, the page that
+opened this one; `placeOf(location, me)`, the place a page is shown in, its
+address's but for a page under You that Home's page opened; `fromHere()`,
+the `state` the movers `openNotifications`, `openAchievements`,
+`openCheckins`, `openSpaces`, `openInvites` and `openBlockedAccounts` now
+carry; and the paths `NOTIFICATIONS_PATH` and `ACHIEVEMENTS_PATH`. (3) The
+web's shell lights `placeOf`'s place where it lit `tabForPath`'s, and
+`pageTransition.js#transitionFor` takes `place`, the place the page being
+left is shown in, in its options. `tabForPath` answers as it did for every
+address, and `transitionFor` as it did for every call without `place`, so
+`RouteParser.tabForPath`'s and `PageTransition.kind`'s vectors hold. No
+exporter reads `nav.js`, `pageTransition.js` or `useYouBack.js`, so none was
+run, and no Swift changed: the session was on Linux and compiled nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3457,6 +3490,9 @@ screen" at the end.
 **Raised by a private space in the web's first run (2027-01-01): I-143**,
 under "First run and From another app" at the end.
 
+**Raised by the web's pages under You going back to where they were opened
+(2027-01-01): I-144**, under "Pages under You" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -4522,6 +4558,32 @@ under "First run and From another app" at the end.
   Mac: the app's launch is short (no code to fetch), so the wait it would
   fill is the session check alone. Touches 10, 11.
 
+**Pages under You** (the web's plan P7.9, 2027-01-01)
+
+- **I-144 Notifications from Home's bell goes back to Home.** The owner
+  found the web's Notifications weird to check: the bell on Home opened it
+  as a page of the You tab, and Back went to You. On the web since
+  2027-01-01 a page under You goes back to where it was opened, and one
+  opened from Home's own page stays in Home with the Home tab lit (web spec
+  §10.49). Here `openNotifications()` is `go(.notifications)`, whose place
+  is `tabForPath`'s, You: the tab changes to You, the page goes on You's
+  stack, and the system's back button shows You; the Home tab then shows
+  Home as it was left. The same holds for Check-ins from Home's `Check-ins
+  are paused` row and for Achievements from the level toast. Options: (a)
+  left so; (b) the port: a page under You opened while Home's own page
+  shows (Home selected, its stack empty, no flow up) is pushed on Home's
+  stack and Home stays selected, so the system's back button returns to
+  Home by itself; `go` and `stacks(goingTo:)` take the place to push in,
+  `AppRoute.place(me:)` stays the address's for a link, a restored scene
+  and the sidebar, and every lookup that asks which place holds a route
+  goes by the stacks; a test for each of the three ways in, and a UI test
+  of the bell and back. Nothing of `useYouBack`'s words ports: the system's
+  back title names the page underneath. **Default: (a)**, until it can be
+  built and run on a Mac: the router's stacks, the kept scene and the
+  leave-guards all ask a route's place, and none of that can be compiled
+  here; once it can, (b), so a press on the bell comes back to where it
+  was made in both apps. Touches 11, 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -4533,6 +4595,13 @@ under "First run and From another app" at the end.
 ---
 
 ## Review notes
+
+**A page under You goes back to where it was opened (2027-01-01; web plan
+P7.9).** The front matter says what the web changed and that none of it is
+carried. §8: I-144 new. No exporter was run (none reads `nav.js`,
+`pageTransition.js` or `useYouBack.js`) and no Swift changed or was
+compiled. The next free numbers are 311 for a ruling and 145 for an owner
+question.
 
 **A private space in the web's first run (2027-01-01).** The front matter
 says what the web changed and that none of it is carried. §8: I-143 new.

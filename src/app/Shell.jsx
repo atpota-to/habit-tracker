@@ -38,7 +38,7 @@ import { useCheckinDevice } from '../state/checkinDevice.js'
 import { effectiveProfile } from '../utils/profile.js'
 import { DESTINATIONS, Sidebar, TabBar } from '../ui'
 import { focusSearch, useShortcuts } from './keyboard.js'
-import { NEW_TRACKER_PATH, YOU_PATH, openCreate, tabForPath } from './nav.js'
+import { NEW_TRACKER_PATH, YOU_PATH, openCreate, placeOf } from './nav.js'
 import RunningClock from './RunningClock.jsx'
 import SyncStatus from './SyncStatus.jsx'
 import SkipLink from './SkipLink.jsx'
@@ -79,14 +79,17 @@ export default function Shell({ booting = false, tabs = true, children }) {
 }
 
 function AppShell({ booting, tabs, children }) {
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
   const { session } = useAuth()
   const { running } = useClock()
   const { items, lastSeen } = useNotifications()
   const { keyboardShortcuts } = useCheckinDevice()
   const next = useNextCheckin()
   const account = useAccount()
-  const current = tabForPath(pathname, { did: session?.did, handle: session?.handle })
+  // The place the page is shown in: its address's, or the page that opened it
+  // for a page under You (Notifications from Home's bell stays in Home).
+  const current = placeOf(location, { did: session?.did, handle: session?.handle })
   const unread = booting ? 0 : unreadCount(items, lastSeen)
 
   useRouteFocus()

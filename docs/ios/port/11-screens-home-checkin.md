@@ -247,7 +247,12 @@ the DesignSystem port file; this file only says how the screens use them.
   parent's title ("You", "Check-ins", "Trackers"), which matches the web's
   "‹ You". A page reached from both You and Settings (Check-ins, Blocked
   accounts, …: `hooks/useYouBack.js`) names whichever pushed it, which the
-  system back title already does.
+  system back title already does. Since 2027-01-01 the web's pages under
+  You also go back to Home when Home's page opened them (the bell, `Check-ins
+  are paused`), say `Back` alone when pushed from a page they can't name,
+  and stay in Home, its tab lit, until that Back (`nav.js#placeOf`; web spec
+  §10.49). Not carried: here the mover still sets the You tab and pushes on
+  its stack (00, I-144).
 
 ### 1.3 Deep links and universal links
 
@@ -3271,7 +3276,12 @@ Pushed on the You tab (from You's `Check-ins · 3` row, a tracker page's
 `Check-ins`. The web shipped the p618 fix with `hooks/useYouBack.js`
 (`useYouBack('you')`): opened from You or Settings and pushed, the back
 link names that page and pops to it; otherwise (a toast, a shared link)
-`‹ You`. The system back title already names whichever pushed it.
+`‹ You`. The system back title already names whichever pushed it. Since
+2027-01-01 the web's link also names Home when Home's `Check-ins are paused`
+row opened the page, which then stays in Home; pushed from any other page it
+reads `Back` and pops there, and only a cold open reads `‹ You` (web spec
+§10.49). Not carried (00, I-144): from Home the app shows the list on the
+You tab.
 
 States:
 

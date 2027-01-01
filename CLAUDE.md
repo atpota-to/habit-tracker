@@ -1855,7 +1855,14 @@ rows: `challenge_invite`, `challenge_join`, `comment`, `follow`, `like` and
 (`screens/notifications/Notifications.jsx`: by day, each line opening its subject,
 `utils/notifications.js#targetFor`), reached from Home's bell and the You rows;
 read state is per device (`state/notificationStore.js`), and the unread count
-badges the You tab.
+badges the You tab. A page under You (Notifications, Check-ins, Achievements,
+Settings' pages) goes back to where it was opened and says where
+(`hooks/useYouBack.js`: "Home", "You", "Settings", else "Back"; a link that
+opens one says where it is, `FromHomeLink` on Home's bell, and code asks
+`nav.js#fromHere`), and one that Home's page opened stays in Home, its tab
+lit, until you go back: the shell and the transitions ask
+`app/nav.js#placeOf(location, me)` for the place a page is shown in, never
+`tabForPath` alone (spec §10.49; web only, iOS spec 00's I-144).
 
 **Public profiles.** `/profile/:actor[/:tab]` (`screens/profile/Profile.jsx`; a DID
 or a handle; your own goes to You): the head (avatar, name, handle and bio with

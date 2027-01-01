@@ -344,14 +344,25 @@ check('who can like and reply says it reaches new trackers only (docs/MODERATION
   ok(!/\b(all|every) (your )?trackers\b/i.test(Y.ENGAGEMENT_SCOPE + Y.ENGAGEMENT_SHEET_WORDS), 'neither claims to reach every tracker')
 })
 
-check('a page under You names where its way back goes (hooks/useYouBack)', () => {
+check('a page under You goes back to where it was opened, and says where that is (hooks/useYouBack)', () => {
   const at = (from, key = 'k1') => B.backParent({ key, state: from ? { from } : null }, 'settings')
-  eq(at('you'), { parent: { href: '/profile', label: 'You' }, pushed: true }, 'opened from You: back to You, by history')
-  eq(at('settings'), { parent: { href: '/settings', label: 'Settings' }, pushed: true }, 'opened from Settings: back to Settings')
-  eq(at(null), { parent: { href: '/settings', label: 'Settings' }, pushed: false }, 'opened from anywhere else: a plain link up to its parent')
-  eq(at('you', 'default'), { parent: { href: '/profile', label: 'You' }, pushed: false }, 'a reload keeps the words but links up instead of popping')
-  eq(B.backParent({ key: 'k', state: { from: 'toString' } }, 'you').parent.label, 'You', 'only the known parents count')
-  eq(B.backParent({ key: 'k', state: { from: 'friends' } }, 'you'), { parent: { href: '/profile', label: 'You' }, pushed: false }, 'Achievements from a toast elsewhere reads You and goes there')
+  eq(at('you'), { parent: { href: '/profile', label: 'You' }, pushed: true, named: true }, 'opened from You: back to You, by history')
+  eq(at('settings'), { parent: { href: '/settings', label: 'Settings' }, pushed: true, named: true }, 'opened from Settings: back to Settings')
+  eq(at('home'), { parent: { href: '/', label: 'Home' }, pushed: true, named: true }, 'opened from Home (the bell): back to Home, by history')
+  eq(at(null), { parent: { href: '/settings', label: 'Settings' }, pushed: true, named: false }, 'pushed from a page it can’t name: it still goes back, and says only Back')
+  eq(at(null, 'default'), { parent: { href: '/settings', label: 'Settings' }, pushed: false, named: true }, 'opened cold: its parent’s words, and the parent in its place')
+  eq(at('you', 'default'), { parent: { href: '/profile', label: 'You' }, pushed: false, named: true }, 'a reload of a visit’s first page keeps the words but goes up instead of popping')
+  eq(B.backParent({ key: 'k', state: { from: 'toString' } }, 'you'), { parent: { href: '/profile', label: 'You' }, pushed: true, named: false }, 'only the known parents count')
+  eq(B.backParent({ key: 'k', state: { from: 'friends' } }, 'you'), { parent: { href: '/profile', label: 'You' }, pushed: true, named: false }, 'Achievements from a toast on Friends goes back to Friends, never to You')
+  eq(B.backParent({ key: 'k', state: { from: 'home', firstOfVisit: true } }, 'you').pushed, false, 'the parent a cold Back put in place is not pushed')
+  eq(B.BACK_WORD, 'Back')
+  // Notifications' three ways in each say where they are: Home's bell, You's row, Settings' row.
+  const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')
+  ok(/href=\{NOTIFICATIONS_PATH\}\s+linkAs=\{FromHomeLink\}/.test(src('screens/home/Home.jsx')), 'Home’s bell opens Notifications from Home')
+  ok(/href=\{CHECKINS_PATH\}\s+linkAs=\{FromHomeLink\}/.test(src('screens/home/HomeCheckins.jsx')), 'Home’s paused check-ins row opens Check-ins from Home')
+  ok(/const rowLink = layout === 'sections' \? FromSettingsLink : FromYouLink/.test(src('screens/settings/SettingsRows.jsx')), 'the rows say You or Settings')
+  for (const f of ['notifications/Notifications.jsx', 'achievements/Achievements.jsx', 'checkins/Checkins.jsx'])
+    ok(/useYouBack\('you'\)/.test(src(`screens/${f}`)), `${f} asks the hook`)
 })
 
 // ---------------------------------------------------------------- badges

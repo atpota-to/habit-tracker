@@ -75,8 +75,11 @@ export function sameScreen(from, to) {
  *   action  the router's history action: 'PUSH' | 'REPLACE' | 'POP'
  *   me      your DID or { did, handle }, so your own profile and trackers
  *           belong to You and Trackers (nav.js#tabForPath)
+ *   place   the place the page being left is shown in, where that isn't its
+ *           address's (nav.js#placeOf: Notifications opened from Home's bell
+ *           is Home's, so the Home tab pressed there goes back up)
  */
-export function transitionFor(from, to, { action = 'PUSH', me } = {}) {
+export function transitionFor(from, to, { action = 'PUSH', me, place } = {}) {
   if (from == null || to == null) return null
   const a = norm(from)
   const b = norm(to)
@@ -96,7 +99,7 @@ export function transitionFor(from, to, { action = 'PUSH', me } = {}) {
   // A place's own page: from another place it is a tab change; from deeper
   // in the same place it goes back up (a tab tapped twice).
   if (isPlacePage(b)) {
-    const here = tabForPath(a, me)
+    const here = place || tabForPath(a, me)
     if (here !== tabForPath(b, me)) return 'tab'
     return 'back'
   }
