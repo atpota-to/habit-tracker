@@ -34,6 +34,16 @@ export const SPACE_COLLECTIONS = {
     // The private parts of areas (D-27, P8.4): a public folder's whole order
     // when it holds trackers kept here. Personal only, like entryPart.
     TRACKER_COLLECTIONS.folderPart,
+    // D-50: private check-ins and their occurrences, the clock of a tracker
+    // kept here, boards and their charts, and the private settings. Personal
+    // only. Each is written here only once the sign-in's grant lists it
+    // (state/spaceStore.js#personalKeeps).
+    TRACKER_COLLECTIONS.checkins,
+    TRACKER_COLLECTIONS.checkin,
+    TRACKER_COLLECTIONS.timer,
+    TRACKER_COLLECTIONS.dashboard,
+    TRACKER_COLLECTIONS.dashboardWidget,
+    TRACKER_COLLECTIONS.privateSettings,
   ],
   [SPACE_TYPES.group]: [
     TRACKER_COLLECTIONS.challenge,

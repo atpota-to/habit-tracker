@@ -312,7 +312,7 @@ import Testing
         s.setVisibility(mood, .space)
         #expect(s.visibility(of: mood) == .space && s.needsPrivateSpace && s.stillToPick.isEmpty)
         #expect(s.plan.apart == [mood] && !s.plan.checkins.contains { $0.ideas.contains(mood) })
-        #expect(s.joinSentence.hasSuffix("Mood stays on Trackers: a check-in is a public record, so it can’t ask about a tracker in a private space."))
+        #expect(s.joinSentence.hasSuffix("Mood stays on Trackers: a public check-in can’t ask about a private tracker."))
         // Made there, it is still apart, and nothing more needs the space.
         let space = "at:space/did:plc:me/app.ethogram.personal/self", uri = "\(space)/did:plc:me/app.ethogram.number/m"
         s.made(mood, uri: uri)

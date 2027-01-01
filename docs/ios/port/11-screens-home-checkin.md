@@ -3388,9 +3388,8 @@ States:
   on this device yet · 3 trackers`, `3 times between 10:00 and 20:00 on
   weekdays · 1 tracker`, `Twice a week · 4 trackers`, `When you start it · 2
   trackers`), prefixed `Paused · ` when paused; → setup. Then the privacy line
-  (`PrivacyNote` globe): `Anyone can look up when you checked in and what you
-  said no to, but the times stay on this device.` (on iOS always this line:
-  reminders stay on the device, §7.4).
+  (`PrivacyNote` globe): `Anyone can see when you check in and what you skip.
+  The times you set aren’t public.`
 - At 32: `You have 32 check-ins, the most there can be. Delete one to make
   another.`
 - Actions: `New check-in` (hidden while ordering and at 32) and, with more
@@ -4143,8 +4142,8 @@ Chrome:
   Words (check-areas at `ddecb23`): `They go in two areas: Training and
   Reading.` · `They go in one area: Training.` · some picks in none: `Two
   of them go in one area: Training.` · no area, no line. Nothing else on this step names an area.
-- When either is on: `Anyone can look up when you checked in and what you
-  said no to, but the times stay on this device.`
+- When either is on: `Anyone can see when you check in and what you skip. The
+  times you set aren’t public.`
 - With picks: `Who can see each one` (h2), `Public puts it on your profile,
   like a Bluesky post. Off your profile keeps it out of the feed here, but
   it’s still public data, like an unlisted link.`; one row per pick: a
@@ -4164,9 +4163,9 @@ Chrome:
   own app. Where a row offers it, one line with a lock follows the list's
   words: `A private space keeps it to only you, and it can’t be moved out
   later.` and `SpaceCopy.notEncrypted`. Such a pick joins no check-in, and the
-  sentence under the times says so: `{Mood} stays on Trackers: a check-in is a
-  public record, so it can’t ask about a tracker in a private space.` Where
-  spaces stop working before Finish, its row is open again, never public
+  sentence under the times says so: `{Mood} stays on Trackers: a public check-in
+  can’t ask about a private tracker.` (On the web it makes its check-in private,
+  D-50; the app has no private check-ins yet, I-148.) Where spaces stop working before Finish, its row is open again, never public
   because that is where it would have started.
 - **How far back** the picks from your other apps start, at the list's foot:
   `Books starts with everything already there, Songs played and Links saved

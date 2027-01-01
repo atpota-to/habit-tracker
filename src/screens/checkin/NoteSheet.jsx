@@ -3,7 +3,9 @@
 // with the answer; on an answer already logged it is written to that entry.
 import { useEffect, useRef, useState } from 'react'
 import { NoteInput, PrivacyNote, ResponsiveSheet } from '../../ui'
+import { SPACE_COPY } from '../../constants/spaces.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import { isSpaceUri } from '../../utils/spaceUri.js'
 import s from './Checkin.module.css'
 
 /**
@@ -52,9 +54,15 @@ export default function NoteSheet({ open, onClose, tracker, pending = false, dro
           maxLength={3000}
         />
       </div>
-      <PrivacyNote kind={isPublic ? 'public' : 'off-profile'} className={s.notePrivacy}>
-        {isPublic ? 'The note is public, like the answer.' : 'The note is off your profile, like the answer.'}
-      </PrivacyNote>
+      {isSpaceUri(tracker?.uri) ? (
+        <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.notePrivacy}>
+          The note is in your private space, like the answer.
+        </PrivacyNote>
+      ) : (
+        <PrivacyNote kind={isPublic ? 'public' : 'off-profile'} className={s.notePrivacy}>
+          {isPublic ? 'The note is public, like the answer.' : 'The note is off your profile, like the answer.'}
+        </PrivacyNote>
+      )}
     </ResponsiveSheet>
   )
 }

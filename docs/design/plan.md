@@ -108,6 +108,12 @@ that nothing on a phone's screen opens it (P24.5). Every detail of D-49 is a
 default the owner hasn't reviewed. Not in the iOS app (P24.6, iOS spec 00's
 C-318 and I-147).
 
+**Phase 25** (2027-01-01) is D-50: the private space also keeps the times set for
+check-ins, the settings nobody else needs, private check-ins, a private tracker's
+running clock, boards, and photos on private entries (P25.1 to P25.6; spec §10.54).
+None of it shows or moves until the lexicons are published (P25.7, the owner's), and
+nothing has met a real host (P25.8).
+
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -144,6 +150,10 @@ the plan can schedule:
    spec §10.27).
 
 **Known gaps** (none blocks a user; each is noted where it lives):
+- D-50's: a tab still open on a build from before it reads the public preferences
+  without the settings that moved, and takes their absence for the defaults until it
+  is reloaded; a device that hasn't loaded since a time was set elsewhere reminds at
+  the old one.
 - P6.18's: the harness can't end a session, fail one page or one
   collection, hold the store's own retry, push another device's edit or hold
   a Bluesky post, so those states were checked by reading the code; after a
@@ -1061,6 +1071,28 @@ Spec §6 "Search and commands", §8 "Keys", §10.53; architecture rule 20.
 - [ ] **P24.8** Later, if wanted: recents, entries and journal text in the
   search, `J` and `K` through lists.
 
+## Phase 25 · What else the private space keeps (D-50)
+
+- [x] **P25.1** The words under a check-in's times, in both apps and the policy.
+- [x] **P25.2** Set times and the settings nobody else needs in
+  `app.ethogram.privateSettings` (`utils/privateSettings.js`), with the public
+  record's `inPrivateSpace`. `check-private-space`, `check-sync`.
+- [x] **P25.3** Private check-ins (`utils/privateCheckins.js`), first run's too, and
+  their reminders (`backend/lib/push.js`). `check-private-space`,
+  `check-checkin-setup`, backend `check-push`.
+- [x] **P25.4** The running clock and boards of private trackers.
+  `check-private-space`.
+- [x] **P25.5** Photos on private entries: `GET /spaces/blob`
+  (`backend/lib/space-blob.js`), `services/privatePhotos.js`. Backend `check-spaces`.
+- [x] **P25.6** The Swift core knows the new collections; the app holds back where the
+  settings are kept privately.
+- [ ] **P25.7** Publish the lexicons (`docs/SETUP.md`'s status). Until then none of
+  P25.2 to P25.5 shows or moves anything (the owner's).
+- [ ] **P25.8** Look at it on a real account: that a token refresh brings the new
+  collections, a settings move, a private check-in on two devices, its reminder, a
+  photo (the owner's).
+- [ ] **P25.9** The iOS app: read and write all of it (iOS spec 00, I-148).
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -1068,6 +1100,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-01 | #224, claude/wizardly-wright-3jdux2 | P25.1 to P25.6: what else the private space keeps (web, server; iOS in part) | **The owner, with a phone shot of New check-in: is “Anyone can look up when you checked in and what you said no to, but the times stay on this device” true, and what else should private spaces hold? Then: fix the words, and do all of it.** Built as D-50 (spec §10.54, `docs/SPACES.md`): the sentence is two short ones in both apps; set times and five settings in `app.ethogram.privateSettings`; private check-ins; a private tracker's clock; boards; photos through `GET /spaces/blob`. Found on the way: a host lists a space type's collections in the grant when it issues or refreshes a token, so nothing is written before the grant names its collection (`spaceStore.personalKeeps`), and nobody has to sign in again; and a device that can't read moved settings must not take their absence for the defaults, so the public record says `inPrivateSpace`. New board’s line says where the board goes, and a tab signed out of in another one takes back the check-in times a load brought. All 52 web checks, the backend's, the design checks and axe on the changed screens pass; the Swift package was built and tested on Linux (four known `TypedNumberTests` checks fail there), nothing in Xcode. Checked against fakes only. **Next:** publish the lexicons (P25.7, the owner's), then P25.8. |
 | 2027-01-01 | #223, claude/awesome-brown-dezi8m | P17.3, P20.4; the web's splash, landing, first run and toast on iOS; the Apple Intelligence extras | **The owner: do everything the web had and iOS didn't, and the iOS extras left for later.** Written on Linux, so **nothing with a screen has been built, run or seen**: TrackerKit builds and its tests pass, the rest was parsed, and it all needs a Mac before a build goes out (`docs/ios/README.md`, "Next session"). **From the web**: accepting the terms and the two email rows, with Email Address in the privacy manifest and the App Store answers (C-311); the splash (C-312); the landing's second line, What else it does and How your data works (C-313); trackers suggested from the account's other apps (C-314); a private space on first run's last step (C-315); a toast that swipes away; the outbox trying again by itself (C-317). **iOS's own** (C-316): Log in your own words, a step of the log sheet; Your week on You, whose every figure is checked against the app's own; `LogRowIntent` for forms. **Faults mended on iOS**: a private part another device made during a load is never deleted (web-faults AY), the standings past 200 people, a saved book staying on the shelf, and two people running one group. The web's side of the faults is the row below. |
 | 2027-01-01 | #223, claude/awesome-brown-dezi8m | Faults noted and left (web, server, iOS) | **The owner: do the faults we had noted and left.** **A challenge with more than 200 people** showed 200 of them in no order, so the leader could be missing: the board is read best first by the view's own score, says how many it ranks, and your own row and rank are read when you are past the ones shown (`challengeService.js#loadChallengeStandings`, `groups.js#rankPage`; link previews and iOS the same). **A saved book or film** vanished from the shelf when the read after the save failed: what landed is shown and counted first (`library.js#withWritten`; iOS the same). **The daily email digest** began with the same account every day: now with whoever has waited longest (P17.5). **Two tabs, one record, a slow request**: one tab at a time sends a record's writes (`utils/tabTurn.js`, the Web Locks API; a frozen tab's turn is taken after 35 s). **A failed sign-in** from a public page comes back to it with a toast (`callback.js#beganAt`, `useAuth().signInFailed`; harness: `--sign-in fail`). **Two people running one group** (D-34; web-faults AB, AF, AG, AH, AJ, AK, AN, AO, AP, as iOS mended them): every write as the group reads its record again and writes only what was changed; what has gone isn't made again; other apps' fields stay. Invite is offered only where it can work, and a group's page has Report the group for whoever doesn't run it. `check-atgroups` has a second admin in it: 16 store cases, each failing on the code before. **iOS's sweep** could delete a private part made on another device while it loaded (AY, `StrayParts.swift`). No real group host, no second real device and no real mail run has seen any of it; no browser but Chromium ran the locks. **Main moved under it** (#228, speed): its saved book, shown from the host's own answers, stands, and an edit that landed before a later write failed shows too; a group's writes go over its own repo's records beside #228's split of the roster from who confirmed; the standings begun early ask as their page would (the same viewer, highest first). |
 | 2027-01-01 | #228, claude/intelligent-meitner-f6u25w | P22.8 to P22.12 | **Speed, the second round** (owner: merge, then start the next fixes). Five areas built side by side, each read by a second reviewer who tried to break it, put on one tree, and the whole attacked by five more (the launch, logged values, privacy, screens, the network), whose mends a fresh reviewer checked in turn. `docs/performance.md` has the figures. Opening the app again 0.86 to 0.34 s, and 8.7 to 0.8 s where the server never answers; the launch after an ordinary merge 7.5 to 4.0 s; saving a book 0.97 to 0.42 s; a shared tracker on slow 4G 5.2 to 3.8 s. **What the reviewers found and mended**, all before it shipped: a saved book could take off a day another device had counted, or write over a change made in Bookhive; a save under a read that came back stale, or never, was counted wrong or not at all; another tab's sign-out could be followed by the account's profile, spaces or groups written back to the device (`_leftHere`, `takeBack`); Support's forms sent the token before the session check; a picture that stopped half way held up a new build, and one that never ended filled memory; a shared link could stay on "Loading the tracker"; members said not to have confirmed who had; a picture imported from Bluesky was initials where Bluesky's picture host failed; a group's own member offered Join until the member list was in (`countsAsMember`). **Words**: after a session has ended, a page's line is "These may be out of date." alone, since the server did answer; the privacy policy says a browser keeps public pictures for up to 30 days and that small covers and profile pictures come from Bluesky's picture host (`POLICY_DATE` January 2, 2027; no legal review). **Checked**: every check script (51), the backend's, the iOS exporter writing nothing, the main timings again on the final tree, 274 screens shot before and after (phone in light, desktop in dark), the same but for the privacy page's date, and about 450 random stories of use, whose failures are the same on the build before (two tabs saving one record at once, #223). **Not checked**: Safari, a phone, a real account or host. Next: P22.7, the iOS app's launch first. |

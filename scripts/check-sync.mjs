@@ -402,6 +402,14 @@ class Host {
               for (const c of collection ? [collection] : ['*', ...new Set(all.map((r) => r.collection))]) await this.reads?.(c, space)
               return page(collection || !this.lists ? all : all.filter((r) => this.lists(r)), limit, cursor)
             },
+            getRecord: async ({ space, collection, rkey }) => {
+              await reach()
+              this.asked.push(`space getRecord ${collection.split('.').pop()}`)
+              await this.reads?.(collection, space, rkey)
+              const value = this.spaces.get(`${space}|${collection}/${rkey}`)
+              if (!value) throw xrpc(400, 'Could not locate record', 'RecordNotFound')
+              return { data: { uri: `${space}/${this.did}/${collection}/${rkey}`, cid: 'c', value: structuredClone(value) } }
+            },
             putRecord: write('put'),
             deleteRecord: write('delete'),
           },
@@ -426,12 +434,14 @@ const st = () => globalThis.__spaces || { status: 'unsupported', supported: fals
 export function getSpaceState() { return st() }
 export function allSpaceUris() { const s = st(); return [s.personal, ...(s.groups || []).map((g) => g.uri)].filter(Boolean) }
 export function subscribeSpaces(l) { (globalThis.__spaceListeners ||= new Set()).add(l); return () => globalThis.__spaceListeners.delete(l) }
+export const personalKeeps = () => !!getSpaceState().keeps
+export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalThis.__makeSpace() : null)
 `
 const COMPOSER = `export function openBskyCompose(p) { (globalThis.__composed ||= []).push(p) }`
 const STUBS = { 'toastStore.js': TOASTS, 'spaceStore.js': SPACES, 'uiStore.js': COMPOSER }
 const REAL_STATE = path.join(ROOT, 'src/state')
 const bundled = await esbuild.build({
-  stdin: { contents: `export * from ${JSON.stringify(path.join(STATE, 'trackerStore.js'))}\nexport { pageSignedIn } from ${JSON.stringify(path.join(STATE, 'deletionStore.js'))}\nexport { saveNow, sweepCopies, warmCopy } from ${JSON.stringify(path.join(STATE, 'deviceCopy.js'))}`, loader: 'js', resolveDir: REAL_STATE, sourcefile: 'check-sync-store.js' },
+  stdin: { contents: `export * from ${JSON.stringify(path.join(STATE, 'trackerStore.js'))}\nexport { pageSignedIn } from ${JSON.stringify(path.join(STATE, 'deletionStore.js'))}\nexport { saveNow, sweepCopies, warmCopy } from ${JSON.stringify(path.join(STATE, 'deviceCopy.js'))}\nexport { setCheckinDevice, deviceTimes, forgetCheckinDevice } from ${JSON.stringify(path.join(STATE, 'checkinDevice.js'))}`, loader: 'js', resolveDir: REAL_STATE, sourcefile: 'check-sync-store.js' },
   bundle: true,
   write: false,
   format: 'esm',
@@ -657,7 +667,9 @@ class Device {
       await this.store.saveNow() // what is asked for; when by itself, other cases say
       if (n) await wait(25)
       const copy = this.copy()
-      off = copy ? slices.filter((k) => show(copy[k] ?? null) !== show(JSON.parse(JSON.stringify(this.state[k] ?? null)))) : off
+      // The public check-in setup is saved, and the one screens read worked out.
+      const held = (k) => this.state[k === 'checkins' ? 'checkinSetup' : k]
+      off = copy ? slices.filter((k) => show(copy[k] ?? null) !== show(JSON.parse(JSON.stringify(held(k) ?? null)))) : off
     }
     if (off.length) throw new Error(`the copy isn’t the store’s: ${off}`)
   }
@@ -3594,7 +3606,7 @@ async function fullAccount() {
       [TC.like]: { one: { subject: 'at://did:plc:mira/app.ethogram.entry/1' } },
       [TC.block]: { sam: { subject: 'did:plc:sam' } },
       [TC.dashboard]: { board: { title: 'Board', widgets: [] } },
-      [TC.preferences]: { self: { theme: 'light' } },
+      [TC.preferences]: { self: { units: 'metric' } },
       [TC.progress]: { self: { claimedLevel: 2 } },
       [TC.referral]: { self: { referrer: 'did:plc:mira' } },
       [TC.profile]: { self: { displayName: 'Ada' } },
@@ -3617,7 +3629,9 @@ async function fullAccount() {
   w.host.spaces.set(`${space}|${TC.entry}/p1`, { tracker: pulse, trackerKind: 'number', date: '2026-10-17', value: 60, createdAt: '2026-10-17T10:00:00.000Z' })
   w.host.spaces.set(`${space}|${TC.entryPart}/row`, { entry: uri('entry', 'row'), tracker: uri('dataset', 'lifts'), fields: [{ key: 'weight', value: 80 }], createdAt: '2026-10-17T10:00:00.000Z' })
   w.host.spaces.set(`${space}|${TC.folderPart}/body`, { folder: uri('folder', 'body'), members: [pulse, uri('number', 'water')], createdAt: '2026-10-17T10:00:00.000Z' })
-  spacesAre(w.did)
+  w.host.spaces.set(`${space}|${TC.privateSettings}/self`, { theme: 'light', createdAt: '2026-10-17T10:00:00.000Z' })
+  w.host.spaces.set(`${space}|${TC.checkins}/self`, { checkins: [{ id: 'night', name: 'Night', trackers: [pulse] }], createdAt: '2026-10-17T10:00:00.000Z' })
+  spacesAre(w.did, { keeps: true })
   const d = w.device()
   d.local.set(`tracker-support-${w.did}`, JSON.stringify({ limits: { trackers: 3, boards: 0 }, active: false, endedAt: null }))
   await d.open()
@@ -3743,8 +3757,9 @@ check('an edit the host refuses goes back to the host’s copy, on screen and in
     'a tracker': [() => d.store.updateTracker(d.tracker(uri('number', 'water')), { name: 'Tea' }), () => d.tracker(uri('number', 'water')).value.name, 'Tea', 'Water'],
     'a number’s day': [() => d.store.editDay(d.tracker(uri('number', 'water')), '2026-10-05', 50), () => d.days(uri('number', 'water'))['2026-10-05'], 50, 5],
     'a session': [() => d.store.editTimeEntry(d.tracker(uri('time', 'focus')), d.rows(uri('time', 'focus')).find((e) => e.rkey === 's1'), { note: 'late' }), () => d.rows(uri('time', 'focus')).find((e) => e.rkey === 's1').value.note, 'late', undefined],
-    'the preferences': [() => d.store.savePreferences({ theme: 'dark' }), () => d.state.preferences.value.theme, 'dark', 'light'],
-    'the check-ins': [() => d.store.saveCheckins({ checkins: [] }), () => d.state.checkins.value.checkins.length, 0, 1],
+    'the preferences': [() => d.store.savePreferences({ units: 'imperial' }), () => d.state.preferences.value.units, 'imperial', 'metric'],
+    'the private settings': [() => d.store.savePreferences({ theme: 'dark' }), () => d.state.settings.value.theme, 'dark', 'light'],
+    'the check-ins': [() => d.store.saveCheckins({ checkins: [] }), () => d.state.checkins?.value.checkins.length, 0, 2],
     'the profile': [() => d.store.saveProfile({ displayName: 'Bea' }), () => d.state.profile.value.displayName, 'Bea', 'Ada'],
     'an area': [() => d.store.updateFolder(d.state.folders[0], { name: 'Mind' }), () => d.state.folders[0].value.name, 'Mind', 'Body'],
   }
@@ -3767,7 +3782,7 @@ check('an edit the host refuses goes back to the host’s copy, on screen and in
     eq([reads(), d.queued()], [theirs, []], what)
     await d.copied()
     const held = d.copy()
-    eq([held.trackers, held.entriesByTracker, held.preferences, held.checkins, held.profile, held.folders], [d.state.trackers, d.state.entriesByTracker, d.state.preferences, d.state.checkins, d.state.profile, d.state.folders], `${what}, in the snapshot`)
+    eq([held.trackers, held.entriesByTracker, held.preferences, held.checkins, held.profile, held.folders], [d.state.trackers, d.state.entriesByTracker, d.state.preferences, d.state.checkinSetup, d.state.profile, d.state.folders], `${what}, in the snapshot`)
     await d.load()
     eq(reads(), theirs, `${what}, after the next load`)
   }
@@ -4823,6 +4838,373 @@ check('a ledger that isn’t one reads as empty', async () => {
     eq(postsOf(w.host), ['Logged Read: 2 books'], bad)
     d.close()
   }
+})
+
+// ==== kept in the private space (D-50) ==========================================
+// The space's 'self' record of a collection, or any other row of it.
+const inSpaceOf = (w, kind, rkey = 'self') => w.host.spaces.get(`${personalOf(w.did)}|${TC[kind]}/${rkey}`) ?? null
+const putSpace = (w, kind, rkey, value) => w.host.spaces.set(`${personalOf(w.did)}|${TC[kind]}/${rkey}`, { $type: TC[kind], createdAt: '2026-10-01T10:00:00.000Z', ...value })
+const kept = (w, kind, rkey) => `${personalOf(w.did)}/${w.did}/${TC[kind]}/${rkey}`
+/** A world whose sign-in may write all of the personal space, with Water public and Pulse kept there. */
+function privateWorld({ records = {}, keeps = true } = {}) {
+  const w = world({ records: { [TC.number]: { water: WATER }, ...records } })
+  putSpace(w, 'number', 'pulse', { ...WATER, name: 'Pulse' })
+  spacesAre(w.did, { keeps })
+  return { ...w, pulse: kept(w, 'number', 'pulse') }
+}
+/** Nothing public names a space: the leak rule over the whole repo. */
+const noneLeaked = (w) => eq([...w.host.repo].filter(([, v]) => JSON.stringify(v).includes('at:space/')).map(([k]) => k), [], 'a public record names a space')
+const MORNING = { id: 'morning', name: 'Morning', trackers: [], schedule: { kind: 'times', perDay: 1 } }
+const namesOf = (rec) => (rec?.checkins || []).map((c) => c.id)
+
+check('settings move into the private space, and the public copy goes once they are there', async () => {
+  const w = privateWorld({ records: { [TC.preferences]: { self: { theme: 'dark', units: 'metric', defaultVisibility: 'unlisted', updatedAt: '2026-10-01T10:00:00.000Z' } } } })
+  const d = await w.device().open()
+  await d.load()
+  const open = w.host.get(TC.preferences, 'self')
+  const mine = inSpaceOf(w, 'privateSettings')
+  eq([open.theme, open.defaultVisibility, open.units, open.inPrivateSpace], [undefined, undefined, 'metric', true])
+  eq([mine.theme, mine.defaultVisibility, mine.units], ['dark', 'unlisted', undefined])
+  eq([d.state.settings.value.theme, d.state.settings.value.units, d.store.getDefaultVisibility()], ['dark', 'metric', 'unlisted'])
+  const n = w.host.writes.length
+  await d.load()
+  eq(w.host.writes.length, n, 'and nothing more is written')
+  await d.store.savePreferences({ theme: 'light', units: 'imperial' })
+  await d.settle()
+  eq([w.host.get(TC.preferences, 'self').theme, w.host.get(TC.preferences, 'self').units, inSpaceOf(w, 'privateSettings').theme], [undefined, 'imperial', 'light'])
+  d.close()
+})
+
+check('…not while the sign-in doesn’t cover it, and a host that refuses it loses nothing', async () => {
+  const records = { [TC.preferences]: { self: { theme: 'dark', updatedAt: '2026-10-01T10:00:00.000Z' } } }
+  const w = privateWorld({ keeps: false, records })
+  const d = await w.device().open()
+  await d.store.savePreferences({ theme: 'light' })
+  d.store.setCheckinDevice('morning', { times: ['08:00'] })
+  await d.settle()
+  eq([w.host.get(TC.preferences, 'self').theme, inSpaceOf(w, 'privateSettings')], ['light', null])
+  d.close()
+  const x = privateWorld({ records })
+  x.host.before = async (kind, collection) => {
+    if (collection === TC.privateSettings) throw xrpc(400, 'not in this type', 'InvalidRequest')
+  }
+  const e = await x.device().open()
+  await e.load()
+  eq([x.host.get(TC.preferences, 'self').theme, inSpaceOf(x, 'privateSettings'), e.state.settings.value.theme], ['dark', null, 'dark'])
+  e.close()
+})
+
+check('…and a device that can’t read them takes no default for a choice', async () => {
+  const paused = { autoShareEnabled: false, defaultVisibility: 'unlisted', updatedAt: '2026-10-01T10:00:00.000Z' }
+  const w = privateWorld({ records: { [TC.number]: { read: READ({ trigger: 'cadence' }, { goal: undefined }) }, [TC.preferences]: { self: paused } } })
+  const a = await w.device().open()
+  await a.load()
+  eq(w.host.get(TC.preferences, 'self').autoShareEnabled, undefined, 'moved')
+  a.close()
+  for (const says of [{ keeps: false, supported: false, personal: null, reason: 'backend' }, { keeps: true }]) {
+    spacesAre(w.did, says)
+    const b = await w.device().open()
+    const uri = w.uri('number', 'read')
+    b.store.markTrackerShared(uri)
+    await b.store.logNumber(b.tracker(uri), 2)
+    await b.settle()
+    await wait(50)
+    eq([postsOf(w.host).length, b.store.getDefaultVisibility()], [0, 'unlisted'], JSON.stringify(says))
+    b.close()
+  }
+})
+
+check('the times set for a check-in reach another device, the later change winning', async () => {
+  const w = privateWorld({ records: { [TC.checkins]: { self: { checkins: [MORNING] } } } })
+  const a = await w.device().open()
+  a.store.setCheckinDevice('morning', { times: ['08:00'], remind: true })
+  await a.settle()
+  eq(inSpaceOf(w, 'privateSettings').checkinTimes.map((t) => [t.checkin, t.times]), [['morning', ['08:00']]])
+  ok(!JSON.stringify([...w.host.repo]).includes('08:00'), 'nothing public says the time')
+  const b = await w.device().open()
+  eq([b.store.deviceTimes().morning.times, JSON.parse(b.local.get([...b.local.keys()].find((k) => k.includes('checkin') && b.local.get(k).includes('morning')))).morning.remind], [['08:00'], undefined], 'the time, never the reminder')
+  pass(MIN)
+  b.store.setCheckinDevice('morning', { times: ['09:30'] })
+  await b.settle()
+  await a.load()
+  eq(a.store.deviceTimes().morning.times, ['09:30'])
+  // Deleted: its times go too, and the other device doesn't put them back.
+  pass(MIN)
+  await b.load()
+  await b.store.deleteCheckin('morning')
+  await b.settle()
+  await a.load()
+  eq(inSpaceOf(w, 'privateSettings').checkinTimes || [], [])
+  a.close()
+  b.close()
+})
+
+check('a private space is made without a word when there are times to keep', async () => {
+  const w = world({ records: { [TC.checkins]: { self: { checkins: [MORNING] } } } })
+  spacesAre(w.did, { keeps: true, personal: null })
+  let made = 0
+  globalThis.__makeSpace = () => {
+    made++
+    spacesAre(w.did, { keeps: true })
+    return personalOf(w.did)
+  }
+  const d = w.device()
+  await d.open()
+  eq(made, 0, 'nothing to keep, none made')
+  d.store.setCheckinDevice('morning', { times: ['07:15'] })
+  await d.load()
+  await d.settle()
+  await wait(50)
+  await d.settle()
+  eq([made, inSpaceOf(w, 'privateSettings')?.checkinTimes?.[0]?.times], [1, ['07:15']])
+  delete globalThis.__makeSpace
+  d.close()
+})
+
+check('a private check-in: its setup, its days and its answers are all in the space', async () => {
+  const w = privateWorld({ records: { [TC.checkins]: { self: { checkins: [MORNING] } } } })
+  const notes = kept(w, 'list', 'notes')
+  putSpace(w, 'list', 'notes', { name: 'Notes', inputMethod: 'note' })
+  const d = await w.device().open()
+  const c = await d.store.createCheckin({ id: 'evening', name: 'Evening', trackers: [w.pulse, w.uri('number', 'water')], schedule: { kind: 'anytime' }, private: true })
+  eq([c.private, c.trackers.length], [true, 2])
+  const occ = await d.store.startOccurrence(c.id, '2026-10-18', 1)
+  await d.store.logNumber(d.tracker(w.pulse), 60)
+  const entry = d.rows(w.pulse)[0]
+  await d.store.answerOccurrence(occ, w.pulse, { entryRkey: entry.rkey })
+  const note = await d.store.addListEntry(d.tracker(notes), { text: 'Slept badly' })
+  await d.store.answerOccurrence(occ, notes, { entryRkey: note.rkey })
+  await d.store.finishOccurrence(d.store.occurrenceByRkey(occ.rkey))
+  await d.settle()
+  eq([namesOf(inSpaceOf(w, 'checkins')), namesOf(w.host.get(TC.checkins, 'self'))], [['evening'], ['morning']])
+  const held = inSpaceOf(w, 'checkin', occ.rkey)
+  eq([held.answered, held.entries, !!held.finishedAt], [[w.pulse, notes], [kept(w, 'entry', note.rkey)], true])
+  ok(!('private' in inSpaceOf(w, 'checkins').checkins[0]), 'the mark is the app’s, never stored')
+  eq(w.host.all(TC.checkin), [], 'no public occurrence')
+  noneLeaked(w)
+  // Another device reads the same, in the order the private record keeps.
+  const b = await w.device().open()
+  eq([b.store.getCheckins().map((x) => [x.id, !!x.private]), b.state.checkinRecords.map((r) => [r.rkey, !!r.space])], [[['morning', false], ['evening', true]], [[occ.rkey, true]]])
+  await b.store.reorderCheckins(['evening', 'morning'])
+  await b.settle()
+  await d.load()
+  eq(d.store.getCheckins().map((x) => x.id), ['evening', 'morning'])
+  // A public one still can't ask about a private tracker.
+  eq(await d.store.toggleCheckinTracker('morning', w.pulse), null)
+  await d.settle()
+  noneLeaked(w)
+  d.close()
+  b.close()
+})
+
+check('making a check-in private moves it, the public one going last; a refusal leaves it public', async () => {
+  const records = { [TC.checkins]: { self: { checkins: [MORNING, { ...MORNING, id: 'noon', name: 'Noon' }] } }, [TC.checkin]: { 'morning-2026-10-18-1': { checkin: 'morning', date: '2026-10-18', answered: [], startedAt: '2026-10-18T08:00:00.000Z' } } }
+  const w = privateWorld({ records })
+  const d = await w.device().open()
+  await d.store.updateCheckin('morning', { private: true })
+  await d.settle()
+  await wait(50)
+  await d.settle()
+  eq([namesOf(inSpaceOf(w, 'checkins')), namesOf(w.host.get(TC.checkins, 'self'))], [['morning'], ['noon']])
+  const order = w.host.writes.filter(([, c]) => c === TC.checkins).map(([, , , r]) => namesOf(r).join())
+  ok(order.indexOf('morning') < order.indexOf('noon'), `the space’s copy first: ${order}`)
+  // Today's occurrence was public; the next answer takes it along.
+  const occ = d.store.occurrenceByRkey('morning-2026-10-18-1')
+  await d.store.skipOccurrence(occ, w.pulse)
+  await d.settle()
+  await wait(50)
+  await d.settle()
+  eq([w.host.get(TC.checkin, occ.rkey), inSpaceOf(w, 'checkin', occ.rkey)?.skipped], [undefined, [w.pulse]])
+  // And back: its public copy again, without the private tracker it asked.
+  await d.store.updateCheckin('morning', { private: false })
+  await d.settle()
+  eq([namesOf(inSpaceOf(w, 'checkins')), namesOf(w.host.get(TC.checkins, 'self')).sort()], [[], ['morning', 'noon']])
+  noneLeaked(w)
+  d.close()
+
+  const x = privateWorld({ records })
+  x.host.before = async (kind, collection, rkey, record) => {
+    if (collection === TC.checkins && namesOf(record).includes('morning') && !namesOf(record).includes('noon')) throw xrpc(400, 'not in this type', 'InvalidRequest')
+  }
+  const e = await x.device().open()
+  await e.store.updateCheckin('morning', { private: true })
+  await e.settle()
+  await wait(50)
+  await e.settle()
+  eq([namesOf(x.host.get(TC.checkins, 'self')), e.store.getCheckins().map((c) => [c.id, !!c.private])], [['morning', 'noon'], [['morning', false], ['noon', false]]])
+  e.close()
+})
+
+check('a pause reaches the public check-ins and the private ones', async () => {
+  const w = privateWorld({ records: { [TC.checkins]: { self: { checkins: [MORNING] } } } })
+  putSpace(w, 'checkins', 'self', { checkins: [{ ...MORNING, id: 'night', name: 'Night' }] })
+  const d = await w.device().open()
+  await d.store.pauseCheckins('2026-10-25T00:00:00.000Z')
+  await d.settle()
+  eq([w.host.get(TC.checkins, 'self').pausedUntil, inSpaceOf(w, 'checkins').pausedUntil], ['2026-10-25T00:00:00.000Z', '2026-10-25T00:00:00.000Z'])
+  pass(HOUR)
+  await d.store.resumeCheckins()
+  await d.settle()
+  eq([w.host.get(TC.checkins, 'self').pausedUntil, inSpaceOf(w, 'checkins').pausedUntil, d.store.checkinsPaused()], [undefined, undefined, false])
+  d.close()
+})
+
+check('a clock on a private tracker shows on another device, and never in the public record', async () => {
+  const w = privateWorld()
+  putSpace(w, 'time', 'focus', { name: 'Focus', inputMethod: 'clock' })
+  const focus = kept(w, 'time', 'focus')
+  const a = await w.device().open()
+  await a.store.startClock(a.tracker(focus), { category: null })
+  await a.settle()
+  eq([a.store.isLocalClock(), inSpaceOf(w, 'timer')?.tracker, w.host.get(TC.timer, 'self')], [false, focus, undefined])
+  const b = await w.device().open()
+  eq(b.state.runningTimer?.trackerUri, focus)
+  pass(10 * MIN)
+  await b.store.stopClock()
+  await b.settle()
+  await a.load()
+  eq([a.state.runningTimer, inSpaceOf(w, 'timer'), a.rows(focus).map((r) => r.value.value)], [null, null, [600]])
+  // One clock for the account: starting a public one stops the private one.
+  w.host.put(TC.time, 'read', { $type: TC.time, name: 'Read', inputMethod: 'clock', createdAt: '2026-10-01T10:00:00.000Z' })
+  await a.load()
+  await a.store.startClock(a.tracker(focus))
+  await a.settle()
+  await b.load()
+  pass(5 * MIN)
+  await b.store.startClock(b.tracker(w.uri('time', 'read')))
+  await b.settle()
+  await a.load()
+  eq([a.state.runningTimer.trackerUri, inSpaceOf(w, 'timer'), a.rows(focus).map((r) => r.value.value).sort()], [w.uri('time', 'read'), null, [300, 600]])
+  noneLeaked(w)
+  a.close()
+  b.close()
+})
+
+check('…and two devices’ clocks, one in each repo: the earlier stops where the later began', async () => {
+  const w = privateWorld({ records: { [TC.time]: { read: { name: 'Read', inputMethod: 'clock' } } } })
+  putSpace(w, 'time', 'focus', { name: 'Focus', inputMethod: 'clock' })
+  const focus = kept(w, 'time', 'focus')
+  const a = await w.device().open()
+  const b = await w.device().open()
+  await a.go(false)
+  await a.store.startClock(a.tracker(focus))
+  pass(20 * MIN)
+  await b.store.startClock(b.tracker(w.uri('time', 'read')))
+  await b.settle()
+  pass(MIN)
+  await a.go(true)
+  await a.load()
+  await wait(50)
+  await a.settle()
+  eq([a.state.runningTimer?.trackerUri, a.rows(focus).map((r) => r.value.value), inSpaceOf(w, 'timer')], [w.uri('time', 'read'), [1200], null])
+  noneLeaked(w)
+  a.close()
+  b.close()
+})
+
+check('a new board is kept in the space and charts a private tracker beside a public one', async () => {
+  const w = privateWorld()
+  const d = await w.device().open()
+  const board = await d.store.createDashboard({ title: 'Body' })
+  await d.store.createWidget(board.uri, { tracker: w.pulse, type: 'line' })
+  await d.store.createWidget(board.uri, { tracker: w.uri('number', 'water'), type: 'bar' })
+  await d.settle()
+  eq([w.host.all(TC.dashboard).length, w.host.all(TC.dashboardWidget).length, inSpaceOf(w, 'dashboard', board.rkey).widgets.length], [0, 0, 2])
+  const b = await w.device().open()
+  eq(b.store.widgetsForDashboard(board.uri).map((x) => x.value.tracker), [w.pulse, w.uri('number', 'water')])
+  await b.store.deleteDashboard(b.state.dashboards[0])
+  await b.settle()
+  eq([inSpaceOf(w, 'dashboard', board.rkey), [...w.host.spaces.keys()].filter((k) => k.includes(TC.dashboardWidget)).length], [null, 0])
+  noneLeaked(w)
+  d.close()
+  b.close()
+})
+
+const PUBLIC_BOARD = (did) => ({
+  [TC.dashboard]: { body: { title: 'Body', widgets: [`at://${did}/${TC.dashboardWidget}/one`] } },
+  [TC.dashboardWidget]: { one: { dashboard: `at://${did}/${TC.dashboard}/body`, tracker: `at://${did}/${TC.number}/water`, type: 'bar' } },
+})
+function boardWorld(opts) {
+  const w = privateWorld(opts)
+  for (const [collection, list] of Object.entries(PUBLIC_BOARD(w.did))) for (const [rkey, value] of Object.entries(list)) w.host.put(collection, rkey, { $type: collection, createdAt: '2026-10-01T10:00:00.000Z', ...value })
+  return w
+}
+
+check('a public board moves whole when a private tracker is charted on it', async () => {
+  const w = boardWorld()
+  const d = await w.device().open()
+  const board = d.state.dashboards[0]
+  eq([d.store.boardTakes(board, d.tracker(w.pulse)), d.store.boardTakes(board, d.tracker(w.uri('number', 'water')))], ['moves', 'yes'])
+  const chart = await d.store.createWidget(board.uri, { tracker: w.pulse, type: 'line' })
+  ok(chart, 'the chart is made')
+  await d.settle()
+  await wait(50)
+  await d.settle()
+  eq([w.host.all(TC.dashboard).length, w.host.all(TC.dashboardWidget).length, inSpaceOf(w, 'dashboard', 'body').widgets], [0, 0, [kept(w, 'dashboardWidget', 'one'), chart.uri]])
+  eq([d.state.dashboards.length, d.state.dashboards[0].rkey, d.store.widgetsForDashboard(d.state.dashboards[0].uri).length], [1, 'body', 2])
+  noneLeaked(w)
+  d.close()
+})
+
+check('…cut short, the next load finishes it; refused, it stays public; not covered, it can’t', async () => {
+  const w = boardWorld()
+  const d = await w.device().open()
+  // The space has its copies and the page goes before the public ones do.
+  w.host.before = async (kind, collection) => {
+    if (kind === 'delete') throw lost()
+  }
+  await d.store.createWidget(d.state.dashboards[0].uri, { tracker: w.pulse, type: 'line' })
+  await d.settle()
+  d.kill()
+  w.host.before = null
+  eq([w.host.all(TC.dashboard).length, !!inSpaceOf(w, 'dashboard', 'body')], [1, true])
+  const b = await w.device().open()
+  await wait(50)
+  await b.settle()
+  eq([b.state.dashboards.map((x) => !!x.space), w.host.all(TC.dashboard).length, w.host.all(TC.dashboardWidget).length], [[true], 0, 0])
+  b.close()
+
+  const x = boardWorld()
+  x.host.before = async (kind, collection, rkey, record) => {
+    if (JSON.stringify(record || '').includes('at:space/')) throw xrpc(400, 'not in this type', 'InvalidRequest')
+  }
+  const e = await x.device().open()
+  await e.store.createWidget(e.state.dashboards[0].uri, { tracker: x.pulse, type: 'line' })
+  await e.settle()
+  await wait(50)
+  await e.load()
+  eq([x.host.all(TC.dashboard).length, x.host.all(TC.dashboardWidget).length, e.state.dashboards.map((r) => !!r.space)], [1, 1, [false]])
+  e.close()
+
+  const y = boardWorld({ keeps: false })
+  const f = await y.device().open()
+  eq([f.store.boardTakes(f.state.dashboards[0], f.tracker(y.pulse)), await f.store.createWidget(f.state.dashboards[0].uri, { tracker: y.pulse, type: 'line' })], ['no', null])
+  ok(f.said().includes('This tracker can’t go on this board.'), f.said())
+  const made = await f.store.createDashboard({ title: 'New' })
+  await f.settle()
+  eq([!!made.space, y.host.all(TC.dashboard).length], [false, 2])
+  noneLeaked(y)
+  f.close()
+})
+
+check('private check-ins and boards are held while the space can’t be read, and gone where spaces don’t work', async () => {
+  const w = privateWorld()
+  putSpace(w, 'checkins', 'self', { checkins: [{ ...MORNING, id: 'night', name: 'Night' }] })
+  putSpace(w, 'dashboard', 'body', { title: 'Body', widgets: [] })
+  putSpace(w, 'privateSettings', 'self', { theme: 'dark' })
+  const d = await w.device().open()
+  const held = () => [d.store.getCheckins().map((c) => c.id), d.state.dashboards.length, d.state.settings?.value.theme ?? null]
+  eq(held(), [['night'], 1, 'dark'])
+  w.host.reads = async (collection, space) => {
+    if (space) throw xrpc(500, 'down')
+  }
+  await d.load()
+  eq(held(), [['night'], 1, 'dark'], 'its host is down')
+  w.host.reads = null
+  globalThis.__spaces = { status: 'unsupported', supported: false, reason: 'pds', personal: null, groups: [] }
+  await d.load()
+  eq(held(), [[], 0, 'dark'], 'known not to work: the settings stay')
+  d.close()
 })
 
 for (const [n, [name, fn]] of cases.entries()) {

@@ -31,6 +31,9 @@ public struct PreferencesValue: LexiconRecord {
     public var haptics: Bool? { get { read("haptics") } set { write("haptics", newValue) } }
     /// Off-lexicon (§2.10): the Post to Bluesky as you log switch.
     public var autoShareEnabled: Bool? { get { read("autoShareEnabled") } set { write("autoShareEnabled", newValue) } }
+    /// The theme, the defaults and the posting switch are kept in the private
+    /// space (D-50): absent here, they aren't what the account chose.
+    public var inPrivateSpace: Bool? { get { read("inPrivateSpace") } set { write("inPrivateSpace", newValue) } }
     public var createdAt: String? { get { read("createdAt") } set { write("createdAt", newValue) } }
     public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
 
@@ -51,8 +54,42 @@ public struct PreferencesValue: LexiconRecord {
     public var effectiveShowStreak: Bool { raw["showStreak"] == .bool(true) }
     /// JS `haptics !== false`.
     public var effectiveHaptics: Bool { raw["haptics"] != .bool(false) }
-    /// JS `autoShareEnabled !== false` (absent is on).
-    public var effectiveAutoShareEnabled: Bool { raw["autoShareEnabled"] != .bool(false) }
+    /// JS `autoShareEnabled !== false` (absent is on, unless it is kept in
+    /// the private space, which this app doesn't read: then nothing posts).
+    public var effectiveAutoShareEnabled: Bool {
+        raw["autoShareEnabled"] == nil && raw["inPrivateSpace"] == .bool(true) ? false : raw["autoShareEnabled"] != .bool(false)
+    }
+}
+
+/// `app.ethogram.privateSettings` (rkey "self", the personal space only):
+/// what the web moved out of the public preferences (D-50), and the times set
+/// for each check-in. The model knows it; the app doesn't read it yet.
+public struct PrivateSettingsValue: LexiconRecord {
+    public static let collection = TrackerCollection.privateSettings
+    public var raw: JSONObject
+    public init(raw: JSONObject) { self.raw = raw }
+
+    public var checkinTimes: [CheckinTimes]? { get { read("checkinTimes") } set { write("checkinTimes", newValue) } }
+    public var theme: ThemePreference? { get { read("theme") } set { write("theme", newValue) } }
+    public var haptics: Bool? { get { read("haptics") } set { write("haptics", newValue) } }
+    public var defaultVisibility: TrackerVisibility? { get { read("defaultVisibility") } set { write("defaultVisibility", newValue) } }
+    public var defaultEngagement: Engagement? { get { read("defaultEngagement") } set { write("defaultEngagement", newValue) } }
+    public var autoShareEnabled: Bool? { get { read("autoShareEnabled") } set { write("autoShareEnabled", newValue) } }
+    public var createdAt: String? { get { read("createdAt") } set { write("createdAt", newValue) } }
+    public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
+}
+
+/// `#checkinTimes`: when one check-in asks, "HH:MM"; `from` and `to` are a
+/// random schedule's window.
+public struct CheckinTimes: LexiconObject {
+    public var raw: JSONObject
+    public init(raw: JSONObject) { self.raw = raw }
+
+    public var checkin: String? { get { read("checkin") } set { write("checkin", newValue) } }
+    public var times: [String]? { get { read("times") } set { write("times", newValue) } }
+    public var from: String? { get { read("from") } set { write("from", newValue) } }
+    public var to: String? { get { read("to") } set { write("to", newValue) } }
+    public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
 }
 
 /// `#bskyGraph`: which of the account's Bluesky lists count here, and whom of

@@ -173,9 +173,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 318 rulings (§7, C-1 to C-318). §4 says where
+   concurrency rules (§6) and 319 rulings (§7, C-1 to C-319). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-319, and a new question I-148.
+   free number, C-320, and a new question I-149.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2183,6 +2183,12 @@ stands on its default until you answer. These matter most:
   mark with no word that opens a short sheet. Not carried: the app keeps its
   row, its StoreKit sheet and the heart chip. The other choice is the port,
   the badge first, once it can be built and seen on a Mac.
+- **I-148 What else the private space keeps** (web D-50, 2027-01-01): on the web
+  check-ins can be private, and set times, a few settings, a private tracker's clock,
+  boards and photos go to the private space. Not carried but for the words and a
+  holdback: where the web has moved the settings, the app posts nothing by itself and
+  starts a tracker off your profile until you set either here. The port is its own
+  piece of work on a Mac.
 - **I-145 Notifications from Home's bell goes back to Home** (web plan
   P7.9, 2027-01-01): on the web a page under You goes back to where it was
   opened, and one opened from Home stays in Home with its tab lit. Not
@@ -3642,6 +3648,13 @@ What the research could not confirm without Xcode, and what the build found:
     reads those files, so none was run.
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers: C-311 and I-146.
+- 2027-01-01 (Linux cloud session, no Xcode), what else the private space keeps (web D-50, web spec §10.54):
+  - Carried: the sentence under a check-in's times; the model (`privateSettings`, the personal space's six new
+    collections, `order`, `inPrivateSpace`); the holdback (C-319); a chart kept where its board is.
+  - Not carried: everything a person would see of it (I-148).
+  - The package was built and its whole suite run on Linux (only `TypedNumberTests`' four known Linux checks fail).
+    No file of the app itself changed. The exporters wrote nothing.
+  - The next free numbers, once it met first run's private space (C-315, whose sentence it reworded): C-320 and I-149.
 - 2027-01-01 (Linux cloud session, no Xcode), Support the app on the web (web plan P18.8, D-47, web spec §10.52):
   - The owner, from a phone shot of the web's Support sheet: the way to it was buried in Settings, and it had no
     price and little to look at; then that the badge should be a badge with no word, with a sheet behind it. On the
@@ -3685,4 +3698,4 @@ What the research could not confirm without Xcode, and what the build found:
     session](#next-session-start-here).
   - Not in this: the badge beside your name (I-144) and Notifications from Home's bell (I-145), which are still the
     owner's to ask for.
-  - The next free numbers, with what `main` had taken meanwhile: C-319 and I-148.
+  - The next free numbers, with what `main` had taken meanwhile: C-320 and I-149.

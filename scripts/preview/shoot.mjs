@@ -360,11 +360,13 @@ Flags
                        app; <name>-carried-… the reloaded boot screen when the harness catches it;
                        with --motion, <name>-reveal-<ms>ms-… frames from the reveal's start: the
                        words going, then the crossfade)
-  --spaces [off]       serve atproto Spaces (the space: grant, two spaces, /spaces/read);
+  --spaces [off|early] serve atproto Spaces (the space: grant, two spaces, /spaces/read);
                        \`--spaces off\` serves none, as plain runs do (no grant, no space XRPC), and
                        says so: a device where spaces don't work (ENABLE_SPACES off, another
                        host) for --variant private-fields, its snapshot without the parts.
-                       The file name says -with-spaces or -spaces-off
+                       \`--spaces early\`: a sign-in that may not keep check-ins, settings,
+                       clocks or boards there yet (D-50). The file name says -with-spaces,
+                       -spaces-off or -early
   --groups             serve Atmosphere Groups too (implies --spaces): a fake group
                        host with two groups, an invite, three groups that aren't yours (Tuesday
                        Track Club asks people in: track.groups.test), /groups/* (scripts/preview/groups.mjs)
@@ -523,6 +525,7 @@ function parseArgs(argv) {
     expect: null,
     expectPath: null,
     spaces: false,
+    spacesEarly: false, // --spaces early: the sign-in predates D-50's collections
     spacesOff: false, // --spaces off: none served, and said so (private-fields)
     groups: false,
     groupSession: false,
@@ -635,8 +638,9 @@ function parseArgs(argv) {
       // `--spaces off` (P8.3): the word is the flag's, never a target.
       const { mode, next } = parseSpaces(argv, i)
       i = next
-      o.spaces = mode === 'on'
+      o.spaces = mode !== 'off'
       o.spacesOff = mode === 'off'
+      o.spacesEarly = mode === 'early'
     } else if (a === '--groups') {
       o.groups = true
       o.spaces = true
@@ -1142,11 +1146,19 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
 
 const accountRepo = (other, { state, repos }) => (state.repos[other.did] ??= makeRepo({ did: other.did, records: repos?.[other.did] || {} }))
 
+const PERSONAL = createRequire(import.meta.url)('../../lexicons/app.ethogram.personal.json')
+const SINCE_D47 = /\.(checkins?|timer|dashboard(\.widget)?|privateSettings)$/
+function personalGrant(early = false) {
+  const q = new URLSearchParams()
+  for (const c of PERSONAL.defs.main.collections) if (!early || !SINCE_D47.test(c)) q.append('collection', c)
+  return `atproto space:${PERSONAL.id}?${q}`
+}
+
 function handleBff(repo, fixture, pathname, searchParams, method, postData, spaces, loggedOut = false, extra = null) {
   if (extra?.deleting) return extra.deleting
   const route = pathname.slice(BFF_PATH.length) || '/'
   // Stripe (--stripe, and the checkout hand-off), blob uploads: flags.mjs.
-  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, stripe: extra.stripe, limits: extra.limits, prices: extra.prices, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
+  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, query: searchParams, stripe: extra.stripe, limits: extra.limits, prices: extra.prices, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
   if (own) return own
   // --groups: the fake group host behind /groups/* (scripts/preview/groups.mjs).
   const grp = extra?.groups ? extra.groups.handle(route, { http: method.http, postData, query: searchParams }) : null
@@ -1173,6 +1185,9 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
       // asked for the `space:` OAuth grants. spaceService.probeSupport reads
       // exactly this before it will even try listSpaces.
       capabilities: { spaces: !!spaces, accountDeletion: true, ...(extra?.groups ? { groups: true, groupHost: 'groups.test', groupGrant: true } : {}), ...said.capabilities },
+      // What the sign-in may write, the personal space's collections named as
+      // its published type declares them (--spaces early: before D-50's).
+      ...(spaces ? { grants: { scope: personalGrant(extra?.spacesEarly), anyCollection: true, missingAppCollections: [] } } : {}),
       ...deletionSession(extra?.deletion),
       ...(said.terms ? { terms: said.terms } : {}),
       ...(said.email ? { email: said.email } : {}),
@@ -1856,7 +1871,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { accounts: opts.accounts, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email }
+  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
   // --upload fixture:<name>: the sample built for this run's moment (and zone).
@@ -2281,7 +2296,7 @@ async function main() {
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, pictures: opts.pictures, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
         // Every write the app makes lands in the fake PDS (and is echoed with
         // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })

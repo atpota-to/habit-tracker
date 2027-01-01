@@ -157,25 +157,6 @@ export function reminderPrivacy(kind) {
 }
 
 /**
- * The When section's privacy line while this device has reminders on, in
- * place of utils/checkinSetup.js#PRIVACY_LINE, whose "the times stay on this
- * device" would no longer be true. True with reminders on or off, so it is
- * the one to show whenever this app's server may hold this device's times
- * (deviceReminds), including while a change to that waits for the network.
- */
-export const PRIVACY_LINE_REMINDING = 'Anyone can look up when you checked in and what you said no to, but not the times.'
-
-/**
- * Does this device remind about any check-in, so this app's server may hold
- * its times? `deviceSnap` is state/checkinDevice.js#getCheckinDevice()'s
- * snapshot. Pages that show the check-ins privacy line pick
- * PRIVACY_LINE_REMINDING when it does (the list, first run).
- */
-export function deviceReminds(deviceSnap) {
-  return Object.values(deviceSnap?.checkins || {}).some((v) => v?.remind === true)
-}
-
-/**
  * The reminders switch on a check-in's setup:
  *   input  { support, eligibility, config, permission, online, on, pending, busy }
  *            support      pushSupportFrom's word

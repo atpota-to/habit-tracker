@@ -551,6 +551,14 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     load with the palette's chunk. The palette reads what the device
     holds; the one thing it asks the network for is a people search, and
     only for a search that asks for people (`isPeopleQuery`).
+21. **The private space is asked for, never assumed** (D-50). Whatever keeps
+    something new there asks `spaceStore#personalKeeps` (a screen,
+    `hooks/usePersonalKeeps.js`) first and does what it did before where the
+    answer is no. Settings are read from `state.settings` and check-ins from
+    `state.checkins`, where the public and the private record are one, never
+    from `state.preferences` or `state.checkinSetup`. Nothing takes a setting's
+    absence for a choice until `settingsSettled()`. What others can see is made
+    of `publicOccurrences` only.
 
 ## Theme
 

@@ -18,6 +18,7 @@ import Testing
         "app.ethogram.dashboard", "app.ethogram.dashboard.widget", "app.ethogram.preferences",
         "app.ethogram.progress", "app.ethogram.referral", "app.ethogram.profile",
         "app.ethogram.timer", "app.ethogram.checkins", "app.ethogram.checkin",
+        "app.ethogram.privateSettings",
     ]
 
     /// Node: backend/lib/scopes.js APP_COLLECTIONS.
@@ -35,7 +36,7 @@ import Testing
     @Test func theRegistry() {
         #expect(trackerNS == "app.ethogram")
         #expect(singletonRkey == "self")
-        #expect(TrackerCollection.allCases.count == 25)
+        #expect(TrackerCollection.allCases.count == 26)
         #expect(TrackerCollection.allCases.map(\.nsid) == Self.registry)
         #expect(TrackerCollection.dashboardWidget.nsid == "app.ethogram.dashboard.widget")
     }
@@ -56,8 +57,8 @@ import Testing
 
     @Test func singletonsAndSpaceOnly() {
         #expect(TrackerCollection.allCases.filter(\.isSingleton)
-            == [.preferences, .progress, .referral, .profile, .timer, .checkins])
-        #expect(TrackerCollection.allCases.filter(\.isSpaceOnly) == [.entryPart, .folderPart])
+            == [.preferences, .progress, .referral, .profile, .timer, .checkins, .privateSettings])
+        #expect(TrackerCollection.allCases.filter(\.isSpaceOnly) == [.entryPart, .folderPart, .privateSettings])
         for part in [TrackerCollection.entryPart, .folderPart] {
             #expect(!part.isSingleton)
             #expect(part.substrate == nil)
@@ -67,7 +68,7 @@ import Testing
         #expect(TrackerCollection.allCases.filter { !$0.isSpaceOnly }.map(\.nsid)
             .sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) } == Self.appCollections)
         #expect(TrackerCollection.allCases.filter(\.isSpaceOnly).map(\.nsid)
-            == ["app.ethogram.entryPart", "app.ethogram.folderPart"])
+            == ["app.ethogram.entryPart", "app.ethogram.folderPart", "app.ethogram.privateSettings"])
     }
 
     @Test func substrates() {

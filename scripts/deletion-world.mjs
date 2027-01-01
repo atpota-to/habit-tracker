@@ -52,6 +52,7 @@ export async function bundleApp() {
         export * as deletion from ${from('src/state/deletionStore.js')}
         export * as service from ${from('src/services/accountDeletionService.js')}
         export * as store from ${from('src/state/trackerStore.js')}
+        export { setCheckinDevice } from ${from('src/state/checkinDevice.js')}
         export * as spaces from ${from('src/state/spaceStore.js')}
         export * as outbox from ${from('src/state/outbox.js')}
         export * as toasts from ${from('src/state/toastStore.js')}

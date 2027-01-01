@@ -75,8 +75,8 @@ public struct CheckinPlan: Sendable, Hashable {
     public var left: [FirstRunIdea]
     /// The picks a check-in can ask.
     public var askable: [FirstRunIdea]
-    /// The picks kept in a private space: a check-in is a public record, so it
-    /// never asks about one.
+    /// The picks kept in a private space: this app's check-ins are public
+    /// records (I-148), so none asks about one.
     public var apart: [FirstRunIdea]
     /// The picks Apple Health fills in, so no check-in asks them either
     /// (Swift only: 25 §3.1; empty on the web's path).
@@ -366,7 +366,7 @@ public enum FirstRun {
         if !plan.apart.isEmpty, !checkins.isEmpty || plan.askable.isEmpty {
             let n = plan.apart.count
             parts.append("\(n <= 3 ? who(plan.apart) : "\(GoalPace.cap(numberWord(n))) of them") \(stays(n)) on Trackers: "
-                + "a check-in is a public record, so it can’t ask about a tracker in a private space.")
+                + "a public check-in can’t ask about a private tracker.")
         }
         return parts.joined(separator: " ")
     }

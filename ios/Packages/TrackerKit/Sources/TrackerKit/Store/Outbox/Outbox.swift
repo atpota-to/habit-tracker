@@ -105,7 +105,7 @@ import Foundation
     public func removeQueued(where isGone: (OutboxOp) throws -> Bool) throws -> [OutboxOp] {
         let gone = Self.ordered(try ops.values.filter(isGone))
         guard !gone.isEmpty else { return [] }
-        let isPart: (OutboxOp) -> Bool = { TrackerCollection(nsid: $0.collection)?.isSpaceOnly == true }
+        let isPart: (OutboxOp) -> Bool = { PartBackstop.parent(of: $0.collection) != nil }
         try log.append((gone.filter(isPart) + gone.filter { !isPart($0) }).map { .del($0.key) })
         for op in gone { drop(op.key) }
         tidy(after: gone)

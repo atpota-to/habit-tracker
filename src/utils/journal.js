@@ -195,13 +195,6 @@ export function choiceOptions(vocabulary = [], current = '') {
 }
 
 /**
- * Photos go up to the public repo's blob store and are shown through a
- * public URL, so a tracker in a private space takes none yet (docs/SPACES.md,
- * the leak rule). The composer says so in place of Add photos.
- */
-export const SPACE_PHOTOS = 'Photos can’t go in a private space yet.'
-
-/**
  * The confirm before deleting an entry with photos: `{ title, text }`. Such a
  * delete has no Undo, because the PDS lets go of the photos with the record
  * and a re-put of the old one would be refused.

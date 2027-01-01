@@ -6,8 +6,6 @@
 //                  the press itself (Safari needs the gesture), then turns the
 //                  reminder on or off on the backend
 //   r.kind         the schedule kind as edited (the privacy sentence's word)
-//   r.reminding    this app's server holds, or after Save will hold, this
-//                  device's times for it (the When line changes)
 //   r.afterSave(res, draft)   after the page's Save: send what was saved
 //   r.discard()    drop a choice that was waiting for Save
 //   r.forget()     the check-in is being deleted: drop its reminder
@@ -499,11 +497,6 @@ export function useCheckinReminder({ checkin, device, draft, isNew = false, savi
     row,
     toggle,
     kind: edited.checkin?.schedule?.kind || null,
-    // The When line's "the times stay on this device" stops being true as
-    // soon as this device has the reminder on (whatever the row shows while
-    // it checks, is offline or waits), or will on Save; it stays until Save
-    // turns it off.
-    reminding: flag || wanted === true,
     afterSave,
     discard,
     forget,
