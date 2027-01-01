@@ -64,7 +64,7 @@ import DataLevels from './DataLevels.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import Features from './Features.jsx'
 import IosSoon from './IosSoon.jsx'
-import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
+import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legalFacts.js'
 import { NEWS_PATH } from '../../constants/news.js'
 import s from './Landing.module.css'
 
