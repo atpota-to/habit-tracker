@@ -21,7 +21,7 @@
 // close button; the button stays the named way to close it. A touch is a
 // drag once it has travelled 8px, or 16px where it went down on the toast's
 // action or its close button, so a finger that shifts as it presses Open
-// still presses it (owner, 2027-01-01: it did nothing on an iPhone).
+// still presses it (utils/toastSwipe.js).
 //
 // On desktop a toast keeps to the band right of the page's main column (a
 // MainColumn, or any column marked data-column="main"), as it keeps beside

@@ -8,9 +8,11 @@
 // button is not still, though: it rolls, and the point the screen reports
 // moves with it. So a touch that went down on a control (the toast's action,
 // its close button) stays a press for twice as far as one on its words,
-// which has nothing to press (owner, 2027-01-01, on an iPhone: Open did
-// nothing. At one distance for both, a press on Open that travelled 8px was
-// taken for a drag, the toast settled back and the press was lost).
+// which has nothing to press. At one distance for both, a press on Open
+// that travelled 8px was taken for a drag: the toast settled back and the
+// press was lost (found 2027-01-01 with the harness's touch events, while
+// looking into an Open that did nothing on an iPhone; that one was the
+// build's fault, Toaster.jsx#keepFocus, and not this).
 
 /** px a touch that went down on the toast's words travels before it is a drag. */
 export const SWIPE_SLOP = 8

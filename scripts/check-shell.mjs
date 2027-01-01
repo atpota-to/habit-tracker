@@ -1291,8 +1291,8 @@ await group('toastSwipe · a press on a toast’s action is a press, a swipe tak
   ok(dragAxis(0, SWIPE_SLOP) === 'y' && dragAxis(3, -12) === 'y', 'up or down: a drag along y')
   ok(dragAxis(7, 6) === 'x' && dragAxis(6, 7) === 'y', 'the axis is the way it moved most')
   ok(dragAxis(SWIPE_SLOP - 0.1, 0) === null, 'just short of it: still no drag')
-  // The fault (owner, 2027-01-01): a finger pressing Open shifted 9px, the
-  // touch was taken for a drag and the press was lost.
+  // The fault (seen in the harness, 2027-01-01): a finger pressing Open
+  // shifted 9px, the touch was taken for a drag and the press was lost.
   ok(dragAxis(7, 6, true) === null, 'on Open, a finger that shifts 9px as it presses is still pressing')
   ok(dragAxis(10, 8, true) === null && dragAxis(3, 12, true) === null && dragAxis(-9, 4, true) === null, 'and 13px, any way')
   ok(dragAxis(PRESS_SLOP - 0.1, 0, true) === null && dragAxis(PRESS_SLOP, 0, true) === 'x' && dragAxis(0, PRESS_SLOP, true) === 'y', `on a control it is a drag from ${PRESS_SLOP}px`)
