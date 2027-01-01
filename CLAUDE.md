@@ -2923,7 +2923,8 @@ owner's Moderators), over `hooks/useFeedback.js` (`useFeedback`,
 `useFeedbackItem`, joined by `boardOf` and `threadOf`). Signed out it is the
 sign-in. **Before anyone can use it** (plan P34.4): the backend deployed
 with the new scopes, then `ethogram.app` signed in once to press Set up
-feedback and name moderators. No real record has been written yet, and
+feedback and name moderators. Its reads were run against the real index
+and cache over Anisota's board; no real record has been written yet, and
 every detail of D-60 is a default the owner hasn't reviewed. Preview:
 `--feedback [mode]`; `check-feedback`.
 

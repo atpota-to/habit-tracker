@@ -4945,6 +4945,10 @@ accessibility, product and privacy, a first-time user) led to:
       commands are the ways in.
     - **Signed out it is the sign-in**, though every record is public.
     - **Not in the iOS app** (iOS spec 00, I-161).
-    - **Not seen against the real services**: checked over fakes of the
-      index, the cache and the hosts (`check-feedback`, the harness's
-      `--feedback`); no real record has been written yet.
+    - **Only its reads have met the real services.** The app's own read
+      code was run against the real index and cache over Anisota's public
+      board (a page of feedback, its counts, a thread, the next page), and
+      both allow a browser at the app's address. Everything else was
+      checked over fakes (`check-feedback`, the harness's `--feedback`): no
+      real record has been written, and no real host has been asked for
+      permission to write these yet.

@@ -126,4 +126,7 @@ same for any owner.
   `setup`, `closed`, `empty`, `ask`, `partial`, `error`. `feedback:clock`
   is one piece of feedback.
 
-Nothing has been seen against the real services yet (plan P34.5).
+Only the reads have met the real services (plan P34.5): the app's
+`readBoardPage`, `readCounts` and `readReplies` were run against the real
+Constellation and Slingshot over Anisota's public board, and both allow a
+browser at `https://ethogram.app`. No real record has been written yet.
