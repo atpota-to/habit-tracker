@@ -1,0 +1,901 @@
+#!/usr/bin/env node
+/**
+ * check-link-previews — asserts what a pasted link shows (D-44, docs/OG.md):
+ *
+ *   utils/pagePreview.js  which card an address gets (a profile, a tracker,
+ *                         a challenge, an entry, a group; the home card for
+ *                         everything else: an editor, a log, a space, an
+ *                         address that is none); the cards' words from the
+ *                         fixture; that a preview is a broadcast surface (a
+ *                         tracker off its owner's profile, an entry moved off
+ *                         it, a record in a space, a column that isn't public
+ *                         never reach a card); a share link's card
+ *   og/read.js            the reads over a fake network: only hosts that may
+ *                         be asked, no redirect followed (one hop for a
+ *                         picture), a size and a time; a failed read is
+ *                         never read as none (`settled`); a face only when
+ *                         it is a JPEG or a PNG
+ *   og/tags.js            the address a rewrite hands over, a page's tags,
+ *                         the shell wearing them (a stranger's words escaped)
+ *   api/og.js             a page's card as a PNG, how long each is kept, the
+ *                         home card byte for byte where nothing is public,
+ *                         a card with no emoji when they can't be fetched
+ *   api/page.js           the shell with a page's tags; the bare page when
+ *                         the shell can't be read
+ *   vercel.json           which addresses go to api/page.js, for which
+ *                         readers; index.html's default tags
+ *
+ * Runs against the preview fixture (scripts/preview/fixture.mjs, Alex
+ * Rivera's week) and the harness's fake AppView, Bluesky and repos, at the
+ * artboards' moment, in the zone and locale an edge function runs in (UTC,
+ * en-US): the cards' words must not lean on either.
+ *
+ *   node scripts/check-link-previews.mjs     → exits 0, prints a line per check
+ */
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+if (process.env.CHECK_PREVIEWS_CHILD !== '1') {
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
+    stdio: 'inherit',
+    env: { ...process.env, CHECK_PREVIEWS_CHILD: '1', TZ: 'UTC', LC_ALL: 'en_US.UTF-8', LANG: 'en_US.UTF-8' },
+  })
+  process.exit(r.status ?? 1)
+}
+
+const { readFileSync } = await import('node:fs')
+const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
+const S = await import('./preview/socialFixture.mjs')
+const A = await import('./preview/appview.mjs')
+const { makeSocialNet } = await import('./preview/socialNet.mjs')
+const P = await import('../src/utils/pagePreview.js')
+const { cardFor, mayAsk, drawable } = await import('../og/read.js')
+const Tags = await import('../og/tags.js')
+const { APP_NAME, APP_DESCRIPTION, APP_TAGLINE, APP_ORIGIN } = await import('../src/constants/app.js')
+
+let failed = 0
+let passed = 0
+async function check(name, fn) {
+  try {
+    await fn()
+    passed++
+    console.log(`ok    ${name}`)
+  } catch (e) {
+    failed++
+    console.log(`FAIL  ${name}\n      ${e.message}`)
+  }
+}
+function eq(a, b, msg = '') {
+  const x = JSON.stringify(a)
+  const y = JSON.stringify(b)
+  if (x !== y) throw new Error(`${msg ? `${msg}: ` : ''}expected ${y}, got ${x}`)
+}
+function ok(cond, msg) {
+  if (!cond) throw new Error(msg)
+}
+const repo = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
+
+/* ------------------------------------------------------------- the fixture */
+
+const NS = 'app.ethogram'
+const now = new Date(ARTBOARD_NOW)
+const base = buildFixture(PREVIEW_DID, now)
+const social = S.buildSocialFixture(base, now)
+const mine = (coll, name) => base.records[`${NS}.${coll}`].find((r) => r.value.name === name)
+const rkeyOf = (r) => r.uri.split('/').pop()
+const H = base.handle
+const MIRA = social.byKey.get('mira')
+const JONAS = social.byKey.get('jonas')
+const SAM = social.byKey.get('sam')
+const entryOf = (t) => base.records[`${NS}.entry`].filter((e) => e.value.tracker === t.uri).sort((a, b) => (a.value.date < b.value.date ? 1 : -1))[0]
+const pageOf = (coll, name, tail = '') => `/profile/${H}/${NS}.${coll}/${rkeyOf(mine(coll, name))}${tail}`
+const activity = (coll, name) => `/activity/${PREVIEW_DID}/${rkeyOf(entryOf(mine(coll, name)))}`
+const AUTUMN = base.records[`${NS}.challenge`].find((c) => c.value.name === 'Autumn kilometres')
+const SPACE = `at:space/${PREVIEW_DID}/${NS}.personal/self`
+
+// Two groups (one that asked to be found, one that didn't) and an account
+// whose DID document names a host that may not be asked.
+const GROUP = { did: 'did:plc:preview7group7longrun', handle: 'longrun.groups.sample.org' }
+const QUIET = { did: 'did:plc:preview7group7quiet', handle: 'quiet.groups.sample.org' }
+const BADHOST = { did: 'did:plc:preview7badhost', handle: 'badhost.sample.org' }
+for (const g of [GROUP, QUIET, BADHOST]) social.directory.set(g.did, { key: g.did, did: g.did, handle: g.handle, displayName: '', description: '' })
+social.repos[GROUP.did] = { 'org.atgrp.declaration': [{ uri: `at://${GROUP.did}/org.atgrp.declaration/self`, cid: 'bafy', value: { $type: 'org.atgrp.declaration' } }] }
+social.repos[QUIET.did] = {}
+
+const APP = 'https://app.test'
+const INDEX = 'https://index.sample.org'
+const ENV = { VITE_SUPABASE_URL: `${INDEX}${A.APPVIEW_PATH}`, VITE_SUPABASE_ANON_KEY: A.APPVIEW_ANON_KEY }
+const FACE = readFileSync(new URL('../brand/avatar/avatar-400.png', import.meta.url))
+// The first bytes of a WebP, which no card draws, and where the fixture's own account's face is.
+const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x24, 0, 0, 0]), Buffer.from('WEBPVP8 '), Buffer.alloc(24)])
+const OWN_FACE = `https://cdn.sample.org/img/avatar/plain/${PREVIEW_DID}/bafkreisampleface`
+const EMOJI = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16"/></svg>'
+const SHELL = repo('../index.html')
+const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } })
+
+/**
+ * The network a card is read from. `appview`: null, or 'error' | 'empty'
+ * (appview.mjs); `pds`: socialNet.mjs's failing host; `emoji: false` for an
+ * emoji host that can't be reached; `first(url, init)` answers before the
+ * fakes do. `asked` lists every request as `host/path`.
+ */
+function network({ appview = null, pds = null, emoji = true, shell = true, first = null } = {}) {
+  const av = A.buildAppView(social, { warn: () => {}, mode: appview })
+  const net = makeSocialNet({ directory: social.directory, repos: social.repos, did: PREVIEW_DID, counts: av.followCounts, pds })
+  const asked = []
+  const fetch = async (u, init = {}) => {
+    const href = String(u?.url ?? u)
+    if (href.startsWith('file:')) return new Response(readFileSync(new URL(href)))
+    const url = new URL(href)
+    asked.push(`${url.host}${url.pathname}`)
+    const early = first ? await first(url, init) : undefined
+    if (early) return early
+    if (url.host === 'cdn.jsdelivr.net') {
+      if (!emoji) throw new TypeError('fetch failed')
+      return new Response(EMOJI, { headers: { 'content-type': 'image/svg+xml' } })
+    }
+    if (href === `${APP}/index.html`) return shell ? new Response(SHELL, { headers: { 'content-type': 'text/html' } }) : new Response('Sign in', { status: 401 })
+    if (url.host === 'cdn.sample.org') {
+      // As Bluesky's picture host answers: a WebP, whatever is accepted, unless the address ends in a format.
+      if (url.pathname.startsWith('/img/avatar/plain/')) {
+        return url.pathname.endsWith('@jpeg') ? new Response(FACE, { headers: { 'content-type': 'image/jpeg' } }) : new Response(WEBP, { headers: { 'content-type': 'image/webp' } })
+      }
+      if (url.pathname.endsWith('.jpg')) return new Response(FACE, { headers: { 'content-type': 'image/jpeg' } })
+      if (url.pathname.endsWith('.moved')) return new Response(null, { status: 302, headers: { location: url.searchParams.get('to') } })
+      return new Response('<html>not a picture</html>', { headers: { 'content-type': 'image/jpeg' } })
+    }
+    // An account whose document names a host that may not be asked.
+    if (url.host === 'plc.directory' && decodeURIComponent(url.pathname) === `/${BADHOST.did}`) {
+      return json({ id: BADHOST.did, alsoKnownAs: [`at://${BADHOST.handle}`], service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://127.0.0.1' }] })
+    }
+    let res
+    if (url.origin === INDEX) {
+      const headers = {}
+      new Headers(init.headers || {}).forEach((v, k) => (headers[k] = v))
+      res = av.handle({ method: init.method || 'GET', url, headers })
+    } else res = net.handle(url, 'fetch')
+    // Faces on Bluesky: Mira's a picture, Jonas's not one, Sam's somewhere that may not be asked,
+    // and the account's own at the address Bluesky gives a face now, with no format at its end.
+    if (res && url.pathname.endsWith('app.bsky.actor.getProfile')) {
+      const who = url.searchParams.get('actor')
+      const avatar = who === MIRA.did ? 'https://cdn.sample.org/img/mira.jpg' : who === JONAS.did ? 'https://cdn.sample.org/img/jonas.html' : who === SAM.did ? 'http://cdn.sample.org/img/sam.jpg' : who === PREVIEW_DID ? OWN_FACE : null
+      if (avatar) res = { ...res, body: JSON.stringify({ ...JSON.parse(res.body), avatar }) }
+    }
+    if (!res) return json({}, 404)
+    return new Response(res.status === 204 ? null : res.body, { status: res.status, headers: { 'content-type': res.contentType, ...res.headers } })
+  }
+  return { fetch, asked }
+}
+
+const read = (address, net = network(), opts = {}) => cardFor(address, { now, fetch: net.fetch, env: ENV, ...opts })
+// Every word a card carries.
+const wordsOf = (card) => JSON.stringify(card)
+const HOME = JSON.stringify(P.homeCard())
+const isHome = (got) => JSON.stringify(got.card) === HOME
+
+/* --------------------------------------------------------------- addresses */
+
+await check('previewTarget: the pages a visitor can open get their card', () => {
+  const kind = (a) => P.previewTarget(a).kind
+  eq(P.previewTarget('/profile/alex.sample.org'), { kind: 'profile', actor: 'alex.sample.org' })
+  eq(kind('/profile/alex.sample.org/followers'), 'profile', 'a profile’s tab')
+  eq(P.previewTarget(`/profile/${PREVIEW_DID}/${NS}.number/3abc`), { kind: 'tracker', actor: PREVIEW_DID, substrate: 'number', collection: `${NS}.number`, rkey: '3abc' })
+  eq(kind(`/profile/alex.sample.org/${NS}.dataset/3abc/history`), 'tracker', 'its history')
+  for (const s of ['number', 'time', 'list', 'dataset', 'game', 'project']) eq(kind(`/profile/alex.sample.org/${NS}.${s}/3abc`), 'tracker', s)
+  eq(P.previewTarget(`/challenge/${PREVIEW_DID}/3abc`), { kind: 'challenge', actor: PREVIEW_DID, rkey: '3abc' })
+  eq(kind(`/profile/alex.sample.org/${NS}.challenge/3abc`), 'challenge', 'a challenge’s permalink')
+  eq(P.previewTarget(`/activity/${PREVIEW_DID}/3abc`), { kind: 'entry', actor: PREVIEW_DID, rkey: '3abc' })
+  eq(kind(`/profile/alex.sample.org/${NS}.entry/3abc`), 'entry', 'an entry’s permalink')
+  eq(P.previewTarget('/friends/groups?group=longrun.sample.org'), { kind: 'group', actor: 'longrun.sample.org' })
+  eq(kind(`/friends/groups?group=${encodeURIComponent(GROUP.did)}`), 'group', 'a group by its DID')
+  eq(kind(`/profile/alex.sample.org/${NS}.folder/3abc`), 'profile', 'someone’s area opens their profile')
+  eq(kind('/profile/alex.sample.org?ref=mira.sample.org'), 'profile', 'a referral code changes nothing')
+  eq(kind('profile/alex.sample.org'), 'profile', 'with or without its first slash')
+})
+
+await check('previewTarget: everything else gets the home card', () => {
+  for (const a of [
+    '/', '', '/trackers', '/settings', '/settings/delete-account', '/profile', '/profile/edit', '/sign-in', '/notifications', '/friends', '/friends/groups',
+    `/profile/alex.sample.org/${NS}.number/3abc/edit`,
+    `/profile/alex.sample.org/${NS}.number/3abc/edit/goal`,
+    `/profile/alex.sample.org/${NS}.number/3abc/log`,
+    `/profile/alex.sample.org/${NS}.preferences/self`,
+    `/profile/alex.sample.org/com.example.thing/3abc`,
+    `/space/${PREVIEW_DID}/${NS}.personal/self/${PREVIEW_DID}/${NS}.number/3abc`,
+    `/friends/groups?group=${encodeURIComponent(`${SPACE}`)}`,
+    `/friends/groups?group=${encodeURIComponent(`at:space/${PREVIEW_DID}/${NS}.group/3abc`)}`,
+    '/check-in/evening', '/trackers/new', '//evil.sample.org/profile/x', 'https://evil.sample.org/profile/x',
+  ]) {
+    eq(P.previewTarget(a).kind, 'home', a)
+  }
+})
+
+await check('canonicalPath: the address less everything but a group', () => {
+  eq(P.canonicalPath('/profile/alex.sample.org?ref=mira.sample.org&x=1#top'), '/profile/alex.sample.org')
+  eq(P.canonicalPath('/friends/groups?ref=x&group=longrun.sample.org'), '/friends/groups?group=longrun.sample.org')
+  eq(P.canonicalPath(`/friends/groups?group=${encodeURIComponent(SPACE)}`), '/friends/groups', 'never a space')
+  eq(P.canonicalPath(''), '/')
+})
+
+/* ------------------------------------------------------------------- words */
+
+await check('a profile: who they are, and their public trackers as tiles', async () => {
+  const net = network()
+  const got = await read(`/profile/${H}`, net)
+  eq([got.settled, got.card.kind, got.card.layout], [true, 'profile', 'tiles'])
+  eq(got.card.meta, { title: 'Alex Rivera (@alexrivera.bsky.social)', description: 'Runs before work, lifts after it, gardens badly at weekends.' })
+  eq([got.card.panel.title, got.card.panel.sub, got.card.panel.chip], ['Alex Rivera', '@alexrivera.bsky.social', 'Level 8 · Committed'])
+  eq(got.card.tiles.length, 4, 'four tiles at most')
+  ok(got.card.tiles.every((t) => t.title && t.emoji && t.color), 'each with its name, emoji and colour')
+  eq(mine('number', 'Mood').value.visibility, 'unlisted', 'the fixture’s Mood is off the profile')
+  const all = await read(`/profile/${H}`, net, { depth: 'words' })
+  ok(!wordsOf(got.card).includes('Mood') && !wordsOf(all.card).includes('Mood'), 'a tracker off the profile is on no tile')
+  ok(/^data:image\/png;base64,/.test(got.avatar || ''), 'their face, from where Bluesky says it is')
+  eq([all.avatar, got.card.panel.person.initials], [null, 'AR'], 'and their initials for where there is none')
+})
+
+await check('a tracker: its week as its owner’s profile says it', async () => {
+  const got = await read(pageOf('number', 'Run'))
+  eq([got.settled, got.card.kind, got.card.layout], [true, 'tracker', 'one'])
+  eq(got.card.meta, { title: 'Run · Alex Rivera', description: '14.1 km this week. Goal: 20 km a week.' })
+  const [t] = got.card.tiles
+  eq([t.title, t.value, t.unit, t.meta, t.caption, t.color, t.emoji], ['Run', '14.1', 'km', 'This week', 'Goal: 20 km a week', 'brick', '🏃'])
+  eq([t.chart.kind, t.chart.values.length, t.chart.today], ['bars', 7, 6], 'the week, Sunday today')
+  eq((await read(pageOf('number', 'Run', '/history'))).card.meta.title, 'Run · Alex Rivera', 'its history is the same card')
+  const steps = await read(pageOf('project', 'Kitchen reno'))
+  eq([steps.card.tiles[0].value, steps.card.tiles[0].unit, steps.card.tiles[0].caption], ['5', 'of 9 steps', ''], 'a project’s steps, said once')
+  // A measurement's week is its readings between their own low and high, never bars from zero.
+  const weight = (await read(pageOf('number', 'Weight'))).card.tiles[0].chart
+  const readings = weight.values.filter((x) => x != null)
+  eq([weight.kind, readings.length > 1], ['line', true], 'a weight’s week is a line')
+  ok(weight.min < Math.min(...readings) && weight.max > Math.max(...readings) && weight.min > 0, `with a margin about its readings (${weight.min} to ${weight.max})`)
+  eq((await read(pageOf('number', 'Mood'), network(), { depth: 'words' })).card.kind, 'home', 'and Mood, off the profile, has none')
+  // The words alone (api/page.js) read no entries, so they hold no figure a reader would keep.
+  const words = await read(pageOf('number', 'Run'), network(), { depth: 'words' })
+  eq(words.card.meta, { title: 'Run · Alex Rivera', description: 'Goal: 20 km a week. Road and trail. Distance only.' })
+})
+
+await check('a challenge: its rule, who is in and the board', async () => {
+  const got = await read(`/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`)
+  eq([got.settled, got.card.kind, got.card.layout], [true, 'challenge', 'standings'])
+  eq(got.card.meta, { title: 'Autumn kilometres · a challenge on Ethogram', description: 'Most km. 6 people · 1 to 31 Oct' })
+  eq(got.card.panel, { eyebrow: 'Challenge', title: 'Autumn kilometres', sub: 'Most km', sub2: '6 people · 1 to 31 Oct' })
+  eq(got.card.standings.map((r) => [r.rank, r.name, r.value]), [[1, 'Jonas Berg', '58.3'], [2, 'Mira Okafor', '52.0'], [3, 'Alex Rivera', '47.6'], [4, 'Ana Ruiz', '31.0']])
+  ok(got.card.standings[0].fraction === 1 && got.card.standings[3].fraction < 1, 'bars against the leader')
+  const other = base.records[`${NS}.challenge`].find((c) => c !== AUTUMN)
+  const plain = await read(`/profile/${H}/${NS}.challenge/${rkeyOf(other)}`)
+  eq([plain.card.layout, plain.card.words.text, plain.card.words.sub, plain.card.panel.sub], ['words', 'Every day', '3 people · 1 to 31 Oct', undefined], 'no board: the rule on the tile, once')
+})
+
+await check('dates are said the same in any locale and zone, as dates, never as time left', () => {
+  eq(new Intl.DateTimeFormat().resolvedOptions().locale, 'en-US', 'this run reads as an edge function does')
+  eq(P.dayWords('2026-10-18'), 'Sunday 18 October')
+  eq(P.windowWords({ startDate: '2026-11-01T12:00:00.000Z', endDate: '2026-11-30T12:00:00.000Z' }), '1 to 30 Nov')
+  eq(P.windowWords({ startDate: '2026-10-28T12:00:00.000Z', endDate: '2026-11-03T12:00:00.000Z' }), '28 Oct to 3 Nov')
+  eq(P.windowWords({ endDate: '2026-11-30T12:00:00.000Z' }), 'Until 30 Nov')
+  eq(P.windowWords({ startDate: '2026-11-01T12:00:00.000Z' }), 'From 1 Nov')
+  eq(P.windowWords({}), '')
+})
+
+await check('an entry: what was logged, in the Friends card’s words', async () => {
+  const note = await read(activity('list', 'Garden log'))
+  eq([note.card.kind, note.card.tiles[0].title, note.card.tiles[0].value], ['entry', 'Garden log', ''])
+  ok(note.card.tiles[0].quote.length > 10 && note.card.meta.description.includes(note.card.tiles[0].quote.slice(0, 20)), 'a note is its own words')
+  const row = await read(activity('dataset', 'Strength'))
+  ok(/^\S.* · \d+ × \d+ · [\d.]+ kg$/.test(row.card.tiles[0].value), `a form’s row with its figures as they read, never as stored: ${row.card.tiles[0].value}`)
+  const run = await read(activity('number', 'Run'))
+  ok(/^[\d.]+ km$/.test(run.card.tiles[0].value), `an amount with its unit: ${run.card.tiles[0].value}`)
+  eq(run.card.panel.sub, P.dayWords(entryOf(mine('number', 'Run')).value.date), 'its day')
+  eq(run.card.meta.title, `Run: ${run.card.tiles[0].value} · Alex Rivera`)
+  const same = await read(`/profile/${H}/${NS}.entry/${rkeyOf(entryOf(mine('number', 'Run')))}`)
+  eq(same.card.meta, run.card.meta, 'its permalink is the same card')
+})
+
+await check('a group: its handle and nothing more, and only one that asked to be found', async () => {
+  const net = network()
+  const got = await read(`/friends/groups?group=${GROUP.handle}`, net)
+  eq([got.settled, got.card.kind, got.card.panel.title, got.card.panel.eyebrow], [true, 'group', `@${GROUP.handle}`, 'Group'])
+  eq(got.card.meta, { title: `@${GROUP.handle} · a group on Ethogram`, description: 'Sign in to see this group.' })
+  ok(!/member|people/i.test(wordsOf(got.card)), 'no count of members: that isn’t public')
+  const byDid = await read(`/friends/groups?group=${encodeURIComponent(GROUP.did)}`)
+  eq(byDid.card.panel.title, `@${GROUP.handle}`, 'by its DID: the handle its document claims, once it leads back')
+  const quiet = await read(`/friends/groups?group=${QUIET.handle}`)
+  ok(isHome(quiet) && quiet.settled, 'a group with no declaration: the home card')
+  const space = network()
+  ok(isHome(await read(`/friends/groups?group=${encodeURIComponent(`at:space/${PREVIEW_DID}/${NS}.group/3abc`)}`, space)), 'a private group: the home card')
+  eq(space.asked, [], 'and nothing asked of anyone')
+})
+
+/* ----------------------------------------------------------------- privacy */
+
+await check('off its owner’s profile, in a space or not there: the home card', async () => {
+  const mood = mine('number', 'Mood')
+  for (const [why, address] of [
+    ['a tracker off the profile', pageOf('number', 'Mood')],
+    ['its history', pageOf('number', 'Mood', '/history')],
+    ['an entry of it', activity('number', 'Mood')],
+    ['a tracker that isn’t there', `/profile/${H}/${NS}.number/3nosuchrecord`],
+    ['an entry that isn’t there', `/activity/${PREVIEW_DID}/3nosuchrecord`],
+    ['a challenge that isn’t there', `/challenge/${PREVIEW_DID}/3nosuchrecord`],
+    ['a handle nobody has', '/profile/nobody.sample.org'],
+    ['a DID nobody has', '/profile/did:plc:nobody7nobody7nobody7'],
+    ['not a handle', '/profile/not_a_handle'],
+    ['an editor', pageOf('number', 'Run', '/edit')],
+  ]) {
+    const got = await read(address)
+    ok(isHome(got), `${why}: the home card`)
+    ok(got.settled, `${why}: a settled answer`)
+  }
+  ok(!HOME.includes(mood.uri) && !HOME.includes(PREVIEW_DID) && !HOME.includes(H), 'and the home card is nobody’s')
+  const net = network()
+  ok(isHome(await read(`/space/${PREVIEW_DID}/${NS}.personal/self/${PREVIEW_DID}/${NS}.number/3abc`, net)), 'a record in a space')
+  eq(net.asked, [], 'a space address asks nothing of anyone')
+})
+
+await check('an entry moved off the profile, one in a space, and a column that isn’t public never reach a card', () => {
+  const person = P.personOf({ profile: { displayName: 'Alex Rivera' }, did: PREVIEW_DID, handle: H })
+  const form = {
+    uri: `at://${PREVIEW_DID}/${NS}.dataset/3form`,
+    value: {
+      name: 'Clinic',
+      visibility: 'public',
+      inputMethod: 'form',
+      fields: [
+        { key: 'place', label: 'Place', type: 'text' },
+        { key: 'pulse', label: 'Pulse', type: 'number', unit: 'bpm', scale: 0, visibility: 'unlisted' },
+        { key: 'dose', label: 'Dose', type: 'text', visibility: 'private' },
+      ],
+    },
+  }
+  const fields = [{ key: 'place', text: 'Canal loop' }, { key: 'pulse', value: 184 }, { key: 'dose', text: 'SECRETDOSE' }]
+  const entry = (extra = {}) => ({ uri: `at://${PREVIEW_DID}/${NS}.entry/3row`, value: { tracker: form.uri, trackerKind: 'dataset', date: '2026-10-18', fields, note: 'felt fine', visibility: 'public', createdAt: '2026-10-18T19:00:00.000Z', ...extra } })
+  const card = P.entryCard({ entry: entry(), tracker: form, person })
+  eq(card.tiles[0].value, 'Canal loop', 'the public column')
+  ok(!/184|SECRETDOSE|bpm/.test(wordsOf(card)), 'no value from a column off the profile or private')
+  eq(P.entryCard({ entry: entry({ visibility: 'unlisted' }), tracker: form, person }), null, 'an entry moved off the profile (D-38)')
+  eq(P.entryCard({ entry: entry(), tracker: { ...form, value: { ...form.value, visibility: 'unlisted' } }, person }), null, 'an entry of a tracker off the profile')
+  const inSpace = { ...form, uri: `${SPACE}/${PREVIEW_DID}/${NS}.dataset/3form`, space: SPACE }
+  eq(P.entryCard({ entry: entry({ tracker: inSpace.uri }), tracker: inSpace, person }), null, 'an entry of a tracker in a space')
+  // The index's rows for a tracker's and a profile's tiles.
+  const rows = [{ uri: entry().uri, tracker_uri: form.uri, entry_date: '2026-10-18', value: null, note: 'felt fine', fields, created_at: '2026-10-18T19:00:00.000Z' }]
+  const entries = P.entriesFromRows(rows, () => form.value.fields)
+  eq(entries[form.uri][0].value.fields, [{ key: 'place', text: 'Canal loop' }], 'a row’s public columns only')
+  const tracker = P.trackerCard({ tracker: form, substrate: 'dataset', person, entries: entries[form.uri], now })
+  const profile = P.profileCard({ person, trackers: [{ uri: form.uri, kind: 'dataset', name: 'Clinic', record: form.value }], entriesByTracker: entries, now })
+  for (const c of [tracker, profile]) ok(!/184|SECRETDOSE/.test(wordsOf(c)), 'no such value on a tracker’s or a profile’s tile')
+})
+
+/* ------------------------------------------------------------------- reads */
+
+await check('mayAsk: https to a name, and nothing else', () => {
+  for (const u of ['https://pds.sample.org', 'https://bsky.social/xrpc/x', 'https://plc.directory/did:plc:abc']) ok(mayAsk(u), u)
+  for (const u of [
+    'http://pds.sample.org', 'ftp://pds.sample.org', 'https://127.0.0.1', 'https://0x7f.1', 'https://2130706433', 'https://[::1]', 'https://[fd00::1]',
+    'https://localhost', 'https://pds', 'https://pds.local', 'https://pds.internal', 'https://db.localdomain', 'https://router.home.arpa',
+    'https://pds.sample.org:8443', 'https://user:pass@pds.sample.org', 'https://169.254.169.254/latest/meta-data', 'https://pds.sample.org.', 'not a url', '',
+  ]) {
+    ok(!mayAsk(u), `never: ${u}`)
+  }
+})
+
+await check('a host that may not be asked is never asked', async () => {
+  const net = network()
+  const got = await read(`/profile/${BADHOST.handle}`, net)
+  ok(isHome(got) && got.settled, 'an account whose document names an address: the home card')
+  ok(!net.asked.some((a) => a.startsWith('127.0.0.1')), 'and no request to it')
+})
+
+await check('a read that fails is never read as none', async () => {
+  const down = await read(pageOf('number', 'Run'), network({ pds: { mode: 'error', did: null, method: null } }))
+  ok(isHome(down) && !down.settled, 'a host that is down: the home card, to be asked again')
+  const dark = await read(pageOf('number', 'Run'), network({ appview: 'error' }))
+  eq([dark.card.kind, dark.settled, dark.card.tiles[0].value, dark.card.tiles[0].chart, dark.card.tiles[0].caption], ['tracker', false, '', null, 'Goal: 20 km a week'], 'the index dark: the tracker with no figure, never a week of nothing')
+  const profile = await read(`/profile/${H}`, network({ appview: 'error' }))
+  eq([profile.card.kind, profile.settled, profile.card.layout, profile.card.panel.chip], ['profile', false, 'words', ''], 'a profile with the index dark: who they are')
+  const board = await read(`/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`, network({ appview: 'error' }))
+  eq([board.card.kind, board.settled, board.card.layout], ['challenge', false, 'words'], 'a challenge with the index dark: its rule, no board')
+  ok(!/\b0 people\b|\bNobody\b/i.test(wordsOf(board.card)), 'and never "0 people"')
+  // No index set up at all is how things are, not a failure.
+  const none = await cardFor(pageOf('number', 'Run'), { now, fetch: network().fetch, env: {} })
+  eq([none.card.kind, none.settled, none.card.tiles[0].value], ['tracker', true, ''])
+})
+
+await check('each request has a size and the whole lookup a time; no redirect is followed', async () => {
+  const big = network({ first: (url) => (url.host === 'plc.directory' ? new Response(`{"x":"${'a'.repeat(700_000)}"}`, { headers: { 'content-type': 'application/json' } }) : undefined) })
+  const tooBig = await read(`/profile/${H}`, big)
+  ok(isHome(tooBig) && !tooBig.settled, 'an answer too large is no answer')
+  const moved = network({ first: (url) => (url.host === 'plc.directory' ? new Response(null, { status: 302, headers: { location: 'https://elsewhere.sample.org/doc' } }) : undefined) })
+  const redirected = await read(`/profile/${H}`, moved)
+  ok(isHome(redirected) && !redirected.settled, 'a redirect is no answer')
+  ok(!moved.asked.some((a) => a.startsWith('elsewhere.sample.org')), 'and is not followed')
+  // A host that never answers, held to the budget.
+  const held = network({
+    first: (url, init) =>
+      url.host === 'plc.directory'
+        ? new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
+        : undefined,
+  })
+  const began = Date.now()
+  const late = await read(`/profile/${H}`, held, { budget: 120 })
+  ok(isHome(late) && !late.settled, 'out of time: the home card, to be asked again')
+  ok(Date.now() - began < 2000, `and it stopped at its budget (${Date.now() - began} ms)`)
+})
+
+await check('a face is drawn only when it is a JPEG or a PNG from a host that may be asked', async () => {
+  const net = network()
+  const mira = await read(`/profile/${MIRA.handle}`, net)
+  ok(/^data:image\/png;base64,/.test(mira.avatar || ''), 'told by its bytes, never by what the host calls it')
+  ok(net.asked.includes('cdn.sample.org/img/mira.jpg'), 'asked once')
+  eq((await read(`/profile/${JONAS.handle}`)).avatar, null, 'not a picture: initials')
+  const sam = network()
+  eq((await read(`/profile/${SAM.handle}`, sam)).avatar, null, 'a face over http: initials')
+  ok(!sam.asked.some((a) => a.startsWith('cdn.sample.org')), 'and never asked for')
+  // Bluesky's picture host answers a WebP unless the address ends in a format: its JPEG is asked for.
+  const own = network()
+  ok(/^data:image\/png;base64,/.test((await read(`/profile/${H}`, own)).avatar || ''), 'a face at an AppView’s address is drawn')
+  eq(own.asked.filter((a) => a.startsWith('cdn.sample.org')), [`cdn.sample.org/img/avatar/plain/${PREVIEW_DID}/bafkreisampleface@jpeg`], 'asked once, for the JPEG')
+  eq(
+    [OWN_FACE, `${OWN_FACE}@webp`, `${OWN_FACE}@jpeg`, 'https://cdn.sample.org/img/mira.jpg', `${OWN_FACE}?x=1`, null].map(drawable),
+    [`${OWN_FACE}@jpeg`, `${OWN_FACE}@jpeg`, `${OWN_FACE}@jpeg`, 'https://cdn.sample.org/img/mira.jpg', `${OWN_FACE}?x=1`, null],
+    'only an address of that shape is changed, and only its end',
+  )
+  const words = network()
+  eq((await read(`/profile/${MIRA.handle}`, words, { depth: 'words' })).avatar, null, 'the words alone ask for no picture')
+  ok(!words.asked.some((a) => a.startsWith('cdn.sample.org')), 'none asked')
+  // One hop, held to the same rule.
+  const hop = (to) =>
+    network({
+      first: (url) => {
+        if (url.host === 'cdn.sample.org' && url.pathname === '/img/mira.jpg') return new Response(null, { status: 302, headers: { location: to } })
+        return undefined
+      },
+    })
+  const fine = hop('https://cdn.sample.org/img/there.jpg')
+  ok((await read(`/profile/${MIRA.handle}`, fine)).avatar, 'a picture one redirect away is drawn')
+  const bad = hop('http://169.254.169.254/latest/meta-data')
+  eq((await read(`/profile/${MIRA.handle}`, bad)).avatar, null, 'a redirect to an address: initials')
+  ok(!bad.asked.some((a) => a.startsWith('169.254.169.254')), 'and never asked')
+  const twice = hop('https://cdn.sample.org/img/again.moved?to=https://cdn.sample.org/img/there.jpg')
+  eq((await read(`/profile/${MIRA.handle}`, twice)).avatar, null, 'two redirects: initials')
+})
+
+/* ------------------------------------------------------------ a share link */
+
+await check('shareCard: a share link’s card, in the same look', () => {
+  ok(JSON.stringify(P.shareCard({})) === HOME, 'no kind and no title: the home card')
+  const streak = P.shareCard({ kind: 'streak', title: 'Meditate', value: '21', unit: 'days', subtitle: 'Every day since 1 October', handle: 'alexrivera.bsky.social' })
+  eq([streak.kind, streak.panel.eyebrow, streak.panel.title, streak.panel.sub], ['share', 'Streak', 'Meditate', '@alexrivera.bsky.social'])
+  eq([streak.tiles[0].value, streak.tiles[0].unit, streak.tiles[0].caption, streak.tiles[0].words], ['21', 'days', 'Every day since 1 October', ''])
+  eq(['challenge', 'invite', 'log', 'goal', 'record', 'streak', 'referral', 'profile', 'nonsense', 'constructor'].map((kind) => P.shareCard({ kind, title: 'x' }).panel.eyebrow),
+    ['Challenge', 'Invitation', 'Progress', 'Goal reached', 'Personal record', 'Streak', 'Invitation', 'Profile', 'Progress', 'Progress'], 'each kind’s label; an unknown one reads as progress')
+  const invite = P.shareCard({ kind: 'referral', title: 'Join @alexrivera.bsky.social on Ethogram', handle: 'alexrivera.bsky.social' })
+  eq([invite.panel.sub, invite.tiles[0].words], ['', APP_TAGLINE], 'a handle the title already says is said once')
+  eq(P.shareCard({ kind: 'log', title: 'Evening check-in', color: 'brick' }).tiles[0].color, 'none', 'a colour alone draws nothing')
+  eq(P.shareCard({ kind: 'log', title: 'Evening check-in', color: 'brick' }, { routed: true }).tiles[0].color, 'brick', 'a route wears its tracker’s colour')
+  eq(P.shareCard({ kind: 'log', title: 'Evening check-in' }, { routed: true }).tiles[0].color, 'grey')
+  const long = P.shareCard({ kind: 'log', title: 'x'.repeat(400), subtitle: 'y'.repeat(400), value: '9'.repeat(400), unit: 'u'.repeat(400), handle: 'h'.repeat(400) })
+  ok(long.panel.title.length <= 80 && long.tiles[0].caption.length <= 120 && long.tiles[0].value.length <= 64 && long.tiles[0].unit.length <= 16 && long.panel.sub.length <= 41, 'every word has a length')
+})
+
+/* -------------------------------------------------------------------- tags */
+
+await check('addressOf: the address a rewrite hands over', () => {
+  const at = (u) => Tags.addressOf(new URL(u, APP))
+  eq(at(`/api/page?path=/profile/alex.sample.org/${NS}.number/3abc`), `/profile/alex.sample.org/${NS}.number/3abc`)
+  eq(at('/api/page?path=/friends/groups&group=longrun.sample.org'), '/friends/groups?group=longrun.sample.org', 'the address’s own query beside it')
+  eq(at('/api/page?path=%2Fprofile%2Fdid%3Aplc%3Aabc&tail=did%3Aplc%3Aabc'), '/profile/did:plc:abc', 'the rewrite’s own name for the rest of the path is dropped')
+  eq(at('/profile/alex.sample.org?ref=x'), '/profile/alex.sample.org?ref=x', 'an address handed over as asked is read as it is')
+  eq(at('/api/page'), '/')
+  eq(at('/api/page?path=profile/x'), '/profile/x')
+})
+
+await check('tagsFor and dress: a page’s tags in the app’s shell, a stranger’s words escaped', async () => {
+  const own = await read(pageOf('number', 'Run'), network(), { depth: 'words' })
+  const address = pageOf('number', 'Run')
+  const page = Tags.tagsFor(own, `${address}?ref=mira.sample.org`, APP)
+  eq(page.title, 'Run · Alex Rivera · Ethogram')
+  ok(page.tags.includes(`<meta property="og:image" content="${APP}/api/og?path=${encodeURIComponent(address)}">`), 'the picture is the page’s card')
+  ok(page.tags.includes(`<meta property="og:url" content="${APP}${address}">`) && page.tags.includes(`<link rel="canonical" href="${APP}${address}">`), 'its address, less the referral code')
+  ok(page.tags.includes('<meta name="twitter:card" content="summary_large_image">'), 'a large card')
+  const html = Tags.dress(SHELL, page)
+  for (const tag of ['<title>', 'property="og:title"', 'property="og:image"', 'property="og:description"', 'name="description"', 'name="twitter:card"']) {
+    eq(html.split(tag).length - 1, 1, `exactly one ${tag}`)
+  }
+  ok(!html.includes('%APP_ORIGIN%/api/og'), 'the default picture is gone')
+  ok(html.includes('id="root"') && html.split('<script').length === SHELL.split('<script').length, 'the app is still there')
+  // No card of its own: the app's words, the home card, no address claimed.
+  const home = Tags.tagsFor({ card: P.homeCard(), settled: true }, pageOf('number', 'Mood'), APP)
+  eq(home.title, APP_NAME)
+  ok(home.tags.includes(`content="${APP}/api/og">`) && !home.tags.includes('og:url') && !home.tags.includes('canonical'), 'the home card, and no address of its own')
+  ok(home.tags.includes(`<meta property="og:description" content="${APP_DESCRIPTION}">`), 'the app’s own words')
+  // A read that didn't finish: the app's words, the page's picture (which asks again).
+  const late = Tags.tagsFor({ card: P.homeCard(), settled: false }, address, APP)
+  ok(late.title === APP_NAME && late.tags.includes(`/api/og?path=${encodeURIComponent(address)}`), 'unsettled: the page’s picture, to ask again')
+  eq(Tags.tagsFor(null, address, APP).title, APP_NAME, 'no answer at all')
+  // A stranger's words.
+  const rude = { settled: true, card: { kind: 'tracker', meta: { title: 'Run</title><script>alert(1)</script> $& $1', description: '"><img src=x onerror=alert(1)> $`' } } }
+  const dressed = Tags.dress(SHELL, Tags.tagsFor(rude, address, APP))
+  ok(!dressed.includes('<script>alert(1)') && !dressed.includes('<img src=x'), 'nothing a stranger wrote is markup')
+  ok(dressed.includes('Run&lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt; $&amp; $1'), 'their words, as words (a "$&" too)')
+  eq(dressed.split('<title>').length - 1, 1, 'one title')
+  ok(Tags.tagsFor({ settled: true, card: { kind: 'tracker', meta: { title: 'x'.repeat(900), description: 'y'.repeat(900) } } }, address, APP).tags.length < 2600, 'and they have a length')
+})
+
+/* -------------------------------------------------------- the two functions */
+
+// The handlers read the real clock, the global fetch and the environment.
+const realFetch = globalThis.fetch
+Object.assign(process.env, ENV)
+const use = (net) => {
+  globalThis.fetch = net.fetch
+  return net
+}
+const { default: og } = await import('../api/og.js')
+const { default: page } = await import('../api/page.js')
+const png = async (query, cache) => {
+  const res = await og(new Request(`${APP}/api/og${query}`))
+  eq([res.status, res.headers.get('content-type'), res.headers.get('cache-control')], [200, 'image/png', cache], query)
+  const buf = Buffer.from(await res.arrayBuffer())
+  eq([...buf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'the PNG signature')
+  return buf
+}
+const DAY = 'public, max-age=86400, s-maxage=86400'
+const HOUR = 'public, max-age=3600, s-maxage=3600'
+const MINUTE = 'public, max-age=60, s-maxage=60'
+const path = (a) => `?${new URLSearchParams({ path: a })}`
+
+// First, before any emoji is fetched: an instance keeps the ones it has.
+await check('api/og.js: with no emoji to fetch, the card is drawn without them', async () => {
+  try {
+    const cut = use(network({ emoji: false }))
+    const plain = await png(path(pageOf('number', 'Run')), HOUR)
+    ok(cut.asked.some((a) => a.startsWith('cdn.jsdelivr.net')), 'the emoji were asked for')
+    const home = await png('', DAY)
+    ok(!plain.equals(home), 'and the page’s card drew without them')
+    use(network())
+    ok(!(await png(path(pageOf('number', 'Run')), HOUR)).equals(plain), 'with them, it draws them')
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+await check('api/og.js: a page’s card, and the home card byte for byte where nothing is public', async () => {
+  try {
+    use(network())
+    const home = await png('', DAY)
+    const run = await png(path(pageOf('number', 'Run')), HOUR)
+    ok(!run.equals(home), 'a public tracker draws its own card')
+    for (const [why, address] of [
+      ['a tracker off the profile', pageOf('number', 'Mood')],
+      ['an entry of it', activity('number', 'Mood')],
+      ['a record in a space', `/space/${PREVIEW_DID}/${NS}.personal/self/${PREVIEW_DID}/${NS}.number/3abc`],
+      ['a group that didn’t ask to be found', `/friends/groups?group=${QUIET.handle}`],
+      ['settings', '/settings'],
+      ['a handle nobody has', '/profile/nobody.sample.org'],
+    ]) {
+      ok((await png(path(address), HOUR)).equals(home), `${why}: the home card, kept an hour`)
+    }
+    for (const bad of ['profile/x', 'https://evil.sample.org/profile/x', `/${'x'.repeat(600)}`]) ok((await png(path(bad), HOUR)).equals(home), `not an address of the app: ${bad.slice(0, 30)}`)
+    const profile = await png(path(`/profile/${H}`), HOUR)
+    const board = await png(path(`/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`), HOUR)
+    const group = await png(path(`/friends/groups?group=${GROUP.handle}`), HOUR)
+    const entry = await png(path(activity('list', 'Garden log')), HOUR)
+    const all = [home, run, profile, board, group, entry]
+    eq(new Set(all.map((b) => b.toString('base64'))).size, all.length, 'each kind of page draws a card of its own')
+    ok(!(await png(path(`/profile/${MIRA.handle}`), HOUR)).equals(home), 'a profile with a face draws')
+    use(network({ pds: { mode: 'error', did: null, method: null } }))
+    ok((await png(path(pageOf('number', 'Run')), MINUTE)).equals(home), 'a host that is down: the home card, kept a minute')
+    use(network({ appview: 'error' }))
+    ok(!(await png(path(pageOf('number', 'Run')), MINUTE)).equals(home), 'the index dark: the page’s card, kept a minute')
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+await check('api/page.js: the shell with the page’s tags, never kept at the edge', async () => {
+  try {
+    const ask = async (address) => {
+      const [pathname, query = ''] = address.split('?')
+      const res = await page(new Request(`${APP}/api/page?path=${pathname}${query ? `&${query}` : ''}`, { headers: { 'user-agent': 'Twitterbot/1.0' } }))
+      eq([res.status, res.headers.get('content-type'), res.headers.get('cache-control')], [200, 'text/html; charset=utf-8', 'public, max-age=0, must-revalidate'], address)
+      return res.text()
+    }
+    // First, before the shell is read: an instance keeps it.
+    use(network({ shell: false }))
+    const bare = await ask(`/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`)
+    ok(bare.includes('<title>Autumn kilometres · a challenge on Ethogram</title>') && !bare.includes('id="root"') && bare.includes('<a href="/">'), 'no shell to read: the tags and a way in')
+    use(network())
+    const run = await ask(pageOf('number', 'Run'))
+    ok(run.includes('<title>Run · Alex Rivera · Ethogram</title>') && run.includes('id="root"'), 'the app’s shell, titled for the page')
+    ok(run.includes(`<meta property="og:image" content="${APP}/api/og?path=${encodeURIComponent(pageOf('number', 'Run'))}">`), 'its card')
+    const group = await ask(`/friends/groups?group=${GROUP.handle}`)
+    ok(group.includes(`<meta property="og:title" content="@${GROUP.handle} · a group on Ethogram">`), 'a group, its query carried over')
+    const mood = await ask(pageOf('number', 'Mood'))
+    ok(mood.includes(`<title>${APP_NAME}</title>`) && mood.includes(`content="${APP}/api/og">`) && !mood.includes('Mood'), 'a tracker off the profile: the app’s own words, and not its name')
+    use(network({ pds: { mode: 'error', did: null, method: null } }))
+    const down = await ask(pageOf('number', 'Run'))
+    ok(down.includes(`<title>${APP_NAME}</title>`) && down.includes(`/api/og?path=${encodeURIComponent(pageOf('number', 'Run'))}`), 'a host that is down: the app’s words, the page’s picture')
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+/* ------------------------------------------------------------- the routing */
+
+await check('vercel.json: link readers, and only they, get api/page.js, on the pages that have a card', () => {
+  const { rewrites } = JSON.parse(repo('../vercel.json'))
+  eq(rewrites[0], { source: '/s', destination: '/api/share' }, 'the share page first')
+  eq(rewrites[rewrites.length - 1], { source: '/(.*)', destination: '/index.html' }, 'the app last')
+  const paged = rewrites.filter((r) => r.destination.startsWith('/api/page'))
+  eq(paged.map((r) => r.source), ['/profile/:tail*', '/challenge/:tail*', '/activity/:tail*', '/friends/groups'])
+  for (const r of paged) {
+    eq(r.destination, `/api/page?path=${r.source}`, 'the address handed over as `path`')
+    eq([r.has.length, r.has[0].type, r.has[0].key], [1, 'header', 'user-agent'], `${r.source}: by its reader`)
+    eq(r.has[0].value, paged[0].has[0].value, 'one rule for all four')
+  }
+  // Every kind of card has a way in, and nothing else is sent.
+  for (const [address, kind] of [['/profile/alex.sample.org', 'profile'], [`/profile/alex.sample.org/${NS}.number/3abc`, 'tracker'], [`/challenge/${PREVIEW_DID}/3abc`, 'challenge'], [`/activity/${PREVIEW_DID}/3abc`, 'entry'], ['/friends/groups?group=longrun.sample.org', 'group']]) {
+    eq(P.previewTarget(address).kind, kind)
+    ok(paged.some((r) => address.split('?')[0].startsWith(r.source.replace('/:tail*', ''))), `${address} is sent`)
+  }
+  // Vercel matches the whole header: the rule says so itself.
+  const rule = new RegExp(`^${paged[0].has[0].value}$`)
+  const readers = [
+    'Mozilla/5.0 (compatible; Bluesky Cardyb/1.1; +mailto:support@bsky.app)',
+    'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)',
+    'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)',
+    'Twitterbot/1.0',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0',
+    'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+    'WhatsApp/2.23.20.0 A',
+    'TelegramBot (like TwitterBot)',
+    'LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)',
+    'Mastodon/4.3.2 (http.rb/5.2.0; +https://mastodon.social/)',
+    'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+    'Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)',
+    'Iframely/1.3.1 (+https://iframely.com/docs/about)',
+  ]
+  const people = [
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+    'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0',
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Twitter for iPhone/10.70',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 Instagram 359.0.0.27.77',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [LinkedInApp]/9.30',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/490.0.0.0;FBBV/1;FBDV/iPhone15,2]',
+  ]
+  for (const ua of readers) ok(rule.test(ua), `a link reader: ${ua.slice(0, 60)}`)
+  for (const ua of people) ok(!rule.test(ua), `a person’s browser: ${ua.slice(-50)}`)
+})
+
+await check('index.html: the default tags, and the service worker leaves the functions alone', () => {
+  for (const tag of ['<meta property="og:title" content="%APP_NAME%" />', '<meta property="og:description" content="%APP_DESCRIPTION%" />', '<meta property="og:image" content="%APP_ORIGIN%/api/og" />', '<meta name="twitter:card" content="summary_large_image" />']) {
+    ok(SHELL.includes(tag), tag)
+  }
+  ok(!SHELL.includes('og:url'), 'no address of its own: the shell answers every address')
+  const config = repo('../vite.config.js')
+  ok(config.includes('APP_NAME|APP_DESCRIPTION|APP_ORIGIN') && config.includes('process.env.VITE_APP_URL || APP_ORIGIN'), 'vite.config.js fills them in')
+  ok(/^https:\/\/[a-z0-9.-]+$/.test(APP_ORIGIN), 'the origin is https, with no trailing slash')
+  ok(config.includes('navigateFallbackDenylist: [/^\\/s(?:[?#]|$)/, /^\\/api\\//]'), '/api/ never falls back to the shell')
+})
+
+await check('og/board.js: every colour is a token’s, the light one, as tokens.css has it', async () => {
+  const { readTokens } = await import('./icons/lib.mjs')
+  const { light, dark } = readTokens()
+  // A token as written, a var() followed.
+  const valueOf = (read, name) => {
+    let v = read(name)
+    for (let i = 0; i < 4 && /^var\(--[\w-]+\)$/.test(v); i++) v = read(v.slice(6, -1))
+    return v.toUpperCase()
+  }
+  const src = repo('../og/board.js')
+  let named = 0
+  let lines = 0
+  for (const line of src.split('\n')) {
+    const m = line.match(/'(#[0-9A-Fa-f]{6})',?\s*\/\/ ((?:--[\w-]+(?: \(dark\))?(?:, )?)+)/)
+    if (!m) continue
+    lines++
+    for (const part of m[2].split(', ')) {
+      const [, name, inDark] = part.match(/^--([\w-]+)( \(dark\))?$/)
+      eq(m[1].toUpperCase(), valueOf(inDark ? dark : light, name), `--${name}${inDark ? ' in dark' : ''}`)
+      named++
+    }
+  }
+  ok(named >= 20, `the named colours were found (${named})`)
+  const rows = [...src.matchAll(/^  (\w+): \{ tint: '(#\w{6})', ink: '(#\w{6})', mark: '(#\w{6})', soft: '(#\w{6})', mid: '(#\w{6})' \},$/gm)]
+  eq(rows.map((r) => r[1]), ['brick', 'slate', 'mustard', 'moss', 'plum', 'kraft', 'grey'], 'the seven labels')
+  for (const [, label, ...roles] of rows) {
+    ['tint', 'ink', 'mark', 'soft', 'mid'].forEach((role, i) => eq(roles[i].toUpperCase(), valueOf(light, `${label}-${role}`), `--${label}-${role}`))
+  }
+  // Nothing else is a colour: every hex in the file is one of those.
+  const all = src.match(/#[0-9A-Fa-f]{6}\b/g) || []
+  eq(all.length, lines + rows.length * 5, 'no colour that names no token')
+})
+
+// A PNG's pixels (8 bits a channel, not interlaced: what resvg writes).
+const { inflateSync } = await import('node:zlib')
+function pixelsOf(buf) {
+  let at = 8
+  let w = 0
+  let h = 0
+  let bpp = 0
+  const idat = []
+  while (at < buf.length) {
+    const len = buf.readUInt32BE(at)
+    const tag = buf.toString('latin1', at + 4, at + 8)
+    const data = buf.subarray(at + 8, at + 8 + len)
+    if (tag === 'IHDR') {
+      w = data.readUInt32BE(0)
+      h = data.readUInt32BE(4)
+      eq([data[8], data[12]], [8, 0], '8 bits a channel, not interlaced')
+      bpp = data[9] === 6 ? 4 : data[9] === 2 ? 3 : 0
+    }
+    if (tag === 'IDAT') idat.push(data)
+    at += 12 + len
+  }
+  ok(bpp, 'RGB or RGBA')
+  const raw = inflateSync(Buffer.concat(idat))
+  const stride = w * bpp
+  const out = Buffer.alloc(stride * h)
+  for (let y = 0; y < h; y++) {
+    const filter = raw[y * (stride + 1)]
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? out[y * stride + x - bpp] : 0
+      const b = y ? out[(y - 1) * stride + x] : 0
+      const c = x >= bpp && y ? out[(y - 1) * stride + x - bpp] : 0
+      let p = 0
+      if (filter === 1) p = a
+      else if (filter === 2) p = b
+      else if (filter === 3) p = (a + b) >> 1
+      else if (filter === 4) {
+        const q = a + b - c
+        const [pa, pb, pc] = [Math.abs(q - a), Math.abs(q - b), Math.abs(q - c)]
+        p = pa <= pb && pa <= pc ? a : pb <= pc ? b : c
+      }
+      out[y * stride + x] = (raw[y * (stride + 1) + 1 + x] + p) & 255
+    }
+  }
+  return { w, h, at: (x, y) => out.readUIntBE(y * stride + x * bpp, 3) }
+}
+
+// Satori never starts a line with a word led by "@", "#", "-" and a few
+// more, so a title or a bio of handles once ran out of its box and off the
+// card. Seen in the picture itself: the strip between the panel and the
+// tiles, and the one between the tiles and the card's edge, hold only the
+// canvas.
+await check('api/og.js: a line turns before a handle, a tag or a dash, and nothing is drawn past its box', async () => {
+  try {
+    use(network())
+    const marks = '@alpha.example @beta.example #running #coffee - and @gamma.example :) #more'
+    const q = `?${new URLSearchParams({ kind: 'log', title: marks, subtitle: `Brought to you by the team at @bsky.example: ${marks} and then some more of it` })}`
+    const card = P.shareCard(Object.fromEntries(new URLSearchParams(q)))
+    eq([card.panel.title, card.tiles[0].words.includes('@alpha.example')], [marks, true], 'the title is the panel’s, the subtitle the tile’s words')
+    const px = pixelsOf(await png(q, DAY))
+    eq([px.w, px.h], [1200, 630], 'the card’s size')
+    const canvas = px.at(2, 2)
+    const strip = (x0, x1) => {
+      for (let y = 0; y < px.h; y++) for (let x = x0; x <= x1; x++) if (px.at(x, y) !== canvas) return `${x},${y}`
+      return null
+    }
+    eq(strip(478, 488), null, 'between the panel and the tiles')
+    eq(strip(1166, 1198), null, 'between the tiles and the edge')
+    ok(px.at(60, 300) !== canvas && px.at(600, 300) !== canvas, 'and the panel and the tile are where they are taken to be')
+  } finally {
+    globalThis.fetch = realFetch
+  }
+})
+
+await check('og/board.js: no text is handed over whole with such a word in it, and a cut text ends in an ellipsis', async () => {
+  const B = await import('../og/board.js')
+  const bio = 'An open protocol. Brought to you by the team at @bsky.example: @alex.example and @jim.example - #atproto #dev and friends :) (more)'
+  const model = (words) => ({ kind: 'profile', panel: { person: { initials: 'JE' }, title: 'Jane - she/her #running @ the lab', sub: '@jane.example - a sub #line' }, layout: 'words', color: 'none', tiles: [], words: { text: words } })
+  const strings = []
+  const flows = []
+  const walk = (node) => {
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (!node || typeof node !== 'object') return
+    const kids = node.props?.children
+    if (typeof kids === 'string') strings.push(kids)
+    if (node.props?.style?.flexWrap === 'wrap') flows.push(node)
+    walk(kids)
+  }
+  walk(B.drawCard(model(bio)))
+  ok(strings.length > 20 && flows.length === 3, `the title, the sub and the bio are flowed (${flows.length})`)
+  for (const s of strings) ok(!/\s[,.!?:\-@)>\]}%#]/.test(s), `no block holds a word led by a mark: ${s}`)
+  const said = (flow) => flow.props.children.map((k) => k.props.children).join(' ')
+  eq(said(flows[2]), bio, 'a text that fits is whole')
+  // One that doesn't fit: cut at a word, the ellipsis in place of what the word ended with, its rows within its lines.
+  flows.length = 0
+  walk(B.drawCard(model(`${bio} ${bio} ${bio}`)))
+  const long = flows[2]
+  const words = long.props.children.map((k) => k.props.children)
+  ok(words.length < bio.split(' ').length * 3 && /[^,.;:!?\-]…$/.test(words[words.length - 1]), `cut, ending “${words[words.length - 1]}”`)
+  ok(`${bio} ${bio} ${bio}`.startsWith(said(long).slice(0, -1).replace(/…$/, '')), 'and what is left is the start of it')
+  const st = long.props.style
+  let rows = 0
+  let x = 0
+  for (const kid of long.props.children) {
+    const outer = Math.min(B.widthOf(kid.props.children, st.fontSize, st.fontFamily, st.letterSpacing), kid.props.style.maxWidth) + kid.props.style.marginRight
+    if (!x || x + outer > kid.props.style.maxWidth) rows += 1
+    x = !x || x + outer > kid.props.style.maxWidth ? outer : x + outer
+  }
+  eq([rows, st.maxHeight, st.overflow], [5, Math.ceil(st.fontSize * st.lineHeight * 5), 'hidden'], 'five lines of it, and anything past them clipped')
+  // A text with no such word is Satori's own block, with its own ellipsis.
+  strings.length = 0
+  flows.length = 0
+  walk(B.drawCard({ ...model('Runner. Reader. Writes about birds.'), panel: { person: { initials: 'JE' }, title: 'Jane Example', sub: '@jane.example' } }))
+  eq(flows.length, 0, 'plain words are not flowed')
+  // A flowed text's size is picked by the widths it is drawn with: a handle that fits a line at a smaller size is not broken at a larger one.
+  flows.length = 0
+  walk(B.drawCard({ ...model('Runner.'), panel: { eyebrow: 'Invitation', title: 'Join @sample.example on Ethogram' } }))
+  const name = flows[0]
+  eq(said(name), 'Join @sample.example on Ethogram', 'a title with a handle in it is whole')
+  const ns = name.props.style
+  ok(name.props.children.every((k) => B.widthOf(k.props.children, ns.fontSize, ns.fontFamily, ns.letterSpacing) <= k.props.style.maxWidth), `and no word of it is wider than its line (at ${ns.fontSize}px)`)
+})
+
+// The widths a flowed text is cut by are the faces' own: each latin file's
+// advances for U+0020 to U+007E, read from its `cmap` and `hmtx`.
+await check('og/board.js: the two faces’ widths are their font files’', async () => {
+  const B = await import('../og/board.js')
+  const advancesIn = (file) => {
+    const b = readFileSync(new URL(file, import.meta.url))
+    eq(b.toString('latin1', 0, 4), 'wOFF', file)
+    const tables = {}
+    for (let i = 0; i < b.readUInt16BE(12); i++) {
+      const o = 44 + i * 20
+      const [from, packed, whole] = [b.readUInt32BE(o + 4), b.readUInt32BE(o + 8), b.readUInt32BE(o + 12)]
+      tables[b.toString('latin1', o, o + 4)] = packed < whole ? inflateSync(b.subarray(from, from + packed)) : b.subarray(from, from + packed)
+    }
+    const { head, hhea, hmtx, cmap } = tables
+    const perEm = head.readUInt16BE(18)
+    const metrics = hhea.readUInt16BE(34)
+    let sub = -1
+    for (let i = 0; i < cmap.readUInt16BE(2) && sub < 0; i++) {
+      const at = cmap.readUInt32BE(4 + i * 8 + 4)
+      if (cmap.readUInt16BE(at) === 4) sub = at
+    }
+    ok(sub >= 0, `${file}: a format 4 cmap`)
+    const segs = cmap.readUInt16BE(sub + 6) / 2
+    const [ends, starts, deltas, ranges] = [sub + 14, sub + 16 + segs * 2, sub + 16 + segs * 4, sub + 16 + segs * 6]
+    const glyphOf = (c) => {
+      for (let i = 0; i < segs; i++) {
+        if (cmap.readUInt16BE(ends + i * 2) < c) continue
+        const start = cmap.readUInt16BE(starts + i * 2)
+        if (start > c) return 0
+        const delta = cmap.readUInt16BE(deltas + i * 2)
+        const range = cmap.readUInt16BE(ranges + i * 2)
+        if (!range) return (c + delta) & 0xffff
+        const g = cmap.readUInt16BE(ranges + i * 2 + range + (c - start) * 2)
+        return g ? (g + delta) & 0xffff : 0
+      }
+      return 0
+    }
+    return Array.from({ length: 95 }, (_, i) => {
+      const g = glyphOf(0x20 + i)
+      ok(g, `${file}: a glyph for U+${(0x20 + i).toString(16)}`)
+      return Math.round((hmtx.readUInt16BE(Math.min(g, metrics - 1) * 4) * 1000) / perEm)
+    })
+  }
+  const loaded = repo('../api/og.js')
+  for (const [face, file] of [['display', 'gabarito/files/gabarito-latin-800-normal.woff'], ['text', 'rethink-sans/files/rethink-sans-latin-500-normal.woff']]) {
+    ok(loaded.includes(`../node_modules/@fontsource/${file}`), `api/og.js loads ${file}`)
+    eq(B.ADVANCES[face], advancesIn(`../node_modules/@fontsource/${file}`), face)
+  }
+  eq([B.widthOf('Ab c', 100, B.DISPLAY), B.widthOf('Ab c', 100, B.TEXT, 2)].map((n) => Math.round(n * 10)), [651 + 572 + 260 + 511, 679 + 613 + 248 + 557 + 80], 'a word’s width is its characters’, and the spacing after each')
+})
+
+await check('copy: no em dashes in anything a card says', async () => {
+  const cards = [P.homeCard(), P.groupCard({ handle: GROUP.handle }), P.shareCard({ kind: 'streak', title: 'Meditate', value: '21', unit: 'days' })]
+  for (const a of [`/profile/${H}`, pageOf('number', 'Run'), pageOf('time', 'Reading'), pageOf('project', 'Kitchen reno'), `/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`, activity('number', 'Run')]) cards.push((await read(a)).card)
+  for (const c of cards) ok(!/—/.test(wordsOf(c)), `no em dash: ${wordsOf(c).slice(0, 80)}`)
+})
+
+console.log('')
+if (failed) {
+  console.error(`check-link-previews: ${failed} of ${failed + passed} checks FAILED`)
+  process.exit(1)
+}
+console.log(`check-link-previews: ${passed} checks passed`)

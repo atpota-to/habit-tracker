@@ -65,7 +65,6 @@ import {
   isTextPayload,
   isNotes,
   feedEntryText,
-  feedDetailText,
   whoOf,
   trackOf,
   engagementWord,
@@ -852,9 +851,6 @@ group('feedItem · readings, pinned', () => {
   ok(ms && feedEntryText(ms) === 'Pour the base', 'a finished step')
   ok(feedEntryText({ type: 'milestone' }) === 'Step done' && feedEntryText({ substrate: 'game' }) === 'A match' && feedEntryText({ substrate: 'project' }) === 'A step', 'the fallbacks are sentence case')
   ok(feedEntryText({ substrate: 'list', note: 'x'.repeat(40) }).length === 26 && feedEntryText({ substrate: 'list', note: 'x'.repeat(40) }).endsWith('…'), 'long words are cut with an ellipsis')
-  ok(feedDetailText(byId.g1) === 'Beds · Canal loop, finally dry', `a note's title and words, no em dash (${feedDetailText(byId.g1)})`)
-  ok(feedDetailText(byId.l1) === 'Felt good · Squat · 5', 'a row')
-  ok(feedDetailText(byId.t1) === 'Papers' && feedDetailText(byId.r2) === 'Canal loop', 'a category; a note')
   ok(whoOf({ actorDid: DID }, DID) === 'you' && whoOf({ actorHandle: 'mira.test' }) === '@mira.test' && whoOf({ actorName: 'Mira' }) === 'Mira' && whoOf({}) === 'someone', 'whoOf')
   ok(trackOf(byId.t1) === 'Reading · Papers' && trackOf(byId.g1) === 'Garden log' && trackOf({}) === 'a tracker', 'trackOf')
   ok(engagementWord({ likeCount: 2, commentCount: 1 }) === '2 likes · 1 reply' && engagementWord({ likeCount: 1, commentCount: 3 }) === '1 like · 3 replies' && engagementWord({}) === '', 'engagementWord says likes')

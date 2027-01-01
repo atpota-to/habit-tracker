@@ -26,6 +26,7 @@ private struct YouPage: View {
     @Environment(TrackerStore.self) private var store
     @Environment(SupportModel.self) private var support
     @Environment(\.layoutMode) private var layout
+    @Environment(\.locale) private var locale
     /// The rail stands on the right of Settings, and is read after it.
     @State private var isRailBeside = false
 
@@ -39,7 +40,7 @@ private struct YouPage: View {
 
     var body: some View {
         let summary = leveling.summary
-        let badges = YouSettings.badgeGallery(summary.earnedIds, equipped: leveling.equippedBadge)
+        let badges = YouSettings.badgeGallery(summary.earnedIds, equipped: leveling.equippedBadge, locale: locale)
         ScrollView {
             if layout == .phone {
                 VStack(alignment: .leading, spacing: 0) {
@@ -269,7 +270,7 @@ private struct YouProgress: View {
             if badges.earned.isEmpty {
                 BadgeIcon("firstSteps", locked: true)
             } else {
-                BadgeStack(ids: YouSettings.stackOrder(badges.earned, wearing: badges.wearing), ring: isPhone ? Palette.page : Palette.surface)
+                BadgeStack(ids: YouSettings.stackOrder(badges.wear, wearing: badges.wearing), ring: isPhone ? Palette.page : Palette.surface)
             }
         } subtitle: {
             EmptyView()

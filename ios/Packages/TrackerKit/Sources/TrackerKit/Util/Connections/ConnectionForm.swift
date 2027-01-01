@@ -359,10 +359,13 @@ public enum ConnectionForm {
     }
 
     /// `EXAMPLES`: what "new ones" and "a total" might read in a source we
-    /// know; nothing for the rest.
+    /// know; nothing for the rest. Both of teal.fm's collections read the
+    /// same words (`PLAY_EXAMPLES`).
+    private static let playExamples = (distinct: "a new artist", sum: "the seconds played")
     private static let examples: [String: (distinct: String, sum: String)] = [
         "app.bsky.feed.post": ("a new language", ""),
-        "fm.teal.alpha.feed.play": ("a new artist", "the seconds played"),
+        "fm.teal.feed.play": playExamples,
+        "fm.teal.alpha.feed.play": playExamples,
         "app.bsky.graph.follow": ("", ""),
     ]
 
@@ -447,7 +450,9 @@ public enum ConnectionForm {
 
     /// `editableConnection(connection)`: a stored connection as the form edits
     /// it, or a fresh count dated by `createdAt`: its conditions get row ids
-    /// (one that has its own keeps it) and its date field is spelled out.
+    /// (one that has its own keeps it), its date field is spelled out, and its
+    /// field is the path it reads (a play's old `artistName` is
+    /// `artists.artistName`: `Connections.fieldPath`).
     public static func editableConnection(_ connection: (any ConnectionReading)?) -> ConnectionDraft {
         guard let c = connection?.raw else { return ConnectionDraft(dateField: "createdAt") }
         func string(_ key: String) -> String? { Connections.present(c[key]).map(jsString) }
@@ -456,6 +461,7 @@ public enum ConnectionForm {
                                   backfilledAt: string("backfilledAt"))
         out.metricRaw = Connections.metricText(c)
         if (out.dateField ?? "").isEmpty { out.dateField = Connections.usualDateField(out.collection) }
+        if let field = out.field, !field.isEmpty { out.field = Connections.fieldPath(out.collection, field) }
         out.filters = (c["filters"]?.arrayValue ?? []).compactMap(\.objectValue).map { f in
             let id = Connections.text(f["id"])
             var row = ConditionRow(id: id.isEmpty ? rowId() : id, path: Connections.text(f["path"]),
@@ -856,7 +862,8 @@ public enum ConnectionForm {
         let days = dates(cal, locale)
         var rows = [SummaryRow(id: "source", title: "Counts", value: s.name),
                     SummaryRow(id: "metric", title: "As", value: metricTitle(connection))]
-        let field = JSText.trim(Connections.text(c["field"]))
+        // The path it reads, which for a play's old `artistName` is not the stored one.
+        let field = Connections.fieldPath(collection(connection), JSText.trim(Connections.text(c["field"])))
         if needsField(ConnectionMetric(rawValue: metricText(connection))), !field.isEmpty {
             rows.append(SummaryRow(id: "field", title: "Reads", value: field))
         }

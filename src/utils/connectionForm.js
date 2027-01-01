@@ -25,7 +25,7 @@
 //     the connected summary.
 
 import { NS } from '../services/trackerService.js'
-import { FILTER_OPS, KNOWN_SOURCES, cleanConnection, connectionDefinition, knownSource, localDateOf, looksLikeNsid, summarizePreview, usualDateField } from './connection.js'
+import { FILTER_OPS, KNOWN_SOURCES, cleanConnection, connectionDefinition, fieldPath, knownSource, localDateOf, looksLikeNsid, summarizePreview, usualDateField } from './connection.js'
 import { fromStored } from './scale.js'
 import { dayKey, plusDays, shortDate } from './dates.js'
 import { formatNum } from './format.js'
@@ -135,9 +135,11 @@ export const METRICS = ['count', 'distinct', 'sum']
 export const needsField = (metric) => metric === 'distinct' || metric === 'sum'
 
 // What "new ones" and "a total" might read in a source we know; nothing for the rest.
+const PLAY_EXAMPLES = { distinct: 'a new artist', sum: 'the seconds played' }
 const EXAMPLES = {
   'app.bsky.feed.post': { distinct: 'a new language', sum: '' },
-  'fm.teal.alpha.feed.play': { distinct: 'a new artist', sum: 'the seconds played' },
+  'fm.teal.feed.play': PLAY_EXAMPLES,
+  'fm.teal.alpha.feed.play': PLAY_EXAMPLES,
   'app.bsky.graph.follow': { distinct: '', sum: '' },
 }
 
@@ -196,11 +198,17 @@ export function dateChoices(fields, max = 6) {
 let rowSeq = 0
 const rowId = () => `c${Date.now().toString(36)}${(rowSeq++).toString(36)}`
 
-/** A stored connection as the form edits it: conditions get row ids, the date field is spelled out. */
+/**
+ * A stored connection as the form edits it: conditions get row ids, the date
+ * field is spelled out, and the field is the path it reads (a play's
+ * `artistName`, stored before its artists were read as a list, is
+ * `artists.artistName`: connection.js#fieldPath).
+ */
 export function editableConnection(connection) {
   const c = connection ? { ...connection } : { metric: 'count', dateField: 'createdAt' }
   if (!c.metric) c.metric = 'count'
   if (!c.dateField) c.dateField = usualDateField(c.collection)
+  if (c.field) c.field = fieldPath(c.collection, c.field)
   c.filters = (c.filters || []).map((f) => ({ id: f.id || rowId(), path: f.path || '', op: f.op || 'eq', equals: f.equals ?? '' }))
   return c
 }
@@ -537,23 +545,44 @@ export function checkinStopWords(names = []) {
 /**
  * The read-only rows of a connected tracker's settings:
  * `[{ id, title, value }]` (Counts, As, Reads, Only when, Day from, Since, The days before).
+ * `pastFrom` (pastFromOf): the first day of a past brought in only in part.
  */
-export function summaryRows(connection) {
+export function summaryRows(connection, { pastFrom = '' } = {}) {
   if (!connection?.collection) return []
   const s = sourceOf(connection.collection)
   const rows = [
     { id: 'source', title: 'Counts', value: s.name },
     { id: 'metric', title: 'As', value: metricTitle(connection) },
   ]
-  const field = String(connection.field || '').trim()
+  // The path it reads, which for a play's old `artistName` is not the stored one.
+  const field = fieldPath(connection.collection, String(connection.field || '').trim())
   if (needsField(connection.metric) && field) rows.push({ id: 'field', title: 'Reads', value: field })
   const conds = (connection.filters || []).map(conditionWords).filter(Boolean)
   if (conds.length) rows.push({ id: 'filters', title: 'Only when', value: conds.join('; ') })
   const date = connection.dateField || 'createdAt'
   if (date !== s.dateField) rows.push({ id: 'date', title: 'Day from', value: date })
   rows.push({ id: 'since', title: 'Since', value: shortDate(connection.connectedAt) || 'It was connected' })
-  rows.push({ id: 'past', title: 'The days before', value: connection.backfilledAt ? `Brought in ${shortDate(connection.backfilledAt)}` : 'Not brought in' })
+  const past = connection.backfilledAt ? `Brought in ${shortDate(connection.backfilledAt)}` : pastFrom ? `From ${shortDate(pastFrom)}` : 'Not brought in'
+  rows.push({ id: 'past', title: 'The days before', value: past })
   return rows
+}
+
+/**
+ * The first day a part import brought in: the earliest day counted from
+ * before the tracker was connected, when its whole past wasn't (no
+ * `backfilledAt`). One suggested in first run starts with its last 30 days
+ * (D-45, utils/appSuggestions.js#pastFor), so its settings say "From 1 Dec"
+ * about days that are there rather than "Not brought in". '' with none.
+ */
+export function pastFromOf(connection, entries) {
+  if (!connection?.collection || connection.backfilledAt) return ''
+  let first = ''
+  for (const e of entries || []) {
+    const v = e?.value
+    if (!v?.auto || !v.backfill || typeof v.date !== 'string') continue
+    if (!first || v.date < first) first = v.date
+  }
+  return first
 }
 
 /** The local day a stored connection started ('' when none). */

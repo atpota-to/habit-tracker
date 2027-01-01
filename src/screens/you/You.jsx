@@ -101,7 +101,7 @@ function Head({ titleId, wearing, phone }) {
   )
 }
 
-function Progress({ leveling, earned, wearing }) {
+function Progress({ leveling, earned, wear, wearing }) {
   const { status } = useTrackers()
   const streak = useYouStreak()
   // The same div in every branch: once a Try again lands, focus goes to
@@ -158,7 +158,7 @@ function Progress({ leveling, earned, wearing }) {
         variant="card"
         className={s.badgesRow}
         title={<span className={s.badgesTitle}>{badgesWord(earned.length)}</span>}
-        leading={earned.length ? <BadgeStack ids={stackOrder(earned, wearing)} /> : <BadgeIcon id="firstSteps" locked />}
+        leading={earned.length ? <BadgeStack ids={stackOrder(wear, wearing)} /> : <BadgeIcon id="firstSteps" locked />}
         href="/achievements"
         linkAs={FromYouLink}
       />
@@ -172,12 +172,12 @@ export default function You() {
   const phone = useIsMobile()
   const [layoutRef, railFits] = useYouRail(!phone)
   const leveling = useLeveling()
-  const { earned, wearing } = badgeGallery(leveling.earnedIds, leveling.equippedBadge)
+  const { earned, wear, wearing } = badgeGallery(leveling.earnedIds, leveling.equippedBadge)
   // Keyed, so a resize that moves the level and badges above or beside
   // Settings moves them rather than mounting them again.
   const progress = (
     <Fragment key="progress">
-      <Progress leveling={leveling} earned={earned} wearing={wearing} />
+      <Progress leveling={leveling} earned={earned} wear={wear} wearing={wearing} />
     </Fragment>
   )
   const settings = (

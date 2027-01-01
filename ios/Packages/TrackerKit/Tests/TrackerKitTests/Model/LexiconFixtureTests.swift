@@ -85,6 +85,7 @@ struct LexiconFixtureTests {
         for (def, names) in [("goal", ["number", "time", "list", "dataset", "game"]),
                              ("cadence", ["number", "time", "list", "dataset", "game"]),
                              ("checkpoint", ["number", "time", "list", "dataset", "game"]),
+                             ("reached", ["number", "time", "list", "dataset", "game", "project"]),
                              ("metric", ["number", "time", "dataset"])] {
             // OrderedJSON equality includes key order: the script's
             // JSON.stringify compare.
@@ -401,7 +402,7 @@ struct LexiconFixtureTests {
         let defs: [String: [String]] = [
             "cadence": ["frequency"], "rating": ["min", "max"], "field": ["key", "label", "type"],
             "rollup": ["key", "expr"], "milestone": ["id", "title"], "metric": ["key", "label", "basis", "aggregation", "period"],
-            "checkpoint": ["value"],
+            "checkpoint": ["value"], "reached": ["kind", "at"],
             "routeSettings": ["visibility"], "source": ["uri"], "preset": ["value"], "entryOption": ["value"],
             "reminder": ["time"], "connection": ["collection"], "connectionFilter": ["path"], "share": ["enabled"],
             "fieldValue": ["key"], "image": ["image"], "route": ["polyline"], "trackerItem": ["uri", "size"],
@@ -479,6 +480,7 @@ struct LexiconFixtureTests {
         case (_, "#goal.period"): return (all(GoalPeriod.self), false)
         case (_, "#goal.scope"): return (all(GoalScope.self), false)
         case (_, "#goal.countFrom"): return (all(GoalCountFrom.self), true)
+        case (_, "#reached.kind"): return (all(ReachedKind.self), true)
         case (_, "#cadence.frequency"): return (all(CadenceFrequency.self), false)
         case (_, "#field.type"): return (all(FieldType.self), false)
         case (_, "#metric.basis"): return (all(MetricBasis.self), true)

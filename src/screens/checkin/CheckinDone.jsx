@@ -4,6 +4,10 @@
 // challenge an answer counted in; the one privacy sentence, from the
 // visibilities of what was answered; Done goes home.
 //
+// Under the streak, what these answers earned and how far the next level is
+// (D-46: utils/leveling.js#checkinXp).
+// Nothing is said when they earned nothing.
+//
 // It is the end of the flow, so no top bar: the date, the title, the rows,
 // and Done at the foot under the thumb (Esc does the same). The answer that
 // ended the flow keeps its undo strip here (spec §2.2): its Undo goes back to
@@ -49,12 +53,15 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { checkinSummaryPayload, datasetShareLine } from '../../utils/shareText.js'
 import { useCheckinDevice, deviceSettingsFor, laterFor } from '../../state/checkinDevice.js'
 import { useJoinedChallenge } from '../../hooks/useJoinedChallenge.js'
+import { useLeveling } from '../../hooks/useLeveling.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { substrateOf } from '../../constants/kinds.js'
 import { forOthers } from '../../utils/format.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import { checkinXp } from '../../utils/leveling.js'
+import { earnedWords } from '../../utils/youSettings.js'
 import { broadcastRoute, routeOf } from '../../utils/fieldPrivacy.js'
 import { isWorkout, routeLabel } from '../../utils/workout.js'
 import { dayKey, readOccurrence, streak } from '../../utils/checkin.js'
@@ -277,6 +284,9 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
     pauses: st.checkins?.value?.pauses,
   })
   const streakText = streakWords(checkin, result)
+  const leveling = useLeveling()
+  const answeredRows = answered.flatMap((x) => occurrenceEntries(occ, x.tracker, st.entriesByTracker[x.uri]))
+  const earned = earnedWords(checkinXp(st, { uris: answered.map((x) => x.uri), rkeys: answeredRows.map((e) => e.rkey), since: o.startedAt, until: o.finishedAt }), leveling)
   const privacy = privacySentence(answered.map((x) => x.tracker))
   const { session } = useAuth()
   const share = summarySharePayload({ checkin, occ, answered, st, date, today, streakText, session })
@@ -338,6 +348,19 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
             <span className={s.streakValue}>{streakText.value}</span>
             <span className={s.streakRule}>{streakText.rule}</span>
           </section>
+        )}
+
+        {earned && (
+          <p className={s.earned}>
+            <span className="sr">This check-in earned </span>
+            <strong>{earned.value}</strong>
+            {earned.rule && (
+              <>
+                <span className="sr">, </span>
+                <span className={s.earnedRule}>{earned.rule}</span>
+              </>
+            )}
+          </p>
         )}
 
         {race && (

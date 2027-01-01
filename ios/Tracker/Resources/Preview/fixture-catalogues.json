@@ -243,10 +243,12 @@
       "equipped_badge",
       "folders",
       "follows",
+      "full_weeks",
       "handle",
       "likes",
       "manual_entries",
       "milestones",
+      "reached",
       "referrals",
       "trackers",
       "xp"

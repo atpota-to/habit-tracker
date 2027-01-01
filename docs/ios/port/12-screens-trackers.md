@@ -4866,14 +4866,19 @@ What it counted stays.`
    - the choices (`sourceChoices`: only the collections the account
      holds, the apps we know first in this order, then the rest by NSID;
      never this app's own or one-per-account records): `Bluesky posts` /
-     `Each post you write`, `teal.fm plays` / `Each song you play`,
+     `Each post you write`, `teal.fm plays` / `Each song you play`
+     (`fm.teal.feed.play`, the collection teal.fm's scrobblers write
+     now), `teal.fm plays` / `Each song you play, in the older collection`
+     (`fm.teal.alpha.feed.play`; an account can hold either or both, and
+     the line is what tells the two cards apart; both are dated by
+     `playedTime`, the only date a play carries; 2026-12-31),
      `Bluesky likes` / `Each post you like`, `Bluesky reposts` / `Each post
      you repost`, `Bluesky follows` / `Each account you follow`, `Bookhive
      books` / `Each book on your Bookhive shelf` (`buzz.bookhive.book`,
      its day `finishedAt`), `Popfeed diary` / `Each film, show or book in
      your Popfeed diary` (`social.popfeed.feed.log`, its day
      `experiencedOn`), else the NSID with `From {domain}`; icons bubble,
-     play, heart, share, people, else plug (Bookhive and Popfeed take the
+     play (both of teal.fm's), heart, share, people, else plug (Bookhive and Popfeed take the
      plug: 05's `KNOWN_SOURCES` lists them, and the icon map has no
      entry for either); six shown, then `Show all {n}`; once one is chosen by tap
      the list folds to it with `Choose another`. A connection built here
@@ -4901,7 +4906,9 @@ What it counted stays.`
    new ones` / `A value counts the first time it shows up{, like a new
    artist}.`; `A total` / `Adds up a number in each {play}{, like the
    seconds played}.` New ones and a total open `ConceptField(label: "The
-   field it reads", placeholder: "duration" | "artistName" | "langs", hint:
+   field it reads", placeholder: "duration" | "artists.artistName" (either of
+   teal.fm's collections; a play's artists are a list, read through,
+   05 §2.21.2) | "langs", hint:
    "A dot path for a field inside, like embed.external.uri.")` (error
    `Choose the field it reads`) and **Suggest fields** (secondary sm,
    search icon, busy `Reading a few {posts}`, disabled offline with `Needs a
@@ -7372,3 +7379,17 @@ control now, and `Change the order` is a mode of its own, as on Check-ins. A mat
 linked to a tracker` are outlined. The web changed the same way at the same time.
 Suites: `RowOrderTests`, `CategoryListEditorTests`, `ProjectStepsTests`, and in the
 simulator `TrackerPartsUITests` and `TrackerSettingsTests`.
+
+## Update log (2026-12-31: teal.fm's plays, in both collections)
+
+§10.9. The picker names teal.fm's plays under both of their collections:
+`fm.teal.feed.play` first, then the older `fm.teal.alpha.feed.play` with the
+line `Each song you play, in the older collection`. Both take the play icon and
+the `artists.artistName` placeholder (it was `artistName`, which no play
+carries: web-faults AW, mended the same day). A connection stored with that
+old field opens in the editor on `artists.artistName`, and its summary's
+`Reads` row says the same, both from 05's `editableConnection` and
+`summaryRows`: no change to a screen. 05's update logs of the same day have
+the rest.
+Suites: `ConnectionTests`, `ConnectionFormTests`, `ConnectionWordsTests`,
+`SourcePickerStateTests`.

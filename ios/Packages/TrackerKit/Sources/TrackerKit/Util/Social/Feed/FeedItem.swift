@@ -693,28 +693,6 @@ public enum FeedWords {
         return JSFormat.formatReading(real, unit: item.unit, locale: locale)
     }
 
-    /// `feedDetailText`: the quiet second line: the category, the note, a
-    /// row's words.
-    public static func detailText(_ item: FeedItem?, locale: Locale, viewer: UnitsViewer) -> String {
-        guard let item else { return "" }
-        switch item.substrate {
-        case "dataset":
-            if let workout = workoutText(item, locale: locale, viewer: viewer) { return dotted([item.note, workout]) }
-            let holder = FigureHelpers.itemTracker(item.figureFields)
-            let row = shownFields(item).map { field -> String in
-                if let text = rowText(field) { return text }
-                guard let value = field.raw["value"], !Units.isNullish(value) else { return "" }
-                return Figures.measuredFigureStored(holder, value, FigureOpts(field: .column(field.key)), viewer: viewer)
-                    ?? jsString(value)
-            }
-            return dotted([item.note, dotted(row)])
-        case "list":
-            return dotted([item.title, item.note])
-        default:
-            return dotted([item.choice, item.note])
-        }
-    }
-
     /// `whoOf`: "you" for your own row, else "@tomas.dev", their name, or the
     /// start of a DID.
     public static func who(_ item: FeedItem?, myDid: String?) -> String {

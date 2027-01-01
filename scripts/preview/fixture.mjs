@@ -258,10 +258,20 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 someone who isn't here (socialFixture.mjs). With first-run
 //                 the records are there and the setting isn't: what a new
 //                 account finds in its profile step
+//   other-apps    other apps' records in the repo, as those apps write them,
+//                 and no tracker counting them (D-45): a month of teal.fm
+//                 plays in the collection it writes now (about 25 a day, so
+//                 the first pages hold only the last days), a Bookhive
+//                 shelf (four finished this year, one reading, one years
+//                 ago), a Popfeed diary (episodes and two films), Semble
+//                 cards (links and a note) and an article from standard.site
+//                 months ago, too old to suggest. With first-run they
+//                 survive the clearing: what a new account that already
+//                 uses those apps finds on its ideas step
 //   colours       seven trackers in colours of their own, a near-white and
 //                 a near-black among them, and one with no emoji, which
 //                 wears its stand-in (D-37, P14)
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'colours']
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'colours', 'other-apps']
 
 // The plain flags parseVariant accepts: every listed variant but the
 // evening ones (read by their own pattern).
@@ -1650,7 +1660,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
 
   // ---- Reading sessions: this week from DD1, and READING_DAYS_BEFORE days
   // before it, newest first (two sessions a day while away). The count is
-  // what brings the fixture's XP to 4160 (see the singletons).
+  // what brings the fixture's XP to 2870 (see the singletons).
   READING_WEEK.forEach(([off, h, m, min, cat], i) => session(reading, at(now, off, h, m), min, cat, i))
   {
     const READING_DAYS_BEFORE = 32
@@ -1893,9 +1903,12 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   // sync after load finds nothing to change.
   if (has('connected')) {
     let seq = 0
-    const foreign = (collection, when, value, rkey) => {
+    // `undated`: a record with no createdAt, as teal.fm's plays are.
+    const foreign = (collection, when, value, rkey, { undated = false } = {}) => {
       records[collection] ||= []
-      return push(collection, rkey || tidAt(when.getTime(), 800 + (seq++ % 150)), { $type: collection, ...value, createdAt: value.createdAt || iso(when) })
+      const record = { $type: collection, ...value }
+      if (!undated) record.createdAt = value.createdAt || iso(when)
+      return push(collection, rkey || tidAt(when.getTime(), 800 + (seq++ % 150)), record)
     }
     const r = rng(69)
     const TEXTS = ['Hill repeats before work.', 'Garlic in, bed three.', 'Reading on the train again.', 'First frost on the car.', 'Long day, good dinner.', 'New shoes, same route.']
@@ -1937,14 +1950,11 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
         const played = at(now, off, 7 + Math.floor(r() * 12), Math.floor(r() * 60))
         if (played > now) continue
         const [trackName, artistName, duration] = SONGS[Math.floor(r() * SONGS.length)]
-        foreign('fm.teal.alpha.feed.play', played, {
-          trackName,
-          artistName,
-          artists: [{ artistName }],
-          duration,
-          playedTime: iso(played),
-          createdAt: iso(plusMin(played, 1)),
-        })
+        // As teal.fm writes a play: its artists a list, in the collection it
+        // writes now, dated only by playedTime:
+        // a play carries no createdAt, so it lands on its day only because
+        // the source is known (utils/connection.js#KNOWN_SOURCES).
+        foreign('fm.teal.feed.play', played, { trackName, artists: [{ artistName }], duration, playedTime: iso(played) }, undefined, { undated: true })
       }
     }
     FRIENDS.forEach((f, i) => foreign('app.bsky.graph.follow', at(now, 200 - i * 17, 21), { subject: f.did }))
@@ -2016,6 +2026,11 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
           { value: 18, date: iso(dayOf(now, -30)) },
         ],
       },
+      // Written down as the 8th and the 12th book were logged (utils/reached.js).
+      reached: [
+        { kind: 'checkpoint', value: 8, startDate: iso(dayOf(now, 120)), at: iso(at(now, 59, 21, 10)) },
+        { kind: 'checkpoint', value: 12, startDate: iso(dayOf(now, 120)), name: 'Halfway', at: iso(at(now, 27, 21, 10)) },
+      ],
       visibility: 'public',
     }))
     // 15 books, one every eight days from 115 days ago.
@@ -2064,6 +2079,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
         countFrom: 'start',
         checkpoints: [{ value: 6, date: iso(dayOf(now, 55)) }],
       },
+      reached: [{ kind: 'checkpoint', value: 6, startDate: iso(dayOf(now, 100)), at: iso(at(now, 45, 21, 30)) }],
       visibility: 'public',
     })
     for (let i = 0; i < 4; i++) numberEntry(films, at(now, 150 - 10 * i, 21, 30), 1)
@@ -2670,6 +2686,99 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     checkins = null
     later = {}
     runningTimer = null
+  }
+  // ====================================================== other-apps only
+  // After first-run's clearing, so a new account can hold them. Each
+  // collection is pushed newest first, the order a host lists records in
+  // (this fake lists them as pushed), since the suggestions read only the
+  // first pages. No tracker counts any of it.
+  if (has('other-apps')) {
+    let seq = 0
+    const theirs = (collection, when, value) => {
+      records[collection] ||= []
+      return push(collection, tidAt(when.getTime(), 700 + (seq++ % 200)), { $type: collection, ...value })
+    }
+    const r = rng(43)
+    // teal.fm, as piper writes a play: no createdAt, the time without a fraction.
+    const PLAYS = [
+      ['It Is What It Is', 'Blood Orange', 'Cupid Deluxe', 307],
+      ['Pink Moon', 'Nick Drake', 'Pink Moon', 126],
+      ['Roygbiv', 'Boards of Canada', 'Music Has the Right to Children', 151],
+      ['Re: Stacks', 'Bon Iver', 'For Emma, Forever Ago', 401],
+      ['Motion Sickness', 'Phoebe Bridgers', 'Stranger in the Alps', 229],
+      ['Cellophane', 'FKA twigs', 'Magdalene', 204],
+      ['Kyoto', 'Phoebe Bridgers', 'Punisher', 184],
+      ['Avril 14th', 'Aphex Twin', 'Drukqs', 125],
+    ]
+    for (let off = 0; off <= 30; off++) {
+      const n = 18 + Math.floor(r() * 14)
+      const times = []
+      for (let i = 0; i < n; i++) times.push(at(now, off, 7 + Math.floor(r() * 15), Math.floor(r() * 60)))
+      times.sort((a, b) => b - a)
+      for (const played of times) {
+        if (played > now) continue
+        const [trackName, artistName, releaseName, duration] = PLAYS[Math.floor(r() * PLAYS.length)]
+        theirs('fm.teal.feed.play', played, {
+          trackName,
+          artists: [{ artistName }],
+          releaseName,
+          duration,
+          playedTime: iso(played).replace(/\.\d{3}Z$/, 'Z'),
+          musicServiceUri: 'https://music.apple.com',
+          submissionClientAgent: 'piper/v0.3.0',
+        })
+      }
+    }
+    // Bookhive: listed by when each was added to the shelf, not when it was finished.
+    const hive = (n) => `bk_other${String(n).padStart(4, '0')}`
+    const BOOKS = [
+      // [title, authors, status, addedOff, finishedOff]
+      ['Piranesi', 'Susanna Clarke', 'reading', 9, null],
+      ['Station Eleven', 'Emily St. John Mandel', 'finished', 26, 11],
+      ['Braiding Sweetgrass', 'Robin Wall Kimmerer', 'finished', 65, 34],
+      ['A Psalm for the Wild-Built', 'Becky Chambers', 'finished', 85, 77],
+      ['The Remains of the Day', 'Kazuo Ishiguro', 'finished', 135, 118],
+      ['The Dispossessed', 'Ursula K. Le Guin', 'finished', 900, 880],
+    ]
+    BOOKS.forEach(([title, authors, status, addedOff, finishedOff], i) => {
+      const added = at(now, addedOff, 19, 10)
+      const v = { title, authors, hiveId: hive(i + 1), status: `buzz.bookhive.defs#${status}`, createdAt: iso(added), identifiers: { hiveId: hive(i + 1) } }
+      if (finishedOff != null) v.finishedAt = iso(at(now, finishedOff, 12, 0))
+      theirs('buzz.bookhive.book', added, v)
+    })
+    // Popfeed's diary: an episode is a log of its own, a film another.
+    const LOGS = [
+      // [type, title, off]
+      ['tv_episode', 'Severance: Cold Harbor', 1],
+      ['tv_episode', 'Severance: The After Hours', 2],
+      ['movie', 'Perfect Days', 4],
+      ['tv_episode', 'Slow Horses: Hello Goodbye', 6],
+      ['tv_episode', 'Slow Horses: Returns', 8],
+      ['tv_episode', 'The Bear: Tomorrow', 15],
+      ['tv_episode', 'The Bear: Next', 22],
+      ['movie', 'Past Lives', 40],
+    ]
+    for (const [creativeWorkType, title, off] of LOGS) {
+      const when = at(now, off, 22, 30)
+      theirs('social.popfeed.feed.log', when, { creativeWorkType, title, identifiers: {}, experiencedOn: dateKey(when), isRevisit: false, createdAt: iso(when) })
+    }
+    // Semble: a card is a link, or a note on one.
+    const CARDS = [
+      ['URL', 'https://atproto.com/guides/permissioned-data', 'Permissioned data', 1],
+      ['NOTE', null, 'Read this before the spaces work.', 1],
+      ['URL', 'https://www.inkandswitch.com/local-first/', 'Local-first software', 3],
+      ['URL', 'https://standard.site', 'Standard.site', 9],
+      ['URL', 'https://overreacted.io/open-social/', 'Open social', 17],
+      ['URL', 'https://www.robinsloan.com/notes/home-cooked-app/', 'An app can be a home-cooked meal', 50],
+    ]
+    for (const [type, url, words, off] of CARDS) {
+      const when = at(now, off, 13, 5)
+      const content = type === 'URL' ? { $type: 'network.cosmik.card#urlContent', url, metadata: { title: words, type: 'link' } } : { $type: 'network.cosmik.card#noteContent', text: words }
+      theirs('network.cosmik.card', when, { type, content, createdAt: iso(when) })
+    }
+    // One article, long ago: there, and too old to suggest.
+    const wrote = at(now, 420, 10, 0)
+    theirs('site.standard.document', wrote, { title: 'Why I track things', path: '/why-i-track', site: `at://${did}/site.standard.publication/self`, publishedAt: iso(wrote) })
   }
   if (has('no-trackers')) {
     // Onboarded, with nothing to track: every tracker and everything that

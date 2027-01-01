@@ -12,19 +12,27 @@
  * "4.4 km to 2nd", "Joining is public: your name and November km show on the
  * board".
  *
+ * A window's dates follow the reader's locale, so the group that reads one
+ * inside a month runs again under each of OTHER_LOCALES ("between November 1
+ * and 30" where the month comes first).
+ *
  *   node scripts/check-groups.mjs     → exits 0, prints a line per group
  */
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 // The artboards' locale and a pinned zone, so every machine reads the same
-// days and dates. The locale is fixed when the process starts, so re-run once.
+// days and dates. The locale is fixed when the process starts, so re-run once,
+// then once per other locale for the one group that is about them.
+const OTHER_LOCALES = ['en-US', 'ja-JP', 'fa-IR']
 if (process.env.CHECK_GROUPS_CHILD !== '1') {
-  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
-    stdio: 'inherit',
-    env: { ...process.env, CHECK_GROUPS_CHILD: '1', TZ: 'Europe/London', LC_ALL: 'en_GB.UTF-8', LANG: 'en_GB.UTF-8' },
-  })
-  process.exit(r.status ?? 1)
+  const run = (locale, only) => {
+    const posix = `${locale.replace('-', '_')}.UTF-8`
+    const env = { ...process.env, CHECK_GROUPS_CHILD: '1', CHECK_GROUPS_ONLY: only, TZ: 'Europe/London', LC_ALL: posix, LANG: posix }
+    return spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: 'inherit', env }).status ?? 1
+  }
+  const failed = [run('en-GB', ''), ...OTHER_LOCALES.map((locale) => run(locale, locale))].some((status) => status !== 0)
+  process.exit(failed ? 1 : 0)
 }
 
 const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
@@ -56,6 +64,61 @@ function eq(a, b, msg = '') {
 }
 function ok(cond, msg) {
   if (!cond) throw new Error(msg)
+}
+
+/* ---- a window inside one month, in the reader's locale ---- */
+
+// What a window's dates read as where the month comes first, where the day
+// carries a word of its own, and in another calendar. Each runs alone, in a
+// process started in its locale (the head of this file).
+const ONLY = process.env.CHECK_GROUPS_ONLY || ''
+if (ONLY) {
+  const reach = (start, end) => ({ substrate: 'number', template: { unit: 'km', scale: 3 }, goal: { type: 'reach', aggregation: 'sum', targetValue: 100000 }, startDate: G.dayIso(start), endDate: G.dayIso(end) })
+  const streak = (start, end) => ({ substrate: 'number', template: { inputMethod: 'toggle' }, goal: { type: 'streak', cadence: { frequency: 'daily' } }, startDate: G.dayIso(start), endDate: G.dayIso(end) })
+  const line = (start, end) => G.ruleLine(reach(start, end))
+  const whole = (start, end) => [G.dayMonth(start), G.dayMonth(end)]
+  check(`${ONLY}: this process reads dates in the locale it was started for`, () => {
+    eq(new Intl.DateTimeFormat().resolvedOptions().locale, ONLY)
+  })
+
+  if (ONLY === 'en-US') {
+    check('en-US: a window inside one month says the month first, once', () => {
+      eq(line('2026-11-01', '2026-11-30'), 'Reach 100 km between November 1 and 30')
+      eq(line('2026-11-01', '2026-11-20'), 'Reach 100 km between November 1 and 20', 'never "between 1 and November 20"')
+      eq(G.ruleLine(streak('2026-10-03', '2026-10-17')), 'Every day between October 3 and 17')
+      eq(G.dayRange('2026-11-01', '2026-11-20'), ['November 1', '20'])
+      eq(line('2026-10-28', '2026-11-20'), 'Reach 100 km between October 28 and November 20', 'across two months both are whole, as before')
+      eq(line('2026-11-01', '2027-11-20'), 'Reach 100 km between November 1 and November 20', 'the same month of another year is not the same month')
+      // The lines that never cut a date read as they did.
+      eq(G.ruleLine(streak('2026-10-01', '2026-10-31')), 'Every day in October')
+      eq(G.ruleLine({ ...reach('2026-11-01', '2026-11-30'), startDate: undefined }), 'Reach 100 km until November 30')
+      eq(G.ruleSentence(reach('2026-11-03', '2026-11-20'), new Date('2026-11-10T10:00')), 'Reach 100 km from November 3. Ends Friday, November 20.')
+      eq(G.rowLine(reach('2026-11-03', '2026-11-20'), new Date('2026-11-10T10:00')).words, 'Reach 100 km between November 3 and 20 · 10 days left')
+    })
+  }
+  if (ONLY === 'ja-JP') {
+    check('ja-JP: the short day keeps what the locale writes after it', () => {
+      eq(G.dayRange('2026-11-01', '2026-11-20'), ['11月1日', '20日'])
+      eq(line('2026-11-01', '2026-11-20'), 'Reach 100 km between 11月1日 and 20日')
+      eq(G.dayRange('2026-10-28', '2026-11-20'), ['10月28日', '11月20日'])
+    })
+  }
+  if (ONLY === 'fa-IR') {
+    check('fa-IR: the short day is the full date’s own, in its calendar and its digits', () => {
+      // 1 to 20 November is 10 to 29 Aban: one month there too.
+      const [from, to] = G.dayRange('2026-11-01', '2026-11-20')
+      eq(to, G.dayMonth('2026-11-20'), 'the day comes first, so the end is whole')
+      ok(from !== '1' && from !== G.dayMonth('2026-11-01') && G.dayMonth('2026-11-01').startsWith(`${from} `), `the start is the day its full date begins with, not the Gregorian 1: ${from}`)
+      eq(line('2026-11-01', '2026-11-20'), `${G.whatWords(reach('2026-11-01', '2026-11-20'))} between ${from} and ${to}`)
+    })
+    check('fa-IR: a month of ours that is two of the reader’s names both', () => {
+      // 1 to 30 November is 10 Aban to 9 Azar.
+      ok(G.monthOf('2026-11-01') !== G.monthOf('2026-11-30'), 'two months in this calendar')
+      eq(G.dayRange('2026-11-01', '2026-11-30'), whole('2026-11-01', '2026-11-30'))
+    })
+  }
+  console.log(`${passed} passed, ${failed} failed (${ONLY})`)
+  process.exit(failed || passed < 2 ? 1 : 0)
 }
 
 const now = new Date(ARTBOARD_NOW)
@@ -145,6 +208,15 @@ check('rule lines (D12, D13, D14)', () => {
   eq(G.ruleSentence(november.value, now), 'Reach 100 km in November. Starts Sunday 1 November.', 'each date once')
   eq(G.ruleLine(reading.value), 'Every day in October')
   eq(G.ruleSentence(autumn.value, new Date('2026-11-03T10:00')), 'Most km in October. Ended Saturday 31 October.')
+})
+
+check('a window’s two days: the month once inside one month (other locales: the head of this file)', () => {
+  eq(G.dayRange('2026-11-01', '2026-11-30'), ['1', '30 November'])
+  eq(G.dayRange('2026-11-03', '2026-11-20'), ['3', '20 November'])
+  eq(G.dayRange('2026-09-20', '2026-10-20'), ['20 September', '20 October'], 'across two months')
+  eq(G.dayRange('2026-11-01', '2027-11-20'), ['1 November', '20 November'], 'the same month of another year is not the same month')
+  eq([G.dayRange('2026-11-01', ''), G.dayRange('', '2026-11-30'), G.dayRange('', '')], [['1 November', ''], ['', '30 November'], ['', '']], 'a day that is missing is left out')
+  eq(G.ruleLine({ ...reading.value, startDate: G.dayIso('2026-10-03'), endDate: G.dayIso('2026-10-17') }), 'Every day between 3 and 17 October')
 })
 
 check('the line under the name says each date once (D13)', () => {

@@ -59,7 +59,7 @@ import Testing
     @Test func yourPlace() {
         let board = [("Mira", 58300.0, false), ("Alex", 52000, false), ("me", 47600, true), ("Rowan", 12, false)]
         let mine = standing(board, status: Self.far)
-        #expect(mine.rank == 3 && mine.of == 4 && mine.challenge.ruleLine == "Reach 100 km between 1 and October 31")
+        #expect(mine.rank == 3 && mine.of == 4 && mine.challenge.ruleLine == "Reach 100 km between October 1 and 31")
         #expect(mine.spoken == "3rd of 4 in October distance. 47.60 km, 4.40 km to 2nd.")
         #expect(standing(board, status: Self.far, viewer: HomeBench.imperial).spoken == "3rd of 4 in October distance. 29.58 mi, 2.73 mi to 2nd.")
         #expect(!mine.spoken.contains("Alex") && mine.endsAt == HomeBench.at("2026-10-31T12:00"))
@@ -117,7 +117,7 @@ import Testing
         #expect(glance("2026-10-18T20:20", later).line.hasPrefix("Starts ") && !glance("2026-10-20T00:00", later).line.hasPrefix("Starts "))
         // Alone on it, its rule is all there is to add.
         let alone = ChallengeGlance(standing([("me", 47600, true)], status: Self.far), now: HomeBench.at("2026-10-18T20:20"), cal: HomeBench.cal)
-        #expect(alone.place == nil && alone.figure == "47.60 of 100 km" && alone.line == "Reach 100 km between 1 and October 31")
+        #expect(alone.place == nil && alone.figure == "47.60 of 100 km" && alone.line == "Reach 100 km between October 1 and 31")
     }
 
     @Test func whenItsWordsChange() {

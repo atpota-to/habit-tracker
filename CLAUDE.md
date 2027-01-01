@@ -39,9 +39,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-43, all
-  decided but D-43's group size (D-36's and D-43's numbered details are
-  defaults). Ask the owner rather than guessing an undecided one.
+- `docs/design/decisions.md`: product decisions D-1 to D-46, all
+  decided but D-43's group size (D-36's, D-43's and D-45's numbered details
+  are defaults). Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
 The Multitrack UI (and before it GRAIN and the Observatory) was deleted in the
@@ -97,8 +97,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
   a session per DID and the accounts this device has signed in with, P9.1).
-- `api/`: the frontend project's own Vercel functions: `og.js` (the share card,
-  Edge) and `share.js` (served at `/s` by `vercel.json`); `docs/OG.md`.
+- `api/`: the frontend project's own Vercel functions, all Edge: `og.js` (a
+  link preview's card: a page's, a share link's, the app's own), `page.js`
+  (the app's shell with a page's tags, for link readers) and `share.js`
+  (served at `/s` by `vercel.json`); `docs/OG.md`.
+- `og/`: what those functions are made of, outside `api/` so it isn't deployed
+  as functions and outside `src/` because the app never runs it: `read.js`
+  (an address to its card, from public reads), `board.js` (the card's look),
+  `tags.js` (a page's tags). Status, "Link previews".
 - `public/`: the PWA PNGs (icons, maskable, apple-touch, the notification badge)
   and `favicon.svg`, all written by `scripts/icons/render-icons.mjs` from the
   mark's one drawing (`src/ui/brandMark.js`, D-42), never edited by hand, and
@@ -146,7 +152,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `034`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `035`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
@@ -162,10 +168,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   account's email row; 034 also makes 031's `trackerapp_forget_private` and
   032's `trackerapp_account_dids` again: after any re-run of `028`, `031` or
   `032`, run `034` again). `032` is Bluesky follows and blocks, `033` the view the
-  feeds read (one that adds a column to the entry table makes it again). All objects live in a dedicated **`trackerapp` Postgres schema**
+  feeds read (one that adds a column to the entry table makes it again), `035`
+  the levels view under D-46's scoring. All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
-  Commands); `build-emojis.js`; `icons/` (`render-icons.mjs`, and `lib.mjs`: the
+  Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
+  D-46 and today's); `build-emojis.js`; `icons/` (`render-icons.mjs`, and `lib.mjs`: the
   tokens read from `tokens.css`, an SVG drawn to a PNG); `brand/`
   (`render-brand.mjs`, `banners.mjs`);
   `design/` (`check-tokens.mjs`, `check-controls.mjs`, `shoot-gallery.mjs`,
@@ -181,7 +189,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `docs/`: `SETUP.md` deploy and config; `EMAIL.md` the terms step and the
   account's email address (D-40, D-41); `SPACES.md` atproto Spaces (private data);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
-  `OG.md` share cards; `tracker-framework*.md` the data model;
+  `OG.md` link previews (the cards and the page tags); `tracker-framework*.md` the data model;
   `books-and-films.md` the study behind Books and films (D-31, built as
   P10: writing Bookhive's and Popfeed's records from a tracker).
 - `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6), built (Status,
@@ -246,7 +254,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   order, a hex colour, a caller's kind never changing a tracker's mark, the
   pickers' words and rules in `utils/pickers.js`);
   people `check-friends`,
-  `check-groups`, `check-spaces` (also the space declarations' parity with
+  `check-groups` (its dates are en-GB's; a challenge's window inside one
+  month runs again in processes started in en-US, ja-JP and fa-IR),
+  `check-spaces` (also the space declarations' parity with
   `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
   to end, a form row's part and an area's folder part both; also an import's
   route split, the route backstop, an import never deleting a part blind; a
@@ -265,7 +275,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   space type in the lists a deletion goes by, its words, and whole runs
   against a fake host stopped at every step), `check-health-data` (which
   trackers are about health, D-35),
-  `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
+  `check-social-models`, `check-leveling` (levels and XP: every kind of
+  streak and the longest there has been, your total against the server's,
+  private spaces, the level toast, what was reached, the badges, what a
+  check-in earned, and the device's count against the real
+  SQL view over the made-up people in `scripts/leveling/people.mjs`; that
+  last needs PGlite and says when it is skipped), `check-reached` (what is
+  written down as a goal, a checkpoint or a project is reached, and what
+  isn't); the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate; a sheet's fill under the iOS keyboard; the sign-in's
   identity lookup words, the accounts model and
   the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas and an emoji for every idea); units `check-units`
@@ -303,7 +320,23 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   policy's lines); the free limits
   `check-limits` (`utils/limits.js`: what counts, what stays in use, the 30
   days, unknown answers, the words; and the store over a fake host: what it
-  refuses, what it never does);
+  refuses, what it never does); trackers suggested from the account's
+  other apps `check-app-suggestions` (`utils/appSuggestions.js`: the
+  catalogue, a suggestion by the dates inside the records, teal.fm's two
+  collections and Rocksky as one, what is already tracked, the words, how
+  far back each starts, first run's index and seeding, New tracker's draft,
+  the policy's line; the store's part import and `readOtherApps` are in
+  `check-sync`, which takes about two minutes);
+  link previews `check-link-previews` (`utils/pagePreview.js`, `og/` and the
+  two functions over the harness's fakes, in UTC and en-US: which address
+  gets which card, the cards' words, every private or off-profile thing
+  getting the app's own card byte for byte, the hosts that may be asked and
+  the limits on a read, a failed read never read as none, the page tags and
+  their escaping, `vercel.json`'s rule against real `User-Agent` strings,
+  `og/board.js`'s colours against `tokens.css`, a face asked for as a JPEG
+  where Bluesky's picture host would answer a WebP, a drawn card with no
+  ink past a box's edge when its words are handles and tags, the faces'
+  widths against the font files);
   the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
   pairs over a sweep of 7,102 custom colours, a tint that shows against the
@@ -356,7 +389,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   shelf and a Popfeed diary, the catalogue searches faked; `detail:Books`,
   `detail:Films`; not with `pace`, whose Books and Films share the names),
   `bluesky` (with `--social`: the account counts its Bluesky follows and
-  blocks here; with `first-run`, the profile step offers them), …),
+  blocks here; with `first-run`, the profile step offers them),
+  `other-apps` (teal.fm plays, a Bookhive shelf, a Popfeed diary and Semble
+  cards in the repo with no tracker counting them: with `first-run`, From
+  your other apps; `/trackers/new/details?kind=auto`), …),
   `--units metric|imperial` (the account's system; `device:<s>` for the device
   alone),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
@@ -786,10 +822,14 @@ Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
 is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
 Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
 apps. Phase 16 is Trackers opening on the board (D-39). Phase 18 is the
-free limits (D-43): "Free limits", below. Phase 17 is the terms
+free limits (D-43): "Free limits", below. Phase 20 is trackers suggested
+from the account's other apps (D-45), on the web only: "Suggested from your
+other apps", below. Phase 17 is the terms
 step and the account's email address (P17.1, P17.2, D-40, D-41), on the
 server and the web, not in the iOS app:
-"Accepting the terms and the account's email", below.
+"Accepting the terms and the account's email", below. Phase 19 is link
+previews (P19.1, D-44): "Link previews", below. Phase 21 is levels
+(P21.1 to P21.4, D-46): "Leveling", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -915,7 +955,7 @@ and Any colour (`ui/Swatches`' `more`), which opens the colour sheet
 upper case, in the `color` field, which the lexicons already allow, so there
 is no lexicon, SQL or consumer change. A legacy hex draws as itself, no
 longer as its nearest label. The share card draws a route in a custom
-colour's mark (`api/og.js#routeMark`). A form submitted in a sheet stays in
+colour's mark (`og/board.js#rolesOf`). A form submitted in a sheet stays in
 it (`ui/Sheet`), since both pickers open from inside a page's form. The
 sheets' words and rules are `utils/pickers.js` (pure), which the iOS app's
 `TrackerPickers.swift` is held to. In the iOS app (P14.4) the
@@ -940,9 +980,16 @@ remove with Undo; Change the order, `screens/shared/OrderList.jsx`) (`screens/tr
 **Auto-tracking (connections).** A **`number`** tracker (Number-only,
 `isConnectable`) can pull its data from another collection in the user's own PDS
 instead of manual logs, e.g. `app.bsky.feed.post` for "Social posts" or
-`fm.teal.alpha.feed.play` for "listen to 100 artists". Config is an embedded
+`fm.teal.feed.play` for "Songs played" (teal.fm's plays are known under two
+collections, that one and the older `fm.teal.alpha.feed.play`, both dated by
+`playedTime`, the only date a play carries: `utils/connection.js#KNOWN_SOURCES`,
+whose iOS copy is `Connections.knownSources`). Config is an embedded
 `connection` (`collection` NSID + `metric` count/distinct/sum + optional `field`
-dot-path, `dateField`, AND-ed `filters`, plus `connectedAt`/`backfilledAt`); the
+dot-path, `dateField`, AND-ed `filters`, plus `connectedAt`/`backfilledAt`; a
+path reads through a list, `utils/connection.js#getByPath`, so
+`artists.artistName` is each artist of a play, and a play's `artistName`,
+which trackers made before 2026-12-31 stored, is read as that path:
+`fieldPath`); the
 `number` lexicon carries `#connection`/`#connectionFilter`, a filter being
 `{ path, op, equals }` with `op` ∈ `eq`/`neq`/`contains`/`exists`/`absent` (string
 comparison, arrays element-wise; e.g. count a post only when `embed.$type` is
@@ -973,6 +1020,43 @@ with a live preview over the whole collection and Bring in past history (off by
 default). The consumer indexes `auto`/`backfill` into `trackerapp_entry_records`
 (`sql/015`), and the feed queries and your own items in Friends' All exclude
 `backfill=true` (`utils/feedItem.js`).
+
+**Suggested from your other apps** (P20.1 to P20.3, D-45; web only, iOS spec
+00's I-140; no artboard, spec §6 "From your other apps", §10.45). First run's
+ideas step and New tracker's From another app look at the other apps' records
+already in the account's repo and offer trackers that count them: Songs
+played (teal.fm's `fm.teal.feed.play`, then `fm.teal.alpha.feed.play`, then
+Rocksky's scrobbles: one suggestion for the three), Books and Films (D-31's
+trackers), Episodes watched (Popfeed), Links saved (Semble's link cards) and
+Articles published (standard.site). `utils/appSuggestions.js` holds the
+rules and words (pure; `check-app-suggestions`): the catalogue
+(`APP_SUGGESTIONS`), `suggestionReads`, `suggestionsFrom(reads, { now })`,
+`trackedSuggestion`, `shownSuggestions`, `pastLine`, `pastFor`,
+`draftWithSuggestion`. A suggestion goes by the dates INSIDE the records
+(`playedTime`, `finishedAt`), never by a collection being in the repo or by
+when a record was written, and one a live tracker already counts isn't
+offered. Each is a first-run idea (`id: 'app:<key>'`, `asked: false`) whose
+`preset.connection` is what the connection form would store, so the tracker
+is an ordinary connected one. The read is `trackerStore#readOtherApps`
+(`describeRepo`, then at most three pages of each collection the account
+holds from the list; null on a failure, never read as none, rule 9; asks
+`mayWrite`), behind `hooks/useAppSuggestions.js`, which keeps it in memory
+for five minutes and nowhere else. A failed read or being offline shows
+nothing. Never ticked for you; three rows, then "Show n more". A tracker
+made from one in first run starts with some of its past, brought in quietly
+after create (`seedItemsFor`'s `past` → `seedOnboarding`): everything for
+Books and Films (`backfillConnectedTracker`), the last 30 days for the
+others (`importPastFrom(tracker, day)`: `syncConnectedTracker`'s `from`, a
+history import of only the days from that one on, which never stamps
+`backfilledAt`), so its settings read "The days before · From 1 Dec"
+(`connectionForm.js#pastFromOf`, `summaryRows`) with Bring in past history
+still offered. In New tracker a press fills the draft
+(`settings/ConnectionFields.jsx#SuggestedSources`), and Books and Films
+turn it into that kind. The form's known sources (`connection.js#KNOWN_SOURCES`)
+name Rocksky and Semble, and deliberately not `site.standard.document`,
+which the landing's sample shows by its NSID (`check-welcome`). The privacy
+policy says what is read. Not checked against a real account. Preview:
+`--variant first-run,other-apps`, `--variant other-apps`.
 
 **Time** (`app.ethogram.time`, `sql/022`): Toggl-style sessions on a
 start/stop clock, bucketed into per-tracker categories; one input method (`clock`;
@@ -1482,8 +1566,7 @@ the consumer), the consumer's entry mapping (`route:
 record?.route?.polyline`), `feedService.enrichEntries` reading it from the
 record. A route is no figure, so XP, challenges, metrics, goals, the CSV
 and Agent access are unchanged by it; an import is `auto`, so it scores
-the automatic weight per active day (`XP.autoEntry`, 3 against a
-hand-logged row's 12) and nothing when it is `backfill` (spec §10.31);
+half of what a hand-logged row does (`leveling.js#dayXp`) and nothing when it is `backfill` (spec §10.31);
 Your data's JSON has the entries' public routes and the parts' private
 ones. A workout imported from a file answers that day's check-in card
 when the check-in is opened (D-19, `hooks/useCheckinFlow.js`: an `auto`
@@ -1782,7 +1865,7 @@ the empty Trackers list). The preset catalogue is `constants/onboardingPresets.j
 (`PERSONAS`, `PRESETS`, `buildPresetFields`, shared with New tracker); seeding is
 `trackerStore.seedOnboarding`. UI: the gate draws `screens/onboarding/FirstRun.jsx`
 in `FocusLayout` (not a route): ideas (D0a's chips, typed ideas, More ideas:
-`utils/firstRunIdeas.js`), you (`ProfileStep`: Use Bluesky, Import and edit or
+`utils/firstRunIdeas.js`; From your other apps, D-45, above), you (`ProfileStep`: Use Bluesky, Import and edit or
 Start fresh, and a pending invite), setup (the Morning and Evening `times`
 check-ins and who sees each: `SetupStep`, `utils/firstRun.js`). Finish writes the
 profile, the trackers (one at a time), the areas (one per area template two of
@@ -1824,26 +1907,53 @@ replies as figures, Back by `app/nav.js#usePublicBack` (a tracker or a check-in 
 its owner's profile; a profile or a challenge opened cold, "What is Ethogram?" to
 the landing on a phone), and the bar's Sign in returning to the page.
 
-**Leveling.** XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
-store's own records to XP with the `XP` weight table (manual and auto entries,
-active days, completed milestones, trackers, folders (areas, and the group
-descriptors as "Groups you named"; never a part), challenges made and joined,
-follows, likes, referrals), then to a level on `cumulativeXpForLevel = 50·L·(L-1)`
-(each level costs 100 XP more than the last). Backfilled entries score nothing;
-time, list, dataset and game score **per active day** (de-duped
-`(tracker,date)`, so rows can't be farmed); linked-milestone completions earn
-nothing. Habit streaks and dashboards feed `BADGES` only, never XP, which keeps the
-SQL and JS totals identical. `deriveLeveling(state)` is the entry point;
-`hooks/useLeveling.js` prefers the AppView's **`trackerapp_levels`** view
-(`sql/017`, re-cut in `018` for referrals, `019` for the substrate recut, then
-`022` and `023`; its weights mirror `XP`, a documented
-parity contract like `TRACKER_COLLECTIONS`) through `services/levelingService.js`
-(`loadLevel`/`loadLevels`/`loadLeaderboard`), and falls back to the local
-derivation offline or while the index is empty. Referral XP is the one
+**Leveling** (D-46, `docs/design/leveling.md`: the rules and why). XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
+store's own records to XP. A day's first four trackers earn 20, 10, 6 and 4
+(`XP.day`, `dayXp`), however many rows each has, half where only an app logged
+it (`auto`); a Monday-start week with four scored days 30; a project's step
+ticked by hand 30, three a day by `doneAt`; and trackers, folders (areas, and the
+group descriptors as "Groups you named"; never a part), challenges made and
+joined, follows and likes up to a cap each (`XP_CAPS`); a referral 100; and what a
+tracker reached (below), a goal or a finished project 100 and a checkpoint 25, the
+best one a month on each tracker and three a month in all.
+Backfilled entries, linked steps and a log written more than seven days after its
+day (`LATE_DAYS`, by the entry's `createdAt`, which `logNumber` keeps when a past
+day is logged again) score nothing; a late log still counts for badges. A level
+costs 100 to 500 XP for the first five, then `LEVEL_RISE` (25) more each time
+(`cumulativeXpForLevel`); the server keeps XP, never a level. Streaks (any
+tracker with a streak goal, and check-ins: the longest there has been, so one
+that ends takes no badge back; counted in days, a week as 7) and dashboards feed
+`BADGES` only, never XP, which keeps the SQL and JS totals identical.
+
+**What was reached is stored** (P21.3), the one part of a goal that is: a target
+raised or a plan begun again would take it back. A tracker's own `reached` list
+(`#reached`, the six tracker lexicons, at most 500: `kind` goal, checkpoint or
+project, `at`, `value`, `startDate`, `name`) is written by `GoalWatcher` through
+`trackerStore.recordReached` as it happens; `utils/reached.js` (pure;
+`check-reached`) says what counts: never where things stood at the first look, by an
+edit to the goal, by imported history or by a log over a week late, never a goal
+over a private column (the record is public), and off again when it is undone the
+same day. `copyTracker` drops it. The view reads it from the record the consumer
+keeps whole. **Badges** (P21.4) are 38, most in families (`BADGES`' `family`, in
+rising order): screens show the furthest earned and the next to earn, with how far
+along it is (`youSettings.js#badgeGallery`). The check-in summary's "36 XP" is
+`checkinXp`, your XP with its answers less without them (`earnedWords`).
+
+`deriveLeveling(state)` is the entry point, and `ownLeveling` makes your own
+total of it: the higher of this device's public count and the server's, so
+a log counts at once, plus what private spaces earned, which only you see
+(`publicLevel` is what others do). `hooks/useLeveling.js` asks the AppView's
+**`trackerapp_levels`** view (`sql/035`, first made in `017`; its rules mirror
+`leveling.js`, a documented parity contract like `TRACKER_COLLECTIONS`, which `check-leveling`
+runs) through `services/levelingService.js`
+(`loadLevel`/`loadLevels`/`loadLeaderboard`), and once more after 5 s where the
+server's figure is the higher. Referral XP is the one
 AppView-authoritative source (the records are other people's), injected by
 `useLeveling`. The singleton **`app.ethogram.progress`** (rkey `self`) holds
 only `equippedBadge` and `claimedLevel` (`saveProgress`/`equipBadge`/
-`markLevelClaimed`); the consumer indexes it into `trackerapp_progress_records`,
+`markLevelClaimed`), never a level private spaces lifted: the level this device
+has said, yours whole, is the snapshot's `levelSaid` (`markLevelSaid`), and
+`utils/levelClaim.js` decides between the two; the consumer indexes it into `trackerapp_progress_records`,
 which the view joins. Rank titles go by level (Sprout to Legendary). The premium
 scheme ids (`constants/schemes.js`) are kept for the lexicon; nothing shows them.
 UI: `ui/LevelCard` on You (level, title, the XP bar, the check-in streak) and the
@@ -1882,6 +1992,66 @@ mentions), the invites page, and a tracker's Sharing section (Preview a post,
 route-specific `og:*`/`twitter:*` meta, then redirects into the app keeping
 `?ref=` (never off-site); `utils/og.js` builds both URLs. Posting rides the base
 scope's `repo:app.bsky.feed.post?action=create&action=update` (`backend/lib/scopes.js`).
+
+**Link previews** (P19.1, D-44; `docs/OG.md`, read it before touching any of
+this). A link pasted anywhere shows a card and a title, and there are three
+kinds. A page a visitor can open signed out (a profile, a tracker, a
+challenge, an entry, a group) shows its own, on its own address; a share link
+(`/s?…`) shows its params'; every other address shows the app's own. One look
+for all three, the Board: the light canvas, an ink panel saying who or what
+it is, the record as the app's board tiles in the tracker's colour.
+
+`src/utils/pagePreview.js` (pure) says which card an address gets
+(`previewTarget`) and builds each as a model of words and figures.
+`og/read.js#cardFor` reads what a page's card needs with no session (the
+account's host, Bluesky's AppView, this app's index with the anon key) and
+never throws; `og/board.js` lays a model out for Satori; `api/og.js` draws
+the PNG (`?path=<address>`, a share link's params, or neither). A link
+reader doesn't run the app, so `vercel.json` sends requests whose
+`User-Agent` is a reader's, on those pages' addresses, to `api/page.js`,
+which answers with the app's own shell wearing the page's tags
+(`og/tags.js`); a person gets `index.html` as before, and nothing redirects.
+`index.html` carries the default tags, its `og:image` at `APP_ORIGIN`
+(`src/constants/app.js`; a build's `VITE_APP_URL` wins).
+
+**A preview is a broadcast surface**, held to what the feeds and public
+profiles are: a tracker Off your profile, an entry moved off it (D-38),
+anything in a space, an undeclared group and an address that names nothing
+all get the app's own card, byte for byte, so a preview never says whether
+something private is there; a form's private and off-profile columns never
+reach a card. Anything new a card says goes through the same filters
+(`feedItem.js#broadcastItemFields`, `entryOnProfile`), and
+`check-link-previews` fails when it doesn't. A group's card says its handle
+only: a group's name, about and members are not public.
+
+Every host `og/read.js` asks is named by a stranger, so it asks only https
+to a name (no address, no port, no credentials), follows no redirect (one
+hop for a picture), and stops at a size and a time. An edge function can't
+look a name's addresses up before connecting, as `backend/lib/hosts.js`
+does: `docs/OG.md` says what that leaves open. A read that failed is never
+read as none (`settled: false`, the card kept a minute, not an hour). A
+card is a snapshot: dates as dates, never time left; figures in the owner's
+saved units, else metric; "this week" in UTC. Emoji are pictures Satori
+fetches, and a card draws without them when they can't be had.
+
+Two things about drawing a card. Satori (`@vercel/og` 0.6.8) never starts
+a line with a word led by `@`, `#`, `-` and a few more marks, so a text
+with one is laid out word by word (`og/board.js#flow`) and cut by the two
+faces' real widths (`ADVANCES`, held to the font files by the check). And
+it can't draw a WebP, which is what Bluesky's picture host answers with, so
+a face at an address of that shape is asked for as its `@jpeg`
+(`og/read.js#drawable`).
+
+Deployed on 2026-12-31 and asked from outside with `curl`: the build, the
+rule that tells a link reader from a browser, a group's address, the shell,
+the emoji, the index at the edge, and cards for real profiles, trackers,
+entries and a group all work (`docs/OG.md`, "What the first deploy
+showed"). It also showed the two faults above, mended since and not yet
+seen deployed. No real service has been given a link, and no challenge,
+route or custom colour has been drawn from a real record: `docs/OG.md`,
+"What only a deployment can show" (plan P19.2). Not built (P19.3): a Share
+button on a tracker's page, the app's share links pointing at real
+addresses, a share link's card in its tracker's colour.
 
 **Referrals** (`sql/018`). Every shared link carries `?ref=<handle>`; `main.jsx`
 captures it before the OAuth redirect (`referralService.captureRefFromUrl`), and
@@ -2196,8 +2366,9 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/034` is applied, 034 on 2026-12-31; `ENABLE_EMAIL` is on in
-production since the same day, and connecting Resend is `docs/SETUP.md`'s
+through `sql/035` is applied, 034 and 035 on 2026-12-31; the lexicons are still to
+be published with the trackers' `reached`, `docs/SETUP.md`'s status; `ENABLE_EMAIL` is on in
+production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,
 minutes after the backend that needs it, and a backend from before 027 must

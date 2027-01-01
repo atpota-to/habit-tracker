@@ -38,9 +38,13 @@ public struct StoreSnapshot: Codable, Sendable, Equatable {
     /// The connected trackers told to count another way, by URI, and not
     /// counted again yet.
     public var recount: [String]?
+    /// The highest level this device has said (`LevelClaim`): yours whole,
+    /// private spaces included, so it is never in a record.
+    public var levelSaid: Int?
 
     /// The state as it is.
-    public init(_ slices: RecordSlices, runningTimer: RunningClock?, known: Set<SingletonSlice>, recounts: Set<String> = []) {
+    public init(_ slices: RecordSlices, runningTimer: RunningClock?, known: Set<SingletonSlice>, recounts: Set<String> = [],
+                levelSaid: Int? = nil) {
         trackers = slices.trackers
         entriesByTracker = slices.entriesByTracker
         entryParts = slices.entryParts
@@ -62,6 +66,7 @@ public struct StoreSnapshot: Codable, Sendable, Equatable {
         checkinRecords = slices.checkinRecords
         self.known = SingletonSlice.allCases.filter(known.contains).map(\.rawValue)
         recount = recounts.sorted()
+        self.levelSaid = levelSaid
     }
 
     // MARK: Painting
@@ -104,7 +109,7 @@ public struct StoreSnapshot: Codable, Sendable, Equatable {
     private enum Key: String, CaseIterable {
         case trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes
         case blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins
-        case checkinRecords, known, recount
+        case checkinRecords, known, recount, levelSaid
     }
 
     /// Reads a snapshot's JSON. A slice of another shape reads as missing, and
@@ -149,6 +154,7 @@ public struct StoreSnapshot: Codable, Sendable, Equatable {
         checkinRecords = list(.checkinRecords, .checkinRecords)
         known = json[Key.known.rawValue]?.arrayValue?.compactMap(\.stringValue)
         recount = json[Key.recount.rawValue]?.arrayValue?.compactMap(\.stringValue)
+        levelSaid = json[Key.levelSaid.rawValue]?.intValue
         runningTimer = json[Key.runningTimer.rawValue]?.objectValue.flatMap { clock in
             guard let tracker = clock["trackerUri"]?.stringValue, !tracker.isEmpty else { return nil }
             return RunningClock(trackerUri: tracker, startedAt: clock["startedAt"]?.stringValue ?? "",
@@ -193,6 +199,7 @@ public struct StoreSnapshot: Codable, Sendable, Equatable {
             case .checkinRecords: list(checkinRecords)
             case .known: known.map { .array($0.map(JSONValue.string)) } ?? .null
             case .recount: recount.map { .array($0.map(JSONValue.string)) } ?? .null
+            case .levelSaid: levelSaid.map(JSONValue.int) ?? .null
             }
         }
         return out

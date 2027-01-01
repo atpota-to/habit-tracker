@@ -17,7 +17,7 @@
 // Bluesky follows and blocks here has them; those people get no follow
 // notification for it, which production's trackerapp_settle_graph would write;
 // sql/022 challenge leaderboard: number, time and list, as sql/025
-// re-creates it, a tracker of another dimension left out; sql/023 levels);
+// re-creates it, a tracker of another dimension left out; sql/035 levels);
 // the named people's XP is their artboard level (their history
 // reaches back further than the fixture), everyone else's is the SQL's sum
 // over their indexed rows, Alex's included, which is the parity the app's
@@ -285,29 +285,64 @@ export function computeViews(tables, social) {
   }
   const leaderboard = [...board.values()].map(({ days, ...r }) => ({ ...r, days_logged: days.size, score: r.rank_by === 'days_logged' ? days.size : r.total }))
 
-  // ---- trackerapp_levels (sql/023: entries de-duped per active day for the
-  // many-per-day kinds, milestones manual only, the weights of leveling.js)
-  const MANY = new Set(['time', 'list', 'dataset', 'game'])
-  const entryRows = new Map() // did -> { manual, auto, days:Set }
-  const seen = new Set()
+  // ---- trackerapp_levels (sql/035: a day's first four trackers 20, 10, 6 and 4,
+  // an app's worth half; a week with four days; the first three steps of a day;
+  // the caps; the weights of leveling.js, written out again as the SQL has them)
+  const DAY_XP = [0, 20, 30, 36, 40]
+  const dayNumber = (at) => Math.floor(Date.parse(at) / 864e5)
+  const logged = new Map() // did -> day -> tracker -> by hand
   for (const e of entries) {
-    if (e.backfill === true) continue
-    if (MANY.has(e.tracker_kind)) {
-      const k = `${e.did}|${e.tracker_uri}|${e.entry_date}|${e.auto}`
-      if (seen.has(k)) continue
-      seen.add(k)
+    if (e.backfill === true || !e.entry_date) continue
+    const late = e.created_at ? dayNumber(e.created_at) - dayNumber(e.entry_date) : 0
+    if (late < -1 || late > 7) continue
+    if (!logged.has(e.did)) logged.set(e.did, new Map())
+    const byDay = logged.get(e.did)
+    if (!byDay.has(e.entry_date)) byDay.set(e.entry_date, new Map())
+    const on = byDay.get(e.entry_date)
+    on.set(e.tracker_uri, on.get(e.tracker_uri) || e.auto !== true)
+  }
+  const entryRows = new Map() // did -> { manual, auto, days, xp, weeks }
+  for (const [did, byDay] of logged) {
+    const r = { manual: 0, auto: 0, days: byDay.size, xp: 0, weeks: 0 }
+    const weeks = new Map()
+    for (const [date, on] of byDay) {
+      const hand = [...on.values()].filter(Boolean).length
+      r.manual += hand
+      r.auto += on.size - hand
+      r.xp += (DAY_XP[Math.min(hand, 4)] + DAY_XP[Math.min(on.size, 4)]) / 2
+      const monday = dayNumber(date) - ((dayNumber(date) + 3) % 7)
+      weeks.set(monday, (weeks.get(monday) || 0) + 1)
     }
-    const s = entryRows.get(e.did) || { manual: 0, auto: 0, days: new Set() }
-    if (e.auto === true) s.auto++
-    else s.manual++
-    s.days.add(e.entry_date)
-    entryRows.set(e.did, s)
+    r.weeks = [...weeks.values()].filter((n) => n >= 4).length
+    entryRows.set(did, r)
   }
   const trackerCounts = groupCount(trackers, (r) => r.did)
-  const milestones = new Map()
+  const steps = new Map() // did -> the day ticked -> how many
   for (const t of trackers) {
-    const done = (Array.isArray(t.milestones) ? t.milestones : []).filter((m) => m && m.done === true && m.trackerUri == null).length
-    milestones.set(t.did, (milestones.get(t.did) || 0) + done)
+    for (const m of t.kind === 'project' && Array.isArray(t.milestones) ? t.milestones : []) {
+      if (m?.done !== true || m.trackerUri) continue
+      const on = steps.get(t.did) || steps.set(t.did, new Map()).get(t.did)
+      const day = String(m.doneAt || '').slice(0, 10)
+      on.set(day, (on.get(day) || 0) + 1)
+    }
+  }
+  // What each tracker says it reached: its best a month, and the month's best three.
+  const reachedXp = new Map()
+  const reachedCounts = new Map()
+  const months = new Map() // 'did month' -> each tracker's best
+  for (const t of trackers) {
+    const best = new Map()
+    for (const r of Array.isArray(t.record?.reached) ? t.record.reached : []) {
+      if (!['goal', 'project', 'checkpoint'].includes(r?.kind)) continue
+      reachedCounts.set(t.did, (reachedCounts.get(t.did) || 0) + 1)
+      const month = typeof r.at === 'string' ? r.at.slice(0, 7) : ''
+      best.set(month, Math.max(best.get(month) || 0, r.kind === 'checkpoint' ? 25 : 100))
+    }
+    for (const [month, xp] of best) months.set(`${t.did} ${month}`, [...(months.get(`${t.did} ${month}`) || []), xp])
+  }
+  for (const [key, list] of months) {
+    const did = key.split(' ')[0]
+    reachedXp.set(did, (reachedXp.get(did) || 0) + list.sort((a, b) => b - a).slice(0, 3).reduce((a, b) => a + b, 0))
   }
   const folders = groupCount(T('trackerapp_folder_records'), (r) => r.did)
   const created = groupCount(T('trackerapp_challenge_records'), (r) => r.did)
@@ -320,15 +355,16 @@ export function computeViews(tables, social) {
   )
   const universe = new Set([...entryRows.keys(), ...trackerCounts.keys(), ...folders.keys(), ...created.keys(), ...joined.keys(), ...followCounts.keys(), ...likes.keys(), ...refCounts.keys()])
   const levels = [...universe].map((did) => {
-    const e = entryRows.get(did) || { manual: 0, auto: 0, days: new Set() }
+    const e = entryRows.get(did) || { manual: 0, auto: 0, days: 0, xp: 0, weeks: 0 }
     const n = (m) => m.get(did) || 0
+    const ticked = [...(steps.get(did)?.values() || [])]
     const row = {
       did,
       handle: progress.get(did)?.handle ?? handles.get(did) ?? null,
       manual_entries: e.manual,
       auto_entries: e.auto,
-      active_days: e.days.size,
-      milestones: n(milestones),
+      active_days: e.days,
+      milestones: ticked.reduce((a, b) => a + b, 0),
       trackers: n(trackerCounts),
       folders: n(folders),
       challenges_created: n(created),
@@ -338,17 +374,19 @@ export function computeViews(tables, social) {
       equipped_badge: progress.get(did)?.equipped_badge ?? null,
     }
     row.xp =
-      row.manual_entries * 12 +
-      row.auto_entries * 3 +
-      row.active_days * 4 +
-      row.milestones * 30 +
-      row.trackers * 20 +
-      row.folders * 8 +
-      row.challenges_created * 50 +
-      row.challenges_joined * 30 +
-      row.follows * 6 +
-      row.likes * 2 +
+      e.xp +
+      e.weeks * 30 +
+      ticked.reduce((a, b) => a + Math.min(b, 3), 0) * 30 +
+      n(reachedXp) +
+      Math.min(row.trackers, 5) * 20 +
+      Math.min(row.folders, 5) * 8 +
+      Math.min(row.challenges_created, 5) * 50 +
+      Math.min(row.challenges_joined, 10) * 30 +
+      Math.min(row.follows, 20) * 6 +
+      Math.min(row.likes, 100) * 2 +
       n(refCounts) * 100
+    row.full_weeks = e.weeks
+    row.reached = n(reachedCounts)
     row.referrals = n(refCounts)
     // A named person's level is the artboards' (their history is older than the fixture's).
     const fixed = social.directory.get(did)?.xp
@@ -409,7 +447,7 @@ export const VIEW_COLUMNS = {
   // re-creates it with `score`, the measure it ranks by)
   trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by', 'score'],
   // sql/023_game_substrate.sql
-  trackerapp_levels: ['did', 'handle', 'manual_entries', 'auto_entries', 'active_days', 'milestones', 'trackers', 'folders', 'challenges_created', 'challenges_joined', 'follows', 'likes', 'equipped_badge', 'xp', 'referrals'],
+  trackerapp_levels: ['did', 'handle', 'manual_entries', 'auto_entries', 'active_days', 'milestones', 'trackers', 'folders', 'challenges_created', 'challenges_joined', 'follows', 'likes', 'equipped_badge', 'xp', 'referrals', 'full_weeks', 'reached'],
   // sql/032_bluesky_graph.sql
   trackerapp_follow_edges: ['did', 'subject_did', 'indexed_at'],
   trackerapp_block_edges: ['did', 'subject_did', 'indexed_at'],

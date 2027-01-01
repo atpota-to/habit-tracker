@@ -368,7 +368,6 @@ One line per export: `name(signature)`: purpose. "→" is the return.
 - `isNotes(item)` → bool: list, dataset, game or a milestone item.
 - `feedEntryText(item)` → string: the item's reading ("8.4 km", "1h 06m", "Done";
   a workout's row figure, else "A run"). Measured figures read in the viewer's units.
-- `feedDetailText(item)` → string: the quiet second line.
 - `broadcastItemFields(schema, fields)` → fields: an AppView item's `fields`
   less any column not on broadcast (new; `enrichEntries` and
   `feedItemFromRecords` call it).
@@ -477,7 +476,8 @@ Small words: `ordinal(n)` (truncates; '0th' for 0), `peopleWords(n)`,
 `memberWords(n)`, `joinedCount(n)` ("1.2k").
 Window: `dayOf(iso)`, `dayIso(key)`, `phaseOf(v, now)`, `windowDays(v, now)` →
 `{ total, elapsed, left, startsIn }`, `whenWords(v, now)`, `longDay(key)`,
-`dayMonth(key)`, `monthOf(key)`, `wholeMonth(v)`.
+`dayMonth(key)`, `monthOf(key)`, `dayRange(start, end)` → `[from, to]`,
+`wholeMonth(v)`.
 Measure (new): `challengeMeasured(v)`, `challengeUnit(v)` (was the private
 `unitOf(v)`), `metricTarget(m)` → `{ unit, step, decimals }`.
 Pace (P9.2): `challengeFigure(v)` → `fig(real, { places })` with
@@ -981,16 +981,6 @@ public; `''` when no public column reads).
 | `inputMethod === 'toggle'` | `(value || 0) >= 1 ? 'Done' : 'Not done'` |
 | (new) `m = measuredFigureStored(itemTracker(item), value || 0)` non-nil | `m` (07: the reader's units, `"3.25 mi"`; the owner's pin only for the owner) |
 | otherwise (number) | `real = Math.round(fromStored(value || 0, scale || 0) * 1000) / 1000`; `formatReading(real, unit)` |
-
-**`feedDetailText(item)`**:
-- (new) a list or dataset item with `workoutItemFigure(item) != null` →
-  `[note, figure || `A ${noun}`].filter(Boolean).join(' · ')` (`"Lanes · A swim"`).
-- dataset: `holder = itemTracker(item)`; `parts = shownFields(item).map(f => f?.text || f?.choice || (f?.value != null ? (measuredFigureStored(holder, f.value, { field: f.key }) ?? String(f.value)) : '')).filter(Boolean)`;
-  `[note, parts.join(' · ')].filter(Boolean).join(' · ')` (a free column's raw
-  stored value, not scaled, as before; a measured column in the reader's
-  units, `"80.0 kg"`).
-- list: `[title, note].filter(Boolean).join(' · ')`.
-- anything else: `[choice, note].filter(Boolean).join(' · ')`.
 
 **`whoOf(item, myDid)`**: `myDid && item.actorDid === myDid` → `'you'`;
 `actorHandle` → `"@" + handle`; `actorName`; `actorDid` →
@@ -1766,6 +1756,22 @@ by the second line.
   names no date (`2026-13-45`). `longDay` = weekday long + day + month long
   ("Saturday 31 October" en-GB); `dayMonth` = day + month long ("31 October");
   `monthOf` = month long ("October").
+- `dayRange(start, end)` → `[from, to]`, a window's two days as a range
+  reads them (2026-12-31; until then `ruleLine` joined a bare
+  `getDate()` to `dayMonth(end)`, which read "between 1 and November 20"
+  in en-US). `whole = [dayMonth(start), dayMonth(end)]`, returned when
+  either key is empty or the two differ in `YYYY-MM`. Else both days'
+  `formatToParts` in `dayMonth`'s options (`{ day: 'numeric', month:
+  'long' }`, the reader's locale); `day` and `month` are the indexes of
+  those parts in the start's. `whole` again when either is missing, when
+  the end's are at other indexes, or when the two month parts differ (a
+  calendar whose months don't begin with ours: 1 to 30 November is 10
+  Aban to 9 Azar in fa-IR). Then the month is said once, on its own side:
+  `month < day` → `[whole[0], join(endParts.slice(day))]` ("November 1",
+  "20"; "11月1日", "20日"); else `[join(startParts.slice(0, day + 1)),
+  whole[1]]` ("1", "20 November"; es-ES "1", "20 de noviembre"). A throw
+  (an Invalid Date) → `whole`. Swift: `DateWords.parts` is `formatToParts`
+  (04 §2.0.3).
 - `wholeMonth(v)`: both dates, same `YYYY-MM`, start ends `-01`, and the local
   day after `end` has `getDate() === 1`.
 
@@ -1874,8 +1880,8 @@ fact 19).
 
 - `ruleLine(v)` (each date by `saidDay`, here and in `ruleSentence`): both
   dates → `wholeMonth && !hasTarget` →
-  `${what} in ${monthOf(start)}`; else `from = same YYYY-MM ? String(local getDate of start) : dayMonth(start)`,
-  `${what} between ${from} and ${dayMonth(end)}`; only end →
+  `${what} in ${monthOf(start)}`; else `[from, to] = dayRange(start, end)`,
+  `${what} between ${from} and ${to}`; only end →
   `${what} until ${dayMonth(end)}`; only start → `${what} from ${dayMonth(start)}`; neither → `what`.
 - `ruleSentence(v, now)`: `month = start && end && wholeMonth ? ` in ${monthOf(start)}` : ''`;
   upcoming with a start → `${what}${month || (end ? ` until ${dayMonth(end)}` : '')}. Starts ${longDay(start)}.`;
@@ -3840,7 +3846,6 @@ public enum FeedWords {
     public static func isNotes(_ item: FeedItem?) -> Bool
     public static func entryText(_ item: FeedItem?, locale: Locale,
                                  viewer: UnitsViewer) -> String                               // feedEntryText
-    public static func detailText(_ item: FeedItem?, viewer: UnitsViewer) -> String          // feedDetailText
     public static func who(_ item: FeedItem?, myDid: String?) -> String                        // whoOf
     public static func track(_ item: FeedItem?) -> String                                      // trackOf
     public static func engagementWord(_ item: FeedItem?) -> String
@@ -3858,8 +3863,8 @@ the two new parameters defaulting to nil. `buildFeed`, `forEntry`, `fromRecords`
 and `mine` set `dimension`/`unitOverride` only from a tracker that is not
 connected; `fromRecords` and `mine` filter `fields` (2.2) and set `route` only
 through 08's `broadcastRoute`. Encoding omits each new key when nil, so an
-item without them round-trips byte for byte as before. `entryText` and
-`detailText` take `viewer:` (07's figures; fact 19). The private
+item without them round-trips byte for byte as before. `entryText` takes
+`viewer:` (07's figures; fact 19). The private
 `shownFields` builds 08's `TrackerRef` from `item.tracker` when present (its
 `uri` and `space`), else `uri: itemTracker(...).uri`, no space, and `value =
 ["fields": .array(schema)]`.
@@ -4281,6 +4286,7 @@ public enum Groups {
     public static func longDay(_ key: String, words: DateWords, cal: JSCalendar) -> String
     public static func dayMonth(_ key: String, words: DateWords, cal: JSCalendar) -> String
     public static func monthOf(_ key: String, words: DateWords, cal: JSCalendar) -> String
+    public static func dayRange(_ start: String, _ end: String, words: DateWords, cal: JSCalendar) -> (from: String, to: String)
     public static func wholeMonth(_ v: ChallengeValue?, cal: JSCalendar) -> Bool
     // measure (new: 2.8 "What a challenge measures")
     /// challengeMeasured: a measured amount, not a count of days. No viewer: it reads what the template measures.
@@ -5327,7 +5333,6 @@ Rows (CH = at://did:plc:mira/app.ethogram.challenge/c1, ENTRY as 5.4):
   `Won`/`Lost`/`Drew`; `{dataset, fields [{reps value 5}]}` → `A row`; t1 → `1h 06m`; t2 → `42m`; g1 → `Beds`;
   g2 → `Mulched`; g3 → `A note`; l1 → `Squat`; the milestone item → `Pour the base`; `{milestone}` → `Step done`;
   `{game}` → `A match`; `{project}` → `A step`; `{list, note: 40 × "x"}` → 26 UTF-16 units ending `…`.
-- `detailText`: g1 → `Beds · Canal loop, finally dry`; l1 → `Felt good · Squat · 5`; t1 → `Papers`; r2 → `Canal loop`.
 - `who({actorDid DID}, DID)` → `you`; `{actorHandle 'mira.test'}` → `@mira.test`; `{actorName 'Mira'}` → `Mira`; `{}` → `someone`.
 - `track(t1)` → `Reading · Papers`; `track(g1)` → `Garden log`; `track({})` → `a tracker`.
 - `engagementWord({2, 1})` → `2 likes · 1 reply`; `{1, 3}` → `1 like · 3 replies`; `{}` → `""`.
@@ -5357,14 +5362,12 @@ Rows (CH = at://did:plc:mira/app.ethogram.challenge/c1, ENTRY as 5.4):
     carry `dimension: distance, unitOverride: mi`; over a free-text Run (km, 1), a connected `mRun` or `decorateOwnItem({ id })`
     with a free-text tracker → neither key; `decorateOwnItem({ id x, uri, trackerUri, number, value, m, 3, 5230000 }, mRun)` →
     `[distance, mi]`.
-  - `feedEntryText(miraRunItem)` imperial → `3.25 mi`, metric → `5.23 km`; a lift card (schema `LIFT`, weight in g at scale 1,
-    `dimension mass`; row Squat, 5, 5, 800000): `feedDetailText` metric → `Squat · 5 · 5 · 80.0 kg`, imperial → `… 176.4 lb`.
+  - `feedEntryText(miraRunItem)` imperial → `3.25 mi`, metric → `5.23 km`.
   - A workout (`workoutOf(mira, 'run', 'Running')`, rows `RUN_FIELDS`): `feedItemFromRecords` → `[entryMode workout, sport run]`;
     no sport → `entryMode` only; Strength, a generic form and the private-fields Ride → neither key.
-    `feedEntryText` and `feedDetailText` → `10.2 km · 52:10 · 5:07 /km`; distance private, moving unlisted, hr unlisted → `A run`
-    for both. Computed (scratch Node, `feedItemFromRecords` of Mira's row): a swim with every column private and one row
-    `{distance 1500000}` → `A swim`, `feedDetailText` with note Lanes → `Lanes · A swim`, `fields` `[]`; sport `kayak` with no
-    columns → `A workout`.
+    `feedEntryText` → `10.2 km · 52:10 · 5:07 /km`; distance private, moving unlisted, hr unlisted → `A run`.
+    Computed (scratch Node, `feedItemFromRecords` of Mira's row): a swim with every column private and one row
+    `{distance 1500000}` → `A swim`, `fields` `[]`; sport `kayak` with no columns → `A workout`.
   - `broadcastItemFields(schema, "x")` → `"x"` (not an array: as given); the Ride's fields `[route, distance, hr 15x, kcal 6xx]` →
     `[route, distance]`; a schema with no visibility → the same array (identity).
   - Routes: `feedItemFromRecords` of a public-routes workout whose entry carries the stored public route → `route` = its polyline;
@@ -5522,7 +5525,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - `countWords(212, true, "followers")` → `{212, followers}`; `(1, true, "followers")` → `{1, follower}`; `(180, true, "following")` →
   `{180, following}`; `(0, false, "followers")` → `{"", Followers}`; `(1234, true, "followers")` → `{1,234, followers}`;
   `(-3, true, "followers")` → `{0, followers}`; `(1, true, "following")` → `{1, following}`; `(0, false, "following")` → `{"", Following}`.
-- `levelChip(xp: 9000)` matches `^Level \d+ · \w+` (`Level 13 · Dedicated`); `xp 50` → `Level 1 · Sprout`; `100` → `Level 2 · Sprout`;
+- `levelChip(xp: 9000)` matches `^Level \d+ · \w+` (`Level 17 · Relentless`; web D-46); `6399`, `6400` → `Level 13`, `Level 14 · Dedicated`; `xp 50` → `Level 1 · Sprout`; `100` → `Level 2 · Sprout`;
   `0`, nil, `"x"` → `""`. Mira's AppView XP reads `Level 14 · Dedicated` (check-preview-social).
 - `streakWords({23, day})` → `23-day streak`; `{6, week}` → `6-week streak`; `{1, day}` → `1-day streak`; (`{2, month}` → `2-day streak` in the JS: a schedule has no month, so no Swift form); nil → `""`.
 - `bestStreak(false | nil, fixture.checkins.value, records, NOW_FRIENDS)` → nil; `(true, …)` → length ≥ 23, unit day.
@@ -5652,6 +5655,22 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `ruleSentence({number, template {km}, goal {reach sum}})` → `Most km.`
 - Computed rules: `{km, reach sum, end 10-31}` → `Most km until 31 October`; `{streak, start 10-03}` → `Every day from 3 October`;
   `{streak, 10-03 … 11-17}` → `Every day between 3 October and 17 November`; nil → `Track together`.
+- A window inside one month (Node, each in a process started in its locale; `reach` is `{number, template {km, 3},
+  goal {reach sum 100000}}`):
+  - en-GB: `dayRange(11-01, 11-30)` → `[1, 30 November]`; `(11-01, 11-20)` → `[1, 20 November]`; `(10-28, 11-20)` →
+    `[28 October, 20 November]`; `(2026-11-01, 2027-11-20)` → `[1 November, 20 November]`; `(11-01, '')` →
+    `[1 November, '']`; `('', 11-30)` → `['', 30 November]`; `('', '')` → `['', '']`; `ruleLine(reach 11-01 … 11-20)` →
+    `Reach 100 km between 1 and 20 November`; `{streak, 10-03 … 10-17}` → `Every day between 3 and 17 October`.
+  - en-US: `dayRange` → `[November 1, 30]`, `[November 1, 20]`, `[October 28, November 20]`, `[November 1, November 20]`;
+    `ruleLine(reach 11-01 … 11-30)` → `Reach 100 km between November 1 and 30`; `… 11-20` →
+    `Reach 100 km between November 1 and 20`; `10-28 … 11-20` → `Reach 100 km between October 28 and November 20`;
+    `{streak, 10-03 … 10-17}` → `Every day between October 3 and 17`; `{streak, 10-03 … 11-17}` →
+    `Every day between October 3 and November 17`; `reach` with only end 11-30 → `Reach 100 km until November 30`.
+  - ja-JP: `dayRange(11-01, 11-20)` → `[11月1日, 20日]`; `(10-28, 11-20)` → `[10月28日, 11月20日]`; `ruleLine` →
+    `Reach 100 km between 11月1日 and 20日`. es-ES: `[1, 20 de noviembre]`, `[28 de octubre, 20 de noviembre]`.
+  - fa-IR (the Persian calendar; asserted by shape, not by its letters): `dayRange(11-01, 11-20)` → `to` is
+    `dayMonth(11-20)`, and `from` is neither `1` nor `dayMonth(11-01)` but what `dayMonth(11-01)` begins with, before
+    its first space; `monthOf(11-01) !== monthOf(11-30)`, so `dayRange(11-01, 11-30)` → `[dayMonth(11-01), dayMonth(11-30)]`.
 - `whatWords` with `{number, template {km, 1}}`: `{reach sum increase}` → `Most km`; `+ targetValue 1000` → `Reach 100 km`;
   `{reach mean increase}` → `Highest average`; `{reach sum decrease}` → `Least km`; `{streak daily}` → `Every day`;
   `{streak weekly ×3}` → `3 times a week`; nil goal → `Track together`; time `{reach sum}` → `Most time`; time
@@ -7316,3 +7335,30 @@ name them), a figure is in the reader's signs and a post's in American English
 `27-bluesky-graph.md` §1 is the spec (00 C-284). Here: `BskyGraph` (new; the
 web's `utils/bskyGraph.js`, its rules and its words) and
 `ProfilePage.unblockedToast(_:onBluesky:)`. Suite: `BskyGraphTests`.
+
+## Update log (2026-12-31: `feedDetailText` is gone)
+
+`../web-faults.md` §2. `feedItem.js#feedDetailText` printed a form's number
+column that has a `scale` and no `dimension` as the integer it is stored as:
+`Bench · 5 · 5 · 550` for 55 kg. Nothing in either app called it, only the
+checks, so it is gone, and `FeedWords.detailText` with it (§1.2, §2.2, §3.3,
+§5.7; the logs above still name them). A row's words on a card are
+`friendsFeed.js#rowWords`, which was right: `Bench · 5 × 5 · 55 kg` (§2.3,
+§5.8). `FeedItemTests` lost `detailText` and the rows that asked it elsewhere.
+Two of those now ask `entryText`, as check-friends asks `feedEntryText`: an
+item with no schema is printed as it came (`Rough legs`), and a schema with no
+visibility reads as before (`Squat`). No exporter reads `feedItem.js`;
+`export-trackerkit-data.mjs` was run and wrote nothing. No new rulings or
+owner questions.
+
+## Update log (2026-12-31: a window inside one month)
+
+A web fault, mended in both (`../web-faults.md` §2). `ruleLine` wrote a
+window inside one month as a bare day number and the end's whole date, which
+is right only where the day comes first: en-US read "between 1 and November
+20". `groups.js#dayRange` (new) says the month once, on the side the
+reader's locale writes it, and `ruleLine` reads it. Here: §1.8, §2.8
+(`dayRange`, `ruleLine`), §3.7 (`Groups.dayRange`), §5.13's vectors; 04
+§2.0.3 and §3.2 have `DateWords.parts`. en-GB's words are as they were, so
+no fixture changed. Suites: `GroupsTests` (`oneMonthWindows…`),
+`JSFormatTests` (`dateWordsInTheirParts`, `patternPieces`).

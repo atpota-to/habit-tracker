@@ -15,6 +15,10 @@
 // nothing here promises one. When the picks make areas (D-27), first run's one
 // line about them (`areaLine`, utils/areas.js#firstRunAreasLine) goes directly
 // under the times, before that sentence; nothing else here names an area.
+// When a pick was suggested from another app (D-45), one line under the list
+// says how far back it starts (`pastLine`, utils/appSuggestions.js#pastLine):
+// those past days become entries seen as the tracker is, so it is said where
+// that is chosen.
 import { Checkbox, CheckboxList, Field, Select } from '../../ui'
 import { CHECKIN_TIMES } from '../../utils/firstRun.js'
 import { VISIBILITY_MEANS } from '../../utils/trackerForm.js'
@@ -54,7 +58,7 @@ function TimeRow({ k, times, onTimes }) {
   )
 }
 
-export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, areaLine, visibilityOf, onVisibility, missing = [], missingId }) {
+export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, areaLine, pastLine, visibilityOf, onVisibility, missing = [], missingId }) {
   const privacyLine = deviceReminds(useCheckinDevice()) ? PRIVACY_LINE_REMINDING : PRIVACY_LINE
   return (
     <>
@@ -102,6 +106,7 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
               </li>
             ))}
           </ul>
+          {pastLine && <p className={s.note}>{pastLine}</p>}
         </section>
       )}
     </>

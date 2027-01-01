@@ -1410,11 +1410,17 @@ started from `TrackerApp`) that:
   repeats.
 - **LevelWatcher**: when `useLeveling` (TrackerKit `LevelingModel`) is
   ready and the level holds for 1.5 s, and a load this session came back
-  complete (`loadedAt`): no `claimedLevel` → `markLevelClaimed(level)`
-  silently; `level > claimed` → toast `Level {n} · {title}` (info, 8 s;
-  title = `titleUnlockedBetween(claimed, level) ?? titleForLevel(level)`)
-  with `See it` → `openAchievements()`, then `markLevelClaimed(level)`.
-  Never lowers. Waits while celebrations are held (§4.1) unless adopting.
+  complete (`loadedAt`), it does what `LevelClaim.step` says
+  (`utils/levelClaim.js#claimStep`): a rise over the highest mark → toast
+  `Level {n} · {title}` (info, 8 s; title = `titleUnlockedBetween(from, level)
+  ?? titleForLevel(level)`) with `See it` → `openAchievements()`. Two marks,
+  neither ever lowered: the progress record's `claimedLevel`
+  (`markLevelClaimed`), which is public and so holds at most the level other
+  people see (`publicLevel`), and this device's `levelSaid` (`markLevelSaid`,
+  in the snapshot), your own level whole. The first level ever read is taken
+  without a word, and so is the first on a device with no mark where private
+  spaces make up part of it. Waits while celebrations are held (§4.1) unless
+  nothing was ever said.
 - **GoalWatcher**: on every store change while ready, read (and, while not
   held, say): diff
   `Completions.snapshot(trackers, entriesByTracker, now:, partsState:,
@@ -1457,7 +1463,8 @@ started from `TrackerApp`) that:
   refused and the store reverted, an edit that deletes the checkpoint),
   it calls `CelebrationCenter.retract(id)` and forgets them. The web
   passes the first event's `kind` with the celebration; nothing reads it,
-  so the port drops it.
+  so the port drops it. The web's watcher also writes down what was reached
+  (P21.3); here 02 §2.24's `ReachedRecorder` does, window or none (C-305).
   Vectors (`1113w/watcher.mjs`: `GoalWatcher.jsx`'s title and
   `completionUndone` run verbatim over check-timeprojgame's fixture, the
   groups `checkpoints: where each stands, by its figure and day
@@ -3169,6 +3176,12 @@ top padding, the foot at the column's bottom):
    count above 1) · `Weeks you checked in {once | twice | n times}.` (a
    weekly count) · `Days you checked in.` (anytime)); hidden when the streak
    is under 1; accessibility label `Check-in streak, 24 days`.
+   **What it earned** (web P21.4, D-46), 10 pt under it: one line on `--fill` with the
+   same radius, 12×20 padding, `36 XP` (body, heavy) and at the other end `140 to
+   level 8` (caption, `dim`), under each other where they don't fit; label `This
+   check-in earned 36 XP`, value `140 to level 8`. The words are
+   `LevelingModel.earned(by: summary, locale:)` (04 §2.14.5b, 05's `earnedWords`);
+   nothing is drawn when it earned nothing.
 5. **Race row** (card row → the challenge) when an answered tracker counts
    in an active challenge: title `Now 2nd in Autumn kilometres` (only when
    the board has someone else on it; else just the name, `A challenge` when
@@ -5670,3 +5683,8 @@ in it the same day.
 §11.1, §11.3, §9.2. `Forget` and `Sign out` in Edit, and `Remove` beside a picked picture,
 were bare words; they are filled, as on the web. While editing, Welcome back shows an
 account's handle alone, so its row keeps its height.
+
+## Update log (2026-12-31: what a check-in earned)
+
+Web D-46, P21.4. §5: the summary's XP line, under the streak. §2.11: what was reached is
+written down by 02's `ReachedRecorder`, not by the watcher.
