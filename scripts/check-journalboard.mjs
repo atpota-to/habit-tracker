@@ -225,6 +225,10 @@ group('charts: which trackers, on which board (the sameRepo rule)', () => {
   ok(why === 'Resting pulse is in a private space, so it can’t go on this board.', `a space tracker on a board that can’t move: ${why}`)
   ok(D.chartRefusal(pulse, pub, 'moves') === '' && plain(D.BOARD_MOVES, 'the move') !== false, 'one the board can move for is taken, and the sheet says it moves')
   ok(D.chartRefusal(pulse, { ...pub, space: pulse.space }) === '', 'the same space would do')
+  const [inSpace, offProfile] = [D.newBoardNote(true), D.newBoardNote(false)]
+  ok(inSpace.kind === 'space' && !/looked up|profile/.test(inSpace.text), 'a new board kept in the space never says it can be looked up')
+  ok(offProfile.kind === 'off-profile' && /can still be looked up/.test(offProfile.text), 'one kept in the public repo says it can be')
+  for (const n of [inSpace, offProfile]) plain(n.text, 'the new board’s line')
   ok(D.chartRefusal(kitchen, pub).includes('project'), 'a project says why')
   ok(D.chartRefusal(archived, pub).includes('archived'), 'archived says why')
   ok(D.chartRefusal(null, pub) !== '', 'nothing picked')

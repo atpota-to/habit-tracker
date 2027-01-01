@@ -2323,7 +2323,7 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   const root = fileURLToPath(new URL('..', import.meta.url))
   const urls = F.lazyModuleUrls(root)
   const loaders = (readFileSync(`${root}/src/app/screens.jsx`, 'utf8').match(/import\('\.\.\/screens\//g) || []).length
-  ok(loaders > 20 && urls.length === loaders + 8, `every LOADERS screen and the eight other lazies (${urls.length} of ${loaders} + 8)`)
+  ok(loaders > 20 && urls.length === loaders + 12, `every LOADERS screen and the twelve other lazies (${urls.length} of ${loaders} + 12)`)
   ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/shared/WhoCanSeeSheet.jsx', '/src/screens/settings/SupportSheet.jsx', '/src/screens/you/SupporterSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), who can see a copy (D-35), supporting the app (D-43), a supporter badge’s sheet (D-47), the landing')
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })

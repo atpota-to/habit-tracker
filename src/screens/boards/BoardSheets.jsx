@@ -1,12 +1,14 @@
 // The board's own sheets (plan P6.8): name a new board or rename one, and
 // delete one after a confirm that says what goes with it. Writes go through
 // the store (createDashboard, updateDashboard, deleteDashboard), offline
-// first. A board is a record in your repo kept off your profile, which the
-// new-board sheet says once, where the board is made.
+// first. A board is kept in your private space where that can be, else as a
+// public record off your profile (D-50): the new-board sheet says which, once.
 import { useEffect, useRef, useState } from 'react'
 import { Button, Field, PrivacyNote, ResponsiveSheet } from '../../ui'
-import { createDashboard, deleteDashboard, updateDashboard, useTrackers } from '../../state/trackerStore.js'
-import { BOARD_NAME_MAX, boardName, boardNameError, deleteBoardWords } from '../../utils/dashboard.js'
+import { SPACE_COPY } from '../../constants/spaces.js'
+import { usePersonalKeeps } from '../../hooks/usePersonalKeeps.js'
+import { createDashboard, deleteDashboard, privatePartSpace, updateDashboard, useTrackers } from '../../state/trackerStore.js'
+import { BOARD_NAME_MAX, boardName, boardNameError, deleteBoardWords, newBoardNote } from '../../utils/dashboard.js'
 import { boardsFullWords } from '../../utils/limits.js'
 import LimitNote from '../shared/LimitNote.jsx'
 import s from './Boards.module.css'
@@ -34,6 +36,8 @@ export function BoardNameSheet({ open, onClose, dashboard = null, onDone }) {
     setTried(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedKey])
+  // Where the store will put it (createDashboard): the space, once it is made.
+  const note = newBoardNote(usePersonalKeeps('dashboard', 'dashboardWidget') && !!privatePartSpace())
   const error = boardNameError(name, dashboards, dashboard?.uri || null)
   // No room for another board (D-43): the sheet says so in place of the form.
   if (!dashboard && !busy && room.boards === 0) {
@@ -113,7 +117,9 @@ export function BoardNameSheet({ open, onClose, dashboard = null, onDone }) {
           data-tap-focus=""
         />
         {!dashboard && (
-          <PrivacyNote kind="off-profile">Boards are kept off your profile. Like everything you log, they can still be looked up.</PrivacyNote>
+          <PrivacyNote kind={note.kind} notEncrypted={note.kind === 'space' ? SPACE_COPY.notEncrypted : undefined}>
+            {note.text}
+          </PrivacyNote>
         )}
       </form>
     </ResponsiveSheet>

@@ -116,9 +116,8 @@ Two guards fall out of that design:
 - `space` is part of the outbox coalescing key, so the same `collection/rkey` in
   the public and permissioned repos can't clobber each other's queued op.
 - A record only follows its parent into a space whose type **declares** that
-  collection. A dashboard widget charting a private tracker stays a public
-  personal report record, because `dashboard.widget` isn't in the space's
-  collections and the grant wouldn't cover it.
+  collection. A chart is kept where its board is, so one on a public board stays
+  public, and a private tracker goes only on a board in the space (D-50).
 
 A tracker's destination is fixed at create. Moving one would rewrite its own
 at:// URI and every URI pointing at it, so the app doesn't offer it.

@@ -159,11 +159,11 @@ export function unitsChoices() {
   ]
 }
 
-/** Keyboard shortcuts (spec §8, D-17), on this device only. */
+/** Keyboard shortcuts (spec §8, D-17, D-49), on this device only: the single keys. The whole list is the shortcuts sheet's (utils/shortcuts.js). */
 export function shortcutChoices() {
   return [
-    { value: 'on', title: 'On', description: 'Space starts a check-in on Home, N makes a tracker, / searches, and a check-in answers to 1 to 5, N and L.' },
-    { value: 'off', title: 'Off', description: 'No single-key shortcuts. Tab and Enter still reach everything.' },
+    { value: 'on', title: 'On', description: 'N makes a tracker, L logs, / searches, G then a letter goes to a place, and ? lists every key.' },
+    { value: 'off', title: 'Off', description: 'No single-key shortcuts. Search and commands, Tab and Enter still reach everything.' },
   ]
 }
 

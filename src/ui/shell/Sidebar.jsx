@@ -18,6 +18,10 @@ import s from './Sidebar.module.css'
  *                places, the current id (aria-current="page", or "true"
  *                with currentSub on one of its sub-pages), a router link
  *   navLabel     the nav's name ("Main")
+ *   search       { label: "Search", onClick, kbd: ["⌘", "K"], keys: "Meta+K" }:
+ *                the button that opens Search and commands (D-49), under the
+ *                brand, drawn as the field it leads to. `kbd` is the hint's
+ *                keys (none: no hint), `keys` its aria-keyshortcuts.
  *   newTracker   { label: "New tracker", href | onClick, kbd: "N" }
  *   checkin      the next check-in, on pages other than Home: { name:
  *                "Evening check-in", text: "6 to go", startLabel: "Start",
@@ -45,6 +49,7 @@ export default function Sidebar({
   onNavigate,
   linkAs,
   navLabel = 'Main',
+  search,
   newTracker,
   checkin,
   support,
@@ -64,6 +69,20 @@ export default function Sidebar({
             </>
           )}
         </div>
+
+        {search && (
+          <button type="button" className={s.search} onClick={search.onClick} aria-keyshortcuts={search.keys || undefined}>
+            <Icons.search size={18} strokeWidth={2.4} />
+            <span className={s.word}>{search.label ?? 'Search'}</span>
+            {search.kbd?.length > 0 && (
+              <span className={s.kbds}>
+                {search.kbd.map((k) => (
+                  <Kbd key={k}>{k}</Kbd>
+                ))}
+              </span>
+            )}
+          </button>
+        )}
 
         <nav aria-label={navLabel}>
           <ul role="list" className={s.nav}>

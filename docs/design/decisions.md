@@ -59,6 +59,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-46 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
 | D-47 | Support the app: where it is, its price and what its sheet says | You, Settings, the sidebar, the Support sheet, the backend's status | asked for by the owner; the numbered details are defaults |
 | D-48 | What a group may not be called under our domain | New group, a group's edit, `group-host/`, the backend | asked for 2027-01-01; the rules and numbers are defaults |
+| D-49 | Search and commands, and a fuller set of keys | the shell, the sidebar, a tracker's page, Settings' Keyboard shortcuts | decided by the owner's ask 2027-01-01; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -91,6 +92,9 @@ on 2027-01-01 in one message over a phone shot; where it went and every word are
 defaults chosen while building.
 D-48 (group names under our domain) was asked for by the owner on 2027-01-01; what
 it refuses, and the five a day, are defaults chosen while building.
+D-49 (Search and commands, and the keys) is the owner's ask of 2027-01-01, in
+one message and with no mock-up; every numbered detail is a default chosen
+while building, none yet reviewed.
 
 ---
 
@@ -1789,6 +1793,78 @@ table):
   under our domain, and are held to nothing but reports.
 
 ---
+
+## D-49 · Search and commands, and a fuller set of keys
+
+The app answered to a handful of keys (`N`, `/`, Space on Home, the
+check-in's) and had no way to reach a tracker, a page or an action without
+walking to it. The owner asked (2027-01-01) for "a command center or command
+palette that can be invoked on desktop easily", that works with keyboard
+shortcuts, lets you search things and "easily jump into creating things", and
+for "a much richer set of features and user experience for keyboard users".
+
+**Decided by the owner's ask (2027-01-01):** build it. Nothing more was
+specified, and no mock-up was shown first, so what follows are defaults.
+
+Built the same day on the web (Phase 24). Not in the iOS app (iOS spec 00,
+I-147).
+
+**Defaults, for the owner to change.**
+
+1. **Its name is Search and commands**, and the sidebar's button says Search.
+   "Command palette" is a developer's word; the field says what it is for
+   ("Search, or type what to do").
+2. **It opens with `⌘K` on Apple's keyboards and `Ctrl K` elsewhere**, with
+   the sidebar's Search button (which shows the keys), and with `/` on a page
+   that has no search of its own (`/` still focuses Trackers', Friends' and
+   New tracker's). Only the platform's own modifier opens it, so `Ctrl K` on
+   a Mac stays the text field's "delete to the end of the line".
+3. **Signed in only, and not in a flow.** A check-in, New tracker, first run
+   and the terms step keep their own keys and nothing else. Signed out there
+   is nothing of yours to find.
+4. **No button for it on a phone.** The owner asked for the desktop. Under
+   1000px the chord still opens it (a tablet with a keyboard), as a bottom
+   sheet. Whether a phone gets a way in, and where, is open (spec §10.53).
+5. **What it lists.** Before a search: what this page offers (on your own
+   tracker: log it, its clock, its history, its settings), what is suggested
+   now (the check-in that is due, the running clock, Log something), what can
+   be made, then the places. A search finds trackers (each also as "Log …"),
+   check-ins, areas, boards, challenges, groups, what can be made (each kind
+   of tracker too), pages, and a few actions (the theme, the keys, Switch
+   account). Make something comes before Go to because the sidebar already
+   lists the places and nothing else lists everything that can be made.
+6. **Nothing destructive is a command.** No Delete, Archive, Sign out or
+   Leave: each stays on the page that says what it costs. "Delete account"
+   is listed only as a page to go to.
+7. **People are searched only when asked.** The palette's field takes
+   tracker names and commands; sending every keystroke to Bluesky's search
+   would tell Bluesky what someone tracks. So a search that begins with `@`
+   is a search for people, and any other ends with one row that offers it.
+   Nothing new leaves the device unasked, so the privacy policy is unchanged
+   (it already says profiles are looked up through Bluesky's public
+   services).
+8. **The keys.** `G` then a letter for the places (`H`, `T`, `F`, `Y`, `C`,
+   `G`, `N`, `S`), `L` to log (the picker, or this tracker on its page), `?`
+   for the list, and on your own tracker's page `E` for its settings and `H`
+   for its history. All are single characters, so D-17's setting turns them
+   off (WCAG 2.1.4); the chord stays, and the palette reaches everything the
+   keys do. No `J` and `K` through lists yet.
+9. **`G` then `T` goes to the board**, where Trackers opens (D-39).
+10. **One list of keys.** `utils/shortcuts.js` is what the bindings, the
+    palette's hints and the Keyboard shortcuts sheet all read, so a key can't
+    be bound and left off the sheet. Settings' row keeps D-17's switch and
+    gains "See every shortcut".
+11. **New area and New board open from anywhere** as app sheets, so the
+    palette can make them without going to Trackers first; `New tracker: A
+    count` opens New tracker on that kind's details (`?kind=<id>`, which the
+    flow now takes for every kind).
+
+**What was and wasn't checked.** The model, the key layer and the shell's
+paths are asserted by `check-palette` and `check-shell`; both sheets, every
+command and the new keys were run in the preview harness at phone and desktop
+sizes in both themes, with axe and a Tab walk (plan, session log). It has not
+been used on a real account, on a Mac (the `⌘` path is asserted, not seen),
+in Safari or Firefox, or with a screen reader.
 
 ## D-50 · What else the private space keeps
 

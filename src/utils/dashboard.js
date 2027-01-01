@@ -183,6 +183,12 @@ export function chartRefusal(tracker, dashboard, takes = sameRepo(dashboard || {
 /** What adding a private tracker's chart does to a public board (boardTakes: 'moves'). */
 export const BOARD_MOVES = 'This moves the board to your private space.'
 
+/** The one line under a new board's name: where it will be kept (D-50). The sheet ends a space's with the not-encrypted sentence. */
+export const newBoardNote = (inSpace) =>
+  inSpace
+    ? { kind: 'space', text: 'Kept in your private space.' }
+    : { kind: 'off-profile', text: 'Boards are kept off your profile. Like everything you log, they can still be looked up.' }
+
 /* ==========================================================================
    The chart sheet's choices
    ========================================================================== */
