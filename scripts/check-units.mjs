@@ -451,10 +451,24 @@ group('the formatters format.js keeps write what toLocaleString does, and follow
     // The language changes under the app: a second later every figure and day is in the new one, typed ones too.
     const { NumberFormat, DateTimeFormat } = Intl
     const clock = Date.now
-    Intl.NumberFormat = function (l, o) { return new NumberFormat(l ?? 'fr-FR', o) }
-    Intl.DateTimeFormat = function (l, o) { return new DateTimeFormat(l ?? 'fr-FR', o) }
-    Date.now = () => clock() + 1500
+    const own = F.viewerLocale()
+    let device = 'fr-FR'
+    Intl.NumberFormat = function (l, o) { return new NumberFormat(l ?? device, o) }
+    Intl.DateTimeFormat = function (l, o) { return new DateTimeFormat(l ?? device, o) }
     const day = new Date(2026, 9, 20)
+    // Within that second a form of day never written before is already in the new language; it must not be what the old one reads once the device goes back.
+    const at = clock() + 1500
+    Date.now = () => at
+    device = own
+    F.formatNum(1)
+    device = 'fr-FR'
+    const unseen = { month: 'long' }
+    F.dateInWords(day, unseen)
+    device = own
+    Date.now = () => at + 1500
+    same(F.dateInWords(day, unseen), day.toLocaleDateString(own, unseen), 'a day after the language went back')
+    device = 'fr-FR'
+    Date.now = () => at + 3000
     same(F.viewerLocale(), 'fr-FR', 'the locale')
     same(F.formatNum(1234.5), (1234.5).toLocaleString('fr-FR'), 'a figure in the new language')
     same(F.formatFixed(1234.5, 1), '1234,5', 'a fixed figure in the new language')

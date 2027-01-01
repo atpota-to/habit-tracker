@@ -78,11 +78,12 @@ export function dateInWords(d, options, locale) {
   const year = d.getFullYear()
   // No date, or a year Date.UTC would read as 19xx.
   if (!(year >= 100)) return d.toLocaleDateString(locale, options)
-  const key = `${locale || viewerLocale()}|${options.weekday}|${options.year}|${options.month}|${options.day}`
-  let f = dateFormats.get(key)
+  const form = `${options.weekday}|${options.year}|${options.month}|${options.day}`
+  let f = dateFormats.get(`${locale || viewerLocale()}|${form}`)
   if (!f) {
     f = new Intl.DateTimeFormat(locale, { weekday: options.weekday, year: options.year, month: options.month, day: options.day, timeZone: 'UTC' })
-    dateFormats.set(key, f)
+    // Kept under the language it was built in: viewerLocale's answer may be from just before the device changed it.
+    dateFormats.set(`${f.resolvedOptions().locale}|${form}`, f)
   }
   return f.format(Date.UTC(year, d.getMonth(), d.getDate()))
 }
