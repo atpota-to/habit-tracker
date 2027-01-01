@@ -26,7 +26,7 @@ import { isReadOnly } from '../utils/limits.js'
 import { startClockWithToast, stopClockWithToast } from '../hooks/useTrackerClock.js'
 import { getTrackerState, savePreferences } from '../state/trackerStore.js'
 import { setTheme } from './theme.js'
-import { go, openProfile, openTrackerHistory, openTrackerSettings, recordKind } from './nav.js'
+import { go, goPlace, openProfile, openTrackerHistory, openTrackerSettings, recordKind } from './nav.js'
 import { openAccounts, openLibrarySheet, openLogSheet, openNewArea, openNewBoard, openShortcuts } from './overlays.js'
 
 const OVERLAYS = {
@@ -43,7 +43,9 @@ const trackerByUri = (uri) => (getTrackerState().trackers || []).find((t) => t.u
 /** Run a palette item's descriptor (utils/palette.js). Returns false when there was nothing to do. */
 export function runCommand(run) {
   if (!run) return false
-  if (typeof run.go === 'string') return go(run.go, { state: run.state })
+  // A page under You is told where it was opened from, as the movers tell it
+  // (nav.js#goPlace), unless the item brings a state of its own.
+  if (typeof run.go === 'string') return run.state ? go(run.go, { state: run.state }) : goPlace(run.go)
   if (run.overlay) {
     const open = OVERLAYS[run.overlay]
     if (!open) return false

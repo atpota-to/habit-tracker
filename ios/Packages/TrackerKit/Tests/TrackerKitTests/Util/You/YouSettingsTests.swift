@@ -102,7 +102,7 @@ import Testing
             .flatMap { [$0.title, $0.description] }
         texts += looks.flatMap { [$0.name, $0.how] }
         texts += [
-            YouSettings.streakHonesty, YouSettings.streakHonestyFull, YouSettings.engagementScope,
+            YouSettings.streakHonestyFull,
             YouSettings.engagementSheetWords, YouSettings.signOutWarning(1), YouSettings.signOutWarning(3),
             YouSettings.signOutMessage(2, true, hasHealth: true), YouSettings.signOutClockWords, YouSettings.yourDataWords,
             YouSettings.updateCheckWords(true), YouSettings.updateCheckWords(false), YouSettings.updateCheckWords(nil),
@@ -253,8 +253,7 @@ import Testing
         #expect(YouSettings.streakNote(YourStreak(length: 1, unit: .day)) == "1 day checked in")
         #expect(YouSettings.streakNote(YourStreak(length: 6, unit: .week)) == "6 weeks checked in")
         #expect(YouSettings.streakNote(nil) == "" && YouSettings.streakNote(YourStreak(length: 0, unit: .day)) == "")
-        #expect(YouSettings.streakHonesty.count <= 32)
-        #expect(YouSettings.streakHonesty.contains("public") && YouSettings.streakHonestyFull.contains("public"))
+        #expect(YouSettings.streakHonestyFull.contains("public"))
     }
 
     /// Streak badges are for the longest streak there has been, so time takes
@@ -433,7 +432,6 @@ import Testing
         for mode in Engagement.allCases {
             #expect(words(mode, 2).range(of: #"\buses?\b"#, options: .regularExpression) == nil)
         }
-        #expect(YouSettings.engagementScope == "For new trackers" && YouSettings.engagementScope.count <= 32)
         #expect(YouSettings.engagementSheetWords
             == "New trackers start with this. Each tracker can change it in its own settings.")
     }

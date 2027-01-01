@@ -68,9 +68,10 @@ src/
     nav.js              paths (trackerPath, profilePath, ...; PLACE_PATHS,
                         the places the keys and the palette go to, D-49), the
                         route helpers
-                        (tabForPath, flowOf, recordTarget, publicPageOf), the
-                        open* movers that replaced uiStore's, goBindings (G
-                        then a letter), goBack / useBack
+                        (tabForPath, flowOf, recordTarget, publicPageOf;
+                        placeOf, the place a page is shown in), the
+                        open* movers that replaced uiStore's, goPlace and
+                        goBindings (G then a letter), goBack / useBack
                         (isPushed), and usePublicBack for a public page
     overlays.js         app-wide sheet and dialog state: the composer (held
                         during a check-in), the log sheet, the report sheet,
@@ -581,7 +582,12 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   `state/router.js`, so a store callback or a toast's action can move.
   `goBack` and `useBack` are the way out of a sub-page: back in history when
   the app pushed the page, else replace it with the parent, so a page opened
-  cold from a shared link still leads into the app. A page that deletes its
+  cold from a shared link still leads into the app. A page under You is
+  reached from several pages, so its way back also says where it goes
+  (`hooks/useYouBack.js`: the page the link named, else "Back"), and one
+  that Home's own page opened stays in Home, its tab lit, until you go back
+  (`nav.js#placeOf`, which the shell asks in place of `tabForPath`; spec
+  §10.51). A page that deletes its
   own record leaves by `useLeaveRecord(uri, fallback)`: back past every page
   of that record (`state/router.js#getTrail`), so Back never opens one that is
   gone, and the delete runs once the page has gone. The one legacy opener

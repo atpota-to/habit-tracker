@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-147; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-147, with no I-146 here; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -22,8 +22,12 @@ raised (2026-12-25; I-110, deleting an account, is settled), I-130 to
 I-134 those of 26, I-135 that of emoji and any colour (web D-37,
 2026-12-28), I-136 to I-140 those of the web's changes of 2026-12-31
 that the app doesn't carry, I-141 the widgets', I-142 that of the web's
-splash, I-143 that of a private space in the web's first run and I-147
-that of the web's Search and commands (all 2027-01-01). The build proceeds on each open one's RECOMMENDED default
+splash, I-143 that of a private space in the web's first run, I-144 that
+of the badge beside your name, I-145 that of the web's pages under You
+going back to where they were opened and I-147 that of the web's Search
+and commands (all five 2027-01-01; I-146 is held by a change not merged
+when I-147 was written). The build
+proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
 
@@ -367,6 +371,66 @@ words), each answers what it did, so the fixtures hold:
 `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed:
 the session was on Linux and compiled nothing.
 
+**One-line settings rows, a choice card with a title alone, and the badge
+beside your name (2027-01-01; web spec §10.49, §10.50).** Three changes the
+owner asked for from phone shots of the web. (1) A settings row is one
+line, its title and its value: `Who can like and reply` no longer reads
+`For new trackers` under its title, nor `Show my streak on my profile`
+`Check-in records stay public.`; `youSettings.js`'s `ENGAGEMENT_SCOPE` and
+`STREAK_HONESTY` are gone, and each sheet says it (`ENGAGEMENT_SHEET_WORDS`
+as the description, `STREAK_HONESTY_FULL` as the note, both as they were).
+Carried the same day (05's table and checks, 13 §11.2 and §11.3):
+`SettingsRows.Row` has no `subtitle`, `YouSettings.engagementScope` and
+`streakHonesty` are gone, and `SettingsRowsView` draws the title and the
+value. (2) A choice card in a row with a title and no description is 50 pt
+(`--row-h-min`) with its radio, title and badge centred, where it was 62 pt
+with 28 pt of nothing under the title (`ui/ChoiceCard.module.css`'s
+`.titleOnly`; New group's Who can join, a game's Who won, a sheet of bare
+words). Carried the same day (10's row layout): `ChoiceFace` takes
+`Size.rowHMin` and centres where `description == nil`. Neither needed a
+ruling: the two apps do the same. (3) On You, the badge you wear ends the
+name's last line as text, a no-break space and the badge held to the name's
+last word (`You.module.css`'s `.nameLine`, `.wornHold`), where it was a
+wrapping flex item that took a line of its own under a name that filled its
+lines. Not carried (I-144): `YouHead` still lays the name and the badge out
+in a `FlowLayout`. `export-trackerkit-data.mjs` was run and wrote nothing
+(no fixture holds the two lines). The Swift was edited on Linux: the
+package's `SettingsRowsTests` and `YouSettingsTests` pass there (48 tests),
+and the two app files (`ChoiceCard.swift`, `SettingsRowsView.swift`) were
+only parsed (`swiftc -frontend -parse`), not built, run or seen.
+
+**A page under You goes back to where it was opened (2027-01-01; web plan
+P7.9, web spec §10.51).** Not carried (I-145). The owner sent a recording of
+the web on a phone: Home's bell opened Notifications, the You tab lit up,
+and the page's `‹ You` then went to You, not back to Home. On the web a page
+under You (Notifications, Check-ins, Achievements, Blocked accounts, Private
+spaces, Invite friends, Delete account) now goes back to the page it was
+opened from and names it, and one that Home's own page opened stays in Home,
+the Home tab lit, until that Back. The app is as it was: a mover sets the
+tab `tabForPath` names and appends to that tab's stack (11 §1.2), so the
+bell still shows Notifications on the You tab and its back button shows You.
+What the specs quote that changed: (1) `hooks/useYouBack.js` (11 §1.2, §6;
+13 §1.2, §4.1): `backParent(location, fallback)` answers `{ parent, pushed,
+named }`; pushed from a parent the link named it is that parent's word and
+Back pops (`Home` is one now, beside `You` and `Settings`:
+`nav.js#YOU_PARENTS`, and `FromHomeLink` on Home's bell and its `Check-ins
+are paused` row); pushed from anywhere else its word is `Back` alone and it
+pops, where it read `‹ You` and was a link to You; not pushed, the
+fallback's word, and the parent replaces the page (`useBack`; it was a link
+that pushed). (2) New in `nav.js`: `openerOf(location)`, the page that
+opened this one; `placeOf(location, me)`, the place a page is shown in, its
+address's but for a page under You that Home's page opened; `fromHere()`,
+the `state` the movers `openNotifications`, `openAchievements`,
+`openCheckins`, `openSpaces`, `openInvites` and `openBlockedAccounts` now
+carry; and the paths `NOTIFICATIONS_PATH` and `ACHIEVEMENTS_PATH`. (3) The
+web's shell lights `placeOf`'s place where it lit `tabForPath`'s, and
+`pageTransition.js#transitionFor` takes `place`, the place the page being
+left is shown in, in its options. `tabForPath` answers as it did for every
+address, and `transitionFor` as it did for every call without `place`, so
+`RouteParser.tabForPath`'s and `PageTransition.kind`'s vectors hold. No
+exporter reads `nav.js`, `pageTransition.js` or `useYouBack.js`, so none was
+run, and no Swift changed: the session was on Linux and compiled nothing.
+
 **The web's Search and commands, and its keys (2027-01-01).** Not carried
 (I-147). The web has a palette over the signed-in app (`⌘K` or `Ctrl K`, the
 sidebar's Search, `/` where a page has no search: web spec §6 "Search and
@@ -387,9 +451,10 @@ were, so 11's `KeyboardRules` still ports what it ported; (3) New tracker takes 
 (4) New area and New board can open over any page
 (`overlays.js#openNewArea`, `openNewBoard`), where 11 and 12 open them from
 Trackers; (5) `app/nav.js` gained `PLACE_PATHS`, `boardPath`,
-`newTrackerKindPath` and the path constants `NOTIFICATIONS_PATH`,
-`ACHIEVEMENTS_PATH`, `LEADERBOARD_PATH`, `EDIT_PROFILE_PATH` and
-`BLOCKED_PATH`, each the address it already was; (6) a sheet's body that
+`newTrackerKindPath`, `goPlace` (a key's or the palette's way to a page,
+which tells a page under You where it was opened from, as `fromHere()`'s
+movers do: I-145) and the path constants `LEADERBOARD_PATH`,
+`EDIT_PROFILE_PATH` and `BLOCKED_PATH`, each the address it already was; (6) a sheet's body that
 scrolls with nothing in it to Tab to is a Tab stop (`ui/Sheet.jsx`), a web
 keyboard matter with no counterpart in 10. `utils/palette.js` and
 `utils/shortcuts.js` are new and nothing in TrackerKit ports them;
@@ -3495,6 +3560,12 @@ screen" at the end.
 **Raised by a private space in the web's first run (2027-01-01): I-143**,
 under "First run and From another app" at the end.
 
+**Raised by the badge beside your name on the web (2027-01-01): I-144**,
+under "You" at the end.
+
+**Raised by the web's pages under You going back to where they were opened
+(2027-01-01): I-145**, under "Pages under You" at the end.
+
 **Raised by the web's Search and commands (2027-01-01): I-147**, under
 "Search and the keyboard" at the end.
 
@@ -4563,6 +4634,53 @@ under "First run and From another app" at the end.
   Mac: the app's launch is short (no code to fetch), so the wait it would
   fill is the session check alone. Touches 10, 11.
 
+**You** (the badge beside your name, web spec §10.49, 2027-01-01)
+
+- **I-144 The badge you wear, under a name that fills its lines.** On the
+  web the badge sat beside the name as a wrapping flex item, so under a name
+  that filled the column (two lines on a phone) it took a line of its own
+  between the name and the handle; since 2027-01-01 it is text with the
+  name, a no-break space and the badge kept with the name's last word, so
+  it ends the last line and wearing one moves nothing else. The app's
+  `YouHead` lays the name and the badge out in a `FlowLayout` (13 §13.2),
+  which has the same fault: a name as wide as its column leaves the badge
+  alone on the next line. Options: (a) left so; (b) the port: the badge
+  inside the name's text (an attachment after a no-break space in one
+  `Text`, drawn from `BadgeIcon` at the name's size, with the name still
+  the heading and the badge still read as `Wearing {On fire}`), or a layout
+  that places the badge after the name's last line's end; then the head
+  looked at with a one-line name, a two-line one and the largest text
+  sizes. **Default: (a)**, until it can be built and seen on a Mac: either
+  way of doing it changes how the head's first line is measured, which a
+  parse can't show; once it is, (b), so both heads hold the badge to the
+  name. Touches 13.
+
+**Pages under You** (the web's plan P7.9, 2027-01-01)
+
+- **I-145 Notifications from Home's bell goes back to Home.** The owner
+  found the web's Notifications weird to check: the bell on Home opened it
+  as a page of the You tab, and Back went to You. On the web since
+  2027-01-01 a page under You goes back to where it was opened, and one
+  opened from Home's own page stays in Home with the Home tab lit (web spec
+  §10.51). Here `openNotifications()` is `go(.notifications)`, whose place
+  is `tabForPath`'s, You: the tab changes to You, the page goes on You's
+  stack, and the system's back button shows You; the Home tab then shows
+  Home as it was left. The same holds for Check-ins from Home's `Check-ins
+  are paused` row and for Achievements from the level toast. Options: (a)
+  left so; (b) the port: a page under You opened while Home's own page
+  shows (Home selected, its stack empty, no flow up) is pushed on Home's
+  stack and Home stays selected, so the system's back button returns to
+  Home by itself; `go` and `stacks(goingTo:)` take the place to push in,
+  `AppRoute.place(me:)` stays the address's for a link, a restored scene
+  and the sidebar, and every lookup that asks which place holds a route
+  goes by the stacks; a test for each of the three ways in, and a UI test
+  of the bell and back. Nothing of `useYouBack`'s words ports: the system's
+  back title names the page underneath. **Default: (a)**, until it can be
+  built and run on a Mac: the router's stacks, the kept scene and the
+  leave-guards all ask a route's place, and none of that can be compiled
+  here; once it can, (b), so a press on the bell comes back to where it
+  was made in both apps. Touches 11, 13.
+
 **Search and the keyboard** (the web's Search and commands, plan P24,
 2027-01-01)
 
@@ -4594,6 +4712,21 @@ under "First run and From another app" at the end.
 ---
 
 ## Review notes
+
+**A page under You goes back to where it was opened (2027-01-01; web plan
+P7.9).** The front matter says what the web changed and that none of it is
+carried. §8: I-145 new. No exporter was run (none reads `nav.js`,
+`pageTransition.js` or `useYouBack.js`) and no Swift changed or was
+compiled. The next free numbers are 311 for a ruling and 146 for an owner
+question.
+
+**One-line settings rows, a choice card with a title alone, and the badge
+beside your name (2027-01-01).** The front matter says what the web changed,
+what was carried (the rows and the card) and what wasn't (the badge). §8:
+I-144 new. 05, 10 and 13 were brought in line. `export-trackerkit-data.mjs`
+was run and wrote nothing. The package's two suites for the rows pass on
+Linux; the two app files were only parsed. The next free numbers are 311 for
+a ruling and 145 for an owner question.
 
 **A private space in the web's first run (2027-01-01).** The front matter
 says what the web changed and that none of it is carried. §8: I-143 new.
@@ -5134,6 +5267,8 @@ question 142.
 
 **The web's Search and commands (2027-01-01).** §7: C-311 new (the app keeps
 its own keys and the words of its Keyboard shortcuts choices). §8: I-147 new
-(I-142 and I-143 were taken the same day by the splash and by first run's
-private space). Not carried: no Swift changed, on Linux, where nothing of the
-app is built. The next free ruling is 312, the next owner question 145.
+(written as I-144; `main` gave I-144 and I-145 to the badge and to the pages
+under You while this was built, and a change not yet merged holds I-146, so
+it was renumbered before `main` was merged in). Not carried: no Swift
+changed, on Linux, where nothing of the app is built. The next free ruling
+is 312; the next owner question is 148, or 146 if that change never lands.

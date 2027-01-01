@@ -1,6 +1,8 @@
 // You (/profile; plan P5.5; artboard D16): your avatar, name and handle
 // (your app profile wins field by field over Bluesky's, utils/profile.js),
-// the badge you wear beside your name, the supporter badge when you support
+// the badge you wear beside your name (in the name's own line of text, held
+// to its last word, so a name that takes two lines still ends with it and
+// the badge never has a line to itself), the supporter badge when you support
 // the app (P6.15: D15's chip; your status from the backend, or the public
 // supporters table, so it shows as soon as either knows; beside the name on
 // desktop, on its own line under the handle on a phone, as D15's chip row,
@@ -50,6 +52,8 @@ import LoadFailed from './LoadFailed.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
 import s from './You.module.css'
 
+const NBSP = '\u00a0'
+
 function Head({ titleId, wearing, phone }) {
   const { session } = useAuth()
   const { profile } = useTrackers()
@@ -68,14 +72,21 @@ function Head({ titleId, wearing, phone }) {
       <Avatar name={name} src={avatarUrl || undefined} size={60} className={s.avatar} />
       <div className={s.who}>
         <div className={s.nameRow}>
-          <h1 id={titleId} className={s.name}>
-            {name}
-          </h1>
-          {wearing && (
-            <span className={s.worn} role="img" aria-label={`Wearing ${wearing.name}`}>
-              <BadgeIcon id={wearing.id} size={24} />
-            </span>
-          )}
+          <div className={s.nameLine}>
+            <h1 id={titleId} className={s.name}>
+              {name}
+            </h1>
+            {wearing && (
+              // Text with the name: a no-break space, then the badge, kept
+              // together, so the badge ends the name's last line.
+              <span className={s.wornHold}>
+                {NBSP}
+                <span className={s.worn} role="img" aria-label={`Wearing ${wearing.name}`}>
+                  <BadgeIcon id={wearing.id} size={24} />
+                </span>
+              </span>
+            )}
+          </div>
           {supporter && !phone && <SupporterBadge className={s.supporter} />}
         </div>
         {showHandle && <span className={s.handle}>@{session.handle}</span>}

@@ -1855,7 +1855,14 @@ rows: `challenge_invite`, `challenge_join`, `comment`, `follow`, `like` and
 (`screens/notifications/Notifications.jsx`: by day, each line opening its subject,
 `utils/notifications.js#targetFor`), reached from Home's bell and the You rows;
 read state is per device (`state/notificationStore.js`), and the unread count
-badges the You tab.
+badges the You tab. A page under You (Notifications, Check-ins, Achievements,
+Settings' pages) goes back to where it was opened and says where
+(`hooks/useYouBack.js`: "Home", "You", "Settings", else "Back"; a link that
+opens one says where it is, `FromHomeLink` on Home's bell, and code asks
+`nav.js#fromHere`), and one that Home's page opened stays in Home, its tab
+lit, until you go back: the shell and the transitions ask
+`app/nav.js#placeOf(location, me)` for the place a page is shown in, never
+`tabForPath` alone (spec §10.51; web only, iOS spec 00's I-145).
 
 **Public profiles.** `/profile/:actor[/:tab]` (`screens/profile/Profile.jsx`; a DID
 or a handle; your own goes to You): the head (avatar, name, handle and bio with
@@ -1903,7 +1910,9 @@ share `screens/settings/SettingsRows.jsx` (Check-ins, Pause check-ins, New
 trackers start as, Who can like and reply, Show my streak on my profile, Private
 spaces, Theme, Units, Keyboard shortcuts, Notifications, Blocked accounts, Your data,
 Support the app, You were invited, Invite friends, Sign out; a row with nothing
-behind it is left out, and You shows Private spaces only where spaces work);
+behind it is left out, and You shows Private spaces only where spaces work;
+every row is one line, its title and its value, never a line under them: what a
+choice reaches or leaves public is said in the sheet it opens, spec §10.49);
 Settings adds Post to Bluesky as you log, Vibrate on a tap (where the device can),
 Agent access, Replay first run, the version and Delete account. Your data downloads the whole account as JSON (`utils/exportData.js`;
 entries as their public records, the private parts in `entryParts`, the
@@ -2112,6 +2121,9 @@ ones to earn, how XP was earned), `/leaderboard` from Achievements
 and beside the people a challenge invited (`hooks/useUserLevel.js`), and
 `app/effects/LevelWatcher.jsx`, which toasts a rise ("Level 7 · Sapling", See it)
 and silently adopts the current level the first time. Feed cards draw no level.
+The badge you wear ends your name's line of text in You's head, held to the
+name's last word, so it never has a line to itself (`You.module.css`'
+`.nameLine`, spec §10.49; web only, iOS spec 00's I-144).
 
 **Sharing to Bluesky and OG cards.** A per-tracker, opt-in `share` config
 (`{ enabled, every, includeStreak, message, trigger }`, the trigger
@@ -2306,7 +2318,7 @@ local follow store; following/mutuals need the AppView's owner→viewer edge thr
 and `utils/friendsFeed.js#cardGate` and `hooks/useThread.js` hide or refuse like
 and reply with the reason. Set per tracker in Sharing and New tracker's who step
 (`settings/WhoFields.jsx#EngagementChoice`), the default in the Who can like and
-reply row ("For new trackers"). **(3) Blocks**: `app.ethogram.block` (mirrors
+reply row, whose sheet says it is for new trackers. **(3) Blocks**: `app.ethogram.block` (mirrors
 `follow`: subject DID, deterministic rkey, `blockUser`/`unblockUser`/`isBlocked`;
 blocking drops a follow; no notify; Block with Undo in
 `screens/moderation/block.js`). The consumer indexes `trackerapp_block_records`;

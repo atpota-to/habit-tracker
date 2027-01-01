@@ -361,6 +361,7 @@ A radio or checkbox inside a light card, the one selection style for cards. Artb
   - `layout`: `'row'` (dot leading) · `'tile'` (D7's kinds, check badge top right) · `'wide'` (icon leading, check badge right); `outline` for D7's "From another app"; with `color` and `icon` the tracker's solid tile sits beside the title (D14).
   - ChoiceGroup's `layout`: `'stack'` · `'grid'` (auto-fill, 150px or wider). Its other props go to the `<fieldset>` (`aria-invalid` and `aria-describedby` while a choice is missing, as the report sheet does).
   - `children`: settings shown inside the chosen card (D9 "Reach an amount"); render them only when checked.
+  - A row with a title and no `description` is `--row-h-min` (50px) with the dot and the title centred, not the 62px a title and a description take (spec §10.50).
 - States: unchecked, checked (2px ink inset ring plus a filled dot or the native ink checkbox), disabled, focus.
 - Accessibility: a native `input` inside a `label`, named by the title (`aria-labelledby`) and described by the description. The focus ring goes round the whole card through `:has(input:focus-visible)`. Children are a group named by the title. `ChoiceGroup` is a `fieldset` with a `legend`.
 

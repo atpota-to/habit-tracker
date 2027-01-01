@@ -8,6 +8,8 @@
 //     `challengePath(uri)` and friends (an area's page is its folder's
 //     permalink, utils/areas.js#areaPath); `recordKind(nsid)` and
 //     `tabForPath(pathname, { did, handle })` for the route table and the shell;
+//     `placeOf(location, me)`, the place a page is shown in, which is the
+//     page that opened it for a page under You (`YOU_PARENTS`, `openerOf`);
 //     `publicPageOf(pathname)`, the addresses a visitor who is not signed in
 //     can read (P6.19, D-22).
 //   - movers: open* functions any code can call (a store callback, a toast
@@ -289,6 +291,43 @@ export function tabForPath(pathname, me) {
 }
 
 /**
+ * The pages a page under You can be opened from and name on its way back:
+ * their address and their word. The link that opens the page says which
+ * (location state `from`, a key here: hooks/useYouBack.js).
+ */
+export const YOU_PARENTS = Object.freeze({
+  home: Object.freeze({ href: HOME_PATH, label: 'Home' }),
+  you: Object.freeze({ href: YOU_PATH, label: 'You' }),
+  settings: Object.freeze({ href: SETTINGS_PATH, label: 'Settings' }),
+})
+
+/**
+ * The page that opened this one, as a YOU_PARENTS key: what the link said
+ * (`state.from`), while the app pushed the page (isPushed), so that page is
+ * still the one behind it. Null for anything else: a toast, a shared link,
+ * a word that names no parent.
+ */
+export function openerOf(location) {
+  const from = location?.state?.from
+  if (typeof from !== 'string' || !Object.prototype.hasOwnProperty.call(YOU_PARENTS, from)) return null
+  return location?.key && isPushed(location) ? from : null
+}
+
+/**
+ * The place a page is shown in (the tab that is lit): its address's
+ * (tabForPath), except a page under You that another place's page opened,
+ * which stays in that place. Notifications opened from Home's bell is Home's
+ * until you go back: the Home tab stays lit and Back returns there. Opened
+ * cold, or from anywhere that didn't say, it is You's.
+ */
+export function placeOf(location, me) {
+  const place = tabForPath(location?.pathname, me)
+  if (place !== 'you') return place
+  const from = openerOf(location)
+  return from ? tabForPath(YOU_PARENTS[from].href, me) : place
+}
+
+/**
  * Which flow a path is, of the ones FocusLayout draws (routes.jsx
  * FOCUS_ROUTES): 'checkin' (a check-in), 'summary' (its summary), 'form'
  * (New tracker, a new challenge or group), or null. The boot screen takes
@@ -328,23 +367,36 @@ export const openNewChallenge = () => go(NEW_CHALLENGE_PATH)
 export const NEW_GROUP_PATH = '/friends/groups/new-group'
 export const openNewGroup = () => go(NEW_GROUP_PATH)
 export const openYou = () => go(YOU_PATH)
-export const openCheckins = () => go(CHECKINS_PATH)
+export const openCheckins = () => go(CHECKINS_PATH, { state: fromHere() })
 export const openSettings = () => go(SETTINGS_PATH)
 export const SPACES_PATH = '/settings/spaces'
-export const openSpaces = () => go(SPACES_PATH)
+export const openSpaces = () => go(SPACES_PATH, { state: fromHere() })
 export const INVITES_PATH = '/settings/invites'
-export const openInvites = () => go(INVITES_PATH)
+export const openInvites = () => go(INVITES_PATH, { state: fromHere() })
 export const DELETE_ACCOUNT_PATH = '/settings/delete-account'
 export const NOTIFICATIONS_PATH = '/notifications'
 export const ACHIEVEMENTS_PATH = '/achievements'
 export const LEADERBOARD_PATH = '/leaderboard'
 export const EDIT_PROFILE_PATH = '/profile/edit'
 export const BLOCKED_PATH = '/settings/blocked'
-export const openNotifications = () => go(NOTIFICATIONS_PATH)
-export const openAchievements = () => go(ACHIEVEMENTS_PATH)
+
+/**
+ * The location state a page under You is opened with from code (a toast's
+ * action): the page it is opened from, when that is one it can name
+ * (YOU_PARENTS), so its way back says "Home" from Home as a link's does.
+ */
+export function fromHere(location = getLocation()) {
+  if (!location?.pathname) return undefined
+  const here = `/${String(location.pathname).replace(/^\/+|\/+$/g, '')}`
+  const key = Object.keys(YOU_PARENTS).find((k) => YOU_PARENTS[k].href === here)
+  return key ? { from: key } : undefined
+}
+
+export const openNotifications = () => go(NOTIFICATIONS_PATH, { state: fromHere() })
+export const openAchievements = () => go(ACHIEVEMENTS_PATH, { state: fromHere() })
 export const openLeaderboard = () => go(LEADERBOARD_PATH)
 export const openEditProfile = () => go(EDIT_PROFILE_PATH)
-export const openBlockedAccounts = () => go(BLOCKED_PATH)
+export const openBlockedAccounts = () => go(BLOCKED_PATH, { state: fromHere() })
 
 /** A board of your own on Trackers (`?board=<rkey>`, D-4); the tiles with no key. */
 export function boardPath(rkey) {
@@ -401,13 +453,28 @@ export const PLACE_PATHS = Object.freeze({
   newTrackerKind: newTrackerKindPath,
 })
 
+/** The pages under You whose way back says where they were opened (hooks/useYouBack.js). */
+const SAYS_WHERE_FROM = new Set([
+  NOTIFICATIONS_PATH, CHECKINS_PATH, ACHIEVEMENTS_PATH, BLOCKED_PATH, SPACES_PATH, INVITES_PATH, DELETE_ACCOUNT_PATH,
+])
+
+/**
+ * Go to one of the app's pages from a key or from Search and commands: as
+ * the open* movers do, a page under You is told the page it was opened from
+ * (fromHere), so its way back names Home from Home and never a place the
+ * person wasn't.
+ */
+export function goPlace(path) {
+  return go(path, SAYS_WHERE_FROM.has(path) ? { state: fromHere() } : undefined)
+}
+
 /**
  * G then a letter (D-49; utils/shortcuts.js#GO_KEYS): each place's key to
  * the mover that goes there, as keyboard.js's sequence map. The shell binds
  * it under `g`.
  */
 export function goBindings() {
-  return Object.fromEntries(GO_KEYS.map((g) => [g.key, () => go(PLACE_PATHS[g.place])]))
+  return Object.fromEntries(GO_KEYS.map((g) => [g.key, () => goPlace(PLACE_PATHS[g.place])]))
 }
 
 /**

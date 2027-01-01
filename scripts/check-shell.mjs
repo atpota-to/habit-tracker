@@ -402,6 +402,68 @@ await group('nav · tabForPath', () => {
   ok(nav.isMe('alexrivera.bsky.social', me) && !nav.isMe('mira.bsky.social', me) && !nav.isMe('x', null), 'isMe')
 })
 
+// A page under You stays in the place whose page opened it (owner,
+// 2027-01-01: Home's bell opened Notifications in You, and Back went there).
+await group('nav · placeOf, openerOf, fromHere', () => {
+  const at = (pathname, state, key = 'k1') => ({ pathname, key, state: state || null })
+  ok(eq(Object.keys(nav.YOU_PARENTS), ['home', 'you', 'settings']), 'the pages a page under You can name')
+  ok(eq(nav.YOU_PARENTS.home, { href: '/', label: 'Home' }), 'Home is one of them')
+  ok(nav.openerOf(at('/notifications', { from: 'home' })) === 'home', 'the link said Home, and the app pushed the page')
+  ok(nav.openerOf(at('/notifications', { from: 'home' }, 'default')) === null, 'a visit’s first page was opened by nothing')
+  ok(nav.openerOf(at('/notifications', { from: 'home', firstOfVisit: true })) === null, 'nor was the parent a cold Back put in place')
+  ok(nav.openerOf(at('/notifications', { from: 'friends' })) === null && nav.openerOf(at('/notifications', { from: 'toString' })) === null, 'only the known parents count')
+  ok(nav.openerOf(at('/notifications', { from: '/notifications' })) === null, 'the sign-in’s `from`, an address, names no parent')
+  ok(nav.openerOf(at('/notifications')) === null && nav.openerOf(null) === null, 'nothing said')
+
+  ok(nav.placeOf(at('/notifications', { from: 'home' }), ME) === 'home', 'Notifications from Home’s bell stays in Home')
+  ok(nav.placeOf(at('/check-ins', { from: 'home' }), ME) === 'home', 'so does Check-ins from Home’s row')
+  ok(nav.placeOf(at('/achievements', { from: 'home' }), ME) === 'home', 'and Achievements from the level toast on Home')
+  ok(nav.placeOf(at('/notifications', { from: 'you' }), ME) === 'you' && nav.placeOf(at('/notifications', { from: 'settings' }), ME) === 'you', 'from You or Settings it is You’s')
+  ok(nav.placeOf(at('/notifications'), ME) === 'you', 'from anywhere that didn’t say, You’s')
+  ok(nav.placeOf(at('/notifications', { from: 'home' }, 'default'), ME) === 'you', 'opened cold, You’s')
+  ok(nav.placeOf(at('/notifications', { from: 'home', firstOfVisit: true }), ME) === 'you', 'a parent put in place is You’s')
+  // Only a page under You moves: the word does nothing anywhere else.
+  ok(nav.placeOf(at('/friends', { from: 'home' }), ME) === 'friends', 'Friends is Friends')
+  ok(nav.placeOf(at('/trackers/board', { from: 'home' }), ME) === 'trackers', 'Trackers is Trackers')
+  ok(nav.placeOf(at('/check-in/evening', { from: 'home' }), ME) === null, 'a flow is nowhere')
+  ok(nav.placeOf(at(`/profile/did:plc:mira`, { from: 'home' }), ME) === 'friends', 'someone’s profile is in Friends')
+  for (const p of ['/', '/trackers', '/friends', '/profile', '/settings/blocked', '/nowhere'])
+    ok(nav.placeOf(at(p), ME) === nav.tabForPath(p, ME), `${p}: with nothing said, its address’s place`)
+  ok(nav.placeOf(null, ME) === nav.tabForPath(undefined, ME) && nav.placeOf({}, ME) === nav.tabForPath(undefined, ME), 'no location: as tabForPath reads no address')
+
+  ok(eq(nav.fromHere({ pathname: '/' }), { from: 'home' }), 'code opening a page from Home says Home')
+  ok(eq(nav.fromHere({ pathname: '/profile' }), { from: 'you' }), 'from You')
+  ok(eq(nav.fromHere({ pathname: '/settings/' }), { from: 'settings' }), 'from Settings, a trailing slash or not')
+  ok(nav.fromHere({ pathname: '/friends' }) === undefined && nav.fromHere({ pathname: '/settings/spaces' }) === undefined && nav.fromHere(null) === undefined, 'from any other page: nothing, and Back says only Back')
+  ok(nav.NOTIFICATIONS_PATH === '/notifications' && nav.ACHIEVEMENTS_PATH === '/achievements', 'their addresses')
+  // The movers of pages under You say where they are opened from.
+  const calls = []
+  routerBridge.setNavigator((to, opts) => calls.push([to, opts]))
+  try {
+    routerBridge.setLocation({ pathname: '/', key: 'k2', state: null })
+    nav.openAchievements()
+    nav.openNotifications()
+    routerBridge.setLocation({ pathname: `/profile/${ME}/${NS}.number/run1`, key: 'k3', state: null })
+    nav.openAchievements()
+    ok(
+      eq(calls, [
+        ['/achievements', { replace: false, state: { from: 'home' } }],
+        ['/notifications', { replace: false, state: { from: 'home' } }],
+        ['/achievements', { replace: false }],
+      ]),
+      'the level toast’s See it, on Home and on a tracker’s page',
+    )
+  } finally {
+    routerBridge.setNavigator(null)
+    routerBridge.setLocation(null)
+  }
+  // The shell lights the place the page is shown in, and a transition knows it.
+  const shell = readFileSync(path.join(ROOT, 'src/app/Shell.jsx'), 'utf8')
+  ok(/const current = placeOf\(location, \{ did: session\?\.did, handle: session\?\.handle \}\)/.test(shell) && !/tabForPath/.test(shell), 'Shell asks placeOf, never the address alone')
+  const vt = readFileSync(path.join(ROOT, 'src/app/viewTransitions.js'), 'utf8')
+  ok((vt.match(/place: placeOf\(router\.state\.location, me\)/g) || []).length === 2, 'both navigations tell transitionFor the place being left')
+})
+
 await group('nav · flowOf (the boot screen of a flow)', () => {
   const cases = [
     ['/check-in/evening', 'checkin'],
@@ -488,6 +550,12 @@ await group('pageTransition · which way a route change moves', async () => {
   ok(transitionFor(`/profile/${ME}`, '/trackers', { action: 'PUSH', me: ME }) === 'tab', 'your own profile is You: Trackers is another place')
   ok(transitionFor(`/profile/${ME}`, nav.TRACKERS_PATH, { action: 'PUSH', me: ME }) === 'tab', 'and so is its board, where the tab goes')
   ok(transitionFor('/profile/did:plc:mira', '/friends', { action: 'PUSH', me: ME }) === 'back', 'someone else’s profile is in Friends: Friends is up')
+  // A page under You shown in Home (nav.js#placeOf): Home is up, You is another place.
+  ok(transitionFor('/', '/notifications', { action: 'PUSH', me: ME }) === 'forward', 'Home’s bell: Notifications slides in')
+  ok(transitionFor('/notifications', '/', { action: 'POP', me: ME, place: 'home' }) === 'back', 'and Back slides it away')
+  ok(transitionFor('/notifications', '/', { action: 'PUSH', me: ME, place: 'home' }) === 'back', 'the lit Home tab pressed there goes back up')
+  ok(transitionFor('/notifications', '/profile', { action: 'PUSH', me: ME, place: 'home' }) === 'tab', 'the You tab pressed there is another place')
+  ok(transitionFor('/notifications', '/', { action: 'PUSH', me: ME }) === 'tab' && transitionFor('/notifications', '/profile', { action: 'PUSH', me: ME }) === 'back', 'opened in You, as before')
   ok(sameScreen(`${run}/edit`, `${run}/edit/details`) && !sameScreen(`${run}/edit`, `${nav.trackerPath(`at://${ME}/${NS}.number/run2`)}/edit`), 'one tracker’s settings sections are one screen, another tracker’s are not')
   const form = await load('src/utils/trackerForm.js')
   ok(eq(NEW_TRACKER_STEPS, [...form.STEPS.map((s) => s.path), form.ONE_PAGE]), 'New tracker’s steps in order agree with utils/trackerForm.js')
