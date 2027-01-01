@@ -3849,3 +3849,16 @@ What the research could not confirm without Xcode, and what the build found:
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-151, This year; I-152, Home with none to log by
     hand; C-320, Trackers grouped by area; I-153 and C-321, first run's check-in row): C-322 and I-155.
+- 2027-01-01 (Linux cloud session, no Xcode), today on a board tile (web spec §10.60):
+  - The owner, from a phone shot of the web's board: "0 days running" read as a tracker for running, a name of two
+    lines was set too far apart, and the dashed box for today had about four dashes. The app had all three, its
+    dashes a fixed 4 and 3.
+  - Carried, as `00-conventions.md`'s front matter says: `5 day streak` by the goal's cadence
+    (`TrackerPage.streakPeriod`), a tile's name on 17pt lines, and a counted, finer "still to come" outline
+    (`DashedOutlineGeometry`, `dashedOutline(_:in:)`).
+  - Checked: the package's whole suite on Linux (the four `TypedNumberTests` checks fail there, as they always do,
+    and nothing else). `Tile.swift`, `MiniLine.swift`, `Shapes.swift`, the gallery's two files and
+    `PrimitivesTests.swift` were only parsed (`swiftc -frontend -parse`): not built, not run, not seen. To look at
+    on a Mac: the gallery's Data and Tiles sections, and `/trackers/board` with a yes or no whose name takes two
+    lines, in both themes.
+  - The next free numbers are still C-322 and I-155.
