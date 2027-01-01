@@ -2867,8 +2867,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   // snapshot has no `folderParts` key at all.
   const folderParts = has('areas') && ['on', 'off'].includes(opts.spacesMode) ? bodyParts(did, now, folders, trackers) : []
 
-  // The localStorage snapshot trackerStore paints from before its first read
-  // (key `tracker-cache-v2-<did>`; exactly the keys of trackerStore.persist()).
+  // The snapshot trackerStore paints from before its first read, seeded as the
+  // localStorage value it had until it was kept in IndexedDB
+  // (`tracker-cache-v2-<did>`, state/deviceCopy.js; exactly the keys of
+  // trackerStore.persist()): every run makes the move.
   const snapshot = {
     trackers,
     entriesByTracker,

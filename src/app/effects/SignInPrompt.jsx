@@ -10,7 +10,7 @@
 // back online and offers Sign in again when you are.
 import { useAuth } from '../../hooks/useAuth.js'
 import { pushToast } from '../../state/toastStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useStateToast } from './useStateToast.js'
 
 const WORDS = {
@@ -22,7 +22,7 @@ const WORDS = {
 
 export default function SignInPrompt() {
   const { isAuthenticated, needsSignIn, signInReason, session, login } = useAuth()
-  const { online } = useSync()
+  const online = useOnline()
   const signIn = () => {
     try {
       // The DID: a handle can have changed hands since.

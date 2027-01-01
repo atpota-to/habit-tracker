@@ -63,6 +63,7 @@
  */
 
 import { getAppViewProxyHeader } from './src/utils/appViewService.js'
+import { ownRepoReader } from './src/services/ownRepo.js'
 import { readAccounts, writeAccounts, rememberAccount, markSignedOut, forgetAccountEntry, nextAccountAfter, refreshAccounts, sortAccounts } from './src/utils/accounts.js'
 
 const SESSION_PREFIX = 'tracker-backend-session-'
@@ -204,6 +205,17 @@ const isTransientStatus = (status) => status >= 500 || status === 408 || status 
 // The account's data was deleted, here or on another device.
 const DATA_DELETED = 'DATA_DELETED'
 
+// The address of an account's host as the backend gives it: https, or a host
+// on this machine (a development setup's). Null for anything else.
+function hostOf(pds) {
+  try {
+    const u = new URL(typeof pds === 'string' ? pds : '')
+    return u.protocol === 'https:' || (u.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(u.hostname)) ? u.origin : null
+  } catch {
+    return null
+  }
+}
+
 export class BackendOAuthClient {
   constructor() {
     this.backendUrl = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '')
@@ -222,6 +234,11 @@ export class BackendOAuthClient {
     // The authorization server this account signs in at (the token's `iss`),
     // or null when the backend didn't say.
     this.issuer = null
+    // The account's own host, where its public records are read straight from
+    // (src/services/ownRepo.js), as this session's last answer gave it; null
+    // when it gave none. Never kept on the device: an account can move, and
+    // the host it left may go on answering with what it held then.
+    this.pds = null
     // The newest terms version this account accepted, `{ accepted }` (0:
     // none), and whether an email address is kept for it, `{ held }`, as the
     // backend last said; null when it didn't (D-40, D-41). Never the address
@@ -334,12 +351,15 @@ export class BackendOAuthClient {
     return err
   }
   // A call went through, so the backend is reachable and the session works:
-  // leave offline mode (re-reading the profile) and clear a 'reauth' (the PDS
-  // grant came back). An 'expired' token can't succeed, so it never clears here.
+  // leave offline mode and clear a 'reauth' (the PDS grant came back), and ask
+  // about the session again after either, since the last answer said nothing of
+  // what the grant covers or where the account's host is. An 'expired' token
+  // can't succeed, so it never clears here.
   _noteSuccess() {
     this._doubted = null
-    if (this.signInReason === 'reauth') this._setSignIn(null)
-    if (this.offline) this.revalidate().catch(() => {})
+    const granted = this.signInReason === 'reauth'
+    if (granted) this._setSignIn(null)
+    if (this.offline || granted) this.revalidate().catch(() => {})
   }
 
   // ---- the confirmed profile, cached for an offline launch ----
@@ -377,6 +397,7 @@ export class BackendOAuthClient {
     this.issuer = cached?.issuer || null
     this.terms = cached?.terms || null
     this.email = cached?.email || null
+    this.pds = null
     this.offline = true
     this.agent = this._buildAgent()
     this._writeAccounts(rememberAccount(this._readAccounts(), this.session))
@@ -393,23 +414,36 @@ export class BackendOAuthClient {
     this.capabilities = data.capabilities || { spaces: false }
     this.grants = data.grants || null
     this.issuer = typeof data.issuer === 'string' && data.issuer ? data.issuer : null
+    this.pds = data.oauthSessionMissing ? null : hostOf(data.pds)
     this.terms = Number.isInteger(data.terms?.accepted) ? { accepted: data.terms.accepted } : null
     this.email = data.email && typeof data.email === 'object' ? { held: data.email.held === true } : null
-    this.session = {
+    const session = {
       did: u.did,
       sub: u.did,
       handle: u.handle,
       displayName: u.displayName,
       avatar: u.avatar,
     }
+    // The same answer again keeps the object, and the list as it is: nothing
+    // drawn from either has to be drawn again.
+    const news = this.offline || JSON.stringify(session) !== JSON.stringify(this.session)
+    if (news) this.session = session
     this.offline = false
     // The token is good but the PDS grant behind it is gone: reads and writes
-    // will 401 until the user signs in again, so say so now.
-    this.needsSignIn = !!data.oauthSessionMissing
-    this.signInReason = data.oauthSessionMissing ? 'reauth' : null
+    // will 401 until the user signs in again, so say so now. A grant short of
+    // one of the app's own collections ('scope', said as a write was refused)
+    // stays said while the answer still has it short.
+    const short = this.signInReason === 'scope' && !!this.grants?.missingAppCollections?.length
+    this.needsSignIn = !!data.oauthSessionMissing || short
+    this.signInReason = data.oauthSessionMissing ? 'reauth' : short ? 'scope' : null
     this._writeProfile(u.did)
-    this._writeAccounts(rememberAccount(this._readAccounts(), this.session))
+    if (news) this._writeAccounts(rememberAccount(this._readAccounts(), this.session))
     if (!this.agent) this.agent = this._buildAgent()
+  }
+
+  // Everything a listener may draw, as text: whether an answer said anything new.
+  _said() {
+    return JSON.stringify([this.session, this.capabilities, this.grants, this.issuer, this.terms, this.email, this.offline, this.needsSignIn, this.signInReason])
   }
 
   // GET /oauth/session with a timeout, for this session or another saved
@@ -693,6 +727,7 @@ export class BackendOAuthClient {
       this.capabilities = { spaces: false }
       this.grants = null
       this.issuer = null
+      this.pds = null
       this.terms = null
       this.email = null
       this.termsAtLaunch = null
@@ -867,22 +902,26 @@ export class BackendOAuthClient {
       try {
         const { res, data } = await this._checkSession()
         if (isTransientStatus(res.status)) return { ...this.getStatus(), unanswered: true }
+        // Signed out, or erased, while it was asked: nothing of it is put back.
+        if (did !== this.userDid || token !== this.sessionToken) return this.getStatus()
+        const before = this._said()
         if (res.ok && data.authenticated) {
           this._applySession(data)
         } else {
           const why = await this._readRefusal(did, token, data)
+          this.pds = null // that session's
           if (why === 'deleted') return { ...this.getStatus(), deleted: true }
           if (why === 'replaced') {
             // Another tab signed in to this account again: carry on with that.
             this.sessionToken = this._tokenFor(did)
             this._doubted = null
-            return this.getStatus()
+            return { ...this.getStatus(), replaced: true }
           }
           this.offline = false
           this.needsSignIn = true
           this.signInReason = SIGN_IN_CODES[data.code] || 'expired'
         }
-        this._emit()
+        if (this._said() !== before) this._emit()
       } catch {
         // Still no answer: stay as we are.
         return { ...this.getStatus(), unanswered: true }
@@ -892,6 +931,25 @@ export class BackendOAuthClient {
       return this.getStatus()
     })()
     return this._revalidating
+  }
+
+  /**
+   * For a load that read the repo straight from `pds`, which a session that
+   * has ended doesn't stop: does this one still stand, and is that still its
+   * host? The backend is asked once. Refused, it is over (the shell then says
+   * so, or the account's data was deleted and is cleared from here), and what
+   * was read is not to be applied: an account emptied elsewhere would read as
+   * one with nothing in it. No answer is not a refusal.
+   */
+  async _sessionStands(did, pds) {
+    let s = await this.revalidate()
+    const newer = !!s.replaced
+    if (newer) s = await this.revalidate() // another tab signed in again: ask about that one
+    if (did !== this.userDid || !this.sessionToken || s.deleted || s.replaced) return false
+    if (s.unanswered) return !newer
+    if (this.signInReason === 'expired' || this.signInReason === 'reauth') return false
+    // An answer with no address in it says nothing against the one it gave before.
+    return this.pds === pds || (!this.pds && !newer)
   }
 
   /**
@@ -1052,6 +1110,7 @@ export class BackendOAuthClient {
     this.capabilities = { spaces: false }
     this.grants = null
     this.issuer = null
+    this.pds = null
     this.terms = null
     this.email = null
     this.termsAtLaunch = null
@@ -1282,7 +1341,22 @@ export class BackendOAuthClient {
   _buildAgent() {
     const self = this
     const wrap = (p) => p.then((data) => ({ data }))
-    return {
+    const agent = {
+      // For one load of this account's own public records: read straight from
+      // its host while its address is known (src/services/ownRepo.js), else
+      // this agent. Offline it never is, so the first call through the
+      // backend is still what ends that (_noteSuccess).
+      ownReads: () => {
+        const { userDid: did, pds } = self
+        if (!did || !pds) return agent
+        return ownRepoReader({
+          did,
+          pds,
+          proxied: agent.com.atproto.repo,
+          signedIn: () => self.userDid === did && !!self.sessionToken,
+          sessionStands: () => self._sessionStands(did, pds),
+        })
+      },
       com: {
         atproto: {
           repo: {
@@ -1352,6 +1426,7 @@ export class BackendOAuthClient {
         return { data: data.data }
       },
     }
+    return agent
   }
 }
 

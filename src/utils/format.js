@@ -37,15 +37,60 @@ export function dayLabel(dateStr) {
 }
 
 let ownLocale = null
-/** The locale this device writes numbers in: formatNum's, and the one a typed figure is read by (utils/scale.js#typedNumber). */
+let askedAt = 0
+/**
+ * The locale this device writes numbers in: formatNum's, and the one a typed
+ * figure is read by (utils/scale.js#typedNumber). Asked for again at most
+ * once a second (asking builds a formatter), so a language changed while the
+ * app is open is followed, and a list of figures asks once.
+ */
 export function viewerLocale() {
-  if (!ownLocale) ownLocale = new Intl.NumberFormat().resolvedOptions().locale
+  const at = Date.now()
+  if (!ownLocale || Math.abs(at - askedAt) >= 1000) {
+    ownLocale = new Intl.NumberFormat().resolvedOptions().locale
+    askedAt = at
+  }
   return ownLocale
+}
+
+// Building a formatter costs about forty times what using one does, and
+// toLocaleString builds one a call, so each is kept: by its locale and every
+// option it is built with.
+const numberFormats = new Map()
+function numberFormat(locale, min, max, grouped) {
+  const key = `${locale}|${min}|${max}|${grouped}`
+  let f = numberFormats.get(key)
+  if (!f) {
+    f = new Intl.NumberFormat(locale, { minimumFractionDigits: min, maximumFractionDigits: max, ...(grouped ? {} : { useGrouping: false }) })
+    numberFormats.set(key, f)
+  }
+  return f
+}
+
+const dateFormats = new Map()
+/**
+ * A Date's local day in a locale's words, as `d.toLocaleDateString(locale,
+ * options)` writes it, for `options` of weekday, year, month and day (at least
+ * one of them). The formatter is kept in UTC and given the local day as a UTC
+ * one, so a device that changes time zone is never read in the old one.
+ */
+export function dateInWords(d, options, locale) {
+  const year = d.getFullYear()
+  // No date, or a year Date.UTC would read as 19xx.
+  if (!(year >= 100)) return d.toLocaleDateString(locale, options)
+  const form = `${options.weekday}|${options.year}|${options.month}|${options.day}`
+  let f = dateFormats.get(`${locale || viewerLocale()}|${form}`)
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, { weekday: options.weekday, year: options.year, month: options.month, day: options.day, timeZone: 'UTC' })
+    // Kept under the language it was built in: viewerLocale's answer may be from just before the device changed it.
+    dateFormats.set(`${f.resolvedOptions().locale}|${form}`, f)
+  }
+  return f.format(Date.UTC(year, d.getMonth(), d.getDate()))
 }
 
 export function formatNum(n) {
   if (n == null || Number.isNaN(n)) return '0'
-  return Number(n).toLocaleString(once ? 'en-US' : undefined, { maximumFractionDigits: 3 })
+  return numberFormat(once ? 'en-US' : viewerLocale(), 0, 3, true).format(Number(n))
 }
 
 let once = false
@@ -68,7 +113,7 @@ export function forOthers(write) {
 export function formatPlaces(n, places, { trim = false, grouped = true } = {}) {
   // What rounds to nothing has no minus.
   const v = Math.abs(n) < 0.5 / 10 ** places ? 0 : Number(n)
-  return v.toLocaleString(once ? 'en-US' : viewerLocale(), { minimumFractionDigits: trim ? 0 : places, maximumFractionDigits: places, ...(grouped ? {} : { useGrouping: false }) })
+  return numberFormat(once ? 'en-US' : viewerLocale(), trim ? 0 : places, places, grouped).format(v)
 }
 
 /** `toFixed` for a reader: the same digits, no thousands sign, the reader's decimal sign. */

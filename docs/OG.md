@@ -364,7 +364,8 @@ request's own origin, so a preview deployment's cards are its own.
 - The functions are independent of the Vite build. Vercel deploys each
   `api/*` file as a function whatever the framework preset; `/api/*`, the
   `/s` rewrite and the link readers' rewrites are matched before the
-  `/(.*) → /index.html` fallback.
+  fallback to `/index.html`, which answers every address but those under
+  `/assets/` (`docs/design/data-map.md` §5.5).
 - A page's card needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in
   the frontend project's environment at run time, not only at build. Without
   them every card still draws, with nothing from the index (a tracker says

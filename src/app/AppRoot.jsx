@@ -50,13 +50,13 @@
 //    the page as the gate moves on, it stays a moment past the gate's phase
 //    and dissolves into the app (app/useBootReveal.js); the phase drawn, and
 //    on <html data-app>, is booting until then.
-import { lazy, useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom'
 import { hadSession, signingIn, useAuth } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { useAppReminders } from '../hooks/useReminders.js'
 import { useForegroundResync, useTrackers } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { useOnboarding } from '../state/onboardingStore.js'
 import { flaggedDids, takeSaid, useClearingDid, useDeletedNote, useDeletionFlag } from '../state/deletionStore.js'
 import { pushToast } from '../state/toastStore.js'
@@ -81,32 +81,25 @@ import Shell, { HELD } from './Shell.jsx'
 import FocusLayout from './FocusLayout.jsx'
 import BootScreen from './BootScreen.jsx'
 import { Lazy, S, preloadScreens, whenScreenReady } from './screens.jsx'
-import { bootChrome, flowBootShape, gatePhase, phaseHolds, signedOutView } from './gate.js'
+import { bootChrome, flowBootShape, gatePhase, phaseHolds, screensAhead, signedOutScreen } from './gate.js'
 import { flowOf, publicPageOf } from './nav.js'
 import { screenAtPath } from './viewTransitions.js'
 import { useBootReveal } from './useBootReveal.js'
 import { endPrepaint } from './splash.js'
 
-// The signed-out landing at / (P6.1): drawn by the gate, not a route.
-const loadLanding = () => import('../screens/landing/Landing.jsx')
-const Landing = lazy(loadLanding)
-
-// The code of the screen a phase draws first at this address, for the boot
+// The code of the screen a phase draws first at this address: for the boot
 // screen's reveal to wait on (so it dissolves into the screen, not its
-// loading frame).
+// loading frame), and for the other screens' code, which comes after it.
+// Never rejects.
 function screenCode(phase, pathname) {
   if (phase === 'onboarding') return whenScreenReady(S.FirstRun)
   if (phase === 'terms' && publicPageOf(pathname) !== 'legal') return whenScreenReady(S.AcceptTerms)
   if (phaseHolds(phase) && publicPageOf(pathname) !== 'legal') return whenScreenReady(S.DeletingAccount)
-  if (phase === 'signed-out') {
-    const view = signedOutView(pathname)
-    if (view === 'landing') return loadLanding()
-    if (view !== 'public') return whenScreenReady(view === 'create-account' ? S.CreateAccount : S.SignIn)
-  }
-  return whenScreenReady(screenAtPath(pathname))
+  const gates = phase === 'signed-out' && signedOutScreen(pathname)
+  return whenScreenReady(gates ? S[gates] : screenAtPath(pathname))
 }
 
-function Gate({ phase, auth, store, sync, deletion }) {
+function Gate({ phase, auth, store, online, deletion }) {
   const { pathname } = useLocation()
   if (phase === 'booting') {
     // Signed out and still booting: only the launch update gate holds that
@@ -131,7 +124,7 @@ function Gate({ phase, auth, store, sync, deletion }) {
     // may be signed in: with no session known on this device and none on
     // its way back the sign-in may well be next, so the page stays plain
     // until the session says.
-    const offline = auth.isReady && sync.online === false
+    const offline = auth.isReady && online === false
     const known = hadSession()
     const flow = flowBootShape({ auth, isFlow: !!flowOf(pathname), offline, hadSession: known || signingIn() })
     if (flow === 'neutral') return <BootScreen shape="neutral" />
@@ -161,10 +154,8 @@ function Gate({ phase, auth, store, sync, deletion }) {
     // it); any other address (a deep link, /sign-in) the sign-in, which
     // returns there. While one of the three loads the page is plain: the
     // address's own shape would be the app's, signed in.
-    const view = signedOutView(pathname)
-    if (view === 'public') return <Outlet />
-    const screen = view === 'landing' ? Landing : view === 'create-account' ? S.CreateAccount : S.SignIn
-    return <Lazy screen={screen} bootShape="neutral" />
+    const screen = signedOutScreen(pathname)
+    return screen ? <Lazy screen={S[screen]} bootShape="neutral" /> : <Outlet />
   }
   if (phase === 'terms') {
     // The pages it asks about open, so they can be read, and lead back here.
@@ -188,7 +179,7 @@ function Gate({ phase, auth, store, sync, deletion }) {
 export default function AppRoot() {
   const auth = useAuth()
   const store = useTrackers()
-  const sync = useSync()
+  const online = useOnline()
   const { open: onboardingOpen } = useOnboarding()
   const overlays = useOverlays()
   const { pathname } = useLocation()
@@ -198,7 +189,7 @@ export default function AppRoot() {
     clearing: useClearingDid(),
     flag: useDeletionFlag(auth.isAuthenticated ? auth.session?.did : null),
   }
-  const gate = updateHeld ? 'booting' : gatePhase({ auth, store, sync, onboardingOpen, deletion })
+  const gate = updateHeld ? 'booting' : gatePhase({ auth, store, sync: { online }, onboardingOpen, deletion })
   // Whatever is drawn, from the first render that knows: nothing starts on an
   // account that is on its way out.
   const held = !!(deletion.note || deletion.clearing || deletion.flag)
@@ -215,12 +206,21 @@ export default function AppRoot() {
   // Check-in reminders (P6.3): kept in step on every page, and a pressed one routed in the app.
   useAppReminders({ held })
   useEffect(() => (held ? undefined : installKeyboard()), [held])
-  // Once the first screen is up the others load in the background, so a page
-  // transition draws the next screen, not its loading frame.
+  // Once the screen drawn has its own code, the ones that may be opened next
+  // load in the background, so a page transition draws the next screen, not
+  // its loading frame. Not before: they would share the line with it.
   const booted = phase !== 'booting'
   useEffect(() => {
-    if (booted) preloadScreens()
-  }, [booted])
+    if (!booted) return undefined
+    let here = true
+    screenCode(phase, pathname).then(() => {
+      const { names, rest } = screensAhead(phase, pathname)
+      if (here) preloadScreens(names, { rest })
+    })
+    return () => {
+      here = false
+    }
+  }, [booted, phase, pathname])
   // Once the app is drawn a late update waits for versionService, which
   // never reloads over a flow, first run or a draft. Before the paint, so
   // words a reload carried (updateGate.js) never show in the app (a reveal
@@ -258,7 +258,7 @@ export default function AppRoot() {
           <LimitsWatcher />
         </>
       )}
-      <Gate phase={phase} auth={auth} store={store} sync={sync} deletion={deletion} />
+      <Gate phase={phase} auth={auth} store={store} online={online} deletion={deletion} />
     </>
   )
 }

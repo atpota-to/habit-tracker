@@ -25,11 +25,14 @@
 // drawn (and one the gate gave up waiting for: deferNextUpdate).
 
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0'
-const COMMIT_SHORT = typeof __COMMIT_SHORT__ !== 'undefined' ? __COMMIT_SHORT__ : 'dev'
-const BUILD_TIMESTAMP = typeof __BUILD_TIMESTAMP__ !== 'undefined' ? Number(__BUILD_TIMESTAMP__) : 0
 
 // How often to actively poll for a newly-deployed service worker.
 const CHECK_INTERVAL_MS = 10 * 60 * 1000
+
+// Letting in a new worker that is left waiting (letIn): looked at this often,
+// asked after this many looks in a row with no request come back, and after
+// this many whatever the page does.
+export const LET_IN_TIMINGS = { LOOK_MS: 50, QUIET: 5, LOOKS: 60 }
 
 let _started = false
 let _registration = null
@@ -58,11 +61,17 @@ export function onUpdate(fn) {
   return () => _subs.delete(fn)
 }
 
+// Which deploy this page is. The commit and the build's time are in
+// index.html (<meta name="app-build" content="abc1234 1767225600">, written by
+// vite.config.js), not in the code, so a build of the same code is the same
+// code. The page is in the service worker's precache, so they read offline too.
 export function getVersionInfo() {
+  const stamp = typeof document !== 'undefined' ? document.querySelector?.('meta[name="app-build"]')?.getAttribute('content') : ''
+  const [, commit, seconds] = /^(\S+) (\d+)$/.exec(stamp || '') || []
   return {
     version: APP_VERSION,
-    commit: COMMIT_SHORT,
-    buildTime: BUILD_TIMESTAMP ? new Date(BUILD_TIMESTAMP * 1000) : null,
+    commit: commit || 'dev',
+    buildTime: Number(seconds) ? new Date(Number(seconds) * 1000) : null,
   }
 }
 
@@ -127,6 +136,62 @@ function onNewWorkerActive() {
   }
 }
 
+// A new worker asks to take over as it starts (skipWaiting), and Chromium lets
+// it in once it has stopped the old one. When a request comes in that moment it
+// starts the old one again instead, and the new one waits until the old has had
+// 30 seconds with nothing to do: the launch has drawn the old build long before.
+// A launch is when the app asks for most, and a small deploy is installed in the
+// middle of it. So one still waiting is asked to ask again (public/sw-push.js).
+// Chromium tries again only once for each worker, so it is asked when the
+// requests have stopped for a moment.
+let _letting = null
+function letIn(worker) {
+  if (!worker || _letting === worker) return
+  _letting = worker
+  let came = false
+  let quiet = 0
+  let looks = 0
+  let requests = null
+  try {
+    requests = new PerformanceObserver(() => (came = true))
+    requests.observe({ type: 'resource' })
+  } catch {
+    /* then the first quiet is taken for one */
+  }
+  // Looks are counted, not time: a page too busy to look is not a quiet one.
+  const look = () => {
+    quiet = came ? 0 : quiet + 1
+    came = false
+    looks += 1
+    const waits = worker.state === 'installed'
+    if (waits && quiet < LET_IN_TIMINGS.QUIET && looks < LET_IN_TIMINGS.LOOKS) {
+      setTimeout(look, LET_IN_TIMINGS.LOOK_MS)
+      return
+    }
+    requests?.disconnect()
+    if (!waits) return
+    try {
+      worker.postMessage({ type: 'SKIP_WAITING' })
+    } catch {
+      /* it went while we asked */
+    }
+  }
+  setTimeout(look, LET_IN_TIMINGS.LOOK_MS)
+}
+
+// The one waiting or on its way now, and every one from here on.
+function watchIncoming(reg) {
+  const track = () => {
+    const w = reg.installing
+    w?.addEventListener('statechange', () => {
+      if (w.state === 'installed') letIn(w)
+    })
+  }
+  reg.addEventListener('updatefound', track)
+  track()
+  letIn(reg.waiting)
+}
+
 // Ask the browser to re-fetch the service worker script. If a new deploy exists it
 // installs, activates (skipWaiting), and fires `controllerchange`. Resolves true
 // when an update was found, false when the check ran and found none, and null
@@ -163,6 +228,7 @@ export function init() {
   navigator.serviceWorker.ready
     .then((reg) => {
       _registration = reg
+      watchIncoming(reg)
       // Poll periodically so long-lived sessions pick up new deploys on their own.
       setInterval(() => checkForUpdates(), CHECK_INTERVAL_MS)
     })

@@ -14,14 +14,14 @@
 // <main> (hooks/useRetryFocus), never to the top of the document.
 import { useEffect, useState } from 'react'
 import { Button, Icons } from '../../ui'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import s from './ReadFailed.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
 export default function ReadFailed({ children, offline, onRetry, busy = false, align = 'start', className }) {
-  const { online } = useSync()
+  const online = useOnline()
   const off = online === false
   const words = off && offline ? offline : children
   const [said, setSaid] = useState('')

@@ -7,10 +7,10 @@
 // tracker's running clock stops that one and logs it, and the toast says so.
 import { useRef, useState } from 'react'
 import { Button, Icons, Segmented, Select } from '../../../ui'
-import { setClockCategory } from '../../../state/trackerStore.js'
+import { setClockCategory, useClock } from '../../../state/trackerStore.js'
 import { openLogSheet } from '../../../app/overlays.js'
 import { useAuth } from '../../../hooks/useAuth.js'
-import { lastCategoryFor, startClockWithToast, stopClockWithToast, useTrackerClock } from '../../../hooks/useTrackerClock.js'
+import { lastCategoryFor, startClockWithToast, stopClockWithToast } from '../../../hooks/useTrackerClock.js'
 import { useTimeCategoryFit } from '../../../hooks/useTimeCategoryFit.js'
 import { writeLastClock } from '../../../utils/clock.js'
 import { categoryChoices, startCategory } from '../../../utils/timeTracking.js'
@@ -23,7 +23,7 @@ import t from './Time.module.css'
 // two-line segments.
 export default function TimeFoot({ tracker, size = 'lg', className }) {
   const { session } = useAuth()
-  const { running } = useTrackerClock()
+  const { running } = useClock()
   const [picked, setPicked] = useState(null)
   const [busy, setBusy] = useState(false)
   const name = tracker.value?.name || 'this tracker'

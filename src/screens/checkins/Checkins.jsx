@@ -14,7 +14,7 @@ import { useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { pauseCheckins, reorderCheckins, resumeCheckins, useCheckinConfig, useCheckinsKnown, useTrackers } from '../../state/trackerStore.js'
 import { deviceSettingsFor, useCheckinDevice } from '../../state/checkinDevice.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { Button, Empty, Field, Icons, List, ListRow, Loading, PrivacyNote, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
@@ -115,7 +115,7 @@ export default function Checkins() {
   const config = useCheckinConfig()
   const known = useCheckinsKnown()
   const { trackers, settledAt } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const deviceSnap = useCheckinDevice()
   const now = useMinute()
   // Reminders (P6.3; hooks/useReminders.js#useAppReminders keeps them in step):

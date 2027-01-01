@@ -73,7 +73,7 @@ import { useGroupStore } from '../../state/groupStore.js'
 import { groupName, trackerSpaceOf } from '../../utils/atgroups.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
@@ -424,7 +424,7 @@ export default function NewChallenge() {
   const { session } = useAuth()
   const { trackers, room } = useTrackers()
   const spaces = useSpaces()
-  const { online } = useSync()
+  const online = useOnline()
   const cameFromApp = useRef(isPushed(location))
   // From a group's page: start in that group. From a profile: with them invited.
   const [draft, setDraft] = useState(() => {

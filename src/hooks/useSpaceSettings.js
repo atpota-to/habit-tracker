@@ -22,7 +22,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { ensurePersonalSpace, getSpaceState, refreshSpaces, useSpaces } from '../state/spaceStore.js'
 import { spaceOf, useTrackers } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { formsWithPrivateColumns, personalWords, recheckWords, spaceGate, trackersInSpace } from '../utils/spacesView.js'
 import { useGroupRows } from './useGroups.js'
 import { useMinute } from './useMinute.js'
@@ -30,7 +30,7 @@ import { useMinute } from './useMinute.js'
 export function useSpaceSettings() {
   const sp = useSpaces()
   const { trackers } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const now = useMinute()
   const rows = useGroupRows(now)
   const [checking, setChecking] = useState(false)

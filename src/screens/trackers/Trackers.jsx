@@ -17,12 +17,11 @@ import { Screen } from '../../app/Screen.jsx'
 import { NEW_TRACKER_PATH } from '../../app/nav.js'
 import { usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { openOnboarding } from '../../state/onboardingStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
-import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
 import { archivedTracks, matchesQuery } from '../../utils/trackers.js'
 import { areaPath } from '../../utils/areas.js'
@@ -212,7 +211,7 @@ function useAreaArrival({ byFolder, groups, status, titleId }) {
   }, [area, has, status, titleId, location.pathname, location.search, location.state, navigate])
 }
 
-function Rows({ list, store, now, running, liveFor }) {
+function Rows({ list, store, now }) {
   const partsState = usePartsState()
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
   return list.map((t) => (
@@ -222,8 +221,6 @@ function Rows({ list, store, now, running, liveFor }) {
       entries={store.entriesByTracker[t.uri] || []}
       now={now}
       ctx={ctx}
-      running={running}
-      liveSeconds={liveFor(t.uri)}
     />
   ))
 }
@@ -235,10 +232,9 @@ export default function Trackers() {
   const location = useLocation()
   const [searchOpen, setSearchOpen] = useState(false)
   const store = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const groups = useTrackerGroups(view.group, { withEmpty: true })
   const now = useMinute()
-  const { running, liveFor } = useTrackerClock()
 
   const total = countTrackers(groups)
   const shown = filterGroups(groups, view.query)
@@ -259,7 +255,7 @@ export default function Trackers() {
   // Every tracker archived: nothing to group, so the page says so over the
   // Archived group, opened (Home's words, AllArchived).
   const allArchived = !blocked && !searching && total === 0 && archived.length > 0
-  const rowProps = { store, now, running, liveFor }
+  const rowProps = { store, now }
   // Grouped by area, New area: in the tools row on desktop, at the list's end on a phone.
   const byFolder = view.group === 'folder'
   // Grouped by area with every tracker archived, the areas keep their

@@ -20,7 +20,7 @@
 //   counts (the card prints no figure while the AppView is dark anyway).
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from './useAuth.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { supabase } from '../services/supabase.js'
 import { loadEngagement } from '../services/feedService.js'
 import { answerableItem, hasCounts } from '../utils/friendsFeed.js'
@@ -33,7 +33,7 @@ const NONE = new Map()
 export function useFriendsCounts(items = []) {
   const { session } = useAuth()
   const viewer = session?.did || null
-  const { online } = useSync()
+  const online = useOnline()
   const key = useMemo(
     () =>
       [...new Set((items || []).filter((it) => answerableItem(it) && !hasCounts(it) && !isSpaceUri(it.uri)).map((it) => it.uri))]

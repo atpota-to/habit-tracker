@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { getProfiles } from '../services/bskyService.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../services/trackerService.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
@@ -95,7 +95,7 @@ export function useActivityItem(did, rkey, { given = null, uri: givenUri = null,
   const fetched = answered ? cold.item : null
   const failed = reads && answered && !fetched && cold.failed
   // Back online after a read that didn't answer: read it again.
-  const { online } = useSync()
+  const online = useOnline()
   useEffect(() => {
     if (online !== false && failed) retry()
     // Only the change back to online asks again.

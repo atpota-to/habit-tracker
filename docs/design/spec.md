@@ -3091,8 +3091,9 @@ accessibility, product and privacy, a first-time user) led to:
     - **The snapshot's size.** A public route in the entry and a private one
       in the part are both in the owner's snapshot on this device (a few KB
       each, at most 7,200 characters), so hundreds of imported workouts add
-      a few hundred KB to it. Whether old routes should be left out of the
-      snapshot and read on demand is open.
+      a few hundred KB to it. It is kept in IndexedDB, a row per tracker,
+      so they slow only the writes of their own tracker. Whether old routes
+      should be left out of the snapshot and read on demand is open.
     - **Import is an app overlay** (`import`), so a sheet holding workouts
       read from files holds a waiting app update, as the log sheet does.
       The page's route waits with a skeleton only while the private parts
@@ -3409,3 +3410,14 @@ accessibility, product and privacy, a first-time user) led to:
       a game's scorecard or a project's steps by name, and it has no Report
       (the tile's dots have it).
     - **A profile's tile is not a link**: its figures are already on it.
+47. **A profile's Follow row on a phone** (the owner's note of 2027-01-01).
+    D15 draws the whole head, Follow and Share with it, 22px in from both
+    sides, over tabs and tiles that sit 16px in; the build had the head
+    22px from the left and 16px from the right, so the row matched neither
+    the artboard nor the boxes under it. Built instead: the head's words
+    (the picture, name, handle, bio, chips and counts) stay on the title's
+    line, 22px in, as every page's heading does (§3.5), and the
+    Follow row is a row of boxes, so it keeps the 16px gutter on both sides
+    with the tabs and the tiles. Desktop, where the head has no inset, is as
+    it was. The page's loading shape follows, and its tabs and tiles no
+    longer run 6px past the right gutter.

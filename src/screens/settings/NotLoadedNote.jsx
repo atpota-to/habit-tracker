@@ -8,12 +8,12 @@
 // stands aside while the sheet says it, Try again stays busy while it
 // reads, and focus moves on when it lands (the sheet names where).
 import { AlertIcon, Button } from '../../ui'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import s from './Settings.module.css'
 
 /** `what`: what the sheet would make, e.g. "the file". */
 export default function NotLoadedNote({ what, again }) {
-  const { online } = useSync()
+  const online = useOnline()
   const offline = online === false
   return (
     <>

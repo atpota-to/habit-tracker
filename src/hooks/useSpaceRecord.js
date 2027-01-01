@@ -30,7 +30,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { readAcrossMembers } from '../services/spaceService.js'
 import { useSpaces } from '../state/spaceStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { SPACE_TYPES } from '../constants/spaces.js'
 import { parseSpaceUri } from '../utils/spaceUri.js'
 import { spaceReadReason } from '../utils/spacesView.js'
@@ -43,7 +43,7 @@ export function useSpaceRecord(uri) {
   const p = parseSpaceUri(uri)
   const { oauthClient, session } = useAuth()
   const sp = useSpaces()
-  const { online } = useSync()
+  const online = useOnline()
   const signedOut = useSignedOut()
   const myDid = session?.did || null
   const known = sp.status === 'ready' || sp.status === 'unsupported'

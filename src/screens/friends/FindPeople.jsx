@@ -10,7 +10,7 @@ import { Avatar, List, ListRow, SearchField } from '../../ui'
 import { YOU_PATH, profilePath } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useActorSearch } from '../../hooks/useActorSearch.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import FollowButton from '../profile/FollowButton.jsx'
 import ReadFailed from './ReadFailed.jsx'
 import s from './Friends.module.css'
@@ -21,7 +21,7 @@ export default function FindPeople() {
   const headId = useId()
   const [q, setQ] = useState('')
   const { session } = useAuth()
-  const { online } = useSync()
+  const online = useOnline()
   const { results, loading, settled, failed, retry } = useActorSearch(q, { limit: 8, minLength: MIN })
   const typed = q.trim().replace(/^@/, '')
   const asked = typed.length >= MIN

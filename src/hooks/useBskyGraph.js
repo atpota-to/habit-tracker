@@ -19,7 +19,7 @@
 // may Settings show its row.
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from './useAuth.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { accountsHere, readBskyList } from '../services/bskyGraphService.js'
 
 const KEEP_MS = 5 * 60 * 1000
@@ -50,7 +50,7 @@ function readGraph(did) {
 
 export function useBskyGraph(active = true) {
   const { session } = useAuth()
-  const { online } = useSync()
+  const online = useOnline()
   const did = session?.did || null
   const [state, setState] = useState({ did: null, status: 'checking', read: null })
   const [nonce, setNonce] = useState(0)
@@ -79,7 +79,7 @@ export function useBskyGraph(active = true) {
 let offered = false
 /** Can the AppView count Bluesky's lists here? False until it has said so. */
 export function useGraphOffered(active = true) {
-  const { online } = useSync()
+  const online = useOnline()
   const [yes, setYes] = useState(offered)
   useEffect(() => {
     if (!active || yes || online === false) return undefined

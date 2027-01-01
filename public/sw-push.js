@@ -23,6 +23,10 @@
  * kind 'group-invite', tag 'group-invite', url /friends/groups), so it shows and
  * opens with the same code.
  *
+ *   message                 { type: 'SKIP_WAITING' }, from a page that finds this
+ *                           worker installed and still waiting: ask again to take
+ *                           over (src/utils/versionService.js#letIn says why).
+ *
  * The page's own subscription work (permission, subscribe, the backend) is
  * src/services/pushService.js; nothing here talks to the backend.
  */
@@ -32,6 +36,10 @@
 // from the image's alpha only, so a full-colour square would be a white block.
 const BADGE = '/pwa-badge-96.png'
 const ANSWER_WAIT_MS = 1500
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting()
+})
 
 // Only a path inside this app opens: never another origin.
 function safePath(url) {

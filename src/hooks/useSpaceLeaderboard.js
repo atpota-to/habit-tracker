@@ -1,7 +1,9 @@
 import { useCallback, useState, useEffect, useMemo, useRef } from 'react'
 import { useAuth } from './useAuth.js'
+import { useMinute } from './useMinute.js'
 import { loadSpaceFieldShared } from './useSpaceField.js'
 import { challengeProgressFor, rankParticipants } from '../utils/challenge.js'
+import { dayKey } from '../utils/dates.js'
 import { substrateOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
 import { spaceOf, useTrackers } from '../state/trackerStore.js'
@@ -49,6 +51,7 @@ export function useSpaceLeaderboard(challenge) {
   const myDid = session?.did || null
   const store = useTrackers()
   const { online, pending, syncing } = useSync()
+  const today = dayKey(useMinute())
   const space = spaceOf(challenge)
   const substrate = challenge?.value?.substrate
   const uri = challenge?.uri
@@ -133,9 +136,9 @@ export function useSpaceLeaderboard(challenge) {
       })
     }
     return rankParticipants(out)
-    // `signature` stands for mine, myTracker and myEntries.
+    // `today`: a streak, and a limit's or a total's own period, are read as of now.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.field, space, uri, challenge?.value, substrate, ready, myDid, signature])
+  }, [state.field, space, uri, challenge?.value, substrate, ready, myDid, mine, myTracker, myEntries, today])
 
   const retry = useCallback(() => setReads((n) => n + 1), [])
   return { rows, loading: state.loading, partial: state.partial, error: state.error, retry }

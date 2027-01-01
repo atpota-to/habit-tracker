@@ -27,13 +27,13 @@ import { Avatar, Button, Chip, FieldLabel, Icons, List, ListRow, SearchField } f
 import { useActorSearch } from '../../hooks/useActorSearch.js'
 import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { useAuth } from '../../hooks/useAuth.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import s from './NewChallenge.module.css'
 
 export default function PeoplePicker({ value = [], onChange, label = 'Invite people', verb = 'Invite', hint, max = 50, exclude = [], inputRef }) {
   const id = useId()
   const [query, setQuery] = useState('')
-  const { online } = useSync()
+  const online = useOnline()
   const { session } = useAuth()
   const blocked = useChallengeBlocks(session?.did || null)
   const searchRef = useRef(null)

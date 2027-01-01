@@ -22,7 +22,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { BADGES, computeXp, cumulativeXpForLevel, dayXp, deriveLeveling, deriveStats, LATE_DAYS, levelForXp, levelProgress, ownLeveling, titleForLevel, WEEK_DAYS, XP, XP_CAPS } from '../src/utils/leveling.js'
 import { claimStep } from '../src/utils/levelClaim.js'
-import { habitStreak, longestStreak } from '../src/utils/metrics.js'
+import { habitStreak, longestStreak, periodData } from '../src/utils/metrics.js'
 import { PRIVATE_XP_NOTE, badgeGallery, badgeLook, xpDifferenceWords } from '../src/utils/youSettings.js'
 import { DAYS, NS, dayKeyOf, edgePeople, momentOf, people, stateOf, valueOn } from './leveling/people.mjs'
 
@@ -73,6 +73,17 @@ await check('the longest streak is the most habitStreak ever read, day by day', 
     const most = Math.max(...span(0, reach).map((d) => habitStreak(on.filter((e) => e.value.date <= dayKeyOf(d)), period, times, momentOf(d))))
     eq(longestStreak(on, period, times, momentOf(reach)), most, `${times} ${period}`)
   }
+})
+await check('a history’s periods are worked out once for each entries array, and a changed one afresh', () => {
+  const on = span(0, 20).map((d) => entry(d))
+  const days = periodData(on, 'daily')
+  ok(periodData(on, 'daily') === days, 'the same array is the same answer')
+  ok(Object.isFrozen(days) && Object.isFrozen(days[dayKeyOf(3)]), 'which no reader can change')
+  eq(Object.keys(periodData(on, 'weekly')).length, 4, 'a week is its own answer')
+  eq(Object.keys(days).length, 21)
+  const more = on.map((e) => (e.value.date === dayKeyOf(20) ? entry(20, { value: 0 }) : e))
+  eq([habitStreak(on, 'daily', 1, momentOf(20)), habitStreak(more, 'daily', 1, momentOf(20)), habitStreak(on, 'daily', 1, momentOf(20))], [21, 20, 21], 'today undone')
+  eq(Object.keys(periodData(null)).length, 0)
 })
 await check('nothing after today counts, nor does a day that isn’t one', () => {
   eq(longestStreak([entry(10), entry(11), entry(12)], 'daily', 1, momentOf(10)), 1)

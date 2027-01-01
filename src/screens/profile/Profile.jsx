@@ -88,7 +88,7 @@ import { useOwnGraph } from '../../hooks/useOwnRecords.js'
 import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import { blockUser, blueskyHas, isFollowing, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { loadRelationship } from '../../services/feedService.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { wornBadge } from '../../utils/youSettings.js'
@@ -167,7 +167,7 @@ function Missing({ actor, status, retry }) {
   const appBack = useBack(FRIENDS_PATH, 'Friends')
   const publicBack = usePublicBack(null)
   const back = signedOut ? publicBack : appBack
-  const { online } = useSync()
+  const online = useOnline()
   const who = actor ? `@${String(actor).replace(/^@/, '')}` : 'This account'
   const resolving = status === 'resolving'
   const title = resolving || status === 'failed' ? who : 'Can’t find this account'
@@ -203,7 +203,7 @@ function Missing({ actor, status, retry }) {
  */
 function useAvState(found) {
   const av = useFriendsAppView()
-  const { online } = useSync()
+  const online = useOnline()
   useEffect(() => {
     if (found) markAppViewLive()
   }, [found])
@@ -220,7 +220,7 @@ function useAvState(found) {
  * again); offline, the offline words.
  */
 function StateEmpty({ icon, avState, words, failed = null }) {
-  const { online } = useSync()
+  const online = useOnline()
   // A retry that brings content takes this button away: focus goes to <main>.
   const wrap = useRetryFocus()
   if (failed && online !== false) {
@@ -570,7 +570,7 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
   const { session } = useAuth()
   // Signed out a card has no block menu (and the card reads only: FriendCard).
   const signedOut = useSignedOut()
-  const { online } = useSync()
+  const online = useOnline()
   const viewer = session?.did || null
   const { graph } = useTrackers()
   const own = useOwnGraph('follow')

@@ -7,10 +7,10 @@
 // not a toggle button (ui/TrackerRow's rule): its name says what a press
 // does, and done keeps the pressed look (data-done) without aria-pressed.
 import { Button, Pick } from '../../ui'
-import { addRow, logNumber, privatePartSpace, stepCounter, tapToggle, toggleArchive, toggleMilestone, usePartsState, useTrackers } from '../../state/trackerStore.js'
+import { addRow, logNumber, privatePartSpace, stepCounter, tapToggle, toggleArchive, toggleMilestone, useClock, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { openLibrarySheet, openLogSheet, openSupport } from '../../app/overlays.js'
-import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
+import { startClockWithToast, stopClockWithToast } from '../../hooks/useTrackerClock.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { mainAction } from '../../utils/trackerPage.js'
 import { isReadOnly } from '../../utils/limits.js'
@@ -30,7 +30,7 @@ import s from './Tracker.module.css'
 export default function TrackerFoot({ tracker, size = 'lg', className }) {
   const store = useTrackers()
   const now = useMinute()
-  const { running } = useTrackerClock()
+  const { running } = useClock()
   const entries = store.entriesByTracker[tracker.uri] || []
   const partsState = usePartsState()
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }

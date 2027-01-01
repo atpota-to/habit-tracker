@@ -34,6 +34,8 @@ import { MINI_REACT } from './mini-react.mjs'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const BFF = 'https://bff.test'
 export const APP = 'https://app.test'
+/** Where an account's public records are read with no sign-in (src/services/ownRepo.js). */
+export const PDS = 'https://pds.test'
 export const NS = 'app.ethogram.'
 
 /* ---- the bundle ---- */
@@ -248,6 +250,7 @@ export class World {
   }
 
   serve(call) {
+    if (call.url.origin === PDS) return this.straight(call)
     if (call.url.origin !== BFF) return json(404, { error: 'Not here' })
     const session = this.sessions.get(call.token)
     const route = `${call.method} ${call.path}`
@@ -262,6 +265,7 @@ export class World {
         capabilities: { spaces: a.backendSpaces, accountDeletion: a.serverCan },
         grants: { collections: [], missingAppCollections: a.missing },
         ...(a.issuer ? { issuer: a.issuer } : {}),
+        ...(a.pds && session.state !== 'reauth' ? { pds: a.pds } : {}),
         ...(session.state === 'reauth' ? { oauthSessionMissing: true } : {}),
       })
     }
@@ -279,6 +283,19 @@ export class World {
     if (call.path === '/api/stripe/status') return json(200, { success: true, supporter: null, stripeConfigured: false, billing: this.accounts.get(session.did).server.billing })
     if (call.path.startsWith('/push/')) return { ...json(200, { success: true, configured: false }), changed: call.method === 'POST' }
     return json(404, { success: false, error: 'No such route' })
+  }
+
+  // The host itself, asked by the page: anyone may read a public repo.
+  straight(call) {
+    const name = call.path.replace('/xrpc/', '')
+    const a = this.accounts.get(call.params.repo)
+    if (call.token || call.method !== 'GET' || !/^com\.atproto\.repo\.(listRecords|getRecord)$/.test(name)) {
+      this.serverErrors.push(`${call.method} ${name} sent straight to the host`)
+      return json(401, { error: 'AuthMissing' })
+    }
+    if (!a) return json(400, { error: 'InvalidRequest', message: `Could not find repo: ${call.params.repo}` })
+    const { status, body } = a.xrpc({ ...call, xrpc: name }, this)
+    return json(status, body.success ? body.data : { error: body.code, message: body.error })
   }
 
   // §9.1, as the app sees it.
@@ -312,6 +329,7 @@ class Account {
     this.handle = handle
     this.world = world
     this.issuer = 'https://host.test'
+    this.pds = PDS // null for a server that doesn't say
     this.repo = new Map() // collection → Map(rkey → value)
     this.spaces = new Map() // uri → { authority, members: [], repos: Map(did → Map(collection/rkey → value)) }
     this.server = { gone: false, billing: [] }
@@ -442,11 +460,14 @@ class Account {
       }
       if (p.repo !== this.did) return wrong(`another account’s records in a space, ${p.repo}`)
       const rows = s.repos.get(this.did) || new Map()
-      if (name.endsWith('listRecords'))
+      if (name.endsWith('listRecords')) {
+        // One collection, or with none named everything in the space.
+        const all = [...rows.keys()].sort().map((k) => k.split('/'))
         return page(
-          [...rows.keys()].filter((k) => k.startsWith(`${p.collection}/`)).map((k) => ({ rkey: k.slice(p.collection.length + 1), collection: p.collection, cid: 'c', value: {} })),
+          all.filter(([collection]) => !p.collection || collection === p.collection).map(([collection, rkey]) => ({ rkey, collection, cid: 'c', value: {} })),
           'records',
         )
+      }
       if (name.endsWith('deleteRecord')) {
         call.deletes = [`${p.space}|${p.collection}/${p.rkey}`]
         rows.delete(`${p.collection}/${p.rkey}`)
@@ -494,34 +515,46 @@ export class FakeStorage {
   }
 }
 
-/** One database, one object store by `key`; a transaction commits whole or not at all. */
+globalThis.IDBKeyRange = { bound: (from, to) => ({ has: (k) => k >= from && k <= to }) }
+
+// The copy of the account (src/state/deviceCopy.js); any other name is the outbox.
+const COPY = 'tracker-snapshot-v1'
+/** The two databases, each one object store by `key`; a transaction commits whole or not at all. */
 class FakeDatabase {
   constructor() {
-    this.rows = new Map()
+    this.rows = new Map() // the outbox
+    this.copy = new Map()
+    // Each true, or the name of the one database it is so for:
     this.shut = false // no transaction opens
     this.stuck = false // a transaction that deletes fails
     this.mute = false // a transaction never answers
+  }
+  /** What is kept of `did`, in either. */
+  of(did) {
+    return [...this.rows.values()].filter((o) => o.did === did).concat([...this.copy.values()].filter((r) => r.key.startsWith(`${did}|`)))
   }
   for(page) {
     const db = this
     const { world } = page.device
     const later = (fn) => world.after(1, fn, page)
     return {
-      open() {
+      open(name) {
         const req = {}
         later(() => {
-          req.result = connection()
+          req.result = connection(name)
           req.onsuccess?.()
         })
         return req
       },
     }
-    function connection() {
+    function connection(name) {
+      const at = name === COPY ? 'copy' : 'rows'
+      const is = (how) => db[how] === true || db[how] === name
       return {
         objectStoreNames: { contains: () => true },
         createObjectStore() {},
         transaction() {
-          if (db.shut) throw Object.assign(new Error('Lost'), { name: 'InvalidStateError' })
+          if (is('shut')) throw Object.assign(new Error('Lost'), { name: 'InvalidStateError' })
           const tx = { error: null }
           const work = []
           const queue = (fn) => {
@@ -534,22 +567,24 @@ class FakeDatabase {
           }
           let next
           let wrote = null
+          const keys = (k) => (k?.has ? [...next.keys()].filter((x) => k.has(x)) : [k])
           tx.objectStore = () => ({
             put: (v) => queue(() => ((wrote ||= []).push(`put ${v.key}`), next.set(v.key, structuredClone(v)))),
-            delete: (k) => queue(() => ((wrote ||= []).push(`delete ${k}`), void next.delete(k))),
+            delete: (k) => queue(() => void keys(k).forEach((x) => ((wrote ||= []).push(`delete ${x}`), next.delete(x)))),
             get: (k) => queue(() => structuredClone(next.get(k))),
-            getAll: () => queue(() => [...next.values()].map((v) => structuredClone(v))),
+            getAll: (range) => queue(() => (range ? keys(range) : [...next.keys()]).map((k) => structuredClone(next.get(k)))),
+            count: (range) => queue(() => keys(range).length),
           })
-          if (!db.mute)
+          if (!is('mute'))
             later(() => {
-              next = new Map(db.rows)
+              next = new Map(db[at])
               for (let i = 0; i < work.length; i++) work[i]()
-              if (db.stuck && wrote?.some((x) => x.startsWith('delete'))) {
+              if (is('stuck') && wrote?.some((x) => x.startsWith('delete'))) {
                 tx.error = new Error('It won’t')
                 return tx.onerror?.()
               }
               if (wrote) {
-                db.rows = next
+                db[at] = next
                 world.effect(page, { database: wrote })
               }
               if (!page.dead) tx.oncomplete?.()

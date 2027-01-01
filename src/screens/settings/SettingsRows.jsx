@@ -84,7 +84,7 @@ import {
 import { setKeyboardShortcuts, useCheckinDevice } from '../../state/checkinDevice.js'
 import { unreadCount, useNotifications } from '../../state/notificationStore.js'
 import { openOnboarding } from '../../state/onboardingStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { accountExportNote, accountPartsHold, exportAllJson } from '../../utils/exportData.js'
 import { effectiveEngagement } from '../../utils/engagement.js'
@@ -324,7 +324,7 @@ function UnitsSheet({ open, onClose, preferences }) {
 /** The app's version and a check for a new one (Settings page only). */
 function About() {
   const v = getVersionInfo()
-  const { online } = useSync()
+  const online = useOnline()
   const [busy, setBusy] = useState(false)
   const check = async () => {
     setBusy(true)

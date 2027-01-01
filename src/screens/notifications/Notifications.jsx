@@ -35,7 +35,7 @@ import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import { markAllRead, refreshNotifications, tsOf, useNotifications } from '../../state/notificationStore.js'
 import { useGroupStore } from '../../state/groupStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { supabase } from '../../services/supabase.js'
 import { recordPathForUri } from '../../utils/permalinks.js'
 import { groupByDay, targetFor } from '../../utils/notifications.js'
@@ -121,7 +121,7 @@ export default function Notifications() {
   const back = useYouBack('you')
   const titleId = useId()
   const { items, lastSeen, loading, failed } = useNotifications()
-  const { online } = useSync()
+  const online = useOnline()
   const now = useMinute()
   // What was unread when the page opened stays marked while you read.
   const seenAtOpen = useRef(lastSeen)

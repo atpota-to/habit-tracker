@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { markTrackerShared } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { sendComposedPost } from '../services/postService.js'
 import { hostOf } from '../utils/richtext.js'
 import { resolveDidToHandle } from '../utils/didResolver.js'
@@ -38,7 +38,7 @@ import { bskyPostUrl, composeBlocker, copiedWords, draftBudget, draftChanged, po
  */
 export function useBskyCompose(payload) {
   const { session, oauthClient, needsSignIn } = useAuth()
-  const { online } = useSync()
+  const online = useOnline()
   const p = payload || {}
   const seedMentions = (list) =>
     (list || [])

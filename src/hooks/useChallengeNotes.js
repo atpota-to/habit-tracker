@@ -31,7 +31,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { postComment, spaceOf, useTrackers } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { keepChallenges, keptChallenges } from '../state/challengeDevice.js'
 import { ownBlockRead } from './useOwnRecords.js'
 import { loadEngagement } from '../services/feedService.js'
@@ -142,7 +142,7 @@ export function useChallengeNotes(challenge) {
   }, [uri, space, myDid, oauthClient, nonce])
   const retry = useCallback(() => setNonce((n) => n + 1), [])
   // Back online after a read that failed: read it again.
-  const { online } = useSync()
+  const online = useOnline()
   const failedRead = read.uri === uri && !read.loading && read.failed
   useEffect(() => {
     if (online !== false && failedRead) retry()

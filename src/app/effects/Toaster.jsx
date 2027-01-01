@@ -145,7 +145,12 @@ function useBand(on) {
   }, [on])
 }
 
-function keepFocus(had = !!document.activeElement?.closest?.('[data-toast-region]')) {
+const focusInToasts = () => !!document.activeElement?.closest?.('[data-toast-region]')
+
+// The default is a call, not the test itself: written out here, the build's
+// compiler made it name a variable nothing declares, and every press of a
+// toast's action threw before it did anything (scripts/check-names.mjs).
+function keepFocus(had = focusInToasts()) {
   if (!had) return
   requestAnimationFrame(() => {
     const at = document.activeElement

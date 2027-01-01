@@ -81,6 +81,13 @@ the same day. Still to do: publish the lexicons, since a tracker gained
 `reached` (the owner's, `docs/SETUP.md`), and open the iOS app's screens for it:
 written on Linux, they compile and `TrackerTests` passes over them on a Mac since
 that day's merge of `claude/discover-tiles`, and nobody has looked at them.
+**Phase 22** (2027-01-01) is speed (`docs/performance.md`: what was measured, what
+was done and what is left, in order). A first launch with a year of logs takes
+about 1.3 s where it took 8.6, a tap is answered in about 50 ms on a slowed
+processor where it took 250, and a deploy that changes one screen is three files
+for an installed app where it was 130 (P22.1 to P22.5). No screen changed. Not
+tried in Safari, on a phone or with a real account (P22.6). The next steps are
+P22.7's list.
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -128,14 +135,32 @@ the plan can schedule:
   link (the backend returns errors to `FRONTEND_URL`); the link rides router
   state, so reloading `/sign-in` loses it; a device with a stale session hint
   flashes the app's chrome before a public page.
-- The update gate's: a deploy changes about 100 of the 175 precached files
-  (every chunk imports the entry chunk by its hashed name) and Workbox fetches
-  them one at a time, so on a slow connection the hold runs out and the old
-  build is drawn (the update then waits for a calm moment). An unhashed entry
-  chunk would stop the cascade, but under `assets/` vite-plugin-pwa gives it
-  no revision and updates stop reaching anyone: it needs its own
-  `dontCacheBustURLsMatching` or a name outside `assets/`. Not yet checked on
-  an installed iPhone.
+- The update gate's: Workbox fetches a deploy's changed files one at a time.
+  Since 2027-01-01 an edit to one screen changes three of the 230 precached
+  files and an ordinary merge about 30 (130 before), so the hold is about 3.5 s
+  and 7 s at 100 ms and 9 Mbps, but at 150 ms and 1.6 Mbps an ordinary merge
+  still takes about the whole 10 s. Fetching six at a time would take 1.7 s off
+  at 50 ms and 2.5 s at 100 ms (`docs/performance.md`). Not yet checked on an
+  installed iPhone.
+- The snapshot's (data-map §2.1), with two tabs open: a page that ends within a
+  tenth of a second of a tap while another tab has sent that tap's op leaves a
+  snapshot without that log until the next load. An account whose old
+  localStorage snapshot was already too long paints that old one once more, on
+  the first launch after the update. Where the browser's IndexedDB never answers,
+  the app says it is loading, or offline, rather than painting.
+- Two tabs editing one record within one slow request: the write on its way can
+  land after the newer one the other tab sent. Older than the speed work, which
+  mended the other ways two tabs could write over each other.
+- The server's refresh lock gives up after 6 s (`SupabaseLock`, `maxWaitMs`), so a
+  host slower than that to renew a sign-in can be sent one renewal twice and end
+  it. Older than the speed work, which made it rare.
+- **If the speed work is ever taken back** to a build from before the snapshot's
+  rows, the build that follows must take another `DB_NAME` in
+  `src/state/deviceCopy.js` and delete `tracker-snapshot-v1` (data-map §2.1).
+- The iOS app's: its drain doesn't try again by itself after a failed pass, as
+  the web's does since 2027-01-01 (`docs/ios/port/02-store.md`), and its sweep can
+  delete a private part another device made while it was reading
+  (`docs/ios/web-faults.md`, AY).
 - P7.3's (spec §10.25): axe's "needs review" items left are false positives
   (the ledger's `th-has-data-cells`, contrast it can't judge on a key hint or
   a ring); a few names contain their visible words without starting with
@@ -879,6 +904,39 @@ each item can merge on its own.
   check-in's summary says what it earned ("36 XP", "140 to level 8":
   `leveling.js#checkinXp`). `check-leveling`, `check-you`.
 
+## Phase 22 · Speed
+
+What was measured, how, and the whole list: `docs/performance.md`.
+
+- [x] **P22.1** The server: a token read takes the account's lock only to renew it
+  (`backend/lib/refresh-lock.js`), `/oauth/session` reads its parts together and
+  says `pds`, preflights are kept two hours, and a push that changes nothing the
+  backend runs isn't built. `check-refresh-lock`, `check-session`,
+  `check-skip-build`.
+- [x] **P22.2** The build and the launch: the commit and build time in `index.html`
+  alone, the entry always `/app.js`, internal exports keeping their names, a
+  missing `/assets/` file a 404, PostgREST's client alone for the index, the other
+  screens loaded after the first. `check-build`, `check-shell`.
+- [x] **P22.3** How the account is read: your own public records straight from your
+  host (`services/ownRepo.js`), long lists in ranges, a space in one listing, one
+  whole read a launch, and a load that brings nothing new changing nothing
+  (`utils/keepHeld.js`). `check-sync`.
+- [x] **P22.4** The device's snapshot in IndexedDB rows (`state/deviceCopy.js`), an op
+  leaving the outbox only once the snapshot holds it, and sending again by itself.
+  The old one stopped being saved past about 5 MB, and a tap on the out-of-date
+  screen it painted could write over a day's figure. `check-sync`,
+  `check-account-deletion`.
+- [x] **P22.5** What a redraw works out: formatters kept, history rows put into words
+  only when drawn, streaks and periods once a record, a clock's second redrawing
+  its own figure (`useLiveSeconds`), no page-wide `:has()`, `useOnline()`.
+  `check-selectors`, `check-tracker-models`, `check-checkin`, `check-goal-pace`.
+- [ ] **P22.6** Look at it where it runs: `docs/performance.md`, "After a deploy of
+  this work". An iPhone with the app installed, Safari, and an account with a real
+  host (the owner's).
+- [ ] **P22.7** What is left, in `docs/performance.md`'s order: the app before the
+  session check, the iOS app's launch, saving a book, pictures, connected trackers.
+  The database items there need the owner's word first.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -887,6 +945,9 @@ session should know.
 | Date | PR | Items | Notes |
 |---|---|---|---|
 | 2027-01-01 | #215, claude/amazing-bohr-xjxyn9 | A toast's Open on a phone (web) | **A press on a toast's action that a finger shifted was lost.** The owner, on an iPhone, copied a tracker from Discover (Track this too) and pressed Open in the toast: nothing happened. The toast's swipe (2026-12-29, `Toaster.jsx#useSwipeAway`) took any touch that travelled 8px for a drag, wherever it went down, and swallowed the click after it, so a press on Open, Undo or the close button whose finger moved that far as it pressed settled the toast back and did nothing. Now a touch that went down on a control is a press for 16px before it is a drag (8px on the toast's words, as before), and the rules are a pure module, `utils/toastSwipe.js` (`dragAxis`, `dragOffset`, `sendsAway`). The click a drag's release brings is timed on `performance.now()` at both ends, no longer on a pointer event's `timeStamp` against a click's. Every toast with an action had this, not only Track this too's. **Checked**: `check-shell` 1,089 (27 new: the distances, the owner's case, where a dragged toast is drawn, what sends it away, and that the Toaster goes by the module). In the harness with real touch events (`--swipe` on the toast's Open, phone, Chromium): before, a finger that moved 9px or more left the page on Friends with the toast up, the owner's screenshot; after, presses moving 0 to 13px open the copy, a 30px drag from Open settles back and opens nothing, a swipe down or sideways from Open sends the toast away and opens nothing, a press on the close button that shifts closes it, a swipe down from the words still sends it away, and a press right after a drag that settled back works. The swallowed click was seen once with its window stretched for the run. **Not checked**: an iPhone. The cause was found and the fix shown in headless Chromium, whose touches are exact; that this was what the owner's thumb did, and how far Safari lets a finger move and still sends a click, are not known from here. The iOS app has no such toast (iOS spec 00: the swipe is not carried). |
+| 2027-01-01 | #214, claude/beautiful-cori-wor4m4 | A profile's Follow row | The owner sent a phone shot of someone's profile: the head looked further in than the tabs and tiles. It was: the head sat 22px from the left and 16px from the right, so Follow and Share matched neither the boxes under them nor D15 (22px both sides). **Changed** (spec §10.47): on a phone the Follow row keeps the 16px gutter on both sides, with the tabs and tiles; the head's words stay on the title's line, as every heading does. The loading shape follows, and its tabs and tiles, which ran 6px past the right gutter, stop at it. Measured in the harness's shots (`--social person:Mira`, and with `--booting`): 16px each side for the row, the tabs and the tiles, both themes; desktop is the same picture as before. **iOS**: the same step in `ProfileHeader` and `ProfileBoot`, parsed only, not built or seen. |
+| 2027-01-01 | #212, claude/intelligent-meitner-f6u25w | P22.1 to P22.5 | **Speed** (owner: make it faster without giving anything up). An audit first, every finding measured on a rig of production builds over a fake host with 0, 1, 3 and 5 years of logs and read by a second reviewer; then five areas built, each reviewed, put on one tree, and the whole attacked by six reviewers (data loss, privacy, the server, the launch, screens, stale figures) with each mend checked by another. `docs/performance.md` has the figures, what was done, what is left in order, and what was tried and dropped. A first launch with a year of logs 8.6 s to 1.3 s, a tap 248 to 48 ms, a deploy of one screen 130 files to 3. **What the six found and mended**, all before it shipped: a landed write whose snapshot couldn't be kept held up the queue (`leaveQueue`); two tabs writing over each other's counts, four ways, most of them older than this work (`letGoOfSent`, `newerGoesAgain`, `copyStamp`); a private part made on another device deleted by a load already out (`stillGone`; iOS still has it, web-faults AY); tokens a host refused renewed once per copy of the server, which could end the sign-in; a new worker left waiting after its install (`letIn`), and one that could keep another build's entry (`entryAsBuilt`); figures left in the old units, zone or day by a memo (`useReader`, `useMinute`). **Also**: Undo did nothing in the built app since 2026-10-20 (the row below). The privacy policy says a browser reads your own records straight from your host (`POLICY_DATE` January 1, 2027; no legal review). **Checked**: every check script (48), the backend's, the iOS exporters writing nothing, the same measurements again on the final tree, Undo in the production build, and 516 shots (every route in both themes and sizes, with spaces on and off, the social, signed-out, updating and group sets) against the tree without this work: 507 the same, 8 the privacy page's new date, one antialiasing that two reruns didn't show; and 1,600 made-up stories through the store, 3 ending wrong where 40 did before (two tabs, Known gaps). **Not checked**: Safari, a phone, a real account or host, Vercel (`docs/performance.md`, "After a deploy of this work"). Next: P22.6, then P22.7's list. |
+| 2027-01-01 | claude/intelligent-meitner-f6u25w | Undo on the live site | **Undo did nothing on the live site** since 2026-10-20: a press on any toast's action threw before it ran, so what was deleted stayed deleted. A default parameter in `Toaster.jsx` that the build's compiler (esbuild 0.25.12, at Vite's own browser targets) turns into a name nothing declares; the dev server and the harness don't compile it, so no shot or check showed it. Mended, with `FilmSheet.jsx`'s missing import, and `check-names` finds both kinds. Seen in a production build: 42 entries, 41 deleted, 42 after Undo (41 before the fix). |
 | 2027-01-01 | #213, claude/dazzling-sagan-luhocs | P7.8 | **The splash.** The owner sent a phone shot of the page a visitor sees while a new build installs (empty but for a small "Updating the app") and asked for a better updating and loading screen, animated, with the new mark. The plain loading page (BootScreen's `neutral`: nobody known, a flow's address before anyone is, and the landing, sign-in, Create an account, terms and deletion pages while their code comes) is now the splash: the mark on its tile, 96px (112px from 1000px), its sheets fanning out from the foot, the E's eleven days ticked in reading order, then a wave through them every 3s; the app's name; the update's words under it. A visitor's boot is the splash at every address (it was the address's shape with no chrome). It is one node outside the root (`ui/splash.js`, a string from `brandMark.js`; `ui/splash.css`, the fourth global stylesheet) that `vite.config.js#bootSplash` writes into `index.html`, switched by `html[data-splash]`: a pre-paint script shows it before the app's code where this device has no session hint and the address isn't a sign-in's return (`app/splash.js#SPLASH_PREPAINT_SCRIPT`, copied into `index.html`), `carried` (settled, the words up) on the build an update reloaded into, and BootScreen holds it after (`holdSplash`, a release and a hold in one commit leaving it running). Nothing is drawn for 600ms; one that is showing as the gate leaves booting dissolves into the page through the update's reveal (`useBootReveal.js` asks `splashShowing()`; `sealUpdateGate()` now always tells subscribers, `isUpdateSealed`). No new token and no new storage key. Signed in, loading is unchanged. **Checked**: `check-shell` 1,062 (59 new: the markup, `index.html`'s copy and slot, the script over fake storage, the keys against their owners, the switch over a fake page), `check-tokens`, every other `check-*.mjs`; `check-account-deletion` now follows a key written into a script's text by the name it is given (it knew only the theme's). Harness: `/ --updating --logged-out` in both sizes and themes, `--all` on a phone in dark and on desktop in light (80 routes each, every one on its screen), signed in `--updating` and `--booting` as they were, the gallery's Shell section with the splash in it (`check-controls` 322). **On the production build** (`vite build` served by `vite preview`, Chromium, the entry chunk held back): a quick load shows no splash; a slow one draws it from `index.html`, React takes it over without its motion starting again, and it crossfades into the landing or the sign-in; the build an update reloads into shows the settled mark and the words from its first frame; a device with the session hint gets none; reduced motion draws it still and the page at once. The harness can't show that part: its dev server brings the styles with the code (the harness README says so). **Not checked**: Safari or an iPhone, a real deployment, a real update's reload on a device. iOS: not carried (iOS spec 00, I-142). |
 | 2026-12-31 | claude/laughing-cori-dea4b8 | P7.6, iOS | **The landing takes presses in the iOS app** (iOS spec 00: I-136 settled as (b), C-310). `landingPlay.js` ported to TrackerKit (`LandingPlayRules`), held to the web by `Fixtures/landing-play-london.json`, which `export-trackerkit-data.mjs` writes; the board's `Tile` is the button, Reading's clock ticks in a `TimelineView`, VoiceOver hears the web's names and what a press changed. Nothing is saved. Built on a Mac and seen on both simulators in light, dark and the largest text; a UI test presses three tiles. The web is unchanged. Counts and what was not run: `docs/ios/README.md`'s log. |
 | 2026-12-31 | claude/discover-tiles, merged into `main` | The merge: Discover's tile and sheet, P16.2, two iOS widgets | The owner said to merge. `main` had moved 67 commits since the morning, then 17 more while the first merge was checked, so it was merged in twice. **Renumbered first**, since both sides had taken the same numbers that day: this branch's rulings are iOS spec 00's C-306 to C-309, its question I-141, and someone else's tracker's tile is spec §10.46 (the next free: C-310, I-142). **A break no conflict showed**: this branch had removed `friendsProfile.js#goalPhrase` with the Discover tile's goal, and `main`'s link previews (`pagePreview.js`, D-44) import it; `check-link-previews` and `check-sharing` failed until it was put back as `main` has it, with its checks in `check-friends` and `check-home` (`discoverLine` stays gone). **On a Mac for the first time**, `main`'s Swift of that day compiles as written; two of its tests were stale there (`PreviewWorldTests`' count, `DeleteAccountTests`' list of device keys, which lacked the free limits' `tracker-support-`). The app's mark was seen on an iPad simulator. A tracker past the free limit reads as archived on a widget, in words that don't name the limit: the owner's to say. **Run after the merges**: the 45 check scripts, `check-tokens`, the lexicons' lint and `npm run build`, twice; the iOS exporters (nothing written); the package (6,158 tests in 505 suites); `TrackerTests` (1,037 in 117 on an iPhone and an iPad over the first merge, 1,037 in 117 on the iPhone over the second); ten runs of `TrackerUITests` classes (`docs/ios/README.md`'s log has which). Discover and a tile's sheet shot from the merged code. **Not run**: the rest of `TrackerUITests`, a release archive, `cd backend && npm run check` (nothing of the backend's changed here). |

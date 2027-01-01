@@ -60,7 +60,7 @@ import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, profilePath, trackerPat
 import { spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { addMember, deleteGroup, nameGroup, removeMember } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
@@ -311,7 +311,7 @@ function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, o
 }
 
 function AddSheet({ open, onClose, group, initial = null }) {
-  const { online } = useSync()
+  const online = useOnline()
   const netId = useId()
   const offline = online === false
   // People New group couldn't add, waiting here (location state `add`).
@@ -384,7 +384,7 @@ function AddSheet({ open, onClose, group, initial = null }) {
 
 /** Name a group of yours that has none (New group stopped before writing it). */
 function NameSheet({ open, onClose, uri, initial = '' }) {
-  const { online } = useSync()
+  const online = useOnline()
   const netId = useId()
   const [value, setValue] = useState(initial)
   const [tried, setTried] = useState(false)
@@ -462,7 +462,7 @@ export default function GroupPage({ uri }) {
   const now = useMinute()
   const { session } = useAuth()
   const myDid = session?.did || null
-  const { online } = useSync()
+  const online = useOnline()
   const { group, status, membersLoaded, retry: readAgain } = useGroup(uri, now)
   const delId = useId()
   const confirmNetId = useId()
