@@ -73,17 +73,21 @@ const NOT_TOGETHER = new Set([400, 404, 405, 501])
  * runOps' answer, or null where they are to go one at a time.
  */
 async function createTogether(repo, did, ops) {
-  try {
-    const res = await repo.applyWrites({
+  const commit = (action) =>
+    repo.applyWrites({
       repo: did,
-      writes: ops.map((o) => ({ $type: 'com.atproto.repo.applyWrites#create', collection: o.collection, rkey: o.rkey, value: o.record })),
+      writes: ops.map((o) => ({ $type: `com.atproto.repo.applyWrites#${action}`, collection: o.collection, rkey: o.rkey, ...(action === 'create' ? { value: o.record } : {}) })),
     })
+  try {
+    const res = await commit('create')
     return { ok: true, written: ops.map((o, i) => landed(did, o, res?.data?.results?.[i])) }
   } catch (error) {
     if (NOT_TOGETHER.has(error?.status)) return null
     // Not a no: the answer may be what was lost, and a second press would
-    // write the film twice.
-    if (!(error?.status >= 400 && error.status < 500) || error.status === 408) await undo(repo, did, ops)
+    // write the film twice. Taken back in one commit as they were made, best
+    // effort: the sheet waits for it, and a host that is slow to fail is slow
+    // at each call.
+    if (!(error?.status >= 400 && error.status < 500) || error.status === 408) await commit('delete').catch(() => {})
     return { ok: false, error, done: 0 }
   }
 }

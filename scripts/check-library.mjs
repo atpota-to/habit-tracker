@@ -334,7 +334,10 @@ await group('a new film’s records go in one commit, or one at a time where the
   const host = ({ together = null, single = null, gone = false } = {}) => {
     const calls = []
     const on = (name, fails) => async (p) => {
-      calls.push(name === 'together' ? `together ${p.writes.map((w) => w.rkey).join(' ')}` : `${name} ${p.rkey}`)
+      const back = name === 'together' && p.writes.every((w) => w.$type.endsWith('#delete'))
+      calls.push(name === 'together' ? `${back ? 'take back' : 'together'} ${p.writes.map((w) => w.rkey).join(' ')}` : `${name} ${p.rkey}`)
+      if (back && gone) throw new Error('offline')
+      if (back) return { data: { results: [] }, limit: null }
       const error = typeof fails === 'function' ? fails(p) : fails
       if (error) throw error
       return name === 'together' ? { data: { results: p.writes.map((w) => ({ uri: `at://${DID}/${w.collection}/${w.rkey}`, cid: `c-${w.rkey}` })) }, limit: null } : { data: { uri: `at://${DID}/${p.collection}/${p.rkey}`, cid: `c-${p.rkey}` } }
@@ -377,7 +380,7 @@ await group('a new film’s records go in one commit, or one at a time where the
     for (const gone of [false, true]) {
       const lost = host({ together: e, gone })
       const out = await runOps(lost.agent, DID, ops)
-      ok(!out.ok && out.error === e && same(lost.calls.slice(1), [...rkeys].reverse().map((k) => `delete ${k}`)), `${e.message} ${e.status || ''}: none may be left behind by a lost answer`)
+      ok(!out.ok && out.error === e && same(lost.calls.slice(1), [`take back ${rkeys.join(' ')}`]), `${e.message} ${e.status || ''}: none may be left behind by a lost answer, nor the sheet held for a call each`)
     }
   }
 
