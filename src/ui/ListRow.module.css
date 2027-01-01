@@ -108,10 +108,13 @@
   overflow-wrap: anywhere;
 }
 
+/* A title that needs two lines breaks into even ones, so a narrow phone
+   never leaves one word under the rest ("New trackers start / as"). */
 .title {
   font-size: var(--fs-row);
   line-height: var(--lh-row);
   font-weight: var(--fw-bold);
+  text-wrap: balance;
 }
 
 .hasSub .title {

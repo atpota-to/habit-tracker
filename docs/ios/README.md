@@ -189,7 +189,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 321 rulings (§7, C-1 to C-321). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-322, and a new question I-156.
+   free number, C-323, and a new question I-161.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2189,7 +2189,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 155 (I-1 to I-155), each with its options, the
+`00-conventions.md` §8 lists 160 (I-1 to I-160), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2214,6 +2214,14 @@ stands on its default until you answer. These matter most:
   over Trackers. Not carried: each is a view's drawing, to be built and
   seen on a Mac. What it changed in rules and words is carried, in the
   package.
+- **I-160 What the consistency pass's Low findings changed in how things
+  are drawn** (web plan P7.11, 2027-01-01): the audit's 22 Low findings,
+  mended on the web. Thirteen drawings the app doesn't have, among them
+  first run's top row and foot on a phone, `No category` in the log sheet's
+  category picks, a tracker foot's second action as a pick in its colour,
+  Track this too in the page's foot, no tab bar on pages further in, and a
+  bar under every badge still to earn. Not carried: each is a view's
+  drawing, to be built and seen on a Mac.
 - **I-154 Your own check-in deleted, or taken off your profile, in the
   feed** (web plan P7.13, web spec §10.59, 2027-01-01): on the web the
   card leaves Friends' feed at once, whatever the index still answers,
@@ -3935,13 +3943,32 @@ What the research could not confirm without Xcode, and what the build found:
     `ChallengeTemplate.connection` reads the lexicon's new key, so a template keeps it; nothing acts on it.
   - Checked on Linux: TrackerKit's whole suite. Nothing was seen on a Mac.
   - The next free numbers: C-323 and I-159.
+- 2027-01-01 (Linux cloud session, no Xcode), the consistency pass's Low findings on the web (web plan P7.11, web
+  spec §10.66):
+  - The owner asked for the audit's 22 Low findings to be mended after its High and Medium ones. They are, on the web.
+  - Not carried: all of it is how the web draws things. `00-conventions.md`'s front matter says what the specs quote
+    that changed there (first run's phone top row and foot, the log sheet's category picks, a tracker foot's second
+    action, Track this too, the tab bar on pages further in), 11 §9 says it where it describes the row, and I-160 is
+    the owner's question with thirteen drawings (default: left so until they can be built and seen on a Mac).
+  - One token is new on the web, `--checkin-ring`; no Swift table reads its group. `export-tokens.mjs`,
+    `export-trackerkit-data.mjs` and `export-collation.mjs` were run and wrote nothing.
+  - Checked on Linux: `swift test --package-path ios/Packages/TrackerKit`, the whole suite (its result is in the web
+    plan's session log). `FirstRunBar.swift`, where a comment changed, was only parsed (`swiftc -frontend -parse`):
+    nothing of the app was built, run or seen.
+  - The next free numbers, with what `main` had taken meanwhile (I-153 and C-321, first run's check-in row; I-154, a
+    card leaving the feed; I-155, how precise a measured tracker is; C-320, Trackers grouped by area; C-322 and I-156,
+    full access without paying; I-157, Friends and Bluesky follows; I-158, challenges of nearly any kind; I-159, how a
+    tile is drawn): C-323 and I-161.
 - 2027-01-01 (Linux cloud session, no Xcode), a friend's card is one sitting (web D-59, web plan P33.2):
   - The owner, from a phone shot of a friend's profile on the web: one line of reading had become two. The friend's repo
     held two records of one yes, the second another app's. The app had the same rules, so the same card.
   - Carried, as `00-conventions.md`'s front matter says: cards close after 15 quiet minutes, a line with its time for each
     log of a tracker logged more than once, the same yes once, and `clearDay` taking every record of a day, with Undo for
     each.
-  - Checked: the package's whole suite on Linux (@SWIFT@). No view
+  - Checked: the package's whole suite on Linux (6,269 tests). The four `TypedNumberTests` checks fail there, as they
+    always do, and so do four lexicon tests (`item11EveryKeyThroughItsLens`, `item13EnumsEqualTheirLists`,
+    `requiredListsAsDocumented`, `item14EveryLexiconExample`), which are `main`'s since #245 and #249: the web's lexicons
+    have `precision` (D-54, I-155) and `tile` (D-58, I-159), and the model knows neither. Nothing else fails. No view
     changed; the app, its widgets and its tests were only parsed (`swiftc -frontend -parse`): not built, not run, not
     seen. To look at on a Mac: Friends and a profile with two sessions of one timer a few minutes apart.
-  - The next free numbers are still C-323 and I-160.
+  - The next free numbers are still C-323 and I-161.

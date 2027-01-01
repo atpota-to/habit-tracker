@@ -2487,4 +2487,4 @@ Not every log a card of its own: three glasses of water would be three cards.
 6. **Agents clear a day whole too**: the MCP server's `clear_day` lists the
    day first, and deletes nothing when it can't.
 
-Spec §10.66 has what it leaves open.
+Spec §10.67 has what it leaves open.

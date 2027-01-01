@@ -91,7 +91,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     so its parts move, as a string `index.html` carries, P7.8; `shell/` the
     TabBar, Sidebar and FocusBar; `ScrollFoot` and
     `scrollEdges.js`, the scroll edges: a bar's fade and a flow's arrow, a
-    box's faded edges, spec §5; `Presence`, a list's row arriving and
+    box's faded edges, spec §5; `DotLine`, words joined by a middle dot that
+    wrap between their parts; `Presence`, a list's row arriving and
     leaving in view, spec §3.5; `DashedOutline` and `dashes.js`, the outline
     of something still to come, never a CSS `dashed` border, §10.60; `charts/`, with
     `RouteLine`, a workout's route as a line, P8.6, and the charts with an
@@ -215,7 +216,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `032`, run `034` again). `032` is Bluesky follows and blocks, `033` the view the
   feeds read (one that adds a column to the entry table makes it again), `035`
   the levels view under D-46's scoring, `036` the public challenge board for every
-  kind of challenge (D-57; not applied yet), `037` full access without paying
+  kind of challenge (D-57), `037` full access without paying
   (D-55; it makes 027's `trackerapp_supporters` and 028's
   `trackerapp_delete_account` again: after any re-run of `027_supporters_apple` or
   `028`, run `037` again). All objects live in a dedicated **`trackerapp` Postgres schema**
@@ -1106,6 +1107,11 @@ app counts nothing.
   "under the keyboard"; iOS only): never try to cover that strip with
   anything fixed.
 - **Layout:** spec §4. Under 1000px a four-tab bar; from 1000px a sidebar.
+  On a phone a page with its own foot has no tab bar (`<main
+  data-tabbar="off">`, the foot measured by `app/usePageFoot.js`), and
+  neither have the pages further in from one (a tracker's History and
+  Settings, a group's page: `data-tabbar="none"`, `useNoTabBar()`), which
+  end at the screen's edge (spec §10.66).
   A desktop sub-page of rows (Settings, Check-ins, Notifications) sits in
   `ui/SubColumn`, 680px at the page's left edge, and a title's size goes by
   how far in the page is (spec §3.4), not by which screen it is.
@@ -1134,7 +1140,7 @@ Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app, an accessibility pass and
 a consistency pass (P7.10: an audit's High and Medium findings, spec §10.56;
-its Low ones are P7.11, not started), and a card that leaves Friends' feed
+P7.11: its Low ones, spec §10.66), and a card that leaves Friends' feed
 (P7.13, spec §10.59).
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
@@ -1177,8 +1183,8 @@ Phase 29 is the people you follow on Bluesky, from Friends, and a profile
 that isn't here yet (P29.1 to P29.3, D-56), on the web only: "Bluesky
 follows from Friends", below.
 Phase 30 is full access without paying (P30.1 to P30.3, D-55), for a list admins
-keep and for Anisota's members: under "Supporters", below; `sql/037` waits for
-the owner.
+keep and for Anisota's members: under "Supporters", below; live since
+2027-01-01.
 Phase 32 is how a tracker's tile on the board is drawn (P32.1, P32.2, D-58), on the
 web only: Trackers, below.
 Phase 33 is a friend's card as one sitting (P33.1, P33.2, D-59), on the web, in
@@ -1479,7 +1485,8 @@ losers. Goals evaluate on summed seconds per local day (`goals.js#resolveSeries`
 connectable, no photos; XP per active day. The consumer promotes
 `started_at`/`ended_at`/`categories`; the MCP server has `log_session`. UI:
 `app/RunningClock.jsx` shows the running clock anywhere (at the bottom on a
-phone, on the tab bar or a page's own foot, `app/usePageFoot.js`; sticky at
+phone, on the tab bar, a page's own foot or the screen's edge where a page
+has neither, `app/usePageFoot.js`; sticky at
 the top on desktop, hidden on its own tracker's page: the name
 opens the tracker, a category select, Stop); the tracker page's
 `screens/tracker/time/` (`TimeTop`: the clock running here or a double stop to
@@ -2167,7 +2174,7 @@ public entries only, `backfill` excluded, blocks dropped both ways. UI: Friends 
 `/friends` (`screens/friends/`): Following | All | Discover, one card per person
 per check-in, and per sitting for what no check-in asked for (over after 15
 quiet minutes, D-59: a line with its time for each log of a tracker logged more
-than once in one, the same yes or no shown once; spec §10.66), with likes and replies (`FriendCard`, `FeedThread`, the
+than once in one, the same yes or no shown once; spec §10.67), with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
 people, Invite, the groups strip and "You follow them on Bluesky" (Bluesky
 follows from Friends, below).
@@ -2253,7 +2260,7 @@ derives your own standing on-device. Invites search Bluesky
 advisory `allowlist` of DIDs. Public standings read the
 `trackerapp_challenge_leaderboard` matview (`services/challengeService.js`;
 `sql/036`: totals, averages, a form's rows or one column, a project's steps,
-days; written, **not applied yet**, and until then only 025's totals and days);
+days);
 a rollup, a latest reading, and range/limit ordering are on-device
 self-progress. The public board reads what the
 consumer indexed. A private group's board is assembled from its members'
@@ -3121,10 +3128,10 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/035` is applied, 034 and 035 on 2026-12-31, and `sql/036` is not;
+through `sql/036` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01;
 the lexicons are published
-from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` and the first admin
-are the owner's to do, `docs/SETUP.md`'s status; `ENABLE_EMAIL` is on in
+from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
+admin made, the same day; `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,

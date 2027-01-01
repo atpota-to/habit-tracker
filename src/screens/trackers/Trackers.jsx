@@ -105,6 +105,7 @@ export function ListState({ status, total, query, onClear, online = true, phone 
     return (
       <Empty
         className={s.empty}
+        icon={<Icons.plus size={22} />}
         title="No trackers yet"
         action={
           <>
@@ -127,6 +128,7 @@ export function ListState({ status, total, query, onClear, online = true, phone 
     return (
       <Empty
         className={s.empty}
+        icon={<Icons.search size={22} />}
         title="No trackers match"
         live
         action={
@@ -305,7 +307,7 @@ export default function Trackers() {
           {blocked ||
             (allArchived ? (
               <div className={s.groups}>
-                <Empty className={s.empty} title={archived.length === 1 ? 'Your tracker is archived' : 'Every tracker is archived'}>
+                <Empty className={s.empty} icon={<Icons.folder size={22} />} title={archived.length === 1 ? 'Your tracker is archived' : 'Every tracker is archived'}>
                   Unarchive one to log it again, or make a new one.
                 </Empty>
                 {archivedAreas.map((g) => (
