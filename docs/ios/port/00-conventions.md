@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-161; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-162; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -36,7 +36,8 @@ tracker is on the web, I-156 that of the web's list of people with full
 access, I-157 that of the web's Friends and Bluesky follows, I-158
 that of the web's challenges of nearly any kind, I-159 that of picking
 how a tile is drawn there, I-160 that of the consistency pass's Low
-findings and I-161 that of the web's New artists and New albums (all twenty
+findings, I-161 that of the web's feedback board and I-162 that of the
+web's New artists and New albums (all twenty-one
 2027-01-01).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
@@ -840,6 +841,27 @@ the app asks for the columns it did, and reads such a board's totals in the
 unit it has. Carried: `PreviewAppView` computes the board as 036 does, held
 to the web's stand-in by `preview-worlds-*.json`.
 
+**Feedback (2027-01-01; web plan P35, web D-61, web spec §10.71).** Not
+carried (I-161). The web has a public feedback board at `/feedback`: bugs,
+suggestions and questions that people send, vote for and reply to, kept in
+userinput.app's `app.userinput.*` records in each sender's own repo, with
+the board's owner and moderators setting a status, pinning, hiding and
+closing replies. What the specs quote that changed: (1) Settings' rows gain
+`Feedback` in the group that holds `Support the app` (12's settings rows),
+opening the board; (2) Delete account's "This stays" list gains `Feedback
+you sent, and your votes and replies there` (`utils/accountDeletion.js#staysLines`,
+web contract §13.1; the app's own list is its own and is unchanged);
+(3) the privacy policy has a Feedback line, a sentence under access to
+other apps' data and Microcosm under the services relied on, with
+`POLICY_DATE` and `TERMS_VERSION` as they were; (4) the backend declares
+nine more collections (`backend/lib/scopes.js`' `INTEGRATIONS.userinput`),
+asked for by the web's step-up and never at sign-in, so the app's sign-in
+is unchanged. Everything else is new files (`utils/feedback.js`,
+`services/feedbackService.js`, `state/feedbackStore.js`,
+`screens/feedback/`). `scripts/check-feedback.mjs` asserts it.
+`export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
+Swift changed: the session was on Linux and compiled nothing.
+
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
 and says `Ethogram is in beta, and parts of it may change.` in Settings'
@@ -938,7 +960,7 @@ on Bluesky matches “x”."). The policy has a line for it, under January 3, th
 day's other changes had given it (`Terms.policyDate`, `terms.json`).
 
 **New artists and New albums, from the plays (2027-01-01; web D-45's 11, web
-plan P20.7).** Not carried (I-161). The web's catalogue of suggestions (05
+plan P20.7).** Not carried (I-162). The web's catalogue of suggestions (05
 §2.28a, C-314) has two more entries after Articles published: New artists and
 New albums, over the three collections Songs played reads, each a number
 tracker whose connection counts new values (`metric` `distinct`) of a name:
@@ -4141,7 +4163,10 @@ drawn" at the end.
 **Raised by the web's consistency pass's Low findings (2027-01-01):
 I-160**, under "The consistency pass's Low findings" at the end.
 
-**Raised by the web's New artists and New albums (2027-01-01): I-161**,
+**Raised by the web's feedback board (2027-01-01): I-161**, under
+"Feedback" at the end.
+
+**Raised by the web's New artists and New albums (2027-01-01): I-162**,
 under "New artists and New albums" at the end.
 
 **Copy, identity, accounts**
@@ -5616,9 +5641,32 @@ under "New artists and New albums" at the end.
   it already has, and the sheet's picks. **Default: (a)**, until they can be built and seen on a Mac.
   Touches 10, 11, 12, 13.
 
+**Feedback** (web plan P35, web D-61, web spec §10.71, 2027-01-01)
+
+- **I-161 The feedback board.** On the web since 2027-01-01 (the owner: "a
+  user feedback and bug reporting area and suggestions box … similar to
+  what we have in Anisota"): Settings' `Feedback` row opens a public board
+  where people send a bug, a suggestion or a question, vote and reply, in
+  userinput.app's records in their own repos, and the owner and the
+  moderators set a status, pin, hide and close replies. The app has no
+  such row and no such screen; someone using only the app can write to the
+  contact address on the legal pages. Options: (a) left so; (b) a
+  `Feedback` row in Settings that opens the web's board in the browser
+  (`https://ethogram.app/feedback`, which asks for a sign-in there); (c)
+  the port: `Feedback` as a util held to `utils/feedback.js` by fixtures
+  from `scripts/check-feedback.mjs`'s cases (the records, who moderates,
+  the board's views, a thread, the words), a service over the same two
+  public hosts and the BFF's proxy, the step-up for the nine collections
+  (the native sign-in would have to run it: 02 has no step-up today), and
+  three screens. **Default: (a)**, since (b) sends someone out of the app
+  to sign in a second time, and (c) wants the web's to have met real use
+  first: every detail of D-61 is a default the owner hasn't reviewed.
+  App review: a place to report what other people wrote is already the
+  app's own report sheet. Touches 02, 06, 12.
+
 **New artists and New albums** (web D-45's 11, web plan P20.7, 2027-01-01)
 
-- **I-161 The web suggests New artists and New albums, and the app
+- **I-162 The web suggests New artists and New albums, and the app
   doesn't.** Two more rows under From your other apps on the web, in first
   run and in New tracker, for an account with recent teal.fm plays or
   Rocksky scrobbles: each makes a number tracker counting the names in those
@@ -5648,11 +5696,12 @@ under "New artists and New albums" at the end.
 
 **New artists and New albums (2027-01-01; web D-45's 11, web plan P20.7).**
 The front matter says what the web changed and that none of it is carried.
-§8: I-161 new. No spec is edited: 05 §2.28a describes what the app does,
+§8: I-162 new (written as I-161, which `main` gave to the feedback board).
+No spec is edited: 05 §2.28a describes what the app does,
 which is the web before this. `export-trackerkit-data.mjs` was run and wrote
 nothing (143 files: the first-run oracle's plays name no artist or album),
 and no Swift changed or was compiled. The next free numbers are 325 for a
-ruling (`main` took C-323 and C-324 meanwhile) and 162 for an owner question.
+ruling (`main` took C-323 and C-324 meanwhile) and 163 for an owner question.
 
 **The ideas (2027-01-01; web D-60).** The front matter says what the web
 changed; §7: C-324 new. Carried in full, on Linux. The core: `YearGoal`,

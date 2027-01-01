@@ -951,12 +951,13 @@ async function words() {
     same(M.staysLines({ library: true, paid: true }), [
       'Posts you shared to Bluesky',
       'Books in Bookhive and films in Popfeed',
+      'Feedback you sent, and your votes and replies there',
       'Copies others already made',
       'What others wrote to you, and reports others sent about you, so they can be looked into',
       'A record of past payments, without your account, so a late notice from Stripe or Apple can’t bring your support back',
       'Server logs and backups, until they run out',
     ], 'what stays')
-    same(M.staysLines().length, 4, 'and what is always so')
+    same(M.staysLines().length, 5, 'and what is always so')
     same(M.longLine(4500), '', 'up to 4,500 records')
     const long = (time) => `Your host may only let an app delete about 5,000 records an hour, so this can take ${time}. It isn’t finished until this page says so: keep ${APP_NAME} on this device until then.`
     same([4501, 13500, 31500, 31501, 63001].map((n) => M.longLine(n)), ['about 2 hours', 'about 3 hours', 'about 7 hours', 'about 2 days', 'about 3 days'].map(long), 'how long')

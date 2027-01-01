@@ -16,9 +16,10 @@
  *      lib/account-email.js), as an extra token like the `space:` grants.
  *   2. INTEGRATIONS: another app's collections the app knows it writes
  *      (Bluesky posts; Bookhive's books and Popfeed's diary, reviews and
- *      lists, D-31). Always declared in the client metadata, never
- *      registered. A session from before they were in the base gets them
- *      with a step-up.
+ *      lists, D-31; the feedback board's records, D-61). Always declared in
+ *      the client metadata, never registered. A session from before they
+ *      were in the base gets them with a step-up, and so does everyone for
+ *      the feedback board's, which sign-in never asks for.
  *   3. REGISTERED: any other collection someone asked to connect with a
  *      "step-up" sign-in (api/oauth/step-up.js), recorded in
  *      lib/scope-registry.js so the client metadata can declare it too.
@@ -128,6 +129,25 @@ const INTEGRATIONS = Object.freeze({
       'social.popfeed.feed.review',
       'social.popfeed.feed.listItem',
       'social.popfeed.feed.list',
+    ]),
+  }),
+  // Feedback (D-61): the app's feedback board is made of userinput.app's
+  // shared records in people's own repos. Not in SIGN_IN_COLLECTIONS: most
+  // people never send feedback, so the first vote, reply or piece of feedback
+  // asks with a step-up (src/constants/feedback.js#FEEDBACK_WRITES: the last
+  // six are the board's owner's and its moderators').
+  userinput: Object.freeze({
+    id: 'userinput',
+    collections: Object.freeze([
+      'app.userinput.discussion',
+      'app.userinput.reply',
+      'app.userinput.upvote',
+      'app.userinput.status',
+      'app.userinput.pin',
+      'app.userinput.hide',
+      'app.userinput.lock',
+      'app.userinput.space',
+      'app.userinput.member',
     ]),
   }),
 });

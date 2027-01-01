@@ -30,7 +30,7 @@
 //   { go: path, state? }                       a page
 //   { overlay: 'log', uri? }                   the log sheet (no uri: its picker)
 //   { overlay: 'library', uri }                a book or a film
-//   { overlay: 'newArea' | 'newBoard' | 'shortcuts' | 'accounts' }
+//   { overlay: 'newArea' | 'newBoard' | 'shortcuts' | 'accounts' | 'feedback' }
 //   { clock: 'start' | 'stop', uri }           a time tracker's clock
 //   { theme: 'light' | 'dark' | 'system' }
 //   { profile: did, hint }                     someone's profile
@@ -113,6 +113,7 @@ const PLACES = Object.freeze([
   { key: 'leaderboard', title: 'Leaderboard', icon: 'trophy', keywords: 'levels ranking' },
   { key: 'editProfile', title: 'Edit profile', icon: 'pencil', keywords: 'name bio avatar picture banner' },
   { key: 'invites', title: 'Invite friends', icon: 'invite', keywords: 'referral link share' },
+  { key: 'feedback', title: 'Feedback', icon: 'bubble', keywords: 'bug report problem idea suggestion request question vote roadmap' },
   { key: 'spaces', title: 'Private spaces', icon: 'lock', needs: 'spaces', keywords: 'privacy' },
   { key: 'blocked', title: 'Blocked accounts', icon: 'block', keywords: 'blocks' },
   { key: 'privacy', title: 'Privacy policy', icon: 'noteDoc', keywords: 'legal data' },
@@ -314,6 +315,8 @@ export function paletteItems({
   }
   items.push({ group: 'actions', id: 'do:shortcuts', title: 'Keyboard shortcuts', keywords: 'keys help hotkeys', glyph: { icon: 'keyboard' }, keys: ['?'], run: { overlay: 'shortcuts' } })
   items.push({ group: 'actions', id: 'do:accounts', title: 'Switch account', keywords: 'accounts add another sign in', glyph: { nav: 'you' }, run: { overlay: 'accounts' } })
+  // The feedback board's form (D-61), from anywhere.
+  items.push({ group: 'actions', id: 'do:feedback', title: 'Send feedback', keywords: 'bug report problem idea suggestion request question', glyph: { icon: 'bubble' }, run: { overlay: 'feedback' } })
 
   return items
 }

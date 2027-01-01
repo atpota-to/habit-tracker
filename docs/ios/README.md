@@ -192,7 +192,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 323 rulings (§7, C-1 to C-323). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-325, and a new question I-162.
+   free number, C-325, and a new question I-163.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2192,7 +2192,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 161 (I-1 to I-161), each with its options, the
+`00-conventions.md` §8 lists 162 (I-1 to I-162), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2225,7 +2225,7 @@ stands on its default until you answer. These matter most:
   Track this too in the page's foot, no tab bar on pages further in, and a
   bar under every badge still to earn. Not carried: each is a view's
   drawing, to be built and seen on a Mac.
-- **I-161 New artists and New albums under From your other apps** (web
+- **I-162 New artists and New albums under From your other apps** (web
   D-45's 11, plan P20.7, 2027-01-01): on the web an account with recent
   teal.fm plays or Rocksky scrobbles is offered two more trackers, which
   count the artists' and the albums' names in those plays the first time
@@ -2245,6 +2245,12 @@ stands on its default until you answer. These matter most:
   so water can be kept in whole fl oz. Not carried: the app reads such a
   tracker at its unit's own places ("13.0 fl oz"), and editing a form's
   columns in the app should lose a column's choice (by reading, not run).
+- **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
+  web has a public board at `/feedback`, from a `Feedback` row in
+  Settings, where people send bugs and suggestions, vote and reply, in
+  userinput.app's records. Not carried: the app has no such row or screen.
+  Left so until the web's has met real use; a row that opens the web's
+  board in the browser is the small version.
 - **I-151 This year in a goal's Counts** (web plan P9.4, D-30's 14,
   2027-01-01): on the web a goal's Counts reads `Everything` · `This year` ·
   `From a date`, and This year is a yearly goal with no date to pick, from
@@ -4054,14 +4060,24 @@ What the research could not confirm without Xcode, and what the build found:
     line in both themes and at the largest text size, More ideas on iPhone and iPad, the last step's lines) and New
     tracker's first step with a kind picked.
   - The next free numbers: C-325 and I-161.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's feedback board (web plan P35, web D-61, web spec §10.71):
+  - The owner asked for a feedback, bug reporting and suggestions area on the web, as Anisota has, in userinput.app's
+    records. It is a public board at `/feedback` from a `Feedback` row in Settings: send, vote, reply, and for the
+    owner and moderators a status, pin, hide and close replies.
+  - Not carried (I-161; default: left so). `00-conventions.md`'s front matter says what the specs quote that changed:
+    Settings' new row, the web's "This stays" line on Delete account, the privacy policy's lines, and nine
+    collections the backend declares for the web's step-up (the app's sign-in is unchanged).
+  - `export-trackerkit-data.mjs` was run and wrote nothing.
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers: C-325 and I-162.
 - 2027-01-01 (Linux cloud session, no Xcode), New artists and New albums on the web (web D-45's 11, plan P20.7):
   - The owner asked whether the teal.fm and Rocksky detection could track unique artists or albums, and said to build
     the two suggestions. They are on the web, two more rows under From your other apps.
   - Not carried: `00-conventions.md`'s front matter says what changed on the web (a metric on a catalogue entry, a
-    field on a source, `trackedSuggestion` by the way of counting, `sameIdea`), and I-161 is the owner's question
+    field on a source, `trackedSuggestion` by the way of counting, `sameIdea`), and I-162 is the owner's question
     (default: carried when a session next carries the web's changes).
   - `export-trackerkit-data.mjs` was run and wrote nothing (143 files): the first-run oracle's plays name no artist
     or album, so `Fixtures/first-run.json` and `AppSuggestionsTests` stand. No Swift changed, and nothing of the
     package or the app was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (C-323, the heading over the trackers no check-in asks;
-    C-324, the ideas): C-325 and I-162.
+    C-324, the ideas; I-161, the feedback board): C-325 and I-163.
