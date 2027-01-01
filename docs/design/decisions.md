@@ -71,8 +71,8 @@ Status key: `open` · `decided` · `deferred`.
 | D-59 | A friend's card is one sitting, with a line for each log | Friends, profiles, a check-in's page, clearing a day, the MCP server, the iOS app | **decided** 2027-01-01 (the owner: "build all four"); built; the numbered details are defaults |
 | D-60 | The ideas: a bigger catalogue, goals for the year, and a chip that says what it is | first run's ideas step, New tracker | built as defaults 2027-01-01, for the owner to change |
 | D-61 | Feedback: a public board for bugs and suggestions, in userinput.app's records | Settings' Feedback row, `/feedback`, the backend's scopes, the privacy policy | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
-| D-62 | Times read 12-hour, and the account can pick 24-hour | every time of day on the web, Settings, the preferences and private settings lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-63 | You is your profile, with Settings a press away | You, Settings, someone's profile | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
+| D-64 | Times read 12-hour, and the account can pick 24-hour | every time of day on the web, Settings, the preferences and private settings lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -1956,7 +1956,7 @@ what you skip. The times you set aren’t public."), and everything on the list 
 1. **The times set for a check-in** (D-1's clock times and random windows) go to
    the personal space, so every browser the account signs in on has them. Later,
    Let go and whether a device reminds you stay on the device.
-2. **Settings nobody else needs** go with them: the theme (and, since D-62,
+2. **Settings nobody else needs** go with them: the theme (and, since D-64,
    the time format), haptics, what new trackers start as, who can like and
    reply, and Post to Bluesky as you log
    (`utils/privateSettings.js#PRIVATE_KEYS`), in one new record,
@@ -2685,7 +2685,42 @@ userinput.app's records as they are.**
 
 ---
 
-## D-62 · Times read 12-hour, and the account can pick 24-hour
+## D-63 · You is your profile, with Settings a press away
+
+You was drawn as D16: your head, a level card, your badges, then every setting
+in one list. Settings grew to some twenty rows, so the page read as settings,
+and no page showed you your own profile.
+
+**The owner, 2027-01-01:** "currently when you click the you tab, you don't get
+to see what your profile and feed looks like, it's mostly settings... i think
+settings is accessible from there, but it should show your actual profile".
+
+**Decision.** You shows your profile as others see it: the head, then your
+public trackers, your check-ins and your badges, drawn with the pieces someone
+else's profile is drawn with. Settings is a button at the top of it, and the
+settings list is on `/settings` alone.
+
+Nothing is stored, and nothing server side changed: no lexicon, SQL, consumer or
+backend.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Three tabs, Trackers first**, as on everyone's profile.
+2. **Only what is public is on it.** A line under the trackers counts what
+   isn't: off your profile, or in a private space.
+3. **Your check-ins come from the device**, so they are there at once and
+   offline; the index adds likes and replies. Forty at first, then forty more.
+4. **The level is yours whole**, private spaces included, where others see the
+   public one. The streak shows only when Show my streak is on.
+5. **Settings is a button with its word**, and the bell is beside it.
+6. **The Support card stays** (D-47), at the foot of the page for someone who
+   isn't a supporter.
+7. **Check-ins opened by its address** goes up to Settings, where its row is.
+8. **Only the web** (iOS spec 00, I-166).
+
+---
+
+## D-64 · Times read 12-hour, and the account can pick 24-hour
 
 Every time of day the app printed was 24-hour, as the artboards draw it
 ("New · 16:47"), whoever read it and wherever they were.
@@ -2719,40 +2754,5 @@ is a setting, under Units in Settings.
 7. **A CSV export keeps 24-hour times**, and so does everything stored: a
    spreadsheet sorts them, and another reader can't ask who picked what.
 
-Web only: the iOS app prints 24-hour still (iOS spec 00, I-162). Spec §10.72
+Web only: the iOS app prints 24-hour still (iOS spec 00, I-163). Spec §10.74
 has what it leaves open.
-
----
-
-## D-63 · You is your profile, with Settings a press away
-
-You was drawn as D16: your head, a level card, your badges, then every setting
-in one list. Settings grew to some twenty rows, so the page read as settings,
-and no page showed you your own profile.
-
-**The owner, 2027-01-01:** "currently when you click the you tab, you don't get
-to see what your profile and feed looks like, it's mostly settings... i think
-settings is accessible from there, but it should show your actual profile".
-
-**Decision.** You shows your profile as others see it: the head, then your
-public trackers, your check-ins and your badges, drawn with the pieces someone
-else's profile is drawn with. Settings is a button at the top of it, and the
-settings list is on `/settings` alone.
-
-Nothing is stored, and nothing server side changed: no lexicon, SQL, consumer or
-backend.
-
-**Details that are defaults** (built this way; say if one should change):
-
-1. **Three tabs, Trackers first**, as on everyone's profile.
-2. **Only what is public is on it.** A line under the trackers counts what
-   isn't: off your profile, or in a private space.
-3. **Your check-ins come from the device**, so they are there at once and
-   offline; the index adds likes and replies. Forty at first, then forty more.
-4. **The level is yours whole**, private spaces included, where others see the
-   public one. The streak shows only when Show my streak is on.
-5. **Settings is a button with its word**, and the bell is beside it.
-6. **The Support card stays** (D-47), at the foot of the page for someone who
-   isn't a supporter.
-7. **Check-ins opened by its address** goes up to Settings, where its row is.
-8. **Only the web** (iOS spec 00, I-166).

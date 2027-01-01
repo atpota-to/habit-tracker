@@ -3922,7 +3922,7 @@ export function setUnits(system) {
   if (!SYSTEMS.includes(system)) return Promise.resolve()
   return savePreferences({ units: system })
 }
-// 12-hour or 24-hour times (D-62; synced, in the private settings where they
+// 12-hour or 24-hour times (D-64; synced, in the private settings where they
 // can be kept). set() says it to utils/timeOfDay.js before listeners run, as it
 // does the units. Absent, 12-hour.
 export function setTimeFormat(format) {

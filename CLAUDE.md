@@ -43,7 +43,7 @@ Trackers · Friends · You), specified in `docs/design/`:
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-63, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's and D-62's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's and D-64's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -571,7 +571,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--spaces` is a new account with no space yet, whose last step offers A
   private space and whose Finish makes it),
   `--units metric|imperial` (the account's system; `device:<s>` for the device
-  alone), `--time-format 12h|24h` (the account's pick; without it 12-hour, D-62),
+  alone), `--time-format 12h|24h` (the account's pick; without it 12-hour, D-64),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
   visitor: `public-<name>` shots, any write a failure; Sign in, a handle,
   Enter and Continue at bsky.social as steps make the round trip), `--accounts`
@@ -845,10 +845,10 @@ cover number, time, list and dataset, not game or project.
   A figure or a day is put into words through `utils/format.js` (`formatNum`,
   `dateInWords`), which keeps its formatters: `toLocaleString` and
   `toLocaleDateString` build one a call, which a long list feels.
-- **Times of day** go through `utils/timeOfDay.js` (D-62, architecture rule 26):
+- **Times of day** go through `utils/timeOfDay.js` (D-64, architecture rule 26):
   `clockTime(x)`, and `clockSpan(a, b)` for two said together. "4:47 PM" until the
   account picks 24-hour (`timeFormat`), always the device's own clock; what is stored,
-  typed or exported stays `'HH:MM'` or ISO. Web only (iOS spec 00's I-162).
+  typed or exported stays `'HH:MM'` or ISO. Web only (iOS spec 00's I-163).
 - **Entries.** `number` entries upsert one datapoint/day via the deterministic per-day
   rkey (`utils/tid.js#deterministicEntryRkey`). **`time`, `list`, `dataset` and
   `game` are the exception:** they append with fresh TID rkeys (many per day). A
@@ -1248,9 +1248,9 @@ the year and a chip that says what it is, in both apps, the iOS one written
 on Linux: "The ideas", below.
 Phase 35 is the feedback board (P35.1 to P35.3, D-61), on the web only:
 "Feedback", below.
-Phase 36 is times of day, 12-hour until the account picks 24-hour (P36.1, D-62), on
-the web only: Conventions, "Times of day", and the Time format row in Settings.
 Phase 37 is You as your profile (P37.1, D-63), on the web only: "You", below.
+Phase 38 is times of day, 12-hour until the account picks 24-hour (P38.1, D-64), on
+the web only: Conventions, "Times of day", and the Time format row in Settings.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each

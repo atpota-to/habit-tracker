@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * check-time-format — a time of day in words (src/utils/timeOfDay.js, D-62):
+ * check-time-format — a time of day in words (src/utils/timeOfDay.js, D-64):
  * 12-hour until the account picks, on the clock of the device's own time zone,
  * the words each screen makes of it both ways, the setting and where it is
  * kept, and that no screen builds a time of its own.

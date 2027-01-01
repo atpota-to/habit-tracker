@@ -2942,7 +2942,7 @@ Just you).
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
 - Units after values ("5.9 km"); durations as "1h 06m"; figures, times and
   dates follow the user's locale: "5,9 km" in German. A time of day goes by
-  the Time format setting instead (D-62, §10.72): "4:47 PM" until the account
+  the Time format setting instead (D-64, §10.74): "4:47 PM" until the account
   picks 24-hour, in the device's time zone (the artboards show 24-hour en-GB).
   The figures of a post (a log's, a check-in's, a shared
   chart's), written once for others, are in American English; a pace and a
@@ -3533,7 +3533,7 @@ accessibility, product and privacy, a first-time user) led to:
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
 15. **Settings' rows beyond D16.** They were on You too until D-63 and are on
     Settings alone since. Settings adds rows D16 doesn't draw: Private spaces,
-    Theme, Units, Time format (§10.72), Keyboard shortcuts (§10.8),
+    Theme, Units, Time format (§10.74), Keyboard shortcuts (§10.8),
     Notifications, Support the app (a supporter's row; for everyone else it
     is the Support card over the rows, §10.52),
     You were invited (while an invite waits), Invite friends and Sign out.
@@ -5066,27 +5066,6 @@ accessibility, product and privacy, a first-time user) led to:
       checked over fakes (`check-feedback`, the harness's `--feedback`): no
       real record has been written, and no real host has been asked for
       permission to write these yet.
-72. **Times of day, 12-hour or 24-hour** (D-62, the owner, 2027-01-01, with a
-    phone shot of Notifications). Every artboard draws 24-hour times, and
-    every screen did. Now:
-    - **"4:47 PM" until the account picks**, and "16:47" after. AM and PM are
-      capitals, held to the figure by a space that doesn't break, and the
-      minutes are always written. Times said together say the half of the day
-      once: "5:30 to 6:07 PM".
-    - **Time format** is a row under Units in Settings, and works
-      as Theme does: "Time format · 12-hour" opens a sheet with 12-hour
-      ("8:30 PM") and 24-hour ("20:30"), and a choice applies at once.
-      Opening and closing it writes nothing.
-    - **The time zone is the device's**, as before; there is no row for it.
-    - **Where a time is short of room** it takes the line it had. On desktop
-      Home a friend's line gives up a few more letters to the longer time.
-    What it leaves open:
-    - **The fields that take a time** (a check-in's times, a past session's
-      start and stop) are the browser's own and follow the device, so they can
-      read differently from the words beside them.
-    - **The chosen format isn't known before the account is**: signed out, the
-      public pages read 12-hour for everyone.
-    - **The iOS app** prints 24-hour still (iOS spec 00, I-162).
 73. **You is your profile** (D-63, the owner, 2027-01-01: "currently when you
     click the you tab, you don't get to see what your profile and feed looks
     like, it's mostly settings"). D16 draws You as a head, a level card, the
@@ -5126,3 +5105,24 @@ accessibility, product and privacy, a first-time user) led to:
     - **The loading shapes are the Trackers tab's** whichever tab the address
       names, as a profile's are.
     - **Not in the iOS app** (iOS spec 00, I-166), which still draws D16.
+74. **Times of day, 12-hour or 24-hour** (D-64, the owner, 2027-01-01, with a
+    phone shot of Notifications). Every artboard draws 24-hour times, and
+    every screen did. Now:
+    - **"4:47 PM" until the account picks**, and "16:47" after. AM and PM are
+      capitals, held to the figure by a space that doesn't break, and the
+      minutes are always written. Times said together say the half of the day
+      once: "5:30 to 6:07 PM".
+    - **Time format** is a row under Units in Settings, and works
+      as Theme does: "Time format · 12-hour" opens a sheet with 12-hour
+      ("8:30 PM") and 24-hour ("20:30"), and a choice applies at once.
+      Opening and closing it writes nothing.
+    - **The time zone is the device's**, as before; there is no row for it.
+    - **Where a time is short of room** it takes the line it had. On desktop
+      Home a friend's line gives up a few more letters to the longer time.
+    What it leaves open:
+    - **The fields that take a time** (a check-in's times, a past session's
+      start and stop) are the browser's own and follow the device, so they can
+      read differently from the words beside them.
+    - **The chosen format isn't known before the account is**: signed out, the
+      public pages read 12-hour for everyone.
+    - **The iOS app** prints 24-hour still (iOS spec 00, I-163).

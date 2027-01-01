@@ -161,10 +161,10 @@ chunk's file that fails once is asked for again past what the browser kept
 missing. Why the phone's stylesheet failed is not known, and the repair has
 been run in Chromium only (spec §10.69).
 
-**Phase 36** (2027-01-01) is D-62: a time of day reads 12-hour until the
+**Phase 38** (2027-01-01) is D-64: a time of day reads 12-hour until the
 account picks 24-hour, a Time format setting under Units. Built on the web
-(P36.1), its lexicon field published by the push to `main`. Not in the iOS app
-(P36.2, iOS spec 00, I-162). What it leaves open is spec §10.72.
+(P38.1), its lexicon field published by the push to `main`. Not in the iOS app
+(P38.2, iOS spec 00, I-163). What it leaves open is spec §10.74.
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -1716,22 +1716,6 @@ scopes the backend declares.
   your feedback gets a status or a reply (nothing of ours indexes these
   records), a way in from a phone's Home or You.
 
-## Phase 36 · Times of day (D-62)
-
-No artboard: every one draws 24-hour times. One optional field on the
-preferences and private settings lexicons; nothing server side.
-
-- [x] **P36.1** The web. `utils/timeOfDay.js` (`clockTime`, `clockSpan`, the
-  reader's format) is the one place a time is put into words, and the four
-  earlier ones are gone (`hhmm` three times, `timeLabel`);
-  `trackerStore.js#setTimeFormat`, `privateSettings.js#PRIVATE_KEYS`, the row
-  and its sheet (`SettingsRows.jsx`, `youSettings.js#timeFormatOf`);
-  `useReader()` names it for the memos that word a time. `check-time-format`
-  (new; it also finds a time worded anywhere else in `src/`), `check-units`'s
-  memo rule, `check-you`; the harness's `--time-format`.
-- [ ] **P36.2** iOS: the same words and the row, or the system's own 12 or 24
-  hours (iOS spec 00, I-162).
-
 ## Phase 37 · You is your profile (D-63)
 
 D15 is the artboard, pointed at yourself; D16's level card is its Badges tab.
@@ -1748,6 +1732,22 @@ Nothing is stored and nothing server side changed.
 - [ ] **P37.3** Seen with a real account: the index's likes and replies on your
   own cards, and a check-in logged on another device.
 
+## Phase 38 · Times of day (D-64)
+
+No artboard: every one draws 24-hour times. One optional field on the
+preferences and private settings lexicons; nothing server side.
+
+- [x] **P38.1** The web. `utils/timeOfDay.js` (`clockTime`, `clockSpan`, the
+  reader's format) is the one place a time is put into words, and the four
+  earlier ones are gone (`hhmm` three times, `timeLabel`);
+  `trackerStore.js#setTimeFormat`, `privateSettings.js#PRIVATE_KEYS`, the row
+  and its sheet (`SettingsRows.jsx`, `youSettings.js#timeFormatOf`);
+  `useReader()` names it for the memos that word a time. `check-time-format`
+  (new; it also finds a time worded anywhere else in `src/`), `check-units`'s
+  memo rule, `check-you`; the harness's `--time-format`.
+- [ ] **P38.2** iOS: the same words and the row, or the system's own 12 or 24
+  hours (iOS spec 00, I-163).
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -1755,7 +1755,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-01 | #263, claude/happy-bell-9ngid9 | P36.1: times 12-hour, and a Time format setting (web) | **The owner, with a phone shot of Notifications reading "New · 16:47": "i think time should default to be formatted in 12 hour time rather than 24. and be based on their time zone and a setting to change this optionally".** **Found**: four functions wrote a time, each 24-hour, all already on the device's own clock, so the zone needed nothing. **Built** (D-62, spec §10.72): one module, `utils/timeOfDay.js`, read by every screen; 12-hour until the account picks; the pick kept as the theme is, private where it can be. **Two faults caught on the way**, both in the change itself: a number was first taken as minutes where Notifications passes milliseconds, and a notification with no time would have shown one. `useNextCheckin`'s memo, which words a time, wasn't keyed on the reader; it is. The checks whose cases spell times out are pinned to 24-hour, and `check-time-format` runs each surface both ways. Merged over #252 the same day, whose new lines on a friend's card print times: they follow the setting too. Seen in the harness, phone and desktop, both themes; not on a device or with a real account. The `TrackerKit` lexicon tests fail on `main` already for fields the app doesn't read (`precision`, `tile`, …), and `timeFormat` joins them (I-162). |
+| 2027-01-01 | #263, claude/happy-bell-9ngid9 | P38.1: times 12-hour, and a Time format setting (web) | **The owner, with a phone shot of Notifications reading "New · 16:47": "i think time should default to be formatted in 12 hour time rather than 24. and be based on their time zone and a setting to change this optionally".** **Found**: four functions wrote a time, each 24-hour, all already on the device's own clock, so the zone needed nothing. **Built** (D-64, spec §10.74): one module, `utils/timeOfDay.js`, read by every screen; 12-hour until the account picks; the pick kept as the theme is, private where it can be. **Two faults caught on the way**, both in the change itself: a number was first taken as minutes where Notifications passes milliseconds, and a notification with no time would have shown one. `useNextCheckin`'s memo, which words a time, wasn't keyed on the reader; it is. The checks whose cases spell times out are pinned to 24-hour, and `check-time-format` runs each surface both ways. Merged over #252 the same day, whose new lines on a friend's card print times: they follow the setting too. Seen in the harness, phone and desktop, both themes; not on a device or with a real account. The `TrackerKit` lexicon tests fail on `main` already for fields the app doesn't read (`precision`, `tile`, …), and `timeFormat` joins them (I-163). |
 | 2027-01-01 | claude/adoring-thompson-tmofhr (after #260) | P35.4 | **The owner made the board at userinput.app** (“it's made”, with its address) rather than with Set up feedback, so the deployed app, which looked at a key of its own, still said “Feedback isn’t open yet”. `FEEDBACK_SPACE_RKEY` is now that record's key, `3n63bh3nzgg2q`. The record has no tags, so the app offers its own three kinds; its one `member` record names a moderator. **Checked**: the record and the member record read from the owner's host, and the app's own `readSpace`, `readModeration` and `readBoardPage` run against them (the board, three kinds, the owner and one moderator, no feedback yet); that host allows a browser at `https://ethogram.app`; `check-feedback` 181, `check-names`, `check-shell`, `check-palette`; `--feedback empty` is what it shows now. **Not checked**: the deployed app over it, and any write from this app (P35.5). |
 | 2027-01-01 | #264, claude/elegant-hamilton-gc1ia1 | P37.1 | **You is your profile** (owner: "currently when you click the you tab, you don't get to see what your profile and feed looks like, it's mostly settings"). You had a head, a level card and some twenty settings rows, and your own address led to it, so nobody could see their own profile. It is now a profile pointed at yourself: Trackers, Check-ins and Badges, with Settings and the bell beside the picture. Your check-ins come from the device, so they are there at once and offline, and the index adds the likes and replies. Someone else's profile is drawn by the same pieces and, shot before and after on one base, is the same to the pixel. Five source assertions in `check-you`, `check-terms` and `check-full-access` held that a row was "Settings only" by a flag that is gone; they now hold that You draws no settings row at all. **Checked**: every check script, the screens in both themes and sizes, loading, failed, offline, with no trackers, with private spaces, the index failing, as a supporter and with the free limits, axe and a Tab walk. **Not checked**: Safari, a phone, a real account. **To know**: Settings' rows are one press further than they were; opening on Check-ins rather than Trackers is one word (spec §10.73). |
 | 2027-01-01 | #260, claude/adoring-thompson-tmofhr | P35.1 to P35.3 (D-61; web) | **A feedback board** (the owner: “I'd like to add a user feedback and bug reporting area and suggestions box … similar to what we have in Anisota, in that you can use those lexicons to submit feedback and bugs and such, and upvote on issues or leave comments, and I can go in and flag them and change the status of them really easily”, then “get this one merged”). `/feedback` from Settings' new Feedback row and Search and commands: send a bug, a suggestion or a question, vote, reply; the owner and the moderators the owner names set a status from the board's own rows (one tap, Undo), or with a note, and pin, hide and close replies. **The records are userinput.app's** (`app.userinput.*`, as Anisota uses them), each in its author's repo and the board in `ethogram.app`'s: no lexicon, table or server of ours, nothing kept on the device. Read through Microcosm's Constellation and Slingshot, your own from your own host, the moderators' from theirs (never an index, so a stranger's status counts for nothing). **Sign-in doesn't ask for it**: the nine collections are an integration, asked for by step-up at the first write. The privacy policy has three new lines (`POLICY_DATE` and `TERMS_VERSION` as they were) and Delete account's page says feedback stays. Architecture rule 25; `docs/FEEDBACK.md`. **Checked**: `check-feedback` (new, 181: the model, every record against the nine lexicons, the store over fake hosts), `check-oauth-scopes` (174), `check-shell` (1346), `check-palette` (270), `check-preview-social` (103), `check-account-deletion`, `check-you`, `check-visits`, `check-terms`, `check-moderation`, `check-names`, `check-tokens`, `check-selectors`, `check-build`, `check-link-previews`, `check-welcome`, the backend's `npm run check`; the harness's new `--feedback [mode]` on the board, an item, the form, the moderator's and owner's sheets, the Allow sheet and every state, read in both sizes and themes; `--all` (87 shots, no problems, its three new rows on their screens); the production build (`/app.js` 1.5 kB larger, the feature in its own chunks). **Against the real services**: the app's own reads (`readBoardPage`, `readCounts`, `readReplies`) run from Node over Anisota's public board on the real Constellation and Slingshot (a page of 40 pieces of feedback, their counts, a thread of 2, the next page), a missing record read as missing, and both services allowing a browser at `https://ethogram.app`. **Not checked**: no real record has been written, and no real host has been asked to allow these collections (P35.5). **The owner's, before anyone can use it** (P35.4): the backend deployed, then `ethogram.app` signed in once to press Set up feedback and add moderators. **Numbers**: `main` gave D-54 to D-60, Phases 29 to 34, rules 23 and 24, spec §10.60 to §10.70 and I-155 to I-160 to other work while this was open (it was merged with `main` four times, twice renumbered), so it is D-61, Phase 35, rule 25, §10.71 and I-161. **Open** (spec §10.71): no notification when your feedback gets a status or a reply, no way in from a phone's Home, hidden means hidden in this app only, and every numbered detail of D-61 is a default. Not in the iOS app (I-161). |

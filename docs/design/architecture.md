@@ -669,7 +669,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     palette's rows are data, and `check-feedback` holds the list of files
     that must not import the store, the service or the model. A failed
     read is never an empty board (rule 9).
-26. **A time of day is put into words in one place** (D-62):
+26. **A time of day is put into words in one place** (D-64):
     `utils/timeOfDay.js`, `clockTime(x)` for one and `clockSpan(a, b)` for two
     said together. The store keeps the reader's format there, as it keeps the
     units viewer, so nothing is passed down; a memo that words a time names

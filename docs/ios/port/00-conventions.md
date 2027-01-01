@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-162 and I-166; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-163 and I-166; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -36,7 +36,7 @@ tracker is on the web, I-156 that of the web's list of people with full
 access, I-157 that of the web's Friends and Bluesky follows, I-158
 that of the web's challenges of nearly any kind, I-159 that of picking
 how a tile is drawn there, I-160 that of the consistency pass's Low
-findings, I-161 that of the web's feedback board, I-162 that of the web's
+findings, I-161 that of the web's feedback board, I-163 that of the web's
 12-hour times and I-166 that of the web's You as your profile (all
 twenty-two 2027-01-01).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
@@ -983,8 +983,8 @@ screen's file that failed once be asked for again (web spec §10.69,
 `utils/chunkFiles.js`): that is the web's build and its loader, and the app
 has neither.
 
-**Times of day, 12-hour or 24-hour (2027-01-01; web D-62, plan Phase 36, web
-spec §10.72).** Not carried (I-162). The web prints a time as `4:47 PM` until
+**Times of day, 12-hour or 24-hour (2027-01-01; web D-64, plan Phase 38, web
+spec §10.74).** Not carried (I-163). The web prints a time as `4:47 PM` until
 the account picks 24-hour, in a `Time format` row under `Units`; the specs
 quote its times as they were, `16:47`, and the app prints those. On the web
 `checkin.js`, `dates.js` and `feedItem.js` no longer have `hhmm`, nor
@@ -4165,7 +4165,7 @@ I-160**, under "The consistency pass's Low findings" at the end.
 **Raised by the web's feedback board (2027-01-01): I-161**, under
 "Feedback" at the end.
 
-**Raised by the web's 12-hour times (2027-01-01): I-162**, under "Times of
+**Raised by the web's 12-hour times (2027-01-01): I-163**, under "Times of
 day" at the end.
 
 **Raised by the web's You as your profile (2027-01-01): I-166**, under "You is
@@ -5666,9 +5666,9 @@ your profile" at the end.
   App review: a place to report what other people wrote is already the
   app's own report sheet. Touches 02, 06, 12.
 
-**Times of day** (web D-62, plan P36.2, 2027-01-01)
+**Times of day** (web D-64, plan P38.2, 2027-01-01)
 
-- **I-162 12-hour times, and the setting.** On the web since 2027-01-01 (the
+- **I-163 12-hour times, and the setting.** On the web since 2027-01-01 (the
   owner: "i think time should default to be formatted in 12 hour time rather
   than 24 … and a setting to change this optionally"). The app prints 24-hour
   everywhere but its time pickers, whatever the iPhone's own 24-Hour Time
@@ -5709,9 +5709,9 @@ your profile" at the end.
 
 ## Review notes
 
-**Times of day, 12-hour or 24-hour (2027-01-01; web D-62, plan P36.1).** The
+**Times of day, 12-hour or 24-hour (2027-01-01; web D-64, plan P38.1).** The
 front matter says what the web changed and that none of it is carried. §8:
-I-162 new. No Swift changed. The exporters were run with Node 22 and wrote
+I-163 new. No Swift changed. The exporters were run with Node 22 and wrote
 one line: `workout-import.json` names where its block sits in
 `check-workout-import.mjs`, five lines further down now. `LexiconFixtureTests` and `LensRoundTripTests`, which hold the app's
 lenses to every lexicon field, name `timeFormat` beside the fields of the
