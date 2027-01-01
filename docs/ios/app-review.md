@@ -29,11 +29,13 @@ Guidelines are quoted from the version of October 16, 2026.
    The lines of 31 December (accepting the terms, the account's email
    address, the newsletter and email notifications, Resend: D-40, D-41) are
    live since that day; the date reads December 31.
-   **Before a build goes to App Review or to outside testers**, add Email
-   Address to the answers below and to `PrivacyInfo.xcprivacy`: the app signs
-   in through the same backend, and `ENABLE_EMAIL` is on in production since
-   2026-12-31 (`docs/EMAIL.md`, `docs/SETUP.md`'s status), so its accounts'
-   addresses are kept too. That is plan P17.3, and needs a Mac.
+   **Email Address is in the answers below and in `PrivacyInfo.xcprivacy`
+   since 2027-01-01**: the app signs in through the same backend, and
+   `ENABLE_EMAIL` is on in production since 2026-12-31 (`docs/EMAIL.md`,
+   `docs/SETUP.md`'s status), so its accounts' addresses are kept too. Give
+   App Store Connect the same answer when you fill in App Privacy. The rest
+   of plan P17.3 (the terms step and the two email rows in this app) is not
+   built: an account that signs in here first meets the step on the web.
 3. **The app's name is in** (D-14, I-2): Ethogram, on every screen and on the
    Home Screen, so no "placeholder text" is left of it (2.1(a)). The bundle id
    is `app.ethogram`; it can't change once a build is uploaded.
@@ -101,7 +103,8 @@ The review screenshot for the products is the Support sheet with both prices
 
 The answers in App Store Connect are the app's `PrivacyInfo.xcprivacy` word
 for word, and `PrivacyManifestTests` holds the file to this table. Each type
-is used for **App Functionality** alone, and none for tracking.
+is used for **App Functionality** alone, but the email address, which is also
+used for **Developer's Advertising or Marketing**; none is used for tracking.
 
 | Type in App Store Connect | Linked | What it is in the app | Decided |
 |---|---|---|---|
@@ -110,6 +113,7 @@ is used for **App Functionality** alone, and none for tracking.
 | Purchases › Purchase History | yes | a supporter's plan, its state, its dates and Apple's transaction id | C-80, 24 §9.5 |
 | Identifiers › User ID | yes | the account's DID and handle | default, I-12 |
 | Contact Info › Name | yes | the profile's display name | default, I-12 |
+| Contact Info › Email Address | yes | the address on the account, which the server keeps when the account's host gives it at sign-in: notices about the account and the terms and, for someone who turned them on, email notifications (App Functionality) and the newsletter (Developer's Advertising or Marketing). The app never reads or shows it | web D-41, 2027-01-01 |
 | User Content › Photos or Videos | yes | photos on an entry, the profile's picture and banner, and a group's picture | default, I-12 |
 | User Content › Other User Content | yes | trackers, entries, notes, replies, challenges, a group's words and what is said when asking to join one, a report's details | default, I-12 |
 | Contacts › Contacts | yes | follows, blocks and a challenge's invited people | **new**, below |
@@ -132,16 +136,17 @@ follows and blocks as well, for as long as it is on.
   analytics, crash reporting, advertising or third-party code in the app. The
   host's request logs (IP addresses, for a while) are kept to run and secure
   the service, as the policy says.
-- *Email Address*, *Payment Info*: the password and address someone signs up
-  with are typed on their host's own page, and Apple takes the payment.
-  **This is not true of Email Address while `ENABLE_EMAIL` is on** (D-41; it
-  is, in production, since 2026-12-31):
-  the server then keeps the address the account's host gives at sign-in,
-  linked to the account, for App Functionality (notices about the account and
-  the terms, and email notifications for someone who turned them on) and, for
-  someone who turned the newsletter on, Developer's Advertising or Marketing.
-  The table above and the manifest must gain the row before a build is
-  uploaded (`PrivacyManifestTests` holds one to the other).
+- *Payment Info*: Apple takes the payment, and the password someone signs up
+  with is typed on their host's own page.
+
+**Email Address** was in that list until 2027-01-01, on the ground that the
+address is typed on the host's own page. That stopped being true when
+`ENABLE_EMAIL` went on in production (D-41, 2026-12-31): the server keeps
+the address the account's host gives at sign-in, linked to the account,
+whichever app the sign-in came from. So it is in the table and the manifest,
+though nothing in this app asks for it, reads it or shows it. If
+`ENABLE_EMAIL` is ever turned off for good and the kept addresses deleted,
+take the row out of both, and out of App Store Connect.
 
 **Required-reason APIs.** The app and the widget call one category,
 `UserDefaults`: the App Group's values (`1C8F.1`), which fall back to the

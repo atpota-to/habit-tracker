@@ -1869,8 +1869,9 @@ account); nothing sends until `RESEND_API_KEY` and `EMAIL_FROM` are set
 onboarding sequence yet (plan P17.5). Delete account takes both tables
 (`account-tables.mjs`, the contract's §3.2, `sql/034`'s
 `trackerapp_forget_private`). Not carried into the iOS app (plan P17.3),
-whose sign-ins go through the same backend, so the App Store privacy label
-needs Email Address before a build goes to review (`docs/ios/app-review.md`).
+whose sign-ins go through the same backend, so its privacy manifest names
+Email Address since 2027-01-01 (`PrivacyManifestTests`) and the App Store
+privacy answers must say the same (`docs/ios/app-review.md`).
 The words have had no legal review. Spec §6 "Terms and privacy", "Email",
 §10.41. Preview: `--terms due`, `--email kept`.
 

@@ -724,6 +724,10 @@ your own", §6 "One emoji and colour per tracker" and "Emoji and colour",
   an exporter, and Email Address in `PrivacyInfo.xcprivacy` and the App Store
   answers (`docs/ios/app-review.md`). Needs a Mac. Until then an account that
   signs in on iOS first meets the step on the web.
+  **Part done on 2027-01-01**, before the first build is uploaded: Email
+  Address is in the app's `PrivacyInfo.xcprivacy`, in `PrivacyManifestTests`
+  and in `app-review.md`'s answers (the owner gives App Store Connect the
+  same). The step and the two rows are not built.
 - [ ] **P17.4** The owner's. Read the policy's lines (ideally with someone
   qualified); sign in once and look at the host's page and at Settings (the
   switch is on since 2026-12-31, and no sign-in has been finished with it).
