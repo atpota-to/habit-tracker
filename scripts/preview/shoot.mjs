@@ -1200,8 +1200,10 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
 
 // Bookhive's catalogue as the harness answers it: a few books, those whose
 // title or author holds the words searched (a hit's shape as
-// buzz.bookhive.searchBooks answers; covers at the addresses its catalogue
-// gives, which pictures.mjs answers).
+// buzz.bookhive.searchBooks answers). The iOS app's preview has the same two
+// searches, and ios/Tools/preview-fixtures.mjs runs these by themselves, so
+// they use nothing from outside: the covers' real addresses, which pictures.mjs
+// answers, are put in where a search is answered.
 const FAKE_BOOKS = [
   ['Piranesi', 'Susanna Clarke', 2020, 272, 1],
   ['Jonathan Strange & Mr Norrell', 'Susanna Clarke', 2004, 1006, 13],
@@ -1216,7 +1218,7 @@ function fakeBookSearch(q) {
   const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean)
   const books = FAKE_BOOKS.filter(([title, author]) => words.every((w) => `${title} ${author}`.toLowerCase().includes(w))).map(([title, authors, year, pages, n]) => {
     const id = `bk_preview${String(n).padStart(4, '0')}`
-    return { id, title, authors, publicationYear: year, numPages: pages, ...coverOf(n), identifiers: { hiveId: id, isbn13: `97800000${String(n).padStart(5, '0')}` } }
+    return { id, title, authors, publicationYear: year, numPages: pages, thumbnail: `https://covers.example/${id}.jpg`, cover: `https://covers.example/${id}-large.jpg`, identifiers: { hiveId: id, isbn13: `97800000${String(n).padStart(5, '0')}` } }
   })
   return { books, offset: books.length }
 }
@@ -1261,7 +1263,10 @@ function stubExternal(url, resourceType, spaceMembers) {
   }
   if (url.hostname.endsWith('supabase.co')) return { status: 200, contentType: 'application/json', body: '[]' }
   // The catalogues Books and Films search (D-31): Bookhive's and Wikidata's.
-  if (url.pathname.endsWith('/xrpc/buzz.bookhive.searchBooks')) return json(fakeBookSearch(url.searchParams.get('q')))
+  if (url.pathname.endsWith('/xrpc/buzz.bookhive.searchBooks')) {
+    const found = fakeBookSearch(url.searchParams.get('q'))
+    return json({ ...found, books: found.books.map((b) => ({ ...b, ...coverOf(Number(b.id.slice(-4))) })) })
+  }
   if (url.hostname === 'query.wikidata.org') return json(fakeFilmSearch(url.searchParams.get('query')))
   if (url.pathname.includes('/xrpc/')) {
     const m = url.pathname.split('/xrpc/')[1] || ''

@@ -2832,6 +2832,13 @@ await check('deterministic: the same moment gives the same fixture and the same 
   eq(fresh.stdout, createHash('sha256').update(JSON.stringify([f.records, f.snapshot, buildSpaceFixture(PREVIEW_DID, now, { variant: 'routes' }), S.buildSocialFixture(f, now).repos])).digest('hex'), `routes, in a fresh process ${fresh.stderr}`)
 })
 
+await check('the two searches run by themselves, as the iOS app’s exporter runs them', () => {
+  const text = readFileSync(new URL('./preview/shoot.mjs', import.meta.url), 'utf8')
+  const block = (from, to) => text.slice(text.indexOf(from), text.indexOf(to))
+  const { books, films } = new Function(`${block('const FAKE_BOOKS = [', '// Wikidata\'s films as the harness')}${block('const FAKE_FILMS = [', '// A believable empty answer')}return { books: fakeBookSearch, films: fakeFilmSearch }`)()
+  eq([books('clarke').books.map((b) => b.title), films('mwapi:search "arrival"').results.bindings.length], [['Piranesi', 'Jonathan Strange & Mr Norrell', 'The Ladies of Grace Adieu'], 3])
+})
+
 await check('--pictures: each picture at the addresses its server knows, flat and the same at any size, and nowhere else', async () => {
   const P = await import('./preview/pictures.mjs')
   const { OWN_BSKY_PDS, makeSocialNet: netOf } = await import('./preview/socialNet.mjs')
