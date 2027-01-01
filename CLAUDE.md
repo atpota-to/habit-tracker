@@ -92,7 +92,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     TabBar, Sidebar and FocusBar; `ScrollFoot` and
     `scrollEdges.js`, the scroll edges: a bar's fade and a flow's arrow, a
     box's faded edges, spec §5; `Presence`, a list's row arriving and
-    leaving in view, spec §3.5; `charts/`, with
+    leaving in view, spec §3.5; `DashedOutline` and `dashes.js`, the outline
+    of something still to come, never a CSS `dashed` border, §10.60; `charts/`, with
     `RouteLine`, a workout's route as a line, P8.6, and the charts with an
     axis, D-51: `SeriesChart`, `LinesChart`, `MonthHeat`, `WeekdayBars`,
     `SparkPair`, `WeekGrid`; `gallery/`

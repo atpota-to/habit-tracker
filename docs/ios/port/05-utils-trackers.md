@@ -2400,7 +2400,7 @@ pickWords = s.presets.slice(0, 2).map(p => figures.pickName(s, p, { owner: true 
 open = figures.isMeasured(s) ? zero(figures.figureDecimals(s, { owner: true })) : zero(s.scale)      // zero(k) = formatFixed(0, clamp6(k))
 defaults: card = { kind: 'yesno' }, action = 'Log', tile = { value: '0', unit: 'this week', chart: 'bars' }
 k = kindOf(d)
-yesno  → card { kind: 'yesno' }; action 'Done'; tile { value: '0', unit: 'days in a row', chart: 'boxes' }
+yesno  → card { kind: 'yesno' }; action 'Done'; tile { value: '0', unit: 'day streak', chart: 'boxes' }
 count  → card { kind: 'count', value: '0', unit, picks: pickWords }; action `+${s.step || 1}`
          target = paceFor({ substrate: 'number', value: { inputMethod: 'counter', scale: s.scale, goal: d.goal?.type ? d.goal : undefined } })
          tile = target ? { value: '0', unit: unit ? `${unit} today` : 'today', chart: 'ring', max: Math.round(target * 10) / 10 }
@@ -6004,7 +6004,8 @@ number: scale, unit, input, g; byDate = valuesByDate(week) (the WEEK's entries)
        chart: { values, ...ax, label: `${name}, ${withUnit(fmtReal(total, scale), unit)} ${scope}` }, action, summary: `${name}, ${withUnit(fmtReal(total, scale), unit)} ${scope}` }
  toggle: days = cols.map(c => future ? 'future' : today ? (r >= 1 ? 'done' : 'pending') : (r >= 1 ? 'done' : 'missed')); kept = done count
    streak → n = Number(deriveGoalStatus(tracker, entries, { now })?.current) || 0
-            → { kind: 'boxes', value: String(n), unit: n === 1 ? 'day running' : 'days running', chart: { days }, summary: `${name}, ${n}-day streak, ${kept} days done ${scope}` }
+            → { kind: 'boxes', value: String(n), unit: `${streakPeriod(goal)} streak`, chart: { days }, summary: `${name}, ${n}-${streakPeriod(goal)} streak, ${kept} days done ${scope}` }
+              // streakPeriod(g) = PERIOD_LABEL[g?.cadence?.frequency] || 'day' (web spec §10.60; the row's `${n}-${period} streak` asks it too)
    past = non-future count → { kind: 'boxes', value: String(kept), unit: `of ${plural(past, 'day', 'days')}`, chart: { days }, summary: `${name}, ${kept} of ${past} days done ${scope}` }
  rating: min/max (finite else 1/5); values = cols.map(future ? null : dayReal); vals = non-null
    mean = vals.length ? round(avg, 1) : null; pending = thisWeek && todayReal == null
@@ -12553,7 +12554,7 @@ Tiles (`tileModel(T, E, { now, ctx })`):
 |---|---|
 | Run | `kind 'bars'`, `value unit` `14.1 of 20 km`, `chart.pending 5.9`, non-null values `8,6.1` |
 | Water | `ring`, `chart 5/8`, `action.kind 'step'` |
-| Stretch | `boxes`, `5 days running`, days `missed,done,done,done,done,done,pending` |
+| Stretch | `boxes`, `5 day streak`, days `missed,done,done,done,done,done,pending` |
 | Mood | `line`, `meta 'Average 3.3 · not rated today'`, `metaShort 'Average 3.3'` |
 | Strength | `session`, rows `Squat 5×5 · 80 kg \| Bench 5×5 · 55 kg`, `meta '2 of 3 this week'` |
 | Garden log | `quote`, `chart.when 'Thursday'` |
@@ -13201,7 +13202,7 @@ The shape of every preset is the bracketed first word in section 2.33.4.
 |---|---|---|---|
 | Run | `14.1` / `of 20 km` | note `5.9 km to go` | `Run, 14.1 of 20 km this week, 5.9 km to go` |
 | Water | `''` / `''` (the ring: `chart { value: 5, max: 8 }`, action `{ kind: 'step', step: 1, label: 'Add 1 to Water' }`) | | `Water, 5 of 8 glasses today` |
-| Stretch | `5` / `days running` (`chart.days` `missed, done ×5, pending`) | | `Stretch, 5-day streak, 5 days done this week` |
+| Stretch | `5` / `day streak` (`chart.days` `missed, done ×5, pending`) | | `Stretch, 5-day streak, 5 days done this week` |
 | Mood | `''` / `''` (`chart.values [3, 4, 2, 3, 4, 4, null]`, min 1, max 5, `baseline 3.3`) | meta `Average 3.3 · not rated today`, metaShort `Average 3.3` | `Mood, average 3.3 this week, not rated today` |
 | Reading | `4h 31m` / `''` (`Fiction 2h 40m`, `Non-fiction 1h 51m`) | caption `Fiction 59%` | `Reading, 4h 31m this week` |
 | Kitchen reno | `5 of 9` / `''` | caption `Next: Splashback` | `Kitchen reno, 5 of 9 steps done, next Splashback` |
@@ -14190,7 +14191,7 @@ trailing space); `(null, 5)` → `{ ok: true }`;
 | Run (km scale 1, reach sum 200 weekly) | `14.1 of 20 km` |
 | Strength (dataset, count 3 weekly) | `2 of 3` |
 | Garden log (note) | `2 notes` |
-| Meditate (13 days running) | `13-day streak` |
+| Meditate (13 days in a row) | `13-day streak` |
 | Weight (kg scale 1, 718 down to 714) | `−0.4 kg` |
 | Reading (time) | `4h 31m` |
 | Darts (game: win, loss, draw) | `3 played · 1 won` |

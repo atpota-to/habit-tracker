@@ -2178,7 +2178,7 @@ by it.
    the rest offer all three.
 5. **Duplicate and Track this too keep it; a challenge doesn't carry it**, as
    it carries no unit of its own.
-6. **No control on a total, a workout's column or a game's.** Spec §10.60
+6. **No control on a total, a workout's column or a game's.** Spec §10.61
    has what else it leaves open.
 7. **Agent access says it** ("Round what I say to a whole fl oz first"). The
    MCP server's `log` doesn't round: what it is given is stored, and read at

@@ -1489,7 +1489,7 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
   if (k === 'yesno') {
     card = { kind: 'yesno' }
     action = 'Done'
-    tile = { value: '0', unit: 'days in a row', chart: 'boxes' }
+    tile = { value: '0', unit: 'day streak', chart: 'boxes' }
   } else if (k === 'count') {
     card = { kind: 'count', value: '0', unit, picks: pickWords }
     action = `+${formatNum(s.step || 1)}`

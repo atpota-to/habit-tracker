@@ -260,6 +260,31 @@ public struct DayBoxesCounts: Sendable, Hashable {
     }
 }
 
+// MARK: - DashedOutline
+
+/// The dashes of a "still to come" outline (`ui/dashes.js`): a whole number of
+/// them round the box, so the last meets the first as the others do.
+public enum DashedOutlineGeometry {
+    /// The line's weight.
+    public static let width = 1.5
+    /// How long one dash and its gap run to, and the dash's part of that.
+    static let period = 4.6, part = 0.58
+
+    /// How far it is round a box whose corners are `radius` (never past half a side).
+    public static func round(width w: Double, height h: Double, radius: Double) -> Double {
+        let corner = max(0, min(radius, w / 2, h / 2))
+        return 2 * (w + h) - 8 * corner + 2 * .pi * corner
+    }
+
+    /// The dash and the gap, along the line's middle; none for a box with no size.
+    public static func dashes(width w: Double, height h: Double, radius: Double) -> [Double] {
+        let round = round(width: w, height: h, radius: radius)
+        guard w > 0, h > 0, round.isFinite else { return [] }
+        let one = round / max(4, jsRound(round / period))
+        return [one * part, one * (1 - part)]
+    }
+}
+
 // MARK: - MonthGrid
 
 /// A month as a calendar of days (`charts/MonthGrid.jsx`).
