@@ -25,24 +25,20 @@
 
 /* ---- the phone's top row (D0a, D0b) ----------------------------------- */
 
-/* Three parts: the mark (or Back), the sync words while there are any, and
-   the count with Skip. When the words don't fit (./useSyncFit measures),
-   they take a line of their own under the row, at the content's 22px edge. */
+/* Three parts: the mark (or Back), the flow's progress with its count, and
+   Skip. The sync words take a line of their own under the row, at the
+   content's 22px edge. */
 .top {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'start sync end';
+  grid-template-areas:
+    'start bar end'
+    'sync sync sync';
   align-items: center;
   column-gap: var(--s-2);
   min-height: var(--target);
   /* 8px on the left: Back's ring stays on screen (the artboard's padding). */
   padding: calc(var(--safe-top) + 10px) 8px 0 8px;
-}
-
-.top[data-sync='below'] {
-  grid-template-areas:
-    'start . end'
-    'sync sync sync';
 }
 
 .brand {
@@ -65,43 +61,29 @@
   color: var(--ink);
 }
 
-.topEnd {
-  grid-area: end;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-1);
+/* The flow's progress and its count (ui/Progress, as New tracker's bar). */
+.topBar {
+  grid-area: bar;
+  margin-left: var(--s-1);
 }
 
-/* The sync words beside the count (spec 10.5's top right), at their natural
-   width so they are measured whole; under the row, never wider than it. */
+.skip {
+  grid-area: end;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+/* The sync words, on a line of their own under the row while there are any
+   (spec 10.5; as app/FocusLayout's), so they never crowd the bar. */
 .topSync {
   grid-area: sync;
-  justify-self: end;
   display: flex;
-  width: max-content;
-}
-
-.top[data-sync='below'] .topSync {
-  justify-self: start;
   max-width: 100%;
   padding-left: 14px;
 }
 
-.top[data-sync='below'] .topSync > [data-sync] {
+.topSync > [data-sync] {
   margin-top: var(--s-1);
-}
-
-.step {
-  font-size: var(--fs-secondary);
-  line-height: var(--lh-secondary);
-  font-weight: var(--fw-bold);
-  color: var(--dim);
-  white-space: nowrap;
-}
-
-.skip {
-  padding-left: 12px;
-  padding-right: 12px;
 }
 
 .sync {
@@ -378,7 +360,7 @@
 }
 
 .times .note {
-  padding: 0 var(--s-1);
+  padding: 0 6px;
 }
 
 /* D0b's compact time field in a checkbox row: a field outline, 44px tall

@@ -175,9 +175,13 @@
   --kbd-ink: var(--on-ink);
 }
 
+/* --fill-ring: the edge a secondary wears where its fill alone is within a
+   hair of what it sits on (ui/Empty's sunken card sets both: the surface
+   with the field's 3:1 line). None anywhere else. */
 .secondary {
   background: var(--fill);
   color: var(--ink);
+  box-shadow: var(--fill-ring, none);
 }
 
 .outline {

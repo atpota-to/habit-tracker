@@ -2825,6 +2825,24 @@ export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalT
         await store.recordReached('at://did:plc:wkme/app.ethogram.number/none', got)
         ok(S().trackers.length === kept, 'a tracker that is gone')
 
+        // ---- how its tile is drawn (D-58): one word on the record, not an edit, never in someone else's copy
+        const drawnAt = held().updatedAt
+        const queued = () => [...ops.values()].find((o) => o.rkey === copied.rkey && o.collection === C.number)?.record
+        await store.setTileView(copied.uri, 'year')
+        ok(held().tile === 'year' && held().updatedAt === drawnAt && same(held().goal, copied.value.goal), 'a picked picture is kept, and moves nothing else')
+        ok(queued()?.tile === 'year', 'and is on its way to the host')
+        await store.updateTracker(copied, { name: 'Books this year' })
+        ok(held().tile === 'year', 'an edit from a page opened before it keeps it')
+        ok((await store.copyTracker('number', { ...held() }, undefined)).value.tile === 'year', 'Duplicate keeps it')
+        ok(!('tile' in (await store.copyTracker('number', { ...held() }, { uri: 'at://did:plc:other/app.ethogram.number/x', did: 'did:plc:other', handle: 'o.test' })).value), 'Track this too drops it')
+        ops.clear()
+        await store.setTileView(copied.uri, 'year')
+        ok(!ops.size, 'the picture it has already: nothing is written')
+        await store.setTileView(copied.uri, '')
+        ok(!('tile' in held()) && queued() && !('tile' in queued()), 'back to the one it starts with: the field goes')
+        await store.setTileView('at://did:plc:wkme/app.ethogram.number/none', 'year')
+        ok(ops.size === 1, 'a tracker that is gone')
+
         // ---- an Undo puts an entry back in its day's place
         const list = async (substrate, over) => {
           const t = await store.createTracker(substrate, { name: 'Garden', visibility: 'unlisted', ...over })

@@ -5638,6 +5638,8 @@ export async function copyTracker(substrate, record, source, opts = {}) {
   // (someone else's tracker) starts with routes off, as a challenge's clone
   // does; Duplicate (your own) keeps it.
   if (foreign && 'routes' in fields) delete fields.routes
+  // So is how its tile is drawn on their board (D-58).
+  if (foreign) delete fields.tile
   // Nor is a copy linked to Apple Health until its owner links it (docs/ios/port/25).
   delete fields.health
   fields = withHeartVisibility(fields, opts.heart)
@@ -5696,6 +5698,21 @@ export async function recordReached(uri, reached) {
   if (!cur) return
   const { reached: _was, ...rest } = cur.value
   const record = reached.length ? { ...rest, reached } : rest
+  set({ trackers: state.trackers.map((t) => (t.uri === uri ? { ...t, value: record } : t)) })
+  persist()
+  await enqueuePut(svc.TRACKER_COLLECTIONS[substrateOf(cur)], cur.rkey, record, spaceOf(cur))
+}
+/**
+ * How the tracker's tile on the board is drawn (D-58: utils/tileViews.js says
+ * which pictures there are); '' goes back to the one it starts with, and the
+ * record then says nothing. `updatedAt` stays as it was, as for what was
+ * reached: choosing a picture must not move the tile being looked at.
+ */
+export async function setTileView(uri, view) {
+  const cur = noAccount() ? null : currentTracker(uri)
+  if (!cur || (cur.value?.tile || '') === (view || '')) return
+  const { tile: _was, ...rest } = cur.value
+  const record = view ? { ...rest, tile: view } : rest
   set({ trackers: state.trackers.map((t) => (t.uri === uri ? { ...t, value: record } : t)) })
   persist()
   await enqueuePut(svc.TRACKER_COLLECTIONS[substrateOf(cur)], cur.rkey, record, spaceOf(cur))

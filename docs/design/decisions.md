@@ -67,6 +67,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-55 | Full access without paying: a list admins keep, and Anisota's members | Settings, a page for admins, the Support sheet, the badge, the privacy policy, `sql/037` | **decided** 2027-01-01 (the owner); built; the numbered details are defaults |
 | D-56 | The people you follow on Bluesky, from Friends, and a profile that isn't here yet | Friends, someone's profile | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-57 | A challenge counts nearly everything a tracker can, with the trackers you have | Start something together, joining, a challenge's More, groups' boards, `sql/036` | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
+| D-58 | How a tracker's tile on the board is drawn is its owner's to pick | Trackers' board, New tracker's preview, the six tracker lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -111,6 +112,9 @@ one message; its numbered details are defaults chosen while building.
 D-57 (more kinds of challenge, counted with the trackers you have) is the
 owner's ask of the same day; how it works was left to the build, so every
 numbered detail is a default, none yet reviewed.
+D-58 (how a tracker's tile is drawn) is the owner's of the same day too, from
+another; which pictures there are, which goals start as their progress and
+the numbered details are defaults chosen while building.
 
 ---
 
@@ -2394,6 +2398,52 @@ ask for a new one.
 9. **A project is the same steps for everyone.** The board counts the ones
    ticked by hand; a step another tracker ticks can't be worked out by it.
 10. **Not in the iOS app** (iOS spec 00, I-158).
+
+## D-58 · How a tracker's tile is drawn is its owner's to pick
+
+A tile on the board is drawn to fit what it tracks (spec §5): bars for an
+amount, a ring for a daily count, a line for a rating. Nothing could change
+it, and an amount got the week's seven bars whatever its goal was.
+
+**The owner, 2027-01-01**, with a phone shot of the board, Films and Books at
+"0 of 24" over seven empty bars each: "on the tracker page, on any of the
+views maybe, or like specifically the board view, you should be able to edit
+what the default tracker visualization is … I don't think it really makes
+sense to have the visualization show these Monday, Tuesday, Wednesday,
+Thursday, Friday bars, especially because it's like a year-long goal and it
+just started."
+
+**Decision, in two parts.**
+
+1. **A better start.** A tile whose goal adds up over longer than a week (a
+   total for the month, a total in all, one by a date, a monthly limit)
+   starts as the goal's progress where it would have drawn the week's days.
+2. **A pick.** Edit on the board, then a tile, offers every picture the
+   tracker can be drawn as: Progress, This week, Last 12 weeks, This year,
+   Just the figure.
+
+**The record**: an optional `tile` on each of the six tracker lexicons, one of
+`progress`, `week`, `calendar`, `year`, `figure`. Absent is the picture that
+fits. It is a word about a drawing: no figure, goal or streak reads it, and
+nothing server side does. It is public with the rest of a public tracker's
+record. The push to `main` publishes the lexicons.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **The pick is kept on the tracker, so every device has it**, not on this
+   device. Choosing doesn't count as an edit: `updatedAt` stays.
+2. **Picking the default clears the pick**, so the tile follows the goal
+   again when the goal changes.
+3. **A pick that can't be drawn waits.** Progress with its goal taken away
+   draws the default and comes back with the goal; a word from a newer build
+   draws the default too.
+4. **The figure stays, whatever the picture**, but Progress says the goal's.
+5. **A measurement has no week, calendar or bars**: a weight's days don't add
+   up. It has This month (its default), This year and the figure.
+6. **Last week always draws its days.**
+7. **Duplicate keeps the pick; Track this too and a challenge don't carry
+   it.** It is how you like to see it, not what it is.
+8. **Only the web** (iOS spec 00, I-159).
 
 ---
 

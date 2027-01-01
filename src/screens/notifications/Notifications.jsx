@@ -103,11 +103,15 @@ function Line({ n, isNew, profile }) {
         ) : undefined
       }
       leading={
-        group ? (
-          <GroupAvatar did={n.actor_did} name={name} />
-        ) : (
-          <Avatar name={name || n.actor_handle || ''} initials={name || n.actor_handle ? undefined : actorInitials(n)} src={profile?.avatar || undefined} size={40} />
-        )
+        // A new line wears the bell's dot on its face (the word New says it
+        // to a reader; the dot is what the eye finds down a list).
+        <span className={isNew ? s.newLead : s.lead}>
+          {group ? (
+            <GroupAvatar did={n.actor_did} name={name} />
+          ) : (
+            <Avatar name={name || n.actor_handle || ''} initials={name || n.actor_handle ? undefined : actorInitials(n)} src={profile?.avatar || undefined} size={40} />
+          )}
+        </span>
       }
       href={href || undefined}
       linkAs={href ? Link : undefined}

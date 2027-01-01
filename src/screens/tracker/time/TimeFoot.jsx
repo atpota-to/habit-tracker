@@ -6,7 +6,7 @@
 // synced with the clock). One clock runs at a time: Start on another
 // tracker's running clock stops that one and logs it, and the toast says so.
 import { useRef, useState } from 'react'
-import { Button, Icons, Segmented, Select } from '../../../ui'
+import { Button, Icons, Pick, Segmented, Select } from '../../../ui'
 import { setClockCategory, useClock } from '../../../state/trackerStore.js'
 import { openLogSheet } from '../../../app/overlays.js'
 import { useAuth } from '../../../hooks/useAuth.js'
@@ -64,9 +64,9 @@ export default function TimeFoot({ tracker, size = 'lg', className }) {
         </div>
       )}
       <div className={t.footRow}>
-        <Button variant="secondary" size={size} onClick={() => openLogSheet(tracker.uri)} aria-label={`Add past session for ${name}`}>
+        <Pick color={color} size={size === 'lg' ? 'lg' : 'md'} onClick={() => openLogSheet(tracker.uri)} aria-label={`Add past session for ${name}`}>
           Add past
-        </Button>
+        </Pick>
         <Button
           variant="label"
           color={color}

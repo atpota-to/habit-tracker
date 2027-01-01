@@ -94,6 +94,25 @@
   padding-right: max(2px, calc((100% - var(--swatch-n) * var(--swatch)) / (var(--swatch-n) - 1)));
 }
 
+/* Seven 44px circles need about 320px of row. On a narrower one (a 320px
+   phone has 288) they shrink together, so the last never sits on the sixth. */
+@media (max-width: 999.98px) {
+  .spreadMore {
+    container-type: inline-size;
+    --swatch-fit: min(var(--swatch), calc((100cqw - (var(--swatch-n) - 1) * 2px) / var(--swatch-n)));
+  }
+
+  .spreadMore .swatch,
+  .spreadMore .more {
+    width: var(--swatch-fit);
+    height: var(--swatch-fit);
+  }
+
+  .spreadMore .radios {
+    padding-right: max(2px, calc((100cqw - var(--swatch-n) * var(--swatch-fit)) / (var(--swatch-n) - 1)));
+  }
+}
+
 @media (min-width: 1000px) {
   .spreadMore {
     gap: 10px;
