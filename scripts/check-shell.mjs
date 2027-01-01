@@ -2371,12 +2371,13 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
 
 // The boot screen's shape by the address, rendered: an area's is the Trackers
 // list's (760px, from the left), not the 680px column other sub-pages share.
+// And which errors are a screen's code gone after a deploy (RouteError.jsx).
 if (!esbuild) console.log('skip  the boot screen’s shapes  (esbuild is not installed)')
 else {
   const out = await esbuild.build({
     stdin: {
       // A server render asks each store for its server snapshot: its own does.
-      contents: "import React, { createElement as h } from 'react'; const live = React.useSyncExternalStore; React.useSyncExternalStore = (sub, get, server) => live(sub, get, server || get); import { renderToStaticMarkup } from 'react-dom/server'; import { MemoryRouter } from 'react-router-dom'; import BootScreen from './src/app/BootScreen.jsx'; export const boot = (path) => renderToStaticMarkup(h(MemoryRouter, { initialEntries: [path] }, h(BootScreen)));",
+      contents: "import React, { createElement as h } from 'react'; const live = React.useSyncExternalStore; React.useSyncExternalStore = (sub, get, server) => live(sub, get, server || get); import { renderToStaticMarkup } from 'react-dom/server'; import { MemoryRouter } from 'react-router-dom'; import BootScreen from './src/app/BootScreen.jsx'; export const boot = (path) => renderToStaticMarkup(h(MemoryRouter, { initialEntries: [path] }, h(BootScreen))); export { isChunkError } from './src/app/RouteError.jsx';",
       loader: 'jsx',
       resolveDir: ROOT,
     },
@@ -2398,7 +2399,17 @@ else {
       },
     ],
   })
-  const { boot } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+  const { boot, isChunkError } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+  await group('a screen whose code is gone after a deploy reloads the page', () => {
+    for (const [by, words] of [
+      ['Chrome', 'Failed to fetch dynamically imported module: https://ethogram.app/assets/Home-Cwy5oINi.js'],
+      ['Firefox', 'error loading dynamically imported module: https://ethogram.app/assets/Home-Cwy5oINi.js'],
+      ['Safari', 'Importing a module script failed.'],
+      ['Vite, its stylesheet gone with it', 'Unable to preload CSS for /assets/Home-DsoGMzkj.css'],
+    ])
+      ok(isChunkError(new Error(words)), `${by}: ${words}`)
+    ok(!isChunkError(new TypeError("Cannot read properties of undefined (reading 'uri')")) && !isChunkError(null), 'a screen that broke does not')
+  })
   await group('the boot screen takes the shape of the page at its address', () => {
     const shape = (path) => ['listCol', 'subColumn', 'recordPanel', 'homeBody'].filter((c) => new RegExp(`class="[^"]*\\b${c}\\b`).test(boot(path))).join(' ')
     const record = (kind) => `/profile/did:plc:me/app.ethogram.${kind}/3mtgvcvay22k2`

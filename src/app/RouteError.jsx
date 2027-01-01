@@ -11,7 +11,8 @@
 //
 // A screen whose chunk failed to load right after a deploy can't come back
 // by itself: the new service worker dropped the old chunk from its precache,
-// and the old URL now answers with the app's HTML. So when a new build is
+// and the old URL is now a 404 (vercel.json keeps /assets/ out of the rule
+// that answers every other address with the app's HTML). So when a new build is
 // waiting (versionService) or the import failed while online, the page
 // reloads at once, at most once per address in 30 seconds so a chunk that is
 // really missing can't loop.
@@ -47,8 +48,11 @@ const reloadAnyway = () => {
   reload()
 }
 
+// The browsers' words for a module that didn't come, and Vite's for a
+// screen's stylesheet: it asks for that beside the module and reports it
+// first, so a screen whose both are gone says only "Unable to preload CSS".
 const CHUNK_ERROR =
-  /dynamically imported module|Importing a module script failed|error loading dynamically imported module|Failed to load module script|ChunkLoadError|Loading (CSS )?chunk/i
+  /dynamically imported module|Importing a module script failed|error loading dynamically imported module|Failed to load module script|Unable to preload CSS|ChunkLoadError|Loading (CSS )?chunk/i
 
 function messageOf(error) {
   if (!error) return ''

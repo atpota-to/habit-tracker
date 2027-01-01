@@ -2340,6 +2340,18 @@ with the legacy CSS.
   runtime caching.
 - `public/sw-push.js` (the reminders' push and notificationclick handlers) is
   imported by the generated worker (`importScripts`).
+- The build's files under `/assets/` have their hash in their name.
+  `vercel.json` keeps them out of the rule that answers every other address
+  with `index.html`, so one that is gone is a 404: a page open since before a
+  deploy reloads (`app/RouteError.jsx`), and a worker installing a build
+  whose file is missing fails and tries again later, where the app's HTML
+  would have been kept as that file. They may be used for a day without
+  asking (`max-age=86400`), so the worker's first install takes what the page
+  just fetched instead of asking for each again. A day and not a year, since
+  a 404 there may be sent with the same header, and a device that kept one
+  can't install the build it belongs to until it runs out. Everything else,
+  `/app.js`, `index.html` and `sw.js` with it, is checked with the server
+  every time.
 - The launch update gate (`utils/updateGate.js`, started in `main.jsx`): on
   a cold open the worker serves the last build this device saw, so the gate
   forces `registration.update()` beside the session check, and AppRoot keeps
