@@ -207,7 +207,9 @@ const sameMade = (a, b) => !!a && a.length === b.length && a.every((v, i) => v =
 // did -> key -> `made`, as this page last stored or read it. None for an
 // account: its next save writes every row, over whatever is there.
 const stored = new Map()
-const unsaved = new Map() // did -> { fields, n }: its last save, not yet begun
+const heads = new Map() // did -> the head's text as this page last stored or read it
+const shared = new Set() // dids another tab has saved rows of since this one last wrote or read them all
+const unsaved = new Map() // did -> { fields, n, loaded }: its last save, not yet begun
 const asked = new Map() // did -> how many saves it was given (`n` of the last)
 const over = new Map() // did -> the last of them that is done with, stored or not (`behind`)
 const left = new Map() // did -> how often it was left here (forgetCopy): a save from before drops out
@@ -219,12 +221,18 @@ let timer = null
 let lastSave = 0
 let saving = null
 
-/** Save `fields` of `did`, in a moment. Called after every change; each call replaces the last. */
-export function saveCopy(did, fields) {
+/**
+ * Save `fields` of `did`, in a moment. Called after every change; each call
+ * replaces the last. `loaded`, when a load has just brought them, is the copy's
+ * stamp as it began (copyStamp). What another tab saved before that is older
+ * than they are, and may be in a row this page has stored already and wouldn't
+ * write again, so all of them are written.
+ */
+export function saveCopy(did, fields, { loaded } = {}) {
   if (!inRows()) return void writeOld(did, JSON.stringify(fields))
   const n = (asked.get(did) || 0) + 1
   asked.set(did, n)
-  unsaved.set(did, { fields, n })
+  unsaved.set(did, { fields, n, loaded: loaded ?? unsaved.get(did)?.loaded })
   saveSoon()
 }
 function saveSoon() {
@@ -232,14 +240,17 @@ function saveSoon() {
   timer = setTimeout(saveNow, Math.max(SAVE_AFTER_MS, SAVE_EVERY_MS - (Date.now() - lastSave)))
 }
 
+/** What `saveCopy` is told a load began with. Never throws. */
+export const copyStamp = (did) => (inRows() && stored.has(did) ? headText(did).catch(() => undefined) : undefined)
+
 /** Begin the next save now. Resolves when it, or the one under way, is done with. */
 export function saveNow() {
   if (timer) clearTimeout(timer)
   timer = null
   if (!saving && unsaved.size) {
-    const [did, { fields, n }] = unsaved.entries().next().value
+    const [did, { fields, n, loaded }] = unsaved.entries().next().value
     unsaved.delete(did)
-    saving = save(did, fields).finally(() => {
+    saving = save(did, fields, loaded).finally(() => {
       over.set(did, Math.max(over.get(did) || 0, n))
       lastSave = Date.now()
       saving = null
@@ -255,7 +266,7 @@ export async function saveOnLeaving() {
   hurry = false
 }
 
-async function save(did, fields) {
+async function save(did, fields, loaded) {
   const before = left.get(did)
   const mine = () => left.get(did) === before
   let given = false // up: what the database still does of this save counts for nothing
@@ -265,6 +276,11 @@ async function save(did, fields) {
   let again = true
   while (Date.now() >= downUntil) {
     try {
+      if (loaded && stored.has(did)) {
+        const head = await headText(did)
+        if (head !== heads.get(did)) shared.add(did)
+        if (shared.has(did) && head === (await loaded)) stored.delete(did)
+      }
       const done = await writeRows(did, fields, may)
       if (done === 'stored') return void (behind.delete(did), unread.delete(did))
       if (done === 'left') return notHeld()
@@ -323,6 +339,7 @@ async function writeRows(did, fields, may) {
         const held = s.get(head)
         held.onsuccess = () => {
           whole = !!held.result
+          if (held.result?.text !== heads.get(did)) shared.add(did)
           if (whole) write()
         }
         return { result: true }
@@ -332,6 +349,8 @@ async function writeRows(did, fields, may) {
     )
     if (!done) return 'left'
     if (!whole) return 'gone'
+    heads.set(did, puts.at(-1).text)
+    if (!before) shared.delete(did)
   }
   if (!may()) return 'left'
   stored.set(did, new Map([...rows].map(([key, row]) => [key, row.made])))
@@ -411,7 +430,8 @@ export async function openCopy(did) {
 }
 const openMs = () => (typeof navigator !== 'undefined' && navigator.onLine === false ? OFFLINE_OPEN_MS : OPEN_MS)
 // Another whenever the copy is: the old value, or the head's text. Null for no copy.
-const stampOf = async (did) => oldText(did) ?? (await withRows('readonly', (s) => s.get(headOf(did)), openMs()))?.text ?? null
+const headText = async (did, ms = ANSWER_MS) => (await withRows('readonly', (s) => s.get(headOf(did)), ms))?.text ?? null
+const stampOf = async (did) => oldText(did) ?? (await headText(did, openMs()))
 // `stamp` undefined: it couldn't be read.
 async function readCopy(did) {
   const ms = openMs()
@@ -448,6 +468,8 @@ async function fieldsOf(did, rows) {
     }
     fields.entriesByTracker = entries
     stored.set(did, new Map([...rowsOf(did, fields)].map(([key, row]) => [key, row.made])))
+    heads.set(did, at.get(headOf(did)))
+    shared.delete(did)
     return fields
   } catch {
     return null // one that doesn't read is no copy

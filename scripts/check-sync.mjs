@@ -2187,6 +2187,51 @@ check('a page on its way out saves at once, and two tabs keep each other’s row
   tab.close()
 })
 
+check('a row an older load of another tab left in the copy is put right by this one’s next', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER, tea: { ...WATER, name: 'Tea' } } } })
+  const [water, tea] = ['water', 'tea'].map((k) => w.uri('number', k))
+  const d = await w.device().open()
+  await d.store.logNumber(d.tracker(water), 3)
+  await d.settle()
+  const tab = await tabOf(w, d)
+  const held = () => d.copy().entriesByTracker[water][0].value.value
+  // The other reads the host; 4 and 5 are logged here, sent and read back
+  // before its answer comes, and it saves what it read.
+  let go
+  const gate = new Promise((r) => (go = r))
+  w.host.listed = (c) => (c === TC.entry ? gate : undefined)
+  await d.store.logNumber(d.tracker(water), 4)
+  await d.settle()
+  const loading = tab.store.load()
+  await wait(30)
+  w.host.listed = null
+  await d.store.logNumber(d.tracker(water), 5)
+  await d.settle()
+  await d.load()
+  await d.settle()
+  eq(held(), 5)
+  go()
+  await loading
+  await tab.settle()
+  eq(held(), 4, 'the older one over it')
+  // Nothing about Water is new here, and the copy is this tab’s again all the same.
+  await d.store.stepCounter(d.tracker(tea), 1)
+  await d.settle()
+  await d.load()
+  await d.settle()
+  eq(held(), 5, 'put right')
+  // Alone, a load that brings nothing new writes nothing.
+  tab.close()
+  const saves = d.idb.saves.length
+  await d.load()
+  await d.settle()
+  eq(d.idb.saves.length, saves, 'nothing to save')
+  d.close()
+  await d.open()
+  eq(Object.values(d.days(water)), [5])
+  d.close()
+})
+
 check('a log another tab sent is let go of: later ones show over it, and the next tap is on top of them', async () => {
   const w = world({ records: { [TC.number]: { water: WATER } } })
   const uri = w.uri('number', 'water')

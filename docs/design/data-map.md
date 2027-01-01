@@ -474,6 +474,9 @@ than the one last stored are written, all in one transaction.
   a page that ends within that tenth of a second while another tab has sent the
   op it queued, and a load that read the host before another tab logged and
   saves after it. The next launch paints without that log until its load lands.
+  Until then the next load in either tab puts it right: where another tab has
+  saved since this one last wrote every row, and not while the load was out, its
+  save writes them all (`copyStamp`).
 - **One that can't be brought up to date is given up, never left behind.** A
   save the browser dropped is made once more at once. With no room, or a
   database that doesn't open or answer (5 seconds; 3 at launch, 15 offline),

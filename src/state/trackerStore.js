@@ -224,7 +224,7 @@ const isOnline = () => (typeof navigator === 'undefined' ? true : navigator.onLi
 //
 // Called after set() and before the op is queued. What changed is told by its
 // reference (deviceCopy.js#rowsOf), so a slice is never changed in place.
-function persist() {
+function persist({ loaded } = {}) {
   if (!did) return // signed out: nothing to save, and no key to save it under
   if (!mayWriteHere(did)) return // the account is being deleted, or this tab missed its end
   if (_opening) return // the copy isn't read yet: over it, this would be nothing at all
@@ -251,7 +251,7 @@ function persist() {
     checkinRecords: state.checkinRecords,
     levelSaid: state.levelSaid,
     known: [...known],
-  })
+  }, { loaded })
 }
 // Your Bluesky lists, as this device last read them (D-36). Kept apart from
 // the copy: they are long, and change only when they are read.
@@ -873,6 +873,7 @@ export async function load({ launch = false } = {}) {
   const gen = sessionGen
   const seq = ++loadSeq
   const token = beginLoad()
+  const copyAt = deviceCopy.copyStamp(did)
   // Snapshot the running-clock epoch: if the user starts/stops the clock while
   // these reads are in flight, the PDS snapshot below is stale for the clock.
   const timerEpochAtStart = timerEpoch
@@ -1027,7 +1028,7 @@ export async function load({ launch = false } = {}) {
     const conflicts = findSessionConflicts(slices.entriesByTracker)
     const timerConflicts = sameData(state.timerConflicts, conflicts) ? state.timerConflicts : conflicts
     set({ status: 'ready', ...slices, runningTimer: running, timerConflicts, partsAt: partsRead ? Date.now() : state.partsAt, folderPartsAt: folderPartsRead ? Date.now() : state.folderPartsAt, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
-    persist()
+    persist({ loaded: copyAt })
     if (goneParts.length) deleteParts(goneParts).catch(() => {})
     if (goneFolderParts.length) deleteFolderParts(goneFolderParts).catch(() => {})
     settleClock(clock)
