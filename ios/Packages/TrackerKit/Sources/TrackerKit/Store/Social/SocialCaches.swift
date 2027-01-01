@@ -32,7 +32,7 @@ import Observation
     public private(set) var challengeNotesKept: KeptNotes
     public private(set) var repliesKept: KeptReplies
     public private(set) var spaceFieldShare: SpaceFieldShare
-    /// A moderator's queue and what they did since, in memory only (web D-52).
+    /// A moderator's queue and what they did since, in memory only (web D-53).
     public private(set) var moderator: ModeratorStore
     /// What the index said a moderator took down, kept ten minutes.
     public private(set) var moderated: ModeratedReads

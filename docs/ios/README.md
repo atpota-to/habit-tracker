@@ -72,7 +72,7 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
-- **Moderators' controls (web D-52, `port/28`, C-320 to C-324), on 1 January 2027, in a cloud
+- **Moderators' controls (web D-53, `port/28`, C-320 to C-324), on 1 January 2027, in a cloud
   session with no Mac**: an account the server names can hide a record for everyone, keep an
   account off feeds or stop showing it, from the menus that carry Report and from a Moderation
   page in Settings, and nobody is told. Carried twice that day: as first written, then again
@@ -133,7 +133,7 @@ Connect and the upload. When the setting is live, sign in once on a simulator
 through the app's own scheme, `app.ethogram://oauth/callback`: no build has done
 it yet.
 
-**A moderator's controls were written on 1 January 2027, on Linux (web D-52,
+**A moderator's controls were written on 1 January 2027, on Linux (web D-53,
 `port/28-moderation.md`), and the app has not been compiled since.** The
 package builds and its tests pass there; every app file touched or added
 was parsed (`swiftc -frontend -parse`), which proves only that it is Swift.
@@ -751,7 +751,7 @@ give `scripts/preview/shoot.mjs` the same route, variant and moment (it needs
 | `port/25-health-opt-in.md` | I-12 decided: the Apple Health opt-in flow; where figures go, sensitive types, every entry point and its exact copy, the consent gate (`HealthGate`) and device file, App Review, privacy label and manifest |
 | `port/26-health-history.md` | How far back Apple Health fills a tracker in, and which past workouts: the step, what is kept, reading and copying years; amends 20 and 25; settles I-105 |
 | `port/27-bluesky-graph.md` | Your Bluesky follows and blocks counted here, live (web D-36): the rules, the reads, the store, the screens and their exact words; amends 01, 02, 03, 06, 11 and 13 |
-| `port/28-moderation.md` | What a moderator can do (web D-52): the pure model and its fixture, the session's capability, the probe, the queue and the actions, the five reads that ask a new view first, the page gate, the menus' items, the confirm, the Moderation page, the preview flags; amends 02, 03, 06, 11, 12 and 13 |
+| `port/28-moderation.md` | What a moderator can do (web D-53): the pure model and its fixture, the session's capability, the probe, the queue and the actions, the five reads that ask a new view first, the page gate, the menus' items, the confirm, the Moderation page, the preview flags; amends 02, 03, 06, 11, 12 and 13 |
 
 Beside them: [app-review.md](app-review.md) (the review notes, the privacy
 label, the lines the policy needs, the release build) and
@@ -2189,7 +2189,7 @@ clean-up is its row of the account-change hub (C-129).
   and 24 §10.4's eight sandbox steps, logged here. After F7.3; needs S0.7
   deployed and N6.5.
 
-- [ ] **F7.5** Moderators' controls (web D-52; `port/28-moderation.md`, 00's
+- [ ] **F7.5** Moderators' controls (web D-53; `port/28-moderation.md`, 00's
   C-320 to C-324). **Written on 1 January 2027 on Linux, and again after
   the web's review that day; not built.**
   TrackerKit is done and tested there: `Moderator` (held to
@@ -3753,8 +3753,8 @@ What the research could not confirm without Xcode, and what the build found:
   - Not in this: the badge beside your name (I-144) and Notifications from Home's bell (I-145), which are still the
     owner's to ask for.
   - The next free numbers, with what `main` had taken meanwhile: C-320 and I-150.
-- 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-52, plan Phase 27: this is
-  P27.3; `port/28-moderation.md`, new; 00's C-320 to C-324). **Only TrackerKit was built and tested. The app
+- 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-53, plan Phase 28: this is
+  P28.3; `port/28-moderation.md`, new; 00's C-320 to C-324). **Only TrackerKit was built and tested. The app
   was only parsed: it has not been built, run or seen with any of this.** Written in two passes the same day,
   the second after the web's review changed the web and `sql/036` under it.
   - TrackerKit, new: `Util/Social/Moderator.swift` (the port of `src/utils/moderator.js`, every word) and
@@ -3809,4 +3809,4 @@ What the research could not confirm without Xcode, and what the build found:
     moderator's page could go by the older of two answers; the web's hook was rewritten and both apps go by
     one rule now, C-320), a short address that skipped the probe, and a list's filter that compared a record
     with a word.
-  - The next free numbers: C-325 and I-150. `main` took C-311 to C-319 and I-147 to I-149 while this was written, and D-49 to D-51 on the web, so what is here was renumbered before `main` was merged in again: the rulings were written as C-311 to C-315, the web's decision as D-49 (plan Phase 24, spec §10.53). No question was added.
+  - The next free numbers: C-325 and I-152. `main` took C-311 to C-319 and I-147 to I-151 while this was written, and D-49 to D-52 on the web, so what is here was renumbered before `main` was merged in again, twice: the rulings were written as C-311 to C-315, the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56). No question was added.

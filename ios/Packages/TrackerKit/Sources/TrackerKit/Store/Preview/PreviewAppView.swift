@@ -458,7 +458,7 @@ struct PreviewAppView: Sendable {
             "trackerapp_referrals": referrals,
             "trackerapp_challenge_leaderboard": leaderboard,
             "trackerapp_levels": levels,
-            // sql/036 (web D-52): the views beside those, which differ from
+            // sql/036 (web D-53): the views beside those, which differ from
             // them only by who a moderator keeps off the feeds or took down.
             // With nobody moderated each is the one it stands beside;
             // `PreviewModeration.rows` filters both as they are read.

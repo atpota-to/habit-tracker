@@ -67,7 +67,7 @@ export async function loadChallengeStandings(uri, { viewerDid = null, least = fa
   if (dark(uri)) return { ...none, answered: false, failed: false }
   try {
     // The board's own view leaves out a participant a moderator stopped
-    // showing, and a hidden challenge's rows (sql/036, D-52); on an index
+    // showing, and a hidden challenge's rows (sql/036, D-53); on an index
     // without it, the leaderboard itself.
     const { data, error, count } = await onView(STANDINGS, LEADERBOARD, (from) =>
       from
