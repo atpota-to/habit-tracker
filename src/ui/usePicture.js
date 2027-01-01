@@ -14,7 +14,8 @@ export function usePicture(...addresses) {
   const n = failed.key === key ? failed.n : 0
   const onError = () => {
     setFailed({ key, n: n + 1 })
-    noteUndrawn(tries[n])
+    // Not while one is left to try: the same picture, drawn elsewhere on the page, would be taken away for another address.
+    if (n + 1 === tries.length) tries.forEach(noteUndrawn)
   }
   return { src: tries[n] || null, onError }
 }

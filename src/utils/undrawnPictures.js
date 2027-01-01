@@ -1,7 +1,7 @@
-// The picture addresses that didn't draw since this page opened, so that
-// whoever holds another address of the same picture gives that one instead
-// (hooks/useAvatarUrl.js: Bluesky's picture host, then the account's own).
-// Kept in memory only; `ui/usePicture.js` says which failed.
+// The addresses of pictures that didn't draw since this page opened, at any size
+// they were asked for, so that whoever holds another address of the same picture
+// gives that one instead (hooks/useAvatarUrl.js: Bluesky's picture host, then the
+// account's own). Kept in memory only; `ui/usePicture.js` says which failed.
 
 const undrawn = new Set()
 const listeners = new Set()

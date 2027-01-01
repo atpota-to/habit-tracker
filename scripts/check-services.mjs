@@ -1597,6 +1597,23 @@ await check('a picture imported from Bluesky whose address there doesn’t draw:
   })
 })
 
+await check('…but not while a small copy of it draws: no face on the page loses its picture', async () => {
+  await withDirectory(async (dir) => {
+    const M = await load({ Avatar: 'src/hooks/useAvatarUrl.js', Face: 'src/ui/Avatar.jsx', React: 'react' }, DRAWN)
+    const at = (preset) => `https://cdn.bsky.app/img/${preset}/plain/${ME}/${CID}`
+    // The sidebar's, drawn; then the connection is lost and You is opened, its whole picture never held.
+    const sidebar = M.React.renderHook(() => M.Avatar.useAvatarUrl(ME, blobRef(), at('avatar')))
+    sidebar.render()
+    const you = M.React.renderHook(() => M.Face.default({ name: 'Mira Okafor', size: 60, src: at('avatar') }).props.children[1]?.props)
+    you.render()
+    you.result.onError()
+    await tick()
+    eq(you.result.src, at('avatar_thumbnail'))
+    eq(sidebar.result, at('avatar'))
+    eq(dir.asked, 0, 'and its host isn’t looked for')
+  })
+})
+
 await check('where someone’s pictures are: kept once known, asked again after a lookup that failed', async () => {
   await withDirectory(async (dir) => {
     const I = await load('src/utils/images.js')
