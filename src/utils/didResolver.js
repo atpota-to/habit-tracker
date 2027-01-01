@@ -1,9 +1,18 @@
 // DID resolution: handle -> DID -> DID document -> PDS endpoint, plus helpers to
 // read records straight from a user's PDS (custom collections aren't indexed by
 // the AppView). Adapted from anisota's didResolver, trimmed of logging/modals.
+//
+// Where someone's records are is remembered for a few minutes
+// (briefMemory.js), for reads that go through `fromTheirHost`: most pages
+// about a person ask their host several things, and the directory lets no
+// browser keep its answer. An account can move, and the host it left may
+// answer for a while that there is no such record, so nothing a remembered
+// host refuses is believed until the directory has been asked again.
+// `resolvePdsEndpoint` always asks the directory.
 
-import { fetchFromPlcDirectory } from './plcDirectoryService.js'
+import { buildPlcDirectoryUrl, fetchFromPlcDirectory } from './plcDirectoryService.js'
 import { buildXrpcUrl } from './appViewService.js'
+import { briefMemory } from './briefMemory.js'
 import { foreign } from './foreign.js'
 import { isRecordMissing, isRecordNotFound } from './recordNotFound.js'
 
@@ -60,16 +69,64 @@ export function extractPdsEndpoint(didDoc) {
   return pdsService?.serviceEndpoint || null
 }
 
+const hosts = briefMemory() // hostKey → { did, pdsEndpoint, didDoc }
+const asking = new Map() // hostKey → that, on its way
+// By the address asked, so another directory (plcDirectoryService.js) starts with none.
+const hostKey = (did) => (did.startsWith('did:plc:') ? buildPlcDirectoryUrl(did) : did)
+
+/** Ask where a DID's records are. One question at a time for each; a failure is kept by nobody. */
+function askHost(did, asked = did) {
+  const key = hostKey(did)
+  if (asking.has(key)) return asking.get(key)
+  const answer = fetchDidDocument(did)
+    .then((didDoc) => {
+      const pdsEndpoint = extractPdsEndpoint(didDoc)
+      if (!pdsEndpoint) throw new Error(`No PDS endpoint found for ${asked} (${did})`)
+      const found = { did, pdsEndpoint, didDoc }
+      hosts.set(key, found)
+      return found
+    })
+    .finally(() => asking.delete(key))
+  asking.set(key, answer)
+  return answer
+}
+
+const didOf = async (handleOrDid) => (handleOrDid.startsWith('did:') ? handleOrDid : resolveHandleToDid(handleOrDid))
+
 // handle|DID -> { did, pdsEndpoint, didDoc }.
 export async function resolvePdsEndpoint(actorHandleOrDid) {
-  let did = actorHandleOrDid
-  if (!actorHandleOrDid.startsWith('did:')) {
-    did = await resolveHandleToDid(actorHandleOrDid)
+  return askHost(await didOf(actorHandleOrDid), actorHandleOrDid)
+}
+
+/**
+ * Read something off someone's host: `read(pdsEndpoint)`, which throws
+ * whatever the host refuses. Their host is the one remembered, or the
+ * directory's word. When a remembered one refuses (a record it doesn't have
+ * included) the directory is asked again: where the account has moved, `read`
+ * runs at its new host, and where it hasn't, the refusal stands. A host that
+ * failed is forgotten, so trying again asks the directory too; one that says
+ * there is no such record has answered. `fresh` asks the directory first.
+ */
+export async function fromTheirHost(did, read, { fresh = false } = {}) {
+  const key = hostKey(did)
+  const held = fresh ? null : hosts.get(key)
+  let refused = null
+  if (held) {
+    try {
+      return await read(held.pdsEndpoint)
+    } catch (e) {
+      refused = e
+      hosts.drop(key, held)
+    }
   }
-  const didDoc = await fetchDidDocument(did)
-  const pdsEndpoint = extractPdsEndpoint(didDoc)
-  if (!pdsEndpoint) throw new Error(`No PDS endpoint found for ${actorHandleOrDid} (${did})`)
-  return { did, pdsEndpoint, didDoc }
+  const found = await askHost(did)
+  try {
+    if (refused && found.pdsEndpoint === held.pdsEndpoint) throw refused
+    return await read(found.pdsEndpoint)
+  } catch (e) {
+    if (e?.code !== 'RecordNotFound') hosts.drop(key, found)
+    throw e
+  }
 }
 
 // What a refusal's body says: an XRPC error, or some hosts' plain text; never a web page.
@@ -85,12 +142,17 @@ function refusalWords(body) {
 
 // Public, unauthenticated read of a single custom record from its owner's PDS,
 // held to what a record can say (foreign.js). `own`: it is the signed-in
-// account's, which an edit writes back, so it comes whole. A refusal carries
-// its `status`, and `code: 'RecordNotFound'` when there is no such record, as
-// the host says or as its list shows (recordNotFound.js): a 404 without it is
-// no answer (it is what a server in front of the host says).
+// account's, which an edit writes back, so it comes whole and from the host
+// the directory names now. A refusal carries its `status`, and `code:
+// 'RecordNotFound'` when there is no such record, as the host says or as its
+// list shows (recordNotFound.js): a 404 without it is no answer (it is what a
+// server in front of the host says).
 export async function getRecordFromPds(handleOrDid, collection, rkey, { own = false } = {}) {
-  const { did, pdsEndpoint } = await resolvePdsEndpoint(handleOrDid)
+  const did = await didOf(handleOrDid)
+  return fromTheirHost(did, (pdsEndpoint) => recordAt(pdsEndpoint, did, collection, rkey, own), { fresh: own })
+}
+
+async function recordAt(pdsEndpoint, did, collection, rkey, own) {
   const url = `${pdsEndpoint}/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(
     did,
   )}&collection=${encodeURIComponent(collection)}&rkey=${encodeURIComponent(rkey)}`
