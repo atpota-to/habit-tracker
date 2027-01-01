@@ -1175,7 +1175,18 @@ template (D-28) matches only a workout of its sport (one naming no sport,
 any workout), so a count reads in that sport's nouns; a workout still
 matches a plain form's template, as any form does. The public
 board leaves out a participant whose tracker's dimension differs from the
-challenge's (`sql/025_units.sql`). A joined
+challenge's (`sql/025_units.sql`). In a group's challenge your public
+trackers can count beside those in its space (D-57): the participant record,
+which is in the space, names the public tracker, never the reverse, and the
+board reads what such a member logged from the index, else from their own host
+(`services/memberTrackers.js#loadMemberTrackers`, only for the people whose
+record names one, and only their own; one that can't be read shows no figure).
+`joinChallenge(challenge, tracker)` again is Count it with another tracker:
+the same record with the new tracker, its `createdAt` kept. A template that
+says what it counts from another app (`template.connection`) is anyone's
+record, so it is read only through `utils/challenge.js#templateConnection`; a
+clone of one is a connected tracker, and Books and Films go in your own repo,
+off your profile, when the challenge is a group's (D-31). A joined
 challenge you didn't create is read with `getRecordFromPds(ownerDid,
 collection, rkey)` (PDS) through `hooks/useChallengeRecord.js`. Public
 cross-user standings come from `services/challengeService.js#loadChallengeStandings`
@@ -1186,7 +1197,9 @@ screen draws, public or group); group standings from the members' repos
 `utils/challenge.js` (`rankDescriptor`, `challengeProgressFor`, `rankParticipants`,
 `CHALLENGE_SUBSTRATES`, `buildTemplate`, `metricFor`, `goalAggregation`),
 `utils/challengeView.js`, `utils/groups.js` (rows, ranks, `gapWords`,
-`challengeColor`, New challenge's draft) and `utils/challengeEdit.js` (owner
+`challengeColor`, New challenge's draft, what it is counted with),
+`utils/challengeMake.js` (the kinds New challenge sets up with New tracker's
+editors) and `utils/challengeEdit.js` (owner
 edit, leaving).
 
 **Game challenges.** `constants/kinds.js#isChallengeEligible` allows `game`,
@@ -1478,7 +1491,7 @@ spec §7 voice when you touch them; "lexicon" is jargon):
 | Couldn't queue an offline change. | error |
 | This clock's tracker is gone, so its session wasn't saved. / This clock's tracker hasn't loaded yet. Try again in a moment. | info, 4 s |
 | Trackers in a private space can't be added to a dashboard yet. | error |
-| A tracker in a group’s space can’t be in an area. / A project can only link to a private tracker kept in the same space. / Only a tracker kept in the same place as the challenge can join it. / Likes aren't available in a private space yet. / Replies aren't available in a private space yet. (the leak refusals, `LEAK_REFUSED`) | error |
+| A tracker in a group’s space can’t be in an area. / A project can only link to a private tracker kept in the same space. / A tracker in a private space can’t count for a challenge outside it. / Likes aren't available in a private space yet. / Replies aren't available in a private space yet. (the leak refusals, `LEAK_REFUSED`) | error |
 | Trackers in a private space can't be in a check-in. | error |
 | Resting pulse wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet. / …which isn’t available here. (`utils/areas.js#privateUnsavedWords`: a personal-space tracker an area edit couldn't keep, §2.6) | error |
 | You can have up to 32 check-ins. | info |
@@ -1955,7 +1968,10 @@ PDS. Pure parts: `utils/reminders.js`; design: `docs/design/reminders.md`.
 ### 3.17 `services/challengeService.js` (AV; never throws)
 
 A public challenge's cross-user board and who is in it, read from the
-`trackerapp_challenge_leaderboard` view (`sql/022`) and the indexed challenge
+`trackerapp_challenge_leaderboard` view (`sql/036`, D-57; its `measure`, asked
+for only where a board needs it, says what a `total` is: a sum, an average, a
+form's rows, one column, a project's steps or days; while the database has
+025's view such a board answers as not online) and the indexed challenge
 and participant rows. Each answers empty when the AppView is dark and says
 whether it answered, so a screen can tell "nobody yet" from "not on yet" and
 from "couldn't read it": `loadChallengeStandings(uri, { viewerDid, least, limit =

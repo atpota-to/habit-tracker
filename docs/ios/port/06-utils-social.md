@@ -2016,7 +2016,8 @@ board must never rely on it.
 - `notInvited(challenge, viewerDid)`: a space challenge → false; `allow` =
   allowlist array; `allow.length > 0 && !(viewerDid && allow.includes(viewerDid))`.
 - `actionWords(main, name)`: no `main.label` → `''`; `n = jsTrim(name)`; `!n` or
-  label contains `n` or kind `milestone` → label; kind start/stop/unarchive →
+  label contains `n` or kind `milestone`, `support` or `library` (`Add a book`,
+  `Log a film`, since 2027-01-01) → label; kind start/stop/unarchive →
   `${label} ${n}`; label `Add a note` → `Add a note to ${n}`; `Pick one` →
   `Pick one for ${n}`; `Write an entry` → `Write in ${n}`; else `${label}: ${n}`.
 - `qualifyWords(challenge, tracker)`:
@@ -2056,8 +2057,12 @@ board must never rely on it.
 { id: 'notes', title: 'Entries', sub: 'Books finished, walks', icon: 'notes', substrate: 'list', inputMethod: 'note' },
 ```
 
-- `sourceTrackers(trackers)`: not archived, substrate in `CHALLENGE_SUBSTRATES`,
-  and not (number with a truthy `connection`).
+- `sourceTrackers(trackers)`: not read only (archived or past a free limit),
+  substrate in `CHALLENGE_SUBSTRATES`. One that fills itself in (a `connection`:
+  Books, Films, From another app) is among them since 2027-01-01, as it was
+  always able to join one; its template never carries the connection.
+- `sourceNote(tracker)` (2027-01-01) = `hasConnection(tracker) ? 'Anyone who joins with a
+  new tracker logs it by hand.' : ''`, said under it once it is picked.
 - `metricOf(draft, trackers)`: source `tracker` → found by `trackerUri` →
   `out = { substrate, inputMethod: inputMethod || null, unit: jsTrim(unit || ''), scale: clamp6(v.scale), rating: v.rating || null }`;
   (new) `dim = measureFor(t)?.dimension` → `out.unit = base.unit`, `out.scale =
@@ -2126,10 +2131,11 @@ board must never rely on it.
   group → `!!draft.group && at === draft.group`; else `!at && visibility === 'public'`.
 - `takePartWords(tracker, draft, spaceOf)`: name = `jsTrim(tracker.value.name) || 'your tracker'`;
   binds → `{ label: `Take part, counting ${name}`, description: '' }`; label
-  `'Take part with a tracker set up for it'`; no tracker → no description; in a space →
-  `${name} is in a private space, so a new one set up the same way counts for you${group ? ' in the group' : ''}.`;
-  not group and not public → `${name} is off your profile, so a new public one set up the same way counts for you.`;
-  group → `${name} isn’t in the group, so a new one set up the same way counts for you there.`; else ''.
+  `'Take part with a tracker set up for it'`; no tracker → no description;
+  `how = hasConnection(tracker) ? 'you log by hand' : 'set up the same way'` (2027-01-01); in a space →
+  `${name} is in a private space, so a new one ${how} counts for you${group ? ' in the group' : ''}.`;
+  not group and not public → `${name} is off your profile, so a new public one ${how} counts for you.`;
+  group → `${name} isn’t in the group, so a new one ${how} counts for you there.`; else ''.
 - `setupLeaves(tracker, draft, spaceOf)`: `at = tracker && spaceOf(tracker)`; none → false;
   `!(draft.where === 'group' && draft.group === at)`.
 - `challengeFields(draft, { trackers, myDid })`: no metric → nil;

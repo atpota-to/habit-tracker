@@ -289,7 +289,8 @@ group('challenge lines · what they add up', () => {
   const streak = { ...KM, goal: { type: 'streak', cadence: { frequency: 'daily' } } }
   eq([L.linesMeasure(streak), L.linesMeasure(streak, { space: true })], ['days', null], 'a streak: the days logged on a public board, no line in a group')
   eq(L.linesMeasure({ ...KM, goal: { type: 'reach', aggregation: 'mean', targetValue: 50 } }, { space: true }), null, 'an average has no running total')
-  eq(L.linesMeasure({ ...KM, substrate: 'time' }), null, 'a public board doesn’t measure time: no lines from the index')
+  eq(L.linesMeasure({ ...KM, substrate: 'time' }), 'total', 'a public board adds time up too')
+  eq(L.linesMeasure({ ...KM, goal: { type: 'reach', aggregation: 'mean', targetValue: 50 } }), null, 'an average on a public board: a board, and no line')
   eq(L.linesMeasure({ ...KM, substrate: 'time' }, { space: true }), 'total', 'a group’s does')
   eq(L.linesMeasure({ substrate: 'project', goal: { type: 'reach' } }, { space: true }), null, 'a project has steps')
   eq(targetNumber(KM), 100, 'the target as a real number')

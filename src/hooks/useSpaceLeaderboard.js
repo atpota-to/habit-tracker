@@ -2,7 +2,8 @@ import { useCallback, useState, useEffect, useMemo, useRef } from 'react'
 import { useAuth } from './useAuth.js'
 import { useMinute } from './useMinute.js'
 import { loadSpaceFieldShared } from './useSpaceField.js'
-import { challengeProgressFor, rankParticipants } from '../utils/challenge.js'
+import { loadMemberTrackers } from '../services/memberTrackers.js'
+import { challengeProgressFor, rankParticipants, trackersOutside, withOutside } from '../utils/challenge.js'
 import { linesMeasure, memberDays } from '../utils/challengeLines.js'
 import { dayKey } from '../utils/dates.js'
 import { substrateOf } from '../constants/kinds.js'
@@ -14,6 +15,8 @@ const NONE = []
 // How long the outbox must stay drained before a re-read, so a write that is
 // still being queued (joining, logging) is up before the field is read again.
 const SETTLE_MS = 700
+
+const dayOf = (iso) => String(iso || '').slice(0, 10) || null
 
 /** A short signature of what this device holds of your place in a challenge. */
 function placeSignature(mine, entries) {
@@ -42,8 +45,12 @@ function placeSignature(mine, entries) {
  * the outbox. The field is read again once those writes are up, so the
  * others' rows are fresh as well.
  *
+ * Someone may count it with a tracker outside the group (D-57: a public one,
+ * their Books): what the group's repos don't hold is read where it is public
+ * (services/memberTrackers.js), and the board waits for both.
+ *
  * Returns { rows, loading, partial, error, retry }. `partial` means at least
- * one member's host didn't answer — the board is incomplete and must say so
+ * one member's host (or a tracker they count it with) didn't answer — the board is incomplete and must say so
  * rather than present a short list as the final word. `retry()` reads it
  * again (a Try again).
  */
@@ -94,7 +101,10 @@ export function useSpaceLeaderboard(challenge) {
 
     // Boards of the same (space, substrate) that mount together share one read.
     loadSpaceFieldShared(oauthClient, space, substrate)
-      .then((field) => {
+      .then(async (shared) => {
+        const list = alive ? trackersOutside(shared, challenge, ready ? myDid : null) : []
+        const v = challenge.value || {}
+        const field = list.length ? withOutside(shared, await loadMemberTrackers(list, { start: dayOf(v.startDate), end: dayOf(v.endDate) })) : shared
         if (alive) setState({ field, loading: false, partial: field.partial, error: null })
       })
       .catch((e) => {
