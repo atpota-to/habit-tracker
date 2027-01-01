@@ -703,6 +703,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
 | Terms and privacy | not drawn (§10.41) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-40) |
 | Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
+| People with full access | not drawn (§10.60) | `/settings/access` | For an admin alone (D-55): who has everything a supporter has without paying, and adding, changing and removing them |
 | Blocked accounts | not drawn | `/settings/blocked` | |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
@@ -2517,6 +2518,25 @@ Just you).
     Patreon"); alone, it is the button. For 30 days after support ends the
     sheet gives the day the limits apply from, over the card. Offline the
     buttons are off and a line says why.
+  - **Someone who doesn't pay** (D-55) has what a supporter has, and nothing
+    thanks them for paying. The sheet says how they came by it ("Everything a
+    supporter has comes with your Anisota membership. Thank you.", "You’ve been
+    given everything a supporter has.") and offers nothing to manage; Settings'
+    row reads "Anisota member" or "Full access" where it says "Supporter"; the
+    sheet behind their own badge doesn't say they support the app. Anyone else
+    who presses that badge reads what every supporter's says.
+  - **People with full access** (D-55; `/settings/access`), a row in Settings
+    under Support the app for an admin and nobody else, never on You. The list:
+    a row a person, admins first and then by name, with "Admin" the only value a
+    row carries, since the page says the rest. Under it Add people (the primary)
+    and how many Anisota members have it too. A press on a person opens their
+    sheet: two choice cards (Full access; Admin), Remove with what it does, and
+    Save; a change or a removal toasts with Undo. The only admin is locked, with
+    the reason in place of the buttons. Add people is the people search every
+    invite uses, the same two cards, and one line: a badge shows beside their
+    name, and they aren't told. A list that didn't load says so with Try again;
+    someone who isn't an admin, or has just taken themselves off, is told so and
+    shown none of it.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -4406,3 +4426,18 @@ accessibility, product and privacy, a first-time user) led to:
     - **Not in the iOS app** (iOS spec 00, I-154): its feed drops the rows
       of a tracker that is gone or off your profile, not a deleted entry's,
       and a check-in taken off by itself keeps its card there.
+60. **Full access without paying** (D-55; the owner, 2027-01-01). Not drawn:
+    the page, its two sheets, and the words of the Support sheet, its row and
+    the badge for someone who doesn't pay (§6 "Free limits and Support the
+    app"). What it leaves open:
+    - **The public badge is the only sign of it.** Nothing tells someone they
+      were added. The Support sheet says it when they open it.
+    - **Who added whom isn't shown**, nor kept: the row has when, and the role.
+    - **An Anisota member isn't on the list**, only counted under it, so an
+      admin who looks for one there finds a number. They can be added as well,
+      and then keep access when the membership ends.
+    - **A membership and its badge.** An Anisota member who has used Ethogram
+      shows as a supporter here whether or not they would choose to. The badge
+      says nothing of Anisota, and Anisota's own lists of its members are public.
+    - **Moderators are another list** where a branch has them (the backend's
+      own setting), not a role here.

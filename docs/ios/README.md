@@ -3849,3 +3849,13 @@ What the research could not confirm without Xcode, and what the build found:
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-151, This year; I-152, Home with none to log by
     hand; C-320, Trackers grouped by area; I-153 and C-321, first run's check-in row): C-322 and I-155.
+- 2027-01-01 (Linux cloud session, no Xcode), full access without paying (web D-55, plan Phase 30):
+  - The owner asked for a list of people with everything supporters have, and for Anisota's members to have it by
+    themselves. Both are the server's, so the app's limits and badge follow with no change.
+  - Carried (C-322): the Support sheet says how someone who doesn't pay came by it, where it would have said "You
+    support the app on the web"; what ended is said by name (`SupportReading.via`, `LimitsWords.ended`), held to the web
+    by `limits.json`, whose exporter has five more readings. `Terms.policyDate` is January 3, 2027, as the web's.
+  - Not carried (I-155): the admin's page.
+  - Checked: TrackerKit's suite on Linux. No file of the app's own changed, so nothing was left to parse; the sheet has
+    not been seen on a Mac with either source.
+  - The next free numbers: C-323 and I-156.

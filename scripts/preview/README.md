@@ -368,7 +368,11 @@ accessibility tree).
 --stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
                      configured (no subscription), supporter (an active one), appstore
                      (an active one through the App Store only), appstore-ending (that one
-                     cancelled, not over yet), patreon or ended (over ten days ago)
+                     cancelled, not over yet), patreon or ended (over ten days ago); and who
+                     doesn't pay (D-55): anisota (an Anisota member), granted (given by an
+                     admin) or anisota-ended (a membership over ten days ago)
+--access <mode>      an admin's list of people with full access (D-55): list, alone (the only
+                     admin, and nobody through Anisota), denied or fail; brings --stripe granted
 --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers
                      and custom boards (5/1, 5, -/1); brings --stripe configured
 --prices <set>       what the plans cost in that answer (D-47): usd ($5, $50; the default with
@@ -562,7 +566,7 @@ starts `space-`), and `--spaces off` adds `-spaces-off`
 without it), so a signed-out run with a variant needs its own `--out`. The
 run-wide flags add theirs, in this
 order: `-social`, `-appview-<mode>`, `-pds-<mode>[-<who>]`, `-unread`, `-referral`, `-referrals-<n>`,
-`-stripe-<mode>`, `-bsky-profile`, `-pictures`, `-offline`, `-cold` (alone) or
+`-stripe-<mode>`, `-access-<mode>`, `-bsky-profile`, `-pictures`, `-offline`, `-cold` (alone) or
 `-first-load-<mode>[-warm]` (`-warm` with `--no-cold`), `-fail-writes-<kind>[-<collection>]`,
 `-report-<mode>`, `-share-<tracker>[-<trigger>]` (`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
 `friends-social-fail-writes-4xx-app-bsky-feed-post-phone-light.png`, `home-first-load-fail-phone-light.png`).
@@ -1289,7 +1293,7 @@ its 4 seconds and then presses the card's label, as `--click "A workout"`
 and `--click Run` do. After a `--type` the harness waits two frames, so what
 the typing shows (the offer) is in the shot.
 
-## `--stripe <off|configured|supporter|appstore|appstore-ending|patreon|ended>`
+## `--stripe <off|configured|supporter|appstore|appstore-ending|patreon|ended|anisota|granted|anisota-ended>`
 
 What `/api/stripe/status` says (without the flag it answers an empty success,
 which the app reads as "unknown", as before): `off` (Stripe isn't set up: the
@@ -1298,7 +1302,8 @@ Support row goes), `configured` (no subscription: a button for each plan),
 active yearly one bought in the iOS app and none through Stripe: no Manage,
 the line that says it is changed in the Apple Account's settings),
 `appstore-ending` (that one cancelled, with weeks left), `patreon` and
-`ended` (a monthly one over ten days ago, inside the 30 days). Each
+`ended` (a monthly one over ten days ago, inside the 30 days). `anisota`,
+`granted` and `anisota-ended` are the people who don't pay (D-55). Each
 answers `billing` as the server does, which Delete account's page reads
 (without the flag that page says what it says when it can't tell). Checkout and the
 billing portal are form POSTs; the fake BFF answers them 204, so the page
@@ -1308,6 +1313,20 @@ stays put, and `--verbose` prints the Stripe URL it would have opened.
 node scripts/preview/shoot.mjs --stripe supporter /settings --full
 node scripts/preview/shoot.mjs --stripe appstore /settings --click "Support the app" --tag sheet
 node scripts/preview/shoot.mjs --stripe configured --verbose /settings --click "Support the app" --click 'Support for $50 a year 2 months free' --tag checkout
+```
+
+## `--access <list|alone|denied|fail>`
+
+The account is an admin of People with full access (D-55): Settings has the
+row, and `/settings/access` answers a list (`list`: two admins, two people and
+one whose profile can't be found), only Alex with nobody through Anisota
+(`alone`), not an admin after all (`denied`) or nothing (`fail`). A change is
+kept for the run, by the server's rules.
+
+```
+node scripts/preview/shoot.mjs --social --access list /settings/access --click "Jonas Berg" --tag person
+node scripts/preview/shoot.mjs --social --access list /settings/access --click "Add people" --click "Who to add" --type row --press Enter --click "Add" --tag added
+node scripts/preview/shoot.mjs --social --access alone /settings/access --click "re:Alex Rivera" --tag last-admin
 ```
 
 ## `--limits <trackers>[/<boards>]`
