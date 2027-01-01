@@ -1,5 +1,5 @@
 // The settings rows (D16 "Settings"; plan P5.5), on the Settings page alone
-// since You became your profile (D-60). Each row is a D16 row, one line: its title, its value in --dim, a
+// since You became your profile (D-63). Each row is a D16 row, one line: its title, its value in --dim, a
 // chevron, and nothing under them (owner, 2027-01-01: what a row's choice
 // reaches, or leaves public, is said in the sheet it opens). A press opens
 // the choices in a sheet (a dialog on desktop), which apply at once. Every

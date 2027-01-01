@@ -647,7 +647,7 @@ check('Delete account is the last row of Your account, and on Settings alone', (
   eq([row.before, row.title], ['', 'DELETE_WORDS.row'], 'always there')
   ok(/href: DELETE_ACCOUNT_PATH \},/.test(row.rest) && !/value|dialog/.test(row.rest), 'it opens its page, and says nothing more')
   const file = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
-  // You is your profile (D-60): it draws no settings row, and leads to Settings.
+  // You is your profile (D-63): it draws no settings row, and leads to Settings.
   const you = file('screens/you/You.jsx')
   ok(!/SettingsRows|settings\//.test(you.replace(/^\s*(\/\/|\*).*$/gm, '')), 'You draws no settings rows')
   ok(/href=\{SETTINGS_PATH\}/.test(you) && /<SettingsRows \/>/.test(file('screens/settings/Settings.jsx')), 'You leads to Settings, which has them all')

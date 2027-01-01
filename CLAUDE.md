@@ -41,7 +41,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-59, all
+- `docs/design/decisions.md`: product decisions D-1 to D-59 and D-63, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
   D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's and D-59's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
@@ -1202,6 +1202,7 @@ Phase 32 is how a tracker's tile on the board is drawn (P32.1, P32.2, D-58), on 
 web only: Trackers, below.
 Phase 33 is a friend's card as one sitting (P33.1, P33.2, D-59), on the web, in
 the MCP server and in the iOS app's core.
+Phase 37 is You as your profile (P37.1, D-63), on the web only: "You", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -2317,7 +2318,7 @@ asking). A tracker off your profile is offered and never picked by itself.
 rows: `challenge_invite`, `challenge_join`, `comment`, `follow`, `like` and
 `referral` (never for a block). UI: `/notifications`
 (`screens/notifications/Notifications.jsx`: by day, each line opening its subject,
-`utils/notifications.js#targetFor`), reached from Home's bell and the You rows;
+`utils/notifications.js#targetFor`), reached from Home's bell, You's and Settings' row;
 read state is per device (`state/notificationStore.js`), and the unread count
 badges the You tab. A page under You (Notifications, Check-ins, Achievements,
 Settings' pages) goes back to where it was opened and says where
@@ -2329,7 +2330,8 @@ lit, until you go back: the shell and the transitions ask
 `tabForPath` alone (spec §10.51; web only, iOS spec 00's I-145).
 
 **Public profiles.** `/profile/:actor[/:tab]` (`screens/profile/Profile.jsx`; a DID
-or a handle; your own goes to You): the head (avatar, name, handle and bio with
+or a handle; your own goes to You, on the same tab, and You draws the same
+pieces: `ProfileHead.jsx`, `CheckinList.jsx`, `PublicTiles.jsx`): the head (avatar, name, handle and bio with
 the custom profile winning field by field, the level chip, the streak only when
 they show it, D-10, followers and following as their own lists
 `/profile/:actor/followers|following`, Follow, Share, and More with report, block,
@@ -2382,21 +2384,34 @@ record is the source of truth, applied by `app/effects/PreferencesSync.jsx`
 before taking an absence for the default. `hand`, `scheme`, `uiStyle`, `quickLog` and `navOrder` stay in
 the lexicon, but nothing in the UI reads or sets them (D-12): there is no
 handedness, tab-order or colour-scheme setting. Keyboard shortcuts are per device
-(D-17). UI: You (`/profile`, `screens/you/You.jsx`: the head, followers and
-following, the level card and badges, then the settings rows) and `/settings`
-share `screens/settings/SettingsRows.jsx` (Check-ins, Pause check-ins, New
-trackers start as, Who can like and reply, Show my streak on my profile, Private
-spaces, Theme, Units, Keyboard shortcuts, Notifications, Blocked accounts, Your data,
-Support the app, You were invited, Invite friends, Sign out; a row with nothing
-behind it is left out, and You shows Private spaces only where spaces work;
-every row is one line, its title and its value, never a line under them: what a
-choice reaches or leaves public is said in the sheet it opens, spec §10.49);
-Settings adds Post to Bluesky as you log, Vibrate on a tap (where the device can),
-Agent access, Replay first run, the version and Delete account. Your data downloads the whole account as JSON (`utils/exportData.js`;
+(D-17). UI: `/settings` (`screens/settings/SettingsRows.jsx`, under headings:
+Check-ins, Pause check-ins, New trackers start as, Who can like and reply, Show my
+streak on my profile, Private spaces, Post to Bluesky as you log, Theme, Units,
+Keyboard shortcuts, Vibrate on a tap where the device can, Accounts, Notifications,
+Blocked accounts, Your data, Agent access, Delete account, Support the app, You were
+invited, Invite friends, Replay first run, the version, Sign out; a row with nothing
+behind it is left out; every row is one line, its title and its value, never a line
+under them: what a choice reaches or leaves public is said in the sheet it opens,
+spec §10.49). You has none of them, only the button that leads there (D-63, You,
+below). Your data downloads the whole account as JSON (`utils/exportData.js`;
 entries as their public records, the private parts in `entryParts`, the
 areas' in `folderParts`). A new tracker starts as `defaultVisibility` says,
 Public until it is changed, except one about health (`utils/healthData.js`),
 which can't be made until who can see it is picked (D-35, architecture rule 18).
+
+**You** (`/profile`, `screens/you/You.jsx`; D-63, spec §6 "You", §10.73; web only,
+iOS spec 00's I-166) is your profile as others see it, drawn with a profile's own
+pieces: the head (Settings and the bell beside the picture, Edit profile and Share
+where a follow would be) and Trackers | Check-ins | Badges, the tab a query
+(`nav.js#youPath`, `?tab=check-ins`), since `/profile/<word>` is somebody's. It is made
+of what the device holds, so it is there at once and offline. Trackers is
+`utils/friendsProfile.js#ownPublicTrackers` as a profile's tiles, never the board's
+(`drawnTile` is how you like to see one, this is how others do), with one line for how
+many aren't shown (`notShownWords`). Check-ins is `hooks/useYouFeed.js`: your own public
+items from the store, the index adding likes, replies and what another device logged,
+shown by count and never by age (`friendsFeed.js#ownWindow`, `OWN_PAGE`). Badges is the
+level card and your badges, both opening Achievements. Anything new on it must be public
+or be said to be yours alone.
 
 **Delete account** (D-32; `docs/design/account-deletion.md` is the binding
 contract, every word on screen included: read it first, and change it with the
@@ -2538,7 +2553,7 @@ looks the account up before the trip (`services/identityService.js`: the
 public profile, the DID document's PDS and the authorization server it names;
 `utils/signInIdentity.js`'s words) and asks "Is this you?" with its face,
 "Continue at bsky.social", signing in by the DID. Signed in, the Accounts row
-in You and Settings opens the Accounts sheet (`screens/accounts/`,
+in Settings opens the Accounts sheet (`screens/accounts/`,
 `app/overlays.js#openAccounts`): switch (`useAuth().switchAccount`, asking
 first when changes couldn't sync, `unsyncedChanges`), Add an account through
 the same lookup, sign out of another (`signOutAccount`) or forget a signed-out
@@ -2606,7 +2621,7 @@ has said, yours whole, is the snapshot's `levelSaid` (`markLevelSaid`), and
 `utils/levelClaim.js` decides between the two; the consumer indexes it into `trackerapp_progress_records`,
 which the view joins. Rank titles go by level (Sprout to Legendary). The premium
 scheme ids (`constants/schemes.js`) are kept for the lexicon; nothing shows them.
-UI: `ui/LevelCard` on You (level, title, the XP bar, the check-in streak) and the
+UI: `ui/LevelCard` on You's Badges (level, title, the XP bar, the check-in streak) and the
 badges, both opening `/achievements` (`screens/achievements/`: equip a badge, the
 ones to earn, how XP was earned), `/leaderboard` from Achievements
 (`hooks/useLeaderboard.js`; blocked accounts left out), a level chip on profiles
@@ -2758,7 +2773,7 @@ The authenticated `status` endpoint answers `{ active, tier, source, sources }`,
 by the backend and kept ten minutes (`lib/stripe.js#planPrices`; never a
 price id, and null for a plan it couldn't read). UI (P18.8, D-47; spec §6
 "Free limits and Support the app", §10.52; web only, iOS spec 00's I-146):
-someone who isn't a supporter has the Support card on You (after the badges)
+someone who isn't a supporter has the Support card at the foot of You
 and at the top of Settings (`screens/you/SupportCard.jsx`: the price, and how
 much of what is free is in use, a slot per tracker,
 `screens/shared/TrackerSlots.jsx`) and, from 1000px, a Support the app link

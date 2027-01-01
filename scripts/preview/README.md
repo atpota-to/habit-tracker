@@ -584,7 +584,7 @@ address it must end at:
 
 | What | Paths | Screen |
 |---|---|---|
-| the places and sub-pages | `/`, `/check-ins`, `/check-ins/evening`, `/check-ins/new`, `/trackers`, `/trackers/board` (both grouped by area, D-53), `/trackers?group=checkin` and `/trackers/board?group=checkin` (by check-in), `/trackers/insights`, `/friends`, `/friends/groups`, `/challenge/…`, `/activity/…`, `/profile`, `/profile/edit`, `/profile/<mira>`, `/profile/<mira>/people`, `/settings`, `/settings/blocked`, `/notifications`, `/achievements`, `/leaderboard` | their own keys |
+| the places and sub-pages | `/`, `/check-ins`, `/check-ins/evening`, `/check-ins/new`, `/trackers`, `/trackers/board` (both grouped by area, D-53), `/trackers?group=checkin` and `/trackers/board?group=checkin` (by check-in), `/trackers/insights`, `/friends`, `/friends/groups`, `/challenge/…`, `/activity/…`, `/profile`, `/profile?tab=check-ins` and `?tab=badges` (You's tabs), `/profile/edit`, `/profile/<mira>`, `/profile/<mira>/people`, `/settings`, `/settings/blocked`, `/notifications`, `/achievements`, `/leaderboard` | their own keys |
 | the flows (FocusLayout) | `/check-in/evening`, `/check-in/morning/done`, `/trackers/new`, `/friends/groups/new`, `/friends/groups/new-group` | `checkin`, `checkin-done`, `create`, `new-challenge`, `new-group` |
 | record permalinks | Run, `/log`, `/history`, `/edit`, `/edit/goal`, `/edit/metrics` (P8.2; Run carries none in the default fixture, `--variant metrics` gives it two); the challenge and entry permalinks; the folder permalink, Body's area page (P8.4), and again with `--variant areas` and the space fakes on (its private part lists Resting pulse: `folder-body-areas-with-spaces`); someone else's folder permalink (Mira's, `mira-folder`: her profile, at `/profile/<mira>`); the group space's descriptor folder at its `/space/…` permalink (`space-folder-group-descriptor`: never an area); an unknown suffix and an unknown nsid; Resting pulse and its `/edit` in the personal space (with the space fakes on) | `tracker`, `tracker-history`, `tracker-settings`, `challenge`, `activity`, `area`, `profile`, `not-found` |
 | legacy addresses | `/feed`, `/challenges`, `/challenges/new` (to `/friends/groups/new`), `/insights`, `/folder/new`, `/log`, `/quick-log`, `/record`, `/sign-in` and `/create-account` while signed in | the redirect targets |
@@ -1149,7 +1149,7 @@ builds it from `getFollows`), and Notifications, which names people
 | D16 | "12 badges" | "11 badges" | the badges this fixture earns (`BADGES` tested against the derived stats) |
 | D16 | "Check-in times · 07:00 · 20:30" | "Check-ins · 3" | `utils/youSettings.js`: the row counts the check-ins (spec §10.9) |
 | D16 | "Show my check-in streak · Only me" | "Show my streak on my profile · Off" | `utils/youSettings.js` (D-10's words; one line, as every settings row: spec §10.49) |
-| D16 | Settings ends at Your data | also Theme, Keyboard shortcuts, Notifications, All settings, Support the app, Invite friends, Sign out | `screens/you/You.jsx` (every settings row, data-map §6.12) |
+| D16 | You's settings list, ending at Your data | You is your profile (D15's shape), and every settings row is on Settings | `screens/you/You.jsx`, `screens/settings/SettingsRows.jsx` (D-63, spec §10.73) |
 
 `--social` combines with everything else (`--spaces`, `--variant`, `--all`).
 With `--variant measured` every person's km is measured too (their runs,

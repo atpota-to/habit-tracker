@@ -1402,7 +1402,7 @@ check('your own check-ins on You go by how many there are, never by how long ago
   ok(F.OWN_PAGE >= 20, 'a page is a screenful at least')
 })
 
-check('your own trackers on You are the ones others see, and the line says how many are not (D-60)', () => {
+check('your own trackers on You are the ones others see, and the line says how many are not (D-63)', () => {
   const t = (n, over = {}, extra = {}) => ({ uri: `at://${ME}/${TRACKER_COLLECTIONS.number}/p${n}`, substrate: 'number', value: { name: `T${n}`, unit: 'km', visibility: 'public', createdAt: `2026-0${n}-01T12:00:00Z`, ...over }, ...extra })
   const inSpace = t(5, {}, { uri: `${PERSONAL}/${ME}/${TRACKER_COLLECTIONS.number}/p5`, space: PERSONAL })
   const own = P.ownPublicTrackers([t(1), t(3), t(2, { visibility: 'unlisted' }), t(4, { archivedAt: '2026-09-01T00:00:00Z' }), inSpace, null, {}])

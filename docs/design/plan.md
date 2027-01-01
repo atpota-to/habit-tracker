@@ -213,6 +213,12 @@ and a day cleared of every record of it. Built on the web and in the MCP server
 (P33.1) and in the iOS app's core (P33.2), which a Mac has still to build and
 show (P33.3). What it leaves open is spec §10.67.
 
+**Phase 37** (2027-01-01) is D-63, the owner's ask: You is your profile as
+others see it (your trackers, your check-ins, your badges), and the settings
+list that filled it is on `/settings` alone, a press away. Web only (P37.1; iOS
+spec 00, I-166). What it leaves open is spec §10.73. (Phases 34 to 36 and D-60
+to D-62 were left to the branches open that day.)
+
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -1547,6 +1553,22 @@ Nothing is stored and nothing server side changed.
 - [ ] **P33.3** On a Mac: build the app, and look at Friends and a profile
   with two sessions of one timer in a sitting.
 
+## Phase 37 · You is your profile (D-63)
+
+D15 is the artboard, pointed at yourself; D16's level card is its Badges tab.
+Nothing is stored and nothing server side changed.
+
+- [x] **P37.1** The web. `screens/you/You.jsx` over a profile's own pieces
+  (`profile/ProfileHead.jsx`, `CheckinList.jsx`, `PublicTiles.jsx`, taken out of
+  `Profile.jsx`, which draws as it did), `hooks/useYouFeed.js`,
+  `friendsFeed.js#ownWindow`, `friendsProfile.js#ownPublicTrackers` and
+  `notShownWords`, `nav.js#youPath`; `SettingsRows.jsx` is Settings' alone;
+  the loading shapes. `check-friends`, `check-you`, `check-shell`,
+  `check-terms`, `check-full-access`; the harness's `/profile?tab=…` rows.
+- [ ] **P37.2** The iOS app (iOS spec 00, I-166): the owner's to say.
+- [ ] **P37.3** Seen with a real account: the index's likes and replies on your
+  own cards, and a check-in logged on another device.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -1554,6 +1576,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-01 | #PRNUM, claude/elegant-hamilton-gc1ia1 | P37.1 | **You is your profile** (owner: "currently when you click the you tab, you don't get to see what your profile and feed looks like, it's mostly settings"). You had a head, a level card and some twenty settings rows, and your own address led to it, so nobody could see their own profile. It is now a profile pointed at yourself: Trackers, Check-ins and Badges, with Settings and the bell beside the picture. Your check-ins come from the device, so they are there at once and offline, and the index adds the likes and replies. Someone else's profile is drawn by the same pieces and, shot before and after on one base, is the same to the pixel. Five source assertions in `check-you`, `check-terms` and `check-full-access` held that a row was "Settings only" by a flag that is gone; they now hold that You draws no settings row at all. **Checked**: every check script, the screens in both themes and sizes, loading, failed, offline, with no trackers, with private spaces, the index failing, as a supporter and with the free limits, axe and a Tab walk. **Not checked**: Safari, a phone, a real account. **To know**: Settings' rows are one press further than they were; opening on Check-ins rather than Trackers is one word (spec §10.73). |
 | 2027-01-01 | #261, claude/intelligent-meitner-f6u25w | P22.14 | **Speed, the third round, part two: the small waits** (owner: the same). Built by one, read by another and then by a third, on the day's `main`. Deleting a tracker with years of logs was a request an entry, four minutes with the app open for a thousand of them, and is now 200 to a request and under 3 s; a picture goes up as it is, a quarter less to send; a press in a long import, an emoji search, a custom board and a shelf of a thousand books each redraw what changed or is in reach. **Found and mended before it shipped**: a request of many writes didn't take each record's turn as #223 has every single one do, so days cleared in one tab and logged again in another were lost from the account (`tabTurn.js#takeTurns`, a case in `check-sync` that fails without it); and the tracker's delete and its entries' were queued in two writes, so a page closed between them left entries nothing deletes, on `main` too. **Checked**: every check script, the backend's, about 1,100 made-up stories of use with faults and two tabs (the one that ended wrong does on `main` as well, Known gaps), and the changed screens before and after in both themes and sizes. **Not checked**: Safari, a phone, a real host taking 200 writes at once, and Vercel handing over a picture's bytes (if it doesn't, the app sends it the old way). **iOS**: nothing breaks; `deleteTracker` there still queues in two writes (`docs/performance.md`, What is left). |
 | 2027-01-01 | #259, claude/intelligent-meitner-f6u25w | P22.13 | **Speed, the third round, a part at a time: what a page shows of other people** (owner: once the reviewers finish, merge it and start the next fixes). Built, read by one reviewer and then another, and brought onto the day's `main` twice, whose new challenge boards, Bluesky follows and "isn't here yet" meet it in four files that decide blocks. Someone's profile has its tiles in 0.25 s where it took 0.61, Home's friends are there with the page on coming back to it (7 reads to 2), Friends opens with 11 reads rather than 19, someone else's tracker with ten years of entries reads in 1.6 s rather than 6 and their next one at once, and Groups asks for nothing twice. **Found and mended, and on `main` before this**: a public challenge's board, the leaderboard, Discover, Starting soon and "You follow them on Bluesky" named people before it was known who had blocked you, and went on naming them when that read failed. Now nobody is named until it has answered, and a list whose block read failed says it didn't load (`hooks/useChallengeBlocks.js`). **To know**: someone who blocks you while you are in the app can still be shown to you for up to two minutes (docs/MODERATION.md). **Checked**: every check script, the screens before and after in both themes and sizes, and the new queries' columns against the real index, asked for no rows. **Not checked**: Safari, a phone, a real second account blocking you. |
 | 2027-01-01 | #255, claude/modest-ride-4bjyku | Finding people asks typeahead.waow.tech first (web, iOS core) | **The owner, passing on a friend's suggestion: "Maybe we could switch out type ahead to use this non-Blue Sky API one and have it fall back to the Blue Sky one."** Every search for a person (the sign-in's field, Find people, invites and group members, Search and commands) goes through `bskyService.js#searchActorsTypeahead`, so that is where it changed: it asks the hosts of `appViewService.js#peopleSearchHosts` in turn, `typeahead.waow.tech` (an index of every Atmosphere account that answers Bluesky's own method, with hidden and taken-down accounts left out) and then Bluesky, where the first fails, hasn't answered in two seconds or finds nobody. One that failed rests for a minute, and "Couldn’t search" is said only when neither answered. An AppView chosen on the device is asked alone (data-map §3.7). The privacy policy names the service (what is typed and the IP address reach it), under January 3, the date the day's other changes gave it. iOS has the same in TrackerKit (iOS spec 00's front matter; `BskyFriendsServiceTests`). `check-services` holds the order and every way to fail; the harness's fake network answers both hosts. **Not seen**: a real answer from either host, which this session's network refuses; the service was read in its source and docs. **For the owner**: whether "on Bluesky" in the search's words should say the Atmosphere now (spec §10.53), and whether the iOS app should name itself to the index (`X-Client`), as its docs ask of native apps. |

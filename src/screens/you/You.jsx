@@ -1,4 +1,4 @@
-// You (/profile): your own profile, as others see it (D-60; spec §6 "You";
+// You (/profile): your own profile, as others see it (D-63; spec §6 "You";
 // artboard D15, the one someone else's profile follows, over D16's level card
 // and badges).
 //

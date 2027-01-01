@@ -3050,14 +3050,14 @@ viewer DID. What makes it work:
   true when the key isn't `'default'` and `state.firstOfVisit` isn't set;
   `canGoBack`, `goBack`, `useGoBack`, `leaveRecord`, `usePublicBack`,
   `hooks/useYouBack.js#backParent`, `screens/tracker/Tracker.jsx`,
-  `screens/challenge/Challenge.jsx`, `screens/profile/Profile.jsx#TabLink`
+  `screens/challenge/Challenge.jsx`, `screens/profile/ProfileHead.jsx#TabLink`
   and the three flows (`NewTracker`, `NewGroup`, `NewChallenge`) ask it.
   `FIRST_OF_VISIT` (`{ firstOfVisit: true }`) is the state a cold Back's
   replace carries, signed in too, so the parent it puts in place is still the
   visit's first page and its own Back follows the same rule rather than
   popping out of the app. Signed out a profile's tab press replaces the
   address too, carrying it when the page wasn't pushed
-  (`screens/profile/Profile.jsx#TabLink`). No such replace lands on a flow.
+  (`screens/profile/ProfileHead.jsx#TabLink`). No such replace lands on a flow.
 - **The tab's name.** `PublicLayout`'s `useHeadingTitle()` follows the h1
   until the page names itself: each public page signed out calls
   `hooks/useDocumentTitle` with "<h1> · Ethogram" (spec §6), which wins;
@@ -3502,7 +3502,10 @@ before.
 |---|---|---|
 | Profile head, edit profile (picture, name, About you, import from Bluesky) | `effectiveProfile`, `saveProfile`, `uploadBlobImage` (NET), `importBskyProfile` (NET); `hooks/useProfileDraft.js` (`you/EditProfile.jsx`) | OFF, NET |
 | Your own supporter badge beside your name (a mark; a press opens what it means, `openSupporter`) | `hooks/useSupporters.js#useIsSupporter`, `useSupportInfo` | AV, BFF |
-| Level card with your check-in streak, badges (on desktop in a rail beside Settings) | `useLeveling`, `hooks/useYouStreak.js`, `hooks/useYouRail.js`; `utils/youSettings.js#levelCardProps`, `badgeGallery`, `streakNote` | OFF |
+| You's head (D-63): a profile's own, with your level (private spaces included), your streak only when you show it, Edit profile, Share, and Settings and Notifications beside the picture; the tab is a query (`app/nav.js#youPath`) | `screens/profile/ProfileHead.jsx`; `useLeveling`, `friendsProfile.js#levelChip`, `streakWords`, `friends/share.js`, `useUnreadCount` | OFF, AV |
+| You's Trackers: your public trackers as a profile's tiles, each opening its page, and how many aren't shown and why | `friendsProfile.js#ownPublicTrackers`, `trackerTile`, `notShownWords`; `screens/profile/PublicTiles.jsx` (`href`) | OFF |
+| You's Check-ins: your public check-ins from the store, at once and offline; likes, replies and a check-in from another device from the index; Show older by count | `hooks/useYouFeed.js` over `useFeed('own')` (`loadUserFeed`), `feedItem.js#ownRowGone`, `friendsFeed.js#ownWindow`, `OWN_PAGE`; `screens/profile/CheckinList.jsx` | OFF, AV |
+| You's Badges: the level card with your check-in streak (said once: not here when the head says it), badges, the badge you wear | `useLeveling`, `hooks/useYouStreak.js`; `utils/youSettings.js#levelCardProps`, `badgeGallery`, `streakNote`, `wornBadge` | OFF |
 | The check-in summary: what it earned ("36 XP", "140 to level 8"), under the streak; nothing when it earned nothing (D-46) | `CheckinDone.jsx`: `leveling.js#checkinXp`, `youSettings.js#earnedWords`, `useLeveling` |
 | Achievements: level, XP to next, badges, equip, how XP was earned | `useLeveling`, `youSettings.js` (`levelCardProps`, `badgeGallery(earnedIds, equipped, stats)`, `xpRows`, `reachedCut`, `xpDifferenceWords`), `equipBadge`, `BADGES`; someone else's level words `levelText.js#levelWords` | OFF |
 | Followers and following, under the name and handle, each linking to `/profile/<you>/followers` or `/following` | `hooks/useYouFollows()`: following is `follows.length` (a 0 only once `useOwnRecords()` is `known`); followers is `loadFollowCounts` less `loadFollowerDids` in the block set, printed only once the AppView is proven live or the count is above 0, else the bare noun | OFF, AV |
@@ -3520,7 +3523,7 @@ before.
 | Bluesky follows and blocks (Settings only, once the AppView can count them; D-36) | `settings/BskyGraphSheet.jsx`, `shared/BskyGraphChoice.jsx`, `hooks/useBskyGraph.js` (§3.18a), `setBskyGraph` (§2.15), `bskyGraph.js#graphWord` | PDS, AV, OFF |
 | Private spaces and groups (`/settings/spaces`: which gate failed, check again, your personal space and its trackers, and the forms whose private columns it keeps, each opening its tracker (Ride, "Heart rate"; P8.3), or a workout's private routes (Cycling, "Routes"; P8.6), counted in the head "2 trackers and 3 columns", "Routes of 1 workout", your groups) | §2.20; `settings/Spaces.jsx`, `hooks/useSpaceSettings.js`, `utils/spacesView.js` (`personalWords({ exists, count, columns, routes })`, `formsWithPrivateColumns`, `namesWords`, from `format.js`) | NET |
 | Auto-share switch for every tracker | `setAutoShareEnabled` | OFF |
-| Supporters: monthly or yearly checkout, manage, Patreon, status, return toast (P6.15); the Support card on You and Settings, the sidebar's link and the sheet's pitch with Stripe's prices (P18.8, D-47) | §3.11; `hooks/useSupportInfo.js`, `useSupportPitch.js`, `useSupportReturn`; `utils/supportPitch.js` | BFF |
+| Supporters: monthly or yearly checkout, manage, Patreon, status, return toast (P6.15); the Support card at the foot of You and first on Settings, the sidebar's link and the sheet's pitch with Stripe's prices (P18.8, D-47) | §3.11; `hooks/useSupportInfo.js`, `useSupportPitch.js`, `useSupportReturn`; `utils/supportPitch.js` | BFF |
 | Invites (`/settings/invites`): share or copy your link, post the invite, how many joined, the ladder; accept or decline an invite (P6.15) | `settings/Invites.jsx`: `hooks/useReferralStats.js` (`readReferralCount`), `utils/referrals.js#invitesModel`, `shareText#referralInvitePayload`, `openBskyCompose`, `screens/friends/share.js`; the invite prompt `hooks/useReferralInvite.js` (`settings/ReferralSheet.jsx`, first run's profile step): `acceptReferral`, `declineReferral`, `followUser` | AV, NET, OFF |
 | Download my data (P6.17) | `exportAllJson(state)` over `exportDocument` (every record kind; each entry its public record, the private parts in `entryParts`, P8.3), `downloadFile` | |
 | Agent access, a row on the Settings page opening `screens/settings/AgentSheet.jsx`: copy the instructions, download `SKILL.md`, how many trackers they name (never one in a space; the note says how many are left out); a form's private columns are named, with "leave them out" (P8.3) | `buildAgentInstructions`, `buildSkillFile` through `downloadFile`, `loggableTrackers`, `spaceTrackersLeftOut` with `utils/youSettings.js#agentSpaceWords`; `resolvePdsEndpoint` best effort, capped at 4 s (without it the file says how to resolve the PDS); `agentInstructions.js#privateColumns(t)` over `fieldPrivacy.js#privateFieldKeys` | PDS |
@@ -3645,7 +3648,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | Hook | Does | From |
 |---|---|---|
 | `useActorSearch(query, { limit, minLength, exclude })` → `{ results, loading, settled }` | debounced 220 ms, drops stale answers, excludes chosen | `HandleTypeahead.jsx`, `PeopleSearch.jsx`, `landing/SignInForm.jsx` (the last has no stale guard) |
-| `useFeed(scope)` | paging, dedupe, `hasMore`, following count, blocked list in the refetch key | `FeedView.jsx` |
+| `useFeed(scope)`: `global`, `following` or `own` | paging, dedupe, `hasMore`, following count, blocked list in the refetch key | `FeedView.jsx` |
 | `useThread(uri, item)` | `readEngagement`, the owner edge when needed, the gate, optimistic replies, like reconciliation | `FeedInspector.jsx` |
 | `useHeadStart(key, begin)` | the reads a page's address allows, begun while its record is read and let go of when the page goes (`utils/headStart.js`) | none |
 | `useActivityItem(did, rkey)` | own entry from the store (offline) or the cold PDS read | `ActivityDetailSheet.jsx` |
