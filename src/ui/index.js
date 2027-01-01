@@ -84,6 +84,7 @@ export { default as MonthHeat } from './charts/MonthHeat.jsx'
 export { default as WeekdayBars } from './charts/WeekdayBars.jsx'
 export { default as SparkPair } from './charts/SparkPair.jsx'
 export { default as WeekGrid } from './charts/WeekGrid.jsx'
+export { default as LinesChart } from './charts/LinesChart.jsx'
 export { default as ProgressBar } from './ProgressBar.jsx'
 
 // Trackers and data

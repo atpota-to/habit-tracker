@@ -1,0 +1,178 @@
+/* "How it's going" on a challenge (D-47): the lines, the picked day's
+   figures, and a group's week together. */
+.section {
+  min-width: 0;
+  margin-bottom: var(--s-5);
+}
+
+.section > :first-child {
+  min-height: 0;
+  margin-bottom: var(--s-2);
+}
+
+.body {
+  min-width: 0;
+  padding: 0 6px;
+}
+
+.chart {
+  --under: var(--page);
+}
+
+@media (min-width: 1000px) {
+  .body {
+    padding: 0;
+  }
+
+  .chart {
+    --under: var(--surface);
+  }
+}
+
+/* ---- the legend -------------------------------------------------------- */
+.legendRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 var(--s-3);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  font-weight: var(--fw-bold);
+  color: var(--ink-3);
+}
+
+.legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* What the axis counts ("km"), over its figures' side. */
+.axisWords {
+  flex: none;
+  color: var(--dim);
+}
+
+.swatch,
+.key {
+  flex: none;
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  border-top: 2px solid var(--faint);
+  border-radius: 1px;
+}
+
+.swatch[data-kind='you'],
+.key[data-kind='you'] {
+  border-top: 3px solid var(--l-mark);
+}
+
+.swatch[data-kind='pace'],
+.key[data-kind='pace'] {
+  width: 20px;
+  border-top: 0;
+  height: 2px;
+  background: repeating-linear-gradient(to right, var(--ink-3) 0 5px, transparent 5px 9px);
+}
+
+/* ---- the picked day ---------------------------------------------------- */
+.readout {
+  margin-top: var(--s-3);
+}
+
+.day {
+  margin: 0 0 2px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+.people {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
+.person {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.person .key {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.person[data-you] .name {
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+.figure {
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.paceNote {
+  color: var(--dim);
+  font-weight: var(--fw-medium);
+}
+
+.note {
+  margin: var(--s-2) 0 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}
+
+.failed {
+  margin-top: var(--s-2);
+}
+
+/* ---- together ---------------------------------------------------------- */
+.together {
+  margin-top: var(--s-5);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--rule);
+}
+
+.subhead {
+  margin: 0 0 2px;
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+.total {
+  margin: 0 0 var(--s-3);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+}
+
+.total strong {
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+.week {
+  max-width: 460px;
+}

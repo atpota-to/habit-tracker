@@ -45,7 +45,7 @@ export default function WeekGrid({ rows = [], weekdays = LETTERS, weekdayNames =
               </th>
               {row.cells.map((c, i) => (
                 <td key={i} className={s.cell}>
-                  <span className={s.block} data-step={c.step || undefined} title={c.text} aria-hidden="true" style={{ '--i': r + i }} />
+                  <span className={s.block} data-step={c.step || undefined} data-off={c.step == null || undefined} title={c.text} aria-hidden="true" style={{ '--i': r + i }} />
                   <span className="sr">{c.text}</span>
                 </td>
               ))}
