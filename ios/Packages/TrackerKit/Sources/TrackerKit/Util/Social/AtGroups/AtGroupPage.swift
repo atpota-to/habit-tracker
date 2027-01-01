@@ -76,8 +76,8 @@ public enum AtGroupPage {
     }
 
     public enum Standing: Sendable, Hashable {
-        /// You're in it, and who else is hasn't been read yet or couldn't be.
-        /// The web offers to ask here (C-294).
+        /// You're in it, and who else is hasn't been read yet or couldn't be
+        /// (`atgroups.js#countsAsMember`).
         case reading
         case known(AtGroupJoinState)
 
@@ -98,6 +98,10 @@ public enum AtGroupPage {
 
         /// In it, on both sides.
         public var isMember: Bool { state == .member }
+
+        /// The same for the page's words: one of yours is yours until its list
+        /// says otherwise.
+        public var countsAsMember: Bool { self == .reading || isMember }
 
         /// The button; nil where there is nothing to press.
         public var action: String? { state?.action }

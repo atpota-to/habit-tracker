@@ -2709,7 +2709,10 @@ its challenges too, as being back online does after something failed):
 - `standing` (`AtGroupPage.Standing`) has the button, its line and its busy word;
   `showsJoin` says whether they are drawn, `joinWaits` the line for no signal.
   It is `reading` for one of yours whose list isn't in, unless its host says that
-  list isn't yours to read: it answers so once it has put someone out.
+  list isn't yours to read: it answers so once it has put someone out. Until then
+  the page speaks as to a member (`countsAsMember`, as `atgroups.js`'s): its join
+  policy under the handle, and `note`'s `Only the group’s members can open what’s
+  in it.`
 - `press()` does what the button says. Ask to join opens its sheet (`.ask`, with
   `message`), and `sendRequest()` closes it only once the group has the request.
   `turnDown()` is an invite's other answer.

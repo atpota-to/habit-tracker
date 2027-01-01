@@ -240,7 +240,7 @@ import Observation
     private var joinPolicy: String? { entry?.profile?.config?.joinPolicy }
 
     /// How people join it, said to its members; "" where that isn't known.
-    public var policyLabel: String { standing.isMember ? AtGroups.joinPolicyLabel(joinPolicy) : "" }
+    public var policyLabel: String { standing.countsAsMember ? AtGroups.joinPolicyLabel(joinPolicy) : "" }
 
     // MARK: How you stand with it
 
@@ -283,7 +283,7 @@ import Observation
     private var mayAnswer: Bool { member != nil && isSignedIn && abilities.admit }
     private var showsVisibility: Bool { member != nil && isSignedIn && online && abilities.editVisibility }
 
-    public var note: String { AtGroupPage.note(member: standing.isMember) }
+    public var note: String { AtGroupPage.note(member: standing.countsAsMember) }
 
     // MARK: What it is doing together
 
