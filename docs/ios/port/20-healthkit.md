@@ -774,7 +774,7 @@ account is bound and painted from this phone's copy and isn't read (02 §3.9,
 `initialize(did:handle:reading:)`): that waits until the app comes into view.
 `TrackerStore.healthNeedsAccount(metrics, ofRoutes:)` says whether the change has to have it
 all the same. It doesn't where every tracker of this account's that syncs those types here is
-in the store, still reads them, and was never agreed to be copied **from this phone** (its
+in the store, still reads them, and isn't agreed to be copied **from this phone** (its
 receipt has no copy consent; the record isn't asked, which may have been changed elsewhere).
 Its figures go on the overlay alone, and `healthChanged` answers true without the account once
 they are **in the overlay's file** (`HealthOverlay.persist()`): the anchor moves, and nothing

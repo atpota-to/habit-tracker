@@ -339,6 +339,9 @@ extension TrackerStore {
         guard key != lastSpaceKey else { return }
         let first = lastSpaceKey == nil
         lastSpaceKey = key
+        // A start in the background reads nothing for them: the account's
+        // first load, when it comes, takes them with it.
+        guard lastResyncAt != nil else { return }
         // The load already running covers a first answer with no spaces.
         if first, spaces.allSpaceUris.isEmpty { return }
         if resyncs.stands(at: timers.now) { resyncs.spacesMoved = true } else { Task { await load() } }

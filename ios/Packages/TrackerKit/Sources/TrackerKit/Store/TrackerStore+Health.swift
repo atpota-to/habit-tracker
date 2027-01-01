@@ -123,8 +123,8 @@ public extension TrackerStore {
     /// Whether a change of these types has to wait for a whole read of the
     /// account (rule 9), which a start in the background leaves out. Not where
     /// its figures only go on this device's own overlay: every tracker it may
-    /// be of is here, reads here, and has never been agreed to be copied from
-    /// this device. That is asked of the receipt, which is this device's, and
+    /// be of is here, reads here, and isn't agreed to be copied from this
+    /// device. That is asked of the receipt, which is this device's, and
     /// not of the record, which may have been changed elsewhere since.
     ///
     /// - Parameter ofRoutes: only the routes of workouts changed.

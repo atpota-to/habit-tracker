@@ -2268,6 +2268,8 @@ set a load's merge began with), and where it began before, or the load failed,
 the resync loads once more before it ends. A merge that began before the spaces
 were known at all counts as none (Swift: `spacesRead` nil). A resync taken for
 lost (C-325) holds nothing up: the news loads, as it does with none out.
+Where nothing of the account has begun to be read (a start for Apple Health,
+§3.9), the key is only noted: the first read takes the spaces with it.
 
 - **Leak-rule refusals** (toasts, `'error'`): `reachableMembers` (folder),
   `sayAreaLeftOut` (an area member in a group's space: the same
@@ -5646,7 +5648,8 @@ was given as that one ends (§2.11).
 - **Started by Apple Health** (C-328, 20 §5.4; the web has nothing like it):
   `AppContainer.start(reading: false)`, and a scene made while the app is in the
   background starts it the same way. `store.initialize(did:handle:reading: false)`
-  binds and paints, and begins no resync, unless nothing was saved here to paint.
+  binds and paints, and begins no resync, unless nothing was saved here to paint; nor
+  does the spaces' answer (§2.10), which is there for any account with a private space.
   `cameIntoView` (any scene phase but `.background`), a widget's or an intent's
   `start()`, the background refreshes and a change that is copied each ask for it
   (`readIfUnread()`), and the first of them begins it, once. `foregroundResync` does too,

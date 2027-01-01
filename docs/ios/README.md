@@ -4141,12 +4141,13 @@ What the research could not confirm without Xcode, and what the build found:
     after, what was queued still sent before the account's records are read.
   - **A start for Apple Health** (C-328; 20 §5.4, 02 §3.9) paints this phone's copy and doesn't read the account, unless
     what changed is copied to it. Six trackers logged each day for 1, 3 and 5 years, over the
-    package's fake server: 46, 90 and 134 requests a wake before, 3 now.
+    package's fake server: 46, 90 and 134 requests a wake before (58, 102 and 146 with a private space), 3 now.
   - A group of yours whose member list isn't in yet is spoken of as yours on its page (C-294), as on the web.
   - The app target's part, parsed and not compiled: `App/AppContainer.swift`, `App/Effects/AppEffects.swift`,
-    `Platform/Background/BackgroundTasks.swift`, `Screens/Moderation/ReportSheet.swift` and
-    `Screens/Trackers/TrackersViewModel.swift`; in its tests, `Platform/HealthEngineTests.swift#startedByAChange`.
-  - The package: 6,297 tests in 523 suites. Four checks failed, the `TypedNumberTests` ones that always do on Linux, and so did
-    `SmallStoresTests.realTime`, which waits on the wall clock, while the machine was busy; it passes by itself. The exporters
-    wrote nothing (140 files).
+    `Platform/Background/BackgroundTasks.swift`, `Screens/Groups/AtGroupRoleSheets.swift`,
+    `Screens/Moderation/ReportSheet.swift` and `Screens/Trackers/TrackersViewModel.swift`; in its tests, `Platform/HealthEngineTests.swift#startedByAChange`.
+  - `PrecisionDef` and `TilePicture` (01 §2.2, §2.3): the model reads the web's `precision` (D-54) and `tile` (D-58) and does
+    nothing with either. The four tests over `lexicons/` that the entries above found failing on `main` pass since.
+  - The package, over `main` at `47fde619`: 6,369 tests in 530 suites, all passing but the four `TypedNumberTests`
+    checks that fail on Linux only. The exporters wrote nothing (142 files).
   - The next free numbers: C-329 and I-170.

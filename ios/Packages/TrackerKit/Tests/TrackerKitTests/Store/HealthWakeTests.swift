@@ -96,6 +96,34 @@ import Testing
         #expect(w.shown(steps) == ["18 = 300 auto"] && w.stored(steps).isEmpty && w.world.queued.isEmpty)
     }
 
+    /// A private space or a group: the spaces' own answer comes as the account
+    /// is bound, and again once the host has listed them.
+    @Test func anAccountWithSpaces() async {
+        let steps = await lastUse { $0.link("steps", "steps") }
+        let w = await wake()
+        let group = SpaceStore.Group(uri: "at:space/did:plc:x/\(SpaceType.group.nsid)/3lgroup222222", authority: "did:plc:x", skey: "3lgroup222222", mine: false)
+        for groups in [[], [group]] {
+            w.world.spaces.update {
+                $0.status = .ready
+                $0.supported = true
+                $0.reason = nil
+                $0.personal = V.personal
+                $0.groups = groups
+            }
+            await w.world.settle()
+        }
+        w.health.set("steps", "2026-10-18", 300)
+        #expect(await w.store.healthChanged(["steps"], days: ["2026-10-18"]))
+        #expect(w.world.services.calls.isEmpty && w.store.loadedAt == nil, "and nothing was asked of the account")
+
+        // Opened, it is read with them, once.
+        w.store.readIfUnread()
+        await w.world.settle()
+        #expect(w.store.loadedAt != nil && w.shown(steps) == ["18 = 300 auto"])
+        #expect(w.world.services.calls.filter { $0.reads(.entry) }.count == 1, "once")
+        #expect(w.world.services.calls.contains { "\($0)".contains(V.personal) })
+    }
+
     /// Back in front without the scene having said so first.
     @Test func comingToTheFrontReads() async {
         _ = await lastUse { $0.link("steps", "steps") }
