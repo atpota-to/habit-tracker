@@ -3676,10 +3676,8 @@ What the research could not confirm without Xcode, and what the build found:
   - **Faults**: a load never deletes a private part another device made while it was out (web-faults AY); a
     challenge's board past 200 people is read best first, with your own place (03 §2.4.3); a saved book or film stays on
     the shelf when the read after it fails (14 §2.10); two people running one group each keep what the other changed.
-  - **Checked on Linux**: TrackerKit builds and its whole suite ran, 6,254 tests in 519 suites. Six checks failed: the
-    four of `TypedNumberTests` that fail on Linux only, and two of this session's own, a test that expected the wrong
-    entry and a fixture that didn't name its generator, both mended and run again with the suites round them. The
-    exporters were run (140 files; `terms`, `first-run`, `splash` and `landing-features` are new, and a preview of first
+  - **Checked on Linux**, over the merge with `main`: TrackerKit builds and its whole suite ran, 6,255 tests in 519
+    suites; only the four checks of `TypedNumberTests` that fail on Linux alone did. The exporters were run (140 files; `terms`, `first-run`, `splash` and `landing-features` are new, and a preview of first
     run with other apps). TrackerIntelligence and the log sheet's and Your week's models were type-checked against
     stand-ins for Apple's frameworks.
   - **Not checked**: no screen, widget or intent was compiled, run or seen, only parsed, and neither were
