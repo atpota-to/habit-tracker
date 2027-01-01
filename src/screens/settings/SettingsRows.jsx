@@ -55,11 +55,12 @@
 //
 // `layout="list"` is You's one list; `layout="sections"` (with `full`) is the
 // Settings page: the same rows under headings, plus Haptics (on a touch
-// device that can vibrate), posting to Bluesky, Replay first run and the
-// app's version.
+// device that can vibrate), posting to Bluesky, Replay first run, that the
+// app is a beta and its version.
 import { useId, useMemo, useRef, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
 import { ACCESS_PATH, CHECKINS_PATH, DELETE_ACCOUNT_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
+import { APP_STAGE_LINE } from '../../constants/app.js'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -314,7 +315,7 @@ function UnitsSheet({ open, onClose, preferences }) {
   )
 }
 
-/** The app's version and a check for a new one (Settings page only). */
+/** That the app is a beta, its version and a check for a new one (Settings page only). */
 function About() {
   const v = getVersionInfo()
   const online = useOnline()
@@ -330,6 +331,7 @@ function About() {
   const built = v.buildTime ? v.buildTime.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
   return (
     <div className={s.about}>
+      {APP_STAGE_LINE && <p className={s.aboutLine}>{APP_STAGE_LINE}</p>}
       <p className={s.aboutLine}>
         Version {v.version || 'unknown'}
         {v.commit ? ` (${v.commit})` : ''}

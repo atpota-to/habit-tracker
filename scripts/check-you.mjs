@@ -649,6 +649,15 @@ check('Delete account is the last row of Your account, and on Settings alone', (
   eq([AD.DELETE_WORDS.row, DELETE_ACCOUNT_PATH, B.backParent('settings', '/settings')?.path ?? '/settings'], ['Delete account', '/settings/delete-account', '/settings'], 'its name, its address, and the way back')
 })
 
+check('the app says it is a beta beside its name and in About, never in the name (spec §7)', () => {
+  if (APP.APP_STAGE) {
+    eq(APP.APP_STAGE_LINE, `${APP.APP_NAME} is in beta, and parts of it may change.`, 'About’s line')
+    for (const words of [APP.APP_NAME, APP.APP_SHORT_NAME, APP.APP_TAGLINE, APP.APP_DESCRIPTION]) eq(/beta/i.test(words), false, `not in "${words}"`)
+  } else {
+    eq(APP.APP_STAGE_LINE, '', 'no stage, no line')
+  }
+})
+
 check('the policy says what deleting does (account-deletion.md §15.1), and links the page', () => {
   const all = (doc) => doc.flatMap(([, x]) => x).join('\n')
   const privacy = all(LG.PRIVACY)
