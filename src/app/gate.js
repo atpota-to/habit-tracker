@@ -91,7 +91,7 @@ export function signedOutView(pathname) {
  * How a flow's address (nav.js#flowOf: a check-in from its reminder, New
  * tracker) boots: 'flow', as the flow in FocusLayout, once someone may be
  * signed in (the session resolved, or this device had one, or a sign-in has
- * just come back: `hadSession` is true for either); 'neutral', a plain page,
+ * just come back: `hadSession` is true for either); 'neutral', the splash,
  * while nobody is known, since the sign-in may well be next; null for any
  * other address, or offline (BootScreen says why).
  */
@@ -109,8 +109,9 @@ export function flowBootShape({ auth, isFlow, offline, hadSession }) {
  *            them; the sidebar is drawn all the same, since the page's
  *            shapes are the app's already and would jump 232px when it
  *            landed (owner, 2026-12-31: it was bare at both sizes)
- *   'bare'   none: nobody is known to be signed in, or the device is
- *            offline with nothing to show (BootScreen says why)
+ *   'bare'   none: nobody is known to be signed in (AppRoot's Gate draws
+ *            the splash), or the device is offline with nothing to show
+ *            (BootScreen says why)
  * By what is known:
  *   the session resolving   'shell' for a device that had one (its snapshot
  *                           paints the app next); 'side' when a sign-in has

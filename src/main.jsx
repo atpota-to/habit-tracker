@@ -27,6 +27,7 @@ import { getOAuthClient } from './hooks/useAuth.js'
 import './ui/fonts.css'
 import './ui/tokens.css'
 import './ui/base.css'
+import './ui/splash.css'
 import { routes } from './app/routes.jsx'
 import { withPageTransitions } from './app/viewTransitions.js'
 

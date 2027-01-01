@@ -39,6 +39,32 @@
   gap: var(--s-6);
 }
 
+/* The splash, which fills the screen in the app, inside a frame here: shown
+   without the switch on <html>, and with no wait before it starts. */
+.splashDemo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+
+.splashFrame {
+  position: relative;
+  width: 240px;
+  height: 280px;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--page);
+  outline: 1px solid var(--line);
+}
+
+.splashFrame :global(.splash) {
+  position: absolute;
+  display: grid !important;
+  padding: 0;
+  --at: 0ms;
+}
+
 .phones {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(390px, 100%), 1fr));
