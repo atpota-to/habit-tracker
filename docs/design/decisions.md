@@ -2852,7 +2852,7 @@ whole of it):
    hidden by a moderator."
 7. **Not told, but not hidden from them either.** Their own app looks the
    same. From outside it they could find out, and so they could from the
-   replies and likes that stop showing under something hidden (§10.75).
+   replies and likes that stop showing under something hidden (§10.76).
 8. **Deleting your data** deletes what moderators kept about anything since
    undone, but whatever still stands (a hide, a limit or a stop) is kept as
    one mark with the DID, so deleting and coming back doesn't lift it. The

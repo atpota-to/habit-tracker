@@ -514,7 +514,7 @@ Apple's prices on the plan buttons (24 §8), and the chip. No exporter reads
 changed: the session was on Linux and compiled nothing.
 **What a moderator can do (web D-65; 2027-01-01).** Carried, whole
 (`28-moderation.md`; web plan Phase 39, this is P39.3; web spec §6
-"Moderators", §10.75; `docs/MODERATION.md` §4). On the web an account the
+"Moderators", §10.76; `docs/MODERATION.md` §4). On the web an account the
 backend's `MODERATOR_DIDS` names can hide one record for everyone, keep an
 account off feeds or stop showing it, and dismiss reports, each undone the
 same way, and the person isn't told. What the web added, and where each is
