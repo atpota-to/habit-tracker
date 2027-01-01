@@ -119,7 +119,9 @@ export async function initSpaces(client, didArg) {
       personal: isSpaceUri(cached.personal) ? cached.personal : null,
       groups: (cached.groups || []).filter((x) => isSpaceUri(x?.uri)),
       labelsBySpace: namesIn(cached.labelsBySpace),
-      status: cached.supported ? 'ready' : 'unsupported',
+      // A "no" is asked about again each time, so until then nothing is known:
+      // a page that said one would say it for as long as the answer takes.
+      status: cached.supported ? 'ready' : 'checking',
       reason: null,
     })
   } else {
