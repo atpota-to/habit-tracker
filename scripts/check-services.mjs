@@ -1805,7 +1805,7 @@ await check('a list of people from the index names nobody until it is known who 
     trackerapp_tracker_records: [MIRA, SAM].map((did) => ({ did, name: 'Run', uri: `at://${did}/app.ethogram.number/t` })),
     trackerapp_challenge_records: [theirChallenge(MIRA), theirChallenge(SAM)],
   }
-  // sql/038's views, which these lists ask first (D-61): with nobody moderated, each is the one it stands beside.
+  // sql/038's views, which these lists ask first (D-64): with nobody moderated, each is the one it stands beside.
   Object.assign(tables, { trackerapp_challenge_standings: tables.trackerapp_challenge_leaderboard, trackerapp_xp_leaderboard: tables.trackerapp_levels, trackerapp_challenge_discovery: tables.trackerapp_challenge_records })
   let edges = null // the answer about who blocked you
   const answer = (table) => (table === 'trackerapp_block_edges' ? edges : { data: tables[table] || [], count: (tables[table] || []).length, error: null })
@@ -1852,7 +1852,7 @@ await check('a list of people from the index names nobody until it is known who 
 
 await check('someone’s profile: each part lands as it is answered, and nothing of theirs is asked for until the page says', async () => {
   // An index with sql/038: a profile reads its own two views (`profile_trackers`, `profile_entries`),
-  // which keep someone a moderator keeps off the feeds (D-61). Without them it asks the feeds' (check-bsky-graph).
+  // which keep someone a moderator keeps off the feeds (D-64). Without them it asks the feeds' (check-bsky-graph).
   const waits = {}
   const asked = []
   let down = ''

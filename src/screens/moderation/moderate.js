@@ -1,4 +1,4 @@
-// A moderator's choice, carried out, with its toast and Undo (D-61;
+// A moderator's choice, carried out, with its toast and Undo (D-64;
 // docs/MODERATION.md §4). The one way every moderator control acts: the
 // menus' items, the confirm sheet, a taken-down page's button and the
 // Moderation page.

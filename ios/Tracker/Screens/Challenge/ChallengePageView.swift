@@ -279,7 +279,7 @@ private struct ChallengeMenu: View {
         }
     }
 
-    /// A moderator's items (web D-61), on someone else's public challenge.
+    /// A moderator's items (web D-64), on someone else's public challenge.
     private var staffItems: [MenuItem] {
         guard !isSignedOut, let staff, let target = model.reportTarget(challenge) else { return [] }
         return staff.items(target)

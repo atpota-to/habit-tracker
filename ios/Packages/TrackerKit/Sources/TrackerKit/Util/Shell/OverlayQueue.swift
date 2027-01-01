@@ -14,7 +14,7 @@ public enum OverlayQueue {
         case log
         case report
         /// A moderator's confirm before an account is kept off feeds or no
-        /// longer shown (web D-61).
+        /// longer shown (web D-64).
         case moderate
         /// A workout's Import from a file (P8.6).
         case `import`

@@ -14,7 +14,7 @@
 // Popfeed, openLibrarySheet, D-31), 'support' (Support the app,
 // openSupport: the Support card, the sidebar's link and every place a free
 // limit is met, D-43, D-47) and 'moderate' (a moderator's confirm before an
-// account is kept off feeds or stopped showing, openModerate, D-61).
+// account is kept off feeds or stopped showing, openModerate, D-64).
 // 'palette' (Search and commands, openPalette, D-49) and what it can make
 // without a page of its own: 'newArea' (openNewArea) and 'newBoard'
 // (openNewBoard). These act as the account
@@ -118,7 +118,7 @@ export function openReport(target) {
 
 /**
  * A moderator's confirm before an account is kept off feeds or no longer
- * shown (D-61): `target` is a report's, `choice` one of
+ * shown (D-64): `target` is a report's, `choice` one of
  * utils/moderator.js#moderatorChoices. Drawn by
  * screens/moderation/ModerateSheet.jsx.
  */

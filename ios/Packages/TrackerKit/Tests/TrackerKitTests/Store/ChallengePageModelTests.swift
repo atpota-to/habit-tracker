@@ -378,7 +378,7 @@ private let putMember = "com.atproto.memberspace.putMembers"
         model.stop()
     }
 
-    /// One a moderator took down (web D-61): the page says so, and whoever
+    /// One a moderator took down (web D-64): the page says so, and whoever
     /// joined it can take it off their list, with Undo, since it may be
     /// shown again (`Challenge.jsx#OffYourList`).
     @Test func oneAModeratorTookDown() async throws {

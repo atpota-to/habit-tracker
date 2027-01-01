@@ -20,7 +20,7 @@ struct ProfileHeader: View {
         let isHidden = page.blocks.hidden
         VStack(alignment: .leading, spacing: 0) {
             // An account a moderator stopped showing has no face, name or
-            // handle here for anyone but a moderator (web D-61).
+            // handle here for anyone but a moderator (web D-64).
             if !page.isNameless { ProfilePhoto(did: page.did, profile: page.profile, size: .s76) }
             name.padding(.top, page.isNameless ? 0 : Space.s3)
             handle
@@ -211,7 +211,7 @@ private struct ProfileToolButtons: View {
                 : [report, block(blocks), invite(blocks)].compactMap(\.self) + staffItems + [bluesky(separated: true)])
     }
 
-    /// A moderator's items (web D-61), before the way out to Bluesky.
+    /// A moderator's items (web D-64), before the way out to Bluesky.
     private var staffItems: [MenuItem] {
         let person = page.person
         return staff?.items(ReportTarget(type: ReportType.account.rawValue, did: person.did, handle: person.handle, name: person.name)) ?? []

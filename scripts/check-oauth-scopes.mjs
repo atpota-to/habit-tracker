@@ -361,7 +361,7 @@ await group('email sending: Resend, opt-ins, unsubscribe', async () => {
   await R.runDigest({ now, db: edgesDb, config, send: async (_c, m) => { edgesOut.push(m); return { ok: true, id: 'y' } } })
   ok(edgesOut.length === 1 && !edgesOut[0].text.includes('@x') && edgesOut[0].text.includes('@bl'), 'blocks read from trackerapp_block_edges where it exists, the table alone where it does not')
   ok(R.latest('2026-12-01T00:00:00Z', '2026-12-12T00:00:00Z') === '2026-12-12T00:00:00Z' && R.latest(null, '2026-12-12T00:00:00Z') === '2026-12-12T00:00:00Z' && R.latest(null, null) === null, 'the later of two marks')
-  // What a moderator took down (sql/038, D-61) is never emailed: the digest
+  // What a moderator took down (sql/038, D-64) is never emailed: the digest
   // reads with the server's key, which passes the index's own rules.
   const E = 'at://did:plc:a/app.ethogram.entry/e1'
   const modNotes = [

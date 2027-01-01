@@ -20,7 +20,7 @@ import Observation
     @ObservationIgnored private let record: RemoteRecordModel
     @ObservationIgnored private let blocks: BlocksModel
     @ObservationIgnored private let names: PeopleNamesModel
-    /// Whether a moderator hid it, or stopped showing its owner (web D-61).
+    /// Whether a moderator hid it, or stopped showing its owner (web D-64).
     @ObservationIgnored private let taken: TakenDownModel
     @ObservationIgnored private let watch = SocialWatch()
     @ObservationIgnored private lazy var entries = RemoteEntriesReader(cx, uri: uri, did: did, space: space) { [weak self] in

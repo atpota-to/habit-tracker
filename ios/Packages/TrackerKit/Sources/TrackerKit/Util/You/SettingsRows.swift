@@ -193,7 +193,7 @@ public enum SettingsRows {
         /// (`TrackerStore.ownGraph(.block)`).
         public var blocked: Int
         public var ownBlocks: OwnRecordsState
-        /// A moderator's queue (web D-61); nil for everyone else, who has no row.
+        /// A moderator's queue (web D-64); nil for everyone else, who has no row.
         public var moderation: Staff?
         /// Whether your Bluesky follows and blocks count here, and whether the
         /// AppView has said it can count them.

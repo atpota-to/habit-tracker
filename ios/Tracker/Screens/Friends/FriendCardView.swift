@@ -223,7 +223,7 @@ private struct CardBody: View {
             items: reports + [moderation.blockItem(FriendCard.person(card), separated: reports.count > 1)] + staffItems(found, did))
     }
 
-    /// A moderator's part of the menu (web D-61): each check-in on the card
+    /// A moderator's part of the menu (web D-64): each check-in on the card
     /// to hide, then the two that act on the account. Nothing for anyone else.
     private func staffItems(_ found: [FriendCard.Report], _ did: String) -> [MenuItem] {
         guard let staff else { return [] }

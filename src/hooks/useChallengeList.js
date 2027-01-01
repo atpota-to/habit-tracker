@@ -16,7 +16,7 @@
 // a group this account is no longer in) is 'missing'; one that couldn't be
 // read just now (offline, a host that didn't answer) is 'unreachable'; one a
 // moderator hid, or whose maker isn't shown, is 'down' and carries no
-// challenge (D-61, hooks/useModerated.js#useTakenDown).
+// challenge (D-64, hooks/useModerated.js#useTakenDown).
 import { useEffect, useMemo } from 'react'
 import { useTrackers } from '../state/trackerStore.js'
 import { dayOf, phaseOf } from '../utils/groups.js'
@@ -61,7 +61,7 @@ export function useChallengeList(now = new Date()) {
     [participations, own],
   )
   const key = remoteUris.join(' ')
-  // One a moderator hid, or whose maker isn't shown (D-61): it is read from
+  // One a moderator hid, or whose maker isn't shown (D-64): it is read from
   // its maker's own server, so the index is asked. Its row says so (`down`)
   // and draws nothing of it.
   const down = useTakenDown(did, remoteUris)

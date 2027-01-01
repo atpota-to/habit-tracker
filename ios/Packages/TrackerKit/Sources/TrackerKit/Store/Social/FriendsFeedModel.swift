@@ -87,7 +87,7 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
     private struct Merged { var items: [FeedItem], app: [FeedItem], ownOlder: Bool }
     private struct MergeKey: Equatable {
         var app: [FeedItem], hasMore: Bool, blocked: Set<String>, did: String?, gone: Set<String>, own: [FeedItem]?, ownDays: Int, minute: Int
-        /// What a moderator's own actions took down (web D-61).
+        /// What a moderator's own actions took down (web D-64).
         var staff = StandingIndex.empty
     }
     @ObservationIgnored private let mergedOnce = Memo<MergeKey, Merged>()

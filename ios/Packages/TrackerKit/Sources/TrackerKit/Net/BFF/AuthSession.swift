@@ -119,7 +119,7 @@ public final class AuthSession {
     public private(set) var signInReason: SignInReason?
     /// The accounts this device has signed in with, newest first.
     public private(set) var accounts: [DeviceAccount] = []
-    /// Whether the account is a moderator (web D-61; `useAuth().moderator`):
+    /// Whether the account is a moderator (web D-64; `useAuth().moderator`):
     /// the backend's list names it. It only decides what is drawn; the server
     /// checks every action itself.
     public private(set) var moderator = false

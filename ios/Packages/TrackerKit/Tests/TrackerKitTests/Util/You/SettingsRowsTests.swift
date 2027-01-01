@@ -205,7 +205,7 @@ import Testing
         #expect(SettingsRows.versionLine(version: "", build: "") == "Version unknown")
     }
 
-    // MARK: A moderator's row (web D-61)
+    // MARK: A moderator's row (web D-64)
 
     @Test func theModerationRowIsForAModeratorOnSettings() {
         var i = Self.inputs(full: true)

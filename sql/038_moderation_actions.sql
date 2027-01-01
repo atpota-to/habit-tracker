@@ -1,7 +1,7 @@
 -- ============================================================================
 -- 038_moderation_actions.sql: what a moderator hid, who is kept off feeds and
 -- who isn't shown at all (trackerapp schema, and trackerapp_private)
--- docs/design/decisions.md D-61, docs/MODERATION.md §4,
+-- docs/design/decisions.md D-64, docs/MODERATION.md §4,
 -- docs/design/account-deletion.md §3.2. Run after 036, and before or after
 -- 037 (neither touches what the other makes). Idempotent: safe to run again. Deploy the backend and the web app that know this file FIRST, then
 -- apply it: until it is in they read what they read before, and once it is in
@@ -34,7 +34,7 @@
 -- can ask for the whole list: only whether the subjects they name are on it.
 -- Do NOT add trackerapp_private to the project's "Exposed schemas".
 --
--- The person isn't told (D-61): nothing here writes a notification, and their
+-- The person isn't told (D-64): nothing here writes a notification, and their
 -- own app reads their own records from their own host, so it looks the same
 -- to them.
 --

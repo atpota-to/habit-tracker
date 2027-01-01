@@ -6,7 +6,7 @@
  * migration is run in order, the rows are made by the consumer's own mapping,
  * and each person's figure is read from the view as the app reads it
  * (src/utils/groups.js#boardMeasure, boardFigure). The app's key reads it
- * through sql/038's trackerapp_challenge_standings (D-61), which the last
+ * through sql/038's trackerapp_challenge_standings (D-64), which the last
  * check reads as that key does.
  *
  * The SQL runs in PGlite, which isn't in package.json: without it this says so
@@ -274,7 +274,7 @@ else {
     await db.exec('GRANT USAGE ON SCHEMA trackerapp TO anon; SET ROLE anon')
     const seen = (await db.query('SELECT COUNT(*)::int AS n, COUNT(measure)::int AS measured FROM trackerapp.trackerapp_challenge_standings')).rows[0]
     eq([seen.n, seen.measured], [n, n], 'the view has every row, and 036’s column')
-    // The board itself is the server's alone since 038 (D-61).
+    // The board itself is the server's alone since 038 (D-64).
     let closed = false
     try {
       await db.query('SELECT 1 FROM trackerapp.trackerapp_challenge_leaderboard LIMIT 1')

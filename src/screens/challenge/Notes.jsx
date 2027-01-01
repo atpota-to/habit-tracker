@@ -133,7 +133,7 @@ function noteMenu(note, profile, viewerDid, mod, staff) {
     viewerDid,
     'Report this note',
   )
-  // A moderator: hide the note for everyone, or keep its author off feeds (D-61).
+  // A moderator: hide the note for everyone, or keep its author off feeds (D-64).
   const staffItems = moderatorItems(staff, { type: 'comment', noun: 'note', uri: note.uri, did: note.did, handle: person.handle, name: person.name, label: note.text })
   const items = [report, { label: `Block ${who}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) }, ...staffItems].filter(Boolean)
   return <Menu label={`More: ${who}’s note`} items={items} />

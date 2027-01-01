@@ -226,7 +226,7 @@ extension SocialWorld {
     }
 
     /// A challenge you joined that a moderator took down isn't in the strip
-    /// (web D-61, `useFriendsGroups`).
+    /// (web D-64, `useFriendsGroups`).
     @Test func theStripLeavesOutOneAModeratorTookDown() async throws {
         let social = try await SocialWorld()
         let hers = "at://\(mira)/\(TrackerCollection.challenge.nsid)/km", hidden = "at://\(mira)/\(TrackerCollection.challenge.nsid)/hid"

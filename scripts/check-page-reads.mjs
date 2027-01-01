@@ -419,7 +419,7 @@ await check('replies begun with the entry are the thread’s only for the same r
 })
 
 await check('a challenge’s board and its people are asked for beside it, and never for one in a private space', async () => {
-  // The board is read through its own view (sql/038, D-61), which leaves out
+  // The board is read through its own view (sql/038, D-64), which leaves out
   // what a moderator took down.
   const { asked, supabase } = index((table) => (table.includes('standings') ? { data: [{ participant_did: SAM, participant_handle: 'sam.test', total: 12, days_logged: 3 }], error: null } : { count: 4, error: null }))
   globalThis.__index = supabase

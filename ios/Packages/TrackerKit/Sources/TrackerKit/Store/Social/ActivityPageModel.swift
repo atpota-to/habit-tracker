@@ -15,7 +15,7 @@ import Observation
     @ObservationIgnored private let given: FeedCardModel?
     @ObservationIgnored private let read: ActivityItemModel
     @ObservationIgnored private let blocks: BlocksModel
-    /// Whether a moderator hid it or its tracker, or stopped showing its owner (web D-61).
+    /// Whether a moderator hid it or its tracker, or stopped showing its owner (web D-64).
     @ObservationIgnored private let taken: TakenDownModel
     @ObservationIgnored private let counts: FriendsCountsModel
     @ObservationIgnored private let watch = SocialWatch()

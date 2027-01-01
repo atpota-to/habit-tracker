@@ -87,7 +87,7 @@ async function blockedFor(db, did) {
 }
 
 /**
- * What a moderator took down (sql/038, D-61), asked for these notifications.
+ * What a moderator took down (sql/038, D-64), asked for these notifications.
  * The index's own read rules keep such a row from the app; this reads with
  * the server's key, which passes them, so it asks the same question itself:
  * is the one who did it stopped, is what it is about or what it says hidden,

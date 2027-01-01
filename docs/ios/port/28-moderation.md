@@ -1,9 +1,9 @@
 # 28 · What a moderator can do
 
-The web's D-61 (plan Phase 35; this file is P35.3, the iOS app), carried on
+The web's D-64 (plan Phase 38; this file is P38.3, the iOS app), carried on
 1 January 2027 in a Linux session. The rules, the server and the SQL are the
 web's and are not repeated here: `docs/MODERATION.md` §4 is the contract,
-`docs/design/spec.md` §6 "Moderators" and §10.71 the screens and what they
+`docs/design/spec.md` §6 "Moderators" and §10.74 the screens and what they
 leave open, `docs/SETUP.md` §9b how it is turned on. This file says where
 each part lives in the app and what the app does its own way. `00` wins
 where the two disagree (C-325 to C-329).

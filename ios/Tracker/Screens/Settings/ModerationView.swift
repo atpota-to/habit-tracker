@@ -1,5 +1,5 @@
 // A moderator's page (docs/ios/port/28-moderation.md §7;
-// `src/screens/settings/Moderation.jsx`; web D-61): the open reports grouped
+// `src/screens/settings/Moderation.jsx`; web D-64): the open reports grouped
 // by what they are about, what is hidden or kept off feeds with the way to
 // undo each, and the log of what every moderator did. For a moderator alone:
 // the row that opens it is drawn only for one, and the server refuses anyone

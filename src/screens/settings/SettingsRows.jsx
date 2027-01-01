@@ -214,7 +214,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
     full && email?.email ? { id: 'emailNotify', group: 'account', title: 'Email notifications', value: onOffWord(email.notifications), ...opens('emailNotify') } : null,
     // "None" only once the blocks are known to be all of them (hooks/useOwnRecords).
     { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || graph.blocks.length ? blockedWord(graph.blocks.length) : '', href: '/settings/blocked' },
-    // For a moderator alone (D-61), on Settings: the reports waiting, once read.
+    // For a moderator alone (D-64), on Settings: the reports waiting, once read.
     full && staff.moderator
       ? { id: 'moderation', group: 'account', title: MOD_ROW, value: staff.state?.loadedAt ? (staff.state.reports.length ? reportsCount(staff.state.reports.length) : 'No reports') : '', href: MODERATION_PATH }
       : null,

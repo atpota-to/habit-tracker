@@ -23,7 +23,7 @@ import { isSpaceUri } from '../utils/spaceUri.js'
 // its old check-ins with it. Never the entry table: it can't say that.
 const FEED_VIEW = 'trackerapp_feed_entries'
 // One account's check-ins, for their profile: the same, but an account a
-// moderator keeps off the feeds is still here (sql/038, D-61). On an index
+// moderator keeps off the feeds is still here (sql/038, D-64). On an index
 // without it, the feed view (services/views.js).
 const PROFILE_VIEW = 'trackerapp_profile_entries'
 // Their public trackers, likewise: Discover's view leaves such an account out.
@@ -225,7 +225,7 @@ async function feedRows({ narrow, exclude, limit, before = null, cols = ENTRY_CO
       return cursor ? after(q, cursor) : q
     }
     // A profile reads its own view, which keeps someone a moderator keeps off
-    // the feeds (sql/038, D-61); on an index without it, the feeds' view.
+    // the feeds (sql/038, D-64); on an index without it, the feeds' view.
     const [{ data, error }, out] = await Promise.all([profile ? onView(PROFILE_VIEW, FEED_VIEW, ask) : ask(supabase.from(FEED_VIEW)), exclude.whole])
     if (error) return { rows: [], error }
     const got = data || []
@@ -353,7 +353,7 @@ export async function loadRecentEntries({ did, since, viewerDid = null, blockedD
   let partial = true
   try {
     const exclude = leftOut(viewerDid, blockedDids, { localOutgoing })
-    // Their profile's view, as loadUserFeed: someone kept off the feeds still has their tiles (sql/038, D-61).
+    // Their profile's view, as loadUserFeed: someone kept off the feeds still has their tiles (sql/038, D-64).
     const page = (before) => feedRows({ narrow: (q) => q.eq('did', did), exclude, limit: RECENT_PAGE, before, cols: TILE_COLS, profile: true })
     const [first, forms] = await Promise.all([page(null), supabase.from(TRACKER_TABLE).select('uri,fields,own:record->fields').eq('did', did).eq('kind', 'dataset')])
     if (forms.error) throw forms.error

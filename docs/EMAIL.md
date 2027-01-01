@@ -102,7 +102,7 @@ to an address the host says is confirmed.
 
 The digest reads notifications with the server's key, which the index's read
 rules don't bind, so it asks the index's own probe about each notification's
-actor and records and leaves out what a moderator took down (D-61,
+actor and records and leaves out what a moderator took down (D-64,
 `backend/lib/email-runs.js#moderatedFor`; `docs/MODERATION.md` §4). A probe
 that fails fails the run, which the next one makes up; an index from before
 `sql/038` has no probe, and nothing is left out.

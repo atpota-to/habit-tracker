@@ -77,7 +77,7 @@ function replyMenu(comment, name, handle, viewerDid, mod, staff) {
   )
   const who = personWords(person)
   const block = mod ? { label: `Block ${who}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) } : null
-  // A moderator: hide the reply for everyone, or keep its author off feeds (D-61).
+  // A moderator: hide the reply for everyone, or keep its author off feeds (D-64).
   const staffItems = moderatorItems(staff, { type: 'comment', uri: comment.uri, did: comment.did, handle: person.handle, name: person.name, label: comment.text })
   const items = [report, block, ...staffItems].filter(Boolean)
   if (!items.length) return null

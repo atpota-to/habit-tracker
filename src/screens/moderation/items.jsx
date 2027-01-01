@@ -38,7 +38,7 @@ export function reportItem(target, viewerDid, label, extra = {}) {
 }
 
 /**
- * A moderator's items for a More menu (D-61), or none: `mod` is
+ * A moderator's items for a More menu (D-64), or none: `mod` is
  * hooks/useModerator.js's, so for anyone who isn't a moderator this is an
  * empty list. A record's menu hides it or shows it again; an account's keeps
  * it off feeds or stops showing it, and undoes whichever stands. The two
