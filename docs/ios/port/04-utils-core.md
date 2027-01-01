@@ -1511,6 +1511,12 @@ last period kept before it ended.
 `k >= earliest` compares day strings. `rested` counts only the misses that
 were followed (walking back) by a kept period.
 
+Swift takes `kept` from `finishedDays(in:of:)`: which check-in, which day and
+whether it was finished, of the records `occurrences(in:of:)` would read and no
+others. A streak goes over every occurrence there has been each time Home's day
+is worked out (each log, each minute), and reading what was answered in them was
+most of it.
+
 ---
 
 ### 2.2 `checkinFlow.js`
@@ -10651,3 +10657,9 @@ same option sets, read from the localized pattern. Its one caller is 06's
 `Groups.dayRange`, a challenge's window inside one month (06's update log of
 the same day). No template was added. Suite: `JSFormatTests`
 (`dateWordsInTheirParts`, `patternPieces`).
+
+## Update log (2027-01-01: a check-in's streak)
+
+§2.1.16: the streak reads only the day of each finished occurrence
+(`finishedDays(in:of:)`, `CheckinModelTests.theDaysItWasFinished`). No figure
+changed.
