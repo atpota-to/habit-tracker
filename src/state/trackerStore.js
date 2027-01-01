@@ -706,7 +706,9 @@ function endLoad(token) {
 function localWritesFor(token, queuedOps) {
   const mark = activeLoads.get(token) ?? writeClock
   const out = new Map()
-  for (const op of queuedOps || []) out.set(op.key, { op, queued: true })
+  // One the host has already (_landedOps) is in what the load read, or in the
+  // journal: another device may have written over it since.
+  for (const op of queuedOps || []) if (!_landedOps.has(op.id)) out.set(op.key, { op, queued: true })
   for (const [key, j] of journal) {
     if (j.done <= mark) continue
     const cur = out.get(key)
@@ -2235,25 +2237,21 @@ function underOutboxLock(fn) {
 const _unclear = new Set()
 const UNCLEAR_LIMIT = 3
 
-// What the host has of the queue that couldn't leave it yet, by id, with the
-// record as it was sent: never sent again by this page.
-const _landedOps = new Map()
+// What the host has of the queue that couldn't leave it yet, by id: never sent
+// again by this page, nor laid over what a later load reads.
+const _landedOps = new Set()
 // An op the host has leaves the queue once this device's copy holds what it
 // did: closed in between, the next launch would paint neither, and a tap would
 // write a count without it over the host's. Where the copy can't be brought up
 // to date, nor even given up, it stays queued (false), and the rest goes on.
 // One only this page keeps goes all the same: queued, it would outlive nothing.
 // An account being deleted meanwhile keeps both.
-async function leaveQueue(op, record) {
+async function leaveQueue(op) {
   if (!(await deviceCopy.copyHolds(op.did)) && (!outbox.onlyHere(op) || !mayWriteHere(op.did))) return false
   _landedOps.delete(op.id)
   // Only if it's still this op: an edit made while the write was in flight
   // replaced it under the same key and must stay queued.
   await outbox.deleteOpIf(op.key, op)
-  journalFlushed(op)
-  if (op.type === 'put') clearRefused(op)
-  if (isOccurrencePut(op)) occurrenceFlushed(op, record)
-  setSync({ pending: await outbox.countOps(op.did) })
   return true
 }
 
@@ -2332,7 +2330,9 @@ async function _drainOutbox() {
     }
     // The host has this one, and the copy couldn't be told (leaveQueue).
     if (_landedOps.has(op.id)) {
-      if (!(await leaveQueue(op, _landedOps.get(op.id)))) held.add(op.id)
+      if (await leaveQueue(op)) await bumpPending()
+      else held.add(op.id)
+      if (gen !== sessionGen) return
       continue
     }
     // An entry or folder write whose request leaves may land whatever its
@@ -2397,11 +2397,15 @@ async function _drainOutbox() {
       // One an earlier page queued was never journaled: a load out now whose
       // reads missed it must lay it over them as it does this page's own.
       if (!journal.has(op.key)) journalWrite(op)
-      if (!(await leaveQueue(op, record))) {
+      if (!(await leaveQueue(op))) {
         if (gen !== sessionGen || !mayWriteHere(did)) return
-        _landedOps.set(op.id, record)
+        _landedOps.add(op.id)
         held.add(op.id)
       }
+      journalFlushed(op)
+      if (op.type === 'put') clearRefused(op)
+      if (occurrence) occurrenceFlushed(op, record)
+      setSync({ pending: await outbox.countOps(did) })
     } catch (e) {
       if (gen !== sessionGen) return
       // The pass stops here, this op and the rest left queued. The ops after

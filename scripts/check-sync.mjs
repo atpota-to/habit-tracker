@@ -2026,6 +2026,31 @@ check('where the copy can’t be kept, nor let go of, every change is still sent
   }
 })
 
+check('…nor held up by it, and what another device writes over one meanwhile is taken', async () => {
+  const names = ['water', 'run', 'walk', 'swim']
+  const w = world({ records: { [TC.number]: Object.fromEntries(names.map((name) => [name, { ...WATER, name }])) } })
+  const uris = names.map((r) => w.uri('number', r))
+  const d = await w.device().open()
+  d.full = true
+  d.idb.bad.mute = true
+  for (const uri of uris) d.store.stepCounter(d.tracker(uri), 1)
+  await wait(300)
+  // The database has 5 s to answer: once for a save, once to let the rows go.
+  await d.pass(5 * 1000)
+  await d.pass(6 * 1000)
+  eq(uris.map((uri) => hostDays(w.host, uri)), uris.map(() => ({ '2026-10-18': 1 })), 'at the host')
+  const { rkey, value } = w.host.all(TC.entry).find((e) => e.value.tracker === uris[0])
+  pass(MIN)
+  w.host.put(TC.entry, rkey, { ...value, value: 5, updatedAt: new Date().toISOString() })
+  await d.store.load()
+  eq([d.queued().length, d.days(uris[0]), d.days(uris[1])], [4, { '2026-10-18': 5 }, { '2026-10-18': 1 }], 'loaded')
+  d.store.stepCounter(d.tracker(uris[0]), 1)
+  await wait(300)
+  await d.pass(11 * 1000)
+  eq(hostDays(w.host, uris[0]), { '2026-10-18': 6 }, 'one more')
+  d.close()
+})
+
 check('a save the browser dropped is made again at once, and nothing is given up for it', async () => {
   const w = world({ records: { [TC.number]: { water: WATER } } })
   const uri = w.uri('number', 'water')

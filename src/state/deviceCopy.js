@@ -214,6 +214,7 @@ const left = new Map() // did -> how often it was left here (forgetCopy): a save
 const behind = new Set() // dids whose last save went nowhere: what is stored is older
 const unread = new Set() // dids whose copy couldn't be read at launch, with nothing stored over it since: it may be older
 let downUntil = 0 // the database failed: until then saves go to the old value
+let stuckUntil = 0 // nor would it let the rows go: until then it isn't asked to (copyHolds)
 let timer = null
 let lastSave = 0
 let saving = null
@@ -359,9 +360,13 @@ export async function copyHolds(did) {
   if (!behind.has(did) && !unread.has(did)) return true
   if (!mayWrite(did)) return false
   if (oldText(did) === '' || writeOld(did, '')) return true
-  // No room even to say so: the copy itself goes.
+  // No room even to say so: the copy itself goes. A database that won't have
+  // that either may take ANSWER_MS to say so, and a pass asks after each op.
+  if (Date.now() < stuckUntil) return false
   dropOld(did)
-  return emptyRows(did)
+  const gone = await emptyRows(did)
+  if (!gone) stuckUntil = Date.now() + AGAIN_MS
+  return gone
 }
 
 // ---- reading ----
