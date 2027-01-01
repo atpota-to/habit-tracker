@@ -2317,7 +2317,7 @@ spec §10.48). What others see of check-ins is said there only for the check-ins
 step really makes or adds to (`checkinsLine`: nothing with Books alone), and where a
 private check-in can be kept each one it makes has a row of its own, first in the list,
 Public or A private space (`checkinRows`, `planCheckins`' `chosen`; fixed with a lock when
-a private pick decides it; web only, iOS spec 00's I-152); Books and Films say once why
+a private pick decides it; web only, iOS spec 00's I-153); Books and Films say once why
 they have no such choice (`libraryLockLine`). Finish makes the personal space first when a
 pick or a check-in asks for it
 (`ensurePersonalSpace`, over the network: offline, or when it can't be made,

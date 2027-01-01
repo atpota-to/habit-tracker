@@ -3983,7 +3983,7 @@ accessibility, product and privacy, a first-time user) led to:
       where spaces work, since elsewhere no menu has a third word to miss.
       In the iOS app the line follows the check-ins and Books says its
       reason; the check-in's row is not there, as it has no private
-      check-ins (iOS spec 00, I-148, I-152).
+      check-ins (iOS spec 00, I-148, I-153).
 49. **The badge beside your name, and one-line settings rows** (the owner's
     notes of 2027-01-01, with a phone shot of You). D16 draws no worn badge
     and no line under any row.
