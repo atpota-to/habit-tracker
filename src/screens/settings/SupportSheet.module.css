@@ -1,7 +1,7 @@
 /*
  * The Support sheet (D-47). The pitch is one sunken card in two parts, what
- * is free and what support adds, a rule between them; then the plans, the
- * line about stopping, and the button in the sheet's foot.
+ * is free and what support adds, a rule between them. The plans are the
+ * sheet's foot, always in view: a button each, then the line about stopping.
  */
 .body {
   display: flex;
@@ -38,6 +38,25 @@
 .other {
   display: flex;
   justify-content: center;
+}
+
+/* ---- the plans, in the sheet's foot ---- */
+.plans {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.plansNote {
+  margin: 2px 0 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  text-align: center;
+  text-wrap: balance;
 }
 
 /* ---- the pitch ---- */

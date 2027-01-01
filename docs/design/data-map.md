@@ -1750,9 +1750,10 @@ more can be made (null for no limit) and `past` how many trackers are over.
 draws one with Support the app beside it, and `app/overlays.js#openSupport`
 opens the sheet (`screens/settings/SupportSheet.jsx`).
 Where support is offered and what its pitch says (D-47) is
-`utils/supportPitch.js` (pure; `check-support`): `plansOffered`, `firstPlan`,
-`amountWords` ("$5"), `priceWords`, `planChoices`, `supportButtonWords`,
-`checkoutNote`, `usageOf` and `usageWords` (the trackers and boards in use
+`utils/supportPitch.js` (pure; `check-support`): `plansOffered`,
+`amountWords` ("$5"), `priceWords`, `planButtons` (a button for each plan,
+the sheet's foot: its words, what a year saves, which is the primary),
+`supportButtonWords`, `checkoutNote`, `usageOf` and `usageWords` (the trackers and boards in use
 against the limits), `supportPoints`, `supportCard`, `supportPlaces` (`{
 supporter, card, row }`: who is shown the card and the sidebar's link, who
 the row) and `supporterSheetWords` (the sheet behind a supporter badge).
