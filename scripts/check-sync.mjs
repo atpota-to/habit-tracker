@@ -2354,6 +2354,42 @@ check('a tab slow to send the queue sends none of it over what the other has sen
     await d.settle()
     eq(Object.values(hostDays(w.host, water)), [was + 2], `it ${answer}, and the newer goes again`)
   }
+  // So it is with a load between, which finds the newer gone from the queue;
+  // and one that never got there leaves alone what is on the host since.
+  for (const lands of [true, false]) {
+    d.online = false
+    let land
+    const way = new Promise((r) => (land = r))
+    let sent = 0
+    w.host.before = async () => {
+      if (sent++) return
+      await way
+      if (!lands) throw xrpc(502, 'down')
+    }
+    const was = Object.values(hostDays(w.host, water))[0]
+    await d.store.stepCounter(d.tracker(water), 1)
+    d.online = true
+    const slow = d.store.flush()
+    await wait(30)
+    await d.store.stepCounter(d.tracker(water), 1)
+    await tab.store.flush()
+    if (lands) await d.store.load()
+    else {
+      await tab.store.load()
+      await tab.store.stepCounter(tab.tracker(water), 1)
+      await tab.store.flush()
+    }
+    const then = was + (lands ? 2 : 3)
+    eq(Object.values(hostDays(w.host, water)), [then], 'sent by the other')
+    land()
+    await slow
+    w.host.before = null
+    await d.store.flush()
+    await d.settle()
+    eq(Object.values(hostDays(w.host, water)), [then], lands ? 'after a load' : 'and one more logged there')
+    await d.load()
+    eq(Object.values(d.days(water)), [then])
+  }
   tab.close()
   d.close()
 })

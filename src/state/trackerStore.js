@@ -694,8 +694,11 @@ function journalFlushed(op, dropped = false) {
 // and nothing here is told. One the outbox has let go of is on the PDS, or was
 // refused: laid over every load from now on, it would hide whatever was
 // written to that record since, and the next tap would write over it. Asked
-// before a load's reads begin, so they have seen it.
-const waiting = () => [...journal.values()].filter((j) => j.stored && j.done === Infinity)
+// before a load's reads begin, so they have seen it. Not one queued over what
+// this page has on its way now (_going), which may yet land on top of it
+// (newerGoesAgain).
+let _going = null // the key of the op this page's pass is sending, or sent last
+const waiting = () => [...journal.values()].filter((j) => j.stored && j.done === Infinity && j.op.key !== _going)
 async function letGoOfSent() {
   const mine = waiting()
   const queued = new Set((await outbox.getOps(did)).map((op) => op.id))
@@ -1943,7 +1946,9 @@ export function flush({ asks = false } = {}) {
   if (!agent || !did || !mayWriteHere(did)) return Promise.resolve()
   if (_flushP) return _flushP
   const p = _drainOutbox().finally(() => {
-    if (_flushP === p) _flushP = null
+    if (_flushP !== p) return
+    _flushP = null
+    _going = null
   })
   _flushP = p
   return p
@@ -2277,11 +2282,13 @@ async function leaveQueue(op) {
 }
 // `op` has gone, or may have, and this page has queued over it since. Another
 // tab may have sent the newer one before this landed on top of it: under an id
-// no tab has taken, it is sent again.
+// no tab has taken, it is sent again. One that has gone goes only where the
+// host has this one: anything else there came after it.
 async function newerGoesAgain(op) {
   const { op: newer, stored } = journal.get(op.key) || {}
   if (!stored || newer.id === op.id || replacedHere(op)) return
   const gen = sessionGen
+  if (!(await outbox.getOp(op.key)) && (!mayWriteHere(op.did) || !(await mayBeOnHost(op)))) return
   await underOutboxLock(async () => {
     const cur = await outbox.getOp(op.key)
     if (gen !== sessionGen || !mayWriteHere(op.did) || (cur && cur.id !== newer.id)) return
@@ -2290,6 +2297,19 @@ async function newerGoesAgain(op) {
     await outbox.addOp(again)
     journalWrite(again, true)
   })
+}
+
+// Does the host have what `op` wrote? True too where it doesn't say, and for
+// an occurrence, which is merged with what is there.
+async function mayBeOnHost(op) {
+  if (isOccurrencePut(op)) return true
+  const at = { repo: did, collection: op.collection, rkey: op.rkey }
+  try {
+    const { data } = await (op.space ? agent.com.atproto.space.getRecord({ space: op.space, ...at }) : agent.com.atproto.repo.getRecord(at))
+    return op.type === 'put' && sameData(data.value, op.record)
+  } catch (e) {
+    return op.type === 'delete' || !isRecordNotFound(e)
+  }
 }
 
 async function _drainOutbox() {
@@ -2386,6 +2406,7 @@ async function _drainOutbox() {
     // answer: it stays taken (_tried), so an edit over it starts its own
     // `since`, even after a pass stops before it is sent again.
     if (SENT_MARKED.has(op.collection)) _tried.set(op.key, op.id)
+    _going = op.key
     try {
       // An op carrying a `space` is a write into a permissioned repo (atproto
       // Spaces): same CRUD, a different namespace, and one extra `space` arg.
@@ -2451,6 +2472,7 @@ async function _drainOutbox() {
         held.add(op.id)
       }
       await newerGoesAgain(op)
+      if (gen !== sessionGen) return
       journalFlushed(op)
       if (op.type === 'put') clearRefused(op)
       if (occurrence) occurrenceFlushed(op, record)

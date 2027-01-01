@@ -919,7 +919,8 @@ splits:
   failing. An op another tab has sent, or queued over, since the pass read the
   queue isn't sent from here, where it would land on top of the later one;
   one queued over in this tab is, and the later one, which another tab may have
-  sent by then, goes again after it (`newerGoesAgain`). An entry (or folder)
+  sent by then, goes again after it, unless the host has something later still
+  (`newerGoesAgain`). An entry (or folder)
   write refused for good decides that rkey's
   live part op before the refused op leaves the outbox (`partDecision`):
   the versions tagged at or after its `since` (or with a write this tab
