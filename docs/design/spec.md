@@ -3756,6 +3756,8 @@ accessibility, product and privacy, a first-time user) led to:
     - **Contrast** (§3.1, §3.3): a `--sunken` card wears a hairline where
       its fill is within a hair of its ground (the desktop canvas, dark); a
       custom colour too near the page is drawn a shade off it in that theme.
+      The Support card and the Support sheet's panel (§10.52), built the
+      same day on another branch, take the hairline too.
     - **Layout** (§4.2, §3.4): Trackers' header is one measure in both
       views; desktop sub-pages of rows share one column at the page's left
       edge (they were centred, 136px to the right of the place they were
