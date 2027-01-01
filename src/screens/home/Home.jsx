@@ -139,6 +139,7 @@ function NothingByHand() {
   return (
     <Empty
       className={s.first}
+      icon={<Icons.plus size={22} />}
       title={NOTHING_BY_HAND.title}
       action={
         <Button href={NEW_TRACKER_PATH} linkAs={Link} icon={<Icons.plus size={18} />}>
@@ -156,6 +157,7 @@ function AllArchived({ count }) {
   return (
     <Empty
       className={s.first}
+      icon={<Icons.folder size={22} />}
       title={count === 1 ? 'Your tracker is archived' : 'Every tracker is archived'}
       action={
         <Button variant="secondary" href={LIST_PATH} linkAs={Link} state={{ openArchived: true }}>

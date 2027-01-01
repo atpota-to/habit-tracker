@@ -84,14 +84,16 @@ on a server of its own) — plus **Supabase**.
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
   The consumer indexes `org.atgrp.declaration` since 2026-12-29 (§6); Find a
   group stays hidden until there is one.
-- ▢ **Full access without paying** (D-55, `docs/SUPPORTERS.md`): apply
-  `sql/037_full_access.sql` on `zdzjtziydmwkxbzlkwxv`, **before** the backend and
-  web that use it are merged; then make the first admin in the SQL editor
-  (`select trackerapp.trackerapp_set_access('did:plc:…', 'admin');`), who adds
-  everyone else in the app, at Settings → People with full access. Anisota's
-  members have it from the moment the backend is live, with nothing to do. In
-  the gap the wrong way round (backend first) nobody is shown as having it, and
-  nothing else changes.
+- ✅ **Full access without paying** (D-55, `docs/SUPPORTERS.md`):
+  `sql/037_full_access.sql` was applied on `zdzjtziydmwkxbzlkwxv` on 2027-01-01
+  (as `trackerapp_037_full_access`; the copy differs from the file only in its
+  comments), a little after the backend and web that read it went live, and the
+  first admin made the same day. Read back there: both functions are the file's
+  byte for byte, only the service role can read the members' view or call
+  `trackerapp_set_access`, and Anisota's four member tiers count as its own
+  server has them. An admin adds everyone else in the app, at Settings → People
+  with full access. Not seen yet: that page signed in, and an Anisota member's
+  app with no limits.
 - ✅ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` was
   applied on 2026-12-28, and the consumer that fills it is live since
   2026-12-29 (§6). Nobody has turned it on yet.

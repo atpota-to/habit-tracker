@@ -295,6 +295,8 @@ Flags
                        tiles (the board's tiles as the account has picked them, D-58: every
                        picture on a tracker that doesn't start with it; with pace, its Books,
                        Films and Sketchbook too),
+                       sittings (with --social: Jonas's yes said twice, one card, and his
+                       Guitar used twice, a line each: /friends, person:Jonas/check-ins),
                        only:<names> (the account keeps only the trackers named, joined
                        by "+": library,only:Books is Home with trackers and none logged
                        day by day; refused with first-run, no-trackers and evening:<k>),
@@ -453,6 +455,9 @@ Flags
   --preload            once loaded, import every lazy screen the route table uses (and the log
                        sheet, report sheet, landing), as the PWA precache would have them
   --no-preload         don't, even with --offline (a step to an unloaded screen meets the route error)
+  --ahead              with steps: let the app load its other screens ahead in the background, as a
+                       launch does (a run with steps holds that back, so a step waits only for
+                       what it opened)
   --cold               no store snapshot (tracker-cache-v2-<did> seeded empty): the app waits for its
                        first load
   --first-load <mode>  the account's first load goes wrong: fail (each of its collections' first
@@ -723,6 +728,7 @@ function parseArgs(argv) {
     else if (a === '--offline') o.offline = true
     else if (a === '--preload') o.preload = true
     else if (a === '--no-preload') o.preload = false
+    else if (a === '--ahead') o.ahead = true
     else if (a === '--cold') o.cold = true
     else if (a === '--no-cold') o.cold = false
     else if (a === '--first-load') o.firstLoad = parseFirstLoad(val())
@@ -1154,9 +1160,14 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
       repo.del(body.collection, body.rkey)
       return ok({ commit: { cid: 'bafyreipreviewdel', rev: '1' } })
     case 'com.atproto.repo.applyWrites': {
-      // A new film's records (Delete account's batches are deletion.mjs's).
+      // A new film's records, an import's days and a deleted tracker's entries
+      // (Delete account's batches are deletion.mjs's).
       const results = (body.writes || []).map((w) => {
-        if (w.$type !== 'com.atproto.repo.applyWrites#create') throw new Error(`The preview's applyWrites takes creates, not ${w.$type}`)
+        if (w.$type === 'com.atproto.repo.applyWrites#delete') {
+          repo.del(w.collection, w.rkey)
+          return { $type: 'com.atproto.repo.applyWrites#deleteResult' }
+        }
+        if (w.$type !== 'com.atproto.repo.applyWrites#create') throw new Error(`The preview's applyWrites takes creates and deletes, not ${w.$type}`)
         const row = repo.put(w.collection, w.rkey, w.value)
         return { $type: 'com.atproto.repo.applyWrites#createResult', uri: row.uri, cid: row.cid, validationStatus: 'valid' }
       })
@@ -1179,6 +1190,13 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
       // thrown error that would trip the console-error check.
       return ok({})
   }
+}
+
+/** A request as the fakes read it: one that sends a picture as itself, as the JSON that endpoint takes too. */
+function inJson(req) {
+  const encoding = req.headers()['content-type'] || ''
+  if (!encoding.startsWith('image/')) return req
+  return Object.assign(Object.create(req), { postData: () => JSON.stringify({ blob: req.postDataBuffer()?.toString('base64'), encoding }) })
 }
 
 const accountRepo = (other, { state, repos }) => (state.repos[other.did] ??= makeRepo({ did: other.did, records: repos?.[other.did] || {} }))
@@ -2231,9 +2249,9 @@ async function main() {
         accounts: opts.accounts ? deviceAccounts(fixture, clock || now, !scenario.loggedOut, scenario.deletion?.kind === 'deleted' && !scenario.deletion.heard) : null,
       },
     )
-    // Steps, unless --motion: no other screen's code loads in the background,
-    // so a step waits for what it opened and nothing else.
-    if (opts.steps.length && !opts.motion) await context.addInitScript(holdPreloading)
+    // Steps, unless --motion or --ahead: no other screen's code loads in the
+    // background, so a step waits for what it opened and nothing else.
+    if (opts.steps.length && !opts.motion && !opts.ahead) await context.addInitScript(holdPreloading)
     if (scenario.deletion) await context.addInitScript(deletionPage, { page: scenario.deletion.page, fast: scenario.deletion.fast, did: fixture.did })
 
     // --updating: a service worker that controls the page and whose update
@@ -2320,7 +2338,7 @@ async function main() {
     // --first-load fail: the collections whose first read has failed, per target.
     const firstLoadSeen = new Set()
     await context.route(`**${BFF_PATH}/**`, async (route) => {
-      const req = route.request()
+      const req = inJson(route.request())
       const url = new URL(req.url())
       const xrpc = req.headers()['x-xrpc-method']
       // --first-load: the account's own reads fail (each collection's first)

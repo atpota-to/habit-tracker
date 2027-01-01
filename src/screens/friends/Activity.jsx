@@ -159,7 +159,8 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
       shown = decorateAppItem(item)
     }
     let items = [shown]
-    if (givenItems?.length && givenItems.some((i) => i?.uri === shown.uri)) {
+    const carried = !!givenItems?.length && givenItems.some((i) => i?.uri === shown.uri)
+    if (carried) {
       // As the card it was opened from showed it, less what you have deleted since.
       items = givenItems.filter((i) => i?.uri === shown.uri || !gone.has(i?.uri)).map((i) => (i?.uri === shown.uri ? shown : i))
     } else if (mine && !given) {
@@ -168,7 +169,8 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
       const occ = occurrenceOf(shown)
       if (occ) items = [shown, ...ownItems.filter((i) => i.uri !== shown.uri && entryOnProfile(i.tracker, i.entry) && occurrenceOf(i)?.key === occ.key)]
     }
-    const cards = clusterItems(items, { occurrenceOf: mine ? occurrenceOf : () => null })
+    // A card's own entries stay together here, however far apart they were logged.
+    const cards = clusterItems(items, { occurrenceOf: mine ? occurrenceOf : () => null, leads: new Set([shown.uri]), ...(carried ? { gapMin: Infinity } : {}) })
     const c = cards.find((x) => x.items.some((i) => i.uri === shown.uri)) || clusterItems([shown])[0]
     if (!c) return null
     // The page is this entry's thread: it is the card's lead, whatever the card's newest is.

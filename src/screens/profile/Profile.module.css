@@ -185,8 +185,11 @@
   }
 }
 
+/* Share beside Follow (D15): the same height and the same corners, so the
+   pair reads as one row of buttons, not a button and a round icon. */
 .share {
   flex: none;
+  border-radius: var(--r-pick);
 }
 
 /* ---- Tabs and content ---- */

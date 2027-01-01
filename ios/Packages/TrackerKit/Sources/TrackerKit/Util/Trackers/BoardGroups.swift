@@ -174,7 +174,8 @@ public enum BoardGroups {
     /// come first (the one due soonest first), then the finished, then the
     /// paused, then "Not in a check-in"; one with no live tracker is left
     /// out. A tracker several check-ins ask is drawn once, under the first.
-    /// With no check-ins at all the one group is untitled.
+    /// Where the one group is the trackers no check-in asks (no check-ins,
+    /// or none that asks a live tracker) it is untitled (C-323).
     ///
     /// - Parameters:
     ///   - records: the occurrences as they are, never with a let go read in.
@@ -220,7 +221,7 @@ public enum BoardGroups {
             groups.append(group)
         }
         let rest = pool.filter { !claimed.contains($0.uri) }
-        if !rest.isEmpty { groups.append(BoardGroup(key: "none", kind: .none, title: "Not in a check-in", state: .none, trackers: rest)) }
+        if !rest.isEmpty { groups.append(BoardGroup(key: "none", kind: .none, title: groups.isEmpty ? nil : "Not in a check-in", state: .none, trackers: rest)) }
         return groups
     }
 

@@ -1283,28 +1283,40 @@ group('tracker draft', () => {
   // Merged with onboardingPresets#buildPresetFields: every preset in the
   // catalogue serializes through buildFields to what the legacy builder
   // wrote, with a yes-or-no's scale 0 and a manual step's done: false spelled
-  // out (both read the same everywhere), ids and clock stamps aside.
+  // out (both read the same everywhere), ids and the moment a connection
+  // began aside. A goal for the year (D-60) depends on the day it is made,
+  // so the two are compared on the same day, its dates and its prorated
+  // figure included: the middle of October, a December (next year's plan),
+  // a 1 January (the whole figure) and a leap day.
   {
-    const stamp = new Date()
-    const strip = (f) => JSON.parse(JSON.stringify(f, (k, v) => (k === 'id' || k === 'connectedAt' || k === 'startDate' || k === 'deadline' ? undefined : v)))
+    const strip = (f) => JSON.parse(JSON.stringify(f, (k, v) => (k === 'id' || k === 'connectedAt' ? undefined : v)))
+    const DAYS = [new Date(2026, 9, 18, 20, 20), new Date(2026, 11, 15, 9, 0), new Date(2027, 0, 1, 0, 30), new Date(2028, 1, 29, 23, 50)]
+    const stamp = DAYS[0]
     // On either system (P8.1): a measuring preset is built for its owner's units by both.
     for (const system of ['metric', 'imperial']) {
       U.setUnitsViewer({ system })
       let checked = 0
-      for (const p of Object.values(PRESETS)) {
-        const legacy = strip(buildPresetFields(p))
-        if (p.substrate === 'number' && p.inputMethod === 'toggle') legacy.scale = 0
-        if (p.substrate === 'project') legacy.milestones = legacy.milestones.map((m) => ({ done: false, ...m }))
-        const fresh = draftM.presetFields(p, { now: stamp })
-        ok(deq(strip(fresh), legacy), `${system}: presetFields(${p.id}) is buildPresetFields: ${JSON.stringify(strip(fresh)).slice(0, 160)}`)
-        ok(deq(strip(draftM.presetFields(p, { now: stamp, system })), legacy), `${system}: presetFields(${p.id}) with the system passed`)
-        ok(deq(strip(buildPresetFields(p, { system })), strip(buildPresetFields(p))), `${system}: buildPresetFields(${p.id}) with the system passed`)
-        const lg = buildPresetFields(p).goal
-        if (lg?.deadline) ok(Math.abs(Date.parse(fresh.goal.deadline) - Date.parse(lg.deadline)) < 60000, `presetFields(${p.id}) dates its deadline from now`)
-        if (p.connection) ok(fresh.connection.connectedAt === stamp.toISOString(), `presetFields(${p.id}) connects from now`)
-        checked++
+      let yearly = 0
+      for (const day of DAYS) {
+        const stamp = day
+        const at = dates.dayKey(stamp)
+        for (const p of Object.values(PRESETS)) {
+          const legacy = strip(buildPresetFields(p, { now: stamp }))
+          if (p.substrate === 'number' && p.inputMethod === 'toggle') legacy.scale = 0
+          if (p.substrate === 'project') legacy.milestones = legacy.milestones.map((m) => ({ done: false, ...m }))
+          const fresh = draftM.presetFields(p, { now: stamp })
+          ok(deq(strip(fresh), legacy), `${system} ${at}: presetFields(${p.id}) is buildPresetFields: ${JSON.stringify(strip(fresh)).slice(0, 160)}`)
+          ok(deq(strip(draftM.presetFields(p, { now: stamp, system })), legacy), `${system} ${at}: presetFields(${p.id}) with the system passed`)
+          ok(deq(strip(buildPresetFields(p, { system, now: stamp })), strip(buildPresetFields(p, { now: stamp }))), `${system} ${at}: buildPresetFields(${p.id}) with the system passed`)
+          if (p.goal?.perYear != null) {
+            yearly++
+            ok(fresh.goal.startDate === dates.dayStamp(at) && /-12-31T12:00:00\.000Z$/.test(fresh.goal.deadline), `${at}: presetFields(${p.id}) dates its goal from that day to a 31 December`)
+          } else ok(!fresh.goal?.deadline && !fresh.goal?.startDate, `${at}: presetFields(${p.id}) carries no date`)
+          if (p.connection) ok(fresh.connection.connectedAt === stamp.toISOString(), `presetFields(${p.id}) connects from now`)
+          checked++
+        }
       }
-      ok(checked >= 60, `the whole catalogue (${checked} presets)`)
+      ok(checked >= 600 && yearly >= 120, `the whole catalogue on four days (${checked} built, ${yearly} with a goal for the year)`)
     }
     U.setUnitsViewer({ system: null })
     const d = draftM.draftFromPreset(PRESETS['reader-shelf'])
@@ -1407,6 +1419,13 @@ await groupAsync('entry actions and time entry', async () => {
   ok(toasts[0][0] === 'Entry deleted' && toasts[0][3].label === 'Undo', 'with Undo')
   await toasts[0][3].onAction()
   ok(calls[1][0] === 'restoreEntry' && calls[1][2] === e(run, 2), 'Undo puts the exact record back')
+  // A day another app had written too (D-59): what the store says went is what Undo puts back.
+  const second = { rkey: '3kother', value: { ...e(run, 2).value, value: 7 } }
+  const back = []
+  const said = []
+  await entryActions.deleteEntry(run, e(run, 2), { actions: { ...actions, clearDay: async () => [second, e(run, 2)], restoreEntry: async (t, x) => back.push(x) }, toast: (...a) => said.push(a) })
+  await said[0][3].onAction()
+  ok(said[0][0] === '2 entries deleted' && back.length === 2 && back[0] === e(run, 2) && back[1] === second, 'and every other record of the day')
   await entryActions.deleteEntry(reading, e(reading), { actions, toast })
   ok(calls[2][0] === 'deleteTimeEntry' && calls[2][2] === e(reading), 'a session is deleted by record')
   await entryActions.deleteEntry(kitchen, null, { actions, toast, milestoneId: 'm2' })
@@ -1639,17 +1658,33 @@ group('units: columns, rollups, drafts and presets', () => {
       ok(runF.dimension === 'distance' && runF.unit === 'm' && runF.scale === 3 && runF.goal.targetValue === 100000000 && !('unitOverride' in runF), `${system}: athlete-run: m at 3, 100 km stored in metres: ${JSON.stringify(runF)}`)
       const rain = draftM.presetFields(PRESETS['farmer-rain'], { now: NOW })
       ok(rain.dimension === 'length' && rain.unit === 'm' && rain.scale === 4 && (system === 'metric' ? rain.unitOverride === 'mm' : !('unitOverride' in rain)), `${system}: farmer-rain: millimetres pinned on metric only: ${JSON.stringify(rain)}`)
+      // A goal for the year (D-60) is a round figure where its owner reads
+      // it. NOW is 19 September: 104 of the year's 365 days are left. 500 kg
+      // × 104/365 = 142.5, so 140 kg (1,400,000 at a tenth of a gram);
+      // 1,102.3 lb × 104/365 = 314.1, so 310 lb, which is 140,613.6 g.
       const harvest = draftM.presetFields(PRESETS['farmer-harvest'], { now: NOW })
-      ok(harvest.dimension === 'mass' && harvest.unit === 'g' && harvest.scale === 1 && harvest.goal.targetValue === 5000000 && harvest.name === 'Harvest 500 kg', `${system}: farmer-harvest: 500 kg in grams, its name as written`)
-      ok(draftM.presetFields(PRESETS['gardener-harvest'], { now: NOW }).dimension === 'mass', `${system}: gardener-harvest`)
+      ok(harvest.dimension === 'mass' && harvest.unit === 'g' && harvest.scale === 1 && harvest.name === 'Crop yield', `${system}: farmer-harvest: a weight in grams, its name as written`)
+      ok(harvest.goal.targetValue === (system === 'metric' ? 1400000 : 1406136) && harvest.goal.deadline === dates.dayStamp('2026-12-31') && harvest.goal.startDate === dates.dayStamp('2026-09-19'), `${system}: its 500 kg a year as ${system === 'metric' ? '140 kg' : '310 lb'} by 31 December: ${JSON.stringify(harvest.goal)}`)
+      ok(deq(buildPresetFields(PRESETS['farmer-harvest'], { now: NOW, system }).goal, harvest.goal), `${system}: the catalogue’s own builder writes the same goal`)
+      // 50 kg a year: 14.2, so 14 kg; 110.2 lb × 104/365 = 31.4, so 31 lb, 14,061.4 g.
+      const garden = draftM.presetFields(PRESETS['gardener-harvest'], { now: NOW })
+      ok(garden.dimension === 'mass' && garden.goal.targetValue === (system === 'metric' ? 140000 : 140614), `${system}: gardener-harvest: ${garden.goal.targetValue}`)
       const str = draftM.presetFields(PRESETS['athlete-strength'], { now: NOW })
       const w = str.fields.find((f) => f.key === 'weight')
       ok(deq(w, { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }), `${system}: athlete-strength's weight column: ${JSON.stringify(w)}`)
-      ok(same(str.rollups, [{ key: 'volume', expr: 'reps * weight', label: 'Volume', dimension: 'mass', unit: 'g' }]), `${system}: its volume is a weight`)
-      ok(str.goal.basis === 'rollup' && str.goal.targetValue === 10000000, `${system}: its 10,000 kg target in grams at scale 0: ${str.goal.targetValue}`)
+      ok(same(str.rollups, [{ key: 'volume', expr: 'sets * reps * weight', label: 'Volume', dimension: 'mass', unit: 'g' }]), `${system}: its volume is a weight`)
+      ok(deq(str.goal, { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } }), `${system}: and its goal is three sessions a week: ${JSON.stringify(str.goal)}`)
+      // A goal on a measured total (no catalogue preset has one now, so one
+      // written here): 10,000 kg is grams at scale 0, from either builder.
+      const lifts = { id: 'x-lifts', substrate: 'dataset', name: 'Lifts', fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0 }, { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'kg' }], rollups: [{ key: 'volume', label: 'Volume', expr: 'reps * weight', dimension: 'mass' }], goal: { type: 'reach', basis: 'rollup', key: 'volume', aggregation: 'sum', targetValue: 10000 } }
+      const lf = draftM.presetFields(lifts, { now: NOW })
+      ok(lf.goal.basis === 'rollup' && lf.goal.targetValue === 10000000 && deq(buildPresetFields(lifts, { now: NOW, system }).goal, lf.goal), `${system}: a total’s 10,000 kg target in grams at scale 0: ${lf.goal.targetValue}`)
       const d = draftM.draftFromPreset(PRESETS['athlete-run'], { now: NOW })
       ok(d.config.dimension === 'distance' && d.config.unitPick === (system === 'metric' ? 'km' : 'mi') && !('unit' in d.config), `${system}: athlete-run's draft is measured in the owner's unit`)
-      const ideaRun = draftM.draftFromPreset(IDEAS.find((i) => i.key === 'running').preset, { now: NOW })
+      // Quick picks on a measured amount (none in the catalogue now: the
+      // Running chip as it was before it became a workout, D-60).
+      const kmPicks = { id: 'x-km', substrate: 'number', inputMethod: 'value', name: 'Running', dimension: 'distance', unit: 'km', presets: [{ id: 'easy', label: '5 km', value: 5, op: 'set' }, { id: 'long', label: '10 km', value: 10, op: 'set' }] }
+      const ideaRun = draftM.draftFromPreset(kmPicks, { now: NOW })
       const pickRows = ideaRun.config.presets
       ok(same(pickRows.map((r) => r.label), ['5 km', '10 km']), `${system}: Running's labels stay as written`)
       ok(system === 'metric' ? same(pickRows.map((r) => r.value), ['5', '10']) : Math.abs(Number(pickRows[0].value) - 3.10686) < 1e-4, `${system}: its picks read in the owner's unit: ${JSON.stringify(pickRows.map((r) => r.value))}`)
@@ -1660,6 +1695,9 @@ group('units: columns, rollups, drafts and presets', () => {
     }
     ok(presetPickedUnit(PRESETS['farmer-rain'], 'imperial') === 'in' && presetPickedUnit(PRESETS['athlete-run'], 'metric') === 'km' && presetPickedUnit(PRESETS['gen-sleep']) === null, 'presetPickedUnit')
     ok(presetBaseStored(100, PRESETS['athlete-run']) === 100000000 && presetBaseStored(500, PRESETS['farmer-harvest']) === 5000000, 'presetBaseStored')
+    // The first-run Running chip is the run workout, its distance a column.
+    const chip = draftM.presetFields(IDEAS.find((i) => i.key === 'running').preset, { now: NOW })
+    ok(chip.entryMode === 'workout' && chip.sport === 'run' && deq(chip.fields.find((f) => f.key === 'distance'), { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3 }) && chip.goal.key === 'distance', 'the Running chip: a workout whose goal reads its distance')
   } finally {
     U.setUnitsViewer({ system: null, did: null })
   }

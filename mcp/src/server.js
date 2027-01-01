@@ -258,7 +258,7 @@ export function buildServer(getRepo) {
     'clear_day',
     {
       title: 'Clear a logged day',
-      description: 'Delete a NUMBER tracker\'s datapoint for a date (defaults to today). Time/list/dataset entries are TID-keyed, not per-day, so this only applies to number trackers.',
+      description: 'Delete what a NUMBER tracker has for a date (defaults to today), whichever app logged it. Time/list/dataset entries are TID-keyed, not per-day, so this only applies to number trackers.',
       inputSchema: {
         tracker: z.string().describe('The number tracker name or AT-URI.'),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Local civil date YYYY-MM-DD; defaults to today.'),

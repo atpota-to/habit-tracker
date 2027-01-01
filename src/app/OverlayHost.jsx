@@ -23,20 +23,21 @@ import { OVERLAY_NEEDS_ACCOUNT, closeOverlay, composeHandler, getOverlays, holds
 import { boardPath, go } from './nav.js'
 import Composer from './Composer.jsx'
 import LeaveSheet from '../screens/accounts/LeaveSheet.jsx'
+import { loadChunk } from '../utils/chunkFiles.js'
 
-const LogSheet = lazy(() => import('../screens/log/LogSheet.jsx'))
-const ReportSheet = lazy(() => import('../screens/moderation/ReportSheet.jsx'))
-const ModerateSheet = lazy(() => import('../screens/moderation/ModerateSheet.jsx'))
-const ImportSheet = lazy(() => import('../screens/tracker/workout/ImportSheet.jsx'))
-const AccountsSheet = lazy(() => import('../screens/accounts/AccountsSheet.jsx'))
-const LibrarySheet = lazy(() => import('../screens/library/LibrarySheet.jsx'))
-const SupportSheet = lazy(() => import('../screens/settings/SupportSheet.jsx'))
-const SupporterSheet = lazy(() => import('../screens/you/SupporterSheet.jsx'))
-const WhoCanSeeSheet = lazy(() => import('../screens/shared/WhoCanSeeSheet.jsx'))
-const Palette = lazy(() => import('../screens/palette/Palette.jsx'))
-const ShortcutsSheet = lazy(() => import('../screens/palette/ShortcutsSheet.jsx'))
-const NewAreaSheet = lazy(() => import('../screens/trackers/NewArea.jsx'))
-const NewBoardSheet = lazy(() => import('../screens/boards/BoardSheets.jsx').then((m) => ({ default: m.BoardNameSheet })))
+const LogSheet = lazy(() => loadChunk(() => import('../screens/log/LogSheet.jsx')))
+const ReportSheet = lazy(() => loadChunk(() => import('../screens/moderation/ReportSheet.jsx')))
+const ModerateSheet = lazy(() => loadChunk(() => import('../screens/moderation/ModerateSheet.jsx')))
+const ImportSheet = lazy(() => loadChunk(() => import('../screens/tracker/workout/ImportSheet.jsx')))
+const AccountsSheet = lazy(() => loadChunk(() => import('../screens/accounts/AccountsSheet.jsx')))
+const LibrarySheet = lazy(() => loadChunk(() => import('../screens/library/LibrarySheet.jsx')))
+const SupportSheet = lazy(() => loadChunk(() => import('../screens/settings/SupportSheet.jsx')))
+const SupporterSheet = lazy(() => loadChunk(() => import('../screens/you/SupporterSheet.jsx')))
+const WhoCanSeeSheet = lazy(() => loadChunk(() => import('../screens/shared/WhoCanSeeSheet.jsx')))
+const Palette = lazy(() => loadChunk(() => import('../screens/palette/Palette.jsx')))
+const ShortcutsSheet = lazy(() => loadChunk(() => import('../screens/palette/ShortcutsSheet.jsx')))
+const NewAreaSheet = lazy(() => loadChunk(() => import('../screens/trackers/NewArea.jsx')))
+const NewBoardSheet = lazy(() => loadChunk(() => import('../screens/boards/BoardSheets.jsx')).then((m) => ({ default: m.BoardNameSheet })))
 
 // Long enough for the sheet's exit (--dur-sink, 280ms) before it unmounts.
 const EXIT_MS = 320

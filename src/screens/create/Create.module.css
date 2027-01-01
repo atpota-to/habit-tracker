@@ -308,7 +308,8 @@ div.body {
   margin-top: 0;
 }
 
-/* Ideas found by the search, as a list of rows. */
+/* Ideas, as a list of rows: the ones a search found, and under the kinds
+   the ones of the kind picked (D-60), with the button for the rest. */
 .ideas {
   display: flex;
   flex-direction: column;
@@ -320,6 +321,10 @@ div.body {
   font-size: var(--fs-secondary);
   line-height: var(--lh-secondary);
   font-weight: var(--fw-heavy);
+}
+
+.ideasMore {
+  align-self: flex-start;
 }
 
 /* ---------------------------------------------------------------- one page */

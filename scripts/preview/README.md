@@ -38,6 +38,7 @@ PNG.
 | `deletion.mjs` | Delete account's states for `--variant deleting:<state>` and `deleted:<left>`: what the device holds, what the fake host and backend answer, what the page is made to do, and the words each is there on; and the fake's own answers to `com.atproto.repo.applyWrites` and `POST /account/delete`. |
 | `moderation.mjs` | `--moderator` and `--moderated` (D-61): `buildModeration(social, { marks, moderator, me, now })` → what moderators have done and the queue of reports, as one state per context: the fake `/moderation/review` (`review`), `rpc trackerapp_moderated` (`probe`) and the lists the fake index filters its rows by (`lists`, `moderatedRows`); `MODERATED_COLUMNS`, `MODERATED_VIEWS` and `MODERATED_CLOSED` (the board the app's key can no longer read) are sql/038's read rules, held to the SQL by `scripts/check-moderation.mjs`. |
 | `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, `--spaces [off]` and `--variant private-fields`'s need for one of them, the `--verbose` write log (a route's length and trim among its key fields, `route=<n> chars/trimmed=<m>`) and `--writes`'s whole one, the `choose:`, `--absent`, `--goto` and `--upload` steps (`parseUpload`, `resolveUploads`, `uploadFiles`) and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce; and the refusal your own PDS gives for someone else's repo (`foreignRepo`). |
+| `serve-built.mjs` | A static server for a production build, answering as the hosting does, that can fail files under `/assets/` (gone for good, or a 404 the browser kept): for a run with `PREVIEW_URL` against what a deploy does to a page (How it works, 1). |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness
 works entirely from outside the app. It imports seven framework-free app
@@ -72,6 +73,28 @@ Gabarito and Rethink Sans with no font cache to fetch.
    (`/src/services/supabase.js`) and refuses a server that doesn't fit;
    without `--social`, a request that still reaches `/__appview` fails the
    run.
+   **A production build.** The dev server has no hashed chunks and loads no
+   stylesheet beside a screen's module, so what a deploy does to a page
+   can't be seen on it. `serve-built.mjs` serves a build as the hosting
+   does (a missing file under `/assets/` a 404 with the file's own
+   `max-age`, every other address the app's page) and can fail files:
+   `--fail <regex>` with `--mode gone` (the server no longer has it) or
+   `--mode kept` (it has it, and the browser kept a 404 for it until a
+   `fetch()` asks past that; the harness intercepts requests, which turns
+   the browser's own cache off, so the kept answer is played by the
+   server), `--times <n>` for only the first n. Build with the harness's
+   settings, then point the run at it; `GET /__fault` lists what was asked
+   for among the failing files. The VITE settings can't be read back off a
+   build, so the run notes that they weren't checked.
+
+   ```bash
+   VITE_USE_BACKEND_OAUTH=true VITE_BACKEND_URL=http://127.0.0.1:4317/__bff \
+     VITE_APP_URL=http://127.0.0.1:4317 npx vite build --outDir /tmp/built
+   node scripts/preview/serve-built.mjs /tmp/built --fail 'NewArea-.*\.css$' --mode kept &
+   PREVIEW_URL=http://127.0.0.1:4317 node scripts/preview/shoot.mjs /trackers/board   # the board, with its styles
+   PREVIEW_URL=http://127.0.0.1:4317 node scripts/preview/shoot.mjs / --ahead --clock live \
+     --press Shift --press Shift --press Shift --press Shift --click Trackers         # loaded ahead, then opened
+   ```
 2. **Fake BFF.** A Playwright route on `**/__bff/**`:
    - `/oauth/session` → `{authenticated: true, user: {did, handle, displayName}}`
      (under `--logged-out`, the real backend's 401 unless the request carries
@@ -397,6 +420,10 @@ accessibility tree).
                      uses (src/app/screens.jsx, plus the log and report sheets and the landing),
                      as the PWA's precache has them in production; on with --offline
 --no-preload         don't (--offline then shows the route error for a screen not yet loaded)
+--ahead              with steps: the app loads its other screens ahead in the background, as a
+                     launch does (src/app/screens.jsx#preloadScreens). A run with steps holds
+                     that back, so a step waits only for what it opened; this is for what
+                     happens to a screen loaded ahead (a file of its that didn't come)
 --cold               a device with no store snapshot (tracker-cache-v2-<did> is seeded empty), so
                      the app waits for its first load (below)
 --first-load <mode>  the account's first load goes wrong (below): fail (each of its collections'
@@ -1044,7 +1071,9 @@ real state until the consumer deploys. `--social` lights it up:
   with `--verbose`. The tables are a snapshot: what the app writes during a
   shot goes to the fake PDS, not here (the consumer hasn't indexed it yet,
   which is the app's honest situation too).
-- **The other hosts** (`socialNet.mjs`): the public Bluesky AppView answers
+- **The other hosts** (`socialNet.mjs`): `typeahead.waow.tech`, which a
+  search for people asks first, answers `searchActorsTypeahead` with the same
+  people as Bluesky's; the public Bluesky AppView answers
   `getProfiles` (400 for more than 25 actors, as Bluesky does), `getProfile`,
   `searchActorsTypeahead`, `resolveHandle` and `app.bsky.graph.getFollows`
   for everyone in the fixture (initials avatars, as the artboards draw them);
@@ -1978,6 +2007,7 @@ states the artboards draw; comma-separate to combine.
 | `routes` | brings `workouts` (P8.6, D-28). **Running**'s routes are Public (`routes: { visibility: 'public' }`) and **Cycling**'s in A private space (`'private'`); Pool swims keeps none (`updatedAt` unchanged on both). Their newest rows before today become **imports** (`fixture.mjs#RUN_ROUTES`: Running's five, Saturday's, Thursday's two, Tuesday's and the Saturday before; `RIDE_ROUTES`: Cycling's three, Friday's, Monday's and the Friday before), each from a synthetic GPX track (`routeLoop`, a closed loop from a made-up door in the North Atlantic, the row's distance within 0.1 %) read back by the app's own readers (`routeParse.js`, `route.js`): rkey `importRkey(sourceIdOf(parseGpx(…)), startedAt)`, a TID from the start and the source's hash, and the store's own keys in its order, `{ $type, tracker, trackerKind, date, startedAt, endedAt, fields, route (Running only), visibility, auto: true, createdAt }`, `createdAt` the start, imported minutes after each ended (no `backfill`). The same columns and figures, so this week still reads "27.5 km", "4 runs" and 83.6 km. A Running import's entry carries its route trimmed (`storedRoute(…, 'public')`: `{ polyline, trimmed: 500 }`, no point within 500 m of the start or the end, along the path or as the crow flies); a Cycling import's entry carries none: its route is its private part in the personal space with `--spaces` (see `--spaces`), and with `--spaces off` or neither flag there is no route anywhere. History reads the imports "Imported"; every other row, `evening:done`'s 21:14 run too, is the workouts variant's own. Yesterday's evening check-in also answers Running with that day's routed run, so `done:evening` draws the route on its summary and its post's card carries the coarse line; it is the one occurrence that names an import. XP 2900, as `workouts`: its imported runs fall on days whose four trackers were logged by hand, so scoring them as half changes nothing. Reach them with `detail:Running`, `history:Running`, `settings:Running/input` (named `tracker-running-routes`…) and `--spaces --variant routes detail:Cycling`; Import from a file with `--upload` (below). With `--social` Mira has a public **Running** of her own with three imported runs (see `--social`) | P8.6 |
 | `pace` | goals with a date to reach them by (P9.2 and P9.3, D-30), each with `startDate` and `checkpoints`. **Books** (number · value, `books`, scale 0, `mustard`, public): 24 in all by 70 days from `--now` (27 Dec at the artboards' moment), started 120 days back; checkpoints 8 (60 days ago), 12 "Halfway" (20 days ago) and 18 (30 days ahead); 15 books, one every eight days from 115 days ago, so its head reads "9 books to go, on pace for 27 Dec." with the bar's mark, Pace (To get there; At this rate left out, as its 23 would disagree) and Checkpoints (Reached, Reached, "3 books to go"). **Sketchbook** (list · note, `plum`, off your profile): 40 notes by 40 days from `--now`, started 30 days back; checkpoints 10 (15 days ago) and 20 "Half the book" (10 days ahead); 8 notes, so Pace's meta reads "8 of 40 notes", its line "4 notes behind the pace for 27 Nov." (the line bent through the 6 it had on the missed checkpoint's day) and the first checkpoint "Missed by 6 notes". Both are asked last in the evening check-in (Books' card: "15 of 24 books, on pace"), and Trackers' rows say their pace ("15 of 24 books · on pace"). **Films** (number · value, `films`, `slate`, public): 12 counting from its start (`countFrom: 'start'`) 100 days back, by 10 days ago, a checkpoint 6 (55 days ago); 9 since the start and 4 before it, so its head reads "Since 10 Jul", "9 of 12 films", "3 films to go, past 8 Oct.", and Pace offers Start again ("Started again, it would run from 9 Oct to 7 Jan 2027."). **Autumn kilometres** counts up to a target (1000 at scale 1, 100 km), so the challenge's page says its pace under your figure ("… gets you there.") and Home's card "Behind the pace, 3.7 km a day reaches 100 km.". Books and Films carry `reached` for the checkpoints they passed (D-46), so Achievements counts them. None is in a folder or a board. Reach them with `detail:Books`, `detail:Sketchbook`, `detail:Films`, `settings:Books/goal` (named `tracker-books-pace`…) and `checkin:evening` | P9.2, P9.3 |
 | `library` | Books and Films (P10, D-31), their records in Alex's repo as Bookhive and Popfeed write them. A Bookhive shelf (`buzz.bookhive.book`, `hiveId`s `bk_preview0001` on): Reading Piranesi (page 120 of 272) and The Left Hand of Darkness (started 3 days ago), three Want to read, six Finished (five this year, the newest 11 days back, with stars and one review) and Infinite Jest, Didn’t finish. A Popfeed diary: nine films over three months (`social.popfeed.feed.log` with `experiencedOn`), eight with stars and a review record (two in words), three rewatches, the Watched Movies list and an item for each, and a Movie Watchlist of three (Tokyo Story, Stalker, Close-Up). **Books** (kraft) and **Films** (plum), public, count them by the library's own connection with history brought in, and their entries are what the sync writes (so a read changes nothing): "This year", "5 books", "1 this month." and "9 films", "3 this month." at the harness's default `--now`. Reach them with `detail:Books`, `detail:Films`, `settings:Books` (named `tracker-books-library`, `tracker-films-library`…); the sheets with `--click "Add a book"` or `--click "Log a film"` (`sel:input[type=search]`, then `--type`), a row by its title (`sel:[role=dialog] button:has-text("Tokyo Story")` inside the sheet, since the page's own rows share the name). Bookhive's search (`/xrpc/buzz.bookhive.searchBooks`) and Wikidata's SPARQL are answered by fakes in `shoot.mjs` (`FAKE_BOOKS`, `FAKE_FILMS`), covers by `pictures.mjs` at the addresses the catalogue's own have (any other is a problem); `--writes` shows what a save sends. Not with `pace`, whose Books and Films share the names | P10 |
+| `sittings` | With `--social`, what Jonas logged outside his check-in (D-59): a yes on Book at 13:43 and the same one again at 14:01 by another app, one card at 13:43; and two goes at Guitar ending at 19:40 and 19:52, one card with a line for each. `/friends`, `person:Jonas/checkins`, `activity:Jonas` | D-59 |
 | `colours` | Seven of the artboards' trackers in a colour of Alex's own (D-37), a hex in `color`: Water `#12A594`, Run `#C2267A` and Reading `#3E63DD` (drawn as picked, white words on them), Stretch `#FF66AA` (drawn a little lighter, ink words), Mood `#F7E36B` (pale: it wears a ring), Strength `#15161A` (near black) and Garden log `#EAF4EC` (near white), the two whose tint is held off the page. Kitchen reno has no emoji of its own, so it wears a project's. Nothing else changes: the trackers keep their rkeys, so its shots pair with the default's (`trackers-colours-…`, `tracker-mood-colours-…`). Shoot it in both themes: the roles are derived per theme (`src/utils/customColor.js`) | D-37 |
 | `tiles` | The board’s tiles as Alex has picked them (D-58), the tracker’s own `tile` field: Run and Stretch `calendar`, Water, Reading and Garden log `week`, Mood, Strength and Weight `year`, Meditate `figure`, Kitchen reno `progress`; with `pace` its Books `year`, Films `week` and Sketchbook `progress` too. Every picture at least once, on a tracker that doesn’t start with it. Nothing else changes, so its shots pair with the default’s (`trackers-board-tiles-…`) | D-58 |
 
@@ -2122,8 +2152,8 @@ are the label ids every tracker's `color` field stores, resolved through
   redirects to.
 - **Some failures can't be shot.** A failed older page (Show older on the
   feeds, a profile's activity or Notifications: `--appview error` fails the
-  first page too), a failing people search (the public Bluesky AppView's
-  `searchActorsTypeahead`, which no flag fails), a Bluesky post held in
+  first page too), a failing people search (`searchActorsTypeahead`, on
+  `typeahead.waow.tech` and the public Bluesky AppView, which no flag fails), a Bluesky post held in
   flight (`--fail-writes` refuses one; nothing holds it), and a server that
   comes back: `--pds error` keeps the people's PDS down for the run, so Try
   again's recovery can't be shot. Check those by reading the code.

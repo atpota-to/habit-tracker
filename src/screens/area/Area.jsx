@@ -375,6 +375,7 @@ function AreaPage({ uri, did, back }) {
           {reading && <p className={s.reading}>{reading}</p>}
           {empty ? (
             <Empty
+              icon={<Icons.folder size={22} />}
               title="Add trackers to this area"
               className={s.empty}
               action={

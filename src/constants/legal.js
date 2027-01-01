@@ -132,6 +132,7 @@ export const PRIVACY = [
     '**Apple Health** on your iPhone or iPad, only if you link a tracker to it (see Apple Health). Apple’s privacy policy covers what it keeps.',
     '**Your browser’s push service** (Google, Apple or Mozilla, depending on your browser) delivers reminders, only if you turn them on. The message is encrypted for your browser.',
     '**Group hosts:** if you join, start or run an Atmosphere Group, our server passes what you do there to that group’s host. For a group at groups.ethogram.app, that host is ours.',
+    '**typeahead.waow.tech,** a community-run search of Atmosphere accounts: when you look for someone by name or handle, or type your handle to sign in, the words you type go to it, and to Bluesky’s search when it finds nobody or doesn’t answer, which means they can see your IP address when it does.',
     '**Bluesky’s public services, the PLC directory and Google Public DNS:** the app looks up profiles and checks handles through these, and loads from Bluesky’s the profile pictures and, where Bluesky hosts the account, small copies of the covers of its books and films, which means they can see your IP address when it does.',
     '**Bluesky posts:** when you share something to Bluesky, it becomes a public Bluesky post in your account.',
     '**Bookhive and Wikidata:** when you look for a book or a film, the words you type go to Bookhive’s or Wikidata’s search, and a book’s cover is loaded from where Bookhive keeps it (such as Goodreads’ image servers), which means they can see your IP address when it does.',

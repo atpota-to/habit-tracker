@@ -189,14 +189,6 @@ div.body {
 /* D12's rows draw one line under the title. A longer one wraps rather than
    lose its end (the time left, WCAG 1.4.10, at 320px too), the time kept
    whole on whichever line it lands (ChallengeLine.jsx). */
-.rowLine {
-  display: block;
-}
-
-.when {
-  white-space: nowrap;
-}
-
 /* ---- a group's page ---- */
 
 .blockAction {

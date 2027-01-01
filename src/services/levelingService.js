@@ -3,7 +3,7 @@
 // XP total with the same weights as utils/leveling.js. This module reads that
 // view with the anon key so the app can show anyone's level — its own (the
 // authoritative number, reconciled against the offline fallback), other users'
-// on the feed, and a global leaderboard.
+// on their profiles, and a global leaderboard.
 //
 // Everything degrades gracefully: returns null/empty when Supabase isn't
 // configured or the consumer hasn't been deployed yet (the view is empty),
@@ -43,22 +43,6 @@ export async function loadLevel(did, { onError = null } = {}) {
   } catch (e) {
     onError?.(e)
     return null
-  }
-}
-
-// Levels for a set of DIDs → Map<did, { xp, equippedBadge, handle }>. Missing
-// DIDs (no indexed activity) simply aren't in the map.
-export async function loadLevels(dids = []) {
-  const out = new Map()
-  const unique = [...new Set((dids || []).filter(Boolean))]
-  if (!supabase || !unique.length) return out
-  try {
-    const { data, error } = await supabase.from(LEVELS_VIEW).select(COLS).in('did', unique)
-    if (error) return out
-    for (const row of data || []) out.set(row.did, toLevel(row))
-    return out
-  } catch {
-    return out
   }
 }
 

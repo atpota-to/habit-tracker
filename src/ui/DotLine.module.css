@@ -1,0 +1,31 @@
+/* DotLine: parts joined by a middle dot. Each part carries its dot in a
+   gutter at its left (--dot-w, about the width of " · " in the text face);
+   the row of parts is shifted left by one gutter and the line clips it, so
+   the dot of whichever part starts a line is cut away. */
+.line {
+  --dot-w: 0.9em;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.parts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: calc(-1 * var(--dot-w));
+}
+
+.part {
+  position: relative;
+  min-width: 0;
+  padding-left: var(--dot-w);
+}
+
+.dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--dot-w);
+  text-align: center;
+  white-space: pre;
+}

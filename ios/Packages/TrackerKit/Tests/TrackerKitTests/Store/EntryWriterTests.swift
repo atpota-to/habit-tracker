@@ -94,6 +94,41 @@ import Testing
         #expect(entries(run).map { $0.value["createdAt"] } == [first, .string(Self.now)])
     }
 
+    /// A day another app wrote too, under an rkey of its own (D-59): cleared,
+    /// every record of it goes, one this app has logged over since included,
+    /// and each can be put back.
+    @Test func aDayTwoAppsWrote() async throws {
+        let run = await own(.number, "run"), rkey = deterministicEntryRkey(trackerUri: run.uri, date: Self.today)
+        func write(_ rkey: String, _ value: Int) {
+            store.entriesByTracker[run.uri, default: []].append(V.row("entry", rkey, [
+                "tracker": .string(run.uri), "trackerKind": "number", "date": .string(Self.today), "value": .int(value),
+                "createdAt": "2026-10-18T10:18:00.000Z",
+            ]))
+        }
+        store.logNumber(run, value: 5)
+        store.logNumber(run, value: 1, date: "2026-10-17")
+        write("3ktheirs", 7)
+        let day = { Set(entries(run).filter { $0.value["date"]?.stringValue == Self.today }.map(\.rkey)) }
+        let theirs = try #require(entries(run).first { $0.rkey == "3ktheirs" })
+        #expect(Set(store.clearDay(run).map(\.rkey)) == [rkey, "3ktheirs"])
+        #expect(day().isEmpty && entries(run).count == 1)
+        #expect(Set(world.queuedKeys).isSuperset(of: ["delete entry/\(rkey)", "delete entry/3ktheirs"]) && world.queued.count == 3)
+
+        // Logged over, it is off the screen and still on the host.
+        store.restoreEntry(run, entry: theirs)
+        store.logNumber(run, value: 2)
+        #expect(day() == [rkey] && !world.queuedKeys.contains("delete entry/3ktheirs"))
+        // Taking back what this app wrote leaves the other's, in view again.
+        #expect(store.clearDay(run, own: true).map(\.rkey) == [rkey])
+        #expect(day() == ["3ktheirs"] && !world.queuedKeys.contains("delete entry/3ktheirs"))
+        store.logNumber(run, value: 2)
+        let gone = store.clearDay(run)
+        #expect(Set(gone.map(\.rkey)) == [rkey, "3ktheirs"] && day().isEmpty)
+        #expect(world.queuedKeys.contains("delete entry/3ktheirs"))
+        for entry in gone { store.restoreEntry(run, entry: entry) }
+        #expect(day() == [rkey, "3ktheirs"] && entries(run).contains(theirs))
+    }
+
     /// Something other than a number takes none of these.
     @Test func numbersOnly() async {
         let garden = await own(.list, "garden")

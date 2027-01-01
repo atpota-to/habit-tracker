@@ -60,6 +60,7 @@ import { pushToast } from '../state/toastStore.js'
 import { askToLeave } from '../state/uiStore.js'
 import { looksFirstRun } from '../utils/onboarding.js'
 import { forgetPictures } from '../utils/keptPictures.js'
+import { forgetPeople } from '../services/feedService.js'
 import { pressOnNotice } from '../utils/readFirst.js'
 import { termsDue } from '../utils/terms.js'
 import { flaggedDids, mayWrite, pageLeaves, pageSignedIn, pageStartsWith, readFlag, readNote, removeFlag, sayAfterReload, watchDeletion } from '../state/deletionStore.js'
@@ -291,8 +292,9 @@ async function ensureInit() {
  * Sign out of the account you're in, then leave nothing of it behind in this
  * tab: the tracker
  * store (and on this device its snapshot and the check-in times), the
- * spaces store (and its cache) and the Books and Films records read are
- * reset, the pictures the worker keeps go (utils/keptPictures.js), and the
+ * spaces store (and its cache), the Books and Films records read and what was
+ * read of other people are reset, the pictures the worker keeps go
+ * (utils/keptPictures.js), and the
  * page reloads to '/', which
  * also clears every module cache that has no reset of its own (notifications,
  * levels, profiles). Queued writes stay in the outbox, keyed by DID, and sync
@@ -342,6 +344,7 @@ async function signOutEverywhere(opts) {
   resetModeration()
   resetPrivatePhotos()
   resetGroups({ forgetCache: true })
+  forgetPeople()
   rememberSession(!!next)
   setState({ isAuthenticated: false, session: null, offline: false, needsSignIn: false, signInReason: null, accounts: client.accounts() })
   // Reminders (P6.3): the browser's push subscription is dropped before the

@@ -75,10 +75,10 @@
   gap: var(--s-2);
 }
 
-/* Notes start where the field labels do (FieldLabel's 4px inset). */
+/* Notes start where the field labels do (ui/Field's 6px inset). */
 .note {
   margin: 0;
-  padding: 0 var(--s-1);
+  padding: 0 6px;
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
   font-weight: var(--fw-semibold);

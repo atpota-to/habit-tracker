@@ -358,6 +358,8 @@ export function buildSocialFixture(base, now, opts = {}) {
   const metricsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('metrics')
   // --variant private-fields (P8.3): Mira's Swim (below).
   const privateFieldsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('private-fields')
+  // --variant sittings (D-59): Jonas's Book and Guitar (below).
+  const sittingsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('sittings')
   // --variant routes (P8.6): Mira's Running, her imported runs with public routes (below).
   const routesOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('routes')
   const MIRA_RUN_METRICS = [
@@ -629,6 +631,21 @@ export function buildSocialFixture(base, now, opts = {}) {
         updatedAt: iso(o.finishedAt),
       })
     }
+  }
+
+  // --variant sittings (D-59): what Jonas logged outside his check-in. A yes
+  // on Book at 13:43 and the same one again at 14:01 from another app, under a
+  // rkey of its own, which is one card at 13:43; and two goes at Guitar that
+  // ended at 19:40 and 19:52, a card with a line for each.
+  if (sittingsOn) {
+    const r = P.jonas
+    const book = r.tracker('number', 60, { name: 'Book', icon: '📖', inputMethod: 'toggle', scale: 0, color: 'mustard', goal: streakDaily, visibility: 'public' })
+    const first = r.num(book, at(now, 0, 13, 43), 1, { note: 'Light Bringer' })
+    const again = at(now, 0, 14, 1)
+    if (first) r.put(C.entry, tidAt(again.getTime(), 7), { ...first.value, createdAt: iso(again) })
+    const guitar = r.tracker('time', 59, { name: 'Guitar', icon: '🎸', inputMethod: 'clock', categories: ['Songs', 'Scales'], color: 'plum', visibility: 'public' })
+    r.session(guitar, at(now, 0, 19, 15), 25, 'Songs')
+    r.session(guitar, at(now, 0, 19, 42), 10, 'Scales')
   }
 
   // ============================================================ Sam Lee (DD5)
@@ -1115,13 +1132,13 @@ function trackersOf(social, did) {
 /**
  * The first entry of someone's newest card, the one its likes and replies
  * hang off (utils/friendsFeed.js#clusterItems: one card per person for the
- * entries of one day logged within the hour of each other).
+ * entries of one day, each logged within 15 minutes of the one before).
  */
 function leadOfNewestCard(list) {
   const t = (e) => Date.parse(e.value.createdAt)
   const sorted = [...list].sort((a, b) => t(a) - t(b))
   let i = sorted.length - 1
-  while (i > 0 && sorted[i - 1].value.date === sorted[i].value.date && t(sorted[i]) - t(sorted[i - 1]) <= 60 * 60000) i--
+  while (i > 0 && sorted[i - 1].value.date === sorted[i].value.date && t(sorted[i]) - t(sorted[i - 1]) <= 15 * 60000) i--
   return sorted[i]
 }
 

@@ -9,6 +9,7 @@ import { Board as Grid, Button, Empty, Icons } from '../../ui'
 import { createWidget, dashboardByUri, deleteWidget, reorderWidgets, useTrackers } from '../../state/trackerStore.js'
 import { pushToast, useToasts } from '../../state/toastStore.js'
 import { BOARD_MAX_CHARTS, boardCharts, boardName, phoneSpans, placeChart, widgetTile } from '../../utils/dashboard.js'
+import { useChartModels } from '../../hooks/useChartModels.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import ArrangeList from './ArrangeList.jsx'
 import ChartSheet from './ChartSheet.jsx'
@@ -17,6 +18,8 @@ import { dropUndo, holdUndo } from './undoToast.js'
 import { boardReadOnlyWords } from '../../utils/limits.js'
 import LimitNote from '../shared/LimitNote.jsx'
 import s from './Boards.module.css'
+
+const NO_ENTRIES = Object.freeze([])
 
 // Move focus once a closing sheet has handed it back.
 const later = (fn) => setTimeout(fn, 60)
@@ -41,6 +44,7 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
   const store = useTrackers()
   const toasts = useToasts()
   const now = useMinute()
+  const modelOf = useChartModels(now)
   const [arrange, setArrange] = useState(false)
   // The chart sheet: { open, widget } (widget null adds one). Kept after close so the sheet's exit still shows its chart.
   const [sheet, setSheet] = useState({ open: false, widget: null })
@@ -55,7 +59,7 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
   // Past the free limit (D-43) it is view only: no Add, Arrange or Edit.
   const viewOnly = !!dashboard.overLimit
   const trackerOf = (w) => store.trackers.find((t) => t.uri === w.value?.tracker) || null
-  const entriesOf = (t) => (t && store.entriesByTracker[t.uri]) || []
+  const entriesOf = (t) => (t && store.entriesByTracker[t.uri]) || NO_ENTRIES
   const q = query.trim().toLowerCase()
   const shown = q
     ? charts.filter((w) => {
@@ -138,13 +142,14 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
     </Button>
   )
 
-  const spans = phone ? phoneSpans(shown.map((w) => widgetTile(w, trackerOf(w), entriesOf(trackerOf(w)), now).wide)) : null
+  const spans = phone ? phoneSpans(shown.map((w) => modelOf(w, trackerOf(w), entriesOf(trackerOf(w))).wide)) : null
 
   let body
   if (!charts.length) {
     body = (
       <Empty
         className={s.empty}
+        icon={<Icons.trend size={22} />}
         title={`No charts on ${name} yet`}
         action={viewOnly ? null : (
           <Button ref={addRef} variant="secondary" icon={<Icons.plus size={18} />} onClick={openAdd}>
@@ -157,6 +162,7 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
     body = (
       <Empty
         className={s.empty}
+        icon={<Icons.search size={22} />}
         title="No charts match"
         live
         action={
@@ -194,7 +200,7 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
         <Grid label={name} className={s.grid}>
           {shown.map((w, i) => {
             const t = trackerOf(w)
-            return <WidgetTile key={w.uri} widget={w} tracker={t} entries={entriesOf(t)} phone={phone} span={spans ? spans[i] : undefined} onEdit={viewOnly ? undefined : () => openEdit(w)} />
+            return <WidgetTile key={w.uri} widget={w} tracker={t} entries={entriesOf(t)} model={modelOf(w, t, entriesOf(t))} phone={phone} span={spans ? spans[i] : undefined} onEdit={viewOnly ? undefined : () => openEdit(w)} />
           })}
         </Grid>
       </div>

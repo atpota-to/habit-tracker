@@ -116,7 +116,7 @@ for **Developer's Advertising or Marketing**, and none for tracking.
 | User Content › Other User Content | yes | trackers, entries, notes, replies, challenges, a group's words and what is said when asking to join one, a report's details | default, I-12 |
 | Contacts › Contacts | yes | follows, blocks and a challenge's invited people | **new**, below |
 | Location › Precise Location | yes | a workout's public route: a line of points at five decimal places | default, I-106 |
-| Search History › Search History | **no** | what is typed to find a book, a film or a person, sent to Bookhive, Wikidata or Bluesky with no account and no key | default, I-12 |
+| Search History › Search History | **no** | what is typed to find a book, a film or a person, sent to Bookhive, Wikidata, typeahead.waow.tech or Bluesky with no account and no key | default, I-12 |
 
 **Contacts** is in no spec. The app never reads the phone's contacts, and
 asks for none. Apple defines the type as "a list of contacts in the user's

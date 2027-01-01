@@ -43,7 +43,7 @@ Trackers · Friends · You), specified in `docs/design/`:
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-61, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's and D-61's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's and D-61's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -91,7 +91,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     so its parts move, as a string `index.html` carries, P7.8; `shell/` the
     TabBar, Sidebar and FocusBar; `ScrollFoot` and
     `scrollEdges.js`, the scroll edges: a bar's fade and a flow's arrow, a
-    box's faded edges, spec §5; `Presence`, a list's row arriving and
+    box's faded edges, spec §5; `DotLine`, words joined by a middle dot that
+    wrap between their parts; `Presence`, a list's row arriving and
     leaving in view, spec §3.5; `DashedOutline` and `dashes.js`, the outline
     of something still to come, never a CSS `dashed` border, §10.60; `charts/`, with
     `RouteLine`, a workout's route as a line, P8.6, and the charts with an
@@ -109,17 +110,19 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls; `ownRepo.js`, your own public records read straight from your
-    host; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
+    host; `theirEntries.js`, someone else's entries read whole the same way; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
     `libraryService.js`, Bookhive's and Wikidata's search and another app's
     records, P10), `utils/` (pure models,
     most asserted by a check script; `keptPictures.js`, the page's side of the worker's
-    picture cache; `bskyPictures.js`,
+    picture cache; `chunkFiles.js`, a lazy chunk's file asked for again when it
+    didn't come; `bskyPictures.js`,
     the sizes Bluesky's picture host gives; `briefMemory.js`, `headStart.js` and
     `earlyFetch.js`, a public page's reads
     begun early and someone's host remembered for five minutes; `repoRange.js`, a repo's
-    proofs read), `state/`
-    (`trackerStore.js`, `outbox.js`, `deviceCopy.js`, this device's snapshot,
+    proofs read; `blockMemory.js`, who blocked whom, kept for two minutes), `state/`
+    (`trackerStore.js`, `outbox.js`, `outboxBatch.js`, which queued
+    writes may go in one request, `deviceCopy.js`, this device's snapshot,
     `countedSources.js`, what was last counted from a connected
     tracker's source,
     `checkinDevice.js`, `spaceStore.js`,
@@ -185,7 +188,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Status, "Atmosphere Groups").
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
-  `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
+  `clear_day`, which takes every record of the day; number, time, list and dataset trackers; `log` and `log_row` take
   a `unit` on a measured tracker or column and convert it to the base, and
   `get_entries` reads base units, `src/units.js` a copy of `src/utils/units.js`;
   `list_trackers` marks a private dataset column `visibility: private` with
@@ -239,7 +242,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `shoot-artboards.mjs`); `preview/`, the headless harness (`shoot.mjs` boots the
   app against a fake BFF and PDS with the artboards' sample account, `fixture.mjs`;
   `socialFixture.mjs`, `appview.mjs` and `socialNet.mjs` fake the AppView, Bluesky
-  and other people's repos for `--social`; its `README.md` has the rest).
+  and other people's repos for `--social`; `serve-built.mjs` serves a production
+  build with a file failing; its `README.md` has the rest).
 - `docs/design/`: the design (Concept D): `spec.md` (binding), `architecture.md`,
   `data-map.md`, `plan.md` (build plan, checkboxes), `decisions.md`,
   `reminders.md` (web push), `companion-app.md` (the native companion app's
@@ -322,7 +326,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   tracker's emoji and colour: its own emoji, the stand-in's
   order, a hex colour, a caller's kind never changing a tracker's mark, the
   pickers' words and rules in `utils/pickers.js`);
-  people `check-friends` (also your own rows in the feed yielding to the
+  people `check-friends` (a card per sitting, a line for each log and a yes said
+  twice; also your own rows in the feed yielding to the
   store, what was deleted here, and a list's rows arriving and leaving,
   `utils/listPresence.js`),
   `check-group-names` (what a group may not be called under our domain, the
@@ -356,7 +361,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-account-deletion` (Delete account: every collection, storage key and
   space type in the lists a deletion goes by, its words, and whole runs
   against a fake host stopped at every step), `check-health-data` (which
-  trackers are about health, D-35),
+  trackers are about health, D-35), `check-presets` (the ideas, D-60: a goal
+  for the year on a run of days, `utils/yearGoal.js` and `presetGoal.js`,
+  every preset built on two days in both unit systems, a chip's second line,
+  `utils/presetNotes.js`, the line under a pick and a kind's ideas,
+  `trackerForm.js#ideaLine` and `ideasForKind`, each group's `starter`),
   `check-social-models`, `check-leveling` (levels and XP: every kind of
   streak and the longest there has been, your total against the server's,
   private spaces, the level toast, what was reached, the badges, what a
@@ -370,7 +379,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   from the mark's drawing,
   `index.html`'s copy of its pre-paint script and that script over fake
   storage, its switch; which screens load ahead and for whom; a failed chunk's
-  reload; a sheet's fill under the iOS keyboard; a toast's press and
+  reload; a lazy chunk's stylesheet that failed asked for again past what the
+  browser kept, and no screen taken while one is missing, `utils/chunkFiles.js`; a sheet's fill under the iOS keyboard; a toast's press and
   swipe, `utils/toastSwipe.js`; the sign-in's
   identity lookup words, the accounts model and
   the client's several accounts against a fake backend; a chord and a
@@ -464,8 +474,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-build` (it makes real builds, about 50 s: which pushes make a
   deployment, an edit to one screen changing three files, every precached file
   with a revision or a hash in its name, the files of a visitor's first screen asked
-  for early, and the built worker run over a pretend browser: an update's files, every
-  bad answer, the pictures it keeps); a page opened by its address `check-page-reads`
+  for early, the words the built loader fails with when a stylesheet doesn't come,
+  which `utils/chunkFiles.js` reads, and the built worker run over a pretend browser:
+  an update's files, every bad answer, the pictures it keeps); a page opened by its address `check-page-reads`
   (what is asked beside the record and taken once, a remembered host never believed
   over the directory, `index.html`'s copy of the early reads' script and what it may
   ask for); what a counted visit sends `check-visits` (`utils/visits.js`
@@ -531,7 +542,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `no-trackers`, `only:<names>` (the account keeps only the trackers named,
   joined by `+`, and their entries, as `library,only:Books`: Home with none
   to log day by day; an unknown name fails the run, and `--all` refuses it),
-  `double-stop`, `journal`, `dashboards`, `connected`,
+  `double-stop`, `journal`, `dashboards`, `connected`, `sittings` (with
+  `--social`: Jonas's Book ticked twice, the second by another app, and two
+  Guitar sessions in one sitting; `person:Jonas/check-ins`),
   `measured`, `metrics`, `colours` (seven trackers in colours of their own,
   a near-white and a near-black among them, and one with no emoji; D-37),
   `tiles` (each picture of D-58 on a tracker that doesn't start with it; with
@@ -590,7 +603,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   else), `--terms accepted|due|fail` (the step that asks
   an account to accept the terms; without it nobody is asked), `--email
   kept|news|unconfirmed|none|fail` (a backend that keeps addresses:
-  Settings' two email rows, the terms step's newsletter tick), `--offline` (implies `--preload`), `--cold`,
+  Settings' two email rows, the terms step's newsletter tick), `--offline` (implies `--preload`), `--ahead`
+  (with steps: the app loads its other screens ahead, as a launch does), `--cold`,
   `--first-load fail|hold`, `--fail-writes 5xx|4xx[:<collection>]`, `--writes`
   (`<out>/writes.jsonl`: every PDS write whole, `public: false` for a space
   write). Motion:
@@ -598,7 +612,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (`--motion-rate 0.25` slows the `--dur-*` tokens; `--preload` first). Checks:
   `--expect <key>`, `--expect-path <path>`, `--absent <name|~part|re:…>`;
   `--list` prints what a run would shoot. Everything: `--help` and
-  `scripts/preview/README.md`.
+  `scripts/preview/README.md`. Against a production build, which the dev server
+  can't stand in for (hashed chunks, each with its stylesheets):
+  `scripts/preview/serve-built.mjs <build> [--fail <regex> --mode gone|kept]`
+  serves one as the hosting does, with files under `/assets/` failing, for a run
+  with `PREVIEW_URL` (the README's "A production build").
 - Accessibility (spec §8): add `--axe` (axe-core's WCAG A and AA rules; a
   violation fails the run, `--axe notes` makes it a note), `--aria` (the
   accessibility tree) and `--focus-walk [n]` (a Tab walk; a stop with no ring,
@@ -642,7 +660,10 @@ PDS, your own public records straight from the browser with no sign-in
 
 - **Auth = BFF.** The browser never holds OAuth tokens. `oauth-client-backend.js`
   talks to `backend/` (`/oauth/login`, `/oauth/callback`, `/oauth/session`,
-  `/oauth/proxy` with `X-XRPC-Method`, `/oauth/upload-blob`, `/oauth/logout`). All
+  `/oauth/proxy` with `X-XRPC-Method`, `/oauth/upload-blob`, `/oauth/logout`).
+  A picture goes to `/oauth/upload-blob` as the request's body, its type the
+  Content-Type, private photos too; the JSON form with base64 is still taken, for older
+  pages and the iOS app, and is what the app sends where the bytes can't be read. All
   feature code uses `oauthClient.agent.com.atproto.repo.*` so the auth backend
   is swappable.
   `/oauth/session` also says `pds`, the https origin the account's writes go to
@@ -965,7 +986,12 @@ app counts nothing.
   anything is shown. A background flush drains the outbox to the PDS when online;
   offline changes sync on reconnect (`resync` = flush then load), and what a pass
   couldn't send is tried again by one timer (3 s doubling to 2 minutes, or as long
-  as a 429 asks, only on screen and online). Only permanent (4xx) writes are
+  as a 429 asks, only on screen and online). Ten or more plain writes in a row (a
+  deleted tracker's public entries, an import's new days) go in one `applyWrites`, at most
+  200 (`outboxBatch.js`, `trackerStore#sendTogether`), and anything but a plain yes sends
+  each alone; never one a private part follows, nor anything in a space. `deleteTracker`
+  queues the tracker's delete and its entries' in one write, so neither is ever queued
+  without the other. Only permanent (4xx) writes are
   dropped (then we reload to reconcile); transient/offline failures stay queued. A
   tracker write refused for good is remembered (`state.refused`, `wasRefused`,
   `claimRefused`), so its page says it wasn't saved rather than that it is gone;
@@ -978,7 +1004,9 @@ app counts nothing.
   saved since (`deviceCopy.js#copyStamp`). One tab at a time sends one record's
   writes: the drain takes the record's turn (`utils/tabTurn.js`, the Web Locks
   API) from its look at the queue to the answer, and waits at most 35 s for it,
-  since a tab the system froze may never end its own. So a newer write never
+  since a tab the system froze may never end its own: that one is then taken with every
+  other the tab kept. A request of many writes takes each record's turn first, in one order
+  (`takeTurns`). So a newer write never
   overtakes an older one still on its way; only where a frozen tab's request
   lands after those 35 s, or the browser has no locks, can the older land last.
 - **Nothing in the state is edited in place**: a record or a list is replaced.
@@ -992,6 +1020,8 @@ app counts nothing.
   (read again as the page is seen after a sleep or in another time zone), and one
   that words figures names `useReader()` (`hooks/useReader.js`: units, whose pins,
   locale).
+- A list that can be hundreds of rows long is drawn in steps (`hooks/useSteps.js`), its
+  rows memoised; give the hook's `last` to the last row drawn and to no other.
 - The snapshot's old localStorage value (`tracker-cache-v2-<did>`) is moved over
   once, and is still the snapshot where there is no IndexedDB or it doesn't
   answer; `status` is `idle`, the boot screen, until the snapshot has been read
@@ -1066,6 +1096,13 @@ app counts nothing.
   `/assets/` is a 404, never the app's page, and the others are kept ten minutes,
   no longer: Vercel sends a 404 with the same header, and a device that kept one
   can't install a build that has the file (`vercel.json`; data-map §5.5). The
+  build's loader never asks twice for a file on one page, so every lazy chunk (a
+  screen, an app-wide sheet) is loaded through `utils/chunkFiles.js#loadChunk`:
+  a stylesheet or a named module that failed is fetched again with `cache:
+  'reload'`, which replaces what the browser kept, and the import made once
+  more, and no chunk is taken while a stylesheet is missing, so a screen is
+  never drawn without its styles (spec §10.69). A new `lazy()` goes through it
+  too. The
   precache names what `/app.js` holds (`vite.config.js#entryAsBuilt`), so a worker
   installing while another build goes out fails its install rather than keep that
   build's entry; a test server that rewrites `/app.js` must rewrite its hash in
@@ -1124,6 +1161,11 @@ app counts nothing.
   "under the keyboard"; iOS only): never try to cover that strip with
   anything fixed.
 - **Layout:** spec §4. Under 1000px a four-tab bar; from 1000px a sidebar.
+  On a phone a page with its own foot has no tab bar (`<main
+  data-tabbar="off">`, the foot measured by `app/usePageFoot.js`), and
+  neither have the pages further in from one (a tracker's History and
+  Settings, a group's page: `data-tabbar="none"`, `useNoTabBar()`), which
+  end at the screen's edge (spec §10.66).
   A desktop sub-page of rows (Settings, Check-ins, Notifications) sits in
   `ui/SubColumn`, 680px at the page's left edge, and a title's size goes by
   how far in the page is (spec §3.4), not by which screen it is.
@@ -1152,8 +1194,9 @@ Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app, an accessibility pass and
 a consistency pass (P7.10: an audit's High and Medium findings, spec §10.56;
-its Low ones are P7.11, not started), and a card that leaves Friends' feed
-(P7.13, spec §10.59).
+P7.11: its Low ones, spec §10.66), a card that leaves Friends' feed
+(P7.13, spec §10.59), and a screen's file that didn't come asked for again
+(P7.17, spec §10.69).
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
@@ -1195,10 +1238,15 @@ Phase 29 is the people you follow on Bluesky, from Friends, and a profile
 that isn't here yet (P29.1 to P29.3, D-56), on the web only: "Bluesky
 follows from Friends", below.
 Phase 30 is full access without paying (P30.1 to P30.3, D-55), for a list admins
-keep and for Anisota's members: under "Supporters", below; `sql/037` waits for
-the owner.
+keep and for Anisota's members: under "Supporters", below; live since
+2027-01-01.
 Phase 32 is how a tracker's tile on the board is drawn (P32.1, P32.2, D-58), on the
 web only: Trackers, below.
+Phase 33 is a friend's card as one sitting (P33.1, P33.2, D-59), on the web, in
+the MCP server and in the iOS app's core.
+Phase 34 is the ideas (P34.1 to P34.4, D-60): a bigger catalogue, goals for
+the year and a chip that says what it is, in both apps, the iOS one written
+on Linux: "The ideas", below.
 Phase 35 is moderators' controls (P35.1 to P35.3, D-61), on the server, the
 web and the iOS app, and not turned on: "Moderation", below.
 The iOS app is built too: "The iOS app", below.
@@ -1299,7 +1347,9 @@ first, and `?group=checkin` on the address, which the switch carries and
 nothing else keeps. `utils/boardGroups.js#groupFrom` and `groupQuery` are the
 one place that says which grouping an address names: only `checkin` is by
 check-in, so a plain address and the older `?group=folder` (`AREAS_PATH`)
-are by area. With no areas it is one group with no heading. **A tile's
+are by area. With no areas it is one group with no heading, and so are, by
+check-in, the trackers no check-in asks where they are the only group
+(`checkinGroups`, spec §10.68). **A tile's
 picture** (D-58, spec §10.65; web only, iOS spec 00's I-159) is drawn to fit
 (`utils/boardTiles.js#tileModel`), and a goal that adds up over longer than a
 week (`outlastsWeek`) starts as its progress (`goalTile`), not the week's
@@ -1338,6 +1388,39 @@ made on the list grouped by area (`FolderTools.jsx`, `NewArea.jsx`), a
 folder's permalink is its area's page, and a tracker's settings and New tracker
 choose its areas.
 
+**The ideas** (P34.1 to P34.4, D-60; first run's chips are D0a, the rest has
+no artboard: spec §6 "Ideas", §10.70; in the iOS app too, iOS spec 00's
+C-324, its screens only parsed). The tracker ideas first run and New tracker
+offer are one catalogue, `constants/onboardingPresets.js`: 159 presets in 23
+groups (`PERSONAS`, Fitness to Cutting back, each with the `starter` few an
+area template ticks) and Essentials, each a whole tracker, using every kind
+there is (workouts, forms, clocks, journals, projects, games, connected
+trackers, Books and Films). A name never carries its target. **A goal for the
+year** is a preset goal `{ perYear }` (35 of them), built when the tracker is
+(`trackerDraft.js#presetFields` over `utils/presetGoal.js#presetGoal` and
+`utils/yearGoal.js`, both pure; `check-presets`) into D-30's pace goal: a
+total to reach by 31 December, planned from today, its target the year's
+figure times the share of the year left, as a round figure in the maker's own
+unit (`roundFigure`); the whole figure on 1 January; in December, the whole
+figure by 31 December of next year; counting from the start day where the
+preset reads another app's records (`fromStart`: Books, Films). So a preset's
+built goal depends on the day and the unit system: a check or a fixture that
+builds one passes `now` and a system. First run's fifteen chips each stand
+for a catalogue preset (`utils/firstRunIdeas.js`' `presetId`,
+`utils/areas.js#IDEA_PRESETS`, held by `check-areas`), so a chip and the same
+idea under More ideas make the same tracker and count toward the same area.
+A chip says what it is on a second line (`ui/ChipToggle`'s `sub`, from
+`utils/presetNotes.js#presetNote`: "500 km a year", "8 a day", "counts
+itself"; the year's rate, all year), More ideas is the groups as chips, one
+open at a time (`onboarding/IdeasStep.jsx`), and the last step says under
+each pick what will be made today (`trackerForm.js#ideaLine`: "A workout ·
+250 km in all by 31 Dec"). New tracker lists the ideas of the kind picked
+under the kinds (`ideasForKind`, `kindIdeasTitle`, five then "Show n more";
+none for a workout, Books or Films: `KINDS_WITHOUT_IDEAS`), and its search
+covers `SEARCH_PRESETS` (152). Every detail is a default the owner hasn't
+reviewed, the lists and their figures first. Preview: `--variant first-run`,
+`/trackers/new`.
+
 **Emoji and any colour** (P14.1 to P14.3, D-37; no artboard, spec §3.3 "A
 colour of your own", §6 "Emoji and colour", §10.39). A tracker's mark is its
 emoji (`icon`), drawn on every screen that draws a tracker
@@ -1373,6 +1456,9 @@ page, a time tracker's Add past, a game's Log a past one and History's Edit. It 
 past days too. A number tracker writes through `logNumber`, `tapToggle`,
 `stepCounter`, `clearDay` and `editDay` (one entry per day); the other substrates
 through their rkey-addressed actions below, which the per-day paths refuse.
+Another app can write a second record for a day under an rkey of its own, so
+`clearDay` deletes every record of the day and resolves to what it deleted, for
+Undo (D-59); `{ own: true }` takes only this app's, as a check-in's Undo does.
 
 **Projects** (`…project`, no entries): its `milestones[]` (see Conventions), each
 optionally linked to a goal-carrying tracker. On its page: the steps as
@@ -1494,7 +1580,8 @@ losers. Goals evaluate on summed seconds per local day (`goals.js#resolveSeries`
 connectable, no photos; XP per active day. The consumer promotes
 `started_at`/`ended_at`/`categories`; the MCP server has `log_session`. UI:
 `app/RunningClock.jsx` shows the running clock anywhere (at the bottom on a
-phone, on the tab bar or a page's own foot, `app/usePageFoot.js`; sticky at
+phone, on the tab bar, a page's own foot or the screen's edge where a page
+has neither, `app/usePageFoot.js`; sticky at
 the top on desktop, hidden on its own tracker's page: the name
 opens the tracker, a category select, Stop); the tracker page's
 `screens/tracker/time/` (`TimeTop`: the clock running here or a double stop to
@@ -1604,7 +1691,8 @@ steps and auto-share read. UI: tiles under a tracker's head
 (`screens/tracker/MetricTiles.jsx` over `utils/trackerPage.js#metricTiles`;
 rows in the inspector; someone else's and the public page read the owner's
 entries through `hooks/useRemoteEntries.js`, only when the record has
-metrics), lines under a row in Trackers (`utils/boardTiles.js#metricLines`,
+metrics or days to chart (D-51), all of them in ranges side by side and kept in
+memory for that person's next tracker, `services/theirEntries.js`), lines under a row in Trackers (`utils/boardTiles.js#metricLines`,
 `ui/TrackerRow`'s `details`), and the Metrics section after Goal in a
 tracker's settings (`settings/MetricsSection.jsx`, `MetricsEditor.jsx`,
 `utils/metricForm.js`, through `trackerDraft.js#buildFields`,
@@ -1821,7 +1909,8 @@ refused one decides it as a row's: `partDecision`), and enqueue refuses a folder
 personal space. XP counts folders, never a part. Nothing server side: the
 consumer, SQL, AppView and MCP only ever see the folder. Templates:
 `constants/areaTemplates.js` (`AREA_TEMPLATES`, one per first-run persona but
-Essentials, named for what it holds, Training to Games, then its `EXTRA`
+Essentials, 23 since D-60, named for what it holds, Training to Cutting back,
+its checklist opening with the group's `starter` ticked, then its `EXTRA`
 list, `persona: null`, so first run never makes them: Running, the Running
 workout with Resting heart rate, Sleep and Race training plan, and Cycling,
 the Cycling workout with Resting heart rate, Sleep and Bike maintenance, a
@@ -2094,7 +2183,7 @@ there whole when a private tracker is put on it (`boardTakes`, `moveBoard`), sin
 public chart may name a space tracker. The pure `utils/analytics.js` maps entries → real (unscaled)
 series, period buckets and calendar cells, `utils/metrics.js` gives streak/rate
 stats, and `utils/charts.js` + `utils/dashboard.js` pick each tile's words and
-drawing. UI: the Board Select on `/trackers/board` (`?board=<rkey>`, D-4): New
+drawing, worked out once a chart by `hooks/useChartModels.js`. UI: the Board Select on `/trackers/board` (`?board=<rkey>`, D-4): New
 board, Rename, Delete, Add a chart, Arrange, a chart's sheet (`screens/boards/`),
 drawn with `ui/Tile` and `ui/charts` (`TrendLine`, `MiniBars`, `HBar`, the
 calendar), with Share to Bluesky in a board's More and a chart's sheet.
@@ -2177,10 +2266,17 @@ deterministic rkey (one per target, so they toggle cleanly) and kept optimistic 
 the store; **replies reuse `…comment`** with `subjectCollection = …entry`. The
 consumer indexes them into `trackerapp_follow_records`/`trackerapp_like_records`
 and derives `follow` + `like` notifications. The feeds read the AppView
-(`services/feedService.js`, `enrichEntries`; paged on an `indexed_at` cursor),
-public entries only, `backfill` excluded, blocks dropped both ways. UI: Friends at
+(`services/feedService.js`, `enrichEntries`; `backfill` equal to false, newest first
+by `indexed_at` then `uri`, as the index `feed_page` is kept, each page going on from
+both, and only the columns a card draws), public entries only, blocks dropped both
+ways. Home's friends open with the last page of Following, kept in memory
+(`feedService.keptFollowing`), while the last answer about who blocked you is two
+minutes old at most, and read it again behind; past that they wait, as the first
+time. UI: Friends at
 `/friends` (`screens/friends/`): Following | All | Discover, one card per person
-per check-in session with likes and replies (`FriendCard`, `FeedThread`, the
+per check-in, and per sitting for what no check-in asked for (over after 15
+quiet minutes, D-59: a line with its time for each log of a tracker logged more
+than once in one, the same yes or no shown once; spec §10.67), with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
 people, Invite, the groups strip and "You follow them on Bluesky" (Bluesky
 follows from Friends, below).
@@ -2261,8 +2357,9 @@ rank progress toward that goal through the same `deriveGoalStatus` trackers use
 completion). Joining (D-3) counts it with a compatible tracker of yours by default
 (`utils/challenge.js#compatibleTrackers`, `joinChallenge`), else a fresh public
 tracker cloned from the template (`joinChallengeByClone`); `challengeSelfProgress`
-derives your own standing on-device. Invites search Bluesky
-(`app.bsky.actor.searchActorsTypeahead` on the public AppView) and build an
+derives your own standing on-device. Invites, as every
+search for people, ask `typeahead.waow.tech` and then Bluesky
+(`bskyService.js#searchActorsTypeahead`, data-map §3.7) and build an
 advisory `allowlist` of DIDs. Public standings read the
 `trackerapp_challenge_leaderboard` matview (`services/challengeService.js`;
 `sql/036`: totals, averages, a form's rows or one column, a project's steps,
@@ -2323,8 +2420,10 @@ invite to a challenge, open on Bluesky), then Trackers | Check-ins | Badges
 (`utils/friendsProfile.js`). Everything shown is public: from the AppView
 (`feedService.loadUserFeed`, `loadPublicTrackers`, the follow lists from
 `trackerapp_follow_records` resolved through `getProfiles`) or straight off their
-PDS, and each part says it is coming online while the AppView is dark. An
-account with nothing of this app's in its repo says it isn't here yet in
+PDS, and each part says it is coming online while the AppView is dark. Each
+part is read on its own and shows as it lands (`hooks/useUserProfile.js`,
+`waiting`), and nothing of theirs but who they are is asked for until the block read
+has answered. An account with nothing of this app's in its repo says it isn't here yet in
 place of the tabs (D-56: Bluesky follows from Friends, above). The
 **supporter badge** reads the public `trackerapp_supporters` view (`did` and
 `status` only, `sql/027`; `feedService.loadSupporterSet`, `hooks/useSupporters.js`) and shows after names
@@ -2476,7 +2575,8 @@ never shows it); `utils/onboarding.js#needsOnboarding` opens it only after a
 complete online load this session (`state.loadedAt`) of an empty account, never
 from the snapshot; `state/onboardingStore.js#openOnboarding` replays it (Settings,
 the empty Trackers list). The preset catalogue is `constants/onboardingPresets.js`
-(`PERSONAS`, `PRESETS`, `buildPresetFields`, shared with New tracker); seeding is
+(`PERSONAS`, `PRESETS`, `buildPresetFields`, shared with New tracker: The
+ideas, above); seeding is
 `trackerStore.seedOnboarding`. UI: the gate draws `screens/onboarding/FirstRun.jsx`
 in `FocusLayout` (not a route): ideas (D0a's chips, typed ideas, More ideas:
 `utils/firstRunIdeas.js`; From your other apps, D-45, above), you (`ProfileStep`: Use Bluesky, Import and edit or
@@ -2580,7 +2680,7 @@ a log counts at once, plus what private spaces earned, which only you see
 **`trackerapp_levels`** view (`sql/035`, first made in `017`; its rules mirror
 `leveling.js`, a documented parity contract like `TRACKER_COLLECTIONS`, which `check-leveling`
 runs) through `services/levelingService.js`
-(`loadLevel`/`loadLevels`/`loadLeaderboard`), and once more after 5 s where the
+(`loadLevel`/`loadLeaderboard`), and once more after 5 s where the
 server's figure is the higher. Referral XP is the one
 AppView-authoritative source (the records are other people's), injected by
 `useLeveling`. The singleton **`app.ethogram.progress`** (rkey `self`) holds
@@ -2890,9 +2990,16 @@ reply row, whose sheet says it is for new trackers. **(3) Blocks**: `app.ethogra
 blocking drops a follow; no notify; Block with Undo in
 `screens/moderation/block.js`). The consumer indexes `trackerapp_block_records`;
 enforcement lives at the read surfaces in both directions
-(`feedService.loadBlockExclusion`, seeded with local optimistic blocks): feeds,
+(`feedService.loadBlockExclusion`, seeded with local optimistic blocks; who blocked
+you is kept in memory for two minutes, `utils/blockMemory.js`, and asked for beside
+the rows): feeds,
 counts, threads, notifications and the leaderboard drop the pair, a blocked
-profile shows only that it is blocked, and a failed block read fails closed.
+profile shows only that it is blocked, and a failed block read
+fails closed: nothing in a feed, a thread or a list of people from the index (a public
+board, Starting soon, the leaderboard, Discover, your followers, "You follow them on
+Bluesky"), nor on a page about one person, shows while that answer is out or after it
+failed (`hooks/useChallengeBlocks.js`: a new list waits for its `known`). Counts and
+Bluesky's own people search go by the last answer.
 Managed at `/settings/blocked`. Deploy `sql/021` BEFORE the consumer (a missing
 column or table is a real upsert error). **(4) What a moderator can do** (P35,
 D-61; `docs/MODERATION.md` §4, read it before touching any of this). A
@@ -3089,7 +3196,9 @@ State is `state/groupStore.js` over `services/groupService.js`, all over the
 network, never the outbox; a failed read keeps what was there and says so. A launch
 reads only each group's own repo and your own confirmation; everyone's are read by
 Groups and a group's page, so a member's `confirmed` is true, false or null, and null is
-never said as not confirmed (`utils/atgroups.js#membersRead`). UI:
+never said as not confirmed (`utils/atgroups.js#membersRead`). Groups takes a
+launch's read that is out or just in rather than ask again
+(`groupStore.js#rereadGroups`). UI:
 `/friends/groups` lists your groups, invites and Find a group
 (`AtGroupsSection.jsx`); a group's page at `?group=<handle or DID>`
 (`AtGroupPage.jsx`, `hooks/useAtGroups.js`) has Join, Ask to join, Confirm and
@@ -3157,7 +3266,7 @@ web's `349a8a6d` with D-38 carried in: the package, `TrackerTests` and
 `ios/Tools/check-release.mjs`; nothing has been signed or uploaded. What came on
 1 January 2027 (C-311 to C-317: the terms step, the splash, suggestions, first
 run's private space, the Apple Intelligence extras; C-320: Trackers grouped by
-area, D-53) was written on Linux: its
+area, D-53; C-323: no heading over "Not in a check-in" alone) was written on Linux: its
 core is tested there, and its screens have never been built. It has
 been seen only in simulators, never on a device; nobody has signed in to a
 real account with it, nothing has been bought, and its spaces and groups have
@@ -3186,9 +3295,9 @@ theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
 through `sql/036` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01;
 the lexicons are published
-from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` and the first admin
-are the owner's to do, `docs/SETUP.md`'s status, and so are `sql/038` and
-`MODERATOR_DIDS`, `docs/SETUP.md` §9b; `ENABLE_EMAIL` is on in
+from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
+admin made, the same day; `sql/038` and `MODERATOR_DIDS` are the owner's to
+do, `docs/SETUP.md` §9b; `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,

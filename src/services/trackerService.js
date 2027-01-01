@@ -124,7 +124,7 @@ const daysAgo = (days) => Date.now() - days * 24 * 60 * 60 * 1000
 // Where a repo's entries are cut into ranges. A number's day is keyed by a
 // hash, spread evenly over a to z and 2 to 7. Everything else is a TID, which
 // sorts by its time and starts with a 3: those go by their age.
-const entryCuts = () => ['v', 'r', 'n', 'j', 'f', 'b', '5', ...[60, 180, 365, 730].map((days) => tidFrom(daysAgo(days) * 1000))]
+export const entryCuts = () => ['v', 'r', 'n', 'j', 'f', 'b', '5', ...[60, 180, 365, 730].map((days) => tidFrom(daysAgo(days) * 1000))]
 
 // And its check-in occurrences, `<check-in>-<day>-<n>`: each check-in of the
 // `setup`, by age. One that was removed since is read with the one above it.

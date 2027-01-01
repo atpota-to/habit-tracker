@@ -1,9 +1,12 @@
 // First run's first step (docs/ios/port/11-screens-home-checkin.md §9.1;
-// `src/screens/onboarding/IdeasStep.jsx`; D0a): the ideas as chips, a field for
-// one that isn't there, and more of them by interest; and "From your other
-// apps" (D-45), a tracker that counts each thing the account's other apps hold
-// that is recent. It is over the ideas, or under the field when it arrived
-// after picking had begun, so nothing moves under a finger.
+// `src/screens/onboarding/IdeasStep.jsx`; D0a, D-60): the ideas as chips, each
+// saying under its name what it will be ("8 a day", "24 a year", "counts
+// itself"), a field for one that isn't there, and More ideas: the catalogue's
+// groups as a row of chips, one chosen at a time, whose ideas show under it;
+// and "From your other apps" (D-45), a tracker that counts each thing the
+// account's other apps hold that is recent. It is over the ideas, or under the
+// field when it arrived after picking had begun, so nothing moves under a
+// finger.
 
 import SwiftUI
 import TrackerKit
@@ -11,11 +14,10 @@ import TrackerKit
 struct IdeasStepView: View {
     let model: FirstRunViewModel
     @Binding var state: FirstRunState
-    @State private var isMoreOpen = false
 
     var body: some View {
         if state.suggestionsAt == .top { SuggestedIdeas(state: $state) }
-        IdeaChips(label: Self.title, ideas: FirstRunIdeas.ideas + state.custom, state: $state)
+        IdeaChips(label: Self.title, ideas: state.topIdeas + state.custom, model: model, state: $state)
         VStack(alignment: .leading, spacing: 6) {
             field
             if !state.notice.isEmpty {
@@ -29,24 +31,8 @@ struct IdeasStepView: View {
         .onChange(of: state.custom.map(\.id), initial: true) { model.shapeTyped() }
         .onDisappear { model.shaping?.pause() }
         if state.suggestionsAt == .below { SuggestedIdeas(state: $state) }
-        ConceptDisclosure(title: "More ideas", meta: "by interest", isExpanded: $isMoreOpen) {
-            VStack(alignment: .leading, spacing: Space.s5) {
-                ForEach(state.moreIdeas(Self.groups)) { group in
-                    VStack(alignment: .leading, spacing: Space.s2) {
-                        Text(verbatim: group.label).type(.secondary, weight: .heavy, face: .display)
-                            .foregroundStyle(Palette.ink2)
-                            .padding(.horizontal, 6)
-                            .heading(3)
-                        IdeaChips(label: group.label, ideas: group.ideas, state: $state)
-                    }
-                }
-            }
-            .padding(.top, Space.s4)
-        }
-        .padding(.top, Space.s2)
-#if DEBUG
-        .onAppear { isMoreOpen = PreviewFirstRun.asked == "more" }
-#endif
+        MoreIdeas(groups: state.moreIdeas(Self.groups), model: model, state: $state)
+            .padding(.top, Space.s2)
     }
 
     static let title = "What would you like to keep track of?"
@@ -118,10 +104,53 @@ struct SuggestionCard: View {
     }
 }
 
-/// Chips of ideas. One the account tracks already says so, and is held.
+/// More ideas: the groups as chips, one chosen at a time, and the chosen one's
+/// ideas under them. None is chosen to begin with, so the step opens short. A
+/// group's chip counts its picks ("Fitness 2"), so what was picked in a group
+/// no longer open is still in view. The row scrolls sideways on a phone, so
+/// the ideas a chip opens stay directly under it; wider, it wraps.
+private struct MoreIdeas: View {
+    let groups: [IdeaGroup]
+    let model: FirstRunViewModel
+    @Binding var state: FirstRunState
+    @State private var open: String?
+    @Environment(\.layoutMode) private var layout
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s3) {
+            Text(verbatim: Self.title).type(.buttonSm, line: 24).heading(2).padding(.horizontal, 6)
+            let chips = ChipRadioGroup(
+                legend: "Kind of idea", hideLegend: true, options: groups.map(option), selection: $open, wrap: layout != .phone)
+            if layout == .phone {
+                ScrollView(.horizontal) { chips }.scrollIndicators(.hidden).scrollClipDisabled()
+            } else {
+                chips
+            }
+            if let group = groups.first(where: { $0.id == open }) {
+                IdeaChips(label: "\(group.label) ideas", ideas: group.ideas, model: model, state: $state)
+            }
+        }
+#if DEBUG
+        .onAppear { if PreviewFirstRun.asked == "more" { open = groups.first?.id } }
+#endif
+    }
+
+    static let title = "More ideas"
+
+    private func option(_ group: IdeaGroup) -> ChipOption<String?> {
+        let n = group.pickedCount(state.picked)
+        return ChipOption(
+            value: group.id, title: group.label, note: n > 0 ? "\(n)" : nil, emoji: group.emoji,
+            name: n > 0 ? "\(group.label), \(n) picked" : group.label)
+    }
+}
+
+/// Chips of ideas, each with what it will be under its name. One the account
+/// tracks already says so, and is held.
 private struct IdeaChips: View {
     let label: String
     let ideas: [FirstRunIdea]
+    let model: FirstRunViewModel
     @Binding var state: FirstRunState
 
     var body: some View {
@@ -129,7 +158,7 @@ private struct IdeaChips: View {
             label: label,
             options: ideas.map { idea in
                 let isTracked = state.isTracked(idea)
-                return ChipOption(value: idea.id, title: idea.label, note: isTracked ? "tracking" : idea.note, disabled: isTracked)
+                return ChipOption(value: idea.id, title: idea.label, sub: isTracked ? "tracking" : model.note(idea), disabled: isTracked)
             },
             selection: Binding(
                 get: { ideas.filter(state.isPicked).map(\.id) },

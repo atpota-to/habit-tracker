@@ -337,7 +337,7 @@ function index(answer) {
 const ENTRY = `at://${MIRA}/app.ethogram.entry/1`
 const CHALLENGE = `at://${MIRA}/app.ethogram.challenge/1`
 const IN_SPACE = `at:space/${MIRA}/app.ethogram.group/3kg/${MIRA}/app.ethogram.challenge/1`
-const INDEX = { 'supabase.js': 'export const supabase = globalThis.__index', 'bskyService.js': 'export const getProfiles = async (dids) => { (globalThis.__faces ||= []).push(dids); return new Map() }', 'levelingService.js': 'export const loadLevels = async () => new Map()', 'useUserLevel.js': 'export const primeUserLevels = () => {}' }
+const INDEX = { 'supabase.js': 'export const supabase = globalThis.__index', 'bskyService.js': 'export const getProfiles = async (dids) => { (globalThis.__faces ||= []).push(dids); return new Map() }' }
 const none = { blockedDids: [], localOutgoing: false }
 
 await check('an answer begun early is handed out once, and never an old one, a failed one, or one let go of', async () => {

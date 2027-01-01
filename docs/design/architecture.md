@@ -96,7 +96,7 @@ src/
                         takes it back, else <main>
     useFocusClear.js    scroll a focused control clear of what is drawn over
                         the page (the running clock strip, a toast that stays)
-    usePageFoot.js      a page's own bottom bar, measured for the shell
+    usePageFoot.js      a page's own bottom bar, measured for the shell; useNoTabBar, a page with no bar
                         (--foot-h): the running clock's strip sits on it on a
                         phone, in the room the foot grows by (--clock-h)
     theme.js            System/Light/Dark: resolve, apply, persist; PREPAINT_SCRIPT
@@ -193,7 +193,10 @@ src/
                         locked with their reason, P8.3); useArea (an area's
                         page: the join and its edits, P8.4); useLibrarySheet
                         and useCatalogSearch (Books and Films' sheet: its
-                        access, its saves, the search, P10);
+                        access, its saves, the search, P10); useSteps (a
+                        long list drawn as it comes into reach);
+                        useChartModels (a custom board's charts, each
+                        worked out once);
                         useAppSuggestions (the trackers the account's other
                         apps suggest, read once and kept in memory, D-45);
                         useChallengeLines (whose days a challenge's lines
@@ -258,7 +261,8 @@ src/
   services/             the PDS, AppView and backend calls (data-map §3);
                         ownRepo.js (your own public records read straight
                         from your host, the backend asked for what it
-                        doesn't answer plainly);
+                        doesn't answer plainly); theirEntries.js (someone
+                        else's entries, whole, kept for their next tracker);
                         routeFiles.js (Import from a file's reader, P8.6)
                         and routeParse.worker.js, the app's one Web Worker,
                         here and not in utils/ since they touch File and
@@ -355,7 +359,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    `useDocumentTitle` only when its h1 doesn't say where you are (or as a
    public page signed out, spec §6). On a phone `--tabbar-h` is the height
    of the bar at the page's foot: the shell sets it for a sub-page's one-row
-   foot (`data-tabbar="off"`), and a page with another bar (a flow's foot, a
+   foot (`data-tabbar="off"`) and for a page further in with no bar
+   (`data-tabbar="none"`, `usePageFoot.js#useNoTabBar`: the home indicator's
+   inset alone), and a page with another bar (a flow's foot, a
    sticky Save, the public bar) sets its own and writes its own scroll
    padding when the shell's isn't enough; the shell's scroll padding and
    `app/useFocusClear.js` keep a focused control clear of the rest. A

@@ -1259,8 +1259,10 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
   // public entry, recording every write (mcp/node_modules isn't installed:
   // @atproto/api resolves from the app's own).
   let TrackerRepo = null
+  let deterministicEntryRkey = null
   try {
     ;({ TrackerRepo } = await import('../mcp/src/atproto.js'))
+    ;({ deterministicEntryRkey } = await import('../mcp/src/rkey.js'))
   } catch (e) {
     console.log(`skip  the MCP server's TrackerRepo (${e.message.split('\n')[0]})`)
   }
@@ -1316,6 +1318,26 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       eq(r.entries[0].fields.map((f) => f.key), ['distance', 'moving', 'calories'])
       const plainRepo = new TrackerRepo({ com: { atproto: { repo: { ...agent.com.atproto.repo, listRecords: async ({ collection }) => ({ data: { records: collection === 'app.ethogram.dataset' ? [{ uri: rideOf().uri, value: rideOf(false).value }] : records[collection] || [] } }) } } } }, PDID)
       ok(!('privateFields' in (await plainRepo.getEntries({ tracker: 'Ride' }))), 'no private column: no privateFields key')
+    })
+    await run('clear_day deletes every record the tracker has for the day, whichever app wrote it (D-59)', async () => {
+      const reading = { uri: `at://${PDID}/app.ethogram.number/reading`, cid: 'c', value: { name: 'Reading', inputMethod: 'toggle', visibility: 'public' } }
+      const entry = (rkey, tracker, date) => ({ uri: `at://${PDID}/app.ethogram.entry/${rkey}`, cid: 'c', value: { tracker, trackerKind: 'number', date, value: 1 } })
+      const own = deterministicEntryRkey(reading.uri, '2026-10-18')
+      const held = { 'app.ethogram.number': [reading], 'app.ethogram.entry': [entry(own, reading.uri, '2026-10-18'), entry('3kother', reading.uri, '2026-10-18'), entry('3kbefore', reading.uri, '2026-10-17'), entry('3kelse', `at://${PDID}/app.ethogram.number/else`, '2026-10-18')] }
+      const gone = []
+      let down = false
+      const listRecords = async ({ collection }) => {
+        if (down && collection === 'app.ethogram.entry') throw new Error('down')
+        return { data: { records: held[collection] || [] } }
+      }
+      const cleared = new TrackerRepo({ com: { atproto: { repo: { listRecords, deleteRecord: async (a) => gone.push(a.rkey) } } } }, PDID, { timezone: 'Europe/London' })
+      eq(await cleared.clearDay({ tracker: 'Reading', date: '2026-10-18' }), { tracker: 'Reading', date: '2026-10-18', cleared: true })
+      eq(gone, [own, '3kother'])
+      // A list that can't be read deletes nothing.
+      down = true
+      let msg = ''
+      await cleared.clearDay({ tracker: 'Reading', date: '2026-10-18' }).catch((e) => (msg = e.message))
+      eq([msg, gone.length], ['down', 2])
     })
     await run('get_entries returns a public route as stored, only where the entry has one, never a part’s (D-28)', async () => {
       const partUri = FP.partRecordUri(PERSONAL, PDID, RIDE_IMPORT_RKEY)

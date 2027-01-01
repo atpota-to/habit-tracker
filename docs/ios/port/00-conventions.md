@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-159; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-160; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -34,8 +34,9 @@ of the web's first run asking who can see a check-in, I-154 that of
 a card leaving the web's feed, I-155 that of how precise a measured
 tracker is on the web, I-156 that of the web's list of people with full
 access, I-157 that of the web's Friends and Bluesky follows, I-158
-that of the web's challenges of nearly any kind and I-159 that of picking
-how a tile is drawn there (all eighteen 2027-01-01).
+that of the web's challenges of nearly any kind, I-159 that of picking
+how a tile is drawn there and I-160 that of the consistency pass's Low
+findings (all nineteen 2027-01-01).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -717,6 +718,23 @@ ran there, and the app's files and its tests (`DeepLink.swift`,
 the check-in grouping now open `?group=checkin`, so each keeps the screen it
 was written against; `testAreas` opens a plain `/trackers`.
 
+**A friend's card is one sitting (2027-01-01; web D-59, plan Phase 33, web
+spec §10.67).** Carried the same day, with no ruling of its own: the app does
+what the web does. A card of what no check-in asked for closes after 15 quiet
+minutes, measured from its earliest entry, where it was an hour from its
+newest (`FriendsFeed.sessionGapMin`, 06 §1.9 and §2.3); a tracker logged more
+than once on a card has a line for each log with its time, and its chip the
+total or the bare name (`cardWords`); a yes or no said twice, same day and
+note, is one item (`foldRepeats`); and `clearDay` deletes every record of a
+day, whichever app wrote it, and gives them back for Undo (02 §2.11, 05's
+`deleteEntry`), or only this app's with `own: true`, which a check-in's Undo
+asks (11, `CheckinFlowEngine`). `ActivityPage` keeps the card it was opened
+from whole (`gapMin: .infinity`). The exporters read nothing of it; the
+harness gained the variant `sittings`, so `export-trackerkit-data.mjs` wrote
+`fixture-sittings.json` and named it in the two lists. The Swift
+was edited on Linux: the package's suite ran there, no view changed, and the
+app was only parsed (`swiftc -frontend -parse`), not built, run or seen.
+
 **Who can see a check-in, on first run's last step (2027-01-01; web spec §6
 "First run, who can see a check-in", §10.48).** Carried but for the
 check-in's own row (C-321, I-153). The owner sent a phone shot of the web's
@@ -828,6 +846,24 @@ and by the queue (`refuseFigures`), for a fraction or a figure past 2^53, and a
 connected day past it left out. `trackerDraft.js#clamp6` truncates now, as the
 Swift did (05).
 
+**The ideas (2027-01-01; web D-60, web plan Phase 34, web spec §6 "Ideas",
+§10.70).** Carried the same day (C-324), written on Linux: the core is
+tested there and the screens were only parsed. What the specs quote that
+changed on the web: (1) the catalogue, 159 presets in 23 groups where 05
+§2.33, 11 and 12 quote 77 in 15; it is no longer quoted anywhere, and 05
+§2.33.0 says what holds; (2) a preset's goal may be a goal for the year
+(`utils/yearGoal.js`, `utils/presetGoal.js`, new), built on the day the
+tracker is made, so no preset carries `dueInDays`; (3) first run's fifteen
+chips are catalogue presets with a second line (`utils/presetNotes.js`,
+new), More ideas is the groups as chips, and the last step says under each
+pick what it will be (`trackerForm.js#ideaLine`, new); (4) New tracker lists
+the ideas of the kind picked (`ideasForKind`, `kindIdeasTitle`, new) and the
+kinds' examples changed; (5) an area template ticks its group's `starter`
+and there are 25 of them; (6) `healthData.js` has three more groups of
+words. `ideas.json` is new, and `onboarding-presets.json`,
+`preset-fields-london-2026-10-18T2020.json`, `first-run.json` and
+`tracker-marks.json` were written again.
+
 **Challenges of nearly any kind (2027-01-01; web D-57, web plan Phase 31,
 web spec §10.64).** Not carried (I-158), but for the preview. What the specs
 quote that changed on the web: (1) New challenge's Something new has twelve
@@ -898,6 +934,69 @@ someone on Bluesky who isn't here (Greta Lindqvist, `socialFixture.mjs`'s
 the app's sample account: `fixture-people.json` lists her,
 `fixture-no-follows.json` is new, and `fixture-default.json` and
 `preview-worlds-london.json` name the variant.
+
+**The consistency pass's Low findings (2027-01-01; web plan P7.11, web spec
+§10.66).** Not carried (I-160). The 22 Low findings of the audit behind
+I-150 are mended on the web. Each is how the web draws something; none
+changes a record, a rule the two apps share, or a word. What the specs quote
+that changed on the web: (1) **first run's phone top row** (11 §9, "Chrome")
+is a flow's: the mark or Back, the segmented progress with `1 of 3`, then
+`Skip`, the sync words always on a line of their own under it, and the foot
+one full-width button on every step with what is picked on the line over it;
+`useSyncFit.js` is gone from the web, and the app's `FirstRunBar` is still
+the row 11 describes. (2) **A session's category in the log sheet** (11's
+`PickGroup` `Category`) is chosen from `timeTracking.js#categoryChoices`,
+the page's own choices, so it ends with `No category`; `categoryOptions`
+stays in `timeEntry.js`, tested, and is what the app's sheet lists
+(`LogSheetState.categories`). (3) **A tracker foot's second action** (12
+§7.4's table, §8.1) is a pick in the tracker's colour for `Add past` and
+`Log a past one` too, which 12 has as secondary buttons. (4) **Track this
+too** on someone else's tracker is in the page's foot on a phone and a row
+under the head on desktop, with one line saying what it makes. (5) **The tab
+bar** is not shown on a phone on pages further in from a page with its own
+foot (a tracker's History and Settings, a group's page); the app's tab bar
+is the system's. One token is new in `tokens.css`, `--checkin-ring` (the
+check-in hero's edge in dark), in the check-in surface group, which no Swift
+table reads: `export-tokens.mjs`, `export-trackerkit-data.mjs` and
+`export-collation.mjs` were run with Node 22 and wrote nothing. One Swift
+comment changed (`FirstRunBar.swift`, where it named `useSyncFit.js`), and
+the file was only parsed: the session was on Linux and built nothing of the
+app.
+
+**Finding people asks an index of every account first (2027-01-01; the
+owner's ask, web data-map §3.7).** Carried the same day (03 §1.2, §2.8.5 and
+§3.8). Every search for a person by name or handle, the sign-in's field
+included, asked Bluesky's public AppView alone; it now asks
+`https://typeahead.waow.tech`, a community-run index that answers the same
+method, and Bluesky where that fails, hasn't answered in two seconds or finds
+nobody. One that failed is left alone for a minute. `onError` hears a search
+only when neither answered. An AppView chosen on the device is still the only
+one asked. In Swift: `HostSettings.peopleSearch` and `peopleSearchHosts()`,
+`PublicAppView.get`'s `at:` and `timeout:`, and `BskyService`, which keeps
+the minute, so it is made once (`AppServices`). Two things are the app's own:
+a search whose task was cancelled leaves nobody alone, since SwiftUI cancels
+one at each letter typed; and the app names itself to neither host (the
+index's docs ask native apps for an `X-Client` header, which the app doesn't
+send until the owner says so). No words changed ("People on Bluesky", "No one
+on Bluesky matches “x”."). The policy has a line for it, under January 3, the date the
+day's other changes had given it (`Terms.policyDate`, `terms.json`).
+
+**“Not in a check-in” alone has no heading (2027-01-01; web spec §10.68,
+plan P28.4).** The owner, from a phone shot of the web's board grouped by
+check-in with every tracker under that one heading, asked whether it needs
+one. On the web `boardGroups.js#checkinGroups` titles the trackers no
+check-in asks `Not in a check-in` only under another group: where they are
+the one group (there are check-ins and none asks a live tracker) its
+`title` is `null`, as it already was with no check-ins at all. Carried the
+same day (C-323): `BoardGroups.checkinGroups` gives that group no title in
+the same case, and the list and the board already draw an untitled group
+with no heading (12 §1.3; accessibility label `Your trackers`). No exporter
+reads `checkinGroups`, so none wrote anything; `BoardGroupsTests` has the
+case (`theRestAloneIsUntitled`). The Swift was edited on Linux, where the
+package's suite ran; no file of the app changed. The same web change made a
+screen's file that failed once be asked for again (web spec §10.69,
+`utils/chunkFiles.js`): that is the web's build and its loader, and the app
+has neither.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3932,6 +4031,8 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-320 | Which grouping Trackers opens in (web D-53, 2027-01-01): on the web the list and the board are by area unless the address says `?group=checkin`, and the choice is a word on the address that nothing else keeps | `TrackersViewState.Grouping.start` is **by area** (`.folder`): a new scene, another account, a stored word the app doesn't know, `openList()`, `openBoard(key:)` and an address that names no grouping. `Grouping(address:)` and `query` are the web's `groupFrom` and `groupQuery`: only `checkin` is by check-in, `?group=folder` and any other value are by area, and the default writes nothing. Group by lists `Grouping.choices`, Area first, in the web's words (`Area`, `Check-in`; in the toolbar `Grouped by area`, `Grouped by check-in`). **A scene still keeps the grouping it last showed** (`trackers.group`, 12 §1.3), as it keeps its view (C-307): the select is state here and not an address, so someone who picks By check-in keeps it, and an address still goes over what was kept. Owner 12 (§1.2, §1.3). (`TrackersViewStateTests` over `Fixtures/trackers-grouping.json`; `DeepLinkTests`, `AppRouterTests`, `TrackersViewModelTests`, which were only parsed) | the same first sight on both apps; a native scene keeps its state |
 | C-321 | The line about what others see of check-ins on first run's last step, and Books' reason (web spec §10.48, 2027-01-01; 11 §9.3): the web says the line in the words of the check-ins the step makes, some of which may be private there (`checkinsLine` over `listPrivacyLine`), and 11 said it "when either is on" | **`FirstRun.checkinsLine(plan)` is `CheckinSetup.privacyLine` while the plan has a check-in, and nothing with none**: the app's check-ins are all public (I-148), so the web's other two answers (nothing when every one is private, the public ones alone when mixed) can't arise, and the fixture's rows, made without `privateOk`, hold exactly these two. **`FirstRun.libraryLockLine(ideas, spaces:)` is the web's**, under the rows and before How far back. No row for the check-in itself (I-153). Owners 05, 11. (`AppSuggestionsTests.whoJoinsWhat`, `whyNoPrivateSpace`) | a line about check-ins is said only where one is made |
 | C-322 | Someone who has what supporters have and doesn't pay (web D-55, 2027-01-01): the status answers `source` and `sources` with `anisota` (an Anisota membership) or `grant` (given by an admin), which 24 §8.3 read as support on the web | The Support sheet is state `web` with no reading and no action, its description the web's `thanksWords`, word for word (`SupportWords.thanks(_:)`), and Settings' row reads `Anisota member` or `Full access`, as the web's; where Stripe, Patreon or Apple counts too, that one is named, as before. `SupportReading.via` keeps which it is (only those two words), so once it has ended `LimitsWords.without` says `Your Anisota membership has ended.` or `Your full access has ended.` where it said `Your support has ended.` (`limits.json`). No plan is offered to either, as to any supporter. Their badge, limits and 30 days are any supporter's. |
+| C-323 | The heading over the trackers no check-in asks (web spec §10.68, 2027-01-01; 12 §1.3): the web's `checkinGroups` titled them `Not in a check-in` whenever there were check-ins, and 05 §`checkinGroups` quotes that line | **`BoardGroups.checkinGroups` titles that group only under another group**: where it is the one group (check-ins that ask no live tracker) its `title` is `nil`, as with no check-ins, and the list and the board draw it with no heading. Owner 05 (the algorithm), 12 (§1.3). (`BoardGroupsTests.theRestAloneIsUntitled`) | a heading over everything says nothing; the web's rule, and Home's list already had it |
+| C-324 | The ideas (web D-60, 2027-01-01): the web rewrote the catalogue (159 presets in 23 groups), gave 35 of them a goal for the year, put a second line on first run's chips, made More ideas the groups as chips, said under each pick on the last step what it will be, and listed the ideas of the kind picked in New tracker | Carried whole, and the same in both apps. The rules are 05 §2.33.0 (`YearGoal`, `PresetGoal`, `PresetNotes`, `TrackerForm.ideaLine`, `ideasForKind`), held to the web by `ideas.json`. How the app draws it: a chip with a second line is 48pt high (`ChipToggle`'s `sub`; one beside it without is as tall), and More ideas' groups are `ChipRadio`s in a row that scrolls sideways on iPhone and wraps on iPad, each spoken with how many of its ideas are picked ("Fitness, 2 picked"). Every detail of D-60 is a default the owner hasn't reviewed, so a change to the web's lists or figures is carried by running the exporter. Written on Linux: the screens were parsed, never built. |
 | C-325 | The page gate for a moderator (28 §4; web D-61, `src/hooks/useModerated.js`). **Both apps go by one rule since the review of 1 January 2027**: (1) what stands in this moderator's own list is taken down without asking; (2) an answer ASKED before this moderator last acted on the account that owns the key is stale and asked for again (the store's `touched`; an answer is stamped with when it was asked, not when it landed); (3) otherwise an answer is good for ten minutes. As first written the two apps differed, the web going by the older of two answers (web-faults.md, AZ, mended), and the app keeping a moderator's own action as the newest answer | The web's rule, in `ModeratedReads` (`stands`, `fresh`, `said`, `missing`) over `ModeratorStore.touched`, which `take(_:)` stamps for the account acted on; what is asked is `Moderator.probeKeys`'. The app's own part is only how it notices: nothing re-renders a model when ten minutes pass, so an answer that aged out is asked for again when whoever shows the page next reads `TakenDownModel.state` (or `TakenDownList.down`), never after a failure, which waits for Try again or the connection; and two askers of one question at once share one read | One rule is the point: a moderator sees what everyone sees except for what they did themselves, at once. What a moderator did may reach further than the one record (a hidden tracker's check-ins), so everything of that account is asked about again rather than worked out here. Change `useModerated.js#useAnswers` and `ModeratedReads` together; `ModeratorStoreTests.aModeratorsOwnActionsAreLaidOverAtOnce` holds it |
 | C-326 | Where the gate is (28 §5): the web composes `useModerated` into each screen and draws `TakenDown` there | The gate is in the page models: `RemoteTrackerPage.State`, `ActivityPage.State` and `ChallengePageModel.State` each gain `.takenDown(stopped:)`, and `ProfilePage.Blocks` gains `down` (with `ProfileModel.isNameless`, `takenTarget`, `standingLine`). The models ask `TakenDownModel`, never about your own things, never about a tracker in a space. A challenge whose gate failed to answer is `.unavailable` with "This challenge didn’t load" and Try again | A `switch` over a page's state is exhaustive, so a screen that forgets the state doesn't compile; and the rule "a failed answer is never not hidden" is tested once, in the package, where it can run on Linux |
 | C-327 | The confirm before Keep off feeds and Stop showing (28 §6; the web's `overlays.js#openModerate`) | An app overlay: `OverlayQueue.Kind.moderate` (needs an account, like `report`), `OverlayPayload.moderate(ReportTarget, ModeratorChoice)`, `OverlayCenter.openModerate(_:_:)`, drawn by `ModerateSheet` as a `ConfirmSheet` sized by its content. The Moderation page's group sheet closes itself first, so one sheet is up at a time. A failure keeps the sheet and says why in a toast | The web's shape; the overlay queue already orders a sheet over a menu's close, and keeps it from a signed-out visitor |
@@ -4064,6 +4165,9 @@ under "Challenges of nearly any kind" at the end.
 
 **Raised by the web's tiles (2027-01-01): I-159**, under "How a tile is
 drawn" at the end.
+
+**Raised by the web's consistency pass's Low findings (2027-01-01):
+I-160**, under "The consistency pass's Low findings" at the end.
 
 **Copy, identity, accounts**
 
@@ -5502,6 +5606,41 @@ drawn" at the end.
   reading it; not run). **Default: (a)** until a session takes it
   up; then (c), and (b) first if there is no Mac. Touches 05, 10, 12.
 
+**The consistency pass's Low findings** (web plan P7.11, web spec §10.66,
+2027-01-01)
+
+- **I-160 What the consistency pass's Low findings changed in how things
+  are drawn.** The 22 Low findings of I-150's audit, mended on the web
+  since 2027-01-01 and not in the app; each is a drawing. (1) **First run
+  on a phone**: the top row carries the segmented progress and the count as
+  New tracker's does, the sync words have their own line, and the foot is
+  one full-width button; the app's `FirstRunBar` and foot are 11 §9's. (2)
+  **A session's category** in the log sheet ends with `No category`, as on
+  the page's foot; the app's sheet lists the categories alone. (3) **A
+  tracker foot's second action** is always a pick in the tracker's colour
+  (`Add past`, `Log a past one`); the app draws those two as secondary
+  buttons. (4) **Track this too** is in the page's foot on a phone, full
+  width in the tracker's colour under one line saying what it makes; the
+  app's is where its spec puts it. (5) **No tab bar on a phone on pages further
+  in** from a page with its own foot. (6) **The check-in hero's edge in
+  dark**, and **an ink dot on a notification not seen yet**. (7) **An empty
+  state's secondary button** is outlined on its sunken card, and every
+  empty state has an icon. (8) **Labels, hints and errors of a form** start
+  6pt in, on one edge. (9) **A line of parts joined by a middle dot** wraps
+  between its parts with no dot left at a line's end, and a row's title on
+  two lines breaks evenly. (10) **Trackers' board** draws a later half tile
+  in the gap a wide one would leave. (11) **A profile's Share** is the size
+  and corner of Following beside it. (12) **Achievements**: a bar under
+  every badge still to earn that counts toward a number. (13) **Outlines**:
+  every outlined control wears the button's outline. The rest are the
+  web's own widths (320pt, 1000 to 1250pt) and its landing and legal pages.
+  Options: (a) left so; (b) taken one by one where the app has the same
+  thing, each built and seen on a Mac: (2) and (12) are the two that change
+  what a screen offers or says, and (2) is a small change: the core's
+  `LogSheetState.categories` over `TimeTracking.categoryChoices`, which
+  it already has, and the sheet's picks. **Default: (a)**, until they can be built and seen on a Mac.
+  Touches 10, 11, 12, 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5513,6 +5652,50 @@ drawn" at the end.
 ---
 
 ## Review notes
+
+**The ideas (2027-01-01; web D-60).** The front matter says what the web
+changed; §7: C-324 new. Carried in full, on Linux. The core: `YearGoal`,
+`PresetGoal` and `PresetNotes` are new, and the catalogue, the chips, the
+kinds' ideas and the templates follow the web, every expectation from
+`ideas.json` or a run of the web's modules; the package's suite passed but
+for the four `TypedNumberTests` issues Linux always has, and over `main`
+merged in it has 30 more that are `main`'s own: the lexicons' `precision`
+(web D-54, I-155; 13) and `tile` (web D-58, I-159; 17) have no lens yet,
+which `LexiconFixtureTests` and `LensRoundTripTests` say. The app: the chip's
+second line (`ChipToggle`'s `sub`), More ideas as group chips
+(`IdeasStepView`), the line under a pick (`SetupStepView`) and New tracker's
+ideas (`NewTrackerSteps`) were written and parsed (`swiftc -frontend
+-parse`), never built, run or seen, and `FirstRunViewModelTests`,
+`NewTrackerViewModelTests`, `ChoosingTests` and the UI tests have not run
+against them. `first-run-writes.json` and `new-tracker-writes.json` were
+pressed through the web's harness again. The typed idea the tests and the
+preview use is "Language drills", since "Language practice" is now one of
+the catalogue's. It was written as C-320 and the web's D-52; `main` took
+C-320 to C-322 and D-52 to D-59 while it was built, so both were renumbered
+as they met, the web's three times and the ruling twice. The next free numbers are 325 for a ruling and
+161 for an owner question.
+**“Not in a check-in” alone has no heading (2027-01-01; web spec §10.68).**
+The front matter says what the web changed and what was carried. §7: C-323
+new; no owner question. 05's `checkinGroups` and 12 §1.3 say the rule where
+they quote the web. `export-trackerkit-data.mjs` was run and wrote nothing
+(144 files): no exporter reads `checkinGroups`. The package's suite was run
+on Linux; no file of the app changed. The next free numbers are 324 for a
+ruling and 161 for an owner question.
+
+**The consistency pass's Low findings (2027-01-01; web plan P7.11, web spec
+§10.66).** The front matter says what the web changed, what the specs quote
+of it, and that none of it is carried. §8: I-160 new (written as I-151,
+then I-152, I-153, I-155, I-156 and I-158: `main` gave each away while this
+was built and up, to a yearly goal, to Home with none to log by hand, to
+first run's check-in row, to how precise a measured tracker is, to full
+access without paying and to challenges of nearly any kind, and I-154 to a
+card leaving the feed, I-157 to Friends and Bluesky follows and I-159 to how
+a tile is drawn). 11 §9 says where the web's first-run
+top row now differs. `export-tokens.mjs`, `export-trackerkit-data.mjs` and
+`export-collation.mjs` were run and wrote nothing. The package's suite was
+run on Linux (the web plan's session log has what it showed);
+`FirstRunBar.swift`, whose comment changed, was only parsed.
+The next free numbers are 323 for a ruling and 161 for an owner question.
 
 **How a tile is drawn (2027-01-01; web D-58, plan P32.1 and P32.2).** The
 front matter says what the web changed and that none of it is carried. §8:

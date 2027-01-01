@@ -162,13 +162,20 @@ import Testing
 
     @Test func aWorkoutIdea() throws {
         let ideas = F.searchIdeas("run", OnboardingPresets.order.compactMap(OnboardingPresets.preset))
-        #expect(ideas.filter { $0.name == "Running" }.map(\.id) == ["workout-run"])
+        // Fitness's run (D-60) is the Running a search finds; the template's own is past it.
+        #expect(ideas.filter { $0.name == "Running" }.map(\.id) == ["fit-run"])
         let idea = try #require(F.draftFromIdea(OnboardingPresets.preset("workout-run"), now: Self.now, viewer: X.metric, cal: X.cal))
         #expect(F.kindOf(idea) == .workout && idea.config.sport == "run" && keys(idea) == ["distance", "moving", "elevation", "hr"])
         #expect(X.built(idea)["metrics"] == defaults("run"))
         #expect(F.stepBlocker(.kind, idea, cal: X.cal) == "" && F.reachableStep(.details, idea, cal: X.cal) == .details)
-        // Every other preset carries none.
-        for id in OnboardingPresets.order where !id.hasPrefix("workout-") {
+        // The workouts start with their sport's metrics; every other preset carries none.
+        let workouts = OnboardingPresets.order.filter { OnboardingPresets.preset($0)?.raw["entryMode"] == "workout" }
+        #expect(workouts == ["fit-run", "fit-ride", "fit-swim", "fit-walk", "fit-hike", "pets-walk", "workout-run", "workout-ride",
+                             "workout-swim", "workout-walk", "workout-hike", "workout-row"])
+        for id in workouts {
+            #expect(Drafts.presetFields(OnboardingPresets.preset(id), now: Self.now, system: .metric, cal: X.cal)?["metrics"] != nil, "\(id)")
+        }
+        for id in OnboardingPresets.order where !workouts.contains(id) {
             let preset = OnboardingPresets.preset(id)
             #expect(F.draftFromIdea(preset, now: Self.now, viewer: X.metric, cal: X.cal)?.metrics == nil, "\(id)")
             #expect(Drafts.presetFields(preset, now: Self.now, system: .metric, cal: X.cal)?["metrics"] == nil, "\(id)")

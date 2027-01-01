@@ -317,7 +317,7 @@ await group('the sheet behind a supporter badge', () => {
   ok(/words\.action === 'support'/.test(sheet) && /openSupport\(\)/.test(sheet), 'its one way on is the Support sheet')
   const overlays = code('src/app/overlays.js')
   ok(/export function openSupporter\(/.test(overlays) && !/OVERLAY_NEEDS_ACCOUNT = Object\.freeze\(\[[^\]]*'supporter'/.test(overlays), 'an overlay that acts as nobody, so a visitor’s press opens it too')
-  ok(/lazy\(\(\) => import\('\.\.\/screens\/you\/SupporterSheet\.jsx'\)\)/.test(code('src/app/OverlayHost.jsx')), 'drawn lazily by the overlay host')
+  ok(/lazy\(\(\) => loadChunk\(\(\) => import\('\.\.\/screens\/you\/SupporterSheet\.jsx'\)\)\)/.test(code('src/app/OverlayHost.jsx')), 'drawn lazily by the overlay host')
 })
 
 await group('the screens read the model', () => {

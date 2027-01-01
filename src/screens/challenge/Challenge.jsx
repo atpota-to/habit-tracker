@@ -897,7 +897,7 @@ function Page({ challenge }) {
 
   return (
     // Signed out on a phone the page doesn't fill the screen: the public bar's foot follows it.
-    <Screen name="challenge" labelledBy={titleId} className={signedOut ? undefined : s.screen} data-tabbar={phone && hasFoot ? 'off' : undefined}>
+    <Screen name="challenge" labelledBy={titleId} className={signedOut ? undefined : s.screen} data-tabbar={phone && hasFoot ? 'off' : phone && !signedOut ? 'none' : undefined}>
       <div className={s.page}>
         <SolidHero
           color={color}
@@ -1084,6 +1084,7 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
   return (
     <State back={back} title="Challenge">
       <Empty
+        icon={<Icons.alert size={22} />}
         title={title}
         live
         action={

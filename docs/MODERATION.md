@@ -212,8 +212,16 @@ hides each account's content from the other **on this app's surfaces only**.
   (`blockedDids()`), which is authoritative for them (a block tapped a moment
   ago counts, and so does an Unblock, before the AppView indexes either; an
   AppView row you wrote can be stale after an Unblock), and only the incoming
-  half (`subject_did = viewer`) is read from the AppView. Every surface passes
-  the store's list, with `localOutgoing` once the store's blocks are known
+  half (`subject_did = viewer`) is read from the AppView, and kept in memory
+  for two minutes, so someone who blocks you while you are in the app can show
+  here for that long (`feedService.blocks`, `utils/blockMemory.js`; a pull or a
+  Try again asks at once). Nothing in a feed, a thread or a list of people
+  from the index (Home's friends, a public board, Starting soon, the
+  leaderboard, Discover, "You follow them on Bluesky", your followers), nor on
+  a page about one person, shows while the answer is out or after one that
+  failed. What names nobody (a count) and Bluesky's own people search go by
+  the last answer. Every surface passes the store's list, with
+  `localOutgoing` once the store's blocks are known
   (`hooks/useOwnRecords#ownBlockRead`; until then, after a failed first load,
   the AppView's rows of who you blocked count too): the global, following
   and profile feeds, engagement counts and threads, notifications, and the
@@ -228,7 +236,9 @@ hides each account's content from the other **on this app's surfaces only**.
   leaves blocked accounts out can't say whom to leave out when its block read
   fails, so it fails too (`feedService` hands the failure to `onError`): the
   feeds, threads and notifications say they couldn't load instead of showing
-  everyone. Someone else's profile (with its followers and following lists),
+  everyone, and so do a public board, the leaderboard, Discover and your own
+  followers; Starting soon and "You follow them on Bluesky" stay hidden.
+  Someone else's profile (with its followers and following lists),
   tracker and check-in show nothing of theirs until the block read has
   answered (`hooks/useChallengeBlocks#useBlockedBy`), and when it fails they
   say they didn't load, with Try again. So an AppView outage hides other

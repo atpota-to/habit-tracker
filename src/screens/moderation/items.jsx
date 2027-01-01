@@ -13,6 +13,7 @@ import { reportingEnabled } from '../../services/reportService.js'
 import { canReportTarget, reportTitle } from '../../utils/moderation.js'
 import { canModerateTarget, moderatorChoices } from '../../utils/moderator.js'
 import { runChoice } from './moderate.js'
+import { loadChunk } from '../../utils/chunkFiles.js'
 
 /** Reporting is set up here (a backend to send reports to). */
 export const canReport = reportingEnabled
@@ -24,7 +25,7 @@ let warmed = false
 function warmSheet() {
   if (warmed || typeof window === 'undefined') return
   warmed = true
-  import('./ReportSheet.jsx').catch(() => {
+  loadChunk(() => import('./ReportSheet.jsx')).catch(() => {
     warmed = false
   })
 }
