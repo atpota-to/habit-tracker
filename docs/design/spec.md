@@ -2112,7 +2112,7 @@ Just you).
     "Kept in · Bookhive", "Counts · Books you finish", and Count the books
     you’ve already finished while it hasn't been done. The kind, the app
     and what it counts never change.
-- **Ideas** (D-58, P27; first run's chips are D0a, the rest not drawn). The
+- **Ideas** (D-58, P32; first run's chips are D0a, the rest not drawn). The
   catalogue is `constants/onboardingPresets.js`: 159 ideas in 23 groups, each
   a whole tracker (its kind, unit, question, emoji and goal).
   - **A goal for the year.** An idea whose goal is "so much a year" is made
