@@ -505,7 +505,7 @@ Apple's prices on the plan buttons (24 §8), and the chip. No exporter reads
 changed: the session was on Linux and compiled nothing.
 **What a moderator can do (web D-54; 2027-01-01).** Carried, whole
 (`28-moderation.md`; web plan Phase 29, this is P29.3; web spec §6
-"Moderators", §10.59; `docs/MODERATION.md` §4). On the web an account the
+"Moderators", §10.60; `docs/MODERATION.md` §4). On the web an account the
 backend's `MODERATOR_DIDS` names can hide one record for everyone, keep an
 account off feeds or stop showing it, and dismiss reports, each undone the
 same way, and the person isn't told. What the web added, and where each is
@@ -5317,10 +5317,10 @@ reworded** (the web's gate was wrong and is rewritten; both apps now go by
 one rule, and the app was changed to it), **C-326 new**. §8: nothing new.
 The exporter was run (it wrote `Fixtures/moderator.json` and its line in the
 fixtures' `README.md`). Written on Linux: the package built and tested
-there, the app only parsed. `main` took C-311 to C-321 and I-147 to I-153
+there, the app only parsed. `main` took C-311 to C-321 and I-147 to I-154
 meanwhile, so these rulings, written as C-311 to C-315, are C-322 to C-326,
 and the web's decision, written as D-49, is D-54.
-The next free ruling is C-327; the next owner's question is I-154.
+The next free ruling is C-327; the next owner's question is I-155.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

@@ -215,7 +215,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 326 rulings (§7, C-1 to C-326). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-327, and a new question I-154.
+   free number, C-327, and a new question I-155.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -3938,4 +3938,4 @@ What the research could not confirm without Xcode, and what the build found:
     moderator's page could go by the older of two answers; the web's hook was rewritten and both apps go by
     one rule now, C-322), a short address that skipped the probe, and a list's filter that compared a record
     with a word.
-  - The next free numbers: C-327 and I-154. `main` took C-311 to C-321 and I-147 to I-153 while this was written, and D-49 to D-53 on the web, so what is here was renumbered before `main` was merged in again, four times: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, and are C-322 to C-326 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58); it is D-54, Phase 29 and §10.59 now. No question was added.
+  - The next free numbers: C-327 and I-155. `main` took C-311 to C-321 and I-147 to I-154 while this was written, and D-49 to D-53 on the web, so what is here was renumbered before `main` was merged in again, four times: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, and are C-322 to C-326 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58), then D-54 with §10.59; it is D-54, Phase 29 and §10.60 now. No question was added.

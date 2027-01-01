@@ -2780,7 +2780,7 @@ still stands (a hide, a limit or a stop) as one mark (`account-tables.mjs`'
 `moderation` rule, the privacy policy's "What moderators do"). iOS has the
 same (`docs/ios/README.md`). **Not on**: `sql/036` isn't applied and no
 moderator is named (`docs/SETUP.md` §9b: deploy first, then the SQL, then
-`MODERATOR_DIDS`). Preview: `--moderator`, `--moderated`; spec §6 "Moderators", §10.59.
+`MODERATOR_DIDS`). Preview: `--moderator`, `--moderated`; spec §6 "Moderators", §10.60.
 
 **atproto Spaces (private data)**: support for the permissioned-data
 extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data)),
