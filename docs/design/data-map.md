@@ -1746,8 +1746,11 @@ that have a price id are keys, each `{ amount (minor units), currency,
 interval, count, taxIncluded }`, or null for one Stripe didn't answer for or
 that can't be said in a few words; the whole is null where Stripe can't take
 a payment. A failed read keeps the prices last heard. `supporter` is the union of
-every provider (`sql/027`, `docs/SUPPORTERS.md`): `source` the newest that
-counts (`stripe`, `apple` or `patreon`), `sources` all that count now.
+every provider (`sql/027`, `sql/037`, `docs/SUPPORTERS.md`): `source` the newest that
+counts (`stripe`, `apple` or `patreon`; `anisota` or `grant`, D-55, only where none
+of those does), `sources` all that count now. The answer's `admin` (true only from
+a read that said so, never kept on the device) says whether Settings draws People
+with full access.
 Show Stripe when `stripeEnabled && stripeConfigured !== false`. What the
 Support sheet offers a supporter is `hooks/useSupportInfo.js#supportSheetChoice`,
 checked in this order: one whose newest support is Patreon gets Manage on
@@ -1797,6 +1800,20 @@ and Settings, `screens/shared/TrackerSlots.jsx` its row of slots, and
 `trackerapp_supporters` view, `did` and `status` only; null: couldn't ask; the badge
 beside names reads it through `hooks/useSupporters.js`;
 `feedService.loadSupporterSet` is the lenient twin feed enrichment uses).
+
+`services/accessService.js` (BFF; D-55): `fetchAccess(oauthClient)` and
+`saveAccess(oauthClient, did, role)` (`'admin'`, `'member'`, or null to take it
+away) → `{ ok: true, people: [{ did, role }], anisota: n | null }` or `{ ok:
+false, error }` (`NOT_ADMIN`, `LAST_ADMIN`, `SIGNED_OUT`, `NETWORK`, …), over `GET`
+and `POST /api/admin/access`. Never throws; an answer that isn't a whole list is a
+failure, not an empty one. `hooks/useFullAccess.js` → `{ status: 'wait' | 'ready'
+| 'denied' | 'failed', people, anisota, reload, set(did, role) }` for
+`screens/settings/Access.jsx`: in memory only, `mayWrite` asked before and after
+each call, a read begun before a change dropped, and your own support read again
+when the change was to you. `utils/fullAccess.js` (pure; `check-full-access`) has
+the order, the only admin and every word. Which of the two someone who doesn't pay
+has is `utils/supportPitch.js#supportVia`, kept in the limits' reading as `via` so
+the words survive a launch with no answer.
 
 ### 3.12 `services/connectionService.js`
 
@@ -2837,7 +2854,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/profile/edit` | Edit profile | Shell |
 | `/profile/:actor`, `/profile/:actor/:tab` | someone's profile (`:actor` is a DID or a handle; tabs in `utils/friendsProfile.js#PROFILE_TABS`, with `followers` and `following`) | Shell |
 | `/profile/:actor/:nsid/:rkey/*` and `/space/:authority/:type/:skey/:did/:nsid/:rkey/*` | `app/RecordRoute.jsx` by `app/nav.js#recordTarget`: a tracker's page (`/history` its history, `/log` the page with the log sheet open, `/edit[/:section]` its settings), a challenge, an entry (the activity page), a folder (its area's page, `screens/area/Area.jsx`, D-27; someone else's opens their profile, and a folder with a suffix or in the `/space/…` form is not found), else not found; someone else's tracker read-only through `getRecordFromPds` | Shell |
-| `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/settings/delete-account` | Settings and its pages | Shell |
+| `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/settings/access`, `/settings/delete-account` | Settings and its pages | Shell |
 | `/notifications`, `/achievements`, `/leaderboard` | the pages under You (shown in Home while Home's page opened them: `nav.js#placeOf`, spec §10.51) | Shell |
 | `/sign-in`, `/create-account` | signed in, redirect to `/` (OAuth lands on the address sign-in started from) | |
 | anything else | NotFound | Shell |

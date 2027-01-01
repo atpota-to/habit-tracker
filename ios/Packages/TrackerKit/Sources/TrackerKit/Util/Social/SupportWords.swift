@@ -85,6 +85,16 @@ public enum SupportWords {
     public static let refunded = "Your support was refunded, so the badge is off."
     public static let onTheWeb = "You support the app on the web. You can change it there."
     public static let onPatreon = "You support the app on Patreon. You can change it there."
+    /// In place of `thanks`, for someone who doesn't pay (web D-55): the web's
+    /// `utils/supportPitch.js#thanksWords`, word for word.
+    public static func thanks(_ via: SupportReading.Via) -> String {
+        switch via {
+        case .anisota: "Everything a supporter has comes with your Anisota membership. Thank you."
+        case .grant: "You’ve been given everything a supporter has."
+        }
+    }
+    /// In place of `rowValue`: the web's `supportRowWord`.
+    public static func rowValue(_ via: SupportReading.Via) -> String { via == .anisota ? "Anisota member" : "Full access" }
     public static let alsoOnTheWeb = "You also support the app on the web. You can change that there."
     public static let otherAppleAccount = "You support the app through the App Store with another Apple Account."
     public static let linkedElsewhere = "This Apple Account already supports the app for another account you use here."
