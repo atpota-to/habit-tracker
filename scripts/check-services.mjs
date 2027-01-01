@@ -1470,6 +1470,47 @@ await check('Home opened again shows who had checked in at once and reads again 
   eq([friends.result.items.length, asked.includes('trackerapp_like_records')], [1, true])
 })
 
+await check('…but only while the last word on who blocked you is two minutes old at most: past that Home waits for it, and names nobody when it can’t be had', async () => {
+  const saved = Date.now
+  let at = new Date().setHours(12, 0, 0, 0)
+  Date.now = () => at
+  const row = (did) => ({ uri: `at://${did}/e/1`, did, indexed_at: new Date(at).toISOString(), created_at: new Date(at).toISOString(), tracker_kind: 'list', entry_date: '' })
+  const rows = [row(MIRA), row(SAM)]
+  let edges = { data: [], error: null }
+  const answer = (table) => (table === 'trackerapp_block_edges' ? edges : { data: table === 'trackerapp_feed_entries' ? rows : [], error: null })
+  globalThis.__world = { people, sync: { online: true }, store: people({ status: 'ready', loadedAt: 1, follows: [block(MIRA), block(SAM)], blocks: [] }), supabase: appView(answer) }
+  try {
+    const M = await load({ Home: 'src/hooks/useHomeFriends.js', Kept: 'src/utils/blockMemory.js', React: 'react' }, { ...HOOKED, 'bskyService.js': 'export const getProfiles = async () => new Map()' })
+    const open = () => {
+      const h = M.React.renderHook(() => M.Home.useHomeFriends(new Date(at), ME))
+      h.render()
+      return h
+    }
+    const who = (h) => h.result.people.map((p) => p.did).sort()
+    open()
+    await tick()
+    at += M.Kept.BLOCKS_MS - 1
+    eq(who(open()), [MIRA, SAM], 'at once')
+    await tick()
+    // Sam blocks you, and Home is opened after that.
+    at += 2
+    let go
+    edges = new Promise((yes) => (go = yes))
+    const asking = open()
+    eq([who(asking), asking.result.loading], [[], true], 'while it is being asked')
+    go({ data: [{ did: SAM }], error: null })
+    await tick()
+    eq([who(asking), asking.result.loading], [[MIRA], false])
+    at += M.Kept.BLOCKS_MS
+    edges = { data: null, error: { message: '503' } }
+    const failing = open()
+    await tick()
+    eq([who(failing), failing.result.failed], [[], true], 'after it failed')
+  } finally {
+    Date.now = saved
+  }
+})
+
 await check('someone you blocked is named as blocked before your own records load, and an unblock takes at once', async () => {
   const world = (globalThis.__world = { people, store: people({ status: 'error', blocks: [] }), supabase: appView(() => ({ data: [{ did: ME, subject_did: MIRA }, { did: SAM, subject_did: ME }], error: null })) })
   const M = await load({ Blocks: 'src/hooks/useChallengeBlocks.js', React: 'react' }, HOOKED)

@@ -39,9 +39,10 @@ export const FEED_PAGE = 40
  * `strip` is Home's: who logged what, and no more (no likes, replies or
  * supporters, so nothing of it goes on a card). It opens with the first page
  * of Following as it was last read, by Home or by Friends, while you still
- * follow and block the same people, and reads it again behind it. `heldAt` is
- * when that page was read, until this one's own first read has come back;
- * then null.
+ * follow and block the same people and it is known who blocked you (an answer
+ * two minutes old at most, as for every feed), and reads it again behind it.
+ * `heldAt` is when that page was read, until this one's own first read has come
+ * back; then null.
  */
 export function useFeed(scope = 'global', { pageSize = FEED_PAGE, strip = false } = {}) {
   const { session } = useAuth()
@@ -58,13 +59,14 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE, strip = false 
   latest.current = { followees }
 
   const keepKey = scope === 'following' ? [did, followKey, blockKey].join(' ') : null
-  const [held] = useState(() => (strip && keepKey ? keptFollowing(keepKey) : null))
-  const [heldAt, setHeldAt] = useState(held?.at ?? null)
-  const [items, setItems] = useState(() => {
+  const [held] = useState(() => {
+    const kept = strip && keepKey ? keptFollowing(keepKey) : null
+    const out = kept && blocks.now('incoming', did)
     // Less whoever turned out since to have blocked you.
-    const out = held && blocks.last('incoming', did)
-    return held ? held.items.filter((i) => !out?.has(i.actorDid)) : []
+    return out ? { at: kept.at, items: kept.items.filter((i) => !out.has(i.actorDid)) } : null
   })
+  const [heldAt, setHeldAt] = useState(held?.at ?? null)
+  const [items, setItems] = useState(held?.items || [])
   const [loading, setLoading] = useState(active)
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(false)

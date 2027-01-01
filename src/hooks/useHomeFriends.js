@@ -15,9 +15,10 @@
 // the store's own blocks, as Friends does: a read that fails keeps the last
 // one's people.
 //
-// Opened again, it shows the people the last read had today at once and reads
-// again behind them (useFeed's `strip`). That nobody had is believed for a few
-// minutes of the same day; past them it is loading, as the first time.
+// Opened again while the last word on who blocked you still stands, it shows the
+// people the last read had today at once and reads again behind them (useFeed's
+// `strip`). That nobody had is believed for a few minutes of the same day. Else
+// it is loading, as the first time.
 import { useEffect, useMemo, useRef } from 'react'
 import { useFeed } from './useFeed.js'
 import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'

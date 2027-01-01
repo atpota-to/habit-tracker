@@ -9,9 +9,9 @@
 //   blocks.read(half, viewer)   a promise of it, asking only when `now` has
 //                               none; one question however many ask at once;
 //                               `{ again: true }` always asks (a Try again)
-//   blocks.last(half, viewer)   the last answer whatever its age, for a screen
-//                               that is already drawn by it and reads again
-//                               behind it
+//   blocks.last(half, viewer)   the last answer whatever its age, for a page
+//                               that is already open by it, and for a count,
+//                               which names nobody
 //   blocks.unblocked(did)       you took a block back
 //   blocks.forget()             a sign-out
 //

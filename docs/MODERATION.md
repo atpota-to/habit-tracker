@@ -216,12 +216,12 @@ hides each account's content from the other **on this app's surfaces only**.
   for two minutes, so someone who blocks you while you are in the app can show
   here for that long (`feedService.blocks`, `utils/blockMemory.js`; a pull or a
   Try again asks at once). Nothing in a feed, a thread or a list of people
-  from the index (a public board, Starting soon, the leaderboard, Discover,
-  "You follow them on Bluesky", your followers), nor on a page about one
-  person, shows while the answer is out or after one that failed; Home's
-  names are drawn by the last one and ask again behind it. What names nobody
-  (a count) and Bluesky's own people search go by the last answer. Every
-  surface passes the store's list, with `localOutgoing` once the store's blocks are known
+  from the index (Home's friends, a public board, Starting soon, the
+  leaderboard, Discover, "You follow them on Bluesky", your followers), nor on
+  a page about one person, shows while the answer is out or after one that
+  failed. What names nobody (a count) and Bluesky's own people search go by
+  the last answer. Every surface passes the store's list, with
+  `localOutgoing` once the store's blocks are known
   (`hooks/useOwnRecords#ownBlockRead`; until then, after a failed first load,
   the AppView's rows of who you blocked count too): the global, following
   and profile feeds, engagement counts and threads, notifications, and the
