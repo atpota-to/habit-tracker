@@ -200,9 +200,10 @@ async function finishGroupSignIn(params) {
   const ctx = {};
   let done;
   try {
-    // Only a sign-in may make a session's row (oauth-storage.js#whileSigningIn).
-    done = await sessionStore.whileSigningIn(() =>
-      tokenContext.run(ctx, () => client.callback(params, { redirect_uri: config.groupRedirectUri })));
+    // Only a sign-in may make a session's row (oauth-storage.js#whileSigningIn),
+    // and it waits for a refresh of the one before, as the main client's does.
+    done = await afterAnyRefresh(() => sessionStore.whileSigningIn(() =>
+      tokenContext.run(ctx, () => client.callback(params, { redirect_uri: config.groupRedirectUri }))));
   } catch (error) {
     // The library puts our state on its error once it has read (and spent) the
     // state's row. Only that and the message go on: its error holds the

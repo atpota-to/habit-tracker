@@ -33,10 +33,12 @@ const FRESH_MS = 45 * 1000;
 const signingOut = new AsyncLocalStorage();
 
 /**
- * Run a sign-out. Inside it every read of the tokens takes the lock, as the
- * library has it, so it waits for a refresh under way. Without the wait it
- * could give back the old tokens while the new ones are being stored, and the
- * host would be left with a sign-in that nothing here knows of.
+ * Run a sign-out, or a sign-in's callback, which ends the sign-in before it.
+ * Inside it every read of the tokens takes the lock, as the library has it, so
+ * it waits for a refresh under way. Without the wait it could give back the old
+ * tokens while the new ones are being stored: the host would be left with a
+ * sign-in that nothing here knows of, and a new sign-in's tokens would be
+ * written over by the old one's.
  */
 function afterAnyRefresh(fn) {
   return signingOut.run(true, fn);

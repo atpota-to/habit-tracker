@@ -714,10 +714,12 @@ create a row: it runs inside an `AsyncLocalStorage` mark. Anywhere else `set`
 is an `UPDATE … WHERE sub`, and throws when it finds none; the library then
 revokes the tokens it couldn't store.
 
-Nor may an old sign-in's copy outlive a new one: a finished sign-in lets go of
-the session this server kept from the one before, and when a host answers a
-call with `invalid_token` the proxy reads the row again and tries once more
-with the new tokens. With no row left, that is `OAUTH_SESSION_MISSING`.
+Nor may an old sign-in's copy outlive a new one: the callback waits for a
+refresh of the old one to end before it writes its own row
+(`lib/refresh-lock.js`), a finished sign-in lets go of the session this server
+kept from the one before, and when a host answers a call with `invalid_token`
+the proxy reads the row again and tries once more with the new tokens. With no
+row left, that is `OAUTH_SESSION_MISSING`.
 
 ### 9.5 Stripe
 

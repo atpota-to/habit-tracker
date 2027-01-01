@@ -56,6 +56,7 @@ const CREW = 'did:plc:crewcrewcrewcrewcrewcrew';
 const HOST = 'https://host.example';
 const MINUTE = 60_000;
 const DPOP = (await JoseKey.generate(['ES256'])).privateJwk;
+const NEW_DPOP = (await JoseKey.generate(['ES256'])).privateJwk;
 
 /* ── The one database and the one host every copy shares ─────────────────── */
 
@@ -79,11 +80,14 @@ function world(accounts) {
     const op = { kind: 'select' };
     const answer = () => {
       if (table === 'trackerapp_oauth_sessions') return sessions(op);
+      // A sign-in on its way back from the host, `op.eq` its state.
+      if (table === 'trackerapp_oauth_state') return op.single && !op.eq.includes(':') ? { data: { state_data: { iss: HOST, authMethod: { method: 'none' }, dpopJwk: NEW_DPOP, verifier: 'v', appState: null }, expires_at: new Date(Date.now() + MINUTE).toISOString() }, error: null } : { data: { state_data: { personDid: ANN }, expires_at: new Date(Date.now() + MINUTE).toISOString() }, error: null };
       if (table === 'trackerapp_frontend_sessions') return { data: { token: op.eq, user_did: op.eq, expires_at: new Date(Date.now() + 1e9).toISOString() }, error: null };
       throw new Error(table);
     };
     const q = {
       select: () => q,
+      upsert: (row) => Object.assign(op, { kind: 'update', eq: row.sub, row }) && q,
       update: (row) => Object.assign(op, { kind: 'update', row }) && q,
       delete: () => Object.assign(op, { kind: 'delete' }) && q,
       eq: (_, v) => Object.assign(op, { eq: v }) && q,
@@ -119,6 +123,7 @@ function world(accounts) {
     if (url.hostname === 'plc.directory') return json(200, { id: decodeURIComponent(url.pathname.slice(1)), service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: HOST }] });
     const form = body.startsWith('{') ? JSON.parse(body) : Object.fromEntries(new URLSearchParams(body));
     if (url.pathname === '/oauth/revoke') { w.revoked.push(form.token); return json(200, {}); }
+    if (form.grant_type === 'authorization_code') return json(200, { access_token: 'at/new/0', refresh_token: 'rt/new/0', token_type: 'DPoP', scope: 'atproto more', sub: form.code, member: ANN, expires_in: 3600 });
     if (url.pathname === '/oauth/token') {
       const [, key, n] = form.refresh_token.split('/');
       const grant = w.grants.get(key);
@@ -314,6 +319,22 @@ await group('sessions as a group: two people at once take no lock, and what they
     const { early, revoked } = await endWhileRefreshing(g, () => session.fetchHandler('/xrpc/com.atproto.space.listRecords'), () => end(here));
     ok(early.length === 0 && revoked.join() === `at/${keyOf(ANN)}/1`, `leaving ${name}: once the refresh has ended, with what it got (${early}; ${revoked})`);
     ok(!g.rows.has(keyOf(ANN)) && g.rows.has(keyOf(BEN)), `leaving ${name}: their row goes, and nobody else's`);
+  }
+});
+
+await group('a new sign-in waits for a refresh under way too, and its own tokens are what is kept', async () => {
+  const back = (did) => new URLSearchParams({ state: 'returning', code: did });
+  for (const [name, key, sub, end] of [
+    ['an account', ANN, ANN, (s) => s.client.handleCallback(back(ANN))],
+    ['a group', keyOf(ANN), CREW, (s) => s.groups.finishGroupSignIn(back(CREW))],
+  ]) {
+    const w = world({ [key]: { sub, left: 50 * MINUTE } });
+    w.grants.get(key).good = false;
+    const [here, there] = [copy(w), copy(w)];
+    const session = await (sub === ANN ? there.client.restoreSession(ANN) : there.groups.restoreGroupSession(ANN, CREW));
+    const { early, revoked } = await endWhileRefreshing(w, () => session.fetchHandler('/xrpc/com.atproto.repo.listRecords'), () => end(here));
+    ok(early.length === 0 && revoked.join() === `at/${key}/1`, `${name}: the sign-in before is given back as the refresh left it (${early}; ${revoked})`);
+    ok(w.rows.get(key).tokenSet.access_token === 'at/new/0', `${name}: and the new one is kept (${w.rows.get(key).tokenSet.access_token})`);
   }
 });
 

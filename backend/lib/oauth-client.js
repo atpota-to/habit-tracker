@@ -294,7 +294,9 @@ class OAuthClientWrapper {
 
     try {
       // The one place that may make an account's OAuth row (lib/oauth-storage.js).
-      const { session, state } = await sessionStore.whileSigningIn(() => client.callback(params));
+      // The library gives back the sign-in before this one on its way: once any
+      // refresh of it has ended, or that would be stored over this one.
+      const { session, state } = await afterAnyRefresh(() => sessionStore.whileSigningIn(() => client.callback(params)));
 
       // The session held from the sign-in before has another key: the host
       // would refuse every call made with it.
