@@ -5686,16 +5686,21 @@ section 5.8.
 
 #### 2.10.9 Friends and the challenge rail
 
-- `itemDay(it)`: `dates.js#isDayOnly(it)` (its stamp is its own day's noon in
-  UTC) → `it.date`; `Date.parse(it.createdAt || it.startedAt || '')` finite →
-  `dayKey(new Date(t))`, else `it.date || null`.
+- `itemAt(it)` (C-246): `dates.js#isDayOnly(it)` (its stamp is its own day's
+  noon in UTC) → `dates.js#countedAt(it) ?? NaN`, else
+  `Date.parse(it.createdAt || it.startedAt || '')`.
+- `itemDay(it)`: `t = itemAt(it)` finite → `dayKey(new Date(t))`, else
+  `it.date || null`.
+- `dates.js#countedAt(it)`: not `isDayOnly` → null; `heard =
+  Date.parse(it.indexedAt || '')` finite and `<= dayEnd(it.date)` → `heard`,
+  else null. `dayEnd(key)`: the last ms of that local day.
 - `friendsToday(items, now, myDid = null)`:
 
 ```
 invalid now → []; today = dayKey(now)
 people (Map, insertion order) of items with actorDid, actorDid !== myDid, itemDay === today:
    { did, name: actorName || (actorHandle ? `@${actorHandle}` : 'Someone'), handle: actorHandle || '', avatar: actorAvatar || '', items }
-per person: sorted = items sorted by String(createdAt).localeCompare (ascending)
+per person: sorted = items sorted by itemAt || 0 (ascending)
    tracks (Map by trackerUri || name, first-seen order): { name: it.name || 'a tracker', items }
    what = tracks.map(first = items[0]:
        time → `${name} ${fmtDur(Σ Number(x.value) || 0)}`
@@ -5706,9 +5711,8 @@ per person: sorted = items sorted by String(createdAt).localeCompare (ascending)
            real = fromStored(Number(last.value) || 0, last.scale || 0)
            `${name} ${figure(real, last.scale || 0)}${last.unit ? ` ${last.unit}` : ''}`
        else → name).join(', ')
-   latest = sorted.at(-1); t = Date.parse(latest.createdAt)
-   at = Date.parse(the last of sorted that isn't isDayOnly .createdAt)      // C-246: a connected or Apple Health day is no time
-   push { did, name, handle, avatar, what, time: at finite ? hhmm(new Date(at)) : '', count: sorted.length, latest: finite ? t : 0 }
+   latest = itemAt(sorted.at(-1)) || 0      // C-246: a connected or Apple Health day is when it was counted, or no time
+   push { did, name, handle, avatar, what, time: latest ? hhmm(new Date(latest)) : '', count: sorted.length, latest }
 sort by latest descending (b.latest - a.latest)
 ```
 

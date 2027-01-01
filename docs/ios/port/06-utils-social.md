@@ -237,7 +237,9 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
    person's free-standing entries join their latest card when on the same local
    day and `card.oldest - t <= 15 min`, so entries 12 minutes apart in a chain
    are one card. (Until then the hour was measured from the card's newest.) A
-   yes or no said twice is one item first (`foldRepeats`, 2.3). Rows are walked newest first; a card keeps
+   yes or no said twice is one item first (`foldRepeats`, 2.3). What was
+   counted for them in a day (`isDayOnly`) is one card, apart from the rest
+   (C-246). Rows are walked newest first; a card keeps
    `items` oldest first; its lead is the earliest item unless a previously shown
    lead (by URI) is on it.
 10. **Two number voices and one hidden pre-round.** `formatNum` (max 3
@@ -1123,6 +1125,8 @@ Constants: `SESSION_GAP_MIN = 15`; `MIN = 60000`; `DAY = 86400000`;
 (2.0.3).
 
 **`itemTime(item)`**: `parse(createdAt) ?? parse(endedAt) ?? parse(startedAt) ?? (date ? parse(`${date}T12:00:00`) : null)`;
+before that, an item with `isDayOnly(item)` and an `indexedAt` that parses is
+`countedAt(item) ?? dayEnd(item.date)` (05 §2.10.9, C-246).
 `parse(s) = Date.parse(s || '')` finite or null. Note `??`: a parse that yields
 `0` (the epoch) is kept. The date fallback is **local noon**.
 
@@ -1244,24 +1248,27 @@ the day's answering occurrence.
 ```
 gap = gapMin * 60000
 rows = foldRepeats(items with t = itemTime(it) != null, occ = occurrenceOf(it) || null, leads); stable sort by t desc
-cards = []; lastFree = Map(actor → card); byOcc = Map(`${actor}|${occ.key}` → card)
+cards = []; lastFree = Map(actor → card); byOcc = Map(`${actor}|${occ.key}` → card); counted = Map(`${actor}|${date}` → card)
 for r in rows:
     actor = r.it.actorDid || ''
+    day = !r.occ && gap !== Infinity && isDayOnly(r.it) ? `${actor}|${r.it.date}` : null      // C-246
     if r.occ: card = byOcc.get(`${actor}|${r.occ.key}`)
+    else if day: card = counted.get(day)
     else: c = lastFree.get(actor); card = c if c && (gap === Infinity || (dayOf(c.oldest) === dayOf(r.t) && c.oldest - r.t <= gap))
     if !card:
         card = { actorDid: it.actorDid || null, actorHandle: || null, actorName: || null, actorAvatar: || '',
                  actorSupporter: typeof it.actorSupporter === 'boolean' ? it.actorSupporter : null,
                  occ: r.occ, items: [], newest: r.t, oldest: r.t }
-        cards.push(card); register in byOcc (occ) or lastFree (free)
+        cards.push(card); register in byOcc (occ), counted (day) or lastFree (free)
     card.items.unshift(r.it)                        // ends oldest first
     oldest = min, newest = max
     fill actorName/handle/avatar from the item when the card has none
     actorSupporter: item true → true; item false and card null → false
 for c in cards:
-    c.lead = (leads non-empty ? c.items.find(i => i.uri && leads.has(i.uri)) : null) || c.items[0]
+    c.lead = (leads non-empty ? c.items.find(i => i.uri && leads.has(i.uri)) : null) || firstLead(c.items)
+             // firstLead: items[0], or where that is isDayOnly the item whose String(uri || id) is lowest (C-246)
     c.id = `${c.actorDid || ''}|${c.occ ? c.occ.key : c.lead.id || c.lead.uri}`
-    c.at = cardTime(c)      // occ.at read, else the newest item with a time of its own (not `isDayOnly`), else c.newest
+    c.at = cardTime(c)      // occ.at read, else c.newest
 stable sort cards by at desc, then newest desc
 ```
 
@@ -5443,6 +5450,11 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   lines `18:00 · 20m`, `18:12 · 25m`; at 18:40 they are 2 cards (web D-59).
 - Sittings (web D-59): 10:00 and 10:15 → 1 card, 10:00 and 10:16 → 2; 10:00, 10:12, 10:24, 10:36 → 1. A yes at 13:43 and
   again at 14:01, same day and note `Light Bringer` → 1 card of 1 item, `Reading · 13:43`, one line.
+- Automatic figures (C-246; stamped `2026-10-18T12:00:00.000Z`): Mira's Songs heard at 16:57 over her Coffee logged at 16:39,
+  Jonas's Posts heard at 13:29 over his Water logged at 07:23 → `Songs · 16:57`, `Coffee · 16:39`, `Posts · 13:29`,
+  `Water · 07:23`; the 17th's heard at 21:10 → `Songs · Yesterday 21:10`, heard on the 18th at 08:02 → `Songs · Yesterday`, over
+  what was logged at 22:00 on the 17th; with no `indexedAt`, `Songs · Today`. Songs (15:47 or 16:20) and Posts (11:02) beside
+  Reading (15:36) and Journal (15:48) → 2 cards; the counts' lead and id don't change with the count.
 - Leads: `page1 = clusterItems(miraEvening[2...])`; `clusterItems(miraEvening, leads: Set(page1.map { $0.lead.uri }))` →
   same `id` and lead as `page1[0]`, 4 items; a fresh `clusterItems(miraEvening)` leads with `miraEvening[0]`.
 - Likes over Mira's evening with counts `[3, 0, 0, 1]`, `likedByMe` on item 0, local likes `[item 0]`:

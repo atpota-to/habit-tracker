@@ -298,9 +298,17 @@ check('a person’s sitting is one card (D11 Mira, 20:12)', () => {
   eq(m.lead.uri, miraEvening[0].uri, 'the earliest entry')
 })
 
-// Written at their day's noon in UTC, with no time of their own.
-check('a card of automatic figures says its day, never a clock', () => {
-  const songs = (date, extra = {}) => ({ ...row(mira, { name: 'Songs', color: 'plum', inputMethod: 'counter', value: 3, at: `${date}T12:00:00.000Z` }), date, ...extra })
+// Written at their day's noon in UTC, with no time of their own. `heard`: when
+// the index last got one (local).
+const auto = (person, name, date, heard, extra = {}) => ({
+  ...row(person, { name, color: 'plum', inputMethod: 'counter', value: 3, at: `${date}T12:00:00.000Z` }),
+  date,
+  indexedAt: heard ? new Date(heard).toISOString() : undefined,
+  ...extra,
+})
+
+check('automatic figures the index never gave say their day, never a clock', () => {
+  const songs = (date, extra = {}) => auto(mira, 'Songs', date, null, extra)
   const meta = (...items) => F.cardWords(F.clusterItems(items)[0], NOW).meta
   eq(meta(songs('2026-10-18')), 'Songs · Today')
   eq(meta(songs('2026-10-17')), 'Songs · Yesterday')
@@ -310,13 +318,50 @@ check('a card of automatic figures says its day, never a clock', () => {
   eq(meta(songs('2026-10-18', { createdAt: '2026-10-18T12:00:00+00:00' })), 'Songs · Today', 'as the AppView writes the stamp')
   const noon = new Date('2026-10-18T12:00:00.000Z')
   eq(meta(songs('2026-10-18', { startedAt: noon.toISOString() })), `Songs · ${F.whenWords(noon.getTime(), NOW)}`, 'what started then did')
-  // Beside something logged: the time that was, in the place it says.
-  const at = noon.getTime() - 10 * 60000
-  const water = row(mira, { name: 'Water', color: 'slate', inputMethod: 'counter', value: 8, at: new Date(at).toISOString() })
-  const both = F.clusterItems([songs('2026-10-18'), water])
-  eq(both.length, 1)
-  eq(F.cardWords(both[0], NOW).meta, F.whenWords(at, NOW))
-  eq(both[0].at, at)
+})
+
+check('an automatic figure is when it was counted, in its words and its place', () => {
+  const said = (items, opts) => F.clusterItems(items, opts).map((c) => `${c.actorDid === mira.did ? 'Mira' : 'Jonas'}: ${F.cardWords(c, NOW).meta}`)
+  const coffee = row(mira, { name: 'Coffee', color: 'kraft', inputMethod: 'counter', value: 1, at: new Date('2026-10-18T16:39').toISOString() })
+  const water = row(jonas, { name: 'Water', color: 'slate', inputMethod: 'counter', value: 3, at: new Date('2026-10-18T07:23').toISOString() })
+  // Counted at 16:57 and 13:29: over and under what was logged by hand, never all at noon in UTC.
+  eq(said([auto(mira, 'Songs', '2026-10-18', '2026-10-18T16:57'), coffee, auto(jonas, 'Posts', '2026-10-18', '2026-10-18T13:29'), water]), [
+    'Mira: Songs · 16:57',
+    'Mira: Coffee · 16:39',
+    'Jonas: Posts · 13:29',
+    'Jonas: Water · 07:23',
+  ])
+  eq(said([auto(mira, 'Songs', '2026-10-17', '2026-10-17T21:10')]), ['Mira: Songs · Yesterday 21:10'])
+  // Yesterday counted to its end this morning: yesterday's, at the top of it, and no time.
+  const late = row(jonas, { name: 'Water', color: 'slate', inputMethod: 'counter', value: 3, at: new Date('2026-10-17T22:00').toISOString() })
+  eq(said([late, auto(mira, 'Songs', '2026-10-17', '2026-10-18T08:02'), water]), ['Jonas: Water · 07:23', 'Mira: Songs · Yesterday', 'Jonas: Water · Yesterday 22:00'])
+  const last = new Date('2026-10-18T00:00').getTime() - 1
+  eq(F.itemTime(auto(mira, 'Songs', '2026-10-17', last)), last, 'the day’s last moment is still its own')
+  eq(said([auto(mira, 'Songs', '2026-10-17', last)]), ['Mira: Songs · Yesterday 23:59'])
+})
+
+check('what was counted in a day is one card, apart from what was logged by hand', () => {
+  const journal = row(mira, { name: 'Journal', color: 'kraft', substrate: 'list', value: 1, note: 'Rain.', at: new Date('2026-10-18T15:48').toISOString() })
+  const reading = row(mira, { name: 'Reading', color: 'plum', substrate: 'time', inputMethod: 'clock', value: 600, at: new Date('2026-10-18T15:36').toISOString() })
+  const songs = auto(mira, 'Songs', '2026-10-18')
+  const posts = auto(mira, 'Posts', '2026-10-18', '2026-10-18T11:02')
+  const cardsAt = (at) => F.clusterItems([{ ...songs, indexedAt: new Date(at).toISOString() }, journal, posts, reading])
+  const names = (c) => c.items.map((i) => i.name)
+  const threads = new Set()
+  // Counted a minute before the journal, and again an hour after it: her own card, its lead and its time stay.
+  for (const at of ['2026-10-18T15:47', '2026-10-18T16:20']) {
+    const cards = cardsAt(at)
+    eq(cards.length, 2)
+    const hers = cards.find((c) => c.items.includes(journal))
+    eq([names(hers), hers.lead.uri, F.cardWords(hers, NOW).meta], [['Reading', 'Journal'], reading.uri, '15:48'])
+    const counts = cards.find((c) => c !== hers)
+    threads.add(`${counts.id} ${counts.lead.uri}`)
+    eq([names(counts), F.cardWords(counts, NOW).meta], [['Posts', 'Songs'], at.slice(11)])
+  }
+  const early = cardsAt('2026-10-18T09:00').find((c) => !c.items.includes(journal))
+  threads.add(`${early.id} ${early.lead.uri}`)
+  eq(threads.size, 1, 'its likes and replies hang off the same entry, whichever was counted last')
+  eq(F.clusterItems([auto(mira, 'Songs', '2026-10-18', '2026-10-18T00:10'), auto(mira, 'Songs', '2026-10-17', '2026-10-17T23:55')]).length, 2, 'a day each')
 })
 
 check('Show older pulling an older entry into a card keeps its id and lead', () => {

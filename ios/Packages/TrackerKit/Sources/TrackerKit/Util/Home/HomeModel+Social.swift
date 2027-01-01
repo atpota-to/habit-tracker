@@ -53,8 +53,8 @@ public extension HomeModel {
     /// `friendsToday(items, now, myDid)`: the people who logged something
     /// today, the latest first. Each tracker is named once, in the order it
     /// happened, with its figure for an amount or a time. `time` is the latest
-    /// with a time of its own ("" when none has: automatic figures are stamped
-    /// with their day alone, `Dates.isDayOnly`).
+    /// one's, an automatic figure's when it was counted (`Dates.countedAt`);
+    /// "" when none can be told, and they come last.
     static func friendsToday(_ items: [FeedItem], now: Date, myDid: String? = nil, cal: JSCalendar, locale: Locale,
                              viewer: UnitsViewer) -> [FriendToday] {
         let today = cal.dayKey(now)
@@ -71,7 +71,8 @@ public extension HomeModel {
         }
         return lists.map { list in
             let first = list[0]
-            let sorted = list.stableSorted { jsLocaleCompare($0.createdAt ?? "undefined", $1.createdAt ?? "undefined") < 0 }
+            let timed = list.map { (item: $0, at: at($0, cal) ?? 0) }.stableSorted { $0.at < $1.at }
+            let sorted = timed.map(\.item), latest = timed[timed.count - 1].at
             var tracks: [String: Int] = [:]
             var logged: [[FeedItem]] = []
             for item in sorted {
@@ -83,15 +84,13 @@ public extension HomeModel {
                     logged.append([item])
                 }
             }
-            let latest = JSDate.parseMs(sorted.last?.createdAt, cal: cal)
-            let at = JSDate.parseMs(sorted.last { !Dates.isDayOnly($0, cal: cal) }?.createdAt, cal: cal)
             return FriendToday(
                 did: first.actorDid ?? "",
                 name: filled(first.actorName) ?? filled(first.actorHandle).map { "@\($0)" } ?? "Someone",
                 handle: first.actorHandle ?? "", avatar: first.actorAvatar,
                 what: logged.map { said($0, locale, viewer) }.joined(separator: ", "),
-                time: at.flatMap { CheckinModel(cal: cal).hhmm(Date(timeIntervalSince1970: $0 / 1000)) } ?? "", count: sorted.count,
-                latest: latest ?? 0)
+                time: latest == 0 ? "" : CheckinModel(cal: cal).hhmm(Date(timeIntervalSince1970: latest / 1000)) ?? "",
+                count: sorted.count, latest: latest)
         }
         .stableSorted { $0.latest > $1.latest }
     }
@@ -165,10 +164,16 @@ public extension HomeModel {
 private extension HomeModel {
     static func filled(_ s: String?) -> String? { s.flatMap { $0.isEmpty ? nil : $0 } }
 
+    /// `itemAt(it)`: when an item was logged, or counted where it is stamped
+    /// with its day alone; nil when that can't be told.
+    static func at(_ item: FeedItem, _ cal: JSCalendar) -> Double? {
+        if Dates.isDayOnly(item, cal: cal) { return Dates.countedAt(item, cal: cal) }
+        return JSDate.parseMs(filled(item.createdAt) ?? filled(item.startedAt), cal: cal)
+    }
+
     /// `itemDay(it)`: the local day it was written, else the day it is for.
     static func day(of item: FeedItem, _ cal: JSCalendar) -> String? {
-        if Dates.isDayOnly(item, cal: cal) { return item.date }
-        if let ms = JSDate.parseMs(filled(item.createdAt) ?? filled(item.startedAt), cal: cal) {
+        if let ms = at(item, cal) {
             return cal.dayKey(Date(timeIntervalSince1970: ms / 1000))
         }
         return item.date

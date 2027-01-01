@@ -234,11 +234,58 @@ import Testing
         for (date, words) in rows { #expect(try Self.words([songs(date)]).meta == "Songs · \(words)") }
         #expect(try Self.words([songs("2026-10-18", "2026-10-18T12:00:00+00:00")]).meta == "Songs · Today", "as the AppView writes the stamp")
         #expect(try Self.words([songs("2026-10-18", startedAt: "2026-10-18T12:00:00.000Z")]).meta == "Songs · 13:00", "what started then did")
-        // Beside something logged: the time that was, in the place it says.
-        let water = B.row(41, B.mira, "Water", "slate", inputMethod: "counter", value: 8, at: "2026-10-18T11:50:00.000Z")
-        let both = Self.cluster([songs("2026-10-18"), water])
-        #expect(both.count == 1 && Self.words(both[0]).meta == "12:50")
-        #expect(both[0].at == B.ms("2026-10-18T11:50:00.000Z"))
+    }
+
+    /// One written at its day's noon in UTC, and when the index last got it
+    /// (local).
+    static func counted(_ n: Int, _ person: FriendsBench.Person, _ name: String, _ date: String, heard: String) -> FeedItem {
+        var item = B.row(n, person, name, "plum", inputMethod: "counter", value: 3, at: "\(date)T12:00:00.000Z")
+        item.date = date
+        item.indexedAt = ISOTime.string(JSEpoch.date(ms: Int(B.ms(heard))))
+        return item
+    }
+
+    /// An automatic figure is when it was counted, in its words and its place.
+    @Test func countedFigures() {
+        func said(_ items: [FeedItem]) -> [String] {
+            Self.cluster(items).map { "\($0.actorDid == B.mira.did ? "Mira" : "Jonas"): \(Self.words($0).meta)" }
+        }
+        let coffee = B.row(42, B.mira, "Coffee", "kraft", inputMethod: "counter", value: 1, at: "2026-10-18T16:39:00")
+        let water = B.row(43, B.jonas, "Water", "slate", inputMethod: "counter", value: 3, at: "2026-10-18T07:23:00")
+        #expect(said([Self.counted(44, B.mira, "Songs", "2026-10-18", heard: "2026-10-18T16:57:00"), coffee,
+                      Self.counted(45, B.jonas, "Posts", "2026-10-18", heard: "2026-10-18T13:29:00"), water])
+            == ["Mira: Songs · 16:57", "Mira: Coffee · 16:39", "Jonas: Posts · 13:29", "Jonas: Water · 07:23"])
+        #expect(said([Self.counted(46, B.mira, "Songs", "2026-10-17", heard: "2026-10-17T21:10:00")]) == ["Mira: Songs · Yesterday 21:10"])
+        // Yesterday counted to its end this morning: yesterday's, at the top of it, and no time.
+        let late = B.row(47, B.jonas, "Water", "slate", inputMethod: "counter", value: 3, at: "2026-10-17T22:00:00")
+        #expect(said([late, Self.counted(48, B.mira, "Songs", "2026-10-17", heard: "2026-10-18T08:02:00"), water])
+            == ["Jonas: Water · 07:23", "Mira: Songs · Yesterday", "Jonas: Water · Yesterday 22:00"])
+        let last = Self.counted(49, B.mira, "Songs", "2026-10-17", heard: "2026-10-17T23:59:59.999")
+        #expect(F.itemTime(last, cal: B.cal) == B.ms("2026-10-18T00:00:00") - 1, "the day's last moment is still its own")
+        #expect(said([last]) == ["Mira: Songs · Yesterday 23:59"])
+    }
+
+    /// What was counted in a day is one card, apart from what was logged by
+    /// hand, and its likes and replies hang off the same entry whichever was
+    /// counted last.
+    @Test func aDaysCounts() throws {
+        let journal = B.row(50, B.mira, "Journal", "kraft", substrate: "list", value: 1, note: "Rain.", at: "2026-10-18T15:48:00")
+        let reading = B.row(51, B.mira, "Reading", "plum", substrate: "time", inputMethod: "clock", value: 600, at: "2026-10-18T15:36:00")
+        let posts = Self.counted(53, B.mira, "Posts", "2026-10-18", heard: "2026-10-18T11:02:00")
+        var threads: Set<String> = []
+        for (heard, order) in [("15:47", ["Posts", "Songs"]), ("16:20", ["Posts", "Songs"]), ("09:00", ["Songs", "Posts"])] {
+            let songs = Self.counted(52, B.mira, "Songs", "2026-10-18", heard: "2026-10-18T\(heard):00")
+            let cards = Self.cluster([songs, journal, posts, reading])
+            #expect(cards.count == 2)
+            let hers = try #require(cards.first { $0.items.contains { $0.uri == journal.uri } })
+            #expect(hers.items.map(\.name) == ["Reading", "Journal"] && hers.lead.uri == reading.uri && Self.words(hers).meta == "15:48")
+            let counts = try #require(cards.first { $0.id != hers.id })
+            #expect(counts.items.map(\.name) == order && Self.words(counts).meta == max(heard, "11:02"))
+            threads.insert("\(counts.id) \(counts.lead.uri ?? "")")
+        }
+        #expect(threads.count == 1)
+        #expect(Self.cluster([Self.counted(54, B.mira, "Songs", "2026-10-18", heard: "2026-10-18T00:10:00"),
+                              Self.counted(55, B.mira, "Songs", "2026-10-17", heard: "2026-10-17T23:55:00")]).count == 2, "a day each")
     }
 
     @Test func splits() throws {

@@ -1940,8 +1940,13 @@ records, anyone else's read off their PDS (`hooks/useFriendsOccurrences.js`,
 check-ins, by sitting ("Run · 20:12"): one day's entries, each at most 15
 minutes after the one before (`SESSION_GAP_MIN`, D-59). A yes or no said twice,
 same day and note, is one item (`foldRepeats`). An automatic figure's `createdAt` is its
-day's noon in UTC, not a time (`dates.js#isDayOnly`): a card prints its newest
-item that has one, else its day ("Songs · Today"), and Home's rows print none.
+day's noon in UTC, not a time (`dates.js#isDayOnly`): it is when it was last
+counted, its `indexedAt` while that is within its day (`countedAt`), in a card's
+words, its place in the feed and Home's rows. Past that day, a card says the day
+alone ("Songs · Yesterday") and comes at its end (`dayEnd`); with no `indexedAt`
+(your own not yet indexed, one read from its host) the day alone, at noon UTC.
+What was counted for someone in a day is one card, apart from what was logged by
+hand (spec §10.68).
 `utils/friendsFeed.js` builds the cards
 (`clusterItems`, `cardWords`, `cardGate`).
 
@@ -2064,7 +2069,7 @@ hooks call them.
 | `utils/scale.js` | `toStored`, `fromStored`, `typedNumber(typed, { locale, places })` (every number field reads what is typed through it), `typedText`, `typedDigits`, `latinDigits`, `plainFigure(n, places)` (what a field is filled with: a point, no grouping) | scale clamped 0..6 |
 | `utils/duration.js` | `formatDuration`, `formatDurationPadded` (`1h 06m`, §2.8), `formatClock`, `hoursMins` (`0:42`), `hoursSpaced` (the legacy goal voice), `hmsToSeconds` | nothing outside the file calls `hoursMins` or `hoursSpaced` |
 | `utils/format.js` | `relativeTime`, `timeLabel`, `dayLabel`, `viewerLocale`, `dateInWords(date, options, locale)` (a day as `toLocaleDateString` writes it, its formatter kept), `formatNum`, `formatPlaces(n, places, { trim })` and `formatFixed` (a figure at set places, in the reader's signs: no screen prints `toFixed`), `forOthers(write)` (the figures of a post, written once for others, in American English), `formatCompact`, `formatReading(real, unit)`, `pluralize`, `namesWords(names)` ("A, B and C", "A, B, C and 2 more"; `spacesView.js` re-exports it) | a tracker's reading is `utils/readings.js#trackerReading` |
-| `utils/dates.js` | `dayKey`, `parseDayKey`, `dayName`, `weekdayName`, `isoWeek`, `weekWindow`, `shiftWeek`, `weekDays`, `dateToIso`, `isoToDate`, `plusDays`, `hhmm`, `shortDate`, `groupByDay`, `routeDayWords(date, now)` (a route's day in its name: "today", "Saturday", "12 Oct"; `friendsFeed.js` re-exports it), `dayStamp(day)` and `stampDay(iso)` (a goal's day stored as its noon UTC, the same day in every zone, and read back; an older local-midnight stamp reads as its day), `isDayStamp(iso, day)` and `isDayOnly(item)` (a stamp that is only its day's noon in UTC, as an automatic figure's is: no time to print) | local days, Monday weeks (D-18) |
+| `utils/dates.js` | `dayKey`, `parseDayKey`, `dayName`, `weekdayName`, `isoWeek`, `weekWindow`, `shiftWeek`, `weekDays`, `dateToIso`, `isoToDate`, `plusDays`, `hhmm`, `shortDate`, `groupByDay`, `routeDayWords(date, now)` (a route's day in its name: "today", "Saturday", "12 Oct"; `friendsFeed.js` re-exports it), `dayStamp(day)` and `stampDay(iso)` (a goal's day stored as its noon UTC, the same day in every zone, and read back; an older local-midnight stamp reads as its day), `isDayStamp(iso, day)` and `isDayOnly(item)` (a stamp that is only its day's noon in UTC, as an automatic figure's is: no time to print), `countedAt(item)` and `dayEnd(day)` (when the index last heard of one, within its day, else null; a local day's last ms) | local days, Monday weeks (D-18) |
 | `utils/labels.js` | `LABELS`, `LABEL_IDS`, `labelOf`, `isCustomLabel`, `labelName` | screens go through `utils/trackerGlyph.js#colorIdOf` (§1.4); the UI applies `data-label="<id>"` and `tokens.css` maps it to the `--l-*` roles (architecture rule 3); `labelName` of a hex is the hex |
 | `utils/customColor.js` | `customRoles(hex)` → `{ light, dark, nudged }`, `customCss`, `normalizeHex`, `isCustomColor`, `contrast`, `hexToHsv`, `hsvToHex`, `ROLE_NAMES`, `TOKEN_MIRROR`, `TINT_SHOWS` | D-37, spec §3.3: a hex's fifteen roles in both themes. Imports nothing (`api/og.js` bundles it for the edge). `TOKEN_MIRROR` copies the neutrals it measures against; `check-tokens.mjs` fails when they drift from `tokens.css` |
 | `utils/labelStyles.js` | `ensureLabelStyle(hex)`, `setPreviewLabelStyle(hex)`, `PREVIEW_LABEL` | writes a hex's rule once into `<style data-custom-labels>`; called by `labelOf` and `ui/labels.js#labelAttr`, so no screen calls it but the colour sheet's preview |

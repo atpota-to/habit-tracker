@@ -317,7 +317,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   order, a hex colour, a caller's kind never changing a tracker's mark, the
   pickers' words and rules in `utils/pickers.js`);
   people `check-friends` (a card per sitting, a line for each log and a yes said
-  twice; also your own rows in the feed yielding to the
+  twice, an automatic figure at the time it was counted; also your own rows in the feed yielding to the
   store, what was deleted here, and a list's rows arriving and leaving,
   `utils/listPresence.js`),
   `check-group-names` (what a group may not be called under our domain, the
@@ -2174,7 +2174,9 @@ public entries only, `backfill` excluded, blocks dropped both ways. UI: Friends 
 `/friends` (`screens/friends/`): Following | All | Discover, one card per person
 per check-in, and per sitting for what no check-in asked for (over after 15
 quiet minutes, D-59: a line with its time for each log of a tracker logged more
-than once in one, the same yes or no shown once; spec §10.67), with likes and replies (`FriendCard`, `FeedThread`, the
+than once in one, the same yes or no shown once; spec §10.67); what their trackers counted
+by themselves in a day is a card of its own, at the time the index last heard of it
+(`dates.js#countedAt`, never an entry's noon UTC stamp; §10.68), with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
 people, Invite, the groups strip and "You follow them on Bluesky" (Bluesky
 follows from Friends, below).

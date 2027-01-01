@@ -161,6 +161,25 @@ export function isDayOnly(item) {
 }
 
 /**
+ * When a feed item that is only its day (isDayOnly) was counted, in ms: when
+ * the index last heard of it (`indexedAt`: it is written again each time its
+ * count changes), as long as its day wasn't over by then, in the reader's
+ * zone. null otherwise: a day counted to its end the morning after was not
+ * logged that morning, and an item the index never gave has no such moment.
+ */
+export function countedAt(item) {
+  if (!isDayOnly(item)) return null
+  const heard = Date.parse(item.indexedAt || '')
+  return Number.isFinite(heard) && heard <= dayEnd(item.date) ? heard : null
+}
+
+/** The last ms of the local day `key` ('YYYY-MM-DD'). */
+export function dayEnd(key) {
+  const [y, m, d] = String(key).split('-').map(Number)
+  return new Date(y, m - 1, d + 1).getTime() - 1
+}
+
+/**
  * The day a goal's stored date names ('' when none): the date part of a
  * day stamp (noon UTC, `dayStamp`'s), else the reader's local day of an
  * older full instant (local midnight, as goals were written before; a

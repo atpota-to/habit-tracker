@@ -402,7 +402,7 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       endedAt: e.ended_at || e.record?.endedAt || null,
       images: e.record?.images || [], // attached image blob refs (full record rides the jsonb column)
       createdAt: e.created_at || e.indexed_at,
-      indexedAt: e.indexed_at,
+      indexedAt: e.indexed_at, // the pages' cursor, and when an automatic figure was counted (utils/dates.js#countedAt)
       likeCount: likeCount[e.uri] || 0,
       likedByMe: !!likedByMe[e.uri],
       commentCount: commentCount[e.uri] || 0,
