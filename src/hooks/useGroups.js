@@ -106,7 +106,8 @@ export function useGroupRows(now = new Date()) {
  * challenge's rule (utils/groups.js#rankRows), with your row marked.
  *
  *   const { ranked, rows, loading, partial, error } = useGroupBoard(challenge, myDid)
- *   ranked: [{ id, did, name, trackerUri, current, progress, status, you, rank }]
+ *   ranked: [{ id, did, name, trackerUri, current, progress, status, days, you, rank }]
+ *   (days: the member's days for the challenge's lines, utils/challengeLines.js)
  *   (trackerUri: the tracker each member counts with, in the space)
  *
  * A challenge that isn't in a space (or `active` false) reads nothing.
@@ -123,6 +124,7 @@ export function useGroupBoard(challenge, myDid, active = true) {
       current: r.status?.current ?? null,
       progress: r.status?.progress ?? null,
       status: r.status,
+      days: r.days || null,
       you: !!myDid && r.did === myDid,
     }))
     return rankRows(rows, challenge.value)

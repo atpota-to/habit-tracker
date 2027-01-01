@@ -150,3 +150,23 @@
   min-width: 0;
   font-size: var(--fs-secondary);
 }
+
+/* A row with a note under its figure ("3.1 km ahead"): two lines, right aligned. */
+.value[data-noted] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.valueNote {
+  font-size: var(--fs-micro);
+  line-height: 14px;
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.row[data-you] .valueNote {
+  color: var(--l-ink);
+}

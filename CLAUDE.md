@@ -39,9 +39,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-50, all
-  decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's and
-  D-49's numbered details are defaults). Ask the owner rather than guessing
+- `docs/design/decisions.md`: product decisions D-1 to D-51, all
+  decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
+  D-49's and D-51's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -89,7 +89,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     TabBar, Sidebar and FocusBar; `ScrollFoot` and
     `scrollEdges.js`, the scroll edges: a bar's fade and a flow's arrow, a
     box's faded edges, spec §5; `charts/`, with
-    `RouteLine`, a workout's route as a line, P8.6; `gallery/`
+    `RouteLine`, a workout's route as a line, P8.6, and the charts with an
+    axis, D-51: `SeriesChart`, `LinesChart`, `MonthHeat`, `WeekdayBars`,
+    `SparkPair`, `WeekGrid`; `gallery/`
     behind `ui-gallery.html`). Nothing in `ui/` imports from state, services or app
     (the dev-only gallery may import `app/theme.js`).
   - `screens/<area>/`: one folder per place or flow (Status says which; `area/`
@@ -391,7 +393,17 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   collections and Rocksky as one, what is already tracked, the words, how
   far back each starts, first run's index and seeding, New tracker's draft,
   the policy's line; the store's part import and `readOtherApps` are in
-  `check-sync`);
+  `check-sync`); trends and Insights `check-insights` (`utils/trend.js`,
+  `insights.js` and `challengeLines.js`, every expectation worked by hand,
+  under Europe/London: what each kind of tracker's trend counts and what a
+  viewer's never reads, a day's totals, the ranges, the chart's buckets,
+  axis and goal line, the picked bar's words, the weekdays, the shaded
+  month; Insights' period against the one before up to the same day, the
+  scopes, the three figures, What changed and its words, Your week and no
+  fullest day from under three weeks; a challenge's lines, a member's days
+  from the device and from the
+  index, the pace notes agreeing with the head's pace, a group's week
+  together);
   link previews `check-link-previews` (`utils/pagePreview.js`, `og/` and the
   two functions over the harness's fakes, in UTC and en-US: which address
   gets which card, the cards' words, every private or off-profile thing
@@ -1061,6 +1073,8 @@ web only: "Search and commands", below.
 Phase 25 is what else the private space keeps (P25.1 to P25.6, D-50): built on
 the web and the server, waiting for the lexicons to be published;
 `docs/SPACES.md`, "Check-ins, boards, the clock and settings".
+Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
+"Trends and Insights", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1090,14 +1104,14 @@ through `app/overlays.js`: the log sheet (`openLogSheet`), the report sheet
 Route changes move by what they are (spec §3.5): `app/pageTransition.js`
 names the kind (a page further in slides over the last, Back reverses it,
 another place crossfades, a flow rises and falls, New tracker's steps slide,
-one screen's other view, as Trackers and Board, crossfades in place, `swap`,
+one screen's other view, as Trackers' list, board and Insights, crossfades in place, `swap`,
 and the same path never moves) and `app/viewTransitions.js` draws it with the
 View Transitions API through the router's `navigate` (the tab bar, sidebar,
 running clock and toasts hold still; a screen whose code isn't loaded yet
 changes at once; nothing under reduced motion); first run's and Start
 something together's steps use its `stepTransition`. Routes
 (`app/routes.jsx`): `/`; `/check-ins`, `/check-ins/:id`; `/trackers`,
-`/trackers/board`; `/friends`, `/friends/groups`; `/challenge/:did/:rkey`;
+`/trackers/board`, `/trackers/insights`; `/friends`, `/friends/groups`; `/challenge/:did/:rkey`;
 `/activity/:did/:rkey`; `/profile` (You), `/profile/edit`, `/profile/:actor[/:tab]`;
 the record permalink `/profile/:actor/:nsid/:rkey[/history|/log|/edit[/:section]]`
 and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry,
@@ -1107,7 +1121,7 @@ else's opens their profile);
 `/achievements`, `/leaderboard`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
 `/friends/groups/new`, `/friends/groups/new-group`; `/sign-in` and
 `/create-account`, which go to `/` once signed in. The legacy paths redirect
-(`/feed`, `/insights`, `/challenges`, `/folder/*`, `/log`, `/quick-log`, `/record`).
+(`/feed`, `/insights` (to Insights since D-51), `/challenges`, `/folder/*`, `/log`, `/quick-log`, `/record`).
 Signed out (`app/gate.js#signedOutView`) a profile and its tabs, a tracker and its
 `/history`, a challenge and a check-in are public pages (`app/nav.js#publicPageOf`):
 the route renders as signed in and `Shell` draws it in `app/PublicLayout.jsx`, no
@@ -1145,7 +1159,9 @@ the backend has its VAPID keys, `CRON_SECRET` and Supabase;
 
 **Trackers.** The place opens on the board (D-39), `/trackers/board`
 (`screens/trackers/Board.jsx`): a tile per tracker, with the inspector beside
-it from 1000px, and the custom boards (see Boards). The list `/trackers`
+it from 1000px, and the custom boards (see Boards). The switch is List ·
+Board · Insights; the third, `/trackers/insights`, is Trends and Insights',
+below. The list `/trackers`
 (`Trackers.jsx`), one press on the switch away, groups every
 tracker by the check-in that asks for it, or by area (`?group=folder`, D-13,
 D-27: each area's heading links to its page);
@@ -1905,6 +1921,75 @@ drawing. UI: the Board Select on `/trackers/board` (`?board=<rkey>`, D-4): New
 board, Rename, Delete, Add a chart, Arrange, a chart's sheet (`screens/boards/`),
 drawn with `ui/Tile` and `ui/charts` (`TrendLine`, `MiniBars`, `HBar`, the
 calendar), with Share to Bluesky in a board's More and a chart's sheet.
+
+**Trends and Insights** (P26.1 to P26.5, D-51; no artboard, a mock-up the
+owner picked from: spec §6 "Trends and Insights", §10.55; web only, iOS spec
+00's I-149). Three places say how it has been going, all **derived on the
+device and never stored**: no lexicon, collection, SQL, consumer or backend
+change, and nothing new is sent anywhere. Three pure modules hold every rule
+and word (`check-insights`; architecture rule 22). `utils/trend.js` is one
+tracker over time: `trendBasis(tracker, { viewer })` says what its trend
+counts (what adds up is bars and a total: a counter, an amount with a total
+or a limit goal, a yes or no, time, a journal, a form's rows or the column
+its goal reads, a game's matches; readings are a line and an average: a
+rating, an amount with no such goal; a project has none), `trendModel` the
+chart (`TREND_RANGES`: 4 weeks by day, 3 months by week, 1 year and All by
+month, each offered once it shows more than the one before; the axis, the
+one dashed line for the goal, a limit or the average, the figures, the
+picked bar's words), `weekdayModel` and `monthShades`. `utils/insights.js` is
+everything at once: `insightPeriod` (a week, month or year held against the
+one before up to the same day), `insightScopes` (Everything, an area, a
+check-in, Just you: the personal space's trackers), the three figures
+(`daysLoggedTile`, `goalsTile`, `checkinsTile`), `whatChanged` and
+`weekGrid`. (Seen together, one tracker on days with and without another,
+was built and taken out at the owner's word, "for now": plan P26.8 says how
+it comes back.) `utils/challengeLines.js` is a challenge's people:
+`challengeLines` (running totals over its window against the even pace to a
+target), `paceStandings` (each row against that pace, held where the pace
+stood when today began, the rule the head's own line uses) and
+`togetherModel` (a private group's total and who logged each day this week).
+
+**Whose figures.** Whatever draws someone else's passes `viewer: true`, which
+never reads a private column (the rows are counted instead) and leaves out a
+value kept off a profile; your own screens read the joined rows, and a trend
+over a private column waits for the private parts (`trendReadsPrivate`).
+Insights is yours alone and never a public page; its foot says so, with
+`SPACE_COPY.notEncrypted` where private trackers are shown. A public
+challenge's lines are you (from this device) and its seven leaders, whose
+days come from the index (`challengeService.loadChallengeDays`, asked only
+for the people the board shows); a private group's come with its board from
+its members' repos (`useSpaceLeaderboard`'s rows carry `days`). A read that
+failed is said, never drawn as a zero or a flat line (rule 9).
+
+UI: on a tracker's page (`screens/tracker/Trends.jsx`, under the head and the
+metric tiles) the range's figures, the range switch, the chart and the picked
+bar in words, with Keep on a board (`KeepOnBoard.jsx`: the trend as a chart
+on one of your boards, the one step that writes; never for a tracker in a
+space); the month shaded by how much each day held
+(`TrackerBody.jsx#MonthSection`; a yes or no and the inspector keep the
+ticked month); By day of the week. Someone else's tracker and the signed-out
+page have the same three (`RemoteTracker.jsx`, which reads the entries of
+any tracker with days to chart). Insights (`screens/trackers/Insights.jsx`,
+`app/nav.js#INSIGHTS_PATH`, `insightsPath`; `?scope=`, `?period=`,
+`?at=`): Show, Week | Month | Year with arrows, the three figures,
+What changed (a row a tracker with two running lines, `ui/charts/SparkPair`)
+and Your week (`WeekGrid`); reached from the switch, Home's
+This week card ("Insights") and an area's More ("See insights"). A
+challenge (`screens/challenge/HowItsGoing.jsx`,
+`hooks/useChallengeLines.js`): How it’s going above the standings, each
+standings row's pace note (`ui/Standings`' `note`, `groups.js#boardRows`'
+`notes`), and Together on a group's. The charts are `ui/charts/SeriesChart`
+and `LinesChart` (each one tab stop, a slider the arrow keys move, the
+picked point read out under it, so no figure is behind a hover), `MonthHeat`,
+`WeekdayBars`, `SparkPair` and `WeekGrid`; a chart draws in once and again
+when it changes (`--dur-chart`, `--chart-stagger`, a `drawKey`), still under
+reduced motion. Lines are drawn for a total and for days logged; an average,
+a limit, a range, a group's streak and a project draw none. Not seen over
+real index rows. Preview: `detail:Run`, `detail:Mood`, `detail:Mira/Run`
+with `--social`, `/trackers/insights[?scope=private]`, `"challenge:Autumn
+kilometres"` (with `--variant pace` it has a target), and a group's through
+`/friends/groups --spaces --click "Morning run crew" --click "Crew 400 km"`;
+the gallery's `25-Trends`.
 
 **Friends and the social graph** (`sql/014`). **Follows** (`…follow`, subject = a
 DID) and **likes** (`…like`, subject = a durable AT-URI + denormalized

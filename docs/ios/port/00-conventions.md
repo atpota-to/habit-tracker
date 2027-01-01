@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-148; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-149; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -26,8 +26,8 @@ splash, I-143 that of a private space in the web's first run, I-144 that
 of the badge beside your name, I-145 that of the web's pages under You
 going back to where they were opened, I-146 that of the web's Support
 card, priced sheet and supporter badge, I-147 that of the web's Search
-and commands and I-148 that of what the web's private space keeps (all
-seven 2027-01-01). The build
+and commands, I-148 that of what the web's private space keeps and
+I-149 that of the web's Trends and Insights (all eight 2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
@@ -527,6 +527,37 @@ keyboard matter with no counterpart in 10. `utils/palette.js` and
 `utils/shortcuts.js` are new and nothing in TrackerKit ports them;
 `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed:
 the session was on Linux and compiled nothing.
+
+**Trends and Insights (2027-01-01; web D-51, plan Phase 26).** Not carried
+(I-149). On the web a tracker's page has a Trends section under its head
+(the figures for a range, a chart with an axis, the picked bar in words), a
+month shaded by how much each day held, and the days of the week against
+each other, on someone else's tracker too (public values only); Trackers
+has a third view, Insights, at `/trackers/insights` (a period, a scope,
+three figures, What changed, Your week); and a challenge's
+page says How it’s going before its standings, whose rows say where they
+stand against the pace (web spec §6 "Trends and Insights", §10.55). Nothing
+is stored and nothing on the server changed. The app's screens are as they
+were. What the specs quote that changed: (1) `/insights` and `/insights/*`
+redirect to `/trackers/insights`, where they went to the board (11's route
+table, 12 §1's); (2) the Trackers switch reads `List | Board | Insights`
+and the three are each other's view (`pageTransition.js`'s `swap`; 11, 12
+§1.3); (3) Home's `This week` card's action is `Insights`, to Insights on
+this week, where it read `All trackers` (11 §10's card; 12 §1.2's list of
+`TRACKERS_PATH` links); (4) an area's More has `See insights` before `Open
+on Trackers` (12's area page); (5) a tracker's month is a shaded calendar
+where the tracker has amounts (`ui/charts/MonthHeat`), a yes or no and the
+inspector keeping the ticked one; (6) `groups.js#boardRows` takes `notes`
+in its options and puts `note` on a row, and `ui/Standings` draws it under
+the figure; `groups.js` also exports `readsAsTime`, `countsWhole` and
+`targetNumber`; (7) new pure modules `utils/trend.js`, `utils/insights.js`
+and `utils/challengeLines.js` (asserted by `scripts/check-insights.mjs`),
+`app/nav.js#INSIGHTS_PATH` and `insightsPath`, and the tokens
+`--dur-chart` and `--chart-stagger`. Called as the app's ports are (no
+`notes`), `boardRows` answers what it did: `export-trackerkit-data.mjs`,
+`export-tokens.mjs` and `export-collation.mjs` were run with Node 22 and
+wrote nothing. No Swift changed: the session was on Linux and compiled
+nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3643,6 +3674,9 @@ under "You" at the end.
 **Raised by the web's D-50 (2027-01-01): I-148**, under "The private space"
 at the end.
 
+**Raised by the web's Trends and Insights (2027-01-01): I-149**, under
+"Trends and Insights" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -4823,6 +4857,29 @@ at the end.
   `GET /spaces/blob`. **Default: (b)**, as its own piece of work on a Mac:
   the store's load, the outbox's moves and three screens change together.
   Until then (a). Touches 01, 02, 03, 04, 11, 12, 13.
+
+**Trends and Insights** (web D-51, plan Phase 26, 2027-01-01)
+
+- **I-149 Trends on a tracker, Insights, and a challenge's lines.** On the
+  web since 2027-01-01 (the owner asked for it there, from a mock-up): a
+  chart with an axis and ranges on every tracker's page, a month shaded by
+  amount, the days of the week, Insights as a third view in Trackers, and
+  everyone's running totals against the pace on a challenge. The app has
+  the board's tiles, a tracker's ticked month and the standings, as the web
+  had. Options: (a) left so; (b) the port: `trend.js`, `insights.js` and
+  `challengeLines.js` to TrackerKit with fixtures from an exporter (the
+  cases of `scripts/check-insights.mjs`), then the charts in Swift Charts
+  (a bar or line mark with a rule mark for the goal, a selection the
+  readout follows; the shaded month and the week grid as grids of
+  rectangles), a third segment in Trackers' switch with its scene state
+  (C-307), the Trends sections on `TrackerScreen` and the remote tracker,
+  and the lines on `ChallengeScreen`; the widgets unchanged. **Default:
+  (a)**, until it can be built and seen on a Mac; once it is, (b), so a
+  tracker's page says the same in both apps. Until then `/insights` goes
+  to the board in the app, as it did on the web (`Paths.redirect`), and
+  what the app opens for `/trackers/insights`, an address it has no view
+  for, has not been run: it is under Trackers by `tabForPath`, and should
+  open the board. Touches 05, 10, 11, 12, 13.
 
 **Numbers that name no question**
 
