@@ -2525,5 +2525,5 @@ is a setting, in Settings and on You under Units.
 7. **A CSV export keeps 24-hour times**, and so does everything stored: a
    spreadsheet sorts them, and another reader can't ask who picked what.
 
-Web only: the iOS app prints 24-hour still (iOS spec 00, I-161). Spec §10.68
+Web only: the iOS app prints 24-hour still (iOS spec 00, I-161). Spec §10.70
 has what it leaves open.

@@ -129,6 +129,16 @@ await group('groups by check-in and by folder', () => {
   eq(groups[0].trackers.map((t) => t.value.name).join(','), 'Water,Stretch,Mood,Run,Strength,Garden log', 'the evening holds its six in order')
   eq(groups[2].trackers.map((t) => t.value.name).join(','), 'Reading,Kitchen reno', 'the rest')
   eq(bg.countTrackers(groups), 10, 'ten trackers, each once (Mood is in two check-ins)')
+  // "Not in a check-in" heads the rest only under another group: alone, it is
+  // a heading over everything.
+  const empty = { ...S.checkins, value: { ...S.checkins.value, checkins: S.checkins.value.checkins.map((c) => ({ ...c, trackers: [] })) } }
+  const alone = bg.checkinGroups({ trackers: S.trackers, checkins: empty, records: S.checkinRecords, entriesByTracker: S.entriesByTracker, now })
+  eq(alone.length, 1, 'check-ins that ask nothing: one group')
+  ok(alone[0].title === null && alone[0].key === 'none' && alone[0].trackers.length === 10, 'with no heading, as with no check-ins at all')
+  const archivedOnly = { ...S.checkins, value: { ...S.checkins.value, checkins: [{ id: 'old', name: 'Old', trackers: ['at://did:plc:me/app.ethogram.number/gone'], schedule: { kind: 'anytime' } }] } }
+  ok(bg.checkinGroups({ trackers: S.trackers, checkins: archivedOnly, now })[0].title === null, 'nor when the only check-in asks trackers that are gone')
+  const oneAsked = { ...S.checkins, value: { ...S.checkins.value, checkins: [{ id: 'one', name: 'Morning', trackers: [S.trackers[0].uri], schedule: { kind: 'anytime' } }] } }
+  eq(bg.checkinGroups({ trackers: S.trackers, checkins: oneAsked, now }).map((g) => g.title).join(' | '), 'Morning check-in | Not in a check-in', 'under a check-in’s group it keeps its heading')
   const none = bg.checkinGroups({ trackers: S.trackers, checkins: null, now })
   ok(none.length === 1 && none[0].title === null && none[0].trackers.length === 10, 'no check-ins: one untitled group')
   const searched = bg.filterGroups(groups, 'garlic')

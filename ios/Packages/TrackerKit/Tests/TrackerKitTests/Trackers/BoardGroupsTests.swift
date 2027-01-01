@@ -124,6 +124,27 @@ import Testing
         #expect(BoardGroups.checkinGroups([], checkins: nil, health: [:], now: PageBench.metric.now, cal: PageBench.utc) == [])
     }
 
+    /// C-323: "Not in a check-in" heads the rest only under another group.
+    @Test func theRestAloneIsUntitled() throws {
+        let s = try PageAccount.load("default")
+        func groups(_ checkins: [JSONValue]) -> [BoardGroup] {
+            var raw = s.config?.raw ?? [:]
+            raw["checkins"] = .array(checkins)
+            return BoardGroups.checkinGroups(s.trackers, checkins: CheckinsValue(raw: raw), health: [:], now: PageBench.metric.now, cal: PageBench.utc)
+        }
+        func checkin(_ id: String, _ name: String, _ trackers: [String]) -> JSONValue {
+            ["id": .string(id), "name": .string(name), "trackers": .array(trackers.map { .string($0) }), "schedule": ["kind": "anytime"]]
+        }
+        // Check-ins that ask nothing, or only trackers that are gone.
+        let empty = groups([checkin("morning", "Morning", []), checkin("evening", "Evening", [])])
+        #expect(empty.count == 1 && empty[0].title == nil && empty[0].key == "none" && empty[0].trackers.count == 10)
+        let gone = groups([checkin("old", "Old", ["at://did:plc:me/app.ethogram.number/gone"])])
+        #expect(gone.count == 1 && gone[0].title == nil)
+        // Under a check-in's group it keeps its heading.
+        let one = groups([checkin("one", "Morning", [s.trackers[0].uri])])
+        #expect(one.map(\.title) == ["Morning check-in", "Not in a check-in"])
+    }
+
     @Test func searchingTheGroups() throws {
         let groups = Self.groups(try PageAccount.load("default"))
         // Names and descriptions, not entries.

@@ -3,7 +3,8 @@
 //
 //   checkinGroups(input)   by check-in: each check-in a group with its time
 //                          and state ("8:30 PM · 6 to go", "Done 7:12 AM"), then
-//                          "Not in a check-in"
+//                          "Not in a check-in" (no heading when that is the
+//                          only group)
 //   folderGroups(...)      by area, a folder's UI name (D-27; group space
 //                          descriptors left out; the list keeps an empty
 //                          area in its place; with the areas' private parts,
@@ -105,8 +106,10 @@ function whenWords(next, today) {
  *
  * Groups come active first (in hero order: the one due soonest first), then
  * finished, then paused, then "Not in a check-in"; a group with no live
- * trackers is left out. With no check-ins at all the one group is titled
- * null (the list needs no heading).
+ * trackers is left out. Where that leaves one group, the trackers no
+ * check-in asks (there are no check-ins, or none of them asks a live
+ * tracker), it is titled null: a heading over everything says nothing, as
+ * by area with no areas and Home's list.
  *
  * @param {{ trackers: Array, checkins: object|Array, records: Array,
  *   entriesByTracker: object, now: Date, device?: (id) => object,
@@ -160,7 +163,7 @@ export function checkinGroups({ trackers, checkins, records = [], entriesByTrack
     groups.push({ key: r.checkin.id, kind: 'checkin', checkinId: r.checkin.id, title, state: r.state, meta, doneAt: r.doneAt, toGo, trackers: mine })
   }
   const rest = pool.filter((t) => !claimed.has(t.uri))
-  if (rest.length) groups.push({ key: 'none', kind: 'none', checkinId: null, title: 'Not in a check-in', state: 'none', meta: '', doneAt: '', toGo: 0, trackers: rest })
+  if (rest.length) groups.push({ key: 'none', kind: 'none', checkinId: null, title: groups.length ? 'Not in a check-in' : null, state: 'none', meta: '', doneAt: '', toGo: 0, trackers: rest })
   return groups
 }
 

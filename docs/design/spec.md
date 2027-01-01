@@ -2812,7 +2812,7 @@ Just you).
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
 - Units after values ("5.9 km"); durations as "1h 06m"; figures, times and
   dates follow the user's locale: "5,9 km" in German. A time of day goes by
-  the Time format setting instead (D-60, §10.68): "4:47 PM" until the account
+  the Time format setting instead (D-60, §10.70): "4:47 PM" until the account
   picks 24-hour, in the device's time zone (the artboards show 24-hour en-GB).
   The figures of a post (a log's, a check-in's, a shared
   chart's), written once for others, are in American English; a pace and a
@@ -3335,7 +3335,9 @@ accessibility, product and privacy, a first-time user) led to:
      once when the connection returns. An app-wide sheet that can't open
      closes with a toast: "Couldn't open that. Try again." (offline, "That
      needs a connection the first time. Try again when you're back
-     online.").
+     online."). A file that only failed once is asked for again first, so
+     the page is shown for one the server really lacks, and no screen is
+     drawn without its stylesheet (§10.69).
    - **The check-in's own states** are drawn on its page in its colours (a
      primary is the white button, a secondary a chip): your trackers didn't
      load, your check-ins haven't loaded yet, couldn't be saved, isn't here,
@@ -3402,7 +3404,7 @@ accessibility, product and privacy, a first-time user) led to:
     folders (an area, or the name of a group you made) and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
 15. **You's rows beyond D16.** You adds rows D16 doesn't draw: Private spaces
-    (where spaces work), Theme, Units, Time format (§10.68), Keyboard
+    (where spaces work), Theme, Units, Time format (§10.70), Keyboard
     shortcuts (§10.8),
     Notifications, Support the app (a supporter's row; for everyone else it
     is the Support card over the rows, §10.52),
@@ -4841,7 +4843,39 @@ accessibility, product and privacy, a first-time user) led to:
     - **A session's category** isn't on its line, as it wasn't on its chip.
     - **In the iOS app's core too**, written on Linux: its screens haven't
       been built with it.
-68. **Times of day, 12-hour or 24-hour** (D-60, the owner, 2027-01-01, with a
+68. **“Not in a check-in” alone has no heading** (the owner, 2027-01-01, a
+    phone's board grouped by check-in holding Walk, Films and Books under
+    that one heading: “I don’t even know if we need a header for not in a
+    check-in”). D4 and DD3 draw it under the check-ins' groups, where it
+    says which trackers no check-in asks. Where it is the only group (there
+    are check-ins and none of them asks a live tracker) it is a heading over
+    everything and is left out, on the list and the board, as by area with
+    no areas and on Home's list. Under another group it stays. The iOS app
+    has the same (iOS spec 00, C-323). The heading's gap in that shot was
+    not the design: the screen had been drawn without its stylesheet
+    (§10.69).
+69. **A screen whose stylesheet didn’t come** (the owner, 2027-01-01, the
+    same shots and one of "Something went wrong": “when I click refresh, it
+    still isn’t loading. But then if I go to home and then back to trackers,
+    it appears, but then if I refresh, it sometimes goes away again”). No
+    artboard draws either state, and neither was meant. A file of a screen
+    that fails once is asked for again past what the browser kept, so the
+    error page (§10's "A page that didn't load") is for a file the server
+    really lacks, and no screen is drawn without its styles (data-map §5.5).
+    What it leaves open:
+    - **Why the phone's stylesheet failed is not known.** Both states were
+      made again here from one cause, that file failing, against the build
+      that was live; four deployments went out in the 45 minutes before,
+      and a 404 under `/assets/` is kept ten minutes. Nothing on the phone
+      was read.
+    - **Safari.** The repair was run in Chromium, where a kept 404 and its
+      replacement by a fetch past the cache were both seen; Safari's cache
+      wasn't.
+    - **A module with no name.** Safari's words for a module that didn't
+      come name no file, so there the error page's reload is all there is.
+    - **One missing stylesheet holds every screen not yet loaded**, each
+      costing a reload, since the page can't tell whose it is.
+70. **Times of day, 12-hour or 24-hour** (D-60, the owner, 2027-01-01, with a
     phone shot of Notifications). Every artboard draws 24-hour times, and
     every screen did. Now:
     - **"4:47 PM" until the account picks**, and "16:47" after. AM and PM are

@@ -2643,7 +2643,7 @@ addEventListener('popstate', async () => {
         const files = readdirSync(`${root}/src`, { recursive: true }).filter((f) => /\.jsx?$/.test(f))
         // app/visits.js asks too (D-52), only at the app's own address, which a harness run never is.
         eq(files.filter((f) => readFileSync(`${root}/src/${f}`, 'utf8').includes('requestIdleCallback(')).sort(), ['app/screens.jsx', 'app/visits.js'], 'who asks for idle time')
-        ok(/if \(opts\.steps\.length && !opts\.motion\) await context\.addInitScript\(holdPreloading\)/.test(readFileSync(`${root}/scripts/preview/shoot.mjs`, 'utf8')), 'shoot.mjs holds it for steps')
+        ok(/if \(opts\.steps\.length && !opts\.motion && !opts\.ahead\) await context\.addInitScript\(holdPreloading\)/.test(readFileSync(`${root}/scripts/preview/shoot.mjs`, 'utf8')), 'shoot.mjs holds it for steps, unless --ahead asks for the screens')
       })
       // --focus-walk (a11y.mjs#focusWalk) on a page with every kind of ring
       // and none: an outline, no ring at all, a box-shadow, a background
