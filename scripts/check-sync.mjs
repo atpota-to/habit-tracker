@@ -2187,6 +2187,56 @@ check('a page on its way out saves at once, and two tabs keep each other’s row
   tab.close()
 })
 
+check('a log another tab sent is let go of: later ones show over it, and the next tap is on top of them', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = await w.device().open()
+  const tab = await tabOf(w, d)
+  // Logged here offline, and sent by the other tab as it comes back first.
+  d.online = false
+  await d.store.stepCounter(d.tracker(uri), 1)
+  tab.online = true
+  await tab.refresh()
+  eq([Object.values(hostDays(w.host, uri)), d.idb.rows.size], [[1], 0], 'sent from there')
+  await tab.store.stepCounter(tab.tracker(uri), 1)
+  await tab.store.stepCounter(tab.tracker(uri), 1)
+  await tab.settle()
+  await d.go(true)
+  await d.load()
+  eq(Object.values(d.days(uri)), [3], 'this one shows them')
+  await d.store.stepCounter(d.tracker(uri), 1)
+  await d.settle()
+  eq(Object.values(hostDays(w.host, uri)), [4])
+  // One the host refuses there isn't shown here for good either.
+  d.online = false
+  await d.store.stepCounter(d.tracker(uri), 1)
+  w.host.before = async (kind) => {
+    if (kind === 'put') throw xrpc(400, 'Invalid record', 'InvalidRequest')
+  }
+  await tab.refresh()
+  w.host.before = null
+  await d.go(true)
+  await d.load()
+  eq(Object.values(d.days(uri)), [4], 'as the host has it')
+  // One the other tab logged over this one's, sent from here under a load
+  // that read neither: the load keeps the later.
+  d.online = tab.online = false
+  await d.store.logNumber(d.tracker(uri), 5)
+  let go
+  const gate = new Promise((r) => (go = r))
+  w.host.listed = (c) => (c === TC.entry ? gate : undefined)
+  d.online = true
+  const loading = d.store.load()
+  await wait(30)
+  await tab.store.logNumber(tab.tracker(uri), 7)
+  await d.store.flush()
+  go()
+  await loading
+  eq([Object.values(hostDays(w.host, uri)), Object.values(d.days(uri))], [[7], [7]], 'logged over from the other tab')
+  tab.close()
+  d.close()
+})
+
 check('what another tab logs and sends while this one opens is on its first paint', async () => {
   const w = world({ records: { [TC.number]: { water: WATER } } })
   const uri = w.uri('number', 'water')

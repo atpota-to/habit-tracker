@@ -674,12 +674,12 @@ export function useForegroundResync(options) {
 // flush, so an op with `done <= mark` was on the PDS before the load began and
 // its reads already saw it.
 let writeClock = 0
-const journal = new Map() // op key -> { op, done } (done: writeClock at flush; Infinity while queued)
+const journal = new Map() // op key -> { op, done, stored } (done: writeClock at flush; Infinity while queued. stored: the outbox has taken it)
 const activeLoads = new Map() // load token -> mark (writeClock at its start)
 let _loadToken = 0
 
-function journalWrite(op) {
-  journal.set(op.key, { op, done: Infinity })
+function journalWrite(op, stored = false) {
+  journal.set(op.key, { op, done: Infinity, stored })
 }
 // The drain wrote `op`, or (`dropped`) refused it for good.
 function journalFlushed(op, dropped = false) {
@@ -690,6 +690,17 @@ function journalFlushed(op, dropped = false) {
   if (dropped || !activeLoads.size) journal.delete(op.key)
   else j.done = ++writeClock
 }
+// Another page of this account (a second tab) sends what this one queued too,
+// and nothing here is told. One the outbox has let go of is on the PDS, or was
+// refused: laid over every load from now on, it would hide whatever was
+// written to that record since, and the next tap would write over it. Asked
+// before a load's reads begin, so they have seen it.
+const waiting = () => [...journal.values()].filter((j) => j.stored && j.done === Infinity)
+async function letGoOfSent() {
+  const mine = waiting()
+  const queued = new Set((await outbox.getOps(did)).map((op) => op.id))
+  for (const j of mine) if (j.done === Infinity && !queued.has(j.op.id)) journalFlushed(j.op)
+}
 function beginLoad() {
   const token = ++_loadToken
   activeLoads.set(token, writeClock)
@@ -699,6 +710,11 @@ function endLoad(token) {
   activeLoads.delete(token)
   const floor = activeLoads.size ? Math.min(...activeLoads.values()) : writeClock
   for (const [key, j] of journal) if (j.done <= floor) journal.delete(key)
+}
+// Is `op`, from the outbox, what took the place of the one journaled here?
+const replacedHere = (op) => {
+  const j = journal.get(op.key)
+  return !!j?.stored && j.op.id !== op.id && (j.op.ts || 0) <= (op.ts || 0)
 }
 // The local writes a load must keep, by op key: `queued` is true while the op
 // hasn't reached the PDS. Synchronous on purpose (the outbox read is passed
@@ -841,6 +857,10 @@ export async function load({ launch = false } = {}) {
   // has never read empty and 'ready' (the first-run wizard would open over an
   // existing account). The reconnect resync loads it.
   if (!isOnline()) return
+  if (waiting().length) {
+    await letGoOfSent()
+    if (!agent || !did || !mayWriteHere(did)) return
+  }
   // Once the first load has failed the app is up, empty, so a load after it
   // (Try again, the reconnect and foreground resyncs) keeps 'error' and says
   // `retrying`: 'loading' is the gate's booting, which would swap the app for
@@ -2396,7 +2416,8 @@ async function _drainOutbox() {
       if (partCollectionOf(op)) _landed.add(tagKey(op.key, sinceOf(op)))
       // One an earlier page queued was never journaled: a load out now whose
       // reads missed it must lay it over them as it does this page's own.
-      if (!journal.has(op.key)) journalWrite(op)
+      // So was one another tab queued over this page's.
+      if (!journal.has(op.key) || replacedHere(op)) journalWrite(op, true)
       if (!(await leaveQueue(op))) {
         if (gen !== sessionGen || !mayWriteHere(did)) return
         _landedOps.add(op.id)
@@ -2497,7 +2518,7 @@ async function _drainOutbox() {
           journalFlushed(decided.live, true)
         } else {
           // The decision goes in this pass, in the part op's place.
-          journalWrite(decided.next)
+          journalWrite(decided.next, true)
           for (let j = i + 1; j < ops.length; j++) if (ops[j].key === decided.next.key && !skip.has(ops[j])) ops[j] = decided.next
         }
       }
@@ -2646,10 +2667,14 @@ async function enqueueOps(ops) {
   if (!mayWriteHere(ops[0]?.did)) return
   // Journaled before the first await, so a load landing while they are being
   // stored still keeps them.
-  ops.forEach(journalWrite)
+  ops.forEach((op) => journalWrite(op))
   _asked = false
   _saidUnstored = false
   await addStamped(ops)
+  for (const op of ops) {
+    const j = journal.get(op.key)
+    if (j?.op === op) j.stored = true
+  }
   // Online they are on their way whatever the browser stored; if they can't
   // be sent either, the pass says so.
   if (!isOnline()) sayUnstored()
