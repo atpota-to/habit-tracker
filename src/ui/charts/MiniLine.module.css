@@ -94,7 +94,7 @@
 .pending {
   width: 13px;
   height: 13px;
-  border: 2px dashed var(--pending-c);
+  --dashes: var(--pending-c);
   background: var(--hollow);
 }
 

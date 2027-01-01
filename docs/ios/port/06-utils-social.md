@@ -233,10 +233,11 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
    holds none), the AppView's `likedByMe` counts as yours unless you took it
    back this session (`unliked`), so a missing local like never reads as an
    unlike.
-9. **Feed cards cluster on the card's newest item, not the chain.** A
+9. **Feed cards are sittings (web D-59, 2027-01-01).** A
    person's free-standing entries join their latest card when on the same local
-   day and `card.newest - t <= 60 min`; entries 40 minutes apart in a chain
-   start a new card at the third. Rows are walked newest first; a card keeps
+   day and `card.oldest - t <= 15 min`, so entries 12 minutes apart in a chain
+   are one card. (Until then the hour was measured from the card's newest.) A
+   yes or no said twice is one item first (`foldRepeats`, 2.3). Rows are walked newest first; a card keeps
    `items` oldest first; its lead is the earliest item unless a previously shown
    lead (by URI) is on it.
 10. **Two number voices and one hidden pre-round.** `formatNum` (max 3
@@ -387,7 +388,7 @@ One line per export: `name(signature)`: purpose. "→" is the return.
 
 ### 1.3 `friendsFeed.js`
 
-- `SESSION_GAP_MIN = 60`.
+- `SESSION_GAP_MIN = 15`.
 - `itemTime(item)` → ms | null.
 - `whenWords(ms, now)` → string: "20:12", "Yesterday 20:12", "Sat 20:12", "12 Oct 20:12", "30 Dec 2025 09:05".
 - `checkinWords(name)` → string: "Evening check-in".
@@ -1117,7 +1118,7 @@ fail; returning nil drops the row, which every caller already tolerates).
 
 ### 2.3 `friendsFeed.js`
 
-Constants: `SESSION_GAP_MIN = 60`; `MIN = 60000`; `DAY = 86400000`;
+Constants: `SESSION_GAP_MIN = 15`; `MIN = 60000`; `DAY = 86400000`;
 `RATING_WORDS = ['Awful', 'Low', 'Okay', 'Good', 'Great']`; `WEEKDAY`, `MONTH`
 (2.0.3).
 
@@ -1238,16 +1239,16 @@ match goes to the earlier one. A number entry re-logged after the window (new
 `createdAt`) belongs to no occurrence; one with no `createdAt` falls back to
 the day's answering occurrence.
 
-**`clusterItems(items = [], { occurrenceOf = () => null, gapMin = 60, leads = null })`**:
+**`clusterItems(items = [], { occurrenceOf = () => null, gapMin = SESSION_GAP_MIN, leads = null })`**:
 
 ```
 gap = gapMin * 60000
-rows = items with t = itemTime(it) != null, occ = occurrenceOf(it) || null; stable sort by t desc
+rows = foldRepeats(items with t = itemTime(it) != null, occ = occurrenceOf(it) || null, leads); stable sort by t desc
 cards = []; lastFree = Map(actor → card); byOcc = Map(`${actor}|${occ.key}` → card)
 for r in rows:
     actor = r.it.actorDid || ''
     if r.occ: card = byOcc.get(`${actor}|${r.occ.key}`)
-    else: c = lastFree.get(actor); card = c if c && dayOf(c.newest) === dayOf(r.t) && c.newest - r.t <= gap
+    else: c = lastFree.get(actor); card = c if c && (gap === Infinity || (dayOf(c.oldest) === dayOf(r.t) && c.oldest - r.t <= gap))
     if !card:
         card = { actorDid: it.actorDid || null, actorHandle: || null, actorName: || null, actorAvatar: || '',
                  actorSupporter: typeof it.actorSupporter === 'boolean' ? it.actorSupporter : null,
@@ -1339,8 +1340,14 @@ for it in card.items (oldest first):
     color = labelOf(it.color) || 'grey'; name = it.name || 'A tracker'
     chip = byTracker[key] or new { id: it.id || it.uri || key, name, color, item: it, seconds: 0, reading }
     time items add Number(value) || 0 to chip.seconds
-    text = itemNote(it); text → notes.push({ id: `${it.id || it.uri}-note`, tracker: name, color, text })
-chips out: reading = chip.item.substrate === 'time' ? formatDurationPadded(seconds) : chip.reading (the FIRST item's)
+    chip.logs.push({ it, reading, text: itemNote(it) })
+lines (web D-59), in the items' order: a chip with one log → its text, when it has one;
+           with more → one line a log: [time, reading, text] truthy, joined ' · '
+           time = HH:MM of itemTime, left out for a log with no time of its own and for all of them
+                  when every one would say the same minute
+           each { id: `${it.id || it.uri}-note`, tracker: name, color, text }
+chips out: reading = chip.item.substrate === 'time' ? formatDurationPadded(seconds)
+                   : chip.logs.length > 1 ? '' : chip.reading
            text: reading ? `${name} ${reading}` : name
 when = card.occ?.at, no items, or an item with a time of its own → whenWords(cardTime(card), now)
        else the day alone: dayBefore(noon of the newest item's `date`, now) || 'Today'
@@ -1349,6 +1356,12 @@ shown = chips.length > 0 || notes.length > 0
 route = cardRoute(card, now)                                    // new
 → { meta, chips, notes, shown, ...(route ? { route } : {}) }    // a card with no routed item is exactly as before
 ```
+
+**`foldRepeats(rows, leads)`** (web D-59; private to the module): the rows
+whose item is a number toggle with `value >= 1`, by actor, tracker, `date` and
+trimmed note: of each such set one row stays, the one with an occurrence, else
+the one whose URI is in `leads`, else the earliest. Everything else passes
+through. Another app can write a second record of a day this app keeps one of.
 
 **`cardRoute(card, now = new Date())`** (new export):
 
@@ -2016,7 +2029,8 @@ board must never rely on it.
 - `notInvited(challenge, viewerDid)`: a space challenge → false; `allow` =
   allowlist array; `allow.length > 0 && !(viewerDid && allow.includes(viewerDid))`.
 - `actionWords(main, name)`: no `main.label` → `''`; `n = jsTrim(name)`; `!n` or
-  label contains `n` or kind `milestone` → label; kind start/stop/unarchive →
+  label contains `n` or kind `milestone`, `support` or `library` (`Add a book`,
+  `Log a film`, since 2027-01-01) → label; kind start/stop/unarchive →
   `${label} ${n}`; label `Add a note` → `Add a note to ${n}`; `Pick one` →
   `Pick one for ${n}`; `Write an entry` → `Write in ${n}`; else `${label}: ${n}`.
 - `qualifyWords(challenge, tracker)`:
@@ -2056,8 +2070,12 @@ board must never rely on it.
 { id: 'notes', title: 'Entries', sub: 'Books finished, walks', icon: 'notes', substrate: 'list', inputMethod: 'note' },
 ```
 
-- `sourceTrackers(trackers)`: not archived, substrate in `CHALLENGE_SUBSTRATES`,
-  and not (number with a truthy `connection`).
+- `sourceTrackers(trackers)`: not read only (archived or past a free limit),
+  substrate in `CHALLENGE_SUBSTRATES`. One that fills itself in (a `connection`:
+  Books, Films, From another app) is among them since 2027-01-01, as it was
+  always able to join one; its template never carries the connection.
+- `sourceNote(tracker)` (2027-01-01) = `hasConnection(tracker) ? 'Anyone who joins with a
+  new tracker logs it by hand.' : ''`, said under it once it is picked.
 - `metricOf(draft, trackers)`: source `tracker` → found by `trackerUri` →
   `out = { substrate, inputMethod: inputMethod || null, unit: jsTrim(unit || ''), scale: clamp6(v.scale), rating: v.rating || null }`;
   (new) `dim = measureFor(t)?.dimension` → `out.unit = base.unit`, `out.scale =
@@ -2126,10 +2144,11 @@ board must never rely on it.
   group → `!!draft.group && at === draft.group`; else `!at && visibility === 'public'`.
 - `takePartWords(tracker, draft, spaceOf)`: name = `jsTrim(tracker.value.name) || 'your tracker'`;
   binds → `{ label: `Take part, counting ${name}`, description: '' }`; label
-  `'Take part with a tracker set up for it'`; no tracker → no description; in a space →
-  `${name} is in a private space, so a new one set up the same way counts for you${group ? ' in the group' : ''}.`;
-  not group and not public → `${name} is off your profile, so a new public one set up the same way counts for you.`;
-  group → `${name} isn’t in the group, so a new one set up the same way counts for you there.`; else ''.
+  `'Take part with a tracker set up for it'`; no tracker → no description;
+  `how = hasConnection(tracker) ? 'you log by hand' : 'set up the same way'` (2027-01-01); in a space →
+  `${name} is in a private space, so a new one ${how} counts for you${group ? ' in the group' : ''}.`;
+  not group and not public → `${name} is off your profile, so a new public one ${how} counts for you.`;
+  group → `${name} isn’t in the group, so a new one ${how} counts for you there.`; else ''.
 - `setupLeaves(tracker, draft, spaceOf)`: `at = tracker && spaceOf(tracker)`; none → false;
   `!(draft.where === 'group' && draft.group === at)`.
 - `challengeFields(draft, { trackers, myDid })`: no metric → nil;
@@ -3913,7 +3932,7 @@ public struct CardWords: Sendable, Hashable { public var meta: String; public va
 public struct CardGate: Sendable, Hashable { public var allowed: Bool; public var reason: String; public var needsEdge: Bool }
 
 public enum FriendsFeed {
-    public static let sessionGapMin = 60
+    public static let sessionGapMin = 15.0       // .infinity keeps one person's entries together whatever the day
     public static let ratingWords = ["Awful", "Low", "Okay", "Good", "Great"]
     public static let weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     public static let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -5420,7 +5439,10 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - Mira has two cards; the second's meta → `Stretch · 07:40`. Jonas's chips → `["Run 12.0 km", "Sleep 6h 50m", "Stretch"]`
   (the Pushups miss is hidden), Sleep's colour `grey`.
 - A card of only `Pushups 0` → `shown false`. Jonas `Reading 600 at 2026-10-17T23:50` and `Water 2 at 2026-10-18T00:10` → 2 cards.
-  Two `Guitar` sessions (same trackerUri `at://j/time/g`, 1200 at 18:00 and 1500 at 18:40) → 1 card, chips `["Guitar 45m"]`.
+  Two `Guitar` sessions (same trackerUri `at://j/time/g`, 1200 at 18:00 and 1500 at 18:12) → 1 card, chips `["Guitar 45m"]`,
+  lines `18:00 · 20m`, `18:12 · 25m`; at 18:40 they are 2 cards (web D-59).
+- Sittings (web D-59): 10:00 and 10:15 → 1 card, 10:00 and 10:16 → 2; 10:00, 10:12, 10:24, 10:36 → 1. A yes at 13:43 and
+  again at 14:01, same day and note `Light Bringer` → 1 card of 1 item, `Reading · 13:43`, one line.
 - Leads: `page1 = clusterItems(miraEvening[2...])`; `clusterItems(miraEvening, leads: Set(page1.map { $0.lead.uri }))` →
   same `id` and lead as `page1[0]`, 4 items; a fresh `clusterItems(miraEvening)` leads with `miraEvening[0]`.
 - Likes over Mira's evening with counts `[3, 0, 0, 1]`, `likedByMe` on item 0, local likes `[item 0]`:

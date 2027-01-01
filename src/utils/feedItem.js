@@ -203,7 +203,7 @@ export function feedItemFor(tracker, entry) {
 }
 
 /**
- * A measured tracker's `dimension` and `unitOverride` for an item, only the
+ * A measured tracker's `dimension`, `unitOverride` and `precision` for an item, only the
  * ones it has (D-24); none for a connected tracker, which never measures
  * (utils/units.js#measureOf).
  */
@@ -212,6 +212,7 @@ function measureKeys(v) {
   return {
     ...(v.dimension ? { dimension: v.dimension } : {}),
     ...(v.unitOverride ? { unitOverride: v.unitOverride } : {}),
+    ...(v.precision ? { precision: v.precision } : {}),
   }
 }
 

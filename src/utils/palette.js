@@ -413,8 +413,8 @@ export function searchPalette(items = [], query = '') {
    People
    ========================================================================== */
 
-// Finding people is the one search that leaves the device (Bluesky's public
-// search, as Friends' Find people), so it runs only when asked for: a search
+// Finding people is the one search that leaves the device (bskyService.js's,
+// as Friends' Find people), so it runs only when asked for: a search
 // that begins with @, or the last row of any other search, "Find “mira” on
 // Bluesky", which turns the search into one. What is typed to find a
 // tracker or a command is never sent anywhere.

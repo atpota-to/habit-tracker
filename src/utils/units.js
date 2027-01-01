@@ -31,6 +31,14 @@
 // `trim`), so every other measure is what it was. An owner's pin still wins
 // for the owner (D-25), and others read its counterpart.
 //
+// How precise (D-54): a unit has places of its own (`decimals`), and a
+// tracker's or a column's owner may choose others with `precision`
+// ({ unit, places }: water in whole fl oz). It is for reading and typing
+// alone, never a stored figure, and it names the unit it was chosen in, so
+// it holds for everyone who reads that unit and for nobody else ("0 fl oz"
+// beside "355 ml"). `decimalsOf` and `stepOf` read a measure's places and
+// nudge; `decimalsFor` and `stepFor` are the unit's own.
+//
 // Pure, except the viewer registry (`setUnitsViewer`), which the app fills
 // from the preferences record and the session the way `utils/haptics.js`'s
 // `setHapticsEnabled` is filled: app/effects/PreferencesSync.jsx. Every
@@ -291,7 +299,8 @@ export const SPORT_DISTANCE_UNITS = Object.freeze({
  * A workout's distance column (D-28) adds `trim: true` (its figures drop
  * trailing zeros) and, for a swim or a row, `reads` ({ metric, imperial }:
  * the units its viewers read without a pin, SPORT_DISTANCE_UNITS); no other
- * measure carries either key.
+ * measure carries either key. One whose owner chose how precise it is (D-54)
+ * adds `precision` ({ unit, places }); without one there is no such key.
  */
 export function measureOf(tracker, fieldKey = null) {
   if (!tracker) return null
@@ -321,14 +330,61 @@ export function measureOf(tracker, fieldKey = null) {
 }
 
 /**
- * The same for a bare spec carrying `dimension` and `unitOverride` (a field, a
- * rollup, a challenge's template, a draft). `ownerDid` says whose pin it is.
+ * The same for a bare spec carrying `dimension`, `unitOverride` and
+ * `precision` (a field, a rollup, a challenge's template, a draft).
+ * `ownerDid` says whose pin it is.
  */
 export function measureOfSpec(spec, ownerDid = null) {
   if (!spec || !isDimension(spec.dimension)) return null
   const dim = DIMENSIONS[spec.dimension]
   const override = isUnitOf(spec.unitOverride, spec.dimension) ? spec.unitOverride : null
-  return { dimension: dim.id, base: dim.base, scale: dim.scale, override, ownerDid: ownerDid || null }
+  const precision = cleanPrecision(spec.precision, spec.dimension)
+  return { dimension: dim.id, base: dim.base, scale: dim.scale, override, ownerDid: ownerDid || null, ...(precision ? { precision } : {}) }
+}
+
+// ---- how precise (D-54) ----------------------------------------------------------
+
+// The most places offered, as for a typed unit (5, 5.2, 5.25).
+const MAX_PLACES = 2
+
+/**
+ * The places a unit of a dimension may be read and typed at, fewest first:
+ * up to two, and never finer than the record can tell apart (a tenth of a
+ * gram is the smallest weight stored, so grams go to one place). [] for a
+ * unit the dimension hasn't got.
+ */
+export function placesOffered(unitId, dimension) {
+  if (!isUnitOf(unitId, dimension)) return []
+  const { scale } = DIMENSIONS[dimension]
+  const one = (UNITS[unitId].toBase(1) - UNITS[unitId].toBase(0)) * 10 ** scale
+  const out = []
+  for (let p = 0; p <= MAX_PLACES; p++) if (one / 10 ** p >= 1 - 1e-9) out.push(p)
+  return out
+}
+
+/** A record's or a draft's `precision` as `{ unit, places }`, or null when it isn't one of this dimension's. */
+export function cleanPrecision(precision, dimension) {
+  const { unit, places } = precision && typeof precision === 'object' ? precision : {}
+  return placesOffered(unit, dimension).includes(places) ? { unit, places } : null
+}
+
+/**
+ * The `precision` a record or a draft keeps once `places` is chosen for
+ * `unit`: null for the unit's own, which needs none.
+ */
+export function precisionFor(unitId, places, dimension) {
+  return places === decimalsFor(unitId) ? null : cleanPrecision({ unit: unitId, places }, dimension)
+}
+
+/** How many places a measure's figures show in `unitId`: its owner's choice for that unit, else the unit's own. */
+export function decimalsOf(measure, unitId) {
+  const p = measure?.precision
+  return p && p.unit === unitId ? p.places : decimalsFor(unitId)
+}
+
+/** One nudge of a picker for a measure in `unitId`: the unit's own, and never less than its places show. */
+export function stepOf(measure, unitId) {
+  return Math.max(stepFor(unitId), 10 ** -decimalsOf(measure, unitId))
 }
 
 /**
@@ -393,12 +449,12 @@ export function storedToBase(stored, measure) {
   return n / 10 ** measure.scale
 }
 
-/** How many places a unit shows. */
+/** How many places a unit shows of its own (a measure's: `decimalsOf`). */
 export function decimalsFor(unitId) {
   return UNITS[unitId]?.decimals ?? 0
 }
 
-/** One nudge of a picker in a unit. */
+/** One nudge of a picker in a unit, of its own (a measure's: `stepOf`). */
 export function stepFor(unitId) {
   return UNITS[unitId]?.step ?? 1
 }
@@ -413,25 +469,27 @@ export function unitWords(unitId) {
 /**
  * A REAL display figure as text: thousands grouped, the unit's places
  * ("5.23", "1,650"), in the reader's signs (format.js#formatPlaces). `trim`
- * drops trailing zeros ("100" not "100.00"), for targets and picks.
+ * drops trailing zeros ("100" not "100.00"), for targets and picks; `places`
+ * are a measure's own (`decimalsOf`) where there is one.
  */
-export function formatNumberIn(realDisplay, unitId, { trim = false } = {}) {
+export function formatNumberIn(realDisplay, unitId, { trim = false, places = decimalsFor(unitId) } = {}) {
   const n = Number(realDisplay)
   if (realDisplay == null || !Number.isFinite(n)) return ''
-  return formatPlaces(n, decimalsFor(unitId), { trim })
+  return formatPlaces(n, places, { trim })
 }
 
 /**
  * A REAL base figure (metres, grams…) as the reader reads it: "5.23 km",
  * "3.25 mi", "82.4 kg". opts: system, owner, unit (force one), trim,
- * bare (no unit). A measure that says `trim` (a workout's distance) trims
- * unless opts.trim says otherwise ("10.2 km").
+ * bare (no unit), places (in place of the measure's: a rate's). A measure
+ * that says `trim` (a workout's distance) trims unless opts.trim says
+ * otherwise ("10.2 km").
  */
 export function formatMeasure(realBase, measure, opts = {}) {
   if (!measure || realBase == null || !Number.isFinite(Number(realBase))) return ''
   const unit = opts.unit || displayUnit(measure, opts)
   const trim = opts.trim != null ? !!opts.trim : !!measure.trim
-  const s = formatNumberIn(toDisplay(realBase, unit), unit, { trim })
+  const s = formatNumberIn(toDisplay(realBase, unit), unit, { trim, places: opts.places ?? decimalsOf(measure, unit) })
   return opts.bare ? s : `${s} ${unit}`
 }
 

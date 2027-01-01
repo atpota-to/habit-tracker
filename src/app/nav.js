@@ -394,6 +394,8 @@ export const openSpaces = () => go(SPACES_PATH, { state: fromHere() })
 export const INVITES_PATH = '/settings/invites'
 export const openInvites = () => go(INVITES_PATH, { state: fromHere() })
 export const DELETE_ACCOUNT_PATH = '/settings/delete-account'
+/** People with full access (D-55): its row is drawn for an admin alone. */
+export const ACCESS_PATH = '/settings/access'
 export const NOTIFICATIONS_PATH = '/notifications'
 export const ACHIEVEMENTS_PATH = '/achievements'
 export const LEADERBOARD_PATH = '/leaderboard'

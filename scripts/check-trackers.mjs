@@ -34,6 +34,7 @@ const tp = await import('../src/utils/trackerPage.js')
 const G = await import('../src/utils/trackerGlyph.js')
 const bt = await import('../src/utils/boardTiles.js')
 const bg = await import('../src/utils/boardGroups.js')
+const dashes = await import('../src/ui/dashes.js')
 const lg = await import('../src/utils/trackerPageLog.js')
 const { SPACE_COPY, SPACE_TYPES, PERSONAL_SKEY } = await import('../src/constants/spaces.js')
 const { areaPrivateWords } = await import('../src/utils/areas.js')
@@ -176,7 +177,15 @@ await group('board tiles (D5, DD3)', () => {
   eq(`${tile('Water').chart.value}/${tile('Water').chart.max}`, '5/8', '5 of 8')
   ok(tile('Water').action?.kind === 'step', 'Water has its plus')
   eq(tile('Stretch').kind, 'boxes', 'Stretch is day boxes')
-  eq(`${tile('Stretch').value} ${tile('Stretch').unit}`, '5 days running', '5 days running')
+  eq(`${tile('Stretch').value} ${tile('Stretch').unit}`, '5 day streak', "its streak, in no word that reads as the sport")
+  // A streak is counted in what its goal is kept by, on the tile, in its name and in the row.
+  for (const [frequency, word] of [['daily', 'day'], ['weekly', 'week'], ['monthly', 'month']]) {
+    const t = { ...T('Stretch'), value: { ...T('Stretch').value, goal: { type: 'streak', cadence: { frequency } } } }
+    const none = bt.tileModel(t, [], { now, ctx })
+    eq(`${none.value} ${none.unit}`, `0 ${word} streak`, `${frequency}, nothing logged: 0 ${word} streak`)
+    ok(none.summary.startsWith(`Stretch, 0-${word} streak, `), `${frequency}: and so its link's name`)
+    ok(new RegExp(`^[1-9]\\d*-${word} streak$`).test(bt.rowReading(t, E('Stretch'), { now, ctx })), `${frequency}: and its row`)
+  }
   eq(tile('Stretch').chart.days.join(','), 'missed,done,done,done,done,done,pending', "this week's boxes")
   eq(tile('Mood').kind, 'line', 'Mood is a line')
   eq(tile('Mood').meta, 'Average 3.3 · not rated today', 'Mood meta (D5)')
@@ -194,6 +203,20 @@ await group('board tiles (D5, DD3)', () => {
   eq(tile('Kitchen reno').caption, 'Next: Splashback', 'next step (D5)')
   const last = bt.tileModel(T('Run'), E('Run'), { now, weekOffset: -1, ctx })
   ok(last.chart.pending === false && last.value === '19.8', `last week has no pending bar and its own total: ${last.value}`)
+})
+
+await group("a still-to-come outline's dashes (ui/dashes.js)", () => {
+  const near = (a, b) => Math.abs(a - b) < 0.02
+  const count = (w, h, r) => dashes.roundBox(w, h, r) / dashes.dashesFor(w, h, r).split(' ').reduce((n, x) => n + Number(x), 0)
+  // Inside the line: a phone's day box (18 by 13), a desktop's, a bar, a cell, a rating's circle.
+  const BOXES = [[16.5, 11.5, 3.25, 11], [22.5, 14.5, 4.25, 15], [14.6, 33.9, 5.25, 19], [30.5, 30.5, 9.25, 23], [11.5, 11.5, 6.25, 8]]
+  for (const [w, h, r, n] of BOXES) ok(near(count(w, h, r), n), `${w} by ${h}: ${n} dashes, and a whole one where the line meets itself`)
+  ok(near(dashes.roundBox(11.5, 11.5, 99), Math.PI * 11.5), 'a corner past half a side is a circle')
+  for (let w = 8; w <= 60; w += 1.3) {
+    const [dash, gap] = dashes.dashesFor(w, 11.5, 3.25).split(' ').map(Number)
+    if (!(dash > 2.3 && dash < 3.1 && gap > 1.6 && gap < 2.3)) ok(false, `${w} wide: a fine dash still (${dash}, ${gap})`)
+  }
+  eq([dashes.dashesFor(0, 10, 2), dashes.dashesFor(NaN, 10, 2)].join('|'), '|', 'no size yet: nothing to draw by')
 })
 
 await group('areas: the private parts on the list and the board (D-27)', () => {
@@ -1771,7 +1794,7 @@ await group('pace on the rows and the tiles, and a total counting from its start
   eq(tile(sketches, notes).caption, 'On pace', 'capitalised as a caption')
   ok(/, on pace$/.test(tile(sketches, notes).summary), `its summary ends with it (${tile(sketches, notes).summary})`)
   const pt = tile(piano, sessions)
-  eqj([pt.kind, pt.note], ['bars', '11h 53m behind the pace'], 'a time tracker’s tile: as its note')
+  eqj([pt.kind, pt.note], ['progress', '16h to go, 11h 53m behind the pace'], 'a time tracker’s tile draws its goal (D-58): after what is left')
   ok(!/pace/.test(JSON.stringify(tile(form, rows))), 'a private column not read: no pace on the tile')
   eq(tile(form, rows, NOW_P, { ctx: READ }).caption, '476 reps behind the pace', 'read whole: a form’s tile says it as its caption')
 

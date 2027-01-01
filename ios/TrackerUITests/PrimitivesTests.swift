@@ -119,7 +119,7 @@ nonisolated final class PrimitivesTests: XCTestCase {
         board.buttons["Add a glass of water"].tap()
         XCTAssertTrue(water.wait(for: \.valueText, toEqual: "6 of 8 glasses today", timeout: 5))
         XCTAssertEqual(
-            element("Meditate", in: board).value as? String, "13 days, 13 days running", "its figure, then its chart")
+            element("Meditate", in: board).value as? String, "13 days, 13 days in a row", "its figure, then its chart")
         XCTAssertTrue(app.buttons["Run, 14.1 of 20 km this week, 5.9 to go. Open Run"].exists)
     }
 
@@ -143,7 +143,7 @@ nonisolated final class PrimitivesTests: XCTestCase {
         let stretch = app.buttons["Stretch"]
         XCTAssertTrue(stretch.waitForExistence(timeout: 30))
         XCTAssertFalse(stretch.isSelected)
-        XCTAssertEqual(stretch.value as? String, "5 days running, Done Tuesday to Saturday. Not yet today.")
+        XCTAssertEqual(stretch.value as? String, "5 day streak, Done Tuesday to Saturday. Not yet today.")
         // On its chart: the drawing lets the press through.
         stretch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)).tap()
         XCTAssertTrue(stretch.wait(for: \.isSelected, toEqual: true, timeout: 5))

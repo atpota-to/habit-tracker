@@ -711,6 +711,14 @@ check('cleanMeasure: a measure only where it measures (P8.1 rule 3)', () => {
   ok(!('dimension' in connected) && !('unitOverride' in connected) && connected.connection.collection === 'app.bsky.feed.post', 'a connection drops both and keeps the connection')
   eq(M.cleanMeasure('number', { inputMethod: 'value', dimension: 'parsecs', unitOverride: 'pc', unit: 'pc', scale: 0 }), { inputMethod: 'value', unit: 'pc', scale: 0 }, 'an unknown dimension drops both')
 
+  // How precise (D-54): a measured figure's, for a unit of what it measures.
+  const whole = { ...run, precision: { unit: 'mi', places: 0 } }
+  ok(M.cleanMeasure('number', whole) === whole, 'how precise it is read stays')
+  for (const precision of [{ unit: 'fl oz', places: 0 }, { unit: 'mi', places: 9 }, { unit: 'mi', places: 0.5 }, 0]) eq(M.cleanMeasure('number', { ...run, precision }), run, `${JSON.stringify(precision)} says nothing about a distance`)
+  for (const v of [{ ...whole, inputMethod: 'counter' }, { ...whole, connection: { collection: 'app.bsky.feed.post', metric: 'count' } }, { ...sleep, precision: whole.precision }]) ok(!('precision' in M.cleanMeasure('number', v)), 'nor anything about what measures nothing')
+  const col = M.cleanMeasure('dataset', { inputMethod: 'form', fields: [{ key: 'w', type: 'number', dimension: 'mass', unit: 'g', scale: 1, precision: { unit: 'kg', places: 0 } }, { key: 'n', type: 'number', precision: { unit: 'kg', places: 0 } }], rollups: [{ key: 'v', expr: 'w * n', dimension: 'mass', precision: { unit: 'kg', places: 0 } }] })
+  eq([col.fields[0].precision, 'precision' in col.fields[1], 'precision' in col.rollups[0]], [{ unit: 'kg', places: 0 }, false, false], 'a measured column keeps it; a plain one and a total have none')
+
   const lift = {
     name: 'Lift',
     inputMethod: 'form',
@@ -867,6 +875,12 @@ check('agent access says what a measured tracker or column stores, from utils/un
     for (const id of U.DIMENSION_ORDER) for (const u of U.DIMENSIONS[id].units) if (u !== U.DIMENSIONS[id].base) ok(doc.includes(`${u} `), `the paragraph converts ${u}`)
     ok(doc.includes('"value": 1005 }') && !doc.includes('1005000'), 'the example row stays a free-text one: nothing there claims a column measures')
     ok(doc.includes('(the example above has none). On Lift, `weight` measures weight: grams (`g`) at scale 1, e.g. 2.5 lb → 11340'), 'the dataset section names the account’s own measured column')
+    // How precise (D-54): an agent rounds as the app's own fields do, and hears of it only where it was chosen.
+    ok(!doc.includes('Round what I say'), 'nothing about rounding where nobody chose')
+    const sips = T('number', 'sips', { name: 'Sips', inputMethod: 'value', dimension: 'volume', unit: 'ml', scale: 1, precision: { unit: 'fl oz', places: 0 } })
+    const bar = T('dataset', 'bar', { name: 'Bar', inputMethod: 'form', fields: [{ key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, precision: { unit: 'lb', places: 1 } }] })
+    const kept = AI.buildAgentInstructions({ did, trackers: [sips, bar] })
+    ok(row(kept, 'Sips').includes('Round what I say to a whole fl oz first. If a figure') && row(kept, 'Bar').includes('Round what I say to one decimal of a lb first'), `to a whole fl oz, to a tenth of a lb: ${row(kept, 'Sips')}`)
     const free = AI.buildAgentInstructions({ did, trackers: ts.filter((t) => ['Water', 'Notes'].includes(t.value.name)) })
     ok(free.includes('  toggle is 1/0).\n- `text` columns') && !free.includes('the example above has none'), 'with no measured column the dataset section reads as before')
     pinUnits('metric', did)
@@ -1243,8 +1257,10 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
   // public entry, recording every write (mcp/node_modules isn't installed:
   // @atproto/api resolves from the app's own).
   let TrackerRepo = null
+  let deterministicEntryRkey = null
   try {
     ;({ TrackerRepo } = await import('../mcp/src/atproto.js'))
+    ;({ deterministicEntryRkey } = await import('../mcp/src/rkey.js'))
   } catch (e) {
     console.log(`skip  the MCP server's TrackerRepo (${e.message.split('\n')[0]})`)
   }
@@ -1300,6 +1316,26 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       eq(r.entries[0].fields.map((f) => f.key), ['distance', 'moving', 'calories'])
       const plainRepo = new TrackerRepo({ com: { atproto: { repo: { ...agent.com.atproto.repo, listRecords: async ({ collection }) => ({ data: { records: collection === 'app.ethogram.dataset' ? [{ uri: rideOf().uri, value: rideOf(false).value }] : records[collection] || [] } }) } } } }, PDID)
       ok(!('privateFields' in (await plainRepo.getEntries({ tracker: 'Ride' }))), 'no private column: no privateFields key')
+    })
+    await run('clear_day deletes every record the tracker has for the day, whichever app wrote it (D-59)', async () => {
+      const reading = { uri: `at://${PDID}/app.ethogram.number/reading`, cid: 'c', value: { name: 'Reading', inputMethod: 'toggle', visibility: 'public' } }
+      const entry = (rkey, tracker, date) => ({ uri: `at://${PDID}/app.ethogram.entry/${rkey}`, cid: 'c', value: { tracker, trackerKind: 'number', date, value: 1 } })
+      const own = deterministicEntryRkey(reading.uri, '2026-10-18')
+      const held = { 'app.ethogram.number': [reading], 'app.ethogram.entry': [entry(own, reading.uri, '2026-10-18'), entry('3kother', reading.uri, '2026-10-18'), entry('3kbefore', reading.uri, '2026-10-17'), entry('3kelse', `at://${PDID}/app.ethogram.number/else`, '2026-10-18')] }
+      const gone = []
+      let down = false
+      const listRecords = async ({ collection }) => {
+        if (down && collection === 'app.ethogram.entry') throw new Error('down')
+        return { data: { records: held[collection] || [] } }
+      }
+      const cleared = new TrackerRepo({ com: { atproto: { repo: { listRecords, deleteRecord: async (a) => gone.push(a.rkey) } } } }, PDID, { timezone: 'Europe/London' })
+      eq(await cleared.clearDay({ tracker: 'Reading', date: '2026-10-18' }), { tracker: 'Reading', date: '2026-10-18', cleared: true })
+      eq(gone, [own, '3kother'])
+      // A list that can't be read deletes nothing.
+      down = true
+      let msg = ''
+      await cleared.clearDay({ tracker: 'Reading', date: '2026-10-18' }).catch((e) => (msg = e.message))
+      eq([msg, gone.length], ['down', 2])
     })
     await run('get_entries returns a public route as stored, only where the entry has one, never a part’s (D-28)', async () => {
       const partUri = FP.partRecordUri(PERSONAL, PDID, RIDE_IMPORT_RKEY)
@@ -1588,6 +1624,12 @@ export const useToasts = () => T`,
           await store.updateTracker(run, { connection: { collection: 'app.bsky.feed.post', metric: 'count' } })
           let v = put('number', run.rkey)
           ok(!('dimension' in v) && !('unitOverride' in v) && v.connection, 'connected: no dimension, no pin')
+          const sips = await store.createTracker('number', { name: 'Sips', inputMethod: 'value', dimension: 'volume', unit: 'ml', scale: 1, precision: { unit: 'fl oz', places: 0 } })
+          eq(put('number', sips.rkey).precision, { unit: 'fl oz', places: 0 }, 'how precise it is read is written (D-54)')
+          const copy = await store.copyTracker('number', { ...put('number', sips.rkey), name: 'Sips copy' })
+          eq(put('number', copy.rkey).precision, { unit: 'fl oz', places: 0 }, 'Duplicate keeps it')
+          await store.updateTracker(sips, { precision: undefined })
+          ok(put('number', sips.rkey).precision === undefined && put('number', sips.rkey).dimension === 'volume', 'taken off, the measure stays')
           const ride = await store.createTracker('number', { name: 'Ride', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 })
           await store.updateTracker(ride, { inputMethod: 'counter' })
           v = put('number', ride.rkey)
@@ -1613,8 +1655,9 @@ export const useToasts = () => T`,
           const free = await store.joinChallengeByClone(ch({ inputMethod: 'value', unit: 'km', scale: 1 }), 'Alex')
           const f = put('number', free.rkey)
           eq([f.unit, f.scale, 'dimension' in f], ['km', 1, false], 'a free-text template as today')
-          const form = await store.joinChallengeByClone(ch({ inputMethod: 'form', dimension: 'mass', fields: [{ key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }] }, 'dataset'), 'Alex')
+          const form = await store.joinChallengeByClone(ch({ inputMethod: 'form', dimension: 'mass', fields: [{ key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb', precision: { unit: 'lb', places: 0 } }] }, 'dataset'), 'Alex')
           const d = put('dataset', form.rkey)
+          ok(!('precision' in d.fields[0]), 'nor how precise its owner read it')
           eq([d.dimension, d.fields[0].dimension, d.fields[0].unitOverride], [undefined, 'mass', undefined], 'a form’s columns keep their dimension and lose any pin')
         })
 

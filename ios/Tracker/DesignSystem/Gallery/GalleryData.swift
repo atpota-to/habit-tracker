@@ -128,7 +128,7 @@ struct GalleryData: View {
                         Spacer(minLength: 0)
                         DayBoxes(
                             days: [.missed] + Array(repeating: .done, count: 13), size: .sm,
-                            label: "13 days running, every day since Monday last week")
+                            label: "13 days in a row, every day since Monday last week")
                     }
                 }
                 GallerySpecimen("Steps of a project") {

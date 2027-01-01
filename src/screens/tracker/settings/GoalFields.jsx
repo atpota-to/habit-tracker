@@ -137,7 +137,7 @@ export function startGoal(type, shape, { now = new Date() } = {}) {
 // targets (MetricsEditor.jsx) read a measured or speed amount the same way.
 export function measuredStepper(ctx) {
   if (!ctx.measured) return null
-  return { step: ctx.step, decimals: ctx.decimals, format: (v) => formatNumberIn(v, ctx.unit, { trim: true }) }
+  return { step: ctx.step, decimals: ctx.decimals, format: (v) => formatNumberIn(v, ctx.unit, { trim: true, places: ctx.decimals }) }
 }
 
 // The most hours a workout's moving-time goal takes (a month's or an all-time

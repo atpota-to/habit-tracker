@@ -42,6 +42,7 @@ import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { isSpaceUri } from './spaceUri.js'
 import { DIMENSIONS, DIMENSION_ORDER, UNITS, displayToStored, measureOfSpec, unitWords } from './units.js'
 import { figureUnit, measureFor } from './figures.js'
+import { typedPlaces } from './figureHelpers.js'
 import { privateFieldKeys } from './fieldPrivacy.js'
 import { isWorkout, storedSportOf } from './workout.js'
 import { isReadOnly } from './limits.js'
@@ -97,14 +98,23 @@ function example(measure, unit) {
   return `2.5 ${unit} → ${displayToStored(2.5, measure, { unit })}`
 }
 
+// How precisely its owner logs it (D-54), where they chose: an agent rounds
+// what it is told as the app's own fields do.
+function keptTo(t, opts = {}) {
+  const places = typedPlaces(t, opts)
+  if (places == null) return ''
+  return `Round what I say to ${places === 0 ? 'a whole' : places === 1 ? 'one decimal of a' : 'two decimals of a'} ${figureUnit(t, { ...opts, owner: true })} first`
+}
+
 // What a measured number tracker stores, in one table cell.
 function measuredGuidance(t, m) {
   const dim = DIMENSIONS[m.dimension]
   const reading = figureUnit(t, { owner: true })
+  const kept = keptTo(t, { owner: true })
   const pin = m.override ? ` \`unitOverride\` (${m.override}) is only how I read it, never what is stored.` : ''
   return (
     `measures ${dim.label.toLowerCase()}: \`value\` = round(${dim.base} × ${10 ** dim.scale}), ${baseWords(dim)} at scale ${dim.scale}, whatever unit I say it in. ` +
-    `Convert first: ${conversions(dim).join(', ')} (e.g. ${example(m, reading)}).${pin} ` +
+    `Convert first: ${conversions(dim).join(', ')} (e.g. ${example(m, reading)}).${pin} ${kept ? `${kept}. ` : ''}` +
     'If a figure comes without a unit, ask which'
   )
 }
@@ -116,7 +126,8 @@ function measuredColumns(t) {
     .map((f) => {
       const m = measureFor(t, { field: f.key })
       const dim = DIMENSIONS[m.dimension]
-      return `\`${f.key}\` measures ${dim.label.toLowerCase()}: ${baseWords(dim)} at scale ${dim.scale}, e.g. ${example(m, figureUnit(t, { field: f.key, owner: true }))}`
+      const kept = keptTo(t, { field: f.key, owner: true })
+      return `\`${f.key}\` measures ${dim.label.toLowerCase()}: ${baseWords(dim)} at scale ${dim.scale}, e.g. ${example(m, figureUnit(t, { field: f.key, owner: true }))}${kept ? `. ${kept}` : ''}`
     })
 }
 

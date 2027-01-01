@@ -29,21 +29,26 @@ function buildStamp() {
   return `${commit ? commit.slice(0, 7) : 'dev'} ${Math.floor(Date.now() / 1000)}`
 }
 
+// Which drawing the tab's icon is. Browsers keep an icon by its address, for a
+// week or more, so index.html's links carry this: a new drawing is a new
+// address, and a build that leaves it alone changes nothing.
+const iconMark = () => createHash('sha256').update(readFileSync(new URL('./public/favicon.svg', import.meta.url))).digest('hex').slice(0, 8)
+
 // index.html can't import, so its <title>, apple-mobile-web-app-title,
 // description and default link-preview tags say %APP_NAME%, %APP_DESCRIPTION%
 // and %APP_ORIGIN%, and this fills them in from src/constants/app.js in dev
 // and in the build (the origin from VITE_APP_URL where a build sets one), with
-// %APP_BUILD% from buildStamp. It runs before Vite's own %ENV% replacement,
-// which leaves names it doesn't know alone.
+// %APP_BUILD% from buildStamp and %APP_ICON% from iconMark. It runs before
+// Vite's own %ENV% replacement, which leaves names it doesn't know alone.
 function appWords() {
   const origin = String(process.env.VITE_APP_URL || APP_ORIGIN).replace(/\/+$/, '')
-  const words = { APP_NAME, APP_DESCRIPTION, APP_ORIGIN: origin, APP_BUILD: buildStamp() }
+  const words = { APP_NAME, APP_DESCRIPTION, APP_ORIGIN: origin, APP_BUILD: buildStamp(), APP_ICON: iconMark() }
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   return {
     name: 'app-words',
     transformIndexHtml: {
       order: 'pre',
-      handler: (html) => html.replace(/%(APP_NAME|APP_DESCRIPTION|APP_ORIGIN|APP_BUILD)%/g, (_, key) => esc(words[key])),
+      handler: (html) => html.replace(/%(APP_NAME|APP_DESCRIPTION|APP_ORIGIN|APP_BUILD|APP_ICON)%/g, (_, key) => esc(words[key])),
     },
   }
 }
@@ -254,7 +259,9 @@ export default defineConfig({
         // Workbox's own code goes in sw.js too, and the app's parts, which
         // oneWorker puts there, are no files for it to keep.
         inlineWorkboxRuntime: true,
-        globIgnores: ['**/node_modules/**/*', ...WORKER_PARTS],
+        // favicon.ico is for what can't draw the SVG, so no device is made
+        // to fetch it with the app.
+        globIgnores: ['**/node_modules/**/*', 'favicon.ico', ...WORKER_PARTS],
         // The web fonts are self-hosted (src/ui/fonts.css, @fontsource): their
         // woff2 files are build assets, so the precache glob above already
         // carries them and the type works offline with no runtime caching.

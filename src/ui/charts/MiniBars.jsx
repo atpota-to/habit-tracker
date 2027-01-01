@@ -1,3 +1,4 @@
+import DashedOutline from '../DashedOutline.jsx'
 import s from './MiniBars.module.css'
 
 /**
@@ -67,7 +68,9 @@ export default function MiniBars({
                   key={i}
                   className={s.pending}
                   style={{ height: pendingValue == null ? '50%' : `max(10px, ${pct(pendingValue)})` }}
-                />
+                >
+                  <DashedOutline radius={6} />
+                </span>
               )
             }
             return <span key={i} className={s.empty} />

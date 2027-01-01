@@ -12,9 +12,11 @@
   padding: 0 0 var(--s-3);
 }
 
-/* Desktop: the search field in the header, narrow enough to leave the title whole beside the inspector. */
+/* Desktop: the search field in the header, narrow enough to leave the title
+   whole beside the inspector, and never narrower than its placeholder with
+   the key hint after it (at 180px "Search trackers" was cut mid-word). */
 .deskSearch {
-  width: clamp(180px, 18vw, 320px);
+  width: clamp(204px, 18vw, 320px);
 }
 
 /* Phone: the List | Board switch across the width (D4). */
@@ -161,6 +163,7 @@
 
 /* The bare selects bring 8px of their own: -2px puts "This week" at 22px (D5). */
 .boardTools {
+  /* The bare selects' and a text button's own padding runs out to the page's edge. */
   margin: 6px -4px 0 -2px;
   min-height: var(--target);
   display: flex;
@@ -168,6 +171,62 @@
   justify-content: space-between;
   gap: var(--s-2);
   flex-wrap: wrap;
+}
+
+/* What a press does while the tiles are being edited, in the tools' row. */
+.editHint {
+  flex: 1 1 0%;
+  min-width: 0;
+  margin: 0 0 0 8px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-2);
+}
+
+/* The sheet of pictures (TileSheet.jsx): each a tile under a radio that
+   covers it, so the whole tile is the target and the platform runs the
+   group. Two across at every size, as a phone's half tiles. */
+.pictures {
+  --tile-ground: var(--surface);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+  margin: 0;
+  /* Room for the chosen one's ring and disc, which reach past its edge. */
+  padding: var(--s-2) var(--s-1) var(--s-1);
+  border: 0;
+  min-width: 0;
+}
+
+.picture {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.pictureInput {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pictureInput:checked + .pictureTile {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink);
+}
+
+.pictureInput:focus-visible + .pictureTile {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: 5px;
+}
+
+.boardTools[data-edits] {
+  margin-right: 0;
 }
 
 .boardGroups {

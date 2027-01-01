@@ -64,7 +64,7 @@ import { formatFixed, formatNum } from './format.js'
 import { parseRollupExpr, evalRollup } from './analytics.js'
 import { dayKey, shortDate } from './dates.js'
 import { generateRkey } from './tid.js'
-import { DIMENSIONS, decimalsFor, isDimension, isUnitOf, measureFields, pickedUnit, viewerSystem } from './units.js'
+import { DIMENSIONS, cleanPrecision, decimalsFor, isDimension, isUnitOf, measureFields, pickedUnit, viewerSystem } from './units.js'
 import { figureDecimals, figureUnit, isMeasured, measuredFigure, measuredFigureStored, storedToDisplayNumber } from './figures.js'
 import { inputText, typedToStored } from './figureHelpers.js'
 import { isMovingField, movingText, movingUnitSeconds, parseMoving } from './workout.js'
@@ -162,8 +162,9 @@ export function detailOf(f) {
  * are made unique, decimals clamp to 0..6, a rating's labels and a choice's
  * vocabulary are trimmed. A measured number row (`dimension` + `unitPick`)
  * writes `units.measureFields` (the dimension, the base unit and scale, and
- * the owner's pin when their `system` wouldn't give them that unit) in place
- * of its typed unit and step. With `withVisibility` (a form outside a space,
+ * the owner's pin when their `system` wouldn't give them that unit), and how
+ * precise its owner chose to read it (D-54), in place of its typed unit and
+ * step. With `withVisibility` (a form outside a space,
  * P8.3) a row's 'unlisted' or 'private' is written as the column's last key;
  * 'public', and anything unknown, never is (absent means public).
  */
@@ -183,6 +184,8 @@ export function serializeFields(rows, { system = viewerSystem(), withVisibility 
     if (f.required) field.required = true
     if (f.type === 'number' && isDimension(f.dimension)) {
       Object.assign(field, measureFields(f.dimension, isUnitOf(f.unitPick, f.dimension) ? f.unitPick : null, system))
+      const precision = cleanPrecision(f.precision, f.dimension)
+      if (precision) field.precision = precision
     } else if (f.type === 'number' || f.type === 'duration') {
       if ((f.unit || '').trim()) field.unit = f.unit.trim()
       field.scale = Math.max(0, Math.min(6, Math.floor(Number(f.scale) || 0)))
@@ -240,6 +243,8 @@ export function fieldsToRows(fields, makeId = generateRkey, { system = viewerSys
       row.unitPick = pickedUnit(f, system)
       row.unit = ''
       row.scale = decimalsFor(row.unitPick)
+      const precision = cleanPrecision(f.precision, f.dimension)
+      if (precision) row.precision = precision
     }
     if (HIDDEN_VISIBILITIES.has(f.visibility)) row.visibility = f.visibility
     return row

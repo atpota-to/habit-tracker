@@ -714,7 +714,7 @@ group('the code that counts a source is the one COUNTED_AS is of', () => {
   const mark = createHash('sha256')
   for (const c of code) mark.update(transformSync(c.replace(/^export /, ''), { minifyWhitespace: true }).code)
   const got = mark.digest('hex').slice(0, 12)
-  ok(COUNTED_AS === 1 && got === '26274c3a1086', `it has changed: where the same records now count as anything else, raise COUNTED_AS in src/state/countedSources.js; then this is ${got}`)
+  ok(COUNTED_AS === 1 && got === '0dba9c86bc00', `it has changed: where the same records now count as anything else, raise COUNTED_AS in src/state/countedSources.js; then this is ${got}`)
 })
 
 console.log(`\n${checks - failures}/${checks} checks passed`)

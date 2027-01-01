@@ -28,10 +28,11 @@ const decimalsOf = (step) => {
  *   "5.9 km"): drag it left or right, or use the arrow keys (one step),
  *   Page Up and Page Down (ten steps), Home and End;
  * - tapping it, pressing Enter on it or typing a digit swaps in a real
- *   <input type="text" inputMode="decimal"> to type the value. A tap or
- *   Enter selects the current value (typing replaces it); a digit starts the
- *   new value with that digit, caret after it. Enter or leaving the field
- *   keeps it; Esc puts the old value back.
+ *   <input type="text"> to type the value (inputMode "decimal", or
+ *   "numeric" where it keeps no places). A tap or Enter selects the current
+ *   value (typing replaces it); a digit starts the new value with that digit,
+ *   caret after it. Enter or leaving the field keeps it; Esc puts the old
+ *   value back.
  *
  * The nudges never take the native disabled state at a limit (focus would
  * fall to <body>): they keep focus, say aria-disabled and ignore presses.
@@ -229,7 +230,7 @@ const AmountInput = forwardRef(function AmountInput({
               className={s.field}
               style={fitLen(draft)}
               type="text"
-              inputMode="decimal"
+              inputMode={decimals ? 'decimal' : 'numeric'}
               autoComplete="off"
               enterKeyHint="done"
               // It only opens on a tap, Enter or a digit, so a touch device

@@ -154,12 +154,18 @@ a.name::before {
   box-shadow: inset 0 0 0 1.5px var(--rule);
 }
 
+/* These two's outline is ui/DashedOutline. */
+.cell[data-kind='pending'],
+.cell[data-kind='partial'] {
+  position: relative;
+}
+
 .cell[data-kind='pending'] {
-  border: 2px dashed var(--line-dash);
+  --dashes: var(--line-dash);
 }
 
 .cell[data-kind='partial'] {
-  border: 2px dashed var(--l-mark);
+  --dashes: var(--l-mark);
   color: var(--l-ink);
 }
 

@@ -52,12 +52,19 @@ extension View {
         }
     }
 
-    /// The dashed outline of something still to come.
-    func dashedOutline(_ color: Color = Palette.lineDash, width: CGFloat = 2, in shape: some InsettableShape) -> some View {
+    /// The dashed outline of something still to come: fine dashes, a whole
+    /// number of them round the box (`DashedOutlineGeometry`).
+    func dashedOutline(_ color: Color = Palette.lineDash, in shape: RoundedRectangle) -> some View {
         overlay {
-            shape.strokeBorder(color, style: StrokeStyle(lineWidth: width, dash: [4, 3]))
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            GeometryReader { box in
+                let width = DashedOutlineGeometry.width
+                let dashes = DashedOutlineGeometry.dashes(
+                    width: box.size.width - width, height: box.size.height - width,
+                    radius: shape.cornerSize.width - width / 2)
+                shape.strokeBorder(color, style: StrokeStyle(lineWidth: width, dash: dashes.map { CGFloat($0) }))
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 

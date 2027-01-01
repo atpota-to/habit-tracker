@@ -1,3 +1,4 @@
+import DashedOutline from '../DashedOutline.jsx'
 import s from './MiniLine.module.css'
 
 /**
@@ -95,7 +96,11 @@ export default function MiniLine({
             />
           ),
         )}
-        {showPending && <span className={s.pending} style={{ left: `${x(today)}%`, top: `${pendingY}%` }} />}
+        {showPending && (
+          <span className={s.pending} style={{ left: `${x(today)}%`, top: `${pendingY}%` }}>
+            <DashedOutline radius={7} />
+          </span>
+        )}
       </div>
       {labels && (
         <div className={s.labels} aria-hidden="true">

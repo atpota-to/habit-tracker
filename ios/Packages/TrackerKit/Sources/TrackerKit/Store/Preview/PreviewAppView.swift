@@ -398,7 +398,7 @@ struct PreviewAppView: Sendable {
     }
 
     /// `computeViews`: sql/014 discovery, sql/033's feed entries, sql/018
-    /// referrals, sql/025's challenge leaderboard and sql/035's levels.
+    /// referrals, sql/036's challenge leaderboard and sql/035's levels.
     private static func views(_ tables: [String: [JSONObject]], people: PreviewPeople, exempt: Set<String>) -> [String: [JSONObject]] {
         func rows(_ name: String) -> [JSONObject] { tables["trackerapp_\(name)_records"] ?? [] }
         func did(_ row: JSONObject) -> String? { row["did"]?.stringValue }
@@ -439,7 +439,40 @@ struct PreviewAppView: Sendable {
         value?.stringValue.flatMap { JSDate.parse($0, cal: utc) }.map { utc.dayKey($0) }
     }
 
-    /// Number, time and list challenges: one participant per challenge and
+    /// What sql/036 scores a challenge by (`appview.mjs#boardMeasureOf`), or
+    /// nil for one it can't: a form's total, a latest reading, a game.
+    private static func boardMeasure(_ c: JSONObject) -> String? {
+        let goal = c["goal"]?.objectValue ?? [:]
+        func goalIs(_ key: String, _ value: String) -> Bool { goal[key]?.stringValue == value }
+        let substrate = c["substrate"]?.stringValue ?? ""
+        if substrate == "project" { return "steps" }
+        guard ["number", "time", "list", "dataset"].contains(substrate) else { return nil }
+        if goalIs("type", "streak") { return "days" }
+        if substrate == "dataset" {
+            guard goalIs("type", "reach") else { return nil }
+            if goalIs("basis", "count") { return "rows" }
+            return goalIs("basis", "field") && goalIs("aggregation", "sum") ? "column" : nil
+        }
+        return goalIs("type", "reach") && goalIs("aggregation", "mean") && substrate == "number" ? "average" : "total"
+    }
+
+    /// A column a challenge adds up, in a tracker's record: there, public
+    /// still, and meaning what the challenge's own does.
+    private static func countsColumn(_ key: String?, of tracker: JSONObject?, for c: JSONObject) -> Bool {
+        func column(_ fields: JSONValue?) -> JSONObject? {
+            fields?.arrayValue?.lazy.compactMap(\.objectValue).first { $0["key"]?.stringValue == key }
+        }
+        guard let mine = column(tracker?["record"]?.objectValue?["fields"]), mine["visibility"]?.stringValue != "private" else { return false }
+        guard let theirs = column(c["template"]?.objectValue?["fields"]) else { return true }
+        func word(_ column: JSONObject, _ name: String, _ absent: String) -> String {
+            (column[name]?.stringValue ?? column[name]?.intValue.map(String.init) ?? absent)
+                .trimmingCharacters(in: .whitespaces).lowercased()
+        }
+        return [("type", "number"), ("dimension", ""), ("unit", ""), ("scale", "0")]
+            .allSatisfy { word(mine, $0.0, $0.1) == word(theirs, $0.0, $0.1) }
+    }
+
+    /// Every challenge sql/036 can score: one participant per challenge and
     /// account, scored on a tracker that measures what the challenge does,
     /// whatever its visibility (joining is the grant).
     private static func leaderboard(_ challenges: [JSONObject], _ participants: [JSONObject], _ trackers: [JSONObject],
@@ -447,6 +480,7 @@ struct PreviewAppView: Sendable {
         func text(_ row: JSONObject, _ column: String) -> String? { row[column]?.stringValue }
         let challenge = Dictionary(challenges.map { (text($0, "uri"), $0) }, uniquingKeysWith: { _, last in last })
         let dimension = Dictionary(trackers.map { (text($0, "uri"), text($0, "dimension")) }, uniquingKeysWith: { _, last in last })
+        let byURI = Dictionary(trackers.map { (text($0, "uri"), $0) }, uniquingKeysWith: { _, last in last })
         let byTracker = Dictionary(grouping: entries) { text($0, "tracker_uri") }
 
         var order: [String] = []
@@ -462,23 +496,41 @@ struct PreviewAppView: Sendable {
             if text(p, "created_at") ?? "" >= text(held, "created_at") ?? "" { newest[key] = p }
         }
         return order.compactMap { newest[$0] }.compactMap { p -> JSONObject? in
-            guard let c = challenge[text(p, "challenge_uri")], ["number", "time", "list"].contains(text(c, "substrate")) else { return nil }
+            guard let c = challenge[text(p, "challenge_uri")], let measure = boardMeasure(c) else { return nil }
             if let allowed = c["allowlist"]?.arrayValue, !allowed.isEmpty, !allowed.contains(p["did"] ?? .null) { return nil }
             let tracker = text(p, "tracker_uri")
             guard (dimension[tracker] ?? nil) == text(c, "dimension") else { return nil }
+            let byDays = measure == "days"
+            func row(_ total: JSONValue, _ days: Int) -> JSONObject {
+                ["challenge_uri": p["challenge_uri"] ?? .null, "participant_did": p["did"] ?? .null,
+                 "participant_handle": p["handle"] ?? .null, "total": total, "days_logged": .int(days),
+                 "rank_by": byDays ? "days_logged" : "total", "score": byDays ? .int(days) : total, "measure": .string(measure)]
+            }
+            if measure == "steps" {
+                guard let mine = byURI[tracker], text(mine, "did") == text(p, "did") else { return nil }
+                let steps = mine["record"]?.objectValue?["milestones"]?.arrayValue ?? []
+                return row(.int(steps.count { $0.objectValue?["done"] == .bool(true) && !jsTruthy($0.objectValue?["trackerUri"]) }), 0)
+            }
+            let key = c["goal"]?.objectValue?["key"]?.stringValue
+            if measure == "column", !countsColumn(key, of: byURI[tracker], for: c) { return nil }
             let (from, to) = (date(c["start_date"]), date(c["end_date"]))
             let counted = (byTracker[tracker] ?? []).filter { e in
                 let day = text(e, "entry_date") ?? ""
                 return text(e, "did") == text(p, "did") && (from.map { day >= $0 } ?? true) && (to.map { day <= $0 } ?? true)
             }
             guard !counted.isEmpty else { return nil }
-            let values = counted.compactMap { $0["value"]?.intValue }
-            let total: JSONValue = values.isEmpty ? .null : .int(values.reduce(0, &+))
-            let days = JSONValue.int(Set(counted.map { text($0, "entry_date") }).count)
-            let byDays = c["goal"]?.objectValue?["type"]?.stringValue == GoalType.streak.rawValue
-            return ["challenge_uri": p["challenge_uri"] ?? .null, "participant_did": p["did"] ?? .null,
-                    "participant_handle": p["handle"] ?? .null, "total": total, "days_logged": days,
-                    "rank_by": byDays ? "days_logged" : "total", "score": byDays ? days : total]
+            func figure(_ entry: JSONObject) -> Int? {
+                guard measure == "column" else { return entry["value"]?.intValue }
+                return entry["fields"]?.arrayValue?.lazy.compactMap(\.objectValue).first { $0["key"]?.stringValue == key }?["value"]?.intValue
+            }
+            let values = counted.compactMap(figure), sum = values.reduce(0, &+)
+            let total: JSONValue = switch measure {
+            case "rows": .int(counted.count)
+            case _ where values.isEmpty: .null
+            case "average": .double(Double(sum) / Double(values.count))
+            default: .int(sum)
+            }
+            return row(total, Set(counted.map { text($0, "entry_date") }).count)
         }
     }
 

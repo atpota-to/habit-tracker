@@ -8,8 +8,9 @@
 // app can't know. Where a measure survives, the record's `unit` and `scale`
 // are the dimension's base unit and scale (D-24: a reader that knows nothing
 // about dimensions still reads a true figure, "5230 m"), and the owner's pin
-// (`unitOverride`) survives only when it is a unit of that dimension. A
-// rollup's dimension is worked out from its expression, never pinned.
+// (`unitOverride`) survives only when it is a unit of that dimension, as does
+// how precise they chose to read it (`precision`, D-54). A rollup's dimension
+// is worked out from its expression, never pinned.
 //
 // The store runs it as a backstop on every tracker it creates (copies,
 // challenge clones, first-run seeds) and every update it writes
@@ -20,41 +21,47 @@
 // free-text record is written exactly as before; otherwise a shallow copy.
 // scripts/check-you.mjs asserts it.
 
-import { DIMENSIONS, isDimension, isUnitOf } from './units.js'
+import { DIMENSIONS, cleanPrecision, isDimension, isUnitOf } from './units.js'
 
 const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o)
 
-// Both measured keys off a spec, or the spec itself when it has neither.
+// The measured keys off a spec, or the spec itself when it has none.
 function withoutMeasure(spec) {
-  if (spec.dimension === undefined && spec.unitOverride === undefined) return spec
+  if (spec.dimension === undefined && spec.unitOverride === undefined && spec.precision === undefined) return spec
   const out = { ...spec }
   delete out.dimension
   delete out.unitOverride
+  delete out.precision
   return out
 }
 
 // A spec that may measure (a number tracker's value, a form column): with a
-// known dimension and `allowed`, its base unit and scale forced and a pin from
-// another dimension dropped; otherwise both measured keys dropped.
+// known dimension and `allowed`, its base unit and scale forced and a pin or a
+// precision from another dimension dropped; otherwise the measured keys go.
 function cleanSpec(spec, allowed) {
   if (!isObject(spec)) return spec
   if (!allowed || !isDimension(spec.dimension)) return withoutMeasure(spec)
   const dim = DIMENSIONS[spec.dimension]
   const badPin = spec.unitOverride !== undefined && !isUnitOf(spec.unitOverride, spec.dimension)
-  if (spec.unit === dim.base && spec.scale === dim.scale && !badPin) return spec
+  const badPrecision = spec.precision !== undefined && !cleanPrecision(spec.precision, spec.dimension)
+  if (spec.unit === dim.base && spec.scale === dim.scale && !badPin && !badPrecision) return spec
   const out = { ...spec, unit: dim.base, scale: dim.scale }
   if (badPin) delete out.unitOverride
+  if (badPrecision) delete out.precision
   return out
 }
 
-// A rollup never carries a pin, and only a dimension the app knows.
+// A rollup never carries a pin or a precision, and only a dimension the app knows.
 function cleanRollup(r) {
   if (!isObject(r)) return r
-  const dropPin = r.unitOverride !== undefined
+  const dropPin = r.unitOverride !== undefined || r.precision !== undefined
   const dropDim = r.dimension !== undefined && !isDimension(r.dimension)
   if (!dropPin && !dropDim) return r
   const out = { ...r }
-  if (dropPin) delete out.unitOverride
+  if (dropPin) {
+    delete out.unitOverride
+    delete out.precision
+  }
   if (dropDim) delete out.dimension
   return out
 }
@@ -78,8 +85,8 @@ const amount = (v) => (v.inputMethod == null || v.inputMethod === 'value') && !v
 
 /**
  * A tracker record's value (`substrate` is its collection's: number, time,
- * list, dataset, game, project) with `dimension`/`unitOverride` kept only
- * where they measure. The same object when nothing changes.
+ * list, dataset, game, project) with `dimension`, `unitOverride` and
+ * `precision` kept only where they measure. The same object when nothing changes.
  */
 export function cleanMeasure(substrate, value) {
   if (!isObject(value) || !substrate) return value

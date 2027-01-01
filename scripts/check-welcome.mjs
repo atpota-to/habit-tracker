@@ -165,7 +165,7 @@ group('landing model · a whole week whatever day someone visits', () => {
       const st = m.tiles[2].model
       const run = (st.chart?.days || []).slice(0, -1).reverse().findIndex((d) => d !== 'done')
       const boxes = run === -1 ? (st.chart?.days || []).length - 1 : run
-      ok(Number(st.value) === boxes && boxes > 0, `${label}: Stretch's ${st.value} days running matches its ${boxes} done boxes`)
+      ok(Number(st.value) === boxes && boxes > 0, `${label}: Stretch's ${st.value} day streak matches its ${boxes} done boxes`)
       const mood = m.tiles.find((t) => t.tracker.value.name === 'Mood').model
       ok((mood.chart?.values || []).slice(0, 6).every((v) => v != null), `${label}: six days of mood before today`)
       if (day < 25) {
@@ -331,7 +331,7 @@ group('landing play · each press logs, adds up, and comes back', () => {
   // Stretch: today's box.
   r = press('stretch')
   t = playedTile(r.board, 'stretch')
-  ok(t.model.value === '6' && !t.model.chart.days.includes('pending') && t.press.pressed === true, `Stretch ticks today (${t.model.value} days running)`)
+  ok(t.model.value === '6' && !t.model.chart.days.includes('pending') && t.press.pressed === true, `Stretch ticks today (${t.model.value} day streak)`)
   r = press('stretch')
   ok(tileModels(r.board.tiles) === opened, 'Stretch pressed again is as it opened')
 

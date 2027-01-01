@@ -348,7 +348,12 @@ private struct TileContent<Chart: View>: View {
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 9 }
             }
         }
+        .padding(.vertical, CGFloat(titleSize == .md ? (TypeRole.rowSm.spec.line - Self.nameLine) / 2 : 0))
     }
+
+    /// A name's lines are set closer than a row's, so one of two lines reads
+    /// as one name. The head's padding gives back what a single line loses.
+    private static var nameLine: Double { 17 }
 
     private var longestWord: String {
         title.components(separatedBy: .whitespaces).max { $0.count < $1.count } ?? title
@@ -357,7 +362,7 @@ private struct TileContent<Chart: View>: View {
     private func name(_ title: String) -> some View {
         HStack(spacing: 6) {
             switch titleSize {
-            case .md: words(title, .rowSm, weight: .heavy)
+            case .md: words(title, .rowSm, weight: .heavy, line: Self.nameLine)
             // Two lines, and at the largest text all it needs: none of a name is cut there.
             case .lg: words(title, .section).lineLimit(textSize.isAccessibilitySize ? nil : 2)
             }
@@ -430,8 +435,8 @@ private struct TileContent<Chart: View>: View {
         words(HandleBreaks.within(note), .caption, weight: weight)
     }
 
-    private func words(_ words: String, _ role: TypeRole, weight: ConceptWeight? = nil) -> some View {
-        Text(verbatim: words).type(role, weight: weight)
+    private func words(_ words: String, _ role: TypeRole, weight: ConceptWeight? = nil, line: Double? = nil) -> some View {
+        Text(verbatim: words).type(role, weight: weight, line: line)
             .fixedSize(horizontal: false, vertical: true)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

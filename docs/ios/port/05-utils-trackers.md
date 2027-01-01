@@ -214,13 +214,11 @@ relies on the default.
    `id`s for fields/rollups/milestones, an unscaled `step`, `polarity` (never
    stored). Figures become scaled integers only inside `buildFields`; the
    goal is the exception (it is held already scaled, in its stored shape).
-3. **Two different `clamp6`.** `trackerDraft.js`:
-   `Math.max(0, Math.min(6, Number(n) || 0))` (no truncation: `'1.5'` → `1.5`).
-   `trackerForm.js` and `onboardingPresets.js`:
+3. **One `clamp6`.** `trackerDraft.js`, `trackerForm.js` and
+   `onboardingPresets.js` each have
    `Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))`. Swift keeps scale an
-   `Int` everywhere and truncates; note the one divergence (a fractional
-   string scale reaching `trackerDraft.buildFields`, which no editor produces;
-   open question 1).
+   `Int` everywhere and truncates. (`trackerDraft.js`'s didn't truncate until
+   2027-01-01, web plan P7.15; Swift already did: open question 1.)
 4. **The sum-goal rule.** For a number tracker whose goal is
    `reach` + `aggregation: 'sum'`, a typed amount and a quick pick **add** to
    the day (`op: 'add'`); anything else **sets** the day. History's Edit always
@@ -1496,7 +1494,7 @@ out = { min, max }; if labels.some(l => l) → out.labels = labels   // blanks k
 ```
 substrate, inputMethod = draft
 config = draft.config || {}
-scale = clamp6(config.scale)                      // max(0, min(6, Number(n) || 0)), NOT truncated
+scale = clamp6(config.scale)                      // max(0, min(6, trunc(Number(n) || 0)))
 base = { name: (draft.name || '').trim() }
 if draft.visibility ∈ {'public','unlisted'} → base.visibility
 if description.trim() → base.description = trimmed
@@ -2402,7 +2400,7 @@ pickWords = s.presets.slice(0, 2).map(p => figures.pickName(s, p, { owner: true 
 open = figures.isMeasured(s) ? zero(figures.figureDecimals(s, { owner: true })) : zero(s.scale)      // zero(k) = formatFixed(0, clamp6(k))
 defaults: card = { kind: 'yesno' }, action = 'Log', tile = { value: '0', unit: 'this week', chart: 'bars' }
 k = kindOf(d)
-yesno  → card { kind: 'yesno' }; action 'Done'; tile { value: '0', unit: 'days in a row', chart: 'boxes' }
+yesno  → card { kind: 'yesno' }; action 'Done'; tile { value: '0', unit: 'day streak', chart: 'boxes' }
 count  → card { kind: 'count', value: '0', unit, picks: pickWords }; action `+${s.step || 1}`
          target = paceFor({ substrate: 'number', value: { inputMethod: 'counter', scale: s.scale, goal: d.goal?.type ? d.goal : undefined } })
          tile = target ? { value: '0', unit: unit ? `${unit} today` : 'today', chart: 'ring', max: Math.round(target * 10) / 10 }
@@ -6006,7 +6004,8 @@ number: scale, unit, input, g; byDate = valuesByDate(week) (the WEEK's entries)
        chart: { values, ...ax, label: `${name}, ${withUnit(fmtReal(total, scale), unit)} ${scope}` }, action, summary: `${name}, ${withUnit(fmtReal(total, scale), unit)} ${scope}` }
  toggle: days = cols.map(c => future ? 'future' : today ? (r >= 1 ? 'done' : 'pending') : (r >= 1 ? 'done' : 'missed')); kept = done count
    streak → n = Number(deriveGoalStatus(tracker, entries, { now })?.current) || 0
-            → { kind: 'boxes', value: String(n), unit: n === 1 ? 'day running' : 'days running', chart: { days }, summary: `${name}, ${n}-day streak, ${kept} days done ${scope}` }
+            → { kind: 'boxes', value: String(n), unit: `${streakPeriod(goal)} streak`, chart: { days }, summary: `${name}, ${n}-${streakPeriod(goal)} streak, ${kept} days done ${scope}` }
+              // streakPeriod(g) = PERIOD_LABEL[g?.cadence?.frequency] || 'day' (web spec §10.60; the row's `${n}-${period} streak` asks it too)
    past = non-future count → { kind: 'boxes', value: String(kept), unit: `of ${plural(past, 'day', 'days')}`, chart: { days }, summary: `${name}, ${kept} of ${past} days done ${scope}` }
  rating: min/max (finite else 1/5); values = cols.map(future ? null : dayReal); vals = non-null
    mean = vals.length ? round(avg, 1) : null; pending = thisWeek && todayReal == null
@@ -6855,7 +6854,8 @@ item || entry → { kind: 'entry', uri, entry, item }
 
 - `deleteActionFor(tracker)`: `{ number: 'clearDay', time: 'deleteTimeEntry', list: 'deleteListEntry', dataset: 'deleteRow', game: 'deleteGameSession' }[substrate] || null`.
 - `photoCount(entry)`: `images` array → count of `img && img.image`.
-- `deletedWords(photos = 0)`: `!(photos > 0)` → `'Entry deleted'`; 1 →
+- `deletedWords(photos = 0, entries = 1)`: `!(photos > 0)` → `'Entry deleted'`,
+  or `'2 entries deleted'` for more than one (web D-59); 1 →
   `'Entry and its photo deleted'`; else `Entry and its ${photos} photos deleted`.
 - `deleteEntry(tracker, entry, { actions, toast = null, milestoneId = null, confirm = null })` (async):
 
@@ -6866,9 +6866,11 @@ milestoneId → await actions.toggleMilestone(tracker, milestoneId); true       
 name = deleteActionFor; !name || actions[name] not a function → false
 photos = photoCount(entry)
 photos && (confirm is not a function || !(await confirm({ photos }))) → false     // never deleted without asking (since 80b1978)
-clearDay → await actions.clearDay(tracker, entry.value?.date || null); else await actions[name](tracker, entry)
+gone = [entry]
+clearDay → all = await actions.clearDay(tracker, entry.value?.date || null); gone = [entry, ...all without entry's rkey]   // web D-59
+else await actions[name](tracker, entry)
 toast: photos → toast(deletedWords(photos), 'info')                              // two arguments, no Undo
-       else toast(deletedWords(0), 'info', 6000, { label: 'Undo', onAction: () => actions.restoreEntry(tracker, entry) })
+       else toast(deletedWords(0, gone.length), 'info', 6000, { label: 'Undo', onAction: () => gone.forEach(e => actions.restoreEntry(tracker, e)) })
 → true
 ```
 
@@ -9624,7 +9626,7 @@ public struct EditTarget: Sendable, Hashable {
 }
 public enum DeleteAction: String, Sendable { case clearDay, deleteTimeEntry, deleteListEntry, deleteRow, deleteGameSession }
 public protocol EntryDeleteActions: Sendable {
-    func clearDay(_ t: TrackerRef, date: String?) async
+    func clearDay(_ t: TrackerRef, date: String?) async -> [EntryRef]      // what it deleted (web D-59)
     func deleteTimeEntry(_ t: TrackerRef, _ e: EntryRef) async
     func deleteListEntry(_ t: TrackerRef, _ e: EntryRef) async
     func deleteRow(_ t: TrackerRef, _ e: EntryRef) async
@@ -12555,7 +12557,7 @@ Tiles (`tileModel(T, E, { now, ctx })`):
 |---|---|
 | Run | `kind 'bars'`, `value unit` `14.1 of 20 km`, `chart.pending 5.9`, non-null values `8,6.1` |
 | Water | `ring`, `chart 5/8`, `action.kind 'step'` |
-| Stretch | `boxes`, `5 days running`, days `missed,done,done,done,done,done,pending` |
+| Stretch | `boxes`, `5 day streak`, days `missed,done,done,done,done,done,pending` |
 | Mood | `line`, `meta 'Average 3.3 · not rated today'`, `metaShort 'Average 3.3'` |
 | Strength | `session`, rows `Squat 5×5 · 80 kg \| Bench 5×5 · 55 kg`, `meta '2 of 3 this week'` |
 | Garden log | `quote`, `chart.when 'Thursday'` |
@@ -13203,7 +13205,7 @@ The shape of every preset is the bracketed first word in section 2.33.4.
 |---|---|---|---|
 | Run | `14.1` / `of 20 km` | note `5.9 km to go` | `Run, 14.1 of 20 km this week, 5.9 km to go` |
 | Water | `''` / `''` (the ring: `chart { value: 5, max: 8 }`, action `{ kind: 'step', step: 1, label: 'Add 1 to Water' }`) | | `Water, 5 of 8 glasses today` |
-| Stretch | `5` / `days running` (`chart.days` `missed, done ×5, pending`) | | `Stretch, 5-day streak, 5 days done this week` |
+| Stretch | `5` / `day streak` (`chart.days` `missed, done ×5, pending`) | | `Stretch, 5-day streak, 5 days done this week` |
 | Mood | `''` / `''` (`chart.values [3, 4, 2, 3, 4, 4, null]`, min 1, max 5, `baseline 3.3`) | meta `Average 3.3 · not rated today`, metaShort `Average 3.3` | `Mood, average 3.3 this week, not rated today` |
 | Reading | `4h 31m` / `''` (`Fiction 2h 40m`, `Non-fiction 1h 51m`) | caption `Fiction 59%` | `Reading, 4h 31m this week` |
 | Kitchen reno | `5 of 9` / `''` | caption `Next: Splashback` | `Kitchen reno, 5 of 9 steps done, next Splashback` |
@@ -14192,7 +14194,7 @@ trailing space); `(null, 5)` → `{ ok: true }`;
 | Run (km scale 1, reach sum 200 weekly) | `14.1 of 20 km` |
 | Strength (dataset, count 3 weekly) | `2 of 3` |
 | Garden log (note) | `2 notes` |
-| Meditate (13 days running) | `13-day streak` |
+| Meditate (13 days in a row) | `13-day streak` |
 | Weight (kg scale 1, 718 down to 714) | `−0.4 kg` |
 | Reading (time) | `4h 31m` |
 | Darts (game: win, loss, draw) | `3 played · 1 won` |
@@ -14306,11 +14308,10 @@ folders `f1 Health [water, floss, oldOne, a challenge]`, `f2 Empty []`,
 Numbered as the sections above cite them. Each says what the JS does and
 what this spec recommends; none blocks starting the port.
 
-1. **Two `clamp6`s.** `trackerDraft.buildFields` clamps a scale without
-   truncating (`'1.5'` → 1.5); `trackerForm` and `onboardingPresets`
-   truncate. No editor produces a fractional scale, so Swift keeps `scale:
-   Int` and truncates everywhere. Confirm that a fractional scale from a
-   foreign record is not worth preserving.
+1. **Two `clamp6`s. Settled (2027-01-01).** `trackerDraft.buildFields`
+   clamped a scale without truncating (`'1.5'` → 1.5) where `trackerForm` and
+   `onboardingPresets` truncate. The web truncates there too now (web plan
+   P7.15: a fraction is no number a record can hold), as Swift does.
 2. **`scaleOf(t) = t.value.scale || 0` is not clamped** (page, tiles,
    kept): a stored string `"2"` would flow into JS arithmetic as a string
    (`10 ** "2"` works, `"2" + 1` does not). Swift reads 01's

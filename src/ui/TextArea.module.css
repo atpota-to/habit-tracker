@@ -28,7 +28,7 @@
 
 .count {
   align-self: flex-end;
-  padding: 0 var(--s-1);
+  padding: 0 6px;
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
   font-weight: var(--fw-bold);

@@ -509,13 +509,16 @@ export function inputWords(draft) {
    Precision
    ========================================================================== */
 
-/** "How precise" as D8 draws it: 5 | 5.2 | 5.25 (scale 0, 1, 2). */
-export function precisionOptions(current = 0) {
+/**
+ * "How precise" as D8 draws it: 5 | 5.2 | 5.25 (scale 0, 1, 2). `offered`
+ * names the places a measured unit takes (units.placesOffered, D-54).
+ */
+export function precisionOptions(current = 0, offered = null) {
   const opts = [
     { value: 0, label: '5' },
     { value: 1, label: formatNum(5.2) },
     { value: 2, label: formatNum(5.25) },
-  ]
+  ].filter((o) => !offered || offered.includes(o.value))
   const s = clamp6(current)
   if (s > 2) opts.push({ value: s, label: formatFixed(5.25, s) })
   return opts
@@ -524,9 +527,9 @@ export function precisionOptions(current = 0) {
 /**
  * Change an amount's precision: the quick picks are real-valued strings in
  * the draft, so they stay as typed; a goal is stored scaled, so it is
- * rescaled to read the same figure at the new precision. A measured amount
- * reads at its unit's places (the control is hidden), and its goal is in the
- * base unit, so only the hidden free-text precision moves.
+ * rescaled to read the same figure at the new precision. A measured amount's
+ * is another choice (`setPlaces`) and its goal is in the base unit, so only
+ * the hidden free-text precision moves.
  */
 export function setPrecision(draft, scale) {
   const from = clamp6(draft?.config?.scale)
@@ -551,22 +554,24 @@ export function setPrecision(draft, scale) {
 // draft never carries either key. A draft has no uri: only its owner edits
 // it, so every figure here reads as the owner's (`owner: true`).
 
-// A spec's measure ({ dimension, unitPick } → { dimension, unit, scale,
-// measure }): the pick, else the system's unit; null for free text.
+// A spec's measure ({ dimension, unitPick, precision } → { dimension, unit,
+// scale, places, measure }): the pick, else the system's unit; null for free text.
 function measureState(spec, system) {
   const dim = spec?.dimension
   if (!U.isDimension(dim)) return null
   const unit = U.isUnitOf(spec.unitPick, dim) ? spec.unitPick : U.pickedUnit({ dimension: dim }, system)
-  return { dimension: dim, unit, scale: U.DIMENSIONS[dim].scale, measure: U.measureOfSpec({ dimension: dim }) }
+  const measure = U.measureOfSpec({ dimension: dim, precision: spec.precision })
+  return { dimension: dim, unit, scale: U.DIMENSIONS[dim].scale, places: U.decimalsOf(measure, unit), measure }
 }
 
 /**
  * What an amount draft measures, or null (free text, or not an amount: a
  * count, a toggle, a rating, one that logs itself never measure).
  *
- * @returns {null | { dimension, unit, scale, measure }}
+ * @returns {null | { dimension, unit, scale, places, measure }}
  *   unit: the unit the owner types and reads (their pick, else their
- *   system's); scale: the base scale the record stores at
+ *   system's); scale: the base scale the record stores at; places: how
+ *   precise they read and type it (their choice, else the unit's own)
  */
 export function draftMeasure(d, { system = U.viewerSystem() } = {}) {
   if (!d || d.substrate !== 'number' || d.inputMethod !== 'value' || d.connection) return null
@@ -659,8 +664,8 @@ function roundPresets(rows, scale) {
 }
 
 const dropMeasureKeys = (spec) => {
-  if (!spec || (spec.dimension === undefined && spec.unitPick === undefined)) return spec
-  const { dimension, unitPick, ...rest } = spec
+  if (!spec || (spec.dimension === undefined && spec.unitPick === undefined && spec.precision === undefined)) return spec
+  const { dimension, unitPick, precision, ...rest } = spec
   return rest
 }
 
@@ -680,7 +685,8 @@ function remeasure(spec, dimension, unit, system) {
     const typed = String(spec.unit || '').trim()
     const known = typed ? U.recogniseUnit(typed) : null
     out.unit = typed && (!known || known.unit === old.unit) ? spec.unit : old.unit
-    out.scale = clamp6(spec.scale ?? U.decimalsFor(old.unit))
+    // As precise as they chose while it measured, if they did.
+    out.scale = clamp6(old.places !== U.decimalsFor(old.unit) ? old.places : spec.scale ?? old.places)
     const to = out.scale
     return { spec: out, move: (v) => toStored(U.storedToDisplay(v, old.measure, { unit: old.unit }), to), roundTo: to }
   }
@@ -695,7 +701,7 @@ function remeasure(spec, dimension, unit, system) {
   const next = U.measureOfSpec({ dimension })
   // What a stored figure read before, as a number in the new pick, to base.
   const read = old ? (v) => U.storedToDisplay(v, old.measure, { unit: old.unit }) : (v) => fromStored(v, clamp6(spec.scale))
-  return { spec: { ...spec, dimension, unitPick: pick }, move: (v) => U.displayToStored(read(v), next, { unit: pick }) }
+  return { spec: { ...dropMeasureKeys(spec), dimension, unitPick: pick }, move: (v) => U.displayToStored(read(v), next, { unit: pick }) }
 }
 
 /**
@@ -760,6 +766,76 @@ export function setColumnMeasure(d, rowId, dimension, unit = null, { system = U.
     metrics = dropMetricGoals(metrics, (m) => m.basis === 'ratio' && (m.field === key || m.over === key))
   }
   return { ...d, config: { ...d.config, fields }, goal, ...withMetrics(d, metrics) }
+}
+
+/* ---- how precise a measured one is (D-54) -------------------------------------
+   Its owner's choice of places, for reading and typing alone: no entry ever
+   changes, so it stays open once logged. Fewer places round what is set in
+   the form itself (the goal, its targets, the quick picks), as a typed
+   unit's precision does, so a goal never reads as one figure and asks for
+   another ("2.5 L" read as 3). */
+
+// A spec (an amount's config, a column's row) with `places` chosen for its
+// unit: no `precision` key for the unit's own.
+function withPlaces(spec, { unit, dimension }, places) {
+  const { precision: _was, ...rest } = spec
+  const precision = U.precisionFor(unit, places, dimension)
+  return precision ? { ...rest, precision } : rest
+}
+
+// A stored figure → the one it reads as at `places`, the same integer when it
+// reads so already. One that would read 0 goes to the smallest it can show.
+function roundedTo({ unit, measure, places: from }, places) {
+  const at = (n, p) => Number(n.toFixed(p))
+  return (v) => {
+    const read = U.storedToDisplay(v, measure, { unit })
+    if (read == null) return v
+    const shown = at(read, from)
+    const next = at(read, places) || (shown ? Math.sign(shown) * 10 ** -places : 0)
+    return next === shown ? v : U.displayToStored(next, measure, { unit })
+  }
+}
+
+// Quick picks at `places`: one that reads 0 there goes, and one that reads as
+// another before it does.
+function picksAt(rows, places) {
+  const seen = new Set()
+  return roundPresets(rows, places).filter((p) => {
+    const n = Number(p?.value)
+    if (String(p?.value ?? '').trim() === '' || !Number.isFinite(n)) return true
+    const id = `${p.op}|${n}`
+    if (n === 0 || seen.has(id)) return false
+    seen.add(id)
+    return true
+  })
+}
+
+/**
+ * How precise a measured amount is read and typed (`places`, one of
+ * units.placesOffered), in the unit it is picked in.
+ */
+export function setPlaces(d, places, { system = U.viewerSystem() } = {}) {
+  const dm = draftMeasure(d, { system })
+  if (!dm || places === dm.places || !U.placesOffered(dm.unit, dm.dimension).includes(places)) return d
+  const config = withPlaces(d.config, dm, places)
+  if (places > dm.places) return { ...d, config }
+  const round = roundedTo(dm, places)
+  if (Array.isArray(config.presets)) config.presets = picksAt(config.presets, places)
+  return { ...d, config, goal: moveGoal(d.goal, round), ...withMetrics(d, moveMetricGoals(d.metrics, onAmount, round)) }
+}
+
+/** The same for a form's number column (`rowId`), and a goal or a metric's target on it. */
+export function setColumnPlaces(d, rowId, places, { system = U.viewerSystem() } = {}) {
+  const rows = d?.config?.fields
+  const row = Array.isArray(rows) ? rows.find((r) => r && r.id === rowId) : null
+  const cm = columnMeasure(row, { system })
+  if (!cm || places === cm.places || !U.placesOffered(cm.unit, cm.dimension).includes(places)) return d
+  const config = { ...d.config, fields: rows.map((r) => (r === row ? withPlaces(row, cm, places) : r)) }
+  const key = rowKey(row)
+  if (places > cm.places || !key) return { ...d, config }
+  const round = roundedTo(cm, places)
+  const goal = d.goal?.basis === 'field' && d.goal.key === key ? moveGoal(d.goal, round) : d.goal
+  return { ...d, config, goal, ...withMetrics(d, moveMetricGoals(d.metrics, (m) => m.basis === 'field' && m.field === key, round)) }
 }
 
 const rowKey = (r) => String(r?.key || '').trim() || slug(r?.label)
@@ -1351,6 +1427,7 @@ export function shapeOf(d) {
     // A measured amount (D-24): what it measures and the owner's pin, as the record will hold them.
     ...(v.dimension ? { dimension: v.dimension } : {}),
     ...(v.unitOverride ? { unitOverride: v.unitOverride } : {}),
+    ...(v.precision ? { precision: v.precision } : {}),
     // A workout (D-28): its mode and sport, which its words and its distance's units read.
     ...(v.entryMode === 'workout' ? { entryMode: 'workout', ...(v.sport ? { sport: v.sport } : {}) } : {}),
   }
@@ -1412,7 +1489,7 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
   if (k === 'yesno') {
     card = { kind: 'yesno' }
     action = 'Done'
-    tile = { value: '0', unit: 'days in a row', chart: 'boxes' }
+    tile = { value: '0', unit: 'day streak', chart: 'boxes' }
   } else if (k === 'count') {
     card = { kind: 'count', value: '0', unit, picks: pickWords }
     action = `+${formatNum(s.step || 1)}`
@@ -2041,6 +2118,8 @@ export function draftFromTracker(tracker) {
       config.unitPick = pick
       config.unit = ''
       config.scale = U.decimalsFor(pick)
+      const precision = U.cleanPrecision(v.precision, v.dimension)
+      if (precision) config.precision = precision
     } else {
       if (v.unit) config.unit = v.unit
       config.scale = scale
@@ -2127,7 +2206,8 @@ export function keepRowIds(prev, next) {
  * measures (D-24: its entries are stored in that dimension's base unit, or
  * in its free-text unit), a rating's range, and the type, precision and
  * measure of a dataset column that already holds data. The unit a measured
- * one is read in (its pin) never changes a stored figure, so it stays open.
+ * one is read in (its pin) and how precise (D-54) never change a stored
+ * figure, so they stay open.
  * `count` is how many entries fix them (0 frees everything). A form's
  * `entryMode` (a workout's, D-28) is fixed at create, whatever the count.
  */
@@ -2423,8 +2503,8 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
   const cur = tracker?.value || {}
   const patch = {}
   // What it measures is fixed once you log (D-24): a measured record keeps
-  // its dimension and base unit and scale (its pin stays open); a free-text
-  // one keeps its unit and never takes a pin or a base unit.
+  // its dimension and base unit and scale (its pin and how precise stay
+  // open); a free-text one keeps its unit and never takes one of those.
   const curMeasured = U.isDimension(cur.dimension)
   const heldByMeasure = (k) => {
     if (!locks.dimension) return false
@@ -2432,7 +2512,7 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
     // Picks are stored in the record's own unit: never from a draft that measures otherwise.
     if (k === 'presets' && curMeasured !== U.isDimension(b.dimension)) return true
     if (curMeasured) return k === 'unit' || k === 'scale'
-    return k === 'unitOverride' || (k === 'unit' && U.isDimension(b.dimension))
+    return k === 'unitOverride' || k === 'precision' || (k === 'unit' && U.isDimension(b.dimension))
   }
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (NOT_IN_PATCH.has(k)) continue
@@ -2475,12 +2555,15 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
       }
       if (U.isDimension(old.dimension)) {
         // A measured column keeps what it measures and its base unit; the
-        // owner's pin is the draft's (it never changes a stored figure).
+        // owner's pin and how precise they read it are the draft's (neither
+        // changes a stored figure).
         out.dimension = old.dimension
         if (old.unit != null) out.unit = old.unit
-        const pin = f.dimension === old.dimension ? f.unitOverride : old.unitOverride
-        if (pin) out.unitOverride = pin
-        else delete out.unitOverride
+        const own = f.dimension === old.dimension ? f : old
+        for (const mine of ['unitOverride', 'precision']) {
+          if (own[mine]) out[mine] = own[mine]
+          else delete out[mine]
+        }
       } else {
         // A free-text column stays free text, with its own unit.
         if (U.isDimension(f.dimension)) {
@@ -2489,6 +2572,7 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
         }
         delete out.dimension
         delete out.unitOverride
+        delete out.precision
       }
       return out
     })

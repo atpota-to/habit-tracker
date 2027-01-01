@@ -96,7 +96,7 @@ src/
                         takes it back, else <main>
     useFocusClear.js    scroll a focused control clear of what is drawn over
                         the page (the running clock strip, a toast that stays)
-    usePageFoot.js      a page's own bottom bar, measured for the shell
+    usePageFoot.js      a page's own bottom bar, measured for the shell; useNoTabBar, a page with no bar
                         (--foot-h): the running clock's strip sits on it on a
                         phone, in the room the foot grows by (--clock-h)
     theme.js            System/Light/Dark: resolve, apply, persist; PREPAINT_SCRIPT
@@ -174,12 +174,15 @@ src/
                         MetricsEditor.jsx, the Metrics section)
     trackers/           the place's three views under one header
                         (TrackersTop.jsx, ViewSwitch.jsx): Trackers.jsx (the
-                        list), Board.jsx, Insights.jsx (D-51)
+                        list), Board.jsx, Insights.jsx (D-51);
+                        TileSheet.jsx (how one tile is drawn, D-58)
     challenge/          also HowItsGoing.jsx: a challenge's lines against
                         the pace, and a group's week together (D-51)
     shared/             pieces several areas draw: MissingRecord, LoadNotice,
                         TrackerGlyph, RouteFigure (a stored route decoded and
                         projected for RouteLine, in the tracker's colour),
+                        TilePicture (a board tile's one picture, wherever a
+                        tile is drawn from a model, D-58),
                         OrderList (a list while its order is changed),
                         rowAction (a tracker's row button, built once for
                         Home and Trackers over utils/oneTap.js), LimitNote
@@ -233,6 +236,9 @@ src/
                         challengeLines.js (a challenge's people), the
                         models every chart with an axis draws (D-51, rule
                         22);
+                        challengeMake.js (the kinds New challenge sets up
+                        with New tracker's own editors, apart from groups.js,
+                        which Home loads; D-57);
                         metricForm.js is the Metrics
                         editor's model over trackerMetrics.js (and, like
                         trackerForm.js, reads fieldPrivacy.js), and
@@ -284,8 +290,9 @@ script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
 `bootSplash` plugin fills from `ui/splash.js`; its title,
 `apple-mobile-web-app-title` and description are `%APP_NAME%` and
 `%APP_DESCRIPTION%`, which `vite.config.js`'s `appWords` plugin fills in from
-`constants/app.js`), `vite.config.js` (also the PWA manifest),
-`ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg` and the PNG
+`constants/app.js`, and its tab icons' addresses carry `%APP_ICON%`, a hash of
+`favicon.svg`, so a new drawing is a new address), `vite.config.js` (also the PWA manifest),
+`ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg`, `favicon.ico` and the PNG
 icons, all written by `scripts/icons/render-icons.mjs` from the mark's one
 drawing, `src/ui/brandMark.js`, and `sw-push.js`, `sw-install.js` and
 `sw-pictures.js`, the app's parts of the service worker, which
@@ -356,7 +363,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    `useDocumentTitle` only when its h1 doesn't say where you are (or as a
    public page signed out, spec §6). On a phone `--tabbar-h` is the height
    of the bar at the page's foot: the shell sets it for a sub-page's one-row
-   foot (`data-tabbar="off"`), and a page with another bar (a flow's foot, a
+   foot (`data-tabbar="off"`) and for a page further in with no bar
+   (`data-tabbar="none"`, `usePageFoot.js#useNoTabBar`: the home indicator's
+   inset alone), and a page with another bar (a flow's foot, a
    sticky Save, the public bar) sets its own and writes its own scroll
    padding when the shell's isn't enough; the shell's scroll padding and
    `app/useFocusClear.js` keep a focused control clear of the rest. A
@@ -616,6 +625,29 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     never a public page. The primitives take a `drawKey`, and a chart draws
     in again only when it changes; all of their motion multiplies by
     `--motion-slide`, so it is still under reduced motion.
+23. **A figure is a whole number before it is written.** atproto has no
+    float, and a host takes only an integer up to 2^53: a decimal is
+    `toStored(real, scale)` with its scale beside it (`utils/scale.js`), and
+    no lexicon may say `float` or `number` (`npm run lint:lexicons`). A store
+    action that puts a figure it was given asks `refuseFigures(record)`
+    before its `set()` and answers as it does for any refusal
+    (`{ ok: false }`, null from a create, `false` from `updateTracker` and
+    `updateChallenge`), so nothing is on screen that isn't saved; whoever
+    calls one stops there, since the toast has said why. Behind them the
+    queue takes no write holding a number a host would refuse
+    (`enqueueOps`). `check-whole-numbers` types fractions into every form
+    that builds a record, and `check-sync`'s fake host refuses what a real
+    one does.
+24. **A tile has one model, and a pick changes only its picture** (D-58).
+    What a tracker starts with is `boardTiles.js#tileModel`; what its owner
+    picked over it is `tileViews.js#drawnTile`, which every screen of your
+    own trackers asks (the board, the sheet, a tracker's settings and New
+    tracker's preview), and `shared/TilePicture.jsx` draws either. A new
+    picture goes into `TILE_VIEWS`, the lexicons' `knownValues` (the lint and
+    `check-tile-views` hold the two together) and `picture()`, which answers
+    null where the tracker can't be drawn so: the default is drawn then, and
+    the sheet doesn't offer it. The landing keeps `tileModel`, so its chunk
+    carries none of this.
 25. **Feedback is userinput.app's records, built in one place and never
     queued** (D-60; rule 16 for a second app). An `app.userinput.*` record
     is built only by `utils/feedback.js` and written only through

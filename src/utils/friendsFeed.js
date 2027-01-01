@@ -7,16 +7,25 @@
 //   (`occurrenceIndex` over your `app.ethogram.checkin` records: the
 //   answered trackers that day, and the exact entry URIs list, time and
 //   dataset answers carry, D-19), so a card reads "Evening check-in · 20:12".
-// - Anyone else's are grouped by time, because the AppView doesn't index
-//   check-in occurrences (D-2): a person's entries logged within the same
-//   hour of one day are one card. A card from a single tracker reads
-//   "Run · 20:12", otherwise just the time.
+//   Anyone else's do too, from their own records (hooks/useFriendsOccurrences).
+// - What no check-in asked for is grouped by time, one card per sitting
+//   (D-59): a person's entries on one day, each within 15 minutes of the one
+//   before it. Something logged later is a card of its own, with its own like
+//   and replies. A card from a single tracker reads "Run · 20:12", otherwise
+//   just the time.
+//
+// A yes or no said twice shows once (D-59, `foldRepeats`). A number keeps one
+// record a day, but another app can write a second for a day already logged,
+// and the same tick with the same note is nothing new: the first stands.
 //
 // What a card prints follows spec §2.5 and §7: only what was logged, each
 // item as a chip on its tracker's colour ("Run 8.4 km", "Water 8 of 8",
 // "Meditate"), each note attached to its tracker ("On Run · Canal loop"),
 // never a score ("3 of 4"). A recorded miss on a yes/no tracker (a 0) is not
-// shown: a friend's card lists what they did.
+// shown: a friend's card lists what they did. A tracker logged more than once
+// in a sitting has a line for each log, with its time ("On Reading 14:01 ·
+// 25m · Light Bringer"), under one chip: their total where they add up
+// ("Reading 45m"), else its name (D-59).
 //
 // A card's likes and replies hang off one entry, its lead: the earliest item
 // (D11 and DD5 hang the thread off the check-in's first answer, and it stays
@@ -66,8 +75,8 @@ import { isWorkout, routeLabel, rowFigure, rowReading } from './workout.js'
 import { isDayOnly, routeDayWords } from './dates.js'
 import { canEngage, engagementBlockedReason, FOLLOWS_UNKNOWN, likeCountWithLocal, needsOwnerEdge, needsViewerEdge } from './engagement.js'
 
-/** A person's entries this close together (minutes, same day) share a card. */
-export const SESSION_GAP_MIN = 60
+/** A sitting ends once a person has logged nothing for this long (minutes). */
+export const SESSION_GAP_MIN = 15
 
 const MIN = 60000
 const DAY = 86400000
@@ -295,10 +304,36 @@ export function occurrenceIndex(records = [], config = null) {
    Cards
    ========================================================================== */
 
+// What makes a tick the same one said again: whose, which tracker, which day
+// and the same note. null for anything else, a recorded miss included.
+function repeatKey(it) {
+  const yes = (it.substrate === 'number' || !it.substrate) && it.inputMethod === 'toggle' && Number(it.value) >= 1
+  return yes && it.trackerUri && it.date ? JSON.stringify([it.actorDid || '', it.trackerUri, it.date, itemNote(it)]) : null
+}
+
+// The rows with each yes or no shown once. The one a check-in asked for
+// stands, so its card keeps its answer; then one already shown as a lead, so a
+// card stays put for the visit; then the earliest.
+function foldRepeats(rows, leads) {
+  const shown = (r) => !!(leads && r.it.uri && leads.has(r.it.uri))
+  const over = (a, b) => (!!a.occ !== !!b.occ ? !!a.occ : shown(a) !== shown(b) ? shown(a) : a.t < b.t)
+  const kept = new Map()
+  const keys = rows.map((r) => repeatKey(r.it))
+  rows.forEach((r, i) => {
+    const k = keys[i]
+    if (k && (!kept.has(k) || over(r, kept.get(k)))) kept.set(k, r)
+  })
+  return kept.size ? rows.filter((r, i) => !keys[i] || kept.get(keys[i]) === r) : rows
+}
+
 /**
  * Feed items as cards, newest first: one per person per check-in occurrence
  * (`occurrenceOf(item)`, for the items that have one), else per person per
- * stretch of entries within `gapMin` minutes on one day.
+ * sitting: entries on one day, each within `gapMin` minutes of the one before
+ * it. It is measured from a card's earliest entry back, so something newer
+ * never splits a card already shown. `gapMin: Infinity` keeps a person's
+ * entries on one card whenever they were logged (a card's own entries, handed
+ * to its page). A yes or no said twice shows once (`foldRepeats`).
  *
  * Each card: `{ id, actorDid, actorHandle, actorName, actorAvatar,
  * actorSupporter, occ, items (oldest first), lead, newest, oldest, at }`
@@ -314,13 +349,14 @@ export function occurrenceIndex(records = [], config = null) {
  */
 export function clusterItems(items = [], { occurrenceOf = () => null, gapMin = SESSION_GAP_MIN, leads = null } = {}) {
   const gap = gapMin * MIN
-  const rows = []
+  const sitting = (c, t) => gap === Infinity || (dayOf(c.oldest) === dayOf(t) && c.oldest - t <= gap)
+  const all = []
   for (const it of items || []) {
     const t = itemTime(it)
     if (t == null) continue
-    rows.push({ it, t, occ: occurrenceOf(it) || null })
+    all.push({ it, t, occ: occurrenceOf(it) || null })
   }
-  rows.sort((a, b) => b.t - a.t)
+  const rows = foldRepeats(all, leads).sort((a, b) => b.t - a.t)
   const cards = []
   const lastFree = new Map() // actor → the most recent card of theirs with no occurrence
   const byOcc = new Map() // actor|occ key → card
@@ -331,7 +367,7 @@ export function clusterItems(items = [], { occurrenceOf = () => null, gapMin = S
       card = byOcc.get(`${actor}|${r.occ.key}`) || null
     } else {
       const c = lastFree.get(actor)
-      if (c && dayOf(c.newest) === dayOf(r.t) && c.newest - r.t <= gap) card = c
+      if (c && sitting(c, r.t)) card = c
     }
     if (!card) {
       card = {
@@ -562,36 +598,46 @@ export function cardRoute(card, now = new Date()) {
  * What a card prints: `{ meta, chips: [{ id, text, color }], notes: [{ id,
  * tracker, color, text }], shown, route? }`. `meta` is "Evening check-in ·
  * 20:12", "Run · 20:12" (one tracker) or "20:12"; "Songs · Today" for
- * automatic figures, which have no time. Chips are in the order
- * things were logged, one per tracker (a tracker's timed sessions add up);
- * `shown` is false when nothing on the card is worth showing (only recorded
- * misses). `route` (`cardRoute`) only when an item on it carries a public
- * route.
+ * automatic figures, which have no time. Chips are in the order things were
+ * logged, one per tracker; `shown` is false when nothing on the card is worth
+ * showing (only recorded misses). `route` (`cardRoute`) only when an item on
+ * it carries a public route.
+ *
+ * `notes` are what was written, each on its tracker. A tracker logged more
+ * than once has a line for every log, written on or not: when it was, its
+ * reading, its note ("14:01 · 25m · Light Bringer"), and its chip then says
+ * their total (time) or only its name. The times are left out where they would
+ * all read the same (a workout's rows, answered together).
  */
 export function cardWords(card, now = new Date()) {
   const chips = []
-  const notes = []
+  const logs = []
   const byTracker = new Map()
   for (const it of card?.items || []) {
     const reading = itemReading(it)
     if (reading === null) continue
     const key = it.type === 'milestone' ? `${it.trackerUri || it.uri}|${it.id}` : it.trackerUri || it.uri || it.id
-    const color = colorOfItem(it)
-    const name = it.name || 'A tracker'
     let chip = byTracker.get(key)
     if (!chip) {
-      chip = { id: it.id || it.uri || key, name, color, item: it, seconds: 0, reading }
+      chip = { id: it.id || it.uri || key, name: it.name || 'A tracker', color: colorOfItem(it), item: it, logs: [] }
       byTracker.set(key, chip)
       chips.push(chip)
     }
-    if (it.substrate === 'time') chip.seconds += Number(it.value) || 0
-    const text = itemNote(it)
-    if (text) notes.push({ id: `${it.id || it.uri}-note`, tracker: name, color, text })
+    const log = { it, chip, reading, time: isDayOnly(it) ? '' : hhmm(new Date(itemTime(it))) }
+    chip.logs.push(log)
+    logs.push(log)
   }
+  for (const c of chips) c.timed = new Set(c.logs.map((l) => l.time).filter(Boolean)).size > 1
   const out = chips.map((c) => {
-    const reading = c.item.substrate === 'time' ? formatDurationPadded(c.seconds) : c.reading
+    const reading = c.item.substrate === 'time' ? formatDurationPadded(c.logs.reduce((n, l) => n + (Number(l.it.value) || 0), 0)) : c.logs.length > 1 ? '' : c.logs[0].reading
     return { id: c.id, text: reading ? `${c.name} ${reading}` : c.name, color: c.color }
   })
+  const notes = []
+  for (const { it, chip, reading, time } of logs) {
+    const note = itemNote(it)
+    const text = chip.logs.length > 1 ? [chip.timed ? time : '', reading, note].filter(Boolean).join(' · ') : note
+    if (text) notes.push({ id: `${it.id || it.uri}-note`, tracker: it.name || 'A tracker', color: colorOfItem(it), text })
+  }
   const when = cardWhen(card, now)
   let meta = when
   if (card?.occ) meta = `${card.occ.name} · ${when}`
@@ -719,6 +765,7 @@ export function decorateOwnItem(item, tracker, defaultEngagement = null) {
   if (!v.connection) {
     if (!out.dimension && v.dimension) out.dimension = v.dimension
     if (!out.unitOverride && v.unitOverride) out.unitOverride = v.unitOverride
+    if (!out.precision && v.precision) out.precision = v.precision
   }
   return out
 }

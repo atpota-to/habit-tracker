@@ -21,6 +21,11 @@
  *                 online and signed in; one sent while a load
  *                 is out stays on screen; a stamp is later than every one
  *                 waiting, whatever the clock says
+ *   numbers       one a record can't hold (a fraction, one past the safe
+ *                 integers, NaN) is refused before the screen shows it and
+ *                 never queued, a row's two records together; a source whose
+ *                 day adds up to one is not read over and over. The fake host
+ *                 refuses them as a PDS does, in every case here
  *   nothing new   a load that brings what is held changes no slice, whatever
  *                 is in them; a part changed elsewhere, or an edit the host
  *                 refused (whose row has the host's cid), is taken
@@ -41,6 +46,9 @@
  *                 every case it is what the store holds
  *   the clock     a tracker that didn't read is not one that is gone; a start
  *                 or a stop sent late meets another device's clock
+ *   clearing      a number's day takes every record of it, whichever app wrote
+ *                 it, and an Undo puts each back; taking back this app's own
+ *                 leaves another's
  *   posting       a post with no connection waits out its day and goes once;
  *                 a refusal says so; a goal reading a private column is met
  *                 in silence; an unreadable ledger is an empty one
@@ -242,6 +250,14 @@ const page = (all, limit, cursor) => {
   const to = from + (limit || 50)
   return { data: { records: all.slice(from, to), cursor: to < all.length ? String(to) : undefined } }
 }
+const oddNumber = (v) => {
+  if (typeof v === 'number') return Number.isSafeInteger(v) ? null : { value: v }
+  for (const x of v && typeof v === 'object' ? Object.values(v) : []) {
+    const odd = oddNumber(x)
+    if (odd) return odd
+  }
+  return null
+}
 class Host {
   constructor(did) {
     this.did = did
@@ -342,6 +358,10 @@ class Host {
       await reach()
       const id = `${a.collection}/${a.rkey}`
       await this.before?.(kind, a.collection, a.rkey, a.record)
+      // As a PDS answers a number that isn't a safe integer, wherever it is;
+      // NaN and Infinity are null by the time they are in a request's JSON.
+      const odd = kind === 'put' ? oddNumber(JSON.parse(JSON.stringify(a.record))) : null
+      if (odd) throw xrpc(400, `Invalid number (got ${odd.value})`, 'InvalidRequest')
       const map = a.space ? this.spaces : this.repo
       const key = a.space ? `${a.space}|${id}` : id
       const held = map.has(key) ? this.cids.get(key) || 'c' : null
@@ -2446,6 +2466,142 @@ check('…and a queue left from before a sign-in is asked about again while the 
   d.close()
 })
 
+// ==== numbers a record can't hold ===============================================
+// atproto has integers alone, and a host takes only the safe ones (the fake
+// one answers as it does). What isn't one is refused here first, before the
+// screen shows it: a host's refusal comes after, and null, which is what NaN
+// is in JSON, a host takes.
+const TOO_BIG = 1e16
+const HUGE = 'That number is too large to save.'
+const ODD = 'That wasn’t saved: one of its numbers can’t be kept.'
+const KEPT = {
+  [TC.number]: { water: WATER, pages: { name: 'Pages', inputMethod: 'value', unit: 'pages', visibility: 'public' } },
+  [TC.time]: { focus: { name: 'Focus', inputMethod: 'clock', visibility: 'public' } },
+  [TC.dataset]: { lifts: { name: 'Lifts', inputMethod: 'form', visibility: 'public', fields: [{ key: 'reps', label: 'Reps', type: 'number' }] } },
+  [TC.game]: { chess: { name: 'Chess', format: 'solo', roundFields: [{ key: 'pts', label: 'Points', type: 'number' }], scoring: { key: 'pts', aggregation: 'sum' }, visibility: 'public' } },
+}
+const reps = (value) => ({ fields: [{ key: 'reps', value }] })
+const round = (value) => ({ fields: [{ key: 'pts', value }] })
+const AIM = { type: 'reach', aggregation: 'sum', targetValue: TOO_BIG }
+
+check('a number a record can’t hold is refused before the screen shows it', async () => {
+  const w = world({ records: KEPT })
+  const d = await w.device().open()
+  const t = (kind, rkey) => d.tracker(w.uri(kind, rkey))
+  const water = () => t('number', 'water')
+  const lifts = () => t('dataset', 'lifts')
+  const chess = () => t('game', 'chess')
+  await d.store.logNumber(water(), Number.MAX_SAFE_INTEGER - 1, { date: '2026-10-17' })
+  await d.store.addRow(lifts(), reps(5))
+  const row = d.rows(lifts().uri)[0]
+  const { rkey: match } = await d.store.startGameSession(chess())
+  const challenge = await d.store.createChallenge({ name: 'Swim', substrate: 'number', goal: { ...AIM, targetValue: 10 } })
+  await d.settle()
+  const seen = () => show([d.state.trackers, d.state.entriesByTracker, d.state.challenges])
+  const no = (res) => res?.ok === false
+  const noDays = { date: '2026-10-17', op: 'add' }
+  for (const [name, write, refused, words] of [
+    ['a log with a fraction', () => d.store.logNumber(water(), 7.5), no, ODD],
+    ['a log too large', () => d.store.logNumber(water(), TOO_BIG), no, HUGE],
+    ['a log that is no number', () => d.store.logNumber(water(), NaN), no, ODD],
+    ['one that takes its day too far', () => d.store.logNumber(water(), 5, noDays), no, HUGE],
+    ['a day edited', () => d.store.editDay(water(), '2026-10-17', TOO_BIG), no, HUGE],
+    ['a counter’s tap', () => d.store.stepCounter(water(), 0.5), no, ODD],
+    ['a counter’s tap too far', () => d.store.stepCounter(water(), 5, { date: '2026-10-17' }), no, HUGE],
+    ['a session', () => d.store.addTimeEntry(t('time', 'focus'), { startedAt: '2026-10-18T08:00:00.000Z', endedAt: '2026-10-18T09:00:00.000Z', durationSeconds: 1e300 }), no, HUGE],
+    ['a row', () => d.store.addRow(lifts(), reps(7.5)), no, ODD],
+    ['a row edited', () => d.store.editRow(lifts(), row, reps(TOO_BIG)), no, HUGE],
+    ['a round', () => d.store.addGameRound(chess(), { rkey: match }, round(0.1)), no, ODD],
+    ['a past match', () => d.store.logGameSession(chess(), { rounds: [round(TOO_BIG)] }), no, HUGE],
+    ['rounds whose total is too large', () => d.store.logGameSession(chess(), { rounds: [round(Number.MAX_SAFE_INTEGER), round(5)] }), no, HUGE],
+    ['a new tracker', () => d.store.createTracker('number', { name: 'Steps', inputMethod: 'value', goal: AIM }), (x) => x === null, HUGE],
+    ['a tracker’s settings', () => d.store.updateTracker(water(), { scale: 1.5 }), (x) => x === false, ODD],
+    ['a goal', () => d.store.setGoal(water(), AIM), (x) => x === false, HUGE],
+    ['a new challenge', () => d.store.createChallenge({ name: 'Run', substrate: 'number', goal: AIM }), (x) => x === null, HUGE],
+    ['a challenge edited', () => d.store.updateChallenge(challenge, { goal: AIM }), (x) => x === false, HUGE],
+  ]) {
+    const before = seen()
+    const sent = w.host.writes.length
+    d.toasts.splice(0)
+    const res = await write()
+    ok(refused(res), `${name}: answered ${show(res)}`)
+    eq(d.said(), [words], `${name}: said`)
+    eq(seen(), before, `${name}: on screen`)
+    eq(d.queued(), [], `${name}: queued`)
+    await wait(5)
+    eq(w.host.writes.length, sent, `${name}: sent`)
+  }
+  // What was refused is in nothing's way.
+  d.toasts.splice(0)
+  await d.store.stepCounter(water(), 2)
+  await d.store.editRow(lifts(), row, reps(8))
+  await d.settle()
+  eq([hostDays(w.host, water().uri)['2026-10-18'], w.host.get(TC.entry, row.rkey).fields, d.said()], [2, reps(8).fields, []], 'the next writes')
+  d.close()
+})
+
+check('…nor does a private column’s get as far as its part', async () => {
+  const w = world({ records: { [TC.dataset]: { ride: { name: 'Ride', inputMethod: 'form', visibility: 'public', fields: [{ key: 'km', label: 'Distance', type: 'number' }, { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' }] } } } })
+  globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: personalOf(w.did), groups: [] }
+  const d = await w.device().open()
+  const ride = d.tracker(w.uri('dataset', 'ride'))
+  const both = (hr) => ({ fields: [{ key: 'km', value: 10 }, { key: 'hr', value: hr }] })
+  const { rkey } = await d.store.addRow(ride, both(150))
+  await d.settle()
+  const sent = w.host.writes.length
+  eq([await d.store.addRow(ride, both(150.5)), await d.store.editRow(ride, d.rows(ride.uri)[0], both(TOO_BIG))], [{ ok: false }, { ok: false }])
+  await d.settle()
+  eq([d.rows(ride.uri).map((e) => e.value.fields), w.host.writes.length, d.said()], [[both(150).fields], sent, [ODD, HUGE]])
+  // A writer that asks nobody: the queue takes neither of a row's two records.
+  const row = d.rows(ride.uri)[0]
+  await d.store.deleteRow(ride, row)
+  await d.settle()
+  const bad = structuredClone(row)
+  for (const fields of [bad.value.fields, bad.part.value.fields]) fields.find((f) => f.key === 'hr').value = 150.5
+  await d.store.restoreEntry(ride, bad)
+  await d.settle()
+  eq([w.host.get(TC.entry, rkey), [...w.host.spaces.keys()], d.queued()], [undefined, [], []], 'its entry isn’t sent alone')
+  d.close()
+})
+
+check('…and the queue takes none from a writer that doesn’t ask, which the next load puts right', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const d = await w.device().open()
+  await d.store.savePreferences({ units: 'metric' })
+  await d.settle()
+  const sent = w.host.writes.length
+  await d.store.savePreferences({ units: 'imperial', odd: NaN })
+  eq([d.queued(), d.said()], [[], [ODD]])
+  await d.settle()
+  eq(w.host.writes.length, sent, 'sent')
+  await d.load()
+  eq([d.state.preferences.value.units, 'odd' in d.state.preferences.value], ['metric', false], 'after a load')
+  await d.store.savePreferences({ units: 'imperial' })
+  await d.settle()
+  eq(w.host.get(TC.preferences, 'self').units, 'imperial', 'the next one')
+  d.close()
+})
+
+check('…and a day a connected tracker’s source makes too large is left out, not tried over and over', async () => {
+  const sum = { connection: connection({ collection: 'com.example.amount', metric: 'sum', field: 'n', dateField: 'at' }) }
+  const w = world({ records: { [TC.number]: { total: { name: 'Total', inputMethod: 'value', visibility: 'public', ...sum } } } })
+  const uri = w.uri('number', 'total')
+  const put = (rkey, date, n) => w.host.put('com.example.amount', rkey, { at: `${date}T09:00:00.000Z`, n })
+  put('a', '2026-10-16', 4)
+  put('b', '2026-10-17', Number.MAX_SAFE_INTEGER)
+  put('c', '2026-10-17', 9)
+  put('d', '2026-10-18', 6)
+  let reads = 0
+  w.host.reads = async (c) => void (c === 'com.example.amount' && reads++)
+  const d = await w.device().open()
+  await wait(300)
+  await d.settle()
+  eq(hostDays(w.host, uri), { '2026-10-16': 4, '2026-10-18': 6 }, 'on the host')
+  eq([d.days(uri), d.said(), d.queued()], [{ '2026-10-16': 4, '2026-10-18': 6 }, [], []], 'on screen')
+  ok(reads <= 2, `its source was read ${reads} times`)
+  d.close()
+})
+
 // ==== this device's copy ========================================================
 const OLD_COPY = (did) => `tracker-cache-v2-${did}`
 const copyRows = (d) => [...d.idb.copy.keys()].map((k) => k.split('|').slice(1).join('|'))
@@ -4382,6 +4538,81 @@ check('…and one that can’t be read waits', async () => {
   await p.refresh(p.phone)
   eq([p.phone.queued(), p.w.host.get(TIMER, 'self').category], [[], 'Writing'])
   p.close()
+})
+
+// ==== a day another app wrote too (D-59) ========================================
+const READING = { name: 'Reading', inputMethod: 'toggle', visibility: 'public' }
+const onDay = (d, uri, date = '2026-10-18') => d.rows(uri).filter((e) => e.value.date === date)
+async function twiceLogged(rec = READING) {
+  const w = world({ records: { [TC.number]: { reading: rec, other: rec } } })
+  const d = await w.device().open()
+  const uri = w.uri('number', 'reading')
+  await d.store.logNumber(d.tracker(uri), 1, { note: 'Light Bringer' })
+  await d.store.logNumber(d.tracker(uri), 1, { date: '2026-10-17' })
+  await d.store.logNumber(d.tracker(w.uri('number', 'other')), 1)
+  await d.settle()
+  // Another app, which names its record as any other.
+  const theirs = { $type: TC.entry, tracker: uri, trackerKind: 'number', date: '2026-10-18', value: 1, note: 'Light Bringer', visibility: 'public', createdAt: '2026-10-18T10:18:00.000Z' }
+  w.host.put(TC.entry, '3ktheirs', theirs)
+  const again = async () => {
+    await d.store.refresh()
+    await d.settle()
+  }
+  await again()
+  const own = await deterministicEntryRkey(uri, '2026-10-18')
+  const left = () => w.host.all(TC.entry).filter((r) => r.value.tracker === uri).map((r) => [r.rkey, r.value.date]).sort()
+  return { w, d, uri, own, theirs, again, left, day: () => onDay(d, uri).map((e) => e.rkey).sort() }
+}
+
+check('a day cleared takes every record of it, whichever app wrote it, and nothing else', async () => {
+  for (const [what, clear] of Object.entries({
+    'cleared': (t) => t.d.store.clearDay(t.d.tracker(t.uri)),
+    'un-ticked': (t) => t.d.store.tapToggle(t.d.tracker(t.uri), t.d.rows(t.uri)),
+  })) {
+    const t = await twiceLogged()
+    eq(t.day(), [t.own, '3ktheirs'].sort(), `${what}: two to begin with`)
+    await clear(t)
+    eq(t.day(), [], `${what}: off the screen`)
+    await t.d.settle()
+    await t.again()
+    eq([t.day(), t.left().map(([, date]) => date)], [[], ['2026-10-17']], `${what}: and not back with the next load`)
+    eq(onDay(t.d, t.w.uri('number', 'other')).length, 1, `${what}: another tracker’s day stands`)
+    t.d.close()
+  }
+})
+
+check('…one this app has logged over since, too, which a load would have brought back', async () => {
+  const t = await twiceLogged({ name: 'Water', inputMethod: 'counter', visibility: 'public' })
+  await t.d.store.stepCounter(t.d.tracker(t.uri), 1)
+  eq(t.day(), [t.own], 'one on the screen')
+  eq(t.left().length, 3, 'a log deletes nothing')
+  const gone = await t.d.store.clearDay(t.d.tracker(t.uri))
+  eq(gone.map((e) => e.rkey).sort(), [t.own, '3ktheirs'].sort(), 'and it says what went')
+  await t.d.settle()
+  await t.again()
+  eq([t.day(), t.left().length], [[], 1])
+  // Each goes back as it was.
+  for (const e of gone) await t.d.store.restoreEntry(t.d.tracker(t.uri), e)
+  await t.d.settle()
+  eq(t.w.host.get(TC.entry, '3ktheirs'), t.theirs)
+  eq(t.w.host.get(TC.entry, t.own).value, 2)
+  await t.again()
+  eq(t.day(), [t.own, '3ktheirs'].sort())
+  t.d.close()
+})
+
+check('…and taking back what this app wrote leaves the other app’s, in view again', async () => {
+  const t = await twiceLogged({ name: 'Mood', inputMethod: 'rating', visibility: 'public' })
+  await t.d.store.editDay(t.d.tracker(t.uri), '2026-10-18', 4)
+  eq(t.day(), [t.own])
+  const sent = t.w.host.writes.length
+  await t.d.store.clearDay(t.d.tracker(t.uri), '2026-10-18', { own: true })
+  eq(t.day(), ['3ktheirs'])
+  await t.d.settle()
+  eq(t.w.host.writes.slice(sent).length, 1, 'one delete, and nothing written of the other’s')
+  await t.again()
+  eq([t.day(), t.w.host.get(TC.entry, '3ktheirs')], [['3ktheirs'], t.theirs])
+  t.d.close()
 })
 
 // ==== a launch whose session check is still out =================================

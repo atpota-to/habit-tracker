@@ -98,6 +98,12 @@
             "maxLength": 64,
             "description": "emoji glyph or lucide icon name"
           },
+          "tile": {
+            "type": "string",
+            "maxLength": 64,
+            "knownValues": ["progress", "week", "calendar", "year", "figure"],
+            "description": "how the owner has this tracker's tile drawn on their board (decision D-58): progress toward the goal, this week's days, the last twelve weeks as a calendar, this year, or the figure alone. Absent, or one the tracker can't be drawn as, is the picture that fits it. Display only: it changes no figure. Never carried by someone else's copy or a challenge's template."
+          },
           "reached": {
             "type": "array",
             "maxLength": 500,
@@ -135,6 +141,25 @@
             "type": "string",
             "format": "datetime"
           }
+        }
+      }
+    },
+    "precision": {
+      "type": "object",
+      "description": "how precisely a measured figure is read and typed (decision D-54): `places` decimal places wherever it is shown in `unit`. It names the unit it was chosen in, so it says nothing to a reader on another unit, who gets that unit's own places.",
+      "required": ["unit", "places"],
+      "properties": {
+        "unit": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": ["km", "m", "cm", "mm", "mi", "yd", "ft", "in", "kg", "g", "lb", "oz", "ml", "L", "fl oz", "°C", "°F", "km/h", "mph"],
+          "description": "the unit these places are for"
+        },
+        "places": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "decimal places shown and kept as typed (0 = whole numbers only)"
         }
       }
     },
@@ -191,6 +216,11 @@
           "maxLength": 16,
           "knownValues": ["km", "m", "cm", "mm", "mi", "yd", "ft", "in", "kg", "g", "lb", "oz", "ml", "L", "fl oz", "°C", "°F", "km/h", "mph"],
           "description": "the owner's unit for this column when it differs from their system's (a swimmer's yards on a metric account). Only meaningful with `dimension`. The owner types and reads in it; other viewers read its counterpart in their own system. Never changes what is stored."
+        },
+        "precision": {
+          "type": "ref",
+          "ref": "#precision",
+          "description": "how precisely the owner reads and types this column (a weight in whole kg), when it isn't at its unit's own places. Only meaningful with `dimension`. Never changes what is stored: figures already logged keep theirs."
         },
         "min": {
           "type": "integer",

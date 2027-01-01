@@ -81,11 +81,13 @@ struct MiniLine: View {
                 .fill(tone == .dark ? Palette.checkinInk : tone.bar(trackerLabel))
             if let today = geometry.pending {
                 if onTint { ChartDots(points: [today], diameter: 13).fill(trackerLabel.palette.tint) }
-                // 13 across its outside, the 2-point dashes inside that.
-                ChartDots(points: [today], diameter: 11)
+                // 13 across its outside, the dashes inside that.
+                let width = DashedOutlineGeometry.width, across = 13 - width
+                let dashes = DashedOutlineGeometry.dashes(width: across, height: across, radius: across)
+                ChartDots(points: [today], diameter: across)
                     .stroke(
                         tone == .dark ? Palette.iconDim : tone.bar(trackerLabel),
-                        style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                        style: StrokeStyle(lineWidth: width, dash: dashes.map { CGFloat($0) }))
             }
         }
     }

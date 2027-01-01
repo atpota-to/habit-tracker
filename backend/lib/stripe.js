@@ -35,6 +35,7 @@ const Stripe = require('stripe');
 const { getSupabaseClient } = require('./supabase');
 const {
   billingOf,
+  isAdmin,
   liveStore,
   readSupport,
   stripeCustomerOf,
@@ -212,10 +213,11 @@ async function syncStripeEntitlement({ did, subscription, active, tier, eventCre
 
 /**
  * A DID's support across every provider: null when it has no entitlement row,
- * else `{ active, tier, source, sources, endedAt, status, billing, stripe_customer }` (the union
+ * else `{ active, tier, source, sources, endedAt, status, admin, billing, stripe_customer }` (the union
  * rule, lib/supporters.js#supporterUnion; `stripe_customer` the customer of
  * the newest Stripe row that counts now, else of the newest Stripe row, kept
- * after the plan ends so the portal still opens). Throws
+ * after the plan ends so the portal still opens; `admin` whether it may change
+ * who has full access, lib/access.js). Throws
  * (err.code === SUPPORTER_READ_FAILED) when the rows couldn't be read, because
  * Supabase is unavailable or the query errored: "couldn't ask" is not "not a
  * supporter", and a caller must never answer as if it were (status.js answers
@@ -237,6 +239,7 @@ async function getSupporter(did) {
   return {
     ...read.supporter,
     status: read.supporter.active ? 'active' : 'inactive',
+    admin: isAdmin(read.rows),
     billing: billingOf(read.rows, Date.now()),
     stripe_customer: stripeCustomerOf(read.rows, Date.now()),
   };

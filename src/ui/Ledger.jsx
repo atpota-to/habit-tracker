@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import useLayoutEffect from './useIsoLayoutEffect.js'
+import DashedOutline from './DashedOutline.jsx'
 import Emoji from './Emoji.jsx'
 import LinkOrButton from './LinkOrButton.jsx'
 import PrivacyNote from './PrivacyNote.jsx'
@@ -17,6 +18,9 @@ const WORDS = {
   future: 'Not yet',
   offProfile: ', off your profile',
 }
+
+/** The corner of a cell's outline: `--r-cell`, in px. */
+const CELL_RADIUS = 10
 
 // A figure with hidden words after it ("5, so far") is read from one run of
 // hidden text and the drawn figure is aria-hidden: a hidden span after the
@@ -55,6 +59,7 @@ function Cell({ cell, words }) {
     case 'pending':
       return (
         <span className={s.cell} data-kind="pending">
+          <DashedOutline radius={CELL_RADIUS} />
           <span className="sr">{c.sr ?? words.pending}</span>
         </span>
       )
@@ -69,6 +74,7 @@ function Cell({ cell, words }) {
     case 'partial':
       return (
         <span className={s.cell} data-kind="partial">
+          <DashedOutline radius={CELL_RADIUS} />
           <Spoken text={c.text} more={c.sr ?? words.partial} />
         </span>
       )

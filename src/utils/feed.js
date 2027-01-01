@@ -39,6 +39,7 @@ export function buildFeed(trackers, entriesByTracker) {
         // connected tracker never measures (utils/units.js#measureOf).
         ...(t.value?.dimension && !t.value.connection ? { dimension: t.value.dimension } : {}),
         ...(t.value?.unitOverride && !t.value.connection ? { unitOverride: t.value.unitOverride } : {}),
+        ...(t.value?.precision && !t.value.connection ? { precision: t.value.precision } : {}),
       })
     }
   }

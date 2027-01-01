@@ -22,7 +22,7 @@
 // inspector.
 import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Menu, Section } from '../../ui'
+import { Button, DotLine, hasDots, Menu, Section } from '../../ui'
 import {
   clearDay,
   deleteGameSession,
@@ -58,13 +58,10 @@ import s from './Tracker.module.css'
 
 const ACTIONS = { clearDay, deleteTimeEntry, deleteListEntry, deleteRow, deleteGameSession, toggleMilestone, restoreEntry }
 
-// A workout's line breaks only between its parts ("10.2 km · 52:10 ·" then
-// "5:07 /km"), never inside one, so a pace's "/km" never stands alone.
-const keepParts = (text) =>
-  String(text)
-    .split(' · ')
-    .map((part) => part.replace(/ /g, '\u00a0'))
-    .join(' · ')
+// A reading of parts ("10.2 km · 52:10 · 5:07 /km", "37m · Fiction · 17:30
+// to 18:07") breaks between its parts, never inside one, so a pace's "/km"
+// or a session's second hour never stands alone, and no dot hangs at a
+// line's end (ui/DotLine; a part wider than the line still wraps).
 
 // The line under History's head while a form's private values aren't in
 // its rows is utils/trackerPage.js#privateHistoryNote (check-trackers).
@@ -116,7 +113,6 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
   // says why.
   const canChange = editable && !(substrateOf(tracker) === 'number' && hasConnection(tracker))
   const substrate = substrateOf(tracker)
-  const workout = isWorkout(tracker)
   const remove = async (it, index) => {
     const entry = it.entry
     const list = listRef.current
@@ -151,7 +147,7 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
             </span>
             <span className={s.what}>
               {it.title && <span className={s.entryTitle}>{it.title}</span>}
-              {it.reading && <span className={s.reading}>{workout ? keepParts(it.reading) : it.reading}</span>}
+              {it.reading && <span className={s.reading}>{hasDots(it.reading) ? <DotLine text={it.reading} /> : it.reading}</span>}
               {!compact && it.route && <RouteFigure size="sm" tone="surface" tracker={tracker} polyline={it.route.polyline} label={it.route.label} className={s.itemRoute} />}
               {it.text && <span className={s.text}>{compact && it.text.length > 120 ? `${it.text.slice(0, 119)}…` : it.text}</span>}
               {it.flag && <span className={s.flag}>{it.flag}</span>}

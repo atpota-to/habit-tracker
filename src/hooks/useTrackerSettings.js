@@ -307,7 +307,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
       // So does a workout's routes moved there (P8.6), before any is written.
       const routesNewlyPrivate = !cur.space && p.routes?.visibility === 'private' && routesOf(cur) !== 'private'
       if (!(await readyPrivateSpace(newlyPrivate || routesNewlyPrivate, { online }))) return false
-      if (Object.keys(p).length) await updateTracker(cur, p)
+      if (Object.keys(p).length && (await updateTracker(cur, p)) === false) return false
       for (const id of changes.toggles) await toggleCheckinTracker(id, uri)
       for (const f of changes.folderToggles) {
         const folder = folders.find((x) => x.uri === f)
@@ -349,6 +349,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
       if (c) {
         delete config.dimension
         delete config.unitPick
+        delete config.precision
       }
       if (fields) {
         if (fields.inputMethod) next.inputMethod = fields.inputMethod

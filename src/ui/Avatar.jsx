@@ -5,6 +5,7 @@
 //   <Avatar name="Alex Rivera" size={60} />
 //   <Avatar name="Mira Okafor" src={url} label="Mira Okafor" />
 //   <AvatarStack names={['Mira Okafor', 'Jonas Berg', 'Sam Lee']} />
+//   <AvatarStack names={names} srcs={pictures} />   a picture each, in the names' order
 //
 // Props
 //   name      used for the initials (first and last word)
@@ -50,14 +51,15 @@ export default function Avatar({ name, initials, size = 40, src, label, tone = '
 }
 
 // A small overlapping row of avatars (D1 "3 people checked in today", D16
-// badges). Decorative: the words beside it carry the count.
-export function AvatarStack({ names = [], size = 32, max = 3, className }) {
+// badges). Decorative: the words beside it carry the count. `srcs` gives
+// each a picture, in the names' order.
+export function AvatarStack({ names = [], srcs = [], size = 32, max = 3, className }) {
   const shown = names.slice(0, max)
   return (
     <span className={cx(s.stack, className)} aria-hidden="true">
       {shown.map((n, i) => (
         // Earlier faces sit on top, so their initials stay whole.
-        <Avatar key={n} name={n} size={size} className={s.stacked} style={{ zIndex: shown.length - i }} />
+        <Avatar key={`${i}-${n}`} name={n} src={srcs[i] || undefined} size={size} className={s.stacked} style={{ zIndex: shown.length - i }} />
       ))}
     </span>
   )

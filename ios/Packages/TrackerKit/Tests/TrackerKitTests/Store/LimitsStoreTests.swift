@@ -132,6 +132,18 @@ import Testing
         #expect(past() == ["three"])
     }
 
+    /// Full access without paying (web D-55) is kept with the reading, so what
+    /// ended is said by name; a provider someone pays is not.
+    @Test func howItCameIsKept() async throws {
+        await world.signInThenOffline()
+        for (source, via) in [("anisota", SupportReading.Via.anisota), ("grant", .grant), ("stripe", nil), (nil, nil)] {
+            let info = SupporterInfo(active: false, source: source, endedAt: "2026-10-01T00:00:00.000Z")
+            store.keepSupport(.status(SupportInfo(ok: true, supporter: info, limits: Self.two)), for: V.me)
+            #expect(store.support?.via == via)
+        }
+        #expect(LimitsWords.ended(.anisota) == "Your Anisota membership has ended.")
+    }
+
     @Test func itOutlivesTheAppAndGoesWithTheAccount() async throws {
         await world.signInThenOffline()
         _ = three()

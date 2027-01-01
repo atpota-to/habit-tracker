@@ -56,10 +56,12 @@
   background: var(--stub);
 }
 
+/* Its outline is ui/DashedOutline. */
 .pending {
+  position: relative;
   display: block;
   border-radius: 6px;
-  border: 2px dashed var(--bar);
+  --dashes: var(--bar);
 }
 
 .labels {

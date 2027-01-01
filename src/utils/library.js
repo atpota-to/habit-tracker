@@ -10,7 +10,10 @@
 //   LIBRARIES[id]                    the app, its collections, its words, the connection
 //   bookShelf(records, now)          the shelf: reading, want to read, finished, didn't finish
 //   bookForm / setBookStatus /       the book sheet's draft, what stops a save,
-//     bookProblem / bookRecord       and the record it writes (unknown fields kept)
+//     setBookMeasure / bookProblem   and the record it writes (unknown fields kept);
+//     / bookRecord                   your place in a book by percent or by page
+//   booksUnderWay / underWayWords    the books being read, for a goal's head: how
+//                                    much of a book they add up to, and the words
 //   filmDiary(logs) / watchlist(…)   the diary by month and the watchlist
 //   filmForm / filmProblem /         the film sheet's draft, what stops a save,
 //     planFilmSave / planFilmDelete  and every write a save makes, in order
@@ -334,14 +337,29 @@ export function findBook(records, hiveId) {
   return (records || []).find((r) => r?.value?.hiveId === hiveId) || null
 }
 
+/** The percent a record's progress holds, when it is one Bookhive takes (a whole number 0 to 100), else null. */
+function heldPercent(progress) {
+  const n = progress?.percent
+  return Number.isInteger(n) && n >= 0 && n <= 100 ? n : null
+}
+
+/** The two ways the sheet keeps your place in a book (P10.4). */
+export const BOOK_MEASURES = Object.freeze([
+  Object.freeze({ id: 'percent', label: 'Percent' }),
+  Object.freeze({ id: 'page', label: 'Page' }),
+])
+
 /**
  * The book sheet's draft: from the record on your shelf when there is one,
  * else a new book starting on Want to read. Pages read are whole numbers as
- * text, as typed.
+ * text, as typed. `measure` is how your place is kept (P10.4): by page for a
+ * book that already has one, by percent for any other, a new one too.
  */
 export function bookForm(record, { pages = null } = {}) {
   const v = record?.value || null
   const p = v?.bookProgress || {}
+  const page = Number.isInteger(p.currentPage) ? String(p.currentPage) : ''
+  const percent = heldPercent(p)
   return {
     status: (v && bookStatusOf(v)) || (v ? '' : 'wantToRead'),
     started: storedDay(v?.startedAt),
@@ -349,7 +367,9 @@ export function bookForm(record, { pages = null } = {}) {
     stars: cleanStars(v?.stars),
     review: typeof v?.review === 'string' ? v.review : '',
     owned: v?.owned === true,
-    page: Number.isInteger(p.currentPage) ? String(p.currentPage) : '',
+    measure: page ? 'page' : 'percent',
+    percent: percent == null ? '' : String(percent),
+    page,
     pages: Number.isInteger(p.totalPages) ? String(p.totalPages) : pages ? String(pages) : '',
   }
 }
@@ -375,14 +395,38 @@ const wholeOrNull = (s) => {
   return /^\d+$/.test(t) ? Number(t) : NaN
 }
 
+/** How a draft keeps your place: 'percent' or 'page' (a draft from before P10.4 has none: by page). */
+const measureOf = (form) => (form?.measure === 'percent' ? 'percent' : 'page')
+
+/**
+ * Choose how your place is kept (P10.4). Going to percent with none yet, the
+ * page you were on says it (120 of 240 is 50); going to page fills nothing: a
+ * page worked out from a percent would be a guess.
+ */
+export function setBookMeasure(form, measure) {
+  if (measure !== 'percent' && measure !== 'page') return form
+  const next = { ...form, measure }
+  if (measure === 'percent' && String(next.percent ?? '') === '') {
+    const page = wholeOrNull(next.page)
+    const pages = wholeOrNull(next.pages)
+    if (page > 0 && pages > 0 && page <= pages) next.percent = String(Math.round((page / pages) * 100))
+  }
+  return next
+}
+
 /** What stops the book sheet's Save, in words, or ''. */
 export function bookProblem(form, { today } = {}) {
   if (!BOOK_STATUS_IDS.includes(form?.status)) return 'Choose a shelf for it.'
-  const page = wholeOrNull(form.page)
-  const pages = wholeOrNull(form.pages)
-  if (Number.isNaN(page) || page === 0) return 'The page is a whole number, 1 or more.'
-  if (Number.isNaN(pages) || pages === 0) return 'The pages are a whole number, 1 or more.'
-  if (page != null && pages != null && page > pages) return `The page is past the last one, ${pages}.`
+  if (measureOf(form) === 'percent') {
+    const percent = wholeOrNull(form.percent)
+    if (Number.isNaN(percent) || percent > 100) return 'The percent is a whole number from 0 to 100.'
+  } else {
+    const page = wholeOrNull(form.page)
+    const pages = wholeOrNull(form.pages)
+    if (Number.isNaN(page) || page === 0) return 'The page is a whole number, 1 or more.'
+    if (Number.isNaN(pages) || pages === 0) return 'The pages are a whole number, 1 or more.'
+    if (page != null && pages != null && page > pages) return `The page is past the last one, ${pages}.`
+  }
   if (form.started && !isDay(form.started)) return 'The day you started isn’t a date.'
   if (form.finished && !isDay(form.finished)) return 'The day you finished isn’t a date.'
   if (today && form.started > today) return 'The day you started is still to come.'
@@ -399,6 +443,11 @@ export function bookProblem(form, { today } = {}) {
  * shelf chosen (the finish of a book you are reading again) is left as it
  * was; a cleared star or review is removed. `cover` is a blob ref already
  * uploaded, for a new book only.
+ *
+ * Your place by percent (P10.4) writes Bookhive's own `percent` (0 to 100)
+ * and when; the book's pages stay, and a page number only leaves when the
+ * place was kept by page before, since it would no longer be where you are.
+ * Nothing changed writes nothing, as by page.
  */
 export function bookRecord(prev, form, { book = null, now = new Date(), cover = null } = {}) {
   const base = prev ? { ...prev } : null
@@ -433,7 +482,22 @@ export function bookRecord(prev, form, { book = null, now = new Date(), cover = 
   if (form.owned) out.owned = true
   else if (own(out, 'owned')) out.owned = false
 
-  if (form.status === 'reading') {
+  if (form.status === 'reading' && measureOf(form) === 'percent') {
+    const percent = wholeOrNull(form.percent)
+    const pages = wholeOrNull(form.pages)
+    const prevP = prev?.bookProgress && typeof prev.bookProgress === 'object' ? prev.bookProgress : null
+    const changed = prevP ? percent !== heldPercent(prevP) || Number.isInteger(prevP.currentPage) : percent != null || pages != null
+    if (changed) {
+      const p = { ...(prevP || {}) }
+      if (percent != null) p.percent = percent
+      else delete p.percent
+      delete p.currentPage
+      // A new book keeps the pages its catalogue gave.
+      if (!prevP && pages != null) p.totalPages = pages
+      p.updatedAt = now.toISOString()
+      out.bookProgress = p
+    }
+  } else if (form.status === 'reading') {
     const page = wholeOrNull(form.page)
     const pages = wholeOrNull(form.pages)
     const prevP = prev?.bookProgress && typeof prev.bookProgress === 'object' ? prev.bookProgress : null
@@ -471,6 +535,43 @@ export function readingProgress(value) {
   if (Number.isInteger(p.currentPage) && Number.isInteger(p.totalPages) && p.totalPages > 0) return { value: Math.min(p.currentPage, p.totalPages), max: p.totalPages }
   if (Number.isInteger(p.percent)) return { value: Math.min(100, Math.max(0, p.percent)), max: 100 }
   return null
+}
+
+/** How far through a book you are as a share, 0 to 1; null when its record doesn't say. */
+export function readingShare(value) {
+  const p = readingProgress(value)
+  return p && p.max > 0 ? Math.min(1, Math.max(0, p.value / p.max)) : null
+}
+
+/**
+ * The books you are reading, for the head of a tracker that counts finished
+ * ones (P10.4): how many (`count`), how much of a book they add up to
+ * (`share`: one half read is 0.5, one with no place kept adds nothing) and,
+ * for a single book with a place, how far through it is (`percent`, else
+ * null). Null when nothing is being read.
+ */
+export function booksUnderWay(records) {
+  let count = 0
+  let known = 0
+  let share = 0
+  for (const r of records || []) {
+    if (bookStatusOf(r?.value) !== 'reading') continue
+    count++
+    const one = readingShare(r.value)
+    if (one == null) continue
+    known++
+    share += one
+  }
+  if (!count) return null
+  return { count, share: Math.round(share * 1000) / 1000, percent: count === 1 && known === 1 ? Math.round(share * 100) : null }
+}
+
+/** What a head says of the books being read: "1 in progress, 35% read.", "3 in progress."; '' for none. */
+export function underWayWords(under) {
+  const n = Number(under?.count) || 0
+  if (n < 1) return ''
+  if (n === 1 && under.percent > 0) return `1 in progress, ${under.percent}% read.`
+  return `${formatNum(n)} in progress.`
 }
 
 /**
@@ -914,17 +1015,20 @@ function libraryCounts(tracker, entries, now) {
 /**
  * The head with no goal: this year's count ("This year", "14", "books") and
  * this month's in the note. A goal's head is the plain number tracker's.
+ * `underWay` (booksUnderWay, Books only) adds the books being read to the
+ * note: "Nothing finished yet. 1 in progress, 35% read."
  */
-export function libraryHero(tracker, entries = [], now = new Date()) {
+export function libraryHero(tracker, entries = [], now = new Date(), { underWay = null } = {}) {
   const c = libraryCounts(tracker, entries, now)
   if (!c) return null
   const { lib, year: y, month: m, any, verb } = c
+  const note = !any ? `Nothing ${verb} yet.` : m ? `${m} this month.` : `None ${verb} this month.`
   return {
     label: 'This year',
     value: String(y),
     unit: y === 1 ? lib.one : lib.many,
     progress: null,
-    note: !any ? `Nothing ${verb} yet.` : m ? `${m} this month.` : `None ${verb} this month.`,
+    note: [note, lib.id === 'books' ? underWayWords(underWay) : ''].filter(Boolean).join(' '),
   }
 }
 

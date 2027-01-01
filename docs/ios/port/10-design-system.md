@@ -697,7 +697,7 @@ use):
 | `--shadow-hairline-top` | the same at `.top`, `offset(y: -1)` |
 | `inset 0 0 0 Npx C` (inner ring) | `.overlay(shape.strokeBorder(C, lineWidth: N))` |
 | `0 0 0 Npx C` (outer ring, spread) | `.background(shape.inset(by: -N).fill(C))` or a stroke on a shape inset by `-N/2` |
-| `2px dashed C` border | `.overlay(shape.strokeBorder(C, style: StrokeStyle(lineWidth: 2, dash: [4, 3])))` (the web uses the browser's dash; any 2:1.5 dash reads the same) |
+| `<DashedOutline radius={r} />` in `C` (still to come; web spec §10.60) | `.dashedOutline(C, in: RoundedRectangle(cornerRadius: r))`: 1.5 wide, a whole number of dashes round the box, each with its gap close to 4.6 long and 58% of it drawn (`DashedOutlineGeometry.dashes(width:height:radius:)`, TrackerKit, the web's `ui/dashes.js`) |
 | `--shadow-raised` `0 1px 2px rgba(23,22,29,.14), 0 0 0 1px var(--line)` (dark: `rgba(0,0,0,.5)`) | `.shadow(color: Palette.raisedShadow, radius: 1, y: 1)` plus a 1pt `line` outer ring; `raisedShadow` = `#17161D @ 14%` light, `#000000 @ 50%` dark |
 | `--shadow-card` `0 20px 40px rgba(0,0,0,.35)` | `.shadow(color: .black.opacity(0.35), radius: 20, y: 20)` (CSS blur ≈ 2 × SwiftUI radius) |
 | `--shadow-sheet` `0 -10px 40px` 20% / 50% | the system sheet shadow; for a custom panel `.shadow(color: .black.opacity(0.2 or 0.5), radius: 20, y: -10)` |
@@ -3475,8 +3475,8 @@ A week of amounts as bars. D5 and DD3 "Run".
   (BoardTile uses 72 in D5's wide Run row on a phone, 52 on iPad; a `bars`
   tile on a phone is always the wide row, never a half tile). A value
   bar: height `max(8, v/top × height)`, radius 6. An empty day (nil or ≤ 0): a
-  4pt stub, radius 2 (never a gap). Today empty with `pending`: a dashed 2pt
-  outline bar, radius 6, height half (`.half`) or `max(10, amount/top ×
+  4pt stub, radius 2 (never a gap). Today empty with `pending`: a dashed 1.5pt
+  outline bar (`dashedOutline`, §3.5), radius 6, height half (`.half`) or `max(10, amount/top ×
   height)`. `top = max(max ?? 0, all values, pending amount, ε)`. Day letters
   under the bars (6 apart): 11/14 at 700, today's in the "now" colour.
 - Colours: tint: bar `l.mark`, stub `l.soft`, letters `l.ink`, today `ink`;
@@ -3504,7 +3504,7 @@ DD2 side panel.
   each value; on solid/dark the last non-nil dot is 11pt in the "last" colour
   (on a tint it stays 9pt). The pending circle shows only when `pending` and
   today's value is nil (or `todayIndex` is past the end). `baseline`: a dashed 1.5pt line (dash 3, gap 5)
-  across the plot at its y. Today pending: a 13pt dashed (2pt) hollow circle
+  across the plot at its y. Today pending: a 13pt dashed (1.5pt) hollow circle
   at today's x, at the baseline's y or the middle. Day letters 12/16 at 700.
   BoardTile height 56 (phone), 70 (iPad).
 - Colours: tint: line and dots `l.mark`, hollow `l.tint`, pending `l.mark`,
@@ -3527,7 +3527,7 @@ A yes/no streak as day boxes. D5 "Meditate", DD3 "Stretch"; project steps with
   radius 5 (`sm` 13, radius 4); 14 days wrap to two rows.
 - States: done filled `l.mark`; missed a 2pt inner outline in the miss-line
   colour (mark 78% into the tint, §3.4; D5's weight, visible in dark); pending
-  a 2pt dashed outline in `l.mark`; future a 1.5pt `l.soft` outline at 60%
+  a 1.5pt dashed outline in `l.mark` (`dashedOutline`); future a 1.5pt `l.soft` outline at 60%
   opacity; todo filled `l.soft`. On a solid: done and the pending dash
   `l.onSolid`, todo and the future outline `onSolid @ 40%`, missed outline
   `onSolid @ 55%`.
@@ -3768,13 +3768,15 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   `md` is min 150 high (a row tile at `md` stays 140). `layout: .row` (D5's
   wide Run): words on the left
   (head, then figure and note at the foot), the chart filling the right,
-  aligned to the bottom, 12 apart. Head: the title 15/20 at 800 (wraps), an
+  aligned to the bottom, 12 apart. Head: the title 15 at 800 on 17pt lines
+  (wraps; 1.5 of padding above and below, so one line stands as a 20pt row's
+  does; web spec §10.60), an
   eye-slash 14pt in `l.ink` when off the profile; `meta` at the right 13/18 at
   700 `l.ink`, max 60% ("Average 3.3 · not rated today", "2 of 3 this week",
   "-0.6 kg this month"). Figure 2 below (only when `value` is non-empty): the
   number display 800, `xl` 44/44 and `md` 34/36 at −0.02em, `lg` 38/40 and
   `sm` 28/32 (4 below) at tracking 0; the unit
-  14/20 at 700 `l.inkDeep` ("/ 20 km", "of 20 km", "days running"), 4 apart,
+  14/20 at 700 `l.inkDeep` ("/ 20 km", "of 20 km", "day streak"), 4 apart,
   baseline-aligned, wrapping. `valuePending` (web `ddecb23`: a metric tile
   whose figure waits, 12's `MetricTilesView`; on the web the caller passes
   a `Skeleton` as the value; C-189) draws in the figure's place an
@@ -3865,7 +3867,7 @@ model; the design system must support each drawing:
 |---|---|---|---|---|
 | `bars` | `MiniBars` (day letters on phone only) | a weekly amount: Run "14.1" "/ 20 km", note "5.9 to go tonight"; also a counter with no daily pace (then with the "+" action) | wide row tile, `span 2`, `layout .row`, `valueSize .xl`, bars height 72 | column tile, height 52 bars |
 | `ring` | `Ring` (80 / 84) + a "+" action | a daily count: Water "5/8" | half tile | tile |
-| `boxes` | `DayBoxes` (`sm` / `md`) | a yes/no streak: Meditate "13" "days", Stretch "5" "days running" (`valueSize .lg`) | half tile | tile |
+| `boxes` | `DayBoxes` (`sm` / `md`) | a yes/no streak: Meditate "13" "days", Stretch "5" "day streak" (`valueSize .lg`) | half tile | tile |
 | `steps` | `DayBoxes` with `todo`, noun "steps", the model's `columns`, always `sm` | a project: Kitchen reno "5 of 9", caption "Next: splashback" | half tile | tile |
 | `line` | `MiniLine` (56 / 70) with baseline | a rating: Mood, meta "Average 3.3 · not rated today" | wide (`span 2`, `size .auto`) | tile |
 | `trend` | `TrendLine` | a measurement: Weight "71.4" "kg", meta "-0.6 kg this month" | half tile | tile |
@@ -3925,8 +3927,8 @@ week".
   is public. Dashed days are still to come tonight.").
 - Cells: `value` `l.tint` with `l.ink` text ("8", "71.8", "40m"); `done`
   `l.tint` with a 15pt `l.mark` check; `note` `l.tint` with a 15pt `noteDoc` in
-  `l.ink`; `nothing` a 1.5pt `rule` inner outline (empty); `pending` a 2pt dashed
-  `lineDash` border (still to come tonight); `partial` a 2pt dashed `l.mark`
+  `l.ink`; `nothing` a 1.5pt `rule` inner outline (empty); `pending` a 1.5pt dashed
+  `lineDash` outline (still to come tonight); `partial` a 1.5pt dashed `l.mark`
   border with today's value so far in `l.ink`; `future` blank.
 - Hidden words (defaults, `LedgerWords`): **"Nothing"**, **"Done"**, **"A
   note"**, **"Still to come tonight"**, **", so far"** (after a partial value),
@@ -4837,7 +4839,8 @@ unless noted):
 5. **Rounded to tokens:** field values and pick labels 16 (artboards 17), the
    primary button 20 (D7 19), fields 52 (D8 50).
 6. **The unchecked radio ring** uses `faint` (no dedicated control-ring token).
-7. **Dashed marks** use a platform dash, not the artboards' exact dasharray.
+7. **Dashed marks** are counted to the box (`DashedOutlineGeometry`), finer than
+   the artboards' dasharray.
 8. **Sheet drag-to-dismiss** (missing on the web): fixed by the native sheet.
 9. **Menu placement** (not portaled, no flip on the web): fixed by native `Menu`.
 10. **CheckinCard** animates in on appear only; swapping and exit are the
@@ -5205,6 +5208,8 @@ system draws them; C-23, C-24)
 - `BoardColumns`: column count from the board width (`min(220, half)`, at least
   two) and span placement (BoardLayout's maths).
 - `DayBoxesCounts` (done, total excluding future, pending).
+- `DashedOutlineGeometry`: the "still to come" outline's dash and gap for a
+  box and its corner (the web's `ui/dashes.js`).
 - `AmountFit` (AmountInput's figure, §4.4; web `ddecb23`):
   `fitLength(_ text: String) -> Double` (each `Character`, a "." or ","
   counting 0.5 and anything else 1; the web spreads the string by code

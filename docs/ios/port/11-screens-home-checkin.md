@@ -1977,7 +1977,7 @@ about first, and before first run.
   | | First time | After an earlier version |
   |---|---|---|
   | Title | `Terms and privacy` | `Updated terms and privacy` |
-  | To read | `Ethogram has Terms of use and a Privacy policy. Please read them before you go on.` | `The Terms of use and the Privacy policy changed on January 2, 2027. Please read them before you go on.` |
+  | To read | `Ethogram has Terms of use and a Privacy policy. Please read them before you go on.` | `The Terms of use and the Privacy policy changed on January 3, 2027. Please read them before you go on.` |
 
   with each page's name its link, opening the legal page in the Safari sheet
   (§10.3) over the step. Then the public-record line with its globe (`What you
@@ -3085,7 +3085,8 @@ Later: `CheckinDevice.setLater(id, date, uri, true)` + `sessionLater`;
 undoable.
 
 Undo (`revert`): `unanswerOccurrence(rkey, uri, reopen:)`; number → clear
-the day and `restoreEntry` the previous; appended → delete added, restore
+this app's record of the day (`own: true`, web D-59: never another app's) and
+`restoreEntry` every one the day had before; appended → delete added, restore
 edited/removed; a started clock → `cancelClock`, restore the clock it
 stopped (`restoreClock`) and delete that session; a milestone → toggle back;
 skip → restore removed entries; then put the occurrence's answered/skipped
@@ -4015,7 +4016,10 @@ Chrome:
   arrow is not drawn). The sync words sit in the row while they
   fit whole between the mark (or Back) and the count, and on a line of their
   own under the row when they don't (`useSyncFit`, the p618 fix as shipped:
-  spec §10.5's top right, so they never push the title down), never cut
+  spec §10.5's top right, so they never push the title down; the web's own
+  row changed on 2027-01-01, web spec §10.66: it carries the segmented
+  progress, its sync words are always on their own line and `useSyncFit.js`
+  is gone there, which the app doesn't follow, 00's I-160), never cut
   short: one `SyncStatusView` kept in one place in the hierarchy (moving it
   would recreate it and lose a pending connection announcement), placed by
   a `ViewThatFits` over the row's two layouts. They follow `SyncWords.shown`
@@ -4278,7 +4282,7 @@ view rebuilds it only when `moment`'s day changes. Vectors (node at HEAD,
 Europe/London): now Sunday 18 October 2026 21:00, 19:00, and Monday 19
 October 09:00 → moment Sunday 18 October 20:20; the tiles at that moment:
 Run `bars` `14.1` `of 20 km`, note `5.9 km to go` · Water `ring` · Stretch
-`boxes` `5` `days running` · Mood `line`, off your profile, meta `Average
+`boxes` `5` `day streak` · Mood `line`, off your profile, meta `Average
 3.3 · not rated today` (short `Average 3.3`) · Reading `split` `4h 31m`,
 caption `Fiction 59%` · Kitchen reno `steps` `5 of 9`, caption `Next:
 Splashback` · Weight `trend` `71.4` `kg`, meta `−0.9 kg this month` (short
@@ -4661,8 +4665,8 @@ you’re ready.` `hadSession` is a UserDefaults flag.
   submit label `.go`; suggestions after 2 characters (220 ms debounce, a
   late answer to an older query dropped;
   `app.bsky.actor.searchActorsTypeahead?q=&limit=6`, an **unauthenticated
-  GET to the public Bluesky AppView** (`AppViewService` base URL,
-  user-configurable, never a PDS: nobody is signed in yet), any error → no
+  GET to `typeahead.waow.tech`, then to the public Bluesky AppView** (03
+  §2.8.5; never a PDS: nobody is signed in yet), no host answering → no
   suggestions) in a list `Suggested handles` under the field (avatar,
   display name, `@handle`); picking fills the handle and keeps focus, and no
   list shows for the picked words until the next keystroke.
@@ -5221,7 +5225,7 @@ this file.
 | §5 | page title and hidden h1 prefix; failed and unread cards; loading while unknown; missing text; reopened row focus; race row via `useJoinedChallenge` | `CheckinDone.jsx` |
 | §6, §7 | back names the real parent (shipped); `LoadRetry` Try again; ordering leaves with one row; phone actions stacked; setup's retry removed; `remindsHere` iOS rule | `Checkins.jsx`, `CheckinSetup.jsx`, `useCheckinSetup.js`, `useYouBack.js` |
 | §8 | picker's empty reasons and words (+ vectors), feet, focus after picking; form repeat words (+ vectors); the sum-goal rule decided | `LogSheet.jsx`, `trackerPageLog.js`, spec §6 |
-| §9 | sync words in the top row (`useSyncFit`); step transitions; ends on the link it opened on; foot status always mounted; disclosure dropped; Edit profile vocabulary settled | `FirstRun.jsx`, `SetupStep.jsx`, `useSyncFit.js` |
+| §9 | sync words in the top row (`useSyncFit`); step transitions; ends on the link it opened on; foot status always mounted; disclosure dropped; Edit profile vocabulary settled | `FirstRun.jsx`, `SetupStep.jsx`, `useSyncFit.js` (removed from the web on 2027-01-01, 00's I-160) |
 | §10 | rewritten: the landing as a board, `LandingModel` `{ moment, sample, tiles, challenge }` (+ vectors), iPad grid, `from` carried; `DataLevelsView` landing-only with the new space text | `Landing.jsx`, `landingModel.js`, `DataLevels.jsx`, spec §6 "Landing" |
 | §11 | AuthFrame inset; callback per A1; `returnTo`; `What is Ethogram?` carrying `from`; `NO_HANDLE` and how a problem is said; `login(…, redirectPath:)`; `returnPathFor` rules (+ vectors); host row names with the value; Create an account's Sign in always `/sign-in` | `SignIn.jsx`, `CreateAccount.jsx`, `AuthFrame.jsx`, `authWords.js` |
 | §15 | the p618 list replaced by where each shipped fix is specified | P6.18 (#158) |

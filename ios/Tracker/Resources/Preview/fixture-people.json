@@ -12,6 +12,7 @@
     {"key":"ben","did":"did:plc:preview7friend7ben","handle":"benortiz.bsky.social","displayName":"Ben Ortiz","description":"Learning guitar at 40.","xp":1240,"badge":""},
     {"key":"rowan","did":"did:plc:preview7member7rowan","handle":"rowan.tracker.test","displayName":"Rowan","description":"Morning runs with the crew.","xp":2790,"badge":""},
     {"key":"imani","did":"did:plc:preview7member7imani","handle":"imani.tracker.test","displayName":"Imani","description":"Yoga, mostly.","xp":1720,"badge":""},
+    {"key":"greta","did":"did:plc:preview8elsewhere8one","handle":"gretalindqvist.bsky.social","displayName":"Greta Lindqvist","description":"Letterpress and long walks."},
     {"key":"blocked-one","did":"did:plc:preview7blocked7one","handle":"blocked-one.preview.test","displayName":"","description":"","blocked":true},
     {"key":"blocked-two","did":"did:plc:preview7blocked7two","handle":"blocked-two.preview.test","displayName":"","description":"","blocked":true}
   ],

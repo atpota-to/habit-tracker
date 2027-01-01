@@ -2,7 +2,7 @@
  * What a deletion does to every table of the `trackerapp` schema: the list of
  * docs/design/account-deletion.md §3.2, kept as data for the two checks that
  * read it. check-account-delete.mjs fails when sql/ makes a table this list
- * hasn't, or when sql/028 (031, 032 or 034, where it makes a function of 028's
+ * hasn't, or when sql/028 (031, 032, 034 or 037, where it makes a function of 028's
  * again) doesn't name one where the list says it goes;
  * check-account-sql.mjs runs the SQL and compares every row with it.
  *
@@ -42,7 +42,7 @@ export const ACCOUNT_TABLES = [
   server('push_subscriptions', 'did'),
   server('space_notify', 'did'), // sql/029
   server('reports', 'reporter_did'),
-  server('supporter_entitlements', 'did', 'support'), // Stripe and Apple stay with no account
+  server('supporter_entitlements', 'did', 'support'), // Stripe and Apple stay with no account; what was given by hand goes (037's trackerapp_delete_account)
   server('appstore_accounts', 'did'),
   server('account_emails', 'did'), // 027_account_email: the account's email address, its two email choices, and 034's withheld mark
   server('supporters_016', 'did'), // what 027 renamed 016's trackerapp_supporters to

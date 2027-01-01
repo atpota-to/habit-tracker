@@ -52,6 +52,7 @@ import * as U from '../src/utils/units.js'
 import { defaultMetrics, workoutColumns } from '../src/utils/workout.js'
 import { deriveLeveling } from '../src/utils/leveling.js'
 import { buildTemplate, templateFromTracker } from '../src/utils/challenge.js'
+import { libraryConnection } from '../src/utils/library.js'
 import { deriveMetric, isBrokenMetric } from '../src/utils/trackerMetrics.js'
 import * as analytics from '../src/utils/analytics.js'
 import { rollupInputs } from '../src/utils/fieldPrivacy.js'
@@ -1406,6 +1407,13 @@ await groupAsync('entry actions and time entry', async () => {
   ok(toasts[0][0] === 'Entry deleted' && toasts[0][3].label === 'Undo', 'with Undo')
   await toasts[0][3].onAction()
   ok(calls[1][0] === 'restoreEntry' && calls[1][2] === e(run, 2), 'Undo puts the exact record back')
+  // A day another app had written too (D-59): what the store says went is what Undo puts back.
+  const second = { rkey: '3kother', value: { ...e(run, 2).value, value: 7 } }
+  const back = []
+  const said = []
+  await entryActions.deleteEntry(run, e(run, 2), { actions: { ...actions, clearDay: async () => [second, e(run, 2)], restoreEntry: async (t, x) => back.push(x) }, toast: (...a) => said.push(a) })
+  await said[0][3].onAction()
+  ok(said[0][0] === '2 entries deleted' && back.length === 2 && back[0] === e(run, 2) && back[1] === second, 'and every other record of the day')
   await entryActions.deleteEntry(reading, e(reading), { actions, toast })
   ok(calls[2][0] === 'deleteTimeEntry' && calls[2][2] === e(reading), 'a session is deleted by record')
   await entryActions.deleteEntry(kitchen, null, { actions, toast, milestoneId: 'm2' })
@@ -2465,6 +2473,34 @@ export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalT
         const numberTpl = (await store.joinChallengeByClone(challenge({ inputMethod: 'value', entryMode: 'workout', sport: 'run' }, { substrate: 'number', goal: { type: 'reach', aggregation: 'sum' } }), 'Alex'))?.value || {}
         ok(!('entryMode' in numberTpl) && !('sport' in numberTpl) && !('metrics' in numberTpl), 'a number challenge never clones a workout, whatever its template says')
 
+        // ---- a challenge that fills itself in (D-57): the clone counts its owner's own records
+        const counting = (collection, extra = {}) => ({ ...challenge({ inputMethod: 'value', unit: 'books', scale: 0, connection: { collection, metric: 'count', connectedAt: '2020-01-01T00:00:00.000Z', backfilledAt: '2020-01-01T00:00:00.000Z', ...extra } }, { substrate: 'number', goal: { type: 'reach', aggregation: 'sum' }, startDate: `${day(-3)}T12:00:00.000Z`, endDate: `${day(20)}T12:00:00.000Z` }) })
+        const filled = (await store.joinChallengeByClone(counting('com.example.walk'), 'Alex'))?.value || {}
+        ok(filled.connection?.collection === 'com.example.walk' && filled.connection.metric === 'count' && filled.connection.connectedAt > '2026' && !('backfilledAt' in filled.connection), `connected now, whatever the template says of when: ${JSON.stringify(filled.connection)}`)
+        ok(filled.visibility === 'public' && filled.goal?.type === 'reach', 'public, with the challenge’s goal, like any other clone')
+        const broken = (await store.joinChallengeByClone(counting('not a collection'), 'Alex'))?.value || {}
+        ok(!('connection' in broken) && broken.inputMethod === 'value', 'a connection that names nothing is left off: logged by hand')
+        const GRP = `at:space/${ME}/app.ethogram.group/3grp`
+        const inGroup = (c) => ({ ...c, uri: `${GRP}/${ME}/app.ethogram.challenge/${rk()}`, space: GRP })
+        const walks = inGroup(counting('com.example.walk'))
+        const walker = await store.joinChallengeByClone(walks, 'Alex')
+        ok(walker?.space === GRP && walker.value.visibility === 'unlisted' && walker.value.connection?.collection === 'com.example.walk', 'in a group, one from another app lands in the group')
+        // Books and Films are never in a space (D-31): theirs is in the public repo, off the profile, and says nothing of the group.
+        const shelf = inGroup(counting('buzz.bookhive.book', { dateField: 'finishedAt' }))
+        shelf.value.template = { inputMethod: 'value', unit: 'books', scale: 0, connection: libraryConnection('books') }
+        const reader = await store.joinChallengeByClone(shelf, 'Alex')
+        ok(reader && !reader.space && reader.uri.startsWith(`at://${ME}/`) && reader.value.visibility === 'unlisted', `Books for a group: your public repo, off your profile (${reader?.uri})`)
+        ok(reader.value.name === 'Books' && !('source' in reader.value) && !('goal' in reader.value) && !JSON.stringify(reader.value).includes('3grp') && !JSON.stringify(reader.value).includes('Autumn miles'), `a public record that names neither the group nor its challenge: ${JSON.stringify(reader?.value)}`)
+        const took = S().participations.find((pp) => pp.value?.challenge === shelf.uri)
+        ok(took?.space === GRP && took.value.tracker === reader.uri && took.value.joinedVia === 'clone', 'and the record that says you take part is the group’s')
+        // Counting it with another of yours (D-57): the same record again, and the leak rule.
+        const mineToo = await store.createTracker('number', { name: 'Pages', inputMethod: 'value', unit: 'books', visibility: 'public' })
+        await store.joinChallenge({ challengeUri: shelf.uri, trackerUri: mineToo.uri, substrate: 'number', joinedVia: 'bind', displayName: 'Alex' })
+        const now2 = S().participations.filter((pp) => pp.value?.challenge === shelf.uri)
+        ok(now2.length === 1 && now2[0].uri === took.uri && now2[0].value.tracker === mineToo.uri && now2[0].value.createdAt === took.value.createdAt, 'switching writes the one record over')
+        const openChal = counting('com.example.walk')
+        ok((await store.joinChallenge({ challengeUri: openChal.uri, trackerUri: walker.uri, substrate: 'number', joinedVia: 'bind' })) === null && !S().participations.some((pp) => pp.value?.challenge === openChal.uri), 'a tracker in a space is never named by a public challenge')
+
         // ---- createTracker (every seed: a preset's fields) and copyTracker (Duplicate)
         for (const sport of ['run', 'ride', 'swim', 'walk', 'hike', 'row']) {
           const fields = buildPresetFields(PRESETS[`workout-${sport}`])
@@ -2764,6 +2800,24 @@ export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalT
         const kept = S().trackers.length
         await store.recordReached('at://did:plc:wkme/app.ethogram.number/none', got)
         ok(S().trackers.length === kept, 'a tracker that is gone')
+
+        // ---- how its tile is drawn (D-58): one word on the record, not an edit, never in someone else's copy
+        const drawnAt = held().updatedAt
+        const queued = () => [...ops.values()].find((o) => o.rkey === copied.rkey && o.collection === C.number)?.record
+        await store.setTileView(copied.uri, 'year')
+        ok(held().tile === 'year' && held().updatedAt === drawnAt && same(held().goal, copied.value.goal), 'a picked picture is kept, and moves nothing else')
+        ok(queued()?.tile === 'year', 'and is on its way to the host')
+        await store.updateTracker(copied, { name: 'Books this year' })
+        ok(held().tile === 'year', 'an edit from a page opened before it keeps it')
+        ok((await store.copyTracker('number', { ...held() }, undefined)).value.tile === 'year', 'Duplicate keeps it')
+        ok(!('tile' in (await store.copyTracker('number', { ...held() }, { uri: 'at://did:plc:other/app.ethogram.number/x', did: 'did:plc:other', handle: 'o.test' })).value), 'Track this too drops it')
+        ops.clear()
+        await store.setTileView(copied.uri, 'year')
+        ok(!ops.size, 'the picture it has already: nothing is written')
+        await store.setTileView(copied.uri, '')
+        ok(!('tile' in held()) && queued() && !('tile' in queued()), 'back to the one it starts with: the field goes')
+        await store.setTileView('at://did:plc:wkme/app.ethogram.number/none', 'year')
+        ok(ops.size === 1, 'a tracker that is gone')
 
         // ---- an Undo puts an entry back in its day's place
         const list = async (substrate, over) => {

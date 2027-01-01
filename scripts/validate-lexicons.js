@@ -1,11 +1,28 @@
 // Lightweight sanity check for the app.ethogram.* lexicons.
 // Not a full lexicon validator — just catches obvious mistakes before commit.
+//
+//   node scripts/validate-lexicons.js [folder]   (lexicons/ unless one is given)
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const dir = join(root, 'lexicons')
+const dir = process.argv[2] ? resolve(process.argv[2]) : join(root, 'lexicons')
+
+// What a field may be. atproto has no float: a decimal is an integer with its
+// `scale` beside it (src/utils/scale.js), and a schema saying "float" or
+// "number" describes a record no host would take.
+const FIELD_TYPES = new Set(['boolean', 'integer', 'string', 'bytes', 'cid-link', 'blob', 'array', 'object', 'ref', 'union', 'unknown', 'token'])
+const FLOATS = new Set(['float', 'double', 'decimal', 'number'])
+// Everything wrong with the types under a definition, at any depth.
+function typeProblems(node, where) {
+  const type = node?.type
+  if (!FIELD_TYPES.has(type)) return [`${where}: ${type === undefined ? 'has no type' : `"${type}" is not a lexicon type`}${FLOATS.has(type) ? ' (atproto has no floats: use an integer, with its scale beside it)' : ''}`]
+  if (type === 'object') return Object.entries(node.properties || {}).flatMap(([key, v]) => typeProblems(v, `${where}.${key}`))
+  if (type === 'array') return typeProblems(node.items, `${where}[]`)
+  if (type !== 'integer') return []
+  return ['minimum', 'maximum', 'default', 'const', 'enum'].filter((k) => k in node && ![node[k]].flat().every(Number.isSafeInteger)).map((k) => `${where}: ${k} must be a whole number`)
+}
 
 let errors = 0
 const files = readdirSync(dir).filter((f) => f.endsWith('.json'))
@@ -57,7 +74,9 @@ for (const f of files) {
     if (!main.key) problems.push('defs.main.key is required')
     const req = (main.record && main.record.required) || []
     if (!req.includes('createdAt')) problems.push('record.required must include createdAt')
+    problems.push(...typeProblems(main.record, 'record'))
   }
+  for (const [name, def] of Object.entries(doc.defs || {})) if (name !== 'main') problems.push(...typeProblems(def, `#${name}`))
   if (problems.length) {
     console.error(`✗ ${f}: ${problems.join('; ')}`)
     errors += problems.length
@@ -95,6 +114,10 @@ if (readLexicon('challenge')?.defs?.goal?.properties?.checkpoints || readLexicon
   console.error('✗ challenge: its #goal takes no checkpoints (D-30)')
   errors++
 }
+// What a tracker counts from another app's records, which a challenge made from
+// one carries in its template (D-57).
+parity('connection', ['number', 'challenge'])
+parity('connectionFilter', ['number', 'challenge'])
 // What a total counts from (D-30): 'all' or 'start', never on a challenge,
 // whose own days decide what it counts.
 {
@@ -120,6 +143,22 @@ for (const n of ['number', 'time', 'list', 'dataset', 'game', 'project']) {
 if (JSON.stringify(readLexicon('challenge') || {}).includes('"reached"')) {
   console.error('✗ challenge: its template never carries what a tracker reached (D-46)')
   errors++
+}
+// How a tracker's tile is drawn (D-58): one field, the same on every tracker
+// lexicon, and nowhere else.
+{
+  const tileOf = (n) => readLexicon(n)?.defs?.main?.record?.properties?.tile
+  const first = JSON.stringify(tileOf('number'))
+  for (const n of ['number', 'time', 'list', 'dataset', 'game', 'project']) {
+    if (!first || JSON.stringify(tileOf(n)) !== first) {
+      console.error(`✗ ${n}: record.properties.tile must be there, the same on every tracker lexicon (D-58)`)
+      errors++
+    }
+  }
+  if (JSON.stringify(readLexicon('challenge') || {}).includes('"tile"')) {
+    console.error('✗ challenge: its template never carries how a tile is drawn (D-58)')
+    errors++
+  }
 }
 parity('metric', ['number', 'time', 'dataset'])
 for (const n of ['number', 'time', 'dataset']) {

@@ -4,16 +4,18 @@
 // in src/constants/app.js with the manifest's and the share cards'.
 // Decorative next to a page that names itself; `hidden={false}` where it is
 // a link's words (the public bar) or the one place that says it is a beta
-// (the landing).
+// (the landing). `fold`: in a row with more to carry (first run's top row,
+// beside its progress), the name gives way under 380px and the mark stands
+// for it.
 import { APP_NAME, APP_STAGE } from '../../constants/app.js'
 import { BrandMark, Chip } from '../../ui'
 import s from './Brand.module.css'
 
 export { APP_NAME }
 
-export default function Brand({ size = 'md', hidden = true, className }) {
+export default function Brand({ size = 'md', hidden = true, fold = false, className }) {
   return (
-    <span className={[s.brand, className].filter(Boolean).join(' ')} aria-hidden={hidden ? 'true' : undefined}>
+    <span className={[s.brand, fold && s.fold, className].filter(Boolean).join(' ')} aria-hidden={hidden ? 'true' : undefined}>
       <BrandMark size={size === 'sm' ? 30 : 34} />
       <span className={s.name}>{APP_NAME}</span>
       {/* A real space (the flex box draws none): "Ethogram Beta", not "EthogramBeta". */}

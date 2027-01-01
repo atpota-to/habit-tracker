@@ -1,61 +1,36 @@
 // One tracker on the board (D5, DD3): a Tile on its label's tint drawn to fit
-// what it tracks (utils/boardTiles.js#tileModel picks the drawing; this maps
-// it to the chart primitive). On a phone the tile opens the tracker's page;
-// on desktop it selects the tracker for the inspector beside the board. The
-// link is named by the tracker ("Run", "Run. Show in the panel"): the
-// figures are the tile's own words and its chart's text, read once. While the
-// clock is on this tracker the tile ticks by itself, and no other tile with it.
+// what it tracks, or as its owner picked (utils/tileViews.js#drawnTile says
+// which drawing; shared/TilePicture.jsx maps it to the chart). On a phone the
+// tile opens the tracker's page; on desktop it selects the tracker for the
+// inspector beside the board. The link is named by the tracker ("Run", "Run.
+// Show in the panel"): the figures are the tile's own words and its chart's
+// text, read once. While the clock is on this tracker the tile ticks by
+// itself, and no other tile with it.
+//
+// While the board is being edited (`onEdit`, D-58) the whole tile is one
+// button that opens its pictures, under a pencil, and its own action is put
+// away: a press must never log.
 import { Link } from 'react-router-dom'
-import { DayBoxes, HBar, Icons, MiniBars, MiniLine, Ring, Tile, TileQuote, TileSession, TrendLine } from '../../ui'
+import { Icons, Tile } from '../../ui'
 import { stepCounter } from '../../state/trackerStore.js'
 import { useLiveSeconds } from '../../hooks/useTrackerClock.js'
 import { trackerPath } from '../../app/nav.js'
-import { tileModel } from '../../utils/boardTiles.js'
+import { drawnTile } from '../../utils/tileViews.js'
 import { toStored } from '../../utils/scale.js'
 import { visibilityOf } from '../../utils/trackerPage.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
-import RouteFigure from '../shared/RouteFigure.jsx'
+import TilePicture from '../shared/TilePicture.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 
-function Chart({ model, phone, wide }) {
-  const c = model.chart
-  if (!c) return null
-  // DD3's desktop tiles draw the week without day letters (the text
-  // alternative still names each day); D5's phone tiles keep them.
-  const labels = phone ? c.labels : undefined
-  switch (model.kind) {
-    case 'bars':
-      return <MiniBars {...c} labels={labels} height={wide ? 72 : 52} />
-    case 'ring':
-      return <Ring value={c.value} max={c.max} size={phone ? 80 : 84} label={c.label} />
-    case 'boxes':
-      return <DayBoxes days={c.days} size={phone ? 'sm' : 'md'} />
-    case 'steps':
-      return <DayBoxes days={c.days} columns={c.columns} size="sm" noun="steps" />
-    case 'line':
-      return <MiniLine {...c} labels={labels} height={phone ? 56 : 70} />
-    case 'trend':
-      return <TrendLine values={c.values} format={c.format} label={c.label} />
-    case 'split':
-      return <HBar segments={c.segments} label={c.label} />
-    case 'session':
-      // A workout with routes on draws its newest route (P8.6), in the
-      // tile's own label colour, in place of the rows.
-      return c.route ? <RouteFigure polyline={c.route.polyline} label={c.route.label} size="md" tone="tint" /> : <TileSession when={c.when} rows={c.rows} />
-    case 'quote':
-      return <TileQuote text={c.text} when={c.when} />
-    default:
-      return null
-  }
-}
+// What a phone gives its whole width: a row of days or months, and a rating's line (D5 "Run", "Mood").
+const WIDE = new Set(['bars', 'line', 'heat'])
 
-export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, phone, selected = false, onSelect }) {
+export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, phone, selected = false, onSelect, onEdit }) {
   const name = tracker.value?.name || 'Untitled'
   const liveSeconds = useLiveSeconds(tracker.uri)
-  const model = tileModel(tracker, entries, { now, weekOffset, ctx, liveSeconds })
-  // A phone gives a weekly amount and a rating the whole width (D5 "Run", "Mood").
-  const wide = phone && (model.kind === 'bars' || model.kind === 'line')
-  const row = phone && model.kind === 'bars'
+  const model = drawnTile(tracker, entries, { now, weekOffset, ctx, liveSeconds })
+  const wide = phone && WIDE.has(model.kind)
+  const row = wide && model.kind !== 'line'
   // A half tile on a phone has room for a figure or a chart, not a long meta.
   const half = phone && !wide
   const compact = half && model.compact
@@ -64,7 +39,7 @@ export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, 
   // its figure: beside a name it would wrap.
   const pastLimit = half && !!tracker.overLimit
   const action =
-    model.action?.kind === 'step'
+    !onEdit && model.action?.kind === 'step'
       ? { label: model.action.label, icon: <Icons.plus size={20} />, onClick: () => stepCounter(tracker, toStored(model.action.step, tracker.value?.scale || 0) || 1) }
       : undefined
   return (
@@ -81,25 +56,27 @@ export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, 
       note={(phone ? model.note : (model.deskNote ?? model.note)) || undefined}
       caption={(pastLimit ? model.meta : compact ? compact.caption : model.caption) || undefined}
       action={action}
-      href={trackerPath(tracker.uri)}
-      linkAs={Link}
-      onSelect={
-        onSelect
-          ? (e) => {
-              if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0)) return
-              e?.preventDefault?.()
-              onSelect(tracker.uri)
-            }
-          : undefined
-      }
-      linkLabel={onSelect ? `${name}. Show in the panel` : undefined}
+      {...(onEdit
+        ? { onSelect: () => onEdit(tracker.uri), linkLabel: `${name}. Change how it’s drawn`, badge: <Icons.pencil size={14} /> }
+        : {
+            href: trackerPath(tracker.uri),
+            linkAs: Link,
+            onSelect: onSelect
+              ? (e) => {
+                  if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0)) return
+                  e?.preventDefault?.()
+                  onSelect(tracker.uri)
+                }
+              : undefined,
+            linkLabel: onSelect ? `${name}. Show in the panel` : undefined,
+          })}
       selected={selected}
       size={phone ? (wide && !row ? 'auto' : 'md') : 'lg'}
       span={wide ? 2 : 1}
       layout={row ? 'row' : 'column'}
       data-tracker-uri={tracker.uri}
     >
-      {!compact && <Chart model={model} phone={phone} wide={row} />}
+      {!compact && <TilePicture model={model} size={phone ? 'phone' : 'desk'} wide={row} />}
     </Tile>
   )
 }

@@ -1,0 +1,21 @@
+/* DashedOutline: in `--dashes`, which the parent sets, else the words'
+   colour. The line's middle runs half its weight (1.5px,
+   dashes.js#DASH_WIDTH) inside the parent's edge, so its outside is that
+   edge. */
+.outline {
+  position: absolute;
+  top: 0.75px;
+  left: 0.75px;
+  width: calc(100% - 1.5px);
+  height: calc(100% - 1.5px);
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* The dashes until the box has been sized (dashes.js counts them to fit). */
+.outline rect {
+  fill: none;
+  stroke: var(--dashes, currentColor);
+  stroke-width: 1.5px;
+  stroke-dasharray: 2.7 1.9;
+}

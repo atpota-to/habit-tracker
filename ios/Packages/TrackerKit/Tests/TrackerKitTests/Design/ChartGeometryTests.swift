@@ -151,6 +151,19 @@ struct ChartGeometryTests {
         #expect(counts == expected)
     }
 
+    // MARK: DashedOutline
+
+    /// `ui/dashes.js#dashesFor`'s own answers: a phone's day box, a desktop's, a
+    /// bar, a ledger's cell and a rating's circle, inside the line.
+    @Test(arguments: [
+        ([16.5, 11.5, 3.25], [2.659, 1.925]), ([22.5, 14.5, 4.25], [2.579, 1.868]), ([14.6, 33.9, 5.25], [2.686, 1.945]),
+        ([30.5, 30.5, 9.25], [2.676, 1.938]), ([11.5, 11.5, 6.25], [2.619, 1.897]), ([0, 10, 2], []),
+    ] as [([Double], [Double])])
+    func dashedOutline(_ box: [Double], _ expected: [Double]) {
+        let dashes = DashedOutlineGeometry.dashes(width: box[0], height: box[1], radius: box[2])
+        #expect(dashes.count == expected.count && zip(dashes, expected).allSatisfy { abs($0 - $1) < 0.0006 })
+    }
+
     // MARK: MonthGrid
 
     @Test func monthInProgress() {

@@ -8,10 +8,13 @@
 // check-in, the list and the board do (hooks/useTrackerSettingsPreview.js),
 // never a stand-in figure, and the row carries its metrics' lines under it
 // as the list draws them (D-26 B), so editing a metric changes the preview.
-import { DayBoxes, HBar, Icons, MiniBars, MiniLine, Ring, Tile, TileQuote, TileSession, TrackerRow, TrendLine } from '../../ui'
+import { DayBoxes, Icons, MiniBars, MiniLine, Ring, Tile, TileSession, TrackerRow } from '../../ui'
 import { goalLineFor, kindOf, previewModel, projectStepsWords, shapeOf } from '../../utils/trackerForm.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { outlastsWeek } from '../../utils/boardTiles.js'
+import { drawnTile } from '../../utils/tileViews.js'
 import { draftAsTracker } from '../../utils/trackerGlyph.js'
-import RouteFigure from '../shared/RouteFigure.jsx'
+import TilePicture from '../shared/TilePicture.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import s from './Create.module.css'
 
@@ -137,34 +140,15 @@ function TileChart({ tile }) {
   }
 }
 
-// A tile model from boardTiles.tileModel, drawn as the board draws it on
-// desktop (screens/trackers/BoardTile.jsx), at the rail's size.
-function LiveChart({ model }) {
-  const c = model.chart
-  if (!c) return null
-  switch (model.kind) {
-    case 'bars':
-      return <MiniBars {...c} labels={undefined} height={36} />
-    case 'ring':
-      return <Ring value={c.value} max={c.max} size={64} label={c.label} />
-    case 'boxes':
-      return <DayBoxes days={c.days} size="sm" />
-    case 'steps':
-      return <DayBoxes days={c.days} columns={c.columns} size="sm" noun="steps" />
-    case 'line':
-      return <MiniLine {...c} labels={undefined} height={40} />
-    case 'trend':
-      return <TrendLine values={c.values} format={c.format} label={c.label} />
-    case 'split':
-      return <HBar segments={c.segments} label={c.label} />
-    case 'session':
-      // As the board's tile: a workout with routes on draws its newest route.
-      return c.route ? <RouteFigure polyline={c.route.polyline} label={c.route.label} size="md" tone="tint" /> : <TileSession when={c.when} rows={c.rows} />
-    case 'quote':
-      return <TileQuote text={c.text} when={c.when} />
-    default:
-      return null
-  }
+// The tile a new tracker starts with where its goal adds up over longer than a
+// week (D-58): the goal's progress, as the board will draw it on its first day.
+// Null for anything else, and for one that logs itself, which has nothing to
+// count until it is made.
+function firstTile(draft, now) {
+  if (!outlastsWeek(draft.goal) || draft.connection || (draft.substrate !== 'number' && draft.substrate !== 'time')) return null
+  const { substrate, ...value } = shapeOf(draft)
+  const tile = drawnTile({ uri: '', substrate, value: { ...value, goal: draft.goal, createdAt: now.toISOString() } }, [], { now })
+  return tile.kind === 'progress' ? tile : null
 }
 
 // The metric lines in words, for the preview's description ("This month
@@ -177,7 +161,7 @@ function detailWords({ lines, more }) {
 /**
  * DD4's right column. `offProfile` puts the eye-slash on the tile; `checkin`
  * false leaves the check-in card off (no check-in can ask about it); `live`
- * ({ tile, subtitle, cardValue, details }: a tileModel, a rowReading, the
+ * ({ tile, subtitle, cardValue, details }: a drawnTile, a rowReading, the
  * card's opening figure and boardTiles.metricLines) draws the card, the row
  * (its metrics' lines under it, when it has any) and the tile from a
  * tracker's own entries, for its settings, and `live.tracker`, the tracker as Save would
@@ -186,6 +170,7 @@ function detailWords({ lines, more }) {
  * `as` 'div' inside a Rail.
  */
 export default function Preview({ as: Tag = 'aside', draft, offProfile = false, headingId, always = false, checkin = true, live = null, auto = null }) {
+  const now = useMinute()
   if (!draft?.substrate) {
     return (
       <Tag className={s.preview} data-always={always || undefined} aria-labelledby={Tag === 'aside' ? headingId : undefined}>
@@ -211,7 +196,7 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
       : m.row.action
         ? { text: m.row.action, kind: 'tint' }
         : null
-  const t = live?.tile
+  const t = live?.tile || (auto ? null : firstTile(draft, now))
   const glyphOf = live?.tracker || draftAsTracker(draft)
   const board = t ? t.summary : auto ? auto.summary : [m.tile.value, m.tile.unit, m.tile.note].filter(Boolean).join(' ')
   // The row's metric lines (a tracker's settings), as the list draws them.
@@ -257,7 +242,7 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
             note={(t.deskNote ?? t.note) || undefined}
             caption={t.caption || undefined}
           >
-            <LiveChart model={t} />
+            <TilePicture model={t} size="small" />
           </Tile>
         ) : auto ? (
           <Tile className={s.previewTile} color={m.color} mark={<TrackerGlyph tracker={glyphOf} size={14} />} title={m.name} offProfile={offProfile} value={auto.value} unit={auto.unit || undefined} note={auto.note} valueSize="sm">

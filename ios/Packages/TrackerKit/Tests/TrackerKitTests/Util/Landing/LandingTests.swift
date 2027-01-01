@@ -168,7 +168,7 @@ import Testing
         #expect(m.tiles.map { Words($0.model) } == [
             Words(.bars, "Run, 14.1 of 20 km this week, 5.9 km to go", "14.1", "of 20 km", note: "5.9 km to go"),
             Words(.ring, "Water, 5 of 8 glasses today"),
-            Words(.boxes, "Stretch, 5-day streak, 5 days done this week", "5", "days running"),
+            Words(.boxes, "Stretch, 5-day streak, 5 days done this week", "5", "day streak"),
             Words(.line, "Mood, average 3.3 this week, not rated today", meta: "Average 3.3 · not rated today", metaShort: "Average 3.3"),
             Words(.split, "Reading, 4h 31m this week", "4h 31m", caption: "Fiction 59%"),
             Words(.steps, "Kitchen reno, 5 of 9 steps done, next Splashback", "5 of 9", caption: "Next: Splashback"),

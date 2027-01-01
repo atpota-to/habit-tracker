@@ -480,9 +480,9 @@ private extension TileReader {
         }
         let kept = boxes.count { $0 == .done }
         if Units.isString(t.goal?.raw["type"], "streak") {
-            let n = goalCurrent, text = jsNumberString(n)
-            return TileModel(kind: .boxes, value: text, unit: n == 1 ? "day running" : "days running",
-                             summary: "\(name), \(text)-day streak, \(kept) days done \(scope)", chart: .boxes(boxes))
+            let n = goalCurrent, text = jsNumberString(n), period = TrackerPage.streakPeriod(t.goal)
+            return TileModel(kind: .boxes, value: text, unit: "\(period) streak",
+                             summary: "\(name), \(text)-\(period) streak, \(kept) days done \(scope)", chart: .boxes(boxes))
         }
         let past = boxes.count { $0 != .future }
         return TileModel(kind: .boxes, value: "\(kept)", unit: "of \(pageCount(past, "day", "days"))",

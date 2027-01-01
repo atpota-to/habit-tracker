@@ -167,7 +167,7 @@ private struct RowReader {
     private func toggle(_ today: Double?) -> String {
         if Units.isString(t.goal?.raw["type"], "streak") {
             let n = goalCurrent
-            if n > 0 { return "\(jsNumberString(n))-\(TrackerPage.frequency(t.goal) == .week ? "week" : "day") streak" }
+            if n > 0 { return "\(jsNumberString(n))-\(TrackerPage.streakPeriod(t.goal)) streak" }
         }
         if (today ?? 0) >= 1 { return "Done today" }
         let kept = page.inWeek(entries).count { $0.pageNumber > 0 }
