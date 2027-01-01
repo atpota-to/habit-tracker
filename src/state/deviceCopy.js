@@ -209,6 +209,7 @@ const asked = new Map() // did -> how many saves it was given (`n` of the last)
 const over = new Map() // did -> the last of them that is done with, stored or not (`behind`)
 const left = new Map() // did -> how often it was left here (forgetCopy): a save from before drops out
 const behind = new Set() // dids whose last save went nowhere: what is stored is older
+const unread = new Set() // dids whose copy couldn't be read at launch, with nothing stored over it since: it may be older
 let downUntil = 0 // the database failed: until then saves go to the old value
 let timer = null
 let lastSave = 0
@@ -261,7 +262,7 @@ async function save(did, fields) {
     try {
       for (;;) {
         const done = await writeRows(did, fields, may)
-        if (done === 'stored') return void behind.delete(did)
+        if (done === 'stored') return void (behind.delete(did), unread.delete(did))
         if (done === 'left') return notHeld()
         stored.delete(did) // the rows went from under it: all of them again
       }
@@ -276,7 +277,8 @@ async function save(did, fields) {
   if (!mine() || !mayWrite(did)) return notHeld()
   // Too long for the old value too: not tried again until the database is.
   if (behind.has(did)) return
-  if (!writeOld(did, JSON.stringify(fields))) behind.add(did)
+  if (writeOld(did, JSON.stringify(fields))) unread.delete(did)
+  else behind.add(did)
 }
 
 // → 'stored'; 'gone': no head, so no copy to change a part of; 'left': not
@@ -337,14 +339,16 @@ async function readsBack(did, puts) {
 /**
  * Does the copy of `did` hold everything saved so far? Brings it up to date
  * first. True once it does, or there is no copy left to be behind: one that
- * can't be stored anywhere is given up. False while the account isn't this
- * page's to write (it is being deleted): what waits for it stays as it is.
+ * can't be stored anywhere is given up, and so is one this launch couldn't
+ * read, when what an earlier page queued is sent before the first save. False
+ * while the account isn't this page's to write (it is being deleted): what
+ * waits for it stays as it is.
  */
 export async function copyHolds(did) {
   if (!inRows()) return true
   const n = asked.get(did) || 0
   while ((over.get(did) || 0) < n && (saving || unsaved.has(did))) await saveNow()
-  if (!behind.has(did)) return true
+  if (!behind.has(did) && !unread.has(did)) return true
   if (!mayWrite(did)) return false
   if (oldText(did) !== '') writeOld(did, '')
   return true
@@ -382,6 +386,7 @@ export async function openCopy(did) {
       read = readCopy(did)
       continue
     }
+    if (stamp === undefined) unread.add(did)
     const isOne = !!fields && oldText(did) !== ''
     if (!isOne) stored.delete(did)
     const keys = new Set(now?.map((op) => op.key))
@@ -450,6 +455,7 @@ export function forgetCopy(did) {
   over.set(did, asked.get(did) || 0)
   stored.delete(did)
   behind.delete(did)
+  unread.delete(did)
   if (warmed?.did === did) warmed = null
   if (!inRows()) {
     dropOld(did)

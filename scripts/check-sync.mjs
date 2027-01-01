@@ -1949,6 +1949,38 @@ check('a database that doesn’t open, or never answers, is no empty account, an
   }
 })
 
+check('…and one a launch couldn’t read is no copy once that page has sent what was queued', async () => {
+  for (const how of ['missing', 'mute']) {
+    const w = world({ records: { [TC.number]: { water: WATER } } })
+    const uri = w.uri('number', 'water')
+    const d = await w.device().open()
+    await d.store.stepCounter(d.tracker(uri), 1)
+    await d.settle()
+    // A tap the copy never held, and the page gone.
+    await d.go(false)
+    d.idb.bad = { [how]: true }
+    await d.store.stepCounter(d.tracker(uri), 1)
+    await wait(20)
+    d.kill()
+    d.online = true
+    // The next one can't read the copy, sends the tap, and ends before its load has come back.
+    await openHeld(w, d, { until: 'loading' })
+    if (how === 'mute') await d.pass(4000)
+    await wait(300)
+    eq([d.state.status, hostDays(w.host, uri), d.queued()], ['loading', { '2026-10-18': 2 }, []], how)
+    d.kill()
+    d.idb.bad = {}
+    const go = await openHeld(w, d, { until: 'loading' })
+    eq([d.state.status, d.days(uri)], ['loading', {}], `${how}: not loaded yet, rather than one`)
+    go()
+    await d.settle()
+    await d.store.stepCounter(d.tracker(uri), 1)
+    await d.settle()
+    eq(hostDays(w.host, uri), { '2026-10-18': 3 }, how)
+    d.close()
+  }
+})
+
 check('with no IndexedDB at all the copy is one value, saved at every change', async () => {
   const w = world({ records: { [TC.number]: { water: WATER } } })
   const uri = w.uri('number', 'water')
