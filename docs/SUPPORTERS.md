@@ -1,9 +1,12 @@
 # Supporting the app (Stripe, the App Store, Patreon)
 
-You and Settings have a **Support the app** row (plan P6.15,
-`screens/settings/SettingsRows.jsx`, over `services/supporterService.js` and
-`hooks/useSupportInfo.js`) that opens the Support sheet, inviting optional
-financial support. Three paths, one badge:
+You and Settings invite optional financial support (plan P6.15 and P18.8,
+D-47; over `services/supporterService.js` and `hooks/useSupportInfo.js`):
+someone who isn't a supporter has a **Support card** on You and at the top of
+Settings (`screens/you/SupportCard.jsx`) and, on desktop, a **Support the
+app** link in the sidebar; a supporter has the Support the app row in
+Settings (`screens/settings/SettingsRows.jsx`). Each opens the Support sheet
+("Where it is offered, and the sheet", below). Three paths, one badge:
 
 - **Stripe**: a recurring subscription (monthly / yearly) run through the BFF
   backend, offered on the web.
@@ -15,14 +18,57 @@ financial support. Three paths, one badge:
 
 All are optional. If neither Stripe nor Patreon is configured (no
 `VITE_BACKEND_URL`, or the backend's status says Stripe isn't set up, and
-`VITE_PATREON_URL` is empty) and you aren't a supporter, the web row isn't
-shown, so it's safe to ship before wiring payments.
+`VITE_PATREON_URL` is empty) and you aren't a supporter, neither the card,
+the link nor the row is shown, so it's safe to ship before wiring payments.
 
 **What a supporter gets** (D-43): the badge, and no limit on how many active
-trackers and custom boards they can use. No feature is paid. The badge shows on
-You, feed cards, replies and the leaderboard (`screens/you/SupporterBadge.jsx`,
-`hooks/useSupporters.js`), and someone's profile carries a Supporter chip. The
-limits are under "The free limits", below.
+trackers and custom boards they can use. No feature is paid, and nobody is
+shown an ad, supporter or not, so the words never offer "no ads" as
+something support buys. The badge is a mark with no word, a seal with a heart
+cut out of it, after a supporter's name on You, feed cards, replies, the
+leaderboard and a profile's head (`screens/you/SupporterBadge.jsx`,
+`hooks/useSupporters.js`). It is a button named Supporter, and a press opens
+a short sheet saying whose badge it is and what support pays for, with
+Support the app for someone who could (`app/overlays.js#openSupporter`,
+`screens/you/SupporterSheet.jsx`). The limits are under "The free limits",
+below.
+
+## Where it is offered, and the sheet (D-47)
+
+`src/utils/supportPitch.js` holds the rules and every word (pure;
+`scripts/check-support.mjs`).
+
+- **The card** (You, after the badges; Settings, before the rows): the heart,
+  "Support the app", the monthly price ("$5 a month") and one line: how much
+  of what is free is in use ("10 of 12 active trackers · 0 of 2 custom
+  boards", with a slot per tracker), the day the limits come back in the 30
+  days after support ends, or with no limits "Paid for by the people who use
+  it, not by ads." It shows to everyone who isn't a supporter once the
+  status is known (this launch's read, or the reading kept on the device),
+  so it never flashes for a supporter.
+- **The sheet**: "Ethogram is paid for by the people who use it, not by ads
+  or by selling your data.", what is free (the same slots and line), what
+  support gives as ticked lines with a preview of your name wearing the
+  badge, the plans as a radio group with their prices (Monthly chosen first;
+  Yearly says how many months it saves when it saves one or more), a line
+  about stopping and tax, and one button, "Support for $5 a month". Patreon
+  is a quiet link under it. A supporter's sheet is as it was: thanks, and
+  Manage.
+- **The prices are Stripe's own.** `/api/stripe/status` answers `prices: {
+  monthly?, yearly? }`, each `{ amount, currency, interval, count,
+  taxIncluded }`, read from the two configured prices
+  (`backend/lib/stripe.js#planPrices`: at most every ten minutes, 30 seconds
+  after a failure, 2.5 s at the longest, never failing the status). A plan
+  with no price id isn't a key; one Stripe didn't answer for, or that can't
+  be said in a few words (tiered, metered, archived, a custom amount), is
+  null, and the sheet then offers it by name, as before. No price id is ever
+  sent. Changing a price in Stripe means a new price id in the backend's
+  settings and a Redeploy; the sheet follows within ten minutes.
+- **What the button can't promise.** Checkout may show another currency
+  (Stripe's Adaptive Pricing) or add tax, so the amount paid can differ from
+  the button's; the sheet says tax may be added (or "Tax included" where the
+  price says so) and nothing about currency. Turn Adaptive Pricing off for
+  these prices if the button's figure must be the one charged.
 
 ## The free limits (D-43)
 
@@ -98,7 +144,8 @@ limit nobody can lift is a wall.
   (`isActiveNow`, `mergeEntitlement`: a parity contract with the SQL) and
   `readSupport`, which `/api/stripe/status` answers from:
   `{ success, authenticated, stripeConfigured, appStoreConfigured, supporter:
-  { active, tier, source, sources } | null }` (`source` the provider of the
+  { active, tier, source, sources } | null, prices }` (`prices`: what the
+  plans cost, above; `source` the provider of the
   newest support that counts, `sources` every provider that counts now:
   `apple`, `patreon`, `stripe`), and `billing`, what an account that deletes
   its data has to be told: each subscription that may still charge, with
@@ -329,7 +376,9 @@ APPSTORE_KEY_ID=
 APPSTORE_PRIVATE_KEY=               (one line, \n for newlines; a secret)
 ```
 A restricted key is enough for `STRIPE_SECRET_KEY`: write on Checkout Sessions,
-Customer portal and Subscriptions, read on Customers, Products and Prices.
+Customer portal and Subscriptions, read on Customers, Products and Prices
+(Prices is what the sheet's amounts are read with: without it the plans are
+offered by name alone).
 `FRONTEND_URL` (already set for OAuth) is where Stripe returns the user after
 checkout: success lands on `/settings?support=success`. Keys and secrets go in
 the Vercel project's environment variables, never in a committed file.

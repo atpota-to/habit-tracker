@@ -68,6 +68,8 @@ fi
 
 say 'checking the files'
 docker compose config -q
+docker run --rm -v "$HERE/gate.cjs:/gate/gate.cjs:ro" -v "$HERE/names.cjs:/gate/names.cjs:ro" \
+	group-host:current node -e 'require("/gate/gate.cjs")'
 docker run --rm -v "$HERE/Caddyfile:/etc/caddy/Caddyfile:ro" \
 	-e GROUP_HOST_DOMAIN="$domain" -e ACME_EMAIL="$(setting ACME_EMAIL)" \
 	caddy:2 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
@@ -85,6 +87,10 @@ say 'starting'
 docker compose up -d
 out=$(wait_healthy 90) || die 'the host did not answer within 90 s: docker compose logs --tail 50 host'
 say "the host is up: $out"
+# One that was running already read its two files when it started.
+docker compose restart gate
+check_gate
+say 'the gate is up'
 
 say 'daily backup'
 install -m 644 group-host-backup.service group-host-backup.timer /etc/systemd/system/

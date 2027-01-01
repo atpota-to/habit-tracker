@@ -31,7 +31,7 @@ import { matchRoutes } from 'react-router-dom'
 import { parseRecordRoute } from '../utils/permalinks.js'
 import { transitionFor } from './pageTransition.js'
 import { signedOutScreen } from './gate.js'
-import { recordTarget } from './nav.js'
+import { placeOf, recordTarget } from './nav.js'
 import { S, screenReady } from './screens.jsx'
 
 let me = null
@@ -134,7 +134,7 @@ export function withPageTransitions(create) {
         // A swipe back the browser already animated (Safari) isn't drawn twice.
         const to = window.location.pathname
         const skip = reduced() || e.hasUAVisualTransition || !drawsAtOnce(router.routes, to)
-        mark((!skip && transitionFor(router.state.location.pathname, to, { action: 'POP', me })) || 'none')
+        mark((!skip && transitionFor(router.state.location.pathname, to, { action: 'POP', me, place: placeOf(router.state.location, me) })) || 'none')
       },
       true,
     )
@@ -147,7 +147,7 @@ export function withPageTransitions(create) {
     if (typeof to === 'number' || opts?.viewTransition === false || reduced()) return navigate(to, opts)
     const here = router.state.location.pathname
     const path = pathOf(to, here)
-    const kind = transitionFor(here, path, { action: opts?.replace ? 'REPLACE' : 'PUSH', me })
+    const kind = transitionFor(here, path, { action: opts?.replace ? 'REPLACE' : 'PUSH', me, place: placeOf(router.state.location, me) })
     if (!kind || !drawsAtOnce(router.routes, path)) return navigate(to, opts)
     mark(kind)
     return navigate(to, { ...opts, viewTransition: true })

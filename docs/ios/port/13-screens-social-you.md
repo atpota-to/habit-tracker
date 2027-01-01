@@ -234,6 +234,12 @@ the web paths they serve:
   `FromYouLink` and `FromSettingsLink` have no port. (The web now routes
   Notifications through `useYouBack('you')` as well, which fixed the p618
   finding that it printed "‹ You" when opened from Settings; §19.1 item 9.)
+  Since 2027-01-01 the web's hook goes further: Home is a parent these
+  pages can name (`FromHomeLink`, on Home's bell), a page pushed from one
+  it can't name reads `Back` and pops there, and a page Home opened stays
+  in Home, its tab lit (`nav.js#placeOf`, web spec §10.51). The stack gives
+  the app none of that by itself, since the mover puts such a page on You's
+  stack whatever opened it: not carried (00, I-145).
 - **Record permalinks with a handle** (`/profile/:handle/…challenge/…`,
   `…entry/…`): 11's record route resolves the handle (port of
   `hooks/useRecordUri.js#useRecordUriState` over
@@ -1651,8 +1657,11 @@ web.
 
 `/notifications` (You tab). Reached from the `Notifications` settings row on
 You and Settings (its value `{n} new`), a notification-count badge on the
-You tab (file 11 §2.3). Native back names the screen underneath (You or
-Settings).
+You tab (file 11 §2.3), and Home's bell (11 §3). Native back names the
+screen underneath (You or Settings). From Home's bell the app changes to the
+You tab and pushes the page there, so its back button shows You; the web,
+since 2027-01-01, keeps it in Home and goes back to Home (web spec §10.51;
+00, I-145).
 
 ### 4.2 Data (`NotificationStore`, port of `state/notificationStore.js`)
 
@@ -2583,8 +2592,10 @@ handle: {address}.{domain}`); `About it (optional)`; `Who can join`; the checkbo
 What’s in it is for its members.` over `SpaceCopy.notEncrypted`. The foot's line
 is `why`: offline first, then the host's refusal, then the field that is wrong
 once Make was pressed. `create()` answers `.fix(.name | .address)`, focus going
-to it (an address that is taken or that the host won't have comes back here,
-with everything typed still there), `.open(did:)` after the toast `{name} is
+to it (an address that is taken, or an address or a name that isn't allowed
+here, comes back to its own field, with everything typed still there:
+`HandleTaken` and `InvalidHandle` to the address, `NameNotAllowed` to the name;
+web D-48), `.open(did:)` after the toast `{name} is
 made.`, on to the group's page, or `.stay`. A second press while one is out does
 nothing. There is no half-made page: a try after a lost answer finds the address
 taken. Leaving asks by the group's own name (`leaveTitle`).
@@ -4080,7 +4091,11 @@ comma in a separate hidden span read "Mira Okafor , Supporter"); You's
 the containing element's label joins name and badge with ` · `. Use this look on
 someone's profile too (the web's Badges tab still shows the legacy emoji and
 Title Case catalog name, "On Fire": port it with `badgeLook` so a badge reads
-the same everywhere; §19).
+the same everywhere; §19). Since 2027-01-01 the web's supporter badge is no
+chip: a seal-shaped mark with no word, a button named `Supporter` that opens
+a sheet saying whose badge it is, and on a profile it follows the name where
+it was a chip among the chips (web spec §6, D-47). Not carried: the app
+keeps the chip described here (00's I-146).
 
 ---
 
@@ -4122,7 +4137,7 @@ print **no value** (never defaults that may not be yours).
 | `data` | Your account | `Your data` | `Download` (nothing before the first load) | data sheet | always |
 | `agent` | Your account | `Agent access` | | agent sheet (§12.11) | Settings only |
 | `deleteAccount` | Your account, last | `Delete account` | | `.deleteAccount`, a page (§12.12) | Settings only, for a sample account too |
-| `support` | Support | `Support the app` | `Supporter` (not on You, whose head wears the badge) | support sheet | web: Stripe on, a Patreon URL, or you are a supporter; iOS: 24 §8.1's `SupportSheetModel.rowShown` (§12.7) |
+| `support` | Support | `Support the app` | `Supporter` (not on You, whose head wears the badge) | support sheet | web: you are a supporter (since 2027-01-01 everyone else has the Support card over the rows instead, D-47; it was Stripe on, a Patreon URL, or you are a supporter; not carried, 00's I-146); iOS: 24 §8.1's `SupportSheetModel.rowShown` (§12.7) |
 | `referral` | Support | `You were invited` | the inviter's name | referral sheet (§14.4) | while a `?ref=` invite is unanswered |
 | `invite` | Support | `Invite friends` | | `.invites` | always |
 | `replay` | About | `Replay first run` | | `OnboardingStore.open()` | Settings only |

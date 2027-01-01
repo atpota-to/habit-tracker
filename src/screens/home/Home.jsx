@@ -38,9 +38,10 @@ import {
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { openLogSheet } from '../../app/overlays.js'
-import { LIST_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, checkinSetupPath } from '../../app/nav.js'
+import { LIST_PATH, NEW_TRACKER_PATH, NOTIFICATIONS_PATH, TRACKERS_PATH, checkinSetupPath } from '../../app/nav.js'
 import { useHomeModel } from '../../hooks/useHomeModel.js'
 import { useHomeFriends } from '../../hooks/useHomeFriends.js'
+import { FromHomeLink } from '../../hooks/useYouBack.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { titleFor, useDocumentTitle } from '../../hooks/useDocumentTitle.js'
@@ -81,8 +82,8 @@ function HeadActions({ desktop, unread }) {
         icon={<Icons.bell size={20} />}
         variant={desktop ? 'outline' : 'fill'}
         badge={unread > 0}
-        href="/notifications"
-        linkAs={Link}
+        href={NOTIFICATIONS_PATH}
+        linkAs={FromHomeLink}
       />
     </>
   )

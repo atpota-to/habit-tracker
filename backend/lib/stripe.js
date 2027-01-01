@@ -93,6 +93,88 @@ function planForPriceId(priceId) {
   return null;
 }
 
+/* ---- what each plan costs ---- */
+
+const PRICE_CALL = { timeout: 2500, maxNetworkRetries: 0 };
+// How long an answer from Stripe is kept, and how long before one that failed
+// is asked for again. Per copy of the server, so a changed price shows within
+// ten minutes everywhere.
+const PRICE_KEPT_MS = 10 * 60 * 1000;
+const PRICE_RETRY_MS = 30 * 1000;
+const INTERVALS = ['day', 'week', 'month', 'year'];
+
+/**
+ * A Stripe price as the apps may word it: `{ amount, currency, interval,
+ * count, taxIncluded }`, the amount in the currency's smallest unit as Stripe
+ * holds it, `count` how many intervals a period is. null for a price the app
+ * can't say in a few words (archived, one-off, tiered, metered, by the pack, or
+ * free), which the sheet then leaves to Checkout.
+ */
+function priceOf(price) {
+  if (!price || typeof price !== 'object' || price.active === false || price.deleted) return null;
+  const every = price.recurring;
+  if (price.type !== 'recurring' || !every || !INTERVALS.includes(every.interval)) return null;
+  if (every.usage_type && every.usage_type !== 'licensed') return null;
+  if ((price.billing_scheme && price.billing_scheme !== 'per_unit') || price.transform_quantity) return null;
+  if (!Number.isInteger(price.unit_amount) || price.unit_amount <= 0) return null;
+  if (typeof price.currency !== 'string' || !/^[a-z]{3}$/i.test(price.currency)) return null;
+  const count = every.interval_count === undefined || every.interval_count === null ? 1 : every.interval_count;
+  if (!Number.isInteger(count) || count < 1) return null;
+  return {
+    amount: price.unit_amount,
+    currency: price.currency.toLowerCase(),
+    interval: every.interval,
+    count,
+    // Checkout works tax out (automatic_tax): only a price that says it holds
+    // the tax is known to be the whole amount.
+    taxIncluded: price.tax_behavior === 'inclusive',
+  };
+}
+
+let priced = { key: '', until: 0, value: null };
+let pricing = null;
+
+/**
+ * What the plans cost now, read from Stripe: `{ monthly, yearly }`, with only
+ * the plans that have a price id here, each priceOf's answer, or null for one
+ * that couldn't be read or can't be said. null when Stripe can't take a payment
+ * here. Kept for ten minutes (half a minute when a read failed), and never
+ * thrown: the status it rides on is answered either way, and an app with no
+ * price says that Checkout shows it.
+ */
+async function planPrices({ nowMs = Date.now() } = {}) {
+  if (!isStripeReady()) return null;
+  const ids = Object.keys(PLAN_ENV).map((plan) => [plan, priceIdForPlan(plan)]);
+  const key = JSON.stringify(ids);
+  if (priced.key === key && nowMs < priced.until) return priced.value;
+  if (pricing && pricing.key === key) return pricing.read;
+  const read = (async () => {
+    const stripe = getStripe();
+    let failed = false;
+    const entries = await Promise.all(
+      ids.map(async ([plan, id]) => {
+        if (!id) return null;
+        try {
+          return [plan, priceOf(await stripe.prices.retrieve(id, {}, PRICE_CALL))];
+        } catch (error) {
+          failed = true;
+          console.warn(`⚠️ [Stripe] couldn't read the ${plan} price (${(error && (error.code || error.type || error.message)) || 'error'})`);
+          return [plan, null];
+        }
+      }),
+    );
+    const value = Object.fromEntries(entries.filter(Boolean));
+    priced = { key, until: nowMs + (failed ? PRICE_RETRY_MS : PRICE_KEPT_MS), value };
+    return value;
+  })();
+  pricing = { key, read };
+  try {
+    return await read;
+  } finally {
+    if (pricing && pricing.read === read) pricing = null;
+  }
+}
+
 /** The live entitlement store, over this module's Supabase client. */
 const store = () => liveStore(getSupabaseClient);
 
@@ -257,6 +339,8 @@ module.exports = {
   isStripeReady,
   priceIdForPlan,
   planForPriceId,
+  priceOf,
+  planPrices,
   tierOf,
   cancelUnowned,
   stripeRow: (id) => store().byExternalId('stripe', id),

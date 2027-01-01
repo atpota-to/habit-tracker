@@ -866,6 +866,117 @@ await group('when support ended, the free limits and the status that says both (
   ok(r.statusCode === 503 && !('limits' in r.body), "couldn't ask: 503, so the app keeps what it knew");
 });
 
+await group("what the plans cost: Stripe's prices, read once and sent with the status (D-47)", async () => {
+  const stripePrice = (over = {}) => ({
+    id: 'price_x', object: 'price', active: true, type: 'recurring', billing_scheme: 'per_unit', currency: 'usd', unit_amount: 500,
+    tax_behavior: 'unspecified', transform_quantity: null, recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' }, ...over,
+  });
+  const MONTH = { amount: 500, currency: 'usd', interval: 'month', count: 1, taxIncluded: false };
+  const YEAR = { amount: 5000, currency: 'usd', interval: 'year', count: 1, taxIncluded: false };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // A fake Stripe that answers prices.retrieve from `book` (an Error there is thrown) and records each ask.
+  const priced = (book, asked = []) => () => ({
+    prices: { retrieve: async (id, params, options) => { asked.push({ id, params, options }); const a = book[id]; if (a instanceof Error || a === undefined) throw a || new Error(`No such price: '${id}'`); return a; } },
+  });
+  const BOOK = { price_monthly: stripePrice(), price_yearly: stripePrice({ unit_amount: 5000, recurring: { interval: 'year', interval_count: 1, usage_type: 'licensed' } }) };
+  const lib = (stripe) => loadWith('lib/stripe.js', { stripe, './supabase': { getSupabaseClient: () => null } });
+
+  const { priceOf } = lib(fakeStripe());
+  ok(same(priceOf(stripePrice()), MONTH), 'a monthly price: its amount, currency and period');
+  ok(same(priceOf(stripePrice({ currency: 'JPY', unit_amount: 600, tax_behavior: 'inclusive' })), { amount: 600, currency: 'jpy', interval: 'month', count: 1, taxIncluded: true }), 'lower case, and tax only where the price says it holds it');
+  ok(priceOf(stripePrice({ tax_behavior: 'exclusive' })).taxIncluded === false, 'tax on top: not included');
+  ok(priceOf(stripePrice({ recurring: { interval: 'month', interval_count: 3, usage_type: 'licensed' } })).count === 3, 'every three months');
+  for (const [over, why] of [
+    [{ active: false }, 'archived'], [{ type: 'one_time', recurring: null }, 'paid once'], [{ billing_scheme: 'tiered', unit_amount: null }, 'tiered'],
+    [{ unit_amount: 0 }, 'free'], [{ unit_amount: 4.5 }, 'not a whole amount'], [{ currency: 'dollars' }, 'no currency code'],
+    [{ transform_quantity: { divide_by: 10, round: 'up' } }, 'by the pack'], [{ recurring: { interval: 'month', interval_count: 1, usage_type: 'metered' } }, 'metered'],
+    [{ recurring: { interval: 'fortnight', interval_count: 1 } }, 'an interval with no words'], [{ recurring: { interval: 'month', interval_count: 0 } }, 'no period'],
+  ]) ok(priceOf(stripePrice(over)) === null, `a price ${why} is not said`);
+  ok(priceOf(null) === null && priceOf({ id: 'price_x', deleted: true }) === null, 'nothing, or a deleted one: null');
+
+  await withEnv(STRIPE_ENV, async () => {
+    const asked = [];
+    const { planPrices } = lib(priced(BOOK, asked));
+    const T = 1_800_000_000_000;
+    const first = await planPrices({ nowMs: T });
+    ok(same(first, { monthly: MONTH, yearly: YEAR }), 'both plans, by their price ids');
+    ok(same(asked.map((a) => a.id).sort(), ['price_monthly', 'price_yearly']) && asked.every((a) => a.options.timeout === 2500 && a.options.maxNetworkRetries === 0), 'each asked once, with a short timeout and no retries: the status never waits on Stripe for long');
+    await planPrices({ nowMs: T + 9 * 60 * 1000 });
+    ok(asked.length === 2, 'kept for ten minutes');
+    await planPrices({ nowMs: T + 10 * 60 * 1000 });
+    ok(asked.length === 4, 'then read again, so a changed price shows');
+    const [a, b] = await Promise.all([planPrices({ nowMs: T + 30 * 60 * 1000 }), planPrices({ nowMs: T + 30 * 60 * 1000 })]);
+    ok(asked.length === 6 && a === b, 'two statuses at once share one read');
+  });
+
+  await withEnv(STRIPE_ENV, async () => {
+    const asked = [];
+    const book = { ...BOOK, price_monthly: new Error('timeout') };
+    const { planPrices } = lib(priced(book, asked));
+    const T = 1_800_000_000_000;
+    const got = await quiet(() => planPrices({ nowMs: T }));
+    ok(same(got, { monthly: null, yearly: YEAR }), "a price that couldn't be read is null, and the other still said");
+    await quiet(() => planPrices({ nowMs: T + 29 * 1000 }));
+    ok(asked.length === 2, 'a failed read is not asked again at once');
+    book.price_monthly = BOOK.price_monthly;
+    ok(same(await planPrices({ nowMs: T + 30 * 1000 }), { monthly: MONTH, yearly: YEAR }) && asked.length === 4, 'but again after half a minute');
+  });
+
+  await withEnv({ ...STRIPE_ENV, STRIPE_PRICE_YEARLY: undefined }, async () => {
+    const asked = [];
+    const { planPrices } = lib(priced(BOOK, asked));
+    ok(same(await planPrices({ nowMs: 1 }), { monthly: MONTH }) && asked.length === 1, 'one plan set up: only it is named, so the app offers only it');
+  });
+  await withEnv({ ...STRIPE_ENV, STRIPE_PRICE_MONTHLY: 'price_other' }, async () => {
+    const { planPrices } = lib(priced({ ...BOOK, price_other: stripePrice({ unit_amount: 700 }) }));
+    ok((await planPrices({ nowMs: 1 })).monthly.amount === 700, "the price id set here is the one read");
+  });
+  for (const gone of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']) {
+    await withEnv({ ...STRIPE_ENV, [gone]: undefined }, async () => {
+      const asked = [];
+      const { planPrices } = lib(priced(BOOK, asked));
+      ok((await quiet(() => planPrices({ nowMs: 1 }))) === null && asked.length === 0, `no ${gone}: no prices, and Stripe isn't asked`);
+    });
+  }
+  await withEnv(STRIPE_ENV, async () => {
+    const { planPrices } = lib(fakeStripe());
+    ok(same(await quiet(() => planPrices({ nowMs: 1 })), { monthly: null, yearly: null }), 'a Stripe that answers nothing: both null, never thrown');
+  });
+
+  const status = (stripe, env = {}, fail = false) => withEnv({ ...STRIPE_ENV, FREE_TRACKERS: '10', FREE_BOARDS: '2', ...env }, async () => {
+    const query = { select: () => query, eq: async () => (fail ? { data: null, error: { message: 'down' } } : { data: [], error: null }) };
+    const handler = loadWith('api/stripe/status.js', {
+      stripe,
+      './supabase': { getSupabaseClient: () => ({ from: () => query }) },
+      '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ALICE, error: null }) } },
+    });
+    const r = httpRes();
+    await quiet(() => handler({ method: 'GET', headers: { authorization: 'Bearer good' } }, r));
+    return r;
+  });
+  let r = await status(priced(BOOK));
+  ok(r.statusCode === 200 && same(r.body.prices, { monthly: MONTH, yearly: YEAR }) && r.body.limits.trackers === 10, 'the status carries them beside the limits');
+  ok(!JSON.stringify(r.body).includes('price_monthly') && !JSON.stringify(r.body).includes('price_yearly'), 'and never a price id');
+  r = await status(priced({ price_monthly: new Error('down'), price_yearly: new Error('down') }));
+  ok(r.statusCode === 200 && same(r.body.prices, { monthly: null, yearly: null }) && r.body.stripeConfigured === true, "Stripe not answering never fails the status: the plans are still offered, unpriced");
+  r = await status(priced(BOOK), { STRIPE_WEBHOOK_SECRET: undefined });
+  ok(r.statusCode === 200 && r.body.prices === null && r.body.stripeConfigured === false, 'nobody can pay here: no prices');
+  r = await status(priced(BOOK), {}, true);
+  ok(r.statusCode === 503 && !('prices' in r.body), "the supporter row couldn't be read: still a 503");
+  const asked = [];
+  const unsigned = await withEnv(STRIPE_ENV, async () => {
+    const handler = loadWith('api/stripe/status.js', {
+      stripe: priced(BOOK, asked),
+      './supabase': { getSupabaseClient: () => null },
+      '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: null, error: 'expired' }) } },
+    });
+    const res = httpRes();
+    await quiet(() => handler({ method: 'GET', headers: { authorization: 'Bearer stale' } }, res));
+    return res;
+  });
+  ok(unsigned.statusCode !== 200 && asked.length === 0, 'no session: Stripe is never asked');
+});
+
 await group("the billing portal opens on this app's own settings", async () => {
   const open = (env) => withEnv({ ...STRIPE_ENV, ...env }, async () => {
     const asked = [];

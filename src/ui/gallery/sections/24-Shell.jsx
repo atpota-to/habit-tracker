@@ -78,6 +78,7 @@ function Desk({ start, checkin, sync, title, text, navLabel }) {
         }}
         newTracker={{ label: 'New tracker', href: '#new', kbd: 'N', onClick: (e) => e.preventDefault() }}
         checkin={checkin}
+        support={{ label: 'Support the app', onClick: noop, dialog: true }}
         account={ACCOUNT}
         sync={sync}
       />
