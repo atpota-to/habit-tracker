@@ -43,7 +43,7 @@ public extension TrackerStore {
 
         case let .logNumber(t, value, date, note): return logNumber(t, value: value, op: .set, date: date, note: note)
         case let .editDay(t, date, value, note): return editDay(t, date: date, value: value, note: note.map { .some($0) })
-        case let .clearDay(t, date): clearDay(t, date: date)
+        case let .clearDay(t, date, own): return OkResult(ok: true, removed: clearDay(t, date: date, own: own))
         case let .addListEntry(t, text, choice, date): return addListEntry(t, text: text, choice: choice, date: date)
         case let .editListEntry(t, e, text, choice):
             return editListEntry(t, entry: e, text: text.map { .some($0) }, choice: choice.map { .some($0) })

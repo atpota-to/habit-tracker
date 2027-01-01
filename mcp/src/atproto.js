@@ -530,9 +530,11 @@ export class TrackerRepo {
     }
   }
 
-  // Remove a logged day (recomputes the deterministic rkey). Number substrate
-  // only — time/list/dataset entries are TID-keyed, so there's no per-day
-  // record to clear.
+  // Remove a logged day: every record the tracker has for it, whichever app
+  // wrote it (one that doesn't know the deterministic rkey leaves a second
+  // beside the app's own). Number substrate only — time/list/dataset entries
+  // are TID-keyed, many a day, so there's no day to clear. A list that can't be
+  // read deletes nothing.
   async clearDay({ tracker: ref, date }) {
     const t = await this.resolveTracker(ref)
     if (t.kind !== 'number') {
@@ -540,8 +542,10 @@ export class TrackerRepo {
     }
     const day = date ?? this.today()
     if (!isValidDate(day)) throw new Error(`Invalid date "${day}" — expected YYYY-MM-DD.`)
-    const rkey = deterministicEntryRkey(t.uri, day)
-    await this.agent.com.atproto.repo.deleteRecord({ repo: this.did, collection: COLLECTIONS.entry, rkey })
+    const held = (await this.#listAll(COLLECTIONS.entry)).filter((r) => r.value?.tracker === t.uri && r.value?.date === day)
+    for (const rkey of new Set([deterministicEntryRkey(t.uri, day), ...held.map((r) => r.rkey)])) {
+      await this.agent.com.atproto.repo.deleteRecord({ repo: this.did, collection: COLLECTIONS.entry, rkey })
+    }
     return { tracker: t.name, date: day, cleared: true }
   }
 }

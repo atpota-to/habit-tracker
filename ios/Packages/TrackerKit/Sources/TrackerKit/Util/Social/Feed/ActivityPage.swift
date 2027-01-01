@@ -101,13 +101,17 @@ public enum ActivityPage {
                 shown = FriendsFeed.decorateAppItem(shown)
             }
         }
-        var items = [shown]
+        var items = [shown], carried = false
         if let given, given.items.contains(where: { $0.uri == shown.uri }) {
             items = given.items.map { $0.uri == shown.uri ? shown : $0 }
+            carried = true
         } else if given == nil, let mine, let occurrence = mine.occurrenceOf(shown) {
             items += mine.items.filter { $0.uri != shown.uri && FeedItem.entryOnProfile($0.tracker, $0.entry) && mine.occurrenceOf($0)?.key == occurrence.key }
         }
-        let cards = FriendsFeed.clusterItems(items, occurrenceOf: { mine?.occurrenceOf($0) }, cal: cal)
+        // A card's own entries stay together here, however far apart they were logged.
+        let cards = FriendsFeed.clusterItems(items, occurrenceOf: { mine?.occurrenceOf($0) },
+                                             gapMin: carried ? .infinity : FriendsFeed.sessionGapMin,
+                                             leads: shown.uri.map { [$0] }, cal: cal)
         guard var card = cards.first(where: { $0.items.contains { $0.uri == shown.uri } })
             ?? FriendsFeed.clusterItems([shown], cal: cal).first else { return nil }
         card.lead = card.items.first { $0.uri == shown.uri } ?? shown

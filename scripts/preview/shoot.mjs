@@ -286,6 +286,8 @@ Flags
                        detail:Films; --writes shows a save; not with pace), bluesky (the
                        account counts its Bluesky follows and blocks here, D-36, with
                        --social; with first-run, the profile step offers them),
+                       sittings (with --social: Jonas's yes said twice, one card, and his
+                       Guitar used twice, a line each: /friends, person:Jonas/check-ins),
                        only:<names> (the account keeps only the trackers named, joined
                        by "+": library,only:Books is Home with trackers and none logged
                        day by day; refused with first-run, no-trackers and evening:<k>),

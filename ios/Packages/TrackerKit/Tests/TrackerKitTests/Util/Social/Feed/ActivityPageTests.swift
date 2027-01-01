@@ -22,6 +22,16 @@ struct ActivityPageTests {
         #expect(cold.items.map(\.uri) == [water.uri])
     }
 
+    /// The card it was opened from, whole, however far apart its entries were
+    /// logged (a friend's check-in, whose own record isn't read here).
+    @Test func aCardsEntriesStayTogether() throws {
+        let items = [B.miraMorning[0]] + B.miraEvening
+        #expect(FriendsFeed.clusterItems(items, cal: B.cal).count == 2)
+        let given = try #require(FriendsFeed.clusterItems(items, gapMin: .infinity, cal: B.cal).first)
+        let card = try #require(ActivityPage.card(B.miraEvening[3], given: given, mine: nil, cal: B.cal))
+        #expect(card.items.map(\.uri) == items.map(\.uri) && card.lead.uri == B.miraEvening[3].uri)
+    }
+
     @Test func yoursBringsTheRestOfItsCheckin() throws {
         let preview = B.preview, index = FriendsFeed.occurrenceIndex(records: preview.records, config: preview.checkins, model: B.model)
         let full = FriendsFeed.clusterItems(preview.own, occurrenceOf: { index($0) }, cal: B.cal).first { $0.occ != nil && $0.items.count > 1 }
