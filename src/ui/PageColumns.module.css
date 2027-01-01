@@ -17,6 +17,27 @@
   max-width: none;
 }
 
+/* SubColumn: a sub-page's header and body in one 680px column. Centred under
+   1000px; from 1000px it takes the page's measure and holds its children to
+   the column at the left edge, so the title starts where a place's does. */
+.sub {
+  width: 100%;
+  max-width: calc(var(--sub-max) + 2 * var(--main-pad));
+  margin: 0 auto;
+}
+
+@media (min-width: 1000px) {
+  .sub {
+    max-width: calc(var(--content-max) + 2 * var(--main-pad));
+  }
+
+  .sub.sub > * {
+    max-width: calc(var(--sub-max) + 2 * var(--main-pad));
+    margin-left: 0;
+    margin-right: auto;
+  }
+}
+
 .columns {
   display: flex;
   flex-wrap: wrap;

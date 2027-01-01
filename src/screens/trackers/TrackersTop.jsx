@@ -55,7 +55,10 @@ export function TrackersHeader({ view, titleId, phone, query, setQuery, search, 
       <ViewSwitch value={view} search={search} />
     </>
   )
-  return <ScreenHeader title="Trackers" titleId={titleId} actions={actions} className={view === 'list' ? s.listHead : undefined} />
+  // One header for both views, at the page's own measure: the search and the
+  // switch hold still when the switch is pressed (the list under it keeps
+  // its 760px).
+  return <ScreenHeader title="Trackers" titleId={titleId} actions={actions} />
 }
 
 /** Under the title on a phone: the search field once opened, then the switch. */

@@ -26,11 +26,12 @@ import {
   PrivacyNote,
   ResponsiveSheet,
   RowIcon,
+  ScrollFoot,
   Section,
   Segmented,
-  ScrollFoot,
   SkeletonText,
   Stepper,
+  SubColumn,
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { CHECKINS_PATH, useBack, useGoBack } from '../../app/nav.js'
@@ -696,10 +697,10 @@ export default function CheckinSetup() {
 
   return (
     <Screen name="checkin-setup" labelledBy={titleId}>
-      <div className={s.column}>
+      <SubColumn>
         <ScreenHeader title={title} back={back} titleId={titleId} />
         <ScreenBody>{body}</ScreenBody>
-      </div>
+      </SubColumn>
     </Screen>
   )
 }

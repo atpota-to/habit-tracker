@@ -102,7 +102,7 @@ dark. Values come from the artboards. Never hardcode a hex in a component.
 |---|---|---|---|
 | `--paper` | `#FFFFFF` | Phone page; cards and panels on desktop | |
 | `--canvas` | `#F7F6FA` | Desktop page background | |
-| `--sunken` | `#F4F3F8` | Radio cards, reply input, bar tracks | |
+| `--sunken` | `#F4F3F8` | Radio cards, reply input, bar tracks | A card of it wears a 1px `--line` hairline (`--sunken-edge`) on the desktop canvas and in dark, where its fill alone is 1.03:1 and 1.05:1 off its ground |
 | `--fill` | `#F1F0F5` | Secondary buttons, icon buttons, segmented track (phone) | |
 | `--fill-2` | `#ECEBF1` | Segmented track (desktop) | |
 | `--fill-on` | `#E9E8EF` | Active tab pill, active sidebar item, done step dot | |
@@ -193,6 +193,15 @@ label, in both themes.
 - Words and marks on the tint are the solid pulled toward ink (light) or
   white (dark) until they read.
 - A solid that doesn't show against the page wears a ring, as mustard does.
+- A solid too near the page to be a fill on it at all (near white in light,
+  near black in dark) is drawn a shade off the page in that theme, and its
+  other roles follow from that shade: otherwise its page's head is the page,
+  its button an outline and a logged day paler than an empty one. A solid
+  stands off the page, the surface and the canvas by lightness (1.25:1 in
+  light, 1.5:1 in dark) or by hue (a channel 48 of 255 away, so a pale
+  yellow is left alone). Such a colour has next to no hue, so its words on
+  the tint are as strong as the grey label's own (7.6:1): at 4.6:1 they were
+  the grey of a button switched off. The other theme draws it as picked.
 
 `scripts/design/check-tokens.mjs` runs every pair it asserts for a label over
 a sweep of the whole colour space (7,102 colours), in both themes. A legacy

@@ -5,6 +5,7 @@
 // checkout returns (`?support=success|cancelled`, useSupportReturn), so the
 // thank-you lands here and the supporter row re-reads its status.
 import { useId } from 'react'
+import { SubColumn } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { YOU_PATH, useBack } from '../../app/nav.js'
 import { useSupportReturn } from '../../hooks/useSupportReturn.js'
@@ -17,12 +18,12 @@ export default function Settings() {
   const titleId = useId()
   return (
     <Screen name="settings" labelledBy={titleId}>
-      <div className={s.column}>
+      <SubColumn>
         <ScreenHeader title="Settings" back={back} titleId={titleId} />
         <ScreenBody>
           <SettingsRows layout="sections" full />
         </ScreenBody>
-      </div>
+      </SubColumn>
     </Screen>
   )
 }

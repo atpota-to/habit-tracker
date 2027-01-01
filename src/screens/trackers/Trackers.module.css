@@ -224,10 +224,21 @@
     padding-top: var(--s-5);
   }
 
-  /* The count and the grouping keep the phone's order: the count at the
-     card's left edge, the grouping at its right. */
+  /* Group by leads the row, where the board's is, so it holds still when the
+     view is switched; the count ends the row at the card's right edge. */
   .tools {
     margin: 0 0 var(--s-2);
+    justify-content: flex-start;
+  }
+
+  .tools > .count {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .toolsEnd {
+    flex-direction: row-reverse;
+    justify-content: flex-end;
   }
 
   .boardTools {
@@ -237,11 +248,6 @@
 
   .boardHead {
     margin-left: 4px;
-  }
-
-  /* The list's header keeps the list's measure, so its tools end where the list does. */
-  .listHead > :first-child {
-    max-width: 760px;
   }
 
   /* On the canvas the list sits on a surface card (DD1's cards). */

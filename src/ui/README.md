@@ -182,6 +182,13 @@ name alone the ring would cut into the meta line under it.
   YesNoInput, Progress, UndoStrip, FocusBar, FeedCard) because the gallery and
   the summary show both side by side and the check-in screen picks one for the
   whole flow; the screen reads one breakpoint hook and passes it down.
+- **A `--sunken` card wears its hairline.** A card, a list box or a chip on
+  `--sunken` adds `box-shadow: var(--sunken-ring)`: nothing on a phone in
+  light (as drawn), a 1px `--line` ring on the desktop canvas and in dark,
+  where the fill alone is 1.03:1 and 1.05:1 off its ground (ChoiceCard, a
+  Checkbox list, Disclosure, Empty, LevelCard, Card's `sunken` tone,
+  ChipToggle, a removable Chip, Select's `sunken` look). A chosen state's
+  ring replaces it.
 - **The check-in surface or a light page** is `surface: 'checkin' | 'light'`
   (Progress, FocusBar); an input's background is `surface: 'card' | 'page'`.
   Stepper's is `'sunken' | 'page'`; Segmented's and Swatches' name what sits

@@ -24,14 +24,10 @@
     flex-direction: column;
   }
 
-  /* D13's title (34/38) and big figure ("3rd", 64/60): larger than D6's,
-     which SolidHero draws by default. The figure is the first word of the
-     hero's last block (the figure line). */
-  .hero h1 {
-    font-size: 34px;
-    line-height: 38px;
-  }
-
+  /* D13's big figure ("3rd", 64/60): larger than D6's, which SolidHero
+     draws by default. The figure is the first word of the hero's last block
+     (the figure line). The title is a sub-page's, as a tracker's (D13 drew
+     it at a place's size). */
   .hero > div:last-child > span:last-child > span:first-child {
     font-size: 64px;
     line-height: 60px;

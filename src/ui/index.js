@@ -19,7 +19,7 @@ export { LABEL_IDS, LABEL_NAMES, labelAttr } from './labels.js'
 export { default as LinkOrButton } from './LinkOrButton.jsx'
 
 // Layout
-export { default as PageColumns, PageBody, MainColumn, Rail } from './PageColumns.jsx'
+export { default as PageColumns, PageBody, MainColumn, SubColumn, Rail } from './PageColumns.jsx'
 export { default as Card } from './Card.jsx'
 export { default as Board } from './Board.jsx'
 export { default as Inspector } from './Inspector.jsx'
