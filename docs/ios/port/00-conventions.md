@@ -475,10 +475,11 @@ interval, count, taxIncluded }` or null, read from Stripe by the backend
 (`backend/lib/stripe.js#planPrices`), and the web's sheet is a pitch: its
 first words (`Ethogram is paid for by the people who use it, not by ads or
 by selling your data.`), what is free as the trackers in use, what support
-gives as ticked lines with a preview of your name wearing the badge, the two
-plans as a radio group with their prices (`$5 a month`, `$50 a year`, `2
-months free`), one line about stopping and tax, and one button (`Support for
-$5 a month`). The rules and words are the new `src/utils/supportPitch.js`
+gives as ticked lines with a preview of your name wearing the badge, and in
+the sheet's foot a button for each plan that says what pressing it costs
+(`Support for $5 a month`, the primary; `Support for $50 a year` over `2
+months free`; two buttons since the web's P18.9, 2027-01-01, a radio group
+over one button before it), then one line about stopping and tax. The rules and words are the new `src/utils/supportPitch.js`
 (pure; `scripts/check-support.mjs`); `utils/limits.js#supportWords` and
 `withoutSupportWords` answer as they did, so `Fixtures/limits.json` holds,
 but the web's sheet no longer prints them (24 §8.3 quotes them as the web's,

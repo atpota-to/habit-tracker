@@ -6,12 +6,15 @@
 // For someone who isn't a supporter it is a pitch, and every word and figure
 // of it is utils/supportPitch.js's: the lede, your own trackers filling the
 // free ones (screens/shared/TrackerSlots.jsx), what support gives with the
-// badge beside your own name, each plan with its price as Stripe has it, and
-// one button that says what pressing it costs. With no price known (an older
-// backend, a read that failed) the plans read Monthly and Yearly and the note
-// says that Checkout shows the price.
+// badge beside your own name, and in the sheet's foot a button for each plan
+// that says what pressing it costs as Stripe has it, the monthly one the
+// primary. The plans are never a list to pick from in the sheet's body: on a
+// phone the second one sat under the fold and wasn't seen (the owner,
+// 2027-01-01), and the foot is always in view. With no price known (an older
+// backend, a read that failed) the buttons read Support monthly and Support
+// yearly and the line under them says that Checkout shows the price.
 import { useRef, useState } from 'react'
-import { Avatar, Button, ChoiceCard, ChoiceGroup, Icons, ResponsiveSheet } from '../../ui'
+import { Avatar, Button, Icons, ResponsiveSheet } from '../../ui'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useAvatarUrl } from '../../hooks/useAvatarUrl.js'
 import { supportSheetChoice } from '../../hooks/useSupportInfo.js'
@@ -20,7 +23,7 @@ import { useOnline } from '../../state/syncStore.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { withoutSupportWords } from '../../utils/limits.js'
 import { effectiveProfile } from '../../utils/profile.js'
-import { SUPPORT_LEDE, checkoutNote, firstPlan, graceDay, planChoices, plansOffered, supportButtonWords, supportPoints, usageWords } from '../../utils/supportPitch.js'
+import { SUPPORT_LEDE, checkoutNote, graceDay, planButtons, supportPoints, usageWords } from '../../utils/supportPitch.js'
 import { youName } from '../../utils/youSettings.js'
 import TrackerSlots from '../shared/TrackerSlots.jsx'
 import SupporterBadge from '../you/SupporterBadge.jsx'
@@ -95,7 +98,8 @@ export default function SupportSheet({ open, onClose }) {
   const support = { ...pitch.support, isSupporter: pitch.places.supporter }
   const online = useOnline()
   const first = useRef(null)
-  const [picked, setPicked] = useState(null)
+  // The plan whose button was pressed: it is the busy one, the other waits.
+  const [going, setGoing] = useState(null)
   // Patreon's own page, the Apple Account line, or Stripe's portal (a Stripe
   // plan that counts keeps Manage your support while Stripe is offered).
   const { manageOnPatreon, appStoreOnly, manageStripe, actions } = supportSheetChoice(support)
@@ -103,20 +107,41 @@ export default function SupportSheet({ open, onClose }) {
   // Support that ended lately: the limits aren't in force yet, and the sheet
   // says from when (utils/limits.js's sentence, the iOS app's too).
   const pending = !support.isSupporter && !!graceDay(reading, now)
-  const offered = plansOffered(prices)
-  const plan = offered.includes(picked) ? picked : firstPlan(prices)
   const stripe = !support.isSupporter && support.showStripe
   const patreon = !support.isSupporter && !!support.patreonUrl
+  const start = (plan) => {
+    setGoing(plan)
+    support.support(plan)
+  }
 
-  // One primary, and it says what pressing it costs. The sheet's × closes it.
+  // A button for each plan, each saying what pressing it costs: one primary,
+  // the monthly plan. The sheet's × closes it.
   const footer = support.isSupporter ? (
     <Button variant="secondary" full onClick={onClose}>
       Done
     </Button>
   ) : stripe ? (
-    <Button ref={first} full onClick={() => support.support(plan)} busy={support.starting} busyLabel="Opening checkout" disabled={!online}>
-      {supportButtonWords(plan, prices)}
-    </Button>
+    <div className={s.plans}>
+      {planButtons(prices).map((b) => {
+        const busy = support.starting && going === b.plan
+        return (
+          <Button
+            key={b.plan}
+            ref={b.primary ? first : undefined}
+            variant={b.primary ? 'primary' : 'secondary'}
+            full
+            sub={b.sub || undefined}
+            onClick={() => start(b.plan)}
+            busy={busy}
+            busyLabel="Opening checkout"
+            disabled={!online || (support.starting && !busy)}
+          >
+            {b.words}
+          </Button>
+        )
+      })}
+      <p className={s.plansNote}>{checkoutNote(prices)}</p>
+    </div>
   ) : patreon ? (
     <Button ref={first} full href={support.patreonUrl} target="_blank" rel="noopener noreferrer">
       Support on Patreon
@@ -161,16 +186,6 @@ export default function SupportSheet({ open, onClose }) {
           <>
             {pending && <p className={s.ended}>{withoutSupportWords(reading, now)}</p>}
             <Pitch reading={reading} usage={usage} pending={pending} />
-            {stripe && (
-              <>
-                <ChoiceGroup legend="Plan" hideLegend value={plan} onChange={setPicked}>
-                  {planChoices(prices).map((choice) => (
-                    <ChoiceCard key={choice.value} value={choice.value} title={choice.title} badge={choice.badge || undefined} align="center" disabled={support.starting} />
-                  ))}
-                </ChoiceGroup>
-                <p className={s.note}>{checkoutNote(plan, prices)}</p>
-              </>
-            )}
             {stripe && patreon && (
               <div className={s.other}>
                 <Button variant="text" size="sm" href={support.patreonUrl} target="_blank" rel="noopener noreferrer">
