@@ -4639,9 +4639,7 @@ accessibility, product and privacy, a first-time user) led to:
       cards with the one counting now picked, Save, and no new tracker.
       Saving the same one closes the sheet and writes nothing; another says
       "Run counts for Crew 400 km now."
-    - **What it leaves open.** No game (D-57.1). A public challenge on a
-      rating, a form, a workout or a project shows only your own figure
-      until `sql/036` is applied. A member's public tracker that can't be
+    - **What it leaves open.** No game (D-57.1). A member's public tracker that can't be
       read shows no figure on a group's board. Hosts keep a lexicon for up
       to a day, so a template's connection may be refused by a strict one
       until then. An amount of one reads "1 books", as free-text units do
