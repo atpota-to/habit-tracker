@@ -737,9 +737,9 @@ the comment at the head of its file names any artboard it borrows from.
 | Accounts | not drawn | sheet over the current route | `screens/accounts/AccountsSheet.jsx`: switch, add, sign out of or forget an account on this device |
 | Search and commands | not drawn (§10.53) | sheet over the current route | `screens/palette/Palette.jsx` (D-49): `⌘K` or `Ctrl K`, the sidebar's Search, `/` where the page has no search. Your trackers and logging each, areas, boards, check-ins, challenges, groups, the places, what can be made; people on Bluesky when asked |
 | Keyboard shortcuts | not drawn (§10.53) | sheet over the current route | `screens/palette/ShortcutsSheet.jsx`: every key, by where it works; `?`, Search and commands, Settings' Keyboard shortcuts |
-| Feedback | not drawn (§10.68) | `/feedback` | `screens/feedback/Feedback.jsx` (D-60): the public board of bugs and suggestions, from Settings' Feedback row and Search and commands. Signed out it is the sign-in |
-| A piece of feedback | not drawn (§10.68) | `/feedback/:did/:rkey` | `screens/feedback/FeedbackItem.jsx`: its status, its words, the vote, the replies |
-| Send feedback, Edit feedback | not drawn (§10.68) | sheet over the current route | `screens/feedback/FeedbackSheet.jsx`: a kind, a title, details. An app overlay, so Search and commands opens it from anywhere |
+| Feedback | not drawn (§10.70) | `/feedback` | `screens/feedback/Feedback.jsx` (D-60): the public board of bugs and suggestions, from Settings' Feedback row and Search and commands. Signed out it is the sign-in |
+| A piece of feedback | not drawn (§10.70) | `/feedback/:did/:rkey` | `screens/feedback/FeedbackItem.jsx`: its status, its words, the vote, the replies |
+| Send feedback, Edit feedback | not drawn (§10.70) | sheet over the current route | `screens/feedback/FeedbackSheet.jsx`: a kind, a title, details. An app overlay, so Search and commands opens it from anywhere |
 | Not found | not drawn | any other address | |
 
 Signed out (`app/gate.js#signedOutView`), `/` is the landing and
@@ -2858,7 +2858,7 @@ Just you).
     yet" with Contact while the board hasn't been made, which its owner
     sees as "Set up the feedback board" with the button that makes it;
     "This feedback isn’t here" for an address that names none.
-  - What it leaves open is §10.68.
+  - What it leaves open is §10.70.
 
 ## 7. Copy
 
@@ -3410,7 +3410,9 @@ accessibility, product and privacy, a first-time user) led to:
      once when the connection returns. An app-wide sheet that can't open
      closes with a toast: "Couldn't open that. Try again." (offline, "That
      needs a connection the first time. Try again when you're back
-     online.").
+     online."). A file that only failed once is asked for again first, so
+     the page is shown for one the server really lacks, and no screen is
+     drawn without its stylesheet (§10.69).
    - **The check-in's own states** are drawn on its page in its colours (a
      primary is the white button, a secondary a chip): your trackers didn't
      load, your check-ins haven't loaded yet, couldn't be saved, isn't here,
@@ -4915,7 +4917,39 @@ accessibility, product and privacy, a first-time user) led to:
     - **A session's category** isn't on its line, as it wasn't on its chip.
     - **In the iOS app's core too**, written on Linux: its screens haven't
       been built with it.
-68. **Feedback** (§6; D-60, the owner, 2027-01-01). No artboard: built from
+68. **“Not in a check-in” alone has no heading** (the owner, 2027-01-01, a
+    phone's board grouped by check-in holding Walk, Films and Books under
+    that one heading: “I don’t even know if we need a header for not in a
+    check-in”). D4 and DD3 draw it under the check-ins' groups, where it
+    says which trackers no check-in asks. Where it is the only group (there
+    are check-ins and none of them asks a live tracker) it is a heading over
+    everything and is left out, on the list and the board, as by area with
+    no areas and on Home's list. Under another group it stays. The iOS app
+    has the same (iOS spec 00, C-323). The heading's gap in that shot was
+    not the design: the screen had been drawn without its stylesheet
+    (§10.69).
+69. **A screen whose stylesheet didn’t come** (the owner, 2027-01-01, the
+    same shots and one of "Something went wrong": “when I click refresh, it
+    still isn’t loading. But then if I go to home and then back to trackers,
+    it appears, but then if I refresh, it sometimes goes away again”). No
+    artboard draws either state, and neither was meant. A file of a screen
+    that fails once is asked for again past what the browser kept, so the
+    error page (§10's "A page that didn't load") is for a file the server
+    really lacks, and no screen is drawn without its styles (data-map §5.5).
+    What it leaves open:
+    - **Why the phone's stylesheet failed is not known.** Both states were
+      made again here from one cause, that file failing, against the build
+      that was live; four deployments went out in the 45 minutes before,
+      and a 404 under `/assets/` is kept ten minutes. Nothing on the phone
+      was read.
+    - **Safari.** The repair was run in Chromium, where a kept 404 and its
+      replacement by a fetch past the cache were both seen; Safari's cache
+      wasn't.
+    - **A module with no name.** Safari's words for a module that didn't
+      come name no file, so there the error page's reload is all there is.
+    - **One missing stylesheet holds every screen not yet loaded**, each
+      costing a reload, since the page can't tell whose it is.
+70. **Feedback** (§6; D-60, the owner, 2027-01-01). No artboard: built from
     §6's patterns for a page under You (a sub-column of rows, a sheet for
     the form, the thread as Friends draws replies). Every numbered detail
     of D-60 is a default the owner hasn't reviewed. What it leaves open:

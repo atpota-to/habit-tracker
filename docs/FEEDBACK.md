@@ -1,7 +1,7 @@
 # Feedback
 
 The app has a public feedback board (D-60, plan Phase 34, spec §6 "Feedback"
-and §10.68): people send a bug, a suggestion or a question, vote for what
+and §10.70): people send a bug, a suggestion or a question, vote for what
 others sent and reply, and the board's owner and moderators say what became
 of each. This page says how it is made of records, how to set it up, how to
 moderate it, and what to change when something about it changes.
