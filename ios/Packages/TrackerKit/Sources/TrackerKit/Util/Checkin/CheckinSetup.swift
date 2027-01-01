@@ -237,10 +237,10 @@ public struct CheckinSetup: Sendable {
         (.anytime, "When you start it", "No schedule"),
     ]
 
-    /// The one privacy sentence both setup screens show; where this device's
-    /// times leave it, `Reminders.privacyLineReminding` instead.
+    /// The one privacy sentence every check-in screen shows: the records are
+    /// public, the clock times set here aren't.
     public static let privacyLine =
-        "Anyone can look up when you checked in and what you said no to, but the times stay on this device."
+        "Anyone can see when you check in and what you skip. The times you set aren’t public."
 
     /// The limits the form enforces (the store clamps to the same).
     public static let nameMax = 64

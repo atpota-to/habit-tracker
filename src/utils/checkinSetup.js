@@ -41,12 +41,12 @@ export const SETUP_KINDS = [
 ]
 
 /**
- * The one privacy sentence both setup screens show (spec §7): anyone can
- * read the occurrence records (D-2), the times stay here (D-1). It uses none
- * of the three visibility words: the records are on no profile and in no
- * feed (the consumer ignores them), but they can be looked up.
+ * The one privacy sentence beside a public check-in (spec §7): anyone can read
+ * the occurrence records, when each was done and what got a no included
+ * (D-2), but never the clock times set here (D-1, D-47). True with reminders
+ * on or off, so every screen shows this one.
  */
-export const PRIVACY_LINE = 'Anyone can look up when you checked in and what you said no to, but the times stay on this device.'
+export const PRIVACY_LINE = 'Anyone can see when you check in and what you skip. The times you set aren’t public.'
 
 /**
  * Lexicon limits the form enforces (state/trackerStore.js clamps to the same:

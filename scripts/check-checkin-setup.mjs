@@ -469,11 +469,11 @@ check('copy: no em dashes, no exclamation marks, sentence case kinds', () => {
   }
 })
 
-check('the privacy line: one sentence, the records can be looked up, times on this device', () => {
+check('the privacy line: two short sentences, what is public and that the times aren’t', () => {
   const l = S.PRIVACY_LINE
-  eq((l.match(/[.?]/g) || []).length, 1, 'one sentence')
-  assert.ok(/look up/.test(l) && /said no to/.test(l) && /on this device/.test(l), l)
-  assert.ok(!/[—!]|private|encrypt|remind|public|off your profile/i.test(l), 'no visibility word it does not earn: ' + l)
+  eq(l, 'Anyone can see when you check in and what you skip. The times you set aren’t public.')
+  assert.ok(l.split(' ').length <= 18, 'short')
+  assert.ok(!/[—!]|private|encrypt|remind|on this device|off your profile/i.test(l), 'no word it does not earn: ' + l)
 })
 
 console.log(`${passed} passed, ${failed} failed`)

@@ -80,11 +80,8 @@ says so.
 
 The privacy sentence sits under the switch, worded to be true on or off:
 "Reminders send this check-in's times and time zone to this app's server, not
-to your public records." Whenever this device has the reminder on (whatever
-the row shows while it checks, is offline or waits), or will on Save, the When
-section's line drops "the times stay on this device", which would no longer be
-true; so does the check-ins list's line while any check-in reminds this device
-(`utils/reminders.js#deviceReminds`).
+to your public records." The When section's own line ("The times you set
+aren't public.") is true either way.
 
 ## Staying in step
 

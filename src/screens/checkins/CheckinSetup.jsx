@@ -37,7 +37,6 @@ import { CHECKINS_PATH, useBack, useGoBack } from '../../app/nav.js'
 import { useCheckinSetup } from '../../hooks/useCheckinSetup.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useCheckinReminder } from '../../hooks/useReminders.js'
-import { PRIVACY_LINE_REMINDING } from '../../utils/reminders.js'
 import RemindersSection from './Reminders.jsx'
 import { PROMPT_MAX } from '../../state/trackerStore.js'
 import { useOnline } from '../../state/syncStore.js'
@@ -399,7 +398,7 @@ function CountFields({ st }) {
   )
 }
 
-function WhenSection({ st, errorRef, reminding }) {
+function WhenSection({ st, errorRef }) {
   const d = st.draft
   const fields = { times: TimesFields, random: RandomFields, count: CountFields }
   return (
@@ -415,8 +414,7 @@ function WhenSection({ st, errorRef, reminding }) {
             )
           })}
         </ChoiceGroup>
-        {/* With reminders on, the times also reach the app's server (D-1's note). */}
-        <PrivacyNote kind="public">{reminding ? PRIVACY_LINE_REMINDING : PRIVACY_LINE}</PrivacyNote>
+        <PrivacyNote kind="public">{PRIVACY_LINE}</PrivacyNote>
       </div>
     </Section>
   )
@@ -574,7 +572,7 @@ function SetupForm({ st, titleId }) {
         />
       </div>
       <TrackersSection st={st} errorRef={errorRef} />
-      <WhenSection st={st} errorRef={errorRef} reminding={reminder.reminding} />
+      <WhenSection st={st} errorRef={errorRef} />
       <RemindersSection reminder={reminder} />
       {!st.isNew && (
         <Section title="Pause or delete" className={s.panel}>
