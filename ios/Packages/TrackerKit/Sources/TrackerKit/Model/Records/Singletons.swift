@@ -31,6 +31,9 @@ public struct PreferencesValue: LexiconRecord {
     public var haptics: Bool? { get { read("haptics") } set { write("haptics", newValue) } }
     /// Off-lexicon (§2.10): the Post to Bluesky as you log switch.
     public var autoShareEnabled: Bool? { get { read("autoShareEnabled") } set { write("autoShareEnabled", newValue) } }
+    /// The theme, the defaults and the posting switch are kept in the private
+    /// space (D-47): absent here, they aren't what the account chose.
+    public var inPrivateSpace: Bool? { get { read("inPrivateSpace") } set { write("inPrivateSpace", newValue) } }
     public var createdAt: String? { get { read("createdAt") } set { write("createdAt", newValue) } }
     public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
 
@@ -51,8 +54,11 @@ public struct PreferencesValue: LexiconRecord {
     public var effectiveShowStreak: Bool { raw["showStreak"] == .bool(true) }
     /// JS `haptics !== false`.
     public var effectiveHaptics: Bool { raw["haptics"] != .bool(false) }
-    /// JS `autoShareEnabled !== false` (absent is on).
-    public var effectiveAutoShareEnabled: Bool { raw["autoShareEnabled"] != .bool(false) }
+    /// JS `autoShareEnabled !== false` (absent is on, unless it is kept in
+    /// the private space, which this app doesn't read: then nothing posts).
+    public var effectiveAutoShareEnabled: Bool {
+        raw["autoShareEnabled"] == nil && raw["inPrivateSpace"] == .bool(true) ? false : raw["autoShareEnabled"] != .bool(false)
+    }
 }
 
 /// `#bskyGraph`: which of the account's Bluesky lists count here, and whom of

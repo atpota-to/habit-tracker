@@ -284,7 +284,8 @@ await check('shareBoard: a chart’s post is its tile’s figure, linking to its
   ok(points(b.message) <= POST_MAX_GRAPHEMES, 'fits a post')
   ok(B.boardSharePayload({ session }) === null, 'no board, nothing')
   ok(B.boardSharePayload({ dashboard: weekly, widgets: [moodChart], trackers: st.trackers, entriesByTracker: st.entriesByTracker, session }) === null, 'a board of off-profile charts only: nothing to share')
-  ok(B.boardSharePayload({ dashboard: { ...weekly, space: SPACE }, widgets: st.widgets, trackers: st.trackers, entriesByTracker: st.entriesByTracker, session }) === null, 'a board in a space: null')
+  const kept = B.boardSharePayload({ dashboard: { ...weekly, space: SPACE }, widgets: st.widgets, trackers: st.trackers, entriesByTracker: st.entriesByTracker, session })
+  ok(kept.message === b.message && kept.subject === undefined && !JSON.stringify(kept).includes('at:space'), 'a board in your private space: its public charts alone, the board not named')
 })
 
 /* ------------------------------------------------- auto-share: the figure */

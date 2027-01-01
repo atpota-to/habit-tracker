@@ -500,6 +500,10 @@ check('sign-out asks when it would lose this device\'s check-in settings', () =>
   ok(Y.hasDeviceCheckinSettings({ checkins: {}, later: { evening: { '2026-10-18': ['at://x'] } } }), 'Later alone counts')
   eq(Y.signOutMessage(0, false), '', 'nothing to lose: no question')
   eq(Y.signOutMessage(0, true), Y.SIGN_OUT_DEVICE_LINE)
+  const timed = { checkins: { evening: { times: ['20:30'] } }, later: {} }
+  ok(!Y.hasDeviceCheckinSettings(timed, true), 'times kept in the private space aren’t lost (D-47)')
+  ok(Y.hasDeviceCheckinSettings({ ...timed, checkins: { evening: { times: ['20:30'], remind: true } } }, true), 'its reminders are this device’s')
+  eq(Y.signOutMessage(0, true, null, 0, true), Y.SIGN_OUT_SYNCED_LINE)
   eq(Y.signOutMessage(1, true), `${Y.signOutWarning(1)} ${Y.SIGN_OUT_DEVICE_LINE}`)
   eq(Y.signOutMessage(2, false), Y.signOutWarning(2))
   eq(Y.signOutMessage(0, false, { did: 'did:plc:b', handle: 'mira.test' }), 'You’ll carry on as @mira.test.', 'another account signed in here: you carry on as it (P9.1)')
@@ -1696,6 +1700,8 @@ check('a group’s notification row: named by the group, an invite quoting its m
 check('Download my data holds every record kind the store loads', () => {
   const doc = exportDocument(state, now)
   for (const k of Object.keys(state)) ok(k in doc, `the export keeps ${k}`)
+  const split = exportDocument({ checkins: { value: 'joined' }, checkinSetup: { value: 'public' }, privateCheckins: { value: 'kept' }, privateSettings: { value: 'times' } }, now)
+  eq([split.checkins, split.privateCheckins, split.privateSettings], [{ value: 'public' }, { value: 'kept' }, { value: 'times' }], 'each record as it is kept (D-47), never the joined one')
   eq(doc.exportedAt, now.toISOString())
   eq(doc.blocks.length, 2)
   eq(doc.profile.value.displayName, 'Alex Rivera')

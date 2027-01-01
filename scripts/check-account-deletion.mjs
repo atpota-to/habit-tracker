@@ -897,11 +897,15 @@ async function model() {
     same([space(A, 'personal'), space(A, 'group'), space(B, 'group'), space(B, 'personal'), space(A, 'other'), null].map((x) => M.spaceRule(x, A)), ['space', 'space', 'records', null, null, null], 'whose')
   })
   await check('counting: a whole load or no figure (§5.3)', () => {
-    const state = { trackers: [{}, { space: 'at://s' }], entriesByTracker: { x: [{}, {}], y: [{ space: 'at://s' }] }, follows: [{}], preferences: {}, checkins: {} }
+    const state = { trackers: [{}, { space: 'at://s' }], entriesByTracker: { x: [{}, {}], y: [{ space: 'at://s' }] }, follows: [{}], preferences: {}, checkinSetup: {} }
     same(M.accountCounts(state), { whole: false, trackers: 2, entries: 3, total: null, nothing: false }, 'no whole load')
     same(M.accountCounts({ ...state, loadedAt: 1 }), { whole: true, trackers: 2, entries: 3, total: 6, nothing: false }, 'a whole one')
     same(M.accountCounts({ loadedAt: 1, preferences: {} }), { whole: true, trackers: 0, entries: 0, total: 1, nothing: true }, 'an empty account')
     same(M.spacesNamedBy(state), ['at://s'], 'spaces the snapshot names')
+    const kept = { space: 'at://p' }
+    same(M.accountCounts({ ...state, loadedAt: 1, dashboards: [kept], widgets: [kept], checkinRecords: [kept], privateCheckins: kept, privateSettings: kept }).total, 6, 'what the private space keeps goes with it')
+    for (const k of ['dashboards', 'widgets', 'checkinRecords']) same(M.spacesNamedBy({ [k]: [kept] }), ['at://p'], k)
+    for (const k of ['privateCheckins', 'privateSettings']) same(M.spacesNamedBy({ [k]: kept }), ['at://p'], k)
   })
   await words()
 }

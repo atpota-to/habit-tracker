@@ -268,12 +268,12 @@ export function accountCounts(state = {}) {
     list(state.follows).length +
     list(state.likes).length +
     list(state.blocks).length +
-    list(state.dashboards).length +
-    list(state.widgets).length +
-    list(state.checkinRecords).length +
+    pub(state.dashboards) +
+    pub(state.widgets) +
+    pub(state.checkinRecords) +
     one(state.referral) +
     one(state.profile) +
-    one(state.checkins) +
+    one(state.checkinSetup) +
     one(state.runningTimer && !state.runningTimer.space)
   return { whole, trackers, entries, total: whole ? things + settings : null, nothing: whole && things === 0 && trackers === 0 && entries === 0 }
 }
@@ -289,6 +289,10 @@ export function spacesNamedBy(state = {}) {
   look(state.folders)
   look(state.challenges)
   look(state.participations)
+  look(state.dashboards)
+  look(state.widgets)
+  look(state.checkinRecords)
+  look([state.privateCheckins, state.privateSettings])
   return [...out]
 }
 

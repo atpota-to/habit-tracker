@@ -3,7 +3,8 @@
 //
 //   const m = useSpaceSettings()
 //   m.gate       utils/spacesView.js#spaceGate: 'checking' | 'ready' | 'off' (+ words)
-//   m.personal   { uri, exists, trackers, forms, words }  your own space ("Just you";
+//   m.personal   { uri, exists, trackers, forms, checkins, boards, words }  your own space ("Just you";
+//                `checkins` and `boards`: the private ones, D-47;
 //                `forms`: the forms outside it whose private columns it keeps, D-26,
 //                or a workout's private routes, D-28, as rows { uri, name, columns,
 //                routes, subtitle, tracker } (spacesView#formsWithPrivateColumns);
@@ -24,12 +25,13 @@ import { ensurePersonalSpace, getSpaceState, refreshSpaces, useSpaces } from '..
 import { spaceOf, useTrackers } from '../state/trackerStore.js'
 import { useOnline } from '../state/syncStore.js'
 import { formsWithPrivateColumns, personalWords, recheckWords, spaceGate, trackersInSpace } from '../utils/spacesView.js'
+import { isPrivateCheckin } from '../utils/privateCheckins.js'
 import { useGroupRows } from './useGroups.js'
 import { useMinute } from './useMinute.js'
 
 export function useSpaceSettings() {
   const sp = useSpaces()
-  const { trackers } = useTrackers()
+  const { trackers, checkins: setup, dashboards, privateSettings } = useTrackers()
   const online = useOnline()
   const now = useMinute()
   const rows = useGroupRows(now)
@@ -47,8 +49,11 @@ export function useSpaceSettings() {
     const columns = forms.reduce((n, f) => n + f.columns.length, 0)
     // A workout's routes kept there (P8.6) count too, so it never reads empty while it holds them.
     const routes = forms.filter((f) => f.routes).length
-    return { uri: sp.personal || null, exists: !!sp.personal, trackers: list, forms, words: personalWords({ exists: !!sp.personal, count: list.length, columns, routes }) }
-  }, [trackers, sp.personal])
+    const checkins = (setup?.value?.checkins || []).filter(isPrivateCheckin)
+    const boards = (dashboards || []).filter((d) => spaceOf(d))
+    const words = personalWords({ exists: !!sp.personal, count: list.length, columns, routes, checkins: checkins.length, boards: boards.length, settings: !!privateSettings })
+    return { uri: sp.personal || null, exists: !!sp.personal, trackers: list, forms, checkins, boards, words }
+  }, [trackers, sp.personal, setup, dashboards, privateSettings])
   const groups = useMemo(() => [...rows.groups].sort((a, b) => Number(b.mine) - Number(a.mine)), [rows.groups])
 
   const recheck = useCallback(async () => {

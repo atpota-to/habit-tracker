@@ -45,6 +45,7 @@ import { BackendOAuthClient, isSignInReturn } from '../../oauth-client-backend.j
 import { resetTrackers, settleLocalClock, flush, forgetAccountOnDevice, deviceClockOf } from '../state/trackerStore.js'
 import { resetSpaces, refreshSpaces, forgetSpacesCacheOf } from '../state/spaceStore.js'
 import { resetLibraries } from '../state/libraryStore.js'
+import { resetPrivatePhotos } from '../services/privatePhotos.js'
 import { forgetGroupsCacheOf, resetGroups } from '../state/groupStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
 import { copiesGone, sweepCopies, warmCopy } from '../state/deviceCopy.js'
@@ -300,6 +301,7 @@ async function signOutEverywhere(opts) {
   resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn })
   resetSpaces({ forgetCache: true })
   resetLibraries()
+  resetPrivatePhotos()
   resetGroups({ forgetCache: true })
   rememberSession(!!next)
   setState({ isAuthenticated: false, session: null, offline: false, needsSignIn: false, signInReason: null, accounts: client.accounts() })

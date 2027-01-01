@@ -26,7 +26,7 @@
 //   occurrence { checkin, date, n, answered?, skipped?, entries?, startedAt, finishedAt? }
 
 import { substrateOf, inputMethodOf, usesDayRkey } from '../constants/kinds.js'
-import { isSpaceUri } from './spaceUri.js'
+import { mayAskAbout } from './privateCheckins.js'
 import { hasConnection } from './connection.js'
 import { isReadOnly } from './limits.js'
 
@@ -805,9 +805,9 @@ function entriesOf(entriesByTracker, uri) {
 // this occurrence: 'ask', 'answered', 'skipped' or 'logged' (outside it today).
 // A real no stands until the day gets a value: a number tracker said no to
 // and then logged on its page that day is 'logged' (a skip writes no entry,
-// so the entry came from outside). Dropped: duplicates, space URIs (a public
-// record must never hold one), and missing (deleted), archived or connected
-// (auto-tracked) trackers.
+// so the entry came from outside). Dropped: duplicates, trackers in a space it
+// may not ask about (mayAskAbout), and missing (deleted), archived or
+// connected (auto-tracked) trackers.
 function classify(checkin, occurrenceRecord, trackers, entriesByTracker, day) {
   const occ = readOccurrence(occurrenceRecord)
   const date = occ?.date ?? toDay(day)
@@ -816,7 +816,7 @@ function classify(checkin, occurrenceRecord, trackers, entriesByTracker, day) {
   const skipped = new Set(occ?.skipped)
   const out = []
   for (const uri of toUris(checkin?.trackers)) {
-    if (isSpaceUri(uri)) continue
+    if (!mayAskAbout(checkin, uri)) continue
     const t = byUri.get(uri)
     if (!t || isReadOnly(t) || hasConnection(t)) continue
     const logged = !!date && usesDayRkey(t) && entriesOf(entriesByTracker, uri).some((e) => (e?.value?.date ?? e?.date) === date)

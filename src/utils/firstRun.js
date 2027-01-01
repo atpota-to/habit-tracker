@@ -40,6 +40,7 @@ import { isAtUri } from './spaceUri.js'
 import { pastFor, trackedSuggestion } from './appSuggestions.js'
 import { libraryOfConnection } from './library.js'
 import { isPersonalSpaceUri } from './fieldPrivacy.js'
+import { isPrivateCheckin, mayAskAbout } from './privateCheckins.js'
 
 export const CHECKIN_TIMES = {
   evening: { id: 'evening', name: 'Evening', label: 'Evenings', time: '20:30' },
@@ -137,16 +138,24 @@ export function stillToPick(ideas, visibilityOf, have = () => false) {
  * (Sleep, Meditation, Weight in the morning), and if that leaves one empty
  * everything goes to the other; with one on, it asks everything; with none,
  * nothing (D-15: Trackers logs every one directly). Ideas no check-in can ask
- * (it counts itself, a project) are `left`, and the ones kept in a private
- * space (`inSpace(idea)`) are `apart`: a check-in is a public record, so it
- * never asks about a tracker in a space.
+ * (it counts itself, a project) are `left`.
  *
- * Returns { checkins: [{ id, name, time, ideas }], left, askable, apart }
- * with the evening first.
+ * One kept in a private space (`inSpace(idea)`) makes its check-in private
+ * (D-47) where that can be kept (`privateOk`) and the account's own one
+ * (`config`, on a replay) isn't public already; else it is `apart`, asked by
+ * none, as one in a group's space (`inSpace` says 'group') always is.
+ *
+ * Returns { checkins: [{ id, name, time, ideas, private?, because? }], left,
+ * askable, apart } with the evening first; `because` are the ideas that made
+ * one private.
  */
-export function planCheckins(ideas, times = {}, { inSpace = () => false } = {}) {
+export function planCheckins(ideas, times = {}, { inSpace = () => false, privateOk = false, config = null } = {}) {
   const list = (ideas || []).filter(Boolean)
-  const apart = list.filter((i) => inSpace(i))
+  const had = { evening: existingCheckin(config, 'evening'), morning: existingCheckin(config, 'morning') }
+  const both = !!(times.evening?.on && times.morning?.on)
+  const slotOf = (i) => (both ? i.slot === 'morning' : times.morning?.on) ? 'morning' : 'evening'
+  const takes = (k) => privateOk && (!had[k] || isPrivateCheckin(had[k]))
+  const apart = list.filter((i) => inSpace(i) && (inSpace(i) === 'group' || !takes(slotOf(i))))
   const open = list.filter((i) => !apart.includes(i))
   const askable = open.filter((i) => i.asked !== false)
   const left = open.filter((i) => i.asked === false)
@@ -162,6 +171,10 @@ export function planCheckins(ideas, times = {}, { inSpace = () => false } = {}) 
   const checkins = on
     .map((k) => ({ id: CHECKIN_TIMES[k].id, name: CHECKIN_TIMES[k].name, time: times[k]?.time || CHECKIN_TIMES[k].time, ideas: groups[k] }))
     .filter((c) => c.ideas.length)
+    .map((c) => {
+      const because = c.ideas.filter((i) => inSpace(i))
+      return { ...c, ...(because.length || isPrivateCheckin(had[c.id]) ? { private: true } : {}), ...(because.length ? { because } : {}) }
+    })
   return { checkins, left, askable, apart }
 }
 
@@ -174,9 +187,9 @@ const joins = (n) => (n === 1 ? 'joins' : 'join')
  * Trackers. "All four join the evening check-in. You can move any of them
  * later." With only what no check-in can ask: "Songs played and Books stay
  * on Trackers, with nothing for a check-in to ask." One kept in a private
- * space is said last, with its reason: "Mood stays on Trackers: a check-in
- * is a public record, so it can’t ask about a tracker in a private space."
- * '' with nothing picked.
+ * space is said last: "Mood is private, so the evening check-in is too.", or
+ * "Mood stays on Trackers: a public check-in can’t ask about a private
+ * tracker." '' with nothing picked.
  */
 export function joinSentence(plan) {
   const cs = plan?.checkins || []
@@ -206,12 +219,18 @@ export function joinSentence(plan) {
   }
   if (left.length && cs.length) parts.push(`${who(left)} ${left.length === 1 ? 'stays' : 'stay'} on Trackers.`)
   if (cs.length) parts.push(cs.reduce((n, c) => n + c.ideas.length, 0) === 1 ? 'You can move it later.' : 'You can move any of them later.')
+  const secret = cs.filter((c) => c.because?.length)
+  if (secret.length) {
+    const names = [...new Set(secret.flatMap((c) => c.because))]
+    const which = secret.length > 1 ? 'both check-ins are' : `the ${secret[0].name.toLowerCase()} check-in is`
+    parts.push(`${names.length <= 3 ? who(names) : `${cap(numberWord(names.length))} of them`} ${names.length === 1 ? 'is' : 'are'} private, so ${which} too.`)
+  }
   // Last, after "You can move it later": that is about the check-ins, and
   // one in a private space can't be moved out of it. Not after "No check-in
   // for now", which already says each one is logged from Trackers.
   if (apart.length && (cs.length || !(plan?.askable || []).length)) {
     const n = apart.length
-    parts.push(`${n <= 3 ? who(apart) : `${cap(numberWord(n))} of them`} ${n === 1 ? 'stays' : 'stay'} on Trackers: a check-in is a public record, so it can’t ask about a tracker in a private space.`)
+    parts.push(`${n <= 3 ? who(apart) : `${cap(numberWord(n))} of them`} ${n === 1 ? 'stays' : 'stay'} on Trackers: a public check-in can’t ask about a private tracker.`)
   }
   return parts.join(' ')
 }
@@ -330,22 +349,23 @@ export function deviceTimesWrite(write, existing, current = []) {
  * had). A check-in the account already has (same id, or the same name) is
  * extended with the trackers it doesn't ask yet, so a replay never makes a
  * second Evening; one with nothing new to ask stays in with `added: 0`,
- * since its time may have changed (deviceTimesWrite).
+ * since its time may have changed (deviceTimesWrite). A planned private one
+ * is made `private`; a public one never names a tracker in a space.
  */
 export function checkinWrites(plan, uris, config) {
   const uriOf = (id) => (uris instanceof Map ? uris.get(id) : uris?.[id])
   const existing = checkinList(config)
   const out = []
   for (const c of plan?.checkins || []) {
-    const trackers = [...new Set(c.ideas.map((i) => uriOf(i.id)).filter((u) => typeof u === 'string' && u.startsWith('at://')))]
-    if (!trackers.length) continue
     const have = findExisting(existing, c.id, c.name)
+    const trackers = [...new Set(c.ideas.map((i) => uriOf(i.id)).filter((u) => isAtUri(u) && mayAskAbout(have || c, u)))]
+    if (!trackers.length) continue
     if (have) {
       const cur = Array.isArray(have.trackers) ? have.trackers : []
       const add = trackers.filter((u) => !cur.includes(u))
       out.push({ op: 'update', planId: c.id, id: have.id, name: have.name, time: c.time, trackers: [...cur, ...add], added: add.length })
     } else {
-      out.push({ op: 'create', planId: c.id, id: c.id, name: c.name, time: c.time, trackers })
+      out.push({ op: 'create', planId: c.id, id: c.id, name: c.name, time: c.time, trackers, ...(c.private ? { private: true } : {}) })
     }
   }
   return out

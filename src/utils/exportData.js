@@ -207,8 +207,10 @@ function publicEntries(byTracker) {
 // `entryParts` beside them, as the store reads it from the personal space.
 // `folders` are the public folder records (an area's public members), and an
 // area's private part (D-27, P8.4: its whole order, trackers kept in the
-// personal space included) is in `folderParts`, read from there too. What the
-// app limits (D-43) is no part of a record, so the store's marks stay out.
+// personal space included) is in `folderParts`, read from there too, as are
+// the private check-ins and the settings kept there (D-47: this account's
+// check-in times among them). What the app limits (D-43) is no part of a
+// record, so the store's marks stay out.
 export function exportDocument(state = {}, now = new Date()) {
   return {
     exportedAt: now.toISOString(),
@@ -229,10 +231,12 @@ export function exportDocument(state = {}, now = new Date()) {
     progress: state.progress ?? null,
     referral: state.referral ?? null,
     runningTimer: state.runningTimer ?? null,
-    // The check-in setup singleton and every occurrence record. This device's
-    // times, windows and Later aren't account data and stay out of it.
-    checkins: state.checkins ?? null,
+    // The check-in setup singletons, as the two records they are, and every
+    // occurrence. What only this device holds (Later, reminders) stays out.
+    checkins: state.checkinSetup ?? null,
+    privateCheckins: state.privateCheckins ?? null,
     checkinRecords: state.checkinRecords || [],
+    privateSettings: state.privateSettings ?? null,
   }
 }
 

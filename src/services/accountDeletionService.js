@@ -22,6 +22,7 @@ import { emptyRows } from '../state/deviceCopy.js'
 import { closeForDeletion, forgetAccountOnDevice, getTrackerState, resetTrackers, trackersAreOf } from '../state/trackerStore.js'
 import { forgetSpacesCacheOf, getSpaceState, initSpaces, refreshSpaces, resetSpaces, spacesAreOf, spacesKnownOf } from '../state/spaceStore.js'
 import { resetLibraries } from '../state/libraryStore.js'
+import { resetPrivatePhotos } from './privatePhotos.js'
 import { resetGroups } from '../state/groupStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
 import {
@@ -163,6 +164,7 @@ export async function eraseAccountOnDevice(did, { client }) {
   })
   quietly(() => (spacesAreOf(did) ? resetSpaces({ forgetCache: true }) : forgetSpacesCacheOf(did)))
   if (inUse) quietly(resetLibraries)
+  if (inUse) quietly(resetPrivatePhotos)
   if (inUse) quietly(resetGroups) // its cache is one of the keys below
   sweepKeys(did, inUse)
   ok = keysAreGone(did, inUse) && ok

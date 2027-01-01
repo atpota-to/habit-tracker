@@ -3922,7 +3922,7 @@ check('settings move into the private space, and the public copy goes once they 
   await d.load()
   const open = w.host.get(TC.preferences, 'self')
   const mine = inSpaceOf(w, 'privateSettings')
-  eq([open.theme, open.defaultVisibility, open.units], [undefined, undefined, 'metric'])
+  eq([open.theme, open.defaultVisibility, open.units, open.inPrivateSpace], [undefined, undefined, 'metric', true])
   eq([mine.theme, mine.defaultVisibility, mine.units], ['dark', 'unlisted', undefined])
   eq([d.state.settings.value.theme, d.state.settings.value.units, d.store.getDefaultVisibility()], ['dark', 'metric', 'unlisted'])
   const n = w.host.writes.length
@@ -3951,6 +3951,26 @@ check('…not while the sign-in doesn’t cover it, and a host that refuses it l
   await e.load()
   eq([x.host.get(TC.preferences, 'self').theme, inSpaceOf(x, 'privateSettings'), e.state.settings.value.theme], ['dark', null, 'dark'])
   e.close()
+})
+
+check('…and a device that can’t read them takes no default for a choice', async () => {
+  const paused = { autoShareEnabled: false, defaultVisibility: 'unlisted', updatedAt: '2026-10-01T10:00:00.000Z' }
+  const w = privateWorld({ records: { [TC.number]: { read: READ({ trigger: 'cadence' }, { goal: undefined }) }, [TC.preferences]: { self: paused } } })
+  const a = await w.device().open()
+  await a.load()
+  eq(w.host.get(TC.preferences, 'self').autoShareEnabled, undefined, 'moved')
+  a.close()
+  for (const says of [{ keeps: false, supported: false, personal: null, reason: 'backend' }, { keeps: true }]) {
+    spacesAre(w.did, says)
+    const b = await w.device().open()
+    const uri = w.uri('number', 'read')
+    b.store.markTrackerShared(uri)
+    await b.store.logNumber(b.tracker(uri), 2)
+    await b.settle()
+    await wait(50)
+    eq([postsOf(w.host).length, b.store.getDefaultVisibility()], [0, 'unlisted'], JSON.stringify(says))
+    b.close()
+  }
 })
 
 check('the times set for a check-in reach another device, the later change winning', async () => {

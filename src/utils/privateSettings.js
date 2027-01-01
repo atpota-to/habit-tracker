@@ -11,6 +11,14 @@
 /** The preferences kept in app.ethogram.privateSettings where the account can. */
 export const PRIVATE_KEYS = ['theme', 'haptics', 'defaultVisibility', 'defaultEngagement', 'autoShareEnabled']
 
+/**
+ * The public record's word that they are kept there: true once any is. A
+ * device that can't read the private ones then knows their absence isn't a
+ * choice, so nothing is posted by itself and a new tracker starts off the
+ * profile until it can (trackerStore#settingsSettled).
+ */
+export const KEPT_PRIVATE = 'inPrivateSpace'
+
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null)
 const at = (v) => {
   const t = Date.parse(typeof v === 'string' ? v : '')
@@ -21,7 +29,8 @@ const at = (v) => {
  * The two records as one (`state.settings`). The private one's value wins,
  * unless the public record still carries the field and was written later: a
  * build or a sign-in that can't write there changed it, and it is moved again.
- * Null where neither is held.
+ * `inPrivateSpace` is answered by holding the private one, so it is left out
+ * then. Null where neither is held.
  */
 export function joinSettings(pub, priv) {
   const a = obj(pub)
@@ -33,6 +42,7 @@ export function joinSettings(pub, priv) {
     if (b?.[k] === undefined || (later && a?.[k] !== undefined)) continue
     out[k] = b[k]
   }
+  if (b) delete out[KEPT_PRIVATE]
   return out
 }
 

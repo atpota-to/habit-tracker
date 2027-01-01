@@ -58,7 +58,7 @@ import { forgetChallengesOnDevice } from './challengeDevice.js'
 import { withoutDeviceFields } from '../utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../utils/checkinFlowMerge.js'
 import { joinCheckins, joinKept } from '../utils/privateCheckins.js'
-import { joinSettings, movedFieldsIn, reconcileTimes, splitSettings } from '../utils/privateSettings.js'
+import { KEPT_PRIVATE, joinSettings, movedFieldsIn, reconcileTimes, splitSettings } from '../utils/privateSettings.js'
 import { isRecordMissing, isRecordNotFound } from '../utils/recordNotFound.js'
 import { isNameless } from '../utils/unclearAnswer.js'
 import * as deviceCopy from './deviceCopy.js'
@@ -3369,7 +3369,8 @@ function logShareContent(tracker, { note, event = 'log', valueScaled, share } = 
 // May this tracker post by itself, as it is now?
 function postsItself(cur) {
   if (!cur?.value?.share?.enabled) return false
-  if (state.settings?.value?.autoShareEnabled === false) return false // global pause
+  // The global pause; not read yet, it may be on.
+  if (!settingsSettled() || state.settings?.value?.autoShareEnabled === false) return false
   if (hasConnection(cur) || isReadOnly(cur)) return false
   // A tracker kept in a permissioned space must never auto-post to Bluesky.
   // The whole point of putting it there was to keep it off the public
@@ -6699,6 +6700,8 @@ export async function savePreferences(fields = {}) {
   const apart = Object.keys(cut.private).length > 0 && privateSettingsReady()
   if (apart) await putPrivateSettings(cut.private)
   const rest = apart ? cut.public : fields
+  const marks = apart && singletonKnown('preferences') && !state.preferences?.value?.[KEPT_PRIVATE]
+  if (marks) rest[KEPT_PRIVATE] = true
   if (!Object.keys(rest).length) return
   if (!singletonKnown('preferences') && !(await singletonReady('preferences'))) return
   // A field the private record holds is never written back beside it: the
@@ -6734,7 +6737,9 @@ function putPrivateSettings(fields) {
  */
 export function settingsSettled() {
   if (!singletonKnown('preferences')) return false
-  if (singletonKnown('privateSettings') || _copyBeforePrivate) return true
+  if (singletonKnown('privateSettings')) return true
+  if (state.preferences?.value?.[KEPT_PRIVATE]) return false
+  if (_copyBeforePrivate) return true
   const sp = getSpaceState()
   return !sp.personal && sp.status !== 'checking' && sp.status !== 'idle'
 }
@@ -6838,7 +6843,7 @@ async function tidyPrivate() {
     syncCheckinTimes()
     if (moved && (await landedInSpace(C_.privateSettings, (v) => Object.keys(moved).every((k) => v[k] !== undefined)))) {
       const still = Object.keys(movedFieldsIn(state.preferences?.value) || {}).filter((k) => state.privateSettings?.value?.[k] !== undefined)
-      if (gen === sessionGen && mayWriteHere(did) && still.length) await putPreferences(Object.fromEntries(still.map((k) => [k, undefined])))
+      if (gen === sessionGen && mayWriteHere(did) && still.length) await putPreferences({ ...Object.fromEntries(still.map((k) => [k, undefined])), [KEPT_PRIVATE]: true })
     }
     if (gen === sessionGen) await settleMoves()
   } finally {

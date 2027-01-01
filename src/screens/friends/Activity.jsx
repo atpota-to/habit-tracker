@@ -61,6 +61,7 @@ import { TRACKER_COLLECTIONS, buildAtUri } from '../../services/trackerService.j
 import { splitAtUri } from '../../utils/permalinks.js'
 import { entryOnProfile, myFeedItems } from '../../utils/feedItem.js'
 import { cardGate, clusterItems, decorateAppItem, decorateOwnItem, occurrenceIndex, withCounts } from '../../utils/friendsFeed.js'
+import { publicOccurrences } from '../../utils/privateCheckins.js'
 import { effectiveProfile } from '../../utils/profile.js'
 import { useModeration, personWords } from '../profile/Moderation.jsx'
 import FriendCard, { personName } from './FriendCard.jsx'
@@ -76,7 +77,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const { session } = useAuth()
   const signedOut = useSignedOut()
   const online = useOnline()
-  const { trackers, entriesByTracker, checkins, checkinRecords, profile, graph } = useTrackers()
+  const { trackers, entriesByTracker, checkinSetup, checkinRecords, profile, graph } = useTrackers()
   const desktop = !useIsMobile()
   const now = useMinute()
   const mod = useModeration()
@@ -110,7 +111,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
 
   // Your name on your own entries, as the feed prints it.
   const myName = effectiveProfile(profile?.value || null, session).displayName || session?.handle || ''
-  const occurrenceOf = useMemo(() => (mine ? occurrenceIndex(checkinRecords || [], checkins) : () => null), [mine, checkinRecords, checkins])
+  const occurrenceOf = useMemo(() => (mine ? occurrenceIndex(publicOccurrences(checkinRecords), checkinSetup) : () => null), [mine, checkinRecords, checkinSetup])
 
   // Your own entries as feed items (off your profile included: it is your
   // page), so the card can show the rest of the check-in this one was part of.

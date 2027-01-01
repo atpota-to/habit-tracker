@@ -7,9 +7,9 @@
 // A board is an `app.ethogram.dashboard` record (`title`, an ordered
 // `widgets` list of at-uris); each chart is a `…dashboard.widget` record
 // (`dashboard`, `tracker`, `type` heatmap | line | area | bar | stat,
-// `title?`, `config`). Both live in the public repo, so a chart naming a
-// tracker in a private space would publish it (the sameRepo rule): refused,
-// with the reason.
+// `title?`, `config`), both in one repo: the public one, or your private
+// space (D-47). A public chart never names a tracker in a space (the sameRepo
+// rule), so charting one moves its board there.
 //
 // A measured amount or column (D-24, P8.1) prints its figures in its reader's
 // units through the figures adapter (utils/figures.js); a chart's values, its
@@ -149,7 +149,7 @@ export function placeChart(order = [], uri, index) {
    Which trackers can be charted, and on which board
    ========================================================================== */
 
-/** The trackers the chart sheet lists: live ones of a chartable kind, by name. A tracker in a space is listed so the sheet can say why it can't go on this board. */
+/** The trackers the chart sheet lists: live ones of a chartable kind, by name. One in a space is listed too: the sheet says what charting it does, or why it can't go on this board. */
 export function chartPickList(trackers = []) {
   return (trackers || [])
     .filter((t) => t && !t.value?.archivedAt && CHARTABLE.includes(substrateOf(t)))
@@ -163,23 +163,25 @@ export function archivedChartable(trackers = []) {
 
 /**
  * Why `tracker` can't be charted on `dashboard`, or '' when it can. The
- * sameRepo rule: a chart is a record that names its tracker, so a tracker in
- * a private space could only go on a board in that same space, and boards
- * live in the public repo today. The words say what is true now; the sheet
- * puts the not-encrypted sentence after them.
+ * sameRepo rule: a chart is a record that names its tracker, so one in your
+ * private space goes only on a board kept there too (D-47), and one in a
+ * group's on none. `takes` is trackerStore.js#boardTakes' answer, which
+ * knows when the board can move there. The sheet puts the not-encrypted
+ * sentence after the words.
  */
-export function chartRefusal(tracker, dashboard) {
+export function chartRefusal(tracker, dashboard, takes = sameRepo(dashboard || {}, tracker || {}) ? 'yes' : 'no') {
   if (!tracker) return 'Pick a tracker to chart.'
   const name = nameOf(tracker)
   if (tracker.value?.archivedAt) return `${name} is archived. Unarchive it to chart it.`
   const substrate = substrateOf(tracker)
   if (substrate === 'project') return `${name} is a project. Its steps show on its page, not in a chart.`
   if (!CHARTABLE.includes(substrate)) return `${name} can't be charted yet.`
-  if (!sameRepo(dashboard || {}, tracker)) {
-    return `${name} is in a private space. Charts of private trackers can’t go on a board yet.`
-  }
+  if (takes === 'no') return `${name} is in a private space, so it can’t go on this board.`
   return ''
 }
+
+/** What adding a private tracker's chart does to a public board (boardTakes: 'moves'). */
+export const BOARD_MOVES = 'This moves the board to your private space.'
 
 /* ==========================================================================
    The chart sheet's choices

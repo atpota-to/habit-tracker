@@ -32,6 +32,8 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { isConnectable } from '../../constants/kinds.js'
 import { hasConnection } from '../../utils/connection.js'
+import { checkinsOpenTo } from '../../utils/checkinSetup.js'
+import { isPersonalSpaceUri } from '../../utils/fieldPrivacy.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { categoryRows, goalPeriods } from '../../utils/trackerSettings.js'
 import { metricsSectionOffered } from '../../utils/metricForm.js'
@@ -50,11 +52,8 @@ import { useTrackerName } from './useTrackerName.js'
 import s from './settings/Settings.module.css'
 import f from './settings/Form.module.css'
 
-const SPACE_CHECKINS = "Check-ins are public records, so a tracker in a space can't be in one. Log it yourself from Trackers."
-
 /** Why no check-in can ask about it ('' when one can). */
 function checkinsBlocked(tracker) {
-  if (tracker.space) return SPACE_CHECKINS
   if (hasConnection(tracker)) return 'It logs itself from another app, so a check-in has nothing to ask.'
   if (tracker.value?.archivedAt) return "It's archived, so no check-in asks about it. Unarchive it to be asked again."
   if (tracker.overLimit) return "It's read only, so no check-in asks about it."
@@ -189,7 +188,8 @@ function Settings({ tracker, entries, section }) {
   const allTime = storedGoal?.type === 'reach' && !storedGoal.period && !storedGoal.cadence && (storedGoal.basis === 'count' || storedGoal.aggregation === 'sum')
   const periods = storedGoal?.type && !allTime && entries.length && !st.changes?.goalChanged ? goalPeriods(tracker, entries, storedGoal, 4) : null
   const goalNote = periodsNote(periods)
-  const blockedCheckins = checkinsBlocked(tracker)
+  const open = checkinsOpenTo(tracker.space ? (isPersonalSpaceUri(tracker.space) ? 'personal' : 'group') : null, checkins)
+  const blockedCheckins = checkinsBlocked(tracker) || open.why
   // The tracker as Save would leave it (its uri kept, so the owner's pin reads as theirs).
   const spec = live?.tracker || tracker
   const offered = metricsSectionOffered(spec, st.metrics)
@@ -225,7 +225,7 @@ function Settings({ tracker, entries, section }) {
           {section === 'metrics' && !offered && <p className={f.note}>Metrics are for amounts, counts, time and forms.</p>}
           {/* One that logs itself is never asked, so the whole page has no Check-ins section (its own address still says why). */}
           {show('checkins') && !(hasConnection(tracker) && !section) && (
-            <CheckinsSection checkins={checkins} device={device} value={st.checkinIds} onChange={st.setCheckinIds} blocked={blockedCheckins} bare={!!section} />
+            <CheckinsSection checkins={open.list} device={device} value={st.checkinIds} onChange={st.setCheckinIds} blocked={blockedCheckins} bare={!!section} />
           )}
           {show('sharing') && (
             <SharingSection

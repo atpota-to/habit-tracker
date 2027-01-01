@@ -10,12 +10,13 @@
 // while the sheet holds changes it waits with its reason (save first): the
 // post is always the saved chart, so nothing unsaved is dropped and nothing
 // you aren't looking at is posted. A chart of a tracker off your profile
-// says why it can't be shared; one in a space can't be on the board at all.
-// A tracker in a private space is listed but can't go on this board, and
-// the sheet says why (the sameRepo rule).
+// says why it can't be shared; one in a space never is, and nothing offers it.
+// Charting a tracker from your private space keeps the board there too (D-47):
+// the sheet says so before a public board moves. One in a group's space can't
+// go on a board, and the sheet says why (the sameRepo rule).
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button, Checkbox, Field, FieldLabel, Icons, PrivacyNote, ResponsiveSheet, Segmented, Select } from '../../ui'
-import { createWidget, updateWidget, useTrackers } from '../../state/trackerStore.js'
+import { boardTakes, createWidget, updateWidget, useTrackers } from '../../state/trackerStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { chartSharePayload } from '../../utils/shareBoard.js'
@@ -24,6 +25,7 @@ import { SPACE_COPY } from '../../constants/spaces.js'
 import { substrateOf } from '../../constants/kinds.js'
 import {
   AGGREGATIONS,
+  BOARD_MOVES,
   CHART_TITLE_MAX,
   PERIODS,
   RANGES,
@@ -54,10 +56,12 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
   const list = useMemo(() => chartPickList(store.trackers), [store.trackers])
   const editing = !!widget
   const trackerById = (uri) => store.trackers.find((t) => t.uri === uri) || null
+  const refusalOf = (t) => chartRefusal(t, dashboard, boardTakes(dashboard, t))
+  // A new chart starts on a tracker the board takes as it is.
+  const firstPick = () => list.find((t) => !refusalOf(t) && boardTakes(dashboard, t) === 'yes') || list[0] || null
   const [draft, setDraft] = useState(() => {
     if (widget) return draftFromWidget(widget, trackerById(widget.value?.tracker))
-    const first = list.find((t) => !chartRefusal(t, dashboard)) || list[0] || null
-    return defaultDraft(first)
+    return defaultDraft(firstPick())
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -76,12 +80,13 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
     if (!open) return
     setError('')
     if (widget) setDraft(draftFromWidget(widget, trackerById(widget.value?.tracker)))
-    else setDraft(defaultDraft(list.find((t) => !chartRefusal(t, dashboard)) || list[0] || null))
+    else setDraft(defaultDraft(firstPick()))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
 
   const tracker = trackerById(draft.trackerUri)
-  const refusal = tracker ? chartRefusal(tracker, dashboard) : list.length ? 'Pick a tracker to chart.' : ''
+  const refusal = tracker ? refusalOf(tracker) : list.length ? 'Pick a tracker to chart.' : ''
+  const moves = !!tracker && !refusal && boardTakes(dashboard, tracker) === 'moves'
   const entries = (tracker && store.entriesByTracker[tracker.uri]) || []
   const isDataset = substrateOf(tracker) === 'dataset'
   const type = draft.type
@@ -102,7 +107,7 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
   const savedTracker = widget ? trackerById(widget.value?.tracker) : null
   const share = editing && savedTracker ? chartSharePayload({ widget, tracker: savedTracker, entries: store.entriesByTracker[savedTracker.uri] || [], session, now }) : null
   const changed = !!(editing && share && JSON.stringify(draft) !== JSON.stringify(draftFromWidget(widget, savedTracker)))
-  // Off your profile: it can't be posted, and the sheet says why (a space can't be on the board at all).
+  // Off your profile: it can't be posted, and the sheet says why (one in a space never is).
   const shareLocked = editing && savedTracker && !inSpace(savedTracker) && !shareableTracker(savedTracker)
   const shareChart = () => {
     if (!share || changed) return
@@ -193,6 +198,11 @@ export default function ChartSheet({ open, onClose, dashboard, widget = null, ph
         ) : (
           tracker && (
             <>
+              {moves && (
+                <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} size="md" tone="ink">
+                  {BOARD_MOVES}
+                </PrivacyNote>
+              )}
               <div className={s.tight}>
                 <FieldLabel id={kindId} as="span">
                   Chart

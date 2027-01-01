@@ -191,9 +191,10 @@ export function goalRowWords(tracker, { now = new Date() } = {}) {
  * `{ list: [{ id, name }], words, href: id | null, never }`. `words` is the
  * row's value ("Evening check-in", "Evening and Morning", "3 check-ins",
  * "Not in a check-in"); `href` names the one check-in to open, or null for
- * the list of check-ins. `never` is true for a tracker no check-in can ever
- * ask (one that logs itself, one in a space: check-ins are public records),
- * which has no "Asked in" row at all (`words` is then '').
+ * the list of check-ins. `never` is true for a tracker no check-in asks or
+ * could be asked to from here (one that logs itself; one in a space that no
+ * private check-in asks about, D-47), which has no "Asked in" row at all
+ * (`words` is then '').
  *
  * @param {Array} checkins  the check-ins (state.checkins.value.checkins)
  */
@@ -207,9 +208,9 @@ export function askedIn(tracker, checkins = []) {
   const paused = !active.length && list.length > 0
   let words = 'Not in a check-in'
   // A check-in skips one that logs itself, whatever lists it (checkin.js),
-  // and one in a space can't be in one: the page's foot (mainAction's
-  // reason) and the settings say why, so the page has no row for it.
-  if (hasConnection(tracker) || inSpace(tracker)) return { list, words: '', href: null, never: true }
+  // and only a private one can ask about one in a space: the page's foot
+  // (mainAction's reason) and the settings say why, so the page has no row.
+  if (hasConnection(tracker) || (inSpace(tracker) && !list.length)) return { list, words: '', href: null, never: true }
   if (asking.length === 1) words = `${asking[0].name ? `${asking[0].name} check-in` : 'A check-in'}${paused ? ', paused' : ''}`
   else if (asking.length === 2 && !paused && asking.every((c) => c.name)) words = `${asking[0].name} and ${asking[1].name}`
   else if (asking.length > 1) words = `${asking.length} ${paused ? 'paused check-ins' : 'check-ins'}`

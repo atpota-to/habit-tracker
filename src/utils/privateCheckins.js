@@ -5,6 +5,8 @@
 // one list every screen reads, a private one marked `private: true` (a mark
 // of the app's, never stored: trackerStore#normalizeCheckin). Pure; asserted
 // by scripts/check-private-space.mjs.
+import { SPACE_TYPES } from '../constants/spaces.js'
+import { isSpaceUri, parseSpaceUri } from './spaceUri.js'
 
 const listIn = (rec) => (Array.isArray(rec?.value?.checkins) ? rec.value.checkins : []).filter((c) => c && typeof c.id === 'string')
 const at = (v) => {
@@ -13,6 +15,13 @@ const at = (v) => {
 }
 
 export const isPrivateCheckin = (c) => !!c?.private
+
+/**
+ * May this check-in ask about the tracker at `uri`? A public one, always; one
+ * in your own private space, only a private check-in (a public record never
+ * names a space, the leak rule); one in a group's space, never.
+ */
+export const mayAskAbout = (checkin, uri) => !isSpaceUri(uri) || (isPrivateCheckin(checkin) && parseSpaceUri(uri)?.type === SPACE_TYPES.personal)
 
 /** The occurrences anyone can read: what a card, a feed or a post may be made of. */
 export const publicOccurrences = (rows) => (rows || []).filter((r) => r && !r.space)

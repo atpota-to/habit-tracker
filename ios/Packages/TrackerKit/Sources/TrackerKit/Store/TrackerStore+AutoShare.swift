@@ -42,9 +42,10 @@ public extension TrackerStore {
         await savePreferences(["autoShareEnabled": .set(.bool(on))])
     }
 
-    /// On until it is turned off.
+    /// On until it is turned off, and off while what you chose is kept where
+    /// this app can't read it (`inPrivateSpace`, D-47).
     var isAutoShareEnabled: Bool {
-        preferences?.value["autoShareEnabled"] != .bool(false)
+        PreferencesValue(raw: preferences?.value ?? [:]).effectiveAutoShareEnabled
     }
 
     func setHaptics(_ on: Bool) async {

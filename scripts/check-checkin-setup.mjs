@@ -408,10 +408,52 @@ check('trackerChoices', () => {
   eq(rows.find((r) => r.name === 'Run').included, true)
   eq(rows.find((r) => r.name === 'Run').color, 'brick')
   eq(rows.find((r) => r.name === 'Weight').color, 'grey')
-  eq(rows[rows.length - 1].why, 'In a space, so it can’t be added: anyone can look up a check-in')
-  assert.ok(!/private/i.test(rows[rows.length - 1].why), 'never "private" without the not-encrypted sentence')
+  eq(rows[rows.length - 1].why, 'Private, so only a private check-in can ask about it')
   const withOld = S.trackerChoices([archived], [archived.uri])
   eq(withOld.map((r) => [r.name, r.archived, r.included, r.why]), [['Old', true, true, 'Archived, so it isn’t asked']], 'archived but included: shown')
+})
+const PULSE = 'at:space/did:plc:a/app.ethogram.personal/self/did:plc:a/app.ethogram.number/p'
+const CREW = 'at:space/did:plc:a/app.ethogram.group/3k/did:plc:a/app.ethogram.number/c'
+const inSpace = (uri, name) => ({ uri, space: uri.split('/').slice(0, 4).join('/'), value: { name } })
+check('a private check-in asks about your private space’s trackers, never a group’s', () => {
+  const { trackers, byUri } = fixture()
+  const run = trackers.find((t) => t.value.name === 'Run')
+  const all = [...trackers, inSpace(PULSE, 'Pulse'), inSpace(CREW, 'Crew km')]
+  const m = new Map(all.map((t) => [t.uri, t]))
+  const of = (rows, uri) => rows.find((r) => r.uri === uri)
+  const mine = S.trackerChoices(all, [PULSE], true)
+  eq([of(mine, PULSE).blocked, of(mine, PULSE).included, of(mine, PULSE).why], [null, true, ''])
+  eq([of(mine, CREW).blocked, of(mine, CREW).why], ['space', 'In a group’s space, so a check-in can’t ask about it'])
+  const open = S.trackerChoices(all, [PULSE], false)
+  eq([of(open, PULSE).blocked, of(open, PULSE).included], ['space', false])
+  eq([S.toggleIn([], PULSE, true, m, true), S.toggleIn([], PULSE, true, m, false), S.toggleIn([], CREW, true, m, true)], [[PULSE], [], []])
+  eq([S.orderRows([PULSE, run.uri], m, true).length, S.orderRows([PULSE, run.uri], m, false).length], [2, 1])
+  eq([S.trackerCounts([PULSE, run.uri, CREW], m, true).asked, S.trackerCounts([PULSE, run.uri], m).asked], [2, 1])
+  eq([S.savedTrackerUris([PULSE, run.uri, CREW], true), S.savedTrackerUris([PULSE, run.uri])], [[PULSE, run.uri], [run.uri]], 'a public one never saves a space’s address')
+  const night = { id: 'night', name: 'Night', private: true, trackers: [PULSE], schedule: { kind: 'times' } }
+  eq(S.askedTrackers(night, m).length, 1)
+  eq(S.askedTrackers({ ...night, private: false }, m).length, 0)
+  eq(S.checkinRow(night, { times: ['22:00'] }, m).subtitle, 'Every day at 22:00 · 1 tracker · private space')
+  eq(S.canAsk(m.get(PULSE), true) && !S.canAsk(m.get(PULSE)) && !S.canAsk(m.get(CREW), true), true)
+  eq(byUri.has(PULSE), false)
+})
+check('what moving a check-in in or out of the private space says', () => {
+  const m = new Map([inSpace(PULSE, 'Pulse')].map((t) => [t.uri, t]))
+  const night = { id: 'n', private: true, trackers: [PULSE] }
+  eq(S.privateMoveNote({ private: false, trackers: [PULSE] }, night, m, true), 'Pulse leaves this check-in. Past check-ins stay private.')
+  eq(S.privateMoveNote({ private: true, trackers: [] }, { id: 'e' }, m, true), 'Past check-ins stay public.')
+  eq([S.privateMoveNote({ private: true, trackers: [PULSE] }, night, m, true), S.privateMoveNote({ private: true, trackers: [] }, null, m, false)], ['', ''])
+})
+check('which check-ins a tracker can join', () => {
+  const list = [{ id: 'a' }, { id: 'b', private: true }]
+  eq(S.checkinsOpenTo(null, list).list.length, 2)
+  eq(S.checkinsOpenTo('personal', list), { list: [list[1]], why: '' })
+  eq(S.checkinsOpenTo('personal', [list[0]]), { list: [], why: 'Only a private check-in can ask about a private tracker, and you have none yet.' })
+  eq(S.checkinsOpenTo('at:space/did:plc:a/app.ethogram.group/3k', list).list, [])
+})
+check('the line under the list is about the public ones', () => {
+  eq([S.listPrivacyLine([]), S.listPrivacyLine([{ id: 'a' }]), S.listPrivacyLine([{ id: 'b', private: true }])], [S.PRIVACY_LINE, S.PRIVACY_LINE, ''])
+  assert.match(S.listPrivacyLine([{ id: 'a' }, { id: 'b', private: true }]), /^Anyone can see when you do a public check-in/)
 })
 check('auto-tracked trackers: never added, never counted as asked', () => {
   const { trackers, byUri, list } = fixture()

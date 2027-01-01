@@ -15,6 +15,7 @@
 
 import { DEFAULT_RANDOM_WINDOW, MAX_COUNT, SCHEDULE_KINDS, parseClock } from './checkin.js'
 import { hasConnection } from './connection.js'
+import { isPrivateCheckin, mayAskAbout } from './privateCheckins.js'
 import { isSpaceUri } from './spaceUri.js'
 import { colorIdOf } from './trackerGlyph.js'
 import { sourceName } from './trackerPage.js'
@@ -47,6 +48,13 @@ export const SETUP_KINDS = [
  * on or off, so every screen shows this one.
  */
 export const PRIVACY_LINE = 'Anyone can see when you check in and what you skip. The times you set aren’t public.'
+
+/** The line under the list: PRIVACY_LINE, about the public ones alone where some are private (D-47), '' where all are. */
+export function listPrivacyLine(checkins) {
+  const list = (checkins || []).filter(Boolean)
+  if (!list.some(isPrivateCheckin)) return PRIVACY_LINE
+  return list.every(isPrivateCheckin) ? '' : 'Anyone can see when you do a public check-in and what you skip. The times you set aren’t public.'
+}
 
 /**
  * Lexicon limits the form enforces (state/trackerStore.js clamps to the same:
@@ -168,26 +176,39 @@ export function trackerCount(n) {
 }
 
 const isLive = (t) => !!t && !isReadOnly(t)
-const inSpace = (t) => !!t && (!!t.space || isSpaceUri(t.uri))
+// In a space this check-in can't ask about (`apart`: the check-in is private).
+const outOfReach = (t, apart) => !!t && (!!t.space || isSpaceUri(t.uri)) && !mayAskAbout({ private: apart }, isSpaceUri(t.uri) ? t.uri : t.space)
 
 /**
  * Can a check-in ask this tracker? The one rule the setup shares with the
  * flow (utils/checkin.js#classify, utils/checkinFlow.js#sequenceFor):
- * present, not archived nor past the free limit (D-43), not in a space and not auto-tracked (a connected
- * tracker fills itself in, so no card asks it).
+ * present, not archived nor past the free limit (D-43), not auto-tracked (a
+ * connected tracker fills itself in, so no card asks it), and not in a space,
+ * unless the check-in is private (`apart`, D-47) and the space is your own.
  */
-export const canAsk = (t) => isLive(t) && !inSpace(t) && !hasConnection(t)
+export const canAsk = (t, apart = false) => isLive(t) && !outOfReach(t, apart) && !hasConnection(t)
+
+/**
+ * The check-ins that could ask about a tracker kept in `space` ('personal',
+ * 'group', null for a public one), and, when none could, why in words (D-47).
+ */
+export function checkinsOpenTo(space, checkins) {
+  const list = (checkins || []).filter((c) => c && typeof c.id === 'string')
+  if (!space) return { list, why: '' }
+  if (space !== 'personal') return { list: [], why: 'In a group’s space, so a check-in can’t ask about it. Log it yourself from Trackers.' }
+  const mine = list.filter(isPrivateCheckin)
+  return { list: mine, why: mine.length ? '' : 'Only a private check-in can ask about a private tracker, and you have none yet.' }
+}
 
 /**
  * The trackers a check-in will actually ask about (canAsk), in order, once
- * each. A space one is never listed by the store, but an old record might
- * hold one. Missing ones are skipped at read time, never rewritten (lexicon).
+ * each. Missing ones are skipped at read time, never rewritten (lexicon).
  */
 export function askedTrackers(checkin, trackersByUri) {
   const out = []
   for (const uri of Array.isArray(checkin?.trackers) ? checkin.trackers : []) {
     const t = trackersByUri?.get?.(uri)
-    if (canAsk(t) && !out.includes(t)) out.push(t)
+    if (canAsk(t, isPrivateCheckin(checkin)) && !out.includes(t)) out.push(t)
   }
   return out
 }
@@ -197,15 +218,16 @@ export const checkinName = (checkin) => String(checkin?.name || '').trim() || 'U
 
 /**
  * One row of the check-in list: { id, title, subtitle, paused, count }.
- * subtitle = 'Every day at 20:30 · 6 trackers'; `paused` is this check-in's
- * own pause (the account-wide one is said once, above the list).
+ * subtitle = 'Every day at 20:30 · 6 trackers', and ' · private space' on a
+ * private one; `paused` is this check-in's own pause (the account-wide one is
+ * said once, above the list).
  */
 export function checkinRow(checkin, device, trackersByUri) {
   const count = trackersByUri ? askedTrackers(checkin, trackersByUri).length : (checkin?.trackers || []).length
   return {
     id: checkin?.id,
     title: checkinName(checkin),
-    subtitle: `${scheduleWords(checkin, device)} · ${trackerCount(count)}`,
+    subtitle: `${scheduleWords(checkin, device)} · ${trackerCount(count)}${isPrivateCheckin(checkin) ? ' · private space' : ''}`,
     paused: checkin?.paused === true,
     count,
   }
@@ -293,6 +315,7 @@ export function suggestName(usedNames = [], time = '') {
  *     times: string[] (the slots of a `times` schedule, '' = no time on this
  *     device), spare: boolean[] (beside `times`), timesCount, days:
  *     number[], draws, window: { from, to }, perPeriod, period, paused,
+ *     private (D-47: kept in your private space),
  *     prompts: { [uri]: string } (only the questions edited on this page),
  *     original: the stored schedule (kept whole for a kind this client
  *     doesn't know) }
@@ -335,6 +358,7 @@ export function draftFrom(checkin, device = {}, { suggest = '20:30' } = {}) {
     perPeriod: kind === 'count' ? count : DEFAULTS.perPeriod,
     period: kind === 'count' ? (sc.period === 'week' ? 'week' : 'day') : DEFAULTS.period,
     paused: checkin?.paused === true,
+    private: isPrivateCheckin(checkin),
     prompts: {},
     original: checkin ? sc : null,
   }
@@ -476,6 +500,7 @@ export function draftKey(d) {
     schedule: scheduleFromDraft(d),
     device: deviceFromDraft(d),
     paused: !!d.paused,
+    private: !!d.private,
   })
 }
 
@@ -485,11 +510,11 @@ export function isDirty(draft, initial, trackersByUri) {
   return draftKey(draft) !== draftKey(initial) || promptChanges(draft, trackersByUri).length > 0
 }
 
-/** The URIs Save would keep (the store's rule: public at-uris, once each). */
-export function savedTrackerUris(list) {
+/** The URIs Save would keep (the store's rule: what the check-in may ask about, once each). */
+export function savedTrackerUris(list, apart = false) {
   const out = []
   for (const u of Array.isArray(list) ? list : []) {
-    if (typeof u === 'string' && u.startsWith('at://') && !isSpaceUri(u) && !out.includes(u)) out.push(u)
+    if (typeof u === 'string' && (u.startsWith('at://') || isSpaceUri(u)) && mayAskAbout({ private: apart }, u) && !out.includes(u)) out.push(u)
   }
   return out
 }
@@ -511,7 +536,7 @@ export function validateDraft(d, { asked, missing = 0, nameHint = 'Evening' } = 
   const errors = {}
   if (!String(d?.name || '').trim()) errors.name = nameHint ? `Give it a name, like ${nameHint}.` : 'Give it a name.'
   const n = asked ?? (d?.trackers || []).length
-  const total = savedTrackerUris(d?.trackers).length
+  const total = savedTrackerUris(d?.trackers, d?.private).length
   if (!n) errors.trackers = 'Pick at least one tracker to ask about.'
   else if (total > MAX_CHECKIN_TRACKERS) {
     const gone = missing > 0 ? `, counting ${missing} deleted ${missing === 1 ? 'one' : 'ones'} it still lists` : ''
@@ -545,12 +570,13 @@ export function windowCrossesMidnight(w) {
 
 /**
  * Why a check-in won't ask a tracker it lists or could list, in words for
- * the row ('' when it would ask it): in a space (a public record must never
- * hold a space URI, the leak rule), auto-tracked, or archived.
+ * the row ('' when it would ask it): in a space it can't ask about (a public
+ * record must never hold a space URI, the leak rule), auto-tracked, or
+ * archived.
  */
-export function notAskedWhy(t) {
+export function notAskedWhy(t, apart = false) {
   if (!t) return ''
-  if (inSpace(t)) return 'In a space, so it can’t be added: anyone can look up a check-in'
+  if (outOfReach(t, apart)) return outOfReach(t, true) ? 'In a group’s space, so a check-in can’t ask about it' : 'Private, so only a private check-in can ask about it'
   if (hasConnection(t)) return `Logs itself from ${sourceName(t.value?.connection?.collection)}, so a check-in doesn’t ask it`
   if (t.value?.archivedAt) return 'Archived, so it isn’t asked'
   if (t.overLimit) return 'Read only, so it isn’t asked'
@@ -562,66 +588,84 @@ export function notAskedWhy(t) {
  * added last:
  *   [{ uri, name, color, included, blocked: 'space' | 'connected' | null,
  *      archived, connected, why }]
- * A space tracker is never added; an auto-tracked one isn't either, but one
- * already in the check-in can be taken out. Archived trackers, and those past
+ * One in a space the check-in can't ask about is never added (`apart`: this
+ * check-in is private); an auto-tracked one isn't either, but one already in
+ * the check-in can be taken out. Archived trackers, and those past
  * the free limit (D-43), appear only while they are in the check-in (so you can
  * take them out).
  */
-export function trackerChoices(trackers, included = []) {
+export function trackerChoices(trackers, included = [], apart = false) {
   const set = new Set(included)
   const rows = []
   for (const t of trackers || []) {
     if (!t?.uri) continue
-    const on = set.has(t.uri)
+    const away = outOfReach(t, apart)
+    const on = set.has(t.uri) && !away
     const archived = isReadOnly(t)
     if (archived && !on) continue
     const connected = hasConnection(t)
-    const blocked = inSpace(t) ? 'space' : connected && !on ? 'connected' : null
-    rows.push({ uri: t.uri, name: String(t.value?.name || '').trim() || 'Untitled', color: colorIdOf(t), included: on, blocked, archived, connected, why: notAskedWhy(t) })
+    const blocked = away ? 'space' : connected && !on ? 'connected' : null
+    rows.push({ uri: t.uri, name: String(t.value?.name || '').trim() || 'Untitled', color: colorIdOf(t), included: on, blocked, archived, connected, why: notAskedWhy(t, apart) })
   }
   return rows.sort((a, b) => (a.blocked ? 1 : 0) - (b.blocked ? 1 : 0) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.uri.localeCompare(b.uri))
 }
 
 /**
- * The trackers in ask order that the form shows (present, not in a space),
+ * The trackers in ask order that the form shows (present, not in a space it can't ask about),
  * as [{ uri, tracker, name, color, archived, connected, asked, why }];
  * `asked` is canAsk. URIs of missing trackers stay in the draft untouched,
  * so nothing is rewritten silently.
  */
-export function orderRows(list, trackersByUri) {
+export function orderRows(list, trackersByUri, apart = false) {
   const out = []
   for (const uri of list || []) {
     const t = trackersByUri?.get?.(uri)
-    if (!t || inSpace(t) || out.some((r) => r.uri === uri)) continue
+    if (!t || outOfReach(t, apart) || out.some((r) => r.uri === uri)) continue
     const archived = isReadOnly(t)
     const connected = hasConnection(t)
-    out.push({ uri, tracker: t, name: String(t.value?.name || '').trim() || 'Untitled', color: colorIdOf(t), archived, connected, asked: canAsk(t), why: notAskedWhy(t) })
+    out.push({ uri, tracker: t, name: String(t.value?.name || '').trim() || 'Untitled', color: colorIdOf(t), archived, connected, asked: canAsk(t, apart), why: notAskedWhy(t, apart) })
   }
   return out
 }
 
 /** How many of a list's trackers a check-in would ask (canAsk), and how many of its URIs name trackers that are gone. */
-export function trackerCounts(list, trackersByUri) {
-  const uris = savedTrackerUris(list)
+export function trackerCounts(list, trackersByUri, apart = false) {
+  const uris = savedTrackerUris(list, apart)
   let asked = 0
   let missing = 0
   for (const uri of uris) {
     const t = trackersByUri?.get?.(uri)
     if (!t) missing++
-    else if (canAsk(t)) asked++
+    else if (canAsk(t, apart)) asked++
   }
   return { asked, missing }
 }
 
 /**
- * Add a tracker at the end of the ask order (on) or take it out (off). Space
- * trackers are refused, and so are auto-tracked ones (no card would ask them).
+ * What changing who sees a check-in does that its cards don't show, '' for
+ * nothing: a public one drops the private trackers it asked about, and the
+ * check-ins already done stay where they are. `stored` is the check-in as it
+ * is (null for a new one), `hasPast` whether it has been done.
  */
-export function toggleIn(list, uri, on, trackersByUri) {
+export function privateMoveNote(d, stored, trackersByUri, hasPast = false) {
+  const gone = d?.private ? [] : (d?.trackers || []).map((u) => trackersByUri?.get?.(u)).filter((t) => t && outOfReach(t, false))
+  const names = gone.map((t) => String(t.value?.name || '').trim() || 'Untitled')
+  const parts = []
+  if (names.length) parts.push(`${names.length <= 3 ? joinWords(names) : `${names.length} private trackers`} ${names.length === 1 ? 'leaves' : 'leave'} this check-in.`)
+  if (stored && hasPast && isPrivateCheckin(stored) !== !!d?.private) parts.push(`Past check-ins stay ${isPrivateCheckin(stored) ? 'private' : 'public'}.`)
+  return parts.join(' ')
+}
+
+/**
+ * Add a tracker at the end of the ask order (on) or take it out (off). One in
+ * a space it can't ask about is refused, and so is an auto-tracked one (no
+ * card would ask it).
+ */
+export function toggleIn(list, uri, on, trackersByUri, apart = false) {
   const cur = (list || []).filter((u) => u !== uri)
   if (!on) return cur
   const t = trackersByUri?.get?.(uri)
-  if (inSpace(t) || hasConnection(t)) return list || []
+  if (outOfReach(t, apart) || hasConnection(t)) return list || []
   return [...cur, uri]
 }
 

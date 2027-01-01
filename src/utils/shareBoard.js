@@ -122,14 +122,15 @@ export function chartSharePayload({ widget, tracker, entries = [], session = nul
  * tile shows it, as many as fit ("And 2 more."); charts of trackers off your
  * profile or in a space, and charts held back because their figure reads
  * something that isn't public (`chartHeldBack`), never go in, and their
- * trackers are named in `omitted`. The link lands on your profile. Null
- * without a board, for a board in a space, and when no chart on it may be
+ * trackers are named in `omitted`, which only the composer shows. The link
+ * lands on your profile, and the payload never names a board kept in your
+ * private space (D-47). Null without a board, and when no chart on it may be
  * posted (there would be nothing to show anyone).
  *
  *   boardSharePayload({ dashboard, widgets, trackers, entriesByTracker, session, now })
  */
 export function boardSharePayload({ dashboard, widgets = [], trackers = [], entriesByTracker = {}, session = null, now = new Date() } = {}) {
-  if (!dashboard || inSpace(dashboard)) return null
+  if (!dashboard) return null
   const name = boardName(dashboard)
   const trackerOf = (w) => (trackers || []).find((t) => t.uri === w?.value?.tracker) || null
   const charts = boardCharts(dashboard, widgets).map((w) => {
@@ -155,7 +156,7 @@ export function boardSharePayload({ dashboard, widgets = [], trackers = [], entr
     embed: externalEmbed({ uri: link, title: `${name} · ${APP_NAME}`, description: `${clip(headings.join(', '), 200)}. ${TAGLINE}` }),
     link,
     ogImageUrl: ogImageUrl(og),
-    subject: dashboard.uri || undefined,
+    subject: inSpace(dashboard) ? undefined : dashboard.uri || undefined,
     omitted: omitted.length ? omitted : undefined,
   }
 }

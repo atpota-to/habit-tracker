@@ -123,8 +123,7 @@ group('journal: photos kept, removed, added, never more than four', () => {
   ok(one.title === 'Delete “Bean rows”?' && one.text.startsWith('Its photo goes'), `one photo: ${one.title} ${one.text}`)
   const two = J.deleteEntryWords({ title: '', photos: [img('a'), img('b')] })
   ok(two.title === 'Delete this entry?' && two.text.startsWith('Its 2 photos go'), `two photos: ${two.text}`)
-  for (const t of [one.title, one.text, two.text, J.SPACE_PHOTOS]) plain(t, 'photo copy')
-  ok(J.SPACE_PHOTOS.includes('private space'), 'a space says why there are no photos')
+  for (const t of [one.title, one.text, two.text]) plain(t, 'photo copy')
 })
 
 group('journal: what the composer needs, the words to pick', () => {
@@ -223,7 +222,8 @@ group('charts: which trackers, on which board (the sameRepo rule)', () => {
   const pub = board('b', 'Weekly', '')
   ok(D.chartRefusal(run, pub) === '', 'a public tracker on a public board')
   const why = D.chartRefusal(pulse, pub)
-  ok(why.includes('private space') && why.includes('yet') && !why.includes('same space'), `a space tracker is refused with what is true now: ${why}`)
+  ok(why === 'Resting pulse is in a private space, so it can’t go on this board.', `a space tracker on a board that can’t move: ${why}`)
+  ok(D.chartRefusal(pulse, pub, 'moves') === '' && plain(D.BOARD_MOVES, 'the move') !== false, 'one the board can move for is taken, and the sheet says it moves')
   ok(D.chartRefusal(pulse, { ...pub, space: pulse.space }) === '', 'the same space would do')
   ok(D.chartRefusal(kitchen, pub).includes('project'), 'a project says why')
   ok(D.chartRefusal(archived, pub).includes('archived'), 'archived says why')

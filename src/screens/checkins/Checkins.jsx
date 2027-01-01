@@ -1,7 +1,7 @@
 // Your check-ins (/check-ins; plan P3.9, not drawn): each one as a D16-style
 // row (its name, when it asks in words, how many trackers, paused), New
-// check-in (until the lexicon's 32), the one privacy line (the records
-// are public, the times aren't: D-1, D-2) and Pause
+// check-in (until the lexicon's 32), the one privacy line (a public
+// check-in's records are public, the times aren't: D-1, D-2, D-47) and Pause
 // check-ins with a date. Reached from You and from a tracker's page ("Asked
 // in"). Change the order turns the rows into a list you rearrange with Move
 // up and Move down (said aloud, focus kept on the button that moved), which
@@ -20,7 +20,7 @@ import { checkinSetupPath } from '../../app/nav.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { MAX_CHECKINS, PRIVACY_LINE, checkinRow, dayAfter, movedWords, pauseEndFor, pauseState, untilWords } from '../../utils/checkinSetup.js'
+import { MAX_CHECKINS, PRIVACY_LINE, checkinRow, dayAfter, listPrivacyLine, movedWords, pauseEndFor, pauseState, untilWords } from '../../utils/checkinSetup.js'
 import OrderList from '../shared/OrderList.jsx'
 import s from './Checkins.module.css'
 
@@ -139,6 +139,7 @@ export default function Checkins() {
   const unloaded = !config && !known && settled
   const loading = !config && !known && !unloaded
   const again = useLoadRetry('checkins', unloaded)
+  const line = listPrivacyLine(config?.value?.checkins)
   const newButton = (
     <Button icon={<Icons.plus size={20} />} href={checkinSetupPath('new')} linkAs={Link}>
       New check-in
@@ -190,7 +191,7 @@ export default function Checkins() {
           <div className={`${s.panel} ${s.list}`}>
             <CheckinRows rows={rows} labelledBy={listId} ordering={ordering} />
           </div>
-          <PrivacyNote kind="public">{PRIVACY_LINE}</PrivacyNote>
+          {line && <PrivacyNote kind="public">{line}</PrivacyNote>}
         </div>
         {rows.length >= MAX_CHECKINS && <p className={s.line}>You have {MAX_CHECKINS} check-ins, the most there can be. Delete one to make another.</p>}
         {(rows.length < MAX_CHECKINS || rows.length > 1) && (

@@ -46,6 +46,7 @@ eq(Object.values(PRESETS).filter(H.isHealthRecord).map((p) => p.id).sort(), ['at
 // ---- the account's default
 eq([H.startsAs(null), H.startsAs({}), H.startsAs({ defaultVisibility: 'public' })], ['public', 'public', 'public'], 'Public until it is changed')
 eq([H.startsAs({ defaultVisibility: 'unlisted' }), H.startsAs({ defaultVisibility: 'later' })], ['unlisted', 'unlisted'], 'the account’s choice, and one this app doesn’t know')
+eq([H.startsAs({ inPrivateSpace: true }), H.startsAs({ inPrivateSpace: true, defaultVisibility: 'public' })], ['unlisted', 'public'], 'one kept where it can’t be read is never taken for Public')
 eq([H.startsAs(null, { known: false }), H.startsAs({}, { known: false })], ['unlisted', 'public'], 'a record that hasn’t been read is never taken for Public')
 
 // ---- a workout's heart rate

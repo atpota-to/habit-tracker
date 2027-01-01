@@ -7,8 +7,8 @@
 // account a pick's menu has a third choice, A private space (`choicesOf`:
 // never for Books or Films), and the words under the first sentence say what
 // it means, ending in the not-encrypted sentence, which follows every offer
-// of a space; what it costs, no check-in, is said by the line under the
-// times once one is picked (utils/firstRun.js#joinSentence). The landing's "How your
+// of a space; what it does to the check-in is said by the line under the
+// times once one is picked (utils/firstRun.js#joinSentence, D-47). The landing's "How your
 // data works" isn't folded in here: it would say the same two facts again
 // (one fact, one place), and its "New trackers start here" can disagree with
 // the pickers on a replay whose default isn't Public. Under the times, the
@@ -25,7 +25,6 @@ import { Checkbox, CheckboxList, Field, PrivacyNote, Select } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { CHECKIN_TIMES, SPACE_MEANS } from '../../utils/firstRun.js'
 import { VISIBILITY, VISIBILITY_MEANS } from '../../utils/trackerForm.js'
-import { PRIVACY_LINE } from '../../utils/checkinSetup.js'
 import s from './FirstRun.module.css'
 
 // A menu's options from its values ('public', 'unlisted', 'space'), in the three words (spec 7).
@@ -58,7 +57,7 @@ function TimeRow({ k, times, onTimes }) {
   )
 }
 
-export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, areaLine, pastLine, visibilityOf, onVisibility, choicesOf = () => TWO, missing = [], missingId }) {
+export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, privacyLine, areaLine, pastLine, visibilityOf, onVisibility, choicesOf = () => TWO, missing = [], missingId }) {
   // A private space is offered on one row or more: its words go over the list.
   const spaces = ideas.some((i) => choicesOf(i).includes('space'))
   return (
@@ -74,9 +73,7 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
           <TimeRow k="morning" times={times} onTimes={onTimes} />
         </CheckboxList>
         {areaLine && <p className={s.note}>{areaLine}</p>}
-        {(times.evening.on || times.morning.on) && (
-          <p className={s.note}>{PRIVACY_LINE}</p>
-        )}
+        {(times.evening.on || times.morning.on) && privacyLine && <p className={s.note}>{privacyLine}</p>}
       </div>
 
       {ideas.length > 0 && (

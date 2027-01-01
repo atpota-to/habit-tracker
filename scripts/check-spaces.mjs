@@ -220,6 +220,8 @@ group('your space and your groups', () => {
     eq(keep(V.personalWords({ exists: true, count: 0 })), 'Nothing in it yet')
     eq(V.personalWords({ exists: true, count: 1 }), '1 tracker')
     eq(V.personalWords({ exists: true, count: 4 }), '4 trackers')
+    eq(V.personalWords({ exists: true, count: 1, checkins: 1, boards: 2 }), '1 tracker, 1 check-in and 2 boards')
+    eq([V.personalWords({ exists: true, settings: true }), V.personalWords({ exists: true, boards: 1, settings: true })], ['Your settings', '1 board'])
   })
   check('group rows', () => {
     eq(keep(V.groupRowWords({ mine: true, members: 3 })), 'Yours · 3 members')
