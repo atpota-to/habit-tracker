@@ -27,12 +27,16 @@
 // Finish makes first, over the network, before anything else is written, as
 // New tracker does: offline with no space yet, or when it can't be made,
 // Finish stops there and says so, and nothing chosen private is ever made
-// in the public repo; no check-in asks about it), the areas (D-27: one per area template
+// in the public repo; the check-in it joins is private with it where that
+// can be kept, D-50, else no check-in asks about it), the areas (D-27: one per area template
 // that two of the picks come from, utils/areas.js#firstRunAreas, written
 // through utils/firstRun.js#areaWrites by createArea, quietly, or the area of
 // that name extended on a replay by setAreaMembers; SetupStep says so in one
 // line), then the Morning and Evening `times` check-ins with their trackers
-// (createCheckin, or the existing one extended on a replay) and this device's
+// (createCheckin, or the existing one extended on a replay; a new one is
+// Public, or kept in the private space where the step's menu for it said so
+// or a private pick joins it: utils/firstRun.js#planCheckins' `who`, the
+// space made first for it too) and this device's
 // times (only for a new check-in, or a `times` one whose time was changed:
 // utils/firstRun.js#deviceTimesWrite, re-sending a reminder the device has
 // on), then completeOnboarding, and opens the check-in or Home. A first run
@@ -91,11 +95,15 @@ import { pushToast } from '../../state/toastStore.js'
 import {
   alreadyTracking,
   areaWrites,
+  checkinRows,
   checkinWrites,
+  checkinsLine,
+  checkinsToPick,
   deviceTimesWrite,
   existingCheckin,
   firstCheckin,
   joinSentence,
+  libraryLockLine,
   pickedWords,
   planCheckins,
   plannedCounts,
@@ -113,7 +121,6 @@ import { firstRunAreas, firstRunAreasLine } from '../../utils/areas.js'
 import { graphSettings } from '../../utils/bskyGraph.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { isPersonalSpaceUri } from '../../utils/fieldPrivacy.js'
-import { listPrivacyLine } from '../../utils/checkinSetup.js'
 import { looksFirstRun } from '../../utils/onboarding.js'
 import { probeBskyProfile, profileWrite } from '../../utils/firstRunProfile.js'
 import { returnPathFor } from '../auth/authWords.js'
@@ -166,6 +173,8 @@ export default function FirstRun() {
     setTimesState(t)
   }
   const [vis, setVis] = useState({})
+  // Who can see each check-in this makes, where that was said (D-50): { evening: 'space' }.
+  const [checkinVis, setCheckinVis] = useState({})
   const [mode, setMode] = useState('sync')
   const [step, setStep] = useState('ideas')
   const [busy, setBusy] = useState(null)
@@ -265,14 +274,17 @@ export default function FirstRun() {
   const unpicked = stillToPick(ideas, visibilityOf, have)
   const missingId = `${titleId}-missing`
   // Kept in a space: one chosen for it here, or one a replay already has in
-  // one. Its check-in is private with it, where that can be kept (D-50).
+  // one. Its check-in is private with it, where that can be kept (D-50), and
+  // there a new check-in can be kept private by its own choice too.
   const privateOk = usePersonalKeeps('checkins', 'checkin')
   const inSpace = (i) => {
     const t = alreadyTracking(i, store.trackers)
     if (!t) return visibilityOf(i) === 'space'
     return isSpaceUri(t.uri) && (isPersonalSpaceUri(t.uri) || 'group')
   }
-  const plan = planCheckins(ideas, times, { inSpace, privateOk, config: store.checkins })
+  const plan = planCheckins(ideas, times, { inSpace, privateOk, config: store.checkins, chosen: checkinVis })
+  // A check-in said private where that can't be kept any more: asked again.
+  const unsaid = checkinsToPick(plan)
   const areas = useMemo(() => firstRunAreas(ideas), [ideas])
   const sentence = joinSentence(plan)
   const existingUris = useMemo(() => {
@@ -354,7 +366,7 @@ export default function FirstRun() {
   }
 
   const finish = (open) => {
-    if (unpicked.length) {
+    if (unpicked.length || unsaid.length) {
       setTried(true)
       document.querySelector('[data-screen="first-run"] select[data-unpicked]')?.focus()
       return
@@ -372,12 +384,13 @@ export default function FirstRun() {
         }
       }
       const visibility = Object.fromEntries(ideas.map((i) => [i.id, visibilityOf(i)]))
-      // 0. The private space, for the picks kept in one: made on first use,
-      // over the network, before anything is written (as New tracker does).
-      // Without it Finish stops here: one chosen private is never made in
-      // the public repo.
+      // 0. The private space, for the picks kept in one and for a new check-in
+      // kept there: made on first use, over the network, before anything is
+      // written (as New tracker does). Without it Finish stops here: one
+      // chosen private is never made in the public repo.
       let space = null
-      if (ideas.some((i) => !skipIds.has(i.id) && visibility[i.id] === 'space')) {
+      const privateCheckin = plan.checkins.some((c) => c.private && !existingCheckin(store.checkins, c.id))
+      if (privateCheckin || ideas.some((i) => !skipIds.has(i.id) && visibility[i.id] === 'space')) {
         space = getSpaceState().personal || null
         if (!space && online === false) {
           pushToast(PRIVATE_SPACE_OFFLINE, 'error')
@@ -571,13 +584,17 @@ export default function FirstRun() {
         times={times}
         onTimes={setTimes}
         sentence={sentence}
-        privacyLine={listPrivacyLine(plan.checkins)}
+        privacyLine={checkinsLine(plan)}
         areaLine={firstRunAreasLine(areas, { kept: ideas })}
         pastLine={pastLine(ideas.filter((i) => !have(i)))}
+        lockLine={libraryLockLine(ideas, { spaces })}
         visibilityOf={visibilityOf}
         onVisibility={(i, v) => setVis((x) => ({ ...x, [i.id]: v }))}
         choicesOf={choicesOf}
+        checkins={checkinRows(plan)}
+        onCheckin={(id, v) => setCheckinVis((x) => ({ ...x, [id]: v }))}
         missing={unpicked}
+        missingCheckins={unsaid}
         missingId={tried ? missingId : undefined}
       />
     )
@@ -623,7 +640,7 @@ export default function FirstRun() {
     foot = (
       <>
         <p id={missingId} className={s.footNote} role="status">
-          {tried ? pickEachWords(unpicked.map((i) => i.label)) : ''}
+          {tried ? pickEachWords([...unsaid, ...unpicked].map((i) => i.label)) : ''}
         </p>
         <div className={s.footRow}>
           {!isMobile && (

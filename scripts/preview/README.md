@@ -956,9 +956,14 @@ and first run would never open). So first run's last step offers A private
 space under Who can see each one, and Finish makes the personal space
 (`createSpace`) before the tracker that goes in it; `--writes` shows that
 tracker with `public: false` and the check-ins naming only the public ones.
-With `--offline` the step says why it can't and writes nothing.
-`--fail-writes` doesn't reach `createSpace`, so a space that can't be made
-isn't shot. The emptying is the run's own (`shoot.mjs`), not
+Each check-in the step makes has a row of its own there (`Evening check-in:
+who can see it`), and one chosen A private space is written only into the
+space. Since D-50 the launch itself makes the personal space (the settings'
+move), and `--offline` loads online first, so by Finish the space is there:
+the writes queue and the run lands on Home, and the step's own offline words
+are no longer shot. `--fail-writes` doesn't reach `createSpace`, so a space
+that can't be made isn't shot. With `--spaces early` the sign-in can't keep a
+private check-in yet, so the check-ins have no row. The emptying is the run's own (`shoot.mjs`), not
 `buildSpaceFixture`'s, whose answer per variant `ios/Tools` reads too.
 
 **`--spaces off`** serves no spaces, exactly as a run without the flag does
@@ -980,6 +985,8 @@ node scripts/preview/shoot.mjs --spaces off --variant private-fields detail:Ride
 node scripts/preview/shoot.mjs area:Body --spaces --variant areas --size both --theme both --out <dir>                # Body's page, Resting pulse through its part
 node scripts/preview/shoot.mjs area:Body --spaces off --variant areas                                               # the part held, not readable here
 node scripts/preview/shoot.mjs / --spaces --variant first-run --click Mood --click Running --click Next --click Next --click "choose:Mood: who can see it=A private space" --click "Not now" --writes   # first run: Mood into the personal space, made at Finish
+node scripts/preview/shoot.mjs / --spaces --variant first-run --click Mood --click Running --click Next --click Next --click "choose:Evening check-in: who can see it=A private space" --click "Not now" --writes   # first run: the check-in itself private, its trackers public
+node scripts/preview/shoot.mjs / --spaces --variant first-run,other-apps --click Books --click Next --click Next   # Books alone: no check-in, no line about check-ins, and why Books has no private space
 ```
 
 ## `--social` (the AppView lit up)

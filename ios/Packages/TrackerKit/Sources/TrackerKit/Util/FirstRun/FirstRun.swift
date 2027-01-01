@@ -373,6 +373,34 @@ public enum FirstRun {
 
     private static func stays(_ n: Int) -> String { n == 1 ? "stays" : "stay" }
 
+    /// `checkinsLine(plan)`: what others see of the check-ins this step makes
+    /// or adds to, and nothing when it makes none: with Books alone no
+    /// check-in is made, and a line about check-ins would be about nothing.
+    /// This app's check-ins are all public (I-148), so it is the one line.
+    public static func checkinsLine(_ plan: CheckinPlan?) -> String {
+        (plan?.checkins ?? []).isEmpty ? "" : CheckinSetup.privacyLine
+    }
+
+    /// `libraryLockLine(ideas, { spaces })`: why Books and Films have two
+    /// words in their menu where the others have three: "Books can’t go in a
+    /// private space: it’s kept in Bookhive, where anyone can see it." Empty
+    /// where spaces don't work (no menu has the third word), or with neither
+    /// picked.
+    public static func libraryLockLine(_ ideas: [FirstRunIdea?], spaces: Bool) -> String {
+        guard spaces else { return "" }
+        let list = ideas.compactMap { $0 }.filter { !spaceOffered($0) }
+        guard !list.isEmpty else { return "" }
+        var apps: [String] = []
+        for idea in list {
+            guard let app = Library.libraryOfConnection(idea.preset.raw["connection"]).map({ Library.info($0).app }),
+                  !apps.contains(where: { JSText.utf8Equal($0, app) }) else { continue }
+            apps.append(app)
+        }
+        let one = list.count == 1
+        return "\(FriendsFeed.listWords(list.map(\.label))) can’t go in a private space: \(one ? "it’s" : "they’re") kept in "
+            + "\(FriendsFeed.listWords(apps)), where anyone can see \(one ? "it" : "them")."
+    }
+
     // MARK: The trackers
 
     /// `seedItemsFor(ideas, visibility, { now, skip, space })`: a tracker for every

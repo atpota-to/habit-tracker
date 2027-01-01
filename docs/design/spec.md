@@ -1081,6 +1081,32 @@ Just you).
     instead. Its area keeps it in the area's private part (Areas, above),
     and a suggestion from another app brings its past days into the space
     with it.
+  - **First run, who can see a check-in** (the owner's note of 2027-01-01,
+    with a phone shot of the step with Books alone; no artboard, §10.48).
+    The line about check-ins ("Anyone can see when you check in and what you
+    skip. The times you set aren’t public.") is said only while the step
+    makes a check-in or adds to one, and in the words of those
+    (`firstRun.js#checkinsLine` over `checkinSetup.js#listPrivacyLine`):
+    nothing with no check-in (Books alone, a ticked time with nothing to
+    ask), nothing when every one is private, the public ones alone when they
+    are mixed. Where a private check-in can be kept (D-50), each check-in the
+    step makes has a row of its own, first in the list under Who can see
+    each one: a calendar glyph, "Evening check-in", and a menu of Public and
+    A private space, Public to start. A private pick decides it: the row
+    then reads "A private space" with a lock and no menu, and the sentence
+    under the times gives the reason. A check-in the account already has has
+    no row (its own settings change it). While a check-in's menu and a
+    pick's both offer a space, the lock line reads "A private space keeps it
+    to only you. A tracker can’t be moved out of one later."
+    (`firstRun.js#spaceMeans`), since a check-in can be made public again and
+    a tracker can't; with only a check-in's, "A private space keeps it to
+    only you." A private check-in said where it can no longer be kept asks
+    again ("Pick who can see the evening check-in to go on."), never made
+    public instead. Books and Films say why their menu has two words, once,
+    under the list and only where spaces work: "Books can’t go in a private
+    space: it’s kept in Bookhive, where anyone can see it." ("Books and Films
+    … they’re kept in Bookhive and Popfeed, where anyone can see them.",
+    `firstRun.js#libraryLockLine`).
   - **New area.** The same menus, under Its trackers, for the ticked new ones
     that ask, a workout's heart rate as one of its own.
   - **Track this too and Duplicate** open a sheet, "Who can see Sleep?", with
@@ -3998,6 +4024,23 @@ accessibility, product and privacy, a first-time user) led to:
       it is always a press.
     - **Not on a real host.** Checked against the harness's fake host only.
     - **iOS** has it since 2027-01-01 (iOS spec 00, C-315), not in a build yet.
+    - **Who can see a check-in** (the same day, later: the owner's phone
+      shot of the step with Books alone, which said check-ins are public
+      with no check-in made and gave Books two words with no reason). D0b
+      draws the line about check-ins under the times whenever a time is
+      ticked; it now follows the check-ins the step really makes. The
+      check-in's own row is new, and not the owner's ask in so many words:
+      D-50 says a check-in can be private "when it is made", and first run
+      made one without asking. Left open: the row's words ("Evening
+      check-in"), its place (first in the list, so it sits by the sentence
+      it answers; after three picks it was under the fold on a phone), and
+      the lock line's two forms have had no owner review; the row shows only
+      where this sign-in can keep a private check-in, so an account whose
+      sign-in can't yet sees the step as it was; Books' reason shows only
+      where spaces work, since elsewhere no menu has a third word to miss.
+      In the iOS app the line follows the check-ins and Books says its
+      reason; the check-in's row is not there, as it has no private
+      check-ins (iOS spec 00, I-148, I-153).
 49. **The badge beside your name, and one-line settings rows** (the owner's
     notes of 2027-01-01, with a phone shot of You). D16 draws no worn badge
     and no line under any row.

@@ -5,15 +5,24 @@
 // health one starts on neither, and Finish waits for it: D-35) and
 // D0b's one honest sentence about what each means. Where spaces work on this
 // account a pick's menu has a third choice, A private space (`choicesOf`:
-// never for Books or Films), and the words under the first sentence say what
-// it means, ending in the not-encrypted sentence, which follows every offer
-// of a space; what it does to the check-in is said by the line under the
-// times once one is picked (utils/firstRun.js#joinSentence, D-50). The landing's "How your
-// data works" isn't folded in here: it would say the same two facts again
-// (one fact, one place), and its "New trackers start here" can disagree with
-// the pickers on a replay whose default isn't Public. Under the times, the
-// check-in records' own sentence (D-2: they are public; the times set here
-// aren't). No reminder words: a check-in reminds only once it is turned on in its settings, so
+// never for Books or Films, and one line under the list says why:
+// `lockLine`, utils/firstRun.js#libraryLockLine), and the words under the
+// first sentence say what it means, ending in the not-encrypted sentence,
+// which follows every offer of a space. Before the picks, so it is in view
+// with the sentence about check-ins however many picks there are, each
+// check-in the step makes has the same menu where a private one can be kept
+// (D-50: `checkins`, utils/firstRun.js#checkinRows): Public or A private
+// space; once a private pick joins it there is nothing to choose, so the row
+// shows A private space with a lock in place of the menu, and the line under
+// the times says why (utils/firstRun.js#joinSentence). The landing's
+// "How your data works" isn't folded in here: it would say the same two facts
+// again (one fact, one place), and its "New trackers start here" can disagree
+// with the pickers on a replay whose default isn't Public. Under the times,
+// the check-in records' own sentence (D-2: a public one's are public; the
+// times set here aren't), only about check-ins the step really makes or adds
+// to (`privacyLine`, utils/firstRun.js#checkinsLine: nothing when the picks
+// leave no check-in anything to ask, or every one is private). No reminder
+// words: a check-in reminds only once it is turned on in its settings, so
 // nothing here promises one. When the picks make areas (D-27), first run's one
 // line about them (`areaLine`, utils/areas.js#firstRunAreasLine) goes directly
 // under the times, before that sentence; nothing else here names an area.
@@ -21,9 +30,9 @@
 // says how far back it starts (`pastLine`, utils/appSuggestions.js#pastLine):
 // those past days become entries seen as the tracker is, so it is said where
 // that is chosen.
-import { Checkbox, CheckboxList, Emoji, Field, PrivacyNote, RowIcon, Select } from '../../ui'
+import { Checkbox, CheckboxList, Emoji, Field, Icons, PrivacyNote, RowIcon, Select } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { CHECKIN_TIMES, SPACE_MEANS, ideaEmoji } from '../../utils/firstRun.js'
+import { CHECKIN_TIMES, ideaEmoji, spaceMeans } from '../../utils/firstRun.js'
 import { VISIBILITY, VISIBILITY_MEANS } from '../../utils/trackerForm.js'
 import s from './FirstRun.module.css'
 
@@ -57,9 +66,28 @@ function TimeRow({ k, times, onTimes }) {
   )
 }
 
-export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, privacyLine, areaLine, pastLine, visibilityOf, onVisibility, choicesOf = () => TWO, missing = [], missingId }) {
+export default function SetupStep({
+  titleId,
+  titleRef,
+  ideas,
+  times,
+  onTimes,
+  sentence,
+  privacyLine,
+  areaLine,
+  pastLine,
+  lockLine,
+  visibilityOf,
+  onVisibility,
+  choicesOf = () => TWO,
+  checkins = [],
+  onCheckin,
+  missing = [],
+  missingCheckins = [],
+  missingId,
+}) {
   // A private space is offered on one row or more: its words go over the list.
-  const spaces = ideas.some((i) => choicesOf(i).includes('space'))
+  const means = spaceMeans({ trackers: ideas.some((i) => choicesOf(i).includes('space')), checkins: checkins.some((c) => c.choices.includes('space')) })
   return (
     <>
       <div className={s.head}>
@@ -73,7 +101,7 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
           <TimeRow k="morning" times={times} onTimes={onTimes} />
         </CheckboxList>
         {areaLine && <p className={s.note}>{areaLine}</p>}
-        {(times.evening.on || times.morning.on) && privacyLine && <p className={s.note}>{privacyLine}</p>}
+        {privacyLine && <p className={s.note}>{privacyLine}</p>}
       </div>
 
       {ideas.length > 0 && (
@@ -84,12 +112,41 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
           <p className={s.whoText}>
             {VISIBILITY_MEANS}
           </p>
-          {spaces && (
+          {means && (
             <PrivacyNote kind="space" tone="ink" notEncrypted={SPACE_COPY.notEncrypted} className={s.whoSpace}>
-              {SPACE_MEANS}
+              {means}
             </PrivacyNote>
           )}
           <ul className={s.whoList}>
+            {checkins.map((c) => {
+              const unsaid = missingCheckins.some((m) => m.id === c.id)
+              return (
+                <li key={`checkin:${c.id}`} className={s.whoRow}>
+                  <RowIcon size={32} tone="neutral" icon={<Icons.calendar size={18} />} />
+                  <span className={s.whoName}>
+                    <span className={s.whoLabel}>{c.label}</span>
+                  </span>
+                  {c.locked ? (
+                    // A private pick decides it, so there is nothing to choose: its value, not a menu.
+                    <span className={s.whoFixed}>
+                      <Icons.lock size={14} />
+                      {VISIBILITY[c.who]?.title}
+                    </span>
+                  ) : (
+                    <Select
+                      look="sunken"
+                      label={`${c.label}: who can see it`}
+                      value={c.who}
+                      onChange={(v) => onCheckin?.(c.id, v)}
+                      options={optionsFor(c.choices)}
+                      placeholder="Choose"
+                      data-unpicked={unsaid ? '' : undefined}
+                      aria-describedby={unsaid ? missingId : undefined}
+                    />
+                  )}
+                </li>
+              )
+            })}
             {ideas.map((i) => (
               <li key={i.id} className={s.whoRow}>
                 <RowIcon size={32} color={i.preset?.color || 'grey'} icon={<Emoji size={18}>{ideaEmoji(i)}</Emoji>} />
@@ -109,6 +166,7 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
               </li>
             ))}
           </ul>
+          {lockLine && <p className={s.note}>{lockLine}</p>}
           {pastLine && <p className={s.note}>{pastLine}</p>}
         </section>
       )}
