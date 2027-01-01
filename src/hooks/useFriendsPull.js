@@ -8,8 +8,9 @@
 //
 // - Touch only: a drag down from the very top of the page past THRESHOLD
 //   arms it, letting go refreshes. A drag that starts anywhere but the top,
-//   goes up first, or turns into a scroll does nothing. Listeners are
-//   passive, so scrolling never waits on them.
+//   goes up first, or turns into a scroll does nothing, and neither does one
+//   in a sheet over the page. Listeners are passive, so scrolling never
+//   waits on them.
 // - The browser's own pull-to-refresh (a page reload) is turned off while
 //   Friends is open (Friends.module.css, `overscroll-behavior-y`).
 // - Coming back to the app after AWAY_MS or more refreshes as well, so a
@@ -45,7 +46,7 @@ export function useFriendsPull({ onRefresh, enabled = true } = {}) {
 
     const onStart = (e) => {
       const r = live.current
-      if (r.phase === 'refreshing' || e.touches.length !== 1 || window.scrollY > 0) {
+      if (r.phase === 'refreshing' || e.touches.length !== 1 || window.scrollY > 0 || e.target?.closest?.('[data-overlay]')) {
         r.startY = null
         return
       }

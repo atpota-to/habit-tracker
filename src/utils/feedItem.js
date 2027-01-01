@@ -244,6 +244,8 @@ export function feedItemFromRecords(entry, tracker, profile, { did = null, rkey 
     actorName: p.displayName || p.handle || null,
     actorAvatar: p.avatar || '',
     trackerUri: ev.tracker || null,
+    // As enrichEntries carries it: what its chip's sheet says and copies.
+    trackerRecord: tracker?.value || null,
     engagement: tv.engagement || null,
     substrate: ev.trackerKind || 'number',
     inputMethod: inputMethodOf({ value: tv }),

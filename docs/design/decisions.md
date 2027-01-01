@@ -71,6 +71,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-59 | A friend's card is one sitting, with a line for each log | Friends, profiles, a check-in's page, clearing a day, the MCP server, the iOS app | **decided** 2027-01-01 (the owner: "build all four"); built; the numbered details are defaults |
 | D-60 | The ideas: a bigger catalogue, goals for the year, and a chip that says what it is | first run's ideas step, New tracker | built as defaults 2027-01-01, for the owner to change |
 | D-61 | Feedback: a public board for bugs and suggestions, in userinput.app's records | Settings' Feedback row, `/feedback`, the backend's scopes, the privacy policy | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-62 | A press on what a friend logged opens it as a sheet | Friends, profiles, a check-in's page | **decided** 2027-01-01 (the owner's ask); built on the web; the numbered details are defaults |
 | D-63 | You is your profile, with Settings a press away | You, Settings, someone's profile | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-64 | Times read 12-hour, and the account can pick 24-hour | every time of day on the web, Settings, the preferences and private settings lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 
@@ -122,9 +123,11 @@ another; which pictures there are, which goals start as their progress and
 the numbered details are defaults chosen while building.
 D-59 (a card per sitting) is the owner's of the same day, from a phone shot and
 four proposals they took whole; its numbered details are defaults.
+D-62 (what a friend logged opens as a sheet) is the owner's of the same day;
+they named what the sheet might hold, and its numbered details are defaults,
+none yet reviewed.
 D-63 (You is your profile) is the owner's of the same day, in one sentence; its
-numbered details are defaults chosen while building. D-62 was left to
-the branches open at the time.
+numbered details are defaults chosen while building.
 
 ---
 
@@ -2682,6 +2685,39 @@ userinput.app's records as they are.**
     board, naming what a duplicate is a duplicate of, a notification when
     your feedback gets a status or a reply, and the iOS app (iOS spec 00,
     I-161).
+
+---
+
+## D-62 · A press on what a friend logged opens it as a sheet
+
+On a friend's card a chip says a tracker and its figure ("Run 8.4 km"), and a
+press on it did nothing. Only the name, the like and Replies could be pressed.
+
+**The owner, 2027-01-01:** "i think ideally when tapping on a tracker or log
+in the friends feeds it would open as a sheet maybe with the tracker's
+details? maybe also the comments and stuff and a track this too option?"
+
+**Decision:** it does. The sheet holds what was logged, the tracker's details,
+the like and the replies, and Track this too.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A sheet for each tracker on the card**, not one for the card: each chip
+   opens its own. A press on a note or on a route opens its tracker's.
+2. **What was logged first**, then About this tracker, then the replies. Track
+   this too is always in view, in the sheet's foot.
+3. **The like and the replies are the card's.** A card has one thread for
+   everything on it, so a sheet over a card of four trackers says "Replies to
+   this check-in".
+4. **This week's figure** is there only where it says more than the log.
+5. **The same on a profile's Check-ins, on You and on a check-in's page**;
+   on that last the replies stay on the page.
+6. **Your own card** opens one too, with the way to your tracker in place of
+   Track this too.
+7. **Replies still goes where it went**: inline on desktop, the check-in's
+   page on a phone.
+
+Spec §10.72 has what it leaves open.
 
 ---
 

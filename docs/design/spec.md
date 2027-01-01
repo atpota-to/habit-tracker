@@ -678,7 +678,12 @@ artboard.
   per sitting, over after 15 quiet minutes; a tracker logged more than once in
   one has a line for each log, with its time ("On Guitar · 19:40 · 25m"), and
   the same yes or no said twice shows once (D-59, §10.67). On desktop the reply thread opens
-  inline with "Replies are public, like the check-in." D11, DD5.
+  inline with "Replies are public, like the check-in." D11, DD5. On a card
+  each chip is a button that opens what was logged (§6 "What a friend
+  logged", D-62): the 32px chip drawn in a 44px target, so a row of chips
+  sits where it did and a second row 12px under it. A press on a note or on a
+  route is a press on its tracker's chip, a bigger place to hit and never the
+  only one.
 - `Kbd`: a key hint. Always `aria-hidden`; hidden on
   `(hover: none) and (pointer: coarse)`.
 - `Toast`, empty, loading, error and offline states: not drawn (§10.5).
@@ -2234,6 +2239,22 @@ Just you).
   description, its kind, its goal and how it is set up, the way to its
   owner's profile, and Track this too (§10.46). A tile on a profile's
   Trackers opens the same sheet, without the way to the profile it is on.
+  **What a friend logged** (D-62, §10.72; no artboard): a press on a chip of a
+  friend's card, on its note or on its route opens that log as a sheet (a
+  dialog on desktop) over the feed it was pressed in. Its title is the
+  tracker's name beside its emoji; the line under it says who and when ("Mira
+  Okafor · Evening check-in · 20:12"). First what was logged: the figure,
+  large ("8.4 km", "Done" for a yes), then what was written, a line for each
+  log where there are several ("19:40 · 25m · Songs"), and the route. Then
+  About this tracker: its description, This week where the week adds up, its
+  kind, its goal and how it is set up in the words of Discover's sheet, Open
+  the tracker, and the line that says what a copy takes. Then Replies, with
+  the like beside the heading and the field at its foot; they are the card's
+  own, so where the card holds more than this tracker the heading reads
+  Replies to this check-in. Track this too stays in the sheet's foot, and reads
+  Tracking it once you have a copy. Your own has no About and nothing to copy:
+  its foot is the way to your tracker ("Open Water"). On a check-in's own page
+  the sheet leaves the replies to the page. Signed out it only reads.
   DD5's "You follow them on Bluesky" (D-56, §10.63) lists the people you
   follow on Bluesky who are here and whom you don't follow here yet, out of
   your whole list: on desktop the rail card, three of them with what they
@@ -5066,6 +5087,28 @@ accessibility, product and privacy, a first-time user) led to:
       checked over fakes (`check-feedback`, the harness's `--feedback`): no
       real record has been written, and no real host has been asked for
       permission to write these yet.
+72. **What a friend logged opens as a sheet** (D-62, the owner, 2027-01-01).
+    A chip on a friend's card said what was logged and a press on it did
+    nothing; the way to the tracker was through the person's profile, and
+    Track this too was on Discover and the tracker's page alone. §6 "What a
+    friend logged" has the sheet. It is the same wherever a friend's card is
+    drawn: Friends, a profile's Check-ins and your own on You, a check-in's
+    page. What to know:
+    - **A card still has one like and one thread.** They belong to its first
+      entry, so a like in Run's sheet is the card's, and Water's shows it too.
+      The heading says so ("Replies to this check-in").
+    - **This week** is read from the index as the sheet opens, as a profile's
+      tiles are, and only where it says more than the log: a total, an
+      average, days or a count. An amount with no goal and a journal have no
+      such row, nor has a log from an earlier week or a tracker that is off
+      its owner's profile. A read that fails leaves the row out.
+    - **Pull to refresh** no longer hears a drag inside a sheet.
+    What it leaves open:
+    - **Photos** on an entry aren't in the sheet, as they aren't on the card.
+    - **Replies on a phone** still opens the check-in's page; only the sheet
+      has the replies over the feed.
+    - **Report** is in the card's More, not in the sheet.
+    - **Web only** (iOS spec 00's I-162).
 73. **You is your profile** (D-63, the owner, 2027-01-01: "currently when you
     click the you tab, you don't get to see what your profile and feed looks
     like, it's mostly settings"). D16 draws You as a head, a level card, the

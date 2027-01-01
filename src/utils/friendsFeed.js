@@ -645,6 +645,95 @@ export function cardWords(card, now = new Date()) {
   return { meta, chips: out, notes, shown: out.length > 0 || notes.length > 0, ...(route ? { route } : {}) }
 }
 
+// Which chip an item's words belong to: one a tracker, and one a project step.
+const chipKey = (it) => (it.type === 'milestone' ? `${it.trackerUri || it.uri}|${it.id}` : it.trackerUri || it.uri || it.id)
+const idOfItem = (it) => it.id || it.uri || chipKey(it)
+
+/**
+ * The chip a press on a card belongs to, by its id in `cardWords`: a chip's
+ * own, or a note's (the line under the chips that says more of it). null when
+ * the card doesn't hold it (any more).
+ */
+export function chipIdOf(card, id) {
+  const shown = (card?.items || []).filter((i) => itemReading(i) !== null)
+  const it = shown.find((i) => idOfItem(i) === id || `${idOfItem(i)}-note` === id)
+  return it ? idOfItem(shown.find((i) => chipKey(i) === chipKey(it))) : null
+}
+
+/** The chip whose route the card draws (`cardRoute`), or null. */
+export function routeChipOf(card, now = new Date()) {
+  const line = cardRoute(card, now)?.polyline
+  const it = line ? (card.items || []).find((i) => i.route === line) : null
+  return it ? chipIdOf(card, idOfItem(it)) : null
+}
+
+// One log of a tracker's, for its sheet: `figure`, what reads as an amount
+// ("8.4 km", "25m", "Good", "Won", "Done" for a yes, which its chip says by the
+// name alone), `head`, what reads as a title (a note's choice and title, a
+// form's row, a session's category, a project's step), and its note.
+function logOf(it) {
+  const note = String(it.note || '').trim()
+  const reading = itemReading(it)
+  if (it.type === 'milestone' || it.substrate === 'project') return { figure: '', head: reading, note: '' }
+  if (it.substrate === 'time') return { figure: reading, head: String(it.choice || '').trim(), note }
+  if (it.substrate === 'list') return { figure: '', head: [reading, String(it.title || '').trim()].filter(Boolean).join(' · '), note }
+  if (it.substrate === 'dataset') return { figure: '', head: itemNote({ ...it, note: '' }), note }
+  return { figure: reading || (it.inputMethod === 'toggle' ? 'Done' : ''), head: '', note }
+}
+
+/**
+ * What a press on one of a card's chips opens (spec §6 "What a friend logged"):
+ * everything the card holds of that one tracker, or null when it holds none.
+ *
+ *   { id, item, trackerUri, substrate, name, color, when, figure,
+ *     lines: [{ id, head, text }], route?, others, record }
+ *
+ * - `when`: "Evening check-in · 8:12 PM", else the time alone: the sheet's title
+ *   says the tracker, as the card's line does where it has only one.
+ * - `figure`: "8.4 km", "Done"; sessions' total where there are several; ''
+ *   where nothing adds up (notes, a form's rows, several logs of a number).
+ * - `lines`: what was written and, for several logs, a line each that begins
+ *   with its time, left out where every one of them would say the same minute
+ *   (a workout's rows, answered together).
+ * - `route`: as `cardRoute`, of this tracker's own items.
+ * - `others`: does the card hold another tracker's too, so its replies are to
+ *   more than this?
+ * - `record`: the tracker's public record, where the item came with one.
+ *
+ * It says no more than the card may: a form's columns through `rowWords`, a
+ * route through `cardRoute`.
+ */
+export function cardLog(card, id, now = new Date()) {
+  const chip = chipIdOf(card, id)
+  if (!chip) return null
+  const shown = card.items.filter((i) => itemReading(i) !== null)
+  const item = shown.find((i) => idOfItem(i) === chip)
+  const items = shown.filter((i) => chipKey(i) === chipKey(item))
+  const logs = items.map((it) => ({ id: idOfItem(it), ...logOf(it), time: isDayOnly(it) ? '' : clockTime(itemTime(it)) }))
+  const several = logs.length > 1
+  const timed = new Set(logs.map((l) => l.time).filter(Boolean)).size > 1
+  const total = item.substrate === 'time' ? formatDurationPadded(items.reduce((n, i) => n + (Number(i.value) || 0), 0)) : ''
+  const lines = logs
+    .map((l) => ({ id: l.id, head: (several ? [timed ? l.time : '', l.figure, l.head] : [l.head]).filter(Boolean).join(' · '), text: l.note }))
+    .filter((l) => l.head || l.text)
+  const when = cardWhen(card, now)
+  const route = cardRoute({ items, lead: items.includes(card.lead) ? card.lead : items[0] }, now)
+  return {
+    id: chip,
+    item,
+    trackerUri: item.trackerUri || null,
+    substrate: item.substrate || 'number',
+    name: item.name || 'A tracker',
+    color: colorOfItem(item),
+    when: card.occ ? `${card.occ.name} · ${when}` : when,
+    figure: several ? total : logs[0].figure,
+    lines,
+    ...(route ? { route } : {}),
+    others: shown.length > items.length,
+    record: item.trackerRecord || item.tracker?.value || null,
+  }
+}
+
 /**
  * May the viewer like and reply to a card? `{ allowed, reason, needsEdge }`.
  * The lead item's tracker sets the mode (null means everyone). An item in a

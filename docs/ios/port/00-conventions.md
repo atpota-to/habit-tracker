@@ -36,9 +36,10 @@ tracker is on the web, I-156 that of the web's list of people with full
 access, I-157 that of the web's Friends and Bluesky follows, I-158
 that of the web's challenges of nearly any kind, I-159 that of picking
 how a tile is drawn there, I-160 that of the consistency pass's Low
-findings, I-161 that of the web's feedback board, I-163 that of the web's
-12-hour times and I-166 that of the web's You as your profile (all
-twenty-two 2027-01-01).
+findings, I-161 that of the web's feedback board, I-162 that of the web's
+sheet of what a friend logged, I-163 that of the web's 12-hour times and
+I-166 that of the web's You as your profile (all twenty-three
+2027-01-01).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -691,6 +692,14 @@ harness gained the variant `sittings`, so `export-trackerkit-data.mjs` wrote
 `fixture-sittings.json` and named it in the two lists. The Swift
 was edited on Linux: the package's suite ran there, no view changed, and the
 app was only parsed (`swiftc -frontend -parse`), not built, run or seen.
+
+**What a friend logged, as a sheet (2027-01-01; web D-62, plan P36.1, web spec
+§6 "What a friend logged", §10.72).** Not carried (I-162). On the web a press
+on a chip of a friend's card, on its note or on its route opens that log as a
+sheet: what was logged, About this tracker, the card's like and replies, and
+Track this too. 13's friend card draws its chips and notes as text. A feed
+item on the web carries its tracker's record for it (`trackerRecord`), which
+the app's `FeedItem` does not. No exporter reads any of it.
 
 **Who can see a check-in, on first run's last step (2027-01-01; web spec §6
 "First run, who can see a check-in", §10.48).** Carried but for the
@@ -4165,6 +4174,9 @@ I-160**, under "The consistency pass's Low findings" at the end.
 **Raised by the web's feedback board (2027-01-01): I-161**, under
 "Feedback" at the end.
 
+**Raised by the web's sheet of what a friend logged (2027-01-01): I-162**,
+under "What a friend logged, as a sheet" at the end.
+
 **Raised by the web's 12-hour times (2027-01-01): I-163**, under "Times of
 day" at the end.
 
@@ -5666,6 +5678,16 @@ your profile" at the end.
   App review: a place to report what other people wrote is already the
   app's own report sheet. Touches 02, 06, 12.
 
+**What a friend logged, as a sheet** (web plan P36.1, D-62, web spec §6 and
+§10.72, 2027-01-01)
+
+- **I-162 A press on what a friend logged.** On the web it opens a sheet with
+  the log in full, the tracker's details, the like and replies, and Track this
+  too. In the app a friend's card answers only its name, the like, Replies and
+  More. Options: (a) left so; (b) the same sheet, over the app's own friend
+  card and its Discover sheet, built and seen on a Mac. **Default: (a)**, until
+  it can be. Touches 06, 13.
+
 **Times of day** (web D-64, plan P38.2, 2027-01-01)
 
 - **I-163 12-hour times, and the setting.** On the web since 2027-01-01 (the
@@ -5716,8 +5738,8 @@ one line: `workout-import.json` names where its block sits in
 `check-workout-import.mjs`, five lines further down now. `LexiconFixtureTests` and `LensRoundTripTests`, which hold the app's
 lenses to every lexicon field, name `timeFormat` beside the fields of the
 same day the app doesn't read (`precision`, `tile` and others), for which they
-failed before it. The next free numbers are 325 for a ruling and 163 for an
-owner question (166 is You as your profile's).
+failed before it. The next free numbers are 325 for a ruling and 167 for an
+owner question (164 and 165 are free too).
 
 **You is your profile (2027-01-01; web D-63, web plan P37.1).** The front
 matter says what the web changed and that none of it is carried. §8: I-166

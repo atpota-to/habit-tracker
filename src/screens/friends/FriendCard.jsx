@@ -21,6 +21,11 @@
 //   under the card (FeedThread). While a thread is open, the card takes its
 //   figures and its gate from it, so the counts and the buttons always agree
 //   with the thread under them.
+// - A press on a chip, on its note or on the route opens what was logged
+//   with that tracker as a sheet over the feed (LoggedSheet.jsx): the log in
+//   full, the tracker, the card's own like and replies, and Track this too.
+//   While it is open and no thread is under the card, the card's figures and
+//   gate come from the sheet's thread, as they do from an inline one.
 // - Where the owner limits who can respond, the buttons give way to a
 //   gentle line saying who can (utils/engagement.js).
 // - A supporter wears the supporter badge beside their name (P6.15).
@@ -48,7 +53,7 @@
 //   a private one never draws here, yours included.
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { FeedCard, Icons, Menu } from '../../ui'
+import { FeedCard, FeedLike, Icons, Menu } from '../../ui'
 import { YOU_PATH, activityPath, go, openProfile, profilePath } from '../../app/nav.js'
 import {
   clearDay,
@@ -73,11 +78,12 @@ import { primeSupporters, useIsSupporter } from '../../hooks/useSupporters.js'
 import { deleteEntry } from '../../utils/entryActions.js'
 import { photosOf } from '../../utils/journal.js'
 import { entryOnProfile } from '../../utils/feedItem.js'
-import { cardFigures, cardWords, entryNames, hasCounts, listWords, offProfileWords } from '../../utils/friendsFeed.js'
+import { cardFigures, cardLog, cardWords, chipIdOf, entryNames, hasCounts, listWords, offProfileWords, routeChipOf } from '../../utils/friendsFeed.js'
 import { reportItem } from '../moderation/items.jsx'
 import { personWords } from '../../utils/moderation.js'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import FeedThread from './FeedThread.jsx'
+import LoggedSheet from './LoggedSheet.jsx'
 import RouteFigure from '../shared/RouteFigure.jsx'
 import DeletePhotosSheet from '../tracker/journal/DeletePhotosSheet.jsx'
 import s from './Friends.module.css'
@@ -133,6 +139,14 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
     setAsk((a) => ({ ...a, open: false }))
     resolve?.(yes)
   }
+  // What was logged with one of its trackers, as a sheet (kept after close for
+  // its exit): `n` is a new sheet each time it opens, so it reads afresh.
+  const [sheet, setSheet] = useState({ open: false, chip: null, n: 0 })
+  const [sheetState, setSheetState] = useState(null)
+  const openSheet = (chip) => {
+    setSheetState(null)
+    setSheet((x) => ({ open: true, chip, n: x.n + 1 }))
+  }
   const words = cardWords(card, now)
   const lead = card.lead
   const mine = !!viewerDid && card.actorDid === viewerDid
@@ -159,8 +173,10 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
 
   const mode = thread || (desk ? 'toggle' : 'link')
   const threadOpen = mode === 'open' || (mode === 'toggle' && expanded)
-  // The open thread's own reading, once it has what its gate needs.
-  const live = threadOpen && threadState?.ready ? threadState : null
+  // The open thread's own reading, once it has what its gate needs: the one
+  // under the card, else the one in its sheet.
+  const reading = threadOpen ? threadState : sheet.open ? sheetState : null
+  const live = reading?.ready ? reading : null
 
   const { allowed, reason } = live ? { allowed: live.allowed, reason: live.reason } : card.gate || {}
   // The figures (utils/friendsFeed.js cardFigures). The thread's read is
@@ -173,7 +189,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
     // Until the store has read your likes, the AppView's word on yours stands.
     likesKnown: own === 'known',
     unliked,
-    thread: threadOpen && threadState?.loaded && !threadState.failed && threadState.readOnline ? threadState : null,
+    thread: reading?.loaded && !reading.failed && reading.readOnline ? reading : null,
     needThread: mode === 'open' && !hasCounts(lead),
     countsReady,
     threadCount,
@@ -291,17 +307,11 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
   const answerable = !!lead?.uri && lead.type !== 'milestone' && !lead.live
   const gateNote = answerable && !allowed && reason ? <p className={s.gateNote}>{reason}</p> : null
   const reads = answerable && (allowed || signedOut)
-  const threadEl = (
-    <FeedThread
-      id={threadId}
-      item={lead}
-      replyTo={mine ? undefined : name.split(' ')[0]}
-      onCount={onThreadCount}
-      onState={setThreadState}
-      privacy={privacy}
-      mod={mod}
-    />
+  const threadOf = (id, onState) => (
+    <FeedThread id={id} item={lead} replyTo={mine ? undefined : name.split(' ')[0]} onCount={onThreadCount} onState={onState} privacy={privacy} mod={mod} />
   )
+  const threadEl = threadOf(threadId, setThreadState)
+  const like = answerable && signedOut ? { count: likeCount, readOnly: true } : answerable && allowed ? { count: likeCount, pressed: liked, onToggle: toggleLike } : undefined
 
   return (
     <>
@@ -323,15 +333,30 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
         linkAs={Link}
         onName={onName}
         meta={words.meta}
-        items={words.chips}
-        notes={words.notes}
+        items={words.chips.map((c) => ({ ...c, onClick: () => openSheet(c.id) }))}
+        notes={words.notes.map((n) => ({ ...n, opens: chipIdOf(card, n.id) }))}
         media={words.route ? <RouteFigure polyline={words.route.polyline} color={words.route.color} label={words.route.label} size="md" tone="surface" /> : undefined}
-        likes={answerable && signedOut ? { count: likeCount, readOnly: true } : answerable && allowed ? { count: likeCount, pressed: liked, onToggle: toggleLike } : undefined}
+        mediaOpens={words.route ? routeChipOf(card, now) : undefined}
+        likes={like}
         replies={reads ? replies : undefined}
         more={more}
       >
         {mode === 'open' ? threadEl : gateNote || (mode === 'toggle' && expanded && reads ? threadEl : null)}
       </FeedCard>
+      {sheet.chip && (
+        <LoggedSheet
+          key={sheet.n}
+          open={sheet.open}
+          onClose={() => setSheet((x) => ({ ...x, open: false }))}
+          log={cardLog(card, sheet.chip, now)}
+          person={{ did: card.actorDid, handle: card.actorHandle }}
+          name={name}
+          mine={mine}
+          now={now}
+          like={like && <FeedLike {...like} />}
+          thread={mode !== 'open' && answerable ? threadOf(`${threadId}-sheet`, setSheetState) : null}
+        />
+      )}
       {ask.item && <DeletePhotosSheet open={ask.open} item={ask.item} onClose={() => settle(false)} onConfirm={() => settle(true)} />}
     </>
   )

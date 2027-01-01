@@ -1,4 +1,4 @@
-import { isValidElement, useId } from 'react'
+import { isValidElement, useId, useRef } from 'react'
 import Avatar from './Avatar.jsx'
 import Chip from './Chip.jsx'
 import LinkOrButton from './LinkOrButton.jsx'
@@ -23,9 +23,15 @@ import s from './FeedCard.module.css'
  *                     does the ring (round the name alone it cut into the
  *                     meta line).
  *   meta              "Evening check-in · 8:12 PM"
- *   items             [{ id, text: "Run 8.4 km", color: "brick" }]
- *   notes             [{ id, tracker: "Run", color, text }]; notePrefix ("On");
- *                     a note reads "On Run Canal loop, finally dry."
+ *   items             [{ id, text: "Run 8.4 km", color: "brick", onClick? }].
+ *                     With onClick a chip is a button that opens a sheet (what
+ *                     was logged): the same 32px chip, drawn in a 44px target
+ *   notes             [{ id, tracker: "Run", color, text, opens? }]; notePrefix
+ *                     ("On"); a note reads "On Run Canal loop, finally dry."
+ *                     `opens`, the id of the item it says more of: a press on
+ *                     the words is a press on that chip. The chip is the
+ *                     control, for a keyboard and a screen reader; this is
+ *                     only a bigger place to hit, and a drag still selects
  *   likes             { count, pressed, onToggle }: aria-pressed, named
  *                     "Like, 3 likes"
  *   replies           { count, onClick, href?, expanded?, controls? }:
@@ -47,7 +53,8 @@ import s from './FeedCard.module.css'
  *                     something else (a sheet): it does not claim a popup.
  *   media             a node after the notes and before the actions (a
  *                     public route's drawing: screens/shared/RouteFigure);
- *                     left out, the card is as before
+ *                     left out, the card is as before. mediaOpens: as a
+ *                     note's `opens`
  *   children          the inline reply thread (FeedReplies), under a rule
  *                     (none when it renders nothing)
  *   layout            "phone" (an outlined card) or "desktop" (a surface)
@@ -67,6 +74,7 @@ export default function FeedCard({
   notes = [],
   notePrefix = 'On',
   media,
+  mediaOpens,
   likes,
   replies,
   more,
@@ -86,26 +94,7 @@ export default function FeedCard({
   ) : (
     name
   )
-  let likeEl = null
-  if (likes?.readOnly) {
-    if (likes.count != null) likeEl = <Figure kind="like" count={likes.count} one="like" many="likes" icon={<Icons.heart />} />
-  } else if (likes) {
-    likeEl = (
-      <button
-        type="button"
-        className={s.act}
-        data-kind="like"
-        aria-pressed={!!likes.pressed}
-        aria-label={likes.count == null ? 'Like' : `Like, ${likes.count} ${likes.count === 1 ? 'like' : 'likes'}`}
-        onClick={likes.onToggle}
-      >
-        <span className={s.heart} data-label="brick">
-          <Icons.heart filled={!!likes.pressed} />
-        </span>
-        {likes.count != null && <span aria-hidden="true">{likes.count}</span>}
-      </button>
-    )
-  }
+  const likeEl = likes && (!likes.readOnly || likes.count != null) ? <FeedLike {...likes} /> : null
   let replyEl = null
   if (replies?.readOnly) {
     if (replies.count != null) replyEl = <Figure kind="replies" count={replies.count} one="reply" many="replies" icon={<Icons.bubble size={18} />} />
@@ -126,6 +115,21 @@ export default function FeedCard({
         {replies.count != null && <span aria-hidden="true">{replies.count}</span>}
       </LinkOrButton>
     )
+  }
+  // A press on a note or the drawing is a press on its tracker's chip: focus
+  // goes there first, so the sheet it opens hands it back to the chip.
+  const chips = useRef(new Map())
+  const opensItem = (itemId) => {
+    const it = itemId === undefined ? null : items.find((i) => i.id === itemId && i.onClick)
+    if (!it) return {}
+    return {
+      'data-opens': true,
+      onClick: (e) => {
+        if (window.getSelection?.()?.isCollapsed === false) return
+        chips.current.get(itemId)?.focus({ preventScroll: true })
+        it.onClick(e)
+      },
+    }
   }
   let moreEl = null
   if (isValidElement(more)) moreEl = <span className={s.moreSlot}>{more}</span>
@@ -153,17 +157,33 @@ export default function FeedCard({
       </div>
 
       {items.length > 0 && (
-        <ul role="list" className={s.items} aria-label="Logged">
-          {items.map((it) => (
-            <Chip key={it.id ?? it.text} as="li" color={it.color}>
-              {it.text}
-            </Chip>
-          ))}
+        <ul role="list" className={s.items} data-opens={items.some((i) => i.onClick) || undefined} aria-label="Logged">
+          {items.map((it) =>
+            it.onClick ? (
+              <li key={it.id ?? it.text}>
+                <button
+                  ref={(el) => (el ? chips.current.set(it.id, el) : chips.current.delete(it.id))}
+                  type="button"
+                  className={s.item}
+                  aria-haspopup="dialog"
+                  onClick={it.onClick}
+                >
+                  <Chip color={it.color} className={s.itemChip}>
+                    {it.text}
+                  </Chip>
+                </button>
+              </li>
+            ) : (
+              <Chip key={it.id ?? it.text} as="li" color={it.color}>
+                {it.text}
+              </Chip>
+            ),
+          )}
         </ul>
       )}
 
       {notes.map((n) => (
-        <p key={n.id ?? n.text} className={s.note} data-label={labelAttr(n.color, 'FeedCard note')}>
+        <p key={n.id ?? n.text} className={s.note} data-label={labelAttr(n.color, 'FeedCard note')} {...opensItem(n.opens)}>
           {/* A real space ends the prefix: read "On Run Canal loop", not "On RunCanal loop". */}
           <span className={s.on}>
             {notePrefix} {n.tracker}{' '}
@@ -172,7 +192,11 @@ export default function FeedCard({
         </p>
       ))}
 
-      {media && <div className={s.media}>{media}</div>}
+      {media && (
+        <div className={s.media} {...opensItem(mediaOpens)}>
+          {media}
+        </div>
+      )}
 
       {(likeEl || replyEl) && (
         <div className={s.actions}>
@@ -183,6 +207,23 @@ export default function FeedCard({
 
       {children && <div className={s.thread}>{children}</div>}
     </article>
+  )
+}
+
+/**
+ * FeedLike: the like button under a FeedCard, or beside the replies in the
+ * sheet one of its chips opens. The card's `likes`: { count, pressed,
+ * onToggle }, or { count, readOnly: true } for the figure alone.
+ */
+export function FeedLike({ count, pressed = false, onToggle, readOnly = false }) {
+  if (readOnly) return count == null ? null : <Figure kind="like" count={count} one="like" many="likes" icon={<Icons.heart />} />
+  return (
+    <button type="button" className={s.act} data-kind="like" aria-pressed={!!pressed} aria-label={count == null ? 'Like' : `Like, ${count} ${count === 1 ? 'like' : 'likes'}`} onClick={onToggle}>
+      <span className={s.heart} data-label="brick">
+        <Icons.heart filled={!!pressed} />
+      </span>
+      {count != null && <span aria-hidden="true">{count}</span>}
+    </button>
   )
 }
 
