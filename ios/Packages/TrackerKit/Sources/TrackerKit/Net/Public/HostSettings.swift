@@ -12,6 +12,11 @@ import Foundation
 public struct HostSettings: Sendable {
     public static let defaultAppView = "https://public.api.bsky.app"
     public static let defaultPLC = "https://plc.directory"
+    /// Finding people by name or handle: a community-run index of every
+    /// Atmosphere account, which answers Bluesky's own search method, needs no
+    /// key and takes 60 questions a minute from one person
+    /// (https://typeahead.waow.tech/docs).
+    public static let peopleSearch = "https://typeahead.waow.tech"
     public static let appViewKey = "tracker-appview-url"
     public static let plcKey = "tracker-plc-directory-url"
     /// `getAppViewProxyHeader()`: the `atproto-proxy` value that routes a signed-in read to Bluesky's AppView.
@@ -33,6 +38,14 @@ public struct HostSettings: Sendable {
         store(url, Self.appViewKey)
     }
 
+    /// `peopleSearchHosts()`: whom a search for people asks, in order: the
+    /// index, then the AppView. An AppView chosen on this device is the only
+    /// one asked.
+    public func peopleSearchHosts() -> [String] {
+        let appView = appViewURL()
+        return appView == Self.defaultAppView ? [Self.peopleSearch, appView] : [appView]
+    }
+
     /// `getPlcDirectoryUrl()`.
     public func plcDirectoryURL() -> String {
         stored(Self.plcKey) ?? Self.defaultPLC
@@ -43,9 +56,9 @@ public struct HostSettings: Sendable {
         store(url, Self.plcKey)
     }
 
-    /// `buildXrpcUrl(method, params)`: a public XRPC read on the AppView.
-    public func xrpcURL(_ method: String, _ params: QueryItems = []) -> URL {
-        xrpcURL(method, rawQuery: FormURLEncoding.query(items: params))
+    /// `buildXrpcUrl(method, params, base)`: a public XRPC read on the AppView, or on `base`.
+    public func xrpcURL(_ method: String, _ params: QueryItems = [], at base: String? = nil) -> URL {
+        xrpcURL(method, rawQuery: FormURLEncoding.query(items: params), at: base)
     }
 
     /// `buildPlcDirectoryUrl(did, subPath)`.
@@ -55,8 +68,8 @@ public struct HostSettings: Sendable {
     }
 
     /// The same read with its query already written (`getProfiles` repeats `actors=`).
-    func xrpcURL(_ method: String, rawQuery: String) -> URL {
-        Self.url("\(appViewURL())/xrpc/\(method)" + (rawQuery.isEmpty ? "" : "?" + rawQuery))
+    func xrpcURL(_ method: String, rawQuery: String, at base: String? = nil) -> URL {
+        Self.url("\(base ?? appViewURL())/xrpc/\(method)" + (rawQuery.isEmpty ? "" : "?" + rawQuery))
     }
 
     /// `s.replace(/\/+$/, '')`.

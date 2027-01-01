@@ -900,6 +900,24 @@ comment changed (`FirstRunBar.swift`, where it named `useSyncFit.js`), and
 the file was only parsed: the session was on Linux and built nothing of the
 app.
 
+**Finding people asks an index of every account first (2027-01-01; the
+owner's ask, web data-map §3.7).** Carried the same day (03 §1.2, §2.8.5 and
+§3.8). Every search for a person by name or handle, the sign-in's field
+included, asked Bluesky's public AppView alone; it now asks
+`https://typeahead.waow.tech`, a community-run index that answers the same
+method, and Bluesky where that fails, hasn't answered in two seconds or finds
+nobody. One that failed is left alone for a minute. `onError` hears a search
+only when neither answered. An AppView chosen on the device is still the only
+one asked. In Swift: `HostSettings.peopleSearch` and `peopleSearchHosts()`,
+`PublicAppView.get`'s `at:` and `timeout:`, and `BskyService`, which keeps
+the minute, so it is made once (`AppServices`). Two things are the app's own:
+a search whose task was cancelled leaves nobody alone, since SwiftUI cancels
+one at each letter typed; and the app names itself to neither host (the
+index's docs ask native apps for an `X-Client` header, which the app doesn't
+send until the owner says so). No words changed ("People on Bluesky", "No one
+on Bluesky matches “x”."). The policy has a line for it, under January 3, the date the
+day's other changes had given it (`Terms.policyDate`, `terms.json`).
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·

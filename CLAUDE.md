@@ -2261,8 +2261,9 @@ rank progress toward that goal through the same `deriveGoalStatus` trackers use
 completion). Joining (D-3) counts it with a compatible tracker of yours by default
 (`utils/challenge.js#compatibleTrackers`, `joinChallenge`), else a fresh public
 tracker cloned from the template (`joinChallengeByClone`); `challengeSelfProgress`
-derives your own standing on-device. Invites search Bluesky
-(`app.bsky.actor.searchActorsTypeahead` on the public AppView) and build an
+derives your own standing on-device. Invites, as every
+search for people, ask `typeahead.waow.tech` and then Bluesky
+(`bskyService.js#searchActorsTypeahead`, data-map §3.7) and build an
 advisory `allowlist` of DIDs. Public standings read the
 `trackerapp_challenge_leaderboard` matview (`services/challengeService.js`;
 `sql/036`: totals, averages, a form's rows or one column, a project's steps,

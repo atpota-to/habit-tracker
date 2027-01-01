@@ -1563,6 +1563,7 @@ and BFF extras.
 | BFF extras (`/spaces/read`, `/spaces/blob` (a photo on a private entry, `oauthClient.spaceBlob` behind `services/privatePhotos.js`), `/oauth/upload-blob`, `/moderation/report`, `/api/stripe/*`, `/push/*`) | `VITE_BACKEND_URL` | throws or `null`s | n/a |
 | Supabase AppView | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, schema `trackerapp` | caught, empty | empty |
 | Public Bluesky AppView | `utils/appViewService.js#getAppViewUrl()` (default `https://public.api.bsky.app`) | `[]`, empty Map, null | n/a |
+| Finding people by name or handle | `utils/appViewService.js#peopleSearchHosts()`: `https://typeahead.waow.tech`, then the row above (§3.7) | the next host, then `[]` and `onError` | n/a |
 | PLC directory | `utils/plcDirectoryService.js#getPlcDirectoryUrl()` | throws | n/a |
 | Someone's PDS | from their DID doc | throws | n/a |
 
@@ -1691,7 +1692,16 @@ rewards that exist).
 ### 3.7 `services/bskyService.js` (PDS; never throws)
 
 `searchActorsTypeahead(query, limit = 8, { onError })` → `[{ did, handle, displayName, avatar }]`
-(empty query → `[]`); `getProfiles(dids)` → `Map<did, { did, handle, displayName, avatar, description }>` (the Bluesky bio, the per-field fallback for `effectiveProfile`; 25 to a
+(empty query → `[]`). The hosts are asked in turn
+(`utils/appViewService.js#peopleSearchHosts`): `typeahead.waow.tech`, a
+community-run index of every Atmosphere account that answers Bluesky's own
+method ([its docs](https://typeahead.waow.tech/docs): no key, 60 questions a
+minute from one person, hidden and taken-down accounts left out), then the
+public AppView where that fails, hasn't answered in two seconds or finds
+nobody. One that failed is left alone for a minute, so the next letter doesn't
+wait for it again. `onError` hears it only when no host answered. An AppView
+chosen on this device (`tracker-appview-url`) is the only one asked.
+`getProfiles(dids)` → `Map<did, { did, handle, displayName, avatar, description }>` (the Bluesky bio, the per-field fallback for `effectiveProfile`; 25 to a
 question, side by side; an answer is remembered for five minutes
 (`utils/briefMemory.js`) and a question on its way is shared for three
 seconds, so one nobody answers holds up nobody else; someone it doesn't know,
@@ -3529,7 +3539,7 @@ never lose an answer):
 
 | Capability | Calls | Mode |
 |---|---|---|
-| Handle field with suggestions (2+ characters, 220 ms) | `useActorSearch` over `searchActorsTypeahead(q, 6)` | PDS |
+| Handle field with suggestions (2+ characters, 220 ms) | `useActorSearch` over `searchActorsTypeahead(q, 6)` (§3.7: `typeahead.waow.tech`, then Bluesky) | NET |
 | Sign in; empty submit focuses the field; show `authError` | `login(handle, { redirectPath })`, the path from `returnPathFor` (§5.2) | NET |
 | Look the account up before leaving (P9.1): Continue → "Is this you?" (its face, "Continue at bsky.social"); no such handle under the field, only when the answer says so; a lookup that failed offers Continue anyway | `screens/accounts/useIdentityLookup.js` over `services/identityService.js#resolveSignInIdentity` (the public AppView's `getProfile`, else `resolveHandle`; the DID document through `utils/plcDirectoryService.js`; the PDS's `/.well-known/oauth-protected-resource`); words `utils/signInIdentity.js`; then `login(signInIdOf(identity), { redirectPath })` | NET |
 | Welcome back: the accounts this device has signed in with, a press signing back in (or switching, when one is still signed in here), Edit's Forget, Use another account | `useAuth()`: `accounts`, `switchAccount(did, { to })`, `signOutAccount`, `forgetAccount`; `screens/accounts/AccountFace.jsx#AccountRow` | NET |
@@ -3559,7 +3569,7 @@ never lose an answer):
 | An overlay that can't open (offline, its code not cached) | `app/OverlayHost.jsx`'s error boundary closes it with a toast (§5.3) | |
 | Focus after a route change, and back to the opener on Back | `app/useRouteFocus.js` (§5.3) | |
 | Search and commands (P24, D-49): `⌘K` or `Ctrl K`, the sidebar's Search, `/` where the page has no search | `openPalette({ query })` → `screens/palette/Palette.jsx` over `hooks/usePalette.js(query)` → `{ groups, options, status, retry }`: `useTrackers` (trackers, folders, dashboards), `useClock`, `useCheckinConfig`, `useNextCheckin`, `useHomeChallenges`, `useSpaces` with `loadSpaceLabel`, `useGroupStore`, `useSettingsTheme`, `useMinute`, `useOnline`, all from what the device holds; `utils/palette.js#paletteItems`, `paletteGroups`, `flatten`, `moveIndex`, `statusWords`, `emptyWords`. A row runs through `app/commands.js#runCommand(run)`: `{ go }` a path, `{ overlay }` the log sheet, a library sheet, New area, New board, Keyboard shortcuts or Accounts, `{ clock }` `startClockWithToast` or `stopClockWithToast`, `{ theme }` `setTheme` and `savePreferences({ theme })`, `{ profile }` `openProfile` | OFF |
-| People in Search and commands, only for a search that begins with `@` or after "Find “x” on Bluesky" is picked (`palette.js#isPeopleQuery`, `peopleOffer`) | `useActorSearch(peopleQuery(q), { limit: 5, minLength: 2 })` (Bluesky's public typeahead, as Find people); failed or offline is said, never read as no one | NET |
+| People in Search and commands, only for a search that begins with `@` or after "Find “x” on Bluesky" is picked (`palette.js#isPeopleQuery`, `peopleOffer`) | `useActorSearch(peopleQuery(q), { limit: 5, minLength: 2 })` (§3.7's search, as Find people); failed or offline is said, never read as no one | NET |
 | Keyboard shortcuts, every key by where it works (`?`, the palette, Settings' row) | `openShortcuts()` → `screens/palette/ShortcutsSheet.jsx`: `utils/shortcuts.js#shortcutGroups({ apple })`, `keysSpoken`; `useCheckinDevice().keyboardShortcuts`, `setKeyboardShortcuts(true)` from "Turn them on" | OFF |
 | New area and New board from anywhere | `openNewArea()`, `openNewBoard()` → the sheets Trackers and the board draw (`screens/trackers/NewArea.jsx`, `screens/boards/BoardSheets.jsx#BoardNameSheet`), the new board opened at `nav.js#boardPath(rkey)`; both ask `useRoom()` as they do there | OFF |
 

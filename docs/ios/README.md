@@ -3972,3 +3972,15 @@ What the research could not confirm without Xcode, and what the build found:
     changed; the app, its widgets and its tests were only parsed (`swiftc -frontend -parse`): not built, not run, not
     seen. To look at on a Mac: Friends and a profile with two sessions of one timer a few minutes apart.
   - The next free numbers are still C-323 and I-161.
+- 2027-01-01 (Linux cloud session, no Xcode), finding people asks an index of every account first (web data-map §3.7):
+  - `BskyService.searchActorsTypeahead` asks `typeahead.waow.tech`, then Bluesky where that fails, is late (2 s) or
+    finds nobody, and leaves a host that failed alone for a minute. `HostSettings.peopleSearchHosts()` says whom; an
+    AppView chosen on the device is asked alone. `00-conventions.md`'s front matter and 03 §2.8.5 have the rules.
+  - `export-trackerkit-data.mjs` was run and wrote nothing but the policy's date (`terms.json`), which is `main`'s too.
+  - No file of the app's target changed. The package was built and its whole suite run on Linux, twice:
+    before `main` was merged in, only the four `TypedNumberTests` checks that fail there did. Over `main` at
+    `cd81957f`, `LexiconFixtureTests` and `LensRoundTripTests` fail too: the lexicons' new `tile`, `places`,
+    `precision` and the challenge's `connection` aren't in the Swift lenses or `Kinds.allowedKeys` yet. This change
+    touches neither. #252, merged in after that, was not built with it.
+  - For a Mac: type a handle at the sign-in and a name in Find people over a real connection, then with
+    `typeahead.waow.tech` blocked.

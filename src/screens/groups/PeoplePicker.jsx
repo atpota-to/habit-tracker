@@ -1,5 +1,5 @@
-// PeoplePicker: find people on Bluesky by name or handle and gather them
-// (hooks/useActorSearch, the public AppView's typeahead), for inviting
+// PeoplePicker: find people by name or handle and gather them
+// (hooks/useActorSearch), for inviting
 // people to a challenge or adding members to a group (P5.4, P6.10).
 //
 //   <PeoplePicker value={people} onChange={setPeople} label="Invite people" />

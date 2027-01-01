@@ -1299,9 +1299,9 @@ the sign-in field 2 with limit 6; `PeoplePicker` keeps the default 1 with
 limit 6); each change waits 220 ms; a late answer for an older query is
 dropped; the last answer stays while the next is pending; `exclude` (DIDs
 or `{ did }` rows) filters without searching again. Calls
-`bskyService.searchActorsTypeahead(q, limit, onError:)` (PDS, the public
-Bluesky AppView via `appViewService`, never throws; `onError` hears a
-non-2xx answer or a throw). `results`, `loading`, `settled` (the answer for
+`bskyService.searchActorsTypeahead(q, limit, onError:)` (`typeahead.waow.tech`,
+then the public Bluesky AppView, 03 §2.8.5; never throws; `onError` hears a
+search neither answered). `results`, `loading`, `settled` (the answer for
 the current query is in), `failed` (that answer was the search not
 answering, not "nobody matches"), `retry()` (asks again with the same
 query: `failed` holds while it does, with `loading`, so the line and its
