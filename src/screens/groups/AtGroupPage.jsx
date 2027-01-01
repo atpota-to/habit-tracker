@@ -87,6 +87,7 @@ import { isTouchDevice } from '../../utils/device.js'
 import {
   canChangeRoles,
   canRemove,
+  countsAsMember,
   metaSpaceOf,
   groupName,
   joinPolicyWords,
@@ -670,7 +671,7 @@ export default function AtGroupPage({ groupRef }) {
   const online = useOnline()
   const offline = online === false
   const store = useGroupStore()
-  const { did, status, entry, member, abilities, manages, trackerSpace, asked, invite, retry } = useAtGroup(groupRef)
+  const { did, status, entry, member, abilities, manages, trackerSpace, asked, invite, mine, retry } = useAtGroup(groupRef)
   const avatarUrl = useGroupAvatar(did, entry?.profile?.about?.avatar)
   const tracker = useTrackerSpaceGroup(member ? trackerSpace : null, now)
   const [sheet, setSheet] = useState(null) // 'join' | 'edit' | 'policy' | 'invite' | { roles } | { remove } | 'leave'
@@ -737,7 +738,8 @@ export default function AtGroupPage({ groupRef }) {
   const handle = entry?.handle || (!/^did:/.test(String(groupRef || '')) ? String(groupRef).replace(/^@/, '') : null)
   const name = groupName(entry?.profile, handle)
   const policy = entry?.profile?.config?.joinPolicy || null
-  const state = joinState({ member: !!member, confirmed: member?.confirmed, pending: asked, invited: !!invite, joinPolicy: policy })
+  const inside = countsAsMember({ member, mine, roster: entry?.roster, rosterState: entry?.rosterState })
+  const state = joinState({ member: inside, confirmed: member?.confirmed, pending: asked, invited: !!invite, joinPolicy: policy })
   const count = memberCount(entry)
   const groupSession = entry?.session || null
   const signedIn = !!groupSession?.signedIn

@@ -576,6 +576,17 @@ export function joinState({ member = false, confirmed = null, pending = false, i
   return 'unknown'
 }
 
+/**
+ * Whether the group's page draws you as one of its members. The member list
+ * says, once it is read. Until then a group among your own (`mine`) is one
+ * you're in, so Join is never offered to somebody already inside; a group that
+ * answered that its list isn't yours to read is one you aren't in any more.
+ */
+export function countsAsMember({ member = null, mine = false, roster = null, rosterState = 'idle' } = {}) {
+  if (member) return true
+  return mine && !roster && rosterState !== 'closed'
+}
+
 /** The button and the line for a join state. `action` null: nothing to press. */
 export function joinWords(state) {
   switch (state) {
