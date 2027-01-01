@@ -53,6 +53,7 @@ const R = await import('../src/utils/readings.js')
 const { readOccurrence } = await import('../src/utils/checkin.js')
 const U = await import('../src/utils/units.js')
 const AR = await import('../src/utils/areas.js')
+const LIB = await import('../src/utils/library.js')
 const { buildSpaceRecordUri, buildSpaceUri } = await import('../src/utils/spaceUri.js')
 
 let failed = 0
@@ -459,6 +460,61 @@ group('plan · who sees each one', () => {
   eq(F.stillToPick(picks, visOf).map((i) => i.key), ['sleep'], 'finishing waits for the ones nobody has answered')
   eq(F.stillToPick(picks, visOf, (i) => i === by.sleep), [], 'never for one a replay already tracks')
   ok(![...I.ideaIndex().values()].some((i) => H.hasOpenHeart(i.preset)), 'no idea is a workout with heart rate, which this step couldn’t ask about')
+})
+
+// A private space (2027-01-01): the third choice on D0b where spaces work.
+group('plan · a private space, where spaces work', () => {
+  const SPACE = buildSpaceUri('did:plc:me', 'app.ethogram.personal', 'self')
+  const books = { id: 'app:books', label: 'Books', asked: false, preset: { substrate: 'number', inputMethod: 'value', name: 'Books', icon: '📚', connection: LIB.libraryConnection('books') } }
+  const films = { id: 'app:films', label: 'Films', asked: false, preset: { substrate: 'number', inputMethod: 'value', name: 'Films', icon: '🎬', connection: LIB.libraryConnection('films') } }
+  // Who is offered it.
+  ok([...I.ideaIndex().values()].every((i) => F.spaceOffered(i)), 'every idea may be kept in one')
+  ok(!F.spaceOffered(books) && !F.spaceOffered(films) && !F.spaceOffered(null), 'never Books or Films: their records are public in their apps (D-31)')
+  eq(F.whoChoices(by.mood, { spaces: true }), ['public', 'unlisted', 'space'], 'the third choice, last')
+  eq([F.whoChoices(by.mood), F.whoChoices(by.mood, { spaces: false }), F.whoChoices(books, { spaces: true })], [['public', 'unlisted'], ['public', 'unlisted'], ['public', 'unlisted']], 'not where spaces don’t work, nor for Books')
+  // What a choice comes to.
+  const on = { spaces: true }
+  eq([F.visibilityFor(by.running, 'space', 'public', on), F.visibilityFor(by.mood, 'space', 'public', on)], ['space', 'space'], 'chosen, it is the answer, a health one’s too')
+  eq([F.visibilityFor(by.running, undefined, 'public', on), F.visibilityFor(by.mood, undefined, 'public', on), F.visibilityFor(by.running, 'unlisted', 'public', on)], ['public', null, 'unlisted'], 'nothing chosen starts as before; the other two as chosen')
+  eq([F.visibilityFor(by.running, 'space', 'public'), F.visibilityFor(by.mood, 'space', 'unlisted', { spaces: false }), F.visibilityFor(books, 'space', 'public', on)], [null, null, null], 'chosen where it isn’t offered any more: asked again, never the Public it would have started on')
+  eq(F.stillToPick([by.running, by.mood], (i) => F.visibilityFor(i, 'space', 'public')).map((i) => i.key), ['running', 'mood'], 'and Finish waits for it')
+  // No check-in asks about one.
+  const apart = (...keys) => ({ inSpace: (i) => keys.includes(i.key) })
+  const p1 = F.planCheckins([by.running, by.mood], times(true, false), apart('mood'))
+  eq([p1.checkins.map((c) => c.ideas.map((i) => i.key)), p1.apart.map((i) => i.key), p1.askable.map((i) => i.key)], [[['running']], ['mood'], ['running']], 'the private one is apart, in no check-in')
+  eq(F.joinSentence(p1), 'Running joins the evening check-in. You can move it later. Mood stays on Trackers: a check-in is a public record, so it can’t ask about a tracker in a private space.', 'said last, with its reason')
+  eq(F.firstCheckin(p1, new Date(2026, 9, 18, 20, 20)), { id: 'evening', count: 1, sub: 'One question, under a minute' }, 'First check-in counts only what it asks')
+  const p2 = F.planCheckins([by.mood, by.sleep], times(true, true), apart('mood', 'sleep'))
+  eq([p2.checkins.length, F.firstCheckin(p2)], [0, null], 'all private: no check-in to make or open')
+  eq(F.joinSentence(p2), 'Mood and Sleep stay on Trackers: a check-in is a public record, so it can’t ask about a tracker in a private space.', 'and the line says why')
+  const p3 = F.planCheckins([...four, by.bluesky, by.sleep], times(true, false), apart('sleep'))
+  eq(F.joinSentence(p3), 'All four join the evening check-in. Bluesky posts stays on Trackers. You can move any of them later. Sleep stays on Trackers: a check-in is a public record, so it can’t ask about a tracker in a private space.', 'after what counts itself')
+  const p4 = F.planCheckins([by.sleep, by.weight, by.running], times(true, true), apart('sleep', 'weight'))
+  eq(p4.checkins.map((c) => [c.id, c.ideas.map((i) => i.key)]), [['evening', ['running']]], 'the morning ones private: nothing left for a Morning')
+  const p5 = F.planCheckins([by.running, by.mood], times(false, false), apart('mood'))
+  eq(F.joinSentence(p5), 'No check-in for now. Each one logs in one tap from Trackers.', 'no check-in at all: that line covers it')
+  const five = ['running', 'water', 'mood', 'reading', 'sleep'].map((k) => by[k])
+  ok(F.joinSentence(F.planCheckins(five, times(true, false), apart('running', 'water', 'mood', 'reading', 'sleep'))).startsWith('Five of them stay on Trackers: '), 'past three, a count')
+  eq(F.planCheckins(four, times(true, false)).apart, [], 'none private: apart is empty, and the plan is as it was')
+  eq(F.checkinWrites(p1, { 'idea:running': 'at://me/n/run', 'idea:mood': buildSpaceRecordUri(SPACE, 'did:plc:me', 'app.ethogram.number', 'mood') }, null).map((w) => w.trackers), [['at://me/n/run']], 'and a check-in write never names it')
+  eq(F.checkinWrites(F.planCheckins([by.mood], times(true, false)), { 'idea:mood': buildSpaceRecordUri(SPACE, 'did:plc:me', 'app.ethogram.number', 'mood') }, null), [], 'even when the plan was wrong about it')
+  // What is made.
+  const now = new Date(2026, 9, 18, 20, 20)
+  const vis = { 'idea:running': 'public', 'idea:mood': 'space', 'idea:workouts': 'space' }
+  const items = F.seedItemsFor([by.running, by.mood, by.workouts], vis, { now, space: SPACE })
+  eq(items.map((x) => [x.id, x.space || null, x.fields.visibility]), [['idea:running', null, 'public'], ['idea:mood', SPACE, 'unlisted'], ['idea:workouts', SPACE, 'unlisted']], 'a private one carries the space, and is never stamped Public')
+  ok(!('space' in items[0]), 'the others carry none')
+  ok(items[2].fields.fields.every((f) => !('visibility' in f)) && items[1].fields.prompt === 'How was today, overall?', 'its fields are the idea’s, built as for a space')
+  eq(JSON.stringify(F.seedItemsFor([by.running], vis, { now, space: SPACE })), JSON.stringify(F.seedItemsFor([by.running], vis, { now })), 'a public one is made the same with or without a space to hand')
+  eq(F.seedItemsFor([by.running, by.mood, by.workouts], vis, { now }).map((x) => x.id), ['idea:running'], 'with no space to go to, a private one is left out: never made in the public repo')
+  for (const bad of ['at://did:plc:me/app.ethogram.number/x', buildSpaceUri('did:plc:me', 'app.ethogram.group', '3kgroup'), 'personal', true]) eq(F.seedItemsFor([by.mood], vis, { now, space: bad }), [], `nor into anything but the personal space (${bad})`)
+  eq(F.seedItemsFor([books, by.mood], { 'app:books': 'space', 'idea:mood': 'space' }, { now, space: SPACE }).map((x) => x.id), ['idea:mood'], 'nor Books, whatever was asked')
+  const songs = { id: 'app:music', label: 'Songs played', asked: false, suggestion: true, past: 30, preset: { substrate: 'number', inputMethod: 'value', name: 'Songs played', icon: '🎵', connection: { collection: 'fm.teal.feed.play', metric: 'count', dateField: 'playedTime' } } }
+  const [song] = F.seedItemsFor([songs], { 'app:music': 'space' }, { now, space: SPACE })
+  ok(song?.space === SPACE && song.fields.connection?.collection === 'fm.teal.feed.play', 'one that counts another app’s records may be kept in one')
+  // The words.
+  ok(/^A private space /.test(F.SPACE_MEANS) && !/encrypt/i.test(F.SPACE_MEANS) && !EM_DASH.test(F.SPACE_MEANS), 'what it means, leaving "encrypted" to the one sentence that follows it')
+  for (const p of [p1, p2, p3, p4, p5]) ok(!EM_DASH.test(F.joinSentence(p)), 'no em dash')
 })
 
 group('plan · seed items through the New tracker producer', () => {

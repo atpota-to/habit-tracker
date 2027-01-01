@@ -384,6 +384,14 @@
   color: var(--ink-2);
 }
 
+/* What A private space means, under the first two: the step's weight, not
+   PrivacyNote's, so the two paragraphs read as one explanation. */
+.whoSpace {
+  margin: 0 0 4px;
+  padding: 0 6px;
+  font-weight: var(--fw-medium);
+}
+
 .whoList {
   margin: 0;
   padding: 0;

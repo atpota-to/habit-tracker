@@ -22,7 +22,12 @@
 // D-36: only what the profile step showed), the trackers (seedOnboarding, with
 // the question and the visibility chosen, through the New tracker producer:
 // utils/firstRun.js#seedItemsFor; one suggested from another app starts with
-// some of its past, the item's `past`, brought in behind the scenes), the areas (D-27: one per area template
+// some of its past, the item's `past`, brought in behind the scenes; one
+// chosen for A private space is made in the account's personal space, which
+// Finish makes first, over the network, before anything else is written, as
+// New tracker does: offline with no space yet, or when it can't be made,
+// Finish stops there and says so, and nothing chosen private is ever made
+// in the public repo; no check-in asks about it), the areas (D-27: one per area template
 // that two of the picks come from, utils/areas.js#firstRunAreas, written
 // through utils/firstRun.js#areaWrites by createArea, quietly, or the area of
 // that name extended on a replay by setAreaMembers; SetupStep says so in one
@@ -41,7 +46,7 @@
 // completes onboarding. With nothing picked or typed it is immediate; once
 // there is something to lose it asks first ("Skip setting up?").
 // Everything rides the offline-first store, so it finishes offline too
-// (a picked picture is the one thing that needs a connection).
+// (a picked picture needs a connection, and so does a first private space).
 //
 // Phone: D0a's top row (the mark, or Back, then the sync words while there
 // are any, "1 of 3" and Skip: spec 10.5's top right, so they never push the
@@ -62,6 +67,7 @@ import { useBskyGraph } from '../../hooks/useBskyGraph.js'
 import { useAppSuggestions } from '../../hooks/useAppSuggestions.js'
 import { commitOnboardingProfile, useProfileDraft } from '../../hooks/useProfileDraft.js'
 import { syncReminders } from '../../hooks/useReminders.js'
+import { PRIVATE_SPACE_OFFLINE } from '../../hooks/useTrackerSettings.js'
 import {
   areaGateFor,
   areaMembersOf,
@@ -77,6 +83,7 @@ import {
   useTrackers,
 } from '../../state/trackerStore.js'
 import { closeOnboarding, openOnboarding } from '../../state/onboardingStore.js'
+import { ensurePersonalSpace, getSpaceState, useSpaces } from '../../state/spaceStore.js'
 import { deviceSettingsFor, getCheckinDevice, setCheckinDevice } from '../../state/checkinDevice.js'
 import { useOnline } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -93,8 +100,9 @@ import {
   plannedCounts,
   seedItemsFor,
   startTimes,
-  startVisibility,
   stillToPick,
+  visibilityFor,
+  whoChoices,
 } from '../../utils/firstRun.js'
 import { customIdea, findIdea, ideaIndex } from '../../utils/firstRunIdeas.js'
 import { pastLine } from '../../utils/appSuggestions.js'
@@ -245,11 +253,21 @@ export default function FirstRun() {
   const ideas = picked.map((id) => index_.get(id)).filter(Boolean)
   const have = useCallback((i) => !!alreadyTracking(i, store.trackers), [store.trackers])
   const defaultVis = useDefaultVisibility()
-  const visibilityOf = (i) => vis[i.id] || startVisibility(i, defaultVis)
+  // A private space is a choice only where spaces work on this account (and
+  // never for Books or Films): utils/firstRun.js#whoChoices.
+  const spaces = !!useSpaces().supported
+  const choicesOf = (i) => whoChoices(i, { spaces })
+  const visibilityOf = (i) => visibilityFor(i, vis[i.id], defaultVis, { spaces })
   // A health pick has no start: finishing waits until each is answered (D-35).
   const unpicked = stillToPick(ideas, visibilityOf, have)
   const missingId = `${titleId}-missing`
-  const plan = planCheckins(ideas, times)
+  // No check-in asks about a tracker in a space: one chosen for it here, or
+  // one a replay already keeps in one.
+  const apart = (i) => {
+    const t = alreadyTracking(i, store.trackers)
+    return t ? isSpaceUri(t.uri) : visibilityOf(i) === 'space'
+  }
+  const plan = planCheckins(ideas, times, { inSpace: apart })
   const areas = useMemo(() => firstRunAreas(ideas), [ideas])
   const sentence = joinSentence(plan)
   const existingUris = useMemo(() => {
@@ -302,7 +320,11 @@ export default function FirstRun() {
     if (busy) return
     setBusy(which)
     try {
-      await fn()
+      // false: it stopped before writing anything and said why, so the step stays.
+      if ((await fn()) === false) {
+        setBusy(null)
+        return
+      }
     } catch (e) {
       console.warn('first run: finishing failed', e)
       pushToast('Couldn’t finish setting up. Your picks are still here, so try again.', 'error')
@@ -334,6 +356,36 @@ export default function FirstRun() {
     }
     finishWith(async () => {
       const now = new Date()
+      // The trackers a replay, or an earlier try, already has: none is made again.
+      const uris = new Map(seeded.current)
+      const skipIds = new Set(uris.keys())
+      for (const i of ideas) {
+        const t = alreadyTracking(i, store.trackers)
+        if (t && !uris.has(i.id)) {
+          uris.set(i.id, t.uri)
+          skipIds.add(i.id)
+        }
+      }
+      const visibility = Object.fromEntries(ideas.map((i) => [i.id, visibilityOf(i)]))
+      // 0. The private space, for the picks kept in one: made on first use,
+      // over the network, before anything is written (as New tracker does).
+      // Without it Finish stops here: one chosen private is never made in
+      // the public repo.
+      let space = null
+      if (ideas.some((i) => !skipIds.has(i.id) && visibility[i.id] === 'space')) {
+        space = getSpaceState().personal || null
+        if (!space && online === false) {
+          pushToast(PRIVATE_SPACE_OFFLINE, 'error')
+          return false
+        }
+        if (!space) space = await ensurePersonalSpace()
+        if (!space) {
+          // It said why, unless spaces stopped working here: then the pick
+          // is open again, and the foot asks for it.
+          setTried(true)
+          return false
+        }
+      }
       // 1. The profile ("Use Bluesky" writes nothing).
       if (showProfile) {
         const m = bsky ? mode : 'fresh'
@@ -349,17 +401,7 @@ export default function FirstRun() {
       // and changes something.
       if (graphShown && (graphValue.follows !== graphNow.follows || graphValue.blocks !== graphNow.blocks)) await setBskyGraph(graphValue, graph.read)
       // 2. The trackers, each once (a replay keeps what it has).
-      const uris = new Map(seeded.current)
-      const skipIds = new Set(uris.keys())
-      for (const i of ideas) {
-        const t = alreadyTracking(i, store.trackers)
-        if (t && !uris.has(i.id)) {
-          uris.set(i.id, t.uri)
-          skipIds.add(i.id)
-        }
-      }
-      const visibility = Object.fromEntries(ideas.map((i) => [i.id, visibilityOf(i)]))
-      const items = seedItemsFor(ideas, visibility, { now, skip: skipIds })
+      const items = seedItemsFor(ideas, visibility, { now, skip: skipIds, space })
       for (const it of items) {
         const [t] = await seedOnboarding([it], [])
         if (!t?.uri) break // no room for the rest (D-43), and the store said so
@@ -528,6 +570,7 @@ export default function FirstRun() {
         pastLine={pastLine(ideas.filter((i) => !have(i)))}
         visibilityOf={visibilityOf}
         onVisibility={(i, v) => setVis((x) => ({ ...x, [i.id]: v }))}
+        choicesOf={choicesOf}
         missing={unpicked}
         missingId={tried ? missingId : undefined}
       />
