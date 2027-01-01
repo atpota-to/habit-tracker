@@ -16,6 +16,9 @@ Settings (`screens/settings/SettingsRows.jsx`). Each opens the Support sheet
 - **Patreon**: a plain outbound link (no tracking); a Patreon supporter's
   badge is entered by hand (Patreon, below).
 
+Two more ways in cost nothing: a list admins keep, and a membership of
+Anisota ("Full access without paying", below).
+
 All are optional. If neither Stripe nor Patreon is configured (no
 `VITE_BACKEND_URL`, or the backend's status says Stripe isn't set up, and
 `VITE_PATREON_URL` is empty) and you aren't a supporter, neither the card,
@@ -97,6 +100,60 @@ limit nobody can lift is a wall.
   it limits nothing.
 - **To turn them off:** unset both and redeploy the backend. Each app takes the
   new answer the next time it opens or comes back to the front.
+
+## Full access without paying (D-55)
+
+Everything a supporter has, for two kinds of people who don't pay (`sql/037`):
+
+| | Who | Where it is | How it starts and ends |
+|---|---|---|---|
+| `grant` | people on a list admins keep | a row each in `trackerapp_supporter_entitlements` (`provider = 'grant'`, `external_id` the DID, `tier` `admin` or `member`) | Settings → **People with full access**, or the statement below |
+| `anisota` | every current member of Anisota | nothing of ours: the private view `trackerapp_anisota_members` reads `public.membership_tiers`, which Anisota's server keeps in the same Supabase project | by itself, with the membership there |
+
+**The first admin** is made by hand, in the Supabase SQL editor:
+
+```sql
+select trackerapp.trackerapp_set_access('did:plc:…', 'admin');
+```
+
+It answers `ok`. From then on an admin does it in the app, at
+`/settings/access`, by name or handle. By hand, `'member'` gives full access and
+`null` takes it away (`last_admin` means it was refused: the list always keeps
+one admin).
+
+- **Who is an Anisota member**: a row whose `tier` is `cocoon`, `moth`,
+  `lepidopterist` or `team`, the same four Anisota's server counts
+  (`anisota-cocoon`, `lib/membership.js`). That covers Stripe subscriptions,
+  people put on one of its lists by hand, and its team. A cancelled membership
+  is a member until the period ends, since Anisota's row changes only then.
+  **If Anisota adds a tier, add it here too**: `sql/037`'s view and
+  `check-access`.
+- **Patrons of Anisota's old Patreon** who have never opened Anisota since have
+  no row there, so nothing here knows them. Opening Anisota once makes one, or an
+  admin adds them here.
+- **The badge** (`trackerapp_supporters`) has both, but only for accounts that
+  have used Ethogram (two kinds of public record, the rule of 032's
+  `trackerapp_accounts_here`): the view is open to anyone, and must not be a list
+  of Anisota's members. It never says which way.
+- **When it ends**, the badge goes at once and the free limits wait 30 days
+  from then, as for any support (`endedAt`: when an admin took it away, or when
+  Anisota's row last changed for someone who had paid).
+- **`/api/stripe/status`** reads both. `source` is `anisota` or `grant` only when
+  nothing that is paid for counts, so a subscription is always the one the sheet
+  offers to manage; `sources` has every one; `admin: true` is said to an admin. If
+  the view can't be read, whoever has other support keeps it and anyone else is
+  told "unknown" (503), never "not a supporter".
+- **The server** is `backend/lib/access.js` behind `GET` and `POST
+  /api/admin/access`. Every call asks the database whether the session's account
+  is an admin now, and the one write, `trackerapp_set_access`, asks again in the
+  same transaction. `GET` answers the list (DIDs and roles) and how many Anisota
+  members there are, never who.
+- **Delete account** deletes a `grant` row; Anisota's are Anisota's.
+- **Anisota's migrations**: one that drops `public.membership_tiers`, or changes
+  the type of a column the view reads, is refused while the view stands on it.
+  037's header says what to drop first; run 037 again after.
+- **Checks**: `cd backend && npm run check` runs `check-access` (the SQL for real,
+  over PGlite, and the endpoint); `node scripts/check-full-access.mjs` the web.
 
 ## How it fits together
 
@@ -292,7 +349,9 @@ header ("BEFORE APPLYING"): it lists anything else built on
 table. Once 027 is applied, 016 can't be run again (it stops at its index on
 what is now a view). Then `sql/028_account_deletion.sql`, before the backend
 that deletes accounts, and **again after any later run of 027**
-(`docs/SETUP.md` §1).
+(`docs/SETUP.md` §1). Then `sql/037_full_access.sql`, after 034 and before the
+backend that reads it, and again after any later run of 027 or 028: it makes
+`trackerapp_supporters` and `trackerapp_delete_account` again.
 
 **On the shared project both are applied**: 027 on 2026-12-17, minutes
 after the backend from PR #174 went live (its BEFORE APPLYING query listed

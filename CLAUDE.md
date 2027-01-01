@@ -43,7 +43,7 @@ Trackers · Friends · You), specified in `docs/design/`:
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-56, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's and D-56's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's and D-56's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -155,6 +155,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   a space, D-50), `api/push/*` (check-in
   reminders), `api/moderation/report.js` (private reports), `api/stripe/*`
   and `api/appstore/*` (supporters through Stripe and the App Store),
+  `api/admin/access.js` (who has full access without paying, for an admin; D-55),
   `api/account/delete.js` (Delete account), `api/account/terms.js` and
   `api/account/email.js` (accepting the terms, the account's email choices),
   `api/email/*` (sending through Resend), `api/groups/*` (Atmosphere
@@ -196,7 +197,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `035`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `037` (no `036`): `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
@@ -213,7 +214,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   032's `trackerapp_account_dids` again: after any re-run of `028`, `031` or
   `032`, run `034` again). `032` is Bluesky follows and blocks, `033` the view the
   feeds read (one that adds a column to the entry table makes it again), `035`
-  the levels view under D-46's scoring. All objects live in a dedicated **`trackerapp` Postgres schema**
+  the levels view under D-46's scoring, `037` full access without paying
+  (D-55; it makes 027's `trackerapp_supporters` and 028's
+  `trackerapp_delete_account` again: after any re-run of `027_supporters_apple` or
+  `028`, run `037` again). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
@@ -400,7 +404,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   line, who is shown the card and who the row, the words of a supporter
   badge's sheet, "no ads" never up front or among what support gives, the
   privacy policy still making the promise; the service and the hook keeping
-  the prices through a failed read; the harness's `--prices`); trackers
+  the prices through a failed read; the harness's `--prices`); people with full
+  access `check-full-access` (`utils/fullAccess.js`, D-55: what an answer reads
+  as, the order, the only admin, the words; what the Support sheet, its row, your
+  badge and the limits say to someone who doesn't pay; the service and the hook
+  over a fake backend, a failed read never an empty list; the row an admin's and
+  Settings' alone); trackers
   suggested from the account's
   other apps `check-app-suggestions` (`utils/appSuggestions.js`: the
   catalogue, a suggestion by the dates inside the records, teal.fm's two
@@ -469,7 +478,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-refresh-lock`, when a token read takes the account's lock, over the real
   OAuth library; `check-session`, `/oauth/session`'s reads and the preflight's
   two hours; `check-skip-build`, when Vercel may skip a push;
-  `check-appstore`, App Store supporters; `check-account-delete` and
+  `check-appstore`, App Store supporters; `check-access`, full access without
+  paying, `sql/037` run for real; `check-account-delete` and
   `check-account-sql`, Delete account; `check-account-terms`, accepting
   the terms, the `ENABLE_EMAIL` switch and its ladder, the address kept at
   sign-in and `withheld`; `check-spaces` and `check-groups`).
@@ -540,7 +550,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
   or one read: `hold:alex/listRecords` holds a page's entries while its record
   answers), `--referral`, `--share`,
-  `--stripe`, `--limits <trackers>[/<boards>]` (the free limits, D-43),
+  `--stripe` (`anisota`, `granted` and `anisota-ended` for someone who doesn't
+  pay), `--access list|alone|denied|fail` (an admin's list of people with full
+  access, D-55), `--limits <trackers>[/<boards>]` (the free limits, D-43),
   `--prices usd|cents|jpy|monthly|failed|none` (what the plans cost in that
   answer, D-47: made-up figures, the real ones are Stripe's), `--pictures`
   (faces and covers as flat colours; an address the real servers wouldn't
@@ -1150,6 +1162,9 @@ in both apps, the iOS one written on Linux.
 Phase 29 is the people you follow on Bluesky, from Friends, and a profile
 that isn't here yet (P29.1 to P29.3, D-56), on the web only: "Bluesky
 follows from Friends", below.
+Phase 30 is full access without paying (P30.1 to P30.3, D-55), for a list admins
+keep and for Anisota's members: under "Supporters", below; `sql/037` waits for
+the owner.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1192,7 +1207,7 @@ the record permalink `/profile/:actor/:nsid/:rkey[/history|/log|/edit[/:section]
 and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry,
 and your own folder's permalink as its area's page, `screens/area/`; someone
 else's opens their profile);
-`/settings` with `/blocked`, `/spaces`, `/invites` and `/delete-account`; `/notifications`,
+`/settings` with `/blocked`, `/spaces`, `/invites`, `/access` (an admin's) and `/delete-account`; `/notifications`,
 `/achievements`, `/leaderboard`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
 `/friends/groups/new`, `/friends/groups/new-group`; `/sign-in` and
 `/create-account`, which go to `/` once signed in. The legacy paths redirect
@@ -2678,6 +2693,26 @@ what support gives: nobody is shown one. Stripe returns to
 `/settings?support=…` (`hooks/useSupportReturn.js`); the badge is under Public
 profiles. Preview: `--stripe configured --limits 12/2`, `--prices`.
 
+**Full access without paying** (P30, D-55; `docs/SUPPORTERS.md`, "Full access
+without paying"). Two more sources in that union, `sql/037`. **`grant`**: people
+on a list admins keep, a row each of `trackerapp_supporter_entitlements`, its
+`tier` the role (`admin` may change the list, `member`), written only by
+`trackerapp_set_access`, which checks the asker and never takes the last admin
+off; the first admin is made by hand in the SQL editor. **`anisota`**: every
+current member of Anisota, read live through the private view
+`trackerapp_anisota_members` over its `public.membership_tiers` (the same
+Supabase project; nothing copied or written; a tier Anisota adds is added to the
+view). The public badge view lists either only once the account has used this
+app, so it is never a list of Anisota's members. The status's `source` names one
+of them only where nothing paid for counts, and `utils/supportPitch.js#supportVia`
+is how a screen asks: whoever doesn't pay is never thanked for paying nor told
+their support ended (`limits.js#endedWords`, the reading's `via`). `admin` in the
+status decides only what is drawn; `backend/lib/access.js` asks again on every
+call. UI: `/settings/access` (`screens/settings/Access.jsx`,
+`hooks/useFullAccess.js`, `services/accessService.js`, `utils/fullAccess.js`), a row
+in Settings for an admin, never on You; spec §6, §10.62. iOS has the words and not
+the page (iOS spec 00, C-322, I-156). Preview: `--access list`, `--stripe anisota`.
+
 **Free limits** (P18, D-43; `docs/SUPPORTERS.md`, "The free limits"). Without
 supporting the app, so many active trackers and custom boards can be used at
 once (10 and 2 as decided); no feature is paid. The numbers are the backend's
@@ -3028,7 +3063,8 @@ theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
 through `sql/035` is applied, 034 and 035 on 2026-12-31; the lexicons are published
-from `main` since 2027-01-01, `docs/SETUP.md` §7; `ENABLE_EMAIL` is on in
+from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` and the first admin
+are the owner's to do, `docs/SETUP.md`'s status; `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,
