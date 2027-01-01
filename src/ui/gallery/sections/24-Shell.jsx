@@ -70,6 +70,7 @@ function Desk({ start, checkin, sync, title, text, navLabel }) {
       <Sidebar
         className={s.sideFrame}
         navLabel={navLabel}
+        stage="Beta"
         items={ITEMS}
         current={current}
         onNavigate={(id, e) => {

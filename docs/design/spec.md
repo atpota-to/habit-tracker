@@ -423,9 +423,9 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 ### 4.2 Desktop (≥ 1000px)
 
 - **Sidebar**, 232px, white with a rule on its right edge, sticky:
-  brand · **Search** (`⌘K`, `Ctrl K` off Apple's: it opens Search and
-  commands, §6) · nav (44px items, active `--fill-on`) · **New tracker**
-  (`N`) · on pages other than Home, the next check-in as a dark "6 to go ·
+  brand, with its Beta tag (§7) · **Search** (`⌘K`, `Ctrl K` off Apple's:
+  it opens Search and commands, §6) · nav (44px items, active
+  `--fill-on`) · **New tracker** (`N`) · on pages other than Home, the next check-in as a dark "6 to go ·
   Start" button · your account at the bottom.
 - **Main**, centred, max 1120px. Page title 40–44px with tools on the right.
 - **A sub-page of rows** (Settings and its pages, Check-ins and a check-in's
@@ -2179,7 +2179,8 @@ Just you).
   nothing under them (§10.49). Its rows
   beyond D16's are §10.15. The Settings page adds Post to Bluesky as you
   log, Vibrate on a tap (on a touch device that can), Bluesky follows and
-  blocks (§10.38), Agent access, Replay first run and the version.
+  blocks (§10.38), Agent access, Replay first run, that the app is in beta
+  (§7) and the version.
 - **Edit profile** uses first run's words: Picture, Choose a picture (and
   Banner, Choose a banner), About you, and offline "You're offline. A picture
   needs a connection to save. The rest saves now and syncs later." (first
@@ -2784,6 +2785,17 @@ Just you).
   rounded to 24. A checkpoint is a checkpoint, never a milestone (a
   project's steps are its milestones).
 - A setting that can't change says why ("fixed once you log").
+- **Beta** (the owner's ask, 2027-01-01; not drawn). While the app is one, a
+  tag says so beside its name wherever a screen draws the name: the
+  landing's header, a public page's bar, the sign-in pages, the terms step,
+  first run's top row on a phone, and the sidebar. It is the 22px badge chip
+  (`Chip tone="badge"`), not a control, and a reader hears "Ethogram Beta"
+  on the landing, in the public bar and in the sidebar. A phone signed in
+  never draws the name, so Settings' About says it in a line over the
+  version, at every size: "Ethogram is in beta, and parts of it may change."
+  Both are `constants/app.js#APP_STAGE` (`APP_STAGE_LINE`): empty it and both
+  go. It is never part of the name: not in the tab's title, the manifest, the
+  splash, a link's card or a post. The web only (`docs/ios/app-review.md`).
 - Keep copy that changes what you do; cut copy that explains the design.
 
 ## 8. Accessibility
