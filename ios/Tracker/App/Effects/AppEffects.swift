@@ -14,7 +14,9 @@ struct AppEffects: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .task { await container.start() }
+            // The system may make the scene with the app in the background:
+            // coming into view is what reads the account then.
+            .task { await container.start(reading: scenePhase != .background) }
             .task { await container.watchers.run() }
             .onChange(of: scenePhase, initial: true) { _, phase in
                 // What a pass couldn't send is tried again only in view.

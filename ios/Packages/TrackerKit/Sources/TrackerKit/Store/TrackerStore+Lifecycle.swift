@@ -13,7 +13,12 @@ public extension TrackerStore {
     /// resync starts. For the account already bound it only takes a handle it
     /// lacked; another one's is reset first. One whose deletion has begun is
     /// never bound (docs/design/account-deletion.md §7).
-    func initialize(did next: String, handle: String?) {
+    ///
+    /// - Parameter reading: false where the app was started in the background
+    ///   for one thing: what this device saved is painted, and the account isn't
+    ///   read until something asks (`readIfUnread`, `foregroundResync`). With
+    ///   nothing saved it is read all the same.
+    func initialize(did next: String, handle: String?, reading: Bool = true) {
         guard !next.isEmpty else { return }
         if let did, did != next { reset() }
         guard mayWrite(next) else { return }
@@ -37,8 +42,14 @@ public extension TrackerStore {
         for op in queued { journal.write(op) }
         noteOccurrencesHeld()
         sync.set(online: isOnline, pending: outbox.pending(for: next))
-        // The session has just been asked about.
-        startResync(launch: true)
+        // Its session has just been asked about, or is (`sessionStands`).
+        if reading || status != .ready { startResync(launch: true) }
+    }
+
+    /// The first read of the account, where `initialize` left it out.
+    func readIfUnread() {
+        guard did != nil, lastResyncAt == nil else { return }
+        startResync()
     }
 
     /// Reads what this device saved of an account off the main actor, before
@@ -247,9 +258,10 @@ public extension TrackerStore {
     }
 
     /// The device went online or offline. The app sets `SyncStatus.online`
-    /// first, signed in or out; back online, a bound account is read again.
+    /// first, signed in or out; back online, a bound account is read again,
+    /// but for one a start in the background hasn't read yet.
     func connectivityChanged(online: Bool) {
-        guard online, did != nil else { return }
+        guard online, did != nil, lastResyncAt != nil else { return }
         startResync()
     }
 

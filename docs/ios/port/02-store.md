@@ -4675,7 +4675,9 @@ public final class TrackerStore {
               connectivity: any ConnectivityProvider, haptic: @escaping @MainActor (HapticKind) -> Void)
 
   // ---- lifecycle ----
-  public func initialize(did: String, handle: String?)            // initTrackers (the agent lives in `services`)
+  public func initialize(did: String, handle: String?, reading: Bool = true)   // initTrackers (the agent lives in `services`);
+                                                                    // reading: false paints and doesn't resync (§3.9, C-328)
+  public func readIfUnread()                                       // the resync `reading: false` left out, once
   public func reset(forgetSnapshot: Bool = false)                  // resetTrackers; without forgetSnapshot it first writes
                                                                     // the DID's snapshot now (persistNow, §3.6); keepDeviceSubscription not ported (§2.30)
   public private(set) var did: String?                             // the bound DID (the JS module `did`); observed, since
@@ -5621,7 +5623,8 @@ was given as that one ends (§2.11).
   the web's `syncStore.js` listeners, so a signed-out public page's offline
   words clear and its own retries fire), then
   `store.connectivityChanged(online:)`, which on `online == true` calls
-  `refresh()` only when an account is bound (`did != nil`) and otherwise does
+  `refresh()` only when an account is bound (`did != nil`) and was begun to be
+  read (not one Apple Health's wake left painted, below), and otherwise does
   nothing. `isOnline` before the first path update reads `true` (JS
   `navigator.onLine`). The order matters as on the web: the flag is already
   true when the resync's drain reads it.
@@ -5640,6 +5643,14 @@ was given as that one ends (§2.11).
   `StoreSignOut.switchStores(to:)` (§3.10), or the account left would miss
   its `leaving` call and the clears (`initialize` with another DID resets
   on its own, as `initTrackers` does).
+- **Started by Apple Health** (C-328, 20 §5.4; the web has nothing like it):
+  `AppContainer.start(reading: false)`, and a scene made while the app is in the
+  background starts it the same way. `store.initialize(did:handle:reading: false)`
+  binds and paints, and begins no resync, unless nothing was saved here to paint.
+  `cameIntoView` (any scene phase but `.background`), a widget's or an intent's
+  `start()`, the background refreshes and a change that is copied each ask for it
+  (`readIfUnread()`), and the first of them begins it, once. `foregroundResync` does too,
+  since nothing has been read in the last 30 s.
 - **Sign-out** (`useAuth.signOutEverywhere`): `settleLocalClock()`; if false and
   not confirmed within 60 s → toast 'The running clock is only on this device
   and can’t be saved yet. Sign out again to discard it.' (`info`, 6000) and stop;

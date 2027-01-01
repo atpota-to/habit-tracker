@@ -68,13 +68,14 @@ public extension TrackerStore {
     ///     day. One that made an entry here is told by that entry's key; one
     ///     that was part of a day's figure can't be, so the last days are read.
     /// - Returns: false when it isn't all dealt with: Apple Health couldn't be
-    ///   read, or the account's records aren't whole yet. What isn't is still
-    ///   to come while the app runs; to have it after a relaunch, the caller
-    ///   says it again (it doesn't move its place in Apple Health's changes).
+    ///   read, or the account's records, which it needs, aren't whole yet
+    ///   (`healthNeedsAccount`). What isn't is still to come while the app runs;
+    ///   to have it after a relaunch, the caller says it again (it doesn't move
+    ///   its place in Apple Health's changes).
     @discardableResult
     func healthChanged(_ metrics: Set<String>, days: Set<String>?, deleted: Set<String> = []) async -> Bool {
         let generation = generation, isOlder = !(days ?? []).isSubset(of: healthDays(Self.healthWindow))
-        let isDone = await readChanged({ metrics.contains($0.link.metric ?? "") }) { linked in
+        let isDone = await readChanged({ metrics.contains($0.link.metric ?? "") }, needing: { healthNeedsAccount(metrics) }) { linked in
             guard !linked.isWorkout else {
                 healthSession.past.found[linked.tracker.uri] = nil
                 healthSession.past.given[linked.tracker.uri] = nil
@@ -83,10 +84,11 @@ public extension TrackerStore {
             return await changedDue(linked, days, deleted)
         }
         guard generation == self.generation else { return false }
-        // The last days are read again each time. What an older one is now, or
-        // from where the job is to read it again, is on disk before the change
-        // is done with, or a relaunch would never know.
-        if isOlder || !deleted.isEmpty {
+        // The last days are read again each time the account is. What an older
+        // one is now, or from where the job is to read it again, is on disk
+        // before the change is done with, or a relaunch would never know; and
+        // all of it is, where it is done with before the account was read.
+        if isOlder || !deleted.isEmpty || loadedAt == nil {
             guard await health.overlay.persist(), generation == self.generation else { return false }
         }
         continueHealthPast()
@@ -105,12 +107,36 @@ public extension TrackerStore {
     @discardableResult
     func healthRoutesChanged(days: Set<String>?, wereDeleted: Bool = false) async -> Bool {
         let due = HealthDue(routes: days ?? healthDays(Self.healthWindow), allRoutes: wereDeleted), generation = generation
-        let isDone = await readChanged({ $0.isWorkout && healthRoutes($0.tracker) != nil }) { linked in
+        let isDone = await readChanged({ $0.isWorkout && healthRoutes($0.tracker) != nil },
+                                       needing: { healthNeedsAccount([HealthMetric.workout.rawValue], ofRoutes: true) }) { linked in
             forgetEarlierRows(of: linked, days ?? [])
             return due
         }
-        if generation == self.generation { continueHealthPast() }
+        guard generation == self.generation else { return false }
+        if loadedAt == nil {
+            guard await health.overlay.persist(), generation == self.generation else { return false }
+        }
+        continueHealthPast()
         return isDone
+    }
+
+    /// Whether a change of these types has to wait for a whole read of the
+    /// account (rule 9), which a start in the background leaves out. Not where
+    /// its figures only go on this device's own overlay: every tracker it may
+    /// be of is here, reads here, and has never been agreed to be copied from
+    /// this device. That is asked of the receipt, which is this device's, and
+    /// not of the record, which may have been changed elsewhere since.
+    ///
+    /// - Parameter ofRoutes: only the routes of workouts changed.
+    func healthNeedsAccount(_ metrics: Set<String>, ofRoutes: Bool = false) -> Bool {
+        guard loadedAt == nil else { return false }
+        guard let did, !health.device.isHeld else { return true }
+        return health.device.state.trackers.contains { uri, entry in
+            guard entry.syncHere, HealthDeviceState.isOwn(uri, did), entry.metric.map(metrics.contains) ?? true else { return false }
+            guard let linked = healthLinked(uri), linked.link.metric == entry.metric else { return true }
+            guard linked.reads, linked.isWorkout || !ofRoutes else { return false }
+            return entry.receipt?.copy != nil || !readsHealth(linked)
+        }
     }
 
     /// `HealthGate.save` for what is logged by hand on this tracker, asked at
@@ -123,15 +149,18 @@ public extension TrackerStore {
 
 extension TrackerStore {
     /// Reads again, one after another, the trackers something changed for.
-    private func readChanged(_ isAbout: (HealthLinked) -> Bool, _ due: (HealthLinked) async -> HealthDue?) async -> Bool {
+    private func readChanged(_ isAbout: (HealthLinked) -> Bool, needing needsAccount: () -> Bool,
+                             _ due: (HealthLinked) async -> HealthDue?) async -> Bool {
         guard let did, mayWrite(did), health.isAvailable, !health.device.isHeld else { return false }
         let generation = generation, changed = filledIn.compactMap(healthLinked).filter(isAbout)
         for linked in changed {
             if let due = await due(linked) { await syncHealth(linked.tracker.uri, due) }
             guard generation == self.generation else { return false }
         }
-        return loadedAt != nil && changed.map(\.tracker.uri).allSatisfy {
-            healthSession.unread[$0] == nil && healthSession.awaitingLoad[$0] == nil
+        guard !needsAccount() else { return false }
+        return changed.allSatisfy { linked in
+            let uri = linked.tracker.uri
+            return healthSession.unread[uri] == nil && (healthSession.awaitingLoad[uri] == nil || linked.entry?.receipt?.copy == nil)
         }
     }
 

@@ -130,6 +130,10 @@ an iPad:
    the app is up at once, on a slow network too, and the trackers are read behind it.
    In airplane mode it says it is offline only once it has asked. With the session ended
    meanwhile, the page stays, with the sign-in toast.
+11. On a device, with a tracker reading Apple Health that isn't copied: the app ended by
+   the phone, not swiped away, then a walk or a workout saved, and the app left closed.
+   The tracker has it at the next opening, in airplane mode too. The account is read when
+   the app comes into view, once.
 
 **The first TestFlight build waits on the owner**: 12, the record alone of
 13, then 15 [below](#yours-to-do-in-order). That is the app's ids with their
@@ -194,9 +198,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 327 rulings (§7, C-1 to C-327). §4 says where
+   concurrency rules (§6) and 328 rulings (§7, C-1 to C-328). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-328, and a new question I-170.
+   free number, C-329, and a new question I-170.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4135,6 +4139,10 @@ What the research could not confirm without Xcode, and what the build found:
     answer held back, the app was up with its trackers and only that one request had been made; before, it showed the
     loading screen for as long as the answer took, 8 s at most. The same 28 requests made up that launch before and
     after, what was queued still sent before the account's records are read.
-  - The app target's part, parsed and not compiled: `App/AppContainer.swift`, `Screens/Moderation/ReportSheet.swift` and
-    `Screens/Trackers/TrackersViewModel.swift`.
-  - The next free numbers: C-328 and I-170.
+  - **A start for Apple Health** (C-328; 20 §5.4, 02 §3.9) paints this phone's copy and doesn't read the account, unless
+    what changed is copied to it. Six trackers logged each day for 1, 3 and 5 years, over the
+    package's fake server: 46, 90 and 134 requests a wake before, 3 now.
+  - The app target's part, parsed and not compiled: `App/AppContainer.swift`, `App/Effects/AppEffects.swift`,
+    `Platform/Background/BackgroundTasks.swift`, `Screens/Moderation/ReportSheet.swift` and
+    `Screens/Trackers/TrackersViewModel.swift`; in its tests, `Platform/HealthEngineTests.swift#startedByAChange`.
+  - The next free numbers: C-329 and I-170.

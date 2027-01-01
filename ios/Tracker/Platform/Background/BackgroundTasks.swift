@@ -60,16 +60,20 @@ nonisolated enum BackgroundTasks {
 
     /// Something changed in Apple Health, which may be why the app was started
     /// (20 §5.4). What comes of it is queued by the end of this, and sent in
-    /// time of its own.
+    /// time of its own. The account is read only for what is copied to it: a
+    /// wake is about thirty seconds, which years of entries don't fit in.
     ///
     /// - Returns: whether it needn't be said again: Apple Health answered, and
-    ///   the account's records were there for what it said.
+    ///   the account's records were there for what needs them.
     @MainActor static func healthChanged(_ change: HealthChange, _ container: AppContainer) async -> Bool {
-        await container.start()
+        await container.start(reading: false)
         let store = container.store
         // Nobody is signed in: whoever next is has their last days read.
         guard store.did != nil else { return container.auth.isReady }
-        await hasLoaded(container)
+        if store.healthNeedsAccount(change.metrics, ofRoutes: change.isOfRoutes) {
+            store.readIfUnread()
+            await hasLoaded(container)
+        }
         let isDone = change.isOfRoutes ? await store.healthRoutesChanged(days: change.days, wereDeleted: !change.deleted.isEmpty)
             : await store.healthChanged(change.metrics, days: change.days, deleted: change.deleted)
         if UIApplication.shared.applicationState == .background {
