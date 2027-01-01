@@ -742,7 +742,7 @@ export const syncLibraryCount = (t, rows, { was = null, began } = {}) => {
             return abs[r.path] != null ? { path: r.path, namespace: 'custom' } : r
           })
           build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({
-            contents: a.path === 'react' ? 'export const useSyncExternalStore = (_, get) => get(); export const useEffect = (fn, deps) => globalThis.__lib.effects.push({ fn, deps })' : abs[a.path],
+            contents: a.path === 'react' ? 'export const useSyncExternalStore = (_, get) => get(); export const useEffect = (fn, deps) => globalThis.__lib.effects.push({ fn, deps }); export const useMemo = (fn) => fn()' : abs[a.path],
             loader: 'js',
           }))
         },
