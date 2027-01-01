@@ -87,9 +87,12 @@ that day's merge of `claude/discover-tiles`, and nobody has looked at them.
 was done and what is left, in order). A first launch with a year of logs takes
 about 1.3 s where it took 8.6, a tap is answered in about 50 ms on a slowed
 processor where it took 250, and a deploy that changes one screen is three files
-for an installed app where it was 130 (P22.1 to P22.5). No screen changed. Not
+for an installed app where it was 130 (P22.1 to P22.5). A second round the same day
+(P22.8 to P22.12): the app opens again in 0.34 s where it took 0.86, an update's
+files come six at a time, pictures stay on the device, a saved book is there at
+once, and a shared link's page comes 1.4 s sooner on slow 4G. Not
 tried in Safari, on a phone or with a real account (P22.6). The next steps are
-P22.7's list.
+P22.7's list, the iOS app's launch first.
 **Phase 23** (2027-01-01) is what a group may not be called under our domain
 (D-48): offensive names and ones that pass for us, a company or a sign-in page are
 refused, by a gate in front of our group host and by the backend. Merging puts the
@@ -159,13 +162,28 @@ the plan can schedule:
   §10.51): on the web only (iOS spec 00, I-145: the app's bell still opens
   Notifications on the You tab); whether Notifications should be a sheet, or
   the bell on more places than Home, is the owner's to say.
-- The update gate's: Workbox fetches a deploy's changed files one at a time.
-  Since 2027-01-01 an edit to one screen changes three of the 230 precached
-  files and an ordinary merge about 30 (130 before), so the hold is about 3.5 s
-  and 7 s at 100 ms and 9 Mbps, but at 150 ms and 1.6 Mbps an ordinary merge
-  still takes about the whole 10 s. Fetching six at a time would take 1.7 s off
-  at 50 ms and 2.5 s at 100 ms (`docs/performance.md`). Not yet checked on an
-  installed iPhone.
+- The update gate's: an update's changed files are asked for six at a time since
+  2027-01-01 (`public/sw-install.js`), so after a build that changes 41 files the app
+  is there in about 4 s at 100 ms and 9 Mbps (7.5 before), and in about 8.2 s at
+  150 ms and 1.6 Mbps, where the hold used to run out and open the old build. A
+  deploy met while another tab's pictures are still coming takes up to 2 or 3 s more.
+  Not yet checked on an installed iPhone.
+- The second round of speed's (P22.8 to P22.12), none of which loses a log: signed
+  in, a device whose outbox database never answers an open stays on the boot screen
+  (`outbox.js` has no limit, `deviceCopy.js` has 3 s); a sign-in found ended just
+  after the app has opened sends its first load once with the dead token; a connected
+  tracker's count can be behind until the next load where a shelf read began before a
+  load and lands after it, a load is asked for while the last one is still reading the
+  source, or two saves on one day both fail to read back; a handle lookup that never
+  answers leaves a page opened by a handle loading (`hooks/useResolvedDid.js`);
+  Settings, Private spaces says "Nothing in it yet" until your trackers in the space are
+  read, for good when that read fails, on a device that never held them; a profile or a
+  followers list opened by its address can say there is nothing for one frame
+  (`hooks/useUserProfile.js`); a tab closed in the milliseconds between writing its
+  account's profile and hearing that another tab signed out can leave that profile on
+  the device, with no token.
+- `check-sync` and `check-routes` go by the clock in places: on a busy machine one
+  case can fail. Run it alone before believing it.
 - The snapshot's (data-map §2.1), with two tabs open: a page that ends within a
   tenth of a second of a tap while another tab has sent that tap's op leaves a
   snapshot without that log until the next load. An account whose old
@@ -977,9 +995,28 @@ What was measured, how, and the whole list: `docs/performance.md`.
 - [ ] **P22.6** Look at it where it runs: `docs/performance.md`, "After a deploy of
   this work". An iPhone with the app installed, Safari, and an account with a real
   host (the owner's).
-- [ ] **P22.7** What is left, in `docs/performance.md`'s order: the app before the
-  session check, the iOS app's launch, saving a book, pictures, connected trackers.
+- [ ] **P22.7** What is left, in `docs/performance.md`'s order: the iOS app's launch,
+  an entry of its own for visitors, then the small ones and the two faults.
   The database items there need the owner's word first.
+- [x] **P22.8** The launch: the app opens on the saved session and sends nothing with
+  the token until the session check has answered, the look for a new build starts in
+  the page's head, and its last wait is 100 ms (data-map §1.1 and §5.5).
+  `check-shell`, `check-services`.
+- [x] **P22.9** The service worker: one file, an update's files six at a time, and the
+  public pictures this device has shown kept for 30 days (`public/sw-install.js`,
+  `public/sw-pictures.js`). `check-build`, `check-account-deletion`.
+- [x] **P22.10** Books and films: a save shows what the host took and counts only the
+  days it changed, an edit is refused over what the other app changed meanwhile,
+  covers and faces at the size they are drawn (`utils/bskyPictures.js`,
+  `ui/usePicture.js`). `check-library`, `check-sync`.
+- [x] **P22.11** In the background: a connected tracker's source read once, and not at
+  all when its proofs haven't moved (`state/countedSources.js`), groups' members read
+  only when shown, a space read from 28 places at once and 6 at any one host.
+  `check-connection`, `check-sync`, `check-groups`.
+- [x] **P22.12** A shared link opened by a stranger: its first reads from the address
+  before the app's code is here (`app/earlyReads.js`), side by side, a person's host
+  and profile remembered for five minutes, `/s` kept at the edge for a day.
+  `check-page-reads`, `check-build`.
 
 ## Phase 23 · Group names under our domain (D-48)
 
@@ -1032,6 +1069,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-01 | #228, claude/intelligent-meitner-f6u25w | P22.8 to P22.12 | **Speed, the second round** (owner: merge, then start the next fixes). Five areas built side by side, each read by a second reviewer who tried to break it, put on one tree, and the whole attacked by five more (the launch, logged values, privacy, screens, the network), whose mends a fresh reviewer checked in turn. `docs/performance.md` has the figures. Opening the app again 0.86 to 0.34 s, and 8.7 to 0.8 s where the server never answers; the launch after an ordinary merge 7.5 to 4.0 s; saving a book 0.97 to 0.42 s; a shared tracker on slow 4G 5.2 to 3.8 s. **What the reviewers found and mended**, all before it shipped: a saved book could take off a day another device had counted, or write over a change made in Bookhive; a save under a read that came back stale, or never, was counted wrong or not at all; another tab's sign-out could be followed by the account's profile, spaces or groups written back to the device (`_leftHere`, `takeBack`); Support's forms sent the token before the session check; a picture that stopped half way held up a new build, and one that never ended filled memory; a shared link could stay on "Loading the tracker"; members said not to have confirmed who had; a picture imported from Bluesky was initials where Bluesky's picture host failed; a group's own member offered Join until the member list was in (`countsAsMember`). **Words**: after a session has ended, a page's line is "These may be out of date." alone, since the server did answer; the privacy policy says a browser keeps public pictures for up to 30 days and that small covers and profile pictures come from Bluesky's picture host (`POLICY_DATE` January 2, 2027; no legal review). **Checked**: every check script (51), the backend's, the iOS exporter writing nothing, the main timings again on the final tree, 274 screens shot before and after (phone in light, desktop in dark), the same but for the privacy page's date, and about 450 random stories of use, whose failures are the same on the build before (two tabs saving one record at once, #223). **Not checked**: Safari, a phone, a real account or host. Next: P22.7, the iOS app's launch first. |
 | 2027-01-01 | #225, claude/modest-johnson-ajvy4j | P24.1 to P24.4: Search and commands, and the keys (web) | **The owner asked for a command palette that opens easily on desktop, works with keyboard shortcuts, searches things and jumps into making them, and for a much richer keyboard experience.** No mock-up and nothing more specified, so D-49's numbered details are all defaults for them to change. **Built** (spec §6 "Search and commands", §8 "Keys", §10.53; architecture rule 20; no artboard): Search and commands, one field over one list (`screens/palette/Palette.jsx`, an app overlay; a dialog pinned near the top from 1000px, a bottom sheet under it), opened by `⌘K` on Apple's keyboards and `Ctrl K` elsewhere, by the sidebar's new Search button, and by `/` where the page has no search of its own. Before a search it lists what this page offers (on your own tracker: log it, its clock, its history, its settings), what is suggested now (the check-in that is due, the running clock, Log something), what can be made, then the places; a search finds trackers (each also as "Log …"), check-ins, areas, boards, challenges, groups, each kind of tracker to make ("New tracker: A count", straight to its details), pages with no key, and the theme, the keys and Switch account. Nothing it lists deletes, archives or signs out. People on Bluesky are looked for only when asked (a search that begins with `@`, or the row "Find “mira” on Bluesky"), so what is typed to find a tracker never leaves the device and the privacy policy is as it was. **The keys**: the key layer takes a chord and a sequence beside single keys (`app/keyboard.js`); `G` then a letter goes to a place, `L` logs, `?` opens Keyboard shortcuts (`ShortcutsSheet.jsx`, every key by where it works, with "Turn them on" when single keys are off), and your own tracker's page answers to `L`, `E` and `H`. All single keys follow D-17's setting; the chord stays on, and the palette reaches everything the keys do. `utils/shortcuts.js` is the one list the bindings, the palette's hints and the sheet read. **Also**: New area and New board open from anywhere as app overlays; New tracker takes `?kind=` for every kind; a sheet's body that scrolls with nothing in it to Tab to is a Tab stop (`ui/Sheet`; axe's scrollable-region rule failed on both new sheets until it was); `ui/Kbd`'s `always`, four line icons. **Merged with `main` on the way** (#218, #219): a key or the palette opening a page under You tells it where it was opened from, as #219's movers do (`nav.js#goPlace`), so `G` then `N` on Home shows "‹ Home" and keeps Home lit. Then #220 (Support the app) merged minutes after this went up, and was merged in too: the sidebar has both Search and the Support link, and both sets of overlays. Together they made the gallery's 600px sidebar frame scroll, and `check-controls` failed there (the account's focus ring cut off at the scrolled column's edge): the sidebar's column now keeps room for a ring where it scrolls (`scroll-padding-block`), which a short window needed whichever was drawn, and the gallery's frame is 700px so the fullest column draws whole (spec §10.53). Then #222 (group names) merged as well and was merged in: docs only, main's first and this after. The numbers were picked to skip what the two changes open that day held, and both landed as expected: #220 as D-47, spec §10.52 and I-146, #222 as D-48 and Phase 23. **Checked**: `check-palette` 262 (new), `check-shell` 1,250 (59 of them these: chords, sequences, the overlays, the places and their way back), `check-names` 1,322, `check-you` 79, `check-tracker-form` 1,549, `check-trackers` 915, `check-welcome` 669, `check-account-deletion` 146, `check-tokens` 520, `check-selectors`, `check-controls` 322, `check-build` 88, `npm run build`; the iOS data exporter wrote nothing. In the harness (Chromium, so `Ctrl K`): the palette on Home, on a tracker's page and searching, in both themes at desktop, phone and 800px; every kind of row run (a page, Log Water's sheet, New tracker on a kind and on a workout, New area, New board, the theme, a people search with `--social`); `G` then `T`, `S` and `N`; `L`, `E`, `H` on Run's page; `/` on Home and on Trackers; Keyboard shortcuts from `?` and from Settings with single keys off; neither sheet in a flow or signed out; `--axe` on both sheets at both sizes and themes with no violation, a Tab walk on each and on Home's sidebar; and every route (80, desktop and phone) landing on its screen before and after the merge. `/app.js` is 8 kB larger (1,253 kB; the palette's own chunk is 19 kB, loaded when it opens). **Not checked**: a Mac (`⌘` is asserted, not seen), Safari, Firefox, a screen reader, a real account. **Open**: no way in on a phone (P24.5, the owner's), the iOS app (P24.6), P24.7 and P24.8. |
 | 2027-01-01 | #222, claude/brave-sagan-hqonhq | P23.1 (D-48) | **What a group may not be called under our domain.** The owner asked for more safeguards on group names with our domain, against offensive and scammy ones. group-host 0.16.0's one rule is a list of exact words, and anyone may start a group there from any app, so a check in our backend alone is one to walk round. **Built**: the rules as one pure file, a small gate on the droplet that reads the nine calls that name a group or ask about an address and passes the rest on, the same rules in the backend, and the words in New group (web and iOS: TrackerKit only). **Checked**: `check-group-names` 33, among them the gate against a stand-in host in memory, both copies, and the Caddyfile's and `env.example`'s lists; the rules over 275,000 English words and by hand over made-up good and bad names, which took out false hits ("recovery support", "netflix-free") and put in misses; `check-groups` 25 in the backend, two new; `check-atgroups` 25; TrackerKit's 350 group tests on Linux; the droplet's four containers with group-host's own compose file, this Caddyfile and the real console, asked with curl through Caddy and the console, and the steps of "Putting the gate in" and back out again; New group's two refusals shot, phone light and desktop dark, with the harness's fake host holding the rules for the shot only. **Not checked**: the real group host behind the gate (its image and its source's dependencies couldn't be fetched here, so a stand-in answered), the droplet, a real account, and the iOS app's screens. **Main moved under it** (#220, which took D-47): merged, this change renumbered to D-48. **Next**: P23.2, the owner's. |
 | 2027-01-01 | #220, claude/quirky-hamilton-fkmi0p | P18.8: Support the app, where it is, its price and its badge (D-47; web) | **The owner, from a phone shot of the Support sheet over You: the link is buried under Settings, and the sheet needs the real price and a more visual pitch.** Then, on the first shots: "US$5" should read "$5"; the badge preview sat awkwardly, and the badge should be a badge with no word in it, with a sheet behind it; and "No ads" up front read as if support removed ads. **Where.** Someone who isn't a supporter has a Support card on You (after the badges) and first on Settings (`screens/you/SupportCard.jsx`), and from 1000px a link over the sidebar's account (`ui/shell/Sidebar`'s `support`); a supporter keeps only Settings' row (`supportPitch.js#supportPlaces`). The card waits for a status (this launch's, or the reading kept on the device), so it never flashes for a supporter, and the shell's link asks the server nothing of its own (`useSupportReading`). **The price.** `/api/stripe/status` answers `prices`, read from the two configured Stripe prices (`backend/lib/stripe.js#planPrices`: ten minutes, single flight, 2.5 s, never failing the status, never a price id); `amountWords` says "$5" in every locale. **The sheet** is a pitch: how the app is paid for, the free slots filled with your trackers, what support gives as ticked lines over a row of your name wearing the badge, the plans as a radio group (Monthly first; "2 months free"), one priced button. A supporter's sheet is as it was. **The badge** is a mark (`Icons.supporter`, a seal with a heart cut out, ink), a button named Supporter after a name; a press opens `SupporterSheet` (`openSupporter`, signed out too), a pointer resting on it reads the word; in a leaderboard row, a link, it is the mark alone. On a profile it follows the name (the chip is gone); on You it is in the name's run, held with the badge worn (over #218's head). **Checks.** New `check-support`; `check-referrals`' badge group rewritten; the backend's `check-appstore` has the prices (310). Run: check-support, check-referrals, check-limits, check-you, check-shell, check-names, check-friends, check-social-models, check-preview-social, check-account-deletion, check-tokens, check-selectors, check-controls, check-build, the backend's `npm run check`, `npm run build`. Shot in both themes and sizes with `--stripe configured|supporter|ended|off`, `--limits`, `--prices`, `--social`, `--logged-out`, `--offline`; axe and the Tab walk clean on You, Settings, Friends, a profile, the leaderboard and both sheets. **Not verified.** The figures shot are the harness's samples: no real Stripe account was read, so the real prices, Adaptive Pricing and tax at Checkout are the owner's to look at once deployed. The words are a first draft. **Main moved under it** (#217 to #219): merged, this change renumbered to spec §10.52 and I-146. **iOS**: not carried (I-146); `export-trackerkit-data.mjs` wrote nothing; no Swift changed. Docs: spec §6 and §10.52, D-47, data-map §3.11, `docs/SUPPORTERS.md`, the preview README, CLAUDE.md, iOS spec 00, 13, 24 and the iOS README. |

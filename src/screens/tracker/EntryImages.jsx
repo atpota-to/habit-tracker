@@ -1,6 +1,7 @@
 // The photos on a list or dataset entry (data-map §2.9, §3.14): each blob is
 // read from its owner's PDS (utils/images.js#resolveImageUrl, a network read
-// cached per DID). While a photo loads, or offline, its alt text stands in.
+// cached per DID). While a photo loads, or offline where this device doesn't
+// keep it, its alt text stands in.
 import { useEffect, useState } from 'react'
 import { resolveImageUrl, imageCid } from '../../utils/images.js'
 import s from './Tracker.module.css'

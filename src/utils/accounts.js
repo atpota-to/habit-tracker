@@ -2,14 +2,16 @@
 // localStorage by oauth-client-backend.js, which passes its storage in).
 // One entry per DID, newest first:
 //
-//   { did, handle, displayName, avatar, lastUsed, signedOut? }
+//   { did, handle, displayName, avatar, lastUsed, signedOut?, ended? }
 //
 // `signedOut` marks one whose session was ended here, or that the backend
 // refused: it stays listed, so signing back in is one press, until it is
 // forgotten. Whether an account is signed in right now is whether the client
 // holds a session token for it (`tokens`, a Set of DIDs), never this flag
-// alone. Only public fields are kept (a handle, a name, an avatar URL), as
-// anisota's account list keeps.
+// alone. `ended` says the session ended by itself, with nobody signing out:
+// what only this device holds of the account waits for it to sign in again
+// (state/deletionStore.js#takeBack). Of who it is, only public fields are kept
+// (a handle, a name, an avatar URL), as anisota's account list keeps.
 //
 //   partitionAccounts(list, { activeDid, tokens })  { current, others, signedOut }
 //   lastHereWords(Date.now() - 86400000)            'here yesterday'
@@ -34,6 +36,7 @@ function clean(entry) {
     lastUsed: Number.isFinite(entry.lastUsed) ? entry.lastUsed : 0,
   }
   if (entry.signedOut === true) out.signedOut = true
+  if (out.signedOut && entry.ended === true) out.ended = true
   return out
 }
 
@@ -90,9 +93,12 @@ export function rememberAccount(list, who, now = Date.now()) {
   return sortAccounts([next, ...rest])
 }
 
-/** The list with `did` marked signed out (kept, so it can sign back in). */
-export function markSignedOut(list, did) {
-  return sortAccounts(list).map((e) => (e.did === did ? { ...e, signedOut: true } : e))
+/**
+ * The list with `did` marked signed out (kept, so it can sign back in);
+ * `ended` when its session ended by itself.
+ */
+export function markSignedOut(list, did, { ended = false } = {}) {
+  return sortAccounts(list).map((e) => (e.did === did ? clean({ ...e, signedOut: true, ended }) : e))
 }
 
 /** The list without `did`. */

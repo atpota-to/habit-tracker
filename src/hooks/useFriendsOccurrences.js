@@ -19,7 +19,7 @@
 // the next change. Your own items are left to the store (the caller's
 // index).
 import { useEffect, useMemo, useState } from 'react'
-import { listRecordsFromPds, resolvePdsEndpoint } from '../utils/didResolver.js'
+import { fromTheirHost, listRecordsFromPds } from '../utils/didResolver.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { itemTime, occurrenceIndex } from '../utils/friendsFeed.js'
 import { authorsToRead, checkinIds, occurrenceCursor, pageFor } from '../utils/friendsOccurrences.js'
@@ -37,8 +37,9 @@ const bump = () => {
   listeners.forEach((l) => l())
 }
 
-async function readAuthor(did, upTo) {
-  const { pdsEndpoint } = await resolvePdsEndpoint(did)
+const readAuthor = (did, upTo) => fromTheirHost(did, (pdsEndpoint) => readOff(pdsEndpoint, did, upTo))
+
+async function readOff(pdsEndpoint, did, upTo) {
   // The singleton names the check-ins (a listing finds it without a
   // not-found error for the many people who have none).
   const single = await listRecordsFromPds(pdsEndpoint, did, TRACKER_COLLECTIONS.checkins, { limit: 1 })
