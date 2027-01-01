@@ -337,7 +337,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   where Bluesky's picture host would answer a WebP, a drawn card with no
   ink past a box's edge when its words are handles and tags, the faces'
   widths against the font files);
-  the harness's fakes `check-preview-social`.
+  the harness's fakes `check-preview-social`; and `check-names` (every name the
+  app's code uses is declared, as written and as the build compiles it for its
+  browsers: the dev server and the harness never show a missing one).
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
   pairs over a sweep of 7,102 custom colours, a tint that shows against the
   page, `customColor.js`'s copy of the neutrals, no hex outside
