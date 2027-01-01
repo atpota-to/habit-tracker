@@ -1666,8 +1666,14 @@ async function syncSource(collection, list) {
     const days = {}
     for (const t of due) {
       const zone = sources.zoneHere()
-      const wanted = toWrite(t, read)
-      const res = await countIn(t, wanted).catch(() => null)
+      let wanted = null
+      let res = null
+      try {
+        wanted = toWrite(t, read)
+        res = await countIn(t, wanted)
+      } catch {
+        // This one isn't counted this time; the others are.
+      }
       // Noted only once this read wants nothing more of the days it left, and
       // they are still the days of where this device is.
       const rest = res?.ok && !_recount.has(t.uri) && zone === sources.zoneHere() ? wanted() : null

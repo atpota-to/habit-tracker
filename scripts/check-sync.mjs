@@ -1041,6 +1041,17 @@ check('…and read again wherever there is a doubt', async () => {
   d.close()
 })
 
+check('…and one that can’t be counted keeps none of the others from it', async () => {
+  const over = [{}, { filters: [{ path: 'artist', op: 'contains', equals: 'A' }] }, {}]
+  const w = world({ records: { [TC.number]: Object.fromEntries(over.map((o, i) => [`t${i}`, connected(o)])) } })
+  plays(w.host, ['2026-10-17'], 3)
+  // No words to look in: the app that wrote it put an object there, and not one that reads as text.
+  w.host.put(PLAY, 'p90000000', { $type: PLAY, playedTime: '2026-10-17T09:00:00.000Z', artist: { toString: 1, valueOf: 1 } })
+  const d = await w.device().open()
+  eq([0, 1, 2].map((i) => d.days(w.uri('number', `t${i}`))['2026-10-17'] ?? null), [4, null, 4])
+  d.close()
+})
+
 check('…nor is a record that came and went while it was read counted for good', async () => {
   const { w, d, uri, reads, load, launch, calm } = await longSource()
   await launch()
