@@ -75,10 +75,11 @@ import Testing
     }
 
     @Test func refusals() {
-        for (code, address) in [("HandleTaken", true), ("InvalidHandle", true), ("NotAllowed", false), (nil, false)] as [(String?, Bool)] {
+        for (code, field) in [("HandleTaken", .address), ("InvalidHandle", .address), ("NameNotAllowed", .name),
+                              ("RateLimitExceeded", nil), ("NotAllowed", nil), (nil, nil)] as [(String?, NewAtGroupState.Field?)] {
             var s = filled()
             _ = s.create(domain: Self.domain, online: true)
-            #expect(s.landed(.refused("Why.", code: code)) == .refused(focusAddress: address))
+            #expect(s.landed(.refused("Why.", code: code)) == .refused(field))
             #expect(s.why(online: true) == "Why." && !s.busy && s.hasDraft)
             #expect(s.why(online: false) == "You’re offline. Making a group needs a connection.")
             s.pick(.invite)
@@ -86,7 +87,7 @@ import Testing
         }
         var s = filled()
         _ = s.create(domain: Self.domain, online: true)
-        #expect(s.landed(.refused("", code: nil)) == .refused(focusAddress: false) && s.refusal == "Couldn’t start the group.")
+        #expect(s.landed(.refused("", code: nil)) == .refused(nil) && s.refusal == "Couldn’t start the group.")
         _ = s.create(domain: Self.domain, online: true)
         #expect(s.landed(.stale) == .nothing && !s.busy)
     }

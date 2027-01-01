@@ -102,7 +102,7 @@ export default function FeedThread({ id, item, replyTo, onCount, onState, readOn
   const me = { did: session?.did, name: session?.displayName || (session?.handle ? `@${session.handle}` : 'You') }
   const byDid = new Map((profiles || []).map((p) => [p.did, p]))
   const rows = replyRows(thread.comments, profiles, me).map((r, i) => {
-    const out = r.did && supporters.has(r.did) ? { ...r, badge: <SupporterBadge size="xs" /> } : r
+    const out = r.did && supporters.has(r.did) ? { ...r, badge: <SupporterBadge size="xs" name={r.name} own={!!me.did && r.did === me.did} /> } : r
     const more = replyMenu(thread.comments[i], out.name, byDid.get(r.did)?.handle, me.did, mod)
     return more ? { ...out, more } : out
   })

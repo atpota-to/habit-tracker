@@ -262,7 +262,7 @@ input where noted). `linkAs` is always a router link component that receives
 #### Icons (`icons.jsx`)
 Every UI and tracker glyph the artboards draw, on one 24px grid. Primitives import from here; screens do too.
 - Props (each icon): `forwardRef({ size = 20, strokeWidth, className, style })`; `Icons.heart` also takes `filled`, and defaults to 18px.
-- Glyphs: trackers `run`, `water`, `mood`, `stretch`, `strength`, `garden`, `book`, `meditate`, `weight`, `sleep`, `trophy`; kinds `yesNo`, `count`, `amount`, `rating`, `time`, `notes`, `form`, `project`, `plug`; UI `check`, `dash`, `plus`, `minus`, `close`, `arrowRight`, `chevronLeft`, `chevronRight`, `chevronDown`, `dots`, `search`, `invite`, `bell`, `share`, `globe`, `eyeOff`, `lock`, `pencil` (Add a note), `edit`, `noteDoc`, `alert`, `calendar`, `bubble`, `heart`, `flag`, `trend` (Insights), `block`, `leave`, `people`, `star`, `offline`, `play`, `stop`.
+- Glyphs: trackers `run`, `water`, `mood`, `stretch`, `strength`, `garden`, `book`, `meditate`, `weight`, `sleep`, `trophy`; kinds `yesNo`, `count`, `amount`, `rating`, `time`, `notes`, `form`, `project`, `plug`; UI `check`, `dash`, `plus`, `minus`, `close`, `arrowRight`, `chevronLeft`, `chevronRight`, `chevronDown`, `dots`, `search`, `invite`, `bell`, `share`, `globe`, `eyeOff`, `lock`, `pencil` (Add a note), `edit`, `noteDoc`, `alert`, `calendar`, `bubble`, `heart`, `supporter` (the supporter badge's seal, filled, D-47), `flag`, `trend` (Insights), `block`, `leave`, `people`, `star`, `offline`, `play`, `stop`.
 - Accessibility: always `aria-hidden` and `focusable="false"`; the control carries the name.
 
 #### BrandMark (`BrandMark.jsx`, `brandMark.js`)
@@ -362,6 +362,7 @@ A radio or checkbox inside a light card, the one selection style for cards. Artb
   - `layout`: `'row'` (dot leading) · `'tile'` (D7's kinds, check badge top right) · `'wide'` (icon leading, check badge right); `outline` for D7's "From another app"; with `color` and `icon` the tracker's solid tile sits beside the title (D14).
   - ChoiceGroup's `layout`: `'stack'` · `'grid'` (auto-fill, 150px or wider). Its other props go to the `<fieldset>` (`aria-invalid` and `aria-describedby` while a choice is missing, as the report sheet does).
   - `children`: settings shown inside the chosen card (D9 "Reach an amount"); render them only when checked.
+  - A row with a title and no `description` is `--row-h-min` (50px) with the dot and the title centred, not the 62px a title and a description take (spec §10.50).
 - States: unchecked, checked (2px ink inset ring plus a filled dot or the native ink checkbox), disabled, focus.
 - Accessibility: a native `input` inside a `label`, named by the title (`aria-labelledby`) and described by the description. The focus ring goes round the whole card through `:has(input:focus-visible)`. Children are a group named by the title. `ChoiceGroup` is a `fieldset` with a `legend`.
 
@@ -786,8 +787,8 @@ The phone's bottom bar: four destinations, an icon over a 12px word. Artboard: D
 #### Sidebar (`shell/Sidebar.jsx`)
 The desktop navigation column, 232px with a rule on its right edge. Artboards: DD1, DD3, DD5.
 - The head is `BrandMark` and `appName`, unless `brand` gives a node of its own.
-- Props: `{ as = 'div', brand, appName = 'Ethogram', items = DESTINATIONS, current, currentSub = false, onNavigate, linkAs, navLabel = 'Main', newTracker, checkin, account, sync, label, className }`; the shell passes `as="aside"` with `label="App"`, so everything in the column sits in a landmark
-  - `newTracker`: `{ label?, href | onClick, kbd = 'N' (null hides) }`; `checkin`: `{ name, text, startLabel?, href | onClick, ariaLabel? }` (pages other than Home); `account`: `{ name, handle, initials?, avatarSrc?, href | onClick }` or a node; `sync`: a node under the account (spec 10.5).
+- Props: `{ as = 'div', brand, appName = 'Ethogram', items = DESTINATIONS, current, currentSub = false, onNavigate, linkAs, navLabel = 'Main', newTracker, checkin, support, account, sync, label, className }`; the shell passes `as="aside"` with `label="App"`, so everything in the column sits in a landmark
+  - `newTracker`: `{ label?, href | onClick, kbd = 'N' (null hides) }`; `checkin`: `{ name, text, startLabel?, href | onClick, ariaLabel? }` (pages other than Home); `support`: `{ label = 'Support the app', href | onClick, dialog? }`, a quiet 44px link with the heart over the account (D-47; `dialog` when it opens a sheet: `aria-haspopup`), which the shell passes only to someone who isn't a supporter; `account`: `{ name, handle, initials?, avatarSrc?, href | onClick }` or a node; `sync`: a node under the account (spec 10.5).
 - States: the check-in button is `--checkin-sidebar`: the dark check-in in light; in dark, where the sidebar is the surface grey, it lifts to the chip grey and its Start becomes the hero's white button, so it stays the sidebar's one strong thing.
 - Accessibility: a labelled `nav` of 44px items with `aria-current="page"` (`"true"` with `currentSub`, as TabBar); items take `badge` and `badgeLabel` as TabBar's do (the shell puts You's unread count there); the check-in button is named in the order it reads, "6 to go, Start Evening check-in" (WCAG 2.5.3), with a real space between its two words. The inner column is sticky and paints the surface and the rule, so it is the whole sidebar a page transition holds still; its height is `--sidebar-h` (the viewport by default).
 

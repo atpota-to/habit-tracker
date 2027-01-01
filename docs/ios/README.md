@@ -2143,7 +2143,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 143 (I-1 to I-143), each with its options, the
+`00-conventions.md` §8 lists 146 (I-1 to I-146), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2152,6 +2152,25 @@ Trackers tab opens on the board, as the web's, C-307) and I-138 (an iPad's
 loading screen keeps its sidebar, C-308) by asking for both. Everything else
 stands on its default until you answer. These matter most:
 
+- **I-146 The Support card, the sheet's pitch and a badge that is a mark**
+  (web plan P18.8, D-47, 2027-01-01): on the web someone who isn't a
+  supporter has a Support card on You and Settings, the sheet shows what is
+  free, what support gives and the two prices, and the supporter badge is a
+  mark with no word that opens a short sheet. Not carried: the app keeps its
+  row, its StoreKit sheet and the heart chip. The other choice is the port,
+  the badge first, once it can be built and seen on a Mac.
+- **I-145 Notifications from Home's bell goes back to Home** (web plan
+  P7.9, 2027-01-01): on the web a page under You goes back to where it was
+  opened, and one opened from Home stays in Home with its tab lit. Not
+  carried: the app's bell changes to the You tab and pushes Notifications
+  there, so its back button shows You. The other choice is the port, a page
+  opened from Home pushed on Home's stack, once it can be built and run on
+  a Mac.
+- **I-144 The badge you wear, beside your name** (web, 2027-01-01): on the
+  web the badge now ends the name's last line, where under a long name it
+  took a line of its own. Not carried: the app's head can still leave the
+  badge alone on a line under a name that fills its column. The other
+  choice is the port, once it can be built and seen on a Mac.
 - **I-143 A private space on first run's last step** (web, 2027-01-01):
   where spaces work, each pick can be kept in the account's private space
   as it is made. Not carried: the app's first run offers Public and Off your
@@ -3567,3 +3586,64 @@ What the research could not confirm without Xcode, and what the build found:
     functions answer as they did, so no fixture changed.
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers: C-311 and I-144.
+- 2027-01-01 (Linux cloud session, no Xcode), a profile's tile opens its sheet (web spec §10.46):
+  - The owner: on a profile, Track this too should work as it does on Discover, where a tile opens a sheet of its
+    details. Carried with the web's change: `ProfileTrackersTab` presents `DiscoverSheet` through a new
+    `View.discoverSheet(_:showsOwner:)`, which `DiscoverSection` uses in place of its own code; Whose it is is left
+    out on a profile; signed out the sheet has no foot and no line about a copy (13 §2.10, §5.5, §5.6).
+  - New tests: `ProfileTests.testATilesSheet`, and a step in `PublicPagesUITests.testAProfile`.
+  - The six Swift files were only parsed (`swiftc -frontend -parse`): not built, not run, not seen. First on a Mac:
+    build, then `ProfileTests`, `PublicPagesUITests` and `FriendsUITests` (its `testADiscoverTilesSheet` covers the
+    code that moved), and look at the sheet signed out, which has no foot.
+  - TrackerKit is unchanged and no exporter was run. The next free numbers: C-311 and I-144.
+- 2027-01-01 (Linux cloud session, no Xcode), one-line settings rows, a choice card with a title alone, and the
+  badge beside your name (web spec §10.49, §10.50):
+  - The owner, from phone shots of the web: the badge worn on You sat on a line of its own under a long name; a
+    settings row should be one line, with nothing under its title; and New group's Who can join cards had empty
+    room under their titles.
+  - Carried: a settings row has no subtitle (`SettingsRows.Row`, `YouSettings.engagementScope` and `streakHonesty`
+    gone, `SettingsRowsView`; 05's table, 13 §11.2 and §11.3), and a choice card with a title and no description is
+    50 pt with its mark and title centred (`ChoiceFace`; 10's row layout).
+  - Not carried: the badge ending the name's last line. `YouHead` still lays the name and the badge out in a
+    `FlowLayout`, so under a name that fills its column the badge can stand alone on the next line: I-144 is the
+    owner's question (default: left so until it can be built and seen on a Mac).
+  - Checked on Linux: `swift test --filter 'SettingsRowsTests|YouSettingsTests'`, 48 tests in 2 suites, all
+    passing. `ChoiceCard.swift` and `SettingsRowsView.swift` were only parsed (`swiftc -frontend -parse`): not
+    built, not run, not seen. To look at on a Mac: Settings and You (no row taller than 50 pt, the sheets of Who
+    can like and reply and Show my streak on my profile still saying their lines), and cards with a title alone
+    (New group's Who can join, `NewAtGroupForm`) beside cards with a description (Theme's sheet), which are as
+    they were.
+  - `export-trackerkit-data.mjs` was run and wrote nothing (135 files). The next free numbers: C-311 and I-145.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's pages under You go back to where they were opened (web
+  plan P7.9, web spec §10.51):
+  - The owner's recording of the web on a phone: Home's bell opened Notifications on the You tab, and Back went to
+    You. On the web such a page now goes back to the page that opened it and names it (`Home`, `You`, `Settings`,
+    else `Back`), and one opened from Home stays in Home, its tab lit (`hooks/useYouBack.js`, `nav.js#placeOf`).
+  - Not carried: the app does what the web did (`go(.notifications)` sets the You tab and pushes on its stack).
+    `00-conventions.md`'s front matter says what changed in `nav.js`, `useYouBack.js` and `pageTransition.js`, 11
+    §1.2 and §6 and 13 §1.2 and §4.1 say it where they quote the web, and I-145 is the owner's question (default:
+    left as it is, until the router can be built and run on a Mac).
+  - `tabForPath` and `transitionFor` answer as they did for the app's calls, so no vector changed. No exporter
+    reads those files, so none was run.
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers: C-311 and I-146.
+- 2027-01-01 (Linux cloud session, no Xcode), Support the app on the web (web plan P18.8, D-47, web spec §10.52):
+  - The owner, from a phone shot of the web's Support sheet: the way to it was buried in Settings, and it had no
+    price and little to look at; then that the badge should be a badge with no word, with a sheet behind it. On the
+    web someone who isn't a supporter now has a Support card on You and Settings (and a link in the sidebar), the
+    sheet is a pitch with Stripe's two prices, and the supporter badge is a mark that opens a sheet.
+  - Not carried: the app keeps its Support row, its StoreKit sheet and the chip. `00-conventions.md`'s front matter
+    says what changed (`utils/supportPitch.js`, the status's `prices`, `SupporterBadge.jsx`), 13 §10.4 and §11.2 and
+    24 §5.1 and §8.3 say it where they quote the web, and I-146 is the owner's question (default: left as it is,
+    until it can be built and seen on a Mac).
+  - `utils/limits.js` answers as it did, so `Fixtures/limits.json` holds: `export-trackerkit-data.mjs` was run and
+    wrote nothing (135 files).
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers: C-311 and I-147.
+- 2027-01-01 (Linux cloud session, no Xcode), what a group may not be called under our domain (web D-48):
+  - Carried: three more of the host's refusals have words (`AtGroups.errorWords`), and making a group goes back to
+    the name when it is the name that was refused, as it does to the address (`NewAtGroupState.Landing.refused(Field?)`,
+    `NewAtGroupModel`). The rules are the server's; the app holds none (13 §6.7, `00-conventions.md`'s front matter).
+  - Checked on Linux: `swift test --filter 'AtGroup|PreviewGroup'`, 350 tests in 29 suites, all passing. No file of
+    the app itself changed. Nothing was built with Xcode, run or seen.
+  - `export-trackerkit-data.mjs` was run and wrote nothing (135 files). The next free numbers: C-311 and I-147.

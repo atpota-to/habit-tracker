@@ -1,0 +1,35 @@
+/* The badge, large, beside what it means. */
+.body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-4);
+}
+
+.mark {
+  flex: none;
+  display: inline-flex;
+  color: var(--ink);
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.lede {
+  margin: 0;
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-bold);
+  overflow-wrap: anywhere;
+}
+
+.line {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+}

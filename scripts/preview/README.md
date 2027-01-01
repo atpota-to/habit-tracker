@@ -369,6 +369,9 @@ accessibility tree).
                      cancelled, not over yet), patreon or ended (over ten days ago)
 --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers
                      and custom boards (5/1, 5, -/1); brings --stripe configured
+--prices <set>       what the plans cost in that answer (D-47): usd ($5, $50; the default with
+                     --stripe), cents ($4.50, $45.99), jpy (¥600, ¥6,000, tax included),
+                     monthly (one plan), failed (Stripe didn't answer: null for each) or none
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
 --terms <mode>       what the fake BFF says about the terms (D-40, below): accepted | due |
@@ -1122,11 +1125,10 @@ builds it from `getFollows`), and Notifications, which names people
 |---|---|---|---|
 | D12 | 8 glasses, 30 days "Start any day · 1.2k joined" | "74 days left · 1.2k joined" | the lexicon: a challenge requires `startDate` and `endDate`, so a rolling "start any day" window has no record to say it; the fixture runs it 1 October to 31 December |
 | D12, DD5 | Read every day "17 of 18 days" | "10 of 18 days" | the base fixture: Alex reads on 10 of October's 18 days (`READING_DAYS_BEFORE` skips about a third of the days before this week; more reading days would move the 2870 XP that D16 and the checks pin) |
-| D16 | "23 days checked in · only you see this" | "24 days checked in" | `utils/youSettings.js`: the longest current streak across your check-ins (the morning's 24, where D16 drew the evening's 23); "only you see this" left out on purpose (one privacy sentence per screen, the Show my streak row says it) |
+| D16 | "23 days checked in · only you see this" | "24 days checked in" | `utils/youSettings.js`: the longest current streak across your check-ins (the morning's 24, where D16 drew the evening's 23); "only you see this" left out on purpose (the Show my streak row says who sees it, and its sheet that check-in records stay public) |
 | D16 | "12 badges" | "11 badges" | the badges this fixture earns (`BADGES` tested against the derived stats) |
 | D16 | "Check-in times · 07:00 · 20:30" | "Check-ins · 3" | `utils/youSettings.js`: the row counts the check-ins (spec §10.9) |
-| D16 | "Show my check-in streak · Only me" | "Show my streak on my profile · Off", with "Check-in records stay public." under it | `utils/youSettings.js` (D-10's words) |
-| D16 | "Who can like and reply · People you follow" | the same, with "For new trackers" under it | `utils/youSettings.js#ENGAGEMENT_SCOPE`: the default only reaches new trackers (docs/MODERATION.md §2) |
+| D16 | "Show my check-in streak · Only me" | "Show my streak on my profile · Off" | `utils/youSettings.js` (D-10's words; one line, as every settings row: spec §10.49) |
 | D16 | Settings ends at Your data | also Theme, Keyboard shortcuts, Notifications, All settings, Support the app, Invite friends, Sign out | `screens/you/You.jsx` (every settings row, data-map §6.12) |
 
 `--social` combines with everything else (`--spaces`, `--variant`, `--all`).
@@ -1308,6 +1310,25 @@ is `check-limits`' to assert; this is for looking.
 ```
 node scripts/preview/shoot.mjs --limits 5/1 --variant dashboards detail:Run /trackers/board /trackers/new
 node scripts/preview/shoot.mjs --limits 5/1 --stripe ended /settings --click "Support the app" --tag sheet
+```
+
+## `--prices <usd|cents|jpy|monthly|failed|none>`
+
+What the plans cost in the same answer (D-47; `flags.mjs#PRICE_SETS`), which
+the Support card and sheet print. The figures are made up: the real ones are
+read from Stripe by the backend. `usd` ($5 a month, $50 a year, so "2 months
+free") is what `--stripe` brings; `cents` has odd amounts and a yearly price
+that saves under a month, `jpy` a currency with no minor unit and tax
+included, `monthly` one plan, `failed` a null for each plan (Stripe didn't
+answer: the plans by name, as before D-47) and `none` no prices at all.
+`--social` has supporters to look at: Priya is one, and `--stripe supporter`
+makes the sample account one, so a press on the mark after a name opens its
+sheet. What a run says is `check-support`'s to assert; this is for looking.
+
+```
+node scripts/preview/shoot.mjs --stripe configured --limits 12/2 /profile /settings
+node scripts/preview/shoot.mjs --stripe configured --limits 12/2 --prices jpy /profile --click "Support the app" --tag sheet
+node scripts/preview/shoot.mjs --social --stripe configured person:Priya --click "Supporter" --tag badge
 ```
 
 ## `--report <sent|not-set-up|signed-out|rate-limited|error|hold>`

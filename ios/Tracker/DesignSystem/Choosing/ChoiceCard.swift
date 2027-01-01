@@ -252,14 +252,15 @@ private struct ChoiceFace: View {
     @ViewBuilder private var arranged: some View {
         switch layout {
         case .row:
-            HStack(alignment: align == .center ? .center : .top, spacing: Space.s3) {
+            HStack(alignment: isCentred ? .center : .top, spacing: Space.s3) {
                 mark
                 words(gap: 2)
             }
             .padding(.vertical, Space.s3)
             .padding(.horizontal, Space.s4)
             .frame(
-                maxWidth: .infinity, minHeight: Size.choiceRowH, alignment: align == .center ? .leading : .topLeading)
+                maxWidth: .infinity, minHeight: description == nil ? Size.rowHMin : Size.choiceRowH,
+                alignment: isCentred ? .leading : .topLeading)
         case .tile:
             VStack(alignment: .leading, spacing: 0) {
                 if let lead { LeadMarkView(lead, size: 22, fits: true) }
@@ -290,6 +291,12 @@ private struct ChoiceFace: View {
             .overlay(alignment: .trailing) { check.padding(.trailing, 14) }
         }
     }
+
+    /// A row with a title and nothing under it is as tall as the title needs,
+    /// the mark and the title centred: `choiceRowH` is a title's and a
+    /// description's height, and would keep the description's room empty
+    /// under the title.
+    private var isCentred: Bool { align == .center || description == nil }
 
     @ViewBuilder private var mark: some View {
         switch type {

@@ -38,6 +38,14 @@
   align-items: center;
 }
 
+/* A row with a title and nothing under it: 62px is a title's and a
+   description's height, and would keep the description's room empty under
+   the title. It is as tall as the title needs, centred. */
+.titleOnly .main {
+  align-items: center;
+  min-height: var(--row-h-min);
+}
+
 .text {
   flex: 1;
   min-width: 0;

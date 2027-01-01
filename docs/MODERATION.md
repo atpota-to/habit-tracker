@@ -11,6 +11,10 @@ honest. Tell the user what a control does and, just as important, what it does
 firehose; our surfaces control **discoverability and response**, never access.
 There is one deliberate exception (reports), called out below.
 
+A group on our own host is the other thing we do control: its address is under
+`ethogram.app`, and what it may not be called is `docs/GROUPS.md`, "Names under
+our domain".
+
 ## 1. Reports (private, to the app's moderators)
 
 **Reports are the one sensitive artifact that is NOT a PDS record.** A PDS record
@@ -168,9 +172,13 @@ surfaces. It is **not encryption**; the records stay world-readable.
 - **Decided (owner, 2026-10-20).** D16 draws the You and Settings row as "Who
   can like and reply · People you follow" (`screens/settings/SettingsRows.jsx`,
   `utils/youSettings.js#engagementWord`), which on its own reads as
-  account-wide, though the default only reaches new trackers. The row keeps
-  D16's words with a line under it, "For new trackers"; the sheet behind it
-  says the rest ("New trackers start with this…").
+  account-wide, though the default only reaches new trackers. The row kept
+  D16's words with a line under it, "For new trackers", and the sheet behind
+  it said the rest ("New trackers start with this…").
+- **Changed (owner, 2027-01-01).** A settings row is one line, so the line
+  under the row is gone (spec §10.49). The sheet is where the scope is said,
+  before its choices: "New trackers start with this. Each tracker can change
+  it in its own settings."
 
 ## 3. Account blocks
 

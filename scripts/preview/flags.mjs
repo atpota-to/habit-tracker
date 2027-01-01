@@ -88,6 +88,30 @@ const BILLING_OF = {
 export const billingOf = (stripe) => BILLING_OF[stripe] || []
 
 /**
+ * --prices <set>: what the same answer says each plan costs (D-47), as
+ * backend/lib/stripe.js#planPrices words Stripe's prices. Without the flag a
+ * backend that takes payments (--stripe, any mode but off) says `usd`.
+ *   usd      $5 a month, $50 a year, tax on top ("2 months free")
+ *   cents    $4.50 a month, $45.99 a year ("Save 14%")
+ *   jpy      ¥600 a month, ¥6,000 a year, tax included (a currency with no cents)
+ *   monthly  only the monthly plan is set up
+ *   failed   both plans set up and neither price readable (Monthly, Yearly)
+ *   none     a backend from before prices: no `prices` at all
+ */
+const price = (amount, currency, interval, taxIncluded = false) => ({ amount, currency, interval, count: 1, taxIncluded })
+export const PRICE_SETS = {
+  usd: { monthly: price(500, 'usd', 'month'), yearly: price(5000, 'usd', 'year') },
+  cents: { monthly: price(450, 'usd', 'month'), yearly: price(4599, 'usd', 'year') },
+  jpy: { monthly: price(600, 'jpy', 'month', true), yearly: price(6000, 'jpy', 'year', true) },
+  monthly: { monthly: price(500, 'usd', 'month') },
+  failed: { monthly: null, yearly: null },
+  none: undefined,
+}
+export const PRICE_MODES = Object.keys(PRICE_SETS)
+/** The `prices` the fake status carries: null where Stripe takes no payment, as the server says. */
+export const pricesOf = (stripe, prices) => (stripe === 'off' ? null : PRICE_SETS[prices || 'usd'])
+
+/**
  * --report <mode>: what the fake BFF's /moderation/report answers, so every
  * state of the report sheet can be shot: sent (the default: a stored
  * report), not-set-up (503 not_configured: nowhere to keep reports),
@@ -573,7 +597,7 @@ export function parseLimits(spec) {
  * What a run-wide flag appends to a file name, so shots with and without it
  * never overwrite each other: -accounts, -social, -appview-<mode>, -pds-<mode>[-<who>],
  * -unread, -referral, -referrals-<n>, -stripe-<mode>,
- * -limits-<trackers>-<boards> (`no` for no limit), -bsky-profile,
+ * -limits-<trackers>-<boards> (`no` for no limit), -prices-<set>, -bsky-profile,
  * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
  * --no-cold), -fail-writes-<kind>[-<collection>], -report-<mode> (any but
  * the default, sent), -share-<tracker>[-<trigger>], and last
@@ -598,6 +622,7 @@ export function flagSuffix(sc = {}) {
     sc.referrals && `referrals-${sc.referrals}`,
     sc.stripe && `stripe-${sc.stripe}`,
     sc.limits && `limits-${sc.limits.trackers ?? 'no'}-${sc.limits.boards ?? 'no'}`,
+    sc.prices && `prices-${sc.prices}`,
     sc.terms && `terms-${sc.terms}`,
     sc.email && `email-${sc.email}`,
     sc.bskyProfile && 'bsky-profile',
@@ -664,6 +689,8 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     in the iOS app, none through Stripe),
  *                                     appstore-ending (that one, cancelled)
  *                                     or patreon (a patron)
+ *                                     and, with --prices, what each plan
+ *                                     costs (PRICE_SETS; `usd` without it)
  *   /api/stripe/create-checkout-session, /api/stripe/create-portal-session
  *                                     a form POST the app navigates with:
  *                                     answered 204, so the page stays put
@@ -678,7 +705,7 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     shoot.mjs's: the request is held)
  * `state` is per browser context ({ blobs: 0 }).
  */
-export function bffExtra(route, { http, xrpc = '', postData, stripe, limits = null, now = new Date(), failWrites = null, report = null, state }) {
+export function bffExtra(route, { http, xrpc = '', postData, stripe, limits = null, prices = null, now = new Date(), failWrites = null, report = null, state }) {
   const failed = failedWrite(route, { http, xrpc, postData, failWrites })
   if (failed) return failed
   const refused = route === '/moderation/report' && http === 'POST' ? reportAnswer(report) : null
@@ -700,6 +727,8 @@ export function bffExtra(route, { http, xrpc = '', postData, stripe, limits = nu
               ? { active: true, tier: null, source: 'patreon', sources: ['patreon'] }
               : null,
       ...(limits ? { limits } : {}),
+      // JSON leaves an undefined `prices` out: the answer of a backend from before them.
+      prices: pricesOf(stripe, prices),
       billing: billingOf(stripe),
     })
   }

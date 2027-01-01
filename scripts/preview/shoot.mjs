@@ -91,6 +91,7 @@ import {
   BSKY_BIO,
   REPORT_MODES,
   STRIPE_MODES,
+  PRICE_MODES,
   TERMS_MODES,
   EMAIL_MODES,
   contactAnswer,
@@ -400,6 +401,9 @@ Flags
                        | appstore-ending (cancelled, not over yet) | patreon | ended (ten days ago)
   --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers and
                        custom boards, as 5/1, 5 or -/1 (brings --stripe configured unless it is given)
+  --prices <set>       what each plan costs in the same answer (D-47): usd (the default with --stripe:
+                       $5 a month, $50 a year) | cents | jpy (tax included) | monthly (one plan)
+                       | failed (neither price readable) | none (a backend from before prices)
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
   --terms <mode>       what the fake BFF says about the terms (D-40): accepted | due (the step
@@ -527,6 +531,7 @@ function parseArgs(argv) {
     units: null, // --units: { system, device }
     stripe: null,
     limits: null,
+    prices: null,
     report: null,
     terms: null,
     email: null,
@@ -651,6 +656,10 @@ function parseArgs(argv) {
       o.stripe = val()
       if (!STRIPE_MODES.includes(o.stripe)) throw new Error(`--stripe must be ${STRIPE_MODES.join(' | ')}`)
     } else if (a === '--limits') o.limits = parseLimits(val())
+    else if (a === '--prices') {
+      o.prices = val()
+      if (!PRICE_MODES.includes(o.prices)) throw new Error(`--prices must be ${PRICE_MODES.join(' | ')}`)
+    }
     else if (a === '--report') {
       o.report = val()
       if (!REPORT_MODES.includes(o.report)) throw new Error(`--report must be ${REPORT_MODES.join(' | ')}`)
@@ -1114,7 +1123,7 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
   if (extra?.deleting) return extra.deleting
   const route = pathname.slice(BFF_PATH.length) || '/'
   // Stripe (--stripe, and the checkout hand-off), blob uploads: flags.mjs.
-  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, stripe: extra.stripe, limits: extra.limits, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
+  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, stripe: extra.stripe, limits: extra.limits, prices: extra.prices, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
   if (own) return own
   // --groups: the fake group host behind /groups/* (scripts/preview/groups.mjs).
   const grp = extra?.groups ? extra.groups.handle(route, { http: method.http, postData, query: searchParams }) : null
@@ -1811,6 +1820,7 @@ async function main() {
     nameNew(targetFixture.snapshot.challenges, 'challenge')
   }
   if (opts.limits && !opts.stripe) opts.stripe = 'configured' // limits come only where they can be lifted
+  if (opts.prices && !opts.stripe) opts.stripe = 'configured' // and prices only where a payment can be taken
   const baseSocial = opts.social || opts.loggedOut || opts.all ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe, referrals: opts.referrals }) : null
   if (baseSocial) for (const [k, v] of socialNames(baseSocial)) if (!names.has(k)) names.set(k, v)
   const referrer = opts.referral ? referrerRef(opts.referral, baseFixture) : null
@@ -1819,7 +1829,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { accounts: opts.accounts, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, bskyProfile: opts.bskyProfile, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email }
+  const runFlags = { accounts: opts.accounts, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, bskyProfile: opts.bskyProfile, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
   // --upload fixture:<name>: the sample built for this run's moment (and zone).
@@ -2241,7 +2251,7 @@ async function main() {
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
         // Every write the app makes lands in the fake PDS (and is echoed with
         // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })

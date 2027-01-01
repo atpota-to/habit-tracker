@@ -7853,12 +7853,12 @@ Helpers: `pad`, `validDate`, `dayKeyOf(d)` (local), `plural(n, one, many = one +
 | `engagementOf(preferences)` | `defaultEngagement` when it is an `ENGAGEMENT_OPTIONS` value, else `'everyone'`; Swift reads 01's `PreferencesValue.effectiveDefaultEngagement` (built: unknown or absent → `.everyone`), which is this rule |
 | `engagementWord(mode)` | `engagementLabel(mode)` (03: Everyone, Followers, People you follow, Mutuals, No one; unknown → Everyone) |
 | `engagementChoices()` | each option `{ value, title: label, description: lines[value] \|\| help }`, lines: everyone `Anyone can like and reply.`, followers `Only people who follow you.`, following `Only people you follow.`, mutuals `Only people you follow who follow you back.`, nobody `No new likes or replies.` |
-| `ENGAGEMENT_SCOPE` | `'For new trackers'` |
+| `ENGAGEMENT_SCOPE` | gone (web, 2027-01-01, spec §10.49): a settings row is its title and its value, nothing under them. `ENGAGEMENT_SHEET_WORDS`, the sheet's description, says it |
 | `ENGAGEMENT_SHEET_WORDS` | `'New trackers start with this. Each tracker can change it in its own settings.'` |
 | `engagementAppliedWords(mode, n)` (new) | the toast after "Use it for all", one sentence per mode: `c = max(0, floor(Number(n) \|\| 0))`; `all = c === 1 ? 'your tracker' : `all ${c} trackers``; `nobody` → `No one can like or reply on ${c === 1 ? 'your tracker' : `any of your ${c} trackers`} now.`; else `${who} can like and reply on ${all} now.` with `who` everyone `Anyone`, followers `Only people who follow you`, following `Only people you follow`, mutuals `Only people you follow who follow you back`, any other mode `Anyone` |
 | `showStreakOf(p)` | `p?.showStreak === true` |
 | `onOffWord(on)` | `on ? 'On' : 'Off'` |
-| `STREAK_HONESTY` | `'Check-in records stay public.'` |
+| `STREAK_HONESTY` | gone with it (2027-01-01): the sheet's note, `STREAK_HONESTY_FULL`, is the one place it is said |
 | `STREAK_HONESTY_FULL` | `'Check-in records are public, so anyone can still work out your streak.'` |
 | `streakChoices()` | `[{ value: 'on', title: 'On', description: 'Your check-in streak shows on your profile in this app.' }, { value: 'off', title: 'Off', description: 'This app keeps it off your profile.' }]` |
 | `THEME_WORDS` / `themeWord(c)` | `{ system: 'System', light: 'Light', dark: 'Dark' }`; unknown → `'System'` |
@@ -13298,10 +13298,12 @@ Streak: `yourStreak(checkins, records, now)` → `{ length: 24, unit: 'day' }`;
 no check-ins, `null`, no records → `null`. `streakNote({ 23, day })`
 `'23 days checked in'`; `({ 1, day })` `'1 day checked in'`;
 `({ 6, week })` `'6 weeks checked in'`; `null` or 0 → `''`; never names
-who sees it. `STREAK_HONESTY.length <= 32`; it and `STREAK_HONESTY_FULL`
-say `public`. `ENGAGEMENT_SCOPE` mentions `new trackers`, at most 32
-characters; `ENGAGEMENT_SHEET_WORDS` starts `New trackers start with this.`
-and mentions `its own settings`; neither says all or every tracker.
+who sees it. `STREAK_HONESTY_FULL` says `public`. `ENGAGEMENT_SHEET_WORDS`
+starts `New trackers start with this.` and mentions `its own settings`; it
+never says all or every tracker. A settings row is one line (2027-01-01):
+`SettingsRows.jsx` passes no `subtitle`, `ENGAGEMENT_SCOPE` and
+`STREAK_HONESTY` are gone, and the two sheets carry `ENGAGEMENT_SHEET_WORDS`
+as the description and `STREAK_HONESTY_FULL` as the note.
 
 Badges: every badge has an icon, a label colour, a sentence-case name and
 a `how` ending `.`; `badgeLook('nope').color 'grey'`;

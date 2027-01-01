@@ -1,16 +1,19 @@
 // The settings rows (D16 "Settings"; plan P5.5), shared by You (/profile)
 // and the fuller Settings page (/settings), so both read and write the same
-// way. Each row is a D16 row: its title, its value in --dim, a chevron; a
-// press opens the choices in a sheet (a dialog on desktop), which apply at
-// once. Every write goes through the store's offline-first actions.
+// way. Each row is a D16 row, one line: its title, its value in --dim, a
+// chevron, and nothing under them (owner, 2027-01-01: what a row's choice
+// reaches, or leaves public, is said in the sheet it opens). A press opens
+// the choices in a sheet (a dialog on desktop), which apply at once. Every
+// write goes through the store's offline-first actions.
 //
 //   Check-ins · 3                 the list of check-ins (spec §10.9)
 //   Pause check-ins · Off         until when (D-1 pausedUntil)
 //   New trackers start as · Public                  (D-6, D-20, D-35)
-//   Who can like and reply · People you follow      "For new trackers" under it: the
-//                                 default only stamps new trackers (docs/MODERATION.md
-//                                 §2); its sheet says so and offers "Use it for all"
-//   Show my streak on my profile · Off              (D-10, D-16) + the one honest line
+//   Who can like and reply · People you follow      the default only stamps new
+//                                 trackers (docs/MODERATION.md §2): its sheet
+//                                 says so and offers "Use it for all"
+//   Show my streak on my profile · Off              (D-10, D-16; its sheet has
+//                                 the one honest line)
 //   Private spaces · Just you     (P6.10: Not available, Just you or 2 groups)
 //   Theme · System                (D-5; applies at once, synced)
 //   Units · Metric                (D-24; synced; the device's region until chosen)
@@ -62,7 +65,7 @@ import { useGraphOffered } from '../../hooks/useBskyGraph.js'
 import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { FromSettingsLink, FromYouLink } from '../../hooks/useYouBack.js'
 import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
-import { useSupportInfo } from '../../hooks/useSupportInfo.js'
+import { useSupportPlaces } from '../../hooks/useSupportPitch.js'
 import { useEmailChoices } from '../../hooks/useEmailChoices.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { openAccounts, openSupport } from '../../app/overlays.js'
@@ -95,9 +98,7 @@ import { spacesRowValue } from '../../utils/spacesView.js'
 import { useSpaces } from '../../state/spaceStore.js'
 import { checkForUpdates, getVersionInfo } from '../../utils/versionService.js'
 import {
-  ENGAGEMENT_SCOPE,
   ENGAGEMENT_SHEET_WORDS,
-  STREAK_HONESTY,
   STREAK_HONESTY_FULL,
   YOUR_DATA_WORDS,
   autoShareChoices,
@@ -151,7 +152,7 @@ function canVibrate() {
   }
 }
 
-/** The rows as data: [{ id, group, title, subtitle?, value?, href?, onClick?, dialog? }]. */
+/** The rows as data: [{ id, group, title, value?, href?, onClick?, dialog? }]. */
 function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
   const { preferences, trackers, graph, status, pendingReferrer } = useTrackers()
   const config = useCheckinConfig()
@@ -160,7 +161,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
   const { keyboardShortcuts } = useCheckinDevice()
   const spaces = useSpaces()
   const { items, lastSeen } = useNotifications()
-  const support = useSupportInfo()
+  const supportPlaces = useSupportPlaces()
   const now = useMinute()
   const own = useOwnGraph('block')
   const { accounts } = useAuth()
@@ -181,26 +182,10 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
     // Pausing with nothing to pause means nothing; the row comes with the first check-in.
     count || pause.paused ? { id: 'pause', group: 'checkins', title: 'Pause check-ins', value: pauseWord(pause, now), ...opens('pause') } : null,
     { id: 'visibility', group: 'sharing', title: 'New trackers start as', value: when(visibilityWord(startsAs)), ...opens('visibility') },
-    // The default reaches new trackers only (docs/MODERATION.md §2), so the row says its scope.
-    {
-      id: 'engagement',
-      group: 'sharing',
-      title: 'Who can like and reply',
-      subtitle: ENGAGEMENT_SCOPE,
-      value: when(engagementWord(engagementOf(p))),
-      ...opens('engagement'),
-    },
+    // The default reaches new trackers only (docs/MODERATION.md §2): its sheet says so.
+    { id: 'engagement', group: 'sharing', title: 'Who can like and reply', value: when(engagementWord(engagementOf(p))), ...opens('engagement') },
     // With no check-ins there is no streak to show; the row comes with the first one.
-    !checkinsKnown || count
-      ? {
-          id: 'streak',
-          group: 'sharing',
-          title: 'Show my streak on my profile',
-          subtitle: STREAK_HONESTY,
-          value: when(onOffWord(showStreakOf(p))),
-          ...opens('streak'),
-        }
-      : null,
+    !checkinsKnown || count ? { id: 'streak', group: 'sharing', title: 'Show my streak on my profile', value: when(onOffWord(showStreakOf(p))), ...opens('streak') } : null,
     // Private spaces (P6.10): whether they work here, else how many groups.
     // On You's short list only where they work (D16 draws no dead end);
     // Settings always has it, so the reason stays reachable.
@@ -223,13 +208,15 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
     { id: 'data', group: 'account', title: 'Your data', value: when('Download'), ...opens('data') },
     full ? { id: 'agent', group: 'account', title: 'Agent access', ...opens('agent') } : null,
     full ? { id: 'deleteAccount', group: 'account', title: DELETE_WORDS.row, href: DELETE_ACCOUNT_PATH } : null,
-    support.showStripe || support.patreonUrl || support.isSupporter
+    // A supporter's row, where support is changed. Anyone else is offered it
+    // by the Support card above the rows (D-47; screens/you/SupportCard.jsx).
+    supportPlaces.row
       ? {
           id: 'support',
           group: 'support',
           title: 'Support the app',
           // Where the head already wears the Supporter badge (You), the row doesn't say it again.
-          value: support.isSupporter && !supporterInHead ? 'Supporter' : '',
+          value: !supporterInHead ? 'Supporter' : '',
           onClick: () => openSupport(),
           dialog: true,
         }
@@ -260,9 +247,7 @@ function Rows({ rows, label, labelledBy, linkAs }) {
       {rows.map((r) => (
         <ListRow
           key={r.id}
-          // A subtitle would lift the title to 800 (D12's rows); D16 keeps every settings title at 700.
-          title={r.subtitle ? <span className={s.rowTitle}>{r.title}</span> : r.title}
-          subtitle={r.subtitle}
+          title={r.title}
           value={r.value || undefined}
           href={r.href}
           linkAs={r.href ? linkAs : undefined}

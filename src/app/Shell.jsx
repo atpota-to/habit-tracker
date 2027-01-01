@@ -1,7 +1,8 @@
 // Shell: the layout of the four places (spec §4; architecture.md). Under
 // 1000px a fixed TabBar at the bottom; from 1000px the Sidebar (brand, the
 // four places, New tracker with N, the next check-in on pages other than
-// Home, your account and the sync status). Which one shows is CSS, so the
+// Home, Support the app for someone who isn't a supporter, your account and
+// the sync status). Which one shows is CSS, so the
 // first paint is right at either size. The running clock sits at the top of
 // the content column. The screen itself (its <main id="main">) comes from
 // the route, through <Outlet/>.
@@ -32,13 +33,15 @@ import { useAuth } from '../hooks/useAuth.js'
 import { useSignedOut } from '../hooks/useSignedOut.js'
 import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
 import { useNextCheckin } from '../hooks/useNextCheckin.js'
+import { useSupportPlaces } from '../hooks/useSupportPitch.js'
 import { useClock, useTrackers } from '../state/trackerStore.js'
 import { unreadCount, useNotifications } from '../state/notificationStore.js'
 import { useCheckinDevice } from '../state/checkinDevice.js'
 import { effectiveProfile } from '../utils/profile.js'
 import { DESTINATIONS, Sidebar, TabBar } from '../ui'
 import { focusSearch, useShortcuts } from './keyboard.js'
-import { NEW_TRACKER_PATH, YOU_PATH, openCreate, tabForPath } from './nav.js'
+import { NEW_TRACKER_PATH, YOU_PATH, openCreate, placeOf } from './nav.js'
+import { openSupport } from './overlays.js'
 import RunningClock from './RunningClock.jsx'
 import SyncStatus from './SyncStatus.jsx'
 import SkipLink from './SkipLink.jsx'
@@ -79,14 +82,19 @@ export default function Shell({ booting = false, tabs = true, children }) {
 }
 
 function AppShell({ booting, tabs, children }) {
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
   const { session } = useAuth()
   const { running } = useClock()
   const { items, lastSeen } = useNotifications()
   const { keyboardShortcuts } = useCheckinDevice()
   const next = useNextCheckin()
   const account = useAccount()
-  const current = tabForPath(pathname, { did: session?.did, handle: session?.handle })
+  // Support the app, for someone who isn't a supporter (D-47): the sidebar's link, as the card on You.
+  const offerSupport = useSupportPlaces().card
+  // The place the page is shown in: its address's, or the page that opened it
+  // for a page under You (Notifications from Home's bell stays in Home).
+  const current = placeOf(location, { did: session?.did, handle: session?.handle })
   const unread = booting ? 0 : unreadCount(items, lastSeen)
 
   useRouteFocus()
@@ -121,6 +129,7 @@ function AppShell({ booting, tabs, children }) {
           linkAs={Link}
           newTracker={{ label: 'New tracker', href: NEW_TRACKER_PATH, kbd: keyboardShortcuts ? 'N' : null }}
           checkin={checkin}
+          support={!booting && offerSupport ? { label: 'Support the app', onClick: () => openSupport(), dialog: true } : undefined}
           account={account || undefined}
           sync={<SyncStatus layout="sidebar" />}
         />
