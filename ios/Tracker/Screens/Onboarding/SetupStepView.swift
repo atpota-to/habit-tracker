@@ -67,7 +67,7 @@ struct SetupStepView: View {
             VStack(spacing: 0) {
                 let ideas = state.ideas
                 ForEach(ideas) { idea in
-                    WhoRow(idea: idea, choices: state.whoChoices(idea), visibility: Binding(
+                    WhoRow(idea: idea, line: model.line(idea), choices: state.whoChoices(idea), visibility: Binding(
                         get: { model.state.visibility(of: idea) }, set: { if let to = $0 { model.state.setVisibility(idea, to) } }),
                         missing: state.whoNote, asked: $asked)
                         .id(idea.id)
@@ -85,9 +85,11 @@ struct SetupStepView: View {
     }
 }
 
-/// One pick, and who can see it.
+/// One pick, what it is about to be (D-60: its kind and its goal), and who can
+/// see it.
 private struct WhoRow: View {
     let idea: FirstRunIdea
+    let line: String
     let choices: [IdeaVisibility]
     /// Nil for a health one nobody has picked for yet.
     @Binding var visibility: IdeaVisibility?
@@ -102,7 +104,11 @@ private struct WhoRow: View {
         layout {
             HStack(spacing: Space.s3) {
                 Swatch().trackerLabel(TrackerLabels.colorIdOf(idea.preset.color))
-                Text(verbatim: idea.label).type(.row).frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: idea.label).type(.row)
+                    if !line.isEmpty { Text(verbatim: line).type(.caption, weight: .medium).foregroundStyle(Palette.dim) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityElement(children: .combine)
             WhoSelect(name: idea.label, choices: choices, visibility: $visibility, missing: missing).accessibilityFocused(asked, equals: idea.id)

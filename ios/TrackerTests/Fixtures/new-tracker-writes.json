@@ -1,5 +1,5 @@
 {
- "source": "scripts/preview/shoot.mjs --writes, the web's New tracker pressed through to Create; made:<name> stands for the new tracker's address. Pressed again on 2026-12-28 for the emoji (D-37): each record gained only its icon. A space address is in the live form (C-290)",
+ "source": "scripts/preview/shoot.mjs --writes, the web's New tracker pressed through to Create; made:<name> stands for the new tracker's address. Two runs pressed again on 2027-01-01 (D-60): the search's first idea is the new Sleep, and the yes or no is Dishes, since Vitamins is a health word now and asks who can see it. A space address is in the live form (C-290)",
  "zone": "Europe/London",
  "now": "2026-12-17T12:00",
  "runs": [
@@ -98,15 +98,16 @@
    "title": "A yes or no, as it comes",
    "fixture": "default",
    "kind": "yesno",
-   "name": "Vitamins",
-   "emoji": "💊",
+   "name": "Dishes",
+   "emoji": "🎯",
    "writes": [
     {
      "collection": "app.ethogram.number",
      "space": false,
      "record": {
       "$type": "app.ethogram.number",
-      "name": "Vitamins",
+      "name": "Dishes",
+      "icon": "🎯",
       "inputMethod": "toggle",
       "scale": 0,
       "goal": {
@@ -118,8 +119,7 @@
       "createdAt": "2026-12-17T12:00:00.000Z",
       "updatedAt": "2026-12-17T12:00:00.000Z",
       "visibility": "unlisted",
-      "engagement": "following",
-      "icon": "💊"
+      "engagement": "following"
      }
     }
    ]
@@ -288,20 +288,19 @@
      "record": {
       "$type": "app.ethogram.number",
       "name": "Sleep",
+      "visibility": "unlisted",
       "icon": "😴",
-      "color": "kraft",
+      "color": "brick",
       "inputMethod": "value",
       "unit": "hrs",
       "scale": 1,
       "goal": {
-       "type": "reach",
-       "aggregation": "mean",
-       "direction": "increase",
-       "targetValue": 80
+       "type": "range",
+       "min": 70,
+       "max": 90
       },
       "createdAt": "2026-12-17T12:00:00.000Z",
       "updatedAt": "2026-12-17T12:00:00.000Z",
-      "visibility": "unlisted",
       "engagement": "following"
      }
     }

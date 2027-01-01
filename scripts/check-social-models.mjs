@@ -1070,18 +1070,26 @@ group('connection · the preview', () => {
 
 // What the legacy Onboarding.jsx#buildGroups made of each pick (compared
 // with it pick by pick until the swap): each chooser and how many presets it
-// suggests, in order.
+// suggests, in order. The counts are the catalogue's since D-60, each group
+// less what an earlier chooser already suggested: Fitness's ten less Steps
+// (Essentials'), Health and body's ten less Sleep and Water, Mind's seven
+// less Mood and Meditation, Outdoors' six less Time outside (Mind's),
+// Online's seven less Songs played (Listening's), Cutting back's seven less
+// No-spend day (Money's).
 const selections = [
   [[], false, []],
   [[], true, ['essentials:5']],
-  [['athlete'], false, ['athlete:7']],
-  [['athlete', 'reader'], true, ['essentials:5', 'athlete:6', 'reader:6']],
-  [['reader', 'athlete'], true, ['essentials:5', 'athlete:6', 'reader:6']],
-  [['musiclover', 'cinephile', 'gamer'], false, ['cinephile:4', 'musiclover:3', 'gamer:3']],
+  [['athlete'], false, ['athlete:10']],
+  [['athlete', 'reader'], true, ['essentials:5', 'athlete:9', 'reader:7']],
+  [['reader', 'athlete'], true, ['essentials:5', 'athlete:9', 'reader:7']],
+  [['musiclover', 'cinephile', 'gamer'], false, ['cinephile:4', 'musiclover:5', 'gamer:8']],
   [
     PERSONAS.map((p) => p.id),
     true,
-    ['essentials:5', 'athlete:6', 'writer:5', 'artist:4', 'engineer:5', 'parent:4', 'student:4', 'gardener:5', 'farmer:4', 'cook:4', 'musician:4', 'reader:6', 'cinephile:3', 'musiclover:3', 'taster:3', 'gamer:3'],
+    [
+      'essentials:5', 'athlete:9', 'health:8', 'mind:5', 'reader:7', 'cinephile:4', 'musiclover:5', 'writer:6', 'artist:7', 'musician:5', 'student:7', 'engineer:6',
+      'money:5', 'home:6', 'parent:7', 'gardener:6', 'farmer:6', 'cook:7', 'taster:5', 'outdoors:5', 'pets:4', 'gamer:8', 'online:6', 'less:6',
+    ],
   ],
   [['nobody'], false, []],
 ]
@@ -1094,14 +1102,14 @@ group('onboarding · the suggestions', () => {
   ok(same(g.map((x) => x.persona.id), ['essentials', 'athlete', 'reader']), 'essentials first, then catalogue order, never pick order')
   const ids = groupPresetIds(g)
   ok(new Set(ids).size === ids.length, 'every suggestion appears once')
-  ok(g[0].presets.some((p) => p.id === 'gen-sleep') && !g[1].presets.some((p) => p.id === 'gen-sleep'), 'Sleep goes to the first chooser that suggests it')
+  ok(g[0].presets.some((p) => p.id === 'gen-steps') && !g[1].presets.some((p) => p.id === 'gen-steps') && PERSONAS.find((p) => p.id === 'athlete').presetIds.includes('gen-steps'), 'Steps goes to the first chooser that suggests it')
   ok(same(buildGroups([], false), []) && same(buildGroups(['nobody'], false), []), 'nothing chosen, nothing suggested')
   const folders = defaultFolderIds(g)
   ok(folders instanceof Set && same([...folders], g.filter((x) => x.presets.length >= 2).map((x) => x.persona.id)), 'groups of two or more start as folders')
-  const enabled = new Set(ids.filter((id) => id !== 'reader-daily' && id !== 'reader-shelf'))
+  const enabled = new Set(ids.filter((id) => id !== 'reader-daily' && id !== 'reader-quotes'))
   const defs = folderDefsFor(g, folders, enabled)
   ok(defs.every((d) => d.ids.length >= 2 && d.ids.every((id) => enabled.has(id))) && defs.every((d) => !('icon' in d)), 'a folder holds two or more enabled trackers, and no icon')
-  ok(same(folderDefsFor(g, ['athlete'], ids).map((d) => d.name), ['Athlete']), 'arrays work as well as sets')
+  ok(same(folderDefsFor(g, ['athlete'], ids).map((d) => d.name), ['Fitness']), 'arrays work as well as sets')
   const one = new Set([g[1].presets[0].id])
   ok(same(folderDefsFor(g, folders, one), []), 'a folder with one tracker left is dropped')
   const { items, picked } = seedItemsFor(g, enabled)

@@ -721,23 +721,38 @@ group('the lexicons’ #goal countFrom', () => {
   ok(!ch.defs.goal?.properties?.countFrom, 'a challenge’s goal has none')
 })
 
-group('the presets: a plan from today, a month’s total', () => {
-  const dated = Object.values(PRESETS).filter((p) => p.goal?.dueInDays)
-  ok(dated.length >= 3, 'some presets are due in so many days')
-  for (const p of dated) {
-    // The preset reads the real clock: the days are worked out beside it.
-    const before = Date.now()
-    const goal = buildPresetFields(p).goal
-    const after = Date.now()
-    const due = (ms) => dayStamp(dayKey(new Date(ms + p.goal.dueInDays * 86400000)))
-    ok(goal.deadline === due(before) || goal.deadline === due(after), `${p.id}: due ${p.goal.dueInDays} days on, as a day stamp`)
-    ok(goal.startDate === dayStamp(dayKey(new Date(before))) || goal.startDate === dayStamp(dayKey(new Date(after))), `${p.id}: starts today, as a day stamp`)
-    ok(!('countFrom' in goal), `${p.id}: counts everything`)
-    ok(P.hasPlan({ substrate: p.substrate, value: { ...buildPresetFields(p), goal } }), `${p.id}: a plan`)
+// D-60: a preset's goal for the year is a pace goal (a total with a date),
+// from the day it is made to 31 December. scripts/check-presets.mjs has the
+// rule itself; here, that what it makes is a plan this file's rules run.
+group('the presets: a goal for the year is a plan to 31 December, a month’s total is none', () => {
+  const yearly = Object.values(PRESETS).filter((p) => p.goal?.perYear != null)
+  ok(yearly.length >= 30, `many presets carry a goal for the year (${yearly.length})`)
+  // 18 October 2026: 75 of the year's 365 days are left, today included.
+  const now = new Date(2026, 9, 18, 20, 20)
+  for (const p of yearly) {
+    const fields = buildPresetFields(p, { now, system: 'metric' })
+    const goal = fields.goal
+    eq([goal.type, goal.startDate, goal.deadline], ['reach', dayStamp('2026-10-18'), dayStamp('2026-12-31')], `${p.id}: from today to 31 December, as day stamps`)
+    eq(goal.countFrom, p.goal.fromStart ? 'start' : undefined, `${p.id}: counts from its start only where it can hold older days`)
+    ok(!('period' in goal) && !goal.checkpoints, `${p.id}: a total in all, no period, no checkpoints`)
+    const tracker = { substrate: p.substrate, uri: `at://did:plc:me/x/${p.id}`, value: { ...fields, createdAt: now.toISOString() } }
+    ok(P.hasPlan(tracker), `${p.id}: a plan`)
+    const plan = P.goalPlan(tracker, [], { now })
+    eq([plan?.end?.day, plan?.points?.[0]?.y], ['2026-12-31', 0], `${p.id}: the line runs from nothing today to 31 December`)
+    ok(plan?.end?.value >= 1, `${p.id}: to a target of one or more (${plan?.end?.value})`)
   }
-  eq(buildPresetFields(getPreset('reader-books')).goal.targetValue, 24, 'Read 24 books: 24')
+  eq(yearly.filter((p) => p.goal.fromStart).map((p) => p.id), ['reader-books', 'film-count', 'music-artists', 'online-photos'], 'the ones that count another app’s records count from the start')
+  // Books: 24 a year. 24 × 75/365 = 4.93, so 5 from 18 October; all 24 on
+  // 1 January; and in December the plan is next year's, whole.
+  const books = (d) => buildPresetFields(getPreset('reader-books'), { now: d }).goal
+  eq(books(now), { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 5, startDate: dayStamp('2026-10-18'), deadline: dayStamp('2026-12-31'), countFrom: 'start' }, 'Books on 18 October: 5 by 31 December, counting from today')
+  eq([books(new Date(2027, 0, 1, 9)).targetValue, books(new Date(2027, 0, 1, 9)).deadline], [24, dayStamp('2027-12-31')], 'on 1 January: all 24')
+  eq([books(new Date(2026, 11, 15, 9)).targetValue, books(new Date(2026, 11, 15, 9)).startDate, books(new Date(2026, 11, 15, 9)).deadline], [24, dayStamp('2026-12-15'), dayStamp('2027-12-31')], 'in December: all 24 by the end of next year')
+  // Its words, as the setup step and New tracker's rows print them.
+  eq(goalLineFor(books(now), { kind: 'amount', unit: 'books' }, { now }), `5 books from ${md(2026, 10, 18)} to ${md(2026, 12, 31)}`, 'and its line says the plan')
+  // A total over a month is no plan: it starts again each month.
   const run = buildPresetFields(getPreset('athlete-run'), { system: 'metric' })
-  eq(run.goal, { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 100000000, period: 'month', scope: 'current' }, 'Run 100 km this month: 100 km (in metres at 3) this month')
+  eq(run.goal, { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 100000000, period: 'month', scope: 'current' }, 'Distance run: 100 km (in metres at 3) this month')
   ok(!P.hasPlan({ substrate: 'number', value: run }), 'a month’s total takes no plan')
   eq(buildPresetFields(getPreset('athlete-run'), { system: 'imperial' }).goal, run.goal, 'the same goal in miles country')
 })

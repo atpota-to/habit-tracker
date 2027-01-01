@@ -54,6 +54,56 @@ private struct KindStep: View {
         .onChange(of: isSearching) { if isSearching { model.shaper?.prepare() } }
         if search.isShown { Ideas(model: model, search: search, go: go) }
         KindGrid(model: model)
+        if let found = model.kindIdeas { KindIdeas(model: model, kind: found.kind, title: found.title, ideas: found.ideas, go: go) }
+    }
+}
+
+/// An idea as a row: the tracker it makes, and what it starts as.
+private struct IdeaRow: View {
+    let model: NewTrackerViewModel
+    let preset: OnboardingPreset
+    var underKind = false
+    let go: @MainActor (NewTrackerViewModel.Move) -> Void
+
+    var body: some View {
+        if let idea = model.idea(preset, underKind: underKind) {
+            ListRow(title: preset.name, subtitle: idea.words.isEmpty ? nil : idea.words, target: .perform { go(.idea(idea.draft)) }) {
+                RowIcon(
+                    emoji: TrackerGlyph.emoji(for: TrackerGlyph.draftAsTracker(idea.draft)),
+                    color: TrackerLabels.colorIdOf(preset.color), size: .s40)
+            }
+        }
+    }
+}
+
+/// The ideas of the kind picked (D-60), under the kinds: each with the goal it
+/// starts with, or with none what it is for. The first few, then the rest
+/// behind one button; another kind starts from the first few again.
+private struct KindIdeas: View {
+    let model: NewTrackerViewModel
+    let kind: KindID
+    let title: String
+    let ideas: [OnboardingPreset]
+    let go: @MainActor (NewTrackerViewModel.Move) -> Void
+    @State private var all: KindID?
+
+    var body: some View {
+        let isOpen = all == kind
+        let shown = isOpen ? ideas : Array(ideas.prefix(TrackerForm.ideasShown))
+        VStack(alignment: .leading, spacing: Space.s2) {
+            Text(verbatim: title).type(.secondary, weight: .heavy, face: .display).heading(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Space.s1)
+            ConceptList(label: title) {
+                ForEach(shown, id: \.id) { preset in IdeaRow(model: model, preset: preset, underKind: true, go: go) }
+            }
+            if !isOpen, ideas.count > shown.count {
+                Button(TrackerForm.moreIdeasWords(ideas.count - shown.count)) { all = kind }.buttonStyle(.concept(.text, size: .sm))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: title))
     }
 }
 
@@ -70,15 +120,7 @@ private struct Ideas: View {
                 .padding(.horizontal, Space.s1)
             if !search.ideas.isEmpty {
                 ConceptList(label: "Ideas") {
-                    ForEach(search.ideas, id: \.id) { preset in
-                        if let idea = model.idea(preset) {
-                            ListRow(title: preset.name, subtitle: idea.words, target: .perform { go(.idea(idea.draft)) }) {
-                                RowIcon(
-                                    emoji: TrackerGlyph.emoji(for: TrackerGlyph.draftAsTracker(idea.draft)),
-                                    color: TrackerLabels.colorIdOf(preset.color), size: .s40)
-                            }
-                        }
-                    }
+                    ForEach(search.ideas, id: \.id) { preset in IdeaRow(model: model, preset: preset, go: go) }
                 }
             }
             if let shaper = model.shaper, shaper.isOffered {

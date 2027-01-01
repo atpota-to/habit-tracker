@@ -434,7 +434,8 @@ export const sameLabel = (a, b) => norm(a?.label) === norm(b?.label)
 
 /**
  * Is an idea the one a suggestion offers: under its name, or counting the
- * same records the same way under another ("Discover 100 new artists" while
+ * same records the same way under another (the catalogue's `music-artists`,
+ * "Discover 100 new artists" until D-60 named it "New artists" too, while
  * New artists is suggested)? The ideas step offers only the suggestion then,
  * which reads the collection the account really writes.
  */
