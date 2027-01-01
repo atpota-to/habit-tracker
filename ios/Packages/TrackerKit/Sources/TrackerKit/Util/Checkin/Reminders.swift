@@ -137,11 +137,6 @@ public enum Reminders {
         "turningOff": "Turning off",
     ]
 
-    /// The When section's privacy line while the app's server may hold this
-    /// device's times, in place of `CheckinSetup.privacyLine`.
-    public static let privacyLineReminding =
-        "Anyone can look up when you checked in and what you said no to, but not the times."
-
     public static func eligibility(_ c: CheckinDef?, device: CheckinDevice?) -> ReminderEligibility {
         let s = CheckinModel.normalizeSchedule(c?.schedule)
         guard kinds.contains(s.kind) else { return .kind }
@@ -196,11 +191,6 @@ public enum Reminders {
     /// sends, and to whom.
     public static func privacy(kind: ScheduleKind?) -> String {
         "Reminders send this check-in’s \(kind == .random ? "window" : "times") and time zone to this app’s server, not to your public records."
-    }
-
-    /// Does this device remind about any check-in?
-    public static func deviceReminds(_ settings: [String: CheckinDevice]) -> Bool {
-        settings.values.contains { $0.remind == true }
     }
 
     /// The switch: the first reason that applies wins (the browser, the

@@ -2,10 +2,13 @@
 // a check-in). It holds one draft of everything the page edits (the name,
 // the trackers in ask order and their questions, the schedule, this
 // device's times or window, paused) and writes it on one Save:
-//   - the shape goes to the public setup record (createCheckin /
-//     updateCheckin, offline-first, decisions D-1, D-11);
-//   - the clock times and the random window go to this device only
-//     (setCheckinDevice), never the record;
+//   - the shape goes to the public setup record, or the one in your private
+//     space for a private check-in (createCheckin / updateCheckin,
+//     offline-first, decisions D-1, D-11, D-50; the space is made first,
+//     over the network, when there is none yet);
+//   - the clock times and the random window go to this device
+//     (setCheckinDevice), never the record; the store takes them on to your
+//     private space where they can be kept there;
 //   - each question edited here goes to its tracker (setTrackerPrompt).
 // The pure parts (the draft, its schedule, validation) are
 // utils/checkinSetup.js.
@@ -16,6 +19,8 @@
 //   st.draft, st.update(patch | (draft) => patch), st.dirty, st.errors,
 //   st.formError, st.nameHint, st.save() → { ok, id?, created?, name?,
 //   errors? }, st.reset(), st.remove()
+//   st.offerPrivate   can it be kept in your private space (or is it already)?
+//   st.moveNote       what changing who sees it does, in words ('' for nothing)
 //
 // While nothing is unsaved the draft follows the stored check-in (an edit on
 // another device, the store's load landing); once something is, it holds.
@@ -23,15 +28,19 @@
 // the page opened.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createCheckin, deleteCheckin, setTrackerPrompt, trackerByUri, updateCheckin, useCheckinConfig, useCheckinsKnown, useTrackers } from '../state/trackerStore.js'
+import { ensurePersonalSpace, useSpaces } from '../state/spaceStore.js'
 import { deviceSettingsFor, setCheckinDevice, useCheckinDevice } from '../state/checkinDevice.js'
 import { useOnline } from '../state/syncStore.js'
+import { usePersonalKeeps } from './usePersonalKeeps.js'
 import {
   MAX_CHECKINS,
   deviceFromDraft,
   draftFrom,
   draftKey,
   isDirty,
+  privateMoveNote,
   promptChanges,
+  savedTrackerUris,
   scheduleFromDraft,
   suggestName,
   suggestTime,
@@ -39,6 +48,8 @@ import {
   validateDraft,
 } from '../utils/checkinSetup.js'
 
+const NO_SPACE = 'Your private space couldn’t be made. Try again in a moment.'
+const NO_SPACE_OFFLINE = 'You’re offline, and a private space is made online. Try again when you’re back.'
 const NOT_LOADED = 'Your check-ins haven’t loaded yet. Try again in a moment.'
 const FULL = `You have ${MAX_CHECKINS} check-ins, the most there can be. Delete one to make another.`
 
@@ -49,7 +60,9 @@ export function useCheckinSetup(id) {
   const knownRef = useRef(known)
   knownRef.current = known // read after an await, when a confirm may have landed
   const checkinsKnownNow = () => knownRef.current
-  const { trackers, settledAt } = useTrackers()
+  const { trackers, settledAt, checkinRecords } = useTrackers()
+  const { personal } = useSpaces()
+  const keeps = usePersonalKeeps('checkins', 'checkin')
   const online = useOnline()
   const deviceSnap = useCheckinDevice()
   const list = useMemo(() => (config?.value?.checkins || []).filter((c) => c && typeof c.id === 'string'), [config])
@@ -80,7 +93,9 @@ export function useCheckinSetup(id) {
 
   const draft = form.draft
   const dirty = isDirty(draft, form.initial, byUri)
-  const counts = useMemo(() => trackerCounts(draft?.trackers, byUri), [draft?.trackers, byUri])
+  const counts = useMemo(() => trackerCounts(draft?.trackers, byUri, draft?.private), [draft?.trackers, draft?.private, byUri])
+  const hasPast = useMemo(() => !!checkin && (checkinRecords || []).some((r) => r.value?.checkin === checkin.id), [checkin, checkinRecords])
+  const moveNote = privateMoveNote(draft, checkin, byUri, hasPast)
   const others = useMemo(() => list.filter((c) => c.id !== checkin?.id).map((c) => c.name), [list, checkin])
   const nameHint = suggestName(others, draft?.kind === 'times' ? draft.times?.[0] : suggest)
   const errors = useMemo(
@@ -119,7 +134,17 @@ export function useCheckinSetup(id) {
     setSaving(true)
     setFormError('')
     try {
-      const fields = { name: d.name.trim(), trackers: d.trackers, schedule: scheduleFromDraft(d) }
+      // A private one needs your private space, made the first time it is used.
+      if (d.private && !checkin?.private && !personal) {
+        const space = online === false ? null : await ensurePersonalSpace({ quiet: true })
+        if (!space) {
+          const why = online === false ? NO_SPACE_OFFLINE : NO_SPACE
+          setFormError(why)
+          return { ok: false, errors: { form: why } }
+        }
+      }
+      const trackers = savedTrackerUris(d.trackers, d.private)
+      const fields = { name: d.name.trim(), trackers, schedule: scheduleFromDraft(d), private: !!d.private }
       const saved = isNew ? await createCheckin(fields) : await updateCheckin(id, { ...fields, paused: !!d.paused })
       if (!saved) {
         // The store refused: the record couldn't be read (the store says so
@@ -137,14 +162,14 @@ export function useCheckinSetup(id) {
         await setTrackerPrompt(trackerByUri(tracker.uri) || tracker, prompt)
       }
       setShowErrors(false)
-      const clean = { ...d, prompts: {} }
+      const clean = { ...d, trackers, prompts: {} }
       setForm({ initial: clean, draft: clean })
       if (isNew) setCreated(true)
       return { ok: true, id: saved.id, created: isNew, name: saved.name }
     } finally {
       setSaving(false)
     }
-  }, [draft, saving, counts, nameHint, isNew, known, list.length, id, byUri])
+  }, [draft, saving, counts, nameHint, isNew, known, list.length, id, byUri, checkin, personal, online])
 
   const remove = useCallback(() => (isNew ? Promise.resolve() : deleteCheckin(id)), [isNew, id])
 
@@ -181,6 +206,8 @@ export function useCheckinSetup(id) {
     device,
     nameHint,
     counts,
+    offerPrivate: keeps || !!checkin?.private,
+    moveNote,
   }
 }
 

@@ -140,12 +140,14 @@ export function withHeartVisibility(value, visibility) {
  * `defaultVisibility`, 'public' when it was never set. `known` false says the
  * preferences record hasn't been read, so what the account chose isn't known:
  * then 'unlisted', and so for a value this app doesn't know, since a tracker
- * can be made Public later and a published one can't be taken back.
+ * can be made Public later and a published one can't be taken back. And so
+ * where the record says the choice is kept in the private space
+ * (`inPrivateSpace`, D-50) and that couldn't be read.
  */
 export function startsAs(preferences, { known = true } = {}) {
   const v = preferences?.defaultVisibility
   if (v === 'public' || v === 'unlisted') return v
-  return v == null && (known || !!preferences) ? 'public' : 'unlisted'
+  return v == null && !preferences?.inPrivateSpace && (known || !!preferences) ? 'public' : 'unlisted'
 }
 
 // ---- asking ----------------------------------------------------------------------------

@@ -143,22 +143,26 @@ export function trackersInSpace(trackers, space, spaceOf) {
  * `routes` counts the workouts whose routes it keeps (D-28, P8.6), listed
  * there too, so they never read empty either: "Routes of 1 workout", "1
  * tracker and routes of 1 workout", "2 columns and routes of 1 workout".
- * `forms` (a count of forms) is the older reading, for a caller that lists
- * no forms: "Private columns of 1 form", "2 trackers and private columns of
- * 1 form"; `columns` wins when both are given.
+ * `checkins` and `boards` count the private ones (D-50), listed too; the
+ * settings and set times it also keeps are named only when there is nothing
+ * else ("Your settings"). `forms` (a count of forms) is the older reading,
+ * for a caller that lists no forms: "Private columns of 1 form", "2 trackers
+ * and private columns of 1 form"; `columns` wins when both are given.
  */
-export function personalWords({ exists = false, count = 0, forms = 0, columns = null, routes = 0 } = {}) {
+export function personalWords({ exists = false, count = 0, forms = 0, columns = null, routes = 0, checkins = 0, boards = 0, settings = false } = {}) {
   if (!exists) return 'Not made yet'
   const n = Number(count) > 0 ? Number(count) : 0
   const c = Number(columns) > 0 ? Number(columns) : 0
   const f = columns == null && Number(forms) > 0 ? Number(forms) : 0
   const r = Number(routes) > 0 ? Number(routes) : 0
-  if (!n && !c && !f && !r) return 'Nothing in it yet'
   const parts = []
   if (n) parts.push(plural(n, 'tracker'))
   if (c) parts.push(plural(c, 'column'))
   else if (f) parts.push(`private columns of ${plural(f, 'form')}`)
   if (r) parts.push(`routes of ${plural(r, 'workout')}`)
+  if (checkins > 0) parts.push(plural(checkins, 'check-in'))
+  if (boards > 0) parts.push(plural(boards, 'board'))
+  if (!parts.length) return settings ? 'Your settings' : 'Nothing in it yet'
   const words = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
