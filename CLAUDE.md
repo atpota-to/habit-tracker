@@ -1347,8 +1347,8 @@ folder's permalink is its area's page, and a tracker's settings and New tracker
 choose its areas.
 
 **The ideas** (P34.1 to P34.4, D-60; first run's chips are D0a, the rest has
-no artboard: spec §6 "Ideas", §10.68; in the iOS app too, iOS spec 00's
-C-323, its screens only parsed). The tracker ideas first run and New tracker
+no artboard: spec §6 "Ideas", §10.70; in the iOS app too, iOS spec 00's
+C-324, its screens only parsed). The tracker ideas first run and New tracker
 offer are one catalogue, `constants/onboardingPresets.js`: 159 presets in 23
 groups (`PERSONAS`, Fitness to Cutting back, each with the `starter` few an
 area template ticks) and Essentials, each a whole tracker, using every kind

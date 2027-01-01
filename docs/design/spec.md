@@ -544,7 +544,7 @@ artboard.
   it has a second line under its name, smaller and dimmer, saying what the
   idea is ("500 km a year", "counts itself"); the chip is then 48px high
   (44px on one line), and one beside it with no second line is as tall
-  (D-60, §10.68).
+  (D-60, §10.70).
 
 **Fields**
 - `Field`: label above (13px, 700, `--dim`), 52px input, 16px radius. Focused
@@ -4878,7 +4878,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **A session's category** isn't on its line, as it wasn't on its chip.
     - **In the iOS app's core too**, written on Linux: its screens haven't
       been built with it.
-68. **The ideas** (§6 "Ideas"; D-60, every detail a default the owner hasn't
+70. **The ideas** (§6 "Ideas"; D-60, every detail a default the owner hasn't
     reviewed). D0a draws first run's chips on one line and More ideas as one
     fold holding every group; New tracker's first step is not drawn with
     ideas at all.
@@ -4898,5 +4898,5 @@ accessibility, product and privacy, a first-time user) led to:
     - What it leaves open is D-60's own list: which ideas and figures, a
       goal of "1 outings", and whether a chip should say the rate or the
       target.
-    - **In the iOS app** the same (iOS spec 00, C-323): written on Linux,
+    - **In the iOS app** the same (iOS spec 00, C-324): written on Linux,
       its core tested there, its screens only parsed.

@@ -2583,14 +2583,14 @@ confirmed.
 - Whether a chip's second line should say the year's rate or today's real
   target. It says the rate so that the chips read the same all year.
 - The artboard D0a draws one-line chips and a single More ideas fold; the
-  spec's §10.68 records the departure.
+  spec's §10.70 records the departure.
 
 **What was checked.** The web: `check-presets` (new: the year plan, the
 rounding, every idea built on two days in both unit systems, the notes, the
 lines, the kinds' ideas), the other check scripts, the build, and first run
 and New tracker shot in both themes and sizes with axe and a Tab walk. The
-iOS app carries it (iOS spec 00, C-323): its core is held to the web by a
+iOS app carries it (iOS spec 00, C-324): its core is held to the web by a
 fixture the web's code writes and passes its tests on Linux; its screens
 were written on Linux and only parsed, never built or seen.
 
-Built as P34.1 to P34.4; spec §6 "Ideas", §10.68.
+Built as P34.1 to P34.4; spec §6 "Ideas", §10.70.

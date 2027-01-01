@@ -802,7 +802,7 @@ connected day past it left out. `trackerDraft.js#clamp6` truncates now, as the
 Swift did (05).
 
 **The ideas (2027-01-01; web D-60, web plan Phase 34, web spec §6 "Ideas",
-§10.68).** Carried the same day (C-323), written on Linux: the core is
+§10.70).** Carried the same day (C-324), written on Linux: the core is
 tested there and the screens were only parsed. What the specs quote that
 changed on the web: (1) the catalogue, 159 presets in 23 groups where 05
 §2.33, 11 and 12 quote 77 in 15; it is no longer quoted anywhere, and 05
@@ -3969,7 +3969,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-320 | Which grouping Trackers opens in (web D-53, 2027-01-01): on the web the list and the board are by area unless the address says `?group=checkin`, and the choice is a word on the address that nothing else keeps | `TrackersViewState.Grouping.start` is **by area** (`.folder`): a new scene, another account, a stored word the app doesn't know, `openList()`, `openBoard(key:)` and an address that names no grouping. `Grouping(address:)` and `query` are the web's `groupFrom` and `groupQuery`: only `checkin` is by check-in, `?group=folder` and any other value are by area, and the default writes nothing. Group by lists `Grouping.choices`, Area first, in the web's words (`Area`, `Check-in`; in the toolbar `Grouped by area`, `Grouped by check-in`). **A scene still keeps the grouping it last showed** (`trackers.group`, 12 §1.3), as it keeps its view (C-307): the select is state here and not an address, so someone who picks By check-in keeps it, and an address still goes over what was kept. Owner 12 (§1.2, §1.3). (`TrackersViewStateTests` over `Fixtures/trackers-grouping.json`; `DeepLinkTests`, `AppRouterTests`, `TrackersViewModelTests`, which were only parsed) | the same first sight on both apps; a native scene keeps its state |
 | C-321 | The line about what others see of check-ins on first run's last step, and Books' reason (web spec §10.48, 2027-01-01; 11 §9.3): the web says the line in the words of the check-ins the step makes, some of which may be private there (`checkinsLine` over `listPrivacyLine`), and 11 said it "when either is on" | **`FirstRun.checkinsLine(plan)` is `CheckinSetup.privacyLine` while the plan has a check-in, and nothing with none**: the app's check-ins are all public (I-148), so the web's other two answers (nothing when every one is private, the public ones alone when mixed) can't arise, and the fixture's rows, made without `privateOk`, hold exactly these two. **`FirstRun.libraryLockLine(ideas, spaces:)` is the web's**, under the rows and before How far back. No row for the check-in itself (I-153). Owners 05, 11. (`AppSuggestionsTests.whoJoinsWhat`, `whyNoPrivateSpace`) | a line about check-ins is said only where one is made |
 | C-322 | Someone who has what supporters have and doesn't pay (web D-55, 2027-01-01): the status answers `source` and `sources` with `anisota` (an Anisota membership) or `grant` (given by an admin), which 24 §8.3 read as support on the web | The Support sheet is state `web` with no reading and no action, its description the web's `thanksWords`, word for word (`SupportWords.thanks(_:)`), and Settings' row reads `Anisota member` or `Full access`, as the web's; where Stripe, Patreon or Apple counts too, that one is named, as before. `SupportReading.via` keeps which it is (only those two words), so once it has ended `LimitsWords.without` says `Your Anisota membership has ended.` or `Your full access has ended.` where it said `Your support has ended.` (`limits.json`). No plan is offered to either, as to any supporter. Their badge, limits and 30 days are any supporter's. |
-| C-323 | The ideas (web D-60, 2027-01-01): the web rewrote the catalogue (159 presets in 23 groups), gave 35 of them a goal for the year, put a second line on first run's chips, made More ideas the groups as chips, said under each pick on the last step what it will be, and listed the ideas of the kind picked in New tracker | Carried whole, and the same in both apps. The rules are 05 §2.33.0 (`YearGoal`, `PresetGoal`, `PresetNotes`, `TrackerForm.ideaLine`, `ideasForKind`), held to the web by `ideas.json`. How the app draws it: a chip with a second line is 48pt high (`ChipToggle`'s `sub`; one beside it without is as tall), and More ideas' groups are `ChipRadio`s in a row that scrolls sideways on iPhone and wraps on iPad, each spoken with how many of its ideas are picked ("Fitness, 2 picked"). Every detail of D-60 is a default the owner hasn't reviewed, so a change to the web's lists or figures is carried by running the exporter. Written on Linux: the screens were parsed, never built. |
+| C-324 | The ideas (web D-60, 2027-01-01): the web rewrote the catalogue (159 presets in 23 groups), gave 35 of them a goal for the year, put a second line on first run's chips, made More ideas the groups as chips, said under each pick on the last step what it will be, and listed the ideas of the kind picked in New tracker | Carried whole, and the same in both apps. The rules are 05 §2.33.0 (`YearGoal`, `PresetGoal`, `PresetNotes`, `TrackerForm.ideaLine`, `ideasForKind`), held to the web by `ideas.json`. How the app draws it: a chip with a second line is 48pt high (`ChipToggle`'s `sub`; one beside it without is as tall), and More ideas' groups are `ChipRadio`s in a row that scrolls sideways on iPhone and wraps on iPad, each spoken with how many of its ideas are picked ("Fitness, 2 picked"). Every detail of D-60 is a default the owner hasn't reviewed, so a change to the web's lists or figures is carried by running the exporter. Written on Linux: the screens were parsed, never built. |
 
 ---
 
@@ -5586,7 +5586,7 @@ I-160**, under "The consistency pass's Low findings" at the end.
 ## Review notes
 
 **The ideas (2027-01-01; web D-60).** The front matter says what the web
-changed; §7: C-323 new. Carried in full, on Linux. The core: `YearGoal`,
+changed; §7: C-324 new. Carried in full, on Linux. The core: `YearGoal`,
 `PresetGoal` and `PresetNotes` are new, and the catalogue, the chips, the
 kinds' ideas and the templates follow the web, every expectation from
 `ideas.json` or a run of the web's modules; the package's suite passed but
@@ -5604,7 +5604,7 @@ pressed through the web's harness again. The typed idea the tests and the
 preview use is "Language drills", since "Language practice" is now one of
 the catalogue's. It was written as C-320 and the web's D-52; `main` took
 C-320 to C-322 and D-52 to D-59 while it was built, so both were renumbered
-as they met, the web's three times. The next free numbers are 324 for a ruling and
+as they met, the web's three times and the ruling twice. The next free numbers are 325 for a ruling and
 161 for an owner question.
 **The consistency pass's Low findings (2027-01-01; web plan P7.11, web spec
 §10.66).** The front matter says what the web changed, what the specs quote

@@ -189,7 +189,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 321 rulings (§7, C-1 to C-321). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-323, and a new question I-161.
+   free number, C-324, and a new question I-161.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -3913,7 +3913,7 @@ What the research could not confirm without Xcode, and what the build found:
   - Not carried (I-156): the admin's page.
   - Checked: TrackerKit's suite on Linux. No file of the app's own changed, so nothing was left to parse; the sheet has
     not been seen on a Mac with either source.
-  - The next free numbers, with what `main` had taken meanwhile (I-155, how precise): C-323 and I-157.
+  - The next free numbers, with what `main` had taken meanwhile (I-155, how precise): C-324 and I-157.
 - 2027-01-01 (Linux cloud session, no Xcode), Bluesky follows from Friends and a profile that isn't here yet on the
   web (web plan P29.1 to P29.3, D-56):
   - The owner asked for an easier way, from Friends, to bring in your Bluesky follows or find who of them is already
@@ -3933,7 +3933,7 @@ What the research could not confirm without Xcode, and what the build found:
     the same four `TypedNumberTests` issues. Nothing of the app was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (C-320 and C-321; I-152, Home with none to log by
     hand; I-153, first run's check-in row; I-154, a card that leaves the feed; I-155, how precise a tracker is;
-    C-322 and I-156, full access without paying): C-323 and I-158.
+    C-322 and I-156, full access without paying): C-324 and I-158.
 - 2027-01-01 (Linux cloud session, no Xcode), the web's challenges of nearly any kind (web D-57, web plan Phase 31):
   - Not carried (I-158): the twelve kinds, Count it with, and a joiner's new tracker that fills itself in.
     `00-conventions.md`'s front matter says what a challenge made that way on the web does in the app.
@@ -3942,7 +3942,7 @@ What the research could not confirm without Xcode, and what the build found:
     `preview-worlds-new-york.json`, `models-fixture.json` and `fixture-catalogues.json`.
     `ChallengeTemplate.connection` reads the lexicon's new key, so a template keeps it; nothing acts on it.
   - Checked on Linux: TrackerKit's whole suite. Nothing was seen on a Mac.
-  - The next free numbers: C-323 and I-159.
+  - The next free numbers: C-324 and I-159.
 - 2027-01-01 (Linux cloud session, no Xcode), the consistency pass's Low findings on the web (web plan P7.11, web
   spec §10.66):
   - The owner asked for the audit's 22 Low findings to be mended after its High and Medium ones. They are, on the web.
@@ -3958,7 +3958,7 @@ What the research could not confirm without Xcode, and what the build found:
   - The next free numbers, with what `main` had taken meanwhile (I-153 and C-321, first run's check-in row; I-154, a
     card leaving the feed; I-155, how precise a measured tracker is; C-320, Trackers grouped by area; C-322 and I-156,
     full access without paying; I-157, Friends and Bluesky follows; I-158, challenges of nearly any kind; I-159, how a
-    tile is drawn): C-323 and I-161.
+    tile is drawn): C-324 and I-161.
 - 2027-01-01 (Linux cloud session, no Xcode), a friend's card is one sitting (web D-59, web plan P33.2):
   - The owner, from a phone shot of a friend's profile on the web: one line of reading had become two. The friend's repo
     held two records of one yes, the second another app's. The app had the same rules, so the same card.
@@ -3971,7 +3971,7 @@ What the research could not confirm without Xcode, and what the build found:
     have `precision` (D-54, I-155) and `tile` (D-58, I-159), and the model knows neither. Nothing else fails. No view
     changed; the app, its widgets and its tests were only parsed (`swiftc -frontend -parse`): not built, not run, not
     seen. To look at on a Mac: Friends and a profile with two sessions of one timer a few minutes apart.
-  - The next free numbers are still C-323 and I-161.
+  - The next free numbers are still C-324 and I-161.
 - 2027-01-01 (Linux cloud session, no Xcode), finding people asks an index of every account first (web data-map §3.7):
   - `BskyService.searchActorsTypeahead` asks `typeahead.waow.tech`, then Bluesky where that fails, is late (2 s) or
     finds nobody, and leaves a host that failed alone for a minute. `HostSettings.peopleSearchHosts()` says whom; an
@@ -3984,7 +3984,7 @@ What the research could not confirm without Xcode, and what the build found:
     touches neither. #252, merged in after that, was not built with it.
   - For a Mac: type a handle at the sign-in and a name in Find people over a real connection, then with
     `typeahead.waow.tech` blocked.
-- 2027-01-01 (Linux cloud session, no Xcode), the ideas (web D-60, web plan Phase 34; C-323):
+- 2027-01-01 (Linux cloud session, no Xcode), the ideas (web D-60, web plan Phase 34; C-324):
   - The owner asked for the tracker ideas to be reworked on first run and in New tracker: more of them in more groups,
     showing what the app can do, many starting with a goal for the year, and a chip that says what it is. Built on the
     web and carried here the same day. Every detail is a default the owner hasn't reviewed (web D-60).
@@ -4023,4 +4023,4 @@ What the research could not confirm without Xcode, and what the build found:
     `SuggestionTests`, `IntelligenceServiceTests` and `SuggestionsUITests`, then look at first run (the chips' second
     line in both themes and at the largest text size, More ideas on iPhone and iPad, the last step's lines) and New
     tracker's first step with a kind picked.
-  - The next free numbers: C-324 and I-161.
+  - The next free numbers: C-325 and I-161.

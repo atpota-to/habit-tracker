@@ -8394,7 +8394,7 @@ and figures do not, and no spec quotes the catalogue any more. It is the
 resource `onboarding-presets.json`, which `export-trackerkit-data.mjs` writes
 from the web's module, and what the presets build is held by
 `preset-fields-london-2026-10-18T2020.json` and `ideas.json`, written by the
-web's own code. Carried into the app (00, C-323).
+web's own code. Carried into the app (00, C-324).
 
 - **A preset's colour** is still its position in its group,
   `LABEL_IDS[i % 6]`, so the colours moved with the order.
