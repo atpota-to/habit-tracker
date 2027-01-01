@@ -220,7 +220,7 @@ saved: the dropped-write toast then counts it out (§2.1).
 | `useIsMobile()` | bool | `(max-width: 999px)`: the spec's 1000px breakpoint |
 | `useResolvedDid(actor)` | DID \| null | PDS when `actor` is a handle; null while resolving or on failure |
 | `useRecordUri()` | at-uri \| null | from `/profile/:actor/:nsid/:rkey` or `/space/:authority/:type/:skey/:did/:nsid/:rkey` params. `useRecordUriState()` → `{ uri, status, retry }` adds why there is none yet (`ready`, `resolving`, `missing`, `offline`, `failed`, from `useResolvedActor`) |
-| `useAvatarUrl(did, blob, fallback)` | URL | NET (`utils/images.js#resolveImageUrl`, cached per DID) |
+| `useAvatarUrl(did, blob, fallback)` | URL | NET (`utils/images.js#resolveImageUrl`, cached per DID); nothing is read where `fallback` already shows that blob, as a picture imported from Bluesky does (`utils/bskyPictures.js#showsBlob`) |
 | `useWakeLock(active)` | | keeps the screen on (a live match: `screens/tracker/game/GameParts.jsx`) |
 | `useKeyboardInset()` | sets `--kb` on `<html>` | no screen uses it (§7.4) |
 
@@ -1715,7 +1715,7 @@ picture through the backend. AppView: `loadDeclaredGroups()` (Supabase,
 ### 3.14 Images (`utils/images.js`, NET)
 
 `uploadEntryImages(oauthClient, [{ file, alt }])`, `uploadBlobImage(oauthClient, file)`,
-`resolveImageUrl(did, img)` (async; PDS cached per DID), `imageCid(img)`,
+`resolveImageUrl(did, img)` (async; PDS cached per DID, a lookup that failed asked again), `imageCid(img)`,
 `prepareImage(file)` (§2.9), `MAX_ENTRY_IMAGES`. Online and
 signed in only; gate on `useOnline()` and `oauthClient.agent?.uploadBlob`.
 

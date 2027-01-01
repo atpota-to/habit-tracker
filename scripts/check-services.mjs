@@ -53,6 +53,8 @@
  *   screens/library/Cover.jsx, utils/bskyPictures.js   a cover in a list is the
  *     small copy Bluesky's picture host has of it, for a picture on one of
  *     Bluesky's own hosts alone, then the whole file, then the glyph
+ *   hooks/useAvatarUrl.js, utils/images.js   a picture imported from Bluesky is
+ *     shown from Bluesky's address, and a failed lookup of a host isn't kept
  *
  *   node scripts/check-services.mjs     → exits 0, prints a line per check
  */
@@ -1336,6 +1338,45 @@ await check('a cover in a list: the small copy Bluesky’s picture host has, the
     h.render()
     await tick()
     eq(h.result.props.src, small.replace(CID, 'bafkreinew'))
+  })
+})
+
+await check('a picture of your own here: Bluesky’s address where it is the same blob, else your host’s', async () => {
+  await withDirectory(async (dir) => {
+    const M = await load({ Avatar: 'src/hooks/useAvatarUrl.js', React: 'react' }, DRAWN)
+    /** Every address it gave, in order. */
+    const gives = async (...args) => {
+      const seen = []
+      const h = M.React.renderHook(() => {
+        const url = M.Avatar.useAvatarUrl(...args)
+        if (seen.at(-1) !== url) seen.push(url)
+      })
+      h.render()
+      await tick()
+      return seen
+    }
+    const bluesky = (cid, end = '') => `https://cdn.bsky.app/img/avatar/plain/${ME}/${cid}${end}`
+    eq(await gives(ME, blobRef(), bluesky(CID)), [bluesky(CID)], 'imported from there')
+    eq(await gives(ME, blobRef(), bluesky(CID, '@jpeg')), [bluesky(CID, '@jpeg')], 'with the format in its address')
+    eq(dir.asked, 0, 'and nothing is looked up for it')
+    eq(await gives(ME, blobRef(), bluesky('bafkreiolder')), [bluesky('bafkreiolder'), getBlobOf(ME)], 'another picture is the one you chose here')
+    eq(await gives(ME, blobRef(), null), [null, getBlobOf(ME)])
+    eq(await gives(ME, null, bluesky(CID)), [bluesky(CID)])
+  })
+})
+
+await check('where someone’s pictures are: kept once known, asked again after a lookup that failed', async () => {
+  await withDirectory(async (dir) => {
+    const I = await load('src/utils/images.js')
+    const of = () => I.resolveImageUrl(MIRA, { image: blobRef() })
+    dir.status = 0
+    eq(await Promise.all([of(), of()]), [null, null])
+    eq(dir.asked, 1, 'two at once ask once')
+    dir.status = 503
+    eq(await of(), null)
+    dir.status = 200
+    eq([await of(), await of()], [getBlobOf(MIRA), getBlobOf(MIRA)])
+    eq(dir.asked, 3)
   })
 })
 

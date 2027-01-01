@@ -6,6 +6,7 @@
 //
 //   smallPicture('https://<name>.host.bsky.network/xrpc/com.atproto.sync.getBlob?did=…&cid=…')
 //     'https://cdn.bsky.app/img/feed_thumbnail/plain/<did>/<cid>'
+//   showsBlob('https://cdn.bsky.app/img/avatar/plain/<did>/<cid>', '<cid>')   true
 //
 // Pure.
 
@@ -30,4 +31,9 @@ export function smallPicture(url) {
   // A record is someone else's words: only what names one blob goes in a path.
   if (!/^did:[a-z]+:[\w.:%-]+$/.test(did) || !/^[a-z0-9]+$/i.test(cid)) return null
   return `${PICTURES}feed_thumbnail/plain/${did}/${cid}`
+}
+
+/** Is this address (Bluesky's, or another AppView's) a picture of the blob `cid`? They end in what they show. */
+export function showsBlob(url, cid) {
+  return !!cid && String(url || '').replace(/@[a-z]+$/, '').endsWith(`/${cid}`)
 }

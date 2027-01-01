@@ -149,12 +149,16 @@ export function imageCid(img) {
 }
 
 // did -> PDS endpoint, cached (profile timelines resolve the same DID a lot).
+// A lookup that failed is not kept: the next picture of theirs asks again.
 const _pdsCache = new Map()
 async function pdsFor(did) {
   if (_pdsCache.has(did)) return _pdsCache.get(did)
   const p = resolvePdsEndpoint(did)
     .then(({ pdsEndpoint }) => pdsEndpoint)
-    .catch(() => null)
+    .catch(() => {
+      _pdsCache.delete(did)
+      return null
+    })
   _pdsCache.set(did, p)
   return p
 }
