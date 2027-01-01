@@ -1474,6 +1474,24 @@ check('…nor with a save made as that one is read: only the save’s days are c
   })
 })
 
+check('…but counts where the source’s own didn’t come back, a save before it with it', async () => {
+  await whileProving(async ({ w, d, uri, rows, on, give, answer, done }) => {
+    const held = rows()
+    give([on('2026-10-17', 'saved'), ...held], { was: held })
+    plays(w.host, ['2026-10-17', '2026-10-18'], 1) // the save, and one the other app made
+    give(rows(), { began: Date.now() })
+    await wait(5)
+    w.host.reads = async (c) => {
+      if (c === PLAY) throw xrpc(502, 'down')
+    }
+    answer()
+    await done()
+    w.host.reads = null
+    const then = { ...full, '2026-10-17': 31, '2026-10-18': 31 }
+    eq([d.days(uri), hostDays(w.host, uri)], [then, then])
+  })
+})
+
 check('an archived tracker isn’t synced, and catches up once it is back', async () => {
   const w = world({ records: { [TC.number]: { listens: connected({ connectedAt: '2026-10-15T08:00:00.000Z' }) } } })
   const uri = w.uri('number', 'listens')

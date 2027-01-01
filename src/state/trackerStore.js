@@ -1705,9 +1705,9 @@ async function syncSource(collection, list) {
   const [via, who, gen] = [agent, did, sessionGen]
   const gone = () => gen !== sessionGen || !mayWriteHere(who)
   const due = list.map(toCount).filter((t) => t?.value.connection.collection === collection && !_syncing.has(t.uri))
-  const reading = () => due.forEach((t) => _syncing.set(t.uri, Date.now()))
+  const since = (began) => due.forEach((t) => _syncing.set(t.uri, began))
   if (!via || !due.length) return
-  reading()
+  since(Date.now())
   let note = null
   try {
     const last = sources.noteOf(who, collection)
@@ -1715,9 +1715,12 @@ async function syncSource(collection, list) {
     if (gone()) return
     if (sources.noteStands(last, before) && (await nothingToCount(due, last.days))) return
     if (gone()) return
-    reading()
+    const began = Date.now()
     const read = await connSvc.listForeignRecords(via, who, collection)
     if (gone()) return
+    // Newer than what a page gave before it began, now that it is here: one
+    // that fails leaves that to be counted.
+    since(began)
     // Asked before anything is written, which would move the repo on.
     const long = sources.isLong(read.pages)
     const where = long ? connSvc.sourceMark(via, collection) : null
