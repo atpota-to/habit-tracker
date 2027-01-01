@@ -57,6 +57,7 @@ import { countOps, countUnstored, isStored, letGo, losesUntold, store as storeQu
 import { pushToast } from '../state/toastStore.js'
 import { askToLeave } from '../state/uiStore.js'
 import { looksFirstRun } from '../utils/onboarding.js'
+import { forgetPictures } from '../utils/keptPictures.js'
 import { pressOnNotice } from '../utils/readFirst.js'
 import { termsDue } from '../utils/terms.js'
 import { flaggedDids, mayWrite, pageLeaves, pageSignedIn, pageStartsWith, readFlag, readNote, removeFlag, sayAfterReload, watchDeletion } from '../state/deletionStore.js'
@@ -283,7 +284,8 @@ async function ensureInit() {
  * tab: the tracker
  * store (and on this device its snapshot and the check-in times), the
  * spaces store (and its cache) and the Books and Films records read are
- * reset, and the page reloads to '/', which
+ * reset, the pictures the worker keeps go (utils/keptPictures.js), and the
+ * page reloads to '/', which
  * also clears every module cache that has no reset of its own (notifications,
  * levels, profiles). Queued writes stay in the outbox, keyed by DID, and sync
  * the next time this account signs in: they are unsynced work, space records
@@ -325,6 +327,7 @@ async function signOutEverywhere(opts) {
   letGo()
   pageLeaves()
   const { next } = await client.signOut()
+  const pictures = forgetPictures()
   resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn })
   resetSpaces({ forgetCache: true })
   resetLibraries()
@@ -334,7 +337,7 @@ async function signOutEverywhere(opts) {
   // Reminders (P6.3): the browser's push subscription is dropped before the
   // reload can cut it off (offline, the backend's logout couldn't delete it).
   await settleDeviceSignOut()
-  await copiesGone()
+  await Promise.all([copiesGone(), pictures])
   if (reload && typeof window !== 'undefined') window.location.replace('/')
   return { ok: true, next: next || null }
 }
@@ -458,6 +461,7 @@ async function signOutAccount(otherDid, opts = {}) {
   forgetAccountOnDevice(otherDid, { keepDeviceSubscription: true })
   forgetSpacesCacheOf(otherDid)
   forgetGroupsCacheOf(otherDid)
+  await forgetPictures()
   setState({ accounts: client.accounts() })
   return { ok: true }
 }

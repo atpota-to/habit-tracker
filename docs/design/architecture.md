@@ -180,9 +180,9 @@ src/
                         rowLocks.js applies a row's locked inputs (the
                         required check and the write skip them) over
                         fieldPrivacy.js; a few kept modules touch the
-                        device or the network (images.js, versionService.js,
-                        updateGate.js, didResolver.js, plcDirectoryService.js,
-                        haptics.js, ...)
+                        device or the network (images.js, keptPictures.js,
+                        versionService.js, updateGate.js, didResolver.js,
+                        plcDirectoryService.js, haptics.js, ...)
   state/                the store (trackerStore.js), its outbox and its
                         snapshot on the device (deviceCopy.js), and small
                         stores: syncStore, toastStore, checkinDevice,
@@ -222,8 +222,10 @@ script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
 `constants/app.js`), `vite.config.js` (also the PWA manifest),
 `ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg` and the PNG
 icons, all written by `scripts/icons/render-icons.mjs` from the mark's one
-drawing, `src/ui/brandMark.js`, and `sw-push.js`), `brand/` (the brand kit
-for use outside the app: icons, profile pictures and banners, written by
+drawing, `src/ui/brandMark.js`, and `sw-push.js`, `sw-install.js` and
+`sw-pictures.js`, the app's parts of the service worker, which
+`vite.config.js`'s `oneWorker` plugin puts into `sw.js`), `brand/` (the brand
+kit for use outside the app: icons, profile pictures and banners, written by
 `scripts/brand/render-brand.mjs`; `brand/README.md`) and three Vercel
 functions, `api/og.js` (a link preview's card), `api/page.js` (the shell with
 a page's tags, for link readers) and `api/share.js` (the `/s` page), with
@@ -472,7 +474,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     - **a collection** gives it a place in
       `utils/accountDeletion.js#DELETION_STEPS`: what names another record
       goes before it;
-    - **a storage key** (local, session or a database) puts it in
+    - **a storage key** (local, session, a database or a cache) puts it in
       `accountDeletion.js#DEVICE_KEYS`, with whose it is;
     - **a space type** gives it a rule in `SPACE_RULES`;
     - **a table** puts it in `backend/scripts/account-tables.mjs`, in the

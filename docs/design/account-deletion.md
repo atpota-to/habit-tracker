@@ -514,7 +514,8 @@ iOS already here, so a Stop doesn't bring it back.
 
 **Then it reads back.** `outbox.countStored(did)` must answer 0, the copy's
 rows must be gone (`deviceCopy.js#emptyRows` deletes them and counts what is
-left in one transaction) and every key
+left in one transaction), the cache of pictures too
+(`keptPictures.js#forgetPictures`) and every key
 of the table must be absent. A failure in one doesn't stop the
 others. **The session token goes after all of them, the account's entry in the
 list just before it** (a page closed between the two would otherwise leave an
@@ -547,6 +548,7 @@ again."
 | `tracker-notif-seen-<did>`, `tracker-share-<did>` | when notifications were last read; what was shared | **stay** | removed |
 | `tracker-last-clock` | one map for all accounts | **stays** | the account's entry goes |
 | IndexedDB `tracker-outbox-v2` | unsent changes | **stay** (on purpose) | `outbox.deleteAll(did)`: every op of the DID in one transaction, and what `held` and `lastRead` keep in memory |
+| Cache Storage `tracker-pictures-v1` | the public pictures this device showed in the last 30 days (photos, covers, faces, banners), each named for the account whose it is (`public/sw-pictures.js`, `src/utils/keptPictures.js`). One for every account here: nothing says who looked at what, and a switch leaves it | **removed whole**: the accounts still here fetch what they look at again | the same |
 | report drafts (`reportDraftKey`, session storage; `by` names who wrote it) | an unsent report | the tab's life | removed, theirs only |
 | the push subscription | reminders | dropped when nobody else here uses it | the same (`forgetPushAccount(did)`) |
 | `tracker-deleting-<did>` | the flag | | removed **last** |

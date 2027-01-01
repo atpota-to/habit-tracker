@@ -1,9 +1,9 @@
 /*
  * Check-in reminders in the service worker (plan P6.3, docs/design/reminders.md).
  *
- * Imported into the Workbox worker vite-plugin-pwa generates (vite.config.js,
- * `workbox.importScripts`), so it runs beside the precache. Plain script, no
- * build step: it ships as is from public/.
+ * Part of the Workbox worker vite-plugin-pwa generates: a build puts this
+ * script at the top of sw.js (vite.config.js#oneWorker), so it runs beside the
+ * precache.
  *
  *   push                    show the reminder the backend sent (backend/lib/push-schedule.js
  *                           #reminderPayload): "Time for your evening check-in". One per

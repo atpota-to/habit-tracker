@@ -445,7 +445,7 @@ const CODE = bundled.outputFiles[0].text
 const PAGES = (globalThis.__pages = [])
 const newPage = (globals) => {
   const n = PAGES.push(globals) - 1
-  const own = `const { navigator, localStorage, indexedDB, window, document, setTimeout, clearTimeout } = globalThis.__pages[${n}]\n`
+  const own = `const { navigator, localStorage, indexedDB, caches, window, document, setTimeout, clearTimeout } = globalThis.__pages[${n}]\n`
   return import(`data:text/javascript;base64,${Buffer.from(own + CODE).toString('base64')}`)
 }
 globalThis.location = { origin: 'https://app.example', hostname: 'app.example', href: 'https://app.example/' }
@@ -466,6 +466,7 @@ class Device {
     this.store = null
     this.room = Infinity // the longest value localStorage takes
     this.noDatabase = false // no IndexedDB at all
+    this.pictures = false // the worker keeps some (utils/keptPictures.js), and there is room once they go
     this.beside = false // another tab is open on it, which saves what it has
     this.watched = false // the page has a `document`, and is on screen or not
     this.checkOut = null // the launch's session check, still out (oauth-client-backend.js#settled): a promise of whether it stands
@@ -501,6 +502,17 @@ class Device {
         },
       },
       indexedDB: this.noDatabase ? undefined : this.idb.for(page),
+      caches: {
+        has: async () => device.pictures,
+        open: async () => ({ keys: async () => [] }),
+        delete: async () => {
+          if (!device.pictures) return false
+          device.pictures = false
+          device.idb.full = false
+          device.idb.bad = {}
+          return true
+        },
+      },
       window: this.events,
       document: this.watched ? (this.document = { visibilityState: 'visible', ...this.events }) : undefined,
       setTimeout: (fn, ms, ...rest) => {
@@ -1188,10 +1200,12 @@ check('…with IndexedDB missing, or its connection lost, too', async () => {
     const uri = w.uri('number', 'water')
     const d = w.device()
     d.idb[how] = true
+    d.pictures = how === 'shut'
     await d.open()
     await d.store.logNumber(d.tracker(uri), 3)
     await d.settle()
     eq(hostDays(w.host, uri), { '2026-10-18': 3 }, how)
+    eq(d.pictures, how === 'shut', 'the pictures are no part of that')
     d.close()
   }
 })
@@ -1210,6 +1224,29 @@ check('…offline it says so, stays on screen, and goes once back online', async
   eq(hostDays(w.host, uri), { '2026-10-18': 3 })
   eq(d.days(uri), { '2026-10-18': 3 }, 'on screen')
   eq(d.queued(), [])
+  d.close()
+})
+
+check('…unless it is the kept pictures that take the room: they go, and it is stored', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = await w.device().open()
+  await d.go(false)
+  d.idb.full = true
+  d.pictures = true
+  await d.store.logNumber(d.tracker(uri), 3)
+  await d.settle()
+  eq([d.said(), d.queued().length, d.pictures], [[], 1, false])
+  d.kill()
+  await d.open()
+  eq(d.days(uri), { '2026-10-18': 3 }, 'after a reload, still offline')
+  // The copy has nowhere else to go either.
+  await d.go(true)
+  d.idb.bad.full = true
+  d.pictures = true
+  await d.store.logNumber(d.tracker(uri), 4)
+  await d.settle()
+  eq([hostDays(w.host, uri), d.queued(), d.pictures, d.copy().entriesByTracker[uri].map((e) => e.value.value)], [{ '2026-10-18': 4 }, [], false, [4]], 'and the copy')
   d.close()
 })
 

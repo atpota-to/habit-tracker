@@ -2931,7 +2931,7 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
 
   await group('versionService · a new worker left waiting is let in, and an update the gate gave up on waits', async () => {
     const version = await load('src/utils/versionService.js')
-    const names = ['window', 'document', 'navigator', 'setInterval', 'PerformanceObserver']
+    const names = ['window', 'document', 'navigator', 'caches', 'setInterval', 'PerformanceObserver']
     const saved = Object.fromEntries(names.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]))
     const sw = new Container()
     let reloads = 0
@@ -3003,6 +3003,29 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
       w.to('installed')
       for (let i = 0; i < 50 && asked.length < 3; i++) await wait(20)
       ok(asked.length === 3, 'and so does one in a browser that can’t watch them')
+      // One that failed: the kept pictures make way where it was for want of room.
+      let pictures = true
+      let full = false
+      define('caches', {
+        has: async () => pictures,
+        open: async () => ({ keys: async () => [], delete: async () => true, put: async () => { if (full) throw new DOMException('no room', 'QuotaExceededError') } }), // prettier-ignore
+        delete: async () => ((pictures = false), true),
+      })
+      w = sw.reg.arrive(worker())
+      w.to('redundant')
+      await wait(20)
+      ok(pictures, 'an install that failed with room to spare leaves the kept pictures')
+      full = true
+      w = sw.reg.arrive(worker())
+      w.to('installed')
+      w.to('redundant')
+      await wait(20)
+      ok(pictures, 'and so does one in place, as the next takes over from it')
+      w = sw.reg.arrive(worker())
+      w.to('redundant')
+      await wait(20)
+      ok(!pictures, 'one with no room has them go, for the next try')
+      asked.length = 3
       // One an earlier page left waiting.
       const next = new Container()
       next.reg.waiting = worker('installed')

@@ -79,7 +79,7 @@ one.
 | `authError` | string \| null | from `?error=` on the OAuth callback |
 | `oauthClient` | `BackendOAuthClient` singleton | `.agent`, `.capabilities.spaces`, `.readSpace()`, `.proxyCall()`, `.sessionToken` |
 | `login(handleOrHostUrl, { redirectPath? })` | full-page redirect | a handle, a DID, or a PDS/entryway URL for Create an account (`config/pdsHosts.js#PDS_HOSTS[i].host`). OAuth returns to `redirectPath` (a same-origin path) or to this page's path, with this sign-in's one-time nonce on it (`?signin=`, §5.7); the sign-in passes `screens/auth/authWords.js#returnPathFor(path)` (§5.2) |
-| `logout({ discardClock?, reload? })` → `{ ok, next }` | async | signs out, forgets this device's snapshot, check-in times and spaces cache (`resetTrackers({ forgetSnapshot: true })`, `resetSpaces({ forgetCache: true })`), drops the push subscription and reloads `/`. With another account signed in here (`next`), the reload carries on as it and the push subscription stays (it may be that account's reminders). A clock on a space tracker is committed first; when it can't be, the first call refuses with a toast and a second within a minute discards it. Queued writes stay in the outbox |
+| `logout({ discardClock?, reload? })` → `{ ok, next }` | async | signs out, forgets this device's snapshot, check-in times and spaces cache (`resetTrackers({ forgetSnapshot: true })`, `resetSpaces({ forgetCache: true })`) and the kept pictures (`forgetPictures()`), drops the push subscription and reloads `/`. With another account signed in here (`next`), the reload carries on as it and the push subscription stays (it may be that account's reminders). A clock on a space tracker is committed first; when it can't be, the first call refuses with a toast and a second within a minute discards it. Queued writes stay in the outbox |
 | `revalidate()` | Promise | asks the backend about the session again |
 | `accounts` | `[{ did, handle, displayName, avatar, lastUsed, signedOut?, signedIn, active }]` | the accounts this device has signed in with, newest first (P9.1, `oauthClient.accounts()`, `utils/accounts.js`, localStorage `tracker-accounts`, public fields only); `signedIn` while this browser holds its token, `active` the one the app is in |
 | `switchAccount(did, { leavePending?, to?, reload? })` → `{ ok, reason?, pending?, unkept? }` | async | sends what the account you're in queued (`changesLeft`, at most 4 s), then `{ reason: 'pending', pending, unkept }` when some is left unless `leavePending`; else `oauthClient.switchTo(did)` and a reload to `to` (a same-origin path, `/` by default). `reason` `'signed-out'` or `'reauth'` when it didn't move |
@@ -1760,8 +1760,13 @@ picture through the backend. AppView: `loadDeclaredGroups()` (Supabase,
 
 `uploadEntryImages(oauthClient, [{ file, alt }])`, `uploadBlobImage(oauthClient, file)`,
 `resolveImageUrl(did, img)` (async; PDS cached per DID), `imageCid(img)`,
-`prepareImage(file)` (§2.9), `MAX_ENTRY_IMAGES`. Online and
+`prepareImage(file)` (§2.9), `MAX_ENTRY_IMAGES`. Uploading is online and
 signed in only; gate on `useOnline()` and `oauthClient.agent?.uploadBlob`.
+
+A picture shown once is kept by the service worker (§5.5), so looked at again
+it isn't fetched, and it shows offline: where its host can't be found,
+`resolveImageUrl` gives the address of the kept one
+(`utils/keptPictures.js#keptPictureUrl`), else null, as before.
 
 ### 3.15 Shapes services return
 
@@ -1907,6 +1912,7 @@ hooks call them.
 | `utils/engagement.js` | §2.15, plus `ENGAGEMENT_MODES`, `DEFAULT_ENGAGEMENT` (`'everyone'`), `needsViewerEdge`, `FOLLOWS_UNKNOWN`, `FOLLOW_WAITS`, `likeCountWithLocal` | |
 | `utils/profile.js` | `effectiveProfile`, `DISPLAY_NAME_MAX`, `BIO_MAX` | |
 | `utils/images.js` | §3.14 | NET |
+| `utils/keptPictures.js` | `keptPictureUrl(did, cid)`, `forgetPictures()`, `makeRoom()`, `makeRoomForBuild()` | the pictures the service worker keeps (§5.5); the name of its cache and its keys are `public/sw-pictures.js`'s too (`check-build`) |
 | `utils/richtext.js` | `utf8Len`, `buildRichText`, `externalEmbed`, `clampPostText`, `POST_MAX_GRAPHEMES`, `postBudget`, `hostOf` | the composer's budget (300 graphemes less the mention line) |
 | `utils/og.js` | `ogImageUrl(params)`, `shareUrl({ ref, to, ... })` | URL builders; the functions may not be deployed; `hue` is accepted from older links and ignored |
 | `utils/pagePreview.js` | `previewTarget(address)`, `canonicalPath`, `homeCard`, `profileCard`, `trackerCard`, `challengeCard`, `entryCard`, `groupCard`, `shareCard`, `entriesFromRows`, `previewTile`, `weekChart`, `dayWords`, `windowWords` | pure; no screen imports it: the link-preview functions do (`og/read.js`, `api/og.js`; `docs/OG.md`, D-44). A preview is a broadcast surface, so every card goes through `feedItem.js#broadcastItemFields` and `entryOnProfile`; `check-link-previews` |
@@ -2497,9 +2503,37 @@ with the legacy CSS.
 - The fonts are self-hosted (`ui/fonts.css`, `@fontsource`): the `.woff2`
   files are build assets in the precache, so the type works offline with no
   runtime caching.
-- `public/sw-push.js` (the reminders' push and notificationclick handlers, and
-  the message that lets a waiting build in) is imported by the generated worker
-  (`importScripts`).
+- The worker is one file, `sw.js`: Workbox's code, and ahead of it the app's
+  own parts, which the build puts there (`vite.config.js`, `oneWorker`):
+  `public/sw-push.js` (the reminders' push and notificationclick handlers, and
+  the message that lets a waiting build in), `public/sw-install.js` (an
+  update's files asked for six at a time) and `public/sw-pictures.js` (the
+  pictures it keeps, next). Nothing is imported (`importScripts`), because a
+  browser looking for a new worker asks for each imported file after the one
+  before, at every launch.
+- The worker keeps the pictures it is asked for: an `<img>`'s request for a
+  public blob (`com.atproto.sync.getBlob`: photos, covers, faces, banners)
+  is answered from a cache of its own, `tracker-pictures-v1`, by DID and CID
+  alone. The app's own `fetch` of one, a request with a range or an
+  authorization, a video, and a picture in a space (which comes through the
+  backend, as an object URL) go by untouched. Only what is checked is kept: a
+  200 of an image type, at most 2 MB, not `no-store`, whose bytes hash to the
+  CID, so an address in somebody's record can't stand in for another's
+  picture. 30 days from when it was fetched, however much it is used, so what
+  a host takes down is gone from here by then; about 200 pictures or 50 MB,
+  the least recently used going first. It is emptied whole when an account
+  signs out, is forgotten or is deleted, since every account here shares it
+  (`utils/keptPictures.js#forgetPictures`), and whenever something else has no
+  room: a change that won't store (`outbox.js`), a save of the snapshot
+  (`deviceCopy.js`), a build that won't install
+  (`versionService.js`, `makeRoomForBuild`). It doesn't keep a new
+  build waiting: with one waiting, a picture whose host hasn't answered is
+  sent back to the browser (a redirect to its own address), those asked for
+  after it go by, and one still coming in two seconds later is cut short. A
+  host that won't have CORS gets the same redirect, since its answers can't
+  be read. A build from before 2027-01-01, if one is ever put back,
+  neither shows nor empties it, so a sign-out then leaves what it holds until
+  the build after.
 - The build's files under `/assets/` have their hash in their name.
   `vercel.json` keeps them out of the rule that answers every other address
   with `index.html`, so one that is gone is a 404: a page open since before a
@@ -2538,8 +2572,14 @@ with the legacy CSS.
   minute of a reload it made (sessionStorage `tracker-update-reload`), and it
   is sealed once the app is drawn. A download that outlasts the budget draws
   the old build and `deferNextUpdate()` makes that update wait like a busy
-  one. Workbox precaches one file at a time, so the hold is about a round
-  trip per file a deploy changed. Two output options keep those few
+  one. Workbox alone precaches one file at a time, a round trip for each file
+  a deploy changed; in an update `public/sw-install.js` asks for the next six
+  while Workbox keeps the one before, and holds each answer to being this
+  build's file, the page by its `app-build` stamp, since they no longer come
+  in order. Workbox is still the only one that writes to the cache: one bad
+  answer fails the whole install, and the next one fetches only what is
+  missing. A first install is still one at a time, beside the page that is
+  loading. Two output options keep the files to fetch few
   (`vite.config.js`): the entry is always `/app.js`, so a change to it
   renames nothing that imports it, and exports keep their own names, so a new
   one doesn't rename the rest. The entry sits at the root, outside `assets/`,

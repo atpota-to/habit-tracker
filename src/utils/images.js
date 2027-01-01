@@ -4,6 +4,7 @@
 // record).
 
 import { resolvePdsEndpoint } from './didResolver.js'
+import { keptPictureUrl } from './keptPictures.js'
 
 export const MAX_ENTRY_IMAGES = 4
 const MAX_EDGE = 2048
@@ -159,11 +160,12 @@ async function pdsFor(did) {
   return p
 }
 
-// Public, unauthenticated display URL for an attached image.
+// Public, unauthenticated display URL for an attached image. Where its host
+// can't be found (offline), the one this device keeps of it, or null.
 export async function resolveImageUrl(did, img) {
   const cid = imageCid(img)
   if (!did || !cid) return null
   const pds = await pdsFor(did)
-  if (!pds) return null
+  if (!pds) return keptPictureUrl(did, cid)
   return `${pds}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${encodeURIComponent(cid)}`
 }

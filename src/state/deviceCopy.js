@@ -33,6 +33,7 @@
 // clear as before, on the owner's device only: nothing here is ever logged.
 import { mayWrite } from './deletionStore.js'
 import { getOps } from './outbox.js'
+import { makeRoom } from '../utils/keptPictures.js'
 
 // After a build from before the rows has been put back, the next one takes
 // another name and deletes this: what is in it was neither kept up nor cleared
@@ -289,8 +290,9 @@ async function save(did, fields, loaded) {
     } catch (e) {
       stored.delete(did)
       // One the browser dropped (Safari does, as it puts a page to sleep) is
-      // made again at once, over a new connection.
-      if (again && e?.name !== 'QuotaExceededError' && e?.code !== 'TIMEOUT') {
+      // made again at once, over a new connection; so is one there was no room
+      // for, where the kept pictures could make some.
+      if (again && e?.code !== 'TIMEOUT' && (e?.name !== 'QuotaExceededError' || (await makeRoom()))) {
         again = false
         continue
       }

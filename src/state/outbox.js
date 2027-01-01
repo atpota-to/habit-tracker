@@ -13,13 +13,15 @@
 // queueing in memory (`isStored` false): a change is sent while the page is
 // open whatever its storage does, and only one that can't be sent either is
 // worth saying anything about. What it holds is stored as soon as it can be,
-// and until it is stored or sent, closing the page asks first (askFirst).
+// and until it is stored or sent, closing the page asks first (askFirst). The
+// pictures the worker keeps go first of all, to make room (makeRoom).
 //
 // Substrate-recut cutover: the DB name is bumped to `-v2` so the fresh DB starts
 // empty. The outbox is keyed only by `did`; a code deploy alone never drains it,
 // so any op queued before the recut (e.g. collection:'…habit', trackerKind:'habit')
 // would otherwise flush a putRecord to a now-retired NSID. A new DB abandons the
 // old queue entirely — pre-cutover ops are stranded (harmless) rather than flushed.
+import { makeRoom } from '../utils/keptPictures.js'
 
 const DB_NAME = 'tracker-outbox-v2'
 const STORE = 'ops'
@@ -163,9 +165,11 @@ export async function addOps(ops) {
     await withStore('readwrite', (s) => {
       for (const op of ops) s.put(op)
     })
-  } catch {
+  } catch (e) {
     // All of them or none: a row's entry and its part are never stored apart.
     await Promise.all(ops.map((op) => hold(op)))
+    // A connection that was lost says nothing of the room left.
+    if (e?.name !== 'InvalidStateError' && (await makeRoom())) await store()
     return
   }
   for (const op of ops) held.delete(op.key)
