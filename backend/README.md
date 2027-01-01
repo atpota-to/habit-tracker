@@ -171,7 +171,8 @@ Apply these SQL files (in `../sql/`) to your Supabase project before logging in:
 
 - `001_oauth_tables.sql` — `oauth_sessions`, `oauth_state`, `frontend_sessions`.
 - `002_oauth_locks.sql` — `oauth_locks` + `acquire_oauth_lock` / `release_oauth_lock`
-  RPCs (the cross-instance refresh lock).
+  RPCs (the cross-instance refresh lock; `lib/refresh-lock.js` says when it is
+  taken, and why `@atproto/oauth-client` is pinned).
 
 The optional features need their own: `024_push_reminders.sql` (reminders),
 `016_supporters.sql` then `027_supporters_apple.sql` (supporters; deploy this

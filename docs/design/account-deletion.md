@@ -633,8 +633,10 @@ drive it with no Supabase; its rules are in `lib/account-delete.js`:
    that isn't a 5xx is `"deactivated"`; `RepoSuspended`, `RepoTakendown`,
    `AccountTakedown`, `RepoNotFound`, or a 410 from the directory, `"barred"`.
 3. **The tokens are revoked** at the host with what is stored, no refresh
-   (`restore(did, false)`, then `signOut()`), 5 s, best effort. Nobody is told
-   whether it worked, since the library doesn't say.
+   (`restore(did, false)`, then `signOut()`), 5 s, best effort. A refresh
+   already under way is waited for, or the host would keep the tokens it
+   gives out (`lib/refresh-lock.js`). Nobody is told whether it worked, since
+   the library doesn't say.
 4. **`trackerapp_delete_account(did, token)`** (§10): everything, in one
    transaction, or nothing. `NULL` means the session had ended meanwhile:
    back to 1, once. Its `support` rows, less their `id`, are the answer's
