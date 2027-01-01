@@ -1788,6 +1788,8 @@ function allJobs(fixture, spaceFixture, social, feedback) {
     job(`/challenge/${me}/${autumn.rkey}`, 'challenge'),
     job(`/activity/${me}/${entryRkey}`, 'activity'),
     job('/profile', 'you'),
+    job('/profile?tab=check-ins', 'you'),
+    job('/profile?tab=badges', 'you'),
     job('/profile/edit', 'profile-edit'),
     job(`/profile/${mira.did}`, 'profile'),
     job(`/profile/${mira.did}/people`, 'profile'),

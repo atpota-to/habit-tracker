@@ -1,5 +1,5 @@
-// The Support card (D-47): where supporting the app is offered, on You under
-// the level and the badges and at the top of Settings. One button that opens
+// The Support card (D-47): where supporting the app is offered, at the
+// foot of You, under every tab, and at the top of Settings. One button that opens
 // the Support sheet (app/overlays.js#openSupport): the heart and "Support the
 // app", what it costs, your trackers filling the free ones
 // (screens/shared/TrackerSlots.jsx) and the line that counts them. Its words

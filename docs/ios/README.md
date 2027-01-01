@@ -192,7 +192,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 323 rulings (§7, C-1 to C-323). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-325, and a new question I-163.
+   free number, C-325, and a new question I-167.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2192,7 +2192,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 161 (I-1 to I-161), each with its options, the
+`00-conventions.md` §8 lists 163 (I-1 to I-162, and I-166), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2225,6 +2225,14 @@ stands on its default until you answer. These matter most:
   Track this too in the page's foot, no tab bar on pages further in, and a
   bar under every badge still to earn. Not carried: each is a view's
   drawing, to be built and seen on a Mac.
+- **I-162 A press on what a friend logged** (web D-62, 2027-01-01): you asked
+  for it to open a sheet, and on the web it does: the log, the tracker, the
+  replies and Track this too. Not carried: it is a sheet to be built and seen
+  on a Mac.
+- **I-166 You as your profile** (web D-63, 2027-01-01): you asked for the
+  web's You to show your profile and feed in place of settings, and it does.
+  The app's You is still a head, the level card, Your week and the settings
+  rows. Not carried: it is a screen to be built and seen on a Mac.
 - **I-154 Your own check-in deleted, or taken off your profile, in the
   feed** (web plan P7.13, web spec §10.59, 2027-01-01): on the web the
   card leaves Friends' feed at once, whatever the index still answers,
@@ -4063,3 +4071,8 @@ What the research could not confirm without Xcode, and what the build found:
   - `export-trackerkit-data.mjs` was run and wrote nothing.
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers: C-325 and I-162.
+- 2027-01-01 (Linux cloud session, no Xcode), You is your profile on the web (web D-63, web plan P37.1):
+  - The owner asked for the web's You to show your profile and feed rather than settings. It is a profile pointed at
+    yourself now, and the settings rows are on Settings alone.
+  - Not carried: I-166 is the owner's question. No Swift changed; the three exporters were run and wrote nothing.
+  - The next free numbers: C-325 and I-167 (I-162 to I-165 are the open branches' to take).

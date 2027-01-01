@@ -72,6 +72,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-60 | The ideas: a bigger catalogue, goals for the year, and a chip that says what it is | first run's ideas step, New tracker | built as defaults 2027-01-01, for the owner to change |
 | D-61 | Feedback: a public board for bugs and suggestions, in userinput.app's records | Settings' Feedback row, `/feedback`, the backend's scopes, the privacy policy | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-62 | A press on what a friend logged opens it as a sheet | Friends, profiles, a check-in's page | **decided** 2027-01-01 (the owner's ask); built on the web; the numbered details are defaults |
+| D-63 | You is your profile, with Settings a press away | You, Settings, someone's profile | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -124,6 +125,8 @@ four proposals they took whole; its numbered details are defaults.
 D-62 (what a friend logged opens as a sheet) is the owner's of the same day;
 they named what the sheet might hold, and its numbered details are defaults,
 none yet reviewed.
+D-63 (You is your profile) is the owner's of the same day, in one sentence; its
+numbered details are defaults chosen while building.
 
 ---
 
@@ -2601,6 +2604,8 @@ were written on Linux and only parsed, never built or seen.
 
 Built as P34.1 to P34.4; spec §6 "Ideas", §10.70.
 
+---
+
 ## D-61 · Feedback: a public board for bugs and suggestions
 
 There was no way to tell us something from inside the app but the contact
@@ -2701,11 +2706,46 @@ the like and the replies, and Track this too.
    everything on it, so a sheet over a card of four trackers says "Replies to
    this check-in".
 4. **This week's figure** is there only where it says more than the log.
-5. **The same on a profile's Check-ins and a check-in's page**, where the
-   replies stay on the page.
+5. **The same on a profile's Check-ins, on You and on a check-in's page**;
+   on that last the replies stay on the page.
 6. **Your own card** opens one too, with the way to your tracker in place of
    Track this too.
 7. **Replies still goes where it went**: inline on desktop, the check-in's
    page on a phone.
 
 Spec §10.72 has what it leaves open.
+
+---
+
+## D-63 · You is your profile, with Settings a press away
+
+You was drawn as D16: your head, a level card, your badges, then every setting
+in one list. Settings grew to some twenty rows, so the page read as settings,
+and no page showed you your own profile.
+
+**The owner, 2027-01-01:** "currently when you click the you tab, you don't get
+to see what your profile and feed looks like, it's mostly settings... i think
+settings is accessible from there, but it should show your actual profile".
+
+**Decision.** You shows your profile as others see it: the head, then your
+public trackers, your check-ins and your badges, drawn with the pieces someone
+else's profile is drawn with. Settings is a button at the top of it, and the
+settings list is on `/settings` alone.
+
+Nothing is stored, and nothing server side changed: no lexicon, SQL, consumer or
+backend.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Three tabs, Trackers first**, as on everyone's profile.
+2. **Only what is public is on it.** A line under the trackers counts what
+   isn't: off your profile, or in a private space.
+3. **Your check-ins come from the device**, so they are there at once and
+   offline; the index adds likes and replies. Forty at first, then forty more.
+4. **The level is yours whole**, private spaces included, where others see the
+   public one. The streak shows only when Show my streak is on.
+5. **Settings is a button with its word**, and the bell is beside it.
+6. **The Support card stays** (D-47), at the foot of the page for someone who
+   isn't a supporter.
+7. **Check-ins opened by its address** goes up to Settings, where its row is.
+8. **Only the web** (iOS spec 00, I-166).

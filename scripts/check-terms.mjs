@@ -343,9 +343,9 @@ await group('sources · the gate, the pages and the row', () => {
   ok(!/loadEmail|setEmailNews/.test(auth), 'the auth hook reads no address')
 
   const rows = read('src/screens/settings/SettingsRows.jsx')
-  ok(/full && email\?\.email \? \{ id: 'emailNews', group: 'account', title: 'Email newsletter', value: onOffWord\(email\.news\), \.\.\.opens\('emailNews'\) \} : null/.test(rows), 'Email newsletter: Settings only, only where an address is kept')
-  ok(/full && email\?\.email \? \{ id: 'emailNotify', group: 'account', title: 'Email notifications', value: onOffWord\(email\.notifications\), \.\.\.opens\('emailNotify'\) \} : null/.test(rows), 'Email notifications: the same')
-  ok(/useEmailChoices\(\{ enabled: full \}\)/.test(rows), 'the address is read only where the rows are shown')
+  ok(/email\?\.email \? \{ id: 'emailNews', group: 'account', title: 'Email newsletter', value: onOffWord\(email\.news\), \.\.\.opens\('emailNews'\) \} : null/.test(rows), 'Email newsletter: Settings only, only where an address is kept')
+  ok(/email\?\.email \? \{ id: 'emailNotify', group: 'account', title: 'Email notifications', value: onOffWord\(email\.notifications\), \.\.\.opens\('emailNotify'\) \} : null/.test(rows), 'Email notifications: the same')
+  ok(/useEmailChoices\(\{ enabled: true \}\)/.test(rows) && !/useEmailChoices|SettingsRows/.test(read('src/screens/you/You.jsx')), 'the address is read only where the rows are shown: Settings, never You')
   ok(/description=\{emailSheetWords\(email\.email\)\}[\s\S]*?options=\{emailNewsChoices\(\)\}/.test(rows) && /options=\{emailNotificationChoices\(\)\}/.test(rows), 'the sheets’ words are the model’s')
   const hook = read('src/hooks/useEmailChoices.js')
   const service = read('src/services/emailService.js')
