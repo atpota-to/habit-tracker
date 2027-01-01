@@ -122,7 +122,10 @@ an iPad:
    Area first, By check-in kept by the scene, and `/trackers?group=checkin`
    opened as a link. `TrackersTests`, `TrackerPageTests` and `ShellTests` were
    changed blind: the ones written against the check-in grouping now open
-   `?group=checkin`, and `testAreas` a plain `/trackers`.
+   `?group=checkin`, and `testAreas` a plain `/trackers`. By check-in, in an
+   account whose check-ins ask no live tracker (no fixture is one: the
+   exporter leaves the harness's `only:<names>` out), the list and the board
+   have no `Not in a check-in` heading (C-322): only the core changed for it.
 
 **The first TestFlight build waits on the owner**: 12, the record alone of
 13, then 15 [below](#yours-to-do-in-order). That is the app's ids with their
@@ -187,9 +190,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 321 rulings (§7, C-1 to C-321). §4 says where
+   concurrency rules (§6) and 322 rulings (§7, C-1 to C-322). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-322, and a new question I-156.
+   free number, C-323, and a new question I-156.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -3877,3 +3880,18 @@ What the research could not confirm without Xcode, and what the build found:
     part that keeps a column's choice through a save can be built on Linux).
   - `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-152 to I-154, C-320 and C-321): C-322 and I-156.
+- 2027-01-01 (Linux cloud session, no Xcode), “Not in a check-in” alone has no heading (web spec §10.62, web plan P28.4):
+  - The owner, from a phone shot of the web's board by check-in with every tracker under that one heading, asked
+    whether it needs one. On the web `boardGroups.js#checkinGroups` now titles the trackers no check-in asks only
+    under another group.
+  - Carried (C-322; 05's `checkinGroups`, 12 §1.3): `BoardGroups.checkinGroups` gives that group no title where it is
+    the only one, as it did with no check-ins; the list and the board already draw an untitled group with no heading.
+  - No exporter reads `checkinGroups`: `export-trackerkit-data.mjs` was run and wrote nothing (141 files).
+  - Checked on Linux: `swift test --package-path ios/Packages/TrackerKit`, the whole suite, 6,258 tests in 519 suites,
+    passing but the four `TypedNumberTests` checks that fail on Linux only; `BoardGroupsTests` has the new case,
+    `theRestAloneIsUntitled`.
+  - Not checked: the app was never built. No file of the app changed, so nothing was parsed either; what to look at
+    on a Mac is in item 9 of [Next session](#next-session-start-here).
+  - Not carried, and nothing to carry: the web's repair of a screen's file that didn't come (web spec §10.63). It is
+    about the web's build and its loader.
+  - The next free numbers, with what `main` had taken meanwhile (I-154 and I-155): C-323 and I-156.

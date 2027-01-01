@@ -777,6 +777,23 @@ The package's suite passes on Linux but the four `TypedNumberTests` checks
 that fail there only; the app's files were only parsed
 (`swiftc -frontend -parse`), not built, run or seen.
 
+**“Not in a check-in” alone has no heading (2027-01-01; web spec §10.62,
+plan P28.4).** The owner, from a phone shot of the web's board grouped by
+check-in with every tracker under that one heading, asked whether it needs
+one. On the web `boardGroups.js#checkinGroups` titles the trackers no
+check-in asks `Not in a check-in` only under another group: where they are
+the one group (there are check-ins and none asks a live tracker) its
+`title` is `null`, as it already was with no check-ins at all. Carried the
+same day (C-322): `BoardGroups.checkinGroups` gives that group no title in
+the same case, and the list and the board already draw an untitled group
+with no heading (12 §1.3; accessibility label `Your trackers`). No exporter
+reads `checkinGroups`, so none wrote anything; `BoardGroupsTests` has the
+case (`theRestAloneIsUntitled`). The Swift was edited on Linux, where the
+package's suite ran; no file of the app changed. The same web change made a
+screen's file that failed once be asked for again (web spec §10.63,
+`utils/chunkFiles.js`): that is the web's build and its loader, and the app
+has neither.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·
@@ -3809,6 +3826,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-319 | Once the web has moved the five settings nobody else needs into the private space (D-50), the public preferences say `inPrivateSpace: true` and hold none of them | **The app reads that as "not known here", never as the defaults**: nothing is posted to Bluesky by itself (`PreferencesValue.effectiveAutoShareEnabled`), and a new tracker starts Off your profile (`HealthData.startsAs`), until the account sets either one here, which writes the public field again and the web then moves. A chart is kept where its board is (`LeakRule.inferSpace` goes by `dashboard`), so one of a private tracker on a public board is refused, never sent to the space | The web's own rule for a device that can't read them (`trackerStore.settingsSettled`). The rest is I-148. |
 | C-320 | Which grouping Trackers opens in (web D-53, 2027-01-01): on the web the list and the board are by area unless the address says `?group=checkin`, and the choice is a word on the address that nothing else keeps | `TrackersViewState.Grouping.start` is **by area** (`.folder`): a new scene, another account, a stored word the app doesn't know, `openList()`, `openBoard(key:)` and an address that names no grouping. `Grouping(address:)` and `query` are the web's `groupFrom` and `groupQuery`: only `checkin` is by check-in, `?group=folder` and any other value are by area, and the default writes nothing. Group by lists `Grouping.choices`, Area first, in the web's words (`Area`, `Check-in`; in the toolbar `Grouped by area`, `Grouped by check-in`). **A scene still keeps the grouping it last showed** (`trackers.group`, 12 §1.3), as it keeps its view (C-307): the select is state here and not an address, so someone who picks By check-in keeps it, and an address still goes over what was kept. Owner 12 (§1.2, §1.3). (`TrackersViewStateTests` over `Fixtures/trackers-grouping.json`; `DeepLinkTests`, `AppRouterTests`, `TrackersViewModelTests`, which were only parsed) | the same first sight on both apps; a native scene keeps its state |
 | C-321 | The line about what others see of check-ins on first run's last step, and Books' reason (web spec §10.48, 2027-01-01; 11 §9.3): the web says the line in the words of the check-ins the step makes, some of which may be private there (`checkinsLine` over `listPrivacyLine`), and 11 said it "when either is on" | **`FirstRun.checkinsLine(plan)` is `CheckinSetup.privacyLine` while the plan has a check-in, and nothing with none**: the app's check-ins are all public (I-148), so the web's other two answers (nothing when every one is private, the public ones alone when mixed) can't arise, and the fixture's rows, made without `privateOk`, hold exactly these two. **`FirstRun.libraryLockLine(ideas, spaces:)` is the web's**, under the rows and before How far back. No row for the check-in itself (I-153). Owners 05, 11. (`AppSuggestionsTests.whoJoinsWhat`, `whyNoPrivateSpace`) | a line about check-ins is said only where one is made |
+| C-322 | The heading over the trackers no check-in asks (web spec §10.62, 2027-01-01; 12 §1.3): the web's `checkinGroups` titled them `Not in a check-in` whenever there were check-ins, and 05 §`checkinGroups` quotes that line | **`BoardGroups.checkinGroups` titles that group only under another group**: where it is the one group (check-ins that ask no live tracker) its `title` is `nil`, as with no check-ins, and the list and the board draw it with no heading. Owner 05 (the algorithm), 12 (§1.3). (`BoardGroupsTests.theRestAloneIsUntitled`) | a heading over everything says nothing; the web's rule, and Home's list already had it |
 
 ---
 
@@ -5309,6 +5327,14 @@ a measured tracker is" at the end.
 ---
 
 ## Review notes
+
+**“Not in a check-in” alone has no heading (2027-01-01; web spec §10.62).**
+The front matter says what the web changed and what was carried. §7: C-322
+new; no owner question. 05's `checkinGroups` and 12 §1.3 say the rule where
+they quote the web. `export-trackerkit-data.mjs` was run and wrote nothing
+(141 files): no exporter reads `checkinGroups`. The package's suite was run
+on Linux; no file of the app changed. The next free numbers are 323 for a
+ruling and 156 for an owner question.
 
 **How precise, and whole numbers (2027-01-01; web D-54, plan P8.8 and
 P7.15).** The front matter says what the web changed and that none of it is

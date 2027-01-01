@@ -141,6 +141,17 @@ says `?group=checkin`. Built on the web (P28.1). In the iOS app it is written
 but was made on Linux (P28.2): the core is tested there, the app and its own
 tests were only parsed, so a Mac has to build it and run them (P28.3). What it
 leaves open is spec §10.58, first of all that the web doesn't keep the choice.
+By check-in, the trackers no check-in asks have no heading where they are
+the only group (P28.4, spec §10.62; in the iOS core too, C-322).
+
+**A screen's file that didn't come** (2027-01-01, P7.16). The owner's phone
+showed Trackers as "This page didn't load", which Reload didn't clear, and
+then the board drawn with none of its own styles. Both were made again here
+from one cause, the Trackers stylesheet failing to load, and mended: a lazy
+chunk's file that fails once is asked for again past what the browser kept
+(`utils/chunkFiles.js`), and no screen is drawn while a stylesheet is
+missing. Why the phone's stylesheet failed is not known, and the repair has
+been run in Chromium only (spec §10.63).
 
 **The consistency pass** (2027-01-01, P7.10) is an audit of every screen in
 both themes and sizes and its 3 High and 16 Medium findings mended on the web
@@ -665,6 +676,26 @@ straight from the primitives if it's just rows. Note which in the PR.
   atproto hasn't got (`float`) fails `npm run lint:lexicons`; a draft's place
   count is a whole number. `check-whole-numbers` is new and `check-sync`'s
   fake host refuses what a real one does.
+- [x] **P7.16** A lazy chunk's file that didn't come (the owner's phone,
+  2027-01-01: Trackers as "This page didn't load" that Reload didn't clear,
+  then the board with no styles of its own; spec §10.63, data-map §5.5).
+  The build's loader never asks twice for a file on one page, so a
+  stylesheet that failed once gave the error page to a screen opened cold
+  and an unstyled screen to one loaded ahead. `utils/chunkFiles.js#loadChunk`
+  (every screen, every app-wide sheet) fetches it again with `cache:
+  'reload'`, links it again and makes the import once more; a file the
+  server no longer has still reloads the page; no chunk is taken while a
+  stylesheet is missing. `check-shell` (over the build's loader imitated),
+  `check-build` (the built loader's words), and a real build in Chromium
+  behind `scripts/preview/serve-built.mjs`, with the harness's new
+  `--ahead`. Web only: the iOS app has no such files.
+- [ ] **P7.17** What P7.16 leaves: see it in Safari (a kept 404 and its
+  replacement were seen in Chromium only); a module Safari names no file
+  for still has only the error page's reload; the worker's install still
+  fails on a kept 404 until it runs out (`public/sw-install.js` asks with
+  the browser's cache: a retry past it would need `check-build`'s cases);
+  and a sheet that failed to open stays failed until a reload
+  (`React.lazy` keeps a rejection), as before.
 
 ## Phase 8 · Units, metrics, Areas and workouts (D-24 to D-28)
 
@@ -1330,6 +1361,15 @@ side changed.
   open `?group=checkin`, and `testAreas` opens a plain `/trackers`), then
   shoot the list and the board in both groupings. The UI tests' reference
   shots of a plain `/trackers` will differ, as meant.
+- [x] **P28.4** "Not in a check-in" alone has no heading (the owner, from
+  the board by check-in with every tracker under it: "I don't even know if
+  we need a header for not in a check-in"; spec §10.62).
+  `boardGroups.js#checkinGroups` titles the trackers no check-in asks only
+  under another group, so check-ins that ask no live tracker leave one
+  group with no heading, on the list and the board, as no check-ins did.
+  `check-trackers`. iOS (C-322): `BoardGroups.checkinGroups`, with
+  `BoardGroupsTests.theRestAloneIsUntitled`; the core's suite ran on Linux
+  and no file of the app changed.
 
 ## Session log
 
@@ -1338,6 +1378,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-01 | #PRNUM, claude/dazzling-tesla-qecnng | P7.16, P28.4 | **The owner, with three phone shots of Trackers grouped by check-in**: the board with Walk, Films and Books under one big "Not in a check-in" flush on the tiles ("there's not enough padding or like gap between the trackers and that header. But I don't even know if we need a header for not in a check-in"), and "Something went wrong. This page didn't load" ("when I click refresh, it still isn't loading. But then if I go to home and then back to trackers, it appears, but then if I refresh, it sometimes goes away again"). **Both shots are one fault, made again here**: against a production build of the `main` that was live, with the Trackers stylesheet (`assets/NewArea-….css`, which only the Board and Insights chunks ask for) failing, a cold `/trackers/board` is that error page, and Home first, then Trackers, is the board drawn with none of its own styles, the heading on the tiles and the two selects packed left, as in the shot. Why: Vite's loader in `/app.js` asks for a chunk's stylesheets beside its module and never asks twice for a file on one page, and `preloadScreens` swallows a failure, so the screen's own import later resolved with the module alone. And a 404 under `/assets/` carries `max-age=600` (`vercel.json`; Vercel sends a 404 with the file's header), which Chromium was seen to keep and reuse across reloads, so Reload couldn't clear it. **Not known: why the phone's stylesheet failed.** Four deployments went out in the 45 minutes before the shots, #238 among them (it edited a comment in `Trackers.module.css`, which renamed that stylesheet), so a phone between builds keeping a 404 fits, but nothing on the phone was read. **The repair** (`utils/chunkFiles.js#loadChunk`, through which every screen, every app-wide sheet and the warmed report sheet now load): a stylesheet that failed is fetched with `cache: 'reload'`, which replaces what the browser kept, linked again beside the failed link (which stays: Vite's promise on a removed link would never settle), at `?again=1` where that fails too, and the import made once more; a module the failure names the same way; and no chunk is taken while a stylesheet the page asked for is missing (each tried again first, at most every 5 s), so nothing is drawn unstyled. A link that got a 404 has an EMPTY `sheet` in Chromium, so "loaded" is a sheet with rules. **The heading** (P28.4, spec §10.62; iOS C-322): with the stylesheet it has its 10px gap, and it is left out where it is the only group (check-ins that ask no live tracker), as it was with no check-ins. **Checked**: `check-shell` (a page with Vite's loader imitated: 10 groups; six deliberate breaks each failed it), `check-build` (the built loader's words; one deliberate break failed it), `check-trackers`; a production build in Chromium behind the new `scripts/preview/serve-built.mjs` (a 404 the browser kept: the board, styled, no reload, cold and after loading ahead; a file the server lacks: the error page after one reload, never an unstyled screen); the heading shot in both themes and sizes, alone and under check-in groups; the iOS package's suite on Linux. The harness has `--ahead` (a run with steps holds the other screens' code off, which is why no harness run had met this). **Not checked**: Safari (no WebKit here; its cache and its `sheet` after a 404 are unknown), a real phone, the deployed site. **Left** (P7.17): Safari's module failure names no file; the worker's install still fails on a kept 404 for its ten minutes; a sheet that failed to open stays failed until a reload. |
 | 2027-01-01 | #245, claude/amazing-gates-i03e63 | P7.15, P8.8: whole numbers, and how precise a measured tracker is (web) | **The owner: "How do we account for the fact that floats are not allowed … Do we already account for this so that our lexicons don't accidentally save float data or try to?"** Mostly: figures were scaled integers, and the app's forms were found writing none that wasn't. But nothing checked. A fraction, or a figure past 2^53, was shown as saved, refused by the host and taken back, and a `float` in a lexicon passed the lint. **Built** (architecture rule 23): `scale.js#numberFault`, asked by the store before it changes anything (`refuseFigures`) and by the queue for every op; the lint fails a type atproto hasn't got, at any depth; `trackerDraft.js#clamp6` truncates. Found on the way and mended: a connected tracker whose source added up past 2^53 wrote that day, was refused, loaded again and wrote it again, without end; the day is left out now (`COUNTED_AS` stays 1). **Then the owner, from a phone shot of New tracker (Water, Volume, fl oz, "0.0"): "I also need to be able to like control precision of logging entries …"** (D-54): How precise beside a measured unit, for an amount and a form's column, kept as `precision: { unit, places }`, for reading and typing alone; fewer places round the goal, checkpoints, metrics' targets and picks in the form. Spec §6 "Units", §10.61. **Checked**, over the merge with `main`: the 54 quick check scripts (cases added to `check-units`, `check-tracker-form` and `check-you`; `check-whole-numbers` is new), `check-sync` (172), `check-build` (242), `check-preview-social` (102), `check-controls` (322), the backend's before the merge; New tracker, a tracker's settings, page and log sheet and a form shot in both themes and sizes and read, with axe and a Tab walk; `--all` on a phone in light and on desktop in dark. No artboard draws the control. **Left**: nothing to deploy by hand (the push to `main` publishes the two lexicons); the consumer, SQL, backend and MCP need nothing; no real account has saved one yet; iOS reads such a tracker at the unit's own places (iOS spec 00, I-155). |
 | 2027-01-01 | #246, claude/confident-turing-57emt8 | Today on a board tile (web; iOS core and views) | **The owner, with a phone shot of the board holding two yes or no trackers**: "0 days running" is confusing ("it makes it sound like they're trackers for running"), a name of two lines needs tighter lines, and the dashed border for today "needs to be finer and more number of dashes. There's only like 4 dashes". **Built** (spec §10.60): the tile says "5 day streak", as the list, Home and its own summary already did, by the goal's cadence (`boardTiles.js#streakPeriod`; a weekly goal's tile had said "days", a monthly one's row "day"), and so do New tracker's preview and the app's own link card; a tile's name is on 17px lines with the head's padding giving back the rest, so a one-line tile didn't move; and today is `ui/DashedOutline`, an SVG rect whose dashes are counted to the box (`ui/dashes.js`, held by `check-trackers`) in place of `2px dashed`, whose dash the browser picks: the day boxes, tonight's bar, a rating not given yet, the week ledger. The gallery's Tiles section holds the owner's two tiles. Carried into the iOS app and its specs (05, 10, 11, 12, 00's front matter): TrackerKit tested on Linux, the views only parsed. **Left**: nobody has seen it in Safari (only Chromium here), and the brand kit's banners still say "days running" (`scripts/brand/banners.mjs`), for the owner. |
 | 2027-01-01 | #243, claude/eloquent-shannon-m4ud1j | D-42: the tab's icon (web) | **The owner: "I think we need to update the favicon for the website maybe to have the new logo."** The file has been the new mark since #207 and production serves it; browsers that had seen the dot kept it, since they hold a tab's icon by its address and the address hadn't changed (seen in Chromium: a second visit asks for no icon at all). `index.html`'s icon links now end in `?v=` and the drawing's hash (`vite.config.js#iconMark`), so this change and any later one is fetched at the next visit. And `public/favicon.ico` (16, 32, 48, from `render-icons.mjs`) is new: without it `vercel.json` answered `/favicon.ico` with the app's page. It is left out of the precache. `check-build` holds both. Seen in Chromium over a production build: a profile holding the dot fetched the new SVG, not the `.ico`. Not seen in Safari or Firefox, nor deployed. |

@@ -24,6 +24,9 @@
 //                     what it answers, and what it leaves to the network;
 //                     and the pictures it keeps: which, for how long, how
 //                     many, and how they go
+//   chunkFiles.js     the words the build's loader of a lazy chunk fails with
+//                     when a stylesheet doesn't come, and its event, are the
+//                     ones utils/chunkFiles.js reads
 //   versionService.js getVersionInfo reads the commit and the time out of the
 //                     page that build wrote
 //   skip-build.sh     through vercel.json's ignoreCommand as Vercel runs it,
@@ -232,6 +235,20 @@ await group('a build', () => {
   const ico = readFileSync(path.join(one.dir, 'favicon.ico'))
   const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico.readUInt8(6 + 16 * i))
   ok(ico.readUInt32LE(0) === 0x10000 && sizes.join() === '16,32,48' && !one.precache.has('favicon.ico'), `favicon.ico is an icon, ${sizes.join(', ')}, and no device keeps it`)
+})
+
+// utils/chunkFiles.js reads the words the build's loader of a lazy chunk
+// fails with, and hears its event: a Vite that words either differently would
+// leave a failed stylesheet unmended, and nothing else would say so.
+await group('a lazy chunk’s stylesheet that fails', async () => {
+  const entry = readFileSync(path.join(one.dir, 'app.js'), 'utf8')
+  const words = /new Error\(`(Unable to preload CSS for )\$\{(\w+)\}`\)/.exec(entry)
+  ok(!!words, 'the loader rejects with "Unable to preload CSS for <file>"')
+  const { styleOf } = await import(pathToFileURL(path.join(ROOT, 'src/utils/chunkFiles.js')).href)
+  ok(!!words && styleOf(new Error(`${words[1]}/assets/Board-B4Me8J_9.css`)) === '/assets/Board-B4Me8J_9.css', 'which chunkFiles.js reads the file out of')
+  ok(!!words && new RegExp(`\\b\\w+\\.href=${words[2]}\\b`).test(entry), 'the file named as its link’s href has it')
+  ok(entry.includes('"vite:preloadError"'), 'and says so in the event chunkFiles.js listens for')
+  ok(/function\((\w+)\)\{return"\/"\+\1\}/.test(entry), 'a file is asked for from the root, as its name there begins')
 })
 
 await group('a visitor’s screen, asked for by the page', () => {
