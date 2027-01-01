@@ -206,11 +206,20 @@ function windowKeys(window) {
 // The current run of kept days ending today (or yesterday while today is
 // still open), as the goal engine counts a daily streak but from `now`.
 function dailyRun(tracker, entries, now, ctx) {
+  // The entries by their day, gone through once: a day's answer reads its own
+  // entries and no others, and a run asks about every day it has lasted.
+  const byDate = new Map()
+  for (const e of entries || []) {
+    const date = e?.value?.date
+    if (byDate.has(date)) byDate.get(date).push(e)
+    else byDate.set(date, [e])
+  }
+  const kept = (d) => keptOnDate(tracker, byDate.get(dayKey(d)) || [], dayKey(d), now, ctx)
   let d = new Date(now)
-  if (!keptOnDate(tracker, entries, dayKey(d), now, ctx)) d = dayBefore(d)
-  const first = (entries || []).reduce((m, e) => (e?.value?.date && e.value.date < m ? e.value.date : m), dayKey(d))
+  if (!kept(d)) d = dayBefore(d)
+  const first = [...byDate.keys()].reduce((m, date) => (date && date < m ? date : m), dayKey(d))
   let n = 0
-  while (dayKey(d) >= first && keptOnDate(tracker, entries, dayKey(d), now, ctx)) {
+  while (dayKey(d) >= first && kept(d)) {
     n += 1
     d = dayBefore(d)
   }

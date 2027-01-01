@@ -19,7 +19,7 @@ import { fmtFor, rankRows } from '../src/utils/groups.js'
 import * as K from '../src/utils/kept.js'
 import * as R from '../src/utils/readings.js'
 import * as U from '../src/utils/units.js'
-import { weekWindow } from '../src/utils/dates.js'
+import { dayKey, weekWindow } from '../src/utils/dates.js'
 import * as BT from '../src/utils/boardTiles.js'
 import * as W from '../src/utils/workout.js'
 import { figureSpec } from '../src/utils/trackerPage.js'
@@ -1251,6 +1251,20 @@ check('a thousand reads as a thousand where "." groups', () => {
   `
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, LC_ALL: 'de_DE.UTF-8' }, timeout: 20000, encoding: 'utf8' })
   eq(r.stdout.trim(), JSON.stringify([['1.000', '20', '1000'], 'goal 1.000 steps a week', ['500 of 1.000 steps · last week 1.250'], '1.250 of 1.000 steps', '1.000 km a day', '10.000 km a day', '2.000 entries a day']), r.stderr)
+})
+
+check('a daily run of years counts each day by its own entries', () => {
+  const now = new Date(2026, 9, 18, 20, 20)
+  const day = (i) => dayKey(new Date(2026, 9, 18 - i, 12))
+  const on = (n, per = 1, skip = null) => Array.from({ length: n }, (_, i) => n - 1 - i).filter((i) => i !== skip).flatMap((i) => Array.from({ length: per }, (_, k) => ({ rkey: `${i}-${k}`, value: { date: day(i), value: 1 } })))
+  const t = (substrate, times) => ({ uri: 'at://me/t', substrate, value: { name: 'Stretch', inputMethod: 'toggle', goal: { type: 'streak', cadence: { frequency: 'daily', timesPerPeriod: times } } } })
+  const read = (tracker, entries) => K.weekSummary(tracker, entries, { window: weekWindow(now, now), now })
+  eq(read(t('number', 1), on(1095)), '1095-day streak')
+  eq(read(t('number', 1), on(1095, 1, 400)), '400-day streak', 'to the day missed')
+  eq(read(t('number', 1), on(1095, 1, 0)), '1094-day streak', 'today still open')
+  eq(read(t('number', 1), [...on(500), { value: { date: day(0), value: 0 } }]), '499-day streak', 'the last entry of a day wins')
+  eq(read(t('list', 2), on(300, 2)), '300-day streak', 'two notes a day')
+  eq(read(t('list', 2), on(300, 1)), '7 notes', 'one a day is none of them')
 })
 
 check('a daily run walks past a day the calendar skipped (Samoa, 30 December 2011)', () => {
