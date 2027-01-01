@@ -34,7 +34,7 @@ import { useClock, entriesFor, spaceOf, trackerByUri, usePartsState } from '../.
 import { deviceSettingsFor, useCheckinDevice } from '../../state/checkinDevice.js'
 import { useOnline } from '../../state/syncStore.js'
 import { holdCelebrations } from '../../state/celebrationStore.js'
-import { colorIdOf } from '../../utils/trackerGlyph.js'
+import { colorIdOf, emojiFor } from '../../utils/trackerGlyph.js'
 import { measuredFigure } from '../../utils/figures.js'
 import { formatFixed } from '../../utils/format.js'
 import { addDays, dayKey, hhmm } from '../../utils/checkin.js'
@@ -497,7 +497,7 @@ function Flow({ name, flow, layout, keysOn }) {
 function queueItem(x, current, occurrence, date, today, show, running) {
   const t = x.tracker
   const isCurrent = x.uri === current.uri
-  const base = { id: x.uri, name: nameOf(t), color: colorIdOf(t) }
+  const base = { id: x.uri, name: nameOf(t), color: colorIdOf(t), emoji: emojiFor(t) }
   if (isCurrent) return { ...base, state: 'current' }
   if (x.status === 'ask') return { ...base, state: 'todo' }
   const kind = cardKindFor(t)

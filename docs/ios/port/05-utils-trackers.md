@@ -972,7 +972,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | Export | Signature | Purpose |
 |---|---|---|
 | `hasConnection` | `(tracker) → bool` | `value.connection.collection` truthy |
-| `KNOWN_SOURCES` | const (8) | apps by name (teal.fm's plays under both of their collections, `fm.teal.feed.play` and the older `fm.teal.alpha.feed.play`; the last two Bookhive's books and Popfeed's diary, 14) |
+| `KNOWN_SOURCES` | const (10) | apps by name (teal.fm's plays under both of their collections, `fm.teal.feed.play` and the older `fm.teal.alpha.feed.play`; Bookhive's books and Popfeed's diary, 14; the last two, Rocksky's scrobbles and Semble's cards, are suggested too, D-45, §2.28a) |
 | `knownSource` | `(collection) → source \| null` | trimmed lookup |
 | `usualDateField` | `(collection) → string` | the known source's `dateField` (`playedTime` for teal.fm, `finishedAt` for Bookhive, `experiencedOn` for Popfeed), else `createdAt` |
 | `countsRecords` | `(tracker) → bool` | connected with metric count/distinct |
@@ -1034,7 +1034,8 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `changesSource` | `(stored, draft) → bool` | |
 | `recountWords` | `(stored, draft) → string` | |
 | `checkinStopWords` | `(names = []) → string` | |
-| `summaryRows` | `(connection) → [{ id, title, value }]` | |
+| `summaryRows` | `(connection, { pastFrom = '' }) → [{ id, title, value }]` | |
+| `pastFromOf` | `(connection, entries) → day \| ''` | |
 | `connectedDay` | `(connection) → day \| ''` | |
 
 ### 1.23 `exportData.js`
@@ -6935,7 +6936,11 @@ export const KNOWN_SOURCES = [
   { collection: 'app.bsky.graph.follow', name: 'Bluesky follows', one: 'follow', many: 'follows', about: 'Each account you follow', dateField: 'createdAt' },
   // The Books and Films trackers' apps (D-31, utils/library.js), by name here too.
   { collection: 'buzz.bookhive.book', name: 'Bookhive books', one: 'book', many: 'books', about: 'Each book on your Bookhive shelf', dateField: 'finishedAt' },
-  { collection: 'social.popfeed.feed.log', name: 'Popfeed diary', one: 'entry', many: 'entries', about: 'Each film, show or book in your Popfeed diary', dateField: 'experiencedOn' },
+  { collection: 'social.popfeed.feed.log', name: 'Popfeed diary', one: 'entry', many: 'entries', about: 'Each film, show or book in your Popfeed diary', dateField: 'experiencedOn', units: { films: 'film' } },
+  // The other apps a tracker is suggested from (D-45, utils/appSuggestions.js), by name here too.
+  // Not standard.site's documents: the landing's sample shows that one by its NSID.
+  { collection: 'app.rocksky.scrobble', name: 'Rocksky scrobbles', one: 'scrobble', many: 'scrobbles', about: 'Each song Rocksky scrobbled', dateField: 'createdAt' },
+  { collection: 'network.cosmik.card', name: 'Semble cards', one: 'card', many: 'cards', about: 'Each link or note you save in Semble', dateField: 'createdAt' },
 ]
 export const FILTER_OPS = [
   { op: 'eq', label: 'is', needsValue: true }, { op: 'neq', label: 'is not', needsValue: true },
@@ -7232,7 +7237,7 @@ the JS's missing connection (`[]`). `cal` gives the local day (fact
   name; else the last segment capitalized (first UTF-16 unit) or `'Posts'`.
 - `sourceChoices(collections, { query = '' })`: trimmed ids, deduped, not
   hidden, NSID-like → `{ value: id, title: s.name, description: s.about, known }`;
-  sorted by `rank(x) = known ? index in KNOWN_SOURCES : KNOWN_SOURCES.length` (8), then
+  sorted by `rank(x) = known ? index in KNOWN_SOURCES : KNOWN_SOURCES.length` (10), then
   `a.value.localeCompare(b.value)`; `q` lowercased and trimmed → keep those
   whose title, value or description lower-cased includes `q`. Fixture order:
   `post, play, like, follow, statusphere`.
@@ -7376,14 +7381,20 @@ capped → `It read your latest ${recordsWords(records, s)}. Older ones aren't c
 - `checkinStopWords(names = [])`: names trimmed with `/\s*check-?in$/i`
   removed, blanks dropped; 1 → `The ${n} check-in stops asking for it.`;
   2 → `${a} and ${b}`; more → `a, b and c`; `The ${all} check-ins stop asking for it.`
-- `summaryRows(connection)`: `[]` without a collection; rows `source`
+- `summaryRows(connection, { pastFrom })`: `[]` without a collection; rows `source`
   (`Counts`, name), `metric` (`As`, `metricTitle`), `field` (`Reads`, when
   needed and set; its value is
   `fieldPath(connection.collection, String(connection.field || '').trim())`,
   the path it reads), `filters` (`Only when`, conditionWords joined `'; '`),
   `date` (`Day from`, when `(dateField || 'createdAt') !== s.dateField`),
   `since` (`Since`, `shortDate(connectedAt) || 'It was connected'`), `past`
-  (`The days before`, backfilledAt ? `Brought in ${shortDate(backfilledAt)}` : `'Not brought in'`).
+  (`The days before`, backfilledAt ? `Brought in ${shortDate(backfilledAt)}` :
+  pastFrom ? `From ${shortDate(pastFrom)}` : `'Not brought in'`).
+- `pastFromOf(connection, entries)`: `''` without a collection or once
+  `backfilledAt` is set; else the earliest `date` of the entries that are both
+  `auto` and `backfill`, `''` with none. It is a tracker suggested from another
+  app that started with its last days (§2.28a), so its settings say `From 1 Dec`
+  of days that are there. Swift `ConnectionForm.pastFrom(_:_:)`.
 - `connectedDay(connection) = localDateOf(connection?.connectedAt) || ''`.
 
 `shortDate(iso)` is 04's ("Oct 6" style, `dates.shortDate`; it accepts an ISO
@@ -7795,6 +7806,47 @@ Workouts (`idea:workouts`) is still a plain form, not a workout (its
   whitespace-collapsed, lower-cased, equals `key`.
 - `ideaIndex(extra = [])`: Map of `IDEAS` by id, then `ideaGroups()` ideas,
   then `extra`, first wins.
+
+### 2.28a `appSuggestions.js` (web D-45; C-314)
+
+Trackers that count what the account's other apps already keep in its repo,
+offered in first run's ideas (11 §9.1) and New tracker's From another app (12
+§10.9). Pure; `check-app-suggestions.mjs` and `Fixtures/first-run.json` hold
+`Util/FirstRun/AppSuggestions.swift` to it, words and all.
+
+`APP_SUGGESTIONS`, in the order they show:
+
+| key | tracker | sources, best first | windows (days) | starts with |
+|---|---|---|---|---|
+| `music` | Songs played 🎵 plays, plum | `fm.teal.feed.play`, `fm.teal.alpha.feed.play` (by `playedTime`), `app.rocksky.scrobble`; 3 pages each | 7, 30 | 30 days |
+| `books` | Books 📚 (the Books kind, 14), kraft | Bookhive's, as its own connection reads them; 3 | 365 | everything |
+| `films` | Films 🎬 (the Films kind, 14), slate | Popfeed's diary, as its own connection; 2 | 365 | everything |
+| `episodes` | Episodes watched 📺 episodes, brick | Popfeed's diary, `creativeWorkType` is `tv_episode`; 2 | 30, 90 | 30 days |
+| `links` | Links saved 🔖 links, moss | `network.cosmik.card`, `type` is `URL`; 1 | 30, 90 | 30 days |
+| `articles` | Articles published ✍️ articles, mustard | `site.standard.document` (by `publishedAt`); 1 | 90, 365 | 30 days |
+
+- **By the dates inside the records**, never by a collection being in the repo or
+  by when a record was written: the figure reads over the first window holding a
+  record that meets the source's conditions, and with nothing in the last one the
+  tracker isn't offered. Between two sources the one with something in the shortest
+  window wins, the first listed on a tie. A read that stopped at its last page
+  before leaving the window is a floor: `300+`.
+- `reads(collections)` is what to read of those the repo holds; `suggestions(reads,
+  now:, cal:, locale:)` the ideas (`id: 'app:<key>'`, `asked: false`), each with a
+  `suggestion` (`AppSuggestion`) and a `preset` whose connection is what §2.22 would
+  store, so the tracker is an ordinary connected one. A collection whose read failed
+  isn't in `reads` and suggests nothing: never read as none.
+- `tracked(idea, trackers)`: the live tracker that counts one of its collections
+  already, as a count, under the same conditions; such a suggestion isn't offered.
+- `shown(list, all:, picked:)`: the first three (`SUGGESTIONS_SHOWN`) and any picked
+  past them, the rest behind `Show {n} more`.
+- `past(of:)`: everything for Books and Films, else the local day `PAST_DAYS` (30)
+  before today (02 §2.11, "From a day on"). `pastLine(ideas)` says it once for the
+  picked ones.
+- `draft(draft, with:, before:)`: New tracker's draft counting it: the connection as
+  the form edits it, and the name, unit and emoji where nothing was typed or what the
+  last suggestion filled in is still there; nil for Books and Films, which turn the
+  draft to their own kind (`pickKind`). `matches(draft, idea)` is the lit card.
 
 ### 2.29 `firstRunProfile.js`
 
@@ -13653,7 +13705,7 @@ book (`finishedAt '2026-10-07T19:00:00.000Z'`) and a `#reading` one →
 row). L349's source check on `syncLibraryCount` is 02's (the store).
 
 The two known sources (London, `05b/vec-unit.mjs`):
-`KNOWN_SOURCES.length` 8, the last two as 2.21.1 quotes them.
+`KNOWN_SOURCES.length` 10, those two seventh and eighth, as 2.21.1 quotes them.
 `usualDateField('buzz.bookhive.book')` `finishedAt`,
 `('social.popfeed.feed.log')` `experiencedOn`,
 `(' buzz.bookhive.book ')` `finishedAt`.
@@ -15345,3 +15397,12 @@ first: teal.fm's lexicon still allows the deprecated `artistNames`, a list
 of texts, in place of `artists`, and teal.fm's own reader falls back to
 it; this reads only `artists`. None of 80 recent plays sampled that day
 (40 from each collection) had it.
+
+## Update log (2027-01-01: trackers suggested from the account's other apps)
+
+Web D-45, carried (00 C-314, I-140 settled): the new §2.28a; the two sources more
+in `KNOWN_SOURCES` (§1.21, §2.21.1, §2.22's rank, §5.15), and Popfeed's `units`, in
+the app since 26 December and missing here; `pastFromOf` and `summaryRows`'
+`pastFrom` (§1.22, §2.22). The log above that says the app lacks the two sources
+was written before this. Suites: `AppSuggestionsTests`, `ConnectionFormTests`,
+`SeedOnboardingTests`.

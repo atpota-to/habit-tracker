@@ -193,6 +193,15 @@ import TrackerKit
         return logged.row
     }
 
+    func logRow(trackerID: String, values: String, note: String?, day: Date) async throws -> LoggedRow {
+        let tracker = try await loggable(trackerID, .dataset, called: "form"), date = try self.day(day)
+        let schema = DatasetSchema(cal: clock.cal, locale: clock.locale, words: words, viewer: store.unitsViewer)
+        let logged = try value(IntentLogging.resolveRow(tracker, values: values, locks: store.privateInputLocks(for: tracker), schema: schema))
+        let note = try value(IntentLogging.rowNote(note))
+        try log { store.addRow(tracker, fields: logged.fields, date: date, note: note) }
+        return logged.row
+    }
+
     @discardableResult func setDone(trackerID: String, done: Bool, day: Date) async throws -> DayBefore? {
         let tracker = try await loggable(trackerID, .number, called: "number"), date = try self.day(day)
         guard tracker.tracker.inputMethod == .toggle else {

@@ -23,7 +23,7 @@ import Tick from './Tick.jsx'
  *                label: the accessible name when the visible word is not
  *                enough or there is only an icon ("Add a glass of water")
  *              - kind: "tint" (default: the label's tint, its ink text),
- *                "toggle" (an outline with a check; pressed paints it done),
+ *                "toggle" (the tint with a check; pressed fills it with the solid),
  *                "solid" (the label's solid, e.g. Stop while a clock runs)
  *              - pressed: for a toggle (aria-pressed). A button whose word
  *                changes instead (Start, Stop) leaves it out.

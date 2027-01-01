@@ -210,9 +210,8 @@ when everyone checked in, which D-2 chose not to do.
 ## Going live
 
 `sql/035` was applied to the live project on 2026-12-31, as the web app was
-merged. The lexicons are still to be published with `reached`
-(`.github/workflows/lexicons.yml`, once its secret is set; `docs/SETUP.md`'s status), which
-holds nothing up. The iOS app isn't out yet.
+merged. The lexicons were published with `reached` on 2027-01-01. The iOS app
+isn't out yet.
 
 A level that was said before (`claimedLevel`, and the device's `levelSaid`) can be
 higher than the new one. Nothing announces a drop; the next toast comes when the

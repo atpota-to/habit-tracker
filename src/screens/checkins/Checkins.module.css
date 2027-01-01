@@ -6,13 +6,6 @@
  * column on the canvas, each section a surface panel (DD1's card ring).
  */
 
-/* The page's own measure: the header and the body share one 680px column. */
-.column {
-  width: 100%;
-  max-width: calc(680px + 2 * var(--main-pad));
-  margin: 0 auto;
-}
-
 .stack {
   display: flex;
   flex-direction: column;

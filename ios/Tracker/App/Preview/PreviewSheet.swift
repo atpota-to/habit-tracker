@@ -70,8 +70,10 @@ import TrackerKit
             }
         }
 
+        /// Never while the page's head loads: a sheet that names the group
+        /// keeps the name it was opened with, which is the handle until then.
         private func offers(_ sheet: PreviewGroupSheet) -> Bool {
-            guard model.did == sheet.did else { return false }
+            guard model.did == sheet.did, model.head != .loading else { return false }
             switch sheet.kind {
             case .ask: return model.showsJoin && model.standing.press == .ask
             case .leave: return model.isIn

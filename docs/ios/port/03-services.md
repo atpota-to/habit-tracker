@@ -337,7 +337,7 @@ failure; `onError` hears it, so a screen can say "didn't load" instead of
 `CHALLENGE_COLUMNS='uri,did,handle,name,start_date,end_date,visibility,record'`,
 `MAX_IN_LIST = 100`. `challengeReadsConfigured() => !!supabase`; `dark(uri)`
 (private) `= !supabase || !uri || isSpaceUri(uri)`;
-`loadChallengeStandings(uri, { limit = 200 }) => { rows, answered, failed }` (for a measured template, `total` is a base-unit integer at the dimension's scale, and a participant whose tracker measures another dimension is left out by the view, `sql/025_units.sql`, §2.6);
+`loadChallengeStandings(uri, { viewerDid = null, least = false, limit = 200 }) => { rows, of, place, answered, failed }` (§2.8.8; for a measured template, `total` is a base-unit integer at the dimension's scale, and a participant whose tracker measures another dimension is left out by the view, `sql/025_units.sql`, §2.6);
 `countChallengePeople(uri) => { count, answered, failed }`;
 `loadOpenChallenges({ exclude, blocked, viewerDid, limit = 6, page = 24, now }) => { items, answered, failed }`;
 `firstFollowedIn(uri, dids) => did|null`.
@@ -426,6 +426,9 @@ Ledger: `sentEndpoint(did)`, `sentFingerprint(did, checkinId, endpoint)`,
 | `POST /groups/notify` | Bearer | `groupInviteNotify` | no (00 C-295) |
 | `GET /groups/callback` | none (the group host's redirect) | the group's host | yes (to the native address, §2.5) |
 | `POST /account/delete` | Bearer | `deleteAccount` (Delete account; `docs/design/account-deletion.md` §9.1) | yes (the deletion's runner) |
+| `POST /account/terms` | Bearer | `acceptTerms` (D-40, §2.4.16) | yes (`AuthSession.acceptTerms`) |
+| `GET\|POST /account/email` | Bearer | `emailService` (D-41, §2.4.16) | yes (`EmailChoicesModel`) |
+| `POST /email/newsletter`, `GET\|POST /email/notify`, `GET\|POST /email/unsubscribe` | the admin's secret, the cron's, a signed link | nobody's app | n/a |
 | `POST /moderation/report` | Bearer | `submitReport` | yes |
 | `GET /push/config` | none | `getPushConfig` | no (local notifications) |
 | `POST /push/subscription` | Bearer | `putReminder`/`deleteReminder`/`reminderStatus` | no |
@@ -1050,18 +1053,14 @@ Every answer but the CORS preflight (`OPTIONS`, `200`) is a redirect,
 `307` (`res.redirect`, Vercel's default; the spec said 302 before S0.5's
 checks pinned it).
 
-- `error` param, no native address configured (`NATIVE_HTTPS_REDIRECTS`
-  and `NATIVE_REDIRECT_URIS` both unset): the code tries
-  `JSON.parse(params.get('state'))` to find a redirect, but that param is
-  the library's opaque key, never our JSON, so it always falls back to
-  `config.frontendUrl` → `307 withError(frontendUrl, error_description || error)`.
-- `error` param with a native address configured (S0.5): the library's
-  `callback()` runs (`stateOfDenial`: it reads and spends the state row,
-  then throws carrying our appState), and the answer comes at once, without
-  the replay wait: `307 withError(<the state's native address> ||
-  frontendUrl, error_description || error)`, never with a session. A web
-  sign-in's denial still lands on the root, but now spends its state row,
-  and a forged JSON `state` no longer picks a same-origin target.
+- `error` param: the library's `callback()` runs (`stateOfDenial`: it reads
+  and spends the state row, then throws carrying our appState), and the answer
+  comes at once, without the replay wait: `307 withError(<where the sign-in
+  began> || frontendUrl, error_description || error)`, never with a session.
+  Where it began is the state's own `redirect_uri` when `isAllowedRedirect`
+  (`beganAt`): the app's exact native address, or since 2027-01-01 the web
+  page it was started from, its `?signin=` with it. A forged JSON `state`
+  picks nothing.
 - success: `handleCallback(params)` (the library consumes and deletes the
   state row, exchanges the code); `appState` parsed;
   redirect = `stateData.redirect_uri` when `isAllowedRedirect` (S0.5: the
@@ -1088,17 +1087,17 @@ checks pinned it).
   which polls every 500 ms for up to `OAUTH_CALLBACK_REPLAY_WAIT_MS` (default
   8 s) for a recorded outcome with the same UA fingerprint; found → the same
   `307 …?session=&did=` (to `done.redirect` when `isAllowedRedirect`, else
-  frontendUrl). Not found → `307 withError(<native> || frontendUrl, msg)`
+  frontendUrl). Not found → `307 withError(<where it began> || frontendUrl, msg)`
   where msg is
   `'This sign-in link has expired or was already used. Please sign in again.'`
   when the message matches `/Unknown authorization session/`, else the error
-  message (`Authentication failed: …`), and `<native>` is the native address
+  message (`Authentication failed: …`), and where it began is the address
   named by the error's `appState` (the library's, kept by `handleCallback`,
   S0.5) or by the state already parsed (a failure after the code exchange,
   such as the session store's). An unknown or expired state has no appState,
-  so it always lands on the root. Neither web error redirect carries the
-  web's nonce (it goes to the root, not the sign-in's own address); the web
-  reads `error` without one (§2.2 step 2). `handleCallback` logs only the
+  so it always lands on the root, without the web's nonce; the others carry it,
+  on the address the sign-in began at. The web reads `error` either way
+  (§2.2 step 2), and says it in a toast over a shared page only with the nonce. `handleCallback` logs only the
   library error's message (the error carries the callback's params, the code
   among them), and the callback logs a redirect as `protocol//host/path`,
   never its query.
@@ -1113,13 +1112,13 @@ Header `Authorization: Bearer <token>`. Only GET (else `405 { success:false, err
 | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', authenticated:false, code:'VALIDATION_TRANSIENT_ERROR' }` |
 | 401 | `{ success:false, error:'Invalid or expired session', authenticated:false, code:'FRONTEND_SESSION_INVALID' }` |
 | 401 | the same with `code:'DATA_DELETED'`: the account's data was deleted, from any device, up to a year ago. The app empties this device of it (`AuthSession.letGo(of:)`), at launch, at `revalidate`, at a switch and at `checkAccounts`; any 401 elsewhere is asked about once here |
-| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, issuer?: <the sign-in's host>, pds: <the https origin the account's writes go to> \| null, capabilities: { spaces: bool, accountDeletion: bool, groups: bool, groupHost: string \| null, groupGrant: bool, groupNotify: bool }, grants: { scope, generic, anyCollection, collections, missingAppCollections, images } \| null, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
+| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, issuer?: <the sign-in's host>, pds: <the https origin the account's writes go to> \| null, capabilities: { spaces: bool, accountDeletion: bool, groups: bool, groupHost: string \| null, groupGrant: bool, groupNotify: bool, terms: bool, email: bool }, terms: { accepted } \| null, email: { held }, grants: { scope, generic, anyCollection, collections, missingAppCollections, images } \| null, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
 | 500 | `{ success:false, error, authenticated:false }` |
 
 An answer with no boolean `authenticated` (a page in front of the server) is no
 answer: nobody is signed out by it. `accountDeletion` is true once `sql/028` is
 applied, and Delete account asks for it afresh at its confirmation.
-`pds` is for the web, which reads the account's own public records there; the
+`terms` and `email` are §2.4.16's. `pds` is for the web, which reads the account's own public records there; the
 app doesn't read it (`SessionResponse` ignores a key it doesn't name).
 
 Of Atmosphere Groups (D-34): `groups` is whether this server has them on,
@@ -1651,6 +1650,37 @@ of the server's own group host and name no group: `createGroup` and
 A 5xx, a host that took too long and one that couldn't be reached are the
 group's host not answering, never an answer.
 
+#### 2.4.16 The terms and the account's email (D-40, D-41; `docs/EMAIL.md`)
+
+`GET /oauth/session` says three things of them, and never the address:
+
+- `capabilities.terms`: the server has somewhere to keep an acceptance
+  (`sql/034`). `capabilities.email`: it keeps addresses (`ENABLE_EMAIL`).
+- `terms: { accepted }`: the newest version of the terms this account has
+  accepted, 0 for none; null where the server can't say. The client reads it only
+  with `capabilities.terms`, and keeps what the session's OPENING check said
+  (this launch's, a sign-in's or a change of account's): a later check never
+  moves it, so the step never comes up over a page already drawn. Nothing of it
+  is kept on the device: an offline launch knows nothing, and nobody is asked
+  (C-311).
+- `email: { held }`: an address is kept for the account.
+
+`POST /account/terms`, `{ version, policyDate, client: "ios", news?: true }` →
+`{ success: true, accepted }`. `news` is the newsletter's tick, sent only when it
+was on. `GET /account/email` → `{ success: true, email, confirmed, news,
+notifications }` (`email: null`: none kept), and `POST /account/email` with one
+of `{ news }` or `{ notifications }` answers the same. The first refuses with a
+`code` (401 `FRONTEND_SESSION_INVALID` or `DATA_DELETED`, 503 `not_configured`
+or `STORE_FAILED`), the second with an `error` (400 `BAD_CHOICE`, 409 `NO_EMAIL`,
+503 `UNAVAILABLE`, a plain 401); the app goes by the status alone. Each gets 20 s. An account on its way out asks none of them
+(`AccountMarks.isFlagged`, asked again after every answer).
+
+Swift: `BFFClient.acceptTerms(version:policyDate:news:as:)`, `emailChoices(as:)`
+and `setEmailChoice(_:_:as:)`, each naming its account; `AuthSession`'s
+`termsAccepted`, `contact` (`EmailContact`) and `acceptTerms(news:)`, which
+answers nil once it is kept, `.offline` or `.failed`; `EmailChoicesModel`
+(Settings' two rows, 13 §11.2), the address in memory only.
+
 ### 2.5 Native sign-in: the backend change (built in S0.5)
 
 **Why a change was needed.** Before S0.5, `login.js` and `callback.js`
@@ -1950,7 +1980,7 @@ called by the frontend):
 | `trackerapp_levels` | view (017→018→019→022→023→035) | `did,handle,xp,equipped_badge` | `did=eq.` (maybeSingle) / `did=in.(…)` / `order=xp.desc&limit=50` | leveling |
 | `trackerapp_notifications` | table (013) | `*` (`id,key,recipient_did,type,actor_did,actor_handle,subject_uri,subject_collection,reason_uri,created_at,indexed_at,record`) | `recipient_did=eq.`, `order=indexed_at.desc`, `limit=50` | notifications |
 | `trackerapp_referrals` | view (018): `referrer_did, handle, referrals` | `referrals` / `referrer_did,handle,referrals` | `referrer_did=eq.` (maybeSingle) / `order=referrals.desc&limit=25` | referral |
-| `trackerapp_challenge_leaderboard` | MATERIALIZED view (022, rebuilt by `025_units.sql`): `challenge_uri, participant_did, participant_handle, total, days_logged, rank_by, score` | `participant_did,participant_handle,total,days_logged,rank_by` (not `score`) | `challenge_uri=eq.`, `limit=200` (no order) | challenge |
+| `trackerapp_challenge_leaderboard` | MATERIALIZED view (022, rebuilt by `025_units.sql`): `challenge_uri, participant_did, participant_handle, total, days_logged, rank_by, score` | `participant_did,participant_handle,total,days_logged,rank_by`, with `count=exact`; the viewer's own row adds `score` | `challenge_uri=eq.`, `order=score.desc.nullslast,participant_did.asc` (`score.asc` where the least wins), `limit=200`; then, on a longer board without them, `participant_did=eq.&limit=1` and a HEAD count of `score=gt.` (`lt.`) theirs | challenge |
 | `trackerapp_challenge_records` | table (010, +012 `visibility`,`allowlist`, +020 `substrate`,`goal`,`template`, +025 `dimension`) | `uri,did,handle,name,start_date,end_date,visibility,record` | upcoming: `visibility=eq.public&start_date=gt.<now>&order=start_date.asc&limit=24`; running: `…&start_date=lte.<now>&end_date=gte.<now>&order=start_date.desc&limit=24` | challenge |
 | `trackerapp_challenge_participant_records` | table (010) | HEAD count / `did,created_at` | `challenge_uri=eq.`; `did=in.(…)`, `order=created_at.asc`, `limit=1` | challenge |
 
@@ -2409,10 +2439,18 @@ both cases.
 
 Every call returns, never throws. `answered` = the AppView replied; `failed` = it errored.
 
-- `loadChallengeStandings(uri, { limit = 200 })`: dark → `{ rows: [], answered: false, failed: false }`;
-  error or non-array → `{ rows: [], answered: false, failed: true }`; else
-  the raw rows `{ participant_did, participant_handle, total, days_logged, rank_by }`
-  (scaled ints for number; seconds for time; UNORDERED: the caller ranks by `rank_by`).
+- `loadChallengeStandings(uri, { viewerDid, least = false, limit = 200 })`: dark →
+  `{ rows: [], of: 0, place: null, answered: false, failed: false }`; error or
+  non-array → the same with `failed: true`; else the raw rows
+  `{ participant_did, participant_handle, total, days_logged, rank_by }`
+  (scaled ints for number; seconds for time), the first `limit` by the view's
+  `score`, best first (`least`: the lowest), ties by DID, so a board longer than
+  one read never loses its leaders. `of` is how many the whole board ranks (the
+  larger of the count and the rows read). When `of` is more than was read and
+  `viewerDid` isn't among them, their own row is read, then how many stand
+  before it: the row goes last and `place` is that count plus one (ties share
+  one). Either of those two reads failing leaves the row off and `place` null;
+  the top still stands. The caller ranks by `rank_by` (06, `Groups.rankPage`).
 - `countChallengePeople(uri)`: dark → `{ count: null, answered: false, failed: false }`
   (no request). HEAD count on participants (`select=challenge_uri`,
   `Prefer: count=exact`, `challenge_uri=eq.<uri>`); `n = Number(res.count)`;
@@ -3928,13 +3966,14 @@ public actor UserLevelCache {          // hooks/useUserLevel.js module cache
 
 // ChallengeService.swift
 public struct StandingRow: Sendable, Equatable, Codable { public var participantDid: String; public var participantHandle: String?; public var total: Double?; public var daysLogged: Int; public var rankBy: String }   // CodingKeys snake_case
+public struct StandingsAnswer: Sendable, Equatable { public var rows: [StandingRow] = []; public var of = 0; public var place: Int?; public var answered = false; public var failed = false }
 public struct OpenChallenge: Sendable, Equatable { public var uri: String; public var did: String; public var handle: String; public var value: JSONObject; public var joined: Int }
 public struct ChallengeService: Sendable {
   public static let maxInList = 100
   public static let columns = "uri,did,handle,name,start_date,end_date,visibility,record"
   public init(db: AppViewClient?)
   public var readsConfigured: Bool { db != nil }
-  public func loadChallengeStandings(_ uri: String?, limit: Int = 200) async -> (rows: [StandingRow], answered: Bool, failed: Bool)
+  public func loadChallengeStandings(_ uri: String?, viewerDid: String? = nil, least: Bool = false, limit: Int = 200) async -> StandingsAnswer
   public func countChallengePeople(_ uri: String?) async -> (count: Int?, answered: Bool, failed: Bool)
   public func loadOpenChallenges(exclude: [String] = [], blocked: Set<String>? = nil, viewerDid: String? = nil, limit: Int = 6, page: Int = 24, now: Date) async -> (items: [OpenChallenge], answered: Bool, failed: Bool)   // now: no default (C-31)
   public func firstFollowedIn(_ uri: String?, dids: [String]) async -> String?
@@ -4415,7 +4454,7 @@ read or written.
   `u1 {substrate:"game"}` (dropped), `u2 {substrate:"number", allowlist:["did:plc:v"]}` (kept), `u3 by dB` (dropped), `u4` (dropped), `u5 {substrate:"time", allowlist:[]}` (kept), `u6 {substrate:"list", allowlist:["did:plc:z"]}` (dropped)
   → `[u2, u5]`, then the running query fills to 6; (`value` `{ name }` for a row with `record: null` can't be reached: such a row has no substrate and is dropped); `joined` from one count each (an error → 0).
 - `firstFollowedIn(u, ["x", "did:plc:a", "did:plc:a"])` → `did=in.(did:plc:a)`; no rows → `nil`.
-- `loadChallengeStandings` rows decode `total` from an integer or a decimal number; `rank_by` passes through.
+- `loadChallengeStandings` rows decode `total` from an integer or a decimal number; `rank_by` passes through. A board of 250 read for someone standing 231st: 200 rows in order and theirs last, `of: 250`, `place: 231`, three requests; for someone among the 200, one request and no `place`; for someone not on it, two; `least` sends `order=score.asc.nullslast` and counts `score=lt.`; their row failing leaves the 200.
 
 ### 5.12 Leveling, referrals, supporters, reports
 
@@ -5156,7 +5195,7 @@ reconcile pass; what #166 changes under them is listed below.
   (025's and 026's columns are read from `record`, so a feed never fails
   `42703` where those files aren't applied).
 - `loadChallengeStandings` reads the same columns; 025's new `score` column
-  is not read.
+  is not read (it has been since 2027-01-01: §2.8.8).
 - `api/share.js`: the `/s` page also keeps `route` and `color` for the OG
   card (06 owns the params; the stripped trip params in §2.8.12 are unchanged).
 - `src/services/routeFiles.js` and `routeParse.worker.js` are new services
@@ -5848,3 +5887,11 @@ and a group whose own host is silent throws where the web reads an empty one.
 
 00 C-299. §2.8.17: `ownRoster`, and `others:` on the four writes over a record that is
 there. §5.6a: the group host the tests stand in with refuses what a real one does.
+
+## Update log (2027-01-01: the terms, the email choices and long boards)
+
+§1.22, §2.4.3 and the new §2.4.16: `POST /account/terms` and `GET|POST
+/account/email`, and what `/oauth/session` says of them (00 C-311; `TermsTests`).
+§1.14, §2.6, §2.8.8, §3.8, §5.11: `loadChallengeStandings` reads the top of a
+board in order, how many it ranks, and the viewer's own place past the ones
+read.

@@ -161,6 +161,29 @@ import Synchronization
         if let error = writer.remove(files.snapshot(did: did), version: version) {
             log(.error, "The snapshot wasn't deleted: \(error)")
         }
+        keepWeek(nil, did: did)
+    }
+
+    // MARK: The last week
+
+    /// What the on-device model wrote of the account's last week, beside its
+    /// snapshot and out of backups as that is: it may say what is in a private
+    /// space, or came from Apple Health.
+    func week(did: String) -> KeptReflection? {
+        (try? Data(contentsOf: files.week(did: did))).flatMap { try? JSONDecoder().decode(KeptReflection.self, from: $0) }
+    }
+
+    func keepWeek(_ kept: KeptReflection?, did: String) {
+        let url = files.week(did: did)
+        do {
+            if let kept {
+                try StoreFiles.replace(url, with: JSONEncoder().encode(kept))
+            } else if FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+            }
+        } catch {
+            log(.warning, "The week wasn't kept: \(error)")
+        }
     }
 
     private func writePending() {

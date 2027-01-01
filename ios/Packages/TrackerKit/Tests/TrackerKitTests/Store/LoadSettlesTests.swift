@@ -258,7 +258,7 @@ import Testing
     }
 
     /// The parts of a tracker and of an area that are gone are deleted, once,
-    /// and only by a load that read everything.
+    /// by the second load in a row that read everything and found them so.
     @Test func whatBelongsToNothing() async {
         useSpaces()
         put(.dataset, "ride", Self.ride)
@@ -271,6 +271,9 @@ import Testing
         world.services.fail { $0.kind == .delete ? StoreWorld.error(400) : nil }
         await store.load()
         await world.settle()
+        #expect(world.queued.isEmpty && store.entryParts.map(\.rkey) == ["kept"] && store.folderParts.isEmpty, "left out, and left alone")
+        await store.load()
+        await world.settle()
         #expect(Set(world.queuedKeys) == ["delete entryPart/gone", "delete folderPart/gone"])
         #expect(store.entryParts.map(\.rkey) == ["kept"] && store.folderParts.isEmpty)
         // Turned down: not asked for again.
@@ -278,6 +281,47 @@ import Testing
         await store.load()
         await world.settle()
         #expect(world.queued.isEmpty && world.messages.isEmpty && onHost(.entryPart, "gone", space: V.personal) != nil)
+    }
+
+    /// A form with a private column and an area with a private tracker, made on
+    /// another device while this one reads: their parts are read and not them
+    /// (`check-sync`, "a form and an area made on another device while this one
+    /// reads keep their private parts"; web-faults AY).
+    @Test func madeElsewhereMeanwhile() async {
+        useSpaces()
+        put(.number, "pulse", ["name": "Pulse"], space: V.personal)
+        put(.entryPart, "row", part("row", of: V.uri("dataset", "lifts")), space: V.personal)
+        put(.folderPart, "body", ["folder": .string(V.uri("folder", "body")), "members": [.string(V.uri(in: V.personal, "number", "pulse"))]],
+            space: V.personal)
+        await world.signIn()
+        #expect(store.entryParts.isEmpty && store.folderParts.isEmpty && world.queued.isEmpty)
+        put(.dataset, "lifts", Self.ride)
+        put(.entry, "row", ["tracker": .string(V.uri("dataset", "lifts")), "trackerKind": "dataset", "fields": [["key": "km", "value": 10]]])
+        put(.folder, "body", ["name": "Body", "members": []])
+        await store.load()
+        await world.settle()
+        #expect(store.entryParts.map(\.rkey) == ["row"] && store.folderParts.map(\.rkey) == ["body"] && world.queued.isEmpty)
+        #expect(store.entries(for: V.uri("dataset", "lifts")).first?.value["fields"]?.arrayValue?.count == 2)
+        // Deleted there: two loads later both parts are gone.
+        world.host.remove(did: V.me, collection: TrackerCollection.dataset.nsid, rkey: "lifts")
+        world.host.remove(did: V.me, collection: TrackerCollection.folder.nsid, rkey: "body")
+        await store.load()
+        await world.settle()
+        #expect(world.queued.isEmpty, "one load")
+        await store.load()
+        await world.settle()
+        #expect(Set(world.queuedKeys) == ["delete entryPart/row", "delete folderPart/body"], "two")
+    }
+
+    /// Two loads at once read the same moment: the second to land isn't a
+    /// later look.
+    @Test func onlyALoadBegunAfter() {
+        let old = StoreVectors.row("entryPart", "old")
+        var strays = StrayParts()
+        #expect(strays.stillGone([old], load: 1, newest: 2).isEmpty && strays.stillGone([old], load: 2, newest: 2).isEmpty)
+        #expect(strays.stillGone([old], load: 3, newest: 3) == [old])
+        // Found with its tracker in between, it starts again.
+        #expect(strays.stillGone([], load: 4, newest: 4).isEmpty && strays.stillGone([old], load: 5, newest: 5).isEmpty)
     }
 
     /// An area deleted here may come back with its Undo, so its part stays.

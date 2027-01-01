@@ -98,6 +98,7 @@ import {
 } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
+import { usePageFoot } from '../../app/usePageFoot.js'
 import { GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, useGoBack, usePublicBack } from '../../app/nav.js'
 import { openLibrarySheet, openLogSheet, openSupport } from '../../app/overlays.js'
 import {
@@ -146,6 +147,7 @@ import { mainAction } from '../../utils/trackerPage.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
 import { paceLine } from '../../utils/challengeView.js'
 import { paceStandings } from '../../utils/challengeLines.js'
+import { canInviteToChallenge } from '../../utils/atgroups.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
@@ -195,7 +197,7 @@ const countsDays = (v, board) => board.measure === 'days' || v?.goal?.type === '
  * the page (utils/trackerPage.js#mainAction for the tracker you count it
  * with), so the page knows whether there is a foot at all.
  */
-function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, color, size = 'lg', className, mainRef }) {
+function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, color, size = 'lg', className, mainRef, footRef }) {
   const name = tracker?.value?.name || ''
   const onMain = () => {
     if (!main || !tracker) return
@@ -211,7 +213,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
   }
   if (!main && !join && !canInvite && !retry) return null
   return (
-    <ScrollFoot className={[s.foot, className].filter(Boolean).join(' ')} data-label={color}>
+    <ScrollFoot ref={footRef} className={[s.foot, className].filter(Boolean).join(' ')} data-label={color} hint>
       {canInvite && (
         <Button variant="secondary" size={size} onClick={onInvite} full={!main && !join && !retry}>
           Invite
@@ -610,7 +612,7 @@ function Page({ challenge }) {
   const unit = inDays ? '' : challengeUnit(v)
   // Days in words ("1 day", "5 days"); any other figure with the template's unit.
   const fmt = inDays ? daysFmt : fmtFor(v, 'reach')
-  const canInvite = !signedOut && (space ? owner && online : phase !== 'ended' && (joined || owner))
+  const canInvite = !signedOut && canInviteToChallenge({ space, myDid, owner, joined, ended: phase === 'ended', online })
   const counted = !notInvited(challenge, myDid)
   const open = joinable(v, now)
 
@@ -663,6 +665,7 @@ function Page({ challenge }) {
   // WCAG 2.4.3).
   const [afterJoin, setAfterJoin] = useState(false)
   const mainRef = useRef(null)
+  const footRef = usePageFoot(phone && hasFoot)
   useEffect(() => {
     if (!afterJoin || joinOpen) return
     const el = mainRef.current
@@ -859,6 +862,7 @@ function Page({ challenge }) {
       size={phone ? 'lg' : 'md'}
       className={phone ? s.stickyFoot : s.deskFoot}
       mainRef={mainRef}
+      footRef={footRef}
     />
   )
   const reasonNote = unknownWords ? (
@@ -1109,7 +1113,7 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
   const cold = loading && !challenge && online !== false && !!uri && !isSpaceUri(uri) && !!splitAtUri(uri)?.did?.startsWith('did:')
   useChallengeBlocks(cold ? myDid : null)
   useHeadStart(cold ? `${uri} ${myDid || ''}` : null, () => {
-    const ends = [beginChallengeReads(uri), beginEngagement(uri, myDid, ownBlockRead())]
+    const ends = [beginChallengeReads(uri, myDid), beginEngagement(uri, myDid, ownBlockRead())]
     // Signed in, More names whoever made it.
     if (myDid) getProfiles([splitAtUri(uri).did])
     return () => ends.forEach((end) => end())

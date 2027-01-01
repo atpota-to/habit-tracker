@@ -62,7 +62,7 @@ public enum AtGroupPage {
         return String(s.last == "/" ? s.dropLast() : s)
     }
 
-    /// Reporting what strangers wrote here. The web has no such item (C-298).
+    /// Reporting what strangers wrote here (C-298; `AtGroupPage.jsx`).
     public static let reportLabel = "Report the group"
     public static let moreLabel = "More: report the group"
 

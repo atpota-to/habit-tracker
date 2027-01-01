@@ -93,13 +93,13 @@ on a server of its own) — plus **Supabase**.
   (no other view reads it), make it from that migration's text (in
   `supabase_migrations.schema_migrations`), and set `security_invoker = true` on
   it, which that text leaves out.
-- ▢ **The lexicons publish themselves from `main`** (§7, "Publishing the
-  lexicons") once the repository has the secret `ETHO_GRAM_PASSWORD`, the
-  owner's to set. Waiting for it, compared with what is live on 2027-01-01: 13
-  changed schemas and `app.ethogram.privateSettings`, new. They are the trackers'
-  `reached` (D-46), which the web app writes already and nothing refuses, and the
-  private space's new collections (D-50): until they are published, private
-  check-ins, boards and settings aren't offered or moved.
+- ✅ **The lexicons publish themselves from `main`** (§7, "Publishing the
+  lexicons") since 2027-01-01, with the secret `ETHO_GRAM_PASSWORD`. The first run
+  wrote 13 changed schemas and `app.ethogram.privateSettings`, new: the trackers'
+  `reached` (D-46) and the private space's new collections (D-50). All 29 live
+  schemas match `lexicons/`. A host may hold the old declaration for up to a day,
+  so an account gains private check-ins, boards and settings at a token refresh
+  after that.
 - ✅ **The feeds' view** (D-38): the shared project has had
   `trackerapp_feed_entries` as `sql/033_feed_view.sql` makes it since
   `trackerapp_025_review_fixes`, so there is nothing to apply there. A fresh
@@ -807,11 +807,11 @@ keep the scope they were granted: sign out and back in after turning it on.
 **Check-ins, boards, the clock and settings** (D-50, `docs/SPACES.md`) are kept in
 the personal space once the lexicons say they may be:
 
-- Publish the lexicons (above):
+- The lexicons are published (above, 2027-01-01):
   `app.ethogram.personal` with its six new `collections`, the new
   `app.ethogram.privateSettings`, and the changed `app.ethogram.preferences` and
-  `app.ethogram.checkins`. Any time, before or after the deploy: until a host
-  has read them, everything stays where it was.
+  `app.ethogram.checkins`. Until a host has read them, everything stays where
+  it was.
 - Nobody has to sign in again. A host writes the declared collections into the
   grant at the next token refresh, once its own copy of the declaration is
   renewed (within about a day). To see it sooner, sign out and in.

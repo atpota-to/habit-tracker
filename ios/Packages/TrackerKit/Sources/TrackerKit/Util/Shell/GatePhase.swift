@@ -3,7 +3,7 @@
 // draws, what a signed-out address draws, and the loading shape of a page
 // before it lands. Pure: `AppRootView` draws it.
 //
-// The web's launch update gate, and the reveal it holds the boot screen for
+// The web's launch update gate, and the boot screen it holds for a reveal
 // (`drawnPhase`), are not ported: the App Store updates a native app.
 
 import Foundation
@@ -19,6 +19,9 @@ public enum GatePhase: String, Sendable, Equatable, CaseIterable {
     case deleting
     /// Nobody is signed in.
     case signedOut
+    /// The account is asked to accept the terms, once for each version of them
+    /// (D-40).
+    case terms
     /// First run, or its replay.
     case onboarding
     /// The app.
@@ -31,11 +34,15 @@ public enum GatePhase: String, Sendable, Equatable, CaseIterable {
         public var isAuthenticated: Bool
         /// Signed in without having reached the backend.
         public var offline: Bool
+        /// The newest version of the terms the account had accepted when it was
+        /// opened; nil while that isn't known, which never asks.
+        public var termsAccepted: Int?
 
-        public init(isReady: Bool, isAuthenticated: Bool, offline: Bool = false) {
+        public init(isReady: Bool, isAuthenticated: Bool, offline: Bool = false, termsAccepted: Int? = nil) {
             self.isReady = isReady
             self.isAuthenticated = isAuthenticated
             self.offline = offline
+            self.termsAccepted = termsAccepted
         }
     }
 
@@ -72,6 +79,9 @@ public enum GatePhase: String, Sendable, Equatable, CaseIterable {
         if deletion.isStuck { return .deleting }
         if !auth.isAuthenticated { return .signedOut }
         if deletion.isUnderWay { return .deleting }
+        // Before the account's own records are waited for: nothing of them is
+        // asked about, and it holds nobody whose answer isn't known.
+        if Terms.isDue(auth.termsAccepted) { return .terms }
         if store.load.status == .idle || store.load.status == .loading { return .booting }
         if onboardingOpen || Onboarding.needsOnboarding(store, online: sync.online) { return .onboarding }
         if awaitingFirstLoad(auth: auth, store: store, sync: sync) { return .booting }
@@ -110,6 +120,16 @@ public enum BootChrome: Sendable, Equatable {
 
 /// How a flow's address boots.
 public enum FlowBootShape: Sendable, Equatable { case flow, neutral }
+
+/// What the whole window is while the app boots.
+public enum BootScreen: Sendable, Equatable {
+    /// Nobody is known to be signed in: the app's mark (`SplashMotion`).
+    case splash
+    /// The page that is coming, in its chrome; a flow as the flow.
+    case shell, side, flow
+    /// The session resolved, and no connection to load with: it says so.
+    case offline
+}
 
 /// Whose skeleton the boot screen draws.
 public enum BootShape: Sendable, Equatable {
@@ -165,6 +185,28 @@ extension GatePhase {
     public static func flowBootShape(authReady: Bool, isFlow: Bool, offline: Bool, hadSession: Bool) -> FlowBootShape? {
         guard isFlow, !offline else { return nil }
         return authReady || hadSession ? .flow : .neutral
+    }
+
+    /// `bootChrome` and `flowBootShape` as one answer: the splash stands in
+    /// both their places with nobody known, whatever the address.
+    ///
+    /// - Parameters:
+    ///   - hadSession: This device has held a session.
+    ///   - hadSessionAtLaunch: As `bootChrome` takes it.
+    public static func bootScreen(authReady: Bool, storeIdle: Bool = false, onboardedAt: String?, isFlow: Bool, online: Bool,
+                                  hadSession: Bool, hadSessionAtLaunch: Bool) -> BootScreen {
+        let offline = authReady && !online
+        switch flowBootShape(authReady: authReady, isFlow: isFlow, offline: offline, hadSession: hadSession) {
+        case .neutral?: return .splash
+        case .flow?: return .flow
+        case nil: break
+        }
+        switch bootChrome(authReady: authReady, storeIdle: storeIdle, onboardedAt: onboardedAt, offline: offline,
+                          hadSession: hadSessionAtLaunch) {
+        case .shell: return .shell
+        case .side: return .side
+        case .bare: return offline ? .offline : .splash
+        }
     }
 
     /// `shapeOf`: the boot screen's shape from the address.

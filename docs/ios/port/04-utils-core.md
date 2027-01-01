@@ -437,7 +437,7 @@ Phase 8 deps: 07 `figureHelpers.goalFigureOpts` and 07
 | `goalFormDuration` | `(form) → string` | "That is 2h 15m." |
 | `formBuilds` | `(form, ctx) → bool` | P9.2: the reach builds over time, so it offers By when and Checkpoints |
 | `formCanCountFrom`, `formCountsFrom` | `(form, ctx) → bool` | P9.3: Counts can be, or is, From a date (a total or a count that builds) |
-| `yearDays`, `yearGoal`, `formIsYearly`, `formCounts`, `countsPatch` (web, 2027-01-01, P9.4) | see `goalForm.js` | Counts' third choice on the web, This year; with `goalFormFrom`'s third argument `{ now }` and the form's `yearly` and `yearPrev`. NOT PORTED (00's I-150): `GoalFormModel` is the rows above |
+| `yearDays`, `yearGoal`, `formIsYearly`, `formCounts`, `countsPatch` (web, 2027-01-01, P9.4) | see `goalForm.js` | Counts' third choice on the web, This year; with `goalFormFrom`'s third argument `{ now }` and the form's `yearly` and `yearPrev`. NOT PORTED (00's I-151): `GoalFormModel` is the rows above |
 | `formStartDay` | `(form, now?) → dayKey \| ''` | P9.2: the plan's first day as the form knows it |
 | `checkpointIssues` | `(form, ctx, {now, detail}) → issue[]` | P9.2: `'past'`, `'late'`, `'early'`, `'order'` or `''` per row (Swift: the `detail` list, `[GoalPace.CheckpointIssue]`, 2.9) |
 | `markedCheckpoints` | `(form, ctx, opts) → number` | P9.2: the rows marked (Save's blocker) |

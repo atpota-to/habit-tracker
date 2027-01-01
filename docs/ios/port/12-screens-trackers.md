@@ -1277,7 +1277,8 @@ iPad selecting a tile opens the inspector beside the board.
 3. The groups, 24 pt apart: each with a heading row (title display 19/24
    at 800 = `--fs-section`, `.isHeader`; meta beside it 14/20 at 600 `dim`, baseline-aligned,
    wrapping): a check-in group's meta (`20:30 · 6 to go`); a finished
-   check-in reads `Done at {07:12}`; no heading for the single unnamed
+   check-in reads `Done {07:12}`, as the list's fold does without its
+   count (`Done at` until 2027-01-01); no heading for the single unnamed
    group (label `Your trackers`). Under each, a `Board` grid (two columns,
    10 pt apart) of tiles (§4.4).
 4. With **no custom boards yet**, `+ New board` sits at the end of the
@@ -4409,7 +4410,7 @@ checkpoint, and a goal that had one keeps its start.
    button. On the web since 2027-01-01 there is a third choice between
    the two, `This year` (`year`): from 1 January to reach by 31 December,
    with neither From nor By when drawn (web plan P9.4). Not carried (00,
-   I-150): the app's Counts is the two described here.
+   I-151): the app's Counts is the two described here.
 2. **By when**: `ConceptField(label: "By when", note: "optional", type:
    date)` → a compact `DatePicker` from the plan's first day (04's
    `GoalFormModel.startDay(_:now:)`: the form's start, else today for a
@@ -4855,7 +4856,8 @@ for a rating` / `Only before you log`):
 `As` · `How many posts` / `How many new ones` / `A total`; `Reads` ·
 `{field}`; `Only when` · `{conditions}`; `Day from` · `{dateField}` (when not
 the usual one); `Since` · `{12 Oct}` / `It was connected`; `The days before`
-· `Brought in {12 Oct}` / `Not brought in`. Then the note `It logs itself,
+· `Brought in {12 Oct}` / `From {1 Dec}` (only some of them: 05 §2.22's
+`pastFromOf`) / `Not brought in`. Then the note `It logs itself,
 so there’s nothing to log by hand. It catches up each time you open the
 app.` (+ ` Bringing in past history needs a connection, and you're
 offline.`) and the actions `Change it`, `Bring in past history` (busy
@@ -4867,6 +4869,17 @@ What it counted stays.`
 
 **Editing** (`ConnectionFields`, also New tracker's "From another app"):
 
+0. **From your other apps** (web D-45, 00 C-314; New tracker only;
+   `SuggestedSources`, `AppSuggestionsModel`): a radio group of the trackers
+   first run suggests (05 §2.28a), three, then `Show {n} more`, each the same
+   card as there (11 §9.1: the emoji, the name, `214 in the last 7 days ·
+   teal.fm`). A press fills the form under it with the source and its
+   conditions, and the name, the unit and the emoji where none was given (what
+   the one pressed before filled in makes way); Books and Films turn the draft
+   to their own kind. The one the draft counts is lit. Nothing at all while it
+   is being read, where nothing is suggested, offline, or when the read failed.
+   The store keeps what it read for five minutes, in memory, so first run and a
+   Back don't read it again; it is read once more when the connection is back.
 1. **Where it counts from**: once it has counted, a read row `Where it
    counts from` · `{source}` with the lock `Fixed once it has counted. To
    count something else, make a new tracker from another app.` Otherwise a
@@ -6106,7 +6119,7 @@ read from the source:
 | `PRIVATE_SPACE_OFFLINE`, `PRIVATE_SPACE_UNAVAILABLE`, `readyPrivateSpace(newlyPrivate, online:)` (`hooks/useTrackerSettings.js`, exported; New tracker imports them) | `You're offline. A private space is made the first time you use one, so try again when you're back.`; `Private spaces aren’t available here, so no column can be made private.` (both error toasts); true when not needed or the space exists, false after a toast, else the result of `ensurePersonalSpace()` (§10.11, §11.7) |
 | `fmt`, `nudges`, `measuredStepper` (`settings/GoalFields.jsx`, exported at `ddecb23` for Metrics), `MOVING_HOURS` (module-private) | a stepper's figure at up to three places, grouped (`1,250`, `5.25`); `{step unit} less` / `… more` (singular for one); a measured context's `{ step, decimals, format: formatNumberIn(v, unit, trim: true) }`, nil when not measured; 999 (a moving time's hours, and 59,940 minutes for its range; §10.6); all into `GoalFormState` (§13), with `startGoal`, `startOn` and `readsAs`, never 04's `GoalForm` (04 §2.9) |
 | `TIME_HOURS`, `MEAN_PERIODS`, `planLook`, `currentFigure` (`settings/GoalFields.jsx`, module-private; P9.2) | a time tracker's Hours stepper's most: day 24, week 168, month 744, in all 9,999 (a reach by its Over, unset in all; an average 168; a limit by its Each, unset 168); Averaged over `each week`, `each month`, `in all`; the checkpoint stepper and its figure; where the goal stands for Add (§10.6, "The plan"); all into `GoalFormState` (§13) |
-| `COUNTS`, `nameExample` (`settings/GoalPlanFields.jsx`, module-private; P9.2, P9.3) | `Everything` (`all`), `From a date` (`start`) (the web's has `This year`, `year`, between them since 2027-01-01; not carried, 00's I-150); a checkpoint's example name, `The last stretch` / `Three quarters` / `Halfway` by how far along it is (§10.6, "The plan"); into `GoalFormState` |
+| `COUNTS`, `nameExample` (`settings/GoalPlanFields.jsx`, module-private; P9.2, P9.3) | `Everything` (`all`), `From a date` (`start`) (the web's has `This year`, `year`, between them since 2027-01-01; not carried, 00's I-151); a checkpoint's example name, `The last stretch` / `Three quarters` / `Halfway` by how far along it is (§10.6, "The plan"); into `GoalFormState` |
 | `TARGET_ITEMS`, `MAX_HOURS`, `IMPLIED` (`settings/MetricsEditor.jsx`, module-private) | `No target` (`none`), `At least` (`increase`), `At most` (`decrease`); a duration target's hours cap: day 24, week 168, else 9999; the bases with no How: `count`, `ratio` (§10.6.1) |
 | `ROUTES` (`settings/MoreSection.jsx`, module-private) | `its routes`, the name the export notes give a workout's private routes (§10.10) |
 | `SPACE_ONLY_YOU` (`settings/WhoFields.jsx`) | `Only you. It can't be moved out later.` (the space card's words when your own space is the only one) |
@@ -7416,3 +7429,9 @@ old field opens in the editor on `artists.artistName`, and its summary's
 the rest.
 Suites: `ConnectionTests`, `ConnectionFormTests`, `ConnectionWordsTests`,
 `SourcePickerStateTests`.
+
+## Update log (2027-01-01: suggested from the account's other apps)
+
+§10.9: From your other apps over the sources in New tracker (00 C-314), and a
+tracker that started with some of its past says from which day. Written on Linux:
+parsed, not built or run.

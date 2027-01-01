@@ -45,9 +45,12 @@ public struct RankedRow: Sendable, Hashable, Identifiable {
     public var trackerUri: String?
     /// 1 for the first; ties share one. 0 until `Groups.rankRows` ranks it.
     public var rank: Int
+    /// On yours, how many the board ranks, where only its top was read
+    /// (`Groups.rankPage`).
+    public var of: Int?
 
     public init(id: String, did: String? = nil, name: String? = nil, current: Double? = nil, progress: Double? = nil,
-                you: Bool = false, statusCurrent: Double? = nil, trackerUri: String? = nil, rank: Int = 0) {
+                you: Bool = false, statusCurrent: Double? = nil, trackerUri: String? = nil, rank: Int = 0, of: Int? = nil) {
         self.id = id
         self.did = did
         self.name = name
@@ -57,6 +60,7 @@ public struct RankedRow: Sendable, Hashable, Identifiable {
         self.statusCurrent = statusCurrent
         self.trackerUri = trackerUri
         self.rank = rank
+        self.of = of
     }
 }
 
@@ -707,6 +711,24 @@ public enum Groups {
         return sorted
     }
 
+    /// A board of which only the top was read, ranked: `of` is how many are on
+    /// the whole of it, `place` where you stand when you are past the ones
+    /// read. Your row says both, and stays off where your place couldn't be
+    /// read: last of the ones read isn't last of all. A board read whole is
+    /// `rankRows`'.
+    public static func rankPage(_ rows: [RankedRow], _ v: ChallengeValue?, of: Int = 0, place: Int? = nil) -> [RankedRow] {
+        var ranked = rankRows(rows, v)
+        guard of > ranked.count(where: { !$0.you }) + 1, let i = ranked.firstIndex(where: \.you) else { return ranked }
+        // Someone who was read stands after you, or level: your rank is the board's.
+        let among = i < ranked.count - 1 || (i > 0 && ranked[i - 1].rank == ranked[i].rank)
+        if !among {
+            guard let place else { return ranked.filter { !$0.you } }
+            ranked[i].rank = max(ranked[i].rank, place)
+        }
+        ranked[i].of = of
+        return ranked
+    }
+
     /// A board's ranked rows as `Standings` draws them: rank, name (yours is
     /// "You"), the figure, the bar's fraction of the leader. A figure that
     /// couldn't be read has no value and no bar, and never counts as the
@@ -805,7 +827,7 @@ public enum Groups {
                                    viewer: UnitsViewer) -> Standing? {
         if status?.stopped != nil { return nil }
         if let board, board.count > 1, let you = board.first(where: \.you) {
-            return Standing(strong: ordinal(Double(you.rank)), rest: "of \(board.count)", kind: "rank")
+            return Standing(strong: ordinal(Double(you.rank)), rest: "of \(you.of ?? board.count)", kind: "rank")
         }
         let c = Subject(v)
         if c.type == "streak", let entries {

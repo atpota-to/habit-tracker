@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import Emoji from './Emoji.jsx'
 import Kbd from './Kbd.jsx'
 import LinkOrButton from './LinkOrButton.jsx'
 import { Icons } from './icons.jsx'
@@ -36,7 +37,9 @@ const START = { due: 'Start', upcoming: 'Start now', waiting: 'Answer now', part
  *                 copy for times and random schedules mentions a reminder
  *                 only when this device has one on (spec 10.10).
  *   streak        "23-day streak"; streakHref / onStreak make it a link
- *   queue         [{ id, name, color }] in the order it will ask
+ *   queue         [{ id, name, color, emoji? }] in the order it will ask:
+ *                 each chip leads with the tracker's emoji (D-37), or its
+ *                 label's dot where none is given
  *   queueLabel    the list's name ("In the order it will ask")
  *   startLabel    default per state ("Start", "Start now", "Answer now")
  *   onStart / startHref / linkAs   the Start action
@@ -101,7 +104,7 @@ export default function CheckinHero({
     <ol className={s.queue} aria-label={queueLabel}>
       {queue.map((q) => (
         <li key={q.id ?? q.name} className={s.chip} data-label={labelAttr(q.color, 'CheckinHero queue')}>
-          <span className={s.dot} aria-hidden="true" />
+          {q.emoji ? <Emoji size={15} className={s.chipEmoji}>{q.emoji}</Emoji> : <span className={s.dot} aria-hidden="true" />}
           <span className={s.chipName}>{q.name}</span>
         </li>
       ))}

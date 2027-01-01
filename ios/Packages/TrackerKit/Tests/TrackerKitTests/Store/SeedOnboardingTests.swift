@@ -59,6 +59,42 @@ import Testing
         #expect(store.entries(for: songs.uri).map { [$0.value["date"], $0.value["value"], $0.value["auto"]] } == [["2026-10-18", 2, true]])
     }
 
+    /// One suggested from another app starts with some of its past, quietly.
+    @Test func itsPast() async throws {
+        let play = "fm.test.play"
+        for (rkey, at) in [("1", "2026-10-18T08:00:00.000Z"), ("2", "2026-10-17T09:00:00.000Z"), ("3", "2026-10-02T09:00:00.000Z"),
+                           ("4", "2026-08-01T09:00:00.000Z")] {
+            world.host.put(["at": .string(at)], did: V.me, collection: play, rkey: rkey)
+        }
+        await world.signIn()
+        func songs(_ id: String, _ past: SeedPast?) -> SeedItem {
+            SeedItem(id: id, substrate: .number, fields: ["name": .string(id), "inputMethod": "value", "connection": [
+                "collection": .string(play), "metric": "count", "dateField": "at", "connectedAt": "2026-10-18T10:00:00.000Z",
+            ]], past: past)
+        }
+        let made = store.seedOnboarding(items: [songs("some", .from("2026-09-18")), songs("all", .all), songs("none", nil), songs("odd", .from("soon"))], groups: [])
+        await world.settle()
+        func days(_ i: Int) -> [String] {
+            store.entries(for: made[i].uri).map { "\($0.value["date"]?.stringValue ?? "")\($0.value["backfill"] == true ? ", past" : "")" }
+        }
+        #expect(days(0) == ["2026-10-02, past", "2026-10-17, past", "2026-10-18"])
+        #expect(days(1) == ["2026-08-01, past", "2026-10-02, past", "2026-10-17, past", "2026-10-18"])
+        #expect(days(2) == ["2026-10-18"] && days(3).isEmpty, "a day that is no day isn't the whole past")
+        let stamps = made.map { uri in store.currentTracker(uri.uri)?.tracker.connection?.raw["backfilledAt"]?.stringValue != nil }
+        #expect(stamps == [false, true, false, false], "only the whole past is noted as brought in")
+        #expect(world.messages.isEmpty)
+    }
+
+    /// Kept in a private space: made there, and not on the profile.
+    @Test func inAPrivateSpace() async throws {
+        await world.signIn()
+        let space = "at:space/\(V.me)/app.ethogram.personal/self"
+        let made = store.seedOnboarding(items: [
+            SeedItem(id: "mood", substrate: .number, fields: ["name": "Mood", "visibility": "public"], space: space), Self.item("water", "Water"),
+        ], groups: [])
+        #expect(made.map(\.spaceURI) == [space, nil] && made.first?.value["visibility"] == "unlisted")
+    }
+
     /// Signed out before the count began: it is nobody's.
     @Test func signedOutMeanwhile() async {
         await world.signIn()

@@ -7,7 +7,7 @@
 //   linesMeasure(v, { space })            → 'total' | 'days' | null
 //   memberDays(v, tracker, entries, m)    → Map(day → real) | null
 //   indexDays(v, rows, m)                 → Map(did → Map(day → real))
-//   linesMembers(ranked, { max })         → who gets a line (you, then the leaders)
+//   linesMembers(ranked, { max, of })     → who gets a line (you, then the leaders)
 //   challengeLines(v, members, { now })   → the chart's model
 //   paceStandings(v, members, { now })    → Map(id → "3.1 km ahead")
 //   togetherModel(v, members, { now })    → a group's total and its week
@@ -100,15 +100,16 @@ export function indexDays(v, rows, measure = 'total') {
 /**
  * Who gets a line, from a board's ranked rows: you, then the leaders, at
  * most `max` in all, in the board's order. `{ shown, more }`, `more` the
- * people left out.
+ * people left out: of the whole board, `of`, where only its top was read
+ * (groups.js#rankPage).
  */
-export function linesMembers(ranked, { max = LINES_MAX } = {}) {
+export function linesMembers(ranked, { max = LINES_MAX, of = 0 } = {}) {
   const rows = ranked || []
   const you = rows.find((r) => r.you)
   const others = rows.filter((r) => !r.you).slice(0, Math.max(0, max - (you ? 1 : 0)))
   const keep = new Set([...(you ? [you] : []), ...others])
   const shown = rows.filter((r) => keep.has(r))
-  return { shown, more: rows.length - shown.length }
+  return { shown, more: Math.max(rows.length, of) - shown.length }
 }
 
 // The window the lines run over: its first day, the last day drawn (today,

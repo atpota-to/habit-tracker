@@ -76,6 +76,12 @@
       {"n":10,"past":2,"words":"You can keep 10 active trackers without supporting the app, and you have 12. Archive 3 to make room."},
       {"n":5,"past":1,"words":"You can keep 5 active trackers without supporting the app, and you have 6. Archive 2 to make room."}
     ],
+    "pastLimit": [
+      {"n":10,"past":1,"words":"1 tracker is read only. You can keep 10 active trackers without supporting the app, the oldest first. Archive an older one to use it."},
+      {"n":10,"past":3,"words":"3 trackers are read only. You can keep 10 active trackers without supporting the app, the oldest first. Archive older ones to use them."},
+      {"n":1,"past":2,"words":"2 trackers are read only. You can keep 1 active tracker without supporting the app, the oldest first. Archive older ones to use them."},
+      {"n":5,"past":0,"words":""}
+    ],
     "room": [
       {"n":0,"words":"You can’t add more trackers without supporting the app."},
       {"n":1,"words":"You can add 1 more tracker without supporting the app."},

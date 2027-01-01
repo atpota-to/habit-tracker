@@ -65,26 +65,20 @@
   bottom: 0;
   z-index: var(--z-bar);
   margin: var(--s-6) calc(-1 * var(--gutter)) calc(-1 * var(--s-6));
-  /* A toast that stays over the foot: room above the bar for it (ui/Toast.module.css).
-     A margin, not a taller bar: the bar's own height is measured (below). */
-  margin-top: calc(var(--s-6) + var(--toast-foot-room, 0px));
   padding: var(--s-3) var(--gutter) max(30px, calc(var(--safe-bottom) + var(--s-3)));
+  /* Room over the bar's own row, which the bar grows by: a toast that stays
+     (ui/Toast.module.css) or the running clock's strip, which lies over it
+     (app/RunningClock.module.css). The toast's room counts the strip. */
+  padding-top: calc(var(--s-3) + max(var(--toast-foot-room, 0px), var(--clock-h, 0px)));
   background: var(--page);
   box-shadow: var(--shadow-hairline-top);
 }
 
-/* The bar is as tall as its foot (a time tracker's is two rows): Tracker.jsx
-   measures it into --foot-h, so a control focused near the end scrolls clear
-   of it (WCAG 2.4.11) and toasts sit above it, not over its category row.
-   The value here is the one-row foot's, for the first paint; the measured
-   one (an inline style on <html>) wins once it lands. */
-@media (max-width: 999.98px) {
-  :global(html):has(main[data-screen='tracker'][data-tabbar='off']) {
-    --foot-h: calc(68px + max(30px, calc(var(--safe-bottom) + 12px)));
-    --tabbar-h: var(--foot-h);
-    scroll-padding-bottom: calc(var(--foot-h) + var(--s-4));
-  }
-}
+/* The bar is as tall as its foot (a time tracker's is two rows): its own
+   height is measured into --foot-h (app/usePageFoot.js), which the shell
+   reads as the bottom bar's, so a control focused near the end scrolls clear
+   of it (WCAG 2.4.11), toasts sit above it and the running clock's strip
+   sits on it (app/Shell.module.css). */
 
 /* ---- sections ---- */
 
@@ -422,4 +416,14 @@ header.heroSkeleton {
 
 .skeletonFigure {
   margin-top: 6px;
+}
+
+/* Someone else's notes tracker: its latest public note, as their profile's
+   tile quotes it, on the tracker's tint at the head of the panel. */
+.remoteQuote {
+  margin: 0 0 var(--s-4);
+  padding: var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--l-tint);
+  color: var(--l-ink-deep);
 }

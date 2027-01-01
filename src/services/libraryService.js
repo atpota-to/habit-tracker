@@ -88,17 +88,17 @@ async function createTogether(repo, did, ops) {
     // effort: the sheet waits for it, and a host that is slow to fail is slow
     // at each call.
     if (!(error?.status >= 400 && error.status < 500) || error.status === 408) await commit('delete').catch(() => {})
-    return { ok: false, error, done: 0 }
+    return { ok: false, error, done: 0, written: [] }
   }
 }
 
 /**
  * Run a plan's ops in order. Resolves `{ ok: true, written: [{ op, uri, cid }] }`
- * or `{ ok: false, error, done }` (`done`: how many landed before the
- * failure, after undoing this run's creates). An error keeps its `code`:
- * `InvalidSwap` (changed elsewhere meanwhile), `SCOPE_MISSING`, … A plan of
- * new records alone goes as one call; one with a put or a delete can't, since
- * only a write on its own names the version it replaces.
+ * or `{ ok: false, error, done, written }` (`done`: how many landed before the
+ * failure, after undoing this run's creates; `written`: those). An error keeps
+ * its `code`: `InvalidSwap` (changed elsewhere meanwhile), `SCOPE_MISSING`, …
+ * A plan of new records alone goes as one call; one with a put or a delete
+ * can't, since only a write on its own names the version it replaces.
  */
 export async function runOps(agent, did, ops) {
   const repo = agent.com.atproto.repo
@@ -121,7 +121,8 @@ export async function runOps(agent, did, ops) {
       // An edit or a delete that already landed stays (there is no old version
       // to put back blind).
       await undo(repo, did, written.map((w) => w.op))
-      return { ok: false, error, done: written.filter((w) => w.op.op !== 'create').length }
+      const kept = written.filter((w) => w.op.op !== 'create')
+      return { ok: false, error, done: kept.length, written: kept }
     }
   }
   return { ok: true, written }

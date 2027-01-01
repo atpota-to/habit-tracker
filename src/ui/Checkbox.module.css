@@ -152,6 +152,7 @@
 .list {
   border-radius: var(--r-choice);
   background: var(--sunken);
+  box-shadow: var(--sunken-ring);
 }
 
 .list > .row:not(:last-child) {

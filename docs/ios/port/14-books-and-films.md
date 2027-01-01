@@ -261,7 +261,7 @@ Module-private: `PAGE` (`100`).
 | Export | Kind | What | Callers |
 |---|---|---|---|
 | `loadLibrary(id, { force })` | fn | read a library's collections, then count | `useLibrary`, the sheets' Try again, `LibraryParts`' Try again |
-| `saveLibrary(id, ops)` | async fn | `runOps`, then a forced read | `useLibrarySheet` |
+| `saveLibrary(id, ops)` | async fn | `runOps`, what it wrote shown and counted, then a forced read | `useLibrarySheet` |
 | `useLibrary(id, { load = true })` | hook | the entry for the account signed in; reads it when asked | `useLibrarySheet`, `LibraryParts` |
 | `resetLibraries()` | fn | forget every read | `useAuth#signOutEverywhere` (03, 02) |
 
@@ -1055,8 +1055,13 @@ value, and the sync would then take every counted day away (bench L345).
 
 **`saveLibrary(id, ops)`**: signed out → `{ ok: false, error: <'Signed
 out', code OAUTH_SESSION_MISSING> }`; no ops → `{ ok: true, written: []
-}`, nothing sent or read; else `runOps`, then a forced read whatever
-happened (a failure part way may have left a put), then `runOps`' answer.
+}`, nothing sent or read; else `runOps`, then what landed is laid over the
+records held (`library.js#withWritten`: a new one first, a changed one in its
+place, a deleted one gone; nothing where none were read, since one record isn't a
+library) and counted, then a forced read whatever happened (a failure part way may
+have left a put), then `runOps`' answer. So a book saved stays on the shelf when
+the read after it fails, and a read that began before the save can't land on top of
+it.
 
 **`useLibrary(id, { load = true })`**: the entry for the account signed
 in, and a (not forced) read when the screen first asks with `load`.
@@ -1838,12 +1843,13 @@ public struct LibraryWritten: Sendable, Hashable { public var op: LibraryOp; pub
   public init(op: LibraryOp, uri: String, cid: String?) }
 public struct LibraryRunFailure: Error, Sendable, Hashable {
   public var error: XRPCError            // a thrown non-XRPC error wrapped: 03's `XRPCError(error)`, its words the error's own
-  public var done: Int                   // puts and deletes that landed before the failure
-  public init(error: XRPCError, done: Int)
+  public var written: [LibraryWritten]   // the puts and deletes that landed before the failure (the creates were undone)
+  public var done: Int                   // how many those are
 }
 public enum LibraryRunResult: Sendable, Hashable {
   case ok(written: [LibraryWritten])
   case failed(LibraryRunFailure)
+  public var written: [LibraryWritten]   // what is in the repo because of it, either way
 }
 public enum LibraryWriteWords {
   /// writeWords(error, app) by code (§2.9's table); `online` is navigator.onLine.
@@ -1981,8 +1987,9 @@ the count done, which the tests can see.
 `save(id, ops:)`: `account()` nil → `.failed(LibraryRunFailure(error:
 XRPCError(status: nil, code: "OAUTH_SESSION_MISSING", message: "Signed
 out"), done: 0))`; `ops` empty → `.ok(written: [])`, nothing read; else
-`run(account, ops)`, then `await load(id, force: true)`, then the run's
-result.
+`run(account, ops)`, then the result's `written` laid over the entry's
+records (`LibraryEntry.lay(_:)`) and counted, its reads under way told they
+are overtaken, then `await load(id, force: true)`, then the run's result.
 
 `reset()`: entries cleared, `latest` cleared, the generation moved, every
 in-flight task cancelled and forgotten, so a read landing after it
@@ -4210,3 +4217,9 @@ offline), §11 items 2 and 3 (C-256). The log rows above keep the older words.
 00 C-274. Here: `A review holds 15,000 characters at most.` in the reader's
 signs (§2.4, §3: `bookProblem` and `filmProblem` take a locale). The log rows
 above keep the older sentence.
+
+## Update log (2027-01-01: a save shows at once)
+
+§1.4, §2.10, §3: what a save wrote is on the shelf and counted before the read after
+it, which may fail (`withWritten`, `LibraryRunFailure.written`; `LibraryStoreTests`).
+A fault noted and left, mended in both apps.

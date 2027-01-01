@@ -1318,8 +1318,8 @@ Chosen while building, and open to change:
    before is not held still the way a deletion holds it.
 7. **Delete account deletes the acceptances** with everything else the server
    keeps (`docs/design/account-deletion.md` §3.2).
-8. **iOS** has no such step yet (plan P17.3). An account that signs in there
-   first meets the step the first time it opens the web app.
+8. **iOS** has the same step since 2027-01-01 (plan P17.3; iOS spec 00, C-311),
+   not in a build yet.
 
 ## D-41 · The account's email address
 
@@ -1590,8 +1590,8 @@ New tracker's From another app were part of what was proposed and agreed. The
 owner added that teal.fm's current format is being mended in another session,
 and that the suggestions should support it.
 
-Built the same day on the web (Phase 20). Not in the iOS app (iOS spec 00,
-I-140).
+Built the same day on the web (Phase 20), and in the iOS app on 2027-01-01 (iOS
+spec 00, C-314).
 
 **Defaults, for the owner to change.**
 

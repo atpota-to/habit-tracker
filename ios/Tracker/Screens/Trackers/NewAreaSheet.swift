@@ -93,7 +93,11 @@ struct NewAreaSheet: View {
 
     @ViewBuilder private func row(_ pick: TemplatePick, _ note: String) -> some View {
         Text(verbatim: pick.name).type(.row).frame(maxWidth: .infinity, alignment: .leading).accessibilityHidden(true)
-        WhoSelect(name: pick.name, visibility: Binding { pick.value } set: { if let to = $0 { model.draft.pick(pick, to) } }, missing: note)
+        // A private space isn't one of its choices.
+        let visibility = Binding { pick.value.map(IdeaVisibility.init) } set: { to in
+            if let to { model.draft.pick(pick, to == .public ? .public : .unlisted) }
+        }
+        WhoSelect(name: pick.name, visibility: visibility, missing: note)
             .accessibilityFocused($heard, equals: .pick(pick.id))
     }
 

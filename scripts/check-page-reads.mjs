@@ -457,6 +457,19 @@ await check('a challenge’s board and its people are asked for beside it, and n
   const late = page(CHALLENGE)
   await tick()
   eq([late.result[0].failed, late.result[1].count, world.online], [false, 2, true])
+  // The board asked early is the one its page would ask for: the same viewer's, the same way up.
+  const third = index((table) => (table.includes('leaderboard') ? { data: [], error: null } : { count: 2, error: null }))
+  supabase.from = third.supabase.from
+  const boards = () => third.asked.filter((t) => t === 'challenge_leaderboard').length
+  const open = async (value, myDid) => {
+    const end = M.C.beginChallengeReads(CHALLENGE, ME)
+    const at = boards()
+    M.React.renderHook(() => M.Board.useChallengeStandings({ uri: CHALLENGE, value }, { myDid })).render()
+    await tick()
+    end()
+    return boards() - at
+  }
+  eq([await open(v, ME), await open(v, null), await open({ ...v, goal: { ...v.goal, direction: 'decrease' } }, ME)], [0, 1, 1])
 })
 
 await check('a page lets go of what it began when it goes or turns to another address, not as its record lands', async () => {

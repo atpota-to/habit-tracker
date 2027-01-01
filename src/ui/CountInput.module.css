@@ -38,9 +38,10 @@
   touch-action: manipulation;
 }
 
+/* Off a check-in card a nudge is 48px, as Stepper's: two sizes in all. */
 .root[data-surface-tone='page'] .nudge {
-  width: 52px;
-  height: 52px;
+  width: 48px;
+  height: 48px;
 }
 
 .nudge[aria-disabled='true'] {

@@ -3,9 +3,8 @@
 // the literal sizes §5.1, §5.3 and §5.5 name. Doubles, no CGFloat: the app's
 // `DesignSystem/Tokens/Metrics.swift` and `Motion.swift` hold the same
 // numbers in SwiftUI's types (A4.1 reads them here). DesignMetricsTests
-// compares every token with `tokens.css`. Not ported: `--dur-reveal` (the
-// app has no launch update gate, §5.5), the `--z-*` layers (§5.4) and the
-// safe areas (SwiftUI's own).
+// compares every token with `tokens.css`. Not ported: the `--z-*` layers
+// (§5.4) and the safe areas (SwiftUI's own).
 
 import Foundation
 
@@ -15,6 +14,10 @@ public enum DesignMetrics {
     public static let fadeEdge = 24.0
     /// The fade rising from a bar the page runs on under (`--fade-foot`).
     public static let fadeFoot = 32.0
+    /// The scroll arrow's tab on a bar's top edge (`--hint-w`, `--hint-h`;
+    /// the web's since 2027-01-01, not drawn in the app yet: 00 §8, I-150).
+    public static let hintW = 56.0
+    public static let hintH = 26.0
 
     /// A done mark pops to this scale and back (`TrackerRow.module.css`).
     public static let donePopScale = 1.08
@@ -93,6 +96,9 @@ public enum DesignMetrics {
         public static let gutterTitle = 22.0
         /// The iPad main column's maximum width.
         public static let contentMax = 1120.0
+        /// A sub-page's own column of rows (`--sub-max`: Settings, Check-ins,
+        /// Notifications), at the main column's leading edge.
+        public static let subMax = 680.0
 
         /// `--main-pad`, `clamp(16px, 4vw, 48px)`: of the iPad detail
         /// column's width.
@@ -209,6 +215,8 @@ public enum DesignMetrics {
         public static let step = 0.30
         /// Another place: a crossfade.
         public static let tab = 0.16
+        /// The splash dissolves into the app.
+        public static let reveal = 0.48
         /// The reduced-motion replacement for the slides.
         public static let fade = 0.12
         /// Press and hover feedback.

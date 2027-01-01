@@ -13,6 +13,7 @@
   padding: 0 12px 0 14px;
   border-radius: var(--r-field);
   background: var(--sunken);
+  box-shadow: var(--sunken-ring);
   color: var(--ink);
   display: flex;
   align-items: center;

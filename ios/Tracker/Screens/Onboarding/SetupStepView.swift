@@ -1,8 +1,9 @@
 // First run's last step (docs/ios/port/11-screens-home-checkin.md §9.3;
 // `src/screens/onboarding/SetupStep.jsx`; D0b): the evening and the morning
 // check-in at this device's time, who joins which, the areas they make, and who
-// can see each one. A health tracker's starts with nothing chosen, and First
-// check-in, Not now and Done wait for it (D-35).
+// can see each one, a private space among the choices where spaces work. A
+// health tracker's starts with nothing chosen, and First check-in, Not now and
+// Done wait for it (D-35).
 
 import SwiftUI
 import TrackerKit
@@ -56,11 +57,16 @@ struct SetupStepView: View {
                 .type(.caption)
                 .foregroundStyle(Palette.ink2)
                 .padding(.horizontal, 6)
-                .padding(.bottom, Space.s1)
+                .padding(.bottom, state.offersSpace ? 0 : Space.s1)
+            if state.offersSpace {
+                PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted), tone: .ink) { Text(verbatim: FirstRun.spaceMeans) }
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, Space.s1)
+            }
             VStack(spacing: 0) {
                 let ideas = state.ideas
                 ForEach(ideas) { idea in
-                    WhoRow(idea: idea, visibility: Binding(
+                    WhoRow(idea: idea, choices: state.whoChoices(idea), visibility: Binding(
                         get: { model.state.visibility(of: idea) }, set: { if let to = $0 { model.state.setVisibility(idea, to) } }),
                         missing: state.whoNote, asked: $asked)
                         .id(idea.id)
@@ -68,17 +74,20 @@ struct SetupStepView: View {
                         .hairline(.bottom, layout == .phone && idea.id == ideas.last?.id ? .clear : Palette.rule)
                 }
             }
+            // How far back one counting another app's records starts.
+            if !state.pastLine.isEmpty { FirstRunNote(state.pastLine, inset: 6).padding(.top, Space.s1) }
         }
         .padding(.top, 2)
         .onChange(of: state.stops) { asked = model.state.stillToPick.first?.id }
     }
 }
 
-/// One pick, and whether it is on your profile.
+/// One pick, and who can see it.
 private struct WhoRow: View {
     let idea: FirstRunIdea
+    let choices: [IdeaVisibility]
     /// Nil for a health one nobody has picked for yet.
-    @Binding var visibility: TrackerVisibility?
+    @Binding var visibility: IdeaVisibility?
     /// What is still to be picked, once a way to finish was stopped by it.
     let missing: String
     let asked: AccessibilityFocusState<String?>.Binding
@@ -93,7 +102,7 @@ private struct WhoRow: View {
                 Text(verbatim: idea.label).type(.row).frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityElement(children: .combine)
-            WhoSelect(name: idea.label, visibility: $visibility, missing: missing).accessibilityFocused(asked, equals: idea.id)
+            WhoSelect(name: idea.label, choices: choices, visibility: $visibility, missing: missing).accessibilityFocused(asked, equals: idea.id)
         }
         .padding(6)
         .frame(minHeight: 52)

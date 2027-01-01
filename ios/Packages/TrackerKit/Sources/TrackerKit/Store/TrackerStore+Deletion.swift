@@ -114,7 +114,11 @@ extension TrackerStore {
         guard kv.string(forKey: key) != nil else { return true }
         if outbox.count(for: did) > 0 {
             let present = await services.listRepoCollections(did: did)
-            guard generation == self.generation, let present else { return false }
+            guard generation == self.generation else { return false }
+            guard let present else {
+                retryLater(nil)
+                return false
+            }
             let firstRun = outbox.ops(for: did).contains { $0.type == .put && $0.collection == TrackerCollection.preferences.nsid }
             if AccountDeletion.ours(present).isEmpty, !firstRun { return emptied(did, key: key) }
         }

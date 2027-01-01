@@ -541,7 +541,7 @@ await group('login: anything but an exact allowed address is a 400, before the a
    4. GET /oauth/callback: the web's answers, pinned
    ========================================================================== */
 
-await group('callback, NATIVE_REDIRECT_URIS unset: the web\'s answers as before (§5.15 "unchanged")', async () => {
+await group('callback, NATIVE_REDIRECT_URIS unset: an error goes back to the page the sign-in began on', async () => {
   const h = await load({});
   let res = await get(h.callback, '/api/oauth/callback?error=access_denied&error_description=User%20denied%20it&state=abc', UA);
   ok(res.statusCode === 307 && res.headers.location === `${WEB}/?error=User+denied+it`, `a denial → ${res.headers.location}`);
@@ -549,15 +549,23 @@ await group('callback, NATIVE_REDIRECT_URIS unset: the web\'s answers as before 
 
   const key = await startSignIn(h, `${WEB}/profile/x?signin=n1`);
   res = await get(h.callback, callbackPath(key, 'error=access_denied&error_description=Denied'), UA);
-  ok(res.headers.location === `${WEB}/?error=Denied`, 'a denial of a web sign-in → the root');
-  ok(h.mem.rows.has(key), 'and the denial branch leaves the state row alone, as before');
+  ok(res.headers.location === `${WEB}/profile/x?signin=n1&error=Denied`, `a denial of a sign-in from a shared page → that page (got ${res.headers.location})`);
+  ok(!h.mem.rows.has(key), 'and its state row is spent');
+  ok(h.recalls === 0, 'without the replay wait');
 
   const k2 = await startSignIn(h, `${WEB}/`);
   res = await get(h.callback, callbackPath(k2, 'code=boom'), UA);
   ok(res.headers.location === `${WEB}/?error=Authentication+failed%3A+boom%2C+a%2C+b`, `a failed exchange → ${res.headers.location}`);
+  const group = await startSignIn(h, `${WEB}/friends/groups?group=walkers&signin=n2`);
+  res = await get(h.callback, callbackPath(group, 'code=boom'), UA);
+  ok(res.headers.location === `${WEB}/friends/groups?group=walkers&signin=n2&error=Authentication+failed%3A+boom%2C+a%2C+b`, `one from a deep link, its query kept → ${res.headers.location}`);
 
   res = await get(h.callback, callbackPath('never-issued'), UA);
   ok(res.headers.location === `${WEB}/?error=${EXPIRED_Q}`, `an unknown state → ${res.headers.location}`);
+  // A state naming an address that isn't ours (the allowed list since changed).
+  await h.mem.set('elsewhere', { iss: ISS, dpopJwk: DPOP, authMethod: { method: 'none' }, verifier: 'v', appState: JSON.stringify({ redirect_uri: 'https://evil.test/x', timestamp: 1 }) });
+  res = await get(h.callback, callbackPath('elsewhere', 'error=access_denied'), UA);
+  ok(res.headers.location === `${WEB}/?error=access_denied`, `an address that isn't ours → the root (got ${res.headers.location})`);
 
   // A state naming the native URI (signed in while it was allowed, the env
   // since cleared): refused, so the session goes to the web's root.
@@ -664,7 +672,7 @@ await group('callback denial: a native sign-in\'s error goes back to the app, at
 
   key = await startSignIn(h, `${WEB}/profile/x?signin=n1`);
   res = await get(h.callback, callbackPath(key, 'error=access_denied&error_description=Denied'), UA);
-  ok(res.headers.location === `${WEB}/?error=Denied`, 'a web sign-in\'s denial → the root, as before (no nonce)');
+  ok(res.headers.location === `${WEB}/profile/x?signin=n1&error=Denied`, `a web sign-in's denial → the page it began on (got ${res.headers.location})`);
 
   res = await get(h.callback, callbackPath('expired-or-spent', 'error=access_denied&error_description=Denied'), UA);
   ok(res.headers.location === `${WEB}/?error=Denied`, 'a denial whose state is gone → the root: nothing says it was native');

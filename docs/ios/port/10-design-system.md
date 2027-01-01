@@ -349,6 +349,7 @@ different token in each theme, so each is a full `ThemedColor` of its own.
 | `--canvas` | `canvas` | `#F7F6FA` | `#0E0D12` |
 | `--surface` | `surface` | `#FFFFFF` | `#1C1B22` |
 | `--sunken` | `sunken` | `#F4F3F8` | `#18171E` |
+| `--sunken-edge` | `sunkenEdge` | `clear` | `#3A3944` |
 | `--fill` | `fill` | `#F1F0F5` | `#26252E` |
 | `--fill-2` | `fill2` | `#ECEBF1` | `#2A2933` |
 | `--fill-3` | `fill3` | `#E6E5EC` | `#2E2D36` |
@@ -574,9 +575,21 @@ read. The rules, in the web's order:
    lifted toward white until they show there, in both themes at once.
 5. A solid that doesn't show against the page gets an inner ring: a darker
    shade in light (as mustard has), a stronger white in dark.
+6. (2027-01-01.) A solid too near the page to be a fill on it at all (near
+   white in light, near black in dark) is drawn a shade off the page in
+   that theme, and rules 2 to 5 are then worked from that shade. A solid
+   stands off a ground by lightness (`SOLID_SHOWS`: 1.25 in light, 1.5 in
+   dark) or by hue (`SOLID_HUE`: a channel 48 of 255 away), and is held off
+   the page, the surface and the canvas alike; its words on the tint are as
+   strong as the grey label's own (`HELD_WORDS`, 7.6:1). So `solid`,
+   `on-solid`, `on-solid-dim`, `on-solid-line`, `glass`, `dot` and `bright`
+   may now differ between the themes for a hex. `customRoles(hex).held`
+   says which themes hold it (`CustomColorRoles.heldLight`, `heldDark`);
+   the top-level `solid` stays rule 1's.
 
 `scripts/design/check-tokens.mjs` holds every pair it asserts for a label
-over a sweep of 7,102 hex colours through `customRoles`.
+over a sweep of 7,102 hex colours through `customRoles`, and that each
+swept solid stands off the three grounds.
 
 Swift: TrackerKit's `DesignTokens/CustomColor.swift` is the port (04
 §2.13.1; `CustomColorTests` reads it against the web's answers for every
@@ -1125,6 +1138,10 @@ pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
   of the detail column's width.
 - `contentMax` 1120: the iPad main column's maximum width
   (`.frame(maxWidth: 1120)` centred).
+- `subMax` 680 (`--sub-max`, 2027-01-01): the web's column for a sub-page
+  of rows (Settings, Check-ins, Notifications), at the main column's
+  leading edge. In `DesignMetrics.Space`; no screen of the app reads it yet
+  (00 §8, I-150).
 
 ### 5.3 Sizes (`Size.`)
 
@@ -1151,6 +1168,7 @@ pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
 | `--dialog-max` | 520 | iPad dialog width |
 | `--fade-edge` | 24 | a box that scrolls itself fades this far in at an edge hiding more (`.scrollEdges`, §6.5); the web's tab bar fade, which iOS leaves to the system (§6.5) |
 | `--fade-foot` | 32 | the fade rising from a bar the page runs on under (`ScrollFoot`, §6.5) |
+| `--hint-w` / `--hint-h` | 56 / 26 | the web's scroll arrow, a tab on a bar's top edge since 2027-01-01 (`DesignMetrics.hintW`, `hintH`); the app draws no arrow (00 §8, I-150) |
 | `--safe-top` / `--safe-bottom` | env insets | SwiftUI safe areas (do not add them by hand) |
 
 Literal sizes worth naming: Start button 60; check-in card foot buttons 44;
@@ -1186,9 +1204,11 @@ neighbours: `zIndex(1)`).
 | `--dur-push` | 380ms | the next page slides in over the last (phone). iOS: the native `NavigationStack` push and pop; no Swift constant is applied |
 | `--dur-step` | 300ms | a flow's next step; a page shifts (web desktop). iOS: `Motion.step`, the step slide below; also a one-tap action's done mark and a bar's moving fill (below) |
 | `--dur-tab` | 160ms | another place: a crossfade. iOS: `Motion.tab`, below |
-| `--dur-reveal` | 480ms | the boot screen an update held dissolves into the app (web `2ac5180`, #172: `viewTransitions.js#revealTransition`, the kind `reveal`, below). iOS: not ported. The app has no launch update gate, so no boot screen is held for a new build and nothing hands off (11 §2.1); no `Motion` constant and no `DesignMetrics` value |
+| `--dur-reveal` | 480ms | the boot screen an update held dissolves into the app (web `2ac5180`, #172: `viewTransitions.js#revealTransition`, the kind `reveal`, below). iOS: `Motion.reveal` (`DesignMetrics.Duration.reveal`, 0.48), for the splash giving way to what comes next (11 §2.1a); the app has no launch update gate, so no other boot screen is held |
 | `--dur-fade` | 120ms | the reduced-motion replacement for the slides: `.easeOut(duration: 0.12)` opacity only; a toast going (§9.7) |
 | `--dur-quick` | 120ms | press and hover feedback; a menu closing (native `Menu` on iOS) |
+| `--dur-chart` | 520ms | a chart draws in: bars rise, a line wipes in (web D-51, Trends and Insights; `main` on 2027-01-01). iOS: not ported. The app has neither Trends nor Insights (00's I-149); no `Motion` constant and no `DesignMetrics` value, and `DesignMetricsTests` names it as left out |
+| `--chart-stagger` | 14ms | each bar, cell or row of a chart after the one before (web D-51). iOS: not ported, with `--dur-chart` |
 | `--ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | `.timingCurve(0.2, 0.8, 0.2, 1, duration:)` |
 | `--ease-in-out` | `cubic-bezier(0.4, 0, 0.2, 1)` | `.timingCurve(0.4, 0, 0.2, 1, duration:)` |
 | `--ease-settle` | `cubic-bezier(0.32, 0.72, 0, 1)` | a sheet, a page or a step settling: fast, then a long soft stop. `.timingCurve(0.32, 0.72, 0, 1, duration:)` (`Motion.settle`) |
@@ -1352,15 +1372,16 @@ boot screen a launch update held (`updateGate.js`) gives way to the app.
 `revealTransition` crossfades `<main>` from the skeleton to the screen
 (480ms, `--dur-reveal`, on `--ease-in-out`, `plus-lighter`) as the screen
 settles 8px up (`vt-settle`, on `--ease-settle`), the chrome holding still.
-It has no iOS counterpart: the app has no update gate, so `BootView` gives
-way to the first screen at once, with no animation, as the web does on
-every launch its gate did not hold (11 §2.1). An account change (P9.1) is
+The app has no update gate, so a `BootView` in a page's shape gives way to
+the first screen at once, with no animation, as the web does on every launch
+its gate did not hold (11 §2.1). The splash (2027-01-01, 11 §2.1a) is the one
+boot screen that hands off: where it is showing when the app lands it
+dissolves into it over `Motion.reveal`. An account change (P9.1) is
 no route change either: on iOS it swaps the stores in process (03 §2.2a,
 where the web reloads) and the new account's first screen is drawn at
 once, with no reveal and no transition (11 §2.1). Both rest on 11 §2.1's
-decision (no launch update gate, so nothing is held): if 11 ever holds the
-boot screen, the `--dur-reveal` row and this paragraph come back with it
-(owner 11; settled by the fold).
+decision (no launch update gate, so nothing is held for a new build; owner
+11).
 
 ```swift
 extension AnyTransition {   // DesignSystem/Tokens/Metrics.swift, beside cardSlide
@@ -3010,7 +3031,9 @@ A row in a list, 50 to 64pt. D1 ("So far today"), D12, D16 (settings), DD3.
 - RowIcon: 40 (radius 12), 36 (radius 11, a 20pt glyph: TrackerRow's tile,
   since `ddecb23`) or 32 (radius 10); `solid` = `l.solid` with
   `l.onSolid` icon and `solidRing`; `neutral` = `avatar` with `ink` icon (D12's
-  groups). Hidden from accessibility.
+  groups); `quiet` = `sunken` with an `ink3` icon, a mark quieter than its words
+  (the landing's lists under its board, 11 §10.1b: the web's `WordRows`). Hidden
+  from accessibility.
 - iOS idiom: settings-style lists (You, a tracker's settings) may use a native
   `List` with `.listStyle(.plain)`, `.listRowSeparatorTint(Palette.rule)` and
   `.listRowInsets(…)`, which brings `.swipeActions` and native navigation
@@ -3210,7 +3233,9 @@ dismissed (even if the action throws).
   stands for a state (the web's `data-stays`). `onHold(true)` while
   VoiceOver or keyboard focus is inside it (`@AccessibilityFocusState`,
   `.focused`) or the pointer hovers it (`.onHover`), `onHold(false)` once
-  neither is, which the host turns into `ToastCenter`'s hold. Drawn by 11's
+  neither is, which the host turns into `ToastCenter`'s hold. `onControls`
+  says where its buttons are in the window: a touch that went down on one stays
+  a press for twice as far before it is a swipe (`ToastSwipe`, 11 §2.10). Drawn by 11's
   `App/Toasts/ToastHost.swift` (C-13) in a **separate overlay `UIWindow`**
   above the key window (pass-through except on toasts), so a toast stays
   visible and live over sheets and full-screen covers, as the web's region is
@@ -3264,7 +3289,10 @@ dismissed (even if the action throws).
   it takes no touches (`.allowsHitTesting(false)`) and is hidden from
   VoiceOver (`.accessibilityHidden(true)`), so its words are not read again
   and focus moves on at once (the web's `inert` and `aria-hidden` on
-  `data-leaving`). The web keeps a going toast in the store for 160ms
+  `data-leaving`). One pushed away with a finger goes on the way it was going
+  instead of sinking (11 §2.10, "Pushed away"); `ToastView(onControls:)` says
+  where its buttons are, so that a press on one stays a press. The web keeps a
+  going toast in the store for 160ms
   (`LEAVE_MS`) and never dismisses it twice; that is 02's `ToastCenter`
   (`leaving`), and 11's `ToastHost` applies the transition and the two
   modifiers to a leaving toast (11, "Going"), so `ToastView` takes no new
@@ -6405,3 +6433,11 @@ looks, an asset catalogue drawing an SVG filter). And the app itself: the
 session was on Linux, so TrackerKit's tests were run and the app's Swift
 was only parsed. Nobody has built the app with the new mark or seen it in
 a simulator.
+
+## Update log (2027-01-01: the splash's hand-off and a quiet mark)
+
+`--dur-reveal` is ported for the splash (§5.5; 11 §2.1a), so the
+token test compares it like the others; the lines of earlier logs that call it not
+ported were written before. `RowIcon` has `quiet` (§9.6), and `ToastView` says where
+its buttons are (§9.7), for a toast that is swiped away (11 §2.10). Written on
+Linux: parsed, not built or run.

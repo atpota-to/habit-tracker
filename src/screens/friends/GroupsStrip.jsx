@@ -102,7 +102,7 @@ function GroupTile({ group }) {
 function SpaceNote({ entries, groups, className }) {
   if (!groups.length && !entries.some((e) => e.space)) return null
   return (
-    <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={className}>
+    <PrivacyNote kind="space" fold notEncrypted={SPACE_COPY.notEncrypted} className={className}>
       Private groups and their standings are in a private space.
     </PrivacyNote>
   )

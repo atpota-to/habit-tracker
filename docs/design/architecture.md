@@ -96,6 +96,9 @@ src/
                         takes it back, else <main>
     useFocusClear.js    scroll a focused control clear of what is drawn over
                         the page (the running clock strip, a toast that stays)
+    usePageFoot.js      a page's own bottom bar, measured for the shell
+                        (--foot-h): the running clock's strip sits on it on a
+                        phone, in the room the foot grows by (--clock-h)
     theme.js            System/Light/Dark: resolve, apply, persist; PREPAINT_SCRIPT
   ui/                   presentational primitives; no imports from state/, services/ or app/
     fonts.css           the self-hosted fonts (@fontsource)
@@ -166,6 +169,9 @@ src/
                         TrackerGlyph, RouteFigure (a stored route decoded and
                         projected for RouteLine, in the tracker's colour),
                         OrderList (a list while its order is changed),
+                        rowAction (a tracker's row button, built once for
+                        Home and Trackers over utils/oneTap.js), LimitNote
+                        (a free limit's sentence with Support the app),
                         WhoCanSeeSheet (asked before a health tracker is
                         copied, D-35)
   hooks/                kept hooks plus new view hooks (useHomeModel,
@@ -505,7 +511,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     version an edit names is the one its form was made from, never one read
     behind the open sheet, so the host refuses a save that would write over
     what the other app changed; `state/libraryStore.js#saveLibrary` shows
-    what the host says it wrote and reads them again behind it (before it
+    what the host says it wrote, an edit that landed before a later write
+    failed included, and reads them again behind it (before it
     lets go, when a write failed or an answer doesn't say), and the count
     follows from both (`syncLibraryCount`, which hands the sync the records'
     values, never the rows; a save's own count is of the days it changed

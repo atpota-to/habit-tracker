@@ -280,7 +280,7 @@ private struct ToastRegion: View {
     private func stack(_ drawn: [ToastCenter.Toast], _ placement: ToastPlacement) -> some View {
         VStack(alignment: placement.alignment, spacing: ToastPlacement.gap) {
             ForEach(drawn) { toast in
-                ToastItem(toast: toast, toasts: toasts)
+                ToastItem(toast: toast, toasts: toasts, top: placement.edge == .top)
                     .frame(maxWidth: placement.width)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                         frames.frames[toast.id] = toast.leaving ? nil : frame
@@ -336,31 +336,104 @@ extension ToastCenter.Toast {
     var stays: Bool { !dismissible }
 }
 
+/// A finger dragging a toast: which way, and how far it has come. What counts
+/// as a drag, and when letting go sends the toast away, is `ToastSwipe`'s.
+struct ToastDrag {
+    private(set) var offset = ToastSwipe.Offset()
+    private var axis: ToastSwipe.Axis?
+    private var onControl: Bool?
+    private var settledAt: ContinuousClock.Instant?
+
+    /// Its finger moved: from where it came down, and by how much.
+    /// - Parameters:
+    ///   - controls: Where the toast's buttons are.
+    ///   - top: The toast is in the top half of the window.
+    mutating func move(from start: CGPoint, by distance: CGSize, controls: [CGRect], top: Bool) {
+        let isOnControl = onControl ?? controls.contains { $0.contains(start) }
+        onControl = isOnControl
+        guard let along = axis ?? ToastSwipe.axis(distance.width, distance.height, onControl: isOnControl) else { return }
+        axis = along
+        offset = ToastSwipe.offset(along, distance.width, distance.height, top: top)
+    }
+
+    /// It was let go, or taken from the finger (`seconds` is nil): whether the
+    /// toast goes. Short of that it settles back.
+    mutating func end(after seconds: Double?, top: Bool, now: ContinuousClock.Instant = .now) -> Bool {
+        defer { (axis, onControl) = (nil, nil) }
+        guard let axis else { return false }
+        settledAt = now
+        if let seconds, ToastSwipe.sendsAway(axis, offset, top: top, seconds: seconds) { return true }
+        offset = .init()
+        return false
+    }
+
+    /// A button under a finger that drags, or has just let go, isn't pressed.
+    func takesPress(now: ContinuousClock.Instant = .now) -> Bool {
+        axis == nil && settledAt.map { now - $0 > .milliseconds(350) } ?? true
+    }
+}
+
 /// One toast of the stack, held while a finger or the pointer is on it or focus
-/// is in it, and going as the web's does.
+/// is in it, and going as the web's does: by its button or its clock, or pushed
+/// away sideways or toward the edge it came from.
 private struct ToastItem: View {
     let toast: ToastCenter.Toast
     let toasts: ToastCenter
+    /// The toasts are at the top of the window.
+    let top: Bool
     @GestureState private var isTouched = false
     @State private var isHeld = false
+    @State private var drag = ToastDrag()
+    @State private var began: Date?
+    @State private var controls: [CGRect] = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let isPushed = drag.offset != .init(), on: CGFloat = toast.leaving && !reduceMotion ? 2 : 1
         drawn
-            .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isTouched) { _, touched, _ in touched = true })
+            .simultaneousGesture(touch)
             .onChange(of: isTouched || isHeld) { _, held in toasts.hold(toast.id, held) }
-            .opacity(toast.leaving ? 0 : 1)
-            .offset(y: toast.leaving && !reduceMotion ? Motion.toastSink : 0)
+            // A touch the system took away has no end of its own.
+            .onChange(of: isTouched) { _, touched in if !touched, began != nil { letGo(after: nil) } }
+            .opacity(toast.leaving ? 0 : ToastSwipe.opacity(drag.offset))
+            // One pushed away goes on the way it was going.
+            .offset(x: drag.offset.dx * on, y: drag.offset.dy * on)
+            .offset(y: toast.leaving && !isPushed && !reduceMotion ? Motion.toastSink : 0)
             .animation(Motion.easeInOut(DesignMetrics.Duration.fade), value: toast.leaving)
             .allowsHitTesting(!toast.leaving)
             .accessibilityHidden(toast.leaving)
     }
 
     private var drawn: some View {
-        let onDismiss: (() -> Void)? = toast.stays ? nil : { close() }
+        let onDismiss: (() -> Void)? = toast.stays ? nil : { if drag.takesPress() { close() } }
         return ToastView(
             message: toast.message, tone: toast.kind == .error ? .error : .default, action: action, takesFocus: toast.takesFocus,
-            onDismiss: onDismiss, onHold: { isHeld = $0 })
+            onDismiss: onDismiss, onHold: { isHeld = $0 }, onControls: { controls = $0 })
+    }
+
+    /// Every touch holds the toast; one that travels takes it along. In the
+    /// window's points, which stay put as the toast moves.
+    private var touch: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($isTouched) { _, touched, _ in touched = true }
+            .onChanged { value in
+                // One that stands for a state goes when that does.
+                guard !toast.stays, !toast.leaving else { return }
+                if began == nil { began = value.time }
+                drag.move(from: value.startLocation, by: value.translation, controls: controls, top: top)
+            }
+            .onEnded { value in
+                guard let began else { return }
+                letGo(after: value.time.timeIntervalSince(began))
+            }
+    }
+
+    private func letGo(after seconds: Double?) {
+        began = nil
+        var after = drag
+        let goes = after.end(after: seconds, top: top)
+        withAnimation(goes ? nil : Motion.sheet.unless(reduceMotion)) { drag = after }
+        if goes { close() }
     }
 
     private func close() { toasts.dismiss(toast.id) }
@@ -368,6 +441,7 @@ private struct ToastItem: View {
     private var action: (label: String, run: () -> Void)? {
         guard let action = toast.action else { return nil }
         return (action.label, {
+            guard drag.takesPress() else { return }
             action.perform()
             close()
         })

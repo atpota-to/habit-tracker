@@ -487,9 +487,10 @@ const NONCE_PARAM = 'signin'
  * app shouldn't send (a redirect_uri with no nonce, so the app would refuse
  * the token, or one that carries `ref` or the trip's other params);
  * `redirect` is the path + query the app asked to come back to, the nonce
- * included.
+ * included. `fail` (--sign-in fail): the account's host was told no, so it
+ * comes back with `error` and nobody signed in.
  */
-export function loginAnswer(params, { origin, token, did }) {
+export function loginAnswer(params, { origin, token, did, fail = false }) {
   const get = (k) => (typeof params?.get === 'function' ? params.get(k) : params?.[k]) || ''
   const handle = get('handle')
   const raw = get('redirect_uri') || get('redirect_url')
@@ -508,8 +509,11 @@ export function loginAnswer(params, { origin, token, did }) {
     !back.searchParams.get(NONCE_PARAM) && `sign-in asked to come back to ${redirect} with no ${NONCE_PARAM} nonce (oauth-client-backend.js#signIn puts one on; without it the app refuses the token)`,
     carried.length && `sign-in asked to come back to ${redirect}, which carries ${carried.join(', ')} (returnPathFor drops them)`,
   ].filter(Boolean)
-  back.searchParams.set('session', token)
-  back.searchParams.set('did', did)
+  if (fail) back.searchParams.set('error', 'access_denied')
+  else {
+    back.searchParams.set('session', token)
+    back.searchParams.set('did', did)
+  }
   return {
     response: { status: 302, contentType: 'text/plain', headers: { location: back.toString(), 'cache-control': 'no-store' }, body: '' },
     problem: problems.length ? problems.join('; ') : null,

@@ -1,8 +1,8 @@
 // You (docs/ios/port/13-screens-social-you.md §13; `src/screens/you/You.jsx`;
 // D16): who you are and the badge you wear, your followers and following, your
-// level and badges, then the settings. On iPad the level and badges stand in a
-// rail beside Settings where both fit, and side by side over it where they
-// don't.
+// level and badges, last week (22 §11.3), then the settings. On iPad what is
+// over the settings stands in a rail beside them where both fit, its level and
+// badges side by side over them where they don't.
 
 import SwiftUI
 import TrackerKit
@@ -73,7 +73,10 @@ private struct YouPage: View {
 
     private func parts(_ summary: LevelingSummary, _ badges: BadgeGallery) -> some View {
         YouColumns(isPhone: layout == .phone) {
-            YouProgress(summary: summary, badges: badges, streak: streak.streak, again: again)
+            VStack(alignment: .leading, spacing: 0) {
+                YouProgress(summary: summary, badges: badges, streak: streak.streak, again: again)
+                YourWeek()
+            }
             YouSettingsSection().accessibilitySortPriority(isRailBeside ? 1 : 0)
         }
         .onGeometryChange(for: Bool.self) { [isPhone = layout == .phone] in
@@ -353,7 +356,7 @@ private struct YouPanel: ViewModifier {
 
 // MARK: - The columns
 
-/// Your level and badges, then Settings: under them on a phone, and on iPad
+/// Your level, badges and week, then Settings: under them on a phone, and on iPad
 /// beside them, on the left, where 560, a gap and the rail fit.
 nonisolated struct YouColumns: Layout {
     static let mainMin: CGFloat = 560

@@ -9,6 +9,7 @@
   position: relative;
   border-radius: var(--r-choice);
   background: var(--sunken);
+  box-shadow: var(--sunken-ring);
   color: var(--ink);
   transition: box-shadow var(--dur-quick) var(--ease-out);
 }

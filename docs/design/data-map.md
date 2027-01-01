@@ -77,6 +77,7 @@ one.
 | `needsSignIn`, `signInReason` | bool, `'expired' \| 'reauth' \| null` | the session is over; writes keep queuing and `effects/SignInPrompt` asks you to sign in again |
 | `session` | `{ did, sub, handle, displayName, avatar } \| null` | Bluesky profile fetched by the BFF |
 | `authError` | string \| null | from `?error=` on the OAuth callback |
+| `signInFailed` | string \| null | the same error, only when this browser started the sign-in (its `?signin=` nonce); `AppRoot` says it in a toast where the page it came back to is a public one |
 | `oauthClient` | `BackendOAuthClient` singleton | `.agent`, `.capabilities.spaces`, `.readSpace()`, `.proxyCall()`, `.sessionToken` |
 | `login(handleOrHostUrl, { redirectPath? })` | full-page redirect | a handle, a DID, or a PDS/entryway URL for Create an account (`config/pdsHosts.js#PDS_HOSTS[i].host`). OAuth returns to `redirectPath` (a same-origin path) or to this page's path, with this sign-in's one-time nonce on it (`?signin=`, §5.7); the sign-in passes `screens/auth/authWords.js#returnPathFor(path)` (§5.2) |
 | `logout({ discardClock?, reload? })` → `{ ok, next }` | async | signs out, forgets this device's snapshot, check-in times and spaces cache (`resetTrackers({ forgetSnapshot: true })`, `resetSpaces({ forgetCache: true })`) and the kept pictures (`forgetPictures()`), drops the push subscription and reloads `/`. With another account signed in here (`next`), the reload carries on as it and the push subscription stays (it may be that account's reminders). A clock on a space tracker is committed first; when it can't be, the first call refuses with a toast and a second within a minute discards it. Queued writes stay in the outbox |
@@ -959,7 +960,10 @@ splits:
   queue isn't sent from here, where it would land on top of the later one;
   one queued over in this tab is, and the later one, which another tab may have
   sent by then, goes again after it, unless the host has something later still
-  (`newerGoesAgain`). An entry (or folder)
+  (`newerGoesAgain`). Only one tab sends a record's writes at a time: the drain
+  takes its turn (`utils/tabTurn.js#takeTurn`, `tracker-write::<op key>`, over the
+  Web Locks API) before that look at the queue and ends it with the answer; one
+  waited for 35 s is taken, since a frozen tab may never end its own. An entry (or folder)
   write refused for good decides that rkey's
   live part op before the refused op leaves the outbox (`partDecision`):
   the versions tagged at or after its `since` (or with a write this tab
@@ -1382,14 +1386,15 @@ As the person: `joinGroup(did, { message, invite })` →
 `leaveGroup`, `loadHost()`, `startGroup(draft)` → `{ did } | { error, code }`.
 As the group: `signInAsGroup(did, returnTo)` (leaves the page),
 `signOutOfGroup`, `saveGroupProfile(did, patch, file?)`, `setJoinPolicy`,
-`loadRequests`, `admit`, `deny`, `setRoles`, `removeFromGroup`,
+`loadRequests`, `admit`, `deny`, `setRoles(did, member, roles, before)`, `removeFromGroup`,
 `invitePeople(did, dids, { message })` → how many were sent, `setUpTracking`
 → the tracker space's URI. Running it (Run the group's sheets,
 `GroupAdminSheets.jsx`): `loadDetail` (group-host's `getGroup`: what you may
-give), `saveRole(did, draft, roleId?)`, `removeRole`, `saveRule(did, draft,
-rkey?)`, `removeRule`, `setRuleOrder(did, rkeys)` (one save, a put for each
+give), `saveRole(did, roleId, draft, opened?)`, `removeRole`, `saveRule(did, draft,
+rkey?, opened?)`, `removeRule`, `setRuleOrder(did, rkeys)` (one save, a read and a put for each
 rule whose `order` changes; stopped half way, the roster is read again),
-`loadPolicy(did, space, { quiet })`, `setProfilePublic`, `setTrackingRoles`, `loadDeclared` /
+`loadPolicy(did, space, { quiet })`, `setProfilePublic`,
+`setTrackingRoles(did, space, roles, before)`, `loadDeclared` /
 `setListed` (the declaration), `loadInvitesSent` / `revokeInviteSent`,
 `deleteWholeGroup`; as the person, `declineGroupInvite`. Failures toast in
 the host's words (`utils/atgroups.js#groupErrorWords`). Notifications:
@@ -1490,7 +1495,7 @@ here over the network, never the outbox or the snapshot (rule 16).
 |---|---|
 | `useLibrary(id, { load })` → `{ status: 'idle'\|'loading'\|'ready'\|'error'\|'offline', records: { [collection]: [{ uri, cid, value }] }, capped, error, loadedAt }`, `id` `'books'` or `'films'`; `load` reads them when the page or sheet opens, and again when the connection comes back | NET |
 | `loadLibrary(id, { force })`: every collection the library names, read whole (`libraryService.listAll`, at most `MAX_PAGES` pages each), one read in flight per account and library, shared but by `force`, whose read always starts its own, and only the newest read for the account signed in keeps what it read; then the count of every Books (or Films) tracker that isn't archived or in a space, from those records (`trackerStore#syncLibraryCount`) | NET |
-| `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`, or in one commit where all are creates; a failed write takes back the creates before it), then what landed laid over the records held, from the host's own answers (each record as sent, under the cid it gave), and the days that changes counted; `loadLibrary` force runs behind it and replaces that. Waited for instead where the plan failed, an answer carries no cid or no records were held; after a switch of account nothing is applied or read | NET |
+| `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`, or in one commit where all are creates; a failed write takes back the creates before it), then what landed laid over the records held (`utils/library.js#withWritten`), from the host's own answers (each record as sent, under the cid it gave), and the days that changes counted; `loadLibrary` force runs behind it and replaces that. Waited for as well where the plan failed (an edit that landed shows at once all the same), an answer carries no cid or no records were held; after a switch of account nothing is applied or read | NET |
 | `trackerStore#syncLibraryCount(tracker, records, { capped, began, was })`: the connected sync (`syncConnectedTracker`) over the records' values (never the rows), history when the tracker has `backfilledAt`. With `was`, the records as they were before a save, only the days the save changed are counted, and only where they still count what `was` makes of them. Asked for while a sync of that tracker is asking or reading, it is made when that one ends: the days a save changed, and a whole read unless it began (`began`) before that sync did; neither where that sync's own read began later and came back, which has both | OFF write |
 | `trackerStore#networkAccount()` → `{ agent, did }` or null | — |
 | `resetLibraries()` on sign-out (`useAuth#signOut`; a switch reloads) | — |
@@ -1748,7 +1753,9 @@ left: `{ limits, trackers, boards, past }`, `trackers` and `boards` how many
 more can be made (null for no limit) and `past` how many trackers are over.
 `utils/limits.js` has the rules and the words, `screens/shared/LimitNote.jsx`
 draws one with Support the app beside it, and `app/overlays.js#openSupport`
-opens the sheet (`screens/settings/SupportSheet.jsx`).
+opens the sheet (`screens/settings/SupportSheet.jsx`). While `past` is more
+than none, both Trackers views say so once over their trackers
+(`screens/trackers/TrackersTop.jsx#PastLimitNote`, `limits.js#pastLimitWords`).
 Where support is offered and what its pitch says (D-47) is
 `utils/supportPitch.js` (pure; `check-support`): `plansOffered`,
 `amountWords` ("$5"), `priceWords`, `planButtons` (a button for each plan,
@@ -1812,7 +1819,8 @@ Called through `groupStore` (§2.20a); `docs/GROUPS.md`. As the person:
 `loadInvites`, `loadProfile` (meta space, the group's repo only),
 `loadRoster` (the members space: the group's repo and yours; a group's repo
 read in part is a failed read), `loadConfirmations` (the same space, every
-member's), `requestJoin`,
+member's), `loadOwnRoster` (the group's repo alone: what a write as the group
+goes over), `requestJoin`,
 `cancelJoinRequest`, `myJoinRequest` (group-host's own method; `undefined`
 when unknown), `confirmMembership` / `removeConfirmation`, `leaveGroup`,
 `createGroup` (group-host's `org.atgrp.internal.createGroup`). As the group
@@ -1914,11 +1922,15 @@ A public challenge's cross-user board and who is in it, read from the
 `trackerapp_challenge_leaderboard` view (`sql/022`) and the indexed challenge
 and participant rows. Each answers empty when the AppView is dark and says
 whether it answered, so a screen can tell "nobody yet" from "not on yet" and
-from "couldn't read it": `loadChallengeStandings(uri, { limit = 200 })` →
-`{ rows, answered, failed }`, `countChallengePeople(uri)` → `{ count,
-answered, failed }`, `beginChallengeReads(uri)` (those two, begun by the
-challenge's page while its record is read, §6.11; returns what lets go of them),
-`loadOpenChallenges({ exclude, blocked, viewerDid,
+from "couldn't read it": `loadChallengeStandings(uri, { viewerDid, least, limit =
+200 })` → `{ rows, of, place, answered, failed }` (the top of the board by the
+view's own score, `least` the lowest first; `of`, how many the whole of it
+ranks; and where `viewerDid` is on it past the ones read, their row last with
+`place`, its rank, both put to use by `utils/groups.js#rankPage`), `countChallengePeople(uri)` → `{ count,
+answered, failed }`, `beginChallengeReads(uri, viewerDid)` (those two, begun by
+the challenge's page while its record is read, §6.11, the board highest first:
+one that ranks the lowest first is asked for by the page itself; returns what
+lets go of them), `loadOpenChallenges({ exclude, blocked, viewerDid,
 limit = 6, page = 24, now })` → `{ items, answered, failed }` (the public
 challenges you could join), `firstFollowedIn(uri, dids)` → did \| null,
 `challengeReadsConfigured()` (`!!supabase`). A challenge in a space always
@@ -2412,7 +2424,7 @@ stored. They import the frozen utils and never change them.
 | Job | Through |
 |---|---|
 | What is drawn | `linesMeasure(v, { space })` → `'total'`, `'days'` or null (an average, a limit, a range, a project; a group's streak) |
-| A member's days | `memberDays(v, tracker, entries, measure)` (yours, on device), `indexDays(v, rows, measure)` (the index's rows), `linesMembers(ranked, { max })`, `LINES_MAX` (8) |
+| A member's days | `memberDays(v, tracker, entries, measure)` (yours, on device), `indexDays(v, rows, measure)` (the index's rows), `linesMembers(ranked, { max, of })` (`of`: the whole board, where only its top was read), `LINES_MAX` (8) |
 | The chart | `challengeLines(v, members, { now, measure })` → `{ ready, slots, count, lines, axis, axisWords, xTicks, guide, legend, readout(i), valueText(i), label }` (`count`: the days so far, so a challenge under way stops part of the way across) |
 | Against the pace | `paceStandings(v, members, { now, measure })` → a Map of id to words, by `goalPace.js#paceAlong` held where the pace stood when today began (the head's rule, `challengeView.js#paceLine`); into `groups.js#boardRows(…, { notes })` |
 | A group's week | `togetherModel(v, members, { now, measure })` → `{ total, since, rows, sentence, label }` |
@@ -3152,6 +3164,7 @@ view, under the same header, search and switch as the list and the board
 | A tracker that reads a private column (P8.3): it waits while your private parts load, and is charted from what this device can read where they can't be | `usePartsState()`, `fieldPrivacy.js#privatePartsHold`, `trend.js#trendReadsPrivate`, `trendBasis(t, { viewer: true })`; `goalHeld` | |
 | The foot line, with `SPACE_COPY.notEncrypted` once where private trackers are shown | `insightsFootLine({ anyPrivate })` | |
 | The header's search narrows the trackers | `useTrackersView()`; `scopedTrackers(…, query)` | |
+| Found in Search and commands: "Insights" under Go to, by its name or trends, charts, stats or analytics (no key, and not listed before a search) | `utils/palette.js`' `PLACES` (`key: 'insights'`, `icon: 'trend'`); `app/nav.js#PLACE_PATHS.insights`; `check-palette` | |
 | No trackers (Trackers' empty card), nothing logged yet, loading, a failed load with Try again | `Trackers.jsx#ListState`; `loadNotice`, `useLoadErrorCard`, `useOnline()` | |
 
 ### 6.5a An area (P8.4, D-27)
@@ -3195,6 +3208,7 @@ call is §2.6's.
 | Connected: "Tracked automatically from …", no log actions | `hasConnection` | |
 | Archived: "Unarchive to log" | `toggleArchive` | OFF |
 | Someone else's tracker (read-only) and Track this too | `hooks/useRemoteRecord` (`getRecordFromPds`, never for space records) → `{ record, status, busy, retry }`, status `idle`, `loading`, `ready`, `missing` (an answer of no), `offline` or `failed` (no answer; `retry` reads again, `busy` meanwhile); `useBlockedBy` holds the page until `known` and fails it closed when `failed` (§3.2); `copyTracker` over `utils/trackerPage.js#foreignCopy` (`screens/tracker/RemoteTracker.jsx`; a space tracker's copy stays in its space, and the copy keeps the metrics). Its metrics head the panel, read only in the viewer's units: `MetricTiles` over `metricTiles`, its entries from `hooks/useRemoteEntries` (§5.7: the owner's `…entry` records off their PDS through `didResolver#listRecordsFromPds`, every page, filtered by tracker, or `POST /spaces/read` in a space), read only when the record carries metrics and never across a block (not until `useBlockedBy` is `known`, nor once a block is); loading, failed, partial and offline each said (`hold`), never read as none. Track this too holds until `useOwnRecords()` is `known` (busy while `wait`; held with its reason, `screens/friends/trackToo.js#TRACK_TOO_WAITS`, when `failed` or `offline`); with a copy (`value.source.uri`) it is "Tracking it", which opens your copy | PDS, AV |
+| Someone else's tracker's head: the figure its tile on their profile says ("This week", "32.1 km"), a notes tracker's latest note | `utils/friendsProfile.js#trackerHead` (over `trackerTile`) with `hooks/usePeopleWeek.js` (their public entries this week, `loadUserFeed`), only for a Public tracker outside a space; a project's steps from its record. Held while it loads, four seconds at most; no answer leaves the head as it was (`screens/tracker/RemoteTracker.jsx`) | AV |
 | Someone else's form with private or off-your-profile columns (P8.3), and the public page: off-your-profile columns show (it is the tracker's page); a private column's values never, an old row's included; no tile for a metric reading a private input, and no entries read at all when every metric does. Track this too drops the columns' visibility | `RemoteTracker.jsx`: `viewerRows`, `metricShownToOthers` (`metricTiles`'s `hide`); `trackerPage.js#foreignCopy` (`stripForTemplate`) | PDS |
 | Signed out (a public page): every tracker, the owner's own included, is someone else's tracker's page, and `/history` the same page. The eyebrow names the owner ("Mira Okafor’s tracker", the handle when there is no name, "Tracker" until the profile answers); no Track this too or its note, no More, no back-row actions, no block dialogs. Back is the owner's profile; a link whose handle no account has offers "What is Ethogram?" in its card unless the back slot is that link. The tab: "<name> · Ethogram" ("Tracker · Ethogram" until it shows) | `screens/tracker/Tracker.jsx#PublicTracker` sends it to `RemoteTracker` before anything asks the store (`AppTracker` is the signed-in page): `useRemoteRecord`, `getProfiles` and `personWords`; `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the link's actor while it resolves), or null when no account has the handle (`Unresolved`); `useDocumentTitle`; a space is never read (`useSpaceRecord` says `'signedout'`). Its metrics as signed in, through `hooks/useRemoteEntries` (§5.7), never with the owner's pin | PDS |
 | Your tracker missing from the store: gone, didn't load, offline, or refused | `missingState(store, online)`; `wasRefused(uri)` (§1.2); `screens/shared/MissingRecord.jsx`, whose `useRefusedCard(uri, active)` claims the refusal (`useClaimRefused`) and dismisses the made toast that New tracker, Duplicate or Track this too passed as navigation state (`madeState(toastId)`) | OFF |
