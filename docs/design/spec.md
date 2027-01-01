@@ -1418,7 +1418,7 @@ Just you).
     ("Bluesky posts are public, so Strength is left out.").
   - **Challenges.** A tracker whose counted column or total is private
     isn't offered to count for a challenge (Start something together offers a
-    form's rows and the columns that aren't private, D-54). One already counting whose column went
+    form's rows and the columns that aren't private, D-55). One already counting whose column went
     private shows no figure, only "Heart rate is private now, so Ride
     doesn’t count here." on the challenge, Home's challenge card and the
     check-in summary. On the challenge page a stopped tracker is treated as
@@ -2033,7 +2033,7 @@ Just you).
     together lists it under One of my trackers, where it is kept as its line
     ("Kept in Bookhive"), and the challenge's own button keeps its words
     ("Add a book", never "Add a book: Books"). Whoever joins with a new
-    tracker gets one that fills itself in the same way (D-54, §10.61).
+    tracker gets one that fills itself in the same way (D-55, §10.62).
   - **Adding a book.** "Add a book" opens a sheet, a SearchField ("Find a
     book", "Title, author or ISBN") over Bookhive's own catalogue, results
     as rows (the cover, "Susanna Clarke · 2020 · 272 pages", and "On your
@@ -2166,7 +2166,7 @@ Just you).
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
   Start something together is three steps, and its kinds, what it is raced
-  on and Count it with are §10.61; New group is one page, and a
+  on and Count it with are §10.62; New group is one page, and a
   group left half made offers Finish it. A new group made from Start
   something together says what is missing under its name, and Create goes on
   with that group before it makes the challenge.
@@ -4459,8 +4459,8 @@ accessibility, product and privacy, a first-time user) led to:
       numbers, which every browser draws the same way.
     - **The brand kit's banners** (`scripts/brand/banners.mjs`) still say
       "days running": pictures already in use elsewhere, left for the owner.
-61. **A challenge of nearly any kind, counted with the trackers you have**
-    (D-54, the owner, 2027-01-01, with two phone shots: New tracker's kinds
+62. **A challenge of nearly any kind, counted with the trackers you have**
+    (D-55, the owner, 2027-01-01, with two phone shots: New tracker's kinds
     beside the five of Something new). Not drawn; built from New tracker's
     tiles and editors and the Join sheet's cards (D14).
     - **What will it count?** Something new lists twelve tiles in New
@@ -4491,12 +4491,12 @@ accessibility, product and privacy, a first-time user) led to:
       cards with the one counting now picked, Save, and no new tracker.
       Saving the same one closes the sheet and writes nothing; another says
       "Run counts for Crew 400 km now."
-    - **What it leaves open.** No game (D-54.1). A public challenge on a
+    - **What it leaves open.** No game (D-55.1). A public challenge on a
       rating, a form, a workout or a project shows only your own figure
       until `sql/036` is applied. A member's public tracker that can't be
       read shows no figure on a group's board. Hosts keep a lexicon for up
       to a day, so a template's connection may be refused by a strict one
       until then. An amount of one reads "1 books", as free-text units do
-      everywhere. Web only (iOS spec 00, I-155). Seen in the preview
+      everywhere. Web only (iOS spec 00, I-156). Seen in the preview
       harness, never with real accounts. Preview: `/friends/groups/new`
       with `--variant library`, `workouts` or `metrics`, and `--spaces`.

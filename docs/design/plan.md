@@ -142,7 +142,7 @@ but was made on Linux (P28.2): the core is tested there, the app and its own
 tests were only parsed, so a Mac has to build it and run them (P28.3). What it
 leaves open is spec §10.58, first of all that the web doesn't keep the choice.
 
-**Phase 29** (2027-01-01) is D-54: a challenge can count every kind of
+**Phase 29** (2027-01-01) is D-55: a challenge can count every kind of
 tracker but a game, and you pick which of your own trackers counts for it, in a
 private group too. Built on the web (P29.1 to P29.3). Left: `sql/036` is
 written and not applied, so a public challenge on a rating, a form, a workout or
@@ -1318,9 +1318,9 @@ side changed.
   shoot the list and the board in both groupings. The UI tests' reference
   shots of a plain `/trackers` will differ, as meant.
 
-## Phase 29 · Challenges count more, with the trackers you have (D-54)
+## Phase 29 · Challenges count more, with the trackers you have (D-55)
 
-No artboard (spec §10.61).
+No artboard (spec §10.62).
 
 - [x] **P29.1** Every kind but a game in Start something together
   (`utils/groups.js#SCRATCH_KINDS`, `utils/challengeMake.js`), set up with New
@@ -1337,7 +1337,7 @@ No artboard (spec §10.61).
 - [ ] **P29.5** See it with two real accounts: a Books challenge one starts and
   the other joins with a new tracker, and a private group where a member counts
   with a public one.
-- [ ] **P29.6** The iOS app (I-155). Games, if the owner wants them (a lexicon
+- [ ] **P29.6** The iOS app (I-156). Games, if the owner wants them (a lexicon
   change).
 
 ## Session log
@@ -1347,7 +1347,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-01 | #241, claude/wonderful-wozniak-u5g75q | P29.1 to P29.3: challenges of nearly any kind, counted with the trackers you have (D-54; web) | **The owner, with shots of New tracker's kinds beside Something new's five: challenges should take more kinds, and connect to the trackers you have.** Twelve kinds, New tracker's editors, Count it with at the start, at joining and later, public trackers in a group, and `sql/036` for the public board. **`sql/036` is not applied** (P29.4). Checked by the scripts (`check-challenge-board` is new: the SQL in PGlite against the app's own figures) and in the harness in both themes and sizes, never with a real account. The `#connection` in the challenge lexicon goes out when this is merged. |
+| 2027-01-01 | #241, claude/wonderful-wozniak-u5g75q | P29.1 to P29.3: challenges of nearly any kind, counted with the trackers you have (D-55; web) | **The owner, with shots of New tracker's kinds beside Something new's five: challenges should take more kinds, and connect to the trackers you have.** Twelve kinds, New tracker's editors, Count it with at the start, at joining and later, public trackers in a group, and `sql/036` for the public board. **`sql/036` is not applied** (P29.4). Checked by the scripts (`check-challenge-board` is new: the SQL in PGlite against the app's own figures) and in the harness in both themes and sizes, never with a real account. The `#connection` in the challenge lexicon goes out when this is merged. |
 | 2027-01-01 | #241, claude/wonderful-wozniak-u5g75q | A challenge from a tracker that fills itself in (web; iOS core) | **The owner, from a phone shot of Start something together with One of my trackers greyed out: a Books tracker couldn't start a challenge.** `groups.js#sourceTrackers` left out every connected number tracker, though joining with one always worked (`compatibleTrackers`) and D-31 says challenges work for them; someone whose trackers are all connected had the whole card disabled. Now each is listed, Books and Films where they are kept ("Kept in Bookhive"). Seen in the harness (`--variant library`): Books started a challenge, the record's template a plain amount in books and the participant naming the tracker, the standings read from Bookhive, and the button "Add a book" (it read "Add a book: Books"). |
 | 2027-01-01 | #246, claude/confident-turing-57emt8 | Today on a board tile (web; iOS core and views) | **The owner, with a phone shot of the board holding two yes or no trackers**: "0 days running" is confusing ("it makes it sound like they're trackers for running"), a name of two lines needs tighter lines, and the dashed border for today "needs to be finer and more number of dashes. There's only like 4 dashes". **Built** (spec §10.60): the tile says "5 day streak", as the list, Home and its own summary already did, by the goal's cadence (`boardTiles.js#streakPeriod`; a weekly goal's tile had said "days", a monthly one's row "day"), and so do New tracker's preview and the app's own link card; a tile's name is on 17px lines with the head's padding giving back the rest, so a one-line tile didn't move; and today is `ui/DashedOutline`, an SVG rect whose dashes are counted to the box (`ui/dashes.js`, held by `check-trackers`) in place of `2px dashed`, whose dash the browser picks: the day boxes, tonight's bar, a rating not given yet, the week ledger. The gallery's Tiles section holds the owner's two tiles. Carried into the iOS app and its specs (05, 10, 11, 12, 00's front matter): TrackerKit tested on Linux, the views only parsed. **Left**: nobody has seen it in Safari (only Chromium here), and the brand kit's banners still say "days running" (`scripts/brand/banners.mjs`), for the owner. |
 | 2027-01-01 | #243, claude/eloquent-shannon-m4ud1j | D-42: the tab's icon (web) | **The owner: "I think we need to update the favicon for the website maybe to have the new logo."** The file has been the new mark since #207 and production serves it; browsers that had seen the dot kept it, since they hold a tab's icon by its address and the address hadn't changed (seen in Chromium: a second visit asks for no icon at all). `index.html`'s icon links now end in `?v=` and the drawing's hash (`vite.config.js#iconMark`), so this change and any later one is fetched at the next visit. And `public/favicon.ico` (16, 32, 48, from `render-icons.mjs`) is new: without it `vercel.json` answered `/favicon.ico` with the app's page. It is left out of the precache. `check-build` holds both. Seen in Chromium over a production build: a profile holding the dot fetched the new SVG, not the `.ico`. Not seen in Safari or Firefox, nor deployed. |

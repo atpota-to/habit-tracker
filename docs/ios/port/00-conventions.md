@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-155; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-156; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -31,7 +31,7 @@ I-149 that of the web's Trends and Insights, I-150 that of the web's
 consistency pass, I-151 that of a yearly goal on the web, I-152 that of
 the web's Home with trackers and none to log day by day, I-153 that
 of the web's first run asking who can see a check-in, I-154 that of
-a card leaving the web's feed and I-155 that of the web's challenges of
+a card leaving the web's feed and I-156 that of the web's challenges of
 nearly any kind (all fourteen
 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
@@ -721,8 +721,8 @@ fixtures hold. `scripts/check-friends.mjs` asserts the new rules.
 `export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
 Swift changed: the session was on Linux and compiled nothing.
 
-**Challenges of nearly any kind (2027-01-01; web D-54, web plan Phase 29,
-web spec §10.61).** Not carried (I-155), but for the preview. What the specs
+**Challenges of nearly any kind (2027-01-01; web D-55, web plan Phase 29,
+web spec §10.62).** Not carried (I-156), but for the preview. What the specs
 quote that changed on the web: (1) New challenge's Something new has twelve
 kinds (13 §8 has the app's five), the seven new ones set up with New
 tracker's editors (`utils/challengeMake.js`, new), a Counts select for a form
@@ -3910,7 +3910,7 @@ under "A yearly goal" at the end.
 **Raised by a card leaving the web's feed (2027-01-01): I-154**, under "A
 card that leaves the feed" at the end.
 
-**Raised by the web's challenges of nearly any kind (2027-01-01): I-155**,
+**Raised by the web's challenges of nearly any kind (2027-01-01): I-156**,
 under "Challenges of nearly any kind" at the end.
 
 **Copy, identity, accounts**
@@ -5266,9 +5266,9 @@ under "Challenges of nearly any kind" at the end.
   same in both apps. The rule alone could be ported and tested on Linux,
   and was left with the drawing so the two arrive together. Touches 06, 13.
 
-**Challenges of nearly any kind** (web D-54, web plan Phase 29, 2027-01-01)
+**Challenges of nearly any kind** (web D-55, web plan Phase 29, 2027-01-01)
 
-- **I-155 More kinds of challenge, and which tracker counts.** On the web
+- **I-156 More kinds of challenge, and which tracker counts.** On the web
   since 2027-01-01 (the owner's ask): Start something together offers every
   kind but a game, a challenge can say what it counts from another app so a
   joiner's new tracker fills itself in, and you pick which of your trackers
@@ -5295,10 +5295,10 @@ under "Challenges of nearly any kind" at the end.
 
 ## Review notes
 
-**Challenges of nearly any kind (2027-01-01; web D-54).** The front matter
+**Challenges of nearly any kind (2027-01-01; web D-55).** The front matter
 says what the web changed. Only the preview's index
 (`PreviewAppView.leaderboard`) and the template's `connection` property are carried; `export-trackerkit-data.mjs` was run and wrote
-four files. §8: I-155 new. The next free numbers are 322 for a ruling and 156
+four files. §8: I-156 new. The next free numbers are 322 for a ruling and 157
 for an owner question.
 
 **Today on a board tile (2027-01-01; web spec §10.60).** The front matter

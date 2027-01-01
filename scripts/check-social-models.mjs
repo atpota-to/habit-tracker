@@ -452,7 +452,7 @@ group('challenge · compatibleTrackers (D-3)', () => {
   ok(compatibleTrackers({ ...vol, value: { ...vol.value, goal: { type: 'reach', basis: 'field', key: 'reps', aggregation: 'sum' } } }, [lifts]).length === 1, 'a bound field')
   ok(compatibleTrackers({ ...vol, value: { ...vol.value, goal: { type: 'reach', basis: 'count' } } }, [lifts]).length === 1, 'a row count')
   // A challenge inside a group's space takes trackers in that same space, then
-  // those in your public repo (D-54); never one in another space.
+  // those in your public repo (D-55); never one in another space.
   const inGroup = ch({ substrate: 'number', visibility: 'unlisted', goal: { type: 'reach', aggregation: 'sum' }, template: { unit: 'km', scale: 1 } }, `${GROUP}/${MIRA}/${NS}.challenge/c2`, GROUP)
   const groupRun = T('number', 'grun', { ...run.value, visibility: 'unlisted' }, { space: GROUP })
   const personalRun = T('number', 'prun', { ...run.value }, { space: SPACE })
@@ -536,7 +536,7 @@ group('challenge · measured templates (D-24, D-25)', () => {
     const base = { inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 }
     ok(same(templateFromTracker(mrun), base), `a measured tracker's template ${show(templateFromTracker(mrun))}`)
     ok(same(templateFromTracker(pinned), base), 'a pinned tracker’s template carries no pin')
-    ok(same(templateFromTracker(T('number', 'conn', { ...mrun.value, connection: { collection: 'app.bsky.feed.post', metric: 'count' } })), { inputMethod: 'value', unit: 'm', scale: 3, connection: { collection: 'app.bsky.feed.post', metric: 'count' } }), 'a connected tracker never measures, so no dimension; what it counts is everyone’s (D-54)')
+    ok(same(templateFromTracker(T('number', 'conn', { ...mrun.value, connection: { collection: 'app.bsky.feed.post', metric: 'count' } })), { inputMethod: 'value', unit: 'm', scale: 3, connection: { collection: 'app.bsky.feed.post', metric: 'count' } }), 'a connected tracker never measures, so no dimension; what it counts is everyone’s (D-55)')
     ok(same(templateFromTracker(T('number', 'odd', { ...mrun.value, dimension: 'furlongs' })), { inputMethod: 'value', unit: 'm', scale: 3 }), 'an unknown dimension is left off')
     const pinnedCols = T('dataset', 'pc', {
       inputMethod: 'form',

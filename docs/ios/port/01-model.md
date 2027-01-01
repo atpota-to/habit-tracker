@@ -731,9 +731,9 @@ of 2.2] (the challenge's figure's measure, D-24); `rating` `#rating`;
 `fields` array(**64**) `#field` (the challenge copy: `dimension` and
 `unitOverride`, no `visibility`); `rollups` array(**32**) `#rollup`;
 `milestones` array(**200**) `#milestone`. Never `routes`, `route` or
-`metrics`. Since 2027-01-01 (web D-54) also `connection` `#connection`, what
+`metrics`. Since 2027-01-01 (web D-55) also `connection` `#connection`, what
 a joiner's new tracker counts from another app: read and kept here, not acted
-on (00 §8, I-155). Off-lexicon: `icon` (written when the template is lifted off a
+on (00 §8, I-156). Off-lexicon: `icon` (written when the template is lifted off a
 tracker, read by `joinChallengeByClone`). The keys the app copies are
 exactly `TEMPLATE_KEYS = ['inputMethod','unit','scale','dimension','rating','vocabulary','categories','fields','rollups','milestones']`
 (+ `icon`; `dimension` added at `ddecb23`), and for a workout `entryMode:

@@ -63,7 +63,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-51 | Insights: trends on every tracker, a third view in Trackers, and a challenge's lines | a tracker's page, Trackers, a challenge's page, Home, an area | **decided** 2027-01-01, from a mock-up; built on the web; the numbered details are defaults |
 | D-52 | Counting visits with Vercel Web Analytics | the web app's boot, the privacy policy | **decided** 2027-01-01 (the owner: add it, and change the policy's no-analytics line); built on the web; the numbered details are defaults |
 | D-53 | Trackers is grouped by area until you choose | Trackers' list and board, the Group by select, the iOS app | **decided** 2027-01-01; built; the numbered details are defaults |
-| D-54 | A challenge counts nearly everything a tracker can, with the trackers you have | Start something together, joining, a challenge's More, groups' boards, `sql/036` | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
+| D-55 | A challenge counts nearly everything a tracker can, with the trackers you have | Start something together, joining, a challenge's More, groups' boards, `sql/036` | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -101,7 +101,7 @@ one message and with no mock-up; every numbered detail is a default chosen
 while building, none yet reviewed.
 D-53 (Trackers grouped by area) is the owner's of 2027-01-01, in one sentence;
 its numbered details are defaults chosen while building.
-D-54 (more kinds of challenge, counted with the trackers you have) is the
+D-55 (more kinds of challenge, counted with the trackers you have) is the
 owner's ask of the same day; how it works was left to the build, so every
 numbered detail is a default, none yet reviewed.
 
@@ -2143,7 +2143,7 @@ Trackers is grouped by area until you choose by check-in.**
 
 ---
 
-## D-54 · A challenge counts nearly everything a tracker can
+## D-55 · A challenge counts nearly everything a tracker can
 
 New tracker had grown to a dozen kinds while Start something together still
 offered five from scratch (an amount, a count, yes or no, time, entries), and
@@ -2200,4 +2200,4 @@ ask for a new one.
    and no longer counts. It asks nothing and can be switched back.
 9. **A project is the same steps for everyone.** The board counts the ones
    ticked by hand; a step another tracker ticks can't be worked out by it.
-10. **Not in the iOS app** (iOS spec 00, I-155).
+10. **Not in the iOS app** (iOS spec 00, I-156).

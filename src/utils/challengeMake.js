@@ -1,4 +1,4 @@
-// The kinds a new challenge sets up with New tracker's own editors (D-54): a
+// The kinds a new challenge sets up with New tracker's own editors (D-55): a
 // rating, a workout, a form, a project, Books, Films and what another app
 // counts. Each is a New tracker draft (utils/trackerDraft.js) kept in the
 // challenge's (`draft.make`), less what is a tracker's own and not everyone's:

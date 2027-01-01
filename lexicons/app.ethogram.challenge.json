@@ -189,7 +189,7 @@
         "connection": {
           "type": "ref",
           "ref": "#connection",
-          "description": "for number, what the tracker counts from another app's records in its owner's own repo (Books, Films, plays, posts), so a joiner's tracker fills itself in from their own (decision D-54). Never with connectedAt or backfilledAt, which are each tracker's own."
+          "description": "for number, what the tracker counts from another app's records in its owner's own repo (Books, Films, plays, posts), so a joiner's tracker fills itself in from their own (decision D-55). Never with connectedAt or backfilledAt, which are each tracker's own."
         }
       }
     },

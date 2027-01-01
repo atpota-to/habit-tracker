@@ -280,7 +280,7 @@ function PolarityConfig({ form }) {
  * measured column is in WorkoutEditor's column cards, and its Routes after
  * them, both in settings), a
  * project's steps and due date, a game's scorecard, and what another app
- * counts. `form.shared`: it sets up a challenge everyone joins (D-54), so
+ * counts. `form.shared`: it sets up a challenge everyone joins (D-55), so
  * what is a tracker's own is left out (a step's link, its finish by, its past
  * brought in).
  */

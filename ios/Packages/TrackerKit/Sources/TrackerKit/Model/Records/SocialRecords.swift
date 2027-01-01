@@ -67,8 +67,8 @@ public struct ChallengeTemplate: LexiconObject {
     public var fields: [FieldDef]? { get { read("fields") } set { write("fields", newValue) } }
     public var rollups: [RollupDef]? { get { read("rollups") } set { write("rollups", newValue) } }
     public var milestones: [Milestone]? { get { read("milestones") } set { write("milestones", newValue) } }
-    /// What a joiner's new tracker counts from another app (web D-54). The app
-    /// keeps it and doesn't act on it yet (00 §8, I-155).
+    /// What a joiner's new tracker counts from another app (web D-55). The app
+    /// keeps it and doesn't act on it yet (00 §8, I-156).
     public var connection: ConnectionConfig? { get { read("connection") } set { write("connection", newValue) } }
     /// Off-lexicon (§2.10).
     public var icon: String? { get { read("icon") } set { write("icon", newValue) } }

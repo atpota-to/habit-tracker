@@ -6255,7 +6255,7 @@ export async function joinChallenge({ challengeUri, trackerUri, substrate, joine
   const space = spaceOfUri(challengeUri)
   // The record names the tracker too: a space tracker bound to a public
   // challenge would publish the space, and one from another space would show
-  // it to the group. One in your public repo may count in a group (D-54): only
+  // it to the group. One in your public repo may count in a group (D-55): only
   // the group reads the record that names it.
   if (!canReference(space, trackerUri)) {
     pushToast(LEAK_REFUSED.challenge, 'error')
@@ -6289,7 +6289,7 @@ export async function joinChallenge({ challengeUri, trackerUri, substrate, joine
 // Join by cloning the challenge's template into a fresh PUBLIC tracker that
 // carries the challenge's goal, so everyone competes on an identical metric and
 // the entries are scored on the leaderboard. Falls back to a bare tracker when
-// the challenge has no template. One that fills itself in (D-54) is connected
+// the challenge has no template. One that fills itself in (D-55) is connected
 // to your own records from now, and the challenge's days so far are brought in.
 export async function joinChallengeByClone(challenge, displayName) {
   if (noAccount()) return null
@@ -6367,7 +6367,7 @@ export async function joinChallengeByClone(challenge, displayName) {
   return tracker
 }
 
-// Books or Films in a group (D-54): never kept in a space (D-31), so the new
+// Books or Films in a group (D-55): never kept in a space (D-31), so the new
 // tracker is an ordinary one of yours, Off your profile, which the group's
 // record names. It says nothing of the group: not the challenge's name, its
 // goal, its icon, nor where it was copied from.

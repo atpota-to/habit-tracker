@@ -18,7 +18,7 @@
 // participant record (its rkey is deterministic).
 //
 // With `current` (the tracker you count it with now) it is More's Count it
-// with another tracker instead (D-54): your others that can, no new one, and
+// with another tracker instead (D-55): your others that can, no new one, and
 // Save writes the same participant record again with the one picked.
 //
 // Writes go through the store's offline-first actions.
