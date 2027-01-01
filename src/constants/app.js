@@ -25,6 +25,15 @@ export const APP_NAME = 'Ethogram'
 // it after about 12 characters; the same as the name while that fits.
 export const APP_SHORT_NAME = APP_NAME
 
+// How finished the app is, as a tag beside its name (screens/auth/Brand.jsx,
+// the desktop sidebar) and a line in Settings' About section, the one place
+// that says it on a phone once signed in, where the name isn't drawn. Empty
+// takes both away. Never part of APP_NAME: the manifest, the link cards and
+// what people share keep the plain name. The web only: the App Store turns
+// down an app that calls itself a beta (docs/ios/app-review.md).
+export const APP_STAGE = 'Beta'
+export const APP_STAGE_LINE = APP_STAGE ? `${APP_NAME} is in beta, and parts of it may change.` : ''
+
 // The landing's headline and lede (src/screens/landing/Landing.jsx), the
 // default line wherever a share has no subtitle of its own.
 export const APP_TAGLINE = 'Track anything in your life, alone or with friends.'
