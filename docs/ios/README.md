@@ -175,7 +175,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 317 rulings (§7, C-1 to C-317). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-318, and a new question I-146.
+   free number, C-318, and a new question I-147.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2164,7 +2164,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 145 (I-1 to I-145), each with its options, the
+`00-conventions.md` §8 lists 146 (I-1 to I-146), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2176,6 +2176,13 @@ run's private space) and I-17, I-18, I-20 and I-96 (the Apple Intelligence extra
 C-311 to C-316, the same way. Everything else
 stands on its default until you answer. These matter most:
 
+- **I-146 The Support card, the sheet's pitch and a badge that is a mark**
+  (web plan P18.8, D-47, 2027-01-01): on the web someone who isn't a
+  supporter has a Support card on You and Settings, the sheet shows what is
+  free, what support gives and the two prices, and the supporter badge is a
+  mark with no word that opens a short sheet. Not carried: the app keeps its
+  row, its StoreKit sheet and the heart chip. The other choice is the port,
+  the badge first, once it can be built and seen on a Mac.
 - **I-145 Notifications from Home's bell goes back to Home** (web plan
   P7.9, 2027-01-01): on the web a page under You goes back to where it was
   opened, and one opened from Home stays in Home with its tab lit. Not
@@ -3635,6 +3642,26 @@ What the research could not confirm without Xcode, and what the build found:
     reads those files, so none was run.
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers: C-311 and I-146.
+- 2027-01-01 (Linux cloud session, no Xcode), Support the app on the web (web plan P18.8, D-47, web spec §10.52):
+  - The owner, from a phone shot of the web's Support sheet: the way to it was buried in Settings, and it had no
+    price and little to look at; then that the badge should be a badge with no word, with a sheet behind it. On the
+    web someone who isn't a supporter now has a Support card on You and Settings (and a link in the sidebar), the
+    sheet is a pitch with Stripe's two prices, and the supporter badge is a mark that opens a sheet.
+  - Not carried: the app keeps its Support row, its StoreKit sheet and the chip. `00-conventions.md`'s front matter
+    says what changed (`utils/supportPitch.js`, the status's `prices`, `SupporterBadge.jsx`), 13 §10.4 and §11.2 and
+    24 §5.1 and §8.3 say it where they quote the web, and I-146 is the owner's question (default: left as it is,
+    until it can be built and seen on a Mac).
+  - `utils/limits.js` answers as it did, so `Fixtures/limits.json` holds: `export-trackerkit-data.mjs` was run and
+    wrote nothing (135 files).
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers: C-311 and I-147.
+- 2027-01-01 (Linux cloud session, no Xcode), what a group may not be called under our domain (web D-48):
+  - Carried: three more of the host's refusals have words (`AtGroups.errorWords`), and making a group goes back to
+    the name when it is the name that was refused, as it does to the address (`NewAtGroupState.Landing.refused(Field?)`,
+    `NewAtGroupModel`). The rules are the server's; the app holds none (13 §6.7, `00-conventions.md`'s front matter).
+  - Checked on Linux: `swift test --filter 'AtGroup|PreviewGroup'`, 350 tests in 29 suites, all passing. No file of
+    the app itself changed. Nothing was built with Xcode, run or seen.
+  - `export-trackerkit-data.mjs` was run and wrote nothing (135 files). The next free numbers: C-311 and I-147.
 - 2027-01-01 (Linux cloud session, no Xcode), what the web had and this app didn't, the Apple Intelligence extras, and
   the faults noted and left (PR #223; 00 C-311 to C-317). The owner asked for all of it.
   - **The terms and the account's email** (C-311; 11 §2.19, 13 §11.2): the step before first run, the newsletter's
@@ -3660,4 +3687,4 @@ What the research could not confirm without Xcode, and what the build found:
     session](#next-session-start-here).
   - Not in this: the badge beside your name (I-144) and Notifications from Home's bell (I-145), which are still the
     owner's to ask for.
-  - The next free numbers: C-318 and I-146.
+  - The next free numbers, with what `main` had taken meanwhile: C-318 and I-147.

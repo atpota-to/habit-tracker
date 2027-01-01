@@ -57,6 +57,8 @@ Status key: `open` · `decided` · `deferred`.
 | D-44 | What a pasted link shows | P19.1 to P19.3, `docs/OG.md` | decided |
 | D-45 | Trackers suggested from the other apps an account already uses | first run's ideas step, New tracker's From another app | decided, from a mock-up; the numbered details are defaults |
 | D-46 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
+| D-47 | Support the app: where it is, its price and what its sheet says | You, Settings, the sidebar, the Support sheet, the backend's status | asked for by the owner; the numbered details are defaults |
+| D-48 | What a group may not be called under our domain | New group, a group's edit, `group-host/`, the backend | asked for 2027-01-01; the rules and numbers are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -84,6 +86,11 @@ same day, from a mock-up; its numbered details are defaults chosen while
 building.
 D-46 (levels) is the owner's of the same day too, drafted for them and taken with
 one change.
+D-47 (Support the app, more prominent, with its price) was asked for by the owner
+on 2027-01-01 in one message over a phone shot; where it went and every word are
+defaults chosen while building.
+D-48 (group names under our domain) was asked for by the owner on 2027-01-01; what
+it refuses, and the five a day, are defaults chosen while building.
 
 ---
 
@@ -1654,3 +1661,125 @@ which making more projects gets round, so it is three steps a day instead. And i
 asked for a limit a day on goals besides one a month on each tracker; that is three
 a month across the account, which holds against the same trick and is easier to
 say. Goals reached needed no change to the consumer after all, only the view.
+
+## D-47 · Support the app: where it is, its price and what its sheet says
+
+The owner, 2027-01-01, over a phone shot of the Support sheet: "i think we need
+to put the support the app link someplace more prominent than burried under
+settings? and it needs the real price and a more compelling/visual sales pitch
+than this basic sheet gives". Then, on the first shots: the price should read
+"$5", not "US$5"; and the badge preview on the sheet sat awkwardly, and "the
+badge shouldn't have the word in it but rather be more like a badge and when
+you hover or tap on a badge it brings up a sheet with the details".
+
+**Asked for by the owner.**
+
+- Support the app is somewhere more prominent than a row in the settings list.
+- The sheet says the real price.
+- The sheet makes its case, and shows it, where it had a paragraph and two
+  buttons.
+- An amount reads with the plain symbol, "$5".
+- The supporter badge is a badge, with no word on it, and pressing it says
+  what it is.
+- The words never make "no ads" sound like something support buys.
+
+**Defaults, for the owner to change.**
+
+1. **Where.** A Support card on You, under the level and the badges (in the
+   rail on desktop), and the same card first on Settings. On desktop, a quiet
+   "Support the app" link with the heart over the account in the sidebar, on
+   every page. The row in the settings list is a supporter's alone, where
+   Manage is.
+2. **Not on Home, and no fifth thing in the tab bar.** D-43 has nothing said
+   while there is room, and Home is for the day's check-in. The limit's own
+   sentences, where a limit is met, still carry Support the app.
+3. **For whom.** Everyone who isn't a supporter, where Stripe or Patreon is
+   set up, once their status is known. A supporter sees no card and no link.
+   Nothing dismisses the card.
+4. **The price is read from Stripe** by the backend, from the two prices it
+   is already set to, and sent with the supporter status: no price is written
+   into the app, so changing one in Stripe changes the sheet within ten
+   minutes. A price that couldn't be read is left to Checkout, as it was.
+5. **The pitch is the account's own.** The free trackers as slots filled with
+   the person's own trackers, so what is free and how much of it is used is
+   seen at a glance; what support gives as two ticked lines; the supporter
+   badge previewed beside their own name. No feature list, since no feature
+   is paid (D-43).
+6. **The first words** say how the app is paid for, for everyone: "Ethogram is
+   paid for by the people who use it, not by ads or by selling your data."
+   The first draft opened on "No ads", and the owner said it read as if
+   supporting removed ads; nobody is shown one, so ads are never up front and
+   never among what support gives. The promise is the privacy policy's, and a
+   check holds the two together.
+7. **Monthly is chosen first**, and a year says what it saves ("2 months
+   free", "Save 14%") only where it does.
+8. **One button that names its price**, "Support for $5 a month", and no Not
+   now: the sheet closes by its X, as every sheet does.
+9. **The plain symbol for every reader** ("$5" in the UK too), since the plans
+   have one price in one currency and Checkout names it before anyone pays.
+10. **The badge's mark** is a seal with a heart cut out of it, in ink (people
+    are never coloured), after the name: in a profile's head too, where it was
+    a chip among the level's.
+11. **Its sheet** says whose badge it is and the Support sheet's first words,
+    and offers Support the app only to someone signed in who isn't a
+    supporter. Your own thanks you and leads to your support.
+12. **A hover says the word and a press opens the sheet.** A sheet on hover
+    would open whenever the pointer crossed a feed.
+13. **Web only.** The iOS app sells through the App Store and shows StoreKit's
+    prices; its row, sheet and badge stay as they were (iOS spec 00, I-146).
+
+Built on the server and the web the same day (P18.8). What it leaves open is
+spec §10.52.
+
+---
+
+## D-48 · What a group may not be called under our domain
+
+**Question.** Anyone with an Atmosphere account may start a group on our host, and
+its address is ours: `<name>.ethogram.app`. The host refused only about 125 exact
+words. The owner (2027-01-01): "We should probably put into some place some more
+limitations and safeguards on people creating group names with our domain. I think
+there's still plenty of ways in which people create, offensive usernames or scammy
+things." Which names, and where is it held?
+
+**Where.** In front of the host itself. A group can be started from our app, from
+the host's console or from any other app that speaks `org.atgrp.*`, so a rule in our
+app or backend alone is one an abuser walks round. group-host 0.16.0 has no setting
+for it, and changing its source would mean building and keeping a fork. So a small
+gate of ours reads the calls that name a group and passes on the rest
+(`group-host/gate.cjs`). The backend holds the same rules for a quicker answer.
+
+**The rules** (defaults; `group-host/README.md`, "Names nobody may take", has the
+table):
+
+1. **An address is stricter than a name.** It is a place of ours to whoever reads
+   it. A name is the group's own words, shown inside an app.
+2. **Refused in both**: slurs, sexual content, abuse of children,
+   pro-eating-disorder words (a habit tracker draws them), and passing for us or for
+   any company's support desk.
+3. **Refused in an address only**: swearing, `ethogram` anywhere, a company's name
+   alone, and the words of a sign-in page beside anything. So
+   `password-free` and `official-birders` are refused too; the address is one word to
+   change, and the name can still say it.
+4. **Groups about a company are fine** with any other word (`strava-runners`), and
+   so are groups for getting through something ("Quit Porn").
+5. **Five new groups a day for one person.** Enough for anyone; it is what stops
+   someone taking a hundred good names.
+6. **The refusal never says which word.** "That address can’t be used here. Try
+   another."
+7. **Operators are exempt** where they sign the call themselves (`atgrp`), so names
+   of ours stay ours to take.
+8. **Nothing is taken back.** A group already here keeps its address and name.
+
+**What this doesn't settle.**
+
+- **What gets through.** The lists are English and plain, and a determined person
+  gets past any list. Taking a group down (`atgrp admin group takedown`) is for that,
+  and the terms allow it.
+- **Hearing about one.** A group's page has no Report. The backend would already take
+  one; it is a row in a menu and a place to look at them.
+- **Approving groups by hand.** `GROUP_HOST_INVITE_REQUIRED=true` lets only people the
+  operators admit start one. It is the strongest answer and closes New group to
+  everyone else; worth it only if the gate proves too little.
+- **Challenge, area and profile names.** They are records in people's own repos, not
+  under our domain, and are held to nothing but reports.

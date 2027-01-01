@@ -853,7 +853,11 @@ export function groupErrorWords(err, fallback = 'That didn’t work.') {
     case 'HandleTaken':
       return 'That address is taken. Try another.'
     case 'InvalidHandle':
-      return 'That address can’t be used here.'
+      return 'That address can’t be used here. Try another.'
+    case 'NameNotAllowed':
+      return 'That name can’t be used here. Try another.'
+    case 'RateLimitExceeded':
+      return 'That’s too many for now. Try again later.'
     case 'NotAllowed':
       return 'This group host doesn’t let you start groups.'
     case 'NoGroupHost':

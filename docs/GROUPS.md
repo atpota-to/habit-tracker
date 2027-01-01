@@ -49,7 +49,9 @@ Three things, all needed:
    `group-host/README.md` is how to run one of our own, at
    `groups.ethogram.app` with groups at `<name>.ethogram.app`. That host is
    installed (2026-12-31) and is the one production names, so New group
-   starts groups there; its first group is `community.ethogram.app`.
+   starts groups there; its first group is `community.ethogram.app`. What a
+   group there may not be called is ours to say: "Names under our domain",
+   below.
 
 Two more pieces are optional and light up on their own once their parts are
 there:
@@ -238,6 +240,28 @@ remembers either way, so the invite stays gone.
   under `fyi.opensocial.*`, which differ in places. The app speaks only
   `org.atgrp.*`; a group on such a host won't read here.
 
+## Names under our domain
+
+A group started on our own host gets an address under `ethogram.app`, so an
+offensive one, or one that passes for a bank or for us, would be ours (D-48).
+`group-host/names.cjs` holds the rules for the address and for the group's
+name; `group-host/README.md`, "Names nobody may take", says what they refuse
+and how to change them. They are read twice:
+
+- **On the droplet**, by a gate in front of the host (`group-host/gate.cjs`),
+  for every app that calls it, with a limit of five new groups a day for one
+  person.
+- **In our backend**, from a copy (`backend/lib/group-names.js`):
+  `/groups/rpc` before it starts a group, and `/groups/act` before it writes a
+  group's `org.atgrp.about`, when the group is on `GROUP_HOST_URL`'s host. A
+  group on another host is named by that host's rules, not ours.
+
+A refusal is `InvalidHandle` for the address and `NameNotAllowed` for the
+name, and New group says so and goes to that field
+(`utils/atgroups.js#groupErrorWords`). The gate answers other apps with
+`InvalidHandle` and `InvalidRequest`, which the host's console shows as they
+are, and says an address it would refuse isn't free (`checkAddress`).
+
 ## The picture
 
 A group's `about.avatar` is a blob in its meta space, not in a public repo,
@@ -320,6 +344,9 @@ and in again asks afresh.
   backend's space reads drop a record, or an author, the authority took down
   in that space (SPACES.md). A role can still be given the spec's
   `authModerate` set, for the host's own tools.
+- **Reporting a group** from its page. The reports the app keeps
+  (`docs/MODERATION.md`) take any account's DID, a group's too, but no screen
+  offers it yet.
 - **Labelers**: a group's `org.atgrp.labeler` record isn't read or written.
 - **Searching groups** by name: Find a group lists the newest declarations;
   there's no search over them yet.
@@ -332,8 +359,9 @@ and in again asks afresh.
 - Backend: `lib/config.js` (the flags and scopes), `lib/group-oauth.js` (the
   per-person group sessions), `api/groups/[action].js` (`/groups/*`),
   `lib/spaces.js` (the credentialed reads, the takedown filter),
-  `lib/space-notify.js` and `api/space-notify.js` (served at `/xrpc/*`: invites by push);
-  `scripts/check-groups.mjs`.
+  `lib/space-notify.js` and `api/space-notify.js` (served at `/xrpc/*`: invites by push),
+  `lib/group-names.js` (a copy of `group-host/names.cjs`);
+  `scripts/check-groups.mjs`, and `scripts/check-group-names.mjs` at the root.
 - SQL: `029_group_notify.sql` (private: the inbox registrations),
   `030_group_declarations.sql` (public: the declarations the consumer
   indexes), `031_groups_account_deletion.sql` (account deletion and the sweep

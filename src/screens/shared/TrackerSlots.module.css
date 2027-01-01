@@ -1,0 +1,30 @@
+/*
+ * The free trackers as slots (D-47, not drawn): one row of them up to twelve,
+ * two even rows past that (the columns are the component's, by the count),
+ * each at most 30px and square, 6px apart, so ten fit a 304px card and a
+ * 314px sheet at full size and twelve shrink to fit. A slot in use is the
+ * tracker's tint with its emoji; an empty one a dashed outline (spec 2.3's
+ * "still to come").
+ */
+.slots {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.slot {
+  aspect-ratio: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* The ledger cell's corner (10px at 30px) at whatever size twelve to a row leaves. */
+  border-radius: 32%;
+  border: 1.5px dashed var(--line-field);
+  overflow: hidden;
+}
+
+.slot[data-filled] {
+  border: 0;
+  background: var(--l-tint);
+}

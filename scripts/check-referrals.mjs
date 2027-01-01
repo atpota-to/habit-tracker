@@ -615,12 +615,17 @@ await check('friendsFeed: your merged items keep the AppView’s supporter flag'
 
 /* --------------------------------------------------------- the badge, copy */
 
-await check('the supporter badge: D15’s chip, neutral, named by its words', () => {
+await check('the supporter badge: a mark, neutral, named Supporter, and a press says what it means (D-47)', () => {
   const badge = read('src/screens/you/SupporterBadge.jsx')
   const profile = read('src/screens/profile/Profile.jsx')
-  ok(/tone=\{xs \? 'badge' : 'neutral'\}/.test(badge) && /Icons\.heart/.test(badge) && />\s*Supporter\s*</.test(badge), 'neutral chip, heart, the word')
-  ok(/Chip tone="neutral" size="sm" icon=\{<Icons\.heart size=\{14\} \/>\}[^>]*>\s*Supporter/.test(profile), 'the profile head draws the same chip')
-  ok(!/color=|data-label|brick/.test(badge.replace(/^\s*\/\/.*$/gm, '')), 'never coloured')
+  const code = badge.replace(/^\s*\/\/.*$/gm, '')
+  ok(/Icons\.supporter/.test(code) && !/<Chip\b/.test(code) && !/>\s*Supporter\s*</.test(code), 'the seal mark, no chip and no word on it')
+  ok(/aria-label=\{SUPPORTER_BADGE_NAME\}/.test(code) && /title=\{SUPPORTER_BADGE_NAME\}/.test(code) && /aria-haspopup="dialog"/.test(code), 'a button named Supporter, which a pointer resting on it reads too')
+  ok(/openSupporter\(\{ name, own \}\)/.test(code) && /stopPropagation\(\)/.test(code), 'a press opens its sheet, and never the card round it')
+  ok(/still \?/.test(code) && /className="sr"> · \{SUPPORTER_BADGE_NAME\}/.test(code), 'inside a link it is the mark alone, still named')
+  ok(/<SupporterBadge name=\{[^}]+\} inline \/>/.test(profile) && !/>\s*Supporter\s*</.test(profile), 'the profile head wears the same mark after the name, not a chip')
+  ok(!/color=|data-label|brick/.test(code), 'never coloured')
+  ok(/<SupporterBadge size="xs" still \/>/.test(read('src/screens/leaderboard/Leaderboard.jsx')), 'a leaderboard row is a link, so its mark is not a button')
   for (const f of ['src/screens/you/You.jsx', 'src/screens/friends/FriendCard.jsx', 'src/screens/friends/FeedThread.jsx', 'src/screens/leaderboard/Leaderboard.jsx']) ok(/SupporterBadge/.test(read(f)), `${f} wears it`)
   ok(/useSupporterSet\(board\.rows/.test(read('src/screens/leaderboard/Leaderboard.jsx')), 'the leaderboard asks once for its rows')
 })
