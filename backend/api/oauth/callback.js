@@ -18,13 +18,13 @@
  * NATIVE_HTTPS_REDIRECTS or NATIVE_REDIRECT_URIS), and the session goes there,
  * e.g. `https://app.example/oauth/native?session=…&did=…`, which the app's
  * ASWebAuthenticationSession intercepts (a custom scheme's, any app that
- * claims the scheme: why login.js forces consent for that kind). An error
- * goes there as well whenever the sign-in's own state
- * could still be read (a denial, a failed code exchange), so the app's sheet
- * closes on it; one whose state is gone (expired, already spent) can't say
- * where it came from and lands on the web as before. No error redirect ever
- * carries a session. With neither list set, every answer here is what it
- * was before native sign-in.
+ * claims the scheme: why login.js forces consent for that kind).
+ *
+ * An error goes back where the sign-in began too, web or native, whenever its
+ * own state could still be read (a denial, a failed code exchange): the app's
+ * sheet closes on it, and a shared page someone signed in from is still there.
+ * One whose state is gone (expired, already spent) can't say where it came
+ * from and lands on the web's root. No error redirect ever carries a session.
  */
 
 const oauthClient = require('../../lib/oauth-client');
@@ -42,14 +42,13 @@ function withError(base, message) {
   return url.toString();
 }
 
-// The native app's redirect a sign-in's own state (our JSON, as the library
-// hands it back) names, or null. Only an exact native entry (either kind) is
-// ever returned, so with none set this is always null.
-function nativeRedirectIn(appState) {
+// Where a sign-in's own state (our JSON, as the library hands it back) says it
+// began, or null: an address of the web app's, or the native app's exact one.
+function beganAt(appState) {
   if (typeof appState !== 'string') return null;
   try {
     const redirect = JSON.parse(appState)?.redirect_uri;
-    return config.isAllowedNativeRedirect(redirect) ? redirect : null;
+    return config.isAllowedRedirect(redirect) ? redirect : null;
   } catch {
     return null;
   }
@@ -105,15 +104,15 @@ module.exports = async (req, res) => {
   }
 
   // Determine default frontend URL based on state or config
-  let defaultFrontendUrl = config.frontendUrl;
+  const defaultFrontendUrl = config.frontendUrl;
 
   // The library's one-shot state key, and who is asking. Read out here so the
   // catch below can tell a repeat of a finished callback from a real failure.
   const params = new URLSearchParams(req.url.split('?')[1]);
   const stateKey = params.get('state');
   const userAgent = req.headers['user-agent'];
-  // This sign-in's own state (our JSON) once the library has read it, so a
-  // native sign-in that fails after that goes back to the app.
+  // This sign-in's own state (our JSON) once the library has read it, so one
+  // that fails after that goes back where it began.
   let appState = null;
 
   try {
@@ -123,31 +122,9 @@ module.exports = async (req, res) => {
       const errorDescription = params.get('error_description');
       console.error(`❌ [Callback] OAuth error: ${error} - ${errorDescription}`);
 
-      // With native redirects set, the sign-in's state says where a denial
-      // goes: a native sign-in's to the app (never with a session), anyone
-      // else's to the web's root as before. Answered at once: a denial never
-      // has a completed twin to wait for.
-      if (config.allowedNativeRedirects.length) {
-        const native = nativeRedirectIn(await stateOfDenial(params));
-        return res.redirect(withError(native || defaultFrontendUrl, errorDescription || error));
-      }
-
-      // Try to get redirect URI from state even on error. (Kept as it was:
-      // the state param is the library's key, never this JSON, so a real
-      // sign-in's denial lands on the root.)
-      const stateParam = params.get('state');
-      if (stateParam) {
-        try {
-          const stateData = JSON.parse(stateParam);
-          if (stateData.redirect_uri && config.isAllowedFrontend(stateData.redirect_uri)) {
-            defaultFrontendUrl = stateData.redirect_uri;
-          }
-        } catch (e) {
-          // Ignore state parsing errors
-        }
-      }
-
-      return res.redirect(withError(defaultFrontendUrl, errorDescription || error));
+      // Answered at once: a denial never has a completed twin to wait for.
+      const began = beganAt(await stateOfDenial(params));
+      return res.redirect(withError(began || defaultFrontendUrl, errorDescription || error));
     }
 
     // Process OAuth callback using the official client
@@ -256,9 +233,8 @@ module.exports = async (req, res) => {
       ? 'This sign-in link has expired or was already used. Please sign in again.'
       : error.message;
 
-    // A native sign-in whose state was read (the code exchange or the issuer
-    // check failed, or the session couldn't be kept) goes back to the app.
-    const native = nativeRedirectIn(error.appState ?? appState);
-    res.redirect(withError(native || defaultFrontendUrl, message));
+    // One whose state was read (the code exchange or the issuer check failed,
+    // or the session couldn't be kept) goes back where it began.
+    res.redirect(withError(beganAt(error.appState ?? appState) || defaultFrontendUrl, message));
   }
 };

@@ -25,13 +25,15 @@ import { CALLBACK_PARAMS, readCallbackQuery } from '../../oauth-client-backend.j
 import { SAMPLE_FILES, sampleFiles } from './fixtures/build.mjs'
 
 /**
- * --spaces [on|off] (P8.3): `{ mode, next }`, `mode` 'on' (serve atproto
- * Spaces: the bare flag) or 'off' (serve none, as a plain run does, and say
- * so: a device where spaces don't work, for --variant private-fields), and
- * `next` the index of the last word read. The word is the flag's only when
- * it is exactly on or off: a target is a path or a shortcut, never either.
+ * --spaces [on|off|early] (P8.3): `{ mode, next }`, `mode` 'on' (serve
+ * atproto Spaces: the bare flag), 'off' (serve none, as a plain run does, and
+ * say so: a device where spaces don't work, for --variant private-fields) or
+ * 'early' (serve them to a sign-in whose grant lists only what the personal
+ * space held before D-50), and `next` the index of the last word read. The
+ * word is the flag's only when it is exactly one of them: a target is a path
+ * or a shortcut, never either.
  */
-export const SPACES_MODES = ['on', 'off']
+export const SPACES_MODES = ['on', 'off', 'early']
 export function parseSpaces(argv, i) {
   const word = argv[i + 1]
   if (SPACES_MODES.includes(word)) return { mode: word, next: i + 1 }
@@ -485,9 +487,10 @@ const NONCE_PARAM = 'signin'
  * app shouldn't send (a redirect_uri with no nonce, so the app would refuse
  * the token, or one that carries `ref` or the trip's other params);
  * `redirect` is the path + query the app asked to come back to, the nonce
- * included.
+ * included. `fail` (--sign-in fail): the account's host was told no, so it
+ * comes back with `error` and nobody signed in.
  */
-export function loginAnswer(params, { origin, token, did }) {
+export function loginAnswer(params, { origin, token, did, fail = false }) {
   const get = (k) => (typeof params?.get === 'function' ? params.get(k) : params?.[k]) || ''
   const handle = get('handle')
   const raw = get('redirect_uri') || get('redirect_url')
@@ -506,8 +509,11 @@ export function loginAnswer(params, { origin, token, did }) {
     !back.searchParams.get(NONCE_PARAM) && `sign-in asked to come back to ${redirect} with no ${NONCE_PARAM} nonce (oauth-client-backend.js#signIn puts one on; without it the app refuses the token)`,
     carried.length && `sign-in asked to come back to ${redirect}, which carries ${carried.join(', ')} (returnPathFor drops them)`,
   ].filter(Boolean)
-  back.searchParams.set('session', token)
-  back.searchParams.set('did', did)
+  if (fail) back.searchParams.set('error', 'access_denied')
+  else {
+    back.searchParams.set('session', token)
+    back.searchParams.set('did', did)
+  }
   return {
     response: { status: 302, contentType: 'text/plain', headers: { location: back.toString(), 'cache-control': 'no-store' }, body: '' },
     problem: problems.length ? problems.join('; ') : null,
@@ -615,6 +621,7 @@ export function flagSuffix(sc = {}) {
   const units = sc.units && ['units', sc.units.device && 'device', sc.units.system].filter(Boolean).join('-')
   return [
     sc.accounts && 'accounts',
+    sc.spacesEarly && 'early',
     sc.social && 'social',
     sc.appview && `appview-${sc.appview}`,
     pds,
@@ -629,6 +636,7 @@ export function flagSuffix(sc = {}) {
     sc.moderator && 'moderator',
     sc.moderated && `moderated-${words(sc.moderated)}`,
     sc.bskyProfile && 'bsky-profile',
+    sc.pictures && 'pictures',
     sc.offline && 'offline',
     sc.updating && (sc.updating === 'reload' ? 'updating-reload' : 'updating'),
     load,
@@ -708,7 +716,7 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     shoot.mjs's: the request is held)
  * `state` is per browser context ({ blobs: 0 }).
  */
-export function bffExtra(route, { http, xrpc = '', postData, stripe, limits = null, prices = null, now = new Date(), failWrites = null, report = null, state }) {
+export function bffExtra(route, { http, xrpc = '', postData, query = null, stripe, limits = null, prices = null, now = new Date(), failWrites = null, report = null, state }) {
   const failed = failedWrite(route, { http, xrpc, postData, failWrites })
   if (failed) return failed
   const refused = route === '/moderation/report' && http === 'POST' ? reportAnswer(report) : null
@@ -738,6 +746,11 @@ export function bffExtra(route, { http, xrpc = '', postData, stripe, limits = nu
   if ((route === '/api/stripe/create-checkout-session' || route === '/api/stripe/create-portal-session') && http === 'POST') {
     return { status: 204, contentType: 'text/plain', headers: { 'x-preview-redirect': stripeUrl(route, postData) }, body: '' }
   }
+  // A photo on a private entry (D-50): the bytes this run uploaded.
+  if (route === '/spaces/blob') {
+    const photo = state.photos?.get(query?.get('cid'))
+    return photo ? { status: 200, contentType: photo.type, body: photo.bytes } : json({ success: false, error: 'Blob not found', code: 'BlobNotFound' }, 400)
+  }
   if (route === '/oauth/upload-blob') {
     let b = {}
     try {
@@ -746,7 +759,9 @@ export function bffExtra(route, { http, xrpc = '', postData, stripe, limits = nu
     const n = ++state.blobs
     const bytes = Buffer.from(String(b.blob || ''), 'base64')
     const digest = createHash('sha256').update(bytes).update(`#${n}`).digest('hex')
-    return json({ success: true, data: { blob: { $type: 'blob', ref: { $link: `bafkreipreview${digest.slice(0, 40)}` }, mimeType: b.encoding || 'image/jpeg', size: bytes.length || 1 } } })
+    const cid = `bafkreipreview${digest.slice(0, 40)}`
+    ;(state.photos ||= new Map()).set(cid, { bytes, type: b.encoding || 'image/jpeg' })
+    return json({ success: true, data: { blob: { $type: 'blob', ref: { $link: cid }, mimeType: b.encoding || 'image/jpeg', size: bytes.length || 1 } } })
   }
   return null
 }
@@ -806,6 +821,7 @@ export function describeWrite(route, { http, xrpc, postData }) {
   if (route === '/oauth/proxy' && xrpc) {
     if (/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc) || /^com\.atproto\.(space\.(createSpace|updateSpace|deleteSpace)|memberspace\.(putMembers|removeMembers))$/.test(xrpc)) {
       const where = [body.space, body.collection && `${body.collection}/${body.rkey || '(new)'}`].filter(Boolean).join(' ')
+      if (Array.isArray(body.writes)) return clip(`${xrpc} ${body.writes.map((w) => `${String(w?.$type).split('#')[1]} ${w?.collection}/${w?.rkey}`).join(', ')}`)
       const keys = keyFields(body.record)
       return `${xrpc} ${where}${keys.length ? ` [${keys.join(' ')}]` : ''}${body.record ? ` ${clip(JSON.stringify(body.record))}` : ''}`
     }

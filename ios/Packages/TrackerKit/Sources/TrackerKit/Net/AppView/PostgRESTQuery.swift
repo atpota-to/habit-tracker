@@ -77,9 +77,11 @@ public struct PostgRESTQuery: Sendable, Hashable {
     /// `or=(<filters>)`, the filters as they are; a value inside one goes through `quoted`.
     public func or(_ filters: String) -> Self { adding("or", "(" + filters + ")") }
 
-    /// A second `order` sorts within the first.
-    public func order(_ column: String, ascending: Bool = true) -> Self {
-        setting("order") { ($0.map { $0 + "," } ?? "") + column + (ascending ? ".asc" : ".desc") }
+    /// A second `order` sorts within the first. Where a null goes is the
+    /// database's to say until `nullsFirst` does.
+    public func order(_ column: String, ascending: Bool = true, nullsFirst: Bool? = nil) -> Self {
+        let nulls = nullsFirst.map { $0 ? ".nullsfirst" : ".nullslast" } ?? ""
+        return setting("order") { ($0.map { $0 + "," } ?? "") + column + (ascending ? ".asc" : ".desc") + nulls }
     }
 
     public func limit(_ n: Int) -> Self { setting("limit") { _ in String(n) } }

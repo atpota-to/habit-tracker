@@ -56,7 +56,7 @@ await group('app collections match the record lexicons', () => {
 await group('space-only collections (P8.3, P8.4): the personal space holds them, the base never asks to write them', () => {
   const personal = JSON.parse(readFileSync(join(root, 'lexicons', 'app.ethogram.personal.json'), 'utf8')).defs.main.collections
   const group = JSON.parse(readFileSync(join(root, 'lexicons', 'app.ethogram.group.json'), 'utf8')).defs.main.collections
-  ok(same([...S.SPACE_ONLY_COLLECTIONS].sort(), ['app.ethogram.entryPart', 'app.ethogram.folderPart']), 'a row\'s private part and an area\'s')
+  ok(same([...S.SPACE_ONLY_COLLECTIONS].sort(), ['app.ethogram.entryPart', 'app.ethogram.folderPart', 'app.ethogram.privateSettings']), 'a row\'s private part, an area\'s and the private settings')
   ok(S.SPACE_ONLY_COLLECTIONS.every((n) => personal.includes(n)), 'each is declared by the personal space')
   ok(S.SPACE_ONLY_COLLECTIONS.every((n) => !group.includes(n)), 'and by no group space')
   const base = S.baseScopeTokens({ extraTokens: ['space:x'] })
@@ -287,7 +287,7 @@ await group('email sending: Resend, opt-ins, unsubscribe', async () => {
           q.filters.push((r) => ids.some(([c, v]) => r[c] === v))
           return api
         },
-        order() { return api },
+        order(c, { ascending = true, nullsFirst = !ascending } = {}) { q.order = [...(q.order || []), { c, ascending, nullsFirst }]; return api },
         limit(n) { q.limit = n; return api },
         then(resolve) {
           if (!(name in tables)) return resolve({ data: null, error: { code: '42P01', message: `relation "${name}" does not exist` } })
@@ -297,7 +297,15 @@ await group('email sending: Resend, opt-ins, unsubscribe', async () => {
             updates.push({ name, patch: q.patch, n: rows.length })
             return resolve({ data: null, error: null })
           }
-          return resolve({ data: rows.slice(0, q.limit || rows.length), error: null })
+          const by = (a, b) => {
+            for (const { c, ascending, nullsFirst } of q.order || []) {
+              if ((a[c] ?? null) === (b[c] ?? null)) continue
+              if (a[c] == null || b[c] == null) return (a[c] == null) === nullsFirst ? -1 : 1
+              return (a[c] < b[c] ? -1 : 1) * (ascending ? 1 : -1)
+            }
+            return 0
+          }
+          return resolve({ data: [...rows].sort(by).slice(0, q.limit || rows.length), error: null })
         },
       }
       return api
@@ -337,6 +345,14 @@ await group('email sending: Resend, opt-ins, unsubscribe', async () => {
   const failing = fakeDb({ trackerapp_account_emails: [{ ...accounts[0], notify_sent_until: '2026-12-10T00:00:00Z' }], trackerapp_notifications: notes, trackerapp_block_records: [] })
   const f = await R.runDigest({ now, db: failing, config, send: async () => ({ ok: false, status: 500, error: 'x' }) })
   ok(f.failed === 1 && failing.updates.length === 0, 'a failed send leaves the mark for the next run')
+  // More accounts than one run reads: whoever has waited longest goes first, so the next run begins with the rest.
+  const many = Array.from({ length: 503 }, (_, i) => ({ did: `did:plc:m${String(i).padStart(3, '0')}`, email: `m${i}@b.co`, email_confirmed: true, notify_opt_in: true, notify_opt_in_at: '2026-12-01T00:00:00Z', notify_sent_until: i === 502 ? null : '2026-12-10T00:00:00Z' }))
+  const manyDb = fakeDb({ trackerapp_account_emails: many, trackerapp_notifications: [], trackerapp_block_records: [] })
+  const waiting = () => many.filter((a) => a.notify_sent_until !== new Date(now).toISOString() && a.notify_sent_until !== new Date(now + 1000).toISOString()).map((a) => a.did)
+  await R.runDigest({ now, db: manyDb, config, send })
+  ok(waiting().join() === 'did:plc:m499,did:plc:m500,did:plc:m501', 'one never mailed goes before any, then the oldest marks')
+  await R.runDigest({ now: now + 1000, db: manyDb, config, send })
+  ok(waiting().length === 0, 'the run after reaches the ones the first had no room for')
   ok((await R.runDigest({ now, db, config: { ...config, configured: false }, send })).accounts === 0, 'unconfigured: nothing read or sent')
   // With sql/032 the view of both kinds of block is read: a Bluesky block
   // that counts here leaves its notifications out too.

@@ -1254,6 +1254,7 @@ await check('private-fields (P8.3): a variant that brings metrics, refused with 
   ok(buildFixture(PREVIEW_DID, now, { variant: 'private-fields,measured,evening:done,journal' }).snapshot.entryParts.length > 0, 'and combines with the rest')
   // --spaces [off]: the word is the flag's only when it is on or off.
   eq([F.parseSpaces(['--spaces', 'off'], 0), F.parseSpaces(['--spaces', 'on'], 0), F.parseSpaces(['--spaces', '/friends'], 0), F.parseSpaces(['--spaces'], 0)], [{ mode: 'off', next: 1 }, { mode: 'on', next: 1 }, { mode: 'on', next: 0 }, { mode: 'on', next: 0 }])
+  eq(F.parseSpaces(['--spaces', 'early'], 0), { mode: 'early', next: 1 }, 'a sign-in from before D-50')
   const problem = (o) => F.privateFieldsProblem({ variantFlags, ...o })
   ok(/needs --spaces .* or --spaces off/.test(problem({ variant: 'private-fields' }) || ''), 'private-fields alone is refused')
   eq([problem({ variant: 'private-fields', spaces: true }), problem({ variant: 'private-fields', spacesOff: true }), problem({ variant: 'metrics' }), problem({ variant: null }), problem({ variant: 'nonsense' })], [null, null, null, null, null], 'served, off, or not the variant (an unknown one is buildFixture’s to refuse)')
@@ -1286,7 +1287,7 @@ await check('private-fields (P8.3): a variant that brings metrics, refused with 
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   const help = shoot('--help').stdout
   ok(readme.includes('| `private-fields` |') && readme.includes('**`--spaces off`**') && readme.includes('--writes') && readme.includes('challenge:"Easy rides"') && readme.includes('detail:Mira/Swim'), 'the README has the variant, --spaces off, --writes and the shortcuts')
-  ok(help.includes('--spaces [off]') && help.includes('--writes') && help.includes('private-fields (brings metrics'), '--help has them too')
+  ok(help.includes('--spaces [off|early]') && help.includes('--writes') && help.includes('private-fields (brings metrics'), '--help has them too')
 })
 
 await check("private-fields: Ride's Heart rate private and Calories off its profile, Strength's RPE off its profile on every row; the entries never carry a heart rate", () => {
@@ -2325,8 +2326,8 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   const root = fileURLToPath(new URL('..', import.meta.url))
   const urls = F.lazyModuleUrls(root)
   const loaders = (readFileSync(`${root}/src/app/screens.jsx`, 'utf8').match(/import\('\.\.\/screens\//g) || []).length
-  ok(loaders > 20 && urls.length === loaders + 9, `every LOADERS screen and the nine other lazies (${urls.length} of ${loaders} + 9)`)
-  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/shared/WhoCanSeeSheet.jsx', '/src/screens/settings/SupportSheet.jsx', '/src/screens/you/SupporterSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), who can see a copy (D-35), supporting the app (D-43), a supporter badge’s sheet (D-47), the landing')
+  ok(loaders > 20 && urls.length === loaders + 13, `every LOADERS screen and the thirteen other lazies (${urls.length} of ${loaders} + 13)`)
+  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/shared/WhoCanSeeSheet.jsx', '/src/screens/settings/SupportSheet.jsx', '/src/screens/you/SupporterSheet.jsx', '/src/screens/palette/Palette.jsx', '/src/screens/palette/ShortcutsSheet.jsx', '/src/screens/trackers/NewArea.jsx', '/src/screens/boards/BoardSheets.jsx', '/src/screens/moderation/ModerateSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), who can see a copy (D-35), supporting the app (D-43), a supporter badge’s sheet (D-47), the palette, the shortcuts sheet and the palette’s New area and New board (D-49), a moderator’s confirm (D-52), the landing')
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })
 
@@ -2833,6 +2834,43 @@ await check('deterministic: the same moment gives the same fixture and the same 
   const { createHash } = nodeCrypto
   const f = buildFixture(PREVIEW_DID, now, { variant: 'routes', spacesMode: 'on' })
   eq(fresh.stdout, createHash('sha256').update(JSON.stringify([f.records, f.snapshot, buildSpaceFixture(PREVIEW_DID, now, { variant: 'routes' }), S.buildSocialFixture(f, now).repos])).digest('hex'), `routes, in a fresh process ${fresh.stderr}`)
+})
+
+await check('the two searches run by themselves, as the iOS app’s exporter runs them', () => {
+  const text = readFileSync(new URL('./preview/shoot.mjs', import.meta.url), 'utf8')
+  const block = (from, to) => text.slice(text.indexOf(from), text.indexOf(to))
+  const { books, films } = new Function(`${block('const FAKE_BOOKS = [', '// Wikidata\'s films as the harness')}${block('const FAKE_FILMS = [', '// A believable empty answer')}return { books: fakeBookSearch, films: fakeFilmSearch }`)()
+  eq([books('clarke').books.map((b) => b.title), films('mwapi:search "arrival"').results.bindings.length], [['Piranesi', 'Jonathan Strange & Mr Norrell', 'The Ladies of Grace Adieu'], 3])
+})
+
+await check('--pictures: each picture at the addresses its server knows, flat and the same at any size, and nowhere else', async () => {
+  const P = await import('./preview/pictures.mjs')
+  const { OWN_BSKY_PDS, makeSocialNet: netOf } = await import('./preview/socialNet.mjs')
+  const f = buildFixture(PREVIEW_DID, now, { variant: 'library' })
+  const people = S.buildSocialFixture(f, now)
+  P.addPictures(f, people)
+  const miraDid = [...people.directory.values()].find((p) => p.key === 'mira').did
+  const answer = P.makePictures({ faces: true, did: f.did, recordsOf: (did) => Object.values(people.repos[did] || {}) })
+  const at = (url) => answer(new URL(url))?.status ?? null
+  const book = f.records['buzz.bookhive.book'].find((r) => r.value.title === 'Piranesi').value
+  const own = people.repos[miraDid]['app.ethogram.profile'][0].value.avatar.ref.$link
+  const cover = book.cover.ref.$link
+  const face = P.faceOf(f.did)
+  eq(f.snapshot.profile.value.avatar.ref.$link, face.split('/').pop(), 'Alex’s own is the one imported from Bluesky')
+  eq([face, face.replace('/avatar/', '/avatar_thumbnail/'), `https://cdn.bsky.app/img/feed_thumbnail/plain/${f.did}/${cover}`].map(at), [200, 200, 200])
+  eq([`${OWN_BSKY_PDS}/xrpc/com.atproto.sync.getBlob?did=${f.did}&cid=${cover}`, `${S.SOCIAL_PDS}/xrpc/com.atproto.sync.getBlob?did=${miraDid}&cid=${own}`].map(at), [200, 200], 'the whole file, on its owner’s host')
+  eq(
+    [face.replace('/avatar/', '/avatar_small/'), face.replace(f.did, miraDid), `https://cdn.bsky.app/img/feed_thumbnail/plain/${miraDid}/${cover}`, `${S.SOCIAL_PDS}/xrpc/com.atproto.sync.getBlob?did=${f.did}&cid=${cover}`, 'https://i.gr-assets.com/nobody.jpg'].map(at),
+    [400, 400, 400, 400, 404],
+    'a size it hasn’t, another’s picture, another host: wrong',
+  )
+  const { thumbnail, cover: whole } = P.coverOf(3)
+  eq([thumbnail, whole, thumbnail.replace('_SY75_', '_SY800_'), thumbnail.replace('_SY75_', '_SY90_')].map(at), [200, 200, 200, 404], 'the catalogue’s own')
+  const colour = (url) => answer(new URL(url)).body.toString('latin1').split('PLTE')[1].slice(0, 3)
+  ok(colour(face) === colour(face.replace('/avatar/', '/avatar_thumbnail/')), 'a shot is the same whichever size drew it')
+  eq(P.makePictures()(new URL(face)), null, 'off, nothing but the catalogue is answered')
+  const view = async (faceOf) => JSON.parse(netOf({ directory: people.directory, repos: people.repos, did: f.did, faceOf }).handle(new URL(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${miraDid}`), 'fetch').body).avatar
+  eq([await view(P.faceOf), await view(null)], [P.faceOf(miraDid), undefined])
 })
 
 console.log(`\ncheck-preview-social: ${passed} passed${gaps ? `, ${gaps} known gap(s) against the artboards (README "Known gaps")` : ''}${failed ? `, ${failed} failed` : ''}`)

@@ -63,7 +63,8 @@ import Testing
 
     @Test func inferSpace() {
         #expect(infer("entry", ["tracker": .string(Self.sp)]) == V.personal)
-        #expect(infer("dashboard.widget", ["tracker": .string(Self.sp)]) == nil)
+        #expect(infer("dashboard.widget", ["tracker": .string(Self.sp)]) == nil, "a chart is kept where its board is")
+        #expect(infer("dashboard.widget", ["dashboard": .string(V.uri(in: V.personal, "dashboard", "b"))]) == V.personal)
         #expect(infer("comment", ["subject": .string(V.uri(in: V.personal, "entry", "e1"))]) == nil)
         #expect(infer("comment", ["subject": .string(V.uri(in: V.group, "entry", "e1"))]) == V.group)
         #expect(infer("entry", ["tracker": .string(Self.run)]) == nil)

@@ -19,7 +19,6 @@ import {
   REMINDER_KINDS,
   REMINDER_LABEL,
   REMINDER_COPY,
-  PRIVACY_LINE_REMINDING,
   reminderEligibility,
   reminderSchedule,
   reminderFingerprint,
@@ -28,7 +27,6 @@ import {
   pushSupportFrom,
   reminderRow,
   reminderPrivacy,
-  deviceReminds,
 } from '../src/utils/reminders.js'
 import { occurrencesFor } from '../src/utils/checkin.js'
 
@@ -191,7 +189,7 @@ group('the row, state by state', () => {
 })
 
 group('the words', () => {
-  const lines = [REMINDER_LABEL, PRIVACY_LINE_REMINDING, reminderPrivacy('times'), reminderPrivacy('random'), ...Object.values(REMINDER_COPY)]
+  const lines = [REMINDER_LABEL, reminderPrivacy('times'), reminderPrivacy('random'), ...Object.values(REMINDER_COPY)]
   for (const l of lines) {
     ok(!/[—!]/.test(l), `no em dash or exclamation mark: “${l}”`)
     // Sentence case: a capital only to start a sentence (iPhone is a name).
@@ -204,20 +202,13 @@ group('the words', () => {
   }
   ok(REMINDER_LABEL === 'Remind me on this device', 'the label says it is this device only')
   ok(reminderPrivacy('times').includes('times') && reminderPrivacy('random').includes('window'), 'times, or the window')
-  for (const p of [reminderPrivacy('times'), reminderPrivacy('random'), PRIVACY_LINE_REMINDING]) {
+  for (const p of [reminderPrivacy('times'), reminderPrivacy('random')]) {
     ok((p.match(/\./g) || []).length === 1 && p.endsWith('.'), `one sentence: “${p}”`)
   }
   ok(/server/.test(reminderPrivacy('times')) && /not to your public records/.test(reminderPrivacy('times')), 'says where they go and where they don’t')
   ok(!/encrypt|private\b/i.test(reminderPrivacy('times')), 'never calls it encrypted or private')
-  ok(/not the times/.test(PRIVACY_LINE_REMINDING), 'the When line stays true with reminders on')
   ok(REMINDER_COPY.ios.startsWith('Add the app to your home screen first') && !/iPhone|iPad/.test(REMINDER_COPY.ios), 'the home screen words name no device (iPhone and iPad both)')
   ok(!/^Turning this on/.test(reminderPrivacy('times')) && /^Reminders send/.test(reminderPrivacy('times')), 'the privacy sentence is true with the switch on or off')
-})
-
-group('the check-ins privacy line follows the device', () => {
-  ok(deviceReminds({ checkins: { evening: { times: ['20:30'], remind: true } } }) === true, 'one check-in reminding: the server may hold its times')
-  ok(deviceReminds({ checkins: { evening: { times: ['20:30'] }, mood: { remind: false } } }) === false, 'none reminding: the times stay on the device')
-  ok(deviceReminds({}) === false && deviceReminds(null) === false, 'nothing known: none')
 })
 
 console.log('')

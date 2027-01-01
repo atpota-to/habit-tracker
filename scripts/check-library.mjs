@@ -6,7 +6,8 @@
  * this app doesn't own kept), the plan of a film's writes in order, the
  * catalogue answers as the sheets read them, the bare dates Popfeed stores
  * read as the day they name, west of Greenwich too, and which read of a
- * library its page keeps (state/libraryStore.js, bundled with esbuild).
+ * library its page keeps and what it shows after a save
+ * (state/libraryStore.js, bundled with esbuild).
  *
  *   node scripts/check-library.mjs     → exits 0, prints a line per group
  */
@@ -17,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import * as L from '../src/utils/library.js'
 import { deriveEntries, recordLocalDate } from '../src/utils/connection.js'
 import { filmQuery, filmsFromSparql } from '../src/services/catalogService.js'
-import { runOps } from '../src/services/libraryService.js'
+import { runOps, sizedCovers, uploadCover } from '../src/services/libraryService.js'
 import { grantAllowsWrite } from '../oauth-client-backend.js'
 import { rowReading, tileModel } from '../src/utils/boardTiles.js'
 import { rowReading as homeRowReading, trackerSubtitle } from '../src/utils/homeModel.js'
@@ -326,7 +327,138 @@ await group('running a plan: in order, a failure undoes this run’s creates', a
   ok(good.ok && good.written.length === 3 && same(calls, ['create r1', 'create r2', 'put r3 old']), 'in order, the put naming the version it replaces')
   calls.length = 0
   const bad = await runOps(agent(3), DID, ops)
+  ok(same(bad.written, []) && bad.done === 0, 'nothing of it stayed')
   ok(!bad.ok && bad.error.code === 'InvalidSwap' && same(calls, ['create r1', 'create r2', 'put r3 old', 'delete r2', 'delete r1']), 'the put refused: the two creates undone, newest first')
+})
+
+await group('a new film’s records go in one commit, or one at a time where the host won’t take them together', async () => {
+  const host = ({ together = null, single = null, gone = false } = {}) => {
+    const calls = []
+    const on = (name, fails) => async (p) => {
+      const back = name === 'together' && p.writes.every((w) => w.$type.endsWith('#delete'))
+      calls.push(name === 'together' ? `${back ? 'take back' : 'together'} ${p.writes.map((w) => w.rkey).join(' ')}` : `${name} ${p.rkey}`)
+      if (back && gone) throw new Error('offline')
+      if (back) return { data: { results: [] }, limit: null }
+      const error = typeof fails === 'function' ? fails(p) : fails
+      if (error) throw error
+      return name === 'together' ? { data: { results: p.writes.map((w) => ({ uri: `at://${DID}/${w.collection}/${w.rkey}`, cid: `c-${w.rkey}` })) }, limit: null } : { data: { uri: `at://${DID}/${p.collection}/${p.rkey}`, cid: `c-${p.rkey}` } }
+    }
+    const sent = []
+    const repo = { applyWrites: async (p) => (sent.push(p), on('together', together)(p)), createRecord: on('create', single), putRecord: on('put'), deleteRecord: on('delete', gone && new Error('offline')) }
+    return { calls, sent, agent: { com: { atproto: { repo } } } }
+  }
+  const says = (status, code) => Object.assign(new Error('x'), { status, code })
+  let n = 0
+  const ops = L.planFilmSave({ logs: [], reviews: [], items: [], lists: [] }, { ...L.filmForm({ today: TODAY }), stars: 8 }, ARRIVAL, { now: NOW, tid: () => `t${++n}` })
+  const rkeys = ops.map((o) => o.rkey)
+  ok(ops.length === 4 && ops.every((o) => o.op === 'create'), 'the first film with stars: its review, its log, the list and its item')
+
+  const good = host()
+  const res = await runOps(good.agent, DID, ops)
+  ok(same(good.calls, [`together ${rkeys.join(' ')}`]), 'one call')
+  ok(good.sent[0].repo === DID && same(good.sent[0].writes.map((w) => [w.$type, w.collection, w.value]), ops.map((o) => ['com.atproto.repo.applyWrites#create', o.collection, o.record])), 'the same records as ever')
+  ok(res.ok && same(res.written.map((w) => [w.op, w.uri, w.cid]), ops.map((o) => [o, `at://${DID}/${o.collection}/${o.rkey}`, `c-${o.rkey}`])), 'each answer with its own write')
+  const quiet = host()
+  quiet.agent.com.atproto.repo.applyWrites = async () => ({ data: { commit: { cid: 'x' } }, limit: null })
+  const unsaid = await runOps(quiet.agent, DID, ops)
+  ok(unsaid.ok && unsaid.written.every((w) => w.cid === null && w.uri), 'a host that gives no cids: saved, and read again before the sheet goes')
+
+  for (const e of [says(400, 'InvalidRequest'), says(404, 'XRPCNotSupported'), says(501, 'MethodNotImplemented')]) {
+    const no = host({ together: e })
+    const one = await runOps(no.agent, DID, ops)
+    ok(one.ok && same(no.calls.slice(1), rkeys.map((k) => `create ${k}`)), `${e.status}: one at a time, in order`)
+  }
+  const bad = host({ together: says(400, 'InvalidRecord'), single: (p) => p.rkey === rkeys[2] && says(400, 'InvalidRecord') })
+  const why = await runOps(bad.agent, DID, ops)
+  ok(!why.ok && why.error.code === 'InvalidRecord' && same(bad.calls.slice(-2), [`delete ${rkeys[1]}`, `delete ${rkeys[0]}`]), 'and one of them refused: undone as ever')
+
+  for (const e of [says(403, 'SCOPE_MISSING'), says(401, 'OAUTH_SESSION_MISSING'), says(429, 'RateLimitExceeded')]) {
+    const no = host({ together: e })
+    const out = await runOps(no.agent, DID, ops)
+    ok(!out.ok && out.error === e && no.calls.length === 1, `${e.status}: none landed, and the sheet says why`)
+  }
+  for (const e of [new TypeError('Failed to fetch'), says(503, 'UpstreamFailure'), says(408)]) {
+    for (const gone of [false, true]) {
+      const lost = host({ together: e, gone })
+      const out = await runOps(lost.agent, DID, ops)
+      ok(!out.ok && out.error === e && same(lost.calls.slice(1), [`take back ${rkeys.join(' ')}`]), `${e.message} ${e.status || ''}: none may be left behind by a lost answer, nor the sheet held for a call each`)
+    }
+  }
+
+  const alone = host()
+  await runOps(alone.agent, DID, ops.slice(0, 1))
+  await runOps(alone.agent, DID, [ops[0], { op: 'delete', collection: 'a.b.c', rkey: 'old', swap: 'v1' }])
+  ok(same(alone.calls, [`create ${rkeys[0]}`, `create ${rkeys[0]}`, 'delete old']), 'one record, or a plan that replaces something, goes as it did')
+})
+
+await group('a new book’s cover: a sized one, and never in the way of the save', async () => {
+  // As Bookhive's search gives them (sampled 2027-01-01: 82 of 84 hits had both).
+  const DIR = 'https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1609095173i/'
+  const book = { cover: `${DIR}50202953.jpg`, thumbnail: `${DIR}50202953._SY75_.jpg` }
+  ok(same(sizedCovers(book.cover, book.thumbnail), [`${DIR}50202953._SY800_.jpg`, `${DIR}50202953._SX318_.jpg`]), 'the size in the small one’s address, asked for larger')
+  ok(same(sizedCovers(book.cover, `${DIR}50202953._SX50_.jpg`), sizedCovers(book.cover, book.thumbnail)), 'a width as a height')
+  const odd = [
+    [`${DIR}52718613SY75_.jpg`, `${DIR}52718613._SX50_SY75_.jpg`, 'two sizes'],
+    [`${DIR}1.jpg`, `${DIR}2._SY75_.jpg`, 'another file'],
+    [`${DIR}1.jpg`, `${DIR}1.jpg`, 'no size in it'],
+    [`${DIR}1.jpg`, null, 'none'],
+    [null, `${DIR}1._SY75_.jpg`, 'no cover'],
+  ]
+  for (const [cover, thumbnail, what] of odd) ok(same(sizedCovers(cover, thumbnail), []), `no sized address made up: ${what}`)
+
+  const wasFetch = globalThis.fetch
+  const wasTimeout = globalThis.setTimeout
+  /** What is uploaded, and what was asked for, where the image server answers each address as told. */
+  const upload = async (answers, { cover, thumbnail } = book, { refuse = false } = {}) => {
+    const asked = []
+    const sent = []
+    globalThis.fetch = async (url, { signal } = {}) => {
+      const name = url.slice(DIR.length).replace('50202953', '')
+      asked.push(name)
+      const a = answers[name]
+      if (a === 'hangs') {
+        await new Promise((_, no) => {
+          if (signal.aborted) no(signal.reason)
+          signal.addEventListener('abort', () => no(signal.reason))
+        })
+      }
+      if (a === undefined) throw new TypeError('Failed to fetch')
+      if (typeof a === 'number') return new Response(new Blob([new Uint8Array(a)], { type: 'image/jpeg' }), { headers: { 'content-type': 'image/jpeg' } })
+      return new Response('x', a)
+    }
+    const agent = {
+      uploadBlob: async (bytes, { encoding }) => {
+        if (refuse) throw new Error('502')
+        sent.push([bytes.length, encoding])
+        return { data: { blob: { ref: bytes.length } } }
+      },
+    }
+    try {
+      const got = await uploadCover(agent, cover, { thumbnail })
+      return { asked, sent, got: got?.ref ?? null }
+    } finally {
+      globalThis.fetch = wasFetch
+      globalThis.setTimeout = wasTimeout
+    }
+  }
+  const TALL = '._SY800_.jpg'
+  const NARROW = '._SX318_.jpg'
+  const WHOLE = '.jpg'
+  const notFound = { status: 404 }
+  const page = { headers: { 'content-type': 'text/html' } }
+  ok(same(await upload({ [TALL]: 58687, [WHOLE]: 598247 }), { asked: [TALL], sent: [[58687, 'image/jpeg']], got: 58687 }), 'the sized one alone is fetched and kept')
+  ok((await upload({ [TALL]: 757807, [NARROW]: 34909 })).got === 34909, 'a file handed over as it is: the smaller size')
+  ok((await upload({ [TALL]: 757807, [NARROW]: notFound })).got === 757807, 'with no smaller one, that file, as before')
+  ok((await upload({ [TALL]: 4531566, [NARROW]: 57726 })).got === 57726 && (await upload({ [TALL]: 4531566 })).got === null, 'one too big to keep is kept small, or not at all')
+  for (const [what, a] of [['not there', notFound], ['a page in its place', page], ['no answer', undefined]]) {
+    ok(same(await upload({ [TALL]: a, [WHOLE]: 52974 }), { asked: [TALL, WHOLE], sent: [[52974, 'image/jpeg']], got: 52974 }), `the sized one ${what}: the whole file, as the catalogue gave it`)
+  }
+  ok(same((await upload({ [WHOLE]: 9365 }, { cover: book.cover, thumbnail: null })).asked, [WHOLE]), 'no size known: the whole file at once')
+  ok(same(await upload({}), { asked: [TALL, WHOLE], sent: [], got: null }), 'none to be had: the book is saved without one')
+  ok((await upload({ [TALL]: 58687 }, book, { refuse: true })).got === null, 'nor does an upload that fails stop it')
+  ok(same((await upload({}, { cover: 'http://covers.example/1.jpg', thumbnail: null })).asked, []), 'only https is asked')
+  globalThis.setTimeout = (fn) => wasTimeout(fn, 0)
+  ok(same(await upload({ [TALL]: 'hangs', [WHOLE]: 'hangs' }), { asked: [TALL, WHOLE], sent: [], got: null }), 'an image server that hangs is left')
 })
 
 await group('the head with no goal: this year, this month', () => {
@@ -353,7 +485,7 @@ await group('the count after a read: record values, never whole rows', async () 
   const { readFileSync } = await import('node:fs')
   const src = readFileSync(new URL('../src/state/trackerStore.js', import.meta.url), 'utf8')
   const body = src.slice(src.indexOf('export function syncLibraryCount'), src.indexOf('export function networkAccount'))
-  ok(/records\.map\(\(r\) => \(r && r\.value && r\.uri \? r\.value : r\)\)/.test(body), 'syncLibraryCount hands the sync the values of the rows the page read')
+  ok(/rows\.map\(\(r\) => \(r && r\.value && r\.uri \? r\.value : r\)\)/.test(body), 'syncLibraryCount hands the sync the values of the rows the page read')
   // What it counts: a finished book on the day it was finished, from values.
   const rows = [
     { uri: 'at://did:plc:me/buzz.bookhive.book/a', value: { status: 'buzz.bookhive.defs#finished', finishedAt: '2026-10-07T19:00:00.000Z' } },
@@ -485,16 +617,19 @@ if (esbuild) {
   const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
   // The store with its reads, its account and React stubbed: each read waits
   // to be answered by hand.
-  const F = (globalThis.__lib = { did: 'did:plc:me', reads: [], counts: [], effects: [] })
+  const F = (globalThis.__lib = { did: 'did:plc:me', reads: [], counts: [], over: [], effects: [] })
   const stub = {
     'src/services/libraryService.js': `const F = globalThis.__lib
 export const listCollections = (agent, did) => new Promise((resolve, reject) => F.reads.push({ did, resolve, reject }))
-export const runOps = async () => ({ ok: true, written: [] })`,
+export const runOps = (agent, did, ops) => F.run(ops, did)`,
     'src/state/syncStore.js': 'export const useOnline = () => globalThis.__lib.online !== false',
     'src/state/trackerStore.js': `const F = globalThis.__lib
 export const networkAccount = () => (F.did ? { did: F.did, agent: {} } : null)
 export const getTrackerState = () => ({ trackers: [{ uri: 'at://t', substrate: 'number', value: { inputMethod: 'value', connection: F.connection } }] })
-export const syncLibraryCount = (t, rows) => F.counts.push(rows.map((r) => r.uri))`,
+export const syncLibraryCount = (t, rows, { was = null, began } = {}) => {
+  F.counts.push(rows.map((r) => r.uri))
+  F.over.push(was ? was.map((r) => r.uri) : began)
+}`,
   }
   F.connection = L.libraryConnection('books')
   const abs = Object.fromEntries(Object.entries(stub).map(([k, v]) => [path.join(ROOT, k), v]))
@@ -524,12 +659,47 @@ export const syncLibraryCount = (t, rows) => F.counts.push(rows.map((r) => r.uri
     ],
   })
   const S = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
-  const shelf = (uri) => ({ 'buzz.bookhive.book': { records: [{ uri, value: {} }], capped: false } })
+  const BOOK = L.BOOKHIVE_BOOK
+  const shelf = (...rows) => ({ [BOOK]: { records: rows.map((r) => (typeof r === 'string' ? { uri: r, value: {} } : r)), capped: false } })
   const settle = () => new Promise((r) => setTimeout(r, 0))
-  const held = () => S.useLibrary('books').records?.['buzz.bookhive.book']?.map((r) => r.uri)
+  const rows = () => S.useLibrary('books').records?.[BOOK]
+  const held = () => rows()?.map((r) => r.uri)
+  // The host's answer to each write, in order: its address and a cid of its own.
+  let cids = 0
+  const landed = async (ops, did) => ({ ok: true, written: ops.map((op) => ({ op, uri: `at://${did}/${op.collection}/${op.rkey}`, cid: op.op === 'delete' ? null : `cid${++cids}` })) })
   const fresh = (did = 'did:plc:me') => {
     S.resetLibraries()
-    Object.assign(F, { did, reads: [], counts: [], effects: [], online: true })
+    Object.assign(F, { did, reads: [], counts: [], over: [], effects: [], online: true, run: landed })
+  }
+  const at = (rkey) => `at://did:plc:me/${BOOK}/${rkey}`
+  const kept = (rkey, value, cid = `${rkey}-1`) => ({ uri: at(rkey), cid, value })
+  const HELD = [kept('b', { hiveId: 'bk_b', title: 'Emma' }), kept('a', { hiveId: 'bk_a', title: 'Persuasion' })]
+  const add = (rkey, hiveId) => [{ op: 'create', collection: BOOK, rkey, record: { hiveId } }]
+  /** The shelf as a page read it. */
+  const opened = async () => {
+    fresh()
+    const page = S.loadLibrary('books')
+    F.reads[0].resolve(shelf(...HELD))
+    await page
+    F.counts.length = 0
+  }
+  /** With a global set for a while, and put back as it was. */
+  const during = async (name, value, run) => {
+    const was = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { value, configurable: true })
+    try {
+      return await run()
+    } finally {
+      if (was) Object.defineProperty(globalThis, name, was)
+      else delete globalThis[name]
+    }
+  }
+  /** Has this settled, without waiting for it to? */
+  const answered = async (p) => {
+    let done = false
+    p.then(() => (done = true))
+    await settle()
+    return done
   }
 
   await group('a save’s own read is never one that began before it', async () => {
@@ -545,6 +715,102 @@ export const syncLibraryCount = (t, rows) => F.counts.push(rows.map((r) => r.uri
     F.reads[0].resolve(shelf('before'))
     await page
     ok(same(held(), ['after']) && same(F.counts, [['after']]), 'the older read, last to answer, changes nothing and counts nothing')
+  })
+
+  await group('a save shows what was written, and doesn’t wait for the library to be read again', async () => {
+    await opened()
+    const saved = S.saveLibrary('books', add('c', 'bk_c'))
+    ok((await answered(saved)) && F.reads.length === 2, 'it lets go when the write lands, with the read under way')
+    ok(same(held(), ['c', 'b', 'a'].map(at)) && /^cid/.test(rows()[0].cid) && rows()[1] === HELD[0], 'the new book first, under the cid the host gave it, the others as they were')
+    ok(same(F.counts, [['c', 'b', 'a'].map(at)]) && same(F.over.at(-1), ['b', 'a'].map(at)), 'and counted, as a change to what was held: a load may have counted more since')
+    // The read behind it answers 502.
+    F.reads[1].reject(new Error('502'))
+    await settle()
+    const now = S.useLibrary('books')
+    ok(now.status === 'ready' && !now.refreshing && !!L.findBook(rows(), 'bk_c'), 'that read failing loses nothing: adding the book again finds it, and never makes a second')
+
+    await opened()
+    const edit = { hiveId: 'bk_a', title: 'Persuasion', stars: 9 }
+    await S.saveLibrary('books', [{ op: 'put', collection: BOOK, rkey: 'a', record: edit, swap: 'a-1' }])
+    ok(same(held(), ['b', 'a'].map(at)) && rows()[1].value === edit && /^cid/.test(rows()[1].cid), 'an edit in its own place, with the cid the next one names')
+    await S.saveLibrary('books', [{ op: 'delete', collection: BOOK, rkey: 'b', swap: 'b-1' }])
+    ok(same(held(), [at('a')]) && same(F.counts.at(-1), [at('a')]), 'a book removed is gone, and not counted')
+    // What the other app holds stays the truth.
+    F.reads.at(-1).resolve(shelf(kept('d', { hiveId: 'bk_d' }), HELD[1]))
+    await settle()
+    ok(same(held(), ['d', 'a'].map(at)) && same(F.counts.at(-1), ['d', 'a'].map(at)) && typeof F.over.at(-1) === 'number', 'the read behind a save replaces what was shown, and counts it whole')
+  })
+
+  await group('a save never loses what the one before it wrote', async () => {
+    await opened()
+    await S.saveLibrary('books', add('c', 'bk_c'))
+    await S.saveLibrary('books', add('d', 'bk_d'))
+    F.reads[1].resolve(shelf(kept('c', { hiveId: 'bk_c' }), ...HELD))
+    await settle()
+    ok(same(held(), ['d', 'c', 'b', 'a'].map(at)), 'the first save’s read, landing after the second wrote, changes nothing')
+    await during('navigator', { onLine: false }, async () => {
+      await S.saveLibrary('books', add('e', 'bk_e'))
+      F.reads[2].resolve(shelf(kept('d', { hiveId: 'bk_d' }), kept('c', { hiveId: 'bk_c' }), ...HELD))
+      await settle()
+      ok(F.reads.length === 3 && same(held(), ['e', 'd', 'c', 'b', 'a'].map(at)), 'nor where the connection went with the answer, and no read could follow')
+    })
+  })
+
+  await group('a save whose answers don’t say what is there waits for the read', async () => {
+    const waits = async (what, run, ops = add('c', 'bk_c')) => {
+      F.run = run
+      const before = F.reads.length
+      const saved = S.saveLibrary('books', ops)
+      ok(!(await answered(saved)) && F.reads.length === before + 1 && !held()?.includes(at('c')), what)
+      F.reads.at(-1).resolve(shelf('after'))
+      ok(same((await saved).ok, (await run(ops, 'did:plc:me')).ok) && same(held(), ['after']), `${what}: what it read`)
+    }
+    await opened()
+    await waits('a plan that failed', async () => ({ ok: false, error: new Error('x'), done: 1 }))
+    await opened()
+    await waits('a write answered with no cid', async (ops, did) => ({ ok: true, written: (await landed(ops, did)).written.map((w) => ({ ...w, cid: null })) }))
+    fresh()
+    await waits('no records held', landed)
+  })
+
+  await group('what landed of a plan that failed part way shows, though the read after it fails', async () => {
+    await opened()
+    const edit = { hiveId: 'bk_a', title: 'Persuasion', stars: 9 }
+    F.run = async (ops, did) => ({ ok: false, error: new Error('x'), done: 1, written: (await landed(ops.slice(0, 1), did)).written })
+    const saved = S.saveLibrary('books', [{ op: 'put', collection: BOOK, rkey: 'a', record: edit, swap: 'a-1' }, { op: 'delete', collection: BOOK, rkey: 'b', swap: 'b-1' }])
+    await settle()
+    ok(same(held(), ['b', 'a'].map(at)) && rows()[1].value === edit && F.counts.length === 1, 'the edit that landed, there and counted before the read answers')
+    F.reads.at(-1).reject(new Error('offline'))
+    ok(!(await saved).ok && S.useLibrary('books').status === 'ready' && rows()[1].value === edit && /^cid/.test(rows()[1].cid), 'and after it failed, under the cid the next edit names')
+    fresh()
+    const first = S.loadLibrary('books')
+    F.reads[0].reject(new Error('offline'))
+    await first
+    const blind = S.saveLibrary('books', add('c', 'bk_c'))
+    await settle()
+    F.reads[1].reject(new Error('offline'))
+    await blind
+    ok(held() === undefined && S.useLibrary('books').status !== 'ready', 'a shelf never read is not said to hold one book')
+  })
+
+  await group('a save’s answer is never another account’s', async () => {
+    for (const [what, leave, flag] of [
+      ['a switch', () => (F.did = 'did:plc:two')],
+      ['a sign-out', () => ((F.did = null), S.resetLibraries())],
+      ['a deletion', () => {}, 'tracker-deleting-did:plc:me'],
+    ]) {
+      await opened()
+      let land
+      F.run = (ops, did) => new Promise((r) => (land = () => r(landed(ops, did))))
+      const res = await during('localStorage', { getItem: (k) => (k === flag ? '{}' : null), setItem() {}, removeItem() {} }, () => {
+        const saved = S.saveLibrary('books', add('c', 'bk_c'))
+        leave()
+        land()
+        return saved
+      })
+      F.did = 'did:plc:me'
+      ok(res.ok && F.reads.length === 1 && F.counts.length === 0 && !held()?.includes(at('c')), `${what} while it was being written: nothing shown, counted or read`)
+    }
   })
 
   await group('a read begun by one account is never another’s', async () => {

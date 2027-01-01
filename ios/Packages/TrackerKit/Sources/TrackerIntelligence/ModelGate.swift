@@ -5,17 +5,7 @@
 #if canImport(FoundationModels)
 import Foundation
 import FoundationModels
-
-public enum IntelligenceState: String, Sendable, Equatable, CaseIterable {
-    case ready
-    /// Apple Intelligence is off in Settings.
-    case turnedOff
-    case notThisDevice
-    /// Its model is still on the way, or was cleared to make room.
-    case preparing
-    case languageUnsupported
-    case unknown
-}
+import TrackerKit
 
 public enum ModelGate {
     public static func state(model: SystemLanguageModel = .default, locale: Locale = .current) -> IntelligenceState {

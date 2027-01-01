@@ -15,6 +15,9 @@ import Foundation
 @MainActor protocol StoreTimers: AnyObject {
     /// A steady reading that never goes back; only differences mean anything.
     var now: Duration { get }
+    /// `Math.random()`: how far over its time a wait may run, so that many
+    /// phones don't ask at once.
+    var spread: Double { get }
     /// `setTimeout(fire, delay)`.
     func after(_ delay: Duration, _ fire: @escaping @MainActor () -> Void) -> StoreTimer
 }
@@ -25,6 +28,7 @@ import Foundation
     private let start = ContinuousClock.now
 
     var now: Duration { start.duration(to: .now) }
+    var spread: Double { .random(in: 0 ..< 1) }
 
     func after(_ delay: Duration, _ fire: @escaping @MainActor () -> Void) -> StoreTimer {
         let task = Task { @MainActor in

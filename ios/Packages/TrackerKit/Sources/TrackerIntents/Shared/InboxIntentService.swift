@@ -165,6 +165,11 @@ public struct InboxIntentService: TrackerIntentService {
         throw IntentFailure.openApp
     }
 
+    public func logRow(trackerID: String, values: String, note: String?, day: Date) async throws -> LoggedRow {
+        _ = try tracker(trackerID)
+        throw IntentFailure.openApp
+    }
+
     @discardableResult public func setDone(trackerID: String, done: Bool, day: Date) async throws -> DayBefore? {
         let (did, tracker) = try loggable(trackerID, .number, called: "number")
         guard tracker.inputMethod == InputMethod.toggle.rawValue else {

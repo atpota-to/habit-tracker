@@ -4,11 +4,11 @@ Faults in the web app, its backend, its tools and its preview harness that
 turned up while the iOS app was built, from 18 December 2026 on. Most were
 mended on both sides in three rounds, on 25 and 26 December, and each mend was
 read and tried again by someone else; two in the backend followed with the
-groups, on 28 December, three on the 31st (one in a connection's paths, one
-in a challenge's rule, and one that went with the helper it was in) and one
-on 1 January 2027, in a moderator's lists. First what
-is still a fault, with why it
-is left; then what was mended. A letter or a number keeps its meaning, so a
+groups, on 28 December; three on the 31st, one in a connection's paths, one in a
+challenge's rule, and one that went with the helper it was in; and on 1 January
+the nine with two people running one group, one in the iOS app's load, and three
+in a moderator's controls. First
+what is still a fault, with why it is left; then what was mended. A letter or a number keeps its meaning, so a
 reference to one still finds it.
 
 **The web's fixes are live**: #183 took them to `main` on 27 December 2026, and
@@ -44,19 +44,6 @@ apps have the fault, so mend both.
   units. Run. iOS: the same. *Left:* one choice ends both, every figure in 0 to
   9 with the region's comma and point (`numberingSystem: 'latn'`), and it
   changes what those readers have always seen for whole numbers (I-28).
-
-### Mended in the web, not yet in the iOS app
-
-- **AY. A private part made on another device while this one reads is
-  deleted.** A load reads the parts after the trackers and folders they name.
-  A form with a private column and its first row, or an area with a private
-  tracker, made elsewhere in between has its part read and not its tracker or
-  folder, and the load's sweep deletes the part as one whose tracker is gone:
-  the private value, or the area's private trackers and order, is lost. Run,
-  web; read, iOS: `TrackerStore+Load.swift`, `goneParts` and
-  `goneFolderParts`. In the web a part is now deleted only when a load begun
-  after the one that found it so finds it so again
-  (`src/state/trackerStore.js#stillGone`, `check-sync`).
 
 ### Left for good reasons
 
@@ -123,13 +110,6 @@ apps have the fault, so mend both.
   (`atgroups.js#invitesFrom`). Run. iOS was right: it counts as over. *Left:*
   the spec allows nothing but a date there, and the group's host refuses an
   invite that is over.
-- **AB. A group whose own host went quiet reads as an empty one.** Its profile
-  and its roster are taken from an answer marked `partial`, so the page shows no
-  name and no members, says it was read, and that is kept for the next launch;
-  and Set up tracking, asked then, makes the group a second space
-  (`groupStore.js#loadProfile`, `#loadRoster`, `#setUpTracking`). Read. iOS was
-  right. *Left:* the host has to answer for the group's credential and then not
-  for its records, and the next read puts all but the second space right.
 - **AC. An invite dated years ahead hides every notification until then**, once
   they are marked read: the group that sends it writes its date, and what is
   read is everything up to the newest row (`notificationStore.js#markAllRead`).
@@ -147,40 +127,11 @@ apps have the fault, so mend both.
   was typing; and a host that didn't answer once is taken for none until the page
   is loaded again (`NewGroup.jsx`, `groupStore.js#loadHost`). Read. iOS was right
   (00 C-294). *Left:* what was typed is kept, and a reload asks again.
-- **AF. Of two people running a group, the last to save puts back what the other
-  changed.** What the page last read is written whole: a member's roles, taken
-  off them elsewhere, come back with another box ticked, and someone who left is
-  put back in; a role gets back the permissions it lost; the details, a rule, and
-  every rule a new order touches, go back to the words this page had; a role made
-  with a name taken since goes over that one; and letting in someone already in
-  takes the roles they were given (`groupStore.js#setRoles`, `#saveRole`,
-  `#saveGroupProfile`, `#saveRule`, `#setRuleOrder`, `#admit`). Who takes part is
-  read again first, but every role is written: one that another app lets only
-  read loses that, or gets to write (`atgroups.js#withRolesTakingPart`, which
-  `check-atgroups` holds to it). The last one run, the rest read. iOS was the
-  same, and is mended (00 C-297). *Left:* it takes two admins with the same page
-  open, and `check-atgroups` holds `withRolesTakingPart` to what it does, so the
-  two change together.
-- **AG. A group can get two spaces for its trackers.** Set up tracking goes by
-  the roster the page holds, so two admins who press it make one each, as does
-  one who presses it again while the one that follows signing in as the group is
-  still being made (`groupStore.js#setUpTracking`). Read. iOS had the second of
-  the two, and is mended. *Left:* the app reads the oldest, so nothing kept there
-  is lost, only what was begun in the other.
-- **AH. A request to join is forgotten when the group's list couldn't be read.**
-  Let in meanwhile, the host has no request any more, and the page takes that for
-  turned down; nobody is told they are in, or puts them in, until they open the
-  group and confirm (`groupStore.js#loadGroup`). Read. iOS was the same, and is
-  mended. *Left:* the group's page still offers to confirm it.
 - **AI. An invite goes when the list it is on doesn't answer.** One sent before
   there was an inbox is only on the group host's own list, the others only in the
   inbox; where one of the two fails, the other's answer stands for both
   (`groupStore.js#refreshGroups`). Read. iOS had the first half, and is mended.
   *Left:* the next read brings it back.
-- **AJ. A group's website that is no web address is lost** at the next save of its
-  details, whatever was changed: it is shown as none, and what is shown is
-  written (`atgroups.js#profileOf`, `#aboutRecord`). Run ("crew.example"). iOS was
-  the same, and is mended. *Left:* another app has to have written it.
 - **AL. A long invite fills the list of groups.** An invite's row says its whole
   message, and an app can write one of 2,000 characters
   (`AtGroupsSection.jsx#InviteRow`). Run on iOS, which was the same and now says
@@ -190,27 +141,6 @@ apps have the fault, so mend both.
   Settings says "2 groups" for one private group and an Atmosphere Group's space,
   and its page lists the one (`spacesView.js#spacesRowValue`). Run on iOS, which
   was the same and now counts what is listed; read on the web. *Left:* a number.
-- **AN. A group's records lose what another app keeps in them.** A field of the
-  details, a role, a rule, a membership or the join settings that this app has no
-  word for is gone at the next save of it, a new order of the rules included: each
-  record is built anew from the fields it knows (`atgroups.js#aboutRecord`, `#roleRecord`,
-  `#ruleRecord`, and what `groupService.js` writes with them; a space's policy keeps
-  the rest). Read. iOS was the same, and is mended (00 C-299). *Left:* the group
-  spec has no such field yet, and `check-atgroups` holds the records to what they
-  are, so the two change together.
-- **AO. Invite, on a challenge in an Atmosphere Group, leads nowhere.** Whoever made
-  the challenge is offered it (`Challenge.jsx`, `canInvite`), and the host refuses
-  the person picked: that list is the group's, not theirs. In somebody else's
-  private group it is the same. Read. iOS was the same, and is mended: it is offered
-  for a group on your own account (13 §7.7). *Left:* people join a group on its own
-  page, which has Invite people.
-- **AP. What a group's page read earlier decides later.** A role someone was given
-  meanwhile can be removed from under them; someone whose request was withdrawn is let
-  in all the same; unticking a role in Who takes part can leave none that does; and
-  someone put out of a group goes on seeing its members, from this device's copy
-  (`groupStore.js#removeRole`, `#admit`, `#setTrackingRoles`, `#loadRoster`). Read.
-  iOS was the same, and is mended (00 C-299). *Left:* as AF, it takes two people at
-  it at once, or a list kept from before.
 - **AQ. A group you left is listed again.** Your groups are the members spaces your
   host lists (`groupService.js#myGroupDids`), and it may go on listing one once your
   confirmation in it is deleted: a repo may be there with nothing in it. Run in
@@ -239,12 +169,6 @@ apps have the fault, so mend both.
 
 Not a fault, but a difference:
 
-- **AK. An Atmosphere Group can't be reported on the web.** iOS has More on a
-  group's page, with "Report the group" for whoever doesn't run it: App Review
-  asks for a way to report what strangers write (1.2), and that page shows their
-  names, pictures and messages (00 C-298). It opens the report sheet that is
-  there, about the group's account, and sends nothing new, so the web can take
-  the item over as it is (`AtGroupPage.jsx`, `moderation/items.jsx`).
 - **AR. A challenge in an Atmosphere Group says "Private group · 3 people"**, over
   a lock, on the web; iOS says "Group · 3 people" with no lock (00 C-301). The web
   has one word for a challenge in any space (`groups.js#eyebrowFor`).
@@ -295,10 +219,58 @@ meets it:
 
 ## 2. Mended
 
-On 25 and 26 December 2026, but for the first seven sections (three of 1
-January 2027, three of 31 December, one of 28 December). *Both*: mended in both apps.
+On 25 and 26 December 2026, but for the first nine sections (five of 1 January
+2027, three of 31 December, one of 28 December). *Both*: mended in both apps.
 *Web*: iOS never had it. A C- number is the ruling in `port/00-conventions.md`
 §7 that says what holds now.
+
+### Two people running one group, 1 January
+
+*Web*, in `groupStore.js`, `groupService.js` and `atgroups.js`; iOS had mended
+its own (00 C-297 to C-299). Not on `main` yet.
+
+- AF. Of two people running a group, the last to save put back what the other
+  had changed: what the page last read was written whole. Each write as the
+  group now reads its record again first, from the group's own repo alone, and
+  puts only what was changed here over it. Something that has gone isn't made
+  again; a role name taken since is refused; and `withRolesTakingPart` touches
+  only the roles put in or taken out.
+- AG. A group could get two spaces for its trackers. Set up tracking reads the
+  index first, and two presses share one call.
+- AH. A request to join was forgotten when the group's list couldn't be read.
+  It goes only once the list was read without you in it; let in between the two
+  reads, you are confirmed and told.
+- AJ, AN. A website that is no web address, and any field another app keeps in
+  a group's record, goes back as it was. Neither is kept on the device.
+- AP. What a page read earlier decided later: a role someone has by now, a
+  request that went and a policy that leaves nobody taking part are refused,
+  and a list this account may no longer read takes its members and the tracker
+  space's address with it.
+- AB. A group whose own host went quiet read as an empty one. A partial answer
+  from that host is a failed read now.
+- AO. Invite on a challenge led nowhere in an Atmosphere Group. It is offered
+  on a public challenge and in a private group on your own account
+  (`atgroups.js#canInviteToChallenge`).
+- AK. An Atmosphere Group can be reported on the web: its page has More with
+  Report the group for whoever doesn't run it (`#canReportGroup`).
+
+Run in Node over a made-up host with two admins, and in the harness; no real
+host. *Still so:* a second save that lands between the read and the write still
+wins: a moment, rather than as long as a sheet is open. Checks:
+`check-atgroups.mjs`.
+
+### A private part made while this device was loading, 1 January
+
+*iOS*; the web had mended its own (`trackerStore.js#stillGone`).
+
+- AY. A load reads the parts after the trackers and folders they name. A form
+  with a private column and its first row, or an area with a private tracker,
+  made on another device in between, had its part read and not its tracker or
+  folder, and the sweep deleted the part as one whose tracker is gone: the
+  private value, or the area's private trackers and order, was lost. A part is
+  now deleted only when a load begun after the one that found it so finds it so
+  again (`Store/Pure/StrayParts.swift`). Run on Linux against the package's fake
+  host: `PartsStoreTests`, `AreasStoreTests`.
 
 ### A moderator's page that went by the older of two answers, 1 January 2027
 

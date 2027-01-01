@@ -148,7 +148,7 @@ import Testing
     // MARK: The words
 
     @Test func copy() throws {
-        let privacy = [Reminders.privacy(kind: .times), Reminders.privacy(kind: .random), Reminders.privacyLineReminding]
+        let privacy = [Reminders.privacy(kind: .times), Reminders.privacy(kind: .random)]
         #expect(Reminders.copy.count == 14 && Reminders.label == "Remind me on this device")
         for line in [Reminders.label] + privacy + Reminders.copy.values {
             #expect(!line.contains("—") && !line.contains("!"), "\(line)")
@@ -162,19 +162,11 @@ import Testing
         }
         for line in privacy { #expect(line.filter { $0 == "." }.count == 1 && line.hasSuffix("."), "\(line)") }
         #expect(privacy[0] == "Reminders send this check-in’s times and time zone to this app’s server, not to your public records.")
-        #expect(privacy[1].contains("window") && privacy[2].contains("not the times"))
+        #expect(privacy[1].contains("window"))
         #expect(try #require(Reminders.copy["ios"]).hasPrefix("Add the app to your home screen first"))
     }
 
     @Test func theLinkOpensTheCheckin() {
         #expect(Reminders.deepLink("evening") == "/check-in/evening" && Reminders.notificationThread("evening") == "checkin-evening")
-    }
-
-    // MARK: The device
-
-    @Test func deviceReminds() {
-        #expect(Reminders.deviceReminds(["evening": CheckinDevice(times: ["20:30"], remind: true)]))
-        #expect(!Reminders.deviceReminds(["evening": B.times("20:30"), "mood": CheckinDevice(remind: false)]))
-        #expect(!Reminders.deviceReminds([:]))
     }
 }

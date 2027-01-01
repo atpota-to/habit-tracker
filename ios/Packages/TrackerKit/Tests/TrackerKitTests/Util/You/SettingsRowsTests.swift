@@ -64,6 +64,23 @@ import Testing
         #expect(Self.value(.spaces, i) == "Just you")
     }
 
+    /// The two email rows (D-41): on the Settings page alone, and only where an
+    /// address is kept.
+    @Test func theEmailRows() {
+        var i = Self.inputs()
+        i.email = EmailChoices(email: "me@example.test", news: true)
+        #expect(Self.value(.emailNews, i) == "On" && Self.value(.emailNotify, i) == "Off")
+        let ids = Self.rows(i).map(\.id)
+        #expect(ids.firstIndex(of: .emailNews) == ids.firstIndex(of: .notifications).map { $0 + 1 })
+        #expect(Self.rows(i).filter { $0.id == .emailNews || $0.id == .emailNotify }.map(\.title) == ["Email newsletter", "Email notifications"])
+        #expect(SettingsRows.RowID.emailNews.opens == .sheet && SettingsRows.RowID.emailNotify.group == .account)
+        i.email = EmailChoices()
+        #expect(Self.value(.emailNews, i) == nil && Self.value(.emailNotify, i) == nil)
+        i = Self.inputs(full: false)
+        i.email = EmailChoices(email: "me@example.test")
+        #expect(Self.value(.emailNews, i) == nil)
+    }
+
     /// Before the first load the account's rows print no value; the device's do.
     @Test func nothingIsPrintedBeforeTheFirstLoad() {
         var i = Self.inputs()

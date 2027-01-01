@@ -22,6 +22,7 @@ import { emptyRows } from '../state/deviceCopy.js'
 import { closeForDeletion, forgetAccountOnDevice, getTrackerState, resetTrackers, trackersAreOf } from '../state/trackerStore.js'
 import { forgetSpacesCacheOf, getSpaceState, initSpaces, refreshSpaces, resetSpaces, spacesAreOf, spacesKnownOf } from '../state/spaceStore.js'
 import { resetLibraries } from '../state/libraryStore.js'
+import { resetPrivatePhotos } from './privatePhotos.js'
 import { resetGroups } from '../state/groupStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
 import {
@@ -61,6 +62,7 @@ import {
   waitForLimit,
 } from '../utils/accountDeletion.js'
 import { eachCursor, rowsOf } from '../utils/eachCursor.js'
+import { forgetPictures } from '../utils/keptPictures.js'
 import { forgetLastClock } from '../utils/clock.js'
 import { parseSpaceUri, rkeyOfUri } from '../utils/spaceUri.js'
 import { resolveSignInHost } from './identityService.js'
@@ -130,14 +132,16 @@ async function emptyQueue(did) {
     return false
   }
 }
-// What this device keeps of it in its two databases.
-const emptyDatabases = async (did) => (await Promise.all([emptyQueue(did), emptyRows(did)])).every(Boolean)
+// What this device keeps of it in its two databases, and the pictures, which
+// every account here shares: they can only go together.
+const emptyDatabases = async (did) => (await Promise.all([emptyQueue(did), emptyRows(did), forgetPictures()])).every(Boolean)
 
 /**
  * Everything this device keeps of an account (§8.1), then read back. The
  * session token, the cached profile and the list's entry go only once the
  * rest has: until then the app is out of the account all the same, and the
- * next launch tries again. Never touches another account's.
+ * next launch tries again. Never touches another account's but the pictures,
+ * which that one fetches again.
  *
  * Resolves `{ ok, unsent, inUse, next }`: `unsent` how many changes went
  * with it that were never sent, `next` the account signed in here that the
@@ -163,6 +167,7 @@ export async function eraseAccountOnDevice(did, { client }) {
   })
   quietly(() => (spacesAreOf(did) ? resetSpaces({ forgetCache: true }) : forgetSpacesCacheOf(did)))
   if (inUse) quietly(resetLibraries)
+  if (inUse) quietly(resetPrivatePhotos)
   if (inUse) quietly(resetGroups) // its cache is one of the keys below
   sweepKeys(did, inUse)
   ok = keysAreGone(did, inUse) && ok

@@ -36,7 +36,7 @@ import { isSpaceUri } from '../src/utils/spaceUri.js'
 import { setUnitsViewer } from '../src/utils/units.js'
 import { decodePolyline } from '../src/utils/route.js'
 import { dayKey } from '../src/utils/dates.js'
-import { boardMeasure } from '../src/utils/groups.js'
+import { boardMeasure, rankOrder } from '../src/utils/groups.js'
 import {
   challengeCard, challengeLeaders, entriesFromRows, entryCard, groupCard, homeCard, personOf, previewTarget, profileCard, trackerCard,
 } from '../src/utils/pagePreview.js'
@@ -444,7 +444,7 @@ async function challengePage(target, ctx) {
   if (!challenge) throw nothing('no such challenge')
   const scored = ctx.depth !== 'words' && boardMeasure(challenge.value)
   const [standings, people] = await Promise.all([
-    scored ? rows(STANDINGS, { select: 'participant_did,participant_handle,total,days_logged', challenge_uri: `eq.${challenge.uri}`, limit: '200' }, ctx, { or: LEADERBOARD }) : null,
+    scored ? rows(STANDINGS, { select: 'participant_did,participant_handle,total,days_logged', challenge_uri: `eq.${challenge.uri}`, order: `score.${rankOrder(challenge.value) === 'asc' ? 'asc' : 'desc'}.nullslast,participant_did.asc`, limit: '200' }, ctx, { or: LEADERBOARD }) : null,
     count('trackerapp_challenge_participant_records', { select: 'challenge_uri', challenge_uri: `eq.${challenge.uri}` }, ctx),
   ])
   // The names of the few the card shows, from Bluesky.

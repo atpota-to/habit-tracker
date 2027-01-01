@@ -40,7 +40,7 @@ public enum SettingsRows {
         case checkins, pause
         case visibility, engagement, streak, spaces, appleHealth, autoShare
         case theme, units, keys, haptics
-        case accounts, notifications, blocked, moderation, bskyGraph, data, agent, deleteAccount
+        case accounts, notifications, emailNews, emailNotify, blocked, moderation, bskyGraph, data, agent, deleteAccount
         case support, referral, invite
         case replay, privacy, terms, contact, acknowledgements
 
@@ -49,7 +49,7 @@ public enum SettingsRows {
             case .checkins, .pause: .checkins
             case .visibility, .engagement, .streak, .spaces, .appleHealth, .autoShare: .sharing
             case .theme, .units, .keys, .haptics: .device
-            case .accounts, .notifications, .blocked, .moderation, .bskyGraph, .data, .agent, .deleteAccount: .account
+            case .accounts, .notifications, .emailNews, .emailNotify, .blocked, .moderation, .bskyGraph, .data, .agent, .deleteAccount: .account
             case .support, .referral, .invite: .support
             case .replay, .privacy, .terms, .contact, .acknowledgements: .about
             }
@@ -71,6 +71,8 @@ public enum SettingsRows {
             case .haptics: "Vibrate on a tap"
             case .accounts: "Accounts"
             case .notifications: "Notifications"
+            case .emailNews: "Email newsletter"
+            case .emailNotify: "Email notifications"
             case .blocked: "Blocked accounts"
             case .moderation: Moderator.row
             case .bskyGraph: BskyGraph.row
@@ -96,7 +98,8 @@ public enum SettingsRows {
             case .privacy: .legal(.privacy)
             case .terms: .legal(.terms)
             case .contact: .legal(.contact)
-            case .pause, .visibility, .engagement, .streak, .autoShare, .theme, .units, .keys, .haptics, .accounts, .bskyGraph,
+            case .pause, .visibility, .engagement, .streak, .autoShare, .theme, .units, .keys, .haptics, .accounts, .emailNews,
+                 .emailNotify, .bskyGraph,
                  .data, .agent, .support, .referral: .sheet
             }
         }
@@ -184,6 +187,8 @@ public enum SettingsRows {
         /// The accounts signed in on this device.
         public var signedInAccounts: Int
         public var unread: Int
+        /// The address the account's host shares and its two choices, once read.
+        public var email: EmailChoices?
         /// Those you block here, and how far that list can be read
         /// (`TrackerStore.ownGraph(.block)`).
         public var blocked: Int
@@ -206,7 +211,7 @@ public enum SettingsRows {
         public init(full: Bool, ready: Bool, preferences: PreferencesValue? = nil, startsAs: TrackerVisibility = .public,
                     checkins: CheckinsValue? = nil, checkinsKnown: Bool = false, spaces: SpaceGateInput, health: Health = Health(),
                     theme: ThemePreference = .system, keyboardShortcuts: Bool = true, hasKeyboard: Bool = false,
-                    canVibrate: Bool = false, signedInAccounts: Int = 1, unread: Int = 0, blocked: Int = 0,
+                    canVibrate: Bool = false, signedInAccounts: Int = 1, unread: Int = 0, email: EmailChoices? = nil, blocked: Int = 0,
                     ownBlocks: OwnRecordsState, moderation: Staff? = nil, graph: BskyGraph.Settings = BskyGraph.Settings(nil), graphOffered: Bool = false, support: SupportInputs, supporterInHead: Bool = false,
                     referrerDid: String? = nil, referrerName: String = "", legal: Set<LegalPage> = []) {
             self.full = full
@@ -223,6 +228,7 @@ public enum SettingsRows {
             self.canVibrate = canVibrate
             self.signedInAccounts = signedInAccounts
             self.unread = unread
+            self.email = email
             self.blocked = blocked
             self.ownBlocks = ownBlocks
             self.moderation = moderation
@@ -272,6 +278,10 @@ public enum SettingsRows {
         }
         rows.append(Row(.accounts, AccountList.accountsRowValue(i.signedInAccounts)))
         rows.append(Row(.notifications, YouSettings.notificationsWord(i.unread)))
+        // Only where an address is kept: with none there is nothing to choose.
+        if i.full, let email = i.email, email.email != nil {
+            rows += [Row(.emailNews, YouSettings.onOffWord(email.news)), Row(.emailNotify, YouSettings.onOffWord(email.notifications))]
+        }
         // "None" only once the blocks are known to be all of them.
         rows.append(Row(.blocked, i.ownBlocks == .known || i.blocked > 0 ? YouSettings.blockedWord(i.blocked) : ""))
         // For a moderator alone, on Settings: the reports waiting, once read.

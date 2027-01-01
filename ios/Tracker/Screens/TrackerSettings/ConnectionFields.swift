@@ -132,8 +132,9 @@ struct ConnectionPast: Hashable {
     var isCounted = false
 }
 
-/// The same form over New tracker's draft: a source names the tracker and its
-/// unit until they are typed, and bringing in the past waits for the record.
+/// The same form over New tracker's draft: what the account's other apps hold
+/// that is recent comes first (D-45), a source names the tracker and its unit
+/// until they are typed, and bringing in the past waits for the record.
 struct ConnectionDraftFields: View {
     @Binding var draft: TrackerDraft
     var tries = 0
@@ -142,6 +143,7 @@ struct ConnectionDraftFields: View {
     @Environment(SyncStatus.self) private var sync
 
     var body: some View {
+        SuggestedSources(draft: $draft)
         ConnectionFields(
             connection: Binding { ConnectionForm.editableConnection(draft.connection) } set: { draft.connection = $0.config },
             onSource: { draft = ConnectionForm.withSource(draft, $0) },
@@ -149,6 +151,55 @@ struct ConnectionDraftFields: View {
             scale: draft.config.scale ?? 0, unit: draft.config.unit ?? "", color: TrackerLabels.colorIdOf(draft.color),
             past: { ConnectionWords.bringInPast($0, isOn: draft.connectionBackfill, online: sync.online) },
             onPast: { draft.connectionBackfill = $0 }, tries: tries, headingLevel: headingLevel, onPreview: onPreview)
+    }
+}
+
+/// "From your other apps": the suggestions first run offers
+/// (`AppSuggestionsModel`), each a card with its figure. A press fills the form
+/// under it with the source and its conditions, and the name, the unit and the
+/// emoji where none was given; Books and Films turn the draft to their own
+/// kind, whose page and sheet they need. Nothing where nothing is suggested.
+private struct SuggestedSources: View {
+    @Binding var draft: TrackerDraft
+    @State private var apps: AppSuggestionsModel?
+    @State private var showsAll = false
+    /// The one pressed before: what it filled in makes way for the next one's.
+    @State private var last: FirstRunIdea?
+    @Environment(TrackerStore.self) private var store
+    @Environment(SyncStatus.self) private var sync
+
+    var body: some View {
+        let suggestions = apps?.suggestions ?? []
+        let current = suggestions.first { AppSuggestions.matches(draft, $0) }
+        let (shown, hidden) = AppSuggestions.shown(suggestions, all: showsAll, picked: current.map { [$0.id] } ?? [])
+        VStack(alignment: .leading, spacing: Space.s2) {
+            if !shown.isEmpty {
+                ChoiceGroup(legend: AppSuggestions.title) {
+                    ForEach(shown) { idea in
+                        SuggestionCard(idea: idea, type: .radio, isOn: idea.id == current?.id) { pick(idea) }
+                    }
+                }
+                if hidden > 0 {
+                    Button(AppSuggestions.moreWords(hidden)) { showsAll = true }.buttonStyle(.concept(.text, size: .sm))
+                }
+            }
+        }
+        .onAppear {
+            if apps == nil { apps = AppSuggestionsModel(store) }
+            apps?.read(online: sync.online)
+        }
+        .onChange(of: sync.online) { _, online in apps?.read(online: online) }
+        .onDisappear { apps?.stop() }
+    }
+
+    private func pick(_ idea: FirstRunIdea) {
+        let before = last
+        last = idea
+        if let kind = idea.suggestion?.library.flatMap({ KindID(rawValue: $0.rawValue) }) {
+            draft = TrackerForm.pickKind(draft, kind, viewer: store.unitsViewer)
+        } else if let filled = AppSuggestions.draft(draft, with: idea, before: before) {
+            draft = filled
+        }
     }
 }
 

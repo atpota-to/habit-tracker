@@ -372,6 +372,12 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 
 ### 4.1 Phone (< 1000px)
 
+  A chart draws in once as it arrives, and again when what it shows changes
+  (another range, another period), over `--dur-chart` (520ms): bars rise
+  from the baseline and a month's or a grid's squares fade in, one after
+  another (`--chart-stagger`, 14ms apart), and a line wipes in from the
+  left. A picked point's figure fades in as it changes (`ui/Tick`). Under
+  reduced motion nothing rises, wipes or staggers: the chart is there.
 - **Tab bar** at the bottom, 60px and the home indicator inset, or 8px where
   there is none (a browser showing its own toolbar; owner, 2026-12-31: D1's
   84px left a gap over Safari's): Home, Trackers, Friends, You. Icon over a
@@ -393,9 +399,10 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 ### 4.2 Desktop (≥ 1000px)
 
 - **Sidebar**, 232px, white with a rule on its right edge, sticky:
-  brand · nav (44px items, active `--fill-on`) · **New tracker** (`N`) · on
-  pages other than Home, the next check-in as a dark "6 to go · Start" button ·
-  your account at the bottom.
+  brand · **Search** (`⌘K`, `Ctrl K` off Apple's: it opens Search and
+  commands, §6) · nav (44px items, active `--fill-on`) · **New tracker**
+  (`N`) · on pages other than Home, the next check-in as a dark "6 to go ·
+  Start" button · your account at the bottom.
 - **Main**, centred, max 1120px. Page title 40–44px with tools on the right.
 - **Two columns** where a page has context: main `flex: 999 1 560px`, rail
   `flex: 1 1 300–340px`. The rail wraps below the main column when narrow.
@@ -421,7 +428,9 @@ artboard.
 **Shell**
 - `TabBar` (phone) and `Sidebar` (desktop), driven by the same four
   destinations. `aria-current="page"` on the active one's own page,
-  `"true"` on its sub-pages. D1, DD1.
+  `"true"` on its sub-pages. D1, DD1. The sidebar's Search (D-49, not
+  drawn) is a button in the shape of the field it opens: `--fill`, 44px,
+  the search icon, "Search" in `--dim`, the keys at its right.
 - `FocusBar`: Leave/Cancel, progress or title, step count. DD2, DD4.
 - **Scroll edges** (not drawn: §10.35). Content never stops at a hard cut
   where it runs on under something. A bar the page runs on under (a flow's
@@ -510,7 +519,23 @@ artboard.
   dashed outline (still to come tonight). Visually empty cells carry hidden
   text ("Nothing", "Done", "Still to come tonight"). DD1.
 - `Standings`: rank, avatar, name, a bar (tint; yours in the solid), value;
-  your row on the tint with `aria-current`. D13, DD1.
+  your row on the tint with `aria-current`. A row may carry a `note` under
+  its value ("2.8 km behind", D-51). D13, DD1.
+- **Charts with an axis** (D-51; not drawn, §10.55), all in the tracker's
+  colour through `data-label`, on a surface, with grid lines and axis words
+  in the text inks, never the series colour. `SeriesChart`: bars (thin,
+  rounded at the data end, square at the baseline) or a 2px line with dots,
+  a y axis of round steps, dates under it, one dashed guide named at its
+  right end, and a picked column (a band behind it, its bar or dot solid).
+  `LinesChart`: several running totals on one axis, one line emphasised
+  (the label's solid, 3px), the rest grey at 2px, a dashed guide, an end
+  dot each with a surface ring, and a rule at the picked day. `MonthHeat`:
+  a month of squares in four or five steps of the label's tint, the day's
+  number over its square. `WeekdayBars`: seven bars with their figures over
+  them, the leaders solid. `SparkPair`: two small running lines on one
+  scale, before in grey and now in the label's colour, 120×36. `WeekGrid`:
+  rows of seven squares shaded in four steps, each row its own label. Each
+  of the three that take a pick is one control (below, §8).
 - `Avatar`: initials on `--avatar` in `--ink-2`. Never coloured.
 - `LevelCard`: "Level 9 Committed", an ink progress bar, XP to the next level.
   Level titles come from `utils/leveling.js`. D16.
@@ -587,8 +612,9 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
-| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head; a goal's pace and checkpoints |
+| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
+| Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
+| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
@@ -598,8 +624,8 @@ the comment at the head of its file names any artboard it borrows from.
 | A check-in and its replies | D11, DD5 (the thread) | `/activity/:did/:rkey` (keep), or the entry's permalink | The feed card with its thread open |
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
 | A group | not drawn | `/friends/groups?group=<space uri>` | A private group on your account: its challenges and standings, members, delete |
-| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, members and roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
-| A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form |
+| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, members and roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. Whoever doesn't run it has More with Report the group, about its account. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
+| A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form. How it’s going, everyone's running total against the pace, above the standings (D-51) |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
 | New group | not drawn | `/friends/groups/new-group` (`?kind=own`: a group of its own) | A flow on one page; with a group host set, it asks which kind first |
@@ -624,6 +650,8 @@ the comment at the head of its file names any artboard it borrows from.
 | Report | not drawn | sheet over the current route | `screens/moderation/ReportSheet.jsx` |
 | Keep off feeds, Stop showing | not drawn (§10.56) | sheet over the current route | `screens/moderation/ModerateSheet.jsx`: a moderator's confirm (D-52) |
 | Accounts | not drawn | sheet over the current route | `screens/accounts/AccountsSheet.jsx`: switch, add, sign out of or forget an account on this device |
+| Search and commands | not drawn (§10.53) | sheet over the current route | `screens/palette/Palette.jsx` (D-49): `⌘K` or `Ctrl K`, the sidebar's Search, `/` where the page has no search. Your trackers and logging each, areas, boards, check-ins, challenges, groups, the places, what can be made; people on Bluesky when asked |
+| Keyboard shortcuts | not drawn (§10.53) | sheet over the current route | `screens/palette/ShortcutsSheet.jsx`: every key, by where it works; `?`, Search and commands, Settings' Keyboard shortcuts |
 | Not found | not drawn | any other address | |
 
 Signed out (`app/gate.js#signedOutView`), `/` is the landing and
@@ -655,8 +683,9 @@ Also keep the `/s` share route (`api/share.js`, which never forwards the
 OAuth trip's own params) and the `?ref=` capture in `main.jsx`. From the
 sign-in pages, OAuth returns to the address they were opened at, or the page
 that sent them (router state `from`), query included
-(`screens/auth/authWords.js#returnPathFor`), and a failure lands on
-`/?error=` (`backend/api/oauth/callback.js`). Signed in, `/sign-in` and
+(`screens/auth/authWords.js#returnPathFor`), and so does a failure, with
+`?error=` (the landing when where it began can't be told:
+`backend/api/oauth/callback.js`). Signed in, `/sign-in` and
 `/create-account` go to `/`.
 
 Built with no artboard, from the primitives (most in Phase 6): the landing,
@@ -776,7 +805,7 @@ Just you).
   "Starting it stops Reading at 42m."). Its strip sits above the tab bar on
   a phone, at the top on a page with its own bottom bar, and sticky at the
   top of the content column on desktop; it hides on its own tracker's page.
-  A space tracker's clock stays on this device ("Only on this device"). Stop
+  A clock in a group's space stays on this device ("Only on this device"). Stop
   says what it logged ("Logged 42m of Reading").
 - **A time tracker.** Under the head, the clock running here (Discard, with
   Undo) or a double stop to resolve ("Keep this stop"; the toast "A timer was
@@ -801,8 +830,9 @@ Just you).
 - **Journals** (a list tracker's page). Entries by day, 25 at a time, then
   "Show older entries". A photo opens the viewer (Previous, Next, ← and →).
   Edit is the log sheet; Delete has Undo, but an entry with photos asks first
-  and has no Undo, everywhere (`utils/entryActions.js`). Up to four photos,
-  none in a private space.
+  and has no Undo, everywhere (`utils/entryActions.js`). Up to four photos;
+  in a group's space none, and in your own private space only where the
+  tracker is (§10.54).
 - **Boards and charts** (D-4). A board's ⋯ holds Rename, Share to Bluesky and
   Delete; the new-board sheet says a board is kept off your profile. A chart
   is a line, bars by day, week, month or year, a calendar, or one figure,
@@ -851,7 +881,8 @@ Just you).
     Run and Swim to Body."; past three, "Added Run, Swim, Ride and 2 more to
     Body."). Every edit is saved at once.
   - **More** holds Edit details (Name and Description, optional; an empty
-    name says "Give the area a name"), Open on Trackers (Trackers grouped by
+    name says "Give the area a name"), See insights (Insights showing this
+    area, D-51), Open on Trackers (Trackers grouped by
     area, with this area's heading brought into view and focused; no smooth
     scroll under reduced motion), and Delete area,
     which asks "Delete the Body area?" ("Its 3 trackers stay, with
@@ -964,13 +995,15 @@ Just you).
     while any menu offers a space one lock line stands under
     `VISIBILITY_MEANS`, whatever is chosen: "A private space keeps it to
     only you, and it can’t be moved out later." then the not-encrypted
-    sentence (`firstRun.js#SPACE_MEANS`). A pick kept there joins no
-    check-in, since a check-in is a public record: the sentence under the
-    times ends "Mood stays on Trackers: a check-in is a public record, so it
-    can’t ask about a tracker in a private space." ("Mood and Sleep stay …",
-    "Five of them stay …" past three; after "You can move it later.", never
-    after "No check-in for now…", which already says where each one is
-    logged), and when every pick is kept there the button is Done. Finish
+    sentence (`firstRun.js#SPACE_MEANS`). A pick kept there makes the
+    check-in it joins private (D-50): the sentence under the times ends "Mood
+    is private, so the evening check-in is too." Where a private check-in
+    can't be kept yet, or a replay finds that check-in public, the pick joins
+    none: "Mood stays on Trackers: a public check-in can’t ask about a private
+    tracker." ("Mood and Sleep stay …", "Five of them stay …" past three;
+    after "You can move it later.", never after "No check-in for now…", which
+    already says where each one is logged), and when no check-in is left the
+    button is Done. Finish
     makes the space first, over the network, before anything is written:
     offline it says "You're offline. A private space is made the first time
     you use one, so try again when you're back." and the step stays with
@@ -1696,6 +1729,150 @@ Just you).
   - **Copies.** Duplicate and Track this too keep the date and the
     checkpoints and start the plan again from the day of the copy, as
     Start again does; a challenge's template never carries them.
+- **Trends and Insights** (D-51, P26.1 to P26.5; not drawn: a mock-up of
+  seven boards, §10.55). Three places say how it has been going: a
+  tracker's own page, Insights for everything, and a challenge's page.
+  Every figure is worked out on the device from records it already reads;
+  nothing is stored, and nothing about it is sent anywhere. Built from
+  `ui/charts`' SeriesChart, MonthHeat, WeekdayBars, SparkPair, WeekGrid and
+  LinesChart with Section, Card, Segmented, Select, HBar and Standings; the
+  models are `utils/trend.js`, `utils/insights.js` and
+  `utils/challengeLines.js` (pure; `check-insights`).
+  - **What a trend counts** (`trend.js#trendBasis`). What adds up is bars
+    and a total: a counter, an amount whose goal is a total or a limit, a
+    yes or no (the days done), time (its seconds), a journal's entries, a
+    form's rows, a game's matches. Readings are a line and an average: a
+    rating, and an amount with no such goal (a weight). A form reads what
+    its goal reads, a workout its distance, else its rows. A project has
+    steps, not days: no trend.
+  - **Trends**, a section under a tracker's head and its metric tiles,
+    once two days hold something. Up to three figures for the range ("The
+    last 3 months 163.4 km", "Average week 18.2 km", "Days logged 23"; over
+    4 weeks the third is the change, "The 4 weeks before 10.7 km less", and
+    a reading says "3.3 average" and "About the same"). The range is a
+    Segmented, 4 weeks (a bar a day), 3 months (a week), 1 year and All (a
+    month), each offered only once it shows more than the one before;
+    totals open on 3 months, readings on 4 weeks. On a phone it is a full
+    row under the figures; from 1000px it sits beside the heading. Then the
+    chart, 200px tall, with a y axis of round steps and the dates under it,
+    and one dashed line named at its right end: "Goal 20 km" where the
+    goal's period is the chart's bucket, "Limit 3", or "Average" for
+    readings. Never two axes. A bucket from before the tracker's first
+    entry draws nothing, never a zero bar, and a day with no reading is a
+    gap in the line.
+  - **The picked bar.** The chart is one control: the pointer picks the
+    column under it, a touch drags across, and the arrow keys move it
+    (Home and End to the ends). It rests on the newest bar with something
+    in it, so no value is behind a hover. Under the chart a line on the
+    tracker's tint says it: the figure, the bucket and how it stood
+    ("14.1 km · Week of 12 Oct · 5.9 km to go"; "Goal met", "5.9 km short
+    of the goal", "Within the limit", "2 over the limit", else what made
+    it, "3 runs"), and on your own tracker a day's note under it.
+  - **The way on** (your own tracker): **Keep on a board**, which makes
+    the trend a chart on one of your boards (the one step here that
+    writes; with several boards a sheet asks which, with none it makes a
+    board called Charts; never for a tracker in a space, whose chart would
+    name it in a public record).
+  - **The month** under it is shaded by how much each day held, where the
+    tracker has amounts: four steps from faint to the tracker's colour
+    against its own busy day (five for a rating, by its own steps), the
+    day's number over its block, never on it. The heading's total gives
+    way to the day under the pointer, a tap or the keys ("Sun 11 Oct · 7.8
+    km"), and a legend names the ends ("Less" and "More"; "Lower" and
+    "Higher" for readings; a rating's own end words). A yes or no keeps its
+    ticked month, as does the inspector.
+  - **By day of the week**: seven bars, Monday first, each with its figure
+    over it, the day or two that lead in the tracker's colour, and one line
+    under them ("Most on Sundays · km, the last 3 months"; "Highest on
+    Tuesdays and Saturdays · average, the last 4 weeks"). Drawn once four
+    days in the range hold something.
+  - **Someone else's tracker** has the same three, read from what they made
+    public: a column kept in their private space is never read (the trend
+    counts rows instead), and a value kept off their profile is left out.
+    No notes, no ways on. Signed out too. A read that failed says so with
+    Try again, as its metric tiles do, and is never drawn as an empty
+    chart.
+  - **Private columns on your own device.** A trend that reads a private
+    column waits for the private parts (a loading block), and where they
+    can't be read on this device it charts what it can.
+  - **Insights** is Trackers' third view, List · Board · Insights, at
+    `/trackers/insights` (`?scope=`, `?period=`, `?at=`). Its
+    tools: **Show**, a Select of Everything, each area and each check-in
+    that holds a tracker, and Just you (the trackers in your private
+    space, where there are any); the period, **Week | Month | Year**, with
+    arrows to the one before and back, never past now. The header's search
+    narrows the trackers listed.
+  - **Three figures** for the period: **Days you logged** ("18 of 18",
+    "Every day so far.", or the days missed by name; a day only an app
+    logged isn't one), **Goals on pace** ("4 of 5", "Run is behind."; only
+    for the period now, since a goal's standing is today's) and
+    **Check-ins done** ("35 of 35", "A 24-day streak, your longest."; each
+    check-in counted from its first day). A figure with nothing behind it
+    is left out.
+  - **What changed**: a row a tracker, the biggest change first. Its name
+    (with the lock for one in a private space, the eye-slash for one off
+    your profile), its figure for the period, and how that stands against
+    the period before up to the same day: "6.8 km less than by 18 Sep",
+    "0.4 lower than by 18 Sep", "About the same", "New this month",
+    "Nothing so far, 12.4 km by 18 Sep". Between them two running lines on
+    one scale, the period before in grey and this one in the tracker's
+    colour, ending in a dot; the key over the list names them ("October",
+    "September, to the 18th"). A row opens its tracker. A period gone by is
+    whole, against the whole one before.
+  - **Your week**: trackers down, Monday to Sunday across, each square
+    shaded by how often that weekday held something over the last 12 weeks
+    (or since the first entry), each row in its own colour, with "Rarely"
+    and "Always" under it on a neutral ramp. One sentence once there are
+    three weeks to go by: "Fridays are your fullest day. Wednesdays are the
+    thinnest.", or "Your days are about even across the week." A day is
+    named only where some row shades the two differently, so the sentence
+    never says more than the grid shows.
+  - **The foot** says who sees it: "Only you see this page. It is worked
+    out on this device from what you’ve logged, and none of it is saved or
+    sent anywhere." With private trackers in what is shown it adds
+    "private trackers included" and the not-encrypted sentence.
+  - **Empty and loading.** With no trackers, Trackers' own empty card. With
+    trackers and nothing logged: "Nothing to show yet", "Insights fill in
+    as you log: what changed since last month, and how your week goes." A
+    tracker whose private parts are still
+    loading is a row that waits, and is left out of the figures until it
+    is read. A failed load says so with Try again (rule 9).
+  - **The ways in.** The switch on Trackers; Home's This week card
+    ("Insights", on this week); an area's More ("See insights", on that
+    area); Search and commands, where a search for it answers "Insights"
+    under Go to; the old `/insights` address.
+  - **A challenge: How it’s going**, above the standings, once it has
+    started. Everyone's running total since its first day across the whole
+    window, so a challenge under way stops part of the way across: yours
+    in the challenge's colour and thicker, the others in grey (emphasis,
+    never a colour a person), and for a target the even pace to it as a
+    dashed line ("Pace to 100 km"). A key names them ("You", "Everyone
+    else", or the one other by name; "Everyone" signed out) and what the
+    axis counts ("km"). The day under the pointer, a drag or the keys is
+    read out under the chart, highest first as the dots sit: "Today, 18
+    Oct", each name and figure, and "Pace 58.1 by the end of today".
+    Drawn for a total and for days logged; an average, a limit, a range
+    and a project have no running total and draw none.
+  - **Whose lines.** Yours is worked out here from your tracker. A public
+    challenge reads the others' days from the index, you and the seven
+    leaders ("The lines are yours and the leaders’. 4 more people are in
+    the standings."); a private group's come from its members' repos, for
+    members only, and only totals. Where the others couldn't be read the
+    chart draws yours and says "Couldn’t load everyone else’s lines." with
+    Try again ("Everyone else’s lines need a connection." offline), or
+    names who is missing ("No line for Rowan: their entries couldn’t be
+    read."). Never a flat line for someone whose days weren't read.
+  - **Against the pace.** For a target that sums, each standings row says
+    where it stands under its figure: "3.5 km ahead", "7.2 km behind", "On
+    pace", "Reached", and once it is over "8 km short". While it runs a
+    total is held to where the pace stood when today began, the rule the
+    head's own line uses, so the two never disagree.
+  - **Together**, on a private group's challenge, under the chart: what
+    the totals come to ("**103 km** between you, since 20 Sept"), who
+    logged on each day this week (a row a member; a day still to come is
+    an outline) and one sentence ("Everyone logged on Monday.", "No day
+    this week has everyone on it yet."). The group's lock line, with the
+    not-encrypted sentence, is the standings' own.
 - **Books and films** (D-31, P10.1 to P10.3; not drawn). Two kinds that
   keep their records in another app: Books in Bookhive (`buzz.bookhive.book`),
   Films in Popfeed (its diary, `…feed.log` and `…feed.review`, and its
@@ -2253,21 +2430,26 @@ Just you).
     supporter badge beside your name"), and under them a row across the
     card with your own picture, your name with the badge after it and your
     handle, as a feed card prints you (decoration: the line over it says it).
-    Then the plans as a radio group
-    of choice cards, each the price in words ("$5 a month", "$50 a year")
-    with what a year saves as its badge ("2 months free" where it is whole
-    months, else "Save 14%"), Monthly chosen; one line under them ("Stop any
-    time in Settings.", with "Tax may be added at checkout." unless the
-    price holds its tax); and one ink button naming what it does, "Support
-    for $5 a month". There is no Not now: the X closes it. An amount wears
-    its currency's plain symbol ("$5", never "US$5"), in the reader's own
-    digits and order, with cents only where there are some. Where the prices
-    couldn't be read the plans say Monthly and Yearly, the button "Support
-    monthly", and the line "Checkout shows the price before you pay, and you
-    can stop any time." Patreon, where it is set up beside Stripe, is a text
-    link under the plans ("Or support on Patreon"); alone, it is the button.
-    For 30 days after support ends the sheet gives the day the limits apply
-    from, over the card. Offline the button is off and a line says why.
+    **The plans are the sheet's foot**, in view however short the screen is
+    while the card over them scrolls: a button for each plan, naming what
+    pressing it costs. "Support for $5 a month" is the ink primary; under
+    it, in the secondary fill, "Support for $50 a year" with what a year
+    saves as its second line ("2 months free" where it is whole months, else
+    "Save 14%"); then one centred line ("Stop any time in Settings.", with
+    "Tax may be added at checkout." unless every price holds its tax). A
+    press goes straight to Stripe's Checkout: that button is busy and the
+    other waits. The plans are never a list to pick from over one button: on
+    a phone the second plan sat under the fold, over a button naming the
+    first, and wasn't seen (the owner, 2027-01-01). There is no Not now: the
+    X closes it. An amount wears its currency's plain symbol ("$5", never
+    "US$5"), in the reader's own digits and order, with cents only where
+    there are some. Where a price couldn't be read its button names the plan
+    ("Support monthly", "Support yearly") and the line reads "Checkout shows
+    the price before you pay, and you can stop any time." Patreon, where it
+    is set up beside Stripe, is a text link under the card ("Or support on
+    Patreon"); alone, it is the button. For 30 days after support ends the
+    sheet gives the day the limits apply from, over the card. Offline the
+    buttons are off and a line says why.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -2372,6 +2554,64 @@ Just you).
     opens from its link (above); its link just has no preview of its own.
   - No status colour, no gradient, no "time left", and no figure the page
     itself wouldn't show a visitor. What it leaves open is §10.44.
+- **Search and commands** (D-49, P24; not drawn; every word is
+  `utils/palette.js` and `utils/shortcuts.js`). One field over one list,
+  from anywhere in the signed-in app: `⌘K` on Apple's keyboards, `Ctrl K`
+  elsewhere, the sidebar's Search, and `/` on a page with no search of its
+  own. A dialog from 1000px, 640px wide and pinned near the top of the
+  window so the field never moves as the list changes; a bottom sheet
+  under it. The field is a combobox that keeps the focus ("Search, or type
+  what to do"); `↑` and `↓` move through the list and wrap, Enter runs the
+  row, `Esc`, the scrim and the same keys close it. A row is a 32px mark
+  (a tracker's emoji on its tint, a place's icon, a line icon on `--fill`,
+  a face), its words, and at the right the keys that do the same without
+  the palette. The active row is `--fill-on` with the ink ring.
+  - **Before anything is typed**, four groups, an empty one left out: **On
+    this page** (on your own tracker's page: "Log Run" `L`, its clock,
+    "History of Run" `H`, "Edit Run" `E`), **Suggested** ("Start the
+    Evening check-in" with "6 to go" under it, the running clock's Stop,
+    "Log something" `L`), **Make something** (New tracker `N`, New
+    check-in, Start something together, New group where groups can be
+    made, New area, New board) and **Go to** (the places with a key, less
+    the one you are on).
+  - **A search** answers in groups, the group with the best match first:
+    Trackers, Log, Check-ins, Areas, Boards, Challenges, Groups, Make
+    something, Go to, Actions, People. A tracker is two rows, itself
+    (which opens it) and "Log Run" under Log (its log sheet; Books and
+    Films "Add a book to Books", a time tracker also "Start the clock on
+    Reading"); a tracker that takes no log by hand has no Log row.
+    "Edit Run" and "History of Run" are found only when the search names
+    the verb ("edit run"). An archived tracker is found, marked
+    "Archived". Make something also answers with each kind ("New tracker:
+    A count", straight to its details), Go to with the pages that have no
+    key (Trackers as a list, Areas, Insights, which "trends", "charts",
+    "stats" and "analytics" also find, Achievements, Leaderboard, Edit
+    profile, Invite friends, Private spaces, Blocked accounts, the legal
+    pages, Delete account, as a page to go to), Actions with the theme
+    ("Use the dark theme"), Keyboard shortcuts and Switch account. Words
+    match at the start of a word, accents folded ("cafe" finds "Café"); a
+    match in a name outranks one in a description; six trackers at most,
+    four of most groups.
+  - **Nothing it lists deletes, archives or signs out.** A command that
+    can't be undone stays on the page that explains it.
+  - **People** are looked for only when asked: a search that begins with
+    `@` is a search for people on Bluesky and shows nothing else, and any
+    other search of two letters or more ends with one row, "Find “mira” on
+    Bluesky", which makes it one. What is typed to find a tracker never
+    leaves the device. A people search says "Searching…", "No one on
+    Bluesky matches “mira”.", that it needs a connection, or that it
+    couldn't search, with Try again: a failed search is never read as no
+    one (rule 9).
+  - A search that finds nothing of yours says "Nothing of yours matches
+    “x”." above that one row.
+  - It reads only what the device already holds, so it opens at once and
+    works offline (but for people). Signed out, in a flow (a check-in, New
+    tracker, first run) and while the terms are asked, there is none.
+  - **Keyboard shortcuts** is its companion sheet (`?`): every key in the
+    groups of §8's list, a label and its keys, two columns from 1000px.
+    While single-key shortcuts are off on this device it says so, with
+    "Turn them on", and the keys that are off read as secondary text.
+  - What it leaves open is §10.53.
 
 ## 7. Copy
 
@@ -2608,13 +2848,54 @@ Just you).
   darkest; it says "Saturation 80%, brightness 76%"), the hue a native
   range, and Hex the way in that needs neither. Any colour is a button, not
   a radio, named "Any colour" or "Any colour, #C2267A chosen".
-- **Keyboard model in the check-in:** 1 to 5 answer a rating; ← goes back;
-  N adds a note; L saves it for later; Esc leaves (answers are kept); Space
-  starts a check-in from Home; N opens New tracker elsewhere; / focuses search.
-  Single-key shortcuts must be switchable off (WCAG 2.1.4): a "Keyboard
-  shortcuts" row in You. They never fire while focus is in a text field.
+- **Keys** (D-17, D-49; the list is `utils/shortcuts.js#shortcutGroups`,
+  which the Keyboard shortcuts sheet draws, so the two can't drift):
+  - Anywhere in the signed-in app: `⌘K` (Apple's keyboards) or `Ctrl K`
+    opens Search and commands; `/` focuses the page's search, or opens it
+    where the page has none; `N` New tracker; `L` Log something; `?` the
+    list of keys.
+  - `G` then a letter goes to a place, within a second and a half: `H`
+    Home, `T` Trackers, `F` Friends, `Y` You, `C` Check-ins, `G` Groups
+    and challenges, `N` Notifications, `S` Settings. Anything else after
+    `G` is that key as if `G` hadn't been pressed.
+  - On your own tracker's page: `L` logs it, `E` opens its settings, `H`
+    its history.
+  - On Home: Space starts the next check-in.
+  - In the check-in: 1 to 5 answer a rating; ← goes back; N adds a note; L
+    saves it for later; Esc leaves (answers are kept).
+  - Every key but `⌘K`/`Ctrl K`, the arrows and Esc is a single character,
+    and single-key shortcuts must be switchable off (WCAG 2.1.4): the
+    "Keyboard shortcuts" row in You, and "Turn them on" on the sheet. Off,
+    Search and commands still opens and reaches everything the keys do.
+  - A single key never fires while focus is in a text field or a sheet is
+    open. The chord does fire from a text field (it opens the palette from
+    a page's search), but never over an open sheet, and only with the
+    platform's own modifier, so `Ctrl K` on a Mac stays the text field's.
+  - A key is always a second way, never the only one: every command has a
+    control on a page, and the palette lists them all. A key hint (`Kbd`)
+    is hidden from a reader; a control with a chord says it in
+    `aria-keyshortcuts`, and the sheet says each row's keys in words ("G
+    then H").
+- **Search and commands** is a combobox over a listbox: focus stays in the
+  field, `aria-activedescendant` names the active row, the groups are
+  `role="group"` named by their headings, and a `role="status"` says "6
+  results", "Nothing of yours matches “x”." or what a people search is
+  doing. A sheet body that scrolls with nothing in it to Tab to (this
+  list, the keys) is a Tab stop itself, so the arrow keys scroll it.
 - `prefers-reduced-motion` respected (§3.5).
 - Visual-only marks (ledger cells, streak boxes, charts) carry text alternatives.
+- **A chart that takes a pick** (D-51: `SeriesChart`, `LinesChart`) is one
+  tab stop, `role="slider"`: its name says what it charts and its summary
+  ("Run, the last 3 months, by week: 163.4 km in all."), its value text is
+  the picked bar or day in words, ← and → move the pick, Home and End go to
+  the ends, and the same words are drawn under it, so nothing is behind a
+  hover. `MonthHeat` is a grid of days with one tab stop and the arrow
+  keys, each day named with its figure ("Sunday 11 October: 7.8 km"). A
+  chart that takes none is `role="img"` with its figures in its name
+  (`WeekdayBars`), hidden beside words that say the same (`SparkPair` in a
+  row), or a real table whose squares carry hidden text (`WeekGrid`: "9 of
+  12 weeks"). A row that is a link keeps one name: its drawn parts are
+  hidden and one run of hidden text says the row.
 - Pitfall: visually-hidden text inside a horizontal scroller needs a positioned
   ancestor (`position: relative` on the scroller), or its absolutely positioned
   spans escape the scroller and widen the page on phones.
@@ -2738,7 +3019,8 @@ accessibility, product and privacy, a first-time user) led to:
      one); before that it is the splash, since the sign-in may come next.
      First run's loading has first run's shape. Known gap: the hint is this
      device's, so a device whose saved session is refused still boots as the
-     flow before the sign-in.
+     flow before the sign-in, or opens it under the lapsed sign-in's toast
+     (below).
    - **A failed first load** with nothing on the device is a toast that
      stays, with Try again; a screen that draws its own "didn't load" card
      holds the toast back, and the card is announced instead. Offline there
@@ -2755,7 +3037,12 @@ accessibility, product and privacy, a first-time user) led to:
      again." (when the server asks for it again, "Sign in again so your
      changes can sync. They are kept on this device until then."). Offline
      there is no Sign in: "You've been signed out. Sign in again once you're
-     back online. Your changes are kept on this device."
+     back online. Your changes are kept on this device." Sign in comes back to
+     the page it was pressed on. A launch draws the app from this device
+     before the server has answered, so it may hear this a moment after the
+     page is up; the launch after that shows the sign-in. Trackers and its
+     board then say "These may be out of date." and no more, since the server
+     did answer.
    - **An absence needs a whole load.** One of your own records the store
      doesn't hold is gone ("This tracker is gone", "This check-in isn't
      here") only after a load this session came back whole. After a failed
@@ -2963,19 +3250,19 @@ accessibility, product and privacy, a first-time user) led to:
     has no leave call. A group of its own (an Atmosphere Group) has one, and
     its page offers Leave.
 24. **Signed-out public pages** (P6.19, §6). What they leave open:
-    - A sign-in started from a public page that fails or is cancelled at the
-      host comes back to the landing (`/?error=`), not to the page: the
-      backend sends every error to its configured frontend URL, the bare
-      origin, since on those paths it can't read the address the sign-in
-      gave it (`backend/api/oauth/callback.js`). The visitor opens the link
-      again.
+    - Settled on 2027-01-01: a sign-in started from a public page that fails or
+      is cancelled at the host comes back to that page, where a toast says what
+      happened (the landing and the sign-in say it themselves). One whose link
+      had expired or was used already still lands on the landing, since what
+      said where it began is gone (`backend/api/oauth/callback.js`).
     - The page the bar carries to `/sign-in` and `/create-account` is router
       state (`from`). A reload keeps it (the browser keeps history state),
       but the sign-in opened in a new tab or from a copied address has none
       and returns to `/`.
     - A device whose saved session the backend then refuses boots with the
       app's chrome around a loading screen (`hadSession()`) before the
-      public page draws, as a flow's address does (item 5).
+      public page draws, as a flow's address does, or draws the page as
+      signed in, under the lapsed sign-in's toast (item 5).
     - The preview harness signs in from a public page (the round trip) but
       can't end a session, so no run goes from signed in back to signed out.
     - Opened from someone else's card on a phone, a check-in's meta reads
@@ -3438,7 +3725,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **What the host's page says** about the email permission, and whether
       a person can decline that one line there, has not been seen on a real
       host.
-    - **iOS** has neither (plan P17.3).
+    - **iOS** has both since 2027-01-01 (plan P17.3), not in a build yet.
     - **The words** on both, and the policy's lines, have had no legal
       review.
 42. **The app's mark** (§3.2a; D-42). The artboards draw the earlier mark, the
@@ -3498,7 +3785,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **No word on a failed read.** Offline, or when the account's host
       doesn't answer, the suggestions are simply absent, in first run and
       in New tracker alike.
-    - **Not in the iOS app** (iOS spec 00, I-140).
+    - **iOS** has them since 2027-01-01 (iOS spec 00, C-314), not in a build yet.
 46. **Someone else's tracker's tile** (Discover, a profile's Trackers; the
     owner's review of 2026-12-31). D15 draws the name at 15px over the
     figure, with no emoji and no menu; the More menu was then put in the
@@ -3604,7 +3891,7 @@ accessibility, product and privacy, a first-time user) led to:
       health pick still starts on "Choose": a space can't be left later, so
       it is always a press.
     - **Not on a real host.** Checked against the harness's fake host only.
-    - **Not in the iOS app** (iOS spec 00, I-143).
+    - **iOS** has it since 2027-01-01 (iOS spec 00, C-315), not in a build yet.
 49. **The badge beside your name, and one-line settings rows** (the owner's
     notes of 2027-01-01, with a phone shot of You). D16 draws no worn badge
     and no line under any row.
@@ -3692,10 +3979,17 @@ accessibility, product and privacy, a first-time user) led to:
       prices the backend is set to, read at most every ten minutes. Where
       Stripe's Checkout shows a local currency (Adaptive Pricing) or adds
       tax, the amount paid can differ from the one on the button; the line
-      under the plans says tax may be added, and nothing says a currency may
-      change. A price the sheet can't say in a few words (tiered, metered,
+      under the buttons says tax may be added, and nothing says a currency
+      may change. A price the sheet can't say in a few words (tiered, metered,
       pay what you want, archived) is left to Checkout, as before.
-    - **Monthly is chosen first**, the smaller ask. Nothing remembers a pick.
+    - **A button for each plan, Monthly the primary**, the smaller ask, with
+      Yearly under it. The build first had the plans as a radio group over
+      one button; on the owner's phone (Safari, its bar at the foot) the
+      yearly plan sat under the fold and the button named the monthly one,
+      so the second price was never seen (2027-01-01). The foot holds two
+      buttons and a line, about 170px, so on a short phone the badge's
+      preview is what scrolls. A year's saving is the small line of its
+      button.
     - **No link on a phone outside You and Settings.** The tab bar has four
       places and Home says nothing about support (D-43: nothing while there
       is room), so on a phone the card on You is the way in.
@@ -3713,10 +4007,116 @@ accessibility, product and privacy, a first-time user) led to:
       browser's own tooltip, which waits a moment and doesn't show on touch.
     - **A leaderboard row's mark isn't pressable**, since the row is a link:
       the sheet is a press away on the profile.
-    - **Seen only in the harness**, with sample prices (`--prices`), never
-      against a real Stripe account.
+    - **Seen deployed once**, by the owner on a phone (2027-01-01): the
+      monthly price read from Stripe ("$2.99 a month") and the free limits in
+      use. The two buttons, the yearly price and Checkout itself have been
+      seen only in the harness, with sample prices (`--prices`).
     - **Not in the iOS app** (iOS spec 00, I-146), whose sheet has StoreKit's
       prices, whose row stays where it was and whose badge is still the chip.
+53. **Search and commands, and the keys** (§6, §8; D-49). No artboard draws
+    either sheet, the sidebar's Search or a key hint in a list row. What it
+    leaves open:
+    - **No way in on a phone.** Under 1000px nothing on screen opens it:
+      the tab bar has no fifth place and no page header has room for a
+      search everywhere. The chord works there with a keyboard (a tablet),
+      and the sheet is drawn. Where a phone's button would go is the
+      owner's to say.
+    - **D-49's details are defaults**: the name, the keys (`G` then a
+      letter, `L`, `?`, `E` and `H` on a tracker's page), what is listed
+      before a search and in which order, the caps, and that nothing
+      destructive is listed. None has had the owner's review.
+    - **No entries, notes or people you follow in the search.** It finds
+      what has a name: trackers, areas, boards, check-ins, challenges,
+      groups, places. A journal's text isn't searched.
+    - **No recents and no ranking by use.** The same search gives the same
+      list on every device.
+    - **No keys for moving through a list** (`J` and `K` on Trackers or
+      Friends), and none in a flow but the check-in's.
+    - **`G` then `T` opens the board** (D-39), not the list; the list is
+      "Trackers as a list" in the palette.
+    - **The platform is read from the browser** (`⌘` where it says Mac,
+      iPhone or iPad, else `Ctrl`); an iPad with a keyboard that reports
+      itself as a Mac is right by the same answer.
+    - **People search is Bluesky's**, through its public typeahead, as
+      Find people and invites use; an account that isn't on Bluesky isn't
+      found by name.
+    - **The sidebar is 52px taller.** With Search, the next check-in,
+      Support the app (D-47), the account and the sync words all drawn, the
+      column needs about 670px; a shorter window scrolls it, with room kept
+      for a focus ring at either edge (`scroll-padding-block`). Whether
+      Search should give way on a short window is open.
+    - **Not in the iOS app** (iOS spec 00, I-147), which has the system's
+      own search and shortcuts (Spotlight, App Intents).
+54. **What the private space keeps** (D-50, the owner, 2027-01-01). Not drawn.
+    What each surface says and does:
+    - **A check-in's setup** (D12) has Who can see it after the name, only
+      where this sign-in can keep one: Public ("Anyone can see when you check
+      in and what you skip. The times you set aren’t public.") and A private
+      space ("Only you." then the not-encrypted sentence). Where it isn't
+      offered, Public's sentence stands at the foot of When it asks, as before.
+      Changing it on one that exists says what follows, in one line: "Mood
+      leaves this check-in." and "Past check-ins stay public."
+    - **Ask about** lists your private space's trackers; in a public check-in
+      one is off, "Private, so only a private check-in can ask about it".
+    - **A private check-in** reads "· private space" on Check-ins. A private
+      tracker's card wears the lock and "Private space", and the summary says
+      whose answers are kept there, with the not-encrypted sentence. It offers
+      no share, and counts in your streak and badges.
+    - **Your times and settings sync without a word.** Nothing on screen says
+      where a setting is kept: Settings is as it was.
+    - **Boards.** New board says where it goes: "Kept in your private space."
+      with the not-encrypted sentence, or the off-your-profile line as before.
+      Add a chart lists private trackers; picking one for a public
+      board says "This moves the board to your private space." Share on a board
+      there leaves the private trackers out, as it always left out what isn't
+      public.
+    - **The running clock** on a private tracker no longer says "Only on this
+      device", except a group's.
+    - **Photos** are offered on an entry of a tracker in your private space as on
+      any other. Shown, they need a connection.
+    - **Private spaces** lists the check-ins and boards kept there after the
+      trackers.
+    What it leaves open: the words have had no owner review; the check-in's
+    times still have no line saying they sync; nothing tells an account when
+    the private choice becomes available; nothing here has met a real host; and
+    the iOS app has none of it (iOS spec 00, I-148).
+55. **Trends and Insights** (§6; D-51). No artboard: the owner picked from a
+    mock-up of seven boards (a tracker's page on a phone and on desktop,
+    Insights on both, a challenge, a group, and a sheet on who sees what),
+    and the build follows it but for these, each a default of D-51's:
+    - **The scope is a Select on both sizes.** The mock-up drew chips on
+      desktop; an account's areas and check-ins don't fit a row of them.
+    - **The range switch sits beside the Trends heading on desktop**, under
+      the figures on a phone, so the third figure never wraps under it.
+    - **Other people's lines are grey**, told apart by the readout's order
+      and never by a colour each: eight colours on one chart can't be told
+      apart by everyone, and status is never a colour (§3.3).
+    - **Together is part of a group challenge's How it’s going**, not a
+      page of the group's own.
+    What it leaves open:
+    - **No real index rows.** A public challenge's lines and Insights were
+      seen only over the harness's fakes (`--social`), never over what the
+      consumer has indexed.
+    - **A challenge's lines cost one more read**, at most 4,000 entry rows
+      for eight people; past that nothing is drawn but yours.
+    - **Seen together is out for now** (the owner, 2027-01-01, before
+      this went in). It set one tracker's days against the days with and
+      without another, two Selects and two bars, always saying that they
+      move together, not that one causes the other, and nothing before 5
+      days a side; a tracker's Compare in Insights opened it. It was built
+      and checked, then taken out in one commit (plan P26.8 names it), so
+      Insights is three figures, What changed and Your week, and a
+      tracker's Trends has one way on.
+    - **A unit typed as a word** reads as typed ("1 films"), as the rest of
+      the app prints it; only a change of exactly one drops it ("1 more").
+    - **Nothing for a project**, whose steps aren't days, and no lines for
+      an average, a limit or a range.
+    - **A private group's lines are totals only**, and a member whose host
+      didn't answer is named as missing rather than drawn.
+    - **No export of a chart** as a picture, and Share to Bluesky is the
+      boards' (D-4), reached through Keep on a board.
+    - **The words** have had no owner review beyond the mock-up's.
+    - **Not in the iOS app** (iOS spec 00, I-149).
 56. **Moderators' controls** (D-52; the owner, 2027-01-01: build the queue in
     the app on our own server, don't tell the person yet, controls on the
     web and in the iOS app). No artboard draws any of it; §6 "Moderators"

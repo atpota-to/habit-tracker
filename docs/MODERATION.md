@@ -102,7 +102,8 @@ the reported user. So a report is POSTed to the BFF backend and stored in a
 - Storage: `sql/021_moderation.sql`: `trackerapp_reports` has RLS **enabled
   with no permissive policy** and privileges revoked from `anon`/`authenticated`,
   so PostgREST never serves a row to a client. Moderators read the queue
-  out-of-band (Supabase dashboard). Columns: `reporter_did`, `subject_type`
+  through the backend, in the app (§4); until that is turned on, in the
+  Supabase dashboard. Columns: `reporter_did`, `subject_type`
   (`account|tracker|entry|comment|challenge`; the column has no CHECK, so
   `comment` needed no migration), `subject_uri`, `subject_did`,
   `subject_collection`, `reason`, `details`, `status` (`open` by default).
@@ -459,7 +460,9 @@ Telling the person, and an appeal. A note shown to other moderators beside an
 action (the endpoint takes `note`; no screen writes one). Acting on a group or
 anything in a space (the index holds none of it; a group's host has its own
 tools). Labels other apps could read (that is a labeller, Ozone: a later
-choice). A count on the You tab or a push for a new report.
+choice). A count on the You tab or a push for a new report. The Moderation
+page in Search and commands (D-49, which reached `main` while this was
+built): a moderator gets there from Settings.
 
 ## Honest limits
 

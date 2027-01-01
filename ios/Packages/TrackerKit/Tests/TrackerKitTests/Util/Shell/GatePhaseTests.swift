@@ -44,7 +44,7 @@ import Testing
         #expect(phase(store(.ready, loaded: true, onboardedAt: "x")) == .ready)
         #expect(phase(ready, replay: true) == .onboarding)
         #expect(phase(store(.ready, loaded: true, folders: true)) == .ready, "a folder is something made")
-        #expect(GatePhase.allCases.count == 6)
+        #expect(GatePhase.allCases.count == 7)
     }
 
     /// A deletion comes before everything but the session check: its done page
@@ -179,6 +179,21 @@ import Testing
         #expect(chrome(idle: true, signingIn: true) == .side)
         // What it stands on: once set up, first run never opens.
         #expect(phase(store(.ready, loaded: true, settled: true, onboardedAt: setUp)) == .ready)
+    }
+
+    /// The splash is the loading screen where nobody is known, whatever the
+    /// address (spec §10.5); everyone else has the page that is coming.
+    @Test func whatTheWindowIsWhileItBoots() {
+        func screen(ready: Bool = true, flow: Bool = false, online: Bool = true, had: Bool = false, setUp: Bool = false,
+                    idle: Bool = false) -> BootScreen {
+            GatePhase.bootScreen(authReady: ready, storeIdle: idle, onboardedAt: setUp ? "2026-10-01T08:00:00Z" : nil, isFlow: flow,
+                                 online: online, hadSession: had, hadSessionAtLaunch: had)
+        }
+        #expect(screen(ready: false) == .splash && screen(ready: false, flow: true) == .splash)
+        #expect(screen(ready: false, online: false) == .splash, "not known to be offline until the session has resolved")
+        #expect(screen(ready: false, had: true) == .shell && screen(ready: false, flow: true, had: true) == .flow)
+        #expect(screen(flow: true) == .flow && screen(idle: true) == .side && screen() == .side && screen(setUp: true) == .shell)
+        #expect(screen(online: false) == .offline && screen(flow: true, online: false) == .offline)
     }
 
     // MARK: 11 §2.1, BootScreen.jsx#shapeOf

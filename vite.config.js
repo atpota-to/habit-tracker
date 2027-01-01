@@ -1,7 +1,7 @@
-import { defineConfig } from 'vite'
+import { defineConfig, transformWithEsbuild } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
@@ -48,39 +48,65 @@ function appWords() {
   }
 }
 
-// The landing's code is a file of its own, which the browser only hears of once
-// the entry has come and run. So the build writes the landing's files into the
-// page with a line that asks for them beside the entry, where the landing is
-// what will be drawn: at /, on a device no session is known on
-// (hooks/useAuth.js's SESSION_HINT, which decides nothing but how loading
-// looks), and not on the way back from signing in. Every other address and
-// everyone signed in gets nothing from it. Vite finds the scripts' links in the
-// page when the landing is imported and adds only its stylesheets, which are
-// here by then.
-const LANDING = 'src/screens/landing/Landing.jsx'
-function landingAhead() {
+// A screen's code is a file of its own, which the browser only hears of once
+// the entry has come and run. So the build writes the files of the screens a
+// visitor arrives at into the page, with a line that asks for the one the
+// address draws beside the entry:
+//   /                 the landing, on a device no session is known on
+//                     (hooks/useAuth.js's SESSION_HINT, which decides nothing
+//                     but how loading looks), and not on the way back from
+//                     signing in
+//   a public page     the screen src/app/earlyReads.js's script above it names,
+//                     which it does only on a device that has had no account.
+//                     Its index (the AppView) is another host, so the page
+//                     also starts connecting to it
+// Every other address and everyone signed in gets nothing from it. Vite finds
+// the scripts' links in the page when the screen is imported and adds only its
+// stylesheets, which are here by then.
+const AHEAD = {
+  landing: 'src/screens/landing/Landing.jsx',
+  tracker: 'src/screens/tracker/Tracker.jsx',
+  challenge: 'src/screens/challenge/Challenge.jsx',
+  activity: 'src/screens/friends/Activity.jsx',
+  profile: 'src/screens/profile/Profile.jsx',
+}
+const AHEAD_SLOT = '<!--screen-ahead-->'
+function screenAhead() {
+  let index = ''
   return {
-    name: 'landing-ahead',
+    name: 'screen-ahead',
     apply: 'build',
+    configResolved(c) {
+      try {
+        index = new URL(c.env.VITE_SUPABASE_URL.trim()).origin
+      } catch {
+        index = ''
+      }
+    },
     transformIndexHtml: {
       order: 'post',
       handler(html, { bundle }) {
         const chunks = Object.values(bundle || {}).filter((f) => f.type === 'chunk')
-        const landing = chunks.find((f) => f.facadeModuleId?.endsWith(`/${LANDING}`))
-        if (!landing) throw new Error(`landing-ahead: ${LANDING} is not a file of its own in this build`)
-        const files = new Set()
-        const styles = new Set()
-        const visit = (chunk) => {
-          if (!chunk || chunk.isEntry || files.has(chunk.fileName)) return
-          files.add(chunk.fileName)
-          for (const css of chunk.viteMetadata?.importedCss || []) styles.add(css)
-          for (const name of chunk.imports) visit(bundle[name])
+        const all = [] // each file once: many are several screens'
+        const at = (f) => (all.includes(f) ? all.indexOf(f) : all.push(f) - 1)
+        const screens = {}
+        for (const [page, file] of Object.entries(AHEAD)) {
+          const screen = chunks.find((f) => f.facadeModuleId?.endsWith(`/${file}`))
+          if (!screen) throw new Error(`screen-ahead: ${file} is not a file of its own in this build`)
+          const files = new Set()
+          const styles = new Set()
+          const visit = (chunk) => {
+            if (!chunk || chunk.isEntry || files.has(chunk.fileName)) return
+            files.add(chunk.fileName)
+            for (const css of chunk.viteMetadata?.importedCss || []) styles.add(css)
+            for (const name of chunk.imports) visit(bundle[name])
+          }
+          visit(screen)
+          screens[page] = [...files, ...styles].map((f) => at(f.replace(/^assets\//, '')))
         }
-        visit(landing)
-        const list = [...files, ...styles].map((f) => `/${f}`)
-        const script = `(function(){try{if(location.pathname!=='/'||/[?&]session=/.test(location.search)||localStorage.getItem('tracker-had-session')==='1')return;${JSON.stringify(list)}.forEach(function(f){var l=document.createElement('link');if(/css$/.test(f)){l.rel='preload';l.as='style'}else l.rel='modulepreload';l.crossOrigin='';l.href=f;document.head.appendChild(l)})}catch(e){}})();`
-        if (!html.includes('<!--landing-ahead-->')) throw new Error('landing-ahead: index.html has no place for it')
-        return html.replace('<!--landing-ahead-->', () => `<script>${script}</script>`)
+        const script = `(function(){try{var p=window.__early?__early.page:location.pathname==='/'&&!/[?&]session=/.test(location.search)&&localStorage.getItem('tracker-had-session')!=='1'&&'landing',f=${JSON.stringify(all)},s=${JSON.stringify(screens)}[p],a=function(r,h,c){var l=document.createElement('link');l.rel=r;if(c)l.as='style';l.crossOrigin='';l.href=h;document.head.appendChild(l)};if(!s)return;${index ? `if(p!=='landing')a('preconnect',${JSON.stringify(index)});` : ''}s.forEach(function(i){var c=/css$/.test(f[i]);a(c?'preload':'modulepreload','/assets/'+f[i],c)})}catch(e){}})();`
+        if (!html.includes(AHEAD_SLOT)) throw new Error('screen-ahead: index.html has no place for it')
+        return html.replace(AHEAD_SLOT, () => `<script>${script}</script>`)
       },
     },
   }
@@ -118,6 +144,39 @@ function entryAsBuilt(entries) {
   return { manifest: entries.map((e) => (e.url === 'app.js' ? { ...e, integrity: sha() } : e)), warnings: [] }
 }
 
+// The service worker, in one file. Workbox writes it (`workbox`, below), and what
+// the app adds goes in at its top, in this order, each in a scope of its own:
+// plain scripts in public/. They could be imported (importScripts), as Workbox's
+// own code can, but a browser looks for a new worker by asking for it and then
+// for each thing it imports, one after another, and every launch waits for that
+// (utils/updateGate.js): one file is one round trip. `thisBuild` is for
+// sw-install.js: the page's stamp, and the list of files, which is the one
+// Workbox is given and not a copy of it.
+const WORKER_PARTS = ['sw-push.js', 'sw-install.js', 'sw-pictures.js']
+function oneWorker() {
+  return {
+    name: 'one-worker',
+    apply: 'build',
+    enforce: 'post',
+    closeBundle: {
+      order: 'post',
+      sequential: true,
+      async handler(error) {
+        if (error) return
+        const file = resolve(outDir, 'sw.js')
+        const worker = readFileSync(file, 'utf8')
+        const LIST = '[{url:"'
+        if (worker.split(LIST).length !== 2) throw new Error('one-worker: no list of files in sw.js')
+        const stamp = /<meta name="app-build" content="([^"]+)"/.exec(readFileSync(resolve(outDir, 'index.html'), 'utf8'))?.[1]
+        if (!stamp) throw new Error('one-worker: index.html has no stamp')
+        const parts = WORKER_PARTS.map((name) => `(function(){${readFileSync(resolve('public', name), 'utf8')}\n})();`)
+        const { code } = await transformWithEsbuild(`self.thisBuild=${JSON.stringify({ stamp })};\n${parts.join('\n')}`, 'sw-parts.js', { minify: true, legalComments: 'none' })
+        writeFileSync(file, code + worker.replace(LIST, () => `self.thisBuild.files=${LIST}`))
+      },
+    },
+  }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   define: {
@@ -127,7 +186,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         // What one changed file costs everyone who has the app: they fetch
-        // every renamed file again, one after another, behind the boot screen
+        // every renamed file again, a few at a time, behind the boot screen
         // (utils/updateGate.js). Nearly every chunk imports the entry, so the
         // entry keeps one name, or any change renames them all. At the root,
         // never under assets/: vite-plugin-pwa takes a name there for a
@@ -143,7 +202,7 @@ export default defineConfig({
   plugins: [
     react(),
     appWords(),
-    landingAhead(),
+    screenAhead(),
     bootSplash(),
     outDirOf(),
     VitePWA({
@@ -192,9 +251,10 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-        // Check-in reminders (P6.3): the push and notificationclick handlers,
-        // a plain script in public/ the generated worker imports.
-        importScripts: ['sw-push.js'],
+        // Workbox's own code goes in sw.js too, and the app's parts, which
+        // oneWorker puts there, are no files for it to keep.
+        inlineWorkboxRuntime: true,
+        globIgnores: ['**/node_modules/**/*', ...WORKER_PARTS],
         // The web fonts are self-hosted (src/ui/fonts.css, @fontsource): their
         // woff2 files are build assets, so the precache glob above already
         // carries them and the type works offline with no runtime caching.
@@ -206,6 +266,7 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/s(?:[?#]|$)/, /^\/api\//],
       },
     }),
+    oneWorker(),
   ],
   server: { port: 3000, host: true },
   preview: { port: 3000 },

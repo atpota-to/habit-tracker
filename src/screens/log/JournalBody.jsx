@@ -8,8 +8,7 @@
 //
 // Controlled: LogSheet.jsx holds the words and writes through the store
 // (offline first); the photos are hooks/useJournalPhotos. New photos need a
-// connection, and say so offline; the words never wait for one. A tracker in
-// a private space takes no photos yet (utils/journal.js#SPACE_PHOTOS).
+// connection, and say so offline; the words never wait for one.
 import { useId, useRef } from 'react'
 import { Button, Field, FieldLabel, IconButton, Icons, PickGroup, Select, TextArea } from '../../ui'
 import { usePhotoUrl } from '../../hooks/useJournalPhotos.js'
@@ -26,8 +25,8 @@ const afterPaint = (fn) => (typeof requestAnimationFrame === 'function' ? reques
  * turns between Remove and Keep (the same button, so focus stays on it). Keep
  * waits while four photos are already going on the entry.
  */
-function KeptPhoto({ did, img, index, count, removed, canKeep, fullId, onRemove, onKeep }) {
-  const { src, fail } = usePhotoUrl(did, img)
+function KeptPhoto({ did, space, img, index, count, removed, canKeep, fullId, onRemove, onKeep }) {
+  const { src, fail } = usePhotoUrl(did, img, space)
   const alt = String(img?.alt || '').trim()
   const which = photoLabel(index, count)
   const blocked = removed && !canKeep
@@ -57,23 +56,23 @@ function KeptPhoto({ did, img, index, count, removed, canKeep, fullId, onRemove,
 
 /**
  * Up to four photos: the ones kept, the new ones with their alt text, and the
- * button that adds them. `locked` is why none can go on (a private space).
+ * button that adds them. `space`: the entry is in one, so its photos are read
+ * through the backend (D-50).
  */
-export function JournalPhotos({ photos, did, locked = '' }) {
+export function JournalPhotos({ photos, did, space = null }) {
   const input = useRef(null)
   const listRef = useRef(null)
   const addRef = useRef(null)
   const headId = useId()
   const lineId = useId()
   const existing = photos.existing || []
-  if (!photos.canAttach && !existing.length && !locked) return null
+  if (!photos.canAttach && !existing.length) return null
   const max = JOURNAL_LIMITS.photos
   const room = Math.max(0, max - photos.total)
   const offline = !photos.online
   const count = existing.length
   let line
-  if (locked) line = locked
-  else if (offline) line = 'New photos need a connection. You can save without them.'
+  if (offline) line = 'New photos need a connection. You can save without them.'
   else if (photos.total > max) line = `${photos.total} of ${max}. Remove one to save.`
   else if (photos.total) line = `${photos.total} of ${max}. ${room ? `Room for ${room} more.` : 'That is the most an entry holds.'}`
   else line = `Up to ${max}, each with a few words for anyone who can’t see it.`
@@ -95,7 +94,7 @@ export function JournalPhotos({ photos, did, locked = '' }) {
 
   return (
     <div className={s.photos} role="group" aria-labelledby={headId} aria-describedby={lineId}>
-      <FieldLabel id={headId} as="span" note={locked ? undefined : 'optional'}>
+      <FieldLabel id={headId} as="span" note="optional">
         Photos
       </FieldLabel>
       {(existing.length > 0 || photos.drafts.length > 0) && (
@@ -104,6 +103,7 @@ export function JournalPhotos({ photos, did, locked = '' }) {
             <KeptPhoto
               key={`kept-${p.index}`}
               did={did}
+              space={space}
               img={p.img}
               index={p.index}
               count={count}
@@ -135,7 +135,7 @@ export function JournalPhotos({ photos, did, locked = '' }) {
           })}
         </ul>
       )}
-      {photos.canAttach && !locked && (
+      {photos.canAttach && (
         <div className={s.addRow}>
           <input ref={input} className={s.fileInput} type="file" accept="image/*" multiple tabIndex={-1} aria-hidden="true" onChange={photos.add} />
           <Button
@@ -159,12 +159,11 @@ export function JournalPhotos({ photos, did, locked = '' }) {
 
 /**
  * @param {{ kind: 'note'|'composer'|'choice', tracker, text, setText, title, setTitle,
- *   choice, setChoice, photos, did, describedBy, inputRef, error?: string,
- *   photosLocked?: string }} props
+ *   choice, setChoice, photos, did, describedBy, inputRef, error?: string }} props
  *   `error` is why it can't be saved yet, shown on the words once Log it was
- *   pressed; `photosLocked` is why no photo can go on (a private space).
+ *   pressed.
  */
-export default function JournalBody({ kind, tracker, text, setText, title, setTitle, choice, setChoice, photos, did, describedBy, inputRef, error = '', photosLocked = '' }) {
+export default function JournalBody({ kind, tracker, text, setText, title, setTitle, choice, setChoice, photos, did, describedBy, inputRef, error = '' }) {
   const pickId = useId()
   const choices = choiceOptions(tracker.value?.vocabulary || [], choice)
   const isChoice = kind === 'choice'
@@ -226,7 +225,7 @@ export default function JournalBody({ kind, tracker, text, setText, title, setTi
           data-tap-focus=""
         />
       )}
-      <JournalPhotos photos={photos} did={did} locked={photosLocked} />
+      <JournalPhotos photos={photos} did={did} space={tracker.space || null} />
     </div>
   )
 }

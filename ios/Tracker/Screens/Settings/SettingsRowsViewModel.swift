@@ -51,9 +51,15 @@ import TrackerKit
     var sheet: Sheet?
     /// The unanswered invite, for its row and its sheet.
     private(set) var invite: ReferralInviteModel?
+    /// The address the account's host shares and its two choices: read on the
+    /// Settings page, and gone with it.
+    let email: EmailChoicesModel
     @ObservationIgnored private let parts: Parts
 
-    init(_ parts: Parts) { self.parts = parts }
+    init(_ parts: Parts) {
+        self.parts = parts
+        email = EmailChoicesModel(auth: parts.auth)
+    }
 
     // MARK: The rows
 
@@ -69,7 +75,7 @@ import TrackerKit
             health: SettingsRows.Health(available: store.healthIsAvailable, linked: store.healthTrackers.count),
             theme: parts.theme.choice, keyboardShortcuts: parts.device.keyboardShortcuts, hasKeyboard: page.hasKeyboard,
             canVibrate: page.canVibrate, signedInAccounts: parts.auth.accounts.count(where: \.signedIn),
-            unread: NotificationStore.unreadCount(notifications.items, lastSeen: notifications.lastSeen), blocked: store.graph.blocks.count, ownBlocks: store.ownGraph(.block),
+            unread: NotificationStore.unreadCount(notifications.items, lastSeen: notifications.lastSeen), email: email.choices, blocked: store.graph.blocks.count, ownBlocks: store.ownGraph(.block),
             moderation: moderation,
             graph: store.graphSettings, graphOffered: store.isGraphOffered,
             support: parts.support.inputs(online: parts.sync.online, signedIn: true, backendConfigured: parts.config?.backendURL != nil),
@@ -111,6 +117,11 @@ import TrackerKit
     /// lists: asked on the Settings page, again when the device is back online.
     func askGraph(_ page: Page) async {
         if page.full { await parts.store.askGraphOffered() }
+    }
+
+    /// The email rows are there once an address is known to be kept.
+    func readEmail(_ page: Page) async {
+        if page.full { await email.read() }
     }
 
     // MARK: A press

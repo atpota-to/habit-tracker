@@ -31,6 +31,7 @@ import { DIMENSIONS, SYSTEMS, isDimension, setUnitsViewer, systemFromPreference 
 import { cleanMeasure } from '../utils/measureRecord.js'
 import { dismissToast, pushToast, toastShowing } from './toastStore.js'
 import * as outbox from './outbox.js'
+import * as sources from './countedSources.js'
 import * as shareStore from './shareStore.js'
 import { openBskyCompose } from './uiStore.js'
 import { sendComposedPost } from '../services/postService.js'
@@ -47,18 +48,21 @@ import { isHealthRecord, isHeartKey, startsAs, withHeartVisibility } from '../ut
 import { areaMembers, areaPartGate, areasWith, canJoinArea, folderPartFor, folderPartOf as partOfFolder, folderPartUri, isAreaFolder, joinedOrder, partsOfGoneFolders, privateUnsavedWords, splitMembers, templateFolderMembers, templateSeedItems } from '../utils/areas.js'
 import { clampText as clampToLexicon } from '../utils/trackerDraft.js'
 import * as spaceSvc from '../services/spaceService.js'
-import { getSpaceState, allSpaceUris, subscribeSpaces } from './spaceStore.js'
+import { getSpaceState, allSpaceUris, ensurePersonalSpace, personalKeeps, subscribeSpaces } from './spaceStore.js'
 import { SPACE_TYPES, spaceAcceptsCollection } from '../constants/spaces.js'
 import { ogImageUrl, shareUrl } from '../utils/og.js'
 import { resolveHandleToDid } from '../utils/didResolver.js'
 import { setSync, getSync } from './syncStore.js'
 import { haptic } from '../utils/haptics.js'
-import { initCheckinDevice, forgetCheckinDevice, forgetCheckinDeviceAccount, setLater } from './checkinDevice.js'
+import { deviceTimes, initCheckinDevice, forgetCheckinDevice, forgetCheckinDeviceAccount, setCheckinDevice, setLater, subscribeCheckinDevice } from './checkinDevice.js'
 import { forgetChallengesOnDevice } from './challengeDevice.js'
 import { withoutDeviceFields } from '../utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../utils/checkinFlowMerge.js'
+import { joinCheckins, joinKept } from '../utils/privateCheckins.js'
+import { KEPT_PRIVATE, joinSettings, movedFieldsIn, reconcileTimes, splitSettings } from '../utils/privateSettings.js'
 import { isRecordMissing, isRecordNotFound } from '../utils/recordNotFound.js'
 import { isNameless } from '../utils/unclearAnswer.js'
+import { takeTurn } from '../utils/tabTurn.js'
 import * as deviceCopy from './deviceCopy.js'
 import { mayWriteHere, needsQueueCheck, queueChecked } from './deletionStore.js'
 import { forgetSupportOnDevice, getLimitsState, initLimits, subscribeLimits } from './limitsStore.js'
@@ -118,11 +122,20 @@ let sessionGen = 0
 // didn't come back. Screens read `graph`, isFollowing, isBlocked and
 // blockedDids; only XP, the export and Delete account count the records.
 //
+// Kept in the personal space (D-50). `checkinSetup` is the public check-in
+// setup and `privateCheckins` the one kept there; `checkins`, which screens
+// read, is the two joined in set() (utils/privateCheckins.js#joinCheckins),
+// each private check-in marked `private`. `settings` is `preferences` with
+// `privateSettings` joined over it (utils/privateSettings.js#joinSettings):
+// read a setting there, and `preferences` only for what is always public.
+// `checkinRecords`, `dashboards` and `widgets` hold the rows of both repos, a
+// private one with its `space`, as `trackers` does.
+//
 // The free limits (D-43, utils/limits.js): set() marks each tracker and custom
 // board past them `overLimit`, beside its value and never in it, and says in
 // `room` what they are, how many more can be made (a count, or null for no
 // limit) and how many trackers are past it: { limits, trackers, boards, past }.
-const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, entryParts: [], partsAt: null, folderParts: [], folderPartsAt: null, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], levelSaid: null, bsky: null, bskyAt: null, bskyFailed: false, graph: EMPTY_GRAPH, room: NO_LIMITS, loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
+const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, entryParts: [], partsAt: null, folderParts: [], folderPartsAt: null, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkinSetup: null, privateCheckins: null, checkins: null, privateSettings: null, settings: null, checkinRecords: [], levelSaid: null, bsky: null, bskyAt: null, bskyFailed: false, graph: EMPTY_GRAPH, room: NO_LIMITS, loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
 let state = { ...INITIAL_STATE }
 // The 'self' singletons whose value the PDS confirmed (a record, or null for
 // absent): by a load this session, or by the one the snapshot was saved after.
@@ -154,10 +167,23 @@ const listeners = new Set()
 
 function set(patch) {
   state = { ...state, ...patch }
+  syncJoined()
   syncGraph()
   syncUnitsViewer()
   syncLimits()
   listeners.forEach((l) => l())
+}
+// The check-ins and the settings, each joined from its two records (D-50),
+// again only when one of them has changed.
+let joinedFrom = []
+function syncJoined() {
+  const from = [state.checkinSetup, state.privateCheckins, state.preferences, state.privateSettings]
+  if (joinedFrom.length && from.every((v, i) => v === joinedFrom[i])) return
+  const same = (...at) => joinedFrom.length && at.every((i) => from[i] === joinedFrom[i])
+  const checkins = same(0, 1) ? state.checkins : joinCheckins(state.checkinSetup, state.privateCheckins)
+  const settings = same(2, 3) ? state.settings : state.privateSettings ? { value: joinSettings(state.preferences?.value, state.privateSettings.value) } : state.preferences
+  joinedFrom = from
+  state = { ...state, checkins, settings }
 }
 // Who you follow and block (D-36), worked out again only when something it is
 // made of has changed, and a new object only when its answer has: a feed
@@ -247,7 +273,9 @@ function persist({ loaded } = {}) {
     referral: state.referral,
     profile: state.profile,
     runningTimer: state.runningTimer,
-    checkins: state.checkins,
+    checkins: state.checkinSetup,
+    privateCheckins: state.privateCheckins,
+    privateSettings: state.privateSettings,
     checkinRecords: state.checkinRecords,
     levelSaid: state.levelSaid,
     known: [...known],
@@ -271,7 +299,7 @@ function persistGraph() {
   } catch {}
 }
 // What nothing but this device knows: which trackers are still to be counted
-// again (_recount), and a clock on a space tracker (isLocalClock). Two tabs
+// again (_recount), and a clock kept on this device alone (isLocalClock). Two tabs
 // each save the copy as they see it, so these are kept apart, and a tab writes
 // only what it changed over what is there by then.
 const hereKey = (d) => `tracker-only-here-${d}`
@@ -359,6 +387,10 @@ export function initTrackers(agentArg, didArg, handleArg) {
   opening.then((painted) => painted && begin())
 }
 
+// The copy was saved by a build that knew no private check-ins: until a load
+// has looked, that there are none isn't known, and nor is it worth a wait.
+let _copyBeforePrivate = false
+
 // The launch's read of the copy while it is out, or null.
 let _opening = null
 
@@ -401,14 +433,18 @@ function paintCopy(cached, { here, bsky, local = null }) {
     progress: cached.progress || null,
     referral: cached.referral || null,
     profile: cached.profile || null,
-    checkins: cached.checkins || null,
+    checkinSetup: cached.checkins || null,
+    privateCheckins: cached.privateCheckins || null,
+    privateSettings: cached.privateSettings || null,
     checkinRecords: cached.checkinRecords || [],
   }
+  _copyBeforePrivate = !('privateCheckins' in cached)
   if (local?.size) {
     overlayLocalWrites(slices, local)
     joinQueuedParts(slices, local)
-    const timer = local.get(outbox.opKey(did, C_.timer, 'self'))?.op
-    if (timer && !isLocalClock(clock)) clock = timer.type === 'put' ? clockFrom(timer.record) : null
+    // The last change to a clock, the public one or the private space's.
+    const timer = [...local.values()].map(({ op }) => op).filter(isTimerOp).sort((a, b) => (b.ts || 0) - (a.ts || 0))[0]
+    if (timer && !isLocalClock(clock)) clock = timer.type === 'put' ? clockFrom(timer.record, timer.space) : null
   }
   set({
     status: 'ready',
@@ -462,6 +498,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
       localStorage.removeItem(hereKey(did))
       localStorage.removeItem(bskyKey(did))
     } catch {}
+    sources.forgetNotes(did)
     forgetCheckinDeviceAccount(did, { keepSubscription: keepDeviceSubscription })
     forgetChallengesOnDevice(did)
     forgetSupportOnDevice(did)
@@ -481,8 +518,13 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   _retryWait = RETRY_MIN_MS
   _signInFirst = false
   _saidUnstored = false
+  _copyBeforePrivate = false
+  _privateReadAt = 0
+  _checkinsGone.clear()
+  _leftBehind.clear()
   _counterState.clear()
   _syncing.clear()
+  _countNext.clear()
   _recount.clear()
   _here = NOTHING_HERE
   _graphRead = null
@@ -559,6 +601,7 @@ export function forgetAccountOnDevice(didArg, { keepDeviceSubscription = true } 
     localStorage.removeItem(hereKey(didArg))
     localStorage.removeItem(bskyKey(didArg))
   } catch {}
+  sources.forgetNotes(didArg)
   forgetCheckinDeviceAccount(didArg, { keepSubscription: keepDeviceSubscription })
   forgetChallengesOnDevice(didArg)
   forgetSupportOnDevice(didArg)
@@ -600,6 +643,13 @@ function attachConnectivityListeners() {
   })
 }
 
+// The launch's session check, while it is out on a page drawn without waiting
+// for it (oauth-client-backend.js#settled): nothing is sent and no load begins
+// before it is answered, so what is tapped meanwhile goes once, as it then
+// stands, and the load knows where the host is. Null when none is.
+const checkOut = () => agent?.settled?.() || null
+const OVER = 'This session has ended'
+
 // Push pending writes, then pull fresh truth (order matters so a refresh can't
 // clobber not-yet-synced local changes).
 //
@@ -617,9 +667,12 @@ async function resync() {
   _lastResyncAt = Date.now()
   const gen = sessionGen
   const mine = (_resyncing = ++_resyncCount)
+  const asked = checkOut()
   try {
     await flush()
+    const stands = !asked || (await asked)
     if (gen !== sessionGen) return // another account's now, and it has its own
+    if (!stands) return loadFailed(OVER) // nothing of it can be read
     await load({ launch })
   } finally {
     if (gen === sessionGen && mine === _resyncing) {
@@ -764,8 +817,14 @@ const SINGLETON_SLICE = {
   [C_.progress]: 'progress',
   [C_.referral]: 'referral',
   [C_.profile]: 'profile',
-  [C_.checkins]: 'checkins',
+  [C_.checkins]: 'checkinSetup',
 }
+// The 'self' records of the personal space (D-50).
+const PRIVATE_SINGLETON_SLICE = {
+  [C_.checkins]: 'privateCheckins',
+  [C_.privateSettings]: 'privateSettings',
+}
+const PRIVATE_COLLECTION = Object.fromEntries(Object.entries(PRIVATE_SINGLETON_SLICE).map(([collection, slice]) => [slice, collection]))
 const byNewest = (a, b) =>
   String(b.value?.updatedAt || b.value?.createdAt || '').localeCompare(String(a.value?.updatedAt || a.value?.createdAt || ''))
 
@@ -827,15 +886,17 @@ function overlayLocalWrites(slices, local) {
       } else if (i >= 0) {
         list.splice(i, 1)
       }
-    } else if (SINGLETON_SLICE[op.collection] && op.rkey === 'self' && !space) {
-      const key = SINGLETON_SLICE[op.collection]
+    } else if (op.rkey === 'self' && (space ? isPersonalSpaceUri(space, did) && PRIVATE_SINGLETON_SLICE[op.collection] : SINGLETON_SLICE[op.collection])) {
+      const key = (space ? PRIVATE_SINGLETON_SLICE : SINGLETON_SLICE)[op.collection]
       const prev = slices[key]
       if (put && yields(prev)) continue
-      slices[key] = put ? { uri, cid: prev?.cid || null, rkey: 'self', value: op.record } : null
+      slices[key] = put ? { uri, cid: prev?.cid || null, rkey: 'self', ...(space ? { space } : {}), value: op.record } : null
     }
   }
   if (trackersMoved) slices.trackers.sort(byNewest)
-  slices.checkinRecords.sort(svc.byOccurrence)
+  slices.checkinRecords = joinKept(slices.checkinRecords).sort(svc.byOccurrence)
+  slices.dashboards = joinKept(slices.dashboards)
+  slices.widgets = joinKept(slices.widgets)
   return slices
 }
 
@@ -854,6 +915,9 @@ let retries = 0
 // taken for one with nothing in it.
 export async function load({ launch = false } = {}) {
   if (_opening) await _opening // what the copy holds goes up first
+  const asked = checkOut()
+  const before = sessionGen
+  if (asked && !(await asked)) return void (before === sessionGen && did && loadFailed(OVER))
   if (!agent || !did || !mayWriteHere(did)) return
   // Offline there's nothing to read. A painted snapshot is already 'ready';
   // without one the store stays 'loading' rather than calling an account it
@@ -936,8 +1000,8 @@ export async function load({ launch = false } = {}) {
       keep(svc.loadFollows(reads, did), state.follows || []),
       keep(svc.loadLikes(reads, did), state.likes || []),
       keep(svc.loadBlocks(reads, did), state.blocks || []),
-      keep(svc.loadDashboards(reads, did), state.dashboards || []),
-      keep(svc.loadDashboardWidgets(reads, did), state.widgets || []),
+      keep(svc.loadDashboards(reads, did), publicOnly(state.dashboards)),
+      keep(svc.loadDashboardWidgets(reads, did), publicOnly(state.widgets)),
       // The singleton loaders throw on a failed read (null only when the
       // record is absent), so a blip keeps the record we had instead of
       // erasing it, and the next merge-write can't rebuild it from {}. What
@@ -949,13 +1013,13 @@ export async function load({ launch = false } = {}) {
       keep(svc.loadProfile(reads, did), undefined, 'profile'),
       // undefined: the read failed, so whatever clock we have stands.
       keep(svc.loadRunningTimer(reads, did), undefined),
-      keep(checkinsRead, undefined, 'checkins'),
+      keep(checkinsRead, undefined, 'checkinSetup'),
       keep(
         svc.loadCheckinRecords(reads, did, { setup: checkinsRead }).then((list) => {
           occurrencesRead = true
           return list
         }),
-        state.checkinRecords || [],
+        publicOnly(state.checkinRecords),
       ),
     ])
     if (gen !== sessionGen) return
@@ -971,8 +1035,12 @@ export async function load({ launch = false } = {}) {
     // `entryParts` starts empty: the parts live only in the personal space,
     // so the merge brings them (or holds the store's, for a failed read).
     // An area's parts (`folderParts`, D-27) the same way.
-    const { partial: spacePartial, partsRead, folderPartsRead, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations, entryParts: [], folderParts: [] }, spaceReads)
+    // What is the personal space's alone (D-50) comes as `own`: its 'self'
+    // records, each undefined when it wasn't read, and whether its occurrences
+    // were.
+    const { partial: spacePartial, partsRead, folderPartsRead, own = {}, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations, dashboards, widgets, checkinRecords, entryParts: [], folderParts: [] }, spaceReads)
     if (spacePartial) partial = true
+    for (const slice of Object.keys(PRIVATE_COLLECTION)) if (own[slice] !== undefined) confirmed.add(slice)
     const queuedOps = await outbox.getOps(did).catch(() => [])
     // Checked after the last await, so nothing local can slip in before set().
     if (gen !== sessionGen || seq < appliedLoadSeq) return
@@ -980,13 +1048,15 @@ export async function load({ launch = false } = {}) {
     _spacesRead = spacesAt
     const local = localWritesFor(token, queuedOps)
     if (occurrencesRead) noteOccurrencesSeen(checkinRecords, local)
+    if (own.occurrencesIn) noteOccurrencesSeen(merged.checkinRecords.filter((r) => spaceOf(r)), local, own.occurrencesIn)
     const held = (slice, v) => (confirmed.has(slice) ? v : state[slice] || null)
-    const singletons = { preferences: held('preferences', preferences), progress: held('progress', progress), referral: held('referral', referral), profile: held('profile', profile), checkins: held('checkins', checkins) }
+    const singletons = { preferences: held('preferences', preferences), progress: held('progress', progress), referral: held('referral', referral), profile: held('profile', profile), checkinSetup: held('checkinSetup', checkins), privateCheckins: own.none ? null : held('privateCheckins', own.privateCheckins), privateSettings: held('privateSettings', own.privateSettings) }
     // A row's part a refusal dropped (unholdDroppedPart) stays out of a load
     // that couldn't read the parts, even one whose reads came back before
     // that decision and still hold it; a part op queued since is laid over.
     if (!partsRead && _partsDropped.size) merged.entryParts = (merged.entryParts || []).filter((p) => !_partsDropped.has(partRkey(p)))
-    const slices = overlayLocalWrites({ ...merged, follows, likes, blocks, dashboards, widgets, ...singletons, checkinRecords }, local)
+    noteLeftBehind(merged)
+    const slices = overlayLocalWrites({ ...merged, follows, likes, blocks, ...singletons, checkinRecords: joinKept(merged.checkinRecords), dashboards: joinKept(merged.dashboards), widgets: joinKept(merged.widgets) }, local)
     // Private fields (D-26): each form row joined with its private part by
     // rkey, AFTER the overlay (it rebuilds a queued row from its public
     // record alone). A part whose entry is gone is never joined and never
@@ -1011,8 +1081,21 @@ export async function load({ launch = false } = {}) {
     const strayFolderParts = folderPartsWhole ? partsOfGoneFolders(slices.folderParts, [...slices.folders, ...(merged.folders || [])], { did }).filter((p) => !_areasDeletedHere.has(partRkey(p))) : []
     const goneFolderParts = folderPartsWhole ? stillGone(_strayFolderParts, strayFolderParts, seq) : []
     if (strayFolderParts.length) slices.folderParts = slices.folderParts.filter((p) => !strayFolderParts.includes(p))
-    const clock = resolveClock(timerRec, local.get(outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self')), timerEpochAtStart, slices.entriesByTracker)
+    const personal = privatePartSpace()
+    const clock = resolveClock(
+      [
+        { space: null, read: timerRec, local: local.get(outbox.opKey(did, C_.timer, 'self')) },
+        ...(personal ? [{ space: personal, read: own.timer, local: local.get(outbox.opKey(did, C_.timer, 'self', personal)) }] : []),
+      ],
+      timerEpochAtStart,
+      slices.entriesByTracker,
+    )
+    if (own.none) known.delete('privateCheckins')
     for (const k of confirmed) known.add(k)
+    if (own.privateSettings !== undefined && own.privateCheckins !== undefined) {
+      _privateReadAt = Date.now()
+      _copyBeforePrivate = false
+    }
     _trackerReads = trackersRead
     _spaceTrackerReads = spaceReads
     if (partsRead) for (const k of [..._partsDecidedAway]) if (k.startsWith(C_.entryPart + '::')) _partsDecidedAway.delete(k)
@@ -1041,15 +1124,16 @@ export async function load({ launch = false } = {}) {
     // Settings referral card). No auto-attribution.
     resolvePendingReferrer().catch(() => {})
     // Then, in the background, sync every connected tracker forward: read its
-    // source collection and materialize real …entry records for any days since it
-    // was connected that we don't already have (fills gaps from time away). Writes
+    // source collection, unless nothing in it has changed since, and materialize
+    // real …entry records for any days since it was connected that we don't
+    // already have (fills gaps from time away). Writes
     // go through the offline-first outbox; failures just wait for the next resync.
     syncAllConnections(slices.trackers).catch(() => {})
     syncBskyGraph().catch(() => {})
+    tidyPrivate().catch(() => {})
   } catch (e) {
     if (gen !== sessionGen) return
-    if (state.status !== 'ready') set({ status: 'error', error: e.message, settledAt: Date.now() })
-    else set({ settledAt: Date.now() })
+    loadFailed(e.message)
   } finally {
     endLoad(token)
     if (retry && gen === sessionGen) {
@@ -1057,6 +1141,11 @@ export async function load({ launch = false } = {}) {
       if (!retries && state.retrying) set({ retrying: false })
     }
   }
+}
+
+// A load came back with nothing: what is on screen stays.
+function loadFailed(error) {
+  set(state.status === 'ready' ? { settledAt: Date.now() } : { status: 'error', error, settledAt: Date.now() })
 }
 
 // The running clock after a load. The PDS singleton is the source of truth
@@ -1067,59 +1156,70 @@ export async function load({ launch = false } = {}) {
 // a pending put keeps/rebuilds the clock, a pending delete clears it, and we
 // fall back to the PDS record only when nothing is queued for this device.
 //
-// A clock on a space tracker lives only on this device (putRunningTimer), so
-// the PDS never mentions it. If the PDS shows another device's clock, there
-// are two clocks for one account: the later start wins, and the earlier one
-// stops where the later one began, which is what startClock does on one
-// device. `handoff` is the session to commit and `drop` the clock whose
-// public record goes; settleClock does both once the load has landed.
+// The clock of a tracker kept in the personal space has a singleton of its own
+// there (D-50), and one on any other space tracker lives only on this device
+// (putRunningTimer). So there can be two clocks for one account, or three: the
+// latest start wins, and each earlier one stops where the next began, which is
+// what startClock does on one device. `handoffs` are the sessions to commit
+// and `drops` the clocks whose records go; settleClock does both once the load
+// has landed.
 //
 // A clock whose session is among the `rows` has been stopped: its start's
 // answer was lost, and sending it again put it back after another device's
 // stop. It goes, here and on the host.
-const clockFrom = (v) => (v?.tracker ? { trackerUri: v.tracker, startedAt: v.startedAt, category: v.category || null, note: v.note || null } : null)
+const clockFrom = (v, space = null) => (v?.tracker ? { trackerUri: v.tracker, startedAt: v.startedAt, category: v.category || null, note: v.note || null, ...(space ? { space } : {}) } : null)
 const sameClock = (a, b) => a?.trackerUri === b?.trackerUri && a?.startedAt === b?.startedAt
 const isLogged = (rows, running) => (rows || []).some((e) => e.value?.startedAt === running.startedAt)
-function resolveClock(timerRec, timerLocal, epochAtStart, rows) {
+/** `hosts`: the public singleton's read first, then the personal space's: `{ space, read, local }`. */
+function resolveClock(hosts, epochAtStart, rows) {
   // The clock changed locally mid-load, or the read failed: keep whatever the
   // local mutators have set (their outbox writes are authoritative).
-  if (timerEpoch !== epochAtStart || timerRec === undefined) return { running: state.runningTimer }
-  // This device's write wins over the read while it's queued, and also once
-  // it reached the PDS after this load began (the read may predate it), unless
-  // the read shows a clock started after it: another device's, which is newer.
-  const read = clockFrom(timerRec?.value)
-  const op = timerLocal?.op || null
-  const opClock = op?.type === 'put' ? clockFrom(op.record) : null
+  if (timerEpoch !== epochAtStart || hosts[0].read === undefined) return { running: state.runningTimer }
+  const now = state.runningTimer
+  const drops = []
+  // This device's own clock, and one of the space's that wasn't read.
+  const unread = !!now?.space && !hosts.some((h) => h.space === now.space && h.read !== undefined)
+  const clocks = isLocalClock(now) || unread ? [now] : []
+  for (const host of hosts) {
+    const { clock, drop } = clockOn(host, rows)
+    if (drop) drops.push(drop)
+    if (clock && !clocks.some((c) => sameClock(c, clock))) clocks.push(clock)
+  }
+  clocks.sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
+  const running = clocks.pop() || null
+  const handoffs = clocks.map((c, i) => ({ running: c, endedAt: (clocks[i + 1] || running).startedAt }))
+  return { running, handoffs, drops: [...drops, ...clocks.filter((c) => !isLocalClock(c))] }
+}
+// The clock one record says is running, or null, and the one to be taken out
+// of it. This device's write wins over the read while it's queued, and also
+// once it reached the PDS after this load began (the read may predate it),
+// unless the read shows a clock started after it: another device's, newer.
+function clockOn({ space, read: rec, local: mine }, rows) {
+  const read = clockFrom(rec?.value, space)
+  const op = mine?.op || null
+  const opClock = op?.type === 'put' ? clockFrom(op.record, space) : null
   const opAt = opClock ? Date.parse(opClock.startedAt) : op?.ts || 0
-  const local = op && (timerLocal.queued || !read || sameClock(read, opClock) || !(Date.parse(read.startedAt) > opAt)) ? op : null
+  const local = op && (mine.queued || !read || sameClock(read, opClock) || !(Date.parse(read.startedAt) > opAt)) ? op : null
   const latest = local ? opClock : read
   const stopped = !!latest && isLogged(rows[latest.trackerUri], latest)
-  const remote = stopped ? null : latest
-  // A singleton naming a space tracker was written before space clocks went
-  // device-local, and it publishes the space's URI: the clock moves to this
-  // device and the public copy goes.
-  const drop = stopped || (!local && isLocalClock(remote)) ? latest : null
-  const mine = isLocalClock(state.runningTimer) ? state.runningTimer : null
-  if (!mine) return { running: remote, drop }
-  if (!remote || sameClock(remote, mine)) return { running: mine, drop }
-  if (Date.parse(remote.startedAt) >= Date.parse(mine.startedAt)) {
-    return { running: remote, handoff: { running: mine, endedAt: remote.startedAt }, drop }
-  }
-  return { running: mine, handoff: { running: remote, endedAt: mine.startedAt }, drop: remote }
+  // A public singleton naming a space tracker was written before space clocks
+  // went device-local, and it publishes the space's URI: the clock moves to
+  // this device and the public copy goes.
+  return { clock: stopped ? null : latest, drop: stopped || (!local && isLocalClock(latest)) ? latest : null }
 }
-async function settleClock({ handoff, drop } = {}) {
-  let tracker = null
-  if (handoff) {
-    const [gen, epoch] = [sessionGen, timerEpoch]
+async function settleClock({ handoffs = [], drops = [] } = {}) {
+  const [gen, epoch] = [sessionGen, timerEpoch]
+  const trackers = []
+  for (const { running } of handoffs) {
     try {
-      tracker = await clockTracker(handoff.running)
+      trackers.push(await clockTracker(running))
     } catch {
-      return // both clocks are as they were: the next load finds them again
+      return // the clocks are as they were: the next load finds them again
     }
     if (gen !== sessionGen || epoch !== timerEpoch) return
   }
-  if (handoff) endUnlessLogged(tracker, handoff.running, handoff.endedAt).catch(() => {})
-  if (drop) enqueueTimer(null, drop).catch(() => {})
+  handoffs.forEach((h, i) => endUnlessLogged(trackers[i], h.running, h.endedAt).catch(() => {}))
+  for (const drop of drops) enqueueTimer(null, drop).catch(() => {})
 }
 // The tracker a clock runs on. One this device hasn't read (made on another
 // since its last load) is read off the host, so that the clock's time isn't
@@ -1128,6 +1228,7 @@ async function settleClock({ handoff, drop } = {}) {
 async function clockTracker(running) {
   const held = currentTracker(running.trackerUri)
   if (held) return held
+  if (running.space && !clockOrphaned(running)) throw new Error('Its space hasn’t been read')
   const [, repo, collection, rkey] = AT_URI_RE.exec(running.trackerUri) || []
   if (repo !== did || collection !== C_.time) return null
   const reads = ownReads(agent)
@@ -1246,6 +1347,8 @@ function heldCollections(space) {
   const held = new Set(state.trackers.filter(here).map((t) => C_[t.substrate]))
   for (const [collection, slice] of Object.entries(LIST_SLICE)) if ((state[slice] || []).some(here)) held.add(collection)
   if (Object.entries(state.entriesByTracker).some(([uri, entries]) => entries.length && spaceOfUri(uri) === space)) held.add(C_.entry)
+  for (const [collection, slice] of Object.entries(PRIVATE_SINGLETON_SLICE)) if (here(state[slice])) held.add(collection)
+  if (state.runningTimer?.space === space) held.add(C_.timer)
   return held
 }
 
@@ -1258,13 +1361,21 @@ async function mergeSpaceData(base, read = null) {
   const unknown = spaceState.status === 'idle' || spaceState.status === 'checking' || (!spaceState.supported && spaceState.reason == null)
   if (unknown) return withHeldSpaceRecords(base)
   const heldFolderParts = () => [...(base.folderParts || []), ...heldInSpaces(state.folderParts)]
-  if (!spaceState.supported) return { ...base, folderParts: heldFolderParts() }
+  // Known not to work here: what is kept there isn't shown (`none`), but for
+  // the settings, which go on as this device last had them.
+  if (!spaceState.supported) return { ...base, folderParts: heldFolderParts(), own: { none: true } }
   const uris = allSpaceUris()
   // Spaces work and none of them is this account's personal space: no area
   // part can exist, unless the listing failed (then it proves nothing, and
   // the parts held stay).
   const noPersonal = !uris.some((u) => isPersonalSpaceUri(u, did))
-  if (!uris.length) return spaceState.error ? { ...base, folderParts: heldFolderParts() } : { ...base, folderPartsRead: true }
+  const nothingOwn = { privateCheckins: null, privateSettings: null, timer: null }
+  const heldOwn = () => ({
+    dashboards: [...base.dashboards, ...heldInSpaces(state.dashboards)],
+    widgets: [...base.widgets, ...heldInSpaces(state.widgets)],
+    checkinRecords: [...base.checkinRecords, ...heldInSpaces(state.checkinRecords)],
+  })
+  if (!uris.length) return spaceState.error ? { ...base, ...heldOwn(), folderParts: heldFolderParts() } : { ...base, folderPartsRead: true, own: nothingOwn }
 
   let bundles = []
   try {
@@ -1273,7 +1384,7 @@ async function mergeSpaceData(base, read = null) {
   } catch {
     const streak = (_spaceFailStreak.get('*') || 0) + 1
     _spaceFailStreak.set('*', streak)
-    if (streak >= SPACE_FAIL_LIMIT) return { ...base, folderParts: heldFolderParts(), partial: false }
+    if (streak >= SPACE_FAIL_LIMIT) return { ...base, ...heldOwn(), folderParts: heldFolderParts(), partial: false }
     return { ...withHeldSpaceRecords(base), partial: true }
   }
 
@@ -1284,6 +1395,10 @@ async function mergeSpaceData(base, read = null) {
   const entriesByTracker = { ...base.entriesByTracker }
   const entryParts = [...(base.entryParts || [])]
   const folderParts = [...(base.folderParts || [])]
+  const dashboards = [...(base.dashboards || [])]
+  const widgets = [...(base.widgets || [])]
+  const checkinRecords = [...(base.checkinRecords || [])]
+  let own = {}
   const C = svc.TRACKER_COLLECTIONS
   let partial = false
   let partsRead = false
@@ -1297,7 +1412,8 @@ async function mergeSpaceData(base, read = null) {
     // (architecture rule 9). A failed part read holds the parts the store has
     // until one succeeds; it never marks the load partial and never stamps
     // `partsAt` (or `folderPartsAt`).
-    const partCols = [C.entryPart, C.folderPart].filter((c) => failed.has(c))
+    // So do those of what only the personal space keeps (D-50).
+    const partCols = [C.entryPart, C.folderPart, ...spaceSvc.OWN_COLLECTIONS].filter((c) => failed.has(c))
     const counted = failed.size - partCols.length
     const streak = counted ? (_spaceFailStreak.get(b.space) || 0) + 1 : 0
     if (streak) _spaceFailStreak.set(b.space, streak)
@@ -1317,6 +1433,14 @@ async function mergeSpaceData(base, read = null) {
     if (!failed.has(C.entryPart) && isPersonalSpaceUri(b.space, did)) partsRead = true
     folderParts.push(...(b.folderParts || []), ...held(state.folderParts, () => C.folderPart))
     if (!failed.has(C.folderPart) && isPersonalSpaceUri(b.space, did)) folderPartsRead = true
+    if (isPersonalSpaceUri(b.space, did)) {
+      const rows = (c) => b.own?.[c] || []
+      dashboards.push(...rows(C.dashboard), ...held(state.dashboards, () => C.dashboard))
+      widgets.push(...rows(C.dashboardWidget), ...held(state.widgets, () => C.dashboardWidget))
+      checkinRecords.push(...rows(C.checkin), ...held(state.checkinRecords, () => C.checkin))
+      const self = (c) => (failed.has(c) ? undefined : rows(c).find((x) => x.rkey === 'self' && x.value) || null)
+      own = { privateCheckins: self(C.checkins), privateSettings: self(C.privateSettings), timer: self(C.timer), occurrencesIn: failed.has(C.checkin) ? null : b.space }
+    }
     // Entries that didn't read stay while their tracker is there, however
     // often that happens: shown without them, the next tap would count from 0
     // and be written over the day.
@@ -1333,10 +1457,19 @@ async function mergeSpaceData(base, read = null) {
   // Same ordering rule as loadAllTrackers, applied to the union.
   trackers.sort(byNewest)
   if (noPersonal) {
-    if (spaceState.error) folderParts.push(...heldInSpaces(state.folderParts))
-    else folderPartsRead = true
+    if (spaceState.error) {
+      folderParts.push(...heldInSpaces(state.folderParts))
+      dashboards.push(...heldInSpaces(state.dashboards))
+      widgets.push(...heldInSpaces(state.widgets))
+      checkinRecords.push(...heldInSpaces(state.checkinRecords))
+    } else {
+      folderPartsRead = true
+      own = nothingOwn
+    }
   }
-  return { trackers, entriesByTracker, folders, challenges, participations, entryParts, folderParts, partial, partsRead, folderPartsRead }
+  dashboards.sort(byNewest)
+  widgets.sort(byNewest)
+  return { trackers, entriesByTracker, folders, challenges, participations, entryParts, folderParts, dashboards, widgets, checkinRecords, own, partial, partsRead, folderPartsRead }
 }
 
 // A public-repo load plus the space records already in the store.
@@ -1354,6 +1487,9 @@ function withHeldSpaceRecords(base) {
     participations: [...base.participations, ...held(state.participations)],
     entryParts: [...(base.entryParts || []), ...held(state.entryParts)],
     folderParts: [...(base.folderParts || []), ...held(state.folderParts)],
+    dashboards: [...(base.dashboards || []), ...held(state.dashboards)],
+    widgets: [...(base.widgets || []), ...held(state.widgets)],
+    checkinRecords: [...(base.checkinRecords || []), ...held(state.checkinRecords)],
   }
 }
 
@@ -1444,7 +1580,14 @@ export const refresh = resync
 // (reachedDay) or the days before: what was counted there stays as it is, and
 // no other day is taken away either.
 
-const _syncing = new Set() // tracker URIs with an in-flight sync (de-dupe)
+// Trackers with an in-flight sync (de-dupe): URI -> when the read it counts from
+// began (0 for a save's count, made over an older read).
+const _syncing = new Map()
+// A count asked for with its records (syncLibraryCount) while a sync of the
+// same tracker was reading: that sync may have begun before a book was saved,
+// so the count is made when it ends, from the newest records given. One from a
+// read begun before that sync's is not: what the sync reads is newer.
+const _countNext = new Map() // tracker URI -> { conn, history, records, capped, was, began, saved }
 // Tracker URIs told to count another way, not counted again yet. Kept on the
 // device (persistHere): the next page counts them when this one goes before
 // it could.
@@ -1454,159 +1597,293 @@ const sameConnection = (a, b) => connectionDefinition(a) === connectionDefinitio
 // history=false → forward window from connection.connectedAt (default open sync).
 // history=true  → whole collection (the opt-in "Backfill history" button); days
 //                 before connectedAt are tagged backfill:true so feeds can hide them.
-// `records` (with `capped`): the source's record values when the caller has
-// just read the whole collection (a Books or Films page, D-31), so it isn't
-// read twice.
+// `records` (with `capped`, and `began`, when its read did): the source's
+// record values when the caller has just read the whole collection (a Books or
+// Films page, D-31), so it isn't read twice.
+// `was`: those records as they were before a save here changed them. They may
+// have been read hours ago, and a load have counted since what the other app
+// added, so only the days the save changed are counted, and of those only the
+// ones that still count what `was` makes of them. The rest is for the read that
+// follows a save.
 // `from` (a local day, with history): an import of part of the past, the days
 // from that one on (first run's suggestions, D-45). Days before it are neither
 // brought in nor taken away, and the connection isn't stamped `backfilledAt`,
 // so the rest can still be brought in from the tracker's settings.
-export async function syncConnectedTracker(tracker, { history = false, from = null, records: given = null, capped: givenCapped = false } = {}) {
-  if (!agent || !did) return { ok: false }
+export async function syncConnectedTracker(tracker, { history = false, from = null, records: given = null, capped: givenCapped = false, was = null, began = Date.now() } = {}) {
+  const cur = agent && did ? toCount(tracker) : null
+  if (!cur) return { ok: false }
+  if (_syncing.has(cur.uri)) {
+    const next = _countNext.get(cur.uri)
+    if (Array.isArray(given) && (was || began >= _syncing.get(cur.uri))) {
+      // Over a count already waiting, a save's has that one's changes to make
+      // too: an earlier save's (its `was`), and a page's read, under this one's
+      // records, whose time it keeps (a save alone is never a read). `saved`:
+      // when what it wrote was on the host.
+      _countNext.set(cur.uri, { conn: cur.value.connection, history, records: given, capped: givenCapped, was: was && (next?.was || was), began: was ? (next?.began ?? -Infinity) : began, saved: was ? Date.now() : null })
+    }
+    return { ok: false }
+  }
+  _syncing.set(cur.uri, was ? 0 : began)
+  try {
+    const read = Array.isArray(given) ? { records: given, capped: !!givenCapped } : await connSvc.listForeignRecords(agent, did, cur.value.connection.collection)
+    return await countIn(cur, toWrite(cur, read, { history, from, was }))
+  } catch {
+    return { ok: false } // transient — next resync retries
+  } finally {
+    syncOver(cur)
+  }
+}
+
+// The tracker as it is now, where its source is to be counted; null where it isn't.
+function toCount(tracker) {
   const cur = currentTracker(tracker.uri) || tracker
   // Connections are Number-only (List/Dataset are TID-many-per-day; a day-rkey
   // reconcile would corrupt them). Belt-and-suspenders — create/settings gate the
   // ConnectionForm on isConnectable, so a non-Number tracker never reaches here.
-  if (!isConnectable(cur)) return { ok: false }
-  const conn = cur.value?.connection
+  if (!isConnectable(cur)) return null
   // One that is archived, or past the free limit, waits: its days are counted
   // once it is back.
-  if (!conn?.collection || isReadOnly(cur) || _syncing.has(cur.uri)) return { ok: false }
-  _syncing.add(cur.uri)
-  let changedMeanwhile = false
-  try {
-    const scale = cur.value?.scale || 0
-    const connectedDate = localDateOf(conn.connectedAt) || svc.todayLocalDate()
-    const partFrom = history && typeof from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : null
-    const since = history ? partFrom : connectedDate
-    const { records, capped } = Array.isArray(given) ? { records: given, capped: !!givenCapped } : await connSvc.listForeignRecords(agent, did, conn.collection)
-    const edge = capped ? reachedDay(records, conn) : null
-    const derived = deriveEntries(records, conn, scale, { since }) // [{ value:{date,value} }]
-    const derivedByDate = new Map(derived.map((e) => [e.value.date, e.value.value]))
+  if (!cur.value?.connection?.collection || isReadOnly(cur)) return null
+  return cur
+}
 
-    // What the store's own days want of it now, or null when this read is no
-    // use any more. Asked again after each wait, so that what is queued is told
-    // from the days held at that moment.
-    const diff = () => {
-      // The tracker may have been deleted while we were reading the source — its
-      // entry deletes are already queued, and writing now would resurrect orphaned
-      // entries (our puts share the deterministic rkeys of the queued deletes).
-      const now = currentTracker(cur.uri)
-      if (!now || isReadOnly(now)) return null
-      // Told to count something else meanwhile: what was read is the old count.
-      // Disconnected, the days it read are kept and none is taken away.
-      const live = now.value?.connection
-      changedMeanwhile = !!live?.collection && !sameConnection(live, conn)
-      if (changedMeanwhile) return null
-      const recount = _recount.has(cur.uri)
+// A tracker's sync is over, and what was turned away while it was out runs now:
+// the count from records given meanwhile, of what the tracker still counts:
+// whole where their read is no older than this one's, else (a source's own
+// read may have begun after it was given, syncSource) only the days a save
+// changed, and not those of one that read has already: a day another app added
+// to meanwhile would pass for one still to count, and be counted twice. Or the
+// sync asked for because what the tracker counts was changed.
+function syncOver(cur) {
+  const began = _syncing.get(cur.uri)
+  const next = _countNext.get(cur.uri)
+  _syncing.delete(cur.uri)
+  _countNext.delete(cur.uri)
+  const live = currentTracker(cur.uri)?.value?.connection
+  const whole = next?.began >= began
+  const saves = next?.was && next.saved >= began
+  if (next && sameConnection(live, next.conn) && (whole || saves)) syncConnectedTracker(cur, whole ? { ...next, was: null } : next).catch(() => {})
+  else if (live?.collection && !sameConnection(live, cur.value.connection)) syncConnectedTracker(cur).catch(() => {})
+}
 
-      // Existing entries for this tracker, split into manual (never touched) + auto.
-      const existing = state.entriesByTracker[cur.uri] || []
-      const manual = existing.filter((e) => !e.value?.auto)
-      const manualDates = new Set(manual.map((e) => e.value?.date))
-      const autoByDate = new Map(existing.filter((e) => e.value?.auto).map((e) => [e.value.date, e]))
+// What a read of its source (`{ records, capped }`) wants of the days a
+// tracker holds: a function that says so of the days held when it is called,
+// or null when this read is no use any more. Asked again after each wait, so
+// that what is queued is told from the days held at that moment.
+function toWrite(cur, { records, capped }, { history = false, from = null, was = null } = {}) {
+  const conn = cur.value.connection
+  const connectedDate = localDateOf(conn.connectedAt) || svc.todayLocalDate()
+  const partFrom = history && typeof from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : null
+  const since = history ? partFrom : connectedDate
+  const edge = capped ? reachedDay(records, conn) : null
+  const byDate = (rows) => new Map(deriveEntries(rows, conn, cur.value.scale || 0, { since }).map((e) => [e.value.date, e.value.value]))
+  const derivedByDate = byDate(records)
+  const wasByDate = was ? byDate(was) : null
 
-      // A value first seen before what a capped read reached looks new on the
-      // next day it comes up: up to the last day counted, the count made when
-      // the read still reached further is the right one.
-      const last = capped && conn.metric === 'distinct' && !recount ? [...autoByDate.keys()].sort().pop() : null
-      const countedFrom = conn.backfilledAt ? '' : connectedDate
-      const isLeft = (date, value, prev) => {
-        if (capped && !edge) return true
-        if (edge && date === edge) return true
-        if (edge && date < edge) return !history || !!prev
-        return !!last && date >= countedFrom && date < last && !(prev && value < Number(prev.value?.value))
-      }
+  return () => {
+    // The tracker may have been deleted while we were reading the source — its
+    // entry deletes are already queued, and writing now would resurrect orphaned
+    // entries (our puts share the deterministic rkeys of the queued deletes).
+    const now = currentTracker(cur.uri)
+    if (!now || isReadOnly(now)) return null
+    // Told to count something else meanwhile: what was read is the old count.
+    // Disconnected, the days it read are kept and none is taken away.
+    const live = now.value?.connection
+    if (live?.collection && !sameConnection(live, conn)) return null
+    const recount = _recount.has(cur.uri)
 
-      const puts = [] // { date, value, backfill }
-      const deletes = [] // date
-      for (const [date, value] of derivedByDate) {
-        // A manually-logged day shares the deterministic rkey — writing the derived
-        // value would silently overwrite the user's own log, so leave it alone.
-        if (manualDates.has(date)) continue
-        const prev = autoByDate.get(date)
-        if (isLeft(date, value, prev)) continue
-        if (!prev || Number(prev.value?.value) !== Number(value)) {
-          puts.push({ date, value, backfill: date < connectedDate })
-        }
-      }
-      // Deletions reconcile source removals: a forward sync's in its own window,
-      // and an import's in every day, so an auto day that no longer counts (the
-      // conditions or what it counts changed since it was brought in) goes, as
-      // it would now. A capped read takes no day away, but for one it read whole
-      // when the owner has just changed what is counted.
-      if (live?.collection && (!capped || (recount && edge))) {
-        for (const [date] of autoByDate) {
-          if (!history && date < connectedDate) continue // pre-connect history: leave alone
-          if (partFrom && date < partFrom) continue // before a part import's first day: not read, so not judged
-          if (edge && date <= edge) continue
-          if (!derivedByDate.has(date)) deletes.push(date)
-        }
-      }
-      return { now, manual, autoByDate, puts, deletes }
+    // Existing entries for this tracker, split into manual (never touched) + auto.
+    const existing = state.entriesByTracker[cur.uri] || []
+    const manual = existing.filter((e) => !e.value?.auto)
+    const manualDates = new Set(manual.map((e) => e.value?.date))
+    const autoByDate = new Map(existing.filter((e) => e.value?.auto).map((e) => [e.value.date, e]))
+
+    // A value first seen before what a capped read reached looks new on the
+    // next day it comes up: up to the last day counted, the count made when
+    // the read still reached further is the right one.
+    const last = capped && conn.metric === 'distinct' && !recount ? [...autoByDate.keys()].sort().pop() : null
+    const countedFrom = conn.backfilledAt ? '' : connectedDate
+    const isLeft = (date, value, prev) => {
+      if (capped && !edge) return true
+      if (edge && date === edge) return true
+      if (edge && date < edge) return !history || !!prev
+      return !!last && date >= countedFrom && date < last && !(prev && value < Number(prev.value?.value))
+    }
+    // Is this day a save's to count (`was`)?
+    const isSaved = (date) => {
+      const before = Number(wasByDate.get(date)) || 0
+      return before !== (Number(derivedByDate.get(date)) || 0) && before === (Number(autoByDate.get(date)?.value?.value) || 0)
     }
 
-    const rkeys = new Map() // date -> its rkey
-    let plan
-    for (;;) {
-      plan = diff()
-      if (!plan) return { ok: false }
-      const dates = [...plan.deletes, ...plan.puts.map((p) => p.date)].filter((date) => !rkeys.has(date))
-      if (!dates.length) break
-      for (const date of dates) rkeys.set(date, await deterministicEntryRkey(cur.uri, date))
-    }
-    // From here to the queue there is no wait: a day logged, a tracker deleted
-    // or a load landing after this comes after these writes.
-    const { now, manual, autoByDate, puts, deletes } = plan
-    if (!puts.length && !deletes.length) {
-      if (_recount.delete(cur.uri)) persist()
-      return { ok: true, capped, changed: 0 }
-    }
-
-    // Build the new local entry list (optimistic) + enqueue durable ops.
-    const collection = svc.TRACKER_COLLECTIONS.entry
-    const nextAuto = new Map(autoByDate)
-    const items = deletes.map((date) => ({ type: 'delete', collection, rkey: rkeys.get(date), space: spaceOf(now) }))
-    for (const d of deletes) nextAuto.delete(d)
-    for (const { date, value, backfill } of puts) {
-      const record = {
-        $type: collection,
-        tracker: cur.uri,
-        // Connections are Number-only, so the substrate is a constant here — hardcode
-        // it rather than read a renamed field (offline-minor: no dependence on cur.substrate).
-        trackerKind: 'number',
-        date,
-        value,
-        visibility: now.value?.visibility || 'unlisted',
-        auto: true,
-        // Truthful createdAt so timelines order by the datapoint's day, not sync time.
-        createdAt: `${date}T12:00:00.000Z`,
+    const puts = [] // { date, value, backfill }
+    const deletes = [] // date
+    for (const [date, value] of derivedByDate) {
+      // A manually-logged day shares the deterministic rkey — writing the derived
+      // value would silently overwrite the user's own log, so leave it alone.
+      if (manualDates.has(date)) continue
+      const prev = autoByDate.get(date)
+      if (isLeft(date, value, prev) || (wasByDate && !isSaved(date))) continue
+      if (!prev || Number(prev.value?.value) !== Number(value)) {
+        puts.push({ date, value, backfill: date < connectedDate })
       }
-      if (backfill) record.backfill = true
-      nextAuto.set(date, { rkey: rkeys.get(date), value: record })
-      items.push({ type: 'put', collection, rkey: rkeys.get(date), record })
     }
-    const merged = [...manual, ...nextAuto.values()].sort(byEntryTime)
-    set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: merged } })
-    persist()
-    await enqueueBatch(items)
-    // Counted again once that is queued, unless told to count yet another way.
-    if (sameConnection(currentTracker(cur.uri)?.value?.connection, conn) && _recount.delete(cur.uri)) persist()
-    return { ok: true, capped, changed: puts.length + deletes.length }
-  } catch {
-    return { ok: false } // transient — next resync retries
-  } finally {
-    _syncing.delete(cur.uri)
-    // The sync asked for by the change came while this one was reading.
-    if (changedMeanwhile) syncConnectedTracker(cur).catch(() => {})
+    // Deletions reconcile source removals: a forward sync's in its own window,
+    // and an import's in every day, so an auto day that no longer counts (the
+    // conditions or what it counts changed since it was brought in) goes, as
+    // it would now. A capped read takes no day away, but for one it read whole
+    // when the owner has just changed what is counted.
+    if (live?.collection && (!capped || (recount && edge))) {
+      for (const [date] of autoByDate) {
+        if (!history && date < connectedDate) continue // pre-connect history: leave alone
+        if (partFrom && date < partFrom) continue // before a part import's first day: not read, so not judged
+        if (edge && date <= edge) continue
+        if (!derivedByDate.has(date) && (!wasByDate || isSaved(date))) deletes.push(date)
+      }
+    }
+    return { now, manual, autoByDate, puts, deletes, capped, whole: !was }
   }
 }
 
-// Forward-sync every connected tracker (called after each load).
+// Write what the read wants (`wanted`, from toWrite), on screen and to the queue.
+async function countIn(cur, wanted) {
+  const conn = cur.value.connection
+  const rkeys = new Map() // date -> its rkey
+  let plan
+  for (;;) {
+    plan = wanted()
+    if (!plan) return { ok: false }
+    const dates = [...plan.deletes, ...plan.puts.map((p) => p.date)].filter((date) => !rkeys.has(date))
+    if (!dates.length) break
+    for (const date of dates) rkeys.set(date, await deterministicEntryRkey(cur.uri, date))
+  }
+  // From here to the queue there is no wait: a day logged, a tracker deleted
+  // or a load landing after this comes after these writes.
+  const { now, manual, autoByDate, puts, deletes, capped, whole } = plan
+  if (!puts.length && !deletes.length) {
+    if (whole && _recount.delete(cur.uri)) persist()
+    return { ok: true, capped, changed: 0 }
+  }
+
+  // Build the new local entry list (optimistic) + enqueue durable ops.
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const nextAuto = new Map(autoByDate)
+  const items = deletes.map((date) => ({ type: 'delete', collection, rkey: rkeys.get(date), space: spaceOf(now) }))
+  for (const d of deletes) nextAuto.delete(d)
+  for (const { date, value, backfill } of puts) {
+    const record = {
+      $type: collection,
+      tracker: cur.uri,
+      // Connections are Number-only, so the substrate is a constant here — hardcode
+      // it rather than read a renamed field (offline-minor: no dependence on cur.substrate).
+      trackerKind: 'number',
+      date,
+      value,
+      visibility: now.value?.visibility || 'unlisted',
+      auto: true,
+      // Truthful createdAt so timelines order by the datapoint's day, not sync time.
+      createdAt: `${date}T12:00:00.000Z`,
+    }
+    if (backfill) record.backfill = true
+    nextAuto.set(date, { rkey: rkeys.get(date), value: record })
+    items.push({ type: 'put', collection, rkey: rkeys.get(date), record })
+  }
+  const merged = [...manual, ...nextAuto.values()].sort(byEntryTime)
+  set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: merged } })
+  persist()
+  await enqueueBatch(items)
+  // Counted again once that is queued, unless told to count yet another way, or
+  // only a save's days were counted.
+  if (whole && sameConnection(currentTracker(cur.uri)?.value?.connection, conn) && _recount.delete(cur.uri)) persist()
+  return { ok: true, capped, changed: puts.length + deletes.length }
+}
+
+// Forward-sync every connected tracker (called after each load), a source at a
+// time: however many trackers count it, it is read once.
 async function syncAllConnections(trackers) {
   if (!mayWriteHere(did)) return
-  const connected = (trackers || []).filter((t) => hasConnection(t) && !isReadOnly(t))
-  for (const t of connected) await syncConnectedTracker(t, { history: false })
+  const gen = sessionGen
+  const bySource = new Map()
+  for (const t of trackers || []) {
+    if (!hasConnection(t) || isReadOnly(t)) continue
+    const { collection } = t.value.connection
+    bySource.set(collection, [...(bySource.get(collection) || []), t])
+  }
+  for (const [collection, list] of bySource) {
+    await syncSource(collection, list)
+    if (gen !== sessionGen || !mayWriteHere(did)) return
+  }
+  sources.keepOnlyNotes(did, [...bySource.keys()])
+}
+
+// One source, for every tracker in `list` that counts it. A long one is asked
+// first whether anything in it has changed (countedSources.js has the rules,
+// and why they are enough); otherwise, and wherever that is in any doubt, it
+// is read.
+async function syncSource(collection, list) {
+  const [via, who, gen] = [agent, did, sessionGen]
+  const gone = () => gen !== sessionGen || !mayWriteHere(who)
+  const due = list.map(toCount).filter((t) => t?.value.connection.collection === collection && !_syncing.has(t.uri))
+  const since = (began) => due.forEach((t) => _syncing.set(t.uri, began))
+  if (!via || !due.length) return
+  since(Date.now())
+  let note = null
+  try {
+    const last = sources.noteOf(who, collection)
+    const before = last && (await connSvc.sourceMark(via, collection))
+    if (gone()) return
+    if (sources.noteStands(last, before) && (await nothingToCount(due, last.days))) return
+    if (gone()) return
+    const began = Date.now()
+    const read = await connSvc.listForeignRecords(via, who, collection)
+    if (gone()) return
+    // Newer than what a page gave before it began, now that it is here: one
+    // that fails leaves that to be counted.
+    since(began)
+    // Asked before anything is written, which would move the repo on.
+    const long = sources.isLong(read.pages)
+    const where = long ? connSvc.sourceMark(via, collection) : null
+    const days = {}
+    for (const t of due) {
+      // Disconnected meanwhile: the days it has are the owner's now.
+      if (!hasConnection(currentTracker(t.uri))) continue
+      const zone = sources.zoneHere()
+      let wanted = null
+      let res = null
+      try {
+        wanted = toWrite(t, read)
+        res = await countIn(t, wanted)
+      } catch {
+        // This one isn't counted this time; the others are.
+      }
+      // Noted only once this read wants nothing more of the days it left, and
+      // they are still the days of where this device is.
+      const rest = res?.ok && !_recount.has(t.uri) && zone === sources.zoneHere() ? wanted() : null
+      if (rest && !rest.puts.length && !rest.deletes.length) days[t.uri] = await sources.trackerMark(rest.now, state.entriesByTracker[t.uri])
+      if (gone()) return
+    }
+    note = async () => (long ? sources.newNote({ before, after: await where, read: await connSvc.readMark(read), last, days }) : null)
+  } catch {
+    // Transient: read again at the next load.
+  } finally {
+    for (const t of due) syncOver(t)
+  }
+  // The trackers are counted, and an import the owner asks for needn't wait for
+  // the host's answer: a day written meanwhile isn't in `days`, so the note
+  // won't stand for that tracker.
+  const kept = await note?.().catch(() => null)
+  if (note && !gone()) sources.keepNote(who, collection, kept)
+}
+
+// Are these trackers as they were when their source was last counted (`days`,
+// its note's), none told to count another way, and nothing of theirs waiting
+// to be sent?
+async function nothingToCount(trackers, days) {
+  const theirs = new Set(trackers.map((t) => t.uri))
+  // A day to be deleted names no tracker.
+  const isTheirs = (op) => theirs.has(svc.buildAtUri(did, op.collection, op.rkey)) || (op.collection === C_.entry && (op.type === 'delete' || theirs.has(op.record?.tracker)))
+  if ((await outbox.getOps(did)).some(isTheirs)) return false
+  const marks = await Promise.all(trackers.map((t) => sources.trackerMark(currentTracker(t.uri) || t, state.entriesByTracker[t.uri])))
+  return trackers.every((t, i) => days[t.uri] === marks[i] && !_recount.has(t.uri))
 }
 
 // Recompute one connected tracker after connecting/editing (forward window).
@@ -1670,15 +1947,17 @@ export async function backfillWithFeedback(tracker) {
 
 /**
  * A Books or Films tracker's count (D-31), from the records its page just
- * read: the whole collection when its history was brought in, else from the
- * day it was connected, as every load's forward sync counts.
+ * read (`began`: when that read did), or from those held with what a save wrote
+ * over them (`was`: as they were before it): the whole collection when its
+ * history was brought in, else from the day it was connected, as every load's
+ * forward sync counts.
  */
-export function syncLibraryCount(tracker, records, { capped = false } = {}) {
+export function syncLibraryCount(tracker, records, { capped = false, was = null, began } = {}) {
   const cur = currentTracker(tracker?.uri) || tracker
   if (!cur || isReadOnly(cur) || !Array.isArray(records)) return Promise.resolve({ ok: false })
   // The page reads whole records ({ uri, cid, value }); the count reads their values.
-  const values = records.map((r) => (r && r.value && r.uri ? r.value : r)).filter(Boolean)
-  return syncConnectedTracker(cur, { history: !!cur.value?.connection?.backfilledAt, records: values, capped })
+  const values = (rows) => rows.map((r) => (r && r.value && r.uri ? r.value : r)).filter(Boolean)
+  return syncConnectedTracker(cur, { history: !!cur.value?.connection?.backfilledAt, records: values(records), capped, was: was && values(was), began })
 }
 
 /**
@@ -1904,6 +2183,7 @@ let _retryTimer = null
 let _retryWait = RETRY_MIN_MS // how long the next one waits
 let _signInFirst = false // the last pass was refused for the session or its grant
 const isOnScreen = () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
+const SESSION_OVER = { code: 'FRONTEND_SESSION_INVALID' }
 const asksToSignIn = (e) => e?.code === 'FRONTEND_SESSION_INVALID' || e?.code === 'OAUTH_SESSION_MISSING' || (e?.code === 'SCOPE_MISSING' && !!e.base)
 function stopRetrying() {
   if (_retryTimer) clearTimeout(_retryTimer)
@@ -1943,12 +2223,20 @@ function writeLanded() {
 export function flush({ asks = false } = {}) {
   if (asks) _asked = true
   if (_opening) return _opening.then(() => flush()) // nothing leaves the queue before the copy is read with it
+  const out = checkOut()
+  if (out) {
+    const gen = sessionGen
+    return out.then((stands) => (stands ? flush() : void (gen === sessionGen && did && retryLater(SESSION_OVER))))
+  }
   if (!agent || !did || !mayWriteHere(did)) return Promise.resolve()
   if (_flushP) return _flushP
-  const p = _drainOutbox().finally(() => {
+  const turn = { end: () => {} }
+  const p = _drainOutbox(turn).finally(() => {
+    turn.end()
     if (_flushP !== p) return
     _flushP = null
     _going = null
+    settleMoves()
   })
   _flushP = p
   return p
@@ -2312,7 +2600,11 @@ async function mayBeOnHost(op) {
   }
 }
 
-async function _drainOutbox() {
+// The turn on the record the drain is sending (utils/tabTurn.js): from the
+// look at what is queued for it to the answer, so that no other tab's newer
+// write of it overtakes the one on its way and is then written over by it.
+// `turn.end` ends it: at the next op, and at the end of the pass.
+async function _drainOutbox(turn) {
   if (!isOnline()) {
     setSync({ online: false })
     return
@@ -2360,6 +2652,7 @@ async function _drainOutbox() {
   let unclear = 0 // answers in a row that said nothing (isUnclear)
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i]
+    turn.end()
     if (gen !== sessionGen || !mayWriteHere(did)) return
     if (skip.has(op)) continue
     // The leak rule's backstop: every writer refuses to put a space URI in a
@@ -2378,7 +2671,8 @@ async function _drainOutbox() {
     // from a writer that forgot) would put private values in the public repo.
     // Dropped, never sent.
     // An area's part (D-27) the same: it names the trackers kept there.
-    if ((op.collection === C_.entryPart || op.collection === C_.folderPart) && !isPersonalSpaceUri(op.space, op.did)) {
+    // So do the private settings (D-50).
+    if (SPACE_ONLY.has(op.collection) && !isPersonalSpaceUri(op.space, op.did)) {
       await outbox.deleteOpIf(op.key, op).catch(() => {})
       journalFlushed(op, true)
       reload = true
@@ -2395,6 +2689,8 @@ async function _drainOutbox() {
     // Another tab sends the same queue. What it has sent since this pass read
     // it, or queued over, doesn't go from here: it would land on top of the
     // later one. One this page queued over does: the next pass sends that.
+    turn.end = await takeTurn(`tracker-write::${op.key}`)
+    if (gen !== sessionGen || !mayWriteHere(did)) return
     const live = await outbox.getOp(op.key).catch(() => op)
     if (gen !== sessionGen || !mayWriteHere(did)) return
     if (live?.id !== op.id && !(live && journal.get(op.key)?.op.id === live.id)) {
@@ -2583,6 +2879,7 @@ async function _drainOutbox() {
       }
     }
   }
+  turn.end()
   // What went and couldn't be taken out: the next page would send it again,
   // over whatever was written since.
   await outbox.store()
@@ -2654,7 +2951,7 @@ function sinceFor(op, prev) {
   return sinceOf(prev)
 }
 const isPartOp = (op) => op.collection === C_.entryPart || op.collection === C_.folderPart
-const isTimerOp = (op) => op.collection === C_.timer && !op.space
+const isTimerOp = (op) => op.collection === C_.timer
 const stamped = (op) => isPartOp(op) || isTimerOp(op) || (PARENT_COLLECTIONS.has(op.collection) && !op.space)
 // Stamp each op of an enqueue from the ops queued now (`queued`, by key):
 // an entry or folder op its `since`; a part op its versions, the ones of
@@ -2747,9 +3044,8 @@ function sayUnstored() {
 // A tracker that lives in a permissioned space has a space-form at:// URI, and
 // every record hanging off it names that URI. So instead of threading a `space`
 // argument through fifty write sites, a record's destination is READ OFF the
-// parent it already points at. Records with no parent (preferences, progress,
-// the running-timer singleton) stay in the public repo, which is where those
-// personal UI records belong. A record that IS the thing in the space (a
+// parent it already points at. Records with no parent (preferences, progress)
+// stay in the public repo. A record that IS the thing in the space (a
 // tracker, a project's milestone edit, a folder, a challenge) names no parent,
 // so its writer passes `spaceOf(record)` explicitly.
 //
@@ -2760,7 +3056,9 @@ function sayUnstored() {
 // check-ins, occurrences, folders, widgets, linked milestones, a copy's
 // `source`, a challenge's participant and template, likes, comments, the
 // Quick Log layout. A clock on a space tracker never writes the public timer
-// singleton at all (putRunningTimer).
+// singleton at all (putRunningTimer). Check-ins, their occurrences, boards,
+// charts and the clock each have a private kind too, in the personal space
+// (D-50), where they may name what is public or kept there.
 const PARENT_URI_FIELDS = ['tracker', 'challenge', 'subject']
 
 // Does a record name a space anywhere: any string, at any depth?
@@ -2779,7 +3077,7 @@ export function canReference(dest, uri) {
 // The one-line reasons a write is refused under the leak rule.
 const LEAK_REFUSED = {
   folder: 'A tracker in a group’s space can’t be in an area.',
-  widget: 'Trackers in a private space can’t be added to a dashboard yet.',
+  widget: 'This tracker can’t go on this board.',
   milestone: 'A project can only link to a private tracker kept in the same space.',
   challenge: 'Only a tracker kept in the same place as the challenge can join it.',
   like: 'Likes aren’t available in a private space yet.',
@@ -2793,16 +3091,14 @@ export function spaceOf(tracker) {
 
 /** The space a record should be written to, inferred from its parent. */
 function inferSpace(collection, record) {
-  for (const field of PARENT_URI_FIELDS) {
+  // A chart is kept where its board is, whatever it charts.
+  for (const field of collection === C_.dashboardWidget ? ['dashboard'] : PARENT_URI_FIELDS) {
     const parent = record?.[field]
     if (typeof parent !== 'string') continue
     const space = spaceOfUri(parent)
     if (!space) continue
     // Follow the parent only into a space whose type actually declares this
-    // collection. A dashboard widget charting a private tracker, for instance,
-    // stays a personal report record in the public repo: `dashboard.widget`
-    // isn't in the space's collections, so the OAuth grant wouldn't cover it
-    // and the write would be refused.
+    // collection: the OAuth grant covers no other.
     const type = parseSpaceUri(space)?.type
     return type && spaceAcceptsCollection(type, collection) ? space : null
   }
@@ -2847,14 +3143,18 @@ const enqueuePut = (collection, rkey, record, space = null, { prior, priorRoute,
   if (refusePrivateLeak(collection, record, space, dest, prior, rkey, priorRoute)) return Promise.resolve()
   return enqueue({ key: outbox.opKey(did, collection, rkey, dest), did, type: 'put', collection, rkey, record, space: dest, ts: Date.now() + (after ? 1 : 0) })
 }
+// Kept nowhere but the personal space; and the records that have a public kind
+// and a private one, whose public kind names nothing kept in a space.
+const SPACE_ONLY = new Set([C_.entryPart, C_.folderPart, C_.privateSettings])
+const NAMES_NO_SPACE = new Set([C_.folder, C_.checkins, C_.checkin, C_.timer, C_.dashboard, C_.dashboardWidget])
 const PRIVATE_LEAK_WORDS = 'A change that would have made private space data public wasn’t saved.'
 function refusePrivateLeak(collection, record, space, dest, prior, rkey = null, priorRoute = null) {
   const refused =
-    collection === C_.entryPart
+    collection === C_.entryPart || collection === C_.privateSettings
       ? !isPersonalSpaceUri(space, did)
       : collection === C_.folderPart
         ? !isFolderPartRecordFor(record, space, rkey)
-        : collection === C_.folder
+        : NAMES_NO_SPACE.has(collection)
           ? !dest && namesSpace(record)
           : collection === C_.entry && !dest && (carriesPrivateValue(record, prior) || carriesRefusedRoute(record, priorRoute))
   if (refused) pushToast(PRIVATE_LEAK_WORDS, 'error')
@@ -2961,6 +3261,27 @@ export function privatePartSpace() {
   const p = parseSpaceUri(sp.personal)
   if (!p || p.type !== SPACE_TYPES.personal || p.authority !== did || p.collection) return null
   return isPersonalSpaceUri(p.spaceUri, did) ? p.spaceUri : null
+}
+
+/**
+ * The personal space, where this sign-in may keep `collections` in it (D-50:
+ * spaceStore#personalKeeps), or null: then a new check-in, board or setting
+ * stays public, and a clock on this device.
+ */
+const privateHome = (...collections) => (personalKeeps(...collections) ? privatePartSpace() : null)
+
+// One of the personal space's 'self' records: null when there is none there,
+// and a throw for a read that failed (trackerService's singletons' contract).
+async function loadPrivateSelf(collection, space = privatePartSpace()) {
+  if (!space) throw new Error('No private space to read')
+  try {
+    const rec = await spaceSvc.getSpaceRecord(agent, space, did, collection, 'self')
+    if (!rec?.value || typeof rec.value !== 'object') throw new Error(`${collection} wasn't read`)
+    return { uri: buildSpaceRecordUri(space, did, collection, 'self'), cid: rec.cid || null, rkey: 'self', space, value: rec.value }
+  } catch (e) {
+    if (isRecordNotFound(e)) return null
+    throw e
+  }
 }
 
 // Spaces are known not to work here, or there is no personal space to hold
@@ -3230,7 +3551,8 @@ function logShareContent(tracker, { note, event = 'log', valueScaled, share } = 
 // May this tracker post by itself, as it is now?
 function postsItself(cur) {
   if (!cur?.value?.share?.enabled) return false
-  if (state.preferences?.value?.autoShareEnabled === false) return false // global pause
+  // The global pause; not read yet, it may be on.
+  if (!settingsSettled() || state.settings?.value?.autoShareEnabled === false) return false
   if (hasConnection(cur) || isReadOnly(cur)) return false
   // A tracker kept in a permissioned space must never auto-post to Bluesky.
   // The whole point of putting it there was to keep it off the public
@@ -3388,6 +3710,8 @@ function loggedInAnotherTab(w) {
 // milestone stays due, unmarked, for the next log that finds it met.
 let _sharing = false
 async function sendWaitingShares() {
+  const asked = checkOut()
+  if (asked && !(await asked)) return // one's words are put together once it can go
   if (_sharing || !agent || !did || !isOnline()) return
   const gen = sessionGen
   const tried = new Set()
@@ -3448,7 +3772,7 @@ export function setAutoShareEnabled(enabled) {
   return savePreferences({ autoShareEnabled: !!enabled })
 }
 export function isAutoShareEnabled() {
-  return state.preferences?.value?.autoShareEnabled !== false
+  return state.settings?.value?.autoShareEnabled !== false
 }
 // Haptic feedback on/off (synced via preferences; applied by SettingsSync).
 export function setHaptics(enabled) {
@@ -3797,28 +4121,34 @@ export async function deleteTimeEntry(tracker, entry) {
 // load() treats the PDS singleton as the source of truth. useClock() feeds the
 // header chip / Quick Log banner / entry bars.
 
-// A clock on a tracker kept in a space stays on THIS device. The singleton is a
-// public record and stores the tracker's URI, so syncing it would publish the
-// space and the tracker; and neither space type declares the timer collection,
-// so it can't follow the tracker in. The safest choice that keeps the
-// cross-device clock for public trackers: a space clock lives in
-// state.runningTimer and on this device (persistHere: it survives a reload), never
-// the PDS. It is still the one clock: starting any clock stops it, and when a
-// load shows another device's public clock, the later start wins and the
-// earlier one is committed where the later began (load()#resolveClock). The
-// session itself is an ordinary entry, written into the space like any other.
-// The shell can say "on this device only" with isLocalClock().
+// The singleton is a public record and stores the tracker's URI, so a clock on
+// a tracker kept in a space never goes there: it would publish the space and
+// the tracker. The personal space has a singleton of its own (D-50), and the
+// clock of a tracker kept there is written to it, so it syncs like any other;
+// such a clock names it (`running.space`). Where this sign-in can't write one
+// there yet, and for a tracker in a group's space (a clock is nobody else's),
+// it lives in state.runningTimer and on this device alone (persistHere: it
+// survives a reload). It is still the one clock: starting any clock stops it,
+// and when a load shows another device's, the later start wins and the earlier
+// one is committed where the later began (load()#resolveClock). The session
+// itself is an ordinary entry, written into the space like any other. The
+// shell can say "on this device only" with isLocalClock().
 export function isLocalClock(running = state.runningTimer) {
-  return isSpaceUri(running?.trackerUri)
+  return isSpaceUri(running?.trackerUri) && !running.space
+}
+/** Where the clock of `trackerUri` is written: `{ space }` for the personal space, else nothing to add. */
+function clockPlace(trackerUri) {
+  const space = spaceOfUri(trackerUri)
+  return space && space === privateHome(C_.timer) ? { space } : {}
 }
 
-// Is a device-local clock's missing tracker gone for good, rather than not
+// Is a space clock's missing tracker gone for good, rather than not
 // loaded yet? Yes once spaces are definitely unavailable, once its space is no
 // longer one of the account's, or once the last load read the tracker's own
 // collection in that space and the tracker wasn't in it. No while the spaces
 // probe has no answer, and no when that read failed (a failed read is not an
 // absence: the load kept what it had).
-function localClockOrphaned(running) {
+function clockOrphaned(running) {
   const p = parseSpaceUri(running?.trackerUri)
   const space = p?.spaceUri
   const st = getSpaceState()
@@ -3860,7 +4190,7 @@ async function putRunningTimer(running, { over = false } = {}) {
   }
   if (running.category) record.category = running.category
   if (running.note) record.note = running.note
-  await enqueueTimer(record, null, over)
+  await enqueueTimer(record, null, { over, space: running.space || null })
 }
 
 // Clear the running clock locally + delete the PDS singleton. (Put→delete on the
@@ -3876,7 +4206,8 @@ async function clearRunningTimer() {
   if (!isLocalClock(running)) await enqueueTimer(null, running)
 }
 
-// Queue …timer/self: `record`, or its delete for null. There is one record
+// Queue …timer/self: `record`, or its delete for null, in the public repo or
+// (`space`, else where the clock `known` was) the personal space. There is one record
 // and every device writes it: a start or a stop sent late, from a device that
 // was offline, would replace or delete a clock started elsewhere meanwhile,
 // and its time would be lost without a word. So each write names the clocks
@@ -3884,25 +4215,26 @@ async function clearRunningTimer() {
 // was here until now, and stampOps adds the ones of the write it replaces),
 // and one the drain finds on the host that isn't among them is dealt with as
 // when a load finds two (yieldsToAnotherClock).
-function enqueueTimer(record, known = null, over = false) {
+function enqueueTimer(record, known = null, { over = false, space = known?.space || null } = {}) {
   const collection = C_.timer
-  if (record && refusePrivateLeak(collection, record, null, null)) return Promise.resolve()
-  const op = { key: outbox.opKey(did, collection, 'self'), did, type: record ? 'put' : 'delete', collection, rkey: 'self', space: null, ts: Date.now(), clocks: known?.startedAt ? [known.startedAt] : [] }
+  if (record && refusePrivateLeak(collection, record, null, space)) return Promise.resolve()
+  const op = { key: outbox.opKey(did, collection, 'self', space), did, type: record ? 'put' : 'delete', collection, rkey: 'self', space, ts: Date.now(), clocks: known?.startedAt ? [known.startedAt] : [] }
   if (record) op.record = record
   if (record && over) op.over = true
   return enqueue(op)
 }
+const loadTimer = (space) => (space ? loadPrivateSelf(C_.timer, space) : svc.loadRunningTimer(agent, did))
 
 // Settles a clock on the host this device never knew of, before `op` is sent.
 // → true when that clock runs on, so `op` isn't to be sent. A read worth
 // trying again throws, and leaves the op queued; one that fails for good
 // lets it go as it is, and so does an op from before clocks were named.
 async function yieldsToAnotherClock(op) {
-  if (op.collection !== C_.timer || op.space || !Array.isArray(op.clocks)) return false
+  if (op.collection !== C_.timer || !Array.isArray(op.clocks)) return false
   const gen = sessionGen
   let theirs
   try {
-    theirs = clockFrom((await svc.loadRunningTimer(agent, did))?.value)
+    theirs = clockFrom((await loadTimer(op.space))?.value, op.space)
   } catch (e) {
     if (retryable(e)) throw e
     return false
@@ -3910,7 +4242,7 @@ async function yieldsToAnotherClock(op) {
   if (gen !== sessionGen || !theirs || isLocalClock(theirs) || op.clocks.includes(theirs.startedAt)) return false
   // A stop is of the clock that ran here, not of theirs.
   if (op.type !== 'put') return true
-  const ours = clockFrom(op.record)
+  const ours = clockFrom(op.record, op.space)
   if (theirs.startedAt === ours.startedAt) return false
   const [from, to] = [Date.parse(theirs.startedAt), Date.parse(ours.startedAt)]
   if (!Number.isFinite(from) || !Number.isFinite(to)) return false
@@ -3950,17 +4282,19 @@ const CLOCK_TRIES = 5
 // device lets the clock go, as a load that read that would; null when it can't
 // be told in this pass. A read that fails throws, and nothing is written.
 async function putClockChange(op, gen) {
-  const ours = clockFrom(op.record)
+  const ours = clockFrom(op.record, op.space)
   for (let i = 0; i < CLOCK_TRIES; i++) {
-    const held = await svc.loadRunningTimer(agent, did)
+    const held = await loadTimer(op.space)
     if (gen !== sessionGen || !mayWriteHere(did)) return null
-    const theirs = clockFrom(held?.value)
+    const theirs = clockFrom(held?.value, op.space)
     if (!sameClock(theirs, ours)) {
       letGoOf(ours, theirs)
       return false
     }
     try {
-      await agent.com.atproto.repo.putRecord({ repo: did, collection: op.collection, rkey: op.rkey, record: op.record, ...(held.cid ? { swapRecord: held.cid } : {}) })
+      // A space's put names no version: the read just above is all there is.
+      if (op.space) await spaceSvc.putSpaceRecord(agent, op.space, did, op.collection, op.rkey, op.record)
+      else await agent.com.atproto.repo.putRecord({ repo: did, collection: op.collection, rkey: op.rkey, record: op.record, ...(held.cid ? { swapRecord: held.cid } : {}) })
       return true
     } catch (e) {
       if (gen !== sessionGen || !isSwapRefused(e)) throw e
@@ -3980,7 +4314,7 @@ export async function startClock(tracker, { category, note } = {}) {
   // clobber it with a new one.
   if (state.runningTimer) return prior
   const startedAt = nowIso()
-  const running = { trackerUri: tracker.uri, startedAt, category: category ?? null, note: note ?? null }
+  const running = { trackerUri: tracker.uri, startedAt, category: category ?? null, note: note ?? null, ...clockPlace(tracker.uri) }
   set({ runningTimer: running })
   persist()
   await putRunningTimer(running)
@@ -4012,8 +4346,8 @@ async function doStopClock() {
     // yet: keep the session for it then. Once it's gone for good (deleted on
     // another device, the space gone or left, spaces switched off) there's
     // nowhere to commit, and keeping it would block every other clock.
-    if (isLocalClock(running)) {
-      if (state.status === 'ready' && localClockOrphaned(running)) {
+    if (isSpaceUri(running.trackerUri)) {
+      if (state.status === 'ready' && clockOrphaned(running)) {
         await clearRunningTimer()
         pushToast('This clock’s tracker is gone, so its session wasn’t saved.', 'info', 4000)
         return null
@@ -4057,7 +4391,7 @@ export async function cancelClock() {
 export async function restoreClock(running) {
   if (noAccount()) return { ok: false }
   if (state.runningTimer || !running?.trackerUri || !Number.isFinite(Date.parse(running.startedAt || ''))) return { ok: false }
-  const next = { trackerUri: running.trackerUri, startedAt: running.startedAt, category: running.category ?? null, note: running.note ?? null }
+  const next = { trackerUri: running.trackerUri, startedAt: running.startedAt, category: running.category ?? null, note: running.note ?? null, ...clockPlace(running.trackerUri) }
   set({ runningTimer: next })
   persist()
   await putRunningTimer(next)
@@ -5190,7 +5524,7 @@ export async function createTracker(substrate, fields, opts = {}) {
   // flow set one explicitly). 'everyone' is the implicit default, so only a
   // stricter default is stamped — keeping records clean and the gate honest.
   if (record.engagement === undefined) {
-    const def = state.preferences?.value?.defaultEngagement
+    const def = state.settings?.value?.defaultEngagement
     if (def && def !== 'everyone') record.engagement = def
   }
   const tracker = {
@@ -5425,7 +5759,7 @@ export async function deleteTracker(tracker) {
   // And from every check-in that asked about it (one write of the setup record).
   // Past occurrences keep the URI: they're history. A setup that can't be read
   // keeps it too; the check-in skips a missing tracker when it asks.
-  const list = (await confirmSingleton('checkins')) ? checkinList() : []
+  const list = (await confirmSingleton('checkinSetup')) ? checkinList() : []
   if (list.some((c) => (c.trackers || []).includes(tracker.uri))) {
     await putCheckins({ checkins: list.map((c) => ({ ...c, trackers: (c.trackers || []).filter((u) => u !== tracker.uri) })) })
   }
@@ -6302,6 +6636,12 @@ export async function applyEngagementToAll(mode, { include } = {}) {
 // a folder holds members). Each widget is its own record backlinking to the
 // dashboard + the tracker it charts. All offline-first: optimistic local update,
 // durable outbox op, background flush.
+//
+// A new board is kept in the personal space (D-50) where this sign-in can:
+// nobody else reads one, and there it may chart a tracker kept in the space
+// beside public ones. One made before that is a public record and stays so
+// until a private tracker is added to it: a public chart would name the space
+// (the leak rule), so the whole board moves (moveBoard).
 function currentDashboard(uri) {
   return state.dashboards.find((d) => d.uri === uri)
 }
@@ -6326,11 +6666,55 @@ export async function createDashboard(fields = {}) {
   const rkey = generateRkey()
   const t0 = nowIso()
   const record = { $type: collection, visibility: 'unlisted', widgets: [], ...fields, createdAt: t0, updatedAt: t0 }
-  const dashboard = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  const space = boardSpace()
+  const dashboard = { uri: keptUri(collection, rkey, space), cid: null, rkey, ...(space ? { space } : {}), value: record }
   set({ dashboards: [dashboard, ...state.dashboards] })
   persist()
-  await enqueuePut(collection, rkey, record)
+  await enqueuePut(collection, rkey, record, space)
   return dashboard
+}
+/** Where a new board goes: the personal space, or null for the public repo. */
+const boardSpace = () => privateHome(C_.dashboard, C_.dashboardWidget)
+const keptUri = (collection, rkey, space) => (space ? buildSpaceRecordUri(space, did, collection, rkey) : svc.buildAtUri(did, collection, rkey))
+
+/**
+ * May a chart of `tracker` go on `dashboard`? 'yes'; 'moves', when that takes
+ * the board into the personal space first; or 'no'.
+ */
+export function boardTakes(dashboard, tracker) {
+  const target = spaceOf(tracker)
+  if (!target || target === spaceOf(dashboard)) return 'yes'
+  return !spaceOf(dashboard) && target === boardSpace() ? 'moves' : 'no'
+}
+// The board `uri` names, ready to take a chart of `trackerUri`: moved into the
+// space when the tracker is kept there. Null, said, when it can't be.
+async function boardFor(uri, trackerUri) {
+  const dash = currentDashboard(uri)
+  const takes = trackerUri ? boardTakes(dash, { uri: trackerUri }) : 'yes'
+  if (takes === 'yes') return dash || null
+  const moved = takes === 'moves' && dash ? await moveBoard(dash) : null
+  if (!moved) pushToast(LEAK_REFUSED.widget, 'error')
+  return moved
+}
+// Into the personal space whole, under the same rkeys (`?board=` names one).
+// The public copies stay until the space has these (settleMoves).
+async function moveBoard(dash) {
+  const space = boardSpace()
+  if (!space) return null
+  const t0 = nowIso()
+  const at = (collection, rkey) => keptUri(collection, rkey, space)
+  const uri = at(C_.dashboard, dash.rkey)
+  const order = dash.value?.widgets || []
+  const charts = state.widgets.filter((w) => order.includes(w.uri) || w.value?.dashboard === dash.uri)
+  const row = (r, collection, value) => ({ uri: at(collection, r.rkey), cid: null, rkey: r.rkey, space, value: { ...value, updatedAt: t0 } })
+  const board = row(dash, C_.dashboard, { ...dash.value, widgets: order.map((u) => at(C_.dashboardWidget, rkeyOfUri(u))) })
+  const moved = new Map(charts.map((w) => [w.uri, row(w, C_.dashboardWidget, { ...w.value, dashboard: uri })]))
+  set({ dashboards: state.dashboards.map((d) => (d.uri === dash.uri ? board : d)), widgets: state.widgets.map((w) => moved.get(w.uri) || w) })
+  persist()
+  const puts = [...[...moved.values()].map((w) => [C_.dashboardWidget, w]), [C_.dashboard, board]]
+  for (const [collection, r] of puts) leaveBehind(collection, r.rkey)
+  await enqueueBatch(puts.map(([collection, r]) => ({ type: 'put', collection, rkey: r.rkey, record: r.value, space })))
+  return currentDashboard(uri)
 }
 
 export async function updateDashboard(dashboard, fields = {}) {
@@ -6343,7 +6727,7 @@ async function writeDashboard(dashboard, fields) {
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
   set({ dashboards: state.dashboards.map((d) => (d.uri === dashboard.uri ? { ...d, value: record } : d)) })
   persist()
-  await enqueuePut(collection, dashboard.rkey, record)
+  await enqueuePut(collection, dashboard.rkey, record, spaceOf(cur))
 }
 
 // Delete a dashboard and every widget record it owns (no orphans left behind).
@@ -6358,50 +6742,40 @@ export async function deleteDashboard(dashboard) {
     widgets: state.widgets.filter((w) => !owned.some((o) => o.uri === w.uri)),
   })
   persist()
-  await enqueueDelete(collection, dashboard.rkey)
-  for (const w of owned) await enqueueDelete(svc.TRACKER_COLLECTIONS.dashboardWidget, w.rkey)
+  await deleteKept(collection, cur)
+  for (const w of owned) await deleteKept(svc.TRACKER_COLLECTIONS.dashboardWidget, w)
 }
 
 // Create a widget, then append its URI to the parent dashboard's ordered list.
 export async function createWidget(dashboardUri, fields = {}) {
   if (noAccount() || refuseBoard(dashboardUri)) return null
   const collection = svc.TRACKER_COLLECTIONS.dashboardWidget
-  // A widget is a personal report record in the PUBLIC repo, and it stores the
-  // at:// URI of the tracker it charts. For a tracker in a permissioned space
-  // that URI names the space and the record — so publishing the widget would
-  // broadcast both the existence of the private tracker and where to find it.
-  // Charting private trackers needs dashboards that live in the space too;
-  // until then this is refused rather than quietly leaked. See docs/SPACES.md.
-  if (fields.tracker && !canReference(null, fields.tracker)) {
-    pushToast(LEAK_REFUSED.widget, 'error')
-    return null
-  }
+  const dash = await boardFor(dashboardUri, fields.tracker)
+  if (!dash) return null
+  const space = spaceOf(dash)
   const rkey = generateRkey()
   const t0 = nowIso()
-  const record = { $type: collection, dashboard: dashboardUri, ...fields, createdAt: t0, updatedAt: t0 }
-  const widget = { uri: svc.buildAtUri(did, collection, rkey), cid: null, rkey, value: record }
+  const record = { $type: collection, dashboard: dash.uri, ...fields, createdAt: t0, updatedAt: t0 }
+  const widget = { uri: keptUri(collection, rkey, space), cid: null, rkey, ...(space ? { space } : {}), value: record }
   set({ widgets: [widget, ...state.widgets] })
   persist()
-  await enqueuePut(collection, rkey, record)
-  const dash = currentDashboard(dashboardUri)
-  if (dash) await updateDashboard(dash, { widgets: [...(dash.value?.widgets || []), widget.uri] })
+  await enqueuePut(collection, rkey, record, space)
+  await updateDashboard(dash, { widgets: [...(currentDashboard(dash.uri)?.value?.widgets || []), widget.uri] })
   return widget
 }
 
 export async function updateWidget(widget, fields = {}) {
   if (noAccount()) return null
   const collection = svc.TRACKER_COLLECTIONS.dashboardWidget
-  // Same rule as createWidget: re-pointing a widget at a space tracker is refused.
-  if (fields.tracker && !canReference(null, fields.tracker)) {
-    pushToast(LEAK_REFUSED.widget, 'error')
-    return null
-  }
-  const cur = currentWidget(widget.uri) || widget
-  if (refuseBoard(cur.value?.dashboard)) return null
+  const was = currentWidget(widget.uri) || widget
+  if (refuseBoard(was.value?.dashboard)) return null
+  const dash = await boardFor(was.value?.dashboard, fields.tracker)
+  if (fields.tracker && !dash) return null
+  const cur = state.widgets.find((w) => w.rkey === widget.rkey) || was // its board may have moved
   const record = { ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }
-  set({ widgets: state.widgets.map((w) => (w.uri === widget.uri ? { ...w, value: record } : w)) })
+  set({ widgets: state.widgets.map((w) => (w.uri === cur.uri ? { ...w, value: record } : w)) })
   persist()
-  await enqueuePut(collection, widget.rkey, record)
+  await enqueuePut(collection, cur.rkey, record, spaceOf(cur))
 }
 
 export async function deleteWidget(widget) {
@@ -6410,7 +6784,7 @@ export async function deleteWidget(widget) {
   const cur = currentWidget(widget.uri) || widget
   set({ widgets: state.widgets.filter((w) => w.uri !== widget.uri) })
   persist()
-  await enqueueDelete(collection, widget.rkey)
+  await deleteKept(collection, cur)
   const dash = currentDashboard(cur.value?.dashboard)
   if (dash) await writeDashboard(dash, { widgets: (dash.value?.widgets || []).filter((u) => u !== widget.uri) })
 }
@@ -6441,13 +6815,24 @@ const SINGLETON_LOADERS = {
   progress: svc.loadProgress,
   referral: svc.loadReferral,
   profile: svc.loadProfile,
-  checkins: svc.loadCheckins,
+  checkinSetup: svc.loadCheckins,
+  // The personal space's (D-50): confirmed absent only once read there.
+  privateCheckins: () => loadPrivateSelf(C_.checkins),
+  privateSettings: () => loadPrivateSelf(C_.privateSettings),
 }
-const SINGLETON_COLLECTION = Object.fromEntries(Object.entries(SINGLETON_SLICE).map(([collection, slice]) => [slice, collection]))
+const SINGLETON_COLLECTION = { ...Object.fromEntries(Object.entries(SINGLETON_SLICE).map(([collection, slice]) => [slice, collection])), ...PRIVATE_COLLECTION }
+/** A new 'self' row for `slice`, where it is kept. */
+function selfRow(slice, value) {
+  const collection = SINGLETON_COLLECTION[slice]
+  const space = PRIVATE_COLLECTION[slice] ? privatePartSpace() : null
+  const uri = space ? buildSpaceRecordUri(space, did, collection, 'self') : svc.buildAtUri(did, collection, 'self')
+  return { uri, cid: state[slice]?.cid || null, rkey: 'self', ...(space ? { space } : {}), value }
+}
 const NOT_LOADED = {
   preferences: 'Your settings haven’t loaded yet. Try again in a moment.',
   profile: 'Your profile hasn’t loaded yet. Try again in a moment.',
-  checkins: 'Your check-ins haven’t loaded yet. Try again in a moment.',
+  checkinSetup: 'Your check-ins haven’t loaded yet. Try again in a moment.',
+  privateCheckins: 'Your check-ins haven’t loaded yet. Try again in a moment.',
 }
 const singletonKnown = (slice) => state[slice] != null || known.has(slice)
 const _confirming = new Map()
@@ -6463,10 +6848,10 @@ function confirmSingleton(slice) {
   const p = (async () => {
     try {
       const rec = await SINGLETON_LOADERS[slice](agent, did)
-      const op = await outbox.getOp(outbox.opKey(did, SINGLETON_COLLECTION[slice], 'self')).catch(() => null)
+      const op = await outbox.getOp(outbox.opKey(did, SINGLETON_COLLECTION[slice], 'self', PRIVATE_COLLECTION[slice] ? privatePartSpace() : null)).catch(() => null)
       if (gen !== sessionGen) return false
       if (singletonKnown(slice)) return true // a load landed meanwhile
-      const value = op ? (op.type === 'put' ? { uri: svc.buildAtUri(did, op.collection, 'self'), cid: null, rkey: 'self', value: op.record } : null) : rec
+      const value = op ? (op.type === 'put' ? { ...selfRow(slice, op.record), cid: null } : null) : rec
       known.add(slice)
       set({ [slice]: value })
       persist()
@@ -6487,28 +6872,188 @@ async function singletonReady(slice) {
   return false
 }
 
-// ---- preferences (synced singleton: handedness, theme) ----
-// Merge-write the user's 'self' preferences record so device-local settings sync
-// across devices. Offline-first like every other write: optimistic local update,
-// durable outbox op, background flush. rkey is the literal 'self'.
+// ---- preferences (synced singletons) ----
+// Merge-write the user's settings so they sync across devices. Offline-first
+// like every other write: optimistic local update, durable outbox op,
+// background flush. Two records (D-50): what nobody else needs goes to the
+// private settings where the account can keep them (utils/privateSettings.js
+// #PRIVATE_KEYS), and the rest to the public 'self' preferences record.
 export async function savePreferences(fields = {}) {
   if (!did) return
+  const cut = splitSettings(fields)
+  const apart = Object.keys(cut.private).length > 0 && privateSettingsReady()
+  if (apart) await putPrivateSettings(cut.private)
+  const rest = apart ? cut.public : fields
+  const marks = apart && singletonKnown('preferences') && !state.preferences?.value?.[KEPT_PRIVATE]
+  if (marks) rest[KEPT_PRIVATE] = true
+  if (!Object.keys(rest).length) return
   if (!singletonKnown('preferences') && !(await singletonReady('preferences'))) return
-  const collection = svc.TRACKER_COLLECTIONS.preferences
-  const rkey = 'self'
+  // A field the private record holds is never written back beside it: the
+  // later record wins, and this one is about to be that.
+  const held = privateSettingsReady() ? state.privateSettings?.value || {} : {}
+  const moved = Object.keys(movedFieldsIn(state.preferences?.value) || {}).filter((k) => held[k] !== undefined)
+  await putPreferences({ ...Object.fromEntries(moved.map((k) => [k, undefined])), ...rest })
+}
+function putPreferences(fields) {
   const cur = state.preferences?.value || {}
-  const record = { ...cur, ...fields, $type: collection, createdAt: cur.createdAt || nowIso(), updatedAt: nowIso() }
-  set({ preferences: { uri: svc.buildAtUri(did, collection, rkey), cid: state.preferences?.cid || null, rkey, value: record } })
+  const record = dropUndefined({ ...cur, ...fields, $type: C_.preferences, createdAt: cur.createdAt || nowIso(), updatedAt: nowIso() })
+  set({ preferences: selfRow('preferences', record) })
   persist()
-  await enqueuePut(collection, rkey, record)
+  return enqueuePut(C_.preferences, 'self', record)
 }
 
+// ---- kept in the personal space (D-50) ----
+
+const privateSettingsReady = () => !!privateHome(C_.privateSettings) && singletonKnown('privateSettings')
+function putPrivateSettings(fields) {
+  const space = privateHome(C_.privateSettings)
+  if (!space || !singletonKnown('privateSettings')) return Promise.resolve()
+  const cur = state.privateSettings?.value || {}
+  const record = dropUndefined({ ...cur, ...fields, $type: C_.privateSettings, createdAt: cur.createdAt || nowIso(), updatedAt: nowIso() })
+  set({ privateSettings: selfRow('privateSettings', record) })
+  persist()
+  return enqueuePut(C_.privateSettings, 'self', record, space)
+}
+
+/**
+ * Whether what the settings say is the whole of it: false while the private
+ * ones may still come, so that no default is taken for a choice.
+ */
+export function settingsSettled() {
+  if (!singletonKnown('preferences')) return false
+  if (singletonKnown('privateSettings')) return true
+  if (state.preferences?.value?.[KEPT_PRIVATE]) return false
+  if (_copyBeforePrivate) return true
+  const sp = getSpaceState()
+  return !sp.personal && sp.status !== 'checking' && sp.status !== 'idle'
+}
+export function useSettingsSettled() {
+  return useSyncExternalStore(subscribePartsState, settingsSettled, settingsSettled)
+}
+
+// When this session last read the personal space's settings and check-ins (ms).
+let _privateReadAt = 0
+// Check-ins deleted here since: their set times go with them.
+const _checkinsGone = new Set()
+
+// Is the record this device holds for a private 'self' record on the host?
+// Sent first, then read back, since a refused write leaves the queue too.
+async function landedInSpace(collection, holds) {
+  const space = privatePartSpace()
+  const gen = sessionGen
+  if (!space || !isOnline()) return false
+  await flush()
+  if (gen !== sessionGen || (await outbox.getOp(outbox.opKey(did, collection, 'self', space)))) return false
+  const there = await loadPrivateSelf(collection, space).catch(() => null)
+  return gen === sessionGen && !!there && holds(there.value)
+}
+
+// Public copies of what was moved into the space (a board and its charts, a
+// private check-in's occurrences), by their public op key: each goes once the
+// space's copy is on the host, so a write the host refuses loses nothing.
+const _leftBehind = new Map()
+const leaveBehind = (collection, rkey) => _leftBehind.set(outbox.opKey(did, collection, rkey), { collection, rkey })
+// A load found the same record in both repos: a move that was cut short.
+function noteLeftBehind(slices) {
+  for (const collection of [C_.checkin, C_.dashboard, C_.dashboardWidget]) {
+    const rows = slices[LIST_SLICE[collection]] || []
+    const mine = new Set(rows.filter(spaceOf).map((r) => r.rkey))
+    if (mine.size) for (const r of rows) if (!spaceOf(r) && mine.has(r.rkey)) leaveBehind(collection, r.rkey)
+  }
+}
+async function dropLeftBehind() {
+  const gen = sessionGen
+  const space = privatePartSpace()
+  for (const [key, { collection, rkey }] of [..._leftBehind]) {
+    if (gen !== sessionGen || !space || !mayWriteHere(did)) return
+    if (await outbox.getOp(outbox.opKey(did, collection, rkey, space))) continue
+    let there
+    try {
+      there = !!(await spaceSvc.getSpaceRecord(agent, space, did, collection, rkey))?.value
+    } catch (e) {
+      // Nothing queued and nothing there: the host refused it, so it stays public.
+      if (isRecordNotFound(e) && gen === sessionGen) _leftBehind.delete(key)
+      continue
+    }
+    if (there && gen === sessionGen && _leftBehind.delete(key)) await enqueueDelete(collection, rkey)
+  }
+}
+// Takes out what a move into the space left in the public repo. Asked as each
+// pass ends, so a move goes on as soon as the space's copies are sent.
+let _settling = null
+function settleMoves() {
+  if (_settling || !did || !isOnline() || !privatePartSpace() || !(_leftBehind.size || movedCheckins().length)) return Promise.resolve()
+  _settling = flush()
+    .then(settleMovedCheckins)
+    .then(dropLeftBehind)
+    .catch(() => {})
+    .finally(() => {
+      _settling = null
+    })
+  return _settling
+}
+// Delete a row where it is kept, and the public copy a move left behind.
+async function deleteKept(collection, row) {
+  await enqueueDelete(collection, row.rkey, spaceOf(row))
+  if (_leftBehind.delete(outbox.opKey(did, collection, row.rkey)) && spaceOf(row)) await enqueueDelete(collection, row.rkey)
+}
+
+/**
+ * After a load: bring the private space in step. What the public preferences
+ * still hold of the private settings moves (the copy in the space first, the
+ * public one dropped once that is on the host), this device's times and the
+ * space's are reconciled, and a check-in on its way into the space leaves the
+ * public setup. The space is made here, without a word, when there is
+ * something to keep in it: the load its making starts comes round again.
+ */
+let _tidying = false
+async function tidyPrivate() {
+  if (_tidying || !did || !mayWriteHere(did) || !state.loadedAt || !personalKeeps(C_.privateSettings)) return
+  const gen = sessionGen
+  _tidying = true
+  try {
+    const moved = movedFieldsIn(state.preferences?.value)
+    if (!privatePartSpace()) {
+      const timed = Object.values(deviceTimes()).some((t) => t.times.length || t.window)
+      if ((moved || timed) && getSpaceState().status === 'ready' && !getSpaceState().error) await ensurePersonalSpace({ quiet: true })
+      return
+    }
+    if (!_privateReadAt || !singletonKnown('preferences') || !singletonKnown('privateSettings')) return
+    if (moved) {
+      const now = state.settings.value
+      const late = Object.keys(moved).filter((k) => state.privateSettings?.value?.[k] !== now[k])
+      if (late.length) await putPrivateSettings(Object.fromEntries(late.map((k) => [k, now[k]])))
+    }
+    syncCheckinTimes()
+    if (moved && (await landedInSpace(C_.privateSettings, (v) => Object.keys(moved).every((k) => v[k] !== undefined)))) {
+      const still = Object.keys(movedFieldsIn(state.preferences?.value) || {}).filter((k) => state.privateSettings?.value?.[k] !== undefined)
+      if (gen === sessionGen && mayWriteHere(did) && still.length) await putPreferences({ ...Object.fromEntries(still.map((k) => [k, undefined])), [KEPT_PRIVATE]: true })
+    }
+    if (gen === sessionGen) await settleMoves()
+  } finally {
+    _tidying = false
+  }
+}
+
+// The times set for each check-in, here and in the private settings: the
+// later one wins (utils/privateSettings.js#reconcileTimes). After a load, and
+// as soon as some are set here.
+function syncCheckinTimes() {
+  if (!did || !_privateReadAt || !privateSettingsReady() || !mayWriteHere(did)) return
+  const ids = singletonKnown('checkinSetup') && singletonKnown('privateCheckins') ? checkinList().map((c) => c.id) : null
+  const { toDevice, items } = reconcileTimes({ device: deviceTimes(), value: state.privateSettings?.value, ids, gone: [..._checkinsGone] })
+  if (items) putPrivateSettings({ checkinTimes: items }).catch(() => {})
+  for (const [id, t] of Object.entries(toDevice)) setCheckinDevice(id, { times: t.times, window: t.window, at: t.at })
+}
+subscribeCheckinDevice(() => syncCheckinTimes())
+
 // ---- check-ins (decisions D-1, D-2, D-11, D-19) ----
-// Two public records. The SETUP is a singleton (TRACKER_COLLECTIONS.checkins,
+// Two kinds of record. The SETUP is a singleton (TRACKER_COLLECTIONS.checkins,
 // rkey 'self') holding every check-in's id, name, ordered trackers and the
-// shape of its schedule, merge-written whole like preferences. Clock times,
-// random windows, reminders and Later never reach the PDS: they're device-local
-// in state/checkinDevice.js. Each OCCURRENCE is its own record
+// shape of its schedule, merge-written whole like preferences. Clock times and
+// random windows are never in it: they're this device's, in
+// state/checkinDevice.js, and the private settings' (syncCheckinTimes).
+// Reminders and Later are the device's alone. Each OCCURRENCE is its own record
 // (TRACKER_COLLECTIONS.checkin) at the deterministic rkey
 // <checkinId>-<YYYY-MM-DD>-<n>: which trackers were answered, which got a real
 // no, the entries a time/list/dataset/game answer wrote, and when it started
@@ -6517,9 +7062,15 @@ export async function savePreferences(fields = {}) {
 // ordinary entries written by the logging actions above; a skip is never an
 // entry (D-2), so aggregations, XP and feeds never see it.
 //
-// The leak rule: both records are world-readable, so a tracker in a space is
-// never listed in a check-in or an occurrence, and nothing device-local
-// (utils/checkin.js#DEVICE_ONLY_KEYS) is ever written into the setup.
+// A PRIVATE check-in (D-50) is kept in a second setup, in the personal space,
+// and its occurrences there too. The lists here are of both, joined
+// (`state.checkins`), a private one marked `private`, and putCheckins cuts
+// them in two again.
+//
+// The leak rule: the public records are world-readable, so a tracker in a
+// space is never listed in a public check-in or occurrence; a private one may
+// ask about public trackers and the personal space's. Nothing device-local
+// (utils/checkin.js#DEVICE_ONLY_KEYS) is ever written into a setup.
 //
 // Every setup action waits for checkinsReady first: the record is merge-written
 // whole, so an edit computed over a setup that never loaded would replace every
@@ -6548,7 +7099,8 @@ function checkinList() {
   const list = state.checkins?.value?.checkins
   return Array.isArray(list) ? list.filter((c) => c && typeof c.id === 'string') : []
 }
-const checkinsReady = () => (singletonKnown('checkins') ? Promise.resolve(true) : singletonReady('checkins'))
+// Both setups, where there can be two.
+const checkinsReady = async () => (singletonKnown('checkinSetup') || (await singletonReady('checkinSetup'))) && (!privatePartSpace() || singletonKnown('privateCheckins') || (await singletonReady('privateCheckins')))
 
 // Pause stretches in the lexicon's shape (#pause: { start, end? }), oldest
 // first, at most 64: malformed ones, and ones that end before they begin, are
@@ -6571,19 +7123,20 @@ function endPausesAt(pauses, at) {
   return cleanPauses(pauses)
 }
 
-// Public-repo tracker URIs only, de-duplicated, in order, at most 64.
-function cleanCheckinTrackers(list) {
+// The tracker URIs a check-in kept in `space` (null for public) may name,
+// de-duplicated, in order, at most 64.
+function cleanCheckinTrackers(list, space = null) {
   const out = []
   for (const u of Array.isArray(list) ? list : []) {
-    if (typeof u !== 'string' || !u.startsWith('at://') || spaceOfUri(u) || out.includes(u)) continue
+    if (typeof u !== 'string' || !(u.startsWith('at://') || isSpaceUri(u)) || !canReference(space, u) || out.includes(u)) continue
     out.push(u)
     if (out.length >= MAX_CHECKIN_TRACKERS) break
   }
   return out
 }
-function refuseSpaceTrackers(list) {
-  if (!(Array.isArray(list) ? list : []).some((u) => typeof u === 'string' && spaceOfUri(u))) return false
-  pushToast('Trackers in a private space can’t be in a check-in.', 'error')
+function refuseSpaceTrackers(list, space = null) {
+  if (!(Array.isArray(list) ? list : []).some((u) => typeof u === 'string' && !canReference(space, u))) return false
+  pushToast(space ? 'A tracker in a group’s space can’t be in a check-in.' : 'A public check-in can’t ask about a private tracker.', 'error')
   return true
 }
 
@@ -6616,9 +7169,11 @@ function normalizeSchedule(schedule) {
 // One check-in in the lexicon's shape, or null without an id. Fields a newer
 // client added are kept; device-local ones never are. A check-in that isn't
 // paused has no stretch still running: resuming ends it now.
+// Where it is kept (`private`) is the app's mark, never the record's.
 function normalizeCheckin(c) {
   if (!c || typeof c !== 'object' || typeof c.id !== 'string' || !c.id) return null
-  const out = { ...withoutDeviceFields(c), name: clampText(c.name, CHECKIN_NAME_MAX), trackers: cleanCheckinTrackers(c.trackers), schedule: normalizeSchedule(c.schedule) }
+  const { private: apart, ...own } = withoutDeviceFields(c)
+  const out = { ...own, name: clampText(c.name, CHECKIN_NAME_MAX), trackers: cleanCheckinTrackers(c.trackers, apart ? privatePartSpace() : null), schedule: normalizeSchedule(c.schedule) }
   if (c.paused) out.paused = true
   else delete out.paused
   const pauses = out.paused ? cleanPauses(c.pauses) : endPausesAt(cleanPauses(c.pauses), nowIso())
@@ -6645,27 +7200,70 @@ function newCheckinId(wanted) {
   return generateRkey()
 }
 
-// The one write chokepoint for the setup record: normalizes every check-in
-// (dropping duplicate ids), stamps the timestamps and queues the put on
-// did::checkins::self, so a burst of edits coalesces. `value` merges over the
-// current record; without `checkins` the current list is kept.
+// The one write chokepoint for the setup records: normalizes every check-in
+// (dropping duplicate ids), stamps the timestamps and queues the puts on
+// did::checkins::self, the public one and the personal space's, so a burst of
+// edits coalesces. `value` merges over the current records; without `checkins`
+// the current list is kept. Only a record that changes is written, and a pause
+// goes to both. A check-in moved into the space stays in the public record as
+// it was until the space's copy is on the host (settleMoves).
 function putCheckins(value = {}) {
-  if (!did || !singletonKnown('checkins')) return Promise.resolve() // checkinsReady first
-  const collection = svc.TRACKER_COLLECTIONS.checkins
-  const rkey = 'self'
-  const cur = state.checkins?.value || {}
-  const checkins = []
+  if (!did || !singletonKnown('checkinSetup')) return Promise.resolve() // checkinsReady first
+  const space = privatePartSpace()
+  const was = state.checkinSetup?.value || {}
+  const wasMine = state.privateCheckins?.value || {}
+  const mine = []
+  const open = []
   for (const c of Array.isArray(value.checkins) ? value.checkins : checkinList()) {
     const n = normalizeCheckin(c)
-    if (n && !checkins.some((x) => x.id === n.id)) checkins.push(n)
+    if (!n || mine.some((x) => x.id === n.id) || open.some((x) => x.id === n.id)) continue
+    const leaving = c.private && (was.checkins || []).find((x) => x?.id === n.id)
+    if (c.private && space) mine.push(n)
+    if (!c.private || leaving) open.push(leaving || n)
   }
-  const record = dropUndefined({ ...cur, ...value, checkins: checkins.slice(0, MAX_CHECKINS), $type: collection, createdAt: cur.createdAt || nowIso(), updatedAt: nowIso() })
-  const pauses = cleanPauses(record.pauses)
-  if (pauses.length) record.pauses = pauses
-  else delete record.pauses
-  set({ checkins: { uri: svc.buildAtUri(did, collection, rkey), cid: state.checkins?.cid || null, rkey, value: record } })
+  const merged = { pausedUntil: state.checkins?.value?.pausedUntil, pauses: state.checkins?.value?.pauses, ...value }
+  const recordOf = (cur, checkins, more = {}) => {
+    const { pausedUntil, pauses, checkins: _list, ...rest } = merged
+    const kept = cleanPauses(pauses)
+    return dropUndefined({ ...cur, ...rest, ...more, checkins, pausedUntil, pauses: kept.length ? kept : undefined, $type: C_.checkins, createdAt: cur.createdAt || nowIso(), updatedAt: nowIso() })
+  }
+  const order = (Array.isArray(value.checkins) ? value.checkins : checkinList()).map((c) => c?.id).filter((id) => mine.some((x) => x.id === id) || open.some((x) => x.id === id))
+  const next = recordOf(was, open.slice(0, MAX_CHECKINS))
+  const nextMine = recordOf(wasMine, mine.slice(0, MAX_CHECKINS), { order: mine.length ? order.slice(0, 2 * MAX_CHECKINS) : undefined })
+  const differs = (a, b, keys) => keys.some((k) => !sameData(a[k] ?? null, b[k] ?? null))
+  const PARTS = ['checkins', 'pausedUntil', 'pauses']
+  const toMine = !!space && (mine.length || (wasMine.checkins || []).length) && differs(nextMine, wasMine, [...PARTS, 'order'])
+  // With no check-in of its own, and none there before, the public record
+  // has nothing to say: a pause of private check-ins stays private.
+  const toOpen = mine.length ? (open.length || (was.checkins || []).length) && differs(next, was, PARTS) : !toMine || differs(next, was, PARTS)
+  set({ ...(toOpen ? { checkinSetup: selfRow('checkinSetup', next) } : {}), ...(toMine ? { privateCheckins: selfRow('privateCheckins', nextMine) } : {}) })
   persist()
-  return enqueuePut(collection, rkey, record)
+  return enqueueBatch([
+    ...(toOpen ? [{ type: 'put', collection: C_.checkins, rkey: 'self', record: next }] : []),
+    // After the public one: a check-in moved out of the space is there first.
+    ...(toMine ? [{ type: 'put', collection: C_.checkins, rkey: 'self', record: nextMine, space, after: true }] : []),
+  ])
+}
+
+// A check-in moved into the space leaves the public setup once the space's
+// setup, with it in, is on the host.
+function movedCheckins() {
+  const mine = new Set((state.privateCheckins?.value?.checkins || []).map((c) => c?.id))
+  return (state.checkinSetup?.value?.checkins || []).map((c) => c?.id).filter((id) => mine.has(id))
+}
+async function settleMovedCheckins() {
+  const gen = sessionGen
+  const ids = movedCheckins()
+  if (!ids.length) return
+  if (!(await landedInSpace(C_.checkins, (v) => ids.every((id) => (v.checkins || []).some((c) => c?.id === id))))) return
+  if (gen !== sessionGen || !mayWriteHere(did)) return
+  const gone = new Set(movedCheckins().filter((id) => ids.includes(id)))
+  if (!gone.size) return
+  const cur = state.checkinSetup.value
+  const record = { ...cur, checkins: cur.checkins.filter((c) => !gone.has(c?.id)), updatedAt: nowIso() }
+  set({ checkinSetup: selfRow('checkinSetup', record) })
+  persist()
+  await enqueuePut(C_.checkins, 'self', record)
 }
 
 // Merge-write the setup record (`checkins`, `pausedUntil`, `pauses`; a key
@@ -6677,8 +7275,10 @@ export async function saveCheckins(fields = {}) {
 
 // Add a check-in at the end of the list. `id` is optional (a TID by default;
 // first run passes 'morning' and 'evening'); a taken or retired id gets a
-// suffix. Returns the stored check-in, or null without a name or past 32.
-export async function createCheckin({ id, name, trackers = [], schedule, paused } = {}) {
+// suffix. `private`: kept in the personal space, which the caller has made
+// (ensurePersonalSpace); null, and nothing written, where it can't be. Returns
+// the stored check-in, or null without a name or past 32.
+export async function createCheckin({ id, name, trackers = [], schedule, paused, private: apart = false } = {}) {
   if (!did) return null
   const label = clampText(name, CHECKIN_NAME_MAX)
   if (!label) return null
@@ -6688,8 +7288,10 @@ export async function createCheckin({ id, name, trackers = [], schedule, paused 
     pushToast(`You can have up to ${MAX_CHECKINS} check-ins.`)
     return null
   }
-  refuseSpaceTrackers(trackers) // says so; normalizeCheckin drops them
-  const checkin = normalizeCheckin({ id: newCheckinId(id), name: label, trackers, schedule, paused, pauses: paused ? [{ start: nowIso() }] : undefined })
+  const space = apart ? privateHome(C_.checkins, C_.checkin) : null
+  if (apart && !space) return null
+  refuseSpaceTrackers(trackers, space) // says so; normalizeCheckin drops them
+  const checkin = { ...normalizeCheckin({ id: newCheckinId(id), name: label, trackers, schedule, paused, private: apart, pauses: paused ? [{ start: nowIso() }] : undefined }), ...(apart ? { private: true } : {}) }
   await putCheckins({ checkins: [...list, checkin] })
   return checkin
 }
@@ -6698,7 +7300,11 @@ export async function createCheckin({ id, name, trackers = [], schedule, paused 
 // whole, `paused`). The id never changes; an empty name keeps the old one.
 // Pausing opens a stretch in `pauses` and resuming ends it, so the paused days
 // stay out of the streak afterwards too (utils/checkin.js#streak).
-// Returns the stored check-in, or null when the id isn't there.
+// `private` moves it into the personal space or out of it; its past
+// occurrences stay where they are. One that asks about a private tracker
+// stays in the space: those are dropped first.
+// Returns the stored check-in, or null when the id isn't there, or it can't
+// be kept where it was asked to be.
 export async function updateCheckin(id, fields = {}) {
   if (!(await checkinsReady())) return null
   const list = checkinList()
@@ -6712,8 +7318,10 @@ export async function updateCheckin(id, fields = {}) {
   if (!clampText(merged.name, CHECKIN_NAME_MAX)) merged.name = cur.name
   if (!merged.trackers) merged.trackers = cur.trackers
   if (!merged.schedule) merged.schedule = cur.schedule
-  if (fields.trackers !== undefined) refuseSpaceTrackers(fields.trackers) // says so; normalizeCheckin drops them
-  const next = normalizeCheckin(merged)
+  if (merged.private && !cur.private && !privateHome(C_.checkins, C_.checkin)) return null
+  if (!merged.private) delete merged.private
+  if (fields.trackers !== undefined) refuseSpaceTrackers(fields.trackers, merged.private ? privatePartSpace() : null) // says so; normalizeCheckin drops them
+  const next = { ...normalizeCheckin(merged), ...(merged.private ? { private: true } : {}) }
   await putCheckins({ checkins: list.map((c) => (c.id === id ? next : c)) })
   return next
 }
@@ -6724,8 +7332,10 @@ export async function deleteCheckin(id) {
   if (!(await checkinsReady())) return
   const list = checkinList()
   if (!list.some((c) => c.id === id)) return
+  _checkinsGone.add(id)
+  const put = putCheckins({ checkins: list.filter((c) => c.id !== id) })
   forgetCheckinDevice(id)
-  await putCheckins({ checkins: list.filter((c) => c.id !== id) })
+  await put
 }
 
 // Order a run of items to match `orderedKeys`; keys not present are dropped and
@@ -6777,7 +7387,7 @@ export async function toggleCheckinTracker(id, trackerUri) {
   if (!(await checkinsReady())) return null
   const cur = checkinById(id)
   if (!cur || !trackerUri) return null
-  if (refuseSpaceTrackers([trackerUri])) return null
+  if (refuseSpaceTrackers([trackerUri], cur.private ? privatePartSpace() : null)) return null
   const list = cur.trackers || []
   return updateCheckin(id, { trackers: list.includes(trackerUri) ? list.filter((u) => u !== trackerUri) : [...list, trackerUri] })
 }
@@ -6824,6 +7434,17 @@ const occurrenceRkeyOf = (occ) => (typeof occ === 'string' ? occ : occ?.rkey || 
 function currentOccurrence(rkey) {
   return rkey ? state.checkinRecords.find((r) => r.rkey === rkey) : undefined
 }
+// Where an occurrence goes: one in the space stays there, and so does every
+// one of a private check-in, a public one begun before it was moved included.
+// Undefined where that space can't be reached: nothing is written, never to
+// the public repo instead.
+function occurrencePlace(prev, checkinId) {
+  if (prev?.space) return prev.space
+  if (!checkinById(checkinId)?.private) return null
+  return privatePartSpace() || undefined
+}
+// May an occurrence name this tracker, wherever the two are kept?
+const mayAnswer = (occ, trackerUri) => canReference(occurrencePlace(occ, occ.value?.checkin) || null, trackerUri)
 
 // The one write chokepoint for an occurrence: stamps updatedAt, upserts it in
 // state by rkey (kept in load order) and queues the put. Resolves to the
@@ -6832,11 +7453,18 @@ async function putOccurrence(rkey, value) {
   const collection = svc.TRACKER_COLLECTIONS.checkin
   const record = dropUndefined({ ...value, $type: collection, updatedAt: nowIso() })
   const prev = currentOccurrence(rkey)
-  const rec = { uri: svc.buildAtUri(did, collection, rkey), cid: prev?.cid || null, rkey, value: record }
+  const space = occurrencePlace(prev, record.checkin)
+  if (space === undefined) return null
+  const moves = !!prev && !!space && !prev.space
+  const uri = space ? buildSpaceRecordUri(space, did, collection, rkey) : svc.buildAtUri(did, collection, rkey)
+  const rec = { uri, cid: moves ? null : prev?.cid || null, rkey, ...(space ? { space } : {}), value: record }
   const list = prev ? state.checkinRecords.map((r) => (r.rkey === rkey ? rec : r)) : [...state.checkinRecords, rec].sort(svc.byOccurrence)
   set({ checkinRecords: list })
   persist()
-  await enqueueOccurrence(rkey, record)
+  await enqueueOccurrence(rkey, record, space)
+  if (moves) {
+    leaveBehind(collection, rkey)
+  }
   return rec
 }
 
@@ -6844,12 +7472,13 @@ async function putOccurrence(rkey, value) {
 // (as _occSeen knew it, else the base of the op it replaces), so a drain after
 // a restart can still merge. Journaled before the outbox read, so a load
 // landing meanwhile keeps the write.
-async function enqueueOccurrence(rkey, record) {
+async function enqueueOccurrence(rkey, record, space = null) {
   const collection = svc.TRACKER_COLLECTIONS.checkin
-  const key = outbox.opKey(did, collection, rkey)
-  const op = { key, id: newOpId(), did, type: 'put', collection, rkey, record, space: null, ts: Date.now() }
+  const key = outbox.opKey(did, collection, rkey, space)
+  const op = { key, id: newOpId(), did, type: 'put', collection, rkey, record, space, ts: Date.now() }
   const queued = journal.get(key)
-  if (_occSeen.has(rkey)) op.base = _occSeen.get(rkey)
+  const seen = seenKey(rkey, space)
+  if (_occSeen.has(seen)) op.base = _occSeen.get(seen)
   else if (queued && 'base' in queued.op) op.base = queued.op.base
   else {
     journalWrite(op)
@@ -6859,18 +7488,25 @@ async function enqueueOccurrence(rkey, record) {
   return enqueue(op)
 }
 
-// What the last load saw on the PDS, for every occurrence with no local write
-// still to lay over it.
-function noteOccurrencesSeen(records, local) {
-  const collection = svc.TRACKER_COLLECTIONS.checkin
-  const pending = (rkey) => local.has(outbox.opKey(did, collection, rkey))
+// _occSeen's key: the space's copy and the public one are two records.
+const seenKey = (rkey, space = null) => (space ? `${space} ${rkey}` : rkey)
+
+// What the last load saw on the PDS (the public repo's, or `space`'s), for
+// every occurrence with no local write still to lay over it.
+function noteOccurrencesSeen(records, local, space = null) {
+  const pending = (rkey) => local.has(outbox.opKey(did, C_.checkin, rkey, space))
   const seen = new Set()
   for (const r of records || []) {
     if (!r?.rkey) continue
     seen.add(r.rkey)
-    if (!pending(r.rkey)) _occSeen.set(r.rkey, r.value)
+    if (!pending(r.rkey)) _occSeen.set(seenKey(r.rkey, space), r.value)
   }
-  for (const rkey of [..._occSeen.keys()]) if (!seen.has(rkey) && !pending(rkey)) _occSeen.delete(rkey)
+  for (const key of [..._occSeen.keys()]) {
+    const at = key.lastIndexOf(' ')
+    if ((at < 0 ? null : key.slice(0, at)) !== space) continue
+    const rkey = key.slice(at + 1)
+    if (!seen.has(rkey) && !pending(rkey)) _occSeen.delete(key)
+  }
 }
 
 // The snapshot's occurrences are what an earlier page last saw, but for one
@@ -6882,12 +7518,13 @@ async function noteOccurrencesHeld(records) {
   const queued = new Set((await outbox.getOps(did)).map((op) => op.key))
   if (gen !== sessionGen) return
   for (const r of records) {
-    const key = outbox.opKey(did, C_.checkin, r?.rkey)
-    if (r?.rkey && !queued.has(key) && !journal.has(key) && !_occSeen.has(r.rkey)) _occSeen.set(r.rkey, r.value)
+    const key = outbox.opKey(did, C_.checkin, r?.rkey, r?.space)
+    const seen = seenKey(r?.rkey, r?.space)
+    if (r?.rkey && !queued.has(key) && !journal.has(key) && !_occSeen.has(seen)) _occSeen.set(seen, r.value)
   }
 }
 
-const isOccurrencePut = (op) => op.type === 'put' && !op.space && op.collection === svc.TRACKER_COLLECTIONS.checkin
+const isOccurrencePut = (op) => op.type === 'put' && op.collection === svc.TRACKER_COLLECTIONS.checkin
 // The PDS refused a put because the record isn't the version it named.
 const isSwapRefused = (e) => e?.code === 'InvalidSwap' || (e?.status === 400 && /record was at/i.test(String(e?.message || '')))
 
@@ -6896,19 +7533,22 @@ const isSwapRefused = (e) => e?.code === 'InvalidSwap' || (e?.status === 400 && 
 // and finishedAt survive. `swap` is the version it was merged from, as
 // putRecord's `swapRecord` takes it: a cid (undefined where the host gave
 // none), or null for no record, so one the read didn't show is never written
-// over. A retryable failure leaves the op queued.
+// over. A space's put takes none. A retryable failure leaves the op queued.
 async function mergedOccurrence(op) {
   let held = null
   try {
-    held = (await agent.com.atproto.repo.getRecord({ repo: did, collection: op.collection, rkey: op.rkey }))?.data
+    held = op.space
+      ? await spaceSvc.getSpaceRecord(agent, op.space, did, op.collection, op.rkey)
+      : (await agent.com.atproto.repo.getRecord({ repo: did, collection: op.collection, rkey: op.rkey }))?.data
   } catch (e) {
     if (!isRecordNotFound(e) && worthReading(e)) throw e
   }
   const server = held?.value || null
   if (!server) return { record: op.record, swap: null }
-  const base = _occSeen.has(op.rkey) ? _occSeen.get(op.rkey) : op.base ?? null
+  const seen = seenKey(op.rkey, op.space)
+  const base = _occSeen.has(seen) ? _occSeen.get(seen) : op.base ?? null
   const merged = mergeOccurrenceValues(op.record, server, base)
-  return { record: namesSpace(merged) ? op.record : merged, swap: held.cid || undefined }
+  return { record: !op.space && namesSpace(merged) ? op.record : merged, swap: held.cid || undefined }
 }
 
 // How many times one pass reads, merges and writes an occurrence that keeps
@@ -6924,7 +7564,8 @@ async function putMergedOccurrence(op, gen) {
     const { record, swap } = await mergedOccurrence(op)
     if (gen !== sessionGen) return null
     try {
-      await agent.com.atproto.repo.putRecord({ repo: did, collection: op.collection, rkey: op.rkey, record, ...(swap === undefined ? {} : { swapRecord: swap }) })
+      if (op.space) await spaceSvc.putSpaceRecord(agent, op.space, did, op.collection, op.rkey, record)
+      else await agent.com.atproto.repo.putRecord({ repo: did, collection: op.collection, rkey: op.rkey, record, ...(swap === undefined ? {} : { swapRecord: swap }) })
       return record
     } catch (e) {
       if (gen !== sessionGen || !isSwapRefused(e)) throw e
@@ -6939,10 +7580,10 @@ async function putMergedOccurrence(op, gen) {
 function occurrenceFlushed(op, written) {
   const j = journal.get(op.key)
   const newer = !!j && j.op.id !== op.id
-  _occSeen.set(op.rkey, newer ? op.record : written)
+  _occSeen.set(seenKey(op.rkey, op.space), newer ? op.record : written)
   if (newer || written === op.record || sameOccurrence(written, op.record)) return
   if (j) j.op = { ...j.op, record: written }
-  set({ checkinRecords: state.checkinRecords.map((r) => (r.rkey === op.rkey ? { ...r, value: written } : r)) })
+  set({ checkinRecords: state.checkinRecords.map((r) => (r.rkey === op.rkey && (r.space || null) === (op.space || null) ? { ...r, value: written } : r)) })
   persist()
 }
 
@@ -6952,12 +7593,16 @@ function entriesWithout(entries, trackerUri, also = []) {
   const mine = new Set(also.filter(Boolean))
   for (const e of state.entriesByTracker[trackerUri] || []) {
     if (e.uri) mine.add(e.uri)
-    if (e.rkey) mine.add(svc.buildAtUri(did, svc.TRACKER_COLLECTIONS.entry, e.rkey))
+    if (e.rkey) mine.add(entryUriOf({ entryRkey: e.rkey }, trackerUri))
   }
   return (entries || []).filter((u) => !mine.has(u))
 }
-const entryUriOf = ({ entryRkey, entryUri } = {}) =>
-  entryUri || (entryRkey ? svc.buildAtUri(did, svc.TRACKER_COLLECTIONS.entry, entryRkey) : null)
+// An entry is kept where its tracker is.
+const entryUriOf = ({ entryRkey, entryUri } = {}, trackerUri = null) => {
+  if (entryUri || !entryRkey) return entryUri || null
+  const space = spaceOfUri(trackerUri)
+  return space ? buildSpaceRecordUri(space, did, C_.entry, entryRkey) : svc.buildAtUri(did, C_.entry, entryRkey)
+}
 
 // Start (or resume) one occurrence of a check-in on a local day. Idempotent:
 // an occurrence already in state comes back untouched, so leaving and coming
@@ -6985,14 +7630,14 @@ export async function startOccurrence(checkinId, date = svc.todayLocalDate(), n 
 // an answer. Either way it leaves Later on this device.
 export async function answerOccurrence(occ, trackerUri, opts = {}) {
   const cur = currentOccurrence(occurrenceRkeyOf(occ))
-  if (!cur || !trackerUri || spaceOfUri(trackerUri)) return { ok: false }
+  if (!cur || !trackerUri || !mayAnswer(cur, trackerUri)) return { ok: false }
   const v = cur.value
   const answered = (v.answered || []).includes(trackerUri) ? v.answered : [...(v.answered || []), trackerUri]
   const skipped = (v.skipped || []).filter((u) => u !== trackerUri)
   let entries = v.entries || []
   const tracker = currentTracker(trackerUri)
-  const uri = entryUriOf(opts)
-  if (uri && !spaceOfUri(uri) && (!tracker || usesTidRkey(tracker)) && !entries.includes(uri) && entries.length < MAX_OCCURRENCE_ENTRIES) {
+  const uri = entryUriOf(opts, trackerUri)
+  if (uri && mayAnswer(cur, uri) && (!tracker || usesTidRkey(tracker)) && !entries.includes(uri) && entries.length < MAX_OCCURRENCE_ENTRIES) {
     entries = [...entries, uri]
   }
   await putOccurrence(cur.rkey, { ...v, answered, skipped, entries: entries.length ? entries : undefined })
@@ -7008,11 +7653,11 @@ export async function answerOccurrence(occ, trackerUri, opts = {}) {
 // device.
 export async function skipOccurrence(occ, trackerUri, { entryRkey, entryUri } = {}) {
   const cur = currentOccurrence(occurrenceRkeyOf(occ))
-  if (!cur || !trackerUri || spaceOfUri(trackerUri)) return { ok: false }
+  if (!cur || !trackerUri || !mayAnswer(cur, trackerUri)) return { ok: false }
   const v = cur.value
   const skipped = (v.skipped || []).includes(trackerUri) ? v.skipped : [...(v.skipped || []), trackerUri]
   const answered = (v.answered || []).filter((u) => u !== trackerUri)
-  const entries = entriesWithout(v.entries, trackerUri, [entryUriOf({ entryRkey, entryUri })])
+  const entries = entriesWithout(v.entries, trackerUri, [entryUriOf({ entryRkey, entryUri }, trackerUri)])
   await putOccurrence(cur.rkey, { ...v, answered, skipped, entries: entries.length ? entries : undefined })
   setLater(v.checkin, v.date, trackerUri, false)
   return { ok: true }
@@ -7029,7 +7674,7 @@ export async function unanswerOccurrence(occ, trackerUri, { entryRkey, entryUri,
   const v = cur.value
   const answered = (v.answered || []).filter((u) => u !== trackerUri)
   const skipped = (v.skipped || []).filter((u) => u !== trackerUri)
-  const entries = entriesWithout(v.entries, trackerUri, [entryUriOf({ entryRkey, entryUri })])
+  const entries = entriesWithout(v.entries, trackerUri, [entryUriOf({ entryRkey, entryUri }, trackerUri)])
   await putOccurrence(cur.rkey, {
     ...v,
     answered,
@@ -7314,17 +7959,17 @@ export function blockedDids() {
 }
 // The account-wide engagement default (falls back to 'everyone').
 export function getDefaultEngagement() {
-  return state.preferences?.value?.defaultEngagement || 'everyone'
+  return state.settings?.value?.defaultEngagement || 'everyone'
 }
 // The visibility new trackers and copies get when the flow doesn't pick one
 // (D-6, D-20): 'public' until the account says otherwise, and 'unlisted' while
 // what it says hasn't been read (utils/healthData.js#startsAs). Never a health
 // tracker's, which is always asked (D-35).
 export function getDefaultVisibility() {
-  return startsAs(state.preferences?.value, { known: singletonKnown('preferences') })
+  return startsAs(state.settings?.value, { known: settingsSettled() })
 }
 export function useDefaultVisibility() {
-  return useSyncExternalStore(subscribe, getDefaultVisibility)
+  return useSyncExternalStore(subscribePartsState, getDefaultVisibility)
 }
 // "Show my streak on my profile" (D-10, D-16): absent means off.
 export function getShowStreak() {
@@ -7359,8 +8004,11 @@ export function useCheckinConfig() {
 // useCheckinConfig() alone can also mean the read failed (see `known`), and a
 // screen must not call that "No check-ins yet".
 export function useCheckinsKnown() {
-  return useSyncExternalStore(subscribe, () => singletonKnown('checkins'))
+  return useSyncExternalStore(subscribePartsState, checkinsKnown)
 }
+// Both setups, where the account has a private space: one that hasn't been
+// read may hold check-ins. A copy saved before there were any stands for both.
+const checkinsKnown = () => singletonKnown('checkinSetup') && (!privatePartSpace() || singletonKnown('privateCheckins') || _copyBeforePrivate)
 export function useCheckinOccurrences() {
   return useSyncExternalStore(subscribe, () => state.checkinRecords)
 }

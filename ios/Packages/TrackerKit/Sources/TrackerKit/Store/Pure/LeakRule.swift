@@ -52,11 +52,11 @@ public enum LeakRule {
 
     /// The space a record should be written to, read off the first parent it
     /// names that is in one. A record follows its parent only into a space
-    /// whose type declares its collection: a dashboard widget charting a
-    /// private tracker stays a public personal record (nil), and the write is
-    /// refused elsewhere.
+    /// whose type declares its collection. A chart is kept where its board
+    /// is, whatever it charts: one on a public board naming a private tracker
+    /// is refused elsewhere.
     public static func inferSpace(collection: String, record: JSONObject?) -> String? {
-        for field in parentURIFields {
+        for field in collection == TrackerCollection.dashboardWidget.nsid ? ["dashboard"] : parentURIFields {
             guard let space = SpaceURI.spaceOf(record?[field]?.stringValue) else { continue }
             return spaceAcceptsCollection(SpaceURI.parse(space)?.type, collection) ? space : nil
         }

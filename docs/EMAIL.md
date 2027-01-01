@@ -47,7 +47,9 @@ keep acceptances at all. The gate asks when that number is below the app's
 
 - before `sql/034` is applied, nobody is asked;
 - offline, or when the read fails, nobody is asked;
-- nothing comes up over a page that is already drawn.
+- nothing comes up over a page that is already drawn. A launch that opened on
+  the saved session, whose last answer said the terms were accepted, and then
+  hears they are due, asks at the next launch.
 
 That makes it a record of agreement, not a lock. It cannot keep anyone out of
 their data, and it does not have to: the terms also say that using the app is
@@ -173,8 +175,7 @@ Not built:
   in. If one does, the account signs in with no address, which the code
   handles.
 - No message has been sent through Resend by this app.
-- The iOS app has neither the step nor the email rows (plan P17.3). It signs
-  in through the same backend, so with the switch on, an account that signs in
-  there is asked for the address too. The App Store privacy label has to list
-  Email Address before a build goes to review (`docs/ios/app-review.md`).
+- The iOS app has the step and the two email rows since 2027-01-01 (plan P17.3),
+  written on Linux: nobody has built or seen them. Its privacy manifest and the
+  App Store answers list Email Address (`docs/ios/app-review.md`).
 - The words on both screens and in the policy have had no legal review.

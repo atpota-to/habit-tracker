@@ -16,6 +16,8 @@ import { primeUserLevels } from '../hooks/useUserLevel.js'
 import { TRACKER_COLLECTIONS } from './trackerService.js'
 import { broadcastItemFields } from '../utils/feedItem.js'
 import { broadcastRoute } from '../utils/fieldPrivacy.js'
+import { headStart, pickUp } from '../utils/headStart.js'
+import { isSpaceUri } from '../utils/spaceUri.js'
 
 // The check-ins the feeds and profiles may show: public ones, of a tracker that
 // is public now (sql/033, D-38), so a tracker taken off its owner's profile takes
@@ -553,6 +555,35 @@ export async function loadEngagement(subjectUri, viewerDid = null, blockedDids =
     onError?.(e)
     return { likeCount: 0, likedByMe: false, comments: [] }
   }
+}
+
+// The same read for a page that opens one subject by its address, which begins
+// it while the record is still being read (utils/headStart.js). `blocks` is
+// who the viewer blocked, as hooks/useOwnRecords.js#ownBlockRead says. Whoever
+// is asking and everyone they have blocked are in the name, so an answer from
+// before a block or for another account is never picked up. Answers as
+// loadEngagement does, with `failed`. `again` (a Try again) always asks.
+const engagementKey = (uri, viewerDid, { blockedDids = [], localOutgoing = false } = {}) => ['engagement', uri, viewerDid || '', localOutgoing ? 'whole' : '', ...[...blockedDids].sort()].join(' ')
+
+async function askEngagement(uri, viewerDid, { blockedDids = [], localOutgoing = false } = {}) {
+  let failed = false
+  const e = await loadEngagement(uri, viewerDid, blockedDids, {
+    localOutgoing,
+    onError: () => {
+      failed = true
+    },
+  })
+  return { ...e, failed }
+}
+
+export function beginEngagement(uri, viewerDid, blocks) {
+  if (!supabase || !uri || isSpaceUri(uri)) return () => {}
+  return headStart(engagementKey(uri, viewerDid, blocks), () => askEngagement(uri, viewerDid, blocks))
+}
+
+export function readEngagement(uri, viewerDid, blocks, { again = false } = {}) {
+  const ask = () => askEngagement(uri, viewerDid, blocks)
+  return again ? ask() : pickUp(engagementKey(uri, viewerDid, blocks), ask)
 }
 
 export const FEED_SUBJECT_COLLECTION = TRACKER_COLLECTIONS.entry

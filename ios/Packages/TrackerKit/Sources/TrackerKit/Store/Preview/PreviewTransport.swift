@@ -50,6 +50,10 @@ struct PreviewTransport: HTTPTransport {
     let catalogues: PreviewCatalogues
     var stripe: PreviewArguments.Stripe?
     var limits: FreeLimits?
+    var terms: PreviewArguments.TermsMode?
+    var email: PreviewArguments.EmailMode?
+    /// The address the backend keeps.
+    static let emailAddress = "alex@example.com"
 
     /// Made when it is first asked for, once: indexing four thousand records
     /// has no place in a launch that never reads them.
@@ -120,18 +124,32 @@ struct PreviewTransport: HTTPTransport {
                 return .previewJSON(["success": false, "error": "This account's data was deleted", "code": "DATA_DELETED", "authenticated": false], status: 401)
             }
             // The sample account is the moderator, never another of this device's.
-            let capabilities: JSONObject = ["spaces": .bool(servesSpaces), "accountDeletion": true,
+            var capabilities: JSONObject = ["spaces": .bool(servesSpaces), "accountDeletion": true,
                                             "moderator": .bool(moderation?.isModerator == true && account.did == self.account.did)]
-            return .previewJSON(["authenticated": true, "capabilities": .object(capabilities.merging(groups?.capabilities ?? [:]) { $1 }),
-                                 "issuer": "https://bsky.social",
-                                 "user": ["did": .string(account.did), "handle": .string(account.handle),
-                                          "displayName": .string(account.displayName), "avatar": .null]])
+            capabilities.merge(groups?.capabilities ?? [:]) { $1 }
+            var answer: JSONObject = ["authenticated": true, "issuer": "https://bsky.social",
+                                      "user": ["did": .string(account.did), "handle": .string(account.handle),
+                                               "displayName": .string(account.displayName), "avatar": .null]]
+            if let terms {
+                capabilities["terms"] = true
+                answer["terms"] = ["accepted": .int(host.contact.accepted ?? (terms == .accepted ? Terms.version : 0))]
+            }
+            if let email {
+                capabilities["email"] = true
+                answer["email"] = ["held": .bool(email.isHeld)]
+            }
+            answer["capabilities"] = .object(capabilities)
+            return .previewJSON(.object(answer))
         case "/oauth/login":
             return login(ask)
         case "/oauth/logout":
             return .previewJSON(["success": true])
         case "/account/delete":
             return delete(ask)
+        case "/account/terms":
+            return acceptTerms(ask)
+        case "/account/email":
+            return emailChoices(ask)
         case "/oauth/step-up":
             // The sample account may write anything.
             return Self.ok(["already": true])
@@ -210,6 +228,32 @@ struct PreviewTransport: HTTPTransport {
         return .previewJSON(["success": true, "again": false, "recordsLeft": [], "support": [
             "stripe": billing.contains { $0.provider == "stripe" } ? "cancelled" : .null, "billing": Self.billing(billing),
         ]])
+    }
+
+    /// `flags.mjs#contactAnswer`.
+    private func acceptTerms(_ ask: Ask) -> HTTPResponse {
+        guard let terms, terms != .fail, let version = ask.body["version"]?.intValue else {
+            return .previewJSON(["success": false, "code": "not_configured"], status: 503)
+        }
+        // The newsletter's tick takes only where an address is kept.
+        let news = ask.body["news"] == .bool(true) && email?.isHeld == true
+        host.contact.accepted = version
+        if news { host.contact.news = true }
+        return .previewJSON(["success": true, "accepted": .int(version), "news": .bool(news)])
+    }
+
+    private func emailChoices(_ ask: Ask) -> HTTPResponse {
+        guard let email, email != .fail else { return .previewJSON(["success": false, "error": "UNAVAILABLE"], status: 503) }
+        if ask.method == .POST {
+            guard email.isHeld else { return .previewJSON(["success": false, "error": "NO_EMAIL"], status: 409) }
+            if let news = ask.body["news"]?.boolValue { host.contact.news = news }
+            if let notifications = ask.body["notifications"]?.boolValue { host.contact.notifications = notifications }
+        }
+        let said = host.contact
+        return .previewJSON([
+            "success": true, "email": email.isHeld ? .string(Self.emailAddress) : .null, "confirmed": .bool(email.isHeld && email != .unconfirmed),
+            "news": .bool(email.isHeld && (said.news ?? (email == .news))), "notifications": .bool(email.isHeld && said.notifications == true),
+        ])
     }
 
     /// Whose session a request carries: the sample account's, or another

@@ -478,17 +478,17 @@ group('plan · a private space, where spaces work', () => {
   eq([F.visibilityFor(by.running, undefined, 'public', on), F.visibilityFor(by.mood, undefined, 'public', on), F.visibilityFor(by.running, 'unlisted', 'public', on)], ['public', null, 'unlisted'], 'nothing chosen starts as before; the other two as chosen')
   eq([F.visibilityFor(by.running, 'space', 'public'), F.visibilityFor(by.mood, 'space', 'unlisted', { spaces: false }), F.visibilityFor(books, 'space', 'public', on)], [null, null, null], 'chosen where it isn’t offered any more: asked again, never the Public it would have started on')
   eq(F.stillToPick([by.running, by.mood], (i) => F.visibilityFor(i, 'space', 'public')).map((i) => i.key), ['running', 'mood'], 'and Finish waits for it')
-  // No check-in asks about one.
+  // Where a private check-in can't be kept, no check-in asks about one.
   const apart = (...keys) => ({ inSpace: (i) => keys.includes(i.key) })
   const p1 = F.planCheckins([by.running, by.mood], times(true, false), apart('mood'))
   eq([p1.checkins.map((c) => c.ideas.map((i) => i.key)), p1.apart.map((i) => i.key), p1.askable.map((i) => i.key)], [[['running']], ['mood'], ['running']], 'the private one is apart, in no check-in')
-  eq(F.joinSentence(p1), 'Running joins the evening check-in. You can move it later. Mood stays on Trackers: a check-in is a public record, so it can’t ask about a tracker in a private space.', 'said last, with its reason')
+  eq(F.joinSentence(p1), 'Running joins the evening check-in. You can move it later. Mood stays on Trackers: a public check-in can’t ask about a private tracker.', 'said last, with its reason')
   eq(F.firstCheckin(p1, new Date(2026, 9, 18, 20, 20)), { id: 'evening', count: 1, sub: 'One question, under a minute' }, 'First check-in counts only what it asks')
   const p2 = F.planCheckins([by.mood, by.sleep], times(true, true), apart('mood', 'sleep'))
   eq([p2.checkins.length, F.firstCheckin(p2)], [0, null], 'all private: no check-in to make or open')
-  eq(F.joinSentence(p2), 'Mood and Sleep stay on Trackers: a check-in is a public record, so it can’t ask about a tracker in a private space.', 'and the line says why')
+  eq(F.joinSentence(p2), 'Mood and Sleep stay on Trackers: a public check-in can’t ask about a private tracker.', 'and the line says why')
   const p3 = F.planCheckins([...four, by.bluesky, by.sleep], times(true, false), apart('sleep'))
-  eq(F.joinSentence(p3), 'All four join the evening check-in. Bluesky posts stays on Trackers. You can move any of them later. Sleep stays on Trackers: a check-in is a public record, so it can’t ask about a tracker in a private space.', 'after what counts itself')
+  eq(F.joinSentence(p3), 'All four join the evening check-in. Bluesky posts stays on Trackers. You can move any of them later. Sleep stays on Trackers: a public check-in can’t ask about a private tracker.', 'after what counts itself')
   const p4 = F.planCheckins([by.sleep, by.weight, by.running], times(true, true), apart('sleep', 'weight'))
   eq(p4.checkins.map((c) => [c.id, c.ideas.map((i) => i.key)]), [['evening', ['running']]], 'the morning ones private: nothing left for a Morning')
   const p5 = F.planCheckins([by.running, by.mood], times(false, false), apart('mood'))
@@ -498,6 +498,25 @@ group('plan · a private space, where spaces work', () => {
   eq(F.planCheckins(four, times(true, false)).apart, [], 'none private: apart is empty, and the plan is as it was')
   eq(F.checkinWrites(p1, { 'idea:running': 'at://me/n/run', 'idea:mood': buildSpaceRecordUri(SPACE, 'did:plc:me', 'app.ethogram.number', 'mood') }, null).map((w) => w.trackers), [['at://me/n/run']], 'and a check-in write never names it')
   eq(F.checkinWrites(F.planCheckins([by.mood], times(true, false)), { 'idea:mood': buildSpaceRecordUri(SPACE, 'did:plc:me', 'app.ethogram.number', 'mood') }, null), [], 'even when the plan was wrong about it')
+  // Where it can (D-50), one makes its check-in private with it.
+  const MOOD = buildSpaceRecordUri(SPACE, 'did:plc:me', 'app.ethogram.number', 'mood')
+  const keeps = (...keys) => ({ ...apart(...keys), privateOk: true })
+  const q1 = F.planCheckins([by.running, by.mood], times(true, false), keeps('mood'))
+  eq([q1.checkins.map((c) => [c.ideas.map((i) => i.key), c.private]), q1.apart], [[[['running', 'mood'], true]], []], 'asked with the public ones, by a private check-in')
+  eq(F.joinSentence(q1), 'Both join the evening check-in. You can move any of them later. Mood is private, so the evening check-in is too.', F.joinSentence(q1))
+  eq(F.checkinWrites(q1, { 'idea:running': 'at://me/n/run', 'idea:mood': MOOD }, null).map((w) => [w.private, w.trackers]), [[true, ['at://me/n/run', MOOD]]], 'and made so')
+  const q2 = F.planCheckins([...four.slice(0, 1), by.sleep, by.mood], times(true, true), keeps('sleep'))
+  eq(q2.checkins.map((c) => [c.id, !!c.private]), [['evening', false], ['morning', true]], 'only the one that asks it')
+  ok(F.joinSentence(q2).endsWith('Sleep is private, so the morning check-in is too.'), F.joinSentence(q2))
+  const q3 = F.planCheckins([by.mood, by.sleep], times(true, true), keeps('mood', 'sleep'))
+  ok(F.joinSentence(q3).endsWith('Mood and Sleep are private, so both check-ins are too.') || F.joinSentence(q3).endsWith('Sleep and Mood are private, so both check-ins are too.'), F.joinSentence(q3))
+  const had = (more) => ({ value: { checkins: [{ id: 'evening', name: 'Evening', trackers: ['at://me/n/x'], schedule: { kind: 'times' }, ...more }] } })
+  const q4 = F.planCheckins([by.running, by.mood], times(true, false), { ...keeps('mood'), config: had({}) })
+  eq([q4.checkins[0].private, q4.apart.map((i) => i.key)], [undefined, ['mood']], 'a replay never makes the public Evening it has private')
+  const q5 = F.planCheckins([by.mood], times(true, false), { ...keeps('mood'), config: had({ private: true }) })
+  eq(F.checkinWrites(q5, { 'idea:mood': MOOD }, had({ private: true }))[0].trackers, ['at://me/n/x', MOOD], 'one already private takes it')
+  eq(F.planCheckins([by.mood], times(true, false), { inSpace: () => 'group', privateOk: true }).apart.length, 1, 'one in a group’s space is asked by none')
+  eq(F.joinSentence(F.planCheckins([by.mood], times(false, false), keeps('mood'))), 'No check-in for now. Each one logs in one tap from Trackers.', 'and with no check-in there is nothing to say')
   // What is made.
   const now = new Date(2026, 9, 18, 20, 20)
   const vis = { 'idea:running': 'public', 'idea:mood': 'space', 'idea:workouts': 'space' }
@@ -514,7 +533,7 @@ group('plan · a private space, where spaces work', () => {
   ok(song?.space === SPACE && song.fields.connection?.collection === 'fm.teal.feed.play', 'one that counts another app’s records may be kept in one')
   // The words.
   ok(/^A private space /.test(F.SPACE_MEANS) && !/encrypt/i.test(F.SPACE_MEANS) && !EM_DASH.test(F.SPACE_MEANS), 'what it means, leaving "encrypted" to the one sentence that follows it')
-  for (const p of [p1, p2, p3, p4, p5]) ok(!EM_DASH.test(F.joinSentence(p)), 'no em dash')
+  for (const p of [p1, p2, p3, p4, p5, q1, q2, q3]) ok(!EM_DASH.test(F.joinSentence(p)), 'no em dash')
 })
 
 group('plan · seed items through the New tracker producer', () => {

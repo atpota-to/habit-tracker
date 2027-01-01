@@ -10,8 +10,9 @@
 // Signed out (a public page, P6.19) the kinds that need an account (the
 // composer posts, the log sheet logs, a report is sent as you, an import
 // writes workouts, Accounts switches, the library sheet keeps a book or a
-// film, support is yours, a copy is made in your repo: overlays.js#OVERLAY_NEEDS_ACCOUNT) never
-// open: one asked for is closed at once, before it draws, so a stray control
+// film, support is yours, a copy is made in your repo, Search and commands
+// lists your account, an area or a board is made in it:
+// overlays.js#OVERLAY_NEEDS_ACCOUNT) never open: one asked for is closed at once, before it draws, so a stray control
 // can't put a sheet over a page that writes nothing.
 import { Component, Suspense, lazy, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
@@ -19,6 +20,7 @@ import { useSignedOut } from '../hooks/useSignedOut.js'
 import { setBskyComposeHandler, setLeaveHandler } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { OVERLAY_NEEDS_ACCOUNT, closeOverlay, composeHandler, getOverlays, holdsCompose, leaveHandler, releaseHeld, useOverlays } from './overlays.js'
+import { boardPath, go } from './nav.js'
 import Composer from './Composer.jsx'
 import LeaveSheet from '../screens/accounts/LeaveSheet.jsx'
 
@@ -31,6 +33,10 @@ const LibrarySheet = lazy(() => import('../screens/library/LibrarySheet.jsx'))
 const SupportSheet = lazy(() => import('../screens/settings/SupportSheet.jsx'))
 const SupporterSheet = lazy(() => import('../screens/you/SupporterSheet.jsx'))
 const WhoCanSeeSheet = lazy(() => import('../screens/shared/WhoCanSeeSheet.jsx'))
+const Palette = lazy(() => import('../screens/palette/Palette.jsx'))
+const ShortcutsSheet = lazy(() => import('../screens/palette/ShortcutsSheet.jsx'))
+const NewAreaSheet = lazy(() => import('../screens/trackers/NewArea.jsx'))
+const NewBoardSheet = lazy(() => import('../screens/boards/BoardSheets.jsx').then((m) => ({ default: m.BoardNameSheet })))
 
 // Long enough for the sheet's exit (--dur-sink, 280ms) before it unmounts.
 const EXIT_MS = 320
@@ -101,6 +107,27 @@ const KINDS = {
   library: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <LibrarySheet open={open} trackerUri={payload?.trackerUri ?? null} uri={payload?.uri ?? null} film={payload?.film ?? null} onClose={onClose} />
+    </Suspense>
+  ),
+  palette: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <Palette open={open} initialQuery={payload?.query || ''} onClose={onClose} />
+    </Suspense>
+  ),
+  shortcuts: ({ open, onClose }) => (
+    <Suspense fallback={null}>
+      <ShortcutsSheet open={open} onClose={onClose} />
+    </Suspense>
+  ),
+  newArea: ({ open, onClose }) => (
+    <Suspense fallback={null}>
+      <NewAreaSheet open={open} onClose={onClose} />
+    </Suspense>
+  ),
+  // The board it makes opens on Trackers (its own Select picks it there).
+  newBoard: ({ open, onClose }) => (
+    <Suspense fallback={null}>
+      <NewBoardSheet open={open} onClose={onClose} onDone={(d) => d?.rkey && go(boardPath(d.rkey))} />
     </Suspense>
   ),
 }

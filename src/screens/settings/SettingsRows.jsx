@@ -70,7 +70,7 @@ import { useEmailChoices } from '../../hooks/useEmailChoices.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useModerator } from '../../hooks/useModerator.js'
 import { MOD_ROW, reportsCount } from '../../utils/moderator.js'
-import { openAccounts, openSupport } from '../../app/overlays.js'
+import { openAccounts, openShortcuts, openSupport } from '../../app/overlays.js'
 import { accountsRowValue } from '../../utils/accounts.js'
 import {
   applyEngagementToAll,
@@ -138,6 +138,7 @@ import NotLoadedNote from './NotLoadedNote.jsx'
 import PauseSheet from './PauseSheet.jsx'
 import ReferralSheet from './ReferralSheet.jsx'
 import SignOut from './SignOut.jsx'
+import { SHORTCUT_WORDS } from '../../utils/shortcuts.js'
 import s from './Settings.module.css'
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -156,7 +157,7 @@ function canVibrate() {
 
 /** The rows as data: [{ id, group, title, value?, href?, onClick?, dialog? }]. */
 function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
-  const { preferences, trackers, graph, status, pendingReferrer } = useTrackers()
+  const { settings, trackers, graph, status, pendingReferrer } = useTrackers()
   const config = useCheckinConfig()
   const known = useCheckinsKnown()
   const startsAs = useDefaultVisibility()
@@ -168,7 +169,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
   const own = useOwnGraph('block')
   const { accounts } = useAuth()
   const staff = useModerator({ load: full })
-  const p = preferences?.value
+  const p = settings?.value
   const bsky = graphSettings(p)
   const graphOffered = useGraphOffered(full) || bsky.follows || bsky.blocks
   // A first load with no snapshot: the account's own values aren't in yet.
@@ -521,7 +522,23 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         options={shortcutChoices()}
         value={keyboardShortcuts ? 'on' : 'off'}
         onChange={(v) => setKeyboardShortcuts(v === 'on')}
-      />
+      >
+        {/* The whole list (D-49): one sheet gives way to the other. */}
+        <div className={s.sheetExtra}>
+          <div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                close()
+                openShortcuts()
+              }}
+            >
+              {SHORTCUT_WORDS.seeAll}
+            </Button>
+          </div>
+        </div>
+      </ChoiceSheet>
 
       <ChoiceSheet
         open={sheet === 'haptics'}

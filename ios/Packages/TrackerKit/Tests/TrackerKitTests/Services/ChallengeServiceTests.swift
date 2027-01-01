@@ -68,7 +68,38 @@ struct ChallengeServiceTests {
         // has none is `ModeratedViewsTests`'.
         #expect(net.urls == ["https://db.example/rest/v1/trackerapp_challenge_standings"
                              + "?select=participant_did%2Cparticipant_handle%2Ctotal%2Cdays_logged%2Crank_by"
-                             + "&challenge_uri=eq.at%3A%2F%2Fdid%3Aplc%3Aa%2Fapp.ethogram.challenge%2F1&limit=200"])
+                             + "&challenge_uri=eq.at%3A%2F%2Fdid%3Aplc%3Aa%2Fapp.ethogram.challenge%2F1"
+                             + "&order=score.desc.nullslast%2Cparticipant_did.asc&limit=200"])
+        #expect(board.of == 4 && board.place == nil)
+    }
+
+    /// A board longer than one read keeps its leaders, and says where you are
+    /// though you are past them.
+    @Test func aLongBoard() async throws {
+        func row(_ did: String, _ total: Int) -> JSONValue {
+            ["participant_did": .string(did), "total": .int(total), "days_logged": 1, "rank_by": "total", "score": .int(total)]
+        }
+        func net(own: JSONValue = .array([row("did:plc:me", 12)]), ahead: MockTransport.Answer = Self.count("*/346")) -> MockTransport {
+            MockTransport(.json(.array([row("did:plc:a", 400), row("did:plc:b", 399)]), headers: ["Content-Range": "0-1/512"]), .json(own), ahead)
+        }
+        let long = net()
+        let board = await (try Self.service(long)).loadChallengeStandings(Self.uri, viewerDid: "did:plc:me", limit: 2)
+        #expect(board.rows.map(\.participantDid) == ["did:plc:a", "did:plc:b", "did:plc:me"])
+        #expect(board.of == 512 && board.place == 347 && board.answered)
+        #expect(long.urls.dropFirst().map { String($0.split(separator: "&", maxSplits: 1, omittingEmptySubsequences: false)[1]) } == [
+            "challenge_uri=eq.at%3A%2F%2Fdid%3Aplc%3Aa%2Fapp.ethogram.challenge%2F1&participant_did=eq.did%3Aplc%3Ame&limit=1",
+            "challenge_uri=eq.at%3A%2F%2Fdid%3Aplc%3Aa%2Fapp.ethogram.challenge%2F1&score=gt.12",
+        ])
+        // The lowest wins: the other way round.
+        let least = net()
+        _ = await (try Self.service(least)).loadChallengeStandings(Self.uri, viewerDid: "did:plc:me", least: true, limit: 2)
+        #expect(least.urls[0].contains("order=score.asc.nullslast") && least.urls[2].hasSuffix("&score=lt.12"))
+        // On the page already, nobody signed in, not on it at all, or a place that couldn't be read: the top as it is.
+        let others: [(String?, MockTransport, Int)] = [("did:plc:a", net(), 1), (nil, net(), 1), ("did:plc:me", net(own: []), 2), ("did:plc:me", net(ahead: .status(500)), 3)]
+        for (viewer, answers, asked) in others {
+            let top = await (try Self.service(answers)).loadChallengeStandings(Self.uri, viewerDid: viewer, limit: 2)
+            #expect(top.rows.count == 2 && top.of == 512 && top.place == nil && top.answered && answers.requests.count == asked)
+        }
     }
 
     @Test func aStandingKeepsTheViewsNames() throws {

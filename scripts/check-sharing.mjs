@@ -284,7 +284,8 @@ await check('shareBoard: a chart’s post is its tile’s figure, linking to its
   ok(points(b.message) <= POST_MAX_GRAPHEMES, 'fits a post')
   ok(B.boardSharePayload({ session }) === null, 'no board, nothing')
   ok(B.boardSharePayload({ dashboard: weekly, widgets: [moodChart], trackers: st.trackers, entriesByTracker: st.entriesByTracker, session }) === null, 'a board of off-profile charts only: nothing to share')
-  ok(B.boardSharePayload({ dashboard: { ...weekly, space: SPACE }, widgets: st.widgets, trackers: st.trackers, entriesByTracker: st.entriesByTracker, session }) === null, 'a board in a space: null')
+  const kept = B.boardSharePayload({ dashboard: { ...weekly, space: SPACE }, widgets: st.widgets, trackers: st.trackers, entriesByTracker: st.entriesByTracker, session })
+  ok(kept.message === b.message && kept.subject === undefined && !JSON.stringify(kept).includes('at:space'), 'a board in your private space: its public charts alone, the board not named')
 })
 
 /* ------------------------------------------------- auto-share: the figure */
@@ -980,6 +981,16 @@ await check('/s lands on a path of this site, whatever `to` says', async () => {
   for (const to of ['//', '///', '//a b/x', '/\\', '//evil.test/x', '/\\evil.test', 'https://evil.test', '']) eq(await lands(to), [200, '/?ref=mira.test'], `to=${to}`)
   eq(await lands('/profile/mira.test'), [200, '/profile/mira.test?ref=mira.test'])
   eq(await lands('/x/..//evil.test'), [200, '/evil.test?ref=mira.test'], 'never another site')
+})
+
+await check('/s is its address and nothing else, so the edge may keep it', async () => {
+  const { default: share } = await import('../api/share.js')
+  const at = `https://app.test/s?${new URLSearchParams({ title: 'Run', ref: 'mira.test', to: '/profile/mira.test' })}`
+  const plain = share(new Request(at))
+  const other = share(new Request(at, { headers: { cookie: 'a=b', 'user-agent': 'Slackbot', 'accept-language': 'ja', referer: 'https://x.test/' } }))
+  eq(await other.text(), await plain.text(), 'whoever asks')
+  eq(plain.headers.get('cache-control'), 'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800')
+  eq([...plain.headers.keys()].sort(), ['cache-control', 'content-type'], 'and nothing set for one person')
 })
 
 /* ----------------------------------------------------------------- copy */

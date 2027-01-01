@@ -217,6 +217,8 @@ nonisolated enum Motion {
     static let step = settle(DesignMetrics.Duration.step)
     /// Another place on iPad: a crossfade.
     static let tab = easeInOut(DesignMetrics.Duration.tab)
+    /// The splash gives way to the app: a crossfade.
+    static let reveal = easeInOut(DesignMetrics.Duration.reveal)
     /// What a slide becomes under Reduce Motion; opacity only.
     static let fade = Animation.easeOut(duration: DesignMetrics.Duration.fade)
     /// Press and hover feedback, a segment's colour, a chevron turning.

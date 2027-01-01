@@ -266,6 +266,36 @@ import TrackerKit
         #expect(app.store.readEntries(for: running.uri).count == before + 1)
     }
 
+    /// A form's row from one line, its private columns as a tap writes them:
+    /// refused whole where they can't be.
+    @Test func aRow() async throws {
+        let app = try app(), service = app.service
+        _ = try await service.trackers()
+        let strength = try app.tracker("Strength"), before = app.store.readEntries(for: strength.uri).count
+        let columns = IntentLogging.rowColumns(of: strength), number = try #require(columns.first { $0.type == .number })
+        let row = try await service.logRow(trackerID: strength.uri, values: columns.map { column in
+            let value = switch column.type {
+            case .choice?: column.vocabulary?.first ?? "Squat"
+            case .text?: "Squat"
+            case .toggle?: "yes"
+            default: "5"
+            }
+            return "\(DatasetSchema.nameText(column))=\(value)"
+        }.joined(separator: ", "), note: " Felt strong ", day: app.now)
+        #expect(row.trackerName == "Strength" && row.noun == "row" && !row.line.isEmpty)
+        let rows = app.store.readEntries(for: strength.uri)
+        #expect(rows.count == before + 1 && rows.contains { $0.value["note"]?.stringValue == "Felt strong" })
+        #expect(await said { _ = try await service.logRow(trackerID: strength.uri, values: "Mood=5", note: nil, day: app.now) }?
+            .hasPrefix("Strength has no column called Mood.") == true)
+        #expect(await said {
+            _ = try await service.logRow(trackerID: strength.uri, values: "\(DatasetSchema.nameText(number))=lots", note: nil, day: app.now)
+        } == IntentLogRefusal.needsNumber(name: DatasetSchema.nameText(number)).message)
+        let water = try app.tracker("Water")
+        #expect(await said { _ = try await service.logRow(trackerID: water.uri, values: "a=1", note: nil, day: app.now) }
+            == "Water isn’t a form tracker.")
+        #expect(app.store.readEntries(for: strength.uri).count == before + 1)
+    }
+
     // MARK: The clock
 
     @Test func theOneClock() async throws {

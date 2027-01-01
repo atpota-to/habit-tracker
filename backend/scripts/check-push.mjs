@@ -8,7 +8,8 @@
  * become the same instants the app's own `new Date(y, m, d, 0, min)` gives in
  * a dozen zones across DST changes, and the due logic the cron runs on: the
  * next moment, staleness, pauses and fresher records, input checks,
- * subscriptions and the notification's words. Pure: no network, no Supabase.
+ * subscriptions and the notification's words, and where a check-in is read at
+ * send time, a private one in its owner's space (D-50). No network, no Supabase.
  * If the web-push package is installed (npm install here) it also checks that
  * a generated VAPID pair signs and encrypts a push.
  *
@@ -330,6 +331,58 @@ group('the notification says the check-in, and opens it', () => {
   ok(payload.url === '/check-in/evening' && payload.tag === 'checkin-evening', 'opens /check-in/<id>, one notification per check-in');
   ok(payload.date === '2026-10-18' && payload.n === 2, 'carries the occurrence');
   ok(JSON.stringify(payload).length < 1000, 'well under the 4 KB push limit');
+});
+
+/* ==========================================================================
+   Where a check-in is read: the public record, then the private space (D-50)
+   ========================================================================== */
+
+await group('a private check-in is found in its owner’s space', async () => {
+  const push = require('../lib/push.js');
+  const did = 'did:plc:me';
+  const row = { did, checkin_id: 'night' };
+  const has = (...ids) => ({ found: true, value: { checkins: ids.map((id) => ({ id, name: id })), pausedUntil: '2027-01-02T00:00:00Z' } });
+  const world = (pub, priv) => {
+    const asked = [];
+    const read = (place, rec) => async (d, collection, rkey) => {
+      asked.push(`${place} ${collection} ${rkey}`);
+      return rec;
+    };
+    return { asked, readers: { public: read('public', pub), private: read('private', priv) } };
+  };
+  const none = { found: false };
+  let w = world(has('night'), null);
+  let r = await push.freshCheckin(row, new Map(), w.readers);
+  ok(r.place === 'public' && r.pausedUntil && w.asked.length === 1, 'a public one never asks the space');
+  w = world(has('morning'), has('night'));
+  const cache = new Map();
+  r = await push.freshCheckin(row, cache, w.readers);
+  ok(r.checkin.id === 'night' && r.place === 'private', 'one only the space lists');
+  await push.freshCheckin({ did, checkin_id: 'late' }, cache, w.readers);
+  ok(w.asked.length === 2, 'each record once a run');
+  ok((await push.freshCheckin(row, new Map(), world(none, none).readers)).gone, 'in neither: gone');
+  ok((await push.freshCheckin(row, new Map(), world(none, null).readers)).unread, 'the space unread: neither sent nor dropped');
+  ok((await push.freshCheckin(row, new Map(), world(null, has('night')).readers)) === null, 'the public one unread: as before');
+  w = world(none, { found: true, value: { finishedAt: '2027-01-01T20:00:00Z' } });
+  ok((await push.isFinished(did, 'night-2027-01-01-1', 'private', w.readers)) && /^private/.test(w.asked[0]), 'its occurrence is read where it is');
+
+  const asked = [];
+  const session = (status, body) => ({
+    fetchHandler: async (path) => {
+      asked.push(path);
+      return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+    },
+  });
+  const read = (s, on = true) => push.readPrivateRecord(did, 'app.ethogram.checkins', 'self', { spacesEnabled: on, restoreSession: async () => s });
+  ok((await read(session(200, { value: { checkins: [] } }))).found, 'read as the person');
+  const q = new URL(asked[0], 'https://x').searchParams;
+  ok(q.get('space') === `at:space/${did}/app.ethogram.personal/self` && q.get('repo') === did, 'in their own private space');
+  ok((await read(session(400, { error: 'RecordNotFound', message: 'Could not locate record: x' }))).found === false, 'no such record');
+  ok((await read(session(403, { error: 'InsufficientScope', message: 'x' }))).found === false, 'a sign-in without spaces');
+  ok((await read(session(501, { error: 'MethodNotImplemented', message: 'x' }))).found === false, 'a host without spaces');
+  ok((await read(session(400, { error: 'InvalidRequest', message: 'x' }))) === null, 'any other refusal is unread');
+  ok((await read(session(502, {}))) === null && (await read(null)) === null, 'so is a host that is down, and no sign-in kept');
+  ok((await read(null, false)).found === false, 'spaces off on this server');
 });
 
 /* ==========================================================================

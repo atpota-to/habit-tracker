@@ -62,6 +62,9 @@ export const TRACKER_COLLECTIONS = {
   // singleton (rkey 'self'); `checkin` is one record per occurrence.
   checkins: `${NS}.checkins`,
   checkin: `${NS}.checkin`,
+  // Settings nobody else needs, and the check-ins' times (D-50): a singleton
+  // only ever in the owner's personal space.
+  privateSettings: `${NS}.privateSettings`,
 }
 // The six tracker substrates that carry their own collection.
 export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 'project']

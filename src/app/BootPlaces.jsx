@@ -12,6 +12,8 @@
 //   trackers  List | Board, the count and the grouping, sections of rows with
 //             their one-tap buttons (desktop: the list's 760px card)
 //   board     the switch on Board, the selects and a section of tiles
+//   insights  the switch on Insights, the period's tools, three figures and
+//             a card of rows
 //   friends   Following | All | Discover, groups and challenges, two feed
 //             cards (desktop: the head and the switch in the main column, the
 //             rail's card beside them)
@@ -240,7 +242,7 @@ function TrackersHead({ titleId, desktop, at }) {
   const actions = desktop ? (
     <>
       <Skeleton width={260} height={44} radius={16} className={s.deskSearch} />
-      <Switch count={2} at={at} fit className={s.viewSwitch} />
+      <Switch count={3} at={at} fit seg={76} className={s.viewSwitch} />
     </>
   ) : (
     <>
@@ -264,7 +266,7 @@ export function TrackersBoot({ name, label }) {
       <TrackersHead titleId={titleId} desktop={desktop} at={0} />
       <PageBody className={s.trackersBody}>
         <Loading label={label} className={s.listCol}>
-          {!desktop && <Switch count={2} at={0} />}
+          {!desktop && <Switch count={3} at={0} />}
           <span className={s.tools}>
             <Skeleton width={78} height={13} />
             {desktop ? <Skeleton width={166} height={40} radius={16} /> : <Skeleton width={150} height={14} />}
@@ -297,7 +299,7 @@ export function BoardBoot({ name, label }) {
       <TrackersHead titleId={titleId} desktop={desktop} at={1} />
       <PageBody className={s.trackersBody}>
         <Loading label={label}>
-          {!desktop && <Switch count={2} at={1} />}
+          {!desktop && <Switch count={3} at={1} />}
           <span className={s.boardTools}>
             {desktop ? (
               <>
@@ -322,6 +324,51 @@ export function BoardBoot({ name, label }) {
               </span>
             ))}
           </Board>
+        </Loading>
+      </PageBody>
+    </Screen>
+  )
+}
+
+// Insights: the period's tools, three figures, then a card of rows.
+export function InsightsBoot({ name, label }) {
+  const titleId = useId()
+  const desktop = !useIsMobile()
+  return (
+    <Screen name={name} labelledBy={titleId}>
+      <TrackersHead titleId={titleId} desktop={desktop} at={2} />
+      <PageBody className={s.trackersBody}>
+        <Loading label={label}>
+          {!desktop && <Switch count={3} at={2} />}
+          <span className={s.boardTools}>
+            {desktop ? (
+              <>
+                <Skeleton width={166} height={40} radius={16} />
+                <Skeleton width={150} height={16} />
+                <Skeleton width={236} height={40} radius={16} />
+              </>
+            ) : (
+              <>
+                <Skeleton width={96} height={16} />
+                <Skeleton width={150} height={14} />
+              </>
+            )}
+          </span>
+          <span className={s.insightTiles}>
+            {range(3).map((k) => (
+              <span key={k} className={s.insightTile}>
+                <Skeleton width={pick(NAMES, k)} height={12} />
+                <Skeleton width={96} height={26} radius={8} />
+                <Skeleton width={150} height={12} />
+              </span>
+            ))}
+          </span>
+          <span className={s.insightCard}>
+            <Skeleton width={132} height={18} />
+            {range(5).map((k) => (
+              <TrackerRowShape key={k} i={k} />
+            ))}
+          </span>
         </Loading>
       </PageBody>
     </Screen>

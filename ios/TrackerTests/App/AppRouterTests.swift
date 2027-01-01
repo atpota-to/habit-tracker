@@ -178,6 +178,32 @@ import UIKit
         #expect(router.address == nil)
     }
 
+    /// The terms come before first run and before the app: an address and the
+    /// places it was left at wait through the step, and a legal page opens over
+    /// it (D-40).
+    @Test func whatWaitsForTheTerms() throws {
+        let asked = router(.booting)
+        asked.open(address: "/friends")
+        asked.gate(.terms)
+        #expect(asked.currentPath == "/" && asked.gatePath == "/friends")
+        asked.open(address: LegalPage.terms.path)
+        #expect(asked.legalPage == .terms && asked.gatePath == "/friends")
+        asked.legalPage = nil
+        asked.gate(.ready)
+        #expect(asked.selectedTab == .friends)
+
+        let kept = try kept { $0.openSettings() }
+        for early in [true, false] {
+            let next = router(.booting)
+            if early { next.putBack(kept) }
+            next.gate(.terms)
+            if !early { next.putBack(kept) }
+            #expect(next.youPath.isEmpty)
+            next.gate(.ready)
+            #expect(next.youPath == [.settings])
+        }
+    }
+
     /// The later of two addresses is the one opened.
     @Test func theLastAddressWins() {
         let router = router(.booting)

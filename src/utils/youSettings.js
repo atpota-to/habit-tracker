@@ -159,11 +159,11 @@ export function unitsChoices() {
   ]
 }
 
-/** Keyboard shortcuts (spec §8, D-17), on this device only. */
+/** Keyboard shortcuts (spec §8, D-17, D-49), on this device only: the single keys. The whole list is the shortcuts sheet's (utils/shortcuts.js). */
 export function shortcutChoices() {
   return [
-    { value: 'on', title: 'On', description: 'Space starts a check-in on Home, N makes a tracker, / searches, and a check-in answers to 1 to 5, N and L.' },
-    { value: 'off', title: 'Off', description: 'No single-key shortcuts. Tab and Enter still reach everything.' },
+    { value: 'on', title: 'On', description: 'N makes a tracker, L logs, / searches, G then a letter goes to a place, and ? lists every key.' },
+    { value: 'off', title: 'Off', description: 'No single-key shortcuts. Search and commands, Tab and Enter still reach everything.' },
   ]
 }
 
@@ -579,15 +579,17 @@ export function signOutWarning(pending, unkept = 0) {
 /**
  * Does this device keep check-in settings for the account that signing out
  * deletes (state/checkinDevice.js snapshot: times, windows, reminders,
- * Later)? D-1 keeps them off the PDS, so signing back in can't bring them back.
+ * Later)? Signing back in can't bring them back, but for the times where they
+ * are kept in the private space (`synced`, D-50): those aren't lost.
  */
-export function hasDeviceCheckinSettings(device) {
+export function hasDeviceCheckinSettings(device, synced = false) {
   const has = (o) => !!o && typeof o === 'object' && Object.values(o).some((v) => v && (typeof v !== 'object' || Object.keys(v).length > 0))
-  return has(device?.checkins) || has(device?.later)
+  return (synced ? Object.values(device?.checkins || {}).some((c) => c?.remind) : has(device?.checkins)) || has(device?.later)
 }
 
-/** The line that says what signing out forgets on this device, or ''. */
+/** The lines that say what signing out forgets on this device: with its check-in times, or where those are synced. */
 export const SIGN_OUT_DEVICE_LINE = 'This device forgets your check-in times and anything saved for later. Signing back in won’t bring them back.'
+export const SIGN_OUT_SYNCED_LINE = 'This device forgets its reminders and anything saved for later. Signing back in won’t bring them back.'
 
 /**
  * What the sign-out question says: the queued-changes sentence and the
@@ -595,8 +597,8 @@ export const SIGN_OUT_DEVICE_LINE = 'This device forgets your check-in times and
  * account is signed in on this device (`next`, utils/accounts.js), or ''
  * when signing out loses nothing and leaves no one (it then happens at once).
  */
-export function signOutMessage(pending, hasDevice, next = null, unkept = 0) {
-  return [signOutWarning(pending, unkept), hasDevice ? SIGN_OUT_DEVICE_LINE : '', carryOnWords(next)].filter(Boolean).join(' ')
+export function signOutMessage(pending, hasDevice, next = null, unkept = 0, synced = false) {
+  return [signOutWarning(pending, unkept), hasDevice ? (synced ? SIGN_OUT_SYNCED_LINE : SIGN_OUT_DEVICE_LINE) : '', carryOnWords(next)].filter(Boolean).join(' ')
 }
 
 /* ==========================================================================

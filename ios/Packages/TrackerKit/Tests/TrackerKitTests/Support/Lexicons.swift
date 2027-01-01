@@ -397,6 +397,7 @@ enum LensTables {
                 "showStreak": LensProp(\PreferencesValue.showStreak), "haptics": LensProp(\PreferencesValue.haptics),
                 "bskyGraph": LensProp(\PreferencesValue.bskyGraph),
                 "autoShareEnabled": LensProp(\PreferencesValue.autoShareEnabled),
+                "inPrivateSpace": LensProp(\PreferencesValue.inPrivateSpace),
                 "createdAt": LensProp(\PreferencesValue.createdAt), "updatedAt": LensProp(\PreferencesValue.updatedAt),
             ]),
             "progress": .of(ProgressValue.self, [
@@ -418,8 +419,18 @@ enum LensTables {
                 "category": LensProp(\TimerValue.category), "note": LensProp(\TimerValue.note),
                 "createdAt": LensProp(\TimerValue.createdAt),
             ]),
+            "privateSettings": .of(PrivateSettingsValue.self, [
+                "checkinTimes": LensProp(\PrivateSettingsValue.checkinTimes), "theme": LensProp(\PrivateSettingsValue.theme),
+                "haptics": LensProp(\PrivateSettingsValue.haptics),
+                "defaultVisibility": LensProp(\PrivateSettingsValue.defaultVisibility),
+                "defaultEngagement": LensProp(\PrivateSettingsValue.defaultEngagement),
+                "autoShareEnabled": LensProp(\PrivateSettingsValue.autoShareEnabled),
+                "createdAt": LensProp(\PrivateSettingsValue.createdAt),
+                "updatedAt": LensProp(\PrivateSettingsValue.updatedAt),
+            ]),
             "checkins": .of(CheckinsValue.self, [
                 "checkins": LensProp(\CheckinsValue.checkins), "pausedUntil": LensProp(\CheckinsValue.pausedUntil),
+                "order": LensProp(\CheckinsValue.order),
                 "pauses": LensProp(\CheckinsValue.pauses), "createdAt": LensProp(\CheckinsValue.createdAt),
                 "updatedAt": LensProp(\CheckinsValue.updatedAt),
             ]),
@@ -590,6 +601,11 @@ enum LensTables {
                 "id": LensProp(\CheckinDef.id), "name": LensProp(\CheckinDef.name),
                 "trackers": LensProp(\CheckinDef.trackers), "schedule": LensProp(\CheckinDef.schedule),
                 "paused": LensProp(\CheckinDef.paused), "pauses": LensProp(\CheckinDef.pauses),
+            ]),
+            "checkinTimes": .of(CheckinTimes.self, [
+                "checkin": LensProp(\CheckinTimes.checkin), "times": LensProp(\CheckinTimes.times),
+                "from": LensProp(\CheckinTimes.from), "to": LensProp(\CheckinTimes.to),
+                "updatedAt": LensProp(\CheckinTimes.updatedAt),
             ]),
             "pause": .of(PauseStretch.self, [
                 "start": LensProp(\PauseStretch.start), "end": LensProp(\PauseStretch.end),

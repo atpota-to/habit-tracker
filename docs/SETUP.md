@@ -96,16 +96,18 @@ on a server of its own) — plus **Supabase**.
 - ▢ **Moderators' controls aren't on** (D-52, `docs/MODERATION.md` §4):
   `sql/036_moderation_actions.sql` is written and run only on a test Postgres
   (`backend/scripts/check-moderation-sql.mjs`), **not applied** to the
-  project, and `MODERATOR_DIDS` isn't set on the backend. In order: apply
-  `036`, check that `trackerapp_private` is **not** in the API's Exposed
-  schemas, set `MODERATOR_DIDS`, Redeploy the backend (§9b). Until then
-  nothing is hidden, nobody is drawn a control, and the apps read the views
-  they read before.
-- ▢ **The six trackers' lexicons aren't published with `reached`** (D-46):
-  `node scripts/publish-lexicons.mjs --publish`, the owner's, since it signs in as
-  the brand account. The web app writes the field already. Until then the
-  published schemas don't describe it, and nothing refuses it: a schema lets a
-  record hold fields it doesn't name, and no permission changes with it.
+  project, and `MODERATOR_DIDS` isn't set on the backend. In order: deploy
+  the backend and the web app that know it, apply `036`, check that
+  `trackerapp_private` is **not** in the API's Exposed schemas, set
+  `MODERATOR_DIDS`, Redeploy the backend (§9b). Until then nothing is hidden,
+  nobody is drawn a control, and the apps read the views they read before.
+- ✅ **The lexicons publish themselves from `main`** (§7, "Publishing the
+  lexicons") since 2027-01-01, with the secret `ETHO_GRAM_PASSWORD`. The first run
+  wrote 13 changed schemas and `app.ethogram.privateSettings`, new: the trackers'
+  `reached` (D-46) and the private space's new collections (D-50). All 29 live
+  schemas match `lexicons/`. A host may hold the old declaration for up to a day,
+  so an account gains private check-ins, boards and settings at a token refresh
+  after that.
 - ✅ **The feeds' view** (D-38): the shared project has had
   `trackerapp_feed_entries` as `sql/033_feed_view.sql` makes it since
   `trackerapp_025_review_fixes`, so there is nothing to apply there. A fresh
@@ -602,8 +604,8 @@ changes.
 **What turning it on shares.** The device sends that check-in's times (or its
 random window), days and its time zone to the backend, which keeps them in two
 private tables (service role only, like the moderation reports). That is the
-one exception to decision D-1's "times stay on the device" (its note), and the
-switch says so. Nothing goes to the user's PDS.
+one time this server keeps them (D-1's note), and the switch says so. Nothing
+public goes to the user's PDS.
 
 1. **Apply the migration** (done on `zdzjtziydmwkxbzlkwxv`). Run
    `sql/024_push_reminders.sql` in the Supabase SQL editor (idempotent). It creates `trackerapp_push_subscriptions` and
@@ -694,6 +696,17 @@ published with the other lexicons (`node scripts/publish-lexicons.mjs
 --publish`). **Publish it before the backend that names a changed one**, and a
 day before the app writes a new record type: hosts keep a set for up to a day.
 A host that can't look it up is asked again with the collections one by one.
+
+**Publishing the lexicons.** `.github/workflows/lexicons.yml` does it on every push
+to `main` that changes `lexicons/`: it writes what differs to the `ethogram.app`
+account, reads it back, and fails if anything isn't as the files say. It needs one
+repository secret (GitHub → Settings → Secrets and variables → Actions),
+`ETHO_GRAM_PASSWORD`: an app password of that account, made for this alone so it
+can be revoked alone. Without it, a run with something to write fails and says
+so. After setting it, Actions → Lexicons → Run workflow. By hand it is the
+command above, and with no flag that only lists what would change. Merging
+publishes and deploys at the same moment, so a changed permission set still
+goes to `main` in a pull request of its own, a day ahead.
 
 1. **Apply the migration** (done on `zdzjtziydmwkxbzlkwxv`). Run
    `sql/025_oauth_scopes.sql` in the Supabase SQL editor (idempotent).
@@ -842,6 +855,21 @@ out). Once it has been on,
 leave it on: with it off nobody's private spaces can be found any more, so
 Delete account can't delete them and says it didn't look. Existing sessions
 keep the scope they were granted: sign out and back in after turning it on.
+
+**Check-ins, boards, the clock and settings** (D-50, `docs/SPACES.md`) are kept in
+the personal space once the lexicons say they may be:
+
+- The lexicons are published (above, 2027-01-01):
+  `app.ethogram.personal` with its six new `collections`, the new
+  `app.ethogram.privateSettings`, and the changed `app.ethogram.preferences` and
+  `app.ethogram.checkins`. Until a host has read them, everything stays where
+  it was.
+- Nobody has to sign in again. A host writes the declared collections into the
+  grant at the next token refresh, once its own copy of the declaration is
+  renewed (within about a day). To see it sooner, sign out and in.
+- The backend needs its deploy (`/spaces/blob`, for photos on private entries, and
+  the reminders' reads) and no new setting. Nothing in Supabase, nothing for the
+  consumer.
 
 **Private fields** (P8.3, D-26) keep a form column's values in a
 `app.ethogram.entryPart` record in the owner's personal space:

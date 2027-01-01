@@ -202,6 +202,7 @@ struct BFFClientTests {
             (["spaces": true, "groups": true, "groupHost": "groups.test", "groupGrant": false],
              BFFCapabilities(spaces: true, groups: true, groupHost: "groups.test", groupGrant: false)),
             (["spaces": true, "groups": true, "groupHost": .null, "groupGrant": .null], BFFCapabilities(spaces: true, groups: true)),
+            (["terms": true, "email": true], BFFCapabilities(terms: true, email: true)), (["terms": 1, "email": "yes"], BFFCapabilities()),
             (["groups": 1, "groupHost": "", "groupGrant": 0], BFFCapabilities()), (["groups": "yes", "groupHost": 7], BFFCapabilities()),
         ]
         for (said, can) in answers {

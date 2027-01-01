@@ -44,8 +44,9 @@
 // Its metrics (P8.2, D-26) head the panel as tiles, read only, signed in
 // and out (MetricTiles over utils/trackerPage.js#metricTiles), worked out
 // from its entries read off the owner's PDS, or through the space for one in
-// a space (hooks/useRemoteEntries). Only a record carrying metrics reads its
-// entries, and only once the block read has answered with no block. Each
+// a space (hooks/useRemoteEntries). Only a record carrying metrics, or one
+// with days to chart (its trends, D-51), reads its entries, and only once
+// the block read has answered with no block. Each
 // figure is in the viewer's units: the owner's pinned unit applies only to
 // the owner (the tracker keeps its own uri), never signed out. While the
 // entries load the tiles hold blocks for their figures; a read that failed
@@ -55,6 +56,16 @@
 // what it tracks in its sport's plural ("Runs"), and with no head here its
 // tiles are all its metrics (a new one's four defaults); its copy keeps its
 // entryMode and sport.
+//
+// Its trends (P26.2, D-51) follow the tiles, signed in and out: the chart,
+// the shaded month and the days of the week (Trends.jsx, TrackerBody's
+// MonthSection), read only and from the same entries, so every tracker with
+// days to chart now reads them, metrics or not. Only what another reader may
+// see: a trend that would read a private column counts the rows instead
+// (utils/trend.js#trendBasis's `viewer`), and no day's note is shown. While
+// the entries load the chart's place holds a block; a read that failed or
+// stopped short draws no chart and says the figures didn't load (once, with
+// the tiles or without them), never an empty one.
 //
 // Private fields (P8.3, D-26): a form column kept in its owner's private
 // space never shows here, the owner's own public page included. Its rows are
@@ -105,7 +116,10 @@ import { useModeration } from '../profile/Moderation.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord, { madeState } from '../shared/MissingRecord.jsx'
 import TrackerSkeleton from './TrackerSkeleton.jsx'
-import MetricTiles from './MetricTiles.jsx'
+import MetricTiles, { FiguresHold } from './MetricTiles.jsx'
+import { MonthSection } from './TrackerBody.jsx'
+import { TrendsSection, WeekdaysSection, useTrends } from './Trends.jsx'
+import { trendBasis } from '../../utils/trend.js'
 import { TRACK_TOO_WAITS } from '../friends/trackToo.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
@@ -115,6 +129,7 @@ import s from './Tracker.module.css'
 const substrateForNsid = (nsid) => Object.keys(TRACKER_COLLECTIONS).find((k) => TRACKER_COLLECTIONS[k] === nsid) || null
 const KIND_WORDS = { time: 'a timer', list: 'notes', dataset: 'rows of fields', game: 'games and matches', project: 'steps' }
 const NO_TILES = Object.freeze([])
+const NO_ROWS = Object.freeze([])
 
 export default function RemoteTracker({ uri }) {
   const titleId = useId()
@@ -180,21 +195,26 @@ export default function RemoteTracker({ uri }) {
   // never across a block: not until the block read has answered (known is
   // true at once for your own and signed out), nor once it says blocked.
   // Only metrics it may show count: none reading a private column.
-  const probe = { uri, substrate, space, value: record?.value }
-  const wants = !!substrate && metricsOf(probe).some((m) => metricShownToOthers(probe, m))
+  const probe = useMemo(() => ({ uri, substrate, space, value: record?.value }), [uri, substrate, space, record])
+  const wantsTiles = !!substrate && !!record?.value && metricsOf(probe).some((m) => metricShownToOthers(probe, m))
+  // Its trends (D-51) read them too: every tracker with days to chart, from
+  // what another reader may see (a trend over a private column counts rows).
+  const wantsTrends = !!substrate && !!record?.value && !!trendBasis(probe, { viewer: true })
+  const wants = wantsTiles || wantsTrends
   const remote = useRemoteEntries(p?.did, uri, { space, enabled: wants && !blocked && !blockedBy && !down && by.known })
   const now = useMinute()
   const reader = useReader()
   // Until its entries are read the tiles wait (metricTiles' pending, for null).
   const ready = remote.status === 'ready'
+  // Never a private column's values, even an old row's (viewerRows).
+  const rows = useMemo(() => (wants && ready ? viewerRows(probe, remote.entries) : NO_ROWS), [wants, ready, probe, remote.entries])
   const tiles = useMemo(() => {
-    if (!wants) return NO_TILES
-    const t = { uri, substrate, space, value: record.value }
-    // Never a private column's values, even an old row's (viewerRows).
-    return metricTiles(t, ready ? viewerRows(t, remote.entries) : null, { now, hide: (m) => !metricShownToOthers(t, m) })
+    if (!wantsTiles) return NO_TILES
+    return metricTiles(probe, ready ? rows : null, { now, hide: (m) => !metricShownToOthers(probe, m) })
     // `reader`: whose units the figures read in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wants, uri, substrate, space, record, ready, remote.entries, now, reader])
+  }, [wantsTiles, probe, ready, rows, now, reader])
+  const trends = useTrends(probe, rows, { now, viewer: true, hold: remote.status === 'loading' ? 'loading' : null, off: !wantsTrends })
 
   if (down) {
     return (
@@ -360,6 +380,11 @@ export default function RemoteTracker({ uri }) {
               busy={remote.busy}
               onRetry={remote.retry}
             />
+            {/* With no tiles to say it, the page says why its trends aren't drawn (never an empty chart, rule 9). */}
+            {!tiles.length && wantsTrends && <FiguresHold hold={remote.status} busy={remote.busy} onRetry={remote.retry} />}
+            <TrendsSection trends={trends} tracker={tracker} />
+            {trends.model && <MonthSection tracker={tracker} entries={rows} now={now} basis={trends.basis} viewer />}
+            <WeekdaysSection trends={trends} tracker={tracker} />
             <List label="About this tracker">
               {what && <ListRow size="md" title="What it tracks" value={what[0].toUpperCase() + what.slice(1)} />}
               {goal != null && <ListRow size="md" title="Goal" value={goal} />}

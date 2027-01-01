@@ -2,9 +2,9 @@
 // 11-screens-home-checkin.md §10; `src/screens/landing/Landing.jsx`). The app
 // explains itself by showing itself: one board, its headline the first cell,
 // then a sample week's tiles drawn as the app draws a real one, and a
-// challenge's standings. Under it the one section of words, how your data
-// works. Nothing on the board opens; the way in is at the foot of a phone, and
-// on iPad at the top and in the headline's cell.
+// challenge's standings. Under it, what else it does (`FeaturesView`), then how
+// your data works. Nothing on the board opens; the way in is at the foot of a
+// phone, and on iPad at the top and in the headline's cell.
 //
 // Six of the tiles take a press (`LandingPlayRules`, 00 C-310): tonight's
 // check-in is still to come in the sample, so a press answers it, and
@@ -41,6 +41,7 @@ struct LandingView: View {
                         let error = AuthWords.signInErrorWords(auth.authError)
                         if !error.isEmpty { AuthAlert(error) }
                         sampleWeek
+                        featuresSection
                         dataSection
                         if let config = services?.config { LegalLinks(config: config).landingInset() }
                     }
@@ -120,9 +121,7 @@ struct LandingView: View {
 
     private var sampleLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
-            Text(verbatim: "Sample").type(.micro, weight: .heavy).foregroundStyle(Palette.ink2)
-                .padding(.vertical, 2).padding(.horizontal, Space.s2)
-                .background(Palette.fillOn, in: .capsule)
+            LandingTag("Sample")
             Text(verbatim: "Someone’s week, on a Sunday evening. Press a tile to try it: nothing is saved.")
                 .type(.caption, weight: .semibold)
                 .foregroundStyle(Palette.dim)
@@ -130,14 +129,41 @@ struct LandingView: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: How your data works
+    // MARK: Under the board
 
-    private var dataSection: some View {
-        VStack(alignment: .leading, spacing: Space.s5) {
-            Text(verbatim: "How your data works")
-                .type(layout == .phone ? .sheetTitleWithIcon : .subtitle)
-                .heading(2)
-                .landingInset()
+    private func sectionTitle(_ words: String) -> some View {
+        Text(verbatim: words)
+            .type(layout == .phone ? .sheetTitleWithIcon : .subtitle)
+            .heading(2)
+            .landingInset()
+    }
+
+    private var featuresSection: some View {
+        VStack(alignment: .leading, spacing: layout == .phone ? Space.s4 : Space.s6) {
+            sectionTitle(LandingFeatures.title)
+            FeaturesView()
+        }
+    }
+
+    /// On iPad the rows stand beside their heading.
+    @ViewBuilder private var dataSection: some View {
+        if layout == .desktop, !textSize.isAccessibilitySize {
+            HStack(alignment: .top, spacing: 14) {
+                dataHead.padding(.top, Space.s5).padding(.trailing, Space.s8)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                DataLevelsView().frame(maxWidth: .infinity)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: Space.s4) {
+                dataHead
+                DataLevelsView()
+            }
+        }
+    }
+
+    private var dataHead: some View {
+        VStack(alignment: .leading, spacing: layout == .phone ? Space.s3 : Space.s4) {
+            sectionTitle("How your data works")
             Text(verbatim: "Your account lives on a host you choose: Bluesky runs one, so do others, and you can run your own. "
                 + "Every tracker and every entry is a record in that account, readable by any app in the Atmosphere, "
                 + "and it moves with you if you change hosts.")
@@ -145,7 +171,6 @@ struct LandingView: View {
                 .foregroundStyle(Palette.ink2)
                 .frame(maxWidth: 531, alignment: .leading)
                 .landingInset()
-            DataLevelsView()
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -172,12 +197,15 @@ private struct Headline: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            BalancedLines {
-                Text(verbatim: AppInfo.tagline).type(layout == .phone ? .title : .hero)
-                    .foregroundStyle(Palette.checkinInk)
-                    .heading(1)
-                    .pageTitle()
-                Text(verbatim: BalancedLines.stacked(AppInfo.tagline)).type(layout == .phone ? .title : .hero).hidden()
+            VStack(alignment: .leading, spacing: Space.s3) {
+                BalancedLines {
+                    Text(verbatim: AppInfo.tagline).type(layout == .phone ? .title : .hero)
+                        .foregroundStyle(Palette.checkinInk)
+                        .heading(1)
+                        .pageTitle()
+                    Text(verbatim: BalancedLines.stacked(AppInfo.tagline)).type(layout == .phone ? .title : .hero).hidden()
+                }
+                secondLine
             }
             Spacer(minLength: layout == .phone ? Space.s6 : Space.s8)
             VStack(alignment: .leading, spacing: layout == .phone ? Space.s3 : Space.s4) {
@@ -202,6 +230,19 @@ private struct Headline: View {
         }
         // Read whole before the cells beside it, whose tops are level with its own.
         .accessibilityElement(children: .contain)
+    }
+
+    /// Whose the data is: on one line, or a sentence on each.
+    private var secondLine: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(verbatim: LandingFeatures.heroLines.joined(separator: " ")).lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(LandingFeatures.heroLines, id: \.self) { Text(verbatim: $0) }
+            }
+        }
+        .type(layout == .phone ? .row : .section, weight: .bold, face: .display)
+        .foregroundStyle(Palette.checkinDim)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -256,18 +297,5 @@ private struct LandingBar: ViewModifier {
                 ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
             }
         }
-    }
-}
-
-private extension View {
-    /// Words on the page stand 22 in on a phone, as every screen's headings do.
-    func landingInset() -> some View { modifier(LandingInset()) }
-}
-
-private struct LandingInset: ViewModifier {
-    @Environment(\.layoutMode) private var layout
-
-    func body(content: Content) -> some View {
-        content.padding(.horizontal, layout == .phone ? Space.gutterTitle - Space.gutter : 0)
     }
 }

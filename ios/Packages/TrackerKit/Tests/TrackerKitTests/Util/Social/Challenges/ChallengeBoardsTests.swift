@@ -43,6 +43,17 @@ import Testing
         #expect(Self.open(Self.reading([Self.person(Self.mira, "Mira", 20)]), counted: false).you == nil)
     }
 
+    /// Past the ones read, your row says where the whole board has you; someone
+    /// you blocked among them is counted out of both.
+    @Test func aBoardLongerThanOneRead() {
+        var r = ChallengeStandings.Reading()
+        r.land([Self.person(Self.mira, "Mira", 300), Self.person("did:plc:x", "X", 200), Self.person(Self.me, "Alex", 40)], of: 512, place: 347,
+               answered: true, failed: false)
+        #expect(Self.open(r).you?.rank == 347 && Self.open(r).you?.of == 512 && Self.open(r).you?.current == 47.6)
+        let without = Self.open(r, blocked: ["did:plc:x"])
+        #expect(without.you?.rank == 346 && without.you?.of == 511 && without.ranked.count == 2)
+    }
+
     /// With nobody on it there is no board, and your own figure stands.
     @Test func nobodyOnIt() {
         let empty = Self.open(Self.reading([]))

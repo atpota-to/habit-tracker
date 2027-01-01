@@ -313,6 +313,10 @@ keeping the `?ref=` referral code. Its page body (seen only for the moment
 before the redirect) is the page colour, the mark and one link, "Continue to
 Ethogram". Its redirect is always a path on the app's own origin: a `to`
 that resolves elsewhere lands on Home, and leading slashes collapse to one.
+Its answer depends on its address alone, so the edge keeps it for a day and,
+for a week after, answers with the one it has while it asks for another
+(`s-maxage`, `stale-while-revalidate`); a browser keeps it five minutes. Every
+deployment starts with an empty cache.
 
 ### The route
 

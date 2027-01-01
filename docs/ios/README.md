@@ -12,14 +12,16 @@ five things only the native app has:
   controls, home-screen widgets and a Live Activity for the running timer
   (21-appintents-siri.md).
 - **Apple Intelligence** through the on-device Foundation Models framework,
-  always as suggestions you confirm (22-foundation-models.md). v1 ships only
-  I-17's default set (shaping a typed idea into a tracker, suggesting a
-  check-in question); logging in words, weekly reflections and the rest are
-  specified and wait for I-17.
+  always as suggestions you confirm (22-foundation-models.md): shaping a typed
+  idea into a tracker, suggesting a check-in question, logging in your own words,
+  and Your week on You.
 - **Check-in reminders** as local notifications, so check-in times never
   leave the device (decision A5).
 - **Supporting the app** with an App Store subscription through StoreKit
   (24-supporters-storekit.md). The web keeps Stripe and Patreon.
+
+**What came on 1 January 2027 has never been built on a Mac**: see [Next
+session](#next-session-start-here). Everything under this was true before it.
 
 **Status (2026-12-30): the app is built.** Every item of the
 [build plan](#build-plan) is done but the parts only the owner can do: the
@@ -105,6 +107,25 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 
 ## Next session: start here
 
+**First, on a Mac: build what was written on Linux on 1 January 2027** (PR #223;
+the session log's last entry has each part, and 00 §7 C-311 to C-317 the rulings).
+TrackerKit builds there and its tests pass; every screen, widget and intent file was
+only parsed, so expect the compiler to have something to say. Then run
+`TrackerTests` and `TrackerUITests`, and look at, in light and dark, on a phone and
+an iPad:
+
+1. The splash on a first launch (slow the network), and it giving way to the landing.
+2. The landing under its board, next to the web's.
+3. The terms step (`-terms due -email kept`), each policy page opened under it, and
+   Settings' two email rows.
+4. First run with other apps (`-fixture first-run,other-apps`) and with `-spaces`: the
+   suggested rows, a pick kept in a private space, the last step's sentences.
+5. New tracker, From another app: a suggestion pressed, then another.
+6. A toast swiped away on a phone and an iPad, one pressed, one over a sheet.
+7. Log in your own words, and Your week, **with the real model**: no model has
+   answered either. Read what it writes before a release.
+8. Shortcuts: Log a Form, with a form that has a private column.
+
 **The first TestFlight build waits on the owner**: 11, 12, the record alone of
 13, then 15 [below](#yours-to-do-in-order). That is the backend's setting for
 sign-in and a redeploy, the app's ids with their Apple team, the record in App Store
@@ -178,9 +199,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 309 rulings (§7, C-1 to C-309). §4 says where
+   concurrency rules (§6) and 319 rulings (§7, C-1 to C-319). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-310, and a new question 142.
+   free number, C-320, and a new question I-150.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -228,15 +249,13 @@ their own (D-37).
   a simulator has no camera). Choose photos goes on working. To mend it, ask
   before the camera is shown, and take `AVCaptureDevice` off `check-release.mjs`'s
   list in the same change.
-- A toast doesn't go with a swipe as the web's does since 2026-12-29, only with
-  its close button; nor does this app have that day's motion where a view, a
-  figure or a check-in's card changes in place (00, "From the web's polish").
+- This app doesn't have the web's motion of 2026-12-29 where a view, a figure or
+  a check-in's card changes in place (00, "From the web's polish").
 - At the largest text size a pace can break before its unit ("5:08 /", "km"),
   in the list of past workouts and in the import's.
 
-**After the first release** (I-17): logging in words, the weekly reflection,
-chart readings, alt text and note starters are specified in 22 and not
-built. So is `LogRowIntent` (21 §7, phase 2).
+**Left for later** (I-17): chart readings, alt text, note starters, journal tags
+and Log in your own words as an intent are specified in 22 and not built.
 
 ## Yours to do, in order
 
@@ -527,6 +546,8 @@ and what is in Apple Health, which must still be there.
   profile. Health trackers always ask."; on the welcome page and at Sign in,
   "New trackers start here, except health ones, which ask you first." and "New
   trackers start Public, except health ones, which ask you first."
+- Log in your own words and Your week, which have no web words behind them: 22 §14
+  has them all, and `IntelligenceWords.swift`.
 - Atmosphere Groups, where the web says something else or nothing: on a
   challenge in one, "Group · 3 people"; on its page "Report the group", and
   "Couldn’t ask to join."; to someone who runs it, when another admin was
@@ -2014,8 +2035,8 @@ clean-up is its row of the account-change hub (C-129).
   those K2 items.
   **Built** from 22 to 24 December 2026. Among its suites:
   `IntentServiceTests` (23), `InboxIntentServiceTests` (6),
-  `IntentFacadeTests` (2), `TrackerIntentsTests` (7). `LogRowIntent` is
-  phase 2 and not built. Siri by voice, Spotlight's results, a Focus and
+  `IntentFacadeTests` (2), `TrackerIntentsTests` (7). `LogRowIntent`
+  came on 1 January 2027 (§7.9). Siri by voice, Spotlight's results, a Focus and
   Handoff were not seen.
 - [x] **N6.3a** The HealthKit engine behind `HealthGate`: authorization,
   Health to tracker, tracker to Health, the sync engine and background
@@ -2063,8 +2084,8 @@ clean-up is its row of the account-change hub (C-129).
     the reader's unit and a workout's sport (22 §11.4).
 
   English only, hidden when the model is unavailable (22 §11.0, §13–16;
-  decisions I-17 to I-20). Log in words, the weekly reflection, note
-  starters, chart readings and alt text wait for I-17. Needs the K2 ports
+  decisions I-17 to I-20). Log in words and the weekly reflection came on 1
+  January 2027 (C-316); note starters, chart readings and alt text wait. Needs the K2 ports
   of 05 and 07.
 
   **Built** on 24 December 2026. Among its suites:
@@ -2197,7 +2218,10 @@ were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
 you settled I-105 (how far back) on 2026-12-26, and on 2026-12-31 I-137 (the
 Trackers tab opens on the board, as the web's, C-307) and I-138 (an iPad's
-loading screen keeps its sidebar, C-308) by asking for both. Everything else
+loading screen keeps its sidebar, C-308) by asking for both, and on 2027-01-01
+I-139, I-140, I-142 and I-143 (the web's landing, suggestions, splash and first
+run's private space) and I-17, I-18, I-20 and I-96 (the Apple Intelligence extras),
+C-311 to C-316, the same way. Everything else
 stands on its default until you answer. These matter most:
 
 - **I-146 The Support card, the sheet's pitch and a badge that is a mark**
@@ -2207,6 +2231,12 @@ stands on its default until you answer. These matter most:
   mark with no word that opens a short sheet. Not carried: the app keeps its
   row, its StoreKit sheet and the heart chip. The other choice is the port,
   the badge first, once it can be built and seen on a Mac.
+- **I-148 What else the private space keeps** (web D-50, 2027-01-01): on the web
+  check-ins can be private, and set times, a few settings, a private tracker's clock,
+  boards and photos go to the private space. Not carried but for the words and a
+  holdback: where the web has moved the settings, the app posts nothing by itself and
+  starts a tracker off your profile until you set either here. The port is its own
+  piece of work on a Mac.
 - **I-145 Notifications from Home's bell goes back to Home** (web plan
   P7.9, 2027-01-01): on the web a page under You goes back to where it was
   opened, and one opened from Home stays in Home with its tab lit. Not
@@ -2219,15 +2249,6 @@ stands on its default until you answer. These matter most:
   took a line of its own. Not carried: the app's head can still leave the
   badge alone on a line under a name that fills its column. The other
   choice is the port, once it can be built and seen on a Mac.
-- **I-143 A private space on first run's last step** (web, 2027-01-01):
-  where spaces work, each pick can be kept in the account's private space
-  as it is made. Not carried: the app's first run offers Public and Off your
-  profile, and a tracker for the private space is made from New tracker. The
-  other choice is the port, once it can be built and seen on a Mac.
-- **I-142 The web's splash** (web P7.8, 2027-01-01): the mark, moving, as a
-  visitor's loading screen. Not carried: the app's is `BootView` with no
-  chrome, as it was. The other choice is a splash view at that point, with
-  the web's motion.
 - **I-141 A count logged from a widget** without opening the app. Built on
   the default: a yes or no is ticked on the widget, anything else opens its
   log sheet. The other choice is a counter's +1 in place.
@@ -2257,8 +2278,8 @@ stands on its default until you answer. These matter most:
   no Stripe, Patreon or web link on iOS. Still open: I-47 (plan B if App
   Review rejects), I-48 (Terms and Privacy policy), I-49 (a US-only web
   link).
-- **I-17 Which Apple Intelligence features ship.** Built on the default:
-  shaping an idea and suggesting a question, each asked for with a press.
+- **I-17 (settled 2027-01-01) Which Apple Intelligence features ship.** Shaping
+  an idea, suggesting a question, logging in your own words and Your week (C-316).
 - **I-2 The app name** (D-14) is settled: Ethogram, and Apple's identities are
   `app.ethogram`.
 - **I-3 Signed-out public pages** (D-22) are built (A5.16) and wait for
@@ -3675,6 +3696,13 @@ What the research could not confirm without Xcode, and what the build found:
     reads those files, so none was run.
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers: C-311 and I-146.
+- 2027-01-01 (Linux cloud session, no Xcode), what else the private space keeps (web D-50, web spec §10.54):
+  - Carried: the sentence under a check-in's times; the model (`privateSettings`, the personal space's six new
+    collections, `order`, `inPrivateSpace`); the holdback (C-319); a chart kept where its board is.
+  - Not carried: everything a person would see of it (I-148).
+  - The package was built and its whole suite run on Linux (only `TypedNumberTests`' four known Linux checks fail).
+    No file of the app itself changed. The exporters wrote nothing.
+  - The next free numbers, once it met first run's private space (C-315, whose sentence it reworded): C-320 and I-149.
 - 2027-01-01 (Linux cloud session, no Xcode), Support the app on the web (web plan P18.8, D-47, web spec §10.52):
   - The owner, from a phone shot of the web's Support sheet: the way to it was buried in Settings, and it had no
     price and little to look at; then that the badge should be a badge with no word, with a sheet behind it. On the
@@ -3695,6 +3723,36 @@ What the research could not confirm without Xcode, and what the build found:
   - Checked on Linux: `swift test --filter 'AtGroup|PreviewGroup'`, 350 tests in 29 suites, all passing. No file of
     the app itself changed. Nothing was built with Xcode, run or seen.
   - `export-trackerkit-data.mjs` was run and wrote nothing (135 files). The next free numbers: C-311 and I-147.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's Support sheet has a button for each plan (web plan P18.9, D-47's 7 and 8):
+  - On the owner's phone the yearly plan sat under the fold of the web's sheet, so its plans are now two buttons in
+    the sheet's foot, each saying its price, where there was a radio group over one button. Not carried, and no new
+    question: the app's sheet is StoreKit's, and I-146 stands as it was. `00-conventions.md`'s front matter and 24
+    §8.3's note say it where they quote the web.
+  - No exporter reads `utils/supportPitch.js`, so none was run. No Swift changed, and nothing was compiled or run.
+- 2027-01-01 (Linux cloud session, no Xcode), what the web had and this app didn't, the Apple Intelligence extras, and
+  the faults noted and left (PR #223; 00 C-311 to C-317). The owner asked for all of it.
+  - **The terms and the account's email** (C-311; 11 §2.19, 13 §11.2): the step before first run, the newsletter's
+    tick, the legal pages over it, and Settings' two rows with their sheets. Email Address is in the privacy manifest,
+    for the app to work and for the newsletter, and in the App Store answers ([app-review.md](app-review.md)).
+  - **The splash** (C-312; 11 §2.1a), **the landing** under its board (C-313; 11 §10.1b, §10.2), **trackers suggested
+    from the account's other apps** (C-314; 05 §2.28a, 11 §9.1, 12 §10.9), **a private space on first run's last step**
+    (C-315; 11 §9.3), and **a toast that swipes away** (11 §2.10).
+  - **Log in your own words**, a step of the log sheet, and **Your week** on You (C-316; 22 §11.1 and §11.3, 13
+    §13.2a), and **`LogRowIntent`**, Log a Form (21 §7.9).
+  - **The outbox tries again by itself** (C-317; 02 §2.3).
+  - **Faults**: a load never deletes a private part another device made while it was out (web-faults AY); a
+    challenge's board past 200 people is read best first, with your own place (03 §2.4.3); a saved book or film stays on
+    the shelf when the read after it fails (14 §2.10); two people running one group each keep what the other changed.
+  - **Checked on Linux**, over the merge with `main`: TrackerKit builds and its whole suite ran, 6,255 tests in 519
+    suites; only the four checks of `TypedNumberTests` that fail on Linux alone did. The exporters were run (140 files; `terms`, `first-run`, `splash` and `landing-features` are new, and a preview of first
+    run with other apps). TrackerIntelligence and the log sheet's and Your week's models were type-checked against
+    stand-ins for Apple's frameworks.
+  - **Not checked**: no screen, widget or intent was compiled, run or seen, only parsed, and neither were
+    `TrackerTests`' and `TrackerUITests`' new cases. What to look at is at the top of [Next
+    session](#next-session-start-here).
+  - Not in this: the badge beside your name (I-144) and Notifications from Home's bell (I-145), which are still the
+    owner's to ask for.
+  - The next free numbers, with what `main` had taken meanwhile: C-320 and I-150.
 - 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-52, plan Phase 27: this is
   P27.3; `port/28-moderation.md`, new; 00's C-320 to C-324). **Only TrackerKit was built and tested. The app
   was only parsed: it has not been built, run or seen with any of this.** Written in two passes the same day,

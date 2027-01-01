@@ -123,6 +123,12 @@ public final class AuthSession {
     /// the backend's list names it. It only decides what is drawn; the server
     /// checks every action itself.
     public private(set) var moderator = false
+    /// The newest version of the terms the account had accepted when it was
+    /// opened, 0 for none; nil while that isn't known. The gate reads it
+    /// (`Terms.isDue`).
+    public private(set) var termsAccepted: Int?
+    /// What the server does with the account's email address.
+    public private(set) var contact = EmailContact()
 
     /// Whether the last launch ended signed in, readable before the first
     /// check is over: the boot screen's shape, never a security signal.
@@ -253,10 +259,12 @@ public final class AuthSession {
     private func follow() async {
         statusReads += 1
         let read = statusReads
-        let (s, can) = await client.heard()
+        let heard = await client.heard()
+        let s = heard.status, can = heard.can
         guard read > statusTaken else { return }
         statusTaken = read
         guard isAuthenticated, let now = s.session, now.did == session?.did else { return }
+        takeIn(heard)
         let wasOffline = offline, couldDo = capabilities
         capabilities = can
         if moderator != can.moderator { moderator = can.moderator }
@@ -273,7 +281,8 @@ public final class AuthSession {
 
     /// The state after a launch, a trip or a change of account.
     private func publish(_ result: InitializeResult) async {
-        let (status, can) = await client.heard()
+        let heard = await client.heard()
+        let status = heard.status, can = heard.can
         let error = await client.authError
         let list = await client.accounts()
         // Reads begun before now are about what this replaces.
@@ -292,6 +301,7 @@ public final class AuthSession {
         offline = result.authenticated && status.offline
         needsSignIn = result.authenticated && status.needsSignIn
         signInReason = result.authenticated ? status.signInReason : nil
+        takeIn(result.authenticated ? heard : nil)
         isAuthenticated = result.authenticated
         isReady = true
         // Back online by signing in again, or with more in the sign-in than
@@ -300,6 +310,11 @@ public final class AuthSession {
         // What the client said since it was read, while there was nobody here to follow it for.
         await follow()
         sayHeard()
+    }
+
+    private func takeIn(_ heard: BFFHeard?) {
+        termsAccepted = heard?.termsAccepted
+        contact = EmailContact(isOffered: heard?.can.email == true, isHeld: heard?.isEmailHeld == true)
     }
 
     private func remember(_ signedIn: Bool) {
@@ -326,6 +341,28 @@ public final class AuthSession {
         await client.revalidate()
         await follow()
         await letGoOfDeleted()
+    }
+
+    // MARK: The terms (D-40)
+
+    /// Keeps that the account you're in accepted the terms as shown, and lets
+    /// the gate through. `news`: the newsletter's tick. Never for an account on
+    /// its way out.
+    ///
+    /// - Returns: nil once it is kept, else why it isn't, with nothing changed.
+    public func acceptTerms(news: Bool = false) async -> Terms.Refusal? {
+        guard isAuthenticated, let did = session?.did, !marks.isFlagged(did) else { return .failed }
+        do {
+            try await client.acceptTerms(version: Terms.version, policyDate: Terms.policyDate, news: news, as: did)
+            await follow()
+            return nil
+        } catch let error as XRPCError {
+            // An answer that isn't our server's, or one it gave as a success and isn't.
+            guard let status = error.status, !(200 ..< 300).contains(status) else { return .offline }
+            return .failed
+        } catch {
+            return .offline
+        }
     }
 
     // MARK: An account whose data was deleted (docs/design/account-deletion.md §4.6, §8)
