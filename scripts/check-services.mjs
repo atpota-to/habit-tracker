@@ -58,7 +58,8 @@
  *     written over
  *   ui/Avatar.jsx   a small face is the small copy Bluesky has of an avatar
  *   hooks/useAvatarUrl.js, utils/images.js   a picture imported from Bluesky is
- *     shown from Bluesky's address, and a failed lookup of a host isn't kept
+ *     shown from Bluesky's address, or from your host where that doesn't draw,
+ *     and a failed lookup of a host isn't kept
  *
  *   node scripts/check-services.mjs     → exits 0, prints a line per check
  */
@@ -1564,6 +1565,32 @@ await check('a picture of your own here: Bluesky’s address where it is the sam
     eq(await gives(ME, blobRef(), bluesky('bafkreiolder')), [bluesky('bafkreiolder'), getBlobOf(ME)], 'another picture is the one you chose here')
     eq(await gives(ME, blobRef(), null), [null, getBlobOf(ME)])
     eq(await gives(ME, null, bluesky(CID)), [bluesky(CID)])
+  })
+})
+
+await check('a picture imported from Bluesky whose address there doesn’t draw: the same one on your host', async () => {
+  await withDirectory(async (dir) => {
+    const M = await load({ Avatar: 'src/hooks/useAvatarUrl.js', Face: 'src/ui/Avatar.jsx', React: 'react' }, DRAWN)
+    const at = (preset) => `https://cdn.bsky.app/img/${preset}/plain/${ME}/${CID}`
+    /** Every picture a face of this size asks for, those on Bluesky's picture host failing. */
+    const asked = async (size) => {
+      const seen = []
+      const you = M.React.renderHook(() => M.Avatar.useAvatarUrl(ME, blobRef(), at('avatar')))
+      const face = M.React.renderHook((src) => M.Face.default({ name: 'Mira Okafor', size, src }).props.children[1]?.props)
+      you.render()
+      for (let i = 0; i < 9; i++) {
+        await tick()
+        face.rerender(you.result)
+        const img = face.result
+        if (!img || seen.at(-1) === img.src) break
+        seen.push(img.src)
+        if (img.src.startsWith('https://cdn.bsky.app/')) img.onError()
+      }
+      return seen
+    }
+    eq(await asked(40), [at('avatar_thumbnail'), at('avatar'), getBlobOf(ME)], 'small, whole, then your host’s')
+    eq(await asked(76), [getBlobOf(ME)], 'the next face doesn’t try it again')
+    eq(dir.asked, 1)
   })
 })
 

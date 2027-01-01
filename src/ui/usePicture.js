@@ -5,11 +5,16 @@
 //   const { src, onError } = usePicture(small, whole)
 //   {src ? <img src={src} alt="" onError={onError} /> : <Glyph />}
 import { useState } from 'react'
+import { noteUndrawn } from '../utils/undrawnPictures.js'
 
 export function usePicture(...addresses) {
   const tries = [...new Set(addresses.filter(Boolean))]
   const key = tries.join(' ')
   const [failed, setFailed] = useState({ key: '', n: 0 })
   const n = failed.key === key ? failed.n : 0
-  return { src: tries[n] || null, onError: () => setFailed({ key, n: n + 1 }) }
+  const onError = () => {
+    setFailed({ key, n: n + 1 })
+    noteUndrawn(tries[n])
+  }
+  return { src: tries[n] || null, onError }
 }
