@@ -13,7 +13,15 @@ public extension TrackerStore {
     /// over them. Offline there is nothing to read: a painted snapshot stands,
     /// and without one the store stays `loading` rather than call an account
     /// it never read empty.
-    func load() async {
+    ///
+    /// The public records may come straight from the account's host, which
+    /// asks nobody whether the session still stands. So it is asked beside
+    /// them, and where it was refused nothing of the load is applied: an
+    /// account emptied elsewhere would read as one with nothing in it.
+    ///
+    /// - Parameter launch: the first load of an account just bound, whose
+    ///   session was asked about a moment ago.
+    func load(launch: Bool = false) async {
         guard let did, isOnline, mayWrite(did) else { return }
         let retry = status == .error
         if retry {
@@ -28,8 +36,14 @@ public extension TrackerStore {
         let seq = loadSeq
         let token = journal.beginLoad()
         let clockEpoch = timerEpoch
+        let one = await services.forOneLoad(of: did)
+        guard generation == self.generation else { return }
+        let stands = launch ? nil : one.stands.map { ask in Task { await ask() } }
         do {
-            let reads = try await readAll(did: did, generation: generation)
+            let reads = try await readAll(did: did, generation: generation, services: one.services, stands: stands)
+            if let stands, !(await stands.value) {
+                throw XRPCError(status: 401, code: "FRONTEND_SESSION_INVALID", message: "This session has ended")
+            }
             if generation == self.generation {
                 await land(reads, did: did, seq: seq, token: token, clockEpoch: clockEpoch)
             }
@@ -71,9 +85,9 @@ private extension TrackerStore {
     // MARK: The reads
 
     /// Every read at once. Throws the entries' failure as soon as it comes;
-    /// the rest are left to finish and are dropped.
-    func readAll(did: String, generation: Int) async throws -> LoadReads {
-        let services = services
+    /// the rest are left to finish and are dropped. `stands`: nothing is shown
+    /// before it says so.
+    func readAll(did: String, generation: Int, services: any StoreServices, stands: Task<Bool, Never>?) async throws -> LoadReads {
         func read<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) -> Task<Result<T, any Error>, Never> {
             Task {
                 do { return .success(try await work()) } catch { return .failure(error) }
@@ -97,8 +111,10 @@ private extension TrackerStore {
         }
         let entries = read { try await services.loadEntriesByTracker(did: did) }
         let publicSlices: [ListSlice] = [.folders, .challenges, .participations]
-        let lists = (publicSlices + [.follows, .likes, .blocks, .dashboards, .widgets, .checkinRecords])
-            .map { (slice: $0, read: own($0)) }
+        let setup = read { try await services.loadSingleton(did: did, collection: .checkins) }
+        let occurrences = read { try await services.loadCheckinRecords(did: did) { try? await setup.value.get()?.value } }
+        let lists = (publicSlices + [.follows, .likes, .blocks, .dashboards, .widgets]).map { (slice: $0, read: own($0)) }
+            + [(slice: .checkinRecords, read: occurrences)]
         // With nothing painted yet the preferences go up the moment they are
         // read, long before the rest: an `onboardedAt` tells the gate that
         // first run won't open, and the account's theme applies.
@@ -106,12 +122,12 @@ private extension TrackerStore {
         let preferences = Task { () -> Result<RepoRecord?, any Error> in
             do {
                 let record = try await services.loadSingleton(did: did, collection: .preferences)
-                if early, let record, generation == self.generation, status == .loading { self.preferences = record }
+                if early, let record, await stands?.value ?? true, generation == self.generation, status == .loading { self.preferences = record }
                 return .success(record)
             } catch { return .failure(error) }
         }
         let singletons = SingletonSlice.allCases.map { slice in
-            (slice: slice, read: slice == .preferences ? preferences : read {
+            (slice: slice, read: slice == .preferences ? preferences : slice == .checkins ? setup : read {
                 try await services.loadSingleton(did: did, collection: slice.collection)
             })
         }
@@ -154,11 +170,13 @@ private extension TrackerStore {
     // MARK: Landing
 
     func land(_ reads: LoadReads, did: String, seq: Int, token: LoadJournal.Token, clockEpoch: Int) async {
-        let generation = generation
+        // The spaces `mergeSpaces` is about to read.
+        let generation = generation, spacesAt = spaceFacts.support == .unknown ? nil : spaceKey
         guard let merged = await mergeSpaces(reads.base, did: did), generation == self.generation,
               seq >= appliedLoadSeq else { return }
         // Nothing below suspends, so nothing local can slip in.
         appliedLoadSeq = seq
+        resyncs.spacesRead = spacesAt
         let partial = reads.partial || merged.partial
         dropWritten(merged.slices.entriesByTracker, spacesRead: merged.entriesRead, did: did)
         let local = journal.localWrites(for: token, queued: outbox.ops(for: did))
@@ -301,19 +319,23 @@ private extension TrackerStore {
 
 extension TrackerStore {
     /// What the store hears from `SpaceStore`. The probe runs beside the first
-    /// load, which usually lands before it, so a change of which spaces there
-    /// are loads again; that covers a space made or joined later too.
+    /// load, which may land before it, so a change of which spaces there are
+    /// loads again; that covers a space made or joined later too. A resync
+    /// that is out covers the change itself when its merge comes after it;
+    /// when it came before, it loads once more as it ends (`resync`).
     func spacesChanged() {
         guard did != nil, spaces.status != .checking else { return }
-        let uris = spaces.allSpaceUris
-        let key = "\(spaces.supported):\(uris.joined(separator: "|"))"
+        let key = spaceKey
         guard key != lastSpaceKey else { return }
         let first = lastSpaceKey == nil
         lastSpaceKey = key
         // The load already running covers a first answer with no spaces.
-        if first, uris.isEmpty { return }
-        Task { await load() }
+        if first, spaces.allSpaceUris.isEmpty { return }
+        if resyncs.stands(at: timers.now) { resyncs.spacesMoved = true } else { Task { await load() } }
     }
+
+    /// Which spaces there are.
+    var spaceKey: String { "\(spaces.supported):\(spaces.allSpaceUris.joined(separator: "|"))" }
 
     /// `commitClockAt`: a clock another one took over from, as a session
     /// ending where that one began. Nothing for a tracker that is gone or

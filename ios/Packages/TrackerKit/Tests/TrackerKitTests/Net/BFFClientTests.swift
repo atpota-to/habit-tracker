@@ -360,8 +360,11 @@ struct BFFClientTests {
 
     @Test func row14ASuccessClearsOnlyReauth() async throws {
         let rig = await BFFRig.signedIn(missing: true)
-        rig.net.enqueue(.json(["success": true, "data": ["uri": "at://1"]]))
+        rig.net.enqueue(.json(["success": true, "data": ["uri": "at://1"]]), .status(503))
         #expect(try await rig.client.proxyCall(.POST, "a.b.c", body: [:]) == ["uri": "at://1"])
+        // The session is asked about again, for where the host is.
+        while rig.net.requests.count < 3 { await Task.yield() }
+        #expect(rig.net.requests.map(\.path) == ["/oauth/session", "/oauth/proxy", "/oauth/session"])
         #expect(await rig.yields() == [AuthStatus(session: BFFSessionInfo(did: x))])
 
         let expired = await BFFRig.signedIn()

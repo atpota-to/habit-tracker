@@ -234,6 +234,8 @@ struct SessionResponse: Decodable, Sendable, Hashable {
     /// Whether the server keeps an email address for it. Never the address:
     /// only `/account/email` says that.
     var isEmailHeld: Bool
+    /// The origin its writes go to; nil when the server didn't say.
+    var pds: String?
 
     /// This session's account had its data deleted (§4.6 of
     /// docs/design/account-deletion.md). Believed from here alone.
@@ -249,6 +251,7 @@ struct SessionResponse: Decodable, Sendable, Hashable {
         issuer = o["issuer"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         termsAccepted = capabilities.terms ? o["terms"]?.objectValue?["accepted"]?.intValue : nil
         isEmailHeld = o["email"]?.objectValue?["held"] == .bool(true)
+        pds = Self.hostOf(o["pds"])
         user = o["user"]?.objectValue.map { u in
             User(did: u["did"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }, handle: u["handle"]?.stringValue,
                  displayName: u["displayName"]?.stringValue, avatar: u["avatar"]?.stringValue)
@@ -257,6 +260,15 @@ struct SessionResponse: Decodable, Sendable, Hashable {
 
     init(from decoder: any Decoder) throws {
         self.init(json: try JSONValue(from: decoder))
+    }
+
+    /// An account's host as the backend gives it: https, or one on this
+    /// machine (a development setup's). nil for anything else.
+    private static func hostOf(_ value: JSONValue?) -> String? {
+        guard let url = value?.stringValue.flatMap({ URL(string: $0) }), let scheme = url.scheme?.lowercased(),
+              let host = url.host()?.lowercased(), !host.isEmpty,
+              scheme == "https" || (scheme == "http" && ["localhost", "127.0.0.1"].contains(host)) else { return nil }
+        return "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? "")
     }
 
     /// Whether the session is live, and that account's: a body that names nobody is taken at its word.

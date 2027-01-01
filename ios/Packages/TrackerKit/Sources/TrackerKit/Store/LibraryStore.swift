@@ -120,7 +120,7 @@ public struct LibraryStoreEnvironment: Sendable {
         return LibraryStoreEnvironment(
             account: { store.did.map { LibraryAccount(did: $0, agent: client.agent(as: $0)) } },
             online: { store.connectivity.isOnline },
-            list: { try await LibraryService.listCollections($0.agent, did: $0.did, collections: $1) },
+            list: { try await LibraryService.listCollections(client.ownReads(of: $0.did), did: $0.did, collections: $1) },
             run: { await LibraryService.run($0.agent, did: $0.did, ops: $1) },
             trackers: { store.trackers },
             count: { await store.syncLibraryCount($0, records: $1, capped: $2) },

@@ -6,6 +6,10 @@
 // account just left can still be under way after the client has moved on. Its
 // write must land in its own repo or not go at all, and what it reads, its
 // private spaces above all, is no business of the next account's host.
+//
+// The account's own public records are read straight from its host where the
+// session has said where that is (`BFFClient.ownReads`): a load's through one
+// reader for all of them (`forOneLoad`), another app's through one a listing.
 
 import Foundation
 
@@ -17,6 +21,8 @@ public struct LiveStoreServices: StoreServices {
     private let transport: any HTTPTransport
     private let ids: any IDSource
     private let clock: any StoreClock
+    /// What answers the reads of one load, and whose it is.
+    private var reads: (did: String, agent: any RepoAgent)?
 
     /// - Parameters:
     ///   - db: nil with no AppView.
@@ -42,8 +48,17 @@ public struct LiveStoreServices: StoreServices {
         }
     }
 
-    private func trackers(of did: String) -> TrackerService { TrackerService(agent: client.agent(as: did), ids: ids, clock: clock) }
+    private func trackers(of did: String) -> TrackerService {
+        TrackerService(agent: reads.flatMap { $0.did == did ? $0.agent : nil } ?? client.agent(as: did), ids: ids, clock: clock)
+    }
     private func connections(of did: String) -> ConnectionService { ConnectionService(agent: client.agent(as: did), clock: clock) }
+
+    public func forOneLoad(of did: String) async -> OneLoad {
+        guard let reader = await client.ownReads(of: did) as? OwnRepoReader else { return OneLoad(services: self) }
+        var services = self
+        services.reads = (did, reader)
+        return OneLoad(services: services, stands: reader.stands)
+    }
 
     // MARK: Reads
 
@@ -60,6 +75,10 @@ public struct LiveStoreServices: StoreServices {
             let trackers = trackers(of: did)
             return collection == .checkin ? try await trackers.loadCheckinRecords(did: did) : try await trackers.loadNewest(did, collection)
         }
+    }
+
+    public func loadCheckinRecords(did: String, setup: @escaping @Sendable () async -> JSONObject?) async throws -> [RepoRecord] {
+        try await answered { try await trackers(of: did).loadCheckinRecords(did: did, setup: setup) }
     }
 
     public func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord? {
@@ -85,11 +104,17 @@ public struct LiveStoreServices: StoreServices {
     }
 
     public func listForeignRecords(did: String, collection: String, maxPages: Int) async throws -> (records: [JSONValue], capped: Bool) {
-        try await answered { try await connections(of: did).listForeignRecords(did: did, collection: collection, maxPages: maxPages) }
+        try await answered {
+            try await ConnectionService(agent: client.ownReads(of: did), clock: clock)
+                .listForeignRecords(did: did, collection: collection, maxPages: maxPages)
+        }
     }
 
     public func previewConnection(did: String, connection: ConnectionConfig, scale: Int) async throws -> ConnectionPreview {
-        try await answered { try await connections(of: did).previewConnection(did: did, connection: connection, scale: scale) }
+        try await answered {
+            try await ConnectionService(agent: client.ownReads(of: did), clock: clock)
+                .previewConnection(did: did, connection: connection, scale: scale)
+        }
     }
 
     public func listRepoCollections(did: String) async -> [String]? {

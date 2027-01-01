@@ -176,6 +176,7 @@ import Observation
     @ObservationIgnored var retries = 0
     /// When the last resync began, on `timers`' clock.
     @ObservationIgnored var lastResyncAt: Duration?
+    @ObservationIgnored var resyncs = Resyncs()
     /// Ticks with every change of the running clock made here: a load that
     /// began before one has a stale clock.
     @ObservationIgnored var timerEpoch = 0

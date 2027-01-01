@@ -388,6 +388,7 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `attachConnectivityListeners` | private | `online` → `if (agent && did) resync()`. Nothing else: the online flag itself is `syncStore.js`'s, whose own `online`/`offline` listeners attach at module load (signed in or out) and run first, so the flag is already true when the resync starts (§1.17) |
 | `resync` | `async ()` (private; exported as `refresh`) | `_lastResyncAt = Date.now(); await flush(); await load()`, then `sendWaitingShares()` (§2.12), not waited for |
 | `startForegroundResync` | `({ minIntervalMs = 30000 } = {}) → stop()` | On `visibilitychange` to visible (or `pageshow` with `persisted`): if agent && did && online && `Date.now() - _lastResyncAt >= minIntervalMs` → `resync()` |
+| | Swift (C-325) | `refresh()` is the web's `resync`; the numbers of the resyncs are `Resyncs` (`Store/Core/Resyncs.swift`). Its load is followed by another where the set of spaces moved on meanwhile (§2.10), and `foregroundResync` begins none while one is out: that one's answer is as new. When it brings nothing, one begins as it ends. One out for two minutes (`StoreLimits.resyncStands`) holds nothing up |
 | `useForegroundResync` | hook | mounts the above once |
 | `load` | `async ()` | §2.5 |
 | `flush` | `() → Promise` | No agent/did → resolved. Re-entrant: returns the in-flight `_flushP` (callers awaiting it really wait). Else `_flushP = _drainOutbox().finally(clear if same)` |
@@ -1738,8 +1739,19 @@ Gotchas:
   re-applies anything queued).
 - `entriesByTracker` from the PDS groups by `value.tracker` and skips entries
   without one; each list sorted `byEntryTime`.
-- `subscribeSpaces` can trigger a second `load()` while one is in flight; the
-  sequence numbers make the newest win.
+- `subscribeSpaces` can trigger a second `load()` while one is in flight, when
+  no resync is out; the sequence numbers make the newest win. While one is out
+  it only notes that the spaces moved (§2.10).
+- **The session beside a load** (web `c8fe5884`, C-325). The public records may
+  come straight from the account's host (03 §3.5a), which asks nobody whether
+  the session still stands. So every load but the launch's, whose session was
+  asked about a moment before, asks the backend once beside its reads
+  (`OneLoad.stands`) and applies nothing until it is answered. Refused, the load
+  failed: what is held stays, and with nothing painted it is the failed first
+  load, never an account with nothing in it. No answer is no refusal. The early
+  preferences wait for it too.
+- Both long lists go by `OwnReadCuts` (03 §2.8.1); the check-ins' record is read
+  once for the setup and for where the occurrences are cut.
 - **Parts (P8.3, P8.4).** The sweeps of gone trackers' and gone folders'
   parts pass BOTH the overlaid list and the host's (`merged.trackers`,
   `merged.folders`) as present, so a tracker or folder whose delete is only
@@ -2228,8 +2240,17 @@ key = `${st.supported}:${allSpaceUris().join('|')}`
 if key == _lastSpaceKey: return
 first = _lastSpaceKey === null; _lastSpaceKey = key
 if first && !allSpaceUris().length: return        // the running load covers it
-load()
+if a resync is out: _spacesMoved = true           // it reads them, or reads again (below)
+else load()
 ```
+
+A launch hears which spaces there are at the same moment as it reads, so the
+news used to read the whole account twice. The resync that is out answers it: a
+merge that begins after the news reads those spaces itself (`_spacesRead`, the
+set a load's merge began with), and where it began before, or the load failed,
+the resync loads once more before it ends. A merge that began before the spaces
+were known at all counts as none (Swift: `spacesRead` nil). A resync taken for
+lost (C-325) holds nothing up: the news loads, as it does with none out.
 
 - **Leak-rule refusals** (toasts, `'error'`): `reachableMembers` (folder),
   `sayAreaLeftOut` (an area member in a group's space: the same
@@ -8347,3 +8368,10 @@ Web D-46, P21.3; 00 C-305. §1.11 `recordReached`; §2.15 a copy drops `reached`
 `importPastFrom`, `readOtherApps`, and a seeded tracker's past (D-45, C-314;
 `OtherAppsTests`, `SeedOnboardingTests`); §2.20 a seeded tracker in a private space
 (C-315). The week's reflection (22 §11.3) is kept beside the snapshot: `WeekStoreTests`.
+
+## Update log (2027-01-01: the account read once, straight from its host)
+
+00 C-325. §1.3, §2.5, §2.10: one whole read a launch with a space or without
+one, none beside another as the app comes back to the front, and nothing of a
+load applied once its session was refused. §2.5, and 03 §3.5a: where the public
+records come from. (`ResyncTests`, `OwnReadsOnADeviceTests`)

@@ -42,7 +42,16 @@ import Testing
             var holdPage: (did: String, collection: String, gate: FakeStoreServices.Gate)?
             /// Reads of one account's records with another's session.
             var crossed: [String] = []
+            /// Each account's host answers its public records to anyone, and
+            /// the session says where it is.
+            var isOpen = false
+            /// What was asked of a host with no session, `method collection`.
+            var straight: [String] = []
+            var odd: (@Sendable (_ method: String, _ collection: String) throws -> HTTPResponse?)?
         }
+
+        /// Where the accounts' hosts are.
+        static let origin = "https://host.test"
 
         private let state = Mutex(State())
         /// The groups of everyone here; nil: this server has none.
@@ -86,6 +95,17 @@ import Testing
             return gate
         }
         func allowSpaces(_ did: String) { state.withLock { _ = $0.spaces.insert(did) } }
+        func openHosts(_ isOpen: Bool = true) { state.withLock { $0.isOpen = isOpen } }
+        /// What a host answers instead of what was asked; nil lets it answer.
+        func answerOddly(_ odd: (@Sendable (_ method: String, _ collection: String) throws -> HTTPResponse?)?) { state.withLock { $0.odd = odd } }
+        /// What was asked of a host itself since the last time.
+        func takeStraight() -> [String] {
+            state.withLock { state in
+                defer { state.straight = [] }
+                return state.straight
+            }
+        }
+
         func setDown(_ down: Bool) { state.withLock { $0.down = down } }
         func refuseWrites(_ status: Int?) { state.withLock { $0.refusing = status } }
 
@@ -133,6 +153,7 @@ import Testing
             guard request.path != "/oauth/login" else {
                 return try MockTransport.Answer.json(["authUrl": "https://pds.test/authorize"]).get()
             }
+            if request.url.absoluteString.hasPrefix(Self.origin) { return try await straight(request) }
             let token = request.bearer ?? ""
             guard let did = state.withLock({ $0.tokens[token] }) else {
                 return try MockTransport.Answer.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401).get()
@@ -155,6 +176,7 @@ import Testing
                 let can = state.withLock { ($0.spaces.contains(did), $0.deletes) }
                 session["capabilities"] = .object((groups?.read(\.capabilities) ?? [:]).merging(["spaces": .bool(can.0), "accountDeletion": .bool(can.1)]) { $1 })
                 session["issuer"] = "https://pds.test"
+                if state.withLock({ $0.isOpen }) { session["pds"] = .string(Self.origin) }
                 return try MockTransport.Answer.json(.object(session)).get()
             case "/account/delete":
                 return try await delete(did, request.bodyJSON?.objectValue ?? [:])
@@ -190,6 +212,29 @@ import Testing
             try await gate?.wait()
             return try MockTransport.Answer.json(["success": true, "again": .bool(isAgain), "recordsLeft": [],
                                                   "support": isAgain ? .null : ["stripe": .null, "billing": []]]).get()
+        }
+
+        /// A public read, asked with no session.
+        private func straight(_ request: HTTPRequest) async throws -> HTTPResponse {
+            let method = request.url.lastPathComponent
+            let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let named = Dictionary(items.map { ($0.name, $0.value ?? "") }) { $1 }, collection = named["collection"] ?? ""
+            #expect(request.headers["Authorization"] == nil)
+            let (odd, gate) = state.withLock { state in
+                state.straight.append("\(method.split(separator: ".").last ?? "") \(collection.split(separator: ".").last ?? "")")
+                let isHeld = state.holdPage.map { $0.did == named["repo"] && $0.collection == collection } ?? false
+                defer { if isHeld { state.holdPage = nil } }
+                return (state.odd, isHeld ? state.holdPage?.gate : nil)
+            }
+            try await gate?.wait()
+            if let answer = try odd?(method, collection) { return answer }
+            do {
+                return try MockTransport.Answer.json(try await host(named["repo"] ?? "").query(method, params: items.map { item in
+                    (item.name, item.name == "limit" ? item.value.flatMap(Int.init).map(QueryValue.int) : item.value.map(QueryValue.string))
+                }, atprotoProxy: nil)).get()
+            } catch let error as XRPCError {
+                return try MockTransport.Answer.json(["error": .string(error.code ?? ""), "message": .string(error.message)], status: error.status ?? 500).get()
+            }
         }
 
         private func proxy(_ request: HTTPRequest, token: String, did: String) async throws -> HTTPResponse {

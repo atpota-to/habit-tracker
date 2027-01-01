@@ -40,6 +40,10 @@ public actor BFFClient {
     public private(set) var grants: BFFGrants?
     /// Where this session's account signs in; nil until the backend says.
     public private(set) var issuer: String?
+    /// The origin of the account's host, which answers its public records with
+    /// no sign-in (`ownReads`); nil until the backend says, and once it
+    /// refuses the session. Never kept on the device.
+    private(set) var pds: String?
     /// The newest version of the terms the account had accepted when this
     /// launch's own check, or the sign-in or change of account that opened the
     /// app on it, asked; nil when that isn't known. A later check never moves
@@ -216,10 +220,13 @@ public actor BFFClient {
               let did = userDid else { return status() }
         if response.ok, answer.isSignedIn(as: did) {
             apply(answer, for: did)
-        } else if !hearsDeleted(answer, token: token, of: did) {
-            offline = false
-            needsSignIn = true
-            signInReason = SignInReason.ofCode(answer.code) ?? .expired
+        } else {
+            pds = nil
+            if !hearsDeleted(answer, token: token, of: did) {
+                offline = false
+                needsSignIn = true
+                signInReason = SignInReason.ofCode(answer.code) ?? .expired
+            }
         }
         statusOut.yield(status())
         return status()
@@ -338,6 +345,7 @@ public actor BFFClient {
         capabilities = BFFCapabilities()
         grants = nil
         issuer = nil
+        pds = nil
         termsAccepted = nil
         isEmailHeld = false
         offline = false
@@ -368,6 +376,7 @@ public actor BFFClient {
         capabilities = answer.capabilities
         grants = answer.grants
         issuer = answer.issuer
+        pds = answer.oauthSessionMissing ? nil : answer.pds
         isEmailHeld = answer.isEmailHeld
         offline = false
         // The token is good but the grant behind it is gone: every read and
@@ -937,10 +946,13 @@ public actor BFFClient {
     }
 
     /// `_noteSuccess`: the backend is reachable and the session works. An
-    /// expired token can't succeed, so only `reauth` clears here.
+    /// expired token can't succeed, so only `reauth` clears here. The session
+    /// is asked about again after either: the last answer said nothing of
+    /// where the account's host is.
     func noteSuccess() {
-        if signInReason == .reauth { setSignIn(nil) }
-        if offline { Task { await self.revalidate() } }
+        let isGranted = signInReason == .reauth
+        if isGranted { setSignIn(nil) }
+        if offline || isGranted { Task { await self.revalidate() } }
     }
 
     /// A body as an object; nil for anything else.

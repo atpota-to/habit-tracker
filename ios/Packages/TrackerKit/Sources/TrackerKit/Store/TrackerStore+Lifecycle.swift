@@ -37,7 +37,8 @@ public extension TrackerStore {
         for op in queued { journal.write(op) }
         noteOccurrencesHeld()
         sync.set(online: isOnline, pending: outbox.pending(for: next))
-        startResync()
+        // The session has just been asked about.
+        startResync(launch: true)
     }
 
     /// Reads what this device saved of an account off the main actor, before
@@ -141,6 +142,7 @@ public extension TrackerStore {
         journal = LoadJournal()
         retries = 0
         lastResyncAt = nil
+        resyncs = Resyncs()
         confirming = [:]
         lastSpaceKey = nil
         trackerReads = []
@@ -188,23 +190,35 @@ public extension TrackerStore {
     /// `resync`, pull to refresh: sends what is queued, then reads. In that
     /// order, so a read can't bring back what a queued write is about to
     /// change.
-    func refresh() async {
-        let generation = generation
-        lastResyncAt = timers.now
-        await flush()
-        guard generation == self.generation else { return }
-        await load()
-        guard generation == self.generation else { return }
-        sendWaitingShares()
-    }
+    func refresh() async { await resync(resyncs.begin(at: timers.now)) }
 
-    private func startResync() {
-        let generation = generation
+    /// - Parameter launch: the first of an account just bound.
+    private func startResync(launch: Bool = false) {
+        let generation = generation, id = resyncs.begin(at: timers.now)
         lastResyncAt = timers.now
         Task {
             guard generation == self.generation else { return }
-            await refresh()
+            await resync(id, launch: launch)
         }
+    }
+
+    private func resync(_ id: Int, launch: Bool = false) async {
+        let generation = generation, landed = appliedLoadSeq
+        lastResyncAt = timers.now
+        await flush()
+        guard generation == self.generation else { return }
+        await load(launch: launch)
+        // The spaces changed while it was out, and what is on screen was read
+        // with those from before, or nothing was read at all (the load failed;
+        // this is then its second try).
+        while generation == self.generation, resyncs.isOut(id), resyncs.spacesMoved {
+            resyncs.spacesMoved = false
+            if resyncs.spacesRead != spaceKey { await load() }
+        }
+        guard generation == self.generation else { return }
+        let cameBack = resyncs.cameBack
+        if resyncs.end(id), cameBack, appliedLoadSeq == landed { startResync() }
+        sendWaitingShares()
     }
 
     /// The device went online or offline. The app sets `SyncStatus.online`
@@ -216,12 +230,18 @@ public extension TrackerStore {
 
     /// `startForegroundResync`: the app is on screen again, perhaps hours
     /// after it last loaded. Reads the account again, unless anything did
-    /// within `minInterval` seconds.
+    /// within `minInterval` seconds, or a read is still out: that one's answer
+    /// is as new as another's would be, and when it brings none another is
+    /// begun (C-325).
     func foregroundResync(minInterval: TimeInterval = 30) {
         // Thirty days after support ended may have run out meanwhile.
         countLimits()
         guard did != nil, isOnline else { return }
         if let lastResyncAt, timers.now - lastResyncAt < .seconds(minInterval) { return }
+        if resyncs.stands(at: timers.now) {
+            resyncs.cameBack = true
+            return
+        }
         startResync()
     }
 }

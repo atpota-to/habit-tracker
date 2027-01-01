@@ -190,9 +190,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 323 rulings (§7, C-1 to C-323). §4 says where
+   concurrency rules (§6) and 325 rulings (§7, C-1 to C-325). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-325, and a new question I-170.
+   free number, C-326, and a new question I-170.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4109,3 +4109,9 @@ What the research could not confirm without Xcode, and what the build found:
   - Not carried: I-167 is the owner's question, and `00-conventions.md`'s front matter says what 13 §2 quotes that
     changed. No Swift changed; the three exporters were run and wrote nothing.
   - The next free numbers: C-325 and I-170 (I-164, I-165 and I-168 are the open branches' to take).
+- 2027-01-01 (Linux cloud session, no Xcode), how fast an account is read and kept, after the web's own (`c8fe5884`).
+  - **The account read once, straight from its host** (C-325; 02 §2.5, §2.10; 03 §3.5a). Your own public records come
+    from your host itself, the entries and the check-ins' occurrences in ranges side by side, and a launch reads them
+    once where an account with a private space read them twice. Measured over a pretend host that answers after 60 ms,
+    in its time and not a phone's: 3.7 s before and 0.8 s now with three years of entries
+    (236 requests before and 128 now where there is a private space).

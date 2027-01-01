@@ -88,7 +88,7 @@ or null = unknown), `offline`, `needsSignIn`, `signInReason`
 | `getStatus` | `() => { offline, needsSignIn, signInReason, session }` | current status snapshot |
 | `_setSignIn` | `(reason: 'expired'\|'reauth'\|'scope'\|null) => void` | set needsSignIn/signInReason; emits only on a change |
 | `_failure` | `(res, data, fallback) => Error{code,status[,collection,actions,base]}` | turn a failed backend response into an Error; raises needsSignIn on the two session 401s and on a 403 `SCOPE_MISSING` with `base: true` (§2.3) |
-| `_noteSuccess` | `() => void` | after a successful proxy call: clear `'reauth'`; if offline, `revalidate()` (fire and forget) |
+| `_noteSuccess` | `() => void` | after a successful proxy call: clear `'reauth'`; if it was, or offline, `revalidate()` (fire and forget) |
 | `_readProfile` / `_writeProfile` / `_clearProfile` | `(did)` | the per-DID profile cache |
 | `_enterOffline` | `() => { authenticated: true, session, offline: true }` | sign in on the saved token without the backend's word |
 | `_applySession` | `(data) => void` | apply a confirmed `/oauth/session` answer |
@@ -2088,6 +2088,12 @@ both cases.
   first call without `cursor`, loop while the answer has a `cursor`. `rkey` =
   last `/` segment of `r.uri`. Shape `{ uri, cid, rkey, value }` (+ `substrate`
   for trackers). One failed page throws out of the whole loader.
+- The two long lists, entries and occurrences, are cut for `listInRanges`
+  (§3.5a): `OwnReadCuts.entries(now:)`, the JS's `entryCuts` (`v r n j f b 5` for
+  the numbers' hashed days, a TID at 60, 180, 365 and 730 days ago for the rest),
+  and `OwnReadCuts.occurrences(setup:now:)`, its `occurrenceCuts` (the first four
+  check-ins of the setup, each at tomorrow and at 180, 365 and 730 days ago in
+  UTC). Everything else is read a page at a time.
 - `loadAllTrackers`: six substrate loads in parallel; a rejected one becomes
   `onError(substrate, error)`'s answer (the store passes "what I already hold
   for that substrate") or `[]`; flattened in `TRACKER_SUBSTRATES` order, then
@@ -2897,6 +2903,8 @@ ios/Packages/TrackerKit/Sources/TrackerKit/
       AuthSession.swift          @MainActor @Observable: the useAuth.js state the UI observes
       RepoAgent.swift            protocol RepoAgent (3 primitives) + typed extensions (repo/space/memberspace)
       XRPCAgent.swift            struct XRPCAgent: RepoAgent over BFFClient
+      OwnRepoReader.swift        final class OwnRepoReader: RepoAgent, an own public repo from its host (§3.5a)
+      BFFClient+OwnReads.swift   ownReads(of:), sessionStands(_:readAt:since:)
       AtprotoOutputs.swift       GetRecordOutput, ListRecordsOutput, WriteOutput, DescribeRepoOutput,
                                  SpaceListRecordsOutput, ListSpacesOutput, ListMembersOutput
       BFFClient+Groups.swift     /groups/* (§2.4.15): host, resolve, session, act, rpc, upload, blob
@@ -3031,6 +3039,7 @@ public struct HTTPRequest: Sendable {
   public var headers: [String: String] = [:]
   public var body: Data? = nil
   public var timeout: TimeInterval? = nil       // the 8 s session check; the sign-in lookup's 8 s and 4 s
+  public var idle: TimeInterval? = nil          // without a byte, where the whole may take longer (§3.5a: 10 of 40 s)
   public var followRedirects: Bool = true       // (nothing sets it false since C-93 dropped the Stripe link-out)
 }
 public struct HTTPResponse: Sendable {
@@ -3242,8 +3251,8 @@ Implementation notes (all §2.2/§2.3 rules hold verbatim):
   headers `Authorization`, `X-XRPC-Method`, optional `X-Atproto-Proxy`; POST:
   `Content-Type: application/json`, body `body ?? [:]`. Decode the reply as
   JSON (non-JSON → `[:]`); `!(200..<300) || success == false` → throw the
-  failure; else `noteSuccess()` (clears `.reauth`; when offline, starts a
-  detached `revalidate()`), return `data["data"] ?? .null`.
+  failure; else `noteSuccess()` (clears `.reauth`; when it did, or offline,
+  starts a detached `revalidate()`), return `data["data"] ?? .null`.
 - `as did` (P9.1, 02 C-128; no JS counterpart, since the web's
   reload aborts the page's requests): as the account in use, the request goes
   by the session in hand, not the Keychain, so a device that couldn't keep the
@@ -3601,6 +3610,47 @@ and an object `value`) carry over as they are (14 §3.8). The typed
 
 Test double: `FakeRepoAgent` (an in-memory repo per collection with TID-ish
 ordering and cursors, scripted errors) in the test support target.
+
+### 3.5a The account's own public records (C-325)
+
+The web's `src/services/ownRepo.js`, `oauth-client-backend.js#ownReads` and
+`#_sessionStands` at `c8fe5884`. Its rules and their reasons are in
+`docs/design/data-map.md`; what the app does:
+
+```swift
+extension BFFClient {
+  private(set) var pds: String?                         // `/oauth/session`'s `pds`, an https origin (http on this machine); never kept on the device
+  func ownReads(of did: String) -> any RepoAgent        // an OwnRepoReader, else agent(as: did)
+  func sessionStands(_ did: String, readAt host: String, since token: String) async -> Bool   // `token`: the one the load began with
+}
+final class OwnRepoReader: RepoAgent { let stands: @Sendable () async -> Bool }   // one load's, or one listing's
+```
+
+- It answers `com.atproto.repo.listRecords` and `getRecord` of its own account's
+  repo by a plain GET to the host, with no token and no header of ours (10
+  seconds without a byte, 40 in all), and hands everything else to
+  `agent(as:)`. No write, no space and no part ever goes by it.
+- Believed: a page whose every row is of the collection asked for and holds a
+  value, the very record asked for, and the host's own word that a record isn't
+  there (`isRecordNotFound`, C-250). Anything else is asked of the backend, and
+  so is the rest of that load. Where neither answers it is a failed read.
+- The records come as they were written. Other people's are cut to what the app
+  shows (`JSONValue.foreign`); these never are: the next edit would write them
+  back cut.
+- No reader while the host isn't known, while offline (the first call through
+  the backend is what ends that), while the session is over or has nothing
+  behind it, or for another account than the one that is open.
+- Each question asks first whether the app is still in that account; one it left
+  throws `notAuthenticated`.
+- `sessionStands`: false once the session was refused, the account deleted or
+  left, or its host is another one than the one read. No answer is true.
+- `listInRanges`: that the host's cursors are its keys is proved page by page and
+  never assumed (the first page full, in order and its cursor its last key;
+  every range's end the next one's first row). In any doubt nothing read that
+  way is kept, and the list is walked. Never through the backend.
+
+`LiveStoreServices.forOneLoad` gives a load one reader for all of its reads; a
+connection's source, its preview and a library are each a listing of its own.
 
 ### 3.6 AppView (PostgREST)
 
@@ -4235,7 +4285,7 @@ Each row: stored state → scripted `/oauth/session` → expected result and sta
 11. `proxyCall` 401 `{ success: false, error: "Invalid or expired session", code: "FRONTEND_SESSION_INVALID" }` → throws `XRPCError(status: 401, code: "FRONTEND_SESSION_INVALID", message: "Invalid or expired session")`; `needsSignIn/.expired`; one yield. The same failure again → no second yield.
 12. `readSpace` 401 `{ success: false, authenticated: false }` → `XRPCError(401, "FRONTEND_SESSION_INVALID", "Space read failed (401)")`, `.expired`.
 13. `proxyCall` 401 `{ code: "SESSION_EXPIRED" }` → `XRPCError(401, "SESSION_EXPIRED", …)`, sign-in state unchanged.
-14. `proxyCall` 200 while `.reauth` → cleared to nil (yield); while `.expired` → stays.
+14. `proxyCall` 200 while `.reauth` → cleared to nil (yield), and a `/oauth/session` request follows; while `.expired` → stays.
 15. `proxyCall` 200 while offline → a `/oauth/session` request follows (revalidate).
 16. `proxyCall` 400 `{ success: false, error: "Could not locate record: at://did:plc:x/app.ethogram.profile/self", code: "RecordNotFound" }` → `isRecordNotFound == true`.
 17. `proxyCall` 502 with an HTML body → `XRPCError(502, nil, "Proxy call failed (502)")`.
@@ -5897,6 +5947,13 @@ and a group whose own host is silent throws where the web reads an empty one.
 
 00 C-299. §2.8.17: `ownRoster`, and `others:` on the four writes over a record that is
 there. §5.6a: the group host the tests stand in with refuses what a real one does.
+
+## Update log (2027-01-01: the account's own records from its own host)
+
+00 C-325. New: §3.5a; §2.8.1 has the cuts, §3.3 `HTTPRequest.idle`, §3.8
+`forOneLoad` and `loadCheckinRecords`. A call that gets through a session which
+had nothing behind it asks about the session again (§2.2), since the answer that
+said so named no host. (`OwnRepoReaderTests`, `OwnReadsTests`)
 
 ## Update log (2027-01-01: the terms, the email choices and long boards)
 
