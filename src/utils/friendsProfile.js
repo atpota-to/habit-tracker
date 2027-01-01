@@ -195,6 +195,26 @@ export function trackerTile(row, entries = [], now = new Date(), { partial = fal
   return { ...tile, note: tile.note.replace(/this week$/, 'lately') }
 }
 
+/**
+ * The head of someone else's tracker's page (RemoteTracker): what its tile
+ * on their profile and its link preview's card say, so the three never
+ * disagree: `{ label, value, unit, quote }`, or null with nothing public to
+ * read (the page then says only how it is set up). `label` is the tile's
+ * note as a heading ("This week", "Average this week", "Last logged",
+ * "Lately"; '' for a project, whose unit says it: "of 9 steps"); `quote` is
+ * a notes tracker's latest note (`{ text, date }`), with no figure.
+ * Same arguments as trackerTile, and the same entries: public ones only.
+ */
+export function trackerHead(row, entries = [], now = new Date(), { partial = false } = {}) {
+  const tile = trackerTile(row, entries, now, { partial })
+  if (tile.value != null) {
+    const note = String(tile.note || '')
+    return { label: note ? note[0].toUpperCase() + note.slice(1) : '', value: tile.value, unit: tile.unit || '', quote: null }
+  }
+  if (tile.quote) return { label: '', value: null, unit: '', quote: tile.quote }
+  return null
+}
+
 // What every tile of someone's tracker starts from: its colour, its emoji
 // and its name, and nothing to read yet.
 function tileBase(row) {

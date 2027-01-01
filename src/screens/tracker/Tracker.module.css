@@ -417,3 +417,13 @@ header.heroSkeleton {
 .skeletonFigure {
   margin-top: 6px;
 }
+
+/* Someone else's notes tracker: its latest public note, as their profile's
+   tile quotes it, on the tracker's tint at the head of the panel. */
+.remoteQuote {
+  margin: 0 0 var(--s-4);
+  padding: var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--l-tint);
+  color: var(--l-ink-deep);
+}
