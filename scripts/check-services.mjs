@@ -73,7 +73,7 @@ import Module, { createRequire } from 'node:module'
 import http from 'node:http'
 import net from 'node:net'
 import path from 'node:path'
-import { Readable } from 'node:stream'
+import { PassThrough, Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { MINI_REACT } from './mini-react.mjs'
 
@@ -892,8 +892,10 @@ await check('a picture goes up as itself, and as base64 in JSON where the backen
     const endless = new ReadableStream({ pull: async (ctrl) => (await new Promise(setImmediate), ++sent > 1000 ? ctrl.close() : ctrl.enqueue(new Uint8Array(64 * 1024))) })
     const r = await fetch(`${at}/oauth/upload-blob`, { method: 'POST', headers: { Authorization: 'Bearer t', 'Content-Type': 'image/png' }, body: endless, duplex: 'half' })
     eq([r.status, given, sent < 1000], [413, [], true], 'too large, and not saying so')
-    // A backend from before, or one the picture doesn't reach.
-    for (const [what, b] of [['from before', before], ['nothing read', (req, res) => (req.headers['content-type'] === 'application/json' ? upload(req, res) : upload(Object.assign(Readable.from([]), { method: 'POST', headers: { ...req.headers, 'content-length': undefined } }), res))]]) {
+    // A backend from before, or one the picture doesn't reach: nothing is there, or the reading fails.
+    const reading = (body) => (req, res) => (req.headers['content-type'] === 'application/json' ? upload(req, res) : upload(Object.assign(body(), { method: 'POST', headers: { ...req.headers, 'content-length': undefined } }), res))
+    const gone = () => { const r = new Readable({ read() {} }); r.destroy(); return r }
+    for (const [what, b] of [['from before', before], ['nothing read', reading(() => Readable.from([]))], ['closed before it is read', reading(gone)], ['no way to read it', reading(() => ({}))]]) {
       backend = b
       const old = open()
       const got = await send(old)
@@ -901,6 +903,18 @@ await check('a picture goes up as itself, and as base64 in JSON where the backen
       const next = await send(old)
       eq([next[0], next[1].map(([type]) => type), next[2]], [REF, ['application/json'], [['image/jpeg', true]]], `${what}, the next one`)
     }
+    // @vercel/node's helpers, as its dev server has them (restoreBody): the request read first, and put back behind read() and on().
+    backend = async (req, res) => {
+      const body = []
+      for await (const p of req) body.push(p)
+      const again = new PassThrough()
+      const on = req.on.bind(req)
+      req.read = again.read.bind(again)
+      req.on = req.addListener = (name, f) => (name === 'data' || name === 'end' ? again.on(name, f) : on(name, f))
+      again.end(Buffer.concat(body))
+      return upload(req, res)
+    }
+    eq(await send(open()), whole, 'read by the runtime first')
     // A page from before, and the iOS app, with the backend of now.
     backend = upload
     given = []

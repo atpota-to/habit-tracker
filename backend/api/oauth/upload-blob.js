@@ -20,17 +20,31 @@ const { Agent } = require('@atproto/api');
 // request, and base64 is a third longer than what it holds.
 const MOST_BYTES = 3375000;
 
-/** The picture that is a request's body, or null for one over MOST_BYTES, read no further than that. */
+/**
+ * The picture that is a request's body, or null for one over MOST_BYTES, read
+ * no further than that. Empty when it can't be read: the app then sends the
+ * JSON, where an error would have it believe the picture itself was refused.
+ */
 async function pictureIn(req) {
   if (Number(req.headers['content-length']) > MOST_BYTES) return null;
   const chunks = [];
   let size = 0;
-  // Stopped short, the request is left as it is: closed, it would take the
-  // answer with it.
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-    size += chunk.length;
-    if (size > MOST_BYTES) return null;
-    chunks.push(chunk);
+  try {
+    // @vercel/node's helpers read a request before we see it and put the body
+    // back behind read(), so the stream itself is already at its end.
+    const body = req.readableEnded
+      ? [req.read() || Buffer.alloc(0)]
+      // Stopped short, the request is left as it is: closed, it would take the
+      // answer with it.
+      : req.iterator({ destroyOnReturn: false });
+    for await (const chunk of body) {
+      size += chunk.length;
+      if (size > MOST_BYTES) return null;
+      chunks.push(chunk);
+    }
+  } catch (error) {
+    console.warn('⚠️ [UploadBlob] The picture could not be read:', error.message);
+    return Buffer.alloc(0);
   }
   return Buffer.concat(chunks);
 }
