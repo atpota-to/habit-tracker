@@ -213,7 +213,7 @@ export function useSupportInfo() {
       }
       try {
         setStarting(true)
-        if (await mayLeave()) startCheckout(oauthClient, plan)
+        if (await mayLeave()) await startCheckout(oauthClient, plan)
         else setStarting(false)
       } catch (e) {
         setStarting(false)
@@ -225,7 +225,7 @@ export function useSupportInfo() {
 
   const manage = useCallback(async () => {
     try {
-      if (await mayLeave()) openBillingPortal(oauthClient)
+      if (await mayLeave()) await openBillingPortal(oauthClient)
     } catch (e) {
       pushToast(e?.message || 'Couldn’t open billing. Try again.', 'error')
     }

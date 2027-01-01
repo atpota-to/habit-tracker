@@ -28,7 +28,8 @@ const { readSpace, parseSpaceUri, evictCredentials } = require('../../lib/spaces
 const { hostErrorCode } = require('../../lib/host-answer');
 
 const MAX_COLLECTIONS = 8;
-// The function is stopped at 30 s (vercel.json). What hasn't come by then is unread.
+// The function is stopped at 30 s (vercel.json). What hasn't come by this long
+// after the request did, its session included, is unread.
 const READ_MS = 25 * 1000;
 
 module.exports = async (req, res) => {
@@ -45,6 +46,7 @@ module.exports = async (req, res) => {
     return res.status(405).json({ success: false, error: 'Method not allowed' });
   }
 
+  const until = Date.now() + READ_MS;
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -85,7 +87,7 @@ module.exports = async (req, res) => {
     // One credential and one writer list for every collection asked for.
     const { records, members, partial, failures } = await readSpace(session, userDid, parsed.spaceUri, collections, {
       dids,
-      until: Date.now() + READ_MS,
+      until,
     });
 
     return res.json({

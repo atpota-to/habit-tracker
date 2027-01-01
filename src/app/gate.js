@@ -12,7 +12,8 @@
 //                (docs/design/account-deletion.md §4.2)
 //   terms        the account has yet to accept this version of the terms
 //                (utils/terms.js#termsDue over `auth.termsAccepted`, what
-//                this launch's own session check said, D-40): before the
+//                this launch's own session check said, D-40, or the last
+//                one's where the app opened ahead of it): before the
 //                store's load is waited for and before first run. Unknown
 //                (offline, a backend that keeps no acceptances) is never due
 //   onboarding   first run: utils/onboarding.js#needsOnboarding (an empty

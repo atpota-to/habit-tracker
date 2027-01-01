@@ -22,6 +22,12 @@ import { APP_NAME, APP_TAGLINE } from '../src/constants/app.js'
 
 export const config = { runtime: 'edge' }
 
+// The page is its address and nothing else, and a deployment starts with an
+// empty cache at the edge, so the edge keeps it a day, and for a week after
+// that answers with the one it has while it asks for another: a link opened
+// now and then doesn't wait for this function to start.
+const KEPT = 'public, max-age=300, s-maxage=86400, stale-while-revalidate=604800'
+
 const esc = (s) =>
   String(s == null ? '' : s)
     .replace(/&/g, '&amp;')
@@ -119,6 +125,6 @@ export default function handler(req) {
 
   return new Response(html, {
     status: 200,
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' },
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': KEPT },
   })
 }

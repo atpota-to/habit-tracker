@@ -4,7 +4,7 @@ import { useAvatarUrl } from './useAvatarUrl.js'
 import { useTrackers, saveProfile, importBskyProfile, getBskyProfileRecord } from '../state/trackerStore.js'
 import { useOnline } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { uploadBlobImage } from '../utils/images.js'
+import { AVATAR, uploadBlobImage } from '../utils/images.js'
 import { effectiveProfile } from '../utils/profile.js'
 
 /**
@@ -41,9 +41,10 @@ export function useImageDraft(savedUrl = null) {
  * A profile field's blob from an image draft: the uploaded blob ref for a
  * picked file (needs a connection; throws when the upload fails), null for
  * 'remove' (saveProfile clears a null field), undefined when unchanged.
+ * `size` is utils/images.js's AVATAR for an avatar.
  */
-export async function blobForDraft(oauthClient, draft) {
-  if (draft instanceof File) return uploadBlobImage(oauthClient, draft)
+export async function blobForDraft(oauthClient, draft, size) {
+  if (draft instanceof File) return uploadBlobImage(oauthClient, draft, size)
   if (draft === 'remove') return null
   return undefined
 }
@@ -144,7 +145,7 @@ export function useProfileDraft() {
       const fields = {}
       if (displayName !== savedName) fields.displayName = displayName.trim() || null
       if (description !== savedBio) fields.description = description.trim() || null
-      const a = await blobForDraft(oauthClient, avatar.draft)
+      const a = await blobForDraft(oauthClient, avatar.draft, AVATAR)
       if (a !== undefined) fields.avatar = a
       const b = await blobForDraft(oauthClient, banner.draft)
       if (b !== undefined) fields.banner = b
@@ -215,7 +216,7 @@ export async function commitOnboardingProfile({ mode, displayName = '', descript
   if (dn) fields.displayName = dn
   if (ds) fields.description = ds
   try {
-    if (avatarDraft instanceof File) fields.avatar = await uploadBlobImage(oauthClient, avatarDraft)
+    if (avatarDraft instanceof File) fields.avatar = await uploadBlobImage(oauthClient, avatarDraft, AVATAR)
     else if (mode === 'import' && bsky?.avatar) fields.avatar = bsky.avatar
   } catch {
     // The upload needs a connection; keep the text fields regardless.

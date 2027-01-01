@@ -8,8 +8,8 @@
 //
 //   usePhotoUrl(did, img)   the display URL of one stored photo, read from its
 //     owner's PDS (utils/images.js#resolveImageUrl, cached per DID; NET).
-//     `{ src, failed, fail }`: `src` is null while it resolves or offline, and
-//     `fail()` is the <img>'s onError.
+//     `{ src, failed, fail }`: `src` is null while it resolves, or offline
+//     where this device doesn't keep it, and `fail()` is the <img>'s onError.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useImageDrafts } from './useImageDrafts.js'
 import { resolveImageUrl } from '../utils/images.js'

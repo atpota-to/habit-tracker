@@ -65,6 +65,9 @@
 //                     checkAccounts(), signOutAccount(), forgetAccount(),
 //                     updateProfiles() and signOut() carrying on as the next
 //                     one, against a fake backend; never a token in the list
+//                     A launch on the saved session: what it waits for, that
+//                     nothing with the token leaves before the check is
+//                     answered, and what each answer then does
 //   utils/signInIdentity.js  what a typed handle is, the host a PDS signs in
 //                     at, an identity from a profile, and their words
 //                     ("Continue at bsky.social", "Is this you?")
@@ -77,7 +80,9 @@
 //                     while a new build installs, reloads when that build
 //                     takes control, fails open on every budget (a download
 //                     it gave up on waits for a calm moment), and never
-//                     holds once sealed; the reload's mark for the build it
+//                     holds once sealed; index.html's copy of its check,
+//                     that script over the same fakes and the gate going on
+//                     from it; the reload's mark for the build it
 //                     loads (the words carried over, the reveal wanted, both
 //                     ending when the app is drawn); isUpdateSealed, and
 //                     the seal said to subscribers every time, once
@@ -1769,6 +1774,11 @@ await group('auth · the accounts on this device, pure (P9.1)', () => {
   list = A.rememberAccount(crowd, { did: 'did:plc:new' }, t0 + 5)
   ok(list.length === 12 && !list.some((e) => e.did === 'did:plc:n3'), 'past twelve, the oldest signed-out one goes first')
   ok(A.markSignedOut([a, b], 'did:plc:b').find((e) => e.did === 'did:plc:b').signedOut === true, 'signed out, still listed')
+  const over = A.markSignedOut([a, b], 'did:plc:b', { ended: true })
+  const ofB = (list) => list.find((e) => e.did === 'did:plc:b')
+  ok(ofB(over).signedOut === true && ofB(over).ended === true, 'a session that ended by itself is signed out, and says so')
+  ok(ofB(A.markSignedOut(over, 'did:plc:b')).ended === undefined, '…until someone signs out of it')
+  ok(ofB(A.rememberAccount(over, { did: 'did:plc:b' }, t0)).ended === undefined, '…or back in')
   ok(eq(A.forgetAccountEntry([a, b], 'did:plc:b').map((e) => e.did), ['did:plc:a']), 'forgotten')
   list = A.refreshAccounts([b, c], { 'did:plc:c': { handle: 'c3.test', avatar: 'https://cdn/c' } })
   const c3 = list.find((e) => e.did === 'did:plc:c')
@@ -1816,9 +1826,9 @@ await group('auth · the sign-in nonce, pure (A4)', () => {
 
 // The client itself, bundled with its backend URL set, against a fake
 // window, storage and backend: the sign-in fixation of A4.
-async function bundleOAuthClient() {
+async function bundleOAuthClient(file = 'oauth-client-backend.js') {
   const out = await esbuild.build({
-    entryPoints: [path.join(ROOT, 'oauth-client-backend.js')],
+    entryPoints: [path.join(ROOT, file)],
     bundle: true,
     write: false,
     format: 'esm',
@@ -2127,6 +2137,202 @@ if (esbuild) {
       }
     }
   })
+
+  await group('auth · a launch on the saved session, its check still out', async () => {
+    const { BackendOAuthClient } = await bundleOAuthClient()
+    const m = new Map()
+    const local = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size } }
+    const saved = {}
+    for (const k of ['window', 'document', 'localStorage', 'sessionStorage', 'fetch', 'navigator']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+    const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+    const at = (search = '') => put('window', { location: { origin: 'https://app.test', href: `https://app.test/trackers${search}`, pathname: '/trackers' }, history: { replaceState: () => {} } })
+    put('localStorage', local)
+    put('sessionStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
+    const A = 'did:plc:a'
+    const HOST = 'https://pds.test'
+    const PROFILE = `tracker-backend-profile-${A}`
+    const TOKEN = `tracker-backend-session-${A}`
+    const good = { authenticated: true, user: { did: A, handle: 'a.test', displayName: 'A', avatar: null }, pds: HOST, capabilities: { terms: true, spaces: true }, terms: { accepted: 3 }, grants: null, email: null }
+    const refused = (code = 'FRONTEND_SESSION_INVALID') => ({ status: 401, body: { success: false, authenticated: false, code } })
+    // Every request, in order; the session's are answered by hand.
+    let asked = []
+    let out = []
+    put('fetch', (url, init) => {
+      const u = new URL(String(url))
+      asked.push(`${u.host === 'pds.test' ? 'host ' : ''}${u.pathname.split('/').pop()}${init?.headers?.Authorization ? ` ${init.headers.Authorization.slice(7)}` : ''}`)
+      const res = (status, body) => ({ ok: status < 400, status, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) })
+      if (u.pathname === '/oauth/session') return new Promise((yes, no) => out.push((a) => (a instanceof Error ? no(a) : yes(res(a.status || 200, a.status ? a.body : a)))))
+      if (u.host === 'pds.test') return Promise.resolve(res(200, { records: [] }))
+      return Promise.resolve(res(200, { success: true, data: { records: [] } }))
+    })
+    const tick = async (n = 12) => {
+      for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r))
+    }
+    let confirmed = {} // the profile as the client itself keeps it
+    const keep = (over = {}) => local.setItem(PROFILE, JSON.stringify({ ...confirmed, ...over }))
+    const fresh = (over) => {
+      m.clear()
+      asked = []
+      out = []
+      at()
+      local.setItem('tracker-backend-did', A)
+      local.setItem(TOKEN, 'T1')
+      keep(over)
+      const c = new BackendOAuthClient()
+      c.told = 0
+      c.onChange(() => c.told++)
+      return c
+    }
+    const open = async (over) => {
+      const c = fresh(over)
+      const r = await c.initialize({ ahead: async () => true })
+      return { c, r }
+    }
+    const list = (c, collection = 'app.ethogram.number') => c.agent.com.atproto.repo.listRecords({ repo: A, collection })
+    const end = (p) => p.then((v) => ({ v }), (e) => ({ e }))
+    try {
+      let c = fresh()
+      const first = c.initialize()
+      out.shift()(good)
+      await first
+      confirmed = JSON.parse(local.getItem(PROFILE))
+      // A good answer: nothing was sent before it, and nothing is said of it.
+      let given = null
+      c = fresh()
+      const went = await c.initialize({ ahead: async (did, prof) => ((given = [did, prof.terms.accepted]), true) })
+      ok(went.authenticated && !went.offline && eq(given, [A, 3]), 'open before the answer, as the one it says')
+      ok(c.session.handle === 'a.test' && c.capabilities.spaces === true && c.termsAtLaunch === 3 && c.pds === null && !c.offline && !c.needsSignIn, 'on what the last answer said, but for the host')
+      ok(eq(asked, ['session T1']) && c.settled() instanceof Promise, 'asked once, and not settled')
+      const { session } = c
+      const calls = [list(c), c.agent.ownReads().com.atproto.repo.listRecords({ repo: A, collection: 'app.ethogram.list' }), c.readSpace('at:space/x', []), c.askSession(), c.agent.com.atproto.repo.putRecord({ repo: A, collection: 'app.ethogram.number', rkey: 'x', record: {} }), c.agent.uploadBlob(new Uint8Array(1), { encoding: 'image/png' })].map(end)
+      const again = c.revalidate()
+      await tick()
+      ok(eq(asked, ['session T1']), `nothing with the token leaves before it, and a second question joins the first (${asked})`)
+      out.shift()(good)
+      await c.settled()
+      ok(c.settled() === null && c.pds === HOST && c.session === session, 'answered: the host is known, and the session is the same object')
+      ok(c.told === 0, 'and nobody is told of anything')
+      await tick()
+      out.splice(0).forEach((f) => f(good)) // askSession's own
+      await Promise.all([...calls, again])
+      ok(asked.includes('host com.atproto.repo.listRecords') && asked.filter((x) => x.startsWith('proxy')).length === 2, `then they go, an own read to the host (${asked})`)
+
+      // Support's two forms, which the page leaves for.
+      const support = await bundleOAuthClient('src/services/supporterService.js')
+      const posted = []
+      put('document', { createElement: () => ({ inputs: {}, appendChild(i) { this.inputs[i.name] = i.value }, submit() { posted.push(`${new URL(this.action).pathname.split('/').pop()} ${this.inputs.session_token}`) } }), body: { appendChild: () => {} } }) // prettier-ignore
+      for (const [a, sent] of [[good, ['create-checkout-session T1', 'create-portal-session T1']], [refused(), []]]) {
+        ;({ c } = await open())
+        posted.length = 0
+        const forms = [() => support.startCheckout(c, 'monthly'), () => support.openBillingPortal(c)].map((f) => end(Promise.resolve().then(f)))
+        await tick()
+        ok(!posted.length, 'neither leaves before the answer')
+        out.shift()(a)
+        const errors = (await Promise.all(forms)).filter((f) => f.e).length
+        ok(eq(posted, sent) && errors === 2 - sent.length, `${sent.length ? 'then both do' : 'nor ever, for a session that is over'} (${posted})`)
+        if (!sent.length) ok((await end(support.startCheckout(c, 'monthly'))).e && !posted.length, 'pressed again, either')
+      }
+
+      // One that says something new lands as it does on a running page.
+      ;({ c } = await open())
+      out.shift()({ ...good, user: { ...good.user, handle: 'new.test' }, capabilities: { terms: true, spaces: false }, terms: { accepted: 1 } })
+      ok((await c.settled()) === true && c.session.handle === 'new.test' && c.capabilities.spaces === false && c.told === 1, 'a new name, or what this server offers: said once')
+      ok(c.termsAtLaunch === 3 && JSON.parse(local.getItem(PROFILE)).terms.accepted === 1, 'terms due after all aren’t asked for now, and are in the profile for the next launch')
+
+      // Waiting as before, when it must.
+      const waits = async (c2, opts) => {
+        let back = null
+        const p = c2.initialize(opts).then((r) => (back = r))
+        await tick()
+        const waited = back === null
+        out.shift()(good)
+        await p
+        return waited && back.authenticated && c2.settled() === null && c2.pds === HOST
+      }
+      ok(await waits(fresh(), undefined), 'nobody to say it may: it waits')
+      ok(await waits(fresh(), { ahead: async () => false }), 'told it may not: it waits')
+      ok(await waits(fresh(), { ahead: () => Promise.reject(new Error('x')) }), 'no telling: it waits')
+      ok(await waits(fresh(), { ahead: () => new Promise(() => {}) }), 'the answer first: taken as it always was')
+      const never = async () => ok(false, 'never asked')
+      ok(await waits(fresh({ ended: true }), { ahead: never }), 'a session known to be over waits')
+      ok(await waits(fresh({ session: { did: 'did:plc:b' } }), { ahead: never }), 'and a profile of someone else’s')
+      c = fresh()
+      local.removeItem(PROFILE)
+      ok(await waits(c, { ahead: never }), 'and none at all')
+      c = fresh()
+      at('?session=Z&did=did:plc:z')
+      ok(await waits(c, { ahead: never }), 'and anything of a sign-in on the address')
+      c = fresh()
+      put('navigator', { onLine: false })
+      const off = await c.initialize({ ahead: never })
+      ok(off.offline && c.settled() === null && !asked.length, 'offline is offline')
+      Object.defineProperty(globalThis, 'navigator', saved.navigator)
+
+      // Over.
+      ;({ c } = await open())
+      let waiting = [end(list(c)), end(c.agent.ownReads().com.atproto.repo.getRecord({ repo: A, collection: 'x.y', rkey: 'self' }))]
+      out.shift()(refused())
+      ok((await c.settled()) === false && c.needsSignIn && c.signInReason === 'expired' && !c.offline && c.told === 1 && c.session.did === A, 'a session that is over: the page keeps its account, and asks to sign in')
+      const [x, y] = await Promise.all(waiting)
+      ok(x.e?.code === 'FRONTEND_SESSION_INVALID' && x.e.status === 401 && y.e?.code === 'FRONTEND_SESSION_INVALID' && eq(asked, ['session T1']), 'what waited is refused without being sent')
+      ok(JSON.parse(local.getItem(PROFILE)).ended === true && local.getItem(TOKEN) === 'T1', 'the next launch is told to wait for its answer')
+      const next = new BackendOAuthClient()
+      const p2 = next.initialize({ ahead: never })
+      out.shift()(refused())
+      const shown = await p2
+      ok(!shown.authenticated && !local.getItem(TOKEN), 'and shows the sign-in, as it always did')
+      ;({ c } = await open())
+      out.shift()({ ...good, user: { did: 'did:plc:b', handle: 'b.test' } })
+      ok((await c.settled()) === false && c.session.did === A && c.signInReason === 'expired' && JSON.parse(local.getItem(PROFILE)).session.did === A, 'a token that turns out to be someone else’s is no session of this account')
+
+      // No answer.
+      for (const [what, a] of [['a 503', { status: 503, body: {} }], ['no network', new TypeError('Failed to fetch')], ['a page that isn’t the answer', { status: 200, body: {} }]]) {
+        ;({ c } = await open())
+        waiting = end(list(c))
+        await tick()
+        ok(!c.offline && c.told === 0, `${what}: nothing is said while it is out`)
+        out.shift()(a)
+        ok((await c.settled()) === true && c.offline && !c.needsSignIn && c.told === 1, `${what}: as a launch with no answer`)
+        ok(!(await waiting).e && !JSON.parse(local.getItem(PROFILE)).ended, `${what}: and calls go`)
+        out.splice(0).forEach((f) => f(good))
+        await tick()
+      }
+
+      // Another tab signed in to this account again meanwhile.
+      ;({ c } = await open())
+      waiting = end(list(c))
+      local.setItem(TOKEN, 'T2')
+      out.shift()(refused())
+      await tick()
+      ok(c.settled() && eq(asked, ['session T1', 'session T2']), 'a token another tab put there is asked about')
+      out.shift()(good)
+      ok((await c.settled()) === true && !c.needsSignIn && c.pds === HOST, 'and is the session')
+      await waiting
+      ok(asked.at(-1) === 'proxy T2', 'what waited goes with it')
+
+      // Deleted on another device, and signed out here, in the gap.
+      ;({ c } = await open())
+      const told = []
+      c.onDataDeleted(async (did) => (told.push(did), c.eraseAccount(did)))
+      waiting = end(list(c))
+      out.shift()(refused('DATA_DELETED'))
+      ok((await c.settled()) === false && eq(told, [A]) && /Not authenticated/.test((await waiting).e?.message) && !c.needsSignIn && eq(asked, ['session T1']), 'deleted elsewhere: this device hears it, and what waited never goes')
+      ok(local.getItem(PROFILE) === null, 'nothing of it is put back')
+      for (const a of [good, refused(), new Error('down')]) {
+        ;({ c } = await open())
+        waiting = end(list(c))
+        const gone = c.settled()
+        c.eraseAccount(A)
+        out.shift()(a)
+        ok((await gone) === false && c.settled() === null && /Not authenticated/.test((await waiting).e?.message) && !c.session && local.getItem(PROFILE) === null && !c.offline && !c.needsSignIn, 'gone from here before the answer: it changes nothing')
+      }
+    } finally {
+      for (const [k, d] of Object.entries(saved)) {
+        if (d) Object.defineProperty(globalThis, k, d)
+        else delete globalThis[k]
+      }
+    }
+  })
 }
 
 await group('share · /s never forwards the OAuth trip’s params (A4)', async () => {
@@ -2269,6 +2475,110 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
     await wait(T.FOUND_GRACE_MS + 30)
     updateGate.startUpdateGate({ sw, search: '', online: true, reload: () => r2.reloads++ })
     ok(sw.reg.updates === 1 && st() === 'clear', 'starts once: later calls change nothing')
+  })
+
+  await group('updateGate · index.html’s check, and the gate going on from it', async () => {
+    const html = readFileSync(path.join(ROOT, 'index.html'), 'utf8')
+    const head = html.slice(0, html.indexOf('</head>'))
+    ok(head.includes(`<script>${updateGate.UPDATE_CHECK_SCRIPT}</script>`), 'index.html carries UPDATE_CHECK_SCRIPT verbatim, in its head')
+    ok(head.indexOf(updateGate.UPDATE_CHECK_SCRIPT) < head.indexOf('ui-theme'), 'before the other scripts there')
+    // What the script leaves on a page, over the same fakes.
+    const early = (sw, { search = '', online = true, storage = memory() } = {}) => {
+      const window = {}
+      new Function('navigator', 'location', 'sessionStorage', 'window', updateGate.UPDATE_CHECK_SCRIPT)({ ...(sw ? { serviceWorker: sw } : {}), onLine: online }, { search }, storage, window)
+      return window[updateGate.UPDATE_CHECK_KEY] || null
+    }
+    let sw = new Container()
+    sw.controller = null
+    ok(early(sw) === null && early(null) === null, 'no worker, or a page it didn’t answer: asks nothing')
+    sw = new Container()
+    ok(early(sw, { online: false }) === null, 'nor offline')
+    for (const q of ['?signin=n1&session=t&did=did:plc:me', '?error=access_denied', '?tab=1&signin=n1', '?error'])
+      ok(early(sw, { search: q }) === null, `nor on the OAuth trip’s way back (${q})`)
+    const guarded = memory()
+    guarded.setItem('tracker-update-reload', String(Date.now() - 10_000))
+    ok(early(sw, { storage: guarded }) === null, 'nor within a minute of a reload the gate made')
+    ok(early(sw, { storage: { getItem: () => { throw new Error('denied') } } }) === null && sw.asked === 0, 'nor where the mark can’t be read') // prettier-ignore
+    guarded.setItem('tracker-update-reload', String(Date.now() - 120_000))
+    ok(early(sw, { storage: guarded }) && early(sw, { search: '?ref=error&tab=session' }), 'an old mark, or those words in another param, don’t stop it')
+
+    sw = new Container()
+    let answer
+    sw.reg.onUpdate = () => new Promise((r) => (answer = r))
+    let e = early(sw)
+    await wait(5)
+    ok(sw.reg.updates === 1 && !e.done && !e.worker, 'asks at once')
+    begin({ sw, early: e })
+    await wait(5)
+    ok(held() && sw.reg.updates === 1, 'the gate holds for that check, and asks no second one')
+    answer()
+    await wait(T.FOUND_GRACE_MS + 20)
+    ok(st() === 'clear' && e.done > 0, 'and clears once it found nothing')
+
+    sw = new Container()
+    e = early(sw)
+    await wait(T.FOUND_GRACE_MS + 15)
+    begin({ sw, early: e })
+    await wait(4)
+    ok(st() === 'clear' && sw.reg.updates === 1, 'over, and the beat after it gone by: no more waiting')
+
+    sw = new Container()
+    sw.reg.onUpdate = () => new Promise(() => {})
+    e = early(sw)
+    const { CHECK_MS } = T
+    T.CHECK_MS = 300 // room either way: 60 ms after the gate starts, or 310
+    await wait(250)
+    begin({ sw, early: e })
+    await wait(180)
+    ok(st() === 'clear', 'one that never answers is given CHECK_MS from when it was asked')
+    T.CHECK_MS = CHECK_MS
+
+    sw = new Container()
+    sw.reg.onUpdate = () => Promise.reject(new TypeError('Failed to fetch'))
+    e = early(sw)
+    await wait(5)
+    ok(e.done > 0, 'one that fails is over')
+    begin({ sw, early: e })
+    await wait(T.FOUND_GRACE_MS + 15)
+    ok(st() === 'clear', 'and clears')
+
+    // A new build found before the app's code ran: still installing, waiting,
+    // between the two and in charge, in charge, or dead.
+    const found = async (upTo) => {
+      const sw = new Container()
+      sw.reg.onUpdate = async () => void sw.reg.arrive()
+      const e = early(sw)
+      await wait(5)
+      const w = e.worker
+      upTo(w, sw)
+      const r = begin({ sw, early: e })
+      await wait(5)
+      return { sw, w, r }
+    }
+    const take = (w, sw) => {
+      sw.reg.installing = sw.reg.waiting = null
+      w.to('activating')
+      sw.controller = w
+      sw.emit('controllerchange')
+    }
+    for (const [what, upTo] of [
+      ['installing', () => {}],
+      ['installed and waiting', (w, sw) => ((sw.reg.installing = null), (sw.reg.waiting = w), w.to('installed'))],
+      ['activating', (w, sw) => ((sw.reg.installing = null), w.to('activating'))],
+    ]) {
+      const { sw, w, r } = await found(upTo)
+      ok(st() === 'holding' && r.reloads === 0, `${what}: held`)
+      take(w, sw)
+      ok(r.reloads === 1 && st() === 'reloading' && held(), `${what}: and reloads when it takes control`)
+    }
+    const quick = await found(take)
+    ok(quick.r.reloads === 1 && st() === 'reloading' && held() && updateGate.wantsUpdateReveal(), 'already in charge: reloads at once, the boot screen still up')
+    ok(quick.r.storage.getItem('tracker-update-reload') != null && quick.r.storage.getItem('tracker-update-reveal') != null, 'with both of the reload’s marks')
+    ok(quick.sw.reg.count('updatefound') === 1 && quick.w.count('statechange') === 0, 'and nothing of the gate’s left listening')
+    const dead = await found((w, sw) => ((sw.reg.installing = null), w.to('redundant')))
+    await wait(T.FOUND_GRACE_MS + 10)
+    ok(st() === 'clear' && dead.r.reloads === 0, 'its install failed: clear, and the old build is drawn')
+    updateGate.__resetUpdateGate()
   })
 
   await group('updateGate · a new build installs behind the boot screen', async () => {
@@ -2705,7 +3015,7 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
 
   await group('versionService · a new worker left waiting is let in, and an update the gate gave up on waits', async () => {
     const version = await load('src/utils/versionService.js')
-    const names = ['window', 'document', 'navigator', 'setInterval', 'PerformanceObserver']
+    const names = ['window', 'document', 'navigator', 'caches', 'setInterval', 'PerformanceObserver']
     const saved = Object.fromEntries(names.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]))
     const sw = new Container()
     let reloads = 0
@@ -2777,6 +3087,29 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
       w.to('installed')
       for (let i = 0; i < 50 && asked.length < 3; i++) await wait(20)
       ok(asked.length === 3, 'and so does one in a browser that can’t watch them')
+      // One that failed: the kept pictures make way where it was for want of room.
+      let pictures = true
+      let full = false
+      define('caches', {
+        has: async () => pictures,
+        open: async () => ({ keys: async () => [], delete: async () => true, put: async () => { if (full) throw new DOMException('no room', 'QuotaExceededError') } }), // prettier-ignore
+        delete: async () => ((pictures = false), true),
+      })
+      w = sw.reg.arrive(worker())
+      w.to('redundant')
+      await wait(20)
+      ok(pictures, 'an install that failed with room to spare leaves the kept pictures')
+      full = true
+      w = sw.reg.arrive(worker())
+      w.to('installed')
+      w.to('redundant')
+      await wait(20)
+      ok(pictures, 'and so does one in place, as the next takes over from it')
+      w = sw.reg.arrive(worker())
+      w.to('redundant')
+      await wait(20)
+      ok(!pictures, 'one with no room has them go, for the next try')
+      asked.length = 3
       // One an earlier page left waiting.
       const next = new Container()
       next.reg.waiting = worker('installed')

@@ -17,11 +17,10 @@
 import { ATGRP, TRACKER_SPACE_TYPE } from '../constants/groups.js'
 import { POLICY } from '../constants/spaces.js'
 import { generateTid } from '../utils/tid.js'
-import { prepareImage } from '../utils/images.js'
+import { AVATAR, prepareImage } from '../utils/images.js'
 import { parseSpaceUri } from '../utils/spaceUri.js'
 import {
   aboutRecord,
-  buildRoster,
   roleRecord,
   ruleRecord,
   configRecord,
@@ -84,19 +83,21 @@ export async function loadProfile(oauthClient, groupDid) {
 }
 
 /**
- * A group's roster, from its members space: what the group wrote (roles,
- * memberships, the space index, rules) from its own repo, and each member's
- * confirmation from theirs. Two reads, so the writers are each asked for one
- * collection, not five.
+ * What the group wrote in its members space (roles, memberships, the space
+ * index, rules), from its own repo, and one person's confirmation from theirs:
+ * two hosts, whatever the group's size. A group's repo read in part would be a
+ * group with something missing, so that is a failed read.
  */
-export async function loadRoster(oauthClient, groupDid) {
-  const space = membersSpaceOf(groupDid)
-  const [own, confirmations] = await Promise.all([
-    readAcrossMembers(oauthClient, space, [ATGRP.role, ATGRP.membership, ATGRP.space, ATGRP.rule], { dids: [groupDid] }),
-    readAcrossMembers(oauthClient, space, [ATGRP.confirmation]),
-  ])
-  const roster = buildRoster([...(own?.records || []), ...(confirmations?.records || [])], groupDid)
-  return { ...roster, partial: !!(own?.partial || confirmations?.partial) }
+export async function loadRoster(oauthClient, groupDid, me) {
+  const out = await readAcrossMembers(oauthClient, membersSpaceOf(groupDid), [ATGRP.role, ATGRP.membership, ATGRP.space, ATGRP.rule, ATGRP.confirmation], { dids: [...new Set([groupDid, me].filter(Boolean))] })
+  const failed = (out?.failures || []).find((f) => f.did === groupDid && f.collection !== ATGRP.confirmation)
+  if (failed) throw new Error(failed.error || 'The group’s host didn’t answer.')
+  return out
+}
+
+/** Every member's confirmation, each from their own repo: as many hosts as the group has members on. */
+export async function loadConfirmations(oauthClient, groupDid) {
+  return readAcrossMembers(oauthClient, membersSpaceOf(groupDid), [ATGRP.confirmation])
 }
 
 /** Ask to join, or redeem an invite. Resolves the host's { status, request?, membership? }. */
@@ -251,7 +252,7 @@ const AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 
 /** Upload a picture for the group, as the group. Resolves the blob ref for its about record. */
 export async function uploadGroupAvatar(oauthClient, groupDid, file) {
-  let prepared = await prepareImage(file)
+  let prepared = await prepareImage(file, AVATAR)
   if (!AVATAR_TYPES.includes(prepared.type)) {
     // A small GIF or HEIC passes prepareImage as it is; org.atgrp.about takes three types.
     const bitmap = await createImageBitmap(prepared)
