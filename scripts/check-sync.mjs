@@ -877,13 +877,13 @@ check('the day a capped read stopped in', () => {
   eq(reachedDay([{ createdAt: '2026-10-18T10:00:00.000Z' }], {}), '2026-10-18')
 })
 
-/** Holds the source's reads until `release()`. */
-function hold(host, collection) {
+/** Holds the source's reads until `release()`; its answers, with 'listed'. */
+function hold(host, collection, when = 'reads') {
   let release
   const gate = new Promise((r) => (release = r))
   let asked
   const reached = new Promise((r) => (asked = r))
-  host.reads = async (c) => {
+  host[when] = async (c) => {
     if (c !== collection) return
     asked()
     await gate
@@ -891,7 +891,7 @@ function hold(host, collection) {
   return {
     reached,
     release() {
-      host.reads = null
+      host[when] = null
       release()
     },
   }
@@ -978,6 +978,49 @@ check('…nor leave days behind of a tracker deleted meanwhile', async () => {
   await d.store.deleteTracker(d.tracker(uri))
   await land()
   eq([w.host.all(TC.number), hostDays(w.host, uri), d.days(uri)], [[], {}, {}])
+  d.close()
+})
+
+// A book saved as a launch's own sync is reading the shelf: that read may have
+// begun before it, so what the save counts waits for it, and isn't dropped.
+check('a count asked for while the tracker is being read is made after it', async () => {
+  const w = world({ records: { [TC.number]: { listens: connected() } } })
+  const uri = w.uri('number', 'listens')
+  plays(w.host, ['2026-10-16'], 1)
+  const d = await w.device().open()
+  const rows = () => w.host.all(PLAY).map(({ rkey, value }) => ({ uri: `at://${w.did}/${PLAY}/${rkey}`, value }))
+  // Held once it is made up, so what it answers is from before they were written.
+  const h = hold(w.host, PLAY, 'listed')
+  const sync = d.store.refreshConnection(d.tracker(uri))
+  await h.reached
+  plays(w.host, ['2026-10-17'], 1)
+  const older = rows()
+  plays(w.host, ['2026-10-18'], 2)
+  d.store.syncLibraryCount(d.tracker(uri), older)
+  d.store.syncLibraryCount(d.tracker(uri), rows())
+  eq(d.days(uri), { '2026-10-16': 1 }, 'nothing while it reads')
+  h.release()
+  await sync
+  await d.settle()
+  eq(hostDays(w.host, uri), { '2026-10-16': 1, '2026-10-17': 1, '2026-10-18': 2 }, 'the newest asked for, on the host')
+  eq(d.days(uri), hostDays(w.host, uri), 'on screen')
+  d.close()
+})
+
+check('…unless it counts something else by then', async () => {
+  const w = world({ records: { [TC.number]: { listens: connected() } } })
+  const uri = w.uri('number', 'listens')
+  plays(w.host, ['2026-10-16'], 1)
+  const d = await w.device().open()
+  const h = hold(w.host, PLAY)
+  const sync = d.store.refreshConnection(d.tracker(uri))
+  await h.reached
+  d.store.syncLibraryCount(d.tracker(uri), [{ uri: 'x', value: { playedTime: '2026-10-17T10:00:00.000Z' } }])
+  await d.store.disconnectTracker(d.tracker(uri))
+  h.release()
+  await sync
+  await d.settle()
+  eq(hostDays(w.host, uri), { '2026-10-16': 1 })
   d.close()
 })
 

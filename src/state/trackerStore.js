@@ -483,6 +483,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   _saidUnstored = false
   _counterState.clear()
   _syncing.clear()
+  _countNext.clear()
   _recount.clear()
   _here = NOTHING_HERE
   _graphRead = null
@@ -1445,6 +1446,10 @@ export const refresh = resync
 // no other day is taken away either.
 
 const _syncing = new Set() // tracker URIs with an in-flight sync (de-dupe)
+// A count asked for with its records (syncLibraryCount) while a sync of the
+// same tracker was reading: that sync may have begun before a book was saved,
+// so the count is made when it ends, from the newest records given.
+const _countNext = new Map() // tracker URI -> { conn, history, records, capped }
 // Tracker URIs told to count another way, not counted again yet. Kept on the
 // device (persistHere): the next page counts them when this one goes before
 // it could.
@@ -1471,7 +1476,11 @@ export async function syncConnectedTracker(tracker, { history = false, from = nu
   const conn = cur.value?.connection
   // One that is archived, or past the free limit, waits: its days are counted
   // once it is back.
-  if (!conn?.collection || isReadOnly(cur) || _syncing.has(cur.uri)) return { ok: false }
+  if (!conn?.collection || isReadOnly(cur)) return { ok: false }
+  if (_syncing.has(cur.uri)) {
+    if (Array.isArray(given)) _countNext.set(cur.uri, { conn, history, records: given, capped: givenCapped })
+    return { ok: false }
+  }
   _syncing.add(cur.uri)
   let changedMeanwhile = false
   try {
@@ -1597,8 +1606,12 @@ export async function syncConnectedTracker(tracker, { history = false, from = nu
     return { ok: false } // transient — next resync retries
   } finally {
     _syncing.delete(cur.uri)
-    // The sync asked for by the change came while this one was reading.
-    if (changedMeanwhile) syncConnectedTracker(cur).catch(() => {})
+    const next = _countNext.get(cur.uri)
+    _countNext.delete(cur.uri)
+    // The sync asked for by the change came while this one was reading, or the
+    // count from records read meanwhile, of what the tracker still counts.
+    if (next && sameConnection(currentTracker(cur.uri)?.value?.connection, next.conn)) syncConnectedTracker(cur, next).catch(() => {})
+    else if (changedMeanwhile) syncConnectedTracker(cur).catch(() => {})
   }
 }
 

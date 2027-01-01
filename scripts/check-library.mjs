@@ -6,7 +6,8 @@
  * this app doesn't own kept), the plan of a film's writes in order, the
  * catalogue answers as the sheets read them, the bare dates Popfeed stores
  * read as the day they name, west of Greenwich too, and which read of a
- * library its page keeps (state/libraryStore.js, bundled with esbuild).
+ * library its page keeps and what it shows after a save
+ * (state/libraryStore.js, bundled with esbuild).
  *
  *   node scripts/check-library.mjs     → exits 0, prints a line per group
  */
@@ -489,7 +490,7 @@ if (esbuild) {
   const stub = {
     'src/services/libraryService.js': `const F = globalThis.__lib
 export const listCollections = (agent, did) => new Promise((resolve, reject) => F.reads.push({ did, resolve, reject }))
-export const runOps = async () => ({ ok: true, written: [] })`,
+export const runOps = (agent, did, ops) => F.run(ops, did)`,
     'src/state/syncStore.js': 'export const useOnline = () => globalThis.__lib.online !== false',
     'src/state/trackerStore.js': `const F = globalThis.__lib
 export const networkAccount = () => (F.did ? { did: F.did, agent: {} } : null)
@@ -524,12 +525,47 @@ export const syncLibraryCount = (t, rows) => F.counts.push(rows.map((r) => r.uri
     ],
   })
   const S = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
-  const shelf = (uri) => ({ 'buzz.bookhive.book': { records: [{ uri, value: {} }], capped: false } })
+  const BOOK = L.BOOKHIVE_BOOK
+  const shelf = (...rows) => ({ [BOOK]: { records: rows.map((r) => (typeof r === 'string' ? { uri: r, value: {} } : r)), capped: false } })
   const settle = () => new Promise((r) => setTimeout(r, 0))
-  const held = () => S.useLibrary('books').records?.['buzz.bookhive.book']?.map((r) => r.uri)
+  const rows = () => S.useLibrary('books').records?.[BOOK]
+  const held = () => rows()?.map((r) => r.uri)
+  // The host's answer to each write, in order: its address and a cid of its own.
+  let cids = 0
+  const landed = async (ops, did) => ({ ok: true, written: ops.map((op) => ({ op, uri: `at://${did}/${op.collection}/${op.rkey}`, cid: op.op === 'delete' ? null : `cid${++cids}` })) })
   const fresh = (did = 'did:plc:me') => {
     S.resetLibraries()
-    Object.assign(F, { did, reads: [], counts: [], effects: [], online: true })
+    Object.assign(F, { did, reads: [], counts: [], effects: [], online: true, run: landed })
+  }
+  const at = (rkey) => `at://did:plc:me/${BOOK}/${rkey}`
+  const kept = (rkey, value, cid = `${rkey}-1`) => ({ uri: at(rkey), cid, value })
+  const HELD = [kept('b', { hiveId: 'bk_b', title: 'Emma' }), kept('a', { hiveId: 'bk_a', title: 'Persuasion' })]
+  const add = (rkey, hiveId) => [{ op: 'create', collection: BOOK, rkey, record: { hiveId } }]
+  /** The shelf as a page read it. */
+  const opened = async () => {
+    fresh()
+    const page = S.loadLibrary('books')
+    F.reads[0].resolve(shelf(...HELD))
+    await page
+    F.counts.length = 0
+  }
+  /** With a global set for a while, and put back as it was. */
+  const during = async (name, value, run) => {
+    const was = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { value, configurable: true })
+    try {
+      return await run()
+    } finally {
+      if (was) Object.defineProperty(globalThis, name, was)
+      else delete globalThis[name]
+    }
+  }
+  /** Has this settled, without waiting for it to? */
+  const answered = async (p) => {
+    let done = false
+    p.then(() => (done = true))
+    await settle()
+    return done
   }
 
   await group('a save’s own read is never one that began before it', async () => {
@@ -545,6 +581,82 @@ export const syncLibraryCount = (t, rows) => F.counts.push(rows.map((r) => r.uri
     F.reads[0].resolve(shelf('before'))
     await page
     ok(same(held(), ['after']) && same(F.counts, [['after']]), 'the older read, last to answer, changes nothing and counts nothing')
+  })
+
+  await group('a save shows what was written, and doesn’t wait for the library to be read again', async () => {
+    await opened()
+    const saved = S.saveLibrary('books', add('c', 'bk_c'))
+    ok((await answered(saved)) && F.reads.length === 2, 'it lets go when the write lands, with the read under way')
+    ok(same(held(), ['c', 'b', 'a'].map(at)) && /^cid/.test(rows()[0].cid) && rows()[1] === HELD[0], 'the new book first, under the cid the host gave it, the others as they were')
+    ok(same(F.counts, [['c', 'b', 'a'].map(at)]), 'and counted')
+    // The read behind it answers 502.
+    F.reads[1].reject(new Error('502'))
+    await settle()
+    const now = S.useLibrary('books')
+    ok(now.status === 'ready' && !now.refreshing && !!L.findBook(rows(), 'bk_c'), 'that read failing loses nothing: adding the book again finds it, and never makes a second')
+
+    await opened()
+    const edit = { hiveId: 'bk_a', title: 'Persuasion', stars: 9 }
+    await S.saveLibrary('books', [{ op: 'put', collection: BOOK, rkey: 'a', record: edit, swap: 'a-1' }])
+    ok(same(held(), ['b', 'a'].map(at)) && rows()[1].value === edit && /^cid/.test(rows()[1].cid), 'an edit in its own place, with the cid the next one names')
+    await S.saveLibrary('books', [{ op: 'delete', collection: BOOK, rkey: 'b', swap: 'b-1' }])
+    ok(same(held(), [at('a')]) && same(F.counts.at(-1), [at('a')]), 'a book removed is gone, and not counted')
+    // What the other app holds stays the truth.
+    F.reads.at(-1).resolve(shelf(kept('d', { hiveId: 'bk_d' }), HELD[1]))
+    await settle()
+    ok(same(held(), ['d', 'a'].map(at)) && same(F.counts.at(-1), ['d', 'a'].map(at)), 'the read behind a save replaces what was shown')
+  })
+
+  await group('a save never loses what the one before it wrote', async () => {
+    await opened()
+    await S.saveLibrary('books', add('c', 'bk_c'))
+    await S.saveLibrary('books', add('d', 'bk_d'))
+    F.reads[1].resolve(shelf(kept('c', { hiveId: 'bk_c' }), ...HELD))
+    await settle()
+    ok(same(held(), ['d', 'c', 'b', 'a'].map(at)), 'the first save’s read, landing after the second wrote, changes nothing')
+    await during('navigator', { onLine: false }, async () => {
+      await S.saveLibrary('books', add('e', 'bk_e'))
+      F.reads[2].resolve(shelf(kept('d', { hiveId: 'bk_d' }), kept('c', { hiveId: 'bk_c' }), ...HELD))
+      await settle()
+      ok(F.reads.length === 3 && same(held(), ['e', 'd', 'c', 'b', 'a'].map(at)), 'nor where the connection went with the answer, and no read could follow')
+    })
+  })
+
+  await group('a save whose answers don’t say what is there waits for the read', async () => {
+    const waits = async (what, run, ops = add('c', 'bk_c')) => {
+      F.run = run
+      const before = F.reads.length
+      const saved = S.saveLibrary('books', ops)
+      ok(!(await answered(saved)) && F.reads.length === before + 1 && !held()?.includes(at('c')), what)
+      F.reads.at(-1).resolve(shelf('after'))
+      ok(same((await saved).ok, (await run(ops, 'did:plc:me')).ok) && same(held(), ['after']), `${what}: what it read`)
+    }
+    await opened()
+    await waits('a plan that failed', async () => ({ ok: false, error: new Error('x'), done: 1 }))
+    await opened()
+    await waits('a write answered with no cid', async (ops, did) => ({ ok: true, written: (await landed(ops, did)).written.map((w) => ({ ...w, cid: null })) }))
+    fresh()
+    await waits('no records held', landed)
+  })
+
+  await group('a save’s answer is never another account’s', async () => {
+    for (const [what, leave, flag] of [
+      ['a switch', () => (F.did = 'did:plc:two')],
+      ['a sign-out', () => ((F.did = null), S.resetLibraries())],
+      ['a deletion', () => {}, 'tracker-deleting-did:plc:me'],
+    ]) {
+      await opened()
+      let land
+      F.run = (ops, did) => new Promise((r) => (land = () => r(landed(ops, did))))
+      const res = await during('localStorage', { getItem: (k) => (k === flag ? '{}' : null), setItem() {}, removeItem() {} }, () => {
+        const saved = S.saveLibrary('books', add('c', 'bk_c'))
+        leave()
+        land()
+        return saved
+      })
+      F.did = 'did:plc:me'
+      ok(res.ok && F.reads.length === 1 && F.counts.length === 0 && !held()?.includes(at('c')), `${what} while it was being written: nothing shown, counted or read`)
+    }
   })
 
   await group('a read begun by one account is never another’s', async () => {
