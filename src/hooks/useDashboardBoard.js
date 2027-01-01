@@ -16,7 +16,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useTrackers } from '../state/trackerStore.js'
 import { useOnline } from '../state/syncStore.js'
 import { boardForKey, liveBoards } from '../utils/dashboard.js'
-import { missingState } from '../utils/trackerPage.js'
+import { missingState } from '../utils/whyMissing.js'
 
 export function useDashboardBoard() {
   const { dashboards, status, loadedAt, settledAt } = useTrackers()
