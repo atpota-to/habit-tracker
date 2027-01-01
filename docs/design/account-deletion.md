@@ -535,7 +535,7 @@ again."
 | `tracker-only-here-<did>` | what only this device knows: a clock on a private tracker, what still has to be counted again | removed | removed |
 | `tracker-checkin-device-<did>`, `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>` | check-in times, Later, Let go | removed | removed |
 | `tracker-spaces-<did>`, `tracker-spaces-support-<did>` | the spaces, and whether they work | removed | removed |
-| `tracker-groups-<did>` | the Atmosphere Groups they are in, with each one's profile (`docs/GROUPS.md`) | removed | removed |
+| `tracker-groups-<did>` | the Atmosphere Groups they are in, with each one's profile and how many members it last had (`docs/GROUPS.md`) | removed | removed |
 | `tracker-bsky-graph-<did>` | who they follow and block on Bluesky, as last read, while that counts here (D-36) | removed | removed |
 | `tracker-counted-<did>` | for each long collection a connected tracker counts, marks of what was last read there: no record and no text of one (`src/state/countedSources.js`) | removed | removed |
 | `tracker-support-<did>` | whether they support the app, and the free limits, as last answered (D-43) | removed | removed |

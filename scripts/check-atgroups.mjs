@@ -2,10 +2,14 @@
 // service sends (src/services/groupService.js, against a fake BFF client):
 // where a group's spaces are, its profile and roster out of a space read, what
 // someone's roles let them do, how they stand with a group, invites, and the
-// records written as the person and as the group.
+// records written as the person and as the group. Then the store
+// (src/state/groupStore.js) over made-up groups: what a launch reads and what
+// waits for a screen, and what it says of somebody who couldn't be read.
 //
 //   node scripts/check-atgroups.mjs
 
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import * as A from '../src/utils/atgroups.js'
 import { ATGRP } from '../src/constants/groups.js'
 
@@ -75,25 +79,23 @@ const ROLES = [
   rec(G, ATGRP.role, 'pacer', { displayName: 'Pace setter', permissions: ['space:org.atgrp.members?skey=self&collection=org.atgrp.membership&action=create', 'space:org.atgrp.inbox?authority=*&skey=self&collection=org.atgrp.invite&action=read_self&action=create'], canAssign: ['member'] }),
   rec(G, ATGRP.role, 'x', { permissions: ['include:org.atgrp.authManageAdmin'] }),
 ]
-const roster = A.buildRoster(
-  [
-    ...ROLES,
-    rec(G, ATGRP.membership, ME, { roles: ['member', 'admin'], createdAt: '2026-11-01T00:00:00Z' }),
-    rec(G, ATGRP.membership, MIRA, { roles: ['member', 'pacer'], createdAt: '2026-11-02T00:00:00Z' }),
-    rec(G, ATGRP.membership, JONAS, { roles: ['member'], createdAt: '2026-11-03T00:00:00Z' }),
-    rec(MIRA, ATGRP.membership, 'did:plc:sneaky', { roles: ['admin'] }),
-    rec(ME, ATGRP.confirmation, 'self', { createdAt: '2026-11-01T00:00:00Z' }),
-    rec(MIRA, ATGRP.confirmation, 'self', { createdAt: '2026-11-02T00:00:00Z' }),
-    rec('did:plc:gone', ATGRP.confirmation, 'self', { createdAt: '2026-10-01T00:00:00Z' }),
-    rec(G, ATGRP.space, '3k1', { space: `at:space/${G}/app.ethogram.group/3k1`, createdAt: '2026-11-01T00:00:00Z' }),
-    rec(G, ATGRP.space, '3k0', { space: `at:space/${G}/com.example.forum/general`, createdAt: '2026-10-01T00:00:00Z' }),
-    rec(G, ATGRP.space, '3k2', { space: `at:space/did:plc:other/app.ethogram.group/3k2`, createdAt: '2026-09-01T00:00:00Z' }),
-    rec(G, ATGRP.rule, 'r2', { title: 'Log honestly', text: 'Only miles you ran.', order: 2 }),
-    rec(G, ATGRP.rule, 'r1', { title: 'Be kind', text: '', order: 1 }),
-    rec(G, ATGRP.rule, 'r3', { title: '  ', text: 'no title' }),
-  ],
-  G,
-)
+const MEMBERS_SPACE = [
+  ...ROLES,
+  rec(G, ATGRP.membership, ME, { roles: ['member', 'admin'], createdAt: '2026-11-01T00:00:00Z' }),
+  rec(G, ATGRP.membership, MIRA, { roles: ['member', 'pacer'], createdAt: '2026-11-02T00:00:00Z' }),
+  rec(G, ATGRP.membership, JONAS, { roles: ['member'], createdAt: '2026-11-03T00:00:00Z' }),
+  rec(MIRA, ATGRP.membership, 'did:plc:sneaky', { roles: ['admin'] }),
+  rec(ME, ATGRP.confirmation, 'self', { createdAt: '2026-11-01T00:00:00Z' }),
+  rec(MIRA, ATGRP.confirmation, 'self', { createdAt: '2026-11-02T00:00:00Z' }),
+  rec('did:plc:gone', ATGRP.confirmation, 'self', { createdAt: '2026-10-01T00:00:00Z' }),
+  rec(G, ATGRP.space, '3k1', { space: `at:space/${G}/app.ethogram.group/3k1`, createdAt: '2026-11-01T00:00:00Z' }),
+  rec(G, ATGRP.space, '3k0', { space: `at:space/${G}/com.example.forum/general`, createdAt: '2026-10-01T00:00:00Z' }),
+  rec(G, ATGRP.space, '3k2', { space: `at:space/did:plc:other/app.ethogram.group/3k2`, createdAt: '2026-09-01T00:00:00Z' }),
+  rec(G, ATGRP.rule, 'r2', { title: 'Log honestly', text: 'Only miles you ran.', order: 2 }),
+  rec(G, ATGRP.rule, 'r1', { title: 'Be kind', text: '', order: 1 }),
+  rec(G, ATGRP.rule, 'r3', { title: '  ', text: 'no title' }),
+]
+const roster = A.buildRoster(MEMBERS_SPACE, G, A.withConfirmations(null, { records: MEMBERS_SPACE }))
 
 await check('the roster: roles admin first, memberships only from the group, confirmations only beside one', () => {
   eq(roster.roles.map((r) => r.id), ['admin', 'pacer', 'member'], 'a role id under 3 letters is no role')
@@ -101,6 +103,37 @@ await check('the roster: roles admin first, memberships only from the group, con
   ok(!roster.members.some((m) => m.did === 'did:plc:sneaky'), 'a member’s own membership record is ignored')
   ok(!roster.members.some((m) => m.did === 'did:plc:gone'), 'a confirmation without a membership is ignored')
   eq(A.memberOf(roster, MIRA).createdAt, '2026-11-02T00:00:00Z')
+})
+
+await check('who confirmed is yes, no or not known: only an answer makes it no, and one host’s silence changes nobody', () => {
+  const said = (known) => [ME, MIRA, JONAS].map((d) => A.confirmedOf(known, d))
+  const wrote = (...dids) => dids.map((d) => rec(d, ATGRP.confirmation, 'self', {}))
+  const quiet = (...dids) => dids.map((did) => ({ did, collection: ATGRP.confirmation, error: 'timed out' }))
+  eq(A.buildRoster(MEMBERS_SPACE, G).members.map((m) => m.confirmed), [null, null, null], 'nobody asked')
+  eq(said(A.withConfirmations(null, { records: [], failures: quiet(ME) }, [ME])), [null, null, null], 'asked, and no answer')
+  const mine = A.withConfirmations(null, { records: wrote(ME) }, [ME])
+  eq(said(mine), [true, null, null], 'the others are still not known')
+  const all = A.withConfirmations(mine, { records: wrote(ME, MIRA), failures: quiet(JONAS) })
+  eq(said(all), [true, true, null], 'everyone asked: one didn’t answer')
+  eq(said(A.withConfirmations(all, { records: wrote(JONAS), failures: quiet(ME, MIRA) })), [true, true, true], 'as they were known')
+  eq(said(A.withConfirmations(all, { records: wrote(MIRA) })), [false, true, false], 'asked, and they never wrote one')
+  eq(said(A.withConfirmations(all, { records: [] }, [ME])), [false, true, null], 'by name: only them')
+  eq(A.withConfirmations(all, { records: [] }, [ME]).rest, false)
+  eq(A.withConfirmed(roster, all).members.map((m) => m.confirmed), [true, true, null])
+  eq(A.withConfirmed(null, all), null)
+})
+
+await check('how many are in a group: everyone who confirmed, else the last count as far as it can still hold, else no count', () => {
+  const entry = (confirmed, lastCount = null, rest = false) => ({ roster: { members: confirmed.map((c) => ({ confirmed: c })) }, confirmations: { said: {}, rest }, lastCount })
+  eq(A.memberCount(null), null)
+  eq(A.memberCount({ roster: null, lastCount: 12 }), 12)
+  eq(A.memberCount(entry([true, null, null], null, null)), null, 'only you were asked')
+  eq(A.memberCount(entry([true, null, null], 3, null)), 3)
+  eq(A.memberCount(entry([true, null, null], 9, null)), 3, 'six have gone')
+  eq(A.memberCount(entry([true, true, null], 1, null)), 2)
+  eq(A.memberCount(entry([true, true, false], 9)), 2, 'all known')
+  eq(A.memberCount(entry([true, true, null], null)), 2, 'everyone asked, one didn’t answer')
+  eq(A.memberCount(entry([true, true, null], 3)), 3)
 })
 
 await check('the tracker space is the oldest of its type the group’s own index lists', () => {
@@ -146,6 +179,7 @@ await check('role changes: only roles you may assign, and `member` never comes o
 await check('how someone stands: member, confirm, pending, invited, then the policy', () => {
   eq(A.joinState({ member: true, confirmed: true }), 'member')
   eq(A.joinState({ member: true, confirmed: false }), 'confirm')
+  eq(A.joinState({ member: true, confirmed: null }), 'member', 'never told to confirm because nobody could say')
   eq(A.joinState({ pending: true, joinPolicy: 'open' }), 'pending')
   eq(A.joinState({ invited: true, joinPolicy: 'invite' }), 'invited', 'an invite admits under any policy')
   eq(['open', 'approval', 'invite', null].map((joinPolicy) => A.joinState({ joinPolicy })), ['open', 'approval', 'closed', 'unknown'])
@@ -234,14 +268,21 @@ await check('as the person: the inbox is a publicWrite memberspace; an existing 
   eq([p.spaceType, p.skey, p.policy.$type, p.policy.publicWrite, p.policy.publicRead], ['org.atgrp.inbox', 'self', 'com.atproto.memberspace.policy', true, false])
 })
 
-await check('as the person: the roster is two reads, the group’s records from its repo, confirmations from everyone', async () => {
+await check('as the person: the roster is one read of the group’s repo and yours; everyone’s confirmations another', async () => {
   calls.length = 0
-  await svc.loadRoster(client, G)
-  const reads = calls.filter((c) => c[0] === 'read')
-  eq(reads.map((r) => [r[1], r[2], r[3]]), [
-    [MEMBERS, [ATGRP.role, ATGRP.membership, ATGRP.space, ATGRP.rule], [G]],
-    [MEMBERS, [ATGRP.confirmation], null],
+  await svc.loadRoster(client, G, ME)
+  await svc.loadRoster(client, G, G)
+  await svc.loadConfirmations(client, G)
+  const all = [ATGRP.role, ATGRP.membership, ATGRP.space, ATGRP.rule, ATGRP.confirmation]
+  eq(calls, [
+    ['read', MEMBERS, all, [G, ME]],
+    ['read', MEMBERS, all, [G]],
+    ['read', MEMBERS, [ATGRP.confirmation], null],
   ])
+  const failing = (...failures) => ({ readSpace: async () => ({ records: [], partial: true, failures }) })
+  const no = await svc.loadRoster(failing({ did: G, collection: ATGRP.rule, error: 'timed out' }), G, ME).catch((e) => e.message)
+  eq(no, 'timed out', 'a group read in part isn’t a group with no rules')
+  ok(await svc.loadRoster(failing({ did: ME, collection: ATGRP.role, error: 'x' }, { did: ME, collection: ATGRP.confirmation, error: 'x' }), G, ME), 'your own host not answering is no matter')
 })
 
 await check('as the person: join, leave and confirm go where they should', async () => {
@@ -427,6 +468,274 @@ await check('find a group: declared groups with a readable profile, less yours, 
   ok(rows[0].line.startsWith('Open to join · Cold water'), rows[0].line)
   ok(rows[0].line.endsWith('…') && !/\s…$/.test(rows[0].line) && rows[0].line.length < 110, `cut at a word: ${rows[0].line}`)
 })
+
+// ---- the store, over made-up groups ----
+
+const esbuild = await import('esbuild').catch(() => null)
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+// A page of its own: the store with its spaces, `declared` the groups the index lists.
+async function page(declared = []) {
+  const out = await esbuild.build({
+    stdin: { contents: `export * as groups from './src/state/groupStore.js'\nexport * as spaces from './src/state/spaceStore.js'`, resolveDir: ROOT, loader: 'js' },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    plugins: [
+      {
+        name: 'index',
+        setup(build) {
+          build.onLoad({ filter: /services[\\/]supabase\.js$/ }, () => ({
+            contents: `const q = { select: () => q, order: () => q, limit: async () => ({ data: ${JSON.stringify(declared.map((did) => ({ did })))} }) }\nexport const supabase = { from: () => q }`,
+          }))
+        },
+      },
+    ],
+  })
+  return import(`data:text/javascript;base64,${Buffer.from(`${out.outputFiles[0].text}\n//${Math.random()}`).toString('base64')}`)
+}
+
+// The groups' hosts and their members'. `groups[did]` is { members: { [did]:
+// roles }, confirmed: [did], requests, closed (its profile too), name }. `down`:
+// the DIDs whose hosts don't answer; `unheard`: writers the group's host hasn't
+// heard from yet; `hold()` may keep a read on its way.
+function world(groups) {
+  const w = { groups, down: new Set(), unheard: new Set(), reads: [], out: 0, most: 0, hold: null }
+  const mineOf = (did) => Object.keys(groups).filter((g) => groups[g].confirmed.includes(did))
+  w.client = {
+    capabilities: { spaces: true, groups: true, groupGrant: true },
+    agent: {
+      com: {
+        atproto: {
+          space: {
+            listSpaces: async ({ spaceType }) => ({ data: { spaces: spaceType === ATGRP.members ? mineOf(ME).map((g) => ({ space: A.membersSpaceOf(g) })) : [] } }),
+            createSpace: async () => ({ data: {} }),
+            putRecord: async ({ space, repo }) => void groups[A.groupDidOfSpace(space)].confirmed.push(repo),
+            deleteRecord: async ({ space, repo }) => {
+              const g = groups[A.groupDidOfSpace(space)]
+              g.confirmed = g.confirmed.filter((d) => d !== repo)
+            },
+          },
+        },
+      },
+    },
+    readSpace: async (space, collections, { dids } = {}) => {
+      const did = A.groupDidOfSpace(space)
+      const kind = space.includes(ATGRP.meta) ? 'profile' : space.includes(ATGRP.inbox) ? 'inbox' : dids ? 'roster' : 'members'
+      const answer = () => {
+        const g = groups[did]
+        if (kind === 'inbox') return { records: [], partial: false, failures: [] }
+        if (kind === 'profile' ? g.closed : !g.members[ME]) throw Object.assign(new Error('Not found'), { code: 'SpaceNotFound' })
+        const all = [
+          rec(did, ATGRP.about, 'self', { displayName: g.name || did }, space),
+          ...ROLES.map((r) => ({ ...r, did })),
+          ...Object.entries(g.members).map(([m, roles]) => rec(did, ATGRP.membership, m, { roles }, space)),
+          ...g.confirmed.map((m) => rec(m, ATGRP.confirmation, 'self', {}, space)),
+        ]
+        const from = dids || [did, ...g.confirmed.filter((d) => !w.unheard.has(d))]
+        const failures = from.filter((d) => w.down.has(d)).flatMap((d) => collections.map((collection) => ({ did: d, collection, error: 'timed out' })))
+        return { records: all.filter((r) => collections.includes(r.collection) && from.includes(r.did) && !w.down.has(r.did)), partial: !!failures.length, failures }
+      }
+      w.reads.push([kind, did])
+      w.out++
+      w.most = Math.max(w.most, w.out)
+      // What they hold as they are asked, whenever it lands.
+      const said = (async () => answer())().catch((e) => e)
+      await (w.hold?.() || new Promise((r) => setTimeout(r, 2)))
+      w.out--
+      const out = await said
+      if (out instanceof Error) throw out
+      return out
+    },
+    groupRpc: async (method) => (method === ATGRP.requestJoin ? { status: 'admitted', membership: {} } : {}),
+    groupSession: async () => ({ signedIn: true }),
+    asGroup: async (did) => ({ requests: groups[did].requests || [] }),
+  }
+  w.read = (kind) => w.reads.filter((r) => r[0] === kind).map((r) => r[1])
+  w.clear = () => {
+    w.reads = []
+    w.most = 0
+  }
+  return w
+}
+
+const kept = new Map()
+globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k) }
+const settle = async (w) => {
+  for (let quiet = 0; quiet < 8; quiet = w.out ? 0 : quiet + 1) await new Promise((r) => setTimeout(r, 2))
+}
+async function launch(w, declared) {
+  const p = await page(declared)
+  await p.spaces.initSpaces(w.client, ME)
+  await p.groups.initGroups(w.client, ME)
+  await settle(w)
+  return { S: p.groups, of: (did) => p.groups.getGroupState().groups[did], me: (did) => A.memberOf(p.groups.getGroupState().groups[did]?.roster, ME) }
+}
+const people = (n, tag = 'p') => Array.from({ length: n }, (_, i) => `did:plc:${tag}${i}`)
+const group = (others, mine = ['member'], more = {}) => ({ members: { [ME]: mine, ...Object.fromEntries(others.map((d) => [d, ['member']])) }, confirmed: [ME, ...others], ...more })
+
+if (!esbuild) console.log('skip  the store over made-up groups (esbuild is not installed)')
+else {
+  await check('a launch reads each group’s own repo and your confirmation; everyone’s wait for Groups, two groups at a time', async () => {
+    kept.clear()
+    const five = Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((k, i) => [`did:plc:group${k}`, group(people(40, k), i ? ['member'] : ['member', 'admin'])]))
+    five['did:plc:groupa'].requests = [{ member: MIRA, createdAt: '2026-10-18T09:00:00Z' }]
+    five['did:plc:groupa'].members[MIRA] = ['member'] // let in, and hasn’t confirmed
+    const w = world(five)
+    const d = await launch(w)
+    const five_ = Object.keys(five)
+    eq([w.read('profile').sort(), w.read('roster').sort(), w.read('members')], [five_, five_, []])
+    eq(d.S.getGroupState().groups['did:plc:groupa'].requests?.length, 1, 'people are waiting, heard at the same launch')
+    eq(five_.map((g) => [d.me(g).confirmed, A.memberCount(d.of(g))]), five_.map(() => [true, null]), 'you are in; how many others isn’t said')
+    w.clear()
+    await d.S.loadMemberCounts()
+    eq([w.read('members').sort(), w.read('roster'), w.most], [five_, [], 2])
+    eq(five_.map((g) => A.memberCount(d.of(g))), five_.map(() => 41))
+    eq(d.of('did:plc:groupa').roster.members.filter((m) => m.confirmed === false).map((m) => m.did), [MIRA])
+    w.clear()
+    await d.S.loadMemberCounts()
+    eq(w.reads, [], 'once a launch')
+
+    const again = await launch(w)
+    eq([w.read('members'), five_.map((g) => A.memberCount(again.of(g)))], [[], five_.map(() => 41)], 'the next launch says the last count, and asks nobody')
+  })
+
+  await check('a host that doesn’t answer: nobody is told to confirm, the group and its count stay, and the page says so', async () => {
+    kept.clear()
+    const w = world({ [G]: group([MIRA, JONAS]) })
+    w.down.add(ME)
+    const d = await launch(w)
+    eq([d.of(G).rosterState, d.me(G).confirmed], ['ready', null], 'your own host')
+    w.down.clear()
+    await d.S.loadGroup(G, { force: true })
+    eq([d.me(G).confirmed, A.memberCount(d.of(G)), d.of(G).partial], [true, 3, false])
+    w.down.add(JONAS)
+    w.groups[G].members['did:plc:new'] = ['member']
+    await d.S.loadGroup(G, { force: true })
+    eq([d.of(G).roster.members.map((m) => m.confirmed), A.memberCount(d.of(G)), d.of(G).partial], [[true, true, true, false], 3, true], 'Jonas was known to be in it')
+    w.down.add(G)
+    await d.S.loadGroup(G, { force: true })
+    eq([d.of(G).rosterState, d.me(G).roles, d.of(G).roster.members.length], ['error', ['member'], 4], 'the group’s own host: what was there stays')
+    const cold = await launch(w)
+    eq([cold.of(G).roster, cold.of(G).rosterState, A.memberCount(cold.of(G))], [null, 'error', 3])
+  })
+
+  await check('confirming is known at once, whatever a read from before says, or a list that hasn’t heard of you', async () => {
+    kept.clear()
+    const w = world({ [G]: group([MIRA]) })
+    w.groups[G].confirmed = [MIRA]
+    const d = await launch(w)
+    await d.S.loadGroup(G, { force: true })
+    eq(d.me(G).confirmed, false, 'let in, not confirmed')
+    let go = []
+    w.hold = () => new Promise((r) => go.push(r))
+    const old = [d.S.loadRoster(G), d.S.loadMembers(G)]
+    await d.S.confirmGroup(G)
+    eq([d.me(G).confirmed, d.S.getGroupState().mine], [true, [G]])
+    go.splice(0, 2).forEach((r) => r())
+    await Promise.all(old)
+    eq(d.me(G).confirmed, true, 'two reads asked before it')
+    w.hold = null
+    go.forEach((r) => r())
+    await settle(w)
+    w.unheard.add(ME)
+    w.clear()
+    await d.S.loadMembers(G)
+    eq([w.read('members'), d.me(G).confirmed, A.memberCount(d.of(G))], [[G], true, 2], 'the group’s host lists its writers a moment later')
+    w.groups[G].confirmed = [MIRA]
+    await d.S.loadRoster(G)
+    eq(d.me(G).confirmed, false, 'taken back on another device: your own repo says so')
+  })
+
+  await check('somebody let in since everyone was asked isn’t said not to have confirmed', async () => {
+    kept.clear()
+    const w = world({ [G]: group([MIRA]) })
+    w.groups[G].members['did:plc:late'] = ['member']
+    const d = await launch(w)
+    await d.S.loadMemberCounts()
+    const said = () => d.of(G).roster.members.map((m) => [m.did.slice(8), m.confirmed])
+    eq(said(), [['me', true], ['mira', true], ['late', false]])
+    w.groups[G].members[JONAS] = ['member']
+    w.groups[G].confirmed.push(JONAS)
+    await d.S.loadRoster(G)
+    eq([said(), A.memberCount(d.of(G))], [[['me', true], ['mira', true], ['late', false], ['jonas', null]], 2])
+    await d.S.loadMembers(G)
+    eq([said()[3], A.memberCount(d.of(G))], [['jonas', true], 3])
+    await d.S.admit(G, 'did:plc:new')
+    eq(said()[4], ['new', false], 'let in from here')
+  })
+
+  await check('of two reads, the one asked last stands, whichever lands last', async () => {
+    kept.clear()
+    const w = world({ [G]: group([MIRA]) })
+    const d = await launch(w)
+    const go = []
+    w.hold = () => new Promise((r) => go.push(r))
+    const first = d.S.loadRoster(G)
+    w.groups[G].members[JONAS] = ['member']
+    const second = d.S.loadRoster(G)
+    go[1]()
+    await second
+    go[0]()
+    await first
+    eq(d.of(G).roster.members.length, 3)
+  })
+
+  await check('you were let in: heard at the launch, confirmed, and an open page reads the members it couldn’t', async () => {
+    kept.clear()
+    const w = world({ [G]: { members: {}, confirmed: [] } })
+    const ask = w.client.groupRpc
+    w.client.groupRpc = async (method) => (method === ATGRP.requestJoin ? { status: 'pending' } : ask(method))
+    let d = await launch(w)
+    await d.S.loadGroup(G, { force: true })
+    eq([d.of(G).rosterState, d.of(G).membersState], ['closed', 'closed'], 'a stranger reads neither')
+    await d.S.joinGroup(G)
+    w.groups[G].members = { [ME]: ['member'], [MIRA]: ['member'] }
+    w.groups[G].confirmed.push(MIRA)
+    await d.S.refreshGroups()
+    await settle(w)
+    eq([d.S.getGroupState().events.map((e) => e.type), d.S.getGroupState().mine, d.me(G).confirmed], [['group_admitted'], [G], true])
+    eq([d.of(G).membersState, A.memberCount(d.of(G))], ['ready', 2])
+
+    w.groups[G] = { members: {}, confirmed: [] }
+    await d.S.leaveGroup(G)
+    await d.S.joinGroup(G)
+    w.groups[G].members = { [ME]: ['member'] }
+    w.clear()
+    d = await launch(w)
+    eq([d.S.getGroupState().events.length, d.me(G).confirmed, w.read('members')], [2, true, []], 'at a launch, with nobody else asked')
+  })
+
+  await check('Find a group reads the newest first, four at a time, until its rows are full; joining one reads on', async () => {
+    kept.clear()
+    const found = Array.from({ length: 30 }, (_, i) => `did:plc:found${i}`)
+    const w = world(Object.fromEntries(found.map((g, i) => [g, { members: {}, confirmed: [], closed: i % 3 === 1, name: `Found ${i}` }])))
+    const d = await launch(w, found)
+    const rows = (blocked = []) => A.findGroupRows({ list: d.S.getGroupState().discover.list, groups: d.S.getGroupState().groups, mine: d.S.getGroupState().mine, blocked }).map((r) => r.did)
+    await d.S.loadDiscover()
+    eq(w.read('profile'), [], 'the list alone')
+    const blocked = () => [found[0]]
+    w.clear()
+    await Promise.all([d.S.loadFound(blocked), d.S.loadFound(blocked)])
+    const read = w.read('profile')
+    ok(w.most === 4 && read.length >= 12 && read.length <= 16 && read.every((g, i) => g === found[i]), `in order, each once: ${read}`)
+    const first = [2, 3, 5, 6, 8, 9, 11, 12].map((i) => found[i])
+    eq(rows(blocked()).slice(0, A.FOUND_SHOWN), first)
+    w.clear()
+    await d.S.loadFound(blocked)
+    eq(w.reads, [], 'full')
+    for (const g of first.slice(0, 4)) {
+      w.groups[g].members[ME] = ['member']
+      await d.S.joinGroup(g)
+    }
+    await d.S.loadFound(blocked)
+    eq(rows(blocked()).length, 20 - 7 - 1 - 4, 'the rest of the twenty newest')
+    ok(!w.read('profile').some((g) => found.indexOf(g) > 19 || read.includes(g)), 'and no more than those, none twice')
+  })
+}
 
 console.log(`\n${passed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)

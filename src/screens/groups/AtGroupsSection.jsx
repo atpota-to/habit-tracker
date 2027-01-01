@@ -13,10 +13,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Avatar, Button, Card, Field, List, ListRow, Loading, ResponsiveSheet, Section, SkeletonText } from '../../ui'
 import { NEW_GROUP_PATH, groupPagePath } from '../../app/nav.js'
-import { loadDiscover, refreshGroups, useGroupStore } from '../../state/groupStore.js'
+import { loadDiscover, loadMemberCounts, refreshGroups, useGroupStore } from '../../state/groupStore.js'
 import { useAtGroups, useFindGroups, useGroupAvatar } from '../../hooks/useAtGroups.js'
 import { isTouchDevice } from '../../utils/device.js'
-import { cleanGroupRef, groupName, isGroupRef } from '../../utils/atgroups.js'
+import { FOUND_SHOWN, cleanGroupRef, groupName, isGroupRef } from '../../utils/atgroups.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import s from './Groups.module.css'
 
@@ -110,7 +110,7 @@ function FindGroups({ desk }) {
   if (state !== 'ready' || !rows.length) return null
   const list = (
     <List label="Groups to join">
-      {rows.slice(0, 8).map((r) => (
+      {rows.slice(0, FOUND_SHOWN).map((r) => (
         <GroupRow key={r.did} row={r} />
       ))}
     </List>
@@ -134,6 +134,10 @@ export default function AtGroupsSection({ desk }) {
     // invite or a join from another app shows.
     if (st.status === 'ready') refreshGroups()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // How many are in each is asked of every member, so only here.
+  useEffect(() => {
+    if (st.status === 'ready') loadMemberCounts()
+  }, [st.status, st.mine])
   const capable = st.capable
   useEffect(() => {
     if (capable) loadDiscover()

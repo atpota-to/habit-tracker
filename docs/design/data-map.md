@@ -1316,8 +1316,24 @@ page and a group's page read `utils/spacesView.js`.
 probe; `status: 'off'` with `reason: 'backend' | 'pds'` where they can't
 work), `resetGroups({ forgetCache })`, `refreshGroups()` (your groups and
 invites; makes your inbox once), `resolveGroupRef(handleOrDid)`,
-`loadGroup(did, { force })`, `loadProfile`, `loadRoster`, `loadSession(did)`
-→ `{ signedIn, scope }`. As the person: `joinGroup(did, { message, invite })` →
+`loadGroup(did, { force })`, `loadProfile`, `loadRoster`, `loadMembers`,
+`loadSession(did)` → `{ signedIn, scope }`.
+
+A group is read in two parts. `loadRoster` is what the group wrote in its
+members space (roles, memberships, the space index, rules) and your own
+confirmation: two hosts, read at launch for each of your groups, and enough
+for your roles, for the waiting requests and for hearing that you were let in.
+`loadMembers` is everyone's confirmations, one host for each member, read only
+for a screen that shows them: a group's page (`loadGroup`) and Groups
+(`loadMemberCounts`, the groups not read yet this launch, two at a time). So a
+member's `confirmed` has three values: true, false, and null where nobody has
+asked or their host didn't answer (`utils/atgroups.js#withConfirmations`).
+Null never reads as not confirmed: Confirm and "hasn't confirmed yet" are said
+on false alone. Ask `membersRead(entry)` before saying who is in a group, and
+`memberCount(entry)` for how many: until everyone has answered it is the count
+last read, kept on the device (`lastCount`), as far as it can still be true.
+
+As the person: `joinGroup(did, { message, invite })` →
 `'admitted' | 'pending' | false`, `withdrawRequest`, `confirmGroup`,
 `leaveGroup`, `loadHost()`, `startGroup(draft)` → `{ did } | { error, code }`.
 As the group: `signInAsGroup(did, returnTo)` (leaves the page),
@@ -1338,7 +1354,9 @@ each run group's waiting requests feed `utils/atgroups.js#groupNotifications`,
 which `state/notificationStore.js` merges (`subscribeGroups`); at sign-in,
 `registerInviteNotify` asks the backend to register for your inbox where
 `capabilities.groupNotify`. Finding: `loadDiscover()` → `state.discover`
-(`{ state, list }`, the AppView's declarations, then each profile). Hooks:
+(`{ state, list }`, the AppView's declarations), then `loadFound(blocked)`, the
+profiles of the newest twenty, in order and four at a time, until there are as
+many rows as Find a group draws (`FOUND_SHOWN`). Hooks:
 `hooks/useAtGroups.js` (`useAtGroups`, `useAtGroup(ref)`, `useFindGroups`,
 `useGroupAvatar`, `useTrackerSpaceGroup`). Screens: Groups'
 `AtGroupsSection.jsx` (with Find a group), `AtGroupPage.jsx` and
@@ -1714,7 +1732,9 @@ anywhere: `isOwnSpace(spaceUri, did)`.
 Called through `groupStore` (§2.20a); `docs/GROUPS.md`. As the person:
 `myGroupDids(agent)` (`listSpaces` of `org.atgrp.members`), `ensureInbox`,
 `loadInvites`, `loadProfile` (meta space, the group's repo only),
-`loadRoster` (two reads of the members space), `requestJoin`,
+`loadRoster` (the members space: the group's repo and yours; a group's repo
+read in part is a failed read), `loadConfirmations` (the same space, every
+member's), `requestJoin`,
 `cancelJoinRequest`, `myJoinRequest` (group-host's own method; `undefined`
 when unknown), `confirmMembership` / `removeConfirmation`, `leaveGroup`,
 `createGroup` (group-host's `org.atgrp.internal.createGroup`). As the group
