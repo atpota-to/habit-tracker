@@ -4407,7 +4407,10 @@ checkpoint, and a goal that had one keeps its start.
    While it is `From a date`: `ConceptField(label: "From", type: date)` → a
    compact `DatePicker` up to today, bound to `startDate`; clearing does
    nothing on the web (an empty value is ignored), so it has no clear
-   button.
+   button. On the web since 2027-01-01 there is a third choice between
+   the two, `This year` (`year`): from 1 January to reach by 31 December,
+   with neither From nor By when drawn (web plan P9.4). Not carried (00,
+   I-151): the app's Counts is the two described here.
 2. **By when**: `ConceptField(label: "By when", note: "optional", type:
    date)` → a compact `DatePicker` from the plan's first day (04's
    `GoalFormModel.startDay(_:now:)`: the form's start, else today for a
@@ -6116,7 +6119,7 @@ read from the source:
 | `PRIVATE_SPACE_OFFLINE`, `PRIVATE_SPACE_UNAVAILABLE`, `readyPrivateSpace(newlyPrivate, online:)` (`hooks/useTrackerSettings.js`, exported; New tracker imports them) | `You're offline. A private space is made the first time you use one, so try again when you're back.`; `Private spaces aren’t available here, so no column can be made private.` (both error toasts); true when not needed or the space exists, false after a toast, else the result of `ensurePersonalSpace()` (§10.11, §11.7) |
 | `fmt`, `nudges`, `measuredStepper` (`settings/GoalFields.jsx`, exported at `ddecb23` for Metrics), `MOVING_HOURS` (module-private) | a stepper's figure at up to three places, grouped (`1,250`, `5.25`); `{step unit} less` / `… more` (singular for one); a measured context's `{ step, decimals, format: formatNumberIn(v, unit, trim: true) }`, nil when not measured; 999 (a moving time's hours, and 59,940 minutes for its range; §10.6); all into `GoalFormState` (§13), with `startGoal`, `startOn` and `readsAs`, never 04's `GoalForm` (04 §2.9) |
 | `TIME_HOURS`, `MEAN_PERIODS`, `planLook`, `currentFigure` (`settings/GoalFields.jsx`, module-private; P9.2) | a time tracker's Hours stepper's most: day 24, week 168, month 744, in all 9,999 (a reach by its Over, unset in all; an average 168; a limit by its Each, unset 168); Averaged over `each week`, `each month`, `in all`; the checkpoint stepper and its figure; where the goal stands for Add (§10.6, "The plan"); all into `GoalFormState` (§13) |
-| `COUNTS`, `nameExample` (`settings/GoalPlanFields.jsx`, module-private; P9.2, P9.3) | `Everything` (`all`), `From a date` (`start`); a checkpoint's example name, `The last stretch` / `Three quarters` / `Halfway` by how far along it is (§10.6, "The plan"); into `GoalFormState` |
+| `COUNTS`, `nameExample` (`settings/GoalPlanFields.jsx`, module-private; P9.2, P9.3) | `Everything` (`all`), `From a date` (`start`) (the web's has `This year`, `year`, between them since 2027-01-01; not carried, 00's I-151); a checkpoint's example name, `The last stretch` / `Three quarters` / `Halfway` by how far along it is (§10.6, "The plan"); into `GoalFormState` |
 | `TARGET_ITEMS`, `MAX_HOURS`, `IMPLIED` (`settings/MetricsEditor.jsx`, module-private) | `No target` (`none`), `At least` (`increase`), `At most` (`decrease`); a duration target's hours cap: day 24, week 168, else 9999; the bases with no How: `count`, `ratio` (§10.6.1) |
 | `ROUTES` (`settings/MoreSection.jsx`, module-private) | `its routes`, the name the export notes give a workout's private routes (§10.10) |
 | `SPACE_ONLY_YOU` (`settings/WhoFields.jsx`) | `Only you. It can't be moved out later.` (the space card's words when your own space is the only one) |

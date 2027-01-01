@@ -444,7 +444,7 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
   pages further in from it (a tracker's History and Settings, a group's
   page, a tracker or a challenge with no foot): they end at the screen's
   edge, with the running clock's strip and a sticky Save there when there
-  is one, and Back is the way out (§10.57).
+  is one, and Back is the way out (§10.58).
 - Signed out, a public page has neither tab bar nor sidebar: one bar with
   the way in, the foot on a phone and a banner on desktop (§6, "Signed-out
   public pages").
@@ -673,6 +673,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Home | D1, DD1 | `/` | Hero + still to come; ledger and rails on desktop |
 | Home, next morning | D1b | `/` | A check-in not finished last night stays open until noon |
 | Home, nothing due or no check-ins | not drawn | `/` | Today's trackers, each logged in one tap; the next check-in if there is one, else a quiet "Set up a check-in" |
+| Home, trackers and none to log day by day | not drawn | `/` | Your trackers, each with its own button, over the card "Nothing to log each day yet" with New tracker (§10.57) |
 | Check-ins | not drawn | `/check-ins`, `/check-ins/:id` (`new` makes one) | The list, Change the order, Pause check-ins; one check-in's name, trackers with their order and questions, schedule, this device's times, reminders on this device, pause or delete |
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
@@ -872,7 +873,7 @@ Just you).
   phone, on the bottom bar, whichever that is: the tab bar, or a page's own
   foot (a tracker's, a challenge's), which grows by the strip's height so
   the strip lies over that room, or the screen's own edge on a page with
-  neither (§4, §10.57), where it fills the home indicator's inset with its
+  neither (§4, §10.58), where it fills the home indicator's inset with its
   tint; it is sticky at the top of the content
   column on desktop; it hides on its own tracker's page. (It was at the top
   on a page with its own foot until 2027-01-01, which moved Stop from one
@@ -1693,11 +1694,21 @@ Just you).
   List and ListRow on the page.
   - **Settings** (the Goal section, and New tracker's goal step). Under the
     goal's amount, a total in all or a count first asks what it
-    **Counts**: Everything (every entry, as a total always has) or From a
-    date, with a **From** date (today at first, never after today): then
-    only what is logged from that day counts, so "24 books" can run again
-    next year. Then **By when** (a date, optional; "That date has gone
-    by." under one in the past), then **Checkpoints**: a card each with
+    **Counts**: Everything (every entry, as a total always has), This
+    year, or From a date, with a **From** date (today at first, never
+    after today): then only what is logged from that day counts, so "24
+    books" can run again next year. **This year** (P9.4, D-30 §14) is a
+    yearly goal with no date to pick: it counts from 1 January and is to
+    reach by 31 December of the year it is picked in, and while it is
+    picked neither From nor By when is shown (the card's own line says
+    both, "12 films from 1 Jan to 31 Dec"). Leaving it for Everything or
+    From a date puts back what the form held before it, so looking at it
+    costs no date already typed and the arrow keys, which pass through
+    it, change nothing on the way; a goal saved with exactly this year's
+    two ends reads back as This year, and last year's as the dates it
+    has. Books and Films start their Reach on it, at 12. Then **By when**
+    (a date, optional; "That date has gone by." under one in the past),
+    then **Checkpoints**: a card each with
     its figure (a Stepper in the goal's own unit, as the goal is typed),
     a Date and a Name (both optional; the name's placeholder suggests
     "Halfway", "Three quarters" or "The last stretch" by how far along it
@@ -2136,7 +2147,7 @@ Just you).
 - **Notifications.** Newest first, grouped by day; each line names the person
   ("Sam Lee replied") and opens what it is about. One not seen yet says
   "New" before its time and wears an ink dot on its picture's corner, the
-  bell's dot, so the new ones are found without reading each line (§10.57).
+  bell's dot, so the new ones are found without reading each line (§10.58).
   A moment after the page opens everything is marked seen; read state is
   per device. Its way back
   goes to the page it was opened from and names it: "Home" from Home's bell,
@@ -2160,7 +2171,7 @@ Just you).
   earned of each and the one worn, "11 of 38 earned" counts them all, and Still
   to earn lists only the next of each, the nearest first, with how far along it
   is where that is a count ("24 of 30"; a streak's is the one going now) and a
-  bar under each of those (under the first alone until 2027-01-01, §10.57). A level-up is a toast, never a modal ("Level 7 · Committed",
+  bar under each of those (under the first alone until 2027-01-01, §10.58). A level-up is a toast, never a modal ("Level 7 · Committed",
   with See it opening Achievements). The leaderboard sits under You, reached
   from Achievements.
 - **What a check-in earned** is one line on its summary, under the streak: "36
@@ -2985,7 +2996,7 @@ accessibility, product and privacy, a first-time user) led to:
      the title (the top right holds the page's icon buttons), a sub-page puts
      it at the right of the back row (a tracker's hero too), and first run
      puts it on a line of its own under its top row (beside the step count
-     while it fitted, until 2027-01-01, §10.57). A flow centres it under the
+     while it fitted, until 2027-01-01, §10.58). A flow centres it under the
      FocusBar at both sizes. In the page, Offline and "Can't reach the server" show at
      once, but Syncing and "3 changes to sync" only once changes have waited
      3s, so a write that lands at once never moves the page; the sidebar's
@@ -3633,6 +3644,17 @@ accessibility, product and privacy, a first-time user) led to:
       turn it on.
     - **A challenge's pace** counts from nothing at its start (it counts
       its window) and takes no checkpoints.
+    - **This year** (P9.4; the owner asked for yearly goals with no date
+      to pick, the rest are defaults). It is a choice of Counts, not "a
+      year" beside a day, a week and a month: five don't fit that row on
+      a phone, and a year here does not start again by itself. So a total
+      that starts on "a week" is two presses from it (in all, then This
+      year), and one press for a count, and none for Books and Films.
+      Open: whether a year should renew by itself (now Start again on
+      its page, one press, with Undo); the 12 Books and Films start on;
+      whether a reading should have "by the end of the year" as a pick;
+      "this year" picked in December is the few days left of it. Not in
+      the iOS app (iOS spec 00's I-151).
 34. **Books and films** (P10.1 to P10.3; §6 "Books and films"). What they
     leave open:
     - **TMDB.** A film is found through Wikidata (its TMDB and IMDb ids, no
@@ -4224,10 +4246,50 @@ accessibility, product and privacy, a first-time user) led to:
       Home's button word are carried, and the new sentence over Trackers is
       in its core with nothing drawing it yet; the rest is web only (iOS
       spec 00, I-150).
-57. **The consistency pass’s Low findings** (2027-01-01; the 22 Low findings
+57. **Home with trackers and none to log day by day** (the owner, 2027-01-01,
+    with two phone shots: one tracker, Books, on Trackers' board, and Home
+    blank but for the friends strip; "should we have an empty state that
+    directs people to create a tracker or track stuff"). Not drawn.
+    - **What was wrong.** Home lists a tracker as "Still to log today" only
+      when it is logged from a row by hand. One that counts itself from
+      another app, Books and Films (added through their own sheet), a
+      project and one past the free limit are left out until they hold
+      something today, and a check-in never asks about them. An account
+      whose trackers are all of those kinds fell through every state Home
+      had: no hero, no rows, and with check-ins set up not even "Set up a
+      check-in". Only projects had a row of their own ("Your projects",
+      which pointed to Trackers).
+    - **Now** (`utils/homeModel.js#nothingByHand`, `NOTHING_BY_HAND`;
+      `check-home`). Where no live tracker is logged by hand, Home lists
+      every live one under **Your trackers**, in check-in order then the
+      store's, each the row Trackers draws with its own button: Books' Add
+      and Films' Log (their sheet), a project's Open, none for one that
+      counts itself ("2 posts today · automatic"). On desktop the list is
+      today's card, over the week's ledger. Under it, at the foot of the
+      day, one card: **Nothing to log each day yet**, "Make a tracker for
+      something you do most days. Then log it here in one tap, or let a
+      check-in ask you about it.", and New tracker, the screen's one primary
+      button (its words follow Nothing to track yet's).
+    - **What it replaces.** "Your projects" is gone: an account with only
+      projects is this state, its rows saying "5 of 9 steps" and opening the
+      project where the old row opened Trackers. "Set up a check-in" isn't
+      shown beside the card: a check-in has none of these to ask.
+    - **The list holds still.** It is every live tracker, not the ones with
+      nothing today, so a post counted at noon moves no row, and it ends
+      only when a tracker logged by hand is made, which today's two lists
+      then hold.
+    - **What it leaves open.** With one tracker logged by hand, Books and
+      the ones that count themselves are still off Home until they hold
+      something today: Home is the day's list, and Trackers has them. The
+      card stays for as long as the account is only these kinds, for
+      someone who wants nothing else too; it can't be put away. Web only:
+      the iOS app still draws "Your projects" and a blank day here (iOS
+      spec 00, I-152). Preview: `--variant library,only:Books`,
+      `"connected,only:Posts+Kitchen reno"`, `"only:Kitchen reno"`.
+58. **The consistency pass’s Low findings** (2027-01-01; the 22 Low findings
     of §10.56's audit, which the owner asked for in full). None of it is
     drawn. Where it departs from an artboard the build wins until the owner
-    says otherwise; web only (iOS spec 00, I-152).
+    says otherwise; web only (iOS spec 00, I-153).
     - **Contrast.** In dark the check-in hero is a raised grey among dark
       cards, so it wears an edge there (`--checkin-ring`, 1.5px of
       `--line-field`; none in light, where it is the one dark thing). A

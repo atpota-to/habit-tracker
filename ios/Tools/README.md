@@ -29,6 +29,15 @@ One reads a build instead and writes nothing: `node ios/Tools/check-release.mjs
 <Tracker.xcarchive>` says what a Release build has that it shouldn't (README
 F7.3; docs/ios/app-review.md "The release build").
 
+One makes the build to upload: `ios/Tools/archive-release.sh` (zsh, a Mac's;
+README, "Yours to do, in order", 12 and 15). From the commit that is checked
+out: it stops if git sees anything under `ios/` that the commit doesn't have,
+archives a Release build signed with the team of `Config/Local.xcconfig` into
+Xcode's Archives folder, where the Organizer lists it, with the commit in its
+name and in its Info.plist, and reads it with `check-release.mjs`. The first
+time, Xcode registers the app's ids with the team. It uploads nothing, and it
+stops where Xcode holds no Apple Account.
+
 ```
 node ios/Tools/export-trackerkit-data.mjs
 node ios/Tools/export-tokens.mjs

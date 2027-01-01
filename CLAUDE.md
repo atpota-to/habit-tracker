@@ -39,9 +39,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-51, all
+- `docs/design/decisions.md`: product decisions D-1 to D-52, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's and D-51's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's and D-52's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -80,7 +80,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `RunningClock.jsx`, `SyncStatus.jsx`,
     `nav.js` (paths and the `open*` movers), `pageTransition.js` +
     `viewTransitions.js` (page and step transitions), `keyboard.js` (single
-    keys, a chord and a sequence), `theme.js`,
+    keys, a chord and a sequence), `theme.js`, `visits.js` (counting
+    visits with Vercel Web Analytics, D-52: Privacy, "Visits are counted"),
     `effects/` (one global effect per file).
   - `ui/`: presentational primitives (`tokens.css` light and dark, `base.css`,
     `README.md`; `BrandMark` and `brandMark.js`, the app's mark and its one
@@ -280,7 +281,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `src/constants/emojis.js` after bumping its data packages.
 - Check scripts, `node scripts/<name>.mjs`, each asserting pure models (run the
   ones covering what you touched): check-ins `check-checkin`, `check-checkin-flow`,
-  `check-checkin-setup`, `check-reminders`, `check-home`; trackers
+  `check-checkin-setup`, `check-reminders`, `check-home` (also Home with
+  trackers and none to log day by day); trackers
   `check-trackers`, `check-tracker-form`, `check-tracker-models` (also the
   store bundled for a workout's clone, Duplicate, create and its `entryMode`
   lock, and a workout's XP; a workout's routes setting through create,
@@ -290,7 +292,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   counting from the start, Start again, the head and the page's sections,
   the few words on other surfaces, the form's Counts, By when and
   checkpoints, their blockers, the goal words, the challenge's pace, the
-  lexicon's `#checkpoint` and `countFrom`), `check-timeprojgame` (time, projects, games),
+  lexicon's `#checkpoint` and `countFrom`; Counts' This year: the goal one
+  pick writes, what is read back and in which year, what leaving it puts
+  back), `check-timeprojgame` (time, projects, games),
   `check-journalboard` (journals, boards), `check-connection` (also the proof that a source hasn't
   changed, and a mark of the counting code that holds `COUNTED_AS`), `check-glyphs` (a
   tracker's emoji and colour: its own emoji, the stand-in's
@@ -429,7 +433,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   bad answer, the pictures it keeps); a page opened by its address `check-page-reads`
   (what is asked beside the record and taken once, a remembered host never believed
   over the directory, `index.html`'s copy of the early reads' script and what it may
-  ask for); and `check-names` (every name the
+  ask for); what a counted visit sends `check-visits` (`utils/visits.js`
+  over the real route table: an address as the kind of page, nothing of the
+  address itself, no query, a query's change not a second visit, whatever
+  can't be worked out not sent; `app/visits.js` only at the app's own
+  address, the one file that touches Vercel's analytics; the pages' referrer
+  rule; the policy's lines); and `check-names` (every name the
   app's code uses is declared, as written and as the build compiles it for its
   browsers: the dev server and the harness never show a missing one).
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
@@ -471,7 +480,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   space's own rows keeping them on, the first-run row as it is):
   `--all --variant routes --spaces` and `--all --variant routes --spaces off`.
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
-  `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
+  `no-trackers`, `only:<names>` (the account keeps only the trackers named,
+  joined by `+`, and their entries, as `library,only:Books`: Home with none
+  to log day by day; an unknown name fails the run, and `--all` refuses it),
+  `double-stop`, `journal`, `dashboards`, `connected`,
   `measured`, `metrics`, `colours` (seven trackers in colours of their own,
   a near-white and a near-black among them, and one with no emoji; D-37),
   `private-fields` (brings metrics; needs `--spaces` or
@@ -860,6 +872,24 @@ to accounts that turned the newsletter or email notifications on, only to a
 confirmed address, always with an unsubscribe link; the policy says what
 each is for, so change the two together.
 
+**Visits are counted** (D-52), on the web only, by Vercel Web Analytics: no
+cookie, and never an account. `app/visits.js` is the one file that touches
+it (`@vercel/analytics`, asked for once the page has loaded and is idle),
+and only at the app's own address (`APP_ORIGIN`, or a build's
+`VITE_APP_URL`): a preview, the dev server and the harness load nothing and
+send nothing. **An address is never sent.** Addresses here name people,
+records and private spaces, and a sign-in comes back with the session in
+the query, so every event passes `utils/visits.js#visitFilter`, which sends
+the route the address matched as the route table writes it
+(`/profile/[actor]`, and `/[...]` where none does), with no query and no
+fragment. `index.html` and the share page (`api/share.js`) say
+`referrer: strict-origin`, so a request from the app names only the site as
+where it came from, to this site too. No custom event is sent (`track`):
+one would carry words of our own to Vercel, so it goes into the privacy
+policy first. The policy says what is counted (the short version, and
+Vercel under Services we rely on); `check-visits` holds all of it. The iOS
+app counts nothing.
+
 ## Frontend state & offline
 
 - `src/state/trackerStore.js` is the optimistic, **offline-first** store: mutations
@@ -1067,7 +1097,8 @@ fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
 and routes with GPX and FIT import (P8.6). Phase 9 is P9.1 (D-29): the
 sign-in and several accounts on one device, anisota's pattern; and P9.2
 (D-30) and P9.3, its follow-up: pace toward a goal, a date to reach it by,
-checkpoints, counting from a date and Start again.
+checkpoints, counting from a date and Start again; and P9.4, This year, a
+yearly goal with no date to pick (web only).
 Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
 their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
@@ -1090,7 +1121,8 @@ Phase 25 is what else the private space keeps (P25.1 to P25.7, D-50): built on
 the web and the server, its lexicons published on 2027-01-01, no real host met yet;
 `docs/SPACES.md`, "Check-ins, boards, the clock and settings".
 Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
-"Trends and Insights", below.
+"Trends and Insights", below. Phase 27 is visits counted with Vercel Web
+Analytics (P27.1, D-52), on the web only: Privacy, "Visits are counted".
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1164,7 +1196,11 @@ setups as one (`state.checkins`, `private: true` on a private one), and what oth
 see is made of `publicOccurrences`. The consumer ignores both collections.
 Check-ins are optional (D-15): everything can be done from Trackers. UI: Home
 (`screens/home/`, `utils/homeModel.js`: the hero for the next one, the rest as rows,
-today and the week, the bell and `+ Log`), the check-in `/check-in/:id` and its
+today and the week, the bell and `+ Log`; where the account has trackers and none
+is logged by hand day by day, each counting itself, Books or Films, a project or
+past the free limit, which today's lists leave out, `nothingByHand` lists them as
+Your trackers over a card that leads to New tracker, spec §10.57, web only, iOS
+spec 00's I-152), the check-in `/check-in/:id` and its
 summary (`screens/checkin/`, `hooks/useCheckinFlow.js`, `utils/checkinFlow.js`),
 the list `/check-ins` and a setup `/check-ins/:id` (`screens/checkins/`,
 `utils/checkinSetup.js`). **Reminders** are web push, per check-in and per device
@@ -1522,11 +1558,25 @@ plan's start, or not past one dated before it, blocks Save
 cadence and a reading's period it doesn't show (`goalForm.js#keptShape`).
 Derived, never stored; nothing server side (the consumer, SQL, AppView
 and MCP are unchanged). UI (no artboard; spec §6 "Pace toward a goal"):
-Counts (Everything or From a date), By when and Checkpoints under the
-goal's amount in a tracker's Goal section and New tracker's goal step
-(`settings/GoalPlanFields.jsx` in `GoalFields.jsx`, over
+Counts (Everything, This year or From a date), By when and Checkpoints
+under the goal's amount in a tracker's Goal section and New tracker's goal
+step (`settings/GoalPlanFields.jsx` in `GoalFields.jsx`, over
 `goalForm.js#formBuilds`, `formCanCountFrom`, `checkpointIssues`,
-`nextCheckpoint`; `?add=checkpoint` opens it with one added); the goal's
+`nextCheckpoint`; `?add=checkpoint` opens it with one added). **This
+year** (P9.4, D-30 §14; web only, iOS spec 00's I-151) is a yearly goal
+with no date to pick: the same stored goal, counting from 1 January to
+reach by 31 December of the year it is picked in, with From and By when
+not shown. It is a choice of Counts and never a period beside a day, a
+week and a month: the lexicon's `period` is a closed list with no year,
+and it does not start again by itself (Start again does). Every rule is
+`goalForm.js` (`countsPatch`, `formCounts`, `formIsYearly`, `yearDays`,
+`yearGoal`): leaving This year puts back what the form held before it
+(`yearPrev`), so a choice is the same however it was reached (Counts is a
+radio group, and the arrow keys pass through the one between); a goal
+whose two dates are this year's ends reads back as This year
+(`goalFormFrom`'s `{ now }`), last year's as the dates it has. Books and
+Films start their Reach on it, at 12 (`GoalFields.jsx#startGoal`, not
+`trackerForm.js#defaultGoal`, which the iOS app ports); the goal's
 words end "by 31 Dec" or "from 1 Jan to 31 Dec" (`goalText.js#goalSpan`,
 `trackerForm.js#goalLineFor`); a number tracker's head says "Since 9 Oct"
 for a goal counting from a date, the pace in its note and marks the bar

@@ -52,7 +52,7 @@
 // and "1 of 3", as New tracker's bar; Skip), the sync words on a line of
 // their own under it while there are any (as FocusLayout's), and the flow
 // foot fixed at the bottom: one full-width button on every step, what is
-// picked on the line over it (spec §10.57; D0a drew no bar, and "4 picked"
+// picked on the line over it (spec §10.58; D0a drew no bar, and "4 picked"
 // beside a narrow Next). Desktop: the light FocusBar (Skip · Welcome ·
 // 1 of 3) over one centred surface panel on the canvas, the foot at its
 // bottom (DD1's card ring, as the sign-in pages and Settings do).

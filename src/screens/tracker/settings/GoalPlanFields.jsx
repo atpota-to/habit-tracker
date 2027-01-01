@@ -13,18 +13,23 @@
 // dated before it, is marked here and stops Save
 // (trackerForm.js#createBlocker). `addOnOpen`, when given, adds one as the
 // page opens (the tracker page's Add a checkpoint, `?add=checkpoint`), then
-// is called, so the request is used once.
+// is called, so the request is used once. Counts' third choice, This year
+// (P9.4, goalForm.countsPatch), is the goal counting from 1 January to
+// reach by 31 December, with no date to pick: From and By when are then
+// not shown (the goal's own line says both), and its checkpoints are dated
+// inside the year.
 import { useEffect, useId, useRef } from 'react'
 import { Button, Field, FieldLabel, FieldMessages, Icons, Segmented, Stepper } from '../../../ui'
 import { dismissToast, pushToast } from '../../../state/toastStore.js'
 import { useStableRowIds } from '../../../hooks/useStableRowIds.js'
-import { CHECKPOINT_NAME_MAX, checkpointIssues, formCanCountFrom, formStartDay, nextCheckpoint } from '../../../utils/goalForm.js'
+import { CHECKPOINT_NAME_MAX, checkpointIssues, countsPatch, formCanCountFrom, formCounts, formStartDay, nextCheckpoint } from '../../../utils/goalForm.js'
 import { MAX_CHECKPOINTS, dayText } from '../../../utils/goalPace.js'
 import { dayKey } from '../../../utils/dates.js'
 import s from './Form.module.css'
 
 const COUNTS = [
   { value: 'all', label: 'Everything' },
+  { value: 'year', label: 'This year' },
   { value: 'start', label: 'From a date' },
 ]
 
@@ -127,7 +132,8 @@ export default function GoalPlanFields({ gf, ctx, look, figure, current = null, 
   const marks = checkpointIssues(form, ctx, { detail: true })
   const minDay = formStartDay(form)
   const countable = formCanCountFrom(form, ctx)
-  const counting = countable && form.countFrom === 'start'
+  const counts = formCounts(form, ctx)
+  const yearly = counts === 'year'
   // The plan starts the first time a goal with none gets a date or a
   // checkpoint (D-30 §2); a goal that had one keeps its start.
   const start = () => latest.current.startDate || (latest.current.planned ? '' : today)
@@ -142,7 +148,7 @@ export default function GoalPlanFields({ gf, ctx, look, figure, current = null, 
     if (!day) set({ deadline: '' })
     else set({ deadline: day, startDate: start() })
   }
-  const setCounts = (v) => set({ countFrom: v, ...(v === 'start' ? { startDate: latest.current.startDate || today } : {}) })
+  const setCounts = (v) => set(countsPatch(latest.current, v))
   const edit = (i, patch) => {
     const cur = latest.current.checkpoints || []
     set({ checkpoints: cur.map((c, j) => (j === i ? { ...c, ...patch } : c)), ...(patch.date ? { startDate: start() } : {}) })
@@ -212,19 +218,21 @@ export default function GoalPlanFields({ gf, ctx, look, figure, current = null, 
       {countable && (
         <div className={s.group}>
           <FieldLabel id={countsId}>Counts</FieldLabel>
-          <Segmented kind="radio" labelledBy={countsId} surface="sunken" value={counting ? 'start' : 'all'} items={COUNTS} onChange={setCounts} />
-          {counting && <Field label="From" type="date" value={form.startDate || ''} max={today} onChange={(e) => e.target.value && set({ startDate: e.target.value })} />}
+          <Segmented kind="radio" labelledBy={countsId} surface="sunken" value={counts} items={COUNTS} onChange={setCounts} />
+          {counts === 'start' && <Field label="From" type="date" value={form.startDate || ''} max={today} onChange={(e) => e.target.value && set({ startDate: e.target.value })} />}
         </div>
       )}
-      <Field
-        label="By when"
-        note="optional"
-        type="date"
-        value={deadline}
-        min={minDay || undefined}
-        hint={deadline && deadline < today ? 'That date has gone by.' : undefined}
-        onChange={(e) => setDeadline(e.target.value)}
-      />
+      {!yearly && (
+        <Field
+          label="By when"
+          note="optional"
+          type="date"
+          value={deadline}
+          min={minDay || undefined}
+          hint={deadline && deadline < today ? 'That date has gone by.' : undefined}
+          onChange={(e) => setDeadline(e.target.value)}
+        />
+      )}
       <div className={s.group} ref={boxRef}>
         <FieldLabel id={headId} note="optional">
           Checkpoints

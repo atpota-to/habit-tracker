@@ -26,6 +26,12 @@
 //     a count counts from the plan's start (`countFrom`), and the plan's
 //     `startDate`, which the editor stamps when the first of them is set on
 //     a goal that had none;
+//   - "this year" (P9.4) is no period of its own (the lexicon's `period`
+//     has no year): it is a total in all or a count that counts from 1
+//     January and is to reach by 31 December of the year it is picked in,
+//     the same goal the dates make by hand, so every reader of a goal
+//     already knows it. The form remembers it was picked (`yearly`), and
+//     reads it back from a goal whose dates are this year's ends;
 //   - what the form doesn't edit is kept while it still reads the same: a
 //     reach's `cadence` and a latest reading's `period` ("8 glasses a day")
 //     while its aggregation and period are the ones it was read with;
@@ -396,6 +402,77 @@ export function formCanCountFrom(form, ctx) {
 }
 
 /**
+ * The first and last day of the calendar year `now` is in, as the form's
+ * days: what "this year" counts from and is to reach by (P9.4).
+ */
+export function yearDays(now = new Date()) {
+  const y = dayKey(now).slice(0, 4)
+  return { start: `${y}-01-01`, end: `${y}-12-31` }
+}
+
+/**
+ * A total or a count as this year's (P9.4), as a stored goal: in all (its
+ * period and scope left out), counting from 1 January to reach by 31
+ * December of the year `now` is in. What a goal starts as where the year is
+ * what its tracker reads by (Books and Films); its keys in the form's order.
+ */
+export function yearGoal(goal, now = new Date()) {
+  const { period: _period, scope: _scope, rollingWindowDays: _window, deadline: _by, countFrom: _from, startDate: _start, ...g } = goal || {}
+  const { start, end } = yearDays(now)
+  return { ...g, deadline: dayStamp(end), countFrom: 'start', startDate: dayStamp(start) }
+}
+
+/**
+ * Is the form's goal this year's: picked as one (or read from a goal whose
+ * dates are this year's ends, goalFormFrom) and still a total in all or a
+ * count counting from its start?
+ */
+export function formIsYearly(form, ctx) {
+  return !!form?.yearly && formCountsFrom(form, ctx)
+}
+
+/**
+ * What the form's goal counts, as its Counts choice says it: 'year' (this
+ * year's), 'start' (from a date) or 'all' (everything).
+ */
+export function formCounts(form, ctx) {
+  if (formIsYearly(form, ctx)) return 'year'
+  return formCountsFrom(form, ctx) ? 'start' : 'all'
+}
+
+/**
+ * The edit a pick of Counts makes (for the form's `set`).
+ *
+ *   'year'   this year's (P9.4): counting from 1 January to reach by 31
+ *            December of the year `now` is in, so nobody picks a date for
+ *            it. It is laid over what the form held, which is kept
+ *            (`yearPrev`: what it counted, its start and By when).
+ *   'start'  from a date: the plan's start, today when it has none.
+ *   'all'    everything.
+ *
+ * Leaving this year's for either puts back what was under it, so a look at
+ * This year costs no date already typed, and the choice reached is the same
+ * however it was reached (the choices are a radio group: the arrow keys
+ * pass through the one between). A goal read as this year's has its own
+ * two dates under it, so they stay, now to change. Checkpoints added to a
+ * goal that had no plan start their plan today once the year is left.
+ */
+export function countsPatch(form, value, now = new Date()) {
+  const f = form || {}
+  const today = dayKey(now)
+  const held = { countFrom: f.countFrom === 'start' ? 'start' : 'all', startDate: f.startDate || '', deadline: f.deadline || '' }
+  if (value === 'year') {
+    const { start, end } = yearDays(now)
+    return { yearly: true, yearPrev: f.yearly ? f.yearPrev || held : held, countFrom: 'start', startDate: start, deadline: end }
+  }
+  if (!f.yearly) return value === 'start' ? { countFrom: 'start', startDate: f.startDate || today } : { countFrom: 'all' }
+  const prev = f.yearPrev || held
+  const planless = (f.checkpoints || []).length > 0 && !f.planned
+  const start = prev.startDate || (value === 'start' || planless ? today : '')
+  return { yearly: false, yearPrev: null, countFrom: value === 'start' ? 'start' : 'all', startDate: start, deadline: prev.deadline }
+}
+
+/**
  * The plan's first day as the form knows it: its start (a goal counting
  * from a date, or one already planned and stamped), else today when the
  * goal had no plan (the first date or checkpoint stamps today), else ''
@@ -460,8 +537,9 @@ export function nextCheckpoint(form, ctx, { decimals = 0, current = null } = {})
  *
  * @param {object|null} goal
  * @param {{ type, substrate, inputMethod, scale?, bounds?, measured?, spec?, figure? }} ctx
+ * @param {{ now?: Date }} [opts]  the moment it is read: which year "this year" is
  */
-export function goalFormFrom(goal, ctx) {
+export function goalFormFrom(goal, ctx, { now = new Date() } = {}) {
   const { type, bounds = null } = ctx
   const isTime = isTimeCtx(ctx)
   const agg0 = defaultAgg(ctx.substrate, ctx.inputMethod, bounds)
@@ -473,6 +551,10 @@ export function goalFormFrom(goal, ctx) {
   const checkpoints = checkpointForms(g, ctx)
   const deadline = stampDay(g.deadline)
   const startDate = stampDay(g.startDate)
+  // This year's (P9.4): counting from 1 January to reach by 31 December of
+  // the year it is read in. Last year's reads as the dates it has.
+  const year = yearDays(now)
+  const yearly = type === 'reach' && g.countFrom === 'start' && startDate === year.start && deadline === year.end
   // A total over a period reads it ("a week"); an average's period carries
   // over to a total, and a time tracker's total starts weekly.
   const sumPeriod = g.aggregation === 'sum' ? g.period || 'all' : g.aggregation === 'mean' && ['day', 'week', 'month'].includes(g.period) ? g.period : isTime ? 'week' : 'all'
@@ -503,6 +585,10 @@ export function goalFormFrom(goal, ctx) {
     // (stamped, or the tracker's own), never re-stamped by an edit.
     planned: type === 'reach' && (!!deadline || checkpoints.length > 0),
     countFrom: g.countFrom === 'start' ? 'start' : 'all',
+    yearly,
+    // What is under this year's, which leaving it puts back (countsPatch):
+    // a goal read as this year's has its own two dates there.
+    yearPrev: yearly ? { countFrom: 'start', startDate, deadline } : null,
     checkpoints,
     // What the form doesn't edit, kept while it reads the same (keptShape).
     reachKept:

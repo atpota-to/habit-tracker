@@ -100,6 +100,10 @@ src/
                         (--foot-h): the running clock's strip sits on it on a
                         phone, in the room the foot grows by (--clock-h)
     theme.js            System/Light/Dark: resolve, apply, persist; PREPAINT_SCRIPT
+    visits.js           counting visits (D-52): Vercel Web Analytics, asked for
+                        once the page has loaded, only at the app's own address,
+                        every event through utils/visits.js. The one file that
+                        imports @vercel/analytics
   ui/                   presentational primitives; no imports from state/, services/ or app/
     fonts.css           the self-hosted fonts (@fontsource)
     tokens.css          every colour, size and font token, light and dark
@@ -214,6 +218,8 @@ src/
                         shortcuts.js (every key and its words: what the
                         bindings, the palette's hints and the Keyboard
                         shortcuts sheet all read; P24, rule 20);
+                        visits.js (what a counted visit says of an address:
+                        the route it matched, never the address; D-52);
                         trend.js (one tracker over time),
                         insights.js (everything at once) and
                         challengeLines.js (a challenge's people), the
