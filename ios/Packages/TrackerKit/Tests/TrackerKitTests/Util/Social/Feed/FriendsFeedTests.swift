@@ -227,6 +227,7 @@ import Testing
             var item = B.row(40, B.mira, "Songs", "plum", inputMethod: "counter", value: 3, at: createdAt ?? "\(date)T12:00:00.000Z")
             item.date = date
             item.startedAt = startedAt
+            item.indexedAt = nil
             return item
         }
         let rows = [("2026-10-18", "Today"), ("2026-10-17", "Yesterday"), ("2026-10-15", "Thu"), ("2026-10-02", "2 Oct"),
