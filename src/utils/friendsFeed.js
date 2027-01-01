@@ -9,12 +9,12 @@
 //   dataset answers carry, D-19), so a card reads "Evening check-in · 20:12".
 //   Anyone else's do too, from their own records (hooks/useFriendsOccurrences).
 // - What no check-in asked for is grouped by time, one card per sitting
-//   (D-55): a person's entries on one day, each within 15 minutes of the one
+//   (D-57): a person's entries on one day, each within 15 minutes of the one
 //   before it. Something logged later is a card of its own, with its own like
 //   and replies. A card from a single tracker reads "Run · 20:12", otherwise
 //   just the time.
 //
-// A yes or no said twice shows once (D-55, `foldRepeats`). A number keeps one
+// A yes or no said twice shows once (D-57, `foldRepeats`). A number keeps one
 // record a day, but another app can write a second for a day already logged,
 // and the same tick with the same note is nothing new: the first stands.
 //
@@ -25,7 +25,7 @@
 // shown: a friend's card lists what they did. A tracker logged more than once
 // in a sitting has a line for each log, with its time ("On Reading 14:01 ·
 // 25m · Light Bringer"), under one chip: their total where they add up
-// ("Reading 45m"), else its name (D-55).
+// ("Reading 45m"), else its name (D-57).
 //
 // A card's likes and replies hang off one entry, its lead: the earliest item
 // (D11 and DD5 hang the thread off the check-in's first answer, and it stays

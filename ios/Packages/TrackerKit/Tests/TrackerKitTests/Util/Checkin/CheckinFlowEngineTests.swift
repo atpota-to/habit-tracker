@@ -619,7 +619,7 @@ import Testing
         #expect(s.took().isEmpty)
     }
 
-    @Test("A day another app wrote too: Undo leaves it its record, after an answer and after a no (D-55)")
+    @Test("A day another app wrote too: Undo leaves it its record, after an answer and after a no (D-57)")
     func undoKeepsAnotherAppsRecord() {
         func rkeys(_ s: CheckinFlowFakeStore) -> [String] { s.entries(mood.uri).map(\.rkey).sorted() }
         // Answered, then written by another app, then answered again over it.

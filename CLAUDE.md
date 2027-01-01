@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-54, all
+- `docs/design/decisions.md`: product decisions D-1 to D-57, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's and D-54's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's and D-57's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -183,7 +183,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Status, "Atmosphere Groups").
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
-  `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
+  `clear_day`, which takes every record of the day; number, time, list and dataset trackers; `log` and `log_row` take
   a `unit` on a measured tracker or column and convert it to the base, and
   `get_entries` reads base units, `src/units.js` a copy of `src/utils/units.js`;
   `list_trackers` marks a private dataset column `visibility: private` with
@@ -306,7 +306,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   tracker's emoji and colour: its own emoji, the stand-in's
   order, a hex colour, a caller's kind never changing a tracker's mark, the
   pickers' words and rules in `utils/pickers.js`);
-  people `check-friends` (also your own rows in the feed yielding to the
+  people `check-friends` (a card per sitting, a line for each log and a yes said
+  twice; also your own rows in the feed yielding to the
   store, what was deleted here, and a list's rows arriving and leaving,
   `utils/listPresence.js`),
   `check-group-names` (what a group may not be called under our domain, the
@@ -497,7 +498,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `no-trackers`, `only:<names>` (the account keeps only the trackers named,
   joined by `+`, and their entries, as `library,only:Books`: Home with none
   to log day by day; an unknown name fails the run, and `--all` refuses it),
-  `double-stop`, `journal`, `dashboards`, `connected`,
+  `double-stop`, `journal`, `dashboards`, `connected`, `sittings` (with
+  `--social`: Jonas's Book ticked twice, the second by another app, and two
+  Guitar sessions in one sitting; `person:Jonas/check-ins`),
   `measured`, `metrics`, `colours` (seven trackers in colours of their own,
   a near-white and a near-black among them, and one with no emoji; D-37),
   `private-fields` (brings metrics; needs `--spaces` or
@@ -1144,6 +1147,8 @@ Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
 Analytics (P27.1, D-52), on the web only: Privacy, "Visits are counted".
 Phase 28 is Trackers grouped by area until you choose (P28.1, P28.2, D-53),
 in both apps, the iOS one written on Linux.
+Phase 31 is a friend's card as one sitting (P31.1, P31.2, D-57), on the web, in
+the MCP server and in the iOS app's core.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1303,6 +1308,9 @@ page, a time tracker's Add past, a game's Log a past one and History's Edit. It 
 past days too. A number tracker writes through `logNumber`, `tapToggle`,
 `stepCounter`, `clearDay` and `editDay` (one entry per day); the other substrates
 through their rkey-addressed actions below, which the per-day paths refuse.
+Another app can write a second record for a day under an rkey of its own, so
+`clearDay` deletes every record of the day and resolves to what it deleted, for
+Undo (D-57); `{ own: true }` takes only this app's, as a check-in's Undo does.
 
 **Projects** (`…project`, no entries): its `milestones[]` (see Conventions), each
 optionally linked to a goal-carrying tracker. On its page: the steps as
@@ -2110,7 +2118,9 @@ and derives `follow` + `like` notifications. The feeds read the AppView
 (`services/feedService.js`, `enrichEntries`; paged on an `indexed_at` cursor),
 public entries only, `backfill` excluded, blocks dropped both ways. UI: Friends at
 `/friends` (`screens/friends/`): Following | All | Discover, one card per person
-per check-in session with likes and replies (`FriendCard`, `FeedThread`, the
+per check-in, and per sitting for what no check-in asked for (over after 15
+quiet minutes, D-57: a line with its time for each log of a tracker logged more
+than once in one, the same yes or no shown once; spec §10.64), with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
 people, Invite, the groups strip and "You follow them on Bluesky" (`BlueskyCard`).
 All also carries your own public check-ins from the store (never a space

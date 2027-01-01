@@ -4540,7 +4540,7 @@ check('…and one that can’t be read waits', async () => {
   p.close()
 })
 
-// ==== a day another app wrote too (D-55) ========================================
+// ==== a day another app wrote too (D-57) ========================================
 const READING = { name: 'Reading', inputMethod: 'toggle', visibility: 'public' }
 const onDay = (d, uri, date = '2026-10-18') => d.rows(uri).filter((e) => e.value.date === date)
 async function twiceLogged(rec = READING) {

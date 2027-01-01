@@ -60,7 +60,7 @@ public extension TrackerStore {
                          presetNote: preset.note)
     }
 
-    /// Takes a day out: every record of it, whichever app wrote it (D-55), or
+    /// Takes a day out: every record of it, whichever app wrote it (D-57), or
     /// the next load would bring back what another app had put beside this
     /// one's.
     ///

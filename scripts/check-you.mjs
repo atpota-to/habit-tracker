@@ -1317,7 +1317,7 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       const plainRepo = new TrackerRepo({ com: { atproto: { repo: { ...agent.com.atproto.repo, listRecords: async ({ collection }) => ({ data: { records: collection === 'app.ethogram.dataset' ? [{ uri: rideOf().uri, value: rideOf(false).value }] : records[collection] || [] } }) } } } }, PDID)
       ok(!('privateFields' in (await plainRepo.getEntries({ tracker: 'Ride' }))), 'no private column: no privateFields key')
     })
-    await run('clear_day deletes every record the tracker has for the day, whichever app wrote it (D-55)', async () => {
+    await run('clear_day deletes every record the tracker has for the day, whichever app wrote it (D-57)', async () => {
       const reading = { uri: `at://${PDID}/app.ethogram.number/reading`, cid: 'c', value: { name: 'Reading', inputMethod: 'toggle', visibility: 'public' } }
       const entry = (rkey, tracker, date) => ({ uri: `at://${PDID}/app.ethogram.entry/${rkey}`, cid: 'c', value: { tracker, trackerKind: 'number', date, value: 1 } })
       const own = deterministicEntryRkey(reading.uri, '2026-10-18')

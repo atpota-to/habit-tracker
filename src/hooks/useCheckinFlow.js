@@ -114,7 +114,7 @@ const lowerFirst = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(
 const rkeyOfUri = (uri) => (typeof uri === 'string' ? uri.slice(uri.lastIndexOf('/') + 1) : '')
 
 // Delete one entry with its substrate's own action (data-map §2.3). Resolves to
-// what went: a number's whole day, another app's record of it too (D-55).
+// what went: a number's whole day, another app's record of it too (D-57).
 async function removeEntry(t, e, date) {
   const sub = substrateOf(t)
   if (sub === 'number') return clearDay(t, e?.value?.date || date)

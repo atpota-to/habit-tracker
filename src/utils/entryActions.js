@@ -4,7 +4,7 @@
 // copy: every substrate, Undo after every delete but one with photos) and
 // `LogDetailSheet.jsx` (the live-entry lookup and the reading). A number
 // tracker holds one entry a day, found and cleared by DATE, with any second
-// record another app wrote for that day (D-55); every other substrate appends
+// record another app wrote for that day (D-57); every other substrate appends
 // entries with TID rkeys, found and deleted by RKEY.
 
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'

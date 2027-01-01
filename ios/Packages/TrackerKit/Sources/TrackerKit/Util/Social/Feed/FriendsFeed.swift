@@ -3,12 +3,12 @@
 // check-in session. An entry a check-in asked for is on that check-in's card,
 // yours from the store and a friend's from their own records
 // (`FriendsOccurrences`). The rest are grouped by time, one card per sitting
-// (D-55): entries on one day, each within 15 minutes of the one before it.
+// (D-57): entries on one day, each within 15 minutes of the one before it.
 //
 // A card prints only what was logged: a chip per tracker ("Run 8.4 km"), each
 // note on its tracker, never a score, and never a recorded miss on a yes/no. A
 // tracker logged more than once in a sitting has a line for each log, with its
-// time; a yes or no said twice shows once, at its first time (D-55).
+// time; a yes or no said twice shows once, at its first time (D-57).
 // Its likes and replies hang off one entry, its lead: the earliest, unless the
 // caller showed another as the lead before.
 

@@ -44,7 +44,7 @@ public enum DeleteAction: String, Sendable, CaseIterable {
 
 /// The store calls `deleteEntry` makes.
 @MainActor public protocol EntryDeleteActions {
-    /// Returns the records it deleted: another app's of that day too (D-55).
+    /// Returns the records it deleted: another app's of that day too (D-57).
     func clearDay(_ t: TrackerRef, date: String?) async -> [EntryRef]
     func deleteTimeEntry(_ t: TrackerRef, _ e: EntryRef) async
     func deleteListEntry(_ t: TrackerRef, _ e: EntryRef) async

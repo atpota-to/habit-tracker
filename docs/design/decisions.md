@@ -64,6 +64,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-52 | Counting visits with Vercel Web Analytics | the web app's boot, the privacy policy | **decided** 2027-01-01 (the owner: add it, and change the policy's no-analytics line); built on the web; the numbered details are defaults |
 | D-53 | Trackers is grouped by area until you choose | Trackers' list and board, the Group by select, the iOS app | **decided** 2027-01-01; built; the numbered details are defaults |
 | D-54 | How precise a measured tracker is | New tracker, a tracker's settings, every figure of it, the number and dataset lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-57 | A friend's card is one sitting, with a line for each log | Friends, profiles, a check-in's page, clearing a day, the MCP server, the iOS app | **decided** 2027-01-01 (the owner: "build all four"); built; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -103,6 +104,8 @@ D-53 (Trackers grouped by area) is the owner's of 2027-01-01, in one sentence;
 its numbered details are defaults chosen while building.
 D-54 (how precise a measured tracker is) is the owner's of the same day, from a
 phone shot; its numbered details are defaults chosen while building.
+D-57 (a card per sitting) is the owner's of the same day, from a phone shot and
+four proposals they took whole; its numbered details are defaults.
 
 ---
 
@@ -2203,3 +2206,44 @@ by it.
 7. **Agent access says it** ("Round what I say to a whole fl oz first"). The
    MCP server's `log` doesn't round: what it is given is stored, and read at
    the places chosen.
+
+## D-57 · A friend's card is one sitting, with a line for each log
+
+Friends, a profile's Check-ins and a check-in's own page draw the same cards.
+What a check-in asked for is one card; anything else was grouped by the hour,
+and a card printed a line per note with no time on it.
+
+**The owner, 2027-01-01**, from a phone shot of a friend's profile whose
+Reading card said the same line twice: "Is this a glitch? … maybe we need to
+think through how we show new activity in a person's feed so that it's more
+granular." The friend's repo held two records of one yes, 18 minutes apart,
+the second made by another app of theirs.
+
+**Decision (the same day, the owner: "yes, build all four"):**
+
+- **One card per sitting.** A card closes after 15 quiet minutes, so a later
+  log has its own card, like and replies.
+- **A time on each log**, a line each, where a tracker was logged more than
+  once in a sitting.
+- **The same yes or no shows once**, at its first time.
+- **Clearing a day removes every record of it**, whichever app wrote it.
+
+Not every log a card of its own: three glasses of water would be three cards.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **15 minutes is from one log to the next**, not from the first, and never
+   across midnight. A check-in's answers stay one card however long it took,
+   other people's too: theirs are read from their own records.
+2. **Only a yes is folded**, and only with the same note. A count, a reading
+   or a session twice may be two things.
+3. **Which yes stands**: the one a check-in asked for, then the one already on
+   the page, then the first.
+4. **The chip keeps the total** where logs add up ("Guitar 45m"), else the
+   tracker's name alone.
+5. **Undo in a check-in** takes back only the record its answer wrote, never
+   another app's.
+6. **Agents clear a day whole too**: the MCP server's `clear_day` lists the
+   day first, and deletes nothing when it can't.
+
+Spec §10.64 has what it leaves open.

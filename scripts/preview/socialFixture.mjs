@@ -349,7 +349,7 @@ export function buildSocialFixture(base, now, opts = {}) {
   const metricsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('metrics')
   // --variant private-fields (P8.3): Mira's Swim (below).
   const privateFieldsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('private-fields')
-  // --variant sittings (D-55): Jonas's Book and Guitar (below).
+  // --variant sittings (D-57): Jonas's Book and Guitar (below).
   const sittingsOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('sittings')
   // --variant routes (P8.6): Mira's Running, her imported runs with public routes (below).
   const routesOn = String(base.variant || '').split(',').map((x) => x.trim()).includes('routes')
@@ -624,7 +624,7 @@ export function buildSocialFixture(base, now, opts = {}) {
     }
   }
 
-  // --variant sittings (D-55): what Jonas logged outside his check-in. A yes
+  // --variant sittings (D-57): what Jonas logged outside his check-in. A yes
   // on Book at 13:43 and the same one again at 14:01 from another app, under a
   // rkey of its own, which is one card at 13:43; and two goes at Guitar that
   // ended at 19:40 and 19:52, a card with a line for each.

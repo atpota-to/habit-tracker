@@ -3877,3 +3877,13 @@ What the research could not confirm without Xcode, and what the build found:
     part that keeps a column's choice through a save can be built on Linux).
   - `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-152 to I-154, C-320 and C-321): C-322 and I-156.
+- 2027-01-01 (Linux cloud session, no Xcode), a friend's card is one sitting (web D-57, web plan P31.2):
+  - The owner, from a phone shot of a friend's profile on the web: one line of reading had become two. The friend's repo
+    held two records of one yes, the second another app's. The app had the same rules, so the same card.
+  - Carried, as `00-conventions.md`'s front matter says: cards close after 15 quiet minutes, a line with its time for each
+    log of a tracker logged more than once, the same yes once, and `clearDay` taking every record of a day, with Undo for
+    each.
+  - Checked: the package's whole suite on Linux (@SWIFT@). No view
+    changed; the app, its widgets and its tests were only parsed (`swiftc -frontend -parse`): not built, not run, not
+    seen. To look at on a Mac: Friends and a profile with two sessions of one timer a few minutes apart.
+  - The next free numbers are still C-322 and I-156.
