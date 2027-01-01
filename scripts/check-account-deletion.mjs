@@ -745,6 +745,7 @@ async function lists(app) {
   // its keys are named instead.
   const HANDED_ON = {
     'src/state/deletionStore.js key': ['FLAG_PREFIX', 'NOTE_KEY', 'TOKEN_PREFIX'],
+    'src/state/deletionStore.js prefix': ['LAUNCH_PREFIXES'],
     'src/state/checkinDevice.js key': ['CHECKIN_DEVICE_KEYS'],
     'src/state/challengeDevice.js key': ['CHALLENGE_DEVICE_KEYS'],
     'src/services/accountDeletionService.js key': [], // DEVICE_KEYS itself
@@ -1093,7 +1094,8 @@ async function device(app) {
         p.asleep = true // no storage event
         s.d.database.rows.set(op(A, 'late').key, op(A, 'late'))
         how(s)
-        const keys = JSON.stringify([...s.d.local.map])
+        const again = ['backend-profile', 'spaces', 'spaces-support', 'groups', 'support'].map((k) => `tracker-${k}-${A}`) // what every launch reads again: with no token, it goes
+        const keys = JSON.stringify([...s.d.local.map].filter(([k]) => why === 'a flag' || !again.includes(k)))
         const calls = s.w.calls.length
         act(p)
         await s.w.pass(30000)
@@ -1396,6 +1398,31 @@ async function device(app) {
           same((JSON.parse(map.get('tracker-accounts')).find((e) => e.did === A) || { signedOut: true }).signedOut, true, `${at}: and it isn’t listed as signed in`)
         }
     })
+  await check('…and where this tab sees what the other removed only a moment later, and writes as if the account were still here', async () => {
+    let wrote = 0
+    for (let n = 0; n < 48; n++) {
+      const [ahead, late] = [n % 2 === 0, 2 + n * 2]
+      const s = setting(app)
+      s.w.rule = null
+      const q = await open(s)
+      await loaded(s, q)
+      const { local } = s.d
+      for (const [k, v] of [...local.map]) if (k.includes(A) && v === '{}') local.map.delete(k)
+      const profile = `tracker-backend-profile-${A}`
+      if (!ahead) local.map.set(profile, JSON.stringify({ ...JSON.parse(local.map.get(profile)), terms: null }))
+      const asked = s.w.calls.length
+      s.w.slow = (call) => (call.path === '/oauth/session' ? late : 0)
+      open(s, '/')
+      ok(await s.w.until(() => s.w.calls.slice(asked).some((c) => c.path === '/oauth/session')), `${late} ms: it asks`)
+      local.lag = 30
+      let there = true
+      s.w.rule = ({ key }) => key === profile && ((wrote += !there && local.map.has(profile)), (there = local.map.has(profile)))
+      await s.w.of(q, q.app.auth.signOutEverywhere())
+      await s.w.pass(HOUR)
+      same([cleared(s, A), s.d.pages.filter((p) => !p.dead).map(inUse).includes(A)], [[], false], `${ahead ? 'opened ahead' : 'waiting'}, the answer after ${late} ms`)
+    }
+    ok(wrote > 0, 'it wrote, at some of them')
+  })
   await check('the other accounts asked about at launch, and a switch, with one signed out of or forgotten in another tab before the answer: it stays so', async () => {
     for (const how of ['the look at the others', 'the switch']) {
       const s = setting(app)

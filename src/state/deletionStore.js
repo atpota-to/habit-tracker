@@ -27,6 +27,8 @@ const NOTE_KEY = 'tracker-deleted'
 const ERASED_KEY = 'tracker-erased'
 // oauth-client-backend.js#SESSION_PREFIX: read here, never written.
 const TOKEN_PREFIX = 'tracker-backend-session-'
+// What a launch writes of its account by itself, and the next one reads again.
+const LAUNCH_PREFIXES = ['tracker-backend-profile-', 'tracker-spaces-', 'tracker-spaces-support-', 'tracker-groups-', 'tracker-support-']
 
 const listeners = new Set()
 const emit = () => listeners.forEach((l) => l())
@@ -230,7 +232,21 @@ let reloading = false
 function reloadIfBehind(did) {
   if (leaving || reloading || typeof window === 'undefined' || !behind(did)) return
   reloading = true
+  takeBack(did)
   reload()
+}
+
+// Another tab took the account off this device. A browser tells each tab a
+// moment late what another stored or removed, so this one may have written
+// after that tab had cleared, still seeing the token. Now it sees none, and
+// writes no more: what it wrote goes too.
+function takeBack(did) {
+  if (!started.has(did) || read(TOKEN_PREFIX + did) != null) return
+  for (const prefix of LAUNCH_PREFIXES) {
+    try {
+      localStorage.removeItem(prefix + did)
+    } catch {}
+  }
 }
 
 /**

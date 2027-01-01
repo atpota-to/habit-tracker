@@ -488,13 +488,23 @@ export class FakeStorage {
     this.map = new Map()
     this.stuck = null // (key) => true: it throws instead of letting go of it
     this.full = null // (key) => true: it throws instead of keeping it
+    this.lag = 0 // how long, in ms, the other pages go on seeing what one of them has changed as it was
   }
   /** What one page sees of it. */
   for(page, name) {
     const { map } = this
     const storage = this
+    const before = new Map() // key → what this page still sees there
+    if (name === 'local') page.before = before
     const change = (key, fn) => {
       if (page.dead) return
+      if (storage.lag && name === 'local')
+        for (const p of page.device.pages)
+          if (p !== page && !p.dead && p.before && !p.before.has(key)) {
+            p.before.set(key, map.get(key) ?? null)
+            page.device.world.after(storage.lag, () => p.before.delete(key), p)
+          }
+      before.delete(key)
       fn()
       page.device.world.effect(page, { storage: name, key, value: map.get(key) ?? null })
       if (name === 'local') page.device.tell(page, key)
@@ -504,7 +514,7 @@ export class FakeStorage {
         return map.size
       },
       key: (i) => [...map.keys()][i] ?? null,
-      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      getItem: (k) => before.get(k) ?? (before.has(k) || !map.has(k) ? null : map.get(k)),
       setItem: (k, v) => {
         if (storage.full?.(k)) throw Object.assign(new Error('QuotaExceededError'), { name: 'QuotaExceededError' })
         change(k, () => map.set(k, String(v)))
@@ -653,7 +663,7 @@ class Device {
     return p
   }
   tell(from, key) {
-    for (const p of this.pages) if (p !== from && !p.dead && !p.asleep) this.world.after(1, () => p.fire('storage', { key }), p)
+    for (const p of this.pages) if (p !== from && !p.dead && !p.asleep) this.world.after(this.local.lag + 1, () => p.fire('storage', { key }), p)
   }
   setOnline(on) {
     this.online = on
