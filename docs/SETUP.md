@@ -367,6 +367,21 @@ import the same repo twice.
 > can't parse a `space:` scope may refuse sign-in altogether, which is why both
 > are off by default.
 
+> **A push that changes nothing here is skipped.** `backend/vercel.json`'s
+> `ignoreCommand` runs `backend/scripts/skip-build.sh` before each build, in the
+> Root Directory; exit 0 cancels the build, 1 goes on ([Vercel's
+> docs](https://vercel.com/docs/project-configuration/project-settings#ignored-build-step)).
+> It cancels only when nothing under `backend/` but its `.md` files and
+> `scripts/` has changed since the commit last deployed, and builds whenever it
+> can't tell: a branch's first deployment, a commit older than the ten Vercel
+> clones, any error of git's. A skipped push is *Canceled* in the project's
+> list, and the deployment before it stays. Two things follow. **A changed
+> environment variable no longer goes live with the next push to `main`**: press
+> Redeploy on the deployment that is *Current* (the same commit again always
+> builds), not on a canceled one. And the project has to let builds see the
+> system environment variables (Settings, Environment Variables), for
+> `VERCEL_GIT_PREVIOUS_SHA`; without them every push is built, as before.
+
 **Frontend** (Vercel project, Root Directory = repo root). Env:
 
 | Var | Value |

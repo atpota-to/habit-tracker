@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "ignoreCommand": "bash scripts/skip-build.sh",
   "functions": {
     "api/account/delete.js": {
       "maxDuration": 120

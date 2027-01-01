@@ -190,6 +190,9 @@ Deploy as **its own Vercel project**, separate from the frontend:
 
 - **Root Directory** = `backend/` (Vercel project settings).
 - Set all the env vars above in the project.
+- A push to `main` that changes nothing that runs here isn't built
+  (`scripts/skip-build.sh`, `vercel.json`'s `ignoreCommand`). A changed env var
+  needs a Redeploy of the current deployment (`../docs/SETUP.md` §3).
 - Point your custom domain at it and make sure `OAUTH_CLIENT_ID` /
   `OAUTH_REDIRECT_URI` use that exact domain.
 
