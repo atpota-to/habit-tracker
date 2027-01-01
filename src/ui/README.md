@@ -250,7 +250,7 @@ Then read the PNGs and compare them with `docs/design/artboards/png/`.
 | `12-Fields` | Field, TextArea, SearchField and their states |
 | `13-Lists` | Avatar, Chip (editable, with the focus hand-off), ListRow (and a long handle in a 300px rail), Section, PageHeader (a cold shared link's `back.link` among the sub-page headers), SolidHero and SolidPanel (and the same link on the band), BackLink, Empty, Skeleton |
 | `14-Overlays` | Toast, Sheet (D4b built from DayPicker, AmountInput and PrivacyNote), Dialog, ResponsiveSheet, Menu (live and inline) |
-| `20-Data` | MiniBars, MiniLine, DayBoxes, Ring, TrendLine, MonthGrid, HBar, RouteLine (on a tile, on a page, small in a History row), ProgressBar (its tint tone on a tile and on each label, and a mark on a solid and on a panel), metric tiles on a Board (and loading) |
+| `20-Data` | MiniBars, MiniLine, DayBoxes, Ring, TrendLine, MonthGrid, HBar, RouteLine (on a tile, on a page, small in a History row), ProgressBar (its tint tone on a tile and on each label, a mark on a solid and on a panel, and a partial on both), metric tiles on a Board (and loading) |
 | `21-Tiles` | Tile on a Board (phone and desktop, with Select tools and the Inspector), someone else's tracker's tile (emoji, More, byline) with its action held and busy, Ledger in a Card, TrackerRow (and with its metrics), Disclosure |
 | `22-Checkin` | Progress, CheckinHero (every state), CheckinCatchUp, CheckinCard with each input, the DD2 desktop check-in with CheckinQueue and CheckinPanel, the inputs on a page, UndoStrip |
 | `23-Social` | FeedCard (with a Menu, with a public route as its `media`, and read only as a visitor sees it: the likes as a figure with Replies on a phone, both figures over a read-only thread on desktop), FeedReplies, Standings, LevelCard (link and button), Card |
@@ -518,7 +518,7 @@ The top of a page and its one `h1`. Artboards: D1, D4, D11, D12, D15, D16, DD3, 
 #### SolidHero, SolidPanel (`SolidHero.jsx`)
 The top of a tracker's or a challenge's page, in its colour. Artboards: D6, D13.
 - Props: `SolidHero({ color, back, backActions, eyebrow, eyebrowIcon, icon, title, headingLevel = 1, titleId, description, figureLabel, value, unit, aside, progress: { value, max, mark? }, note, className })`; `SolidPanel({ as = 'div', className, children, ...rest })`; `back` is PageHeader's (`{ label, href, onClick, linkAs, state, plain, link }` or a node): `back.link` is a text link in the on-solid colour, its words on the title's edge at both sizes
-- States: the band is the label's solid with on-solid words (`data-surface="solid"`): the back row and buttons, an eyebrow (D13 "Public challenge · 6 people"), a 44px wash circle with the icon (D6), the title (28/32; 30/36 from 1000px), the figure (56px; 62 from 1000px) with its unit or `aside` words, an on-solid ProgressBar (decorative; `progress.mark` draws its mark, D-30) and a note. The SolidPanel is a `--page` panel with a 32px top radius that rises over the band; from 1000px the band is a rounded card and the panel does not overlap.
+- States: the band is the label's solid with on-solid words (`data-surface="solid"`): the back row and buttons, an eyebrow (D13 "Public challenge · 6 people"), a 44px wash circle with the icon (D6), the title (28/32; 30/36 from 1000px), the figure (56px; 62 from 1000px) with its unit or `aside` words, an on-solid ProgressBar (decorative; `progress.mark` draws its mark, D-30, and `progress.partial` its partial, P10.4) and a note. The SolidPanel is a `--page` panel with a 32px top radius that rises over the band; from 1000px the band is a rounded card and the panel does not overlap.
 - Accessibility: the title is the page's heading; BackLink names itself "Back to Trackers".
 
 #### BackLink (`BackLink.jsx`)
@@ -672,7 +672,8 @@ Several running totals over the same days, one of them yours, against a dashed g
 
 #### ProgressBar (`ProgressBar.jsx`)
 A linear bar toward a goal. Artboards: D6 hero, DD3 inspector, D16 level; the tint tone has none (P8.2).
-- Props: `{ value = 0, max = 1, tone = 'label', size = 'md', label, valueText, mark, className }`
+- Props: `{ value = 0, max = 1, tone = 'label', size = 'md', label, valueText, mark, partial, className }`
+  - `partial`: an amount in the bar's own units that is under way and not yet counted, drawn under and past the fill as a lighter stretch (45% of the bar's colour over its track, in every tone), at least 6px past the fill and never past the end: what is read of the books in progress toward a goal that counts finished ones (P10.4, a Books tracker's head and the inspector's figure). Decorative: the note beside the bar says it, and `aria-valuenow` stays `value`.
   - `mark`: a share of the bar (0 to 1) where a 2px tick stands, reaching 4px past both edges and ringed in the surface it sits on, so it reads over the fill and the track: where the pace line toward a goal's date is today (D-30, a tracker's head and the inspector's figure). Decorative: the note beside the bar says the pace.
   - `tone`: `'label'` (the solid on its tint, with the ring) · `'ink'` (the level bar) · `'on-solid'` (white on a solid hero) · `'tint'` (a bar on a Tile, whose background is the tint the `'label'` track would vanish into: `--l-mark` on `--l-soft`, no ring; a metric's target on a tracker's page); `size`: `'md'` 10px · `'sm'` 8px.
 - Accessibility: with `label` it is `role="progressbar"` with `aria-valuenow` and `valueText`; without, `aria-hidden` (when the figures are printed beside it).
