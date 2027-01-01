@@ -705,7 +705,8 @@ export function goalFormPace(form, ctx) {
   if (isTimeCtx(ctx) || isCountCtx(ctx)) return ''
   const perDay = Number(form.targetValue) / (PER_DAY[form.sumPeriod] || 1)
   if (!Number.isFinite(perDay) || perDay <= 0) return ''
-  // A measured one at its unit's places ("That is 2.86 km a day.").
+  // A measured one at its unit's own places ("That is 2.86 km a day."): a
+  // rate is worked out, never logged, so how precise it is logged is not its.
   if (ctx.measured) return `That is ${formatNumberIn(perDay, ctx.unit)} ${ctx.unit} a day.`
   const n = Math.round(perDay * 10) / 10
   // One of what a source counts reads singular ("1 post a day").

@@ -48,8 +48,8 @@ import { isSpaceUri } from './spaceUri.js'
 import { goalPartsHold, resolveMilestones, stepsInOrder } from './project.js'
 import { bestByName, bestPerField, lastSession, namingField, fieldDisplay } from './dataset.js'
 import { liveMatchRkey, matchReading, matchWho } from './game.js'
-import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale, recordToDisplay } from './figures.js'
-import { goalFigureOpts, measuredChange } from './figureHelpers.js'
+import { figureDecimals, figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale, recordToDisplay } from './figures.js'
+import { goalFigureOpts, measuredChange, typedPlaces } from './figureHelpers.js'
 import { MAX_CHECKPOINTS, canStartAgain, checkpointRow, checkpointsOf, countsWhole, dayText, goalPlan, hasPlan, paceLine, paceMark, paceNote, paceRows, paceShort, reachAggOf, startAgainGoal, startAgainWords } from './goalPace.js'
 import { PERIOD_WORDS, deriveMetric, deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { PRIVATE_LOCK_WORDS, privateFieldKeys, privatePartsHold, routeIsPrivate, routeOf, stripForTemplate } from './fieldPrivacy.js'
@@ -246,7 +246,9 @@ function bareCheckinName(name) {
 export function foreignCopy(record) {
   // `unitOverride` is the owner's own pin (a swimmer's yards, D-25): the copy
   // reads in the copier's system, so it goes, here and on every column.
-  // Duplicating your own tracker (copyTracker) keeps it.
+  // Duplicating your own tracker (copyTracker) keeps it. How precise it is
+  // (`precision`, D-54) stays, as a typed unit's does: it names the unit it is
+  // for, so it reaches only a copier who reads that one.
   const { share: _share, engagement: _engagement, unitOverride: _pin, routes: _routes, ...rest } = record || {}
   if (Array.isArray(rest.fields) && rest.fields.some((f) => f && f.unitOverride != null)) {
     rest.fields = rest.fields.map((f) => {
@@ -808,6 +810,8 @@ export function goalFigureWords(tracker, goal = goalOf(tracker)) {
       const real = abs(n)
       if (o.bare) return measuredFigure(tracker, real, { ...opts, bare: true, ...(o.trim ? { trim: true } : {}) }) ?? formatNum(real)
       if (o.trim) return measuredFigure(tracker, real, { ...opts, trim: true }) ?? formatNum(real)
+      // A rate on a figure kept to fewer places than that (D-54: whole kg) still says its own, "0.4 kg a week".
+      if (o.places > figureDecimals(tracker, opts) && typedPlaces(tracker, opts) != null) return measuredChange(tracker, 0, real, { ...opts, places: o.places, trim: true })?.text ?? formatNum(real)
       return measuredChange(tracker, 0, real, opts)?.text ?? formatNum(real)
     }
     fig.amount = (n) => recordToDisplay(tracker, abs(n), opts) ?? abs(n)

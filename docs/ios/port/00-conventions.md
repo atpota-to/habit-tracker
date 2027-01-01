@@ -31,9 +31,9 @@ I-149 that of the web's Trends and Insights, I-150 that of the web's
 consistency pass, I-151 that of a yearly goal on the web, I-152 that of
 the web's Home with trackers and none to log day by day, I-153 that
 of the web's first run asking who can see a check-in, I-154 that of
-a card leaving the web's feed and I-156 that of the web's Friends and
-Bluesky follows (all fourteen
-2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
+a card leaving the web's feed, I-155 that of how precise a measured
+tracker is on the web and I-156 that of the web's Friends and Bluesky
+follows (all fifteen 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
@@ -720,6 +720,39 @@ the card on the page. `myFeedItems`, `entryOnProfile`, `mergeOwnItems` and
 fixtures hold. `scripts/check-friends.mjs` asserts the new rules.
 `export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
 Swift changed: the session was on Linux and compiled nothing.
+
+**How precise a measured tracker is (2027-01-01; web D-54, plan P8.8).** Not
+carried (I-155). On the web a measured amount, and a form's measured column,
+has How precise beside its Unit, and its record may carry `precision: {
+unit, places }` (`app.ethogram.number` and the dataset's `#field`, a
+`#precision` def of their own): the places it is read and typed at, for
+whoever reads it in that unit. No stored figure changes by it. What the specs
+quote that changed: (1) `units.js` exports `placesOffered`, `cleanPrecision`,
+`precisionFor`, `decimalsOf` and `stepOf`, `measureOfSpec` adds a `precision`
+where there is a valid one, and `formatNumberIn` and `formatMeasure` take
+`places`; (2) `figures.js#figureDecimals` and `figureStep` go through
+`decimalsOf` and `stepOf`; (3) `figureHelpers.js` exports `typedPlaces` and
+`typedInputMode`, and `typedToStored` rounds to the places chosen; (4)
+`trackerForm.js` exports `setPlaces` and `setColumnPlaces`, `draftMeasure` and
+`columnMeasure` say `places`, and `precisionOptions` takes the places offered;
+(5) `measureRecord.js#cleanMeasure` keeps `precision` only where it measures;
+(6) `goalPace.js#rateWords` prints what is left to a tenth where its own
+places would print it as nothing. With no `precision` every one of them
+answers as before, but for (6), which also reaches a typed unit in whole
+figures. What the app should do with a record that has one, by reading its
+code (not run): it reads at the unit's own places; a save in settings keeps a
+tracker's, since it writes only the keys that changed; but a save that changes
+a form's columns writes them whole from rows that don't hold it, so a
+column's is lost. `export-trackerkit-data.mjs` was run with Node 22 and wrote
+nothing. No Swift changed: the session was on Linux and compiled nothing.
+
+**No number atproto can't hold (2027-01-01; web plan P7.15, architecture rule
+23).** Nothing to carry was found by reading, and none was run: the app's
+figures are `Int` from the draft on. What the web has that the app hasn't is a
+guard: `scale.js#numberFault`, asked by the store before it changes anything
+and by the queue (`refuseFigures`), for a fraction or a figure past 2^53, and a
+connected day past it left out. `trackerDraft.js#clamp6` truncates now, as the
+Swift did (05).
 
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
@@ -3917,6 +3950,9 @@ under "A yearly goal" at the end.
 **Raised by a card leaving the web's feed (2027-01-01): I-154**, under "A
 card that leaves the feed" at the end.
 
+**Raised by the web's how precise (2027-01-01): I-155**, under "How precise
+a measured tracker is" at the end.
+
 **Raised by the web's Friends and Bluesky follows (2027-01-01): I-156**,
 under "Friends and Bluesky follows" at the end.
 
@@ -5273,6 +5309,26 @@ under "Friends and Bluesky follows" at the end.
   same in both apps. The rule alone could be ported and tested on Linux,
   and was left with the drawing so the two arrive together. Touches 06, 13.
 
+**How precise a measured tracker is** (web D-54, plan P8.8, 2027-01-01)
+
+- **I-155 How precise, on a tracker that measures.** On the web since
+  2027-01-01 (the owner, from a phone shot of Water in fl oz reading "0.0":
+  "I also need to be able to like control precision of logging entries"):
+  Unit has How precise beside it, 5, 5.2 or 5.25, kept in the record as
+  `precision: { unit, places }`, for reading and typing alone, open once
+  logged. The app reads such a tracker at its unit's own places, so a day of
+  13 whole fl oz reads "13.0" there, and editing a form's columns there
+  should drop a column's (by reading `TrackerForm+Settings.swift` and the
+  draft's rows; not run). Options: (a) left so; (b) the port: the rules to
+  `Units`, `Measure` and `FigureHelpers`, `setPlaces` and `setColumnPlaces`
+  to `TrackerForm`, `precision` through the draft, `settingsPatch` and the
+  number and dataset fixtures, and the segmented control beside Unit in
+  `UnitPrecision` and the column card; (c) only the reading, and keeping a
+  column's through a save, both in the core and testable on Linux.
+  **Default: (a)** until a session takes it up; then (b), and (c) first if
+  there is no Mac, since it stops the app losing what the web wrote. Touches
+  04, 05, 12.
+
 **Friends and Bluesky follows** (web plan P29.1 to P29.3, D-55, 2027-01-01)
 
 - **I-156 The people you follow on Bluesky, from Friends, and a profile
@@ -5319,6 +5375,13 @@ I-156 was written as I-152, then I-154, then I-155: `main` gave them to
 Home (with I-153), the feed's card and a tracker's precision while this was
 built and up. The next free numbers are 322 for a ruling and 157 for an
 owner question.
+**How precise, and whole numbers (2027-01-01; web D-54, plan P8.8 and
+P7.15).** The front matter says what the web changed and that none of it is
+carried. §8: I-155 new (written as I-152, then renumbered: `main` gave that
+and the next two away while this was built). `export-trackerkit-data.mjs` was
+run and wrote nothing, and no Swift changed or was compiled. The next free
+numbers are 322 for a ruling and 156 for an owner question.
+
 **Today on a board tile (2027-01-01; web spec §10.60).** The front matter
 says what the web changed and what is carried: 05 (`tileModel`'s yes or no,
 New tracker's preview, the sample rows), 10 (the CSS table, MiniBars,

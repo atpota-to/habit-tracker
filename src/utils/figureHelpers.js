@@ -25,7 +25,9 @@ import {
   figureDecimals,
   figureUnit,
   isMeasured,
+  measureFor,
   measuredFigure,
+  recordScale,
   recordToDisplay,
   storedToDisplayNumber,
 } from './figures.js'
@@ -86,6 +88,7 @@ export function itemTracker(item) {
       scale: item?.scale || 0,
       dimension: item?.dimension,
       unitOverride: item?.unitOverride,
+      ...(item?.precision ? { precision: item.precision } : {}),
       fields: item?.fieldSchema || undefined,
       ...(item?.entryMode === 'workout' ? { entryMode: 'workout', ...(item.sport ? { sport: item.sport } : {}) } : {}),
     },
@@ -160,9 +163,31 @@ export function inputText(t, display, opts = {}) {
 }
 
 /**
+ * The places a figure typed here is rounded to, or null when it is kept as it
+ * was typed. A free-text one's are its scale's; a measured one's only those
+ * its owner chose for the unit being typed in (D-54: whole fl oz), since a
+ * unit's own places are for reading ("82.35 kg" is kept, and reads 82.4).
+ */
+export function typedPlaces(t, opts = {}) {
+  const m = measureFor(t, opts)
+  if (!m) return recordScale(t, opts)
+  return m.precision && m.precision.unit === figureUnit(t, opts) ? m.precision.places : null
+}
+
+/** The keyboard a figure is typed with: digits alone where it keeps no places. */
+export const typedInputMode = (t, opts = {}) => (typedPlaces(t, opts) === 0 ? 'numeric' : 'decimal')
+
+// A typed display number at the places its owner chose (typedPlaces).
+function asChosen(t, display, opts) {
+  const places = isMeasured(t, opts) ? typedPlaces(t, opts) : null
+  return places == null ? Number(display) : Number(Number(display).toFixed(places))
+}
+
+/**
  * A typed display number → the stored integer, keeping a seed's stored figure
  * when the typed text is what that seed printed (5230 m read as 3.25 mi and
  * saved unchanged stays 5230 m, not 5230.4). `seeds` are { stored, display? }.
+ * Anything else typed is rounded to the places its owner chose, if they did.
  * Null when nothing is typed.
  */
 export function typedToStored(t, display, { seeds = [], ...opts } = {}) {
@@ -173,7 +198,7 @@ export function typedToStored(t, display, { seeds = [], ...opts } = {}) {
     const shown = seed.display ?? storedToDisplayNumber(t, seed.stored, opts)
     if (inputText(t, shown, opts) === typed) return seed.stored
   }
-  return displayToStoredNumber(t, display, opts)
+  return displayToStoredNumber(t, asChosen(t, display, opts), opts)
 }
 
 /**
@@ -182,7 +207,7 @@ export function typedToStored(t, display, { seeds = [], ...opts } = {}) {
  */
 export function storedDelta(t, display, opts = {}) {
   if (!finite(display)) return null
-  return displayToStoredNumber(t, display, opts) - storedZero(t, opts)
+  return displayToStoredNumber(t, asChosen(t, display, opts), opts) - storedZero(t, opts)
 }
 
 /** The stored integer a reader's 0 is: 0, but for a unit that starts elsewhere (0 °F is -17.78 °C). */

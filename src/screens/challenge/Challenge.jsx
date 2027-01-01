@@ -481,7 +481,7 @@ function EditSheet({ open, onClose, challenge, others, copy }) {
     }
     setBusy(true)
     try {
-      await updateChallenge(challenge, res.fields)
+      if ((await updateChallenge(challenge, res.fields)) === false) return
       // Your copy made for it aims where everyone does.
       if (res.fields.goal && copy) await updateTracker(copy, { goal: res.fields.goal })
       pushToast(`${res.fields.name} is saved.`)

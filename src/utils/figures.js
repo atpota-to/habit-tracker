@@ -59,17 +59,17 @@ export function figureUnit(tracker, opts = {}) {
   return holderOf(tracker, opts.field).unit || ''
 }
 
-/** How many places a reader sees: the unit's for a measured tracker, the scale's (at most 3) otherwise. */
+/** How many places a reader sees: the unit's for a measured tracker (or its owner's choice for that unit, D-54), the scale's (at most 3) otherwise. */
 export function figureDecimals(tracker, opts = {}) {
   const m = measureFor(tracker, opts)
-  if (m) return U.decimalsFor(U.displayUnit(m, opts))
+  if (m) return U.decimalsOf(m, U.displayUnit(m, opts))
   return Math.min(recordScale(tracker, opts), 3)
 }
 
 /** One nudge of a picker, in display units. */
 export function figureStep(tracker, opts = {}) {
   const m = measureFor(tracker, opts)
-  if (m) return U.stepFor(U.displayUnit(m, opts))
+  if (m) return U.stepOf(m, U.displayUnit(m, opts))
   return 1 / 10 ** recordScale(tracker, opts)
 }
 
@@ -152,12 +152,13 @@ export function pickName(tracker, pick, opts = {}) {
 /**
  * A display number at the reader's places, no unit ("5.23"); '' for nothing.
  * A workout's distance (its measure says `trim`, D-28) trims unless
- * opts.trim says otherwise, as utils/units.js#formatMeasure does.
+ * opts.trim says otherwise, as utils/units.js#formatMeasure does; opts.places
+ * stand in for a measure's own (a rate's).
  */
 export function displayNumberText(tracker, display, opts = {}) {
   const n = Number(display)
   if (display == null || !Number.isFinite(n)) return ''
   const m = measureFor(tracker, opts)
-  if (m) return U.formatNumberIn(n, U.displayUnit(m, opts), m.trim && opts.trim == null ? { ...opts, trim: true } : opts)
+  if (m) return U.formatNumberIn(n, U.displayUnit(m, opts), { trim: opts.trim == null ? !!m.trim : opts.trim, places: opts.places ?? figureDecimals(tracker, opts) })
   return formatPlaces(n, figureDecimals(tracker, opts), { trim: opts.trim })
 }
