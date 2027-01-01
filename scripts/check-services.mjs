@@ -1142,6 +1142,31 @@ await check('a tab that hears its session’s answer after another signed the ac
   }
 })
 
+await check('a host’s answer about spaces that lands after another tab signed the account out isn’t kept', async () => {
+  const all = device()
+  try {
+    for (const says of [LISTED.listSpaces, () => json({ error: 'MethodNotImplemented' }, 501)]) {
+      all.clear()
+      all.set(`tracker-backend-session-${ME}`, 'T')
+      const { S, D } = await load({ S: 'src/state/spaceStore.js', D: 'src/state/deletionStore.js' })
+      D.pageStartsWith(ME)
+      const asked = []
+      const waiting = S.initSpaces(spacesClient(() => new Promise((r) => asked.push(() => r(says())))), ME)
+      for (let i = 0; i < 50 && !asked.length; i++) await tick()
+      all.clear() // the other tab's sign-out
+      let over = false
+      waiting.then(() => (over = true))
+      while (!over) {
+        asked.splice(0).forEach((answer) => answer())
+        await tick()
+      }
+      eq([...all.keys()], [], String(says))
+    }
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
 await check('a device that last heard spaces don’t work says so again only once it has asked, and groups wait for that', async () => {
   const all = device()
   try {
