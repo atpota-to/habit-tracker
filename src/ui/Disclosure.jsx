@@ -4,13 +4,13 @@ import s from './Disclosure.module.css'
 
 /**
  * Disclosure: a group that folds into one row (D4: a finished check-in on
- * the Trackers list, "✓ Morning check-in · Done 07:12 · 2 ⌄"). The row is a
+ * the Trackers list, "✓ Morning check-in · Done 7:12 AM · 2 ⌄"). The row is a
  * button inside a heading, with aria-expanded and aria-controls; the content
  * is rendered only while open. Opened by a press, it fades in and drops 4px
  * into place, as a menu does (120ms; one drawn open doesn't move).
  *
  *   <Disclosure icon={<Icons.check size={18} strokeWidth={2.8} />} title="Morning check-in"
- *     meta="Done 07:12 · 2">
+ *     meta="Done 7:12 AM · 2">
  *     <List>…the two trackers…</List>
  *   </Disclosure>
  *

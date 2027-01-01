@@ -19,7 +19,7 @@ import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { rowActionFor } from '../shared/rowAction.jsx'
 import s from './Home.module.css'
 
-/** "So far today": the rows D1 draws, a 32px icon, the name and "Done · 07:12". */
+/** "So far today": the rows D1 draws, a 32px icon, the name and "Done · 7:12 AM". */
 export function SoFarToday({ items, title = 'So far today', className }) {
   if (!items.length) return null
   return (

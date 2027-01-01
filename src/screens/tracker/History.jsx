@@ -58,8 +58,8 @@ import s from './Tracker.module.css'
 
 const ACTIONS = { clearDay, deleteTimeEntry, deleteListEntry, deleteRow, deleteGameSession, toggleMilestone, restoreEntry }
 
-// A reading of parts ("10.2 km · 52:10 · 5:07 /km", "37m · Fiction · 17:30
-// to 18:07") breaks between its parts, never inside one, so a pace's "/km"
+// A reading of parts ("10.2 km · 52:10 · 5:07 /km", "37m · Fiction · 5:30
+// to 6:07 PM") breaks between its parts, never inside one, so a pace's "/km"
 // or a session's second hour never stands alone, and no dot hangs at a
 // line's end (ui/DotLine; a part wider than the line still wraps).
 

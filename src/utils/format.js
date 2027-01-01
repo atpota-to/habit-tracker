@@ -19,11 +19,6 @@ export function relativeTime(iso) {
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
-export function timeLabel(iso) {
-  if (!iso) return ''
-  return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-}
-
 // "Today" / "Yesterday" / "Mon, Jun 30" for a YYYY-MM-DD string.
 export function dayLabel(dateStr) {
   const today = localKey(new Date())

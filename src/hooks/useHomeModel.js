@@ -26,7 +26,7 @@ import { clearLater, deviceSettingsFor, laterFor, letGoSet, setLater, setLetGo, 
 import { trackerPath } from '../app/nav.js'
 import { homeCheckins, newWeekReadings, nothingByHand, soFarToday, todayTrackers, weekLedger } from '../utils/homeModel.js'
 import { useRemindersLive } from './useRemindersLive.js'
-import { viewerDid, viewerSystem } from '../utils/units.js'
+import { useReader } from './useReader.js'
 
 const hrefFor = (t) => trackerPath(t.uri)
 
@@ -56,9 +56,8 @@ export function useHomeModel() {
   // "This device will remind you" only when a reminder can reach it.
   const flagged = Object.values(device?.checkins || {}).some((d) => d?.remind === true)
   const remindersLive = useRemindersLive(flagged)
-  // Who reads the figures, and in which units (D-24, D-25): the store keeps it
-  // current before it re-renders, so a change of the Units setting redraws.
-  const units = `${viewerSystem()}|${viewerDid() || ''}`
+  // Who reads the figures and the times: a change of Units or Time format redraws.
+  const reader = useReader()
 
   const model = useMemo(() => {
     const base = { config, records, trackers, entriesByTracker, now, partsState }
@@ -74,7 +73,7 @@ export function useHomeModel() {
     }
     // `device` is the snapshot deviceSettingsFor and laterFor read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, records, trackers, entriesByTracker, device, letGoKeys, now, remindersLive, units, partsState])
+  }, [config, records, trackers, entriesByTracker, device, letGoKeys, now, remindersLive, reader, partsState])
 
   // Let last night's leftover go: a Later card leaves Later; an unfinished
   // occurrence is remembered as let go on this device. Returns the undo.

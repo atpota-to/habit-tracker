@@ -4,7 +4,7 @@
 // area in the UI; D-53: the grouping you get without asking, where D4 drew
 // check-ins), then "In no area", or one plain list for someone with no areas;
 // or, with ?group=checkin, by the check-in that asks for it (a finished
-// check-in folds into one row, "Morning check-in · Done 07:12 · 2"), then
+// check-in folds into one row, "Morning check-in · Done 7:12 AM · 2"), then
 // "Not in a check-in". Each row reads its figure and takes its one-tap
 // action; the row opens the tracker's page. Search matches names and
 // descriptions; archived trackers wait, folded, at the foot. This is the

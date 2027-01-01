@@ -37,7 +37,8 @@ import { substrateOf, inputMethodOf, goalOf } from '../constants/kinds.js'
 import { fromStored } from './scale.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
-import { dayKey, parseDayKey, weekWindow, weekdayName, dayName, hhmm, shortDate, isoToDate } from './dates.js'
+import { dayKey, parseDayKey, weekWindow, weekdayName, dayName, shortDate, isoToDate } from './dates.js'
+import { clockSpan, clockTime } from './timeOfDay.js'
 import { valuesByDate, PERIOD_LABEL } from './metrics.js'
 import { countFromDay, deriveGoalStatus } from './goals.js'
 import { countNouns, goalClause } from './goalText.js'
@@ -1536,12 +1537,12 @@ function sortNewest(entries) {
  * Every entry of a tracker as a line, newest first (the page's History, the
  * inspector's Recent): `[{ id, entry, date, day, time, at, reading, title,
  * text, flag, images }]`. `reading` is the figure or the summary ("6.1 km",
- * "Done", "45m · Fiction · 21:05 to 21:50", "Squat · 5 · 5 · 80 kg",
+ * "Done", "45m · Fiction · 9:05 to 9:50 PM", "Squat · 5 · 5 · 80 kg",
  * "Won · vs Sam"); `text` the note; `flag` "Imported" or "Automatic" for
  * entries the app did not get by hand (a workout's `auto` rows came from a
  * file: "Imported"). `time` is the clock time the line
  * shows (none where the reading carries it); `at` the one that tells two
- * entries of a day apart in a control's name ("Thu 15, 20:41"), none for a
+ * entries of a day apart in a control's name ("Thu 15, 8:41 PM"), none for a
  * number (one entry a day).
  *
  * A workout's row that carries a route (P8.6: the owner's reading,
@@ -1563,14 +1564,14 @@ export function historyItems(tracker, entries = [], { now = new Date(), limit = 
     const v = e.value || {}
     if (!v.date) continue
     let reading = ''
-    const at = substrate === 'number' ? '' : hhmm(v.startedAt || v.createdAt)
+    const at = substrate === 'number' ? '' : clockTime(v.startedAt || v.createdAt)
     let time = at
     if (substrate === 'number') {
       reading = figureFor(tracker, e)
       time = ''
     } else if (substrate === 'time') {
-      const span = v.startedAt && v.endedAt ? `${hhmm(v.startedAt)} to ${hhmm(v.endedAt)}` : ''
-      reading = [formatDurationPadded(Number(v.value) || 0), v.choice, span].filter(Boolean).join(' · ')
+      const { from, to } = clockSpan(v.startedAt, v.endedAt)
+      reading = [formatDurationPadded(Number(v.value) || 0), v.choice, from && to ? `${from} to ${to}` : ''].filter(Boolean).join(' · ')
       time = ''
     } else if (substrate === 'list') {
       reading = v.choice || ''

@@ -7,7 +7,8 @@
 // its words in `note`, an optional `title`, an optional `choice` (a "pick a
 // word" list) and up to four `images` ([{ image: blobRef, alt? }]).
 
-import { dayKey, hhmm, parseDayKey } from './dates.js'
+import { clockTime } from './timeOfDay.js'
+import { dayKey, parseDayKey } from './dates.js'
 import { dateInWords } from './format.js'
 
 /** The lexicon's limits for what a journal entry holds (`app.ethogram.entry`). */
@@ -62,8 +63,8 @@ export function photosOf(entry) {
 /**
  * Which entry a control is about, for menu and button names: its title, else
  * its word, else "the entry", then the day (`day`, a dayHeading) and the
- * time: "“Bean rows” from Tuesday 13 October, 20:47", "the entry from today,
- * 07:50". Without a day it is the title, else "the entry at 20:43".
+ * time: "“Bean rows” from Tuesday 13 October, 8:47 PM", "the entry from today,
+ * 7:50 AM". Without a day it is the title, else "the entry at 8:43 PM".
  */
 export function entryName({ title = '', choice = '', time = '' } = {}, day = '') {
   const t = String(title || '').trim()
@@ -82,7 +83,7 @@ export function entryName({ title = '', choice = '', time = '' } = {}, day = '')
  */
 export function journalItem(entry, { day = '' } = {}) {
   const v = entry?.value || {}
-  const time = hhmm(v.createdAt)
+  const time = clockTime(v.createdAt)
   const title = String(v.title || '').trim()
   const choice = String(v.choice || '')
   return {

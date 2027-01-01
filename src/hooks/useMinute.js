@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 // useMinute() → a Date that changes once a minute.
 //
-// For a screen that prints "now" (a playhead, "Now 14:32", "due in 3 hours")
+// For a screen that prints "now" (a playhead, "Now 2:32 PM", "due in 3 hours")
 // and needs no second hand: one interval per mounted caller, and one timer
 // for the turn of the day, so what says "today" turns at midnight rather than
 // up to a minute after it (a row's button reads the clock itself when it is

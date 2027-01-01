@@ -11,7 +11,7 @@ import { useState } from 'react'
 import { List, ListRow, Menu, Section } from '../../../ui'
 import { useGameMatch } from '../../../hooks/useGameMatch.js'
 import { useWakeLock } from '../../../hooks/useWakeLock.js'
-import { hhmm } from '../../../utils/dates.js'
+import { clockTime } from '../../../utils/timeOfDay.js'
 import { headToHeadRows, matchHead, matchTotals, recordRows } from '../../../utils/gameScorecard.js'
 import { isVersus } from '../../../utils/gameScorecard.js'
 import Scorecard from './Scorecard.jsx'
@@ -27,7 +27,7 @@ export function GameTop({ tracker, headingLevel = 2, compact = false }) {
   useWakeLock(!!live && !compact && !archived)
   if (!live) return null
   const head = matchHead(tracker, live)
-  const since = hhmm(live.value?.startedAt)
+  const since = clockTime(live.value?.startedAt)
   if (compact) {
     const line = matchTotals(tracker, live).line
     return (

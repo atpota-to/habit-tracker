@@ -614,9 +614,10 @@ group('a reader’s figures are in the reader’s signs on every screen, and a p
 
 // The units change under an open screen (the Units setting, set on another
 // device) and every record stays the object it was: a memo that puts figures
-// into words names who reads them, or it goes on in the old units.
-group('a memo that words figures is keyed on who reads them', () => {
-  const WORDS = new Set(['goalPlanSections', 'historyItems', 'importCandidates', 'latestRoute', 'metricLines', 'metricTiles', 'rowReading', 'soFarToday', 'tileModel', 'todayTrackers', 'weekLedger'])
+// into words names who reads them, or it goes on in the old units. So with the
+// Time format setting (D-64) and a memo that prints a time.
+group('a memo that words figures or times is keyed on who reads them', () => {
+  const WORDS = new Set(['checkinGroups', 'checkinRow', 'goalPlanSections', 'historyItems', 'homeCheckins', 'importCandidates', 'latestRoute', 'metricLines', 'metricTiles', 'newWeekReadings', 'nextCheckinSummary', 'rowReading', 'soFarToday', 'tileModel', 'todayTrackers', 'validateDraft', 'weekLedger'])
   const { parseSync, traverse } = createRequire(createRequire(import.meta.url).resolve('@vitejs/plugin-react'))('@babel/core')
   const memos = (code) => {
     const out = []
@@ -641,7 +642,7 @@ group('a memo that words figures is keyed on who reads them', () => {
     const code = readFileSync(new URL(f, src), 'utf8')
     return /useMemo/.test(code) ? memos(code).map((m) => ({ ...m, f })) : []
   })
-  ok(found.length >= 8, `${found.length} memos word figures`)
+  ok(found.length >= 8, `${found.length} memos word figures or times`)
   for (const m of found) ok(m.keyed, `src/${m.f}:${m.line} (${m.called.join(', ')}) is keyed on the reader (hooks/useReader.js) or the units`)
 })
 
