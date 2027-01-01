@@ -1473,7 +1473,7 @@ const _syncing = new Map()
 // same tracker was reading: that sync may have begun before a book was saved,
 // so the count is made when it ends, from the newest records given. One from a
 // read begun before that sync's is not: what the sync reads is newer.
-const _countNext = new Map() // tracker URI -> { conn, history, records, capped, was, began }
+const _countNext = new Map() // tracker URI -> { conn, history, records, capped, was, began, saved }
 // Tracker URIs told to count another way, not counted again yet. Kept on the
 // device (persistHere): the next page counts them when this one goes before
 // it could.
@@ -1503,8 +1503,9 @@ export async function syncConnectedTracker(tracker, { history = false, from = nu
     if (Array.isArray(given) && (was || began >= _syncing.get(cur.uri))) {
       // Over a count already waiting, a save's has that one's changes to make
       // too: an earlier save's (its `was`), and a page's read, under this one's
-      // records, whose time it keeps (a save alone is never a read).
-      _countNext.set(cur.uri, { conn: cur.value.connection, history, records: given, capped: givenCapped, was: was && (next?.was || was), began: was ? (next?.began ?? -Infinity) : began })
+      // records, whose time it keeps (a save alone is never a read). `saved`:
+      // when what it wrote was on the host.
+      _countNext.set(cur.uri, { conn: cur.value.connection, history, records: given, capped: givenCapped, was: was && (next?.was || was), began: was ? (next?.began ?? -Infinity) : began, saved: was ? Date.now() : null })
     }
     return { ok: false }
   }
@@ -1536,7 +1537,9 @@ function toCount(tracker) {
 // the count from records given meanwhile, of what the tracker still counts:
 // whole where their read is no older than this one's, else (a source's own
 // read may have begun after it was given, syncSource) only the days a save
-// changed; or the sync asked for because what the tracker counts was changed.
+// changed, and not those of one that read has already: a day another app added
+// to meanwhile would pass for one still to count, and be counted twice. Or the
+// sync asked for because what the tracker counts was changed.
 function syncOver(cur) {
   const began = _syncing.get(cur.uri)
   const next = _countNext.get(cur.uri)
@@ -1544,7 +1547,8 @@ function syncOver(cur) {
   _countNext.delete(cur.uri)
   const live = currentTracker(cur.uri)?.value?.connection
   const whole = next?.began >= began
-  if (next && sameConnection(live, next.conn) && (whole || next.was)) syncConnectedTracker(cur, whole ? { ...next, was: null } : next).catch(() => {})
+  const saves = next?.was && next.saved >= began
+  if (next && sameConnection(live, next.conn) && (whole || saves)) syncConnectedTracker(cur, whole ? { ...next, was: null } : next).catch(() => {})
   else if (live?.collection && !sameConnection(live, cur.value.connection)) syncConnectedTracker(cur).catch(() => {})
 }
 

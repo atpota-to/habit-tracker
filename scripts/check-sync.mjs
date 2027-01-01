@@ -1524,6 +1524,24 @@ check('a save made while its source is asked or read is counted, whether the sou
   }
 })
 
+check('…and not over a read that has it already, though the other app changed the same day', async () => {
+  for (const page of [false, true])
+    await whileProving(async ({ w, d, uri, rows, give, answer, done }) => {
+      // The other app added one on the 17th that the shelf doesn't know of, and
+      // one of that day is taken out here: 30 before both, and after both.
+      const held = rows()
+      if (page) give(held, { began: Date.now() })
+      plays(w.host, ['2026-10-17'], 1)
+      const gone = held.find((r) => r.value.playedTime.startsWith('2026-10-17'))
+      w.host.remove(PLAY, gone.uri.split('/').pop())
+      give(held.filter((r) => r !== gone), { was: held })
+      await wait(5)
+      answer()
+      await done()
+      eq([d.days(uri), hostDays(w.host, uri)], [full, full], `a page’s read first: ${page}`)
+    })
+})
+
 check('what the owner does to a tracker while its source is asked or read stands, and the one beside it is counted', async () => {
   const conn = (d, uri) => d.tracker(uri).value.connection
   const neqA = { filters: [{ path: 'artist', op: 'neq', equals: 'A' }] }
