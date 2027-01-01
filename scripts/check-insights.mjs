@@ -228,6 +228,11 @@ group('insights · what changed', () => {
   ok(rows[rows.length - 1].name === 'Run', 'the largest change first, the same last')
   const sep = I.whatChanged([RUN], BY, I.insightPeriod('month', day(9, 10), NOW), {})[0]
   eq([sep.direction, sep.figure.value], ['new', '75.0'], 'September: 15 runs, 75 km, with nothing in August')
+  // A unit in the owner's words is a plural: one of them is said without it.
+  const WATER = number('Water', { inputMethod: 'counter', unit: 'glasses', scale: 0 })
+  const water = (sep, oct) => ({ [WATER.uri]: [entry(day(9, 3), sep), entry(day(10, 3), oct)] })
+  eq(I.whatChanged([WATER], water(7, 8), month, {})[0].change, `1 more than ${month.prev.by}`, 'never "1 glasses more"')
+  eq(I.whatChanged([WATER], water(5, 8), month, {})[0].change, `3 glasses more than ${month.prev.by}`, 'three of them keep it')
   const waiting = I.whatChanged([RUN], BY, month, { waits: () => true })[0]
   ok(waiting.pending && waiting.label.endsWith('still loading.'), 'a tracker whose private parts are still loading waits')
   // A tracker in a space is marked with the lock.

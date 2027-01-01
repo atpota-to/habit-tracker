@@ -114,19 +114,22 @@ export function TrendsSection({ trends, tracker, headingLevel = 2, editable = fa
     const x = model.points[i]
     return x ? `${x.when}: ${x.text}${x.note ? `, ${x.note}` : ''}` : ''
   }
+  // The range sits beside the heading on a wide page, so the figures keep
+  // one line whatever they say; on a phone it is a full row under them.
+  const ranges = model.ranges.length > 1 && (
+    <div className={s.range}>
+      <Segmented kind="filter" label="Show the trend over" value={model.range} onChange={setRange} items={model.ranges} stretch={phone} />
+    </div>
+  )
   return (
-    <Section title="Trends" headingLevel={headingLevel} data-label={colorIdOf(tracker)}>
+    <Section title="Trends" headingLevel={headingLevel} data-label={colorIdOf(tracker)} action={(!phone && ranges) || undefined}>
       <div className={s.top}>
         <dl className={s.stats}>
           {model.stats.map((st) => (
             <Stat key={st.label} stat={st} />
           ))}
         </dl>
-        {model.ranges.length > 1 && (
-          <div className={s.range}>
-            <Segmented kind="filter" label="Show the trend over" value={model.range} onChange={setRange} items={model.ranges} stretch={phone} />
-          </div>
-        )}
+        {phone && ranges}
       </div>
       <SeriesChart
         className={s.chart}

@@ -536,7 +536,9 @@ export function changeWords(basis, fig, now, before) {
   const mag = Math.abs(d)
   if (fig.text(mag) === fig.text(0)) return 'About the same'
   if (basis.kind === 'count' || basis.kind === 'done') return `${fig.parts(mag).value} ${d > 0 ? 'more' : 'fewer'}`
-  return `${fig.text(mag)} ${d > 0 ? 'more' : 'less'}`
+  // A unit in the owner's own words is a plural ("glasses"): one of them is said without it, never "1 glasses more".
+  const one = fig.parts(mag).value === '1' && /[^\W\d_]{3,}s$/u.test(fig.unit || '')
+  return `${one ? '1' : fig.text(mag)} ${d > 0 ? 'more' : 'less'}`
 }
 
 // What a bar says under its figure: how it stands against the goal's line,

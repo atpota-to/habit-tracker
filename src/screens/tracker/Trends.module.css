@@ -206,15 +206,9 @@
 
 @media (min-width: 1000px) {
   /* A wide column would stretch each day into a bar: the month keeps a calendar's measure. */
-  .heat {
+  .heat,
+  .weekdays {
     max-width: 560px;
-  }
-
-  .top {
-    flex-direction: row;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--s-5);
   }
 
   .stats {
@@ -226,7 +220,10 @@
     line-height: 32px;
   }
 
+  /* Beside the heading: the switch is taller than a heading's row, and must
+     not push this column's heading off the line the next column's sits on. */
   .range {
     flex: none;
+    margin-block: -4px;
   }
 }

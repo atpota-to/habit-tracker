@@ -18,8 +18,10 @@ const LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
  *   wholly ahead.
  * - `weekdays`: the header letters (["M","T","W","T","F","S","S"]).
  * - `picked` and `onPick(day | null)`: the day the heading beside the
- *   calendar is about. The pointer picks the day under it and lets go as it
- *   leaves; the keyboard moves through the days with the arrow keys.
+ *   calendar is about. A mouse picks the day under it and lets go as it
+ *   leaves; a tap picks a day and a second tap on it, or one anywhere else,
+ *   lets go; the keyboard moves through the days with the arrow keys and
+ *   lets go as focus leaves the calendar.
  * - `dayLabel(day)`: a day in words ("Sunday 11 October: 7.8 km"), its
  *   cell's name.
  * - `label`: the calendar's name ("October"). `drawKey`: the cells fade in
@@ -31,6 +33,8 @@ const LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
  */
 export default function MonthHeat({ days = 30, startWeekday = 0, shades = [], steps = 4, today = null, weekdays, picked = null, onPick, dayLabel, label, drawKey = '', className }) {
   const root = useRef(null)
+  // The day that was picked when a touch began: a tap on it lets it go.
+  const heldAtDown = useRef(null)
   const lead = ((startWeekday % 7) + 7) % 7
   const cells = [...Array.from({ length: lead }, () => null), ...Array.from({ length: days }, (_, i) => i + 1)]
   while (cells.length % 7) cells.push(null)
@@ -62,7 +66,17 @@ export default function MonthHeat({ days = 30, startWeekday = 0, shades = [], st
   }
 
   return (
-    <div ref={root} className={[s.root, className].filter(Boolean).join(' ')} role="grid" aria-label={label} data-steps={steps} onPointerLeave={() => onPick?.(null)}>
+    <div
+      ref={root}
+      className={[s.root, className].filter(Boolean).join(' ')}
+      role="grid"
+      aria-label={label}
+      data-steps={steps}
+      onPointerLeave={(e) => e.pointerType === 'mouse' && onPick?.(null)}
+      onBlur={(e) => {
+        if (!root.current?.contains(e.relatedTarget)) onPick?.(null)
+      }}
+    >
       {weekdays && (
         <div role="row" className={s.row}>
           {weekdays.map((w, i) => (
@@ -91,7 +105,16 @@ export default function MonthHeat({ days = 30, startWeekday = 0, shades = [], st
                 aria-selected={d === picked}
                 style={{ '--i': wi * 7 + i }}
                 onPointerEnter={(e) => e.pointerType === 'mouse' && onPick?.(d)}
-                onClick={() => onPick?.(d)}
+                onPointerDown={(e) => {
+                  heldAtDown.current = e.pointerType === 'mouse' ? null : picked
+                }}
+                onClick={(e) => {
+                  const again = heldAtDown.current === d
+                  heldAtDown.current = null
+                  if (!again) return onPick?.(d)
+                  onPick?.(null)
+                  e.currentTarget.blur()
+                }}
                 onFocus={() => onPick?.(d)}
                 onKeyDown={(e) => move(e, d)}
               >
