@@ -229,6 +229,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
   D-46 and today's); `build-emojis.js`; `skip-build.sh` (`vercel.json`'s
   `ignoreCommand`: no deployment for a push that leaves the web app as it was);
+  `keep-files.mjs` (after the build, on Vercel: the files of earlier builds a
+  deployment carries);
   `icons/` (`render-icons.mjs`, and `lib.mjs`: the
   tokens read from `tokens.css`, an SVG drawn to a PNG); `brand/`
   (`render-brand.mjs`, `banners.mjs`);
@@ -465,11 +467,13 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   device's snapshot with the page ended at every write, connections, the clock,
   posting; its cases shared between four processes, about 40 s); the build
   `check-build` (it makes real builds, about 50 s: which pushes make a
-  deployment, an edit to one screen changing three files, every precached file
+  deployment, an edit to one screen changing three files, one to the page's stylesheet
+  too, no file with its name and other bytes, every precached file
   with a revision or a hash in its name, the files of a visitor's first screen asked
   for early, the words the built loader fails with when a stylesheet doesn't come,
-  which `utils/chunkFiles.js` reads, and the built worker run over a pretend browser:
-  an update's files, every bad answer, the pictures it keeps); a page opened by its address `check-page-reads`
+  which `utils/chunkFiles.js` reads, the files of earlier builds a deployment carries
+  and every way they can come back spoiled, and the built worker run over a pretend
+  browser: an update's files, every bad answer, the pictures it keeps); a page opened by its address `check-page-reads`
   (what is asked beside the record and taken once, a remembered host never believed
   over the directory, `index.html`'s copy of the early reads' script and what it may
   ask for); what a counted visit sends `check-visits` (`utils/visits.js`
@@ -1084,7 +1088,11 @@ app counts nothing.
   screen is up: the entry is always `/app.js`, at the root so that it gets a
   revision (never move it under `assets/`, where updates would stop reaching
   anyone), internal exports keep their names, and the commit and build time are in
-  `index.html` alone (`vite.config.js`; `check-build`). A missing file under
+  `index.html` alone (`vite.config.js`; `check-build`). A deployment also carries the
+  files under `/assets/` of up to two days' builds, for the pages still open on them
+  (`scripts/keep-files.mjs`, handed on in Vercel's build cache). A file's name there
+  must say what is in it, since devices keep it by its name: nothing may write into a
+  chunk after it has its name (`vite.config.js#namesHold`). A missing file under
   `/assets/` is a 404, never the app's page, and the others are kept ten minutes,
   no longer: Vercel sends a 404 with the same header, and a device that kept one
   can't install a build that has the file (`vercel.json`; data-map §5.5). The
