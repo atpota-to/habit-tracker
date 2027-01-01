@@ -1070,8 +1070,8 @@ previews (P19.1, D-44): "Link previews", below. Phase 21 is levels
 and what is left, in order; read it before any work on speed. Phase 24 is
 Search and commands and a fuller set of keys (P24.1 to P24.4, D-49), on the
 web only: "Search and commands", below.
-Phase 25 is what else the private space keeps (P25.1 to P25.6, D-50): built on
-the web and the server, waiting for the lexicons to be published;
+Phase 25 is what else the private space keeps (P25.1 to P25.7, D-50): built on
+the web and the server, its lexicons published on 2027-01-01, no real host met yet;
 `docs/SPACES.md`, "Check-ins, boards, the clock and settings".
 Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
 "Trends and Insights", below.
@@ -2849,8 +2849,8 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/035` is applied, 034 and 035 on 2026-12-31; the lexicons are still to
-be published with the trackers' `reached` and the private space's new collections, `docs/SETUP.md`'s status; `ENABLE_EMAIL` is on in
+through `sql/035` is applied, 034 and 035 on 2026-12-31; the lexicons are published
+from `main` since 2027-01-01, `docs/SETUP.md` §7; `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,

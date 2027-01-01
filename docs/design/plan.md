@@ -25,7 +25,7 @@ web, iOS and the server (D-32): on in the web app since 2026-12-27, tried on
 no real account yet. What is left of its deployment, P11.4, is the owner's.
 **Phase 12** (2026-12-27) is D-35: new trackers start Public, and a health one
 asks who can see it. Built in both apps, the iOS app built and tested on a Mac the
-same day; the preferences lexicon has to be published again (P12.3).
+same day; the preferences lexicon was published again on 2027-01-01 (P12.3).
 **Phase 13** (2026-12-27) is Bluesky's follows and blocks counted here (D-36):
 built in both apps, and offered to nobody until `sql/032` and the consumer are
 deployed (P13.3).
@@ -79,8 +79,8 @@ service (P19.2, `docs/OG.md`, "What only a deployment can show").
 mended (P21.1), the new scoring (P21.2), XP for goals, checkpoints and finished
 projects (P21.3) and badges in families (P21.4), on the web, in SQL and in
 TrackerKit. `sql/035` is applied (2026-12-31), and the web app went out by merging
-the same day. Still to do: publish the lexicons, since a tracker gained
-`reached` (the owner's, `docs/SETUP.md`), and open the iOS app's screens for it:
+the same day; the lexicons, with a tracker's `reached`, were published on
+2027-01-01. Still to do: open the iOS app's screens for it:
 written on Linux, they compile and `TrackerTests` passes over them on a Mac since
 that day's merge of `claude/discover-tiles`, and nobody has looked at them.
 **Phase 22** (2027-01-01) is speed (`docs/performance.md`: what was measured, what
@@ -111,8 +111,8 @@ C-311 and I-147).
 **Phase 25** (2027-01-01) is D-50: the private space also keeps the times set for
 check-ins, the settings nobody else needs, private check-ins, a private tracker's
 running clock, boards, and photos on private entries (P25.1 to P25.6; spec §10.54).
-None of it shows or moves until the lexicons are published (P25.7), and
-nothing has met a real host (P25.8).
+The lexicons are published since that day (P25.7); each account gains it at a
+token refresh within about a day, and nothing has been seen on a real host (P25.8).
 
 **Phase 26** (2027-01-01) is D-51, Trends and Insights: a chart with an axis
 and ranges on every tracker's page, yours and someone else's, with the month
@@ -729,9 +729,8 @@ The contract is `docs/design/account-deletion.md`.
 - [x] **P12.2** iOS: the same (`Util/Health/HealthData.swift`,
   `WhoCanSeeAsk.swift`, `Screens/Shared/WhoCanSeeSheet.swift`; 00's C-282).
   Built and tested on a Mac on 2026-12-27 (`docs/ios/README.md`, the session log).
-- [ ] **P12.3** Left for the owner: publish the preferences lexicon again
-  (`scripts/publish-lexicons.mjs`: only its `default` and description changed);
-  read the policy's two sentences (`constants/legal.js`); and have someone
+- [ ] **P12.3** The preferences lexicon is published again (2027-01-01). Left for
+  the owner: read the policy's two sentences (`constants/legal.js`); and have someone
   qualified look at a Public default against data protection law (D-35).
 
 ## Phase 14 · Emoji and any colour (D-37)
@@ -1100,9 +1099,9 @@ Spec §6 "Search and commands", §8 "Keys", §10.53; architecture rule 20.
   (`backend/lib/space-blob.js`), `services/privatePhotos.js`. Backend `check-spaces`.
 - [x] **P25.6** The Swift core knows the new collections; the app holds back where the
   settings are kept privately.
-- [ ] **P25.7** Publish the lexicons. `.github/workflows/lexicons.yml` does it from
-  `main` once the repository has the secret `ETHO_GRAM_PASSWORD` (the owner's;
-  `docs/SETUP.md` §7). Until then none of P25.2 to P25.5 shows or moves anything.
+- [x] **P25.7** Publish the lexicons. `.github/workflows/lexicons.yml` does it from
+  `main` since 2027-01-01 (`docs/SETUP.md` §7): its first run wrote 14, and all 29
+  live schemas match `lexicons/`.
 - [ ] **P25.8** Look at it on a real account: that a token refresh brings the new
   collections, a settings move, a private check-in on two devices, its reminder, a
   photo (the owner's).
@@ -1170,7 +1169,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-01 | #229, claude/wizardly-wright-3jdux2 | P25.7, in part: the lexicons publish themselves | **The owner: merge #224, then check that the lexicons are published, “cause we should auto publish them”.** They weren't, and nothing did it: read from the `ethogram.app` account, 13 schemas were older than the files and `app.ethogram.privateSettings` was missing. `.github/workflows/lexicons.yml` now publishes from `main` whenever `lexicons/` changes, always `main`'s latest, so running an old run again puts nothing back; with something to write and no secret it fails rather than pass quietly. `scripts/publish-lexicons.mjs` was run against a fake host holding what is live (no password, a wrong one, the right one, a second time); the workflow itself has published nothing yet. **Next:** the owner sets `ETHO_GRAM_PASSWORD`, then P25.8. |
+| 2027-01-01 | #229, claude/wizardly-wright-3jdux2 | P25.7: the lexicons publish themselves | **The owner: merge #224, then check that the lexicons are published, “cause we should auto publish them”.** They weren't, and nothing did it: read from the `ethogram.app` account, 13 schemas were older than the files and `app.ethogram.privateSettings` was missing. `.github/workflows/lexicons.yml` now publishes from `main` whenever `lexicons/` changes, always `main`'s latest, so running an old run again puts nothing back; with something to write and no secret it fails rather than pass quietly. `scripts/publish-lexicons.mjs` was run against a fake host holding what is live (no password, a wrong one, the right one, a second time); with the owner's `ETHO_GRAM_PASSWORD` set, the merge's own run wrote those 14, and all 29 live schemas, read back from outside, match the files. **Next:** P25.8. |
 | 2027-01-01 | #221, claude/serene-lovelace-xgo1bd | P26.1 to P26.5 | **Trends and Insights** (D-51). The owner asked what the app had for insights and charts; the answer was board tiles, five chart types on custom boards and a month of ticks. A mock-up of seven boards followed, and the owner picked from it: a third view in Trackers rather than a fifth tab, Trends on someone else's tracker too, and Seen together. **Built** (spec §6 "Trends and Insights", §10.55): on every tracker's page a chart with an axis over 4 weeks, 3 months, 1 year or All against the goal, the picked bar in words, the month shaded by how much each day held, and the days of the week; `/trackers/insights` with a period, a scope (Everything, an area, a check-in, Just you), three figures, What changed against the period before up to the same day and Your week; on a challenge, everyone's running total against the even pace, each standings row saying where it stands, and for a private group what the totals come to and who logged each day. Derived on the device from records already read: no lexicon, SQL, consumer or backend change. Others read public values only; a failed read is said, never drawn as zero. **Taken out before the merge**, at the owner's word ("lets remove seen together for now"): Seen together (one tracker on days with and without another, built and checked), and with it a tracker's Compare in Insights, which only opened it, and `?a=` and `?b=` on Insights' address; the commit "Seen together taken out of Insights" is the one to revert to bring it back (P26.8). **The audit mended**: a month's day numbers sat on their squares and failed contrast in the darker steps (now over them); the range switch pushed the third figure under the others on desktop (now beside the heading); a tap on a picked day on a phone couldn't let go; What changed's rows had a name unlike their words (axe's `label-content-name-mismatch`, now one run of hidden text); "1 glasses more" (one of a worded unit now drops it); a fullest day named from four days of logs (none under three weeks), and one named over seven squares of the same shade (a day is named only where the grid shows it); Standings' pace notes and the head's pace line could disagree on the day's pace (both now hold a total to where the pace stood when today began); the gallery's sample of a colour of one's own was written as a hex, which `check-tokens` refuses (now made by `hsvToHex`). **Checked**: `check-insights` (132 without Seen together's six, also under en-GB and ja-JP), the checks of everything touched, `check-build`, `check-sync`, `check-tokens`, `check-selectors`, `check-controls`, `check-names`; axe with 0 violations and a 40-stop focus walk with no problem on the three screens; shots read in both themes and sizes, with a target, in a private group, with the index failing, signed out, with no trackers and with private trackers; `shoot.mjs --all`. **Not checked**: anything over real index rows or a real host (P26.7); Safari or a phone. **iOS**: not carried (I-149, P26.6); the three exporters were run and wrote nothing, and no Swift changed. Spec §10.55 has what is open. |
 | 2027-01-01 | #224, claude/wizardly-wright-3jdux2 | P25.1 to P25.6: what else the private space keeps (web, server; iOS in part) | **The owner, with a phone shot of New check-in: is “Anyone can look up when you checked in and what you said no to, but the times stay on this device” true, and what else should private spaces hold? Then: fix the words, and do all of it.** Built as D-50 (spec §10.54, `docs/SPACES.md`): the sentence is two short ones in both apps; set times and five settings in `app.ethogram.privateSettings`; private check-ins; a private tracker's clock; boards; photos through `GET /spaces/blob`. Found on the way: a host lists a space type's collections in the grant when it issues or refreshes a token, so nothing is written before the grant names its collection (`spaceStore.personalKeeps`), and nobody has to sign in again; and a device that can't read moved settings must not take their absence for the defaults, so the public record says `inPrivateSpace`. New board’s line says where the board goes, and a tab signed out of in another one takes back the check-in times a load brought. All 52 web checks, the backend's, the design checks and axe on the changed screens pass; the Swift package was built and tested on Linux (four known `TypedNumberTests` checks fail there), nothing in Xcode. Checked against fakes only. **Next:** publish the lexicons (P25.7, the owner's), then P25.8. |
 | 2027-01-01 | #228, claude/intelligent-meitner-f6u25w | P22.8 to P22.12 | **Speed, the second round** (owner: merge, then start the next fixes). Five areas built side by side, each read by a second reviewer who tried to break it, put on one tree, and the whole attacked by five more (the launch, logged values, privacy, screens, the network), whose mends a fresh reviewer checked in turn. `docs/performance.md` has the figures. Opening the app again 0.86 to 0.34 s, and 8.7 to 0.8 s where the server never answers; the launch after an ordinary merge 7.5 to 4.0 s; saving a book 0.97 to 0.42 s; a shared tracker on slow 4G 5.2 to 3.8 s. **What the reviewers found and mended**, all before it shipped: a saved book could take off a day another device had counted, or write over a change made in Bookhive; a save under a read that came back stale, or never, was counted wrong or not at all; another tab's sign-out could be followed by the account's profile, spaces or groups written back to the device (`_leftHere`, `takeBack`); Support's forms sent the token before the session check; a picture that stopped half way held up a new build, and one that never ended filled memory; a shared link could stay on "Loading the tracker"; members said not to have confirmed who had; a picture imported from Bluesky was initials where Bluesky's picture host failed; a group's own member offered Join until the member list was in (`countsAsMember`). **Words**: after a session has ended, a page's line is "These may be out of date." alone, since the server did answer; the privacy policy says a browser keeps public pictures for up to 30 days and that small covers and profile pictures come from Bluesky's picture host (`POLICY_DATE` January 2, 2027; no legal review). **Checked**: every check script (51), the backend's, the iOS exporter writing nothing, the main timings again on the final tree, 274 screens shot before and after (phone in light, desktop in dark), the same but for the privacy page's date, and about 450 random stories of use, whose failures are the same on the build before (two tabs saving one record at once, #223). **Not checked**: Safari, a phone, a real account or host. Next: P22.7, the iOS app's launch first. |
