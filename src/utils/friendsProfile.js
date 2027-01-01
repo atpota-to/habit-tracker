@@ -215,6 +215,20 @@ export function trackerHead(row, entries = [], now = new Date(), { partial = fal
   return null
 }
 
+/**
+ * Does this tracker's week say more than its latest log does: a total, an
+ * average, a count of days or rows? Not where `trackerHead` would say the
+ * latest reading or note again (an amount with no total or average for a goal,
+ * notes), nor for a project, which has no entries.
+ */
+export function weekAddsUp(row) {
+  const v = row?.record || {}
+  const substrate = row?.kind || v.substrate || 'number'
+  if (substrate !== 'number') return substrate === 'time' || substrate === 'dataset' || substrate === 'game'
+  const method = inputMethodOfRecord(v)
+  return method === 'toggle' || method === 'rating' || (v.goal?.type === 'reach' && ['sum', 'mean'].includes(v.goal.aggregation))
+}
+
 // What every tile of someone's tracker starts from: its colour, its emoji
 // and its name, and nothing to read yet.
 function tileBase(row) {

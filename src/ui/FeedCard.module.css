@@ -130,7 +130,70 @@
 }
 
 .items > li {
+  min-width: 0;
+  max-width: 100%;
   font-weight: var(--fw-bold);
+}
+
+/* Chips that open: each button's own box is the 44px target (spec §8) and the
+   32px chip is drawn in its middle, so a row of them sits where it did. */
+.items[data-opens] {
+  gap: 0 6px;
+  margin-block: calc((var(--chip-h) - var(--target)) / 2);
+}
+
+.item {
+  max-width: 100%;
+  min-width: var(--target);
+  min-height: var(--target);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.itemChip {
+  position: relative;
+}
+
+.itemChip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-quick) var(--ease-out);
+}
+
+.item:active .itemChip::after {
+  opacity: 0.12;
+}
+
+.item:focus-visible {
+  outline: none;
+}
+
+.item:focus-visible .itemChip {
+  outline: var(--focus-w) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+/* A note and a route are a bigger place to press the same chip. */
+.note[data-opens],
+.media[data-opens] {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .item:hover .itemChip::after {
+    opacity: 0.06;
+  }
+
+  .note[data-opens]:hover .on {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
 }
 
 .note {
