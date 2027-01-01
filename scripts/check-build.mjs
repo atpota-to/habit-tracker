@@ -1,0 +1,211 @@
+#!/usr/bin/env node
+// Checks what a deploy costs the people who already have the app. They fetch
+// every file whose precache entry changed, one after another, behind the boot
+// screen (utils/updateGate.js), so a build must not change a file it has no
+// reason to.
+//
+//   vite.config.js    builds into a temp folder, never into dist/: the same
+//                     code with another commit and time is the same files but
+//                     index.html (and sw.js, which lists them)
+//   versionService.js getVersionInfo reads the commit and the time out of the
+//                     page that build wrote
+//   skip-build.sh     through vercel.json's ignoreCommand as Vercel runs it,
+//                     in a throwaway repository: what skips a deployment,
+//                     what never does, and every doubt building. And that the
+//                     folders it leaves out are folders nothing in the web app
+//                     or its functions is read from
+//
+//   node scripts/check-build.mjs
+import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const TMP = mkdtempSync(path.join(os.tmpdir(), 'check-build-'))
+process.on('exit', () => rmSync(TMP, { recursive: true, force: true }))
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1))
+
+let passed = 0
+const failures = []
+let current = ''
+function ok(cond, what) {
+  if (cond) passed++
+  else failures.push(`${current} · ${what}`)
+}
+async function group(name, fn) {
+  current = name
+  try {
+    await fn()
+  } catch (e) {
+    failures.push(`${name} · threw ${e?.stack || e}`)
+  }
+}
+const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8')
+
+/* ------------------------------------------------- which merges build at all */
+
+const vercel = JSON.parse(read('vercel.json'))
+const SKIP = read('scripts/skip-build.sh')
+const LEFT_OUT = [...SKIP.matchAll(/':\(exclude\)([^']+)'/g)].map((m) => m[1])
+
+await group('skip-build.sh', () => {
+  const repo = path.join(TMP, 'repo')
+  const sh = execFileSync('sh', ['-c', 'command -v sh'], { encoding: 'utf8' }).trim()
+  const env = { PATH: process.env.PATH, HOME: TMP, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' }
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=check', '-c', 'user.email=check@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  // As Vercel runs it: the command whole, in a shell, in the Root Directory.
+  const run = (prev, { cwd = repo, more = {} } = {}) => {
+    const r = spawnSync(sh, ['-c', vercel.ignoreCommand], { cwd, env: { ...env, ...(prev === undefined ? {} : { VERCEL_GIT_PREVIOUS_SHA: prev }), ...more }, encoding: 'utf8' })
+    return { skips: r.status === 0, builds: r.status === 1, code: r.status, said: r.stdout.trim() }
+  }
+  const put = (rel, text = 'x') => {
+    mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true })
+    writeFileSync(path.join(repo, rel), text)
+  }
+  const commit = () => {
+    git('add', '-A')
+    git('commit', '-q', '-m', 'x')
+    return git('rev-parse', 'HEAD')
+  }
+  // The first commit; then each case is a change on top of it, and off again.
+  const COUNTS = ['src/app/App.jsx', 'src/ui/README.md', 'public/icon.svg', 'public/notes.md', 'api/og.js', 'og/read.js', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js', 'postcss.config.js', 'oauth-client-backend.js', 'vercel.json', 'scripts/skip-build.sh']
+  const IDLE = [...LEFT_OUT.map((f) => `${f}/inside/file.txt`), 'CLAUDE.md', 'README.md']
+  mkdirSync(repo)
+  git('init', '-q', '-b', 'main')
+  for (const f of [...COUNTS, ...IDLE]) put(f, `first ${f}`)
+  put('scripts/skip-build.sh', SKIP)
+  const first = commit()
+  const after = (change) => {
+    git('checkout', '-q', '-B', 'case', first)
+    change()
+    commit()
+    return run(first)
+  }
+
+  ok(LEFT_OUT.length >= 10 && ['docs', 'ios', 'backend', 'jetstream-consumer', 'group-host', 'mcp', 'sql', 'brand', 'lexicons'].every((f) => LEFT_OUT.includes(f)), `the folders left out: ${LEFT_OUT}`)
+  for (const f of IDLE) ok(after(() => put(f, 'changed')).skips, `${f} alone makes no deployment`)
+  ok(after(() => IDLE.forEach((f) => put(f, 'changed'))).skips, 'nor do they all together')
+  ok(after(() => (put('docs/a.md'), commit(), put('ios/b.swift'), commit(), git('rm', '-q', 'sql/inside/file.txt'))).skips, 'nor over several commits, one of them taking a file away')
+  for (const f of COUNTS.filter((x) => x !== 'scripts/skip-build.sh')) ok(after(() => put(f, 'changed')).builds, `${f} builds`)
+  for (const f of ['new-folder/file.js', 'docs-of-src/file.js', 'src/docs/file.js', 'src/ios/file.js', '.env.production']) ok(after(() => put(f)).builds, `a new ${f} builds`)
+  ok(after(() => (put('docs/a.md'), put('src/b.js'))).builds, 'docs and code together build')
+  ok(after(() => (put('src/b.js'), commit(), put('docs/a.md'))).builds, 'code, then docs on top of it, builds: the whole push is compared, not its last commit')
+  ok(after(() => git('rm', '-q', 'src/app/App.jsx')).builds, 'a file taken away builds')
+  ok(after(() => (mkdirSync(path.join(repo, 'docs/moved')), git('mv', 'src/app/App.jsx', 'docs/moved/App.jsx'))).builds, 'one moved out of src into docs builds')
+  ok(after(() => git('mv', 'docs/inside/file.txt', 'src/file.txt')).builds, 'and one moved in')
+  ok(after(() => (put('src/app/App.jsx', 'changed'), commit(), put('src/app/App.jsx', 'first src/app/App.jsx'))).skips, 'a change taken back again leaves what is deployed as it is')
+
+  // Any doubt builds, with a docs change on top that would skip otherwise.
+  ok(after(() => put('docs/a.md')).skips, 'the docs change the doubts are tried on')
+  for (const [prev, what] of [
+    [undefined, 'no last deployment named'],
+    ['', 'an empty one (a branch’s first deployment)'],
+    ['0123456789012345678901234567890123456789', 'one this clone has never heard of'],
+    ['not a commit', 'one that is no commit'],
+    ['--quiet', 'one that reads as an option'],
+    ['HEAD', 'this commit itself: a redeploy'],
+  ])
+    ok(run(prev).builds, `${what} builds (${run(prev).code}: ${run(prev).said})`)
+  const shallow = path.join(TMP, 'shallow')
+  git('clone', '-q', '--depth', '1', '--branch', 'case', pathToFileURL(repo).href, shallow)
+  ok(run(first, { cwd: shallow }).builds, 'a deployed commit outside the shallow clone builds')
+  const deeper = path.join(TMP, 'deeper')
+  git('clone', '-q', '--depth', '10', '--branch', 'case', pathToFileURL(repo).href, deeper)
+  ok(run(first, { cwd: deeper }).skips, 'inside it the docs change skips')
+  const bare = path.join(TMP, 'bare')
+  mkdirSync(path.join(bare, 'scripts'), { recursive: true })
+  cpSync(path.join(ROOT, 'scripts/skip-build.sh'), path.join(bare, 'scripts/skip-build.sh'))
+  ok(run(first, { cwd: bare, more: { GIT_CEILING_DIRECTORIES: TMP } }).builds, 'files with no git (a deploy from the command line) build')
+  ok(run(first, { more: { PATH: '/nowhere' } }).builds, 'no git to ask builds')
+  git('rm', '-q', 'scripts/skip-build.sh')
+  ok(run(first).builds, 'and so does the script gone missing')
+  ok(vercel.ignoreCommand.length <= 256, 'the command is short enough for vercel.json')
+})
+
+await group('the folders skip-build.sh leaves out', async () => {
+  const esbuild = (await import('esbuild')).default
+  const entries = readdirSync(path.join(ROOT, 'api')).map((f) => `api/${f}`)
+  const out = await esbuild.build({ absWorkingDir: ROOT, entryPoints: entries, bundle: true, write: false, outdir: TMP, metafile: true, format: 'esm', logLevel: 'silent', packages: 'external' })
+  const functionInputs = Object.keys(out.metafile.inputs)
+  const stray = functionInputs.filter((f) => LEFT_OUT.includes(f.split('/')[0]))
+  ok(functionInputs.length > entries.length && !stray.length, `no function reads from one: ${stray}`)
+})
+
+
+/* --------------------------------------------------------------- the builds */
+
+// What production's build has: the AppView and the backend named.
+Object.assign(process.env, { VITE_BACKEND_URL: 'https://backend.example', VITE_SUPABASE_URL: 'https://index.example', VITE_SUPABASE_ANON_KEY: 'key' })
+const { build } = await import('vite')
+const hash = (data) => createHash('sha256').update(data).digest('hex')
+
+/** One production build: { dir, files: path -> hash, modules: what it read, in the repository }. */
+async function make(name, { commit, plugins = [] }) {
+  process.env.VERCEL_GIT_COMMIT_SHA = commit
+  const dir = path.join(TMP, name)
+  const modules = new Set()
+  const note = {
+    name: 'check-build-modules',
+    moduleParsed: ({ id }) => {
+      const rel = path.relative(ROOT, id.split('?')[0])
+      if (!rel.startsWith('..') && !rel.startsWith('node_modules')) modules.add(rel)
+    },
+  }
+  await build({ root: ROOT, configFile: path.join(ROOT, 'vite.config.js'), logLevel: 'error', clearScreen: false, plugins: [note, ...plugins], build: { outDir: dir, emptyOutDir: true } })
+  const files = new Map()
+  for (const f of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (!f.isFile()) continue
+    const full = path.join(f.parentPath, f.name)
+    files.set(path.relative(dir, full), hash(readFileSync(full)))
+  }
+  return { dir, files, modules, page: readFileSync(path.join(dir, 'index.html'), 'utf8') }
+}
+/** The files of `b` a device that has `a` doesn't hold. */
+const changed = (a, b) => [...b.files].filter(([f, h]) => a.files.get(f) !== h).map(([f]) => f).sort()
+
+const one = await make('one', { commit: '1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' })
+
+await group('a build', () => {
+  ok(one.files.has('index.html') && one.files.has('sw.js') && one.files.size > 100, `is whole (${one.files.size} files)`)
+  ok(!existsSync(path.join(ROOT, 'dist')) || !one.dir.startsWith(path.join(ROOT, 'dist')), 'is not in dist/')
+  const stray = [...one.modules].filter((f) => LEFT_OUT.includes(f.split(path.sep)[0]))
+  ok(one.modules.size > 300 && !stray.length, `reads nothing from a folder skip-build.sh leaves out (${one.modules.size} modules): ${stray}`)
+})
+
+const two = await make('two', { commit: '2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' })
+
+await group('the same code with another commit and time', async () => {
+  ok(one.page !== two.page, 'is another page')
+  const diff = changed(one, two)
+  ok(diff.join() === 'index.html,sw.js' && one.files.size === two.files.size, `is the same files but index.html and sw.js: ${diff.length} changed, ${diff.slice(0, 4)}`)
+})
+
+await group('getVersionInfo', async () => {
+  const { getVersionInfo } = await import(pathToFileURL(path.join(ROOT, 'src/utils/versionService.js')).href)
+  const info = (page) => {
+    const meta = page?.match(/<meta name="app-build" content="([^"]*)"/)
+    globalThis.document = { querySelector: (q) => (q === 'meta[name="app-build"]' && meta ? { getAttribute: () => meta[1] } : null) }
+    try {
+      return getVersionInfo()
+    } finally {
+      delete globalThis.document
+    }
+  }
+  const [a, b] = [info(one.page), info(two.page)]
+  ok(a.commit === '1111111' && b.commit === '2222222', `reads the commit: ${a.commit}, ${b.commit}`)
+  const age = (Date.now() - a.buildTime) / 1000
+  ok(a.buildTime < b.buildTime && age > 0 && age < 300, `and the build's time: ${a.buildTime?.toISOString()}`)
+  const none = [info(read('index.html')), info(''), getVersionInfo()]
+  ok(none.every((v) => v.commit === 'dev' && v.buildTime === null), 'a page with no stamp, or no page at all, is dev with no date')
+  ok(/content="%APP_BUILD%"/.test(read('index.html')), 'index.html has its place')
+})
+
+if (failures.length) {
+  console.error(failures.map((f) => `FAIL ${f}`).join('\n'))
+  console.error(`\ncheck-build: ${failures.length} failed, ${passed} passed`)
+  process.exit(1)
+}
+console.log(`check-build: ${passed} checks passed`)

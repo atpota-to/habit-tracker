@@ -25,8 +25,6 @@
 // drawn (and one the gate gave up waiting for: deferNextUpdate).
 
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0'
-const COMMIT_SHORT = typeof __COMMIT_SHORT__ !== 'undefined' ? __COMMIT_SHORT__ : 'dev'
-const BUILD_TIMESTAMP = typeof __BUILD_TIMESTAMP__ !== 'undefined' ? Number(__BUILD_TIMESTAMP__) : 0
 
 // How often to actively poll for a newly-deployed service worker.
 const CHECK_INTERVAL_MS = 10 * 60 * 1000
@@ -58,11 +56,17 @@ export function onUpdate(fn) {
   return () => _subs.delete(fn)
 }
 
+// Which deploy this page is. The commit and the build's time are in
+// index.html (<meta name="app-build" content="abc1234 1767225600">, written by
+// vite.config.js), not in the code, so a build of the same code is the same
+// code. The page is in the service worker's precache, so they read offline too.
 export function getVersionInfo() {
+  const stamp = typeof document !== 'undefined' ? document.querySelector?.('meta[name="app-build"]')?.getAttribute('content') : ''
+  const [, commit, seconds] = /^(\S+) (\d+)$/.exec(stamp || '') || []
   return {
     version: APP_VERSION,
-    commit: COMMIT_SHORT,
-    buildTime: BUILD_TIMESTAMP ? new Date(BUILD_TIMESTAMP * 1000) : null,
+    commit: commit || 'dev',
+    buildTime: Number(seconds) ? new Date(Number(seconds) * 1000) : null,
   }
 }
 

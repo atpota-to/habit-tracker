@@ -7,11 +7,14 @@ import { APP_NAME, APP_SHORT_NAME, APP_DESCRIPTION, APP_ORIGIN } from './src/con
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url)))
 
-// Build-time stamp so the app knows exactly which deploy it's running (shown in
-// Settings; the auto-refresh itself keys off the service worker, not this). On
-// Vercel the commit comes from the env; locally we shell out to git; either can
-// fail harmlessly and fall back to 'dev'.
-function buildInfo() {
+// Which deploy this is, for Settings' version row: the commit's first seven
+// characters and the build's time in seconds. On Vercel the commit comes from
+// the env; locally we shell out to git; either can fail harmlessly and fall
+// back to 'dev'. It goes into index.html alone (a meta tag that
+// utils/versionService.js reads), never into the code: a stamp in the code
+// would make every build a new one, and everyone who has the app would fetch
+// it again for a merge that changed nothing in it (scripts/check-build.mjs).
+function buildStamp() {
   let commit = process.env.VERCEL_GIT_COMMIT_SHA || ''
   if (!commit) {
     try {
@@ -20,27 +23,24 @@ function buildInfo() {
       commit = ''
     }
   }
-  return {
-    __COMMIT_SHORT__: JSON.stringify(commit ? commit.slice(0, 7) : 'dev'),
-    __BUILD_TIMESTAMP__: JSON.stringify(String(Math.floor(Date.now() / 1000))),
-  }
+  return `${commit ? commit.slice(0, 7) : 'dev'} ${Math.floor(Date.now() / 1000)}`
 }
 
 // index.html can't import, so its <title>, apple-mobile-web-app-title,
 // description and default link-preview tags say %APP_NAME%, %APP_DESCRIPTION%
 // and %APP_ORIGIN%, and this fills them in from src/constants/app.js in dev
-// and in the build (the origin from VITE_APP_URL where a build sets one). It
-// runs before Vite's own %ENV% replacement, which leaves names it doesn't
-// know alone.
+// and in the build (the origin from VITE_APP_URL where a build sets one), with
+// %APP_BUILD% from buildStamp. It runs before Vite's own %ENV% replacement,
+// which leaves names it doesn't know alone.
 function appWords() {
   const origin = String(process.env.VITE_APP_URL || APP_ORIGIN).replace(/\/+$/, '')
-  const words = { APP_NAME, APP_DESCRIPTION, APP_ORIGIN: origin }
+  const words = { APP_NAME, APP_DESCRIPTION, APP_ORIGIN: origin, APP_BUILD: buildStamp() }
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   return {
     name: 'app-words',
     transformIndexHtml: {
       order: 'pre',
-      handler: (html) => html.replace(/%(APP_NAME|APP_DESCRIPTION|APP_ORIGIN)%/g, (_, key) => esc(words[key])),
+      handler: (html) => html.replace(/%(APP_NAME|APP_DESCRIPTION|APP_ORIGIN|APP_BUILD)%/g, (_, key) => esc(words[key])),
     },
   }
 }
@@ -49,7 +49,6 @@ function appWords() {
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
-    ...buildInfo(),
   },
   plugins: [
     react(),

@@ -2387,8 +2387,14 @@ with the legacy CSS.
   load) sends or stores such a change first, and when it can't, leaves the
   reload to the person.
   A deferred reload goes on a path change, when the app is put away or
-  reopened (`visibilitychange`, `focus`), or once busy clears.- `define` constants `__APP_VERSION__`, `__COMMIT_SHORT__`,
-  `__BUILD_TIMESTAMP__` feed `getVersionInfo()` (Settings → About).
+  reopened (`visibilitychange`, `focus`), or once busy clears.
+- `getVersionInfo()` (Settings → About): the version is a `define` constant
+  (`__APP_VERSION__`), the commit and the build's time are in index.html
+  (`<meta name="app-build">`, `vite.config.js#buildStamp`), so a build of the
+  same code is the same files but that one. A merge that touches nothing the
+  web app is built from makes no deployment at all (`vercel.json`'s
+  `ignoreCommand`, `scripts/skip-build.sh`), so the commit shown is the last
+  one that changed the app. `scripts/check-build.mjs` checks both.
 
 ### 5.6 Routes and public URLs
 

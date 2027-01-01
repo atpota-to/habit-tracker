@@ -179,10 +179,11 @@ The agent (`_buildAgent`), every method resolves `{ data }`:
 
 ### 1.5 `src/utils/versionService.js` (PWA update applier)
 
-`APP_VERSION`/`COMMIT_SHORT`/`BUILD_TIMESTAMP` (build-time globals, defaults
-`'0.0.0'`/`'dev'`/`0`), `CHECK_INTERVAL_MS = 10 * 60 * 1000`, `onUpdate(fn)`,
-`getVersionInfo() => { version, commit, buildTime: Date|null }` (buildTime =
-`BUILD_TIMESTAMP * 1000` ms), `hasPendingReload()`, `reloadForUpdate()`,
+`APP_VERSION` (a build-time global, default `'0.0.0'`),
+`CHECK_INTERVAL_MS = 10 * 60 * 1000`, `onUpdate(fn)`,
+`getVersionInfo() => { version, commit, buildTime: Date|null }` (commit and
+buildTime from index.html's `<meta name="app-build">`, the commit and Unix
+seconds; defaults `'dev'` and null), `hasPendingReload()`, `reloadForUpdate()`,
 `applyPendingReload()`, `setBusy(busy)`, `deferNextUpdate()` (the launch gate
 gave up waiting, so the next worker to take control waits like a busy one),
 `checkForUpdates() => true|false|null`, `init()`. Everything except

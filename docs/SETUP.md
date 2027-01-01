@@ -392,6 +392,14 @@ import the same repo twice.
 | `VITE_SUPABASE_URL` | `https://zdzjtziydmwkxbzlkwxv.supabase.co` (optional until social) |
 | `VITE_SUPABASE_ANON_KEY` | anon key (optional until social) |
 
+> A merge that touches nothing the web app is built from (docs, `ios/`, the
+> servers) makes no frontend deployment: Vercel shows it as Canceled, by the
+> *Ignored Build Step* (`vercel.json`'s `ignoreCommand`,
+> `scripts/skip-build.sh`; its line in the build log says why it built or
+> skipped). These variables are compiled into the build, so after changing one,
+> redeploy from the dashboard with **Use project's Ignore Build Step**
+> unticked: a change of variable is not a change of file.
+
 **Order (resolves the chicken-and-egg):**
 
 1. Deploy the **backend** first so `OAUTH_CLIENT_ID` resolves to a live metadata URL.
