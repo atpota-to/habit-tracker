@@ -18,7 +18,10 @@
 // was easy to miss): sideways, or toward the edge it sits at (down at the
 // foot of the window, up at the top). Past 48px, or a quick flick, it goes
 // the way it was going; short of that it settles back. Only a toast with a
-// close button; the button stays the named way to close it.
+// close button; the button stays the named way to close it. A touch is a
+// drag once it has travelled 8px, or 16px where it went down on the toast's
+// action or its close button, so a finger that shifts as it presses Open
+// still presses it (owner, 2027-01-01: it did nothing on an iPhone).
 //
 // On desktop a toast keeps to the band right of the page's main column (a
 // MainColumn, or any column marked data-column="main"), as it keeps beside
@@ -46,6 +49,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { dismissToast, holdToast, useToasts } from '../../state/toastStore.js'
 import { Toast, ToastRegion } from '../../ui'
+import { dragAxis, dragOffset, sendsAway } from '../../utils/toastSwipe.js'
 import { useFocusClear } from '../useFocusClear.js'
 
 const px = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0
@@ -151,15 +155,15 @@ function keepFocus(had = !!document.activeElement?.closest?.('[data-toast-region
   })
 }
 
-const SWIPE_SLOP = 8 // px before a touch counts as a drag
-const SWIPE_AWAY = 48 // px past which letting go sends it away
-const FLICK = 0.4 // px/ms: a quick flick goes from 16px
+const NO_CLICK_MS = 400 // after a drag is let go, a click on the toast is the drag's
 
 /**
  * Push a toast away with a touch (above). `away` runs once it is let go far
  * enough; the toast leaves from where the finger left it (--away-x and
  * --away-y, ui/Toast.module.css#toastOut). The press that ends a drag is not
- * a click on the close button or the action under it.
+ * a click on the close button or the action under it; a touch that went down
+ * on one of those is a press for longer before it is a drag
+ * (utils/toastSwipe.js, which holds the distances and the rules).
  */
 function useSwipeAway(ref, away, on) {
   const awayRef = useRef(away)
@@ -168,19 +172,33 @@ function useSwipeAway(ref, away, on) {
     const el = ref.current
     if (!el || !on) return undefined
     let drag = null
+    // Read off one clock, performance.now(), here and at the click: a
+    // touch's pointer events and the click after them are two kinds of
+    // event, and nothing here should rest on their timeStamps agreeing.
     let noClickUntil = 0
     const down = (e) => {
       if (e.pointerType === 'mouse' || !e.isPrimary) return
       const r = el.getBoundingClientRect()
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, axis: null, dx: 0, dy: 0, top: r.top + r.height / 2 < window.innerHeight / 2 }
+      const control = e.target?.closest?.('button, a')
+      drag = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        t: e.timeStamp,
+        axis: null,
+        dx: 0,
+        dy: 0,
+        top: r.top + r.height / 2 < window.innerHeight / 2,
+        onControl: !!control && el.contains(control),
+      }
     }
     const move = (e) => {
       if (!drag || e.pointerId !== drag.id) return
       const dx = e.clientX - drag.x
       const dy = e.clientY - drag.y
       if (!drag.axis) {
-        if (Math.hypot(dx, dy) < SWIPE_SLOP) return
-        drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+        drag.axis = dragAxis(dx, dy, drag.onControl)
+        if (!drag.axis) return
         try {
           el.setPointerCapture(drag.id)
         } catch {
@@ -188,10 +206,9 @@ function useSwipeAway(ref, away, on) {
         }
         el.setAttribute('data-dragging', '')
       }
-      // Up or down it follows only toward its edge; the other way it resists.
-      const out = drag.top ? Math.min(0, dy) : Math.max(0, dy)
-      drag.dx = drag.axis === 'x' ? dx : 0
-      drag.dy = drag.axis === 'y' ? out || dy * 0.2 : 0
+      const at = dragOffset(drag.axis, dx, dy, drag.top)
+      drag.dx = at.dx
+      drag.dy = at.dy
       el.style.transform = `translate(${drag.dx}px, ${drag.dy}px)`
       el.style.opacity = String(Math.max(0.35, 1 - Math.hypot(drag.dx, drag.dy) / 180))
     }
@@ -201,10 +218,8 @@ function useSwipeAway(ref, away, on) {
       drag = null
       if (!d.axis) return
       el.removeAttribute('data-dragging')
-      noClickUntil = e.timeStamp + 400
-      const far = d.axis === 'x' ? Math.abs(d.dx) : d.top ? -d.dy : d.dy
-      const quick = far / Math.max(1, e.timeStamp - d.t) > FLICK
-      if (e.type === 'pointerup' && (far > SWIPE_AWAY || (far > 16 && quick))) {
+      noClickUntil = performance.now() + NO_CLICK_MS
+      if (e.type === 'pointerup' && sendsAway(d.axis, d, d.top, e.timeStamp - d.t)) {
         el.style.setProperty('--away-x', `${d.dx * 2}px`)
         el.style.setProperty('--away-y', `${d.dy * 2}px`)
         awayRef.current?.()
@@ -214,7 +229,7 @@ function useSwipeAway(ref, away, on) {
       el.style.opacity = ''
     }
     const click = (e) => {
-      if (e.timeStamp > noClickUntil) return
+      if (performance.now() > noClickUntil) return
       e.stopPropagation()
       e.preventDefault()
     }

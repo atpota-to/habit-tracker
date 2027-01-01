@@ -289,7 +289,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   isn't); the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate; the splash: its markup from the mark's drawing,
   `index.html`'s copy of its pre-paint script and that script over fake
-  storage, its switch; a sheet's fill under the iOS keyboard; the sign-in's
+  storage, its switch; a sheet's fill under the iOS keyboard; a toast's press and
+  swipe, `utils/toastSwipe.js`; the sign-in's
   identity lookup words, the accounts model and
   the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas and an emoji for every idea); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
