@@ -1377,6 +1377,49 @@ check('the index\'s row of your own entry yields to the store (D-38): deleted he
   eq(F.mergeOwnItems(app, []).map((i) => i.uri).includes(uriOf('3kride0000g2')), true, 'without the rule the index\'s copy stood on (the fault)')
 })
 
+check('your own check-ins on You go by how many there are, never by how long ago, and never cut a day in two', () => {
+  const uri = (n) => `at://${ME}/${TRACKER_COLLECTIONS.entry}/w${n}`
+  // Noon, so a day is a day in whatever zone this runs; 30 days apart.
+  const item = (n, daysAgo, over = {}) => ({ uri: uri(n), actorDid: ME, createdAt: new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - daysAgo, 12, 0, n % 60).toISOString(), ...over })
+  const uris = (r) => r.items.map((i) => i.uri).sort()
+
+  const sparse = [0, 1, 2, 3, 4].map((n) => item(n, n * 30))
+  let r = F.ownWindow([], sparse, 3)
+  eq([uris(r), r.older], [[uri(0), uri(1), uri(2)], true], 'someone who logs once a month sees their last three, months apart')
+  r = F.ownWindow([], sparse, 5)
+  eq([uris(r).length, r.older], [5, false], 'all of them: nothing older')
+  eq(F.ownWindow([], [...sparse].reverse(), 3).items.map((i) => i.uri).sort(), uris(F.ownWindow([], sparse, 3)), 'whatever order the store gave them in')
+
+  // Two on each of three days: three asked for brings the whole of the second day.
+  const paired = [item(0, 0), item(1, 0), item(2, 1), item(3, 1), item(4, 2), item(5, 2)]
+  r = F.ownWindow([], paired, 3)
+  eq([uris(r), r.older], [[uri(0), uri(1), uri(2), uri(3)], true], 'the last day shown is whole')
+  r = F.ownWindow([], paired, 5)
+  eq([r.items.length, r.older], [6, false], 'and when that is the rest, nothing is older')
+
+  // The index adds its likes, and a row logged on another device; one from before the window waits.
+  const app = [item(1, 0, { likeCount: 4 }), item(9, 1), item(8, 2), item(4, 2, { likeCount: 2 })]
+  r = F.ownWindow(app, paired, 3)
+  eq(uris(r), [uri(0), uri(1), uri(2), uri(3), uri(9)], 'another device\u2019s row joins its day')
+  eq(r.items.find((i) => i.uri === uri(1)).likeCount, 4, 'with the index\u2019s likes')
+  eq([F.ownWindow([], [], 3), F.ownWindow(undefined, undefined)], [{ items: [], older: false }, { items: [], older: false }], 'nothing logged')
+  eq(F.ownWindow([item(9, 400)], [item(0, 0)], 3).items.length, 2, 'the whole store is shown, so whatever the index has is too')
+  ok(F.OWN_PAGE >= 20, 'a page is a screenful at least')
+})
+
+check('your own trackers on You are the ones others see, and the line says how many are not (D-63)', () => {
+  const t = (n, over = {}, extra = {}) => ({ uri: `at://${ME}/${TRACKER_COLLECTIONS.number}/p${n}`, substrate: 'number', value: { name: `T${n}`, unit: 'km', visibility: 'public', createdAt: `2026-0${n}-01T12:00:00Z`, ...over }, ...extra })
+  const inSpace = t(5, {}, { uri: `${PERSONAL}/${ME}/${TRACKER_COLLECTIONS.number}/p5`, space: PERSONAL })
+  const own = P.ownPublicTrackers([t(1), t(3), t(2, { visibility: 'unlisted' }), t(4, { archivedAt: '2026-09-01T00:00:00Z' }), inSpace, null, {}])
+  eq(own.rows.map((r) => r.name), ['T3', 'T1'], 'public, outside a space, not archived, newest first')
+  eq([own.offProfile, own.inSpaces], [1, 1], 'an archived one is not counted as kept off')
+  eq([own.rows[0].kind, own.rows[0].unit, own.rows[0].record.name], ['number', 'km', 'T3'], 'a row is a discovery row, which a profile\u2019s tile reads')
+  eq(P.notShownWords(own), 'Not shown here: 1 off your profile and 1 in a private space.')
+  eq([P.notShownWords({ offProfile: 2 }), P.notShownWords({ inSpaces: 3 })], ['Not shown here: 2 off your profile.', 'Not shown here: 3 in a private space.'])
+  eq([P.notShownWords({}), P.notShownWords()], ['', ''], 'nothing kept off, nothing said')
+  eq(P.ownPublicTrackers(), { rows: [], offProfile: 0, inSpaces: 0 })
+})
+
 check('what was deleted here: a delete adds its record, a put takes it away (state/deletedHere.js)', () => {
   resetDeletedHere()
   const E = TRACKER_COLLECTIONS.entry

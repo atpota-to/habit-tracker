@@ -4,7 +4,7 @@ import { Icons } from './icons.jsx'
 import s from './LevelCard.module.css'
 
 /**
- * LevelCard: your level on You (spec 5, D16): "Level 9 Committed", an ink
+ * LevelCard: your level on You's Badges (spec 5, D16): "Level 9 Committed", an ink
  * progress bar (the only ink on the card), XP to the next level and a note.
  * Level titles come from utils/leveling.js; the screen passes them in.
  *

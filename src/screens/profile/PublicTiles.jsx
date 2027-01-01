@@ -21,9 +21,13 @@
 // looks it too: busy while your trackers load, held (dimmed) when they
 // couldn't or wait on a connection.
 //
+// On You the tiles are your own trackers as others see them: no action (you
+// have the tracker already), and a press opens the tracker's page (`href`).
+//
 // Signed out (a public page, P6.19) a tile has no action: there is no
 // account to copy it into. The profile's loading tiles take the height of
 // one without it (Profile.module.css .tileSkeletonsBare).
+import { Link } from 'react-router-dom'
 import { Board, Icons, Tile } from '../../ui'
 import { openTracker } from '../../app/nav.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
@@ -32,7 +36,7 @@ import { TRACK_TOO_WAITS, trackThisToo } from '../friends/trackToo.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import s from './Profile.module.css'
 
-export function PublicTile({ row, tile, copy, menu, caption, byline, name, onSelect, linkLabel }) {
+export function PublicTile({ row, tile, copy, menu, caption, byline, name, href, onSelect, linkLabel }) {
   const named = name || tile.title
   const own = useOwnRecords()
   const signedOut = useSignedOut()
@@ -65,9 +69,11 @@ export function PublicTile({ row, tile, copy, menu, caption, byline, name, onSel
       note={tile.quote ? `“${tile.quote.text}”` : tile.note || undefined}
       caption={caption}
       byline={byline}
-      action={signedOut ? undefined : action}
+      action={signedOut || href ? undefined : action}
+      href={href}
+      linkAs={href ? Link : undefined}
       onSelect={onSelect}
-      linkLabel={onSelect ? linkLabel : undefined}
+      linkLabel={href || onSelect ? linkLabel : undefined}
       size="auto"
       className={tile.quote ? `${s.tile} ${s.quoteTile}` : s.tile}
     />

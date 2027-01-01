@@ -719,6 +719,28 @@ export function mergeOwnItems(appItems = [], ownItems = []) {
   return out
 }
 
+/** How many of your own check-ins You shows at first, and how many more Show older brings. */
+export const OWN_PAGE = 40
+
+/**
+ * Your own check-ins for your own profile (You): `{ items, older }`. The
+ * store has them all, so they are shown by how many there are and never by
+ * how long ago: someone who logs once a month still sees their check-ins.
+ * The newest `want` of them, and the rest of the last one's day, so a
+ * check-in is never cut in two; `older` says there are more. The AppView's
+ * rows add the likes and replies (mergeOwnItems), and one the store hasn't
+ * read yet; those from before the last day shown wait with it.
+ */
+export function ownWindow(appItems = [], ownItems = [], want = OWN_PAGE) {
+  const at = (i) => itemTime(i) ?? 0
+  const own = (ownItems || []).filter(Boolean).sort((a, b) => at(b) - at(a))
+  if (own.length <= want) return { items: mergeOwnItems(appItems, own), older: false }
+  const floor = startOfDay(at(own[Math.max(1, want) - 1]))
+  const since = (list) => (list || []).filter((i) => i && at(i) >= floor)
+  const shown = since(own)
+  return { items: mergeOwnItems(since(appItems), shown), older: shown.length < own.length }
+}
+
 /**
  * A counter's daily target, real, from a tracker's goal: a reach goal on the
  * day's latest value (or a sum per day) with a target. null otherwise.

@@ -731,7 +731,7 @@ A challenge's ranking. Artboards: D13; compact in the DD1 rail.
 - Accessibility: an `ol` of 56px rows with hidden "Rank"; neutral avatars; your row is on the tint with an ink "You" avatar, the solid bar and `aria-current="true"`; `unit` is read after each value. A row with `href` is a link whose hit area is the whole row, and its focus ring is drawn round the row (the name's ellipsis never clips it). Copy around it names ranks, not people.
 
 #### LevelCard (`LevelCard.jsx`)
-Your level on You. Artboard: D16. Titles come from `utils/leveling.js`; the screen passes them in.
+Your level on You's Badges. Artboard: D16. Titles come from `utils/leveling.js`; the screen passes them in.
 - Props: `{ level, title, xpToNext, nextLevel, progress = 0, note, href, linkAs, onOpen, label, className }`; `xpToNext` as a number is printed in the locale's digits ("1,140"), a string as given
 - States: static (a plain box, its words read as they are, not a landmark); with `href` a link, with only `onOpen` a button, either with a chevron, to achievements.
 - Accessibility: the ink ProgressBar is decorative (the figures are printed, the XP in the locale's digits); the link's or button's default name is the card's words in order, "Level 9, Committed. 340 XP to 10.", with real spaces between the level, the XP and the note (WCAG 2.5.3), and the link's name includes the note.

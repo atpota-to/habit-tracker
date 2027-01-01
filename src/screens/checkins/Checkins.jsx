@@ -116,8 +116,8 @@ export default function Checkins() {
   const online = useOnline()
   const deviceSnap = useCheckinDevice()
   const now = useMinute()
-  // Opened from You or from Settings: the back link names the one it goes to.
-  const back = useYouBack('you')
+  // Opened from Settings or Home: the back link names the one it goes to.
+  const back = useYouBack('settings')
   const titleId = useId()
   const listId = useId()
   const [wantOrdering, setOrdering] = useState(false)
