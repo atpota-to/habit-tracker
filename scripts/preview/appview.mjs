@@ -601,7 +601,9 @@ function parseLogicItem(s) {
   if (m) return { kind: m[2], negate: !!m[1], items: splitTop(m[3]).map(parseLogicItem) }
   // col.op.value; a column holds no dots (json arrows have none either)
   const dot = t.indexOf('.')
-  return parseFilter(t.slice(0, dot), t.slice(dot + 1))
+  const f = parseFilter(t.slice(0, dot), t.slice(dot + 1))
+  // In here a value may be in quotes, which are not part of it (a filter of its own has none).
+  return { ...f, value: unquote(f.value) }
 }
 
 const ISOISH = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/

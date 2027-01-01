@@ -1,9 +1,9 @@
 # Speed: what was measured, what was done, what is left
 
 Written 2027-01-01, from a study of the web app, the backend, the index and the
-iOS app, and brought up to the second round of work the same day. Read it before starting speed work: most of the list in "What is left"
-has been measured already, and several ideas that look good were tried and
-shown not to be.
+iOS app, and brought up to each round of work since. Read it before starting speed
+work: most of the list in "What is left" has been measured already, and several
+ideas that look good were tried and shown not to be.
 
 Nothing here may cost a feature, a value somebody logged, offline use or a
 private value's privacy. Where a faster way would have, it is listed under
@@ -120,6 +120,29 @@ Three faults of the library as it was before went with it: a save whose read
 behind it failed took the book off the shelf, an edit could write over what the
 other app had changed meanwhile, and a film's records could be half saved.
 
+### The third round (P22.13 on)
+
+Merged a part at a time. Production builds, phone size, a fake index and hosts
+answering in 150 ms.
+
+| | Before | After |
+|---|---|---|
+| Someone's profile, until its tiles are in | 0.61 s | 0.25 s |
+| Home's friends, coming back to Home within two minutes | 0.55 s, 7 reads | with the page, 2 reads |
+| Friends first opened | 0.69 s, 19 reads | 0.49 s, 11 reads |
+| Someone else's tracker, 3,650 entries in their account | 6.0 s, and again for their next one | 1.6 s, then at once |
+| Requests where the app opens on Groups | 54 | 44 |
+
+1. **What a page shows of other people is read side by side, once.** Who blocked
+   you is asked beside the rows and kept for two minutes (`utils/blockMemory.js`),
+   and nobody the index names is drawn before it has answered. A profile shows each
+   part as it lands. Someone else's entries are read in ranges, as your own are
+   (`services/theirEntries.js`).
+
+Found on the way and mended: a public challenge's board, the leaderboard, Discover,
+Starting soon and the people you follow on Bluesky named people before it was known
+who had blocked you, and went on naming them when that read failed.
+
 ## What is left, in order
 
 "Gain" is what the second reader of each finding could reproduce with the work
@@ -137,10 +160,6 @@ L longer.
 
 | What | Gain | Effort |
 |---|---|---|
-| A feed page: block list once rather than each time and beside the rows, and no levels, which nothing draws | 150 to 300 ms a page, two requests fewer | S |
-| Home reads a whole feed page each time it opens, for a strip of names: keep the last one | 8 requests a visit, and the strip stops blinking | S |
-| Someone else's tracker with metrics reads their whole history in series: take it from the index | 4 to 6 s of waiting tiles to one read | M |
-| A profile's tiles wait for its slowest read | 700 to 350 ms | M |
 | Ticking a box in the import sheet redraws every workout in it | 1 s to 0.25 s a tap with 500 files, little at 50 | S |
 | A custom board works each chart out five times on a phone | 0.6 s to 0.27 s to open one of 12 charts | S |
 | The emoji sheet redraws 400 cells for each letter | a letter in 40 ms rather than 96 | S |
@@ -150,15 +169,6 @@ L longer.
 | iOS: the copy's writer spends most of its time on quoting | 228 to 54 ms of work a log at 5 years | S |
 | iOS: a HealthKit wake reads the whole account first and can run out of time | copying finishes in the background | M |
 | Photos are sent as text, a third bigger than they are | 0.5 s a photo on a slow line | S |
-
-### Faults found on the way, not speed
-
-- A challenge with more than 200 people shows 200 of them in no order, so a
-  leader can be missing (`challengeService.js`, the same on iOS). Order by score.
-- The daily email digest starts from the same account every day, so past a few
-  hundred the last ones would never be reached
-  (`backend/lib/email-runs.js`). Start with whoever has waited longest. Nobody
-  is mailed yet.
 
 ### The database
 
@@ -170,9 +180,6 @@ Supabase, so it is the owner's to approve.
   deleted account can be taken out of (so not a materialized view).
 - **The Following feed** reads the whole index when everyone you follow has been
   quiet: half a second near two million entries.
-- **The All feed's** filter for imported days misses the index made for it. A
-  change to the query, no SQL: `backfill` equal to false, and a second order by
-  `uri`.
 - **Indexes**: `entry_date`, `visibility`, `did` and a spare one on the progress
   table are never used; production has two that `sql/` doesn't (`did_page`,
   `feed_page`).
@@ -223,6 +230,8 @@ Supabase, so it is the owner's to approve.
 
 ## Looked at and left alone
 
+- **Taking someone else's figures from the index before their host has answered.**
+  It can have gaps, and a part of a history would be printed as the whole.
 - **The repo's revision as the sign that a connected source hasn't changed.**
   Every log moves it, so it would hardly ever have saved a read: the proofs for
   the source's own first and last key are asked for instead.
@@ -261,6 +270,7 @@ Supabase, so it is the owner's to approve.
   minutes.
 - A tracker's address in a private window: the directory and `getRecord` asked
   before `/app.js` has come, and neither asked twice.
+- An `EXPLAIN` of the All feed's query on the index: it should go by `feed_page`.
 - The first real film saved (one `applyWrites` for its records), and a large
   group's page, for 429s and `partial`.
 

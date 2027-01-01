@@ -3549,8 +3549,8 @@ accessibility, product and privacy, a first-time user) led to:
       days, 8 weeks, 6 months, 5 years, or 12 months for all time) is drawn
       nowhere yet; an area's page (P8.4) draws its trackers' rows and their
       metrics' lines, not the series.
-    - **Someone else's figures** read every one of the owner's entries, 100
-      a page, and past 100 pages say "These figures didn’t load." rather
+    - **Someone else's figures** read every one of the owner's entries, and
+      past about 100 pages of them say "These figures didn’t load." rather
       than work a figure out of part of the history.
 28. **Private fields** (P8.3; §6 "Private fields"). What they leave open:
     - **No artboard** draws a column's Who can see it, the locked input or
@@ -4267,9 +4267,13 @@ accessibility, product and privacy, a first-time user) led to:
     - **The platform is read from the browser** (`⌘` where it says Mac,
       iPhone or iPad, else `Ctrl`); an iPad with a keyboard that reports
       itself as a Mac is right by the same answer.
-    - **People search is Bluesky's**, through its public typeahead, as
-      Find people and invites use; an account that isn't on Bluesky isn't
-      found by name.
+    - **People search asks `typeahead.waow.tech`, then Bluesky**, as Find
+      people, invites and the sign-in do (since later the same day; it was
+      Bluesky's alone). The first knows every Atmosphere account, so one that
+      isn't on Bluesky can be found by name; the second is asked where the
+      first fails or finds nobody. The words still say Bluesky ("Find “x” on
+      Bluesky", "No one on Bluesky matches “x”."): whether they should say the
+      Atmosphere is the owner's.
     - **The sidebar is 52px taller.** With Search, the next check-in,
       Support the app (D-47), the account and the sync words all drawn, the
       column needs about 670px; a shorter window scrolls it, with room kept

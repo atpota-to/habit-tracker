@@ -32,7 +32,9 @@
  *   services/feedService.js   a follow that couldn't be looked up is not
  *     known, never no
  *   hooks/useHomeFriends.js, useChallengeBlocks.js   someone you blocked is
- *     left out and named as blocked, whoever said so, until you unblock them
+ *     left out and named as blocked, whoever said so, until you unblock them,
+ *     and a list of people from the index (a board, the leaderboard, Discover)
+ *     names nobody until it is known who blocked you
  *   hooks/useResolvedDid.js, services/identityService.js   a handle whose
  *     lookup got no answer is not an account that is gone
  *   oauth-client-backend.js   asking for access given elsewhere learns of it
@@ -48,6 +50,13 @@
  *     where a host's cursors aren't its keys: every row once, whatever it
  *     says. A load asks beside that whether the session
  *     still stands; the same answer again draws nothing
+ *   services/theirEntries.js, hooks/useRemoteEntries.js   someone else's
+ *     entries are read in the same ranges, whole or not at all, and kept for
+ *     their next tracker
+ *   services/bskyService.js   finding people asks the index of every account,
+ *     then Bluesky where that doesn't answer, answers late or finds nobody; one
+ *     that failed is left alone for a minute; "couldn't search" is said only
+ *     when nobody answered; an AppView chosen on this device is asked alone
  *   utils/images.js   no picked file goes up as it is: every one is drawn
  *     again, in the format that keeps it, under the cap; a face is made small
  *   screens/library/Cover.jsx, utils/bskyPictures.js   a cover in a list is the
@@ -1409,6 +1418,122 @@ await check('Home’s friends leave out someone you blocked, though the feed did
   eq(h.result.people.map((p) => p.did), [SAM])
 })
 
+await check('Home opened again shows who had checked in at once and reads again behind it, its words as they were', async () => {
+  const at = new Date()
+  const row = (did, n) => ({ uri: `at://${did}/e/${n}`, did, indexed_at: at.toISOString(), created_at: at.toISOString(), tracker_kind: 'list', entry_date: '' })
+  let rows = [row(SAM, 1)]
+  let status = 200
+  let asked = []
+  const answer = (table) => {
+    asked.push(table)
+    if (table === 'trackerapp_feed_entries' && status !== 200) return { data: null, error: { message: '503' } }
+    return { data: table === 'trackerapp_feed_entries' ? rows : [], error: null }
+  }
+  const store = (over = {}) => people({ status: 'ready', loadedAt: 1, follows: [block(MIRA), block(SAM)], blocks: [], ...over })
+  const world = (globalThis.__world = { people, sync: { online: true }, store: store(), supabase: appView(answer) })
+  const M = await load({ Home: 'src/hooks/useHomeFriends.js', Use: 'src/hooks/useFeed.js', Feed: 'src/services/feedService.js', React: 'react' }, { ...HOOKED, 'bskyService.js': 'export const getProfiles = async () => new Map()' })
+  const open = () => {
+    asked = []
+    const h = M.React.renderHook(() => M.Home.useHomeFriends(at, ME))
+    h.render()
+    return h
+  }
+  const who = (h) => h.result.people.map((p) => p.did)
+  const first = open()
+  eq([first.result.loading, who(first)], [true, []])
+  await tick()
+  eq([first.result.loading, who(first), asked.sort()], [false, [SAM], ['trackerapp_block_edges', 'trackerapp_feed_entries']], 'and nothing a strip doesn’t draw')
+  rows = [row(MIRA, 2), ...rows]
+  const again = open()
+  eq(who(again), [SAM], 'at once')
+  await tick()
+  eq([who(again).sort(), asked], [[MIRA, SAM], ['trackerapp_feed_entries']], 'and read again behind it')
+  // That read not coming back keeps them.
+  status = 503
+  const failing = open()
+  await tick()
+  eq([who(failing).sort(), failing.result.failed], [[MIRA, SAM], true])
+  // Someone blocked, or not followed any more, and a sign-out: none of it.
+  for (const over of [{ blocks: [block(MIRA)] }, { follows: [block(SAM)] }]) {
+    world.store = store(over)
+    eq([who(open()), open().result.loading], [[], true])
+    await tick()
+  }
+  world.store = store()
+  eq(who(open()).length, 2, 'still held for these')
+  await tick()
+  M.Feed.forgetPeople()
+  eq(who(open()), [])
+  await tick()
+  // A quiet day is said again at once; a read that fails then says it failed,
+  // and Try again is heard to be reading.
+  status = 200
+  rows = []
+  const quiet = open()
+  eq(quiet.result.loading, true)
+  await tick()
+  eq([quiet.result.loading, quiet.result.failed], [false, false])
+  status = 503
+  const quietAgain = open()
+  eq(quietAgain.result.loading, false)
+  await tick()
+  eq([quietAgain.result.loading, quietAgain.result.failed], [false, true])
+  quietAgain.result.retry()
+  eq(quietAgain.result.loading, true)
+  await tick()
+  // Friends has likes and replies to draw: it never starts from Home's page.
+  status = 200
+  rows = [row(SAM, 1)]
+  await (open(), tick())
+  asked = []
+  const friends = M.React.renderHook(() => M.Use.useFeed('following'))
+  friends.render()
+  eq([friends.result.items, friends.result.loading], [[], true])
+  await tick()
+  eq([friends.result.items.length, asked.includes('trackerapp_like_records')], [1, true])
+})
+
+await check('…but only while the last word on who blocked you is two minutes old at most: past that Home waits for it, and names nobody when it can’t be had', async () => {
+  const saved = Date.now
+  let at = new Date().setHours(12, 0, 0, 0)
+  Date.now = () => at
+  const row = (did) => ({ uri: `at://${did}/e/1`, did, indexed_at: new Date(at).toISOString(), created_at: new Date(at).toISOString(), tracker_kind: 'list', entry_date: '' })
+  const rows = [row(MIRA), row(SAM)]
+  let edges = { data: [], error: null }
+  const answer = (table) => (table === 'trackerapp_block_edges' ? edges : { data: table === 'trackerapp_feed_entries' ? rows : [], error: null })
+  globalThis.__world = { people, sync: { online: true }, store: people({ status: 'ready', loadedAt: 1, follows: [block(MIRA), block(SAM)], blocks: [] }), supabase: appView(answer) }
+  try {
+    const M = await load({ Home: 'src/hooks/useHomeFriends.js', Kept: 'src/utils/blockMemory.js', React: 'react' }, { ...HOOKED, 'bskyService.js': 'export const getProfiles = async () => new Map()' })
+    const open = () => {
+      const h = M.React.renderHook(() => M.Home.useHomeFriends(new Date(at), ME))
+      h.render()
+      return h
+    }
+    const who = (h) => h.result.people.map((p) => p.did).sort()
+    open()
+    await tick()
+    at += M.Kept.BLOCKS_MS - 1
+    eq(who(open()), [MIRA, SAM], 'at once')
+    await tick()
+    // Sam blocks you, and Home is opened after that.
+    at += 2
+    let go
+    edges = new Promise((yes) => (go = yes))
+    const asking = open()
+    eq([who(asking), asking.result.loading], [[], true], 'while it is being asked')
+    go({ data: [{ did: SAM }], error: null })
+    await tick()
+    eq([who(asking), asking.result.loading], [[MIRA], false])
+    at += M.Kept.BLOCKS_MS
+    edges = { data: null, error: { message: '503' } }
+    const failing = open()
+    await tick()
+    eq([who(failing), failing.result.failed], [[], true], 'after it failed')
+  } finally {
+    Date.now = saved
+  }
+})
+
 await check('someone you blocked is named as blocked before your own records load, and an unblock takes at once', async () => {
   const world = (globalThis.__world = { people, store: people({ status: 'error', blocks: [] }), supabase: appView(() => ({ data: [{ did: ME, subject_did: MIRA }, { did: SAM, subject_did: ME }], error: null })) })
   const M = await load({ Blocks: 'src/hooks/useChallengeBlocks.js', React: 'react' }, HOOKED)
@@ -1430,6 +1555,283 @@ await check('someone you blocked is named as blocked before your own records loa
   // Every screen's Unblock goes this way, or the AppView's row would stand.
   const screens = fs.readdirSync(path.join(ROOT, 'src/screens'), { recursive: true }).filter((f) => /^(?!.* \d\.).*\.jsx$/.test(f))
   eq(screens.filter((f) => /\bunblockUser\b/.test(fs.readFileSync(path.join(ROOT, 'src/screens', f), 'utf8'))), [])
+})
+
+await check('a screen about someone waits until it is known who blocked you, and your own blocks are asked for only until the store has them', async () => {
+  const asked = []
+  let status = 200
+  const answer = (table, f) => {
+    if (table !== 'trackerapp_block_edges') return { data: [], error: null }
+    const half = f.eq[0][0] === 'subject_did' ? 'incoming' : 'outgoing'
+    asked.push(half)
+    return status === 200 ? { data: half === 'incoming' ? [{ did: SAM }] : [{ subject_did: MIRA }], error: null } : { data: null, error: { message: '503' } }
+  }
+  const world = (globalThis.__world = { people, sync: { online: true }, store: people({ status: 'ready', loadedAt: 1, blocks: [] }), supabase: appView(answer) })
+  const M = await load({ Blocks: 'src/hooks/useChallengeBlocks.js', Feed: 'src/services/feedService.js', React: 'react' }, HOOKED)
+  const open = (did) => {
+    const h = M.React.renderHook(() => M.Blocks.useBlockedBy(ME, did))
+    h.render()
+    return h
+  }
+  status = 503
+  const sam = open(SAM)
+  eq([sam.result.known, sam.result.busy], [false, true], 'not yet')
+  await tick()
+  eq([sam.result.known, sam.result.failed, sam.result.blocked, asked], [false, true, false, ['incoming']], 'no answer is not a no')
+  status = 200
+  sam.result.retry()
+  await tick()
+  eq([sam.result.known, sam.result.blocked, asked], [true, true, ['incoming', 'incoming']])
+  // Every other surface goes by the same answer, the feeds and threads too.
+  eq(open(MIRA).result.known, true)
+  await M.Feed.loadGlobalFeed({ viewerDid: ME, localOutgoing: true })
+  eq(asked.filter((half) => half === 'incoming').length, 2)
+  // The store can't say any more who you block (a load that failed): the
+  // AppView's rows count, and until they are here nothing is known.
+  world.store = people({ status: 'error', blocks: [] })
+  const mira = open(MIRA)
+  eq(mira.result.known, false)
+  await tick()
+  eq([mira.result.known, mira.result.iBlocked, asked.filter((half) => half === 'outgoing').length], [true, true, 1])
+  // Signed out of: nobody's answers stay.
+  M.Feed.forgetPeople()
+  eq(open(SAM).result.known, false)
+})
+
+await check('a page about one person never goes by a block read from before the last two minutes, and stays as it is while it is open', async () => {
+  const saved = Date.now
+  let at = saved()
+  let status = 200
+  let rows = []
+  let hold = null
+  let asked = 0
+  const answer = async (table) => {
+    asked++
+    if (hold) await hold.until
+    return status === 200 ? { data: rows, error: null } : { data: null, error: { message: '503' } }
+  }
+  const out = () => {
+    hold = {}
+    hold.until = new Promise((go) => (hold.go = () => ((hold = null), go())))
+    return hold
+  }
+  globalThis.__world = { people, sync: { online: true }, store: people({ status: 'ready', loadedAt: 1, blocks: [] }), supabase: appView(answer) }
+  Date.now = () => at
+  const M = await load({ Blocks: 'src/hooks/useChallengeBlocks.js', Kept: 'src/utils/blockMemory.js', React: 'react' }, HOOKED)
+  const open = (did) => {
+    const h = M.React.renderHook(() => M.Blocks.useBlockedBy(ME, did))
+    h.render()
+    return h
+  }
+  try {
+    const mira = open(MIRA)
+    await tick()
+    eq([mira.result.known, asked], [true, 1])
+    at += M.Kept.BLOCKS_MS - 1
+    eq([open(MIRA).result.known, asked], [true, 1], 'the next page within two minutes, at once')
+    // Sam blocks you, and his page is opened an hour on.
+    at += 3600_000
+    rows = [{ did: SAM }]
+    const wait = out()
+    const sam = open(SAM)
+    eq([sam.result.known, sam.result.blocked, sam.result.busy], [false, false, true], 'an hour-old answer is none')
+    mira.render()
+    eq(mira.result.known, true, 'the page that was open stays')
+    wait.go()
+    await tick()
+    eq([sam.result.known, sam.result.blocked], [true, true])
+    at += 3600_000
+    status = 503
+    const again = open(MIRA)
+    await tick()
+    eq([again.result.known, again.result.failed], [false, true], 'nor is it after a read that failed')
+    status = 200
+    again.result.retry()
+    await tick()
+    eq([again.result.known, again.result.failed], [true, false])
+    // One that took longer than that to come is this page's own answer.
+    at += 3600_000
+    const slow = out()
+    const late = open(MIRA)
+    at += M.Kept.BLOCKS_MS + 1
+    slow.go()
+    await tick()
+    eq([late.result.known, late.result.failed], [true, false])
+    // A list that only leaves people out goes by the last answer, which is asked again behind it.
+    at += 3600_000
+    const board = M.React.renderHook(() => M.Blocks.useChallengeBlocks(ME))
+    board.render()
+    eq([[...board.result.blocked], board.result.known], [[SAM], false])
+    await tick()
+    eq(board.result.known, true)
+  } finally {
+    Date.now = saved
+  }
+})
+
+// The lists that come from the index and name people: what each asks for, and
+// whom it has drawn.
+const CHALLENGE = { uri: `at://${ME}/app.ethogram.challenge/c`, value: { name: 'Autumn', substrate: 'number', goal: { type: 'reach', aggregation: 'sum', target: 100 }, startDate: '2026-10-01T12:00:00Z', endDate: '2026-12-31T12:00:00Z', template: {} } }
+const theirChallenge = (did) => ({ uri: `at://${did}/app.ethogram.challenge/x`, did, handle: '', name: 'Theirs', record: { name: 'Theirs', substrate: 'number' } })
+const PEOPLE_LISTS = {
+  'a public challenge’s board': {
+    hook: (M) => M.Board.useChallengeBoard(CHALLENGE, { myDid: ME }),
+    drawn: (r) => r.ranked.map((x) => x.did),
+    failed: (r) => r.error === 'failed',
+    again: (r) => r.retry(),
+  },
+  'the leaderboard': { hook: (M) => M.Leaders.useLeaderboard(), drawn: (r) => r.rows.map((x) => x.did), loading: (r) => !r.settled, failed: (r) => r.failed, again: (r) => r.refresh() },
+  Discover: { hook: (M) => M.Discover.useFriendsDiscover(true), drawn: (r) => r.items.map((x) => x.did), loading: (r) => r.status === 'loading', failed: (r) => r.status === 'error', again: (r) => r.retry() },
+  'Starting soon': { hook: (M) => M.Soon.useChallengeDiscovery({ viewerDid: ME }), drawn: (r) => r.items.map((x) => x.did), failed: (r) => r.failed },
+  'You follow them on Bluesky': { hook: (M) => M.Sky.useFriendsBluesky(), drawn: (r) => [...new Set([...(r.offer?.dids || []), ...r.people.map((x) => x.did)])], loading: (r) => !r.offer, failed: (r) => !r.offer },
+}
+
+await check('a list of people from the index names nobody until it is known who blocked you, and nobody when that couldn’t be read', async () => {
+  const at = new Date().toISOString()
+  const tables = {
+    trackerapp_challenge_leaderboard: [MIRA, SAM].map((did, i) => ({ participant_did: did, participant_handle: '', total: 20 - i, days_logged: 1, rank_by: 'total' })),
+    trackerapp_levels: [MIRA, SAM].map((did) => ({ did, xp: 500 })),
+    trackerapp_tracker_discovery: [MIRA, SAM].map((did) => ({ uri: `at://${did}/app.ethogram.number/t`, did, kind: 'number', name: 'Run', created_at: at, record: { name: 'Run' } })),
+    trackerapp_tracker_records: [MIRA, SAM].map((did) => ({ did, name: 'Run', uri: `at://${did}/app.ethogram.number/t` })),
+    trackerapp_challenge_records: [theirChallenge(MIRA), theirChallenge(SAM)],
+  }
+  let edges = null // the answer about who blocked you
+  const answer = (table) => (table === 'trackerapp_block_edges' ? edges : { data: tables[table] || [], count: (tables[table] || []).length, error: null })
+  const AWAY = { data: null, error: { message: '503' } }
+  for (const [name, list] of Object.entries(PEOPLE_LISTS)) {
+    let go
+    edges = new Promise((yes) => (go = yes))
+    globalThis.__world = { people, sync: { online: true }, store: people({ status: 'ready', loadedAt: 1, follows: [], blocks: [], trackers: [], entriesByTracker: {} }), supabase: appView(answer) }
+    const M = await load(
+      { Board: 'src/hooks/useChallengeBoard.js', Leaders: 'src/hooks/useLeaderboard.js', Discover: 'src/hooks/useFriendsDiscover.js', Soon: 'src/hooks/useChallengeDiscovery.js', Sky: 'src/hooks/useFriendsBluesky.js', React: 'react' },
+      {
+        ...HOOKED,
+        'state/trackerStore.js': `${HOOKED['state/trackerStore.js']}\nexport const spaceOf = () => null\nexport const entriesFor = () => []\nexport const challengeSelfProgress = () => null`,
+        './useGroups.js': 'export const useGroupBoard = () => ({ ranked: [] })',
+        'bskyService.js': `export const getProfiles = async (dids) => new Map(dids.map((did) => [did, { did, handle: 'x.test', displayName: 'X' }]))`,
+        'useBskyGraph.js': `const read = { follows: ['${MIRA}', '${SAM}'], blocks: [], here: ['${MIRA}', '${SAM}'] }
+          export const useBskyGraph = () => ({ status: 'found', read })`,
+        'friendsService.js': `export const loadPublicTrackerNames = async () => ({ byDid: new Map([['${MIRA}', ['Run']], ['${SAM}', ['Run']]]), answered: true })`,
+      },
+    )
+    const open = () => {
+      const h = M.React.renderHook(() => list.hook(M))
+      h.render()
+      return h
+    }
+    const loading = list.loading || ((r) => r.loading)
+    const h = open()
+    await tick()
+    await tick()
+    eq([list.drawn(h.result), loading(h.result)], [[], true], `${name}: while that is being asked`)
+    go(AWAY)
+    await tick()
+    await tick()
+    eq([list.drawn(h.result), list.failed(h.result)], [[], true], `${name}: after it failed`)
+    edges = { data: [{ did: SAM }], error: null }
+    const now = list.again ? h : open()
+    list.again?.(h.result)
+    await tick()
+    await tick()
+    await tick()
+    eq(list.drawn(now.result), [MIRA], `${name}: once it has answered`)
+  }
+})
+
+await check('someone’s profile: each part lands as it is answered, and nothing of theirs is asked for until the page says', async () => {
+  const waits = {}
+  const asked = []
+  let down = ''
+  const held = (name, value) => (asked.push(name), new Promise((go) => (waits[name] = () => go(value))))
+  const nameOf = (table, f) => {
+    const col = f.eq?.find(([c]) => c === 'did' || c === 'subject_did')?.[0]
+    if (table === 'trackerapp_follow_edges') return `${f.select[0][1]?.head ? 'count' : 'list'} ${col === 'did' ? 'following' : 'followers'}${f.in ? ` ${f.in[0][1].length}` : ''}`
+    return table.replace('trackerapp_', '')
+  }
+  const counts = { 'count followers': 212, 'count followers 2': 2, 'count following': 9, 'count following 2': 0 }
+  const answer = (table, f) => {
+    const name = nameOf(table, f)
+    if (table === 'trackerapp_block_edges') return { data: [{ did: SAM }], error: null }
+    return held(name, name === down ? { data: null, error: { message: '503' } } : { data: name === 'tracker_discovery' ? [{ uri: `at://${MIRA}/t/1` }] : name.startsWith('list') ? [{ did: SAM, subject_did: SAM }] : [], count: counts[name] ?? 0, error: null })
+  }
+  const world = (globalThis.__world = { people, sync: { online: true }, store: people({ status: 'ready', loadedAt: 1, follows: [], blocks: [block('did:plc:blocked')] }), supabase: appView(answer) })
+  world.profiles = () => held('profile', new Map([[MIRA, { did: MIRA, handle: 'mira.test', displayName: 'Mira on Bluesky', description: 'Here.' }]]))
+  world.record = () => held('record', { value: { displayName: 'Mira Okafor' } })
+  const M = await load(
+    { P: 'src/hooks/useUserProfile.js', Feed: 'src/services/feedService.js', React: 'react' },
+    { ...HOOKED, 'bskyService.js': 'export const getProfiles = () => globalThis.__world.profiles()', 'friendsService.js': 'export const loadAccountHere = async () => null', 'didResolver.js': 'export const getRecordFromPds = () => globalThis.__world.record()\nexport const resolvePdsEndpoint = async () => ({ pdsEndpoint: null })', 'useAvatarUrl.js': 'export const useAvatarUrl = () => null' },
+  )
+  await M.Feed.loadBlockExclusion(ME, [], { localOutgoing: true })
+  let opts = { actor: { handle: 'mira.test' }, open: false, show: 'trackers' }
+  const frames = []
+  const h = M.React.renderHook(() => (frames.push(M.P.useUserProfile(MIRA, opts)), frames.at(-1)))
+  h.render()
+  // The first frame of a page opened by its address: waiting, so no tab and no
+  // list can say there is nobody.
+  eq(frames[0].waiting, { profile: true, counts: true, feed: true, trackers: true, people: true })
+  eq([asked.sort(), h.result.handle, h.result.name], [['profile', 'record'], 'mira.test', 'mira.test'], 'who they are, and no more')
+  waits.profile()
+  await tick()
+  eq([h.result.waiting.profile, h.result.effective.description], [true, ''], 'their own record may say otherwise')
+  waits.record()
+  await tick()
+  eq([h.result.waiting.profile, h.result.name, h.result.effective.description, asked.length], [false, 'Mira Okafor', 'Here.', 2], 'so the head comes whole')
+  // The blocks are read, and neither of you is in them.
+  opts = { ...opts, open: true }
+  h.render()
+  await tick()
+  eq(asked.slice(2).sort(), ['count followers', 'count followers 2', 'count following', 'count following 2', 'supporters', 'tracker_discovery'], 'no activity yet, and no list of people: this tab draws neither')
+  down = 'feed_entries'
+  waits.tracker_discovery()
+  await tick()
+  eq([asked.slice(8), h.result.waiting.feed], [['feed_entries'], true], 'the next tab’s, once the tiles are answered')
+  eq([h.result.waiting.trackers, h.result.publicTrackers.length, h.result.waiting.counts, h.result.countsKnown.followers], [false, 1, true, false], 'the tiles don’t wait for the counts')
+  for (const k of Object.keys(waits).filter((n) => /count|supporters/.test(n))) waits[k]()
+  await tick()
+  eq([h.result.followerCount, h.result.followingCount, h.result.countsKnown, h.result.anyone], [210, 9, { followers: true, following: true }, true], 'less the two either side of a block with you')
+  // Someone blocked and let go of again before the new figures are in: the ones
+  // on screen are right, and nobody waits for others.
+  const was = world.store
+  world.store = people({ ...was, blocks: [...was.blocks, block('did:plc:jo')] })
+  h.render()
+  await tick()
+  eq(h.result.waiting.counts, true)
+  world.store = was
+  h.render()
+  await tick()
+  for (const k of Object.keys(waits).filter((n) => /count|supporters/.test(n))) waits[k]()
+  await tick()
+  eq([h.result.waiting.counts, h.result.followerCount], [false, 210])
+  // Another tab asks for nothing that was asked for already; back, nothing.
+  let n = asked.length
+  opts = { ...opts, show: 'check-ins' }
+  h.render()
+  await tick()
+  eq([asked.slice(n), h.result.waiting.feed, h.result.publicTrackers.length], [[], true, 1])
+  waits.feed_entries()
+  await tick()
+  eq([h.result.waiting.feed, h.result.failed, h.result.feed], [false, { counts: false, feed: true, trackers: false, people: false }, []])
+  n = asked.length
+  down = ''
+  h.result.retry()
+  await tick()
+  eq([asked.slice(n).sort(), h.result.failed.feed, h.result.waiting.feed, h.result.countsKnown.followers], [['feed_entries', 'profile', 'record'], true, true, true], 'Try again asks for what failed, and the head')
+  waits.feed_entries()
+  await tick()
+  eq([h.result.failed.feed, h.result.waiting.feed], [false, false])
+  // A list of people is all its page reads beside the head.
+  asked.length = 0
+  for (const [show, want] of [['followers', ['list followers']], ['following', ['list following']]]) {
+    asked.length = 0
+    const list = M.React.renderHook(() => M.P.useUserProfile(MIRA, { open: true, show }))
+    list.render()
+    eq(list.result.waiting.people, true)
+    await tick()
+    eq(asked.filter((a) => a !== 'profile' && a !== 'record'), want)
+    waits[want[0]]()
+    await tick()
+    eq([list.result.waiting.people, list.result[show === 'followers' ? 'followerDids' : 'followingDids']], [false, [SAM]])
+  }
 })
 
 await check('a profile whose handle got no answer says so and asks again; an account nobody has is gone', async () => {
@@ -1472,6 +1874,54 @@ await check('a profile whose handle got no answer says so and asks again; an acc
     if (!/useResolvedActor\(/.test(page) || !/status === 'failed' \? \(\s*<MissingRecord/.test(page)) throw new Error('the profile page doesn’t say a lookup failed')
   } finally {
     globalThis.fetch = saved
+  }
+})
+
+await check('a handle whose lookup never answers is said not to have loaded, and Try again asks a new one', async () => {
+  globalThis.__world = { store: {}, supabase: null }
+  const saved = { fetch: globalThis.fetch, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, now: Date.now }
+  const answers = []
+  const timers = new Map()
+  let at = saved.now()
+  globalThis.fetch = () => new Promise((yes) => answers.push((did) => yes(json({ did }))))
+  try {
+    Date.now = () => at
+    const M = await load({ Who: 'src/hooks/useResolvedDid.js', React: 'react' }, HOOKED)
+    globalThis.setTimeout = (fn, ms, ...rest) => (ms === M.Who.LOOKUP_MS ? (timers.set(fn, ms), fn) : saved.setTimeout(fn, ms, ...rest))
+    globalThis.clearTimeout = (t) => (timers.delete(t) ? undefined : saved.clearTimeout(t))
+    const open = (who) => {
+      const h = M.React.renderHook(() => M.Who.useResolvedActor(who))
+      h.render()
+      return h
+    }
+    const pass = async (ms) => {
+      at += ms
+      for (const [fn, due] of [...timers]) if (ms >= due) (timers.delete(fn), fn())
+      await tick()
+    }
+    const h = open('mira.test')
+    const beside = open('@Mira.test')
+    eq([h.result.status, answers.length], ['resolving', 1], 'one question for the page and its route')
+    await pass(M.Who.LOOKUP_MS)
+    eq([h.result.status, beside.result.status], ['failed', 'failed'])
+    h.result.retry()
+    await tick()
+    eq([h.result.status, answers.length], ['resolving', 2], 'not the one nobody will answer')
+    answers[1](MIRA)
+    await tick()
+    eq([h.result.status, h.result.did, beside.result.status, timers.size], ['ready', MIRA, 'ready', 0])
+    // One that comes after all is the answer.
+    const slow = open('sam.test')
+    await pass(M.Who.LOOKUP_MS)
+    eq(slow.result.status, 'failed')
+    answers[2](SAM)
+    await tick()
+    eq([slow.result.status, slow.result.did], ['ready', SAM])
+  } finally {
+    globalThis.fetch = saved.fetch
+    globalThis.setTimeout = saved.setTimeout
+    globalThis.clearTimeout = saved.clearTimeout
+    Date.now = saved.now
   }
 })
 
@@ -1711,6 +2161,125 @@ await check('where someone’s pictures are: kept once known, asked again after 
   })
 })
 
+/* ------------------------------------------------------- finding people */
+
+const INDEX = 'typeahead.waow.tech'
+const BLUESKY = 'public.api.bsky.app'
+/** A search over stand-ins for both hosts: `hosts[host](url)` answers; `asked` says who was, in order. */
+async function searching(fn) {
+  const saved = { fetch: globalThis.fetch, storage: globalThis.localStorage, now: Date.now, setTimeout: globalThis.setTimeout }
+  const kept = new Map()
+  const net = { asked: [], urls: [], hosts: {}, ahead: 0, hurry: false }
+  globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }
+  Date.now = () => saved.now() + net.ahead
+  globalThis.setTimeout = (f, ms, ...a) => saved.setTimeout(f, net.hurry ? Math.min(ms, 5) : ms, ...a)
+  globalThis.fetch = async (url, init) => {
+    const at = new URL(url)
+    net.asked.push(at.host)
+    net.urls.push(String(url))
+    return net.hosts[at.host](at, init)
+  }
+  try {
+    const S = await load({ Bsky: 'src/services/bskyService.js', View: 'src/utils/appViewService.js' })
+    const find = async (q = 'mira', limit) => {
+      net.asked = []
+      net.urls = []
+      const errors = []
+      const people = await ends(S.Bsky.searchActorsTypeahead(q, limit, { onError: (e) => errors.push(e?.message || String(e)) }), 'the search')
+      return { who: people.map((p) => p.handle), people, asked: net.asked, errors }
+    }
+    return await fn({ net, find, View: S.View })
+  } finally {
+    globalThis.fetch = saved.fetch
+    globalThis.localStorage = saved.storage
+    Date.now = saved.now
+    globalThis.setTimeout = saved.setTimeout
+  }
+}
+const actors = (...handles) => () => json({ actors: handles.map((handle) => ({ did: `did:plc:${handle}`, handle, labels: [] })) })
+const unreachable = () => Promise.reject(new TypeError('Failed to fetch'))
+
+await check('finding people: the index is asked, by Bluesky’s own method, and Bluesky is not when it has someone', async () => {
+  await searching(async ({ net, find }) => {
+    net.hosts = { [INDEX]: () => json({ actors: [{ did: 'did:plc:m', handle: 'mira.test', displayName: 'Mira', avatar: 'https://cdn/a.jpg', createdAt: 'x' }, { did: 'did:plc:n', handle: 'n.test' }] }), [BLUESKY]: actors('never') }
+    const r = await find(' mira é ')
+    eq(r.people, [{ did: 'did:plc:m', handle: 'mira.test', displayName: 'Mira', avatar: 'https://cdn/a.jpg' }, { did: 'did:plc:n', handle: 'n.test', displayName: '', avatar: '' }])
+    eq(net.urls, [`https://${INDEX}/xrpc/app.bsky.actor.searchActorsTypeahead?q=mira+%C3%A9&limit=8`])
+    eq(r.errors, [])
+    eq((await find('  ')).asked, [], 'nothing typed asks nobody')
+  })
+})
+
+await check('…Bluesky is asked where it fails, and it is left alone for a minute', async () => {
+  const FAILS = {
+    'a 429': () => json({ error: 'RateLimitExceeded' }, 429),
+    'a 503': () => json({ error: 'SearchUnavailable' }, 503),
+    'no connection to it': unreachable,
+    'a page in place of an answer': () => new Response('<html>', { status: 200 }),
+    'an answer of another shape': () => json({ actors: 'x' }),
+  }
+  for (const [what, fails] of Object.entries(FAILS)) {
+    await searching(async ({ net, find }) => {
+      net.hosts = { [INDEX]: fails, [BLUESKY]: actors('from.bluesky') }
+      let r = await find()
+      eq([r.who, r.asked, r.errors], [['from.bluesky'], [INDEX, BLUESKY], []], what)
+      net.ahead = 59_000
+      eq((await find('miran')).asked, [BLUESKY], `${what}: the next letter`)
+      net.hosts[INDEX] = actors('from.index')
+      net.ahead = 61_000
+      r = await find()
+      eq([r.who, r.asked], [['from.index'], [INDEX]], `${what}: a minute on`)
+    })
+  }
+})
+
+await check('…and where it never answers: its request is given up, and the search goes on', async () => {
+  await searching(async ({ net, find }) => {
+    let gaveUp = false
+    net.hurry = true
+    net.hosts = {
+      [INDEX]: (url, { signal }) =>
+        new Promise((_, no) =>
+          signal.addEventListener('abort', () => {
+            gaveUp = true
+            no(signal.reason)
+          }),
+        ),
+      [BLUESKY]: actors('from.bluesky'),
+    }
+    const r = await find()
+    eq([r.who, r.asked, r.errors, gaveUp], [['from.bluesky'], [INDEX, BLUESKY], [], true])
+  })
+})
+
+await check('…an account the index lacks is looked for on Bluesky, and “nobody” is never “couldn’t search”', async () => {
+  await searching(async ({ net, find }) => {
+    net.hosts = { [INDEX]: actors(), [BLUESKY]: actors('new.here') }
+    const r = await find()
+    eq([r.who, r.asked], [['new.here'], [INDEX, BLUESKY]])
+    eq((await find()).asked, [INDEX, BLUESKY], 'finding nobody is an answer: it isn’t left alone for it')
+    net.hosts[BLUESKY] = actors()
+    eq([(await find()).who, (await find()).errors], [[], []], 'neither has them')
+    net.hosts[BLUESKY] = unreachable
+    eq((await find()).errors, [], 'one of them answered')
+    net.hosts[INDEX] = unreachable
+    net.hosts[BLUESKY] = () => json({}, 502)
+    eq((await find()).errors, ['HTTP 502'], 'neither did')
+    eq((await find()).errors, ['HTTP 502'], 'nor while the index is left alone')
+  })
+})
+
+await check('…an AppView chosen on this device is the only one asked', async () => {
+  await searching(async ({ net, find, View }) => {
+    net.hosts = { 'view.test': actors('from.view'), [INDEX]: actors('never'), [BLUESKY]: actors('never') }
+    View.setAppViewUrl('https://view.test/')
+    const r = await find()
+    eq([r.who, r.asked], [['from.view'], ['view.test']])
+    net.hosts['view.test'] = actors()
+    eq((await find()).asked, ['view.test'])
+  })
+})
+
 await check('signing in: only an answer that says no account has the handle reads so', async () => {
   const saved = globalThis.fetch
   let answer
@@ -1788,6 +2357,36 @@ await check('a clock only this device has is discarded by a second press that wa
   } finally {
     clock.done()
     delete globalThis.localStorage
+  }
+})
+
+await check('a sign-out, and an account’s data deleted here, let go of who blocked you and of the people Home last showed', async () => {
+  const client = `
+    export const isSignInReturn = () => false
+    export class BackendOAuthClient {
+      onAccountsChange() {} onDataDeleted() {} onChange() {} refreshAgents() {}
+      accounts() { return [] }
+      nextAccount() { return null }
+      async signOut() { return { next: null } }
+    }`
+  const ends = {
+    'a sign-out': (M) => M.Auth.signOutEverywhere({ reload: false }),
+    'a deletion': (M) => M.Deletion.eraseAccountOnDevice(ME, { client: { userDid: ME, leaveAccount: () => null, eraseAccount: () => true } }),
+  }
+  globalThis.__world = { supabase: appView(() => ({ data: [{ did: SAM }], error: null })) }
+  for (const [what, end] of Object.entries(ends)) {
+    device({})
+    try {
+      const M = await load({ Auth: 'src/hooks/useAuth.js', Deletion: 'src/services/accountDeletionService.js', Feed: 'src/services/feedService.js' }, { 'oauth-client-backend.js': client, 'supabase.js': HOOKED['supabase.js'] })
+      await M.Feed.blocks.read('incoming', ME)
+      M.Feed.keepFollowing('a page', [{ uri: 'at://x' }])
+      const held = () => [[...(M.Feed.blocks.last('incoming', ME) || [])], !!M.Feed.keptFollowing('a page')]
+      eq(held(), [[SAM], true], `${what}: held until then`)
+      await end(M)
+      eq(held(), [[], false], what)
+    } finally {
+      delete globalThis.localStorage
+    }
   }
 })
 
@@ -2193,6 +2792,144 @@ await check('…and check-ins the same way, cut by each check-in and its age; wi
       const list = await ends(T.loadCheckinRecords(agent, ME, { setup: given() }), what, 20_000)
       eq([list.length, new Set(list.map((r) => r.rkey)).size, list[0].value.date, list.at(-1).value.date, most > 1], [rows.length, rows.length, day(419), day(0), ranged], what)
     })
+  }
+})
+
+await check('someone else’s tracker: their whole history in ranges, kept for their next one, and never part of it for a figure', async () => {
+  const RUN = `at://${MIRA}/${NS}.number/run`
+  const READ = `at://${MIRA}/${NS}.number/read`
+  const rows = MANY.map((r, i) => ({ ...r, uri: r.uri.replace(ME, MIRA), value: { ...r.value, tracker: i % 3 ? RUN : READ } }))
+  const key = (r) => r.uri.split('/').pop()
+  const inKeys = (list) => [...list].sort((a, b) => (a.uri < b.uri ? 1 : -1))
+  const theirs = (uri) => inKeys(rows).filter((r) => r.value.tracker === uri).map(key)
+  const listed = (q, list = rows) => {
+    const page = inKeys(list).filter((r) => !q.cursor || key(r) < q.cursor).slice(0, 100)
+    return json({ records: page, ...(page.length ? { cursor: key(page.at(-1)) } : {}) })
+  }
+  const saved = { fetch: globalThis.fetch, now: Date.now }
+  let host = listed
+  let asked = []
+  let out = 0
+  let most = 0
+  let now = saved.now()
+  globalThis.fetch = async (url) => {
+    const u = new URL(url)
+    if (u.origin === 'https://plc.directory') return json({ id: MIRA, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: HOST }] })
+    const q = Object.fromEntries(u.searchParams)
+    eq([u.origin, u.pathname, q.repo, q.collection], [HOST, '/xrpc/com.atproto.repo.listRecords', MIRA, `${NS}.entry`])
+    asked.push(q.cursor || '')
+    most = Math.max(most, ++out)
+    await tick(1)
+    out--
+    return host(q)
+  }
+  const fresh = async () => {
+    asked = []
+    most = 0
+    const world = (globalThis.__world = { sync: { online: true }, store: {}, supabase: null })
+    const M = await load({ E: 'src/hooks/useRemoteEntries.js', React: 'react' }, { ...HOOKED, 'syncStore.js': 'export const useOnline = () => globalThis.__world.sync.online', 'useSignedOut.js': 'export const useSignedOut = () => false', 'spaceService.js': 'export const readAcrossMembers = async () => ({ records: [] })' })
+    const open = (uri, opts) => {
+      const frames = []
+      const h = M.React.renderHook(() => (frames.push(M.E.useRemoteEntries(MIRA, uri, opts)), frames.at(-1)))
+      h.render()
+      return Object.assign(h, { frames })
+    }
+    return { world, open }
+  }
+  const lands = async (h) => {
+    const until = saved.now() + 10_000
+    while ((h.result.status === 'loading' || h.result.busy) && saved.now() < until) await tick(5)
+    return [h.result.status, h.result.entries.length]
+  }
+  const plain = Math.ceil(rows.length / 100) + 1
+  try {
+    Date.now = () => now
+    const { world, open } = await fresh()
+    const shut = open(RUN, { enabled: false })
+    await tick()
+    eq([shut.result.status, asked.length], ['idle', 0], 'nothing until the page says so')
+    const h = open(RUN)
+    eq(h.frames[0].status, 'loading')
+    await lands(h)
+    eq([h.result.status, JSON.stringify(h.result.entries.map((e) => e.rkey)) === JSON.stringify(theirs(RUN))], ['ready', true], 'every one, once, in order')
+    ok(most > 5 && asked.length <= plain + 12, `${most} at once, ${asked.length} questions for ${plain}`)
+    // A short history is cut in fewer places: no more questions than it is worth.
+    const few = await fresh()
+    const some = rows.filter((_, i) => i % 7 === 0)
+    host = (q) => listed(q, some)
+    eq((await lands(few.open(RUN)))[0], 'ready')
+    ok(most > 2 && asked.length <= Math.ceil(some.length / 100) + 6, `${some.length} entries, ${asked.length} questions, ${most} at once`)
+    host = listed
+    // Another of their trackers, and this one again: there from the first render.
+    asked = []
+    const other = open(READ)
+    await tick()
+    eq([other.frames[0].status, JSON.stringify(other.result.entries.map((e) => e.rkey)) === JSON.stringify(theirs(READ)), asked.length], ['ready', true, 0], 'nothing asked within the minute')
+    eq([open(`${RUN}x`).result.status, asked.length], ['ready', 0], 'a tracker with no entries has none')
+    now += 61_000
+    const again = open(RUN)
+    eq([again.frames[0].status, again.frames[0].entries === h.result.entries], ['ready', true])
+    while (out || asked.length < plain) await tick(5)
+    await tick(5)
+    ok(again.result.entries === h.result.entries, 'read again behind: nothing new, so nothing drawn again')
+    const added = { uri: `at://${MIRA}/${NS}.entry/zzzzzzzzzzzzz`, cid: BLOCK, value: { tracker: RUN, date: '2026-10-02' } }
+    now += 61_000
+    host = (q) => listed(q, [...rows, added])
+    open(RUN)
+    const before = theirs(RUN).length
+    const late = open(RUN)
+    for (let i = 0; i < 400 && late.result.entries.length === before; i++) await tick(5)
+    eq([late.result.entries.length, late.result.entries.at(-1).rkey], [before + 1, 'zzzzzzzzzzzzz'], 'and a new one shows')
+    // Offline it is what was read; a read that fails behind leaves it.
+    now += 61_000
+    world.sync = { online: false }
+    eq(open(READ).result.status, 'ready')
+    world.sync = { online: true }
+    host = () => page('<h1>503</h1>', 503)
+    const down = open(READ)
+    await tick(60)
+    eq(await lands(down), ['ready', theirs(READ).length])
+
+    // Nothing was ever read: it says so, and a Try again asks.
+    const cold = await fresh()
+    const failed = cold.open(RUN)
+    eq(await lands(failed), ['failed', 0])
+    host = (q) => (asked.length === 9 ? page('<h1>503</h1>', 503) : listed(q))
+    asked = []
+    failed.result.retry()
+    await tick()
+    eq(await lands(failed), ['ready', theirs(RUN).length], 'a range that stopped half way: walked a page at a time')
+    ok(asked.length > plain, `${asked.length}`)
+    // And one whose host stops for good is none of it, never the part that came.
+    const half = await fresh()
+    host = (q) => (asked.length > 9 ? page('<h1>503</h1>', 503) : listed(q))
+    const part = half.open(RUN)
+    eq(await lands(part), ['failed', 0])
+    eq(part.result.entries, [])
+    // An answer with no list in it isn't an empty history.
+    const odd = await fresh()
+    host = () => json({})
+    eq(await lands(odd.open(RUN)), ['failed', 0])
+    // A host whose cursors aren't its keys.
+    const numbered = await fresh()
+    host = (q) => {
+      const at = Number((q.cursor || 'n0').slice(1))
+      return Number.isInteger(at) ? json({ records: rows.slice(at, at + 100), ...(at + 100 < rows.length ? { cursor: `n${at + 100}` } : {}) }) : json({ records: [] })
+    }
+    eq([await lands(numbered.open(RUN)), most], [['ready', theirs(RUN).length], 1])
+    // One too long to read whole, or that never ends: said, in about the questions a walk of it took.
+    const endless = await fresh()
+    let n = 0
+    host = (q) => {
+      const from = q.cursor || 'zzzzzzzzzzzzz'
+      const records = Array.from({ length: 100 }, (_, i) => ({ uri: `at://${MIRA}/${NS}.entry/${from.slice(0, 1)}${String(1e12 - ++n * 1000 - i).padStart(12, '0')}`, cid: BLOCK, value: { tracker: RUN, date: '2026-10-01' } }))
+      return json({ records, cursor: key(records.at(-1)) })
+    }
+    eq(await lands(endless.open(RUN)), ['partial', 0])
+    ok(asked.length <= 125, `${asked.length} questions`)
+  } finally {
+    globalThis.fetch = saved.fetch
+    Date.now = saved.now
   }
 })
 

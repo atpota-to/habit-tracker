@@ -258,7 +258,8 @@ src/
   services/             the PDS, AppView and backend calls (data-map §3);
                         ownRepo.js (your own public records read straight
                         from your host, the backend asked for what it
-                        doesn't answer plainly);
+                        doesn't answer plainly); theirEntries.js (someone
+                        else's entries, whole, kept for their next tracker);
                         routeFiles.js (Import from a file's reader, P8.6)
                         and routeParse.worker.js, the app's one Web Worker,
                         here and not in utils/ since they touch File and
