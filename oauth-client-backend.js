@@ -351,12 +351,15 @@ export class BackendOAuthClient {
     return err
   }
   // A call went through, so the backend is reachable and the session works:
-  // leave offline mode (re-reading the profile) and clear a 'reauth' (the PDS
-  // grant came back). An 'expired' token can't succeed, so it never clears here.
+  // leave offline mode and clear a 'reauth' (the PDS grant came back), and ask
+  // about the session again after either, since the last answer said nothing of
+  // what the grant covers or where the account's host is. An 'expired' token
+  // can't succeed, so it never clears here.
   _noteSuccess() {
     this._doubted = null
-    if (this.signInReason === 'reauth') this._setSignIn(null)
-    if (this.offline) this.revalidate().catch(() => {})
+    const granted = this.signInReason === 'reauth'
+    if (granted) this._setSignIn(null)
+    if (this.offline || granted) this.revalidate().catch(() => {})
   }
 
   // ---- the confirmed profile, cached for an offline launch ----

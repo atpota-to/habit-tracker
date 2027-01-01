@@ -1778,6 +1778,21 @@ await check('the address of your host is this session’s answer’s, and only e
   })
 })
 
+await check('the sign-in behind a session missing for a moment: once a call goes through, its host and what it may do are asked for again', async () => {
+  const good = { authenticated: true, user: { did: ME, handle: 'me.test' }, pds: HOST, capabilities: { groups: true, groupGrant: true } }
+  await straight({ host: paged([]), backend: paged([]), session: good }, async ({ client, agent, T, w, since }) => {
+    w.session = { ...good, oauthSessionMissing: true, pds: null, capabilities: { groups: true, groupGrant: false } }
+    eq([await agent.ownReads().sessionStands(), client.signInReason, client.pds], [false, 'reauth', null])
+    w.session = good
+    since()
+    await T.loadFolders(agent, ME)
+    await tick()
+    eq([client.signInReason, client.pds, client.capabilities.groupGrant, since()], [null, HOST, true, ['backend listRecords folder', 'session']])
+    await T.loadFolders(agent, ME)
+    eq(since(), ['host listRecords folder'])
+  })
+})
+
 await check('a load asks whether the session stands: refused, moved or replaced by a sign-in at another host, it doesn’t; no answer isn’t a refusal', async () => {
   const good = { authenticated: true, user: { did: ME, handle: 'me.test' }, pds: HOST }
   const refusal = (code) => () => json({ success: false, authenticated: false, error: 'no', code }, 401)
