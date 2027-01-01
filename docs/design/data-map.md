@@ -71,7 +71,7 @@ one.
 
 | Field | Shape | Notes |
 |---|---|---|
-| `isReady` | bool | false until `oauthClient.initialize()` settles |
+| `isReady` | bool | false until `oauthClient.initialize()` settles: with the backend's answer about the session, or before it where the app may open on the saved one ("A launch on the saved session", below) |
 | `isAuthenticated` | bool | true on an offline cold launch with a saved token (`offline` is then true): the snapshot paints and writes queue (`oauth-client-backend.js#_enterOffline`) |
 | `offline` | bool | signed in on the saved session because the backend couldn't be reached at launch; checked again on `online` and when the page becomes visible |
 | `needsSignIn`, `signInReason` | bool, `'expired' \| 'reauth' \| null` | the session is over; writes keep queuing and `effects/SignInPrompt` asks you to sign in again |
@@ -79,16 +79,16 @@ one.
 | `authError` | string \| null | from `?error=` on the OAuth callback |
 | `oauthClient` | `BackendOAuthClient` singleton | `.agent`, `.capabilities.spaces`, `.readSpace()`, `.proxyCall()`, `.sessionToken` |
 | `login(handleOrHostUrl, { redirectPath? })` | full-page redirect | a handle, a DID, or a PDS/entryway URL for Create an account (`config/pdsHosts.js#PDS_HOSTS[i].host`). OAuth returns to `redirectPath` (a same-origin path) or to this page's path, with this sign-in's one-time nonce on it (`?signin=`, §5.7); the sign-in passes `screens/auth/authWords.js#returnPathFor(path)` (§5.2) |
-| `logout({ discardClock?, reload? })` → `{ ok, next }` | async | signs out, forgets this device's snapshot, check-in times and spaces cache (`resetTrackers({ forgetSnapshot: true })`, `resetSpaces({ forgetCache: true })`), drops the push subscription and reloads `/`. With another account signed in here (`next`), the reload carries on as it and the push subscription stays (it may be that account's reminders). A clock on a space tracker is committed first; when it can't be, the first call refuses with a toast and a second within a minute discards it. Queued writes stay in the outbox |
+| `logout({ discardClock?, reload? })` → `{ ok, next }` | async | signs out, forgets this device's snapshot, check-in times and spaces cache (`resetTrackers({ forgetSnapshot: true })`, `resetSpaces({ forgetCache: true })`) and the kept pictures (`forgetPictures()`), drops the push subscription and reloads `/`. With another account signed in here (`next`), the reload carries on as it and the push subscription stays (it may be that account's reminders). A clock on a space tracker is committed first; when it can't be, the first call refuses with a toast and a second within a minute discards it. Queued writes stay in the outbox |
 | `revalidate()` | Promise | asks the backend about the session again |
-| `accounts` | `[{ did, handle, displayName, avatar, lastUsed, signedOut?, signedIn, active }]` | the accounts this device has signed in with, newest first (P9.1, `oauthClient.accounts()`, `utils/accounts.js`, localStorage `tracker-accounts`, public fields only); `signedIn` while this browser holds its token, `active` the one the app is in |
+| `accounts` | `[{ did, handle, displayName, avatar, lastUsed, signedOut?, ended?, signedIn, active }]` | the accounts this device has signed in with, newest first (P9.1, `oauthClient.accounts()`, `utils/accounts.js`, localStorage `tracker-accounts`, public fields only); `signedIn` while this browser holds its token, `active` the one the app is in, `ended` where the session ended by itself rather than by a sign-out |
 | `switchAccount(did, { leavePending?, to?, reload? })` → `{ ok, reason?, pending?, unkept? }` | async | sends what the account you're in queued (`changesLeft`, at most 4 s), then `{ reason: 'pending', pending, unkept }` when some is left unless `leavePending`; else `oauthClient.switchTo(did)` and a reload to `to` (a same-origin path, `/` by default). `reason` `'signed-out'` or `'reauth'` when it didn't move |
 | `changesLeft()` → `{ pending, unkept }` | async | the active account's queued ops after a flush, and how many of them only this page holds (`outbox.countUnstored`): a reload loses those |
 | `unkeptChanges()` → number | async | the `unkept` of `changesLeft`, at once 0 when everything is stored |
 | `signOutAccount(did, { discardClock? })` → `{ ok, reason? }` | async | another account signed in here (never the active one): its backend session, token, snapshot, check-in device keys and spaces cache (`forgetAccountOnDevice`, `forgetSpacesCacheOf`); `reason: 'clock'` the first time this device holds a clock of its own for it (`deviceClockOf`). Its queued writes stay |
 | `forgetAccount(did)` → bool | async | a signed-out account off this device whole (D-32, `accountDeletionService.eraseAccountOnDevice`): its list entry, its keys and its queued writes, read back; false when something wouldn't go. What it would lose is asked first: `forgetCosts(did)`, `screens/accounts/useForget.js` (two presses) |
 | `checkAccounts()` | Promise | asks the backend about every other saved token (`oauthClient.checkAccounts`); a refused one is listed signed out |
-| `termsAccepted` | int \| null | the newest version of the terms the account had accepted when **this launch's** session check answered (0: none); null when it wasn't told (offline, a backend with nowhere to keep acceptances). The gate reads only this, through `utils/terms.js#termsDue` (D-40) |
+| `termsAccepted` | int \| null | the newest version of the terms the account had accepted when **this launch's** session check answered (0: none), or, on a launch on the saved session, when the last one did; null when it wasn't told (offline, a backend with nowhere to keep acceptances). The gate reads only this, through `utils/terms.js#termsDue` (D-40) |
 | `acceptTerms({ news? })` → `{ ok }` \| `{ ok: false, reason: 'offline' \| 'failed' }` | async, BFF, NET | POST `/account/terms` with the app's `TERMS_VERSION` and `POLICY_DATE`; `news: true` (the newsletter's tick, drawn only where `contact.held`) also turns the newsletter on; an unticked box sends nothing. `termsAccepted` moves with it. Asks `mayWrite(did)` first |
 | `contact` | `{ offered, held }` | `offered`: this backend keeps addresses (`capabilities.email`, D-41); `held`: one is kept for the account. Never the address, and never the two choices: those are `hooks/useEmailChoices.js`'s |
 
@@ -100,6 +100,38 @@ finds), a boot hint for showing a skeleton instead of a splash, and
 `signingIn()` → bool, whether the page was opened as the way back from a
 sign-in this browser started (`oauth-client-backend.js#isSignInReturn`, which
 only looks: `initialize()` spends the nonce), read as the page loads.
+
+**A launch on the saved session.** `/oauth/session` is a round trip or two, so
+a launch doesn't wait for it where nothing it could say would have drawn
+another page than the account's own (`useAuth.js#opensAhead`, given to
+`initialize({ ahead })`): a token and a saved profile for the active account,
+whose session wasn't found over last time; the terms it last accepted not older
+than `TERMS_VERSION`; no deletion held on this device; a copy on this device
+with trackers in it, or a first run done; and nothing of a sign-in on the
+address, nor the browser offline. Anything else waits, and an answer that comes
+first is taken as before. The check is out from the start either way.
+Until it has answered, `oauthClient.settled()` is a promise, else null:
+
+- Nothing carrying the token is sent, but a sign-out. The client holds every
+  such call (`_afterCheck`), a service that sends the token itself (email,
+  reminders, reports, supporters) awaits `settled()` first, the store's
+  `flush()`, `load()` and due posts (`sendWaitingShares`) wait before they
+  begin (`trackerStore#checkOut`), so
+  what is tapped meanwhile is queued, coalesced and sent once, and
+  `agent.ownReads()` waits to hear where your host is
+  (`ownRepo.js#readsWhenKnown`). The spaces probe, the groups, the supporter's
+  state, the reminders' sync and the look at the other accounts wait too, so a
+  saved "no" is never read for the answer's.
+- A good answer lands as `revalidate()`'s does: what hasn't changed is the same
+  object and draws nothing.
+- Refused (`needsSignIn`, `'expired'`): the page stays, with `SignInPrompt`'s
+  toast; the queue is kept and nothing of it was sent. The profile is marked
+  (`ended`), so the next launch waits, and shows the sign-in. `DATA_DELETED`
+  clears the device as on a running page. An answer about another account is
+  a refusal.
+- No answer (8 s), or a 5xx: `offline`, and calls go as an offline launch's do.
+- Terms due after all: nothing comes up this launch. The profile then says so,
+  and the next launch waits and asks.
 
 `oauthClient.agent` has only these methods (each resolves `{ data }`; errors
 carry `.code` and `.status`):
@@ -220,7 +252,7 @@ saved: the dropped-write toast then counts it out (§2.1).
 | `useIsMobile()` | bool | `(max-width: 999px)`: the spec's 1000px breakpoint |
 | `useResolvedDid(actor)` | DID \| null | PDS when `actor` is a handle; null while resolving or on failure |
 | `useRecordUri()` | at-uri \| null | from `/profile/:actor/:nsid/:rkey` or `/space/:authority/:type/:skey/:did/:nsid/:rkey` params. `useRecordUriState()` → `{ uri, status, retry }` adds why there is none yet (`ready`, `resolving`, `missing`, `offline`, `failed`, from `useResolvedActor`) |
-| `useAvatarUrl(did, blob, fallback)` | URL | NET (`utils/images.js#resolveImageUrl`, cached per DID) |
+| `useAvatarUrl(did, blob, fallback)` | URL | NET (`utils/images.js#resolveImageUrl`, cached per DID); nothing is read where `fallback` already shows that blob, as a picture imported from Bluesky does (`utils/bskyPictures.js#showsBlob`), unless that address didn't draw this session (`utils/undrawnPictures.js`, told by `ui/usePicture.js`) |
 | `useWakeLock(active)` | | keeps the screen on (a live match: `screens/tracker/game/GameParts.jsx`) |
 | `useKeyboardInset()` | sets `--kb` on `<html>` | no screen uses it (§7.4) |
 
@@ -434,7 +466,7 @@ means it returns a Promise. Every write is OFF unless marked NET.
 | Call | Does | Mode |
 |---|---|---|
 | `initTrackers(agent, did, handle?)` | reads the snapshot (`state/deviceCopy.js`, §2.1 "The snapshot") and the queue, and paints the one with the other laid over it in one `set()`, with what only this device knows (`tracker-only-here-<did>`: `recount`, §2.13, and a clock on a private tracker; apart, so that another tab's snapshot never takes it back), binds `state/checkinDevice.js` to the DID, attaches the online listener, counts the outbox, then flush and load; both wait for that first paint. Idempotent per DID; a different DID resets the store first | `app/effects/useBoot.js` calls it once signed in (§5.2) |
-| `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot, `tracker-only-here-<did>` and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
+| `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot, `tracker-only-here-<did>`, `tracker-counted-<did>` and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
 | `load({ launch = false })` async | reads every collection in parallel, straight from your own host where its address is known (§3.1). Unless it is the `launch`'s (a resync says so, the session having just been asked about), it asks beside that whether this session still stands, and one that was refused applies nothing: what is held stays and `loadedAt` doesn't move. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles (a space's entries that didn't read are kept for every tracker of it still there, however many loads fail), resolves a pending referrer and forward-syncs connected trackers, archived ones aside. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
 | `refresh()` async | flush, then load, then the Bluesky posts that are due (§2.19) (pull to refresh) | NET |
 | `flush()` → Promise | drains the outbox oldest `ts` first, except that a private part (an `entryPart` or `folderPart` op) goes after every queued op on the public record it follows (its entry and its tracker, or its folder: `drainOrder`), and an entry or folder write refused for good decides that rkey's live part op before it is itself dropped (`partDecision`: the part op's versions riding with refused writes go, and it is put back as the newest left that is tagged 0 (the host's part, or one written alone) or rode with a write this tab saw land, with any later put whose write's answer never came merged over it, or deleted when that is the host's part already; while a newer write of the record is queued it waits for the next pass); a retried failure leaves that op taken (`_tried`: it may have landed), so an edit over it starts its own `since`; a concurrent caller gets the in-flight promise, so `await flush()` really waits. A public put whose record names a space URI anywhere is dropped before it is sent (the leak rule's backstop, toast "A change that would have made private space data public wasn't saved."). A retryable error (offline, no status, 5xx, 408, 429, or the codes `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` and `VALIDATION_TRANSIENT_ERROR`) stops the drain and leaves the rest queued. An answer that isn't the host's word (`isUnclear`: a 404 without a name a host gives one, `XRPCNotSupported` included, since the backend's SDK calls a bare 404 that; any other 4xx with no error name, which the backend passes on as `HOST_UNCLEAR`, `backend/lib/unclear-answer.js`, but for the ones about the request itself: 400, 413, 414, 415, 422 and 431, `utils/unclearAnswer.js`) keeps that op and the parts that follow it, and the drain goes on: later passes send such ops last, the one asked longest ago first, and three such answers in a row end the pass. It is never dropped; the sync words count it as any change that waits. A space's own `MethodNotImplemented`, 501 or `XRPCNotSupported` is final. Any other error drops the op: dropped **puts** are said in one toast ("A change couldn't be saved and was reverted.", or "N changes couldn't be saved and were reverted.": a pass that drops more while it is up replaces it with the running count) and reload once the pass ends, a dropped **delete** goes silently. A dropped put of a tracker record is noted in `refused` (§1.2); a refusal a screen has claimed (`claimRefused`) is left out of the toast's count | NET |
@@ -850,6 +882,9 @@ outbox), then `addListEntry({ ..., images })`. Show them with
 camera wrote (where a photo was taken) goes up with it: a PNG or GIF stays a
 PNG while it fits, one you can see through stays see-through, the rest are
 JPEGs, long edge at most 2048px, under 950 KB, an animation its first frame.
+Given `AVATAR`, as an account's and a group's picture are (a banner isn't), it
+is at most 512px and about 150 KB, or under the 950 KB where it can be seen
+through.
 It throws "That image couldn’t be read. Try another." or "That image is too
 large even after resizing." Both upload helpers call it, so a screen never
 does. The
@@ -1068,7 +1103,24 @@ read newest first, at most 4,000 records; a read that stopped there leaves
 the day it reached (`reachedDay`) and the counted days before it as they are
 and takes no day away, except one it read whole when the owner has just
 changed what is counted; a `distinct` count then only grows from its last
-counted day on, since a value first seen before the read looks new. Order on save with import:
+counted day on, since a value first seen before the read looks new.
+
+After each load every connected tracker is counted again, a source at a time,
+read once however many trackers count it (`syncAllConnections`, `syncSource`).
+A source of three pages or more isn't read when nothing in it has changed: the
+host's proofs for the lowest and the highest key the collection could have
+(`com.atproto.sync.getRecord`, two requests, about 10 KB) hold a mark of every
+record in it (`ownRepo.js#rangeMark`, `utils/repoRange.js`), which stays the
+same while the rest of the repo is written to. The mark of the last whole read
+is kept in `tracker-counted-<did>` (`state/countedSources.js`, which has the
+rules), and goes for nothing when the connection, the time zone, the days the
+tracker holds or `COUNTED_AS` isn't what it was, when the tracker has a write
+waiting or is to be counted again, when it couldn't be told that the records
+read were the ones the mark is of, and after a day. A host that doesn't
+answer, or a read through the backend, has no mark, and the source is read.
+Raise `COUNTED_AS` with any change to what the same records count as.
+
+Order on save with import:
 `connectTracker` first, then `backfillWithFeedback`, so the import uses the new
 config. A connected tracker refuses hand logging: hide its log actions and say
 why. `distinct` and `sum` need a field: `utils/connectionForm.js#connectionBlocker` says so (and a half-made condition, and this app's own records), and `trackerForm.createBlocker` asks it, before the name. A tracker's settings connect only one with nothing logged (writing its unit and precision with it) and fix the source once it has counted days; a connected count reads as a count (today and the week, `countsRecords`), never as a measurement. The UI (P6.9) is `screens/tracker/settings/ConnectionFields.jsx` over `hooks/useConnectionForm.js`, in New tracker's details step and one page and in the settings' `ConnectionSection`.
@@ -1300,12 +1352,28 @@ page and a group's page read `utils/spacesView.js`.
 
 ### 2.20a Atmosphere Groups (`state/groupStore.js`)
 
-`initGroups(oauthClient, did)` (`app/effects/useBoot.js`, after the Spaces
-probe; `status: 'off'` with `reason: 'backend' | 'pds'` where they can't
+`initGroups(oauthClient, did)` (`app/effects/useBoot.js`, after the
+session's answer and the Spaces probe; `status: 'off'` with `reason: 'backend' | 'pds'` where they can't
 work), `resetGroups({ forgetCache })`, `refreshGroups()` (your groups and
 invites; makes your inbox once), `resolveGroupRef(handleOrDid)`,
-`loadGroup(did, { force })`, `loadProfile`, `loadRoster`, `loadSession(did)`
-→ `{ signedIn, scope }`. As the person: `joinGroup(did, { message, invite })` →
+`loadGroup(did, { force })`, `loadProfile`, `loadRoster`, `loadMembers`,
+`loadSession(did)` → `{ signedIn, scope }`.
+
+A group is read in two parts. `loadRoster` is what the group wrote in its
+members space (roles, memberships, the space index, rules) and your own
+confirmation: two hosts, read at launch for each of your groups, and enough
+for your roles, for the waiting requests and for hearing that you were let in.
+`loadMembers` is everyone's confirmations, one host for each member, read only
+for a screen that shows them: a group's page (`loadGroup`) and Groups
+(`loadMemberCounts`, the groups not read yet this launch, two at a time). So a
+member's `confirmed` has three values: true, false, and null where nobody has
+asked or their host didn't answer (`utils/atgroups.js#withConfirmations`).
+Null never reads as not confirmed: Confirm and "hasn't confirmed yet" are said
+on false alone. Ask `membersRead(entry)` before saying who is in a group, and
+`memberCount(entry)` for how many: until everyone has answered it is the count
+last read, kept on the device (`lastCount`), as far as it can still be true.
+
+As the person: `joinGroup(did, { message, invite })` →
 `'admitted' | 'pending' | false`, `withdrawRequest`, `confirmGroup`,
 `leaveGroup`, `loadHost()`, `startGroup(draft)` → `{ did } | { error, code }`.
 As the group: `signInAsGroup(did, returnTo)` (leaves the page),
@@ -1326,7 +1394,9 @@ each run group's waiting requests feed `utils/atgroups.js#groupNotifications`,
 which `state/notificationStore.js` merges (`subscribeGroups`); at sign-in,
 `registerInviteNotify` asks the backend to register for your inbox where
 `capabilities.groupNotify`. Finding: `loadDiscover()` → `state.discover`
-(`{ state, list }`, the AppView's declarations, then each profile). Hooks:
+(`{ state, list }`, the AppView's declarations), then `loadFound(blocked)`, the
+profiles of the newest twenty, in order and four at a time, until there are as
+many rows as Find a group draws (`FOUND_SHOWN`). Hooks:
 `hooks/useAtGroups.js` (`useAtGroups`, `useAtGroup(ref)`, `useFindGroups`,
 `useGroupAvatar`, `useTrackerSpaceGroup`). Screens: Groups'
 `AtGroupsSection.jsx` (with Find a group), `AtGroupPage.jsx` and
@@ -1413,8 +1483,8 @@ here over the network, never the outbox or the snapshot (rule 16).
 |---|---|
 | `useLibrary(id, { load })` → `{ status: 'idle'\|'loading'\|'ready'\|'error'\|'offline', records: { [collection]: [{ uri, cid, value }] }, capped, error, loadedAt }`, `id` `'books'` or `'films'`; `load` reads them when the page or sheet opens, and again when the connection comes back | NET |
 | `loadLibrary(id, { force })`: every collection the library names, read whole (`libraryService.listAll`, at most `MAX_PAGES` pages each), one read in flight per account and library, shared but by `force`, whose read always starts its own, and only the newest read for the account signed in keeps what it read; then the count of every Books (or Films) tracker that isn't archived or in a space, from those records (`trackerStore#syncLibraryCount`) | NET |
-| `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`; a failed write takes back the creates before it), then `loadLibrary` force | NET |
-| `trackerStore#syncLibraryCount(tracker, records, { capped })`: the connected sync (`syncConnectedTracker`) over the records' values (never the rows), history when the tracker has `backfilledAt` | OFF write |
+| `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`, or in one commit where all are creates; a failed write takes back the creates before it), then what landed laid over the records held, from the host's own answers (each record as sent, under the cid it gave), and the days that changes counted; `loadLibrary` force runs behind it and replaces that. Waited for instead where the plan failed, an answer carries no cid or no records were held; after a switch of account nothing is applied or read | NET |
+| `trackerStore#syncLibraryCount(tracker, records, { capped, began, was })`: the connected sync (`syncConnectedTracker`) over the records' values (never the rows), history when the tracker has `backfilledAt`. With `was`, the records as they were before a save, only the days the save changed are counted, and only where they still count what `was` makes of them. Asked for while a sync of that tracker is asking or reading, it is made when that one ends: the days a save changed, and a whole read unless it began (`began`) before that sync did; neither where that sync's own read began later and came back, which has both | OFF write |
 | `trackerStore#networkAccount()` → `{ agent, did }` or null | — |
 | `resetLibraries()` on sign-out (`useAuth#signOut`; a switch reloads) | — |
 
@@ -1441,7 +1511,7 @@ and BFF extras.
 | Channel | Config | Offline | AppView dark |
 |---|---|---|---|
 | BFF XRPC proxy (`oauthClient.agent`): every write, every space, and whatever your own host didn't answer plainly | `VITE_BACKEND_URL` + `/oauth/proxy` | throws (`err.status` undefined) | n/a |
-| Your own PDS, your public records only, no sign-in (`services/ownRepo.js#ownReads`) | `pds` in this session's `/oauth/session` answer, never kept on the device; without one (launched offline) the row above | throws | n/a |
+| Your own PDS, your public records only, no sign-in (`services/ownRepo.js#ownReads`) | `pds` in this session's `/oauth/session` answer, never kept on the device; a launch on the saved session waits for it (§1.1); without one (launched offline) the row above | throws | n/a |
 | BFF extras (`/spaces/read`, `/oauth/upload-blob`, `/moderation/report`, `/api/stripe/*`, `/push/*`) | `VITE_BACKEND_URL` | throws or `null`s | n/a |
 | Supabase AppView | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, schema `trackerapp` | caught, empty | empty |
 | Public Bluesky AppView | `utils/appViewService.js#getAppViewUrl()` (default `https://public.api.bsky.app`) | `[]`, empty Map, null | n/a |
@@ -1479,6 +1549,7 @@ that failed fails the read it guards, since it can't say whom to leave out.
 | `loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `{ items, followingCount }` (pass `graph.follows`) | `{ items: [], followingCount: followees.length }` |
 | `loadUserFeed({ did, viewerDid, blockedDids, localOutgoing, limit = 30, before, onError })` | `FeedItem[]` (`[]` if blocked either way) | `[]` |
 | `loadEngagement(subjectUri, viewerDid, blockedDids, { localOutgoing, onError })` | `{ likeCount, likedByMe, comments: [{ uri, did, handle, text, createdAt }] }` | zeros |
+| `beginEngagement(uri, viewerDid, blocks)`, `readEngagement(uri, viewerDid, blocks, { again })` | the same read begun by a page while its record is still being read (returns what lets go of it), and its answer, with `failed` (§6.9) | nothing begun; zeros |
 | `loadRelationship(viewerDid, ownerDid)` | `{ viewerFollowsOwner, ownerFollowsViewer }` (bool \| null) | both null (deny) |
 | `loadFollowCounts(did, { onError })` | `{ followers, following }` | `{ 0, 0 }`: show "Not available yet" rather than a false 0 |
 | `loadFollowerDids(did, limit = 200, { onError })`, `loadFollowingDids(did, { onError })` | DID[] | `[]` |
@@ -1562,8 +1633,12 @@ rewards that exist).
 ### 3.7 `services/bskyService.js` (PDS; never throws)
 
 `searchActorsTypeahead(query, limit = 8, { onError })` → `[{ did, handle, displayName, avatar }]`
-(empty query → `[]`); `getProfiles(dids)` → `Map<did, { did, handle, displayName, avatar, description }>` (the Bluesky bio, the per-field fallback for `effectiveProfile`; chunks of 25,
-sequential, no cache). Wrap the typeahead in
+(empty query → `[]`); `getProfiles(dids)` → `Map<did, { did, handle, displayName, avatar, description }>` (the Bluesky bio, the per-field fallback for `effectiveProfile`; 25 to a
+question, side by side; an answer is remembered for five minutes
+(`utils/briefMemory.js`) and a question on its way is shared for three
+seconds, so one nobody answers holds up nobody else; someone it doesn't know,
+or a question that failed, is asked about again; `{ fresh: true }`, a Try
+again, always asks). Wrap the typeahead in
 `hooks/useActorSearch.js` (debounced 220 ms, stale-safe, excludes chosen);
 several profiles for a screen: `hooks/useProfiles.js`.
 
@@ -1571,11 +1646,12 @@ several profiles for a screen: `hooks/useProfiles.js`.
 
 | Call | Returns | Notes |
 |---|---|---|
-| `getRecordFromPds(handleOrDid, collection, rkey)` | `{ did, pdsEndpoint, uri, cid, value }` | throws (`err.status` set); 2 to 3 round trips, no cache. Never for space records |
-| `listRecordsFromPds(pdsEndpoint, did, collection, { cursor, limit = 100 })` | one raw `listRecords` page `{ records, cursor }` | throws (`err.status` set); one page per call, page with `cursor` yourself. The reader for someone else's whole collection (their check-in occurrences, §3.15). Get `pdsEndpoint` from `resolvePdsEndpoint` |
+| `getRecordFromPds(handleOrDid, collection, rkey)` | `{ did, pdsEndpoint, uri, cid, value }` | throws (`err.status` set); through `fromTheirHost`, so one round trip where their host is remembered; `own: true` (your own record) always asks the directory. Never for space records |
+| `listRecordsFromPds(pdsEndpoint, did, collection, { cursor, limit = 100 })` | one raw `listRecords` page `{ records, cursor }` | throws (`err.status` set); one page per call, page with `cursor` yourself. The reader for someone else's whole collection (their check-in occurrences, §3.15). Inside `fromTheirHost`, which hands it `pdsEndpoint` |
 | `resolveDidToHandle(did)` | handle \| null | via the public Bluesky AppView's `getProfile`; caches null forever, even for a transient failure |
 | `resolveHandleToDid(handle)` | DID | via the public Bluesky AppView's `resolveHandle`; throws |
-| `resolvePdsEndpoint(handleOrDid)` | `{ did, pdsEndpoint, didDoc }` | throws |
+| `resolvePdsEndpoint(handleOrDid)` | `{ did, pdsEndpoint, didDoc }` | throws; always asks the directory; asked together, it is one question (shared for three seconds, as `getProfiles`') |
+| `fromTheirHost(did, read, { fresh })` | what `read(pdsEndpoint)` answers | their host as remembered for five minutes, else the directory's word. Whatever a remembered host refuses, a missing record included, the directory is asked again before it is believed: someone who moved is read at their new host. A host that failed is forgotten |
 | `fetchDidDocument(did)`, `extractPdsEndpoint(didDoc)` | DID doc; endpoint \| null | did:plc through the PLC helper, did:web through `.well-known/did.json`; other methods throw |
 
 ### 3.9 `services/postService.js` (NET, not the outbox)
@@ -1626,8 +1702,9 @@ queues, sends or reads anything of an account.
 ### 3.11 `services/supporterService.js` (BFF)
 
 `PATREON_URL`, `stripeEnabled`, `startCheckout(oauthClient, plan: 'monthly' | 'yearly')`
-(form POST of the plan and the session token, navigates away; throws signed
-out), `openBillingPortal(oauthClient)` (form POST of the session token),
+(form POST of the plan and the session token, navigates away once a launch has
+heard its session stands; rejects signed out or with the session over),
+`openBillingPortal(oauthClient)` (the same, of the session token alone),
 `fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources, endedAt } | null,
 stripeConfigured: bool | null, limits: { trackers, boards } | null, prices: { monthly?, yearly? } | null }`
 (never throws; `ok: false` with both unknown
@@ -1693,9 +1770,10 @@ beside names reads it through `hooks/useSupporters.js`;
 
 Called through the store (§2.13); don't call it from a screen. Exports
 `listForeignRecords(agent, did, collection, { maxPages = 40 })` →
-`{ records, capped }` (100 a page, so at most about 4,000 records, from your
-own host as the store's load reads, §3.1),
-`listRepoCollections`, `previewConnection`, `fetchSampleFields`.
+`{ records, capped, pages, listed }` (100 a page, so at most about 4,000
+records, from your own host as the store's load reads, §3.1; `listed` is which
+records they were), `sourceMark(agent, collection)` and `readMark(read)` (has
+it changed since: §2.13), `listRepoCollections`, `previewConnection`, `fetchSampleFields`.
 `readOtherApps` (§2.13) reads with `maxPages` 1 to 3, so a suggestion costs
 at most 300 records a collection.
 
@@ -1726,7 +1804,9 @@ anywhere: `isOwnSpace(spaceUri, did)`.
 Called through `groupStore` (§2.20a); `docs/GROUPS.md`. As the person:
 `myGroupDids(agent)` (`listSpaces` of `org.atgrp.members`), `ensureInbox`,
 `loadInvites`, `loadProfile` (meta space, the group's repo only),
-`loadRoster` (two reads of the members space), `requestJoin`,
+`loadRoster` (the members space: the group's repo and yours; a group's repo
+read in part is a failed read), `loadConfirmations` (the same space, every
+member's), `requestJoin`,
 `cancelJoinRequest`, `myJoinRequest` (group-host's own method; `undefined`
 when unknown), `confirmMembership` / `removeConfirmation`, `leaveGroup`,
 `createGroup` (group-host's `org.atgrp.internal.createGroup`). As the group
@@ -1745,9 +1825,24 @@ picture through the backend. AppView: `loadDeclaredGroups()` (Supabase,
 ### 3.14 Images (`utils/images.js`, NET)
 
 `uploadEntryImages(oauthClient, [{ file, alt }])`, `uploadBlobImage(oauthClient, file)`,
-`resolveImageUrl(did, img)` (async; PDS cached per DID), `imageCid(img)`,
-`prepareImage(file)` (§2.9), `MAX_ENTRY_IMAGES`. Online and
+`resolveImageUrl(did, img)` (async; PDS cached per DID, a lookup that failed asked again), `imageCid(img)`,
+`prepareImage(file)` (§2.9), `MAX_ENTRY_IMAGES`. Uploading is online and
 signed in only; gate on `useOnline()` and `oauthClient.agent?.uploadBlob`.
+
+A picture shown once is kept by the service worker (§5.5), so looked at again
+it isn't fetched, and it shows offline: where its host can't be found,
+`resolveImageUrl` gives the address of the kept one
+(`utils/keptPictures.js#keptPictureUrl`), else null, as before.
+
+A host gives only the whole file, so a cover in a list
+(`screens/library/Cover.jsx`'s `thumbnail`) whose owner is on one of Bluesky's
+own hosts asks Bluesky's picture host for a small copy first
+(`utils/bskyPictures.js#smallPicture`, null for any other host: no one new
+learns what is read there), then the host. `ui/usePicture.js` goes down the
+addresses as each fails. The browser keeps those small copies; the worker
+keeps only what came from a host. So where the whole picture is wanted (a
+sheet's cover, a face over 44 px) and doesn't draw, as with no connection, the
+small copy the list or a small face drew is tried last.
 
 ### 3.15 Shapes services return
 
@@ -1815,7 +1910,9 @@ and participant rows. Each answers empty when the AppView is dark and says
 whether it answered, so a screen can tell "nobody yet" from "not on yet" and
 from "couldn't read it": `loadChallengeStandings(uri, { limit = 200 })` →
 `{ rows, answered, failed }`, `countChallengePeople(uri)` → `{ count,
-answered, failed }`, `loadOpenChallenges({ exclude, blocked, viewerDid,
+answered, failed }`, `beginChallengeReads(uri)` (those two, begun by the
+challenge's page while its record is read, §6.11; returns what lets go of them),
+`loadOpenChallenges({ exclude, blocked, viewerDid,
 limit = 6, page = 24, now })` → `{ items, answered, failed }` (the public
 challenges you could join), `firstFollowedIn(uri, dids)` → did \| null,
 `challengeReadsConfigured()` (`!!supabase`). A challenge in a space always
@@ -1856,9 +1953,11 @@ TMDB id, `filmsFromSparql`) → `catalogFilm`[]; both under `MIN_QUERY` (2)
 letters return [] and throw on a failed read (the hook says "The search
 didn’t answer."). `libraryService`: `listAll(agent, did, collection)` →
 `{ records: [{ uri, cid, value }], capped }`, from your own host (§3.1);
-`runOps(agent, did, ops)`, through the backend;
-`uploadCover(agent, url)` (a book's cover from the catalogue as the
-record's blob, best effort); `writeWords(error, app)` (a refused swap,
+`runOps(agent, did, ops)`, through the backend, new records alone as one
+`applyWrites` (all land or none; one at a time where the host refuses it);
+`uploadCover(agent, url, { thumbnail })` (a book's cover from the catalogue
+as the record's blob, best effort: asked for at 800 px tall where the
+catalogue's small address says how, `sizedCovers`, else as it is); `writeWords(error, app)` (a refused swap,
 a missing grant, offline). Only `state/libraryStore.js` and the sheets'
 hooks call them.
 
@@ -1891,6 +1990,9 @@ hooks call them.
 | `utils/engagement.js` | §2.15, plus `ENGAGEMENT_MODES`, `DEFAULT_ENGAGEMENT` (`'everyone'`), `needsViewerEdge`, `FOLLOWS_UNKNOWN`, `FOLLOW_WAITS`, `likeCountWithLocal` | |
 | `utils/profile.js` | `effectiveProfile`, `DISPLAY_NAME_MAX`, `BIO_MAX` | |
 | `utils/images.js` | §3.14 | NET |
+| `utils/keptPictures.js` | `keptPictureUrl(did, cid)`, `forgetPictures()`, `makeRoom()`, `makeRoomForBuild()` | the pictures the service worker keeps (§5.5); the name of its cache and its keys are `public/sw-pictures.js`'s too (`check-build`) |
+| `utils/bskyPictures.js` | §3.14 | `smallFace(url)`, `ui/Avatar`'s: a Bluesky avatar at 128 px, first up to 44 px, last above |
+| `utils/undrawnPictures.js` | `noteUndrawn(url)`, `isUndrawn(url)`, `onUndrawn(fn)` → off | the addresses of pictures that didn't draw since the page opened, whole or small, in memory: `useAvatarUrl` then gives the same picture's address on its owner's host |
 | `utils/richtext.js` | `utf8Len`, `buildRichText`, `externalEmbed`, `clampPostText`, `POST_MAX_GRAPHEMES`, `postBudget`, `hostOf` | the composer's budget (300 graphemes less the mention line) |
 | `utils/og.js` | `ogImageUrl(params)`, `shareUrl({ ref, to, ... })` | URL builders; the functions may not be deployed; `hue` is accepted from older links and ignored |
 | `utils/pagePreview.js` | `previewTarget(address)`, `canonicalPath`, `homeCard`, `profileCard`, `trackerCard`, `challengeCard`, `entryCard`, `groupCard`, `shareCard`, `entriesFromRows`, `previewTile`, `weekChart`, `dayWords`, `windowWords` | pure; no screen imports it: the link-preview functions do (`og/read.js`, `api/og.js`; `docs/OG.md`, D-44). A preview is a broadcast surface, so every card goes through `feedItem.js#broadcastItemFields` and `entryOnProfile`; `check-link-previews` |
@@ -1902,7 +2004,7 @@ hooks call them.
 | `utils/feed.js` | `buildFeed(trackers, entriesByTracker)` → `[{ date, items }]` | excludes backfill but not unlisted |
 | `utils/haptics.js` (`haptic(kind)`, `setHapticsEnabled`, `isHapticsSupported`), `utils/geom.js` (`prefersReducedMotion`; `haptics.js` imports it), `utils/device.js` (`isTouchDevice`, `isWakeLockSupported`), `utils/mobileAutofocus.js` (`initMobileAutofocusGuard`, `autoFocusedField(node, active)`, `opensKeyboard(el)`) | | haptics exist only where the Vibration API does (not iOS). The guard (`main.jsx`, touch devices only) blurs a field that arrives on the page already focused and would open the on-screen keyboard (a text input, a textarea, a contenteditable), so the keyboard opens only on a tap. It leaves alone a field a tap brought into being, which carries `data-tap-focus` or sits in a wrapper that does (AmountInput's typing field, the check-in's note sheet, the log sheet's journal field, New board and Rename, Find people's search, a condition Add a condition just made), and an input that opens no keyboard (radio, checkbox, button-like, range, colour, file, hidden) or a picker (time, date, datetime-local, month, week). The decision is pure over fake elements, asserted by check-shell |
 | `utils/versionService.js` | `init`, `onUpdate`, `getVersionInfo`, `checkForUpdates`, `setBusy`, `hasPendingReload`, `reloadForUpdate`, `applyPendingReload`, `reloadOnlyWhen`, `deferNextUpdate` | busy flag: §5.5 |
-| `utils/updateGate.js` | `startUpdateGate`, `isUpdateHeld`, `isUpdateAnnounced`, `wantsUpdateReveal`, `updateGateState`, `subscribeUpdateGate`, `sealUpdateGate`, `UPDATE_GATE_TIMINGS` | the launch update gate and its hand-off to the app: §5.5 |
+| `utils/updateGate.js` | `startUpdateGate`, `isUpdateHeld`, `isUpdateAnnounced`, `wantsUpdateReveal`, `updateGateState`, `subscribeUpdateGate`, `sealUpdateGate`, `UPDATE_GATE_TIMINGS`, `UPDATE_CHECK_SCRIPT` | the launch update gate and its hand-off to the app: §5.5 |
 | `utils/agentInstructions.js` | `loggableTrackers`, `spaceTrackersLeftOut`, `buildAgentInstructions`, `buildSkillFile` | excludes game, archived and connected trackers, and any in a space (the leak rule: an agent writes public entries) |
 | `utils/foreign.js` (`foreign`, `foreignFetch`) | §3.8 | What someone else wrote, held to what a record can say: 200 characters on one line, 3,000 for a note, a description or a reply, 500 in a list, 32 levels deep, 8 marks on a letter. Every read of someone else's passes it (`didResolver`, `spaceService#readAcrossMembers`, the Supabase client, Bluesky's profiles); your own records never do, since they are written back whole. iOS holds them to the same (`JSONValue+Foreign.swift`) |
 | `utils/didResolver.js`, `plcDirectoryService.js` (`getPlcDirectoryUrl`, `setPlcDirectoryUrl`, `buildPlcDirectoryUrl`, `fetchFromPlcDirectory`), `appViewService.js` (`getAppViewUrl`, `setAppViewUrl`, `buildXrpcUrl`, `getAppViewProxyHeader`) | §3.8 | `getAppViewProxyHeader()` is hardcoded to Bluesky; the two setters write `tracker-appview-url` / `tracker-plc-directory-url` and no screen calls them (no settings row exists) |
@@ -2265,7 +2367,7 @@ page's and rows' words (`libraryHero`, `libraryRowWords`, `libraryTile`,
 
 | Step | Where | What |
 |---|---|---|
-| 1 | `index.html` | `<html data-app="booting">`; the two `theme-color` metas (light and dark page colours, as `rgb()`); the favicon and apple-touch icon; the iOS metas (`black-translucent`, `viewport-fit=cover`); the title, description and `apple-mobile-web-app-title`, filled from `constants/app.js` by `vite.config.js`'s `appWords` plugin; the pre-paint script (a copy of `app/theme.js#PREPAINT_SCRIPT`, checked by `check-tokens.mjs`), which reads `ui-theme`, resolves System through `prefers-color-scheme` and sets `data-theme`, `color-scheme` and both metas before first paint. The type is self-hosted (`ui/fonts.css`) |
+| 1 | `index.html` | `<html data-app="booting">`; the two `theme-color` metas (light and dark page colours, as `rgb()`); the favicon and apple-touch icon; the iOS metas (`black-translucent`, `viewport-fit=cover`); the title, description and `apple-mobile-web-app-title`, filled from `constants/app.js` by `vite.config.js`'s `appWords` plugin; the update check's script, which asks for a new build before anything else (a copy of `utils/updateGate.js#UPDATE_CHECK_SCRIPT`, §5.5); the pre-paint script (a copy of `app/theme.js#PREPAINT_SCRIPT`, checked by `check-tokens.mjs`), which reads `ui-theme`, resolves System through `prefers-color-scheme` and sets `data-theme`, `color-scheme` and both metas before first paint; `app/earlyReads.js`'s script, which begins a public page's first reads for a visitor (§5.7). The type is self-hosted (`ui/fonts.css`) |
 | 2 | `main.jsx` | `captureRefFromUrl()` first (before the router and before OAuth strips params) |
 | 3 | `main.jsx` | `initTheme()` (the System listener), `initMobileAutofocusGuard()`, `versionService.init()`, `startUpdateGate()` (§5.5) |
 | 4 | `main.jsx` | `createBrowserRouter(routes)` over `app/routes.jsx`, under StrictMode: every `init*` stays idempotent (StrictMode double effects) |
@@ -2318,9 +2420,9 @@ on `<html data-app>` by `app/AppRoot.jsx` (the preview harness waits on it):
   `screens/settings/DeletingAccount.jsx`, in FocusLayout, on every address but
   the legal pages. In both, `useBoot` starts no store and the account's
   effects aren't mounted.
-- **terms**: signed in, and this launch's session check said the account has
-  yet to accept this version of the terms (`utils/terms.js#termsDue` over
-  `auth.termsAccepted`; D-40): `screens/terms/AcceptTerms.jsx`, in
+- **terms**: signed in, and the session check this launch waited for said the
+  account has yet to accept this version of the terms (`utils/terms.js#termsDue`
+  over `auth.termsAccepted`; D-40): `screens/terms/AcceptTerms.jsx`, in
   FocusLayout, on every address but the legal pages, which open in
   PublicLayout with no way in and lead back. Before the store's load is
   waited for and before first run; the store loads behind it. Unknown is
@@ -2483,9 +2585,37 @@ with the legacy CSS.
 - The fonts are self-hosted (`ui/fonts.css`, `@fontsource`): the `.woff2`
   files are build assets in the precache, so the type works offline with no
   runtime caching.
-- `public/sw-push.js` (the reminders' push and notificationclick handlers, and
-  the message that lets a waiting build in) is imported by the generated worker
-  (`importScripts`).
+- The worker is one file, `sw.js`: Workbox's code, and ahead of it the app's
+  own parts, which the build puts there (`vite.config.js`, `oneWorker`):
+  `public/sw-push.js` (the reminders' push and notificationclick handlers, and
+  the message that lets a waiting build in), `public/sw-install.js` (an
+  update's files asked for six at a time) and `public/sw-pictures.js` (the
+  pictures it keeps, next). Nothing is imported (`importScripts`), because a
+  browser looking for a new worker asks for each imported file after the one
+  before, at every launch.
+- The worker keeps the pictures it is asked for: an `<img>`'s request for a
+  public blob (`com.atproto.sync.getBlob`: photos, covers, faces, banners)
+  is answered from a cache of its own, `tracker-pictures-v1`, by DID and CID
+  alone. The app's own `fetch` of one, a request with a range or an
+  authorization, a video, and a picture in a space (which comes through the
+  backend, as an object URL) go by untouched. Only what is checked is kept: a
+  200 of an image type, at most 2 MB, not `no-store`, whose bytes hash to the
+  CID, so an address in somebody's record can't stand in for another's
+  picture. 30 days from when it was fetched, however much it is used, so what
+  a host takes down is gone from here by then; about 200 pictures or 50 MB,
+  the least recently used going first. It is emptied whole when an account
+  signs out, is forgotten or is deleted, since every account here shares it
+  (`utils/keptPictures.js#forgetPictures`), and whenever something else has no
+  room: a change that won't store (`outbox.js`), a save of the snapshot
+  (`deviceCopy.js`), a build that won't install
+  (`versionService.js`, `makeRoomForBuild`). It doesn't keep a new
+  build waiting: with one waiting, a picture whose host hasn't answered is
+  sent back to the browser (a redirect to its own address), those asked for
+  after it go by, and one still coming in two seconds later is cut short. A
+  host that won't have CORS gets the same redirect, since its answers can't
+  be read. A build from before 2027-01-01, if one is ever put back,
+  neither shows nor empties it, so a sign-out then leaves what it holds until
+  the build after.
 - The build's files under `/assets/` have their hash in their name.
   `vercel.json` keeps them out of the rule that answers every other address
   with `index.html`, so one that is gone is a 404: a page open since before a
@@ -2500,25 +2630,38 @@ with the legacy CSS.
   hold its device on the bad one, after it was taken back, for as long.
   Everything else, `/app.js`, `index.html` and `sw.js` with it, is checked
   with the server every time.
-- The landing's files are asked for beside the entry instead of after it:
-  the build writes their names into `index.html` with a line that adds them
-  as `modulepreload` links (`vite.config.js`, `landingAhead`), only at `/`, on
-  a device with no session known (`tracker-had-session`) and not on the way
-  back from signing in. `scripts/check-build.mjs` runs that line and holds the
-  list to what the landing imports.
+- The files of the screen a visitor arrives at are asked for beside the entry
+  instead of after it: the build writes their names into `index.html` with a
+  line that adds them as `modulepreload` links (`vite.config.js`,
+  `screenAhead`). The landing's only at `/`, on a device with no session known
+  (`tracker-had-session`) and not on the way back from signing in; a public
+  page's (a tracker, a challenge, a check-in, a profile) where the script
+  above it has begun that page's reads (§5.7), with a connection to the
+  AppView's host. `scripts/check-build.mjs` runs that line and holds each
+  list to what the screen imports.
 - The launch update gate (`utils/updateGate.js`, started in `main.jsx`): on
-  a cold open the worker serves the last build this device saw, so the gate
-  forces `registration.update()` beside the session check, and AppRoot keeps
-  `html[data-app]` at booting while it asks (4s at most) and while a new
-  build it found installs (10s), then reloads behind the boot screen when
-  that build takes control; the old build is never drawn. It stands down at
+  a cold open the worker serves the last build this device saw, so
+  `registration.update()` is forced from `index.html`'s head, by an inline
+  script (`UPDATE_CHECK_SCRIPT`) before the app's code is here, and the gate
+  goes on from what it heard. AppRoot keeps
+  `html[data-app]` at booting while it asks (4s at most, and 100ms more once
+  the check is over, in case the browser names the new worker a beat late) and
+  while a new build it found installs (10s), then reloads behind the boot
+  screen when that build takes control, at once if it already has; the old
+  build is never drawn. It stands down at
   once with no worker, an uncontrolled page (a first visit or a hard reload),
   offline, on the OAuth trip's way back (`readCallbackQuery`), or within a
   minute of a reload it made (sessionStorage `tracker-update-reload`), and it
   is sealed once the app is drawn. A download that outlasts the budget draws
   the old build and `deferNextUpdate()` makes that update wait like a busy
-  one. Workbox precaches one file at a time, so the hold is about a round
-  trip per file a deploy changed. Two output options keep those few
+  one. Workbox alone precaches one file at a time, a round trip for each file
+  a deploy changed; in an update `public/sw-install.js` asks for the next six
+  while Workbox keeps the one before, and holds each answer to being this
+  build's file, the page by its `app-build` stamp, since they no longer come
+  in order. Workbox is still the only one that writes to the cache: one bad
+  answer fails the whole install, and the next one fetches only what is
+  missing. A first install is still one at a time, beside the page that is
+  loading. Two output options keep the files to fetch few
   (`vite.config.js`): the entry is always `/app.js`, so a change to it
   renames nothing that imports it, and exports keep their own names, so a new
   one doesn't rename the rest. The entry sits at the root, outside `assets/`,
@@ -2655,11 +2798,12 @@ Storage keys (localStorage unless named): `tracker-had-session`,
 `tracker-backend-signin` (the sign-ins this browser started, their nonces;
 sessionStorage when localStorage refuses, §5.7),
 `tracker-backend-profile-<did>` (the last confirmed profile and capabilities,
-for an offline launch), `tracker-pending-ref`, `ui-theme` (the theme cache),
+and the terms last accepted, for a launch on the saved session, §1.1, and an
+offline one), `tracker-pending-ref`, `ui-theme` (the theme cache),
 `tracker-cache-v2-<did>` (the snapshot where it can't be in IndexedDB's
 `tracker-snapshot-v1`, `state/deviceCopy.js`), `tracker-notif-seen-<did>`,
 `tracker-spaces-<did>`, `tracker-spaces-support-<did>`, `tracker-groups-<did>`,
-`tracker-bsky-graph-<did>`, `tracker-support-<did>` (whether you support the
+`tracker-bsky-graph-<did>`, `tracker-counted-<did>` (§2.13), `tracker-support-<did>` (whether you support the
 app and the free limits, as last answered: `state/limitsStore.js`), `tracker-share-<did>`,
 `tracker-appview-url`, `tracker-plc-directory-url`, `tracker-last-clock`, the
 device check-in keys (`tracker-checkin-device-<did>`,
@@ -2675,7 +2819,8 @@ forgotten when the account signs out; sessionStorage `tracker-erased` (what
 the page before a reload wants said), `screen-error-reload` (the
 route error page's one reload per path for a stale chunk, `app/RouteError.jsx`)
 and `report-draft:<type>:<subject>` (an unsent report kept across a sign-in,
-`utils/moderation.js#reportDraftKey`); IndexedDB `tracker-outbox-v2`/`ops`. The legacy
+`utils/moderation.js#reportDraftKey`); IndexedDB `tracker-outbox-v2`/`ops`; Cache Storage
+`tracker-pictures-v1` (§5.5). The legacy
 UI's keys (`tracker-color-mode`, `tracker-color-scheme`, `tracker-ui-style`,
 `tracker-hand`, `tracker-tl-zoom`, `tracker-feed-view`,
 `trackerapp:keepAwake`) are read nowhere now.
@@ -2740,6 +2885,23 @@ viewer DID. What makes it work:
   `screens/auth/authWords.js`, which `nav.js` can import in plain Node, and
   by `screens/auth/Brand.jsx`). Signed in the same pages pass null, and the
   shell's `useHeadingTitle()` names the tab from their h1 (§1.3).
+- **The first reads are begun before the app is here.** `index.html` carries
+  `app/earlyReads.js#EARLY_READS_SCRIPT` word for word, above the stylesheet.
+  On a device that has had no account it asks, from the address alone, for the
+  handle's DID, the DID document, the record (an entry's tracker after it) and
+  whose it is on Bluesky, and leaves the answers in `window.__early`. The
+  page's own reads (`resolveHandleToDid`, `fetchFromPlcDirectory`,
+  `getRecordFromPds`, `getProfiles`) go through
+  `utils/earlyFetch.js#earlyFetch`, which hands an answer begun for exactly
+  that address over once. A refusal, an answer that never came or broke off, or
+  one over a minute old is not handed over, and one still out after three
+  seconds is asked for again beside it, so a page works the same without the
+  script, and a Try again always asks. Once the page has taken one the script
+  begins nothing more, so nothing is asked twice. Nothing for a device with an
+  account, one being deleted or a sign-in coming back; a profile's tabs, a
+  tracker's history and a did:web account wait for the app.
+  `scripts/check-page-reads.mjs` holds the copy in `index.html`, the addresses
+  to `publicPageOf` and what it asks to what the page asks.
 - **Nothing writes.** The pages draw no control that writes (the "Signed
   out" rows in §6). Behind them:
   - `state/trackerStore.js#noAccount()` (no DID bound: `initTrackers` never
@@ -2779,7 +2941,7 @@ viewer DID. What makes it work:
   space, enabled })` → `{ entries, status, busy, retry }`, status `idle`,
   `loading`, `ready`, `offline`, `failed` or `partial`. A public tracker's
   `…entry` records come off the owner's PDS with a plain fetch
-  (`utils/didResolver.js#resolvePdsEndpoint`, `listRecordsFromPds`, 100 a
+  (`utils/didResolver.js#fromTheirHost`, `listRecordsFromPds`, 100 a
   page), every page (a number entry's rkey is a hash, so no page order is
   date order), kept when `value.tracker` is the tracker; past 100 pages it
   stops at `partial` rather than work a figure out of part of the history.
@@ -3062,7 +3224,7 @@ before.
 | Card: who, check-in and time, logged items on their tints, notes on their tracker | `FeedItem`; `utils/friendsFeed.js` (`clusterItems`, `cardWords`); grouped by check-in (§3.15) | AV, PDS |
 | A form's row on a card prints only its public columns (P8.3): an off-your-profile or a private column is absent, whatever value the row holds | others' items through `feedService.js` (`feedItem.js#broadcastItemFields` over the tracker's `#field[]`); your own through `feedItem.js#myFeedItems` (`broadcastValue`); `friendsFeed.js#rowWords` (`fieldOnBroadcast`) | AV, OFF |
 | Like and unlike with your tap counted at once | `likeSubject`, `unlikeSubject`, `likeCountWithLocal` | OFF |
-| Replies (inline on desktop): read, post, keep yours until indexed | `loadEngagement`, `postComment`; `hooks/useThread.js` | AV, OFF |
+| Replies (inline on desktop): read, post, keep yours until indexed | `readEngagement`, `postComment`; `hooks/useThread.js` | AV, OFF |
 | Engagement gate and its reason | `canEngage`, `loadRelationship` when `needsOwnerEdge`; `friendsFeed.js#cardGate` | AV |
 | Older activity | paging by `indexedAt`; `useFeed` and `useFriendsFeed` return `failed` (the first page) and `moreFailed` (an older one) | AV |
 | Pull to refresh | refetch (`hooks/useFriendsPull.js`) | AV |
@@ -3070,7 +3232,7 @@ before.
 | Discover: search, filter by kind, popular or recent, Track this too (held as on a tracker's page, §6.6), report; a tile's emoji, name and kind ("An amount"), and nothing of its goal, description or figures; a press on it opens its sheet (`screens/friends/DiscoverSheet.jsx`): the description, Kind, Goal, how it is set up, Whose it is (their profile) and Track this too | `loadDiscoverTrackers`, `utils/friendsProfile.js#discoverTile` (over `kindWords`) and `discoverDetails` (over `trackerPage.js#goalRowWords`), `screens/friends/trackToo.js#trackThisToo`, `openReport` | AV |
 | Your own items while the AppView is dark | `hooks/useFriendsFeed.js#useOwnItems` over `feedItem.js#myFeedItems` (public, non-space entries; `includeUnlisted` keeps the rest), merged with `friendsFeed.js#mergeOwnItems` | OFF |
 | Your own logged entry: Public or Off your profile, delete with Undo | `setEntryVisibility`, delete per §2.3 | OFF |
-| Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS; a form's row its public columns only, P8.3: `feedItemFromRecords` through `broadcastItemFields`) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` | PDS |
+| Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS; a form's row its public columns only, P8.3: `feedItemFromRecords` through `broadcastItemFields`) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` beside the first; the page asks for the thread's likes and replies beside it too (`hooks/useHeadStart.js`, `beginEngagement`), drawn only under the card | PDS, AV |
 | Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is Ethogram?"). The tab: "<h1> · Ethogram" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
 | Dark state copy ("Not switched on yet") | `useFriendsAppView()` (§3.1): an empty answer is a fact only once the AppView is proven live | |
 | "You follow them on Bluesky" card (DD5); none while your Bluesky follows count here (D-36) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` | PDS, AV |
@@ -3105,7 +3267,7 @@ before.
 | Leave, edit (owner), delete (owner) | `leaveChallenge`, `updateChallenge`, `deleteChallenge`; `utils/challengeEdit.js` (`editModel`, `editFields`, `leaveModel`, `othersJoined`) | OFF |
 | Invite on Bluesky (public) or add members (space) | `shareText#challengeInvitePayload`, `resolveDidToHandle`, `openBskyCompose`; `addMember` | NET |
 | Invited people with their level | `resolveDidToHandle`, `useUserLevel` | PDS, AV |
-| Notes on a challenge | `hooks/useChallengeNotes.js`: everyone's from the AppView (`loadEngagement`, public) or across the group (`readAcrossMembers`, space), yours at once (`postComment({ subjectCollection: TRACKER_COLLECTIONS.challenge })`); `utils/groupsNotes.js` | OFF, AV, BFF |
+| Notes on a challenge | `hooks/useChallengeNotes.js`: everyone's from the AppView (`readEngagement`, public; begun with the board and the count while the challenge's record is read, `hooks/useHeadStart.js`) or across the group (`readAcrossMembers`, space), yours at once (`postComment({ subjectCollection: TRACKER_COLLECTIONS.challenge })`); `utils/groupsNotes.js` | OFF, AV, BFF |
 | Report a challenge | `openReport` | BFF |
 | Create from a tracker or from scratch; name, emoji, description, dates, where it runs, invitees, visibility; then compose the invite | `groups/NewChallenge.jsx`: `utils/groups.js#challengeFields` (over `challenge.js#templateFromTracker`), `draftBlocker`; `createChallenge`; `useActorSearch` | OFF |
 | Units: a scratch amount's Measures (no Unit, no precision; the target typed in your unit); a template carries `dimension` (copied from a measured tracker), never a pin; every figure in the viewer's units | `groups.js#challengeUnit`, `metricTarget`, `challengeView.js#readingFormat`; `units.recogniseUnit` for the offer; `compatibleTrackers` matches on dimension (§2.14) | OFF |
@@ -3257,7 +3419,8 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 |---|---|---|
 | `useActorSearch(query, { limit, minLength, exclude })` → `{ results, loading, settled }` | debounced 220 ms, drops stale answers, excludes chosen | `HandleTypeahead.jsx`, `PeopleSearch.jsx`, `landing/SignInForm.jsx` (the last has no stale guard) |
 | `useFeed(scope)` | paging, dedupe, `hasMore`, following count, blocked list in the refetch key | `FeedView.jsx` |
-| `useThread(uri, item)` | `loadEngagement`, the owner edge when needed, the gate, optimistic replies, like reconciliation | `FeedInspector.jsx` |
+| `useThread(uri, item)` | `readEngagement`, the owner edge when needed, the gate, optimistic replies, like reconciliation | `FeedInspector.jsx` |
+| `useHeadStart(key, begin)` | the reads a page's address allows, begun while its record is read and let go of when the page goes (`utils/headStart.js`) | none |
 | `useActivityItem(did, rkey)` | own entry from the store (offline) or the cold PDS read | `ActivityDetailSheet.jsx` |
 | `useUserProfile(did)`, `useProfiles(dids)` | the seven parallel reads, older paging, the count rules, the custom profile | `UserProfileBody.jsx` |
 | `useProfileDraft()` | avatar draft (`File`, `'remove'`, unchanged), preview URL lifecycle, upload on save, then `saveProfile` with null clears; whether there is a Bluesky profile to import, or that it wasn't read (Edit profile then says so, with Try again) | `EditProfileSheet.jsx`, `onboarding/ProfileStep.jsx` |

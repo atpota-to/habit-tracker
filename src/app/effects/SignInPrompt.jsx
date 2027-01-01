@@ -1,9 +1,10 @@
 // SignInPrompt: when the session is over (useAuth().needsSignIn: the backend
 // said so, data-map §5.2 fix 5) a toast stays up with Sign in, which signs
-// the same account in again. Queued changes are kept meanwhile and drain
-// once it is back. The toast has no close button and comes back if Sign in
-// couldn't start (useStateToast), so the way back in never goes away while
-// the session is dead; it goes when the session is back. Renders nothing.
+// the same account in again and comes back to this page. Queued changes are
+// kept meanwhile and drain once it is back. The toast has no close button and
+// comes back if Sign in couldn't start (useStateToast), so the way back in
+// never goes away while the session is dead; it goes when the session is
+// back. Renders nothing.
 //
 // Offline, Sign in would leave the app for the browser's offline page (it
 // is a redirect to the backend), so the toast says to sign in once you're
@@ -11,6 +12,7 @@
 import { useAuth } from '../../hooks/useAuth.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useOnline } from '../../state/syncStore.js'
+import { returnPathFor } from '../../screens/auth/authWords.js'
 import { useStateToast } from './useStateToast.js'
 
 const WORDS = {
@@ -26,7 +28,7 @@ export default function SignInPrompt() {
   const signIn = () => {
     try {
       // The DID: a handle can have changed hands since.
-      login(session?.did || session?.handle)
+      login(session?.did || session?.handle, { redirectPath: returnPathFor(window.location.pathname + window.location.search) })
     } catch (e) {
       pushToast(e?.message || 'Couldn’t start signing in.', 'error')
     }

@@ -19,6 +19,7 @@ import { usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { openOnboarding } from '../../state/onboardingStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
+import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
@@ -233,6 +234,7 @@ export default function Trackers() {
   const [searchOpen, setSearchOpen] = useState(false)
   const store = useTrackers()
   const online = useOnline()
+  const { needsSignIn } = useAuth()
   const groups = useTrackerGroups(view.group, { withEmpty: true })
   const now = useMinute()
 
@@ -248,7 +250,7 @@ export default function Trackers() {
   const folds = (g) => g.state === 'done' && !searching
   const ordered = [...shown.filter(folds), ...shown.filter((g) => !folds(g))]
   const blocked = ListState({ status: store.status, total: have, query: '', onClear: null, online, phone })
-  const notice = blocked ? null : loadNotice({ ...store, total: have, online })
+  const notice = blocked ? null : loadNotice({ ...store, total: have, online, ended: needsSignIn })
   // The failed first load is said by this card, so the app's toast stands aside (one fact, one place).
   useLoadErrorCard(store.status === 'error')
   const noMatch = !blocked && view.query && !shown.length && !archived.length

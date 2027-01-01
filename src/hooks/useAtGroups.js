@@ -2,17 +2,18 @@
 //
 //   useAtGroups()            the store, plus `rows`: your groups for the list
 //   useAtGroup(ref)          one group by handle or DID: resolves, reads its
-//                            profile and roster as the page opens, and this
-//                            person's group session where they manage it
+//                            profile, roster and members as the page opens,
+//                            and this person's group session where they
+//                            manage it
 //   useGroupAvatar(did, a)   its picture, read with your space credential
 //   useTrackerSpaceGroup(space, now)
 //                            the group's tracker space shaped like a friends
 //                            group's row (useGroups), so the page draws its
 //                            challenges with the same blocks
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { getGroupState, loadGroup, loadSession, resolveGroupRef, useGroupStore } from '../state/groupStore.js'
+import { getGroupState, loadFound, loadGroup, loadSession, resolveGroupRef, useGroupStore } from '../state/groupStore.js'
 import { blockedDids, spaceOf, useTrackers } from '../state/trackerStore.js'
-import { abilitiesOf, findGroupRows, groupRowLine, managesAnything, memberOf, rolesWords, trackerSpaceOf } from '../utils/atgroups.js'
+import { FOUND_SHOWN, abilitiesOf, findGroupRows, groupRowLine, managesAnything, memberCount, memberOf, rolesWords, trackerSpaceOf } from '../utils/atgroups.js'
 import { dayOf, phaseOf } from '../utils/groups.js'
 import { groupAvatarUrl } from '../services/groupService.js'
 import { useAuth } from './useAuth.js'
@@ -28,13 +29,12 @@ export function useAtGroups() {
       st.mine.map((did) => {
         const e = st.groups[did] || { did }
         const member = memberOf(e.roster, me)
-        const count = e.roster ? e.roster.members.filter((m) => m.confirmed).length : null
         return {
           did,
           handle: e.handle || null,
           name: e.profile?.about?.displayName || (e.handle ? `@${e.handle}` : ''),
           avatar: e.profile?.about?.avatar || null,
-          line: groupRowLine({ roles: member ? rolesWords(e.roster, member) : '', count, state: member && !member.confirmed ? 'confirm' : 'member' }),
+          line: groupRowLine({ roles: member ? rolesWords(e.roster, member) : '', count: memberCount(e), state: member?.confirmed === false ? 'confirm' : 'member' }),
           profileState: e.profileState,
         }
       }),
@@ -50,6 +50,10 @@ export function useFindGroups() {
     () => findGroupRows({ list: st.discover.list, groups: st.groups, mine: st.mine, invites: st.invites, blocked: blockedDids() }),
     [st.discover.list, st.groups, st.mine, st.invites],
   )
+  const due = st.discover.state === 'ready' && rows.length < FOUND_SHOWN
+  useEffect(() => {
+    if (due) loadFound(blockedDids)
+  }, [due, rows.length])
   return { state: st.discover.state, rows }
 }
 

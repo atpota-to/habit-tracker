@@ -49,6 +49,9 @@ src/
                         setSplashWords, endPrepaint, splashShowing, over the
                         one node ui/splash.js draws; SPLASH_PREPAINT_SCRIPT
                         (index.html's copy) and splashMarkup (vite.config.js)
+    earlyReads.js       EARLY_READS_SCRIPT (index.html's copy): a public page's
+                        first reads, begun for a visitor before the app's code
+                        is here; utils/earlyFetch.js hands them to the page
     BootPlaces.jsx      the places' loading shapes (Home, Trackers, the board,
                         Friends, You, a profile, a record's page, any other)
     RouteError.jsx  SkipLink.jsx
@@ -98,6 +101,7 @@ src/
                         is index.html's, outside the root (html[data-splash])
     <Name>.jsx + <Name>.module.css
     icons.jsx  labels.js  useIsoLayoutEffect.js  useJustDone.js
+    usePicture.js       the first of some picture addresses that draws
     scrollEdges.js      what is hidden at an edge, measured (ScrollFoot's
                         fade and arrow, TabBar's fade, a box's mask)
     useKeyboardFill.js  a bottom sheet's fill under the iOS keyboard: page
@@ -184,16 +188,18 @@ src/
                         rowLocks.js applies a row's locked inputs (the
                         required check and the write skip them) over
                         fieldPrivacy.js; a few kept modules touch the
-                        device or the network (images.js, versionService.js,
-                        updateGate.js, didResolver.js, plcDirectoryService.js,
-                        haptics.js, ...)
+                        device or the network (images.js, keptPictures.js,
+                        versionService.js, updateGate.js, didResolver.js,
+                        plcDirectoryService.js, haptics.js, ...)
   state/                the store (trackerStore.js), its outbox and its
                         snapshot on the device (deviceCopy.js), and small
                         stores: syncStore, toastStore, checkinDevice,
                         celebrationStore, loadErrorStore, notificationStore,
                         onboardingStore, shareStore, spaceStore,
                         libraryStore (Books and Films' records as read,
-                        P10), deletionStore (an account whose data is being
+                        P10), countedSources (what a connected tracker's
+                        source held when it was last counted),
+                        deletionStore (an account whose data is being
                         deleted, rule 17), limitsStore (the free limits
                         as last answered, rule 19); router.js (the
                         navigate bridge) and uiStore.js (the composer hand-off)
@@ -216,16 +222,21 @@ src/
   config/               pdsHosts.js, the hosts Create an account offers
 ```
 
-Outside `src/`: `index.html` (the pre-paint theme script; the splash's
-pre-paint script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
+Outside `src/`: `index.html` (the update check's script,
+`utils/updateGate.js#UPDATE_CHECK_SCRIPT`; the pre-paint theme script; the early
+reads script and, under it, the slot `vite.config.js`'s `screenAhead` plugin fills
+with the files of the screen a visitor arrives at; the splash's pre-paint
+script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
 `bootSplash` plugin fills from `ui/splash.js`; its title,
 `apple-mobile-web-app-title` and description are `%APP_NAME%` and
 `%APP_DESCRIPTION%`, which `vite.config.js`'s `appWords` plugin fills in from
 `constants/app.js`), `vite.config.js` (also the PWA manifest),
 `ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg` and the PNG
 icons, all written by `scripts/icons/render-icons.mjs` from the mark's one
-drawing, `src/ui/brandMark.js`, and `sw-push.js`), `brand/` (the brand kit
-for use outside the app: icons, profile pictures and banners, written by
+drawing, `src/ui/brandMark.js`, and `sw-push.js`, `sw-install.js` and
+`sw-pictures.js`, the app's parts of the service worker, which
+`vite.config.js`'s `oneWorker` plugin puts into `sw.js`), `brand/` (the brand
+kit for use outside the app: icons, profile pictures and banners, written by
 `scripts/brand/render-brand.mjs`; `brand/README.md`) and three Vercel
 functions, `api/og.js` (a link preview's card), `api/page.js` (the shell with
 a page's tags, for link readers) and `api/share.js` (the `/s` page), with
@@ -454,18 +465,25 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     field by hand. `library.js` builds each one from the record as read
     (a book's `bookRecord`; a film's log, review and list items inside the
     plan of its writes, `planFilmSave`, `planFilmDelete`,
-    `planUnwatchlist`; a missing system list's `listRecord`), changing only what the sheet edits and keeping
-    every field it doesn't know, and never invents an id (a book's `hiveId`
-    comes from Bookhive's search). `libraryService.runOps` writes them over
-    the network, never the outbox, in order, each put and delete with
-    `swapRecord`, taking back the records it created when a later write
-    fails; `state/libraryStore.js#saveLibrary` reads them again after, and
-    the count follows from that read (`syncLibraryCount`, which hands the
-    sync the records' values, never the rows). A save waits until the
-    records are read whole (rule 9: find before create, one record per
-    book, one list item per film per list). Nothing here goes into a space
-    (the records are public in their app), and writing needs the step-up
-    grant (`useWriteAccess`), asked for in the sheet.
+    `planUnwatchlist`; a missing system list's `listRecord`), changing only
+    what the sheet edits and keeping every field it doesn't know, and never
+    invents an id (a book's `hiveId` comes from Bookhive's search).
+    `libraryService.runOps` writes them over the network, never the outbox,
+    in order, each put and delete with `swapRecord` (new records alone in one
+    commit), taking back the records it created when a later write fails. The
+    version an edit names is the one its form was made from, never one read
+    behind the open sheet, so the host refuses a save that would write over
+    what the other app changed; `state/libraryStore.js#saveLibrary` shows
+    what the host says it wrote and reads them again behind it (before it
+    lets go, when a write failed or an answer doesn't say), and the count
+    follows from both (`syncLibraryCount`, which hands the sync the records'
+    values, never the rows; a save's own count is of the days it changed
+    alone, since the records held may be hours old and a load have counted
+    more since). A save waits until the records are read whole (rule 9: find
+    before create, one record per book, one list item per film per list).
+    Nothing here goes into a space (the records are public in their app), and
+    writing needs the step-up grant (`useWriteAccess`), asked for in the
+    sheet.
 17. **An account whose data is being deleted is the run's alone** (D-32,
     `docs/design/account-deletion.md` §7). Whatever writes, queues, sends or
     reads something of an account asks `state/deletionStore.js#mayWrite(did)`
@@ -474,7 +492,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     - **a collection** gives it a place in
       `utils/accountDeletion.js#DELETION_STEPS`: what names another record
       goes before it;
-    - **a storage key** (local, session or a database) puts it in
+    - **a storage key** (local, session, a database or a cache) puts it in
       `accountDeletion.js#DEVICE_KEYS`, with whose it is;
     - **a space type** gives it a rule in `SPACE_RULES`;
     - **a table** puts it in `backend/scripts/account-tables.mjs`, in the

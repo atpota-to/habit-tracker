@@ -23,6 +23,7 @@
 // the boot screen is up and, when one is installing, keeps the boot screen up
 // and reloads behind it, so this only applies updates found once the app is
 // drawn (and one the gate gave up waiting for: deferNextUpdate).
+import { makeRoomForBuild } from './keptPictures.js'
 
 const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0'
 
@@ -183,8 +184,15 @@ function letIn(worker) {
 function watchIncoming(reg) {
   const track = () => {
     const w = reg.installing
+    let installed = false
     w?.addEventListener('statechange', () => {
-      if (w.state === 'installed') letIn(w)
+      if (w.state === 'installed') {
+        installed = true
+        letIn(w)
+      } else if (w.state === 'redundant' && !installed) {
+        // The next check tries again, with more room where that was it.
+        makeRoomForBuild()
+      }
     })
   }
   reg.addEventListener('updatefound', track)

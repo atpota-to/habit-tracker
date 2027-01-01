@@ -16,6 +16,7 @@ import { LIST_PATH, trackerSettingsPath, trackerPath } from '../../app/nav.js'
 import { usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
+import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
@@ -92,6 +93,7 @@ export default function Board() {
   const [selected, setSelected] = useState(null)
   const store = useTrackers()
   const online = useOnline()
+  const { needsSignIn } = useAuth()
   const groups = useTrackerGroups(view.group)
   const now = useMinute()
   const inspectorTitleId = useId()
@@ -111,7 +113,7 @@ export default function Board() {
   const dashboard = board.dashboard
   const selectedTracker = !phone && !dashboard && selected ? store.trackers.find((t) => t.uri === selected) : null
   const blocked = ListState({ status: store.status, total: total + archivedCount, query: '', onClear: null, online, phone })
-  const notice = blocked ? null : loadNotice({ ...store, total: total + archivedCount, online })
+  const notice = blocked ? null : loadNotice({ ...store, total: total + archivedCount, online, ended: needsSignIn })
   useLoadErrorCard(store.status === 'error')
   // Every tracker archived: nothing to group or chart, so only a way to boards already made.
   const allArchived = !total && !!archivedCount && !view.query.trim()
