@@ -86,6 +86,7 @@ import { THEME_KEY } from '../../src/app/theme.js'
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
 import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
 import { OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
+import { coverOf, pictureAnswer } from './pictures.mjs'
 import { GROUP_PEOPLE, LONGRUN, WALKERS, addGroupDeclarations, addGroupFixture, makeGroupHost } from './groups.mjs'
 import {
   BSKY_BIO,
@@ -1185,8 +1186,8 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
 
 // Bookhive's catalogue as the harness answers it: a few books, those whose
 // title or author holds the words searched (a hit's shape as
-// buzz.bookhive.searchBooks answers; covers on a host the stub serves as a
-// 1px image).
+// buzz.bookhive.searchBooks answers; covers at the addresses its catalogue
+// gives, which pictures.mjs answers).
 const FAKE_BOOKS = [
   ['Piranesi', 'Susanna Clarke', 2020, 272, 1],
   ['Jonathan Strange & Mr Norrell', 'Susanna Clarke', 2004, 1006, 13],
@@ -1201,7 +1202,7 @@ function fakeBookSearch(q) {
   const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean)
   const books = FAKE_BOOKS.filter(([title, author]) => words.every((w) => `${title} ${author}`.toLowerCase().includes(w))).map(([title, authors, year, pages, n]) => {
     const id = `bk_preview${String(n).padStart(4, '0')}`
-    return { id, title, authors, publicationYear: year, numPages: pages, thumbnail: `https://covers.example/${id}.jpg`, cover: `https://covers.example/${id}-large.jpg`, identifiers: { hiveId: id, isbn13: `97800000${String(n).padStart(5, '0')}` } }
+    return { id, title, authors, publicationYear: year, numPages: pages, ...coverOf(n), identifiers: { hiveId: id, isbn13: `97800000${String(n).padStart(5, '0')}` } }
   })
   return { books, offset: books.length }
 }
@@ -2288,6 +2289,12 @@ async function main() {
         const req = route.request()
         const u = new URL(req.url())
         if (visitor() && isWriteMethod(req.method())) once(`signed out, a ${req.method()} went to ${u.host}${u.pathname}; a public page writes nothing`)
+        const pic = pictureAnswer(u)
+        if (pic) {
+          if (pic.status !== 200) once(`a picture asked for at an address its server doesn't know: ${u.href}`)
+          await route.fulfill(pic).catch(() => {})
+          return
+        }
         // The account's own host: counted, held and failed (--first-load) as
         // the fake BFF's reads are.
         if (u.origin === OWN_PDS) {

@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import * as L from '../src/utils/library.js'
 import { deriveEntries, recordLocalDate } from '../src/utils/connection.js'
 import { filmQuery, filmsFromSparql } from '../src/services/catalogService.js'
-import { runOps } from '../src/services/libraryService.js'
+import { runOps, sizedCovers, uploadCover } from '../src/services/libraryService.js'
 import { grantAllowsWrite } from '../oauth-client-backend.js'
 import { rowReading, tileModel } from '../src/utils/boardTiles.js'
 import { rowReading as homeRowReading, trackerSubtitle } from '../src/utils/homeModel.js'
@@ -328,6 +328,76 @@ await group('running a plan: in order, a failure undoes this run’s creates', a
   calls.length = 0
   const bad = await runOps(agent(3), DID, ops)
   ok(!bad.ok && bad.error.code === 'InvalidSwap' && same(calls, ['create r1', 'create r2', 'put r3 old', 'delete r2', 'delete r1']), 'the put refused: the two creates undone, newest first')
+})
+
+await group('a new book’s cover: a sized one, and never in the way of the save', async () => {
+  // As Bookhive's search gives them (sampled 2027-01-01: 82 of 84 hits had both).
+  const DIR = 'https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1609095173i/'
+  const book = { cover: `${DIR}50202953.jpg`, thumbnail: `${DIR}50202953._SY75_.jpg` }
+  ok(same(sizedCovers(book.cover, book.thumbnail), [`${DIR}50202953._SY800_.jpg`, `${DIR}50202953._SX318_.jpg`]), 'the size in the small one’s address, asked for larger')
+  ok(same(sizedCovers(book.cover, `${DIR}50202953._SX50_.jpg`), sizedCovers(book.cover, book.thumbnail)), 'a width as a height')
+  const odd = [
+    [`${DIR}52718613SY75_.jpg`, `${DIR}52718613._SX50_SY75_.jpg`, 'two sizes'],
+    [`${DIR}1.jpg`, `${DIR}2._SY75_.jpg`, 'another file'],
+    [`${DIR}1.jpg`, `${DIR}1.jpg`, 'no size in it'],
+    [`${DIR}1.jpg`, null, 'none'],
+    [null, `${DIR}1._SY75_.jpg`, 'no cover'],
+  ]
+  for (const [cover, thumbnail, what] of odd) ok(same(sizedCovers(cover, thumbnail), []), `no sized address made up: ${what}`)
+
+  const wasFetch = globalThis.fetch
+  const wasTimeout = globalThis.setTimeout
+  /** What is uploaded, and what was asked for, where the image server answers each address as told. */
+  const upload = async (answers, { cover, thumbnail } = book, { refuse = false } = {}) => {
+    const asked = []
+    const sent = []
+    globalThis.fetch = async (url, { signal } = {}) => {
+      const name = url.slice(DIR.length).replace('50202953', '')
+      asked.push(name)
+      const a = answers[name]
+      if (a === 'hangs') {
+        await new Promise((_, no) => {
+          if (signal.aborted) no(signal.reason)
+          signal.addEventListener('abort', () => no(signal.reason))
+        })
+      }
+      if (a === undefined) throw new TypeError('Failed to fetch')
+      if (typeof a === 'number') return new Response(new Blob([new Uint8Array(a)], { type: 'image/jpeg' }), { headers: { 'content-type': 'image/jpeg' } })
+      return new Response('x', a)
+    }
+    const agent = {
+      uploadBlob: async (bytes, { encoding }) => {
+        if (refuse) throw new Error('502')
+        sent.push([bytes.length, encoding])
+        return { data: { blob: { ref: bytes.length } } }
+      },
+    }
+    try {
+      const got = await uploadCover(agent, cover, { thumbnail })
+      return { asked, sent, got: got?.ref ?? null }
+    } finally {
+      globalThis.fetch = wasFetch
+      globalThis.setTimeout = wasTimeout
+    }
+  }
+  const TALL = '._SY800_.jpg'
+  const NARROW = '._SX318_.jpg'
+  const WHOLE = '.jpg'
+  const notFound = { status: 404 }
+  const page = { headers: { 'content-type': 'text/html' } }
+  ok(same(await upload({ [TALL]: 58687, [WHOLE]: 598247 }), { asked: [TALL], sent: [[58687, 'image/jpeg']], got: 58687 }), 'the sized one alone is fetched and kept')
+  ok((await upload({ [TALL]: 757807, [NARROW]: 34909 })).got === 34909, 'a file handed over as it is: the smaller size')
+  ok((await upload({ [TALL]: 757807, [NARROW]: notFound })).got === 757807, 'with no smaller one, that file, as before')
+  ok((await upload({ [TALL]: 4531566, [NARROW]: 57726 })).got === 57726 && (await upload({ [TALL]: 4531566 })).got === null, 'one too big to keep is kept small, or not at all')
+  for (const [what, a] of [['not there', notFound], ['a page in its place', page], ['no answer', undefined]]) {
+    ok(same(await upload({ [TALL]: a, [WHOLE]: 52974 }), { asked: [TALL, WHOLE], sent: [[52974, 'image/jpeg']], got: 52974 }), `the sized one ${what}: the whole file, as the catalogue gave it`)
+  }
+  ok(same((await upload({ [WHOLE]: 9365 }, { cover: book.cover, thumbnail: null })).asked, [WHOLE]), 'no size known: the whole file at once')
+  ok(same(await upload({}), { asked: [TALL, WHOLE], sent: [], got: null }), 'none to be had: the book is saved without one')
+  ok((await upload({ [TALL]: 58687 }, book, { refuse: true })).got === null, 'nor does an upload that fails stop it')
+  ok(same((await upload({}, { cover: 'http://covers.example/1.jpg', thumbnail: null })).asked, []), 'only https is asked')
+  globalThis.setTimeout = (fn) => wasTimeout(fn, 0)
+  ok(same(await upload({ [TALL]: 'hangs', [WHOLE]: 'hangs' }), { asked: [TALL, WHOLE], sent: [], got: null }), 'an image server that hangs is left')
 })
 
 await group('the head with no goal: this year, this month', () => {

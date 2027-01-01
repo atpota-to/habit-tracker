@@ -181,7 +181,7 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
     }
     run(async () => {
       const acct = networkAccount()
-      const cover = acct && book?.cover ? await uploadCover(acct.agent, book.cover) : null
+      const cover = acct && book?.cover ? await uploadCover(acct.agent, book.cover, { thumbnail: book.thumbnail }) : null
       return [{ op: 'create', collection: BOOKHIVE_BOOK, rkey: generateTid(), record: bookRecord(null, f, { book, now: new Date(), cover }) }]
     }, `${book.title} is on your shelf.`)
   }

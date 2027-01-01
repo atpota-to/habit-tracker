@@ -1827,8 +1827,9 @@ letters return [] and throw on a failed read (the hook says "The search
 didn’t answer."). `libraryService`: `listAll(agent, did, collection)` →
 `{ records: [{ uri, cid, value }], capped }`, from your own host (§3.1);
 `runOps(agent, did, ops)`, through the backend;
-`uploadCover(agent, url)` (a book's cover from the catalogue as the
-record's blob, best effort); `writeWords(error, app)` (a refused swap,
+`uploadCover(agent, url, { thumbnail })` (a book's cover from the catalogue
+as the record's blob, best effort: asked for at 800 px tall where the
+catalogue's small address says how, `sizedCovers`, else as it is); `writeWords(error, app)` (a refused swap,
 a missing grant, offline). Only `state/libraryStore.js` and the sheets'
 hooks call them.
 
