@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useSyncExternalStore } from 'react'
+import { onTheWay } from '../utils/briefMemory.js'
 import { resolveHandleToDid } from '../utils/didResolver.js'
 import { remoteReadFailure } from '../utils/trackerPage.js'
 import { useOnline } from '../state/syncStore.js'
@@ -9,35 +10,38 @@ import { useOnline } from '../state/syncStore.js'
 // `{ did, status, retry }` with status 'ready' | 'resolving' | 'missing'
 // (the lookup answered without a DID: no account has that handle) |
 // 'offline' (no lookup while offline; it resolves once back online) |
-// 'failed' (the lookup didn't answer; `retry()` asks again). Resolved
-// handles are cached for the session, and a lookup in flight is shared, so a
+// 'failed' (the lookup didn't answer, or hasn't in ten seconds; `retry()` asks
+// again, and an answer that comes after all still counts). Resolved
+// handles are cached for the session, and a lookup on its way is shared, so a
 // route and its screen asking for the same handle make one request. Once one
 // of them has the DID they all have it, a route whose own lookup failed too:
 // its screen's Try again asks for both.
 
 const cache = new Map() // handle → did
-const inflight = new Map() // handle → Promise<did>
+const asking = onTheWay() // handle → Promise<did>
 const waiting = new Set() // told when a handle is resolved
 const onResolved = (l) => {
   waiting.add(l)
   return () => waiting.delete(l)
 }
 
+/** How long a lookup may go without an answer before the screen says it didn't load. */
+export const LOOKUP_MS = 10_000
+
 const norm = (a) => String(a || '').trim().replace(/^@/, '')
 
 function lookup(handle) {
   const k = handle.toLowerCase()
-  if (inflight.has(k)) return inflight.get(k)
-  const p = resolveHandleToDid(handle)
-    .then((d) => {
-      if (d && String(d).startsWith('did:')) {
-        cache.set(k, d)
-        waiting.forEach((l) => l())
-      }
-      return d
-    })
-    .finally(() => inflight.delete(k))
-  inflight.set(k, p)
+  const out = asking.get(k)
+  if (out) return out
+  const p = resolveHandleToDid(handle).then((d) => {
+    if (d && String(d).startsWith('did:')) {
+      cache.set(k, d)
+      waiting.forEach((l) => l())
+    }
+    return d
+  })
+  asking.set(k, p)
   return p
 }
 
@@ -66,6 +70,7 @@ export function useResolvedActor(actor) {
     }
     let alive = true
     setState({ key: a, did: null, status: 'resolving' })
+    const late = setTimeout(() => setState({ key: a, did: null, status: 'failed' }), LOOKUP_MS)
     lookup(a)
       .then((d) => {
         if (!alive) return
@@ -78,8 +83,10 @@ export function useResolvedActor(actor) {
         const why = remoteReadFailure(e) === 'missing' ? 'missing' : typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'failed'
         setState({ key: a, did: null, status: why })
       })
+      .finally(() => clearTimeout(late))
     return () => {
       alive = false
+      clearTimeout(late)
     }
   }, [a, direct, online, nonce])
 

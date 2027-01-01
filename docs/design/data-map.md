@@ -252,7 +252,7 @@ saved: the dropped-write toast then counts it out (§2.1).
 | `useCelebration()` (`state/celebrationStore.js`) | `{ pending, held, retracted }` | `celebrate({ title, kind })` → id, `retractCelebration(id)` (a completion taken back: dropped if not said yet, else its toast comes down), `clearCelebration()`, `holdCelebrations()` → release (the check-in's cards hold them; they are said once the last hold goes), `useCelebrationsHeld()` |
 | `useOnboarding()`, `openOnboarding()`, `closeOnboarding()` | `{ open }` | manual replay latch |
 | `useIsMobile()` | bool | `(max-width: 999px)`: the spec's 1000px breakpoint |
-| `useResolvedDid(actor)` | DID \| null | PDS when `actor` is a handle; null while resolving or on failure |
+| `useResolvedDid(actor)` | DID \| null | PDS when `actor` is a handle; null while resolving or on failure, which a lookup with no answer in ten seconds is |
 | `useRecordUri()` | at-uri \| null | from `/profile/:actor/:nsid/:rkey` or `/space/:authority/:type/:skey/:did/:nsid/:rkey` params. `useRecordUriState()` → `{ uri, status, retry }` adds why there is none yet (`ready`, `resolving`, `missing`, `offline`, `failed`, from `useResolvedActor`) |
 | `useAvatarUrl(did, blob, fallback)` | URL | NET (`utils/images.js#resolveImageUrl`, cached per DID); nothing is read where `fallback` already shows that blob, as a picture imported from Bluesky does (`utils/bskyPictures.js#showsBlob`), unless that address didn't draw this session (`utils/undrawnPictures.js`, told by `ui/usePicture.js`) |
 | `useWakeLock(active)` | | keeps the screen on (a live match: `screens/tracker/game/GameParts.jsx`) |
@@ -1586,7 +1586,8 @@ failure is never held.
 | `loadEngagement(subjectUri, viewerDid, blockedDids, { localOutgoing, again, onError })` | `{ likeCount, likedByMe, comments: [{ uri, did, handle, text, createdAt }] }` | zeros |
 | `beginEngagement(uri, viewerDid, blocks)`, `readEngagement(uri, viewerDid, blocks, { again })` | the same read begun by a page while its record is still being read (returns what lets go of it), and its answer, with `failed` (§6.9) | nothing begun; zeros |
 | `loadRelationship(viewerDid, ownerDid)` | `{ viewerFollowsOwner, ownerFollowsViewer }` (bool \| null) | both null (deny) |
-| `loadFollowCounts(did, { onError })` | `{ followers, following }` | `{ 0, 0 }`: show "Not available yet" rather than a false 0 |
+| `loadRecentEntries({ did, since, viewerDid, blockedDids, localOutgoing, onError })` | `{ items, partial }`: their public entries back past `since`, newest first, a hundred at a time, with only what a tile draws (no names, likes, replies or pictures) | `{ items: [], partial: false }` |
+| `loadFollowCounts(did, { without, onError })` | `{ followers, following, any }`: nobody in `without` counted (the accounts either side of a block with you); `any` whether there was anybody before that | `{ 0, 0, false }`: show "Not available yet" rather than a false 0 |
 | `loadFollowerDids(did, limit = 200, { onError })`, `loadFollowingDids(did, { onError })` | DID[] | `[]` |
 | `loadPublicTrackers(did, limit = 30, { onError })` | discovery rows (§3.15) | `[]` |
 | `loadSupporterSet(dids)` | `Set<did>` | empty Set |
@@ -3374,15 +3375,15 @@ before.
 |---|---|---|
 | Resolve `:actor`; a lookup nothing answered is "This profile didn’t load" with Try again, never an account that is gone | `hooks/useResolvedDid.js#useResolvedActor` (`resolveHandleToDid` for a handle), `MissingRecord` | PDS |
 | Head: avatar, name, bio (custom profile wins field by field), level and flair, supporter badge | `getProfiles`, `getRecordFromPds(did, TRACKER_COLLECTIONS.profile, 'self')`, `effectiveProfile`, `useUserLevel`, `loadSupporterSet` | PDS, AV |
-| Follow, followers and following counts and lists | `followUser`; `loadFollowCounts`, `loadFollowerDids`, `loadFollowingDids`, `getProfiles` (count = max of the AppView count and the list length; your own following = `follows.length`) | AV |
+| Follow, followers and following counts and lists | `followUser`; `loadFollowCounts`, `loadFollowerDids`, `loadFollowingDids`, `getProfiles` (the counts leave out the accounts either side of a block with you, as the lists do, and a list is read only on its own page; your own following = `follows.length`) | AV |
 | Activity, paged; cards grouped by check-in | `loadUserFeed`; `useFriendsOccurrences` (§3.15) | AV, PDS |
-| Their week and check-in streak (the streak only when their `preferences.showStreak`) | `hooks/usePeopleWeek.js` (their week from `loadUserFeed`, AV), `hooks/usePeopleStreak.js` (their check-ins off their PDS); `utils/friendsProfile.js` (`trackerTile`, `bestStreak`, `streakWords`) | AV, PDS |
-| Their form rows on the Check-ins tab and the tiles: public columns only (P8.3) | `loadUserFeed` items through `feedItem.js#broadcastItemFields`, `entriesFromItems` | AV |
+| Their week and check-in streak (the streak only when their `preferences.showStreak`) | `hooks/usePeopleWeek.js` (their week and a list's latest note from `loadRecentEntries`, AV), `hooks/usePeopleStreak.js` (their check-ins off their PDS); `utils/friendsProfile.js` (`trackerTile`, `bestStreak`, `streakWords`) | AV, PDS |
+| Their form rows on the Check-ins tab and the tiles: public columns only (P8.3) | `loadUserFeed` and `loadRecentEntries` items through `feedItem.js#broadcastItemFields`, `entriesFromItems` | AV |
 | Their public trackers, Track this too; a press on a tile opens Discover's sheet of what it tracks (§6.9), without Whose it is | `loadPublicTrackers`; `screens/profile/PublicTiles.jsx` over `screens/friends/trackToo.js#trackThisToo` (§3.4); `screens/friends/DiscoverSheet.jsx` (`showOwner={false}`) over `friendsProfile.js#discoverDetails` | AV, OFF |
 | Invite to a challenge | the challenge create flow with the invitee | |
-| Report, block, unblock; blocked state hides everything. Someone who blocked you: "This profile isn't available", and their week, streak and level aren't read; a block read that failed holds every part on its failed state, with Try again | `openReport`, `blockUser`, `unblockUser`, `blocks`; `useBlockedBy(viewerDid, owner)` (§3.2) | OFF, BFF, AV |
+| Report, block, unblock; blocked state hides everything. Someone who blocked you: "This profile isn't available", and nothing of theirs but who they are is read until the block read has answered; a block read that failed holds every part on its failed state, with Try again | `openReport`, `blockUser`, `unblockUser`, `blocks`; `useBlockedBy(viewerDid, owner)` (§3.2) | OFF, BFF, AV |
 | Open on Bluesky (the More menu) | `https://bsky.app/profile/<handle>` | |
-| Load all of it in one place | `hooks/useUserProfile.js` (adds `failed: { counts, feed, trackers, people }`, `retry()`, `olderFailed`), `hooks/useProfiles.js` | |
+| Load all of it in one place | `hooks/useUserProfile.js` (each part lands on its own: `waiting: { profile, counts, feed, trackers, people }` and `failed`, the same but the head; only what the tab or the list draws is read; `retry()` reads what failed, and the head; `olderFailed`), `hooks/useProfiles.js` | |
 | Signed out (a public page): the same reads, with no viewer, so no block applies. No Follow in the head or on the people lists, no Track this too and no tile menus (the loading tiles take a bare tile's height), More holds only Open on Bluesky ("More for Mira Okafor: open on Bluesky"), and Share moves up beside it. The Check-ins cards read only: the likes a figure, Replies still opens the check-in on a phone and the read-only thread inline on desktop. A tab press replaces the address. Back pops when pushed; opened cold it is the landing's link on a phone and none on desktop. Your own DID or handle is just a profile. The tab: "Mira Okafor · Ethogram", "Followers · Mira Okafor · Ethogram", "Can’t find this account · Ethogram" | `useBlockedBy(null, owner)` (known at once); `FollowButton` draws nothing; `PublicTile` has no action, `.tileSkeletonsBare`; `FriendCard` with `mod={null}`; `TabLink` with `replace` (carrying `FIRST_OF_VISIT` when not pushed); `usePublicBack(null)`; no `isMe` without a session; `useDocumentTitle` | PDS, AV |
 
 ### 6.11 Groups and challenges (P5.3, P5.4, P6.10)
@@ -3560,7 +3561,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useThread(uri, item)` | `readEngagement`, the owner edge when needed, the gate, optimistic replies, like reconciliation | `FeedInspector.jsx` |
 | `useHeadStart(key, begin)` | the reads a page's address allows, begun while its record is read and let go of when the page goes (`utils/headStart.js`) | none |
 | `useActivityItem(did, rkey)` | own entry from the store (offline) or the cold PDS read | `ActivityDetailSheet.jsx` |
-| `useUserProfile(did)`, `useProfiles(dids)` | the seven parallel reads, older paging, the count rules, the custom profile | `UserProfileBody.jsx` |
+| `useUserProfile(did)`, `useProfiles(dids)` | the reads side by side, each landing by itself, older paging, the count rules, the custom profile | `UserProfileBody.jsx` |
 | `useProfileDraft()` | avatar draft (`File`, `'remove'`, unchanged), preview URL lifecycle, upload on save, then `saveProfile` with null clears; whether there is a Bluesky profile to import, or that it wasn't read (Edit profile then says so, with Try again) | `EditProfileSheet.jsx`, `onboarding/ProfileStep.jsx` |
 | `useImageDrafts()` | `image/*` filter, cap 4 with a toast, object URLs created and revoked, alt text, online and agent gate | `LogComposerSheet.jsx`, `FormComposerSheet.jsx` |
 | `useSupportReturn()`, `useSupportInfo()` | `?support=` toast and strip; status with a 3 s re-check (`useSupportReading()`: the same reading, no read) | `SupporterSection.jsx` |

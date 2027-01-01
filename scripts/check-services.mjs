@@ -1529,6 +1529,88 @@ await check('a screen about someone waits until it is known who blocked you, and
   eq(open(SAM).result.known, false)
 })
 
+await check('someone’s profile: each part lands as it is answered, and nothing of theirs is asked for until the page says', async () => {
+  const waits = {}
+  const asked = []
+  let down = ''
+  const held = (name, value) => (asked.push(name), new Promise((go) => (waits[name] = () => go(value))))
+  const nameOf = (table, f) => {
+    const col = f.eq?.find(([c]) => c === 'did' || c === 'subject_did')?.[0]
+    if (table === 'trackerapp_follow_edges') return `${f.select[0][1]?.head ? 'count' : 'list'} ${col === 'did' ? 'following' : 'followers'}${f.in ? ` ${f.in[0][1].length}` : ''}`
+    return table.replace('trackerapp_', '')
+  }
+  const counts = { 'count followers': 212, 'count followers 2': 2, 'count following': 9, 'count following 2': 0 }
+  const answer = (table, f) => {
+    const name = nameOf(table, f)
+    if (table === 'trackerapp_block_edges') return { data: [{ did: SAM }], error: null }
+    return held(name, name === down ? { data: null, error: { message: '503' } } : { data: name === 'tracker_discovery' ? [{ uri: `at://${MIRA}/t/1` }] : name.startsWith('list') ? [{ did: SAM, subject_did: SAM }] : [], count: counts[name] ?? 0, error: null })
+  }
+  const world = (globalThis.__world = { people, sync: { online: true }, store: people({ status: 'ready', loadedAt: 1, follows: [], blocks: [block('did:plc:blocked')] }), supabase: appView(answer) })
+  world.profiles = () => held('profile', new Map([[MIRA, { did: MIRA, handle: 'mira.test', displayName: 'Mira on Bluesky', description: 'Here.' }]]))
+  world.record = () => held('record', { value: { displayName: 'Mira Okafor' } })
+  const M = await load(
+    { P: 'src/hooks/useUserProfile.js', Feed: 'src/services/feedService.js', React: 'react' },
+    { ...HOOKED, 'bskyService.js': 'export const getProfiles = () => globalThis.__world.profiles()', 'didResolver.js': 'export const getRecordFromPds = () => globalThis.__world.record()\nexport const resolvePdsEndpoint = async () => ({ pdsEndpoint: null })', 'useAvatarUrl.js': 'export const useAvatarUrl = () => null' },
+  )
+  await M.Feed.loadBlockExclusion(ME, [], { localOutgoing: true })
+  let opts = { actor: { handle: 'mira.test' }, open: false, show: 'trackers' }
+  const frames = []
+  const h = M.React.renderHook(() => (frames.push(M.P.useUserProfile(MIRA, opts)), frames.at(-1)))
+  h.render()
+  // The first frame of a page opened by its address: waiting, so no tab and no
+  // list can say there is nobody.
+  eq(frames[0].waiting, { profile: true, counts: true, feed: true, trackers: true, people: true })
+  eq([asked.sort(), h.result.handle, h.result.name], [['profile', 'record'], 'mira.test', 'mira.test'], 'who they are, and no more')
+  waits.profile()
+  await tick()
+  eq([h.result.waiting.profile, h.result.effective.description], [true, ''], 'their own record may say otherwise')
+  waits.record()
+  await tick()
+  eq([h.result.waiting.profile, h.result.name, h.result.effective.description, asked.length], [false, 'Mira Okafor', 'Here.', 2], 'so the head comes whole')
+  // The blocks are read, and neither of you is in them.
+  opts = { ...opts, open: true }
+  h.render()
+  await tick()
+  eq(asked.slice(2).sort(), ['count followers', 'count followers 2', 'count following', 'count following 2', 'supporters', 'tracker_discovery'], 'no activity and no list of people: this tab draws neither')
+  waits.tracker_discovery()
+  await tick()
+  eq([h.result.waiting.trackers, h.result.publicTrackers.length, h.result.waiting.counts, h.result.countsKnown.followers], [false, 1, true, false], 'the tiles don’t wait for the counts')
+  for (const k of Object.keys(waits).filter((n) => /count|supporters/.test(n))) waits[k]()
+  await tick()
+  eq([h.result.followerCount, h.result.followingCount, h.result.countsKnown, h.result.anyone], [210, 9, { followers: true, following: true }, true], 'less the two either side of a block with you')
+  // Another tab asks for what it draws and nothing again; back, nothing.
+  let n = asked.length
+  opts = { ...opts, show: 'check-ins' }
+  down = 'feed_entries'
+  h.render()
+  await tick()
+  eq([asked.slice(n), h.result.waiting.feed, h.result.publicTrackers.length], [['feed_entries'], true, 1])
+  waits.feed_entries()
+  await tick()
+  eq([h.result.waiting.feed, h.result.failed, h.result.feed], [false, { counts: false, feed: true, trackers: false, people: false }, []])
+  n = asked.length
+  down = ''
+  h.result.retry()
+  await tick()
+  eq([asked.slice(n).sort(), h.result.failed.feed, h.result.waiting.feed, h.result.countsKnown.followers], [['feed_entries', 'profile', 'record'], true, true, true], 'Try again asks for what failed, and the head')
+  waits.feed_entries()
+  await tick()
+  eq([h.result.failed.feed, h.result.waiting.feed], [false, false])
+  // A list of people is all its page reads beside the head.
+  asked.length = 0
+  for (const [show, want] of [['followers', ['list followers']], ['following', ['list following']]]) {
+    asked.length = 0
+    const list = M.React.renderHook(() => M.P.useUserProfile(MIRA, { open: true, show }))
+    list.render()
+    eq(list.result.waiting.people, true)
+    await tick()
+    eq(asked.filter((a) => a !== 'profile' && a !== 'record'), want)
+    waits[want[0]]()
+    await tick()
+    eq([list.result.waiting.people, list.result[show === 'followers' ? 'followerDids' : 'followingDids']], [false, [SAM]])
+  }
+})
+
 await check('a profile whose handle got no answer says so and asks again; an account nobody has is gone', async () => {
   globalThis.__world = { store: {}, supabase: null }
   const saved = globalThis.fetch
@@ -1569,6 +1651,54 @@ await check('a profile whose handle got no answer says so and asks again; an acc
     if (!/useResolvedActor\(/.test(page) || !/status === 'failed' \? \(\s*<MissingRecord/.test(page)) throw new Error('the profile page doesn’t say a lookup failed')
   } finally {
     globalThis.fetch = saved
+  }
+})
+
+await check('a handle whose lookup never answers is said not to have loaded, and Try again asks a new one', async () => {
+  globalThis.__world = { store: {}, supabase: null }
+  const saved = { fetch: globalThis.fetch, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, now: Date.now }
+  const answers = []
+  const timers = new Map()
+  let at = saved.now()
+  globalThis.fetch = () => new Promise((yes) => answers.push((did) => yes(json({ did }))))
+  try {
+    Date.now = () => at
+    const M = await load({ Who: 'src/hooks/useResolvedDid.js', React: 'react' }, HOOKED)
+    globalThis.setTimeout = (fn, ms, ...rest) => (ms === M.Who.LOOKUP_MS ? (timers.set(fn, ms), fn) : saved.setTimeout(fn, ms, ...rest))
+    globalThis.clearTimeout = (t) => (timers.delete(t) ? undefined : saved.clearTimeout(t))
+    const open = (who) => {
+      const h = M.React.renderHook(() => M.Who.useResolvedActor(who))
+      h.render()
+      return h
+    }
+    const pass = async (ms) => {
+      at += ms
+      for (const [fn, due] of [...timers]) if (ms >= due) (timers.delete(fn), fn())
+      await tick()
+    }
+    const h = open('mira.test')
+    const beside = open('@Mira.test')
+    eq([h.result.status, answers.length], ['resolving', 1], 'one question for the page and its route')
+    await pass(M.Who.LOOKUP_MS)
+    eq([h.result.status, beside.result.status], ['failed', 'failed'])
+    h.result.retry()
+    await tick()
+    eq([h.result.status, answers.length], ['resolving', 2], 'not the one nobody will answer')
+    answers[1](MIRA)
+    await tick()
+    eq([h.result.status, h.result.did, beside.result.status, timers.size], ['ready', MIRA, 'ready', 0])
+    // One that comes after all is the answer.
+    const slow = open('sam.test')
+    await pass(M.Who.LOOKUP_MS)
+    eq(slow.result.status, 'failed')
+    answers[2](SAM)
+    await tick()
+    eq([slow.result.status, slow.result.did], ['ready', SAM])
+  } finally {
+    globalThis.fetch = saved.fetch
+    globalThis.setTimeout = saved.setTimeout
+    globalThis.clearTimeout = saved.clearTimeout
+    Date.now = saved.now
   }
 })
 

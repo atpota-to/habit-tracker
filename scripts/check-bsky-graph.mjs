@@ -607,6 +607,55 @@ else {
     ok(!asked.some((x) => x.table === 'trackerapp_levels'), 'no levels')
   })
 
+  await check('a profile’s figures: followers and following less everyone either side of a block with you, however many they are', async () => {
+    const crowd = Array.from({ length: 400 }, (_, i) => `did:plc:c${i}`)
+    const edges = [...crowd.map((did) => ({ did, subject_did: MIRA })), ...crowd.slice(0, 10).map((subject_did) => ({ did: MIRA, subject_did }))]
+    const asked = []
+    const F = await feeds({ ...rest, trackerapp_follow_edges: edges, trackerapp_block_edges: [] }, asked)
+    eq(await F.loadFollowCounts(MIRA), { followers: 400, following: 10, any: true })
+    eq(asked.length, 2)
+    eq(await F.loadFollowCounts(MIRA, { without: [...crowd.slice(5, 325), 'did:plc:stranger'] }), { followers: 80, following: 5, any: true })
+    ok(asked.every((q) => q.head && (q.in || 0) <= 150), 'figures alone, and no address too long to send')
+    eq(await F.loadFollowCounts(MIRA, { without: crowd }), { followers: 0, following: 0, any: true }, 'nobody left to count, though there was somebody')
+    let failed = 0
+    const G = await feeds({ trackerapp_follow_edges: edges }, [], (q) => {
+      if (q.in) throw new Error('503')
+    })
+    eq([await G.loadFollowCounts(MIRA, { without: crowd, onError: () => failed++ }), failed], [{ followers: 0, following: 0, any: false }, 1], 'who to leave out didn’t answer: no figure')
+  })
+
+  await check('a profile’s tiles: this week’s entries in one light read, and none of someone’s either side of a block', async () => {
+    const at = (day, n) => `2026-12-${String(day).padStart(2, '0')}T10:${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}Z`
+    const lifts = `at://${MIRA}/t/lifts`
+    const row = (day, n) => ({ ...entry(MIRA, n), indexed_at: at(day, n), entry_date: `2026-12-${String(day).padStart(2, '0')}`, tracker_uri: lifts, tracker_kind: 'dataset', fields: [{ key: 'reps', value: n }, { key: 'weight', value: 80 }] })
+    const since = Date.parse('2026-12-14T00:00:00Z')
+    const tables = { ...rest, ...views, trackerapp_tracker_records: [{ uri: lifts, did: MIRA, kind: 'dataset', fields: [{ key: 'reps', label: 'Reps', type: 'number' }, { key: 'weight', label: 'Weight', type: 'number', visibility: 'unlisted' }] }], trackerapp_feed_entries: [row(16, 1), row(15, 2), row(9, 3)] }
+    const asked = []
+    const F = await feeds(tables, asked)
+    const week = await F.loadRecentEntries({ did: MIRA, since, viewerDid: ME, ...own })
+    eq([week.partial, week.items.map((i) => [i.trackerUri, i.date, i.fields])], [false, [[lifts, '2026-12-16', [{ key: 'reps', value: 1 }]], [lifts, '2026-12-15', [{ key: 'reps', value: 2 }]], [lifts, '2026-12-09', [{ key: 'reps', value: 3 }]]]], 'and a column kept off the profile stays off its tiles')
+    eq(asked.map((q) => q.table).sort(), ['trackerapp_block_edges', 'trackerapp_feed_entries', 'trackerapp_tracker_records'])
+    ok(!rows(asked)[0].select.includes('record'), rows(asked)[0].select)
+    // A busy week is read on for, back to Monday and no further.
+    const busy = Array.from({ length: F.RECENT_PAGE * 3 }, (_, i) => row(16 - Math.floor(i / 120), 999 - i))
+    const more = await feeds({ ...tables, trackerapp_feed_entries: busy }, asked)
+    asked.length = 0
+    const got = await more.loadRecentEntries({ did: MIRA, since: Date.parse('2026-12-15T00:00:00Z'), viewerDid: ME, ...own })
+    eq([got.partial, got.items.length, new Set(got.items.map((i) => i.uri)).size], [false, 300, 300])
+    eq(rows(asked).length, 3)
+    // Stopped short of Monday, by a page that failed: the figures say "lately".
+    let n = 0
+    const short = await feeds({ ...tables, trackerapp_feed_entries: busy }, [], (q) => {
+      if (q.table === 'trackerapp_feed_entries' && ++n === 2) throw new Error('503')
+    })
+    const part = await short.loadRecentEntries({ did: MIRA, since, viewerDid: ME, ...own })
+    eq([part.partial, part.items.length], [true, F.RECENT_PAGE])
+    for (const [edges, wait] of [[[{ did: MIRA, subject_did: ME }], null], [[], (q) => { if (q.table === 'trackerapp_block_edges') throw new Error('503') }]]) {
+      const G = await feeds({ ...tables, trackerapp_block_edges: edges }, [], wait)
+      eq((await G.loadRecentEntries({ did: MIRA, since, viewerDid: ME, ...own })).items, [], wait ? 'blocks that couldn’t be read' : 'she blocked you')
+    }
+  })
+
   await check('the feeds: read from sql/033’s view alone; without it they say they couldn’t load', async () => {
     const all = { ...rest, trackerapp_follow_edges: [], trackerapp_block_edges: [], trackerapp_entry_records: [entry(KIM, 1)] }
     const reads = async (tables) => {

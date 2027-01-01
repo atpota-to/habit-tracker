@@ -179,6 +179,9 @@ function excludeAuthors(query, excludeSet) {
 const ENTRY_COLS =
   'uri,did,handle,tracker_uri,tracker_kind,entry_date,value,title,note,choice,fields,started_at,ended_at,created_at,indexed_at,images:record->images,recordRoute:record->route'
 
+// The same for a tile, which draws no name, like or picture (loadRecentEntries).
+const TILE_COLS = 'uri,did,tracker_uri,tracker_kind,entry_date,value,title,note,choice,fields,created_at,indexed_at'
+
 const quoted = (v) => `"${String(v).replace(/["\\]/g, '\\$&')}"`
 // Everything after the entry `at` in the feeds' order: several can have been
 // indexed in the same moment, and then the address says which came first.
@@ -197,13 +200,13 @@ const after = (q, { indexedAt, uri }) => q.lte('indexed_at', indexedAt).or(`inde
 // (visibility public and backfill false, by indexed_at then uri, newest
 // first): asked any other way, a page reads past every imported row.
 const MOST_ROUNDS = 8
-async function feedRows({ narrow, exclude, limit, before = null }) {
+async function feedRows({ narrow, exclude, limit, before = null, cols = ENTRY_COLS }) {
   const rows = []
   let cursor = before
   for (let round = 0; round < MOST_ROUNDS; round++) {
     let q = supabase
       .from(FEED_VIEW)
-      .select(ENTRY_COLS)
+      .select(cols)
       .eq('visibility', 'public')
       .eq('backfill', false) // keep imported history out of the feed
       .order('indexed_at', { ascending: false })
@@ -322,6 +325,55 @@ export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], lo
   }
 }
 
+// Someone's public check-ins for the tiles on their profile, newest first, from
+// now back past `since` (a time in ms; a page more where one doesn't reach it):
+// `{ items, partial }`, each item what entriesFromItems reads and no more.
+// `partial` when they stop short of it, at the last page or because one failed.
+// Their forms' columns are read beside the first page, so a row carries only its
+// public values, as on a card. `onError` hears a read that
+// failed with nothing to show.
+export const RECENT_PAGE = 100
+const RECENT_PAGES = 8
+export async function loadRecentEntries({ did, since, viewerDid = null, blockedDids = [], localOutgoing = false, onError = null }) {
+  if (!supabase || !did) return { items: [], partial: false }
+  const rows = []
+  let columns = new Map() // a form → its columns, as enrichEntries finds them
+  let partial = true
+  try {
+    const exclude = leftOut(viewerDid, blockedDids, { localOutgoing })
+    const page = (before) => feedRows({ narrow: (q) => q.eq('did', did), exclude, limit: RECENT_PAGE, before, cols: TILE_COLS })
+    const [first, forms] = await Promise.all([page(null), supabase.from(TRACKER_TABLE).select('uri,fields,own:record->fields').eq('did', did).eq('kind', 'dataset')])
+    if (forms.error) throw forms.error
+    columns = new Map((forms.data || []).map((t) => [t.uri, t.fields || t.own]).filter(([, f]) => Array.isArray(f)))
+    let got = first
+    for (let n = 1; partial; n++) {
+      if (got.error) throw got.error
+      rows.push(...got.rows)
+      const last = got.rows[got.rows.length - 1]
+      if (got.rows.length < RECENT_PAGE || Date.parse(last.indexed_at) < since) partial = false
+      else if (n === RECENT_PAGES) break
+      else got = await page({ indexedAt: last.indexed_at, uri: last.uri })
+    }
+  } catch (e) {
+    if (!rows.length) onError?.(e)
+  }
+  return {
+    partial: partial && rows.length > 0,
+    items: rows.map((e) => ({
+      uri: e.uri,
+      trackerUri: e.tracker_uri,
+      date: e.entry_date,
+      value: e.value,
+      createdAt: e.created_at || e.indexed_at,
+      note: e.note || '',
+      title: e.title || '',
+      choice: e.choice || '',
+      // A row whose form isn't there to say which columns are public shows none.
+      fields: (columns.has(e.tracker_uri) && broadcastItemFields(columns.get(e.tracker_uri), e.fields)) || null,
+    })),
+  }
+}
+
 // ---- supporters (public badge) ---------------------------------------------
 
 // Which of `dids` actively support the app. The public trackerapp_supporters
@@ -346,8 +398,8 @@ export async function loadSupporterSet(dids = []) {
 // never on a broadcast surface, and a column made private after rows were
 // written drops its old public values too (feedItem.js#broadcastItemFields
 // over the tracker's #field[], which the AppView's row carries whole,
-// visibility included). These items feed Friends, Activity, a profile's
-// Check-ins tab and its tiles (feedItem.js#entriesFromItems). A workout's
+// visibility included). These items feed Friends, Activity and a profile's
+// Check-ins tab; its tiles have a lighter read (loadRecentEntries). A workout's
 // row carries `route` (its encoded polyline) only for a PUBLIC route, read
 // from the entry's record through fieldPrivacy.js#broadcastRoute (P8.6,
 // D-28): only while the tracker's routes are Public in effect and the route
@@ -529,19 +581,30 @@ export async function loadPublicTrackers(did, limit = 30, { onError = null } = {
   }
 }
 
-// { followers, following } counts for a profile.
-export async function loadFollowCounts(did, { onError = null } = {}) {
-  if (!supabase || !did) return { followers: 0, following: 0 }
+// { followers, following } counts for a profile. Nobody in `without` (DIDs: the
+// accounts either side of a block with the viewer) is counted, as the list each
+// figure opens names none; `any` says whether there was anybody before that.
+export async function loadFollowCounts(did, { without = [], onError = null } = {}) {
+  if (!supabase || !did) return { followers: 0, following: 0, any: false }
   try {
-    const [followers, following] = await Promise.all([
-      onEdges('follow', (from) => from.select('*', { count: 'exact', head: true }).eq('subject_did', did)),
-      onEdges('follow', (from) => from.select('*', { count: 'exact', head: true }).eq('did', did)),
-    ])
-    if (followers.error || following.error) onError?.(followers.error || following.error)
-    return { followers: followers.count || 0, following: following.count || 0 }
+    const groups = []
+    for (let i = 0; i < without.length; i += IN_URL) groups.push(without.slice(i, i + IN_URL))
+    const count = async (whose, who) => {
+      const ask = (names) =>
+        onEdges('follow', (from) => {
+          const q = from.select('*', { count: 'exact', head: true }).eq(whose, did)
+          return names ? q.in(who, names) : q
+        })
+      const [all, ...less] = await Promise.all([ask(null), ...groups.map(ask)])
+      const error = [all, ...less].find((r) => r.error)?.error
+      if (error) throw error
+      return { all: all.count || 0, left: Math.max(0, (all.count || 0) - less.reduce((n, r) => n + (r.count || 0), 0)) }
+    }
+    const [followers, following] = await Promise.all([count('subject_did', 'did'), count('did', 'subject_did')])
+    return { followers: followers.left, following: following.left, any: followers.all + following.all > 0 }
   } catch (e) {
     onError?.(e)
-    return { followers: 0, following: 0 }
+    return { followers: 0, following: 0, any: false }
   }
 }
 
