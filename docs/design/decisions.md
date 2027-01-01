@@ -69,6 +69,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-57 | A challenge counts nearly everything a tracker can, with the trackers you have | Start something together, joining, a challenge's More, groups' boards, `sql/036` | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-58 | How a tracker's tile on the board is drawn is its owner's to pick | Trackers' board, New tracker's preview, the six tracker lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-59 | A friend's card is one sitting, with a line for each log | Friends, profiles, a check-in's page, clearing a day, the MCP server, the iOS app | **decided** 2027-01-01 (the owner: "build all four"); built; the numbered details are defaults |
+| D-60 | Times read 12-hour, and the account can pick 24-hour | every time of day on the web, Settings, You, the preferences and private settings lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -1949,8 +1950,9 @@ what you skip. The times you set aren’t public."), and everything on the list 
 1. **The times set for a check-in** (D-1's clock times and random windows) go to
    the personal space, so every browser the account signs in on has them. Later,
    Let go and whether a device reminds you stay on the device.
-2. **Settings nobody else needs** go with them: the theme, haptics, what new
-   trackers start as, who can like and reply, and Post to Bluesky as you log
+2. **Settings nobody else needs** go with them: the theme (and, since D-60,
+   the time format), haptics, what new trackers start as, who can like and
+   reply, and Post to Bluesky as you log
    (`utils/privateSettings.js#PRIVATE_KEYS`), in one new record,
    `app.ethogram.privateSettings`. Public for good: `units` (a link preview's
    figures), `showStreak` and `bskyGraph` (others read them) and `onboardedAt`
@@ -2488,3 +2490,40 @@ Not every log a card of its own: three glasses of water would be three cards.
    day first, and deletes nothing when it can't.
 
 Spec §10.67 has what it leaves open.
+
+## D-60 · Times read 12-hour, and the account can pick 24-hour
+
+Every time of day the app printed was 24-hour, as the artboards draw it
+("New · 16:47"), whoever read it and wherever they were.
+
+**The owner, 2027-01-01**, with a phone shot of Notifications: "i think time
+should default to be formatted in 12 hour time rather than 24. and be based on
+their time zone and a setting to change this optionally".
+
+**Decision (asked for in those words):** a time of day reads 12-hour
+("4:47 PM") until the account picks otherwise; it is always the clock of the
+time zone the device is in, as it was; and **Time format** (12-hour, 24-hour)
+is a setting, in Settings and on You under Units.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **12-hour for everyone**, not by the device's region: the ask was a
+   default, and a browser's language often isn't where its owner lives.
+   Nothing is written until someone picks.
+2. **The choice follows the account**, as the theme does: in the private
+   space where this sign-in can keep it (D-50), else in the public
+   preferences record.
+3. **No setting for the time zone.** The device already knows it, and it
+   moves with its owner. A day is the device's own day too, so a second zone
+   here would put a log's time on a day it isn't on.
+4. **Two times said together say AM or PM once** where both are in the same
+   half of the day: "5:30 to 6:07 PM", "11:40 AM to 12:20 PM".
+5. **The minutes are always there** ("7:00 AM"), so a column of times lines
+   up; "noon" stays a word where a sentence already said it.
+6. **A field that takes a time is the browser's own**, which writes it as
+   the device does. The setting can't reach it.
+7. **A CSV export keeps 24-hour times**, and so does everything stored: a
+   spreadsheet sorts them, and another reader can't ask who picked what.
+
+Web only: the iOS app prints 24-hour still (iOS spec 00, I-161). Spec §10.68
+has what it leaves open.

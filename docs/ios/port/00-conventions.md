@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-160; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-161; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -35,8 +35,8 @@ a card leaving the web's feed, I-155 that of how precise a measured
 tracker is on the web, I-156 that of the web's list of people with full
 access, I-157 that of the web's Friends and Bluesky follows, I-158
 that of the web's challenges of nearly any kind, I-159 that of picking
-how a tile is drawn there and I-160 that of the consistency pass's Low
-findings (all nineteen 2027-01-01).
+how a tile is drawn there, I-160 that of the consistency pass's Low
+findings and I-161 that of the web's 12-hour times (all twenty 2027-01-01).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -917,6 +917,19 @@ index's docs ask native apps for an `X-Client` header, which the app doesn't
 send until the owner says so). No words changed ("People on Bluesky", "No one
 on Bluesky matches “x”."). The policy has a line for it, under January 3, the date the
 day's other changes had given it (`Terms.policyDate`, `terms.json`).
+
+**Times of day, 12-hour or 24-hour (2027-01-01; web D-60, plan Phase 34, web
+spec §10.68).** Not carried (I-161). The web prints a time as `4:47 PM` until
+the account picks 24-hour, in a `Time format` row under `Units`; the specs
+quote its times as they were, `16:47`, and the app prints those. On the web
+`checkin.js`, `dates.js` and `feedItem.js` no longer have `hhmm`, nor
+`format.js` `timeLabel`: one module, `utils/timeOfDay.js` (`clockTime`,
+`clockSpan`), words every time, and 04, 05 and 06 describe what the app
+keeps. Two times said together name the half of the day once (`5:30 to
+6:07 PM`). One optional field is new, `timeFormat` (`12h`, `24h`), on
+`app.ethogram.preferences` and `app.ethogram.privateSettings`: the app
+doesn't read it. A CSV and everything stored are as they were. No exporter
+words a time.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -4082,6 +4095,9 @@ drawn" at the end.
 **Raised by the web's consistency pass's Low findings (2027-01-01):
 I-160**, under "The consistency pass's Low findings" at the end.
 
+**Raised by the web's 12-hour times (2027-01-01): I-161**, under "Times of
+day" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -5554,6 +5570,21 @@ I-160**, under "The consistency pass's Low findings" at the end.
   it already has, and the sheet's picks. **Default: (a)**, until they can be built and seen on a Mac.
   Touches 10, 11, 12, 13.
 
+**Times of day** (web D-60, plan P34.2, 2027-01-01)
+
+- **I-161 12-hour times, and the setting.** On the web since 2027-01-01 (the
+  owner: "i think time should default to be formatted in 12 hour time rather
+  than 24 … and a setting to change this optionally"). The app prints 24-hour
+  everywhere but its time pickers, whatever the iPhone's own 24-Hour Time
+  says, and doesn't read `timeFormat`. Options: (a) left so; (b) the web's:
+  12-hour until the account picks, with the `Time format` row, one choice
+  across every device; (c) the iPhone's own setting, as the system's apps do,
+  the account's pick laid over it where there is one. In each of (b) and (c)
+  the core's `hhmm` family becomes one function that is given the format, and
+  the widgets, the Live Activity and Siri's words go through it. **Default:
+  (a)** until a session takes it up; then (b), which is what was asked for.
+  Touches 01, 02, 04, 05, 06, 11, 12, 13, 21.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5565,6 +5596,16 @@ I-160**, under "The consistency pass's Low findings" at the end.
 ---
 
 ## Review notes
+
+**Times of day, 12-hour or 24-hour (2027-01-01; web D-60, plan P34.1).** The
+front matter says what the web changed and that none of it is carried. §8:
+I-161 new. No Swift changed. The exporters were run with Node 22 and wrote
+one line: `workout-import.json` names where its block sits in
+`check-workout-import.mjs`, five lines further down now. `LexiconFixtureTests` and `LensRoundTripTests`, which hold the app's
+lenses to every lexicon field, name `timeFormat` beside the fields of the
+same day the app doesn't read (`precision`, `tile` and others), for which they
+failed before it. The next free numbers are 323 for a ruling and 162 for an
+owner question.
 
 **The consistency pass's Low findings (2027-01-01; web plan P7.11, web spec
 §10.66).** The front matter says what the web changed, what the specs quote

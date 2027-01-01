@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-59, all
+- `docs/design/decisions.md`: product decisions D-1 to D-60, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's and D-59's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's and D-60's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -371,7 +371,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and on a tracker's page, what a search finds and in which order, people
   only when asked, nothing destructive, every key listed once and each
   place's key going to a path), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas, an emoji for every idea, a pick kept in a private space, who can see each check-in it makes and Books’ reason); units `check-units`
-  (units, figures, how precise a measured one is, and their MCP, consumer and SQL copies); metrics
+  (units, figures, how precise a measured one is, and their MCP, consumer and SQL copies; also that a
+  memo wording figures or times names `useReader()`); times of day `check-time-format`
+  (`utils/timeOfDay.js`: the words both ways, the device's zone, every surface that prints one, the
+  setting, a CSV still 24-hour, and no other file wording a time); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
   column's visibility, the split into an entry and its private part, the
@@ -548,7 +551,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--spaces` is a new account with no space yet, whose last step offers A
   private space and whose Finish makes it),
   `--units metric|imperial` (the account's system; `device:<s>` for the device
-  alone),
+  alone), `--time-format 12h|24h` (the account's pick; without it 12-hour, D-60),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
   visitor: `public-<name>` shots, any write a failure; Sign in, a handle,
   Enter and Continue at bsky.social as steps make the round trip), `--accounts`
@@ -812,6 +815,10 @@ cover number, time, list and dataset, not game or project.
   A figure or a day is put into words through `utils/format.js` (`formatNum`,
   `dateInWords`), which keeps its formatters: `toLocaleString` and
   `toLocaleDateString` build one a call, which a long list feels.
+- **Times of day** go through `utils/timeOfDay.js` (D-60, architecture rule 25):
+  `clockTime(x)`, and `clockSpan(a, b)` for two said together. "4:47 PM" until the
+  account picks 24-hour (`timeFormat`), always the device's own clock; what is stored,
+  typed or exported stays `'HH:MM'` or ISO. Web only (iOS spec 00's I-161).
 - **Entries.** `number` entries upsert one datapoint/day via the deterministic per-day
   rkey (`utils/tid.js#deterministicEntryRkey`). **`time`, `list`, `dataset` and
   `game` are the exception:** they append with fresh TID rkeys (many per day). A
@@ -887,7 +894,7 @@ collections in your repo, public there whatever the tracker's Who can see
 it says, so those trackers are never in a space and their sheets say where
 a book or film is saved. Their searches go to Bookhive and Wikidata.
 
-**What else the private space keeps** (D-50): the theme, haptics, what new trackers
+**What else the private space keeps** (D-50): the theme, the time format, haptics, what new trackers
 start as, who can like and reply, Post to Bluesky as you log and the times set for
 check-ins (`…privateSettings`), private check-ins, a private tracker's running clock,
 boards, and photos on private entries. Moving one there deletes the public record;
@@ -973,8 +980,8 @@ app counts nothing.
   (`utils/keepHeld.js`), so one that brings nothing new changes no reference:
   a memo that says a day or a time names `useMinute()`'s Date in its dependencies
   (read again as the page is seen after a sleep or in another time zone), and one
-  that words figures names `useReader()` (`hooks/useReader.js`: units, whose pins,
-  locale).
+  that words figures or times names `useReader()` (`hooks/useReader.js`: units, whose pins,
+  locale, time format).
 - The snapshot's old localStorage value (`tracker-cache-v2-<did>`) is moved over
   once, and is still the snapshot where there is no IndexedDB or it doesn't
   answer; `status` is `idle`, the boot screen, until the snapshot has been read
@@ -1189,6 +1196,8 @@ Phase 32 is how a tracker's tile on the board is drawn (P32.1, P32.2, D-58), on 
 web only: Trackers, below.
 Phase 33 is a friend's card as one sitting (P33.1, P33.2, D-59), on the web, in
 the MCP server and in the iOS app's core.
+Phase 34 is times of day, 12-hour until the account picks 24-hour (P34.1, D-60), on
+the web only: Conventions, "Times of day", and the Time format row in Settings.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -2357,13 +2366,13 @@ field clears it; the blob is uploaded first, then the record rides the outbox),
 others' profiles through `hooks/useUserProfile.js`, and first run's profile step.
 
 **Settings and preferences.** A singleton `…preferences` record (rkey `self`;
-the consumer keeps only `bskyGraph` from it) holds `theme`, `haptics`, `units`, `defaultVisibility`,
+the consumer keeps only `bskyGraph` from it) holds `theme`, `timeFormat`, `haptics`, `units`, `defaultVisibility`,
 `defaultEngagement`, `showStreak`, `onboardedAt` and `autoShareEnabled` (the
 store writes it; the lexicon doesn't declare it yet), written through
 `trackerStore.savePreferences` (merge, outbox). Local storage is only the
 pre-paint copy of the theme (`index.html`'s inline script, `app/theme.js`); the
 record is the source of truth, applied by `app/effects/PreferencesSync.jsx`
-(theme, haptics). Five of them (`utils/privateSettings.js#PRIVATE_KEYS`) move to
+(theme, haptics). Six of them (`utils/privateSettings.js#PRIVATE_KEYS`) move to
 `…privateSettings` in the personal space (D-50), leaving `inPrivateSpace: true`: read
 `state.settings`, never `state.preferences`, for one, and ask `settingsSettled()`
 before taking an absence for the default. `hand`, `scheme`, `uiStyle`, `quickLog` and `navOrder` stay in
@@ -2373,7 +2382,7 @@ handedness, tab-order or colour-scheme setting. Keyboard shortcuts are per devic
 following, the level card and badges, then the settings rows) and `/settings`
 share `screens/settings/SettingsRows.jsx` (Check-ins, Pause check-ins, New
 trackers start as, Who can like and reply, Show my streak on my profile, Private
-spaces, Theme, Units, Keyboard shortcuts, Notifications, Blocked accounts, Your data,
+spaces, Theme, Units, Time format, Keyboard shortcuts, Notifications, Blocked accounts, Your data,
 Support the app, You were invited, Invite friends, Sign out; a row with nothing
 behind it is left out, and You shows Private spaces only where spaces work;
 every row is one line, its title and its value, never a line under them: what a

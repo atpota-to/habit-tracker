@@ -641,6 +641,12 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     null where the tracker can't be drawn so: the default is drawn then, and
     the sheet doesn't offer it. The landing keeps `tileModel`, so its chunk
     carries none of this.
+25. **A time of day is put into words in one place** (D-60):
+    `utils/timeOfDay.js`, `clockTime(x)` for one and `clockSpan(a, b)` for two
+    said together. The store keeps the reader's format there, as it keeps the
+    units viewer, so nothing is passed down; a memo that words a time names
+    `useReader()`. What is stored, typed or exported stays `'HH:MM'` or ISO.
+    `check-time-format` fails when another file under `src/` words one.
 
 ## Theme
 
