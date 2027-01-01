@@ -3972,6 +3972,12 @@ What the research could not confirm without Xcode, and what the build found:
   - Checked on Linux: `swift test --package-path ios/Packages/TrackerKit`, the whole suite, 6,258 tests in 519 suites,
     passing but the four `TypedNumberTests` checks that fail on Linux only; `BoardGroupsTests` has the new case,
     `theRestAloneIsUntitled`.
+  - **`main`'s core tests fail since, and not for this**: with `main` merged in (its #245 and #249), the suite is
+    6,262 tests with 30 more issues, all in `LexiconFixtureTests` and `LensRoundTripTests`, and they fail the same
+    with `main`'s own copies of the two files this changed. The lexicons gained `precision` (web D-54) and `tile`
+    (web D-58), which the Swift model has no property or lens for (`number: TrackerValue has no property for
+    precision`, `… for tile`, `#precision.unit` and `#main.tile` lists it doesn't map). Both are web only (I-155,
+    I-159), so the model has to be told of them, as fields it keeps and doesn't draw: not done here.
   - Not checked: the app was never built. No file of the app changed, so nothing was parsed either; what to look at
     on a Mac is in item 9 of [Next session](#next-session-start-here).
   - Not carried, and nothing to carry: the web's repair of a screen's file that didn't come (web spec §10.68). It is
