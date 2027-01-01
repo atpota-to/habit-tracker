@@ -10,9 +10,8 @@
 
 import { supabase } from './supabase.js'
 import { getProfiles } from './bskyService.js'
-import { loadLevels } from './levelingService.js'
-import { primeUserLevels } from '../hooks/useUserLevel.js'
 import { TRACKER_COLLECTIONS } from './trackerService.js'
+import { blockMemory } from '../utils/blockMemory.js'
 import { broadcastItemFields } from '../utils/feedItem.js'
 import { broadcastRoute } from '../utils/fieldPrivacy.js'
 import { headStart, pickUp } from '../utils/headStart.js'
@@ -65,32 +64,26 @@ async function allEdges(kind, ask) {
 
 // ---- moderation: block exclusion --------------------------------------------
 
-// The AppView's block rows on either side of `viewerDid`: `{ outgoing,
-// incoming }`, Sets of DIDs (accounts the viewer blocked, accounts that
-// blocked the viewer), read apart so a long list of yours never crowds out
-// who blocked you. `outgoing: false` leaves yours unread. Both are empty while
-// the AppView is dark. `onError` (optional) hears a read that failed, which
-// still answers empty, so a caller can tell "nobody" from "couldn't say" (and
-// not keep the answer).
-export async function loadBlockEdges(viewerDid, { onError = null, outgoing = true } = {}) {
-  const edges = { outgoing: new Set(), incoming: new Set() }
-  if (!supabase || !viewerDid) return edges
-  try {
-    const [theirs, mine] = await Promise.all([
-      allEdges('block', (from) => from.select('did').eq('subject_did', viewerDid).order('did')), // they blocked me
-      outgoing ? allEdges('block', (from) => from.select('subject_did').eq('did', viewerDid).order('subject_did')) : { data: [], error: null }, // I blocked them
-    ])
-    if (theirs.error || mine.error) {
-      onError?.(theirs.error || mine.error)
-      return edges
-    }
-    for (const r of theirs.data) if (r.did && r.did !== viewerDid) edges.incoming.add(r.did)
-    for (const r of mine.data) if (r.subject_did) edges.outgoing.add(r.subject_did)
-    return edges
-  } catch (e) {
-    onError?.(e)
-    return edges
-  }
+// One half of the AppView's block rows about `viewer`, asked once in two
+// minutes (utils/blockMemory.js): who blocked them ('incoming'), or who they
+// blocked ('outgoing'). Read apart, so a long list of yours never crowds out
+// who blocked you. Rejects when the read failed.
+async function askBlocks(half, viewer) {
+  if (!supabase) return new Set()
+  const { data, error } =
+    half === 'incoming'
+      ? await allEdges('block', (from) => from.select('did').eq('subject_did', viewer).order('did'))
+      : await allEdges('block', (from) => from.select('subject_did').eq('did', viewer).order('subject_did'))
+  if (error) throw error
+  return new Set(data.map((r) => (half === 'incoming' ? r.did : r.subject_did)).filter((d) => d && d !== viewer))
+}
+
+/** What this page knows of who blocked whom. */
+export const blocks = blockMemory(askBlocks)
+
+/** Forget what was read of other people: a sign-out, and an account leaving this device. */
+export function forgetPeople() {
+  blocks.forget()
 }
 
 // The set of DIDs to hide from `viewerDid` on social surfaces: the union of the
@@ -104,15 +97,37 @@ export async function loadBlockEdges(viewerDid, { onError = null, outgoing = tru
 // after an Unblock (offline, or before the consumer indexes the delete),
 // which would keep hiding someone you just unblocked. Until the store has
 // loaded them (a failed first load holds none) the AppView's outgoing rows
-// count too: hooks/useOwnRecords#ownBlockRead says which. `onError` as for
-// loadBlockEdges. Degrades to just `extra` when the AppView is dark. In order:
-// who blocked the viewer, then `extra` as it came (those who use this app
-// first), since a read can name only the first of a long list (excludeAuthors).
-export async function loadBlockExclusion(viewerDid, extra = [], { localOutgoing = false, onError = null } = {}) {
+// count too: hooks/useOwnRecords#ownBlockRead says which.
+//
+// `leftOut` answers with `{ known, whole }`: `known` is who can be named now,
+// so a read begun beside the question already leaves them out, and `whole` a
+// promise of everyone, which rejects when that couldn't be read. Nothing of
+// anyone's may be shown, or asked about further, until `whole` has answered.
+// Both are in this order: who blocked the viewer, then `extra` as it came
+// (those who use this app first), since a read can name only the first of a
+// long list (excludeAuthors). Just `extra` when the AppView is dark. `again`
+// (a Try again, a pull to refresh) asks whatever is held.
+function leftOut(viewerDid, extra = [], { localOutgoing = false, again = false } = {}) {
   const mine = (extra || []).filter(Boolean)
-  if (!supabase || !viewerDid) return new Set(mine)
-  const { outgoing, incoming } = await loadBlockEdges(viewerDid, { onError, outgoing: !localOutgoing })
-  return new Set([...incoming, ...mine, ...outgoing])
+  if (!supabase || !viewerDid) return { known: new Set(mine), whole: Promise.resolve(new Set(mine)) }
+  const all = (incoming, outgoing) => new Set([...(incoming || []), ...mine, ...(outgoing || [])])
+  const known = all(blocks.now('incoming', viewerDid), localOutgoing ? null : blocks.now('outgoing', viewerDid))
+  const whole = Promise.all([blocks.read('incoming', viewerDid, { again }), localOutgoing ? null : blocks.read('outgoing', viewerDid, { again })]).then(([incoming, outgoing]) => all(incoming, outgoing))
+  whole.catch(() => {}) // whoever waits for it hears it; nothing is left unheard
+  return { known, whole }
+}
+
+// The same as a plain Set. `onError` (optional) hears a read that failed,
+// which still answers with `extra` alone, so a caller can tell "nobody" from
+// "couldn't say" (and show nothing).
+export async function loadBlockExclusion(viewerDid, extra = [], { localOutgoing = false, onError = null, again = false } = {}) {
+  const { known, whole } = leftOut(viewerDid, extra, { localOutgoing, again })
+  try {
+    return await whole
+  } catch (e) {
+    onError?.(e)
+    return known
+  }
 }
 
 // The follow relationship between a viewer and a tracker owner, for engagement
@@ -146,58 +161,75 @@ function excludeAuthors(query, excludeSet) {
   return query
 }
 
-// One page of public activity, newest first, before `before`: `{ rows, error }`.
-// `narrow(query)` says whose. A row by someone in `exclude` is dropped, and
-// more are read in its place, so a page is short only when there is no more
-// (hooks/useFeed reads that as the end).
+// What a card reads of an entry, and no more: its record repeats most of these
+// columns, so only the two things that are nowhere else come out of it. No
+// column sql/026 or later added may be named (a read that names one fails where
+// that isn't applied): the whole route, its `trimmed` with it, is the record's.
+const ENTRY_COLS =
+  'uri,did,handle,tracker_uri,tracker_kind,entry_date,value,title,note,choice,fields,started_at,ended_at,created_at,indexed_at,images:record->images,recordRoute:record->route'
+
+const quoted = (v) => `"${String(v).replace(/["\\]/g, '\\$&')}"`
+// Everything after the entry `at` in the feeds' order: several can have been
+// indexed in the same moment, and then the address says which came first.
+const after = (q, { indexedAt, uri }) => q.lte('indexed_at', indexedAt).or(`indexed_at.lt.${quoted(indexedAt)},uri.lt.${quoted(uri)}`)
+
+// One page of public activity, newest first, from the entry after `before`
+// (`{ indexedAt, uri }`, the last item of the page before): `{ rows, error }`.
+// `narrow(query, out)` says whose. `exclude` is leftOut's: the first rows are
+// asked for beside the blocks, leaving out who can be named already, and none
+// is given back before they have answered. A row by someone in them is dropped
+// and more are read in its place, so a page is short only when there is no
+// more (hooks/useFeed reads that as the end). Rejects when the blocks couldn't
+// be read.
+//
+// The order and `backfill` are written as the index `feed_page` has them
+// (visibility public and backfill false, by indexed_at then uri, newest
+// first): asked any other way, a page reads past every imported row.
 const MOST_ROUNDS = 8
-async function feedRows({ narrow, exclude = new Set(), limit, before = null }) {
+async function feedRows({ narrow, exclude, limit, before = null }) {
   const rows = []
   let cursor = before
   for (let round = 0; round < MOST_ROUNDS; round++) {
     let q = supabase
       .from(FEED_VIEW)
-      .select('*')
+      .select(ENTRY_COLS)
       .eq('visibility', 'public')
-      .or('backfill.is.null,backfill.eq.false') // keep imported history out of the feed
+      .eq('backfill', false) // keep imported history out of the feed
       .order('indexed_at', { ascending: false })
+      .order('uri', { ascending: false })
       .limit(limit)
-    q = narrow(q)
-    if (cursor) q = q.lt('indexed_at', cursor)
-    const { data, error } = await q
+    q = narrow(q, round ? await exclude.whole : exclude.known)
+    if (cursor) q = after(q, cursor)
+    const [{ data, error }, out] = await Promise.all([q, exclude.whole])
     if (error) return { rows: [], error }
     const got = data || []
-    rows.push(...got.filter((r) => !exclude.has(r.did)))
+    rows.push(...got.filter((r) => !out.has(r.did)))
     if (got.length < limit || rows.length >= limit) break
-    cursor = got[got.length - 1].indexed_at
+    const last = got[got.length - 1]
+    cursor = { indexedAt: last.indexed_at, uri: last.uri }
   }
   return { rows: rows.slice(0, limit), error: null }
 }
 
 // ---- feeds ----------------------------------------------------------------
 
-// Global feed: everyone's public activity, newest first. `before` is an
-// indexed_at cursor (the last item of the previous page) for older pages.
-// `onError` (optional) hears a read that failed, which still answers empty,
-// so a screen can tell "couldn't load" from "nothing yet"; a block read that
-// failed fails the page too (it can't say who to leave out). `blockedDids`
-// and `localOutgoing` are loadBlockExclusion's (hooks/useOwnRecords
-// #ownBlockRead).
-export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], localOutgoing = false, limit = 40, before = null, onError = null } = {}) {
+// Global feed: everyone's public activity, newest first. `before` is the last
+// item of the page before, for older ones. `onError` (optional) hears a read
+// that failed, which still answers empty, so a screen can tell "couldn't load"
+// from "nothing yet"; a block read that failed fails the page too (it can't
+// say who to leave out). `blockedDids` and `localOutgoing` are
+// loadBlockExclusion's (hooks/useOwnRecords#ownBlockRead), and `again` asks who
+// blocked whom even when this page knows.
+export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], localOutgoing = false, limit = 40, before = null, again = false, onError = null } = {}) {
   if (!supabase) return []
   try {
-    let blockFailed = null
-    const exclude = await loadBlockExclusion(viewerDid, blockedDids, { localOutgoing, onError: (e) => (blockFailed = e) })
-    if (blockFailed) {
-      onError?.(blockFailed)
-      return []
-    }
-    const { rows, error } = await feedRows({ narrow: (q) => excludeAuthors(q, exclude), exclude, limit, before })
+    const exclude = leftOut(viewerDid, blockedDids, { localOutgoing, again })
+    const { rows, error } = await feedRows({ narrow: excludeAuthors, exclude, limit, before })
     if (error) {
       onError?.(error)
       return []
     }
-    return enrichEntries(rows, viewerDid, exclude)
+    return await enrichEntries(rows, viewerDid, await exclude.whole)
   } catch (e) {
     onError?.(e)
     return []
@@ -210,61 +242,68 @@ export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], local
 // falls back to the AppView graph. Returns { items, followingCount } so the
 // caller can tell "you follow nobody" from "your follows haven't logged yet".
 // `onError` as for loadGlobalFeed.
-export async function loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing = false, limit = 40, before = null, onError = null } = {}) {
+export async function loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing = false, limit = 40, before = null, again = false, onError = null } = {}) {
   if (!supabase) return { items: [], followingCount: (followees || []).filter(Boolean).length }
+  // Never surface a blocked account, even if followed.
+  let targets = [...new Set((followees || []).filter(Boolean))]
   try {
-    let blockFailed = null
-    const exclude = await loadBlockExclusion(did, blockedDids, { localOutgoing, onError: (e) => (blockFailed = e) })
-    if (blockFailed) {
-      onError?.(blockFailed)
-      return { items: [], followingCount: (followees || []).filter(Boolean).length }
+    const exclude = leftOut(did, blockedDids, { localOutgoing, again })
+    if (!targets.length) {
+      let unread = null
+      targets = await loadFollowingDids(did, { onError: (e) => (unread = e) })
+      if (unread) throw unread
     }
-    const targets = (
-      followees && followees.length
-        ? [...new Set(followees.filter(Boolean))]
-        : await loadFollowingDids(did)
-    ).filter((d) => !exclude.has(d)) // never surface a blocked account, even if followed
-    if (!targets.length) return { items: [], followingCount: targets.length }
+    const asked = targets.filter((d) => !exclude.known.has(d))
     // More people than fit a URL are read in several, a page of each, and the
     // newest of all of them are the page.
     const groups = []
-    for (let i = 0; i < targets.length; i += IN_URL) groups.push(targets.slice(i, i + IN_URL))
-    const pages = await Promise.all(groups.map((g) => feedRows({ narrow: (q) => q.in('did', g), limit, before })))
+    for (let i = 0; i < asked.length; i += IN_URL) groups.push(asked.slice(i, i + IN_URL))
+    const pages = await Promise.all(groups.map((g) => feedRows({ narrow: (q) => q.in('did', g), exclude, limit, before })))
+    const out = await exclude.whole
+    const followingCount = targets.filter((d) => !out.has(d)).length
     const error = pages.find((p) => p.error)?.error
     if (error) {
       onError?.(error)
-      return { items: [], followingCount: targets.length }
+      return { items: [], followingCount }
     }
-    const rows = pages.flatMap((p) => p.rows)
-    if (pages.length > 1) rows.sort((a, b) => (a.indexed_at < b.indexed_at ? 1 : a.indexed_at > b.indexed_at ? -1 : 0))
-    const items = await enrichEntries(rows.slice(0, limit), did, exclude)
-    return { items, followingCount: targets.length }
+    const items = await enrichEntries(newestOf(pages, limit), did, out)
+    return { items, followingCount }
   } catch (e) {
     onError?.(e)
-    return { items: [], followingCount: 0 }
+    return { items: [], followingCount: targets.length }
   }
 }
 
-// One user's public activity, newest first — the profile sheet's Activity tab.
-// Same query shape as the global feed, scoped to a single actor DID.
-// `onError` as for loadGlobalFeed.
-export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], localOutgoing = false, limit = 30, before = null, onError = null } = {}) {
+// The newest `limit` rows of several pages. Two of different pages indexed in
+// the same moment have no order here (the index's for addresses is its own), so
+// the page then ends after all of that moment rather than in the middle of it.
+function newestOf(pages, limit) {
+  const rows = pages.flatMap((p) => p.rows)
+  if (pages.length < 2) return rows
+  rows.sort((a, b) => (a.indexed_at < b.indexed_at ? 1 : a.indexed_at > b.indexed_at ? -1 : 0))
+  let end = limit
+  while (end < rows.length && rows[end].indexed_at === rows[limit - 1].indexed_at) end++
+  return rows.slice(0, end)
+}
+
+// One user's public activity, newest first: a profile's Check-ins tab. Same
+// query shape as the global feed, scoped to a single actor DID. `onError` as
+// for loadGlobalFeed.
+export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], localOutgoing = false, limit = 30, before = null, again = false, onError = null } = {}) {
   if (!supabase || !did) return []
   try {
-    let blockFailed = null
-    const exclude = await loadBlockExclusion(viewerDid, blockedDids, { localOutgoing, onError: (e) => (blockFailed = e) })
-    if (blockFailed) {
-      onError?.(blockFailed)
+    const exclude = leftOut(viewerDid, blockedDids, { localOutgoing, again })
+    // If the profile being viewed is on either side of a block, show nothing.
+    if (exclude.known.has(did)) {
+      await exclude.whole
       return []
     }
-    // If the profile being viewed is on either side of a block, show nothing.
-    if (exclude.has(did)) return []
-    const { rows, error } = await feedRows({ narrow: (q) => q.eq('did', did), limit, before })
+    const { rows, error } = await feedRows({ narrow: (q) => q.eq('did', did), exclude, limit, before })
     if (error) {
       onError?.(error)
       return []
     }
-    return enrichEntries(rows, viewerDid, exclude)
+    return await enrichEntries(rows, viewerDid, await exclude.whole)
   } catch (e) {
     onError?.(e)
     return []
@@ -312,18 +351,15 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
   const entryUris = rows.map((e) => e.uri)
   const actorDids = [...new Set(rows.map((e) => e.did).filter(Boolean))]
 
-  const [trackersRes, likesRes, commentsRes, profiles, levels, supporters] = await Promise.all([
+  const [trackersRes, likesRes, commentsRes, profiles, supporters] = await Promise.all([
     trackerUris.length
       ? supabase.from(TRACKER_TABLE).select('uri,name,icon,kind,input_method,unit,scale,color,fields,engagement,record').in('uri', trackerUris)
       : Promise.resolve({ data: [] }),
     supabase.from(LIKE_TABLE).select('subject,did').in('subject', entryUris),
     supabase.from(COMMENT_TABLE).select('subject,did').eq('visibility', 'public').in('subject', entryUris),
     getProfiles(actorDids),
-    loadLevels(actorDids), // author levels for the level badge on each card
     loadSupporterSet(actorDids),
   ])
-  // Cache so per-DID chips elsewhere (e.g. reply threads) don't re-fetch.
-  primeUserLevels(levels)
 
   const trackerByUri = Object.fromEntries((trackersRes.data || []).map((t) => [t.uri, t]))
   const hidden = (d) => excludeDids && excludeDids.size && excludeDids.has(d) // a blocked actor's engagement
@@ -347,7 +383,6 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
     // so do the goal and the rating scale a card's words need.
     const tr = t.record || {}
     const p = profiles.get(e.did) || {}
-    const lvl = levels.get(e.did) || null
     return {
       id: e.uri,
       uri: e.uri, // the entry at-uri = like/comment subject
@@ -355,8 +390,6 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       actorHandle: p.handle || e.handle || null,
       actorName: p.displayName || p.handle || e.handle || null,
       actorAvatar: p.avatar || '',
-      actorXp: lvl ? lvl.xp : null, // null → no badge (undeployed / no activity)
-      actorFlair: lvl ? lvl.equippedBadge : '',
       actorSupporter: supporters.has(e.did),
       trackerUri: e.tracker_uri,
       // The parent tracker's engagement gate (who may like/comment); null = the
@@ -368,7 +401,7 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       inputMethod: t.input_method || null,
       fieldSchema: t.fields || null, // dataset field definitions (labels/scale)
       // This row's dataset field values, its public columns' only (P8.3).
-      fields: broadcastItemFields(t.fields || tr.fields, e.fields || e.record?.fields) || null,
+      fields: broadcastItemFields(t.fields || tr.fields, e.fields) || null,
       name: t.name || 'a tracker',
       icon: t.icon || '',
       // The tracker's colour (its label id, utils/labels.js). The column is
@@ -398,16 +431,16 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
       // A time session's real bounds (sql/022). The Friends feed orders by
       // `createdAt` and reads these only as a fallback
       // (utils/friendsFeed.js#itemTime).
-      startedAt: e.started_at || e.record?.startedAt || null,
-      endedAt: e.ended_at || e.record?.endedAt || null,
-      images: e.record?.images || [], // attached image blob refs (full record rides the jsonb column)
+      startedAt: e.started_at || null,
+      endedAt: e.ended_at || null,
+      images: e.images || [], // attached image blob refs, out of the record
       createdAt: e.created_at || e.indexed_at,
       indexedAt: e.indexed_at,
       likeCount: likeCount[e.uri] || 0,
       likedByMe: !!likedByMe[e.uri],
       commentCount: commentCount[e.uri] || 0,
-      // A public route only (P8.6): from the whole record (its `trimmed`
-      // with it), never a part, which no AppView row can hold.
+      // A public route only (P8.6): the record's (its `trimmed` with it),
+      // never a part's, which no AppView row can hold.
       ...routeOfRow(t, tr, e),
     }
   })
@@ -416,8 +449,8 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
 // `{ route: <polyline> }` for an entry row whose record carries a public
 // route its tracker still shows, else `{}`.
 function routeOfRow(t, tr, e) {
-  if (!t?.uri || !e?.record?.route) return {}
-  const r = broadcastRoute({ uri: t.uri, value: tr }, { value: e.record })
+  if (!t?.uri || !e?.recordRoute) return {}
+  const r = broadcastRoute({ uri: t.uri, value: tr }, { value: { route: e.recordRoute } })
   return r ? { route: r.polyline } : {}
 }
 
@@ -505,8 +538,8 @@ export async function loadFollowCounts(did, { onError = null } = {}) {
 // (`localOutgoing` as for loadBlockExclusion). `onError` (optional) hears a
 // read that failed (the likes, the comments or the blocks), which still
 // answers empty, so a thread can say it couldn't load instead of reading as
-// nobody having answered.
-export async function loadEngagement(subjectUri, viewerDid = null, blockedDids = [], { localOutgoing = false, onError = null } = {}) {
+// nobody having answered. `again` as for the feeds.
+export async function loadEngagement(subjectUri, viewerDid = null, blockedDids = [], { localOutgoing = false, again = false, onError = null } = {}) {
   if (!supabase || !subjectUri) return { likeCount: 0, likedByMe: false, comments: [] }
   let failed = null
   const heard = (e) => {
@@ -514,7 +547,7 @@ export async function loadEngagement(subjectUri, viewerDid = null, blockedDids =
   }
   try {
     const [exclude, [likesRes, commentsRes]] = await Promise.all([
-      loadBlockExclusion(viewerDid, blockedDids, { localOutgoing, onError: heard }),
+      loadBlockExclusion(viewerDid, blockedDids, { localOutgoing, again, onError: heard }),
       Promise.all([
         supabase.from(LIKE_TABLE).select('did').eq('subject', subjectUri),
         supabase
@@ -560,10 +593,11 @@ export async function loadEngagement(subjectUri, viewerDid = null, blockedDids =
 // loadEngagement does, with `failed`. `again` (a Try again) always asks.
 const engagementKey = (uri, viewerDid, { blockedDids = [], localOutgoing = false } = {}) => ['engagement', uri, viewerDid || '', localOutgoing ? 'whole' : '', ...[...blockedDids].sort()].join(' ')
 
-async function askEngagement(uri, viewerDid, { blockedDids = [], localOutgoing = false } = {}) {
+async function askEngagement(uri, viewerDid, { blockedDids = [], localOutgoing = false } = {}, again = false) {
   let failed = false
   const e = await loadEngagement(uri, viewerDid, blockedDids, {
     localOutgoing,
+    again,
     onError: () => {
       failed = true
     },
@@ -577,7 +611,7 @@ export function beginEngagement(uri, viewerDid, blocks) {
 }
 
 export function readEngagement(uri, viewerDid, blocks, { again = false } = {}) {
-  const ask = () => askEngagement(uri, viewerDid, blocks)
+  const ask = () => askEngagement(uri, viewerDid, blocks, again)
   return again ? ask() : pickUp(engagementKey(uri, viewerDid, blocks), ask)
 }
 

@@ -4,9 +4,9 @@ import { supabase } from '../services/supabase.js'
 import { useOnline } from '../state/syncStore.js'
 
 // Another user's level, read from the AppView and cached module-wide so the same
-// DID isn't re-fetched across cards. For lists of DIDs prefer batching via
-// levelingService.loadLevels; this is for one-off chips and a profile's
-// Badges tab.
+// DID isn't re-fetched: for the chips (a profile's head, the people a challenge
+// invited) and a profile's Badges tab. Feed cards draw no level, so nothing
+// asks for a page of people's.
 //
 //   const { level, loading, failed, retrying, retry } = useUserLevel(did)
 //
@@ -17,11 +17,6 @@ import { useOnline } from '../state/syncStore.js'
 // (`retrying` while it does), and so do the next mount and coming back
 // online.
 const cache = new Map() // did -> { xp, equippedBadge } | null
-
-export function primeUserLevels(map) {
-  if (!map) return
-  for (const [did, val] of map) cache.set(did, val)
-}
 
 export function useUserLevel(did) {
   const [state, setState] = useState(() => ({ did, failed: false }))

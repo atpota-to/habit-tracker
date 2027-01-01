@@ -1569,28 +1569,35 @@ the two URL helpers.
 Every read but `loadRelationship` and `loadSupporterSet` takes an optional
 `onError` (in its options object): a read that failed still answers empty
 and `onError` hears it, so a screen can tell "couldn't load" from "nothing
-yet". The feeds and `loadEngagement` read the blocks first, with
-`blockedDids` and `localOutgoing` from `ownBlockRead()` (§1.3); a block read
-that failed fails the read it guards, since it can't say whom to leave out.
+yet". The feeds and `loadEngagement` read the blocks beside their own rows,
+with `blockedDids` and `localOutgoing` from `ownBlockRead()` (§1.3), and give
+nothing back, nor ask anything about the rows, until the blocks have answered;
+a block read that failed fails the read it guards, since it can't say whom to
+leave out. The blocks are kept in memory for two minutes (`blocks`,
+`utils/blockMemory.js`), one answer for every screen, feed, thread and
+Notifications; `again: true` (a Try again, a pull) asks whatever is held, and a
+failure is never held.
 
 | Call | Returns | Dark |
 |---|---|---|
-| `loadGlobalFeed({ viewerDid, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `FeedItem[]`, public ones of public trackers (all three feeds read `trackerapp_feed_entries`, `sql/033`), non-backfill, newest `indexed_at` first, blocked authors removed | `[]` |
-| `loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `{ items, followingCount }` (pass `graph.follows`) | `{ items: [], followingCount: followees.length }` |
-| `loadUserFeed({ did, viewerDid, blockedDids, localOutgoing, limit = 30, before, onError })` | `FeedItem[]` (`[]` if blocked either way) | `[]` |
-| `loadEngagement(subjectUri, viewerDid, blockedDids, { localOutgoing, onError })` | `{ likeCount, likedByMe, comments: [{ uri, did, handle, text, createdAt }] }` | zeros |
+| `loadGlobalFeed({ viewerDid, blockedDids = [], localOutgoing, limit = 40, before = null, again, onError })` | `FeedItem[]`, public ones of public trackers (all three feeds read `trackerapp_feed_entries`, `sql/033`), non-backfill, newest `indexed_at` first (then by address, so several indexed in one moment have an order), blocked authors removed | `[]` |
+| `loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing, limit = 40, before = null, again, onError })` | `{ items, followingCount }` (pass `graph.follows`) | `{ items: [], followingCount: followees.length }` |
+| `loadUserFeed({ did, viewerDid, blockedDids, localOutgoing, limit = 30, before, again, onError })` | `FeedItem[]` (`[]` if blocked either way) | `[]` |
+| `loadEngagement(subjectUri, viewerDid, blockedDids, { localOutgoing, again, onError })` | `{ likeCount, likedByMe, comments: [{ uri, did, handle, text, createdAt }] }` | zeros |
 | `beginEngagement(uri, viewerDid, blocks)`, `readEngagement(uri, viewerDid, blocks, { again })` | the same read begun by a page while its record is still being read (returns what lets go of it), and its answer, with `failed` (§6.9) | nothing begun; zeros |
 | `loadRelationship(viewerDid, ownerDid)` | `{ viewerFollowsOwner, ownerFollowsViewer }` (bool \| null) | both null (deny) |
 | `loadFollowCounts(did, { onError })` | `{ followers, following }` | `{ 0, 0 }`: show "Not available yet" rather than a false 0 |
 | `loadFollowerDids(did, limit = 200, { onError })`, `loadFollowingDids(did, { onError })` | DID[] | `[]` |
 | `loadPublicTrackers(did, limit = 30, { onError })` | discovery rows (§3.15) | `[]` |
 | `loadSupporterSet(dids)` | `Set<did>` | empty Set |
-| `loadBlockEdges(viewerDid, { onError })` | `{ outgoing, incoming }`, Sets of DIDs (who you blocked, who blocked you) | both empty |
-| `loadBlockExclusion(viewerDid, extra = [], { localOutgoing = false, onError })` | `Set<did>` (blocks both ways; with `localOutgoing` only who blocked you, since your own come from the store and an Unblock must count at once; until the store's blocks are known the AppView's outgoing rows count too). `hooks/useChallengeBlocks(viewerDid)` is the cached both-ways set screens use; `useBlockedBy(viewerDid, owner)` → `{ known, blocked, iBlocked, failed, busy, retry }` is one account's side of it (`blocked`: they blocked you; `iBlocked`: the AppView's row of your block, counted only while the store's aren't known; `busy` while the read runs, a Try again after a failure included). A screen about someone else (their profile and its people lists, their tracker, their check-in) shows nothing of theirs until `known`, and fails closed when `failed` (owner, 2026-10-20) | `Set(extra)` |
+| `blocks.read(half, viewerDid, { again })`, `blocks.now(…)`, `blocks.last(…)`, `blocks.unblocked(did)` | a Set of DIDs: who blocked you (`'incoming'`) or whom you blocked (`'outgoing'`). `read` rejects when it couldn't be read; `now` is what is held, or null; `last` the same whatever its age; an Unblock calls `unblocked`, so the AppView's row of it stops counting at once | an empty Set |
+| `forgetPeople()` | forgets what was read of other people: a sign-out, an account leaving this device | |
+| `loadBlockExclusion(viewerDid, extra = [], { localOutgoing = false, again, onError })` | `Set<did>` (blocks both ways; with `localOutgoing` only who blocked you, since your own come from the store and an Unblock must count at once; until the store's blocks are known the AppView's outgoing rows count too). `hooks/useChallengeBlocks(viewerDid)` is the cached both-ways set screens use; `useBlockedBy(viewerDid, owner)` → `{ known, blocked, iBlocked, failed, busy, retry }` is one account's side of it (`blocked`: they blocked you; `iBlocked`: the AppView's row of your block, counted only while the store's aren't known; `busy` while the read runs, a Try again after a failure included). A screen about someone else (their profile and its people lists, their tracker, their check-in) shows nothing of theirs until `known`, and fails closed when `failed` (owner, 2026-10-20) | `Set(extra)` |
 | `FEED_SUBJECT_COLLECTION` | `TRACKER_COLLECTIONS.entry` | |
 
-Paging: page size N; `hasMore = page.length === N`; next
-`before = items.at(-1).indexedAt`; dedupe appended items by `id`. Always pass
+Paging: page size N; `hasMore = page.length >= N`; next
+`before = items.at(-1)`, the last item itself (its `indexedAt` and `uri` are
+the cursor); dedupe appended items by `id`. Always pass
 `...ownBlockRead()` (the store's blocks, and whether they are the whole of
 them). A long list goes in several reads: the Following feed asks 150
 followees at a time and takes the newest of all, and a page that leaves out
@@ -1602,7 +1609,7 @@ AppView without them, from this app's own tables.
 ### 3.3 `services/levelingService.js` (AV)
 
 `loadLevel(did, { onError })` → `{ did, handle, xp, equippedBadge } | null`;
-`loadLevels(dids)` → `Map`; `loadLeaderboard({ limit = 50, onError })` →
+`loadLeaderboard({ limit = 50, onError })` →
 level rows by XP (xp > 0 only), dark `[]`. Join names with `getProfiles`.
 Paging is client-side over the 50.
 
@@ -1883,10 +1890,10 @@ and the cold activity mapper `feedItemFromRecords`):
 
 ```js
 { id, uri /* entry at-uri = like and reply subject */, actorDid, actorHandle, actorName, actorAvatar,
-  actorXp, actorFlair, actorSupporter, trackerUri, engagement /* null = everyone (the tracker sets none) */,
+  actorSupporter, trackerUri, engagement /* null = everyone (the tracker sets none) */,
   substrate, inputMethod, fieldSchema, fields, name, icon, color, unit, scale, dimension?, unitOverride?, precision? /* a measured amount's, D-24, D-54 */,
   goal, rating /* the tracker's, from its record */, date, value,
-  title, note, choice, startedAt, endedAt, images, createdAt, indexedAt /* cursor */,
+  title, note, choice, startedAt, endedAt, images, createdAt, indexedAt /* with uri, the cursor */,
   likeCount, likedByMe, commentCount,
   route? /* a workout's PUBLIC route's polyline only (P8.6): fieldPrivacy.js#broadcastRoute over the entry's record */ }
 // myFeedItems adds: result, type ('entry'|'milestone'), rkey, total, mine: true, tracker, entry
@@ -3669,8 +3676,7 @@ Imports to preserve that cross module boundaries:
 `state/notificationStore.js` reads `trackerStore.blockedDids()`;
 `hooks/useSpaceLeaderboard.js` reads `trackerStore.spaceOf`;
 `services/notificationService.js` uses `feedService.loadBlockExclusion` and
-`hooks/useOwnRecords.js#ownRecordsNow` (a service importing a hook module, as
-`feedService` does with `useUserLevel.js#primeUserLevels`);
+`hooks/useOwnRecords.js#ownRecordsNow` (a service importing a hook module);
 `state/trackerStore.js` subscribes to `spaceStore` and imports `shareStore`,
 `syncStore`, `toastStore`, `outbox`, `checkinDevice` and `uiStore`;
 `state/checkinDevice.js` imports `services/pushService.js` (sign-out drops the

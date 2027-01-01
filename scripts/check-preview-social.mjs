@@ -412,7 +412,7 @@ await check('today (D1, D11, DD5): Mira 20:06 to 20:12, Sam 19:10 to 19:15, Jona
   const { data } = await from('trackerapp_entry_records')
     .select('*')
     .eq('visibility', 'public')
-    .or('backfill.is.null,backfill.eq.false')
+    .eq('backfill', false)
     .in('did', followees)
     .gte('entry_date', '2026-10-17')
     .order('indexed_at', { ascending: false })
@@ -495,6 +495,22 @@ await check("HIDDEN: All, Following and Mira's profile never show her unlisted M
   // …and they are there to hide: the table holds every one of them.
   const { data } = await from('trackerapp_entry_records').select('did,tracker_uri,visibility').or(`tracker_uri.eq.${mood.uri},did.eq.${BLOCKED_DIDS[0]},did.eq.${BLOCKER}`)
   eq([...new Set(data.map((e) => `${e.did === MIRA ? 'mira' : e.did === BLOCKER ? 'blocker' : 'blocked-one'} ${e.visibility}`))].sort(), ['blocked-one public', 'blocker public', 'mira unlisted'])
+})
+
+// The cursor in PostgREST's own words, through the real client: what follows
+// an entry in the feeds' order, its address in quotes.
+await check('All, seven at a time, is All: every check-in once and in order', async () => {
+  const load = (limit, before) => feed.loadGlobalFeed({ viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit, before })
+  const whole = (await load(500)).map((i) => i.uri)
+  ok(whole.length > 60, `${whole.length} check-ins`)
+  const paged = []
+  let before = null
+  do {
+    const page = await load(7, before)
+    paged.push(...page.map((i) => i.uri))
+    before = page.length === 7 ? page[6] : null
+  } while (before)
+  eq(paged, whole)
 })
 
 // D-38 (sql/033): Mira takes Run off her profile. Its public check-ins are

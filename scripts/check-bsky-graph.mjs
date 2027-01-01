@@ -13,7 +13,9 @@
  *     app.bsky record), a read that fails, another account;
  *   - services/feedService.js over a fake AppView: the edge views, the tables
  *     where sql/032 isn't applied, long lists in several reads, a page filled
- *     past the people left out;
+ *     past the people left out; a page asked for beside the blocks and never
+ *     given back without them, pages that meet at one moment, what a page asks
+ *     for; utils/blockMemory.js, what it keeps and for how long;
  *   - only XP, the export and Delete account read the store's own `follows`
  *     and `blocks`: every screen reads `graph`.
  *
@@ -24,6 +26,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as B from '../src/utils/bskyGraph.js'
 import { graphCols } from '../jetstream-consumer/src/collections.js'
+import { BLOCKS_MS, blockMemory } from '../src/utils/blockMemory.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const esbuild = await import('esbuild').catch(() => null)
@@ -167,6 +170,65 @@ await check('only XP, the export and Delete account read the store’s own recor
   }
 })
 
+/* ------------------------------------------- who blocked whom, kept a moment */
+
+await check('blocks: asked once however many ask, for two minutes, and a failure is never an answer', async () => {
+  let at = 1000
+  let asked = []
+  let answer = async () => new Set([RUDE])
+  const M = blockMemory((half, who) => (asked.push(`${half} ${who.slice(8)}`), answer(half)), { now: () => at })
+  eq([M.now('incoming', ME), M.last('incoming', ME)], [null, null], 'not read yet is not nobody')
+  const [a, b] = await Promise.all([M.read('incoming', ME), M.read('incoming', ME)])
+  ok(a === b && a.has(RUDE), 'shared')
+  await M.read('incoming', ME)
+  eq(asked, ['incoming me'])
+  ok(M.now('outgoing', ME) === null && M.now('incoming', KIM) === null, 'one half, and one person’s')
+  at += BLOCKS_MS - 1
+  ok(M.now('incoming', ME) === a, 'two minutes')
+  at += 1
+  ok(M.now('incoming', ME) === null && M.last('incoming', ME) === a, 'past them it is asked again, and a screen drawn by it keeps it until then')
+  ok((await M.read('incoming', ME)) === a && asked.length === 2, 'the same people: the same Set, so nothing worked out from it is worked out again')
+  answer = async () => {
+    throw new Error('503')
+  }
+  let heard = 0
+  await M.read('incoming', ME, { again: true }).catch(() => heard++)
+  ok(heard === 1 && asked.length === 3 && M.now('incoming', ME) === a, 'Try again asks; what was known is still known')
+  at += BLOCKS_MS
+  await M.read('incoming', ME).catch(() => heard++)
+  ok(heard === 2 && M.now('incoming', ME) === null, 'and a failure leaves nothing to go by')
+  at -= 10 * BLOCKS_MS
+  eq(M.now('incoming', ME), null, 'a clock set back makes none of it younger')
+})
+
+await check('blocks: one you took back counts at once, whatever the index still says; an old answer never lands over a newer one', async () => {
+  let at = 1000
+  const due = []
+  const M = blockMemory(() => new Promise((yes) => due.push(yes)), { now: () => at })
+  const first = M.read('outgoing', ME)
+  due.shift()(new Set([RUDE, JO]))
+  await first
+  M.unblocked(JO)
+  eq(names(M.now('outgoing', ME)), 'rude')
+  at += BLOCKS_MS
+  const next = M.read('outgoing', ME)
+  due.shift()(new Set([RUDE, JO])) // the delete hasn't reached the index
+  eq([names(await next), names(M.now('outgoing', ME))], ['rude', 'rude'], 'nor in the next answer')
+  const old = M.read('incoming', ME)
+  at += 10
+  const fresh = M.read('incoming', ME, { again: true })
+  due[1](new Set([KIM]))
+  await fresh
+  due[0](new Set())
+  await old
+  eq(names(M.now('incoming', ME)), 'kim')
+  const late = M.read('incoming', KIM)
+  M.forget()
+  due[2](new Set([JO]))
+  await late
+  eq([M.last('incoming', KIM), M.last('incoming', ME), M.last('outgoing', ME)], [null, null, null], 'a sign-out: nothing stays, and nothing comes after it')
+})
+
 /* ------------------------------------------------------------- the store */
 
 const STUBS = {
@@ -188,8 +250,6 @@ export async function countOps(did) { return (await getOps(did)).length }
   'src/services/bskyGraphService.js': `export const readBskyList = (...a) => globalThis.__bsky.read(...a)\nexport const accountsHere = (...a) => globalThis.__bsky.here(...a)\n`,
   'src/services/supabase.js': 'export const supabase = globalThis.__supabase ?? null',
   'src/services/bskyService.js': 'export const getProfiles = async () => new Map()\nexport const getProfile = async () => null',
-  'src/services/levelingService.js': 'export const loadLevels = async () => new Map()',
-  'src/hooks/useUserLevel.js': 'export const primeUserLevels = () => {}',
 }
 async function bundle(rel, names) {
   const stubs = Object.fromEntries(names.map((k) => [path.join(ROOT, k), STUBS[k]]))
@@ -369,40 +429,48 @@ else {
   /* ----------------------------------------------------------- the feeds */
 
   /** PostgREST in few words: `tables` maps a name to rows; a name not there is missing. */
-  const appView = (tables, asked = []) => ({
+  const appView = (tables, asked = [], wait = null) => ({
     from(table) {
-      const q = { table, filters: [], order: [], limit: 1000, from: 0, head: false }
+      const q = { table, filters: [], order: [], eq: {}, limit: 1000, from: 0, head: false }
       const run = () => {
-        asked.push(q)
         const rows = tables[table]
         if (!rows) return q.head ? { data: null, count: null, error: null, status: 204 } : { data: null, error: { code: 'PGRST205', message: 'no table' } }
         let out = rows.filter((r) => q.filters.every((f) => f(r)))
-        for (const [c, asc] of q.order) out = [...out].sort((a, b) => (a[c] < b[c] ? -1 : a[c] > b[c] ? 1 : 0) * (asc ? 1 : -1))
+        for (const [c, asc] of [...q.order].reverse()) out = [...out].sort((a, b) => (a[c] < b[c] ? -1 : a[c] > b[c] ? 1 : 0) * (asc ? 1 : -1))
         const count = out.length
         out = out.slice(q.from, q.from + Math.min(q.limit, 1000))
         return q.head ? { data: null, count, error: null } : { data: out, count, error: null }
       }
       const list = (v) => (Array.isArray(v) ? v : v.slice(1, -1).split(','))
+      // A cursor's half of it: `indexed_at.lt."…",uri.lt."…"`.
+      const either = (s) => {
+        const any = [...s.matchAll(/(\w+)\.lt\."([^"]*)"/g)]
+        if (!any.length) throw new Error(`or(${s})`)
+        return (r) => any.some(([, c, v]) => r[c] < v)
+      }
       const api = {
-        select: (_c, o) => ((q.head = !!o?.head), api),
-        eq: (c, v) => (q.filters.push((r) => r[c] === v), api),
-        lt: (c, v) => (q.filters.push((r) => r[c] < v), api),
+        select: (c, o) => ((q.select = c), (q.head = !!o?.head), api),
+        eq: (c, v) => ((q.eq[c] = v), q.filters.push((r) => r[c] === v), api),
+        lte: (c, v) => (q.filters.push((r) => r[c] <= v), api),
         in: (c, v) => ((q.in = Math.max(q.in || 0, v.length)), q.filters.push((r) => v.includes(r[c])), api),
         not: (c, _op, v) => ((q.in = list(v).length), q.filters.push((r) => !list(v).includes(r[c])), api),
-        or: () => api,
+        or: (s) => (q.filters.push(either(s)), api),
         order: (c, o) => (q.order.push([c, o?.ascending !== false]), api),
         limit: (n) => ((q.limit = n), api),
         range: (a, b) => ((q.from = a), (q.limit = b - a + 1), api),
-        then: (yes, no) => Promise.resolve().then(run).then(yes, no),
+        then: (yes, no) => {
+          asked.push(q)
+          return Promise.resolve(wait?.(q)).then(run).then(yes, no)
+        },
       }
       return api
     },
   })
-  const feeds = async (tables, asked) => {
-    globalThis.__supabase = appView(tables, asked)
-    return bundle('src/services/feedService.js', ['src/services/supabase.js', 'src/services/bskyService.js', 'src/services/levelingService.js', 'src/hooks/useUserLevel.js'])
+  const feeds = async (tables, asked, wait) => {
+    globalThis.__supabase = appView(tables, asked, wait)
+    return bundle('src/services/feedService.js', ['src/services/supabase.js', 'src/services/bskyService.js'])
   }
-  const entry = (did, n) => ({ did, uri: `at://${did}/e/${n}`, visibility: 'public', tracker_uri: null, indexed_at: `2026-12-${String(1 + Math.floor(n / 1000)).padStart(2, '0')}T${String(Math.floor((n % 1000) / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}:00Z`, record: {} })
+  const entry = (did, n) => ({ did, uri: `at://${did}/e/${n}`, visibility: 'public', backfill: false, tracker_uri: null, indexed_at: `2026-12-${String(1 + Math.floor(n / 1000)).padStart(2, '0')}T${String(Math.floor((n % 1000) / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}:00Z` })
   const rest = { trackerapp_like_records: [], trackerapp_comment_records: [], trackerapp_supporters: [], trackerapp_tracker_records: [] }
 
   await check('the feeds: follows and blocks from both sources, or this app’s own before sql/032', async () => {
@@ -433,8 +501,110 @@ else {
     // You block the 300 newest: more than one address names.
     const page = await F.loadGlobalFeed({ viewerDid: ME, blockedDids: crowd.slice(100), localOutgoing: true, limit: 40 })
     eq([page.length, page[0].uri], [40, 'at://did:plc:c99/e/99'], 'the page is filled past them')
-    const next = await F.loadGlobalFeed({ viewerDid: ME, blockedDids: crowd.slice(100), localOutgoing: true, limit: 40, before: page[39].indexedAt || entry('x', 60).indexed_at })
+    const next = await F.loadGlobalFeed({ viewerDid: ME, blockedDids: crowd.slice(100), localOutgoing: true, limit: 40, before: page[39] })
     ok(next.length > 0 && next.every((i) => Number(i.uri.split('/').pop()) < 60), 'and the next goes on from there')
+  })
+
+  const views = { trackerapp_follow_edges: [], trackerapp_block_edges: [] }
+  const rows = (asked) => asked.filter((q) => q.table === 'trackerapp_feed_entries')
+  const blockReads = (asked) => asked.filter((q) => q.table === 'trackerapp_block_edges').length
+  const own = { blockedDids: [], localOutgoing: true }
+
+  await check('the feeds: the entries are asked for beside the blocks, and nothing more, nor shown, until those have answered', async () => {
+    const tables = { ...rest, ...views, trackerapp_block_edges: [{ did: RUDE, subject_did: ME }], trackerapp_feed_entries: [entry(RUDE, 3), entry(MIRA, 2), entry(RUDE, 1), entry(JO, 0)] }
+    for (const [name, load] of [
+      ['All', (F) => F.loadGlobalFeed({ viewerDid: ME, ...own })],
+      ['Following', async (F) => {
+        const got = await F.loadFollowingFeed({ did: ME, followees: [MIRA, RUDE, JO], ...own })
+        eq(got.followingCount, 2, 'who blocked you isn’t counted either')
+        return got.items
+      }],
+    ]) {
+      const asked = []
+      let say
+      const said = new Promise((r) => (say = r))
+      const F = await feeds(tables, asked, (q) => (q.table === 'trackerapp_block_edges' ? said : null))
+      let done = false
+      const page = load(F).then((items) => ((done = true), items))
+      await new Promise((r) => setTimeout(r, 20))
+      eq([rows(asked).length, blockReads(asked), asked.length, done], [1, 1, 2, false], `${name}: both out, nothing else`)
+      say()
+      eq((await page).map((i) => i.actorDid), [MIRA, JO], name)
+      ok(asked.every((q) => q.table === 'trackerapp_feed_entries' || !(q.eq.subject || '').includes(RUDE)), 'nobody asks about what they wrote')
+      const before = blockReads(asked)
+      await F.loadGlobalFeed({ viewerDid: ME, ...own })
+      await F.loadEngagement(`at://${MIRA}/e/2`, ME, [], { localOutgoing: true })
+      eq(blockReads(asked), before, 'the next page, and a thread, go by the same answer')
+      await F.loadGlobalFeed({ viewerDid: ME, ...own, again: true })
+      eq(blockReads(asked), before + 1, 'Try again doesn’t')
+    }
+    const F = await feeds(tables)
+    eq(await F.loadUserFeed({ did: RUDE, viewerDid: ME, ...own }), [], 'their own page')
+  })
+
+  await check('the feeds: blocks that couldn’t be read throw the page away', async () => {
+    const asked = []
+    let down = true
+    const tables = { ...rest, ...views, trackerapp_feed_entries: [entry(MIRA, 1)] }
+    const F = await feeds(tables, asked, (q) => {
+      if (down && q.table === 'trackerapp_block_edges') throw new Error('503')
+    })
+    let failed = 0
+    const onError = () => failed++
+    eq([await F.loadGlobalFeed({ viewerDid: ME, ...own, onError }), await F.loadFollowingFeed({ did: ME, followees: [MIRA], ...own, onError }), await F.loadUserFeed({ did: MIRA, viewerDid: ME, ...own, onError }), failed], [[], { items: [], followingCount: 1 }, [], 3])
+    ok(asked.every((q) => ['trackerapp_block_edges', 'trackerapp_feed_entries'].includes(q.table)), 'nothing was asked about it')
+    down = false
+    eq((await F.loadGlobalFeed({ viewerDid: ME, ...own, onError })).length, 1, 'and the failure isn’t remembered')
+  })
+
+  await check('the feeds: many people who blocked you, and the page is still filled past them', async () => {
+    const crowd = Array.from({ length: 200 }, (_, i) => `did:plc:c${i}`)
+    const tables = { ...rest, ...views, trackerapp_block_edges: crowd.slice(40).map((did) => ({ did, subject_did: ME })), trackerapp_feed_entries: crowd.map((d, i) => entry(d, i)) }
+    const F = await feeds(tables)
+    const page = await F.loadGlobalFeed({ viewerDid: ME, ...own, limit: 30 })
+    eq([page.length, page[0].uri, page[29].uri], [30, 'at://did:plc:c39/e/39', 'at://did:plc:c10/e/10'])
+    const of = await F.loadFollowingFeed({ did: ME, followees: crowd, ...own, limit: 30 })
+    eq([of.items.map((i) => i.uri), of.followingCount], [page.map((i) => i.uri), 40])
+  })
+
+  await check('the feeds: page after page, each entry once, however many were indexed in one moment', async () => {
+    // 90 entries in runs of 1 to 9 that share their moment, the runs across people.
+    const all = []
+    for (let run = 0; all.length < 90; run++) for (let k = 0; k <= run % 9; k++) all.push({ ...entry([MIRA, JO, KIM][k % 3], all.length), indexed_at: `2026-12-01T10:00:${String(run).padStart(2, '0')}.5+00:00` })
+    const F = await feeds({ ...rest, ...views, trackerapp_feed_entries: all })
+    const walk = async (load) => {
+      const seen = []
+      let before = null
+      for (let n = 0; n < 99; n++) {
+        const page = await load(before)
+        seen.push(...page.map((i) => i.uri))
+        if (page.length < 7) break
+        before = page[page.length - 1]
+      }
+      return seen
+    }
+    const order = (list) => [...list].sort((a, b) => (a.indexed_at === b.indexed_at ? (a.uri < b.uri ? 1 : -1) : a.indexed_at < b.indexed_at ? 1 : -1)).map((r) => r.uri)
+    eq(await walk((before) => F.loadGlobalFeed({ viewerDid: ME, ...own, limit: 7, before })), order(all), 'All')
+    eq(await walk(async (before) => (await F.loadFollowingFeed({ did: ME, followees: [MIRA, JO, KIM], ...own, limit: 7, before })).items), order(all), 'Following')
+    eq(await walk((before) => F.loadUserFeed({ did: JO, viewerDid: ME, ...own, limit: 7, before })), order(all.filter((r) => r.did === JO)), 'one person’s')
+    // More people than one address names: the pages of several reads meet at a
+    // moment, which comes whole (what is held already is dropped: useFeed).
+    const strangers = Array.from({ length: 300 }, (_, i) => `did:plc:z${i}`)
+    const crowd = [MIRA, ...strangers.slice(0, 149), JO, ...strangers.slice(149, 298), KIM]
+    const seen = await walk(async (before) => (await F.loadFollowingFeed({ did: ME, followees: crowd, ...own, limit: 7, before })).items)
+    eq([...new Set(seen)].sort(), all.map((r) => r.uri).sort(), 'none skipped')
+  })
+
+  await check('the feeds: a page asks for what a card draws: its columns alone, no levels, imported history left out as the index has it', async () => {
+    const asked = []
+    const F = await feeds({ ...rest, ...views, trackerapp_feed_entries: [entry(MIRA, 1), { ...entry(MIRA, 2), backfill: true }] }, asked)
+    eq((await F.loadGlobalFeed({ viewerDid: ME, ...own })).map((i) => i.uri), [`at://${MIRA}/e/1`])
+    const q = rows(asked)[0]
+    eq([q.eq, q.order], [{ visibility: 'public', backfill: false }, [['indexed_at', false], ['uri', false]]], 'feed_page’s own shape')
+    const cols = q.select.split(',')
+    ok(!cols.includes('*') && !cols.includes('record') && !cols.includes('route'), q.select)
+    eq(cols.filter((c) => c.includes('->')), ['images:record->images', 'recordRoute:record->route'], 'only these are in no column')
+    ok(!asked.some((x) => x.table === 'trackerapp_levels'), 'no levels')
   })
 
   await check('the feeds: read from sql/033’s view alone; without it they say they couldn’t load', async () => {

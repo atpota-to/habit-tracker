@@ -212,7 +212,11 @@ hides each account's content from the other **on this app's surfaces only**.
   (`blockedDids()`), which is authoritative for them (a block tapped a moment
   ago counts, and so does an Unblock, before the AppView indexes either; an
   AppView row you wrote can be stale after an Unblock), and only the incoming
-  half (`subject_did = viewer`) is read from the AppView. Every surface passes
+  half (`subject_did = viewer`) is read from the AppView, and kept in memory
+  for two minutes, so someone who blocks you while you are in the app can show
+  here for that long (`feedService.blocks`, `utils/blockMemory.js`; a pull or a
+  Try again asks at once, and nothing of anyone's shows while the answer is out
+  or after one that failed). Every surface passes
   the store's list, with `localOutgoing` once the store's blocks are known
   (`hooks/useOwnRecords#ownBlockRead`; until then, after a failed first load,
   the AppView's rows of who you blocked count too): the global, following

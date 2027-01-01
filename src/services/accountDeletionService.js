@@ -24,6 +24,7 @@ import { forgetSpacesCacheOf, getSpaceState, initSpaces, refreshSpaces, resetSpa
 import { resetLibraries } from '../state/libraryStore.js'
 import { resetPrivatePhotos } from './privatePhotos.js'
 import { resetGroups } from '../state/groupStore.js'
+import { forgetPeople } from './feedService.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
 import {
   clearingDids,
@@ -169,6 +170,7 @@ export async function eraseAccountOnDevice(did, { client }) {
   if (inUse) quietly(resetLibraries)
   if (inUse) quietly(resetPrivatePhotos)
   if (inUse) quietly(resetGroups) // its cache is one of the keys below
+  if (inUse) quietly(forgetPeople)
   sweepKeys(did, inUse)
   ok = keysAreGone(did, inUse) && ok
   if (ok) ok = client.eraseAccount(did)

@@ -1413,6 +1413,47 @@ await check('someone you blocked is named as blocked before your own records loa
   eq(screens.filter((f) => /\bunblockUser\b/.test(fs.readFileSync(path.join(ROOT, 'src/screens', f), 'utf8'))), [])
 })
 
+await check('a screen about someone waits until it is known who blocked you, and your own blocks are asked for only until the store has them', async () => {
+  const asked = []
+  let status = 200
+  const answer = (table, f) => {
+    if (table !== 'trackerapp_block_edges') return { data: [], error: null }
+    const half = f.eq[0][0] === 'subject_did' ? 'incoming' : 'outgoing'
+    asked.push(half)
+    return status === 200 ? { data: half === 'incoming' ? [{ did: SAM }] : [{ subject_did: MIRA }], error: null } : { data: null, error: { message: '503' } }
+  }
+  const world = (globalThis.__world = { people, sync: { online: true }, store: people({ status: 'ready', loadedAt: 1, blocks: [] }), supabase: appView(answer) })
+  const M = await load({ Blocks: 'src/hooks/useChallengeBlocks.js', Feed: 'src/services/feedService.js', React: 'react' }, HOOKED)
+  const open = (did) => {
+    const h = M.React.renderHook(() => M.Blocks.useBlockedBy(ME, did))
+    h.render()
+    return h
+  }
+  status = 503
+  const sam = open(SAM)
+  eq([sam.result.known, sam.result.busy], [false, true], 'not yet')
+  await tick()
+  eq([sam.result.known, sam.result.failed, sam.result.blocked, asked], [false, true, false, ['incoming']], 'no answer is not a no')
+  status = 200
+  sam.result.retry()
+  await tick()
+  eq([sam.result.known, sam.result.blocked, asked], [true, true, ['incoming', 'incoming']])
+  // Every other surface goes by the same answer, the feeds and threads too.
+  eq(open(MIRA).result.known, true)
+  await M.Feed.loadGlobalFeed({ viewerDid: ME, localOutgoing: true })
+  eq(asked.filter((half) => half === 'incoming').length, 2)
+  // The store can't say any more who you block (a load that failed): the
+  // AppView's rows count, and until they are here nothing is known.
+  world.store = people({ status: 'error', blocks: [] })
+  const mira = open(MIRA)
+  eq(mira.result.known, false)
+  await tick()
+  eq([mira.result.known, mira.result.iBlocked, asked.filter((half) => half === 'outgoing').length], [true, true, 1])
+  // Signed out of: nobody's answers stay.
+  M.Feed.forgetPeople()
+  eq(open(SAM).result.known, false)
+})
+
 await check('a profile whose handle got no answer says so and asks again; an account nobody has is gone', async () => {
   globalThis.__world = { store: {}, supabase: null }
   const saved = globalThis.fetch

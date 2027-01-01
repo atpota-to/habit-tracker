@@ -15,6 +15,7 @@
 // focus in it, focus moves to the screen (main#main) rather than <body>.
 import { blockUser, followUser, isFollowing, unblockUser } from '../../state/trackerStore.js'
 import { dismissToast, pushToast } from '../../state/toastStore.js'
+import { blocks } from '../../services/feedService.js'
 import { blockWords, personWords } from '../../utils/moderation.js'
 
 const TTL = 8000 // the toast's time once nothing holds it
@@ -57,6 +58,7 @@ export function blockWithUndo(person) {
       // The block writes, then drops the follow: let it finish first, so
       // the follow put back here is the last word.
       await done?.catch?.(() => {})
+      blocks.unblocked(did)
       await unblockUser(did)
       if (wasFollowing) await followUser(did)
     },

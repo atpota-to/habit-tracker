@@ -55,7 +55,7 @@ export function usePeopleWeek(did, { active = true, now = new Date() } = {}) {
         const last = got[got.length - 1]
         const lastAt = Date.parse(last?.indexedAt || last?.createdAt || '')
         if (got.length < WEEK_PAGE || !last?.indexedAt || (Number.isFinite(lastAt) && lastAt < monday)) break
-        before = last.indexedAt
+        before = last
         if (page === WEEK_MAX_PAGES - 1) partial = true
       }
       if (items.length) markAppViewLive()
