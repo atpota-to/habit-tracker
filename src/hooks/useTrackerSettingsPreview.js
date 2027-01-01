@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { usePartsState, useTrackers } from '../state/trackerStore.js'
-import { metricLines, rowReading, tileModel } from '../utils/boardTiles.js'
+import { metricLines, rowReading } from '../utils/boardTiles.js'
+import { drawnTile } from '../utils/tileViews.js'
 import { amountStart, dayEntry, realValue } from '../utils/checkinFlow.js'
 import { dayKey } from '../utils/dates.js'
 import { formatFixed } from '../utils/format.js'
@@ -25,7 +26,7 @@ function cardStart(kind, t, entries, now) {
 /**
  * useTrackerSettingsPreview(tracker, draft, changes, entries) → what a
  * tracker's settings preview draws from its own data: `{ tile, subtitle,
- * details, cardValue, tracker }`, the board tile (`boardTiles.tileModel`),
+ * details, cardValue, tracker }`, the board tile (`tileViews.drawnTile`),
  * the list row's line (`boardTiles.rowReading`), the metric lines under that
  * row (`boardTiles.metricLines`, D-26 B; null when it has none to show, so a
  * tracker without metrics draws the one-line row), the figure the check-in
@@ -55,7 +56,7 @@ export function useTrackerSettingsPreview(tracker, draft, changes, entries) {
     const ctx = { trackers, entriesByTracker, partsState }
     const list = entries || []
     return {
-      tile: tileModel(t, list, { now, ctx }),
+      tile: drawnTile(t, list, { now, ctx }),
       subtitle: rowReading(t, list, { now, ctx }),
       // `entries`, not `list`: entries not loaded yet draw no lines (rule 9).
       details: metricLines(t, entries, { now, wait: partsHold ? (m) => metricReadsPrivate(t, m) : null }),
