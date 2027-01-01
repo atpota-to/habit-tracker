@@ -170,7 +170,8 @@ src/
                         device or the network (images.js, versionService.js,
                         updateGate.js, didResolver.js, plcDirectoryService.js,
                         haptics.js, ...)
-  state/                the store (trackerStore.js) and its outbox, and small
+  state/                the store (trackerStore.js), its outbox and its
+                        snapshot on the device (deviceCopy.js), and small
                         stores: syncStore, toastStore, checkinDevice,
                         celebrationStore, loadErrorStore, notificationStore,
                         onboardingStore, shareStore, spaceStore,

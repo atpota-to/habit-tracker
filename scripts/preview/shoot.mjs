@@ -414,7 +414,7 @@ Flags
   --preload            once loaded, import every lazy screen the route table uses (and the log
                        sheet, report sheet, landing), as the PWA precache would have them
   --no-preload         don't, even with --offline (a step to an unloaded screen meets the route error)
-  --cold               no store snapshot seeded (tracker-cache-v2-<did>): the app waits for its
+  --cold               no store snapshot (tracker-cache-v2-<did> seeded empty): the app waits for its
                        first load
   --first-load <mode>  the account's first load goes wrong: fail (each of its collections' first
                        listRecords answers 503; Try again then loads) | hold (its reads held until
@@ -2041,9 +2041,10 @@ async function main() {
             localStorage.setItem('tracker-had-session', '1')
             localStorage.setItem('tracker-backend-did', did)
             localStorage.setItem('tracker-backend-session-' + did, token)
-            // --cold: no snapshot, and none left by an earlier target's load.
-            if (snapshot == null) localStorage.removeItem('tracker-cache-v2-' + did)
-            else localStorage.setItem('tracker-cache-v2-' + did, snapshot)
+            // The snapshot, as the value the app moves into its database
+            // (state/deviceCopy.js). --cold: none, and the empty value says
+            // that one an earlier target's load left there is none either.
+            localStorage.setItem('tracker-cache-v2-' + did, snapshot == null ? '' : snapshot)
             // --social: the Notifications page opens with last night's and
             // today's still new; everywhere else everything is read.
             const notif = seenNotifications != null && (unread || location.pathname.startsWith('/notifications')) ? seenNotifications : seen
@@ -2062,6 +2063,7 @@ async function main() {
               if (k === 'tracker-had-session' || k === 'tracker-backend-did' || k === 'tracker-backend-signin' || k.startsWith('tracker-backend-session-') || k.startsWith('tracker-cache-v2-')) localStorage.removeItem(k)
               if (k === 'tracker-pending-ref' && !(always || {})[k]) localStorage.removeItem(k)
             }
+            localStorage.setItem('tracker-cache-v2-' + did, '') // and what its database holds (deviceCopy.js)
           }
           // --accounts: the other accounts after the wipe above, so a
           // stranger's browser keeps none from an earlier target.

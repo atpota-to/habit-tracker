@@ -47,6 +47,7 @@ import { resetSpaces, refreshSpaces, forgetSpacesCacheOf } from '../state/spaceS
 import { resetLibraries } from '../state/libraryStore.js'
 import { forgetGroupsCacheOf, resetGroups } from '../state/groupStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
+import { copiesGone, sweepCopies, warmCopy } from '../state/deviceCopy.js'
 import { countOps, countUnstored, isStored, letGo, losesUntold, store as storeQueue } from '../state/outbox.js'
 import { pushToast } from '../state/toastStore.js'
 import { askToLeave } from '../state/uiStore.js'
@@ -202,13 +203,27 @@ function askAboutOthers(client) {
   client.checkAccounts().catch(() => {})
 }
 
+// The account this page most likely opens as (oauth-client-backend.js#ACTIVE_DID_KEY).
+function likelyDid() {
+  try {
+    return localStorage.getItem('tracker-backend-did')
+  } catch {
+    return null
+  }
+}
+
 async function ensureInit() {
   if (_initPromise) return _initPromise
   _initPromise = (async () => {
     const client = getClient()
     watchClient(client)
+    // Read while the backend is asked about the session, and painted only
+    // once it has answered (trackerStore#initTrackers).
+    warmCopy(likelyDid())
+    sweepCopies()
     try {
       const { authenticated, session, deleted } = await client.initialize()
+      if (!authenticated) warmCopy(null)
       if (deleted) return // the page is on its way to whoever is next (onDataDeleted)
       rememberSession(authenticated)
       if (authenticated) {
@@ -291,6 +306,7 @@ async function signOutEverywhere(opts) {
   // Reminders (P6.3): the browser's push subscription is dropped before the
   // reload can cut it off (offline, the backend's logout couldn't delete it).
   await settleDeviceSignOut()
+  await copiesGone()
   if (reload && typeof window !== 'undefined') window.location.replace('/')
   return { ok: true, next: next || null }
 }
@@ -402,9 +418,9 @@ async function switchAccount(toDid, opts = {}) {
 /**
  * Sign out of another account signed in on this device. Its snapshot, its
  * check-in times and its spaces cache go, as signing out of the account
- * you're in does; its queued writes stay. A clock running only on this
- * device lives in that snapshot, so the first call refuses with `reason:
- * 'clock'` and `{ discardClock: true }` goes ahead. Resolves { ok }.
+ * you're in does; its queued writes stay. A clock of its own running only on
+ * this device would go too, so the first call refuses with `reason: 'clock'`
+ * and `{ discardClock: true }` goes ahead. Resolves { ok }.
  */
 async function signOutAccount(otherDid, opts = {}) {
   const client = getClient()

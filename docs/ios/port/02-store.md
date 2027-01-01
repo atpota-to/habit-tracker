@@ -5073,7 +5073,7 @@ append stays synchronous for this reason too.
 
 | JS storage | Swift | Key / path |
 |---|---|---|
-| `localStorage['tracker-cache-v2-<did>']` (whole-state snapshot) | `SnapshotCache` JSON file | `<root>/snapshots/<percent-encoded did>.json` |
+| `localStorage['tracker-cache-v2-<did>']` (whole-state snapshot; since 2027-01-01 the web keeps it in IndexedDB rows, and an op leaves the queue only once they hold it: data-map §2.1 "The snapshot", not carried here) | `SnapshotCache` JSON file | `<root>/snapshots/<percent-encoded did>.json` |
 | IndexedDB `tracker-outbox-v2` | `OutboxLog` | `<root>/outbox/outbox.jsonl` |
 | `tracker-spaces-<did>`, `tracker-spaces-support-<did>` | KV | same keys |
 | `tracker-groups-<did>` | KV | same key, the web's shape (§1.17), read leniently |

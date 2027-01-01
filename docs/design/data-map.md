@@ -27,7 +27,7 @@ one.
 
 | Tag | Meaning |
 |---|---|
-| OFF | Works offline: optimistic store update, localStorage snapshot, IndexedDB outbox op. Safe from any screen. |
+| OFF | Works offline: optimistic store update, this device's snapshot, IndexedDB outbox op. Safe from any screen. |
 | NET | Needs the network now. Say so in the UI when offline (architecture rule 8). |
 | AV | Reads the Supabase AppView. Returns an empty value when Supabase is unset or the consumer is dark; almost never throws. |
 | PDS | Unauthenticated read of someone's PDS, the PLC directory or the public Bluesky AppView. |
@@ -85,7 +85,7 @@ one.
 | `switchAccount(did, { leavePending?, to?, reload? })` → `{ ok, reason?, pending?, unkept? }` | async | sends what the account you're in queued (`changesLeft`, at most 4 s), then `{ reason: 'pending', pending, unkept }` when some is left unless `leavePending`; else `oauthClient.switchTo(did)` and a reload to `to` (a same-origin path, `/` by default). `reason` `'signed-out'` or `'reauth'` when it didn't move |
 | `changesLeft()` → `{ pending, unkept }` | async | the active account's queued ops after a flush, and how many of them only this page holds (`outbox.countUnstored`): a reload loses those |
 | `unkeptChanges()` → number | async | the `unkept` of `changesLeft`, at once 0 when everything is stored |
-| `signOutAccount(did, { discardClock? })` → `{ ok, reason? }` | async | another account signed in here (never the active one): its backend session, token, snapshot, check-in device keys and spaces cache (`forgetAccountOnDevice`, `forgetSpacesCacheOf`); `reason: 'clock'` the first time its snapshot holds a clock only this device has. Its queued writes stay |
+| `signOutAccount(did, { discardClock? })` → `{ ok, reason? }` | async | another account signed in here (never the active one): its backend session, token, snapshot, check-in device keys and spaces cache (`forgetAccountOnDevice`, `forgetSpacesCacheOf`); `reason: 'clock'` the first time this device holds a clock of its own for it (`deviceClockOf`). Its queued writes stay |
 | `forgetAccount(did)` → bool | async | a signed-out account off this device whole (D-32, `accountDeletionService.eraseAccountOnDevice`): its list entry, its keys and its queued writes, read back; false when something wouldn't go. What it would lose is asked first: `forgetCosts(did)`, `screens/accounts/useForget.js` (two presses) |
 | `checkAccounts()` | Promise | asks the backend about every other saved token (`oauthClient.checkAccounts`); a refused one is listed signed out |
 | `termsAccepted` | int \| null | the newest version of the terms the account had accepted when **this launch's** session check answered (0: none); null when it wasn't told (offline, a backend with nowhere to keep acceptances). The gate reads only this, through `utils/terms.js#termsDue` (D-40) |
@@ -134,7 +134,7 @@ that says today or this week has to be keyed on the day too.
 
 | Field | Type | Notes |
 |---|---|---|
-| `status` | `'idle' \| 'loading' \| 'ready' \| 'error'` | `ready` at once when a snapshot exists; `error` only if the first load fails with no snapshot, and it stays `error` while a load runs again (`retrying` below); an offline cold start with no snapshot stays `loading` (the gate shows the offline boot screen) |
+| `status` | `'idle' \| 'loading' \| 'ready' \| 'error'` | `idle` until the snapshot has been read (a moment: the boot screen), then `ready` at once when there is one; `error` only if the first load fails with no snapshot, and it stays `error` while a load runs again (`retrying` below); an offline cold start with no snapshot stays `loading` (the gate shows the offline boot screen) |
 | `retrying` | boolean | a load is running again after the first one failed (`status` `error`): the gate keeps the app up, so an open flow keeps its draft; a Try again reads it to show itself busy |
 | `error` | string \| null | first-load failure message |
 | `loadedAt`, `settledAt` | ms \| null | `loadedAt`: the last `load()` this session came back with every read intact (never from the snapshot). `settledAt`: the last one came back at all (whole, partial or failed). An own record missing from the store is gone only once `loadedAt` is set (`utils/trackerPage.js#missingState`: `wait`, `offline`, `failed`, `gone`) |
@@ -432,7 +432,7 @@ means it returns a Promise. Every write is OFF unless marked NET.
 
 | Call | Does | Mode |
 |---|---|---|
-| `initTrackers(agent, did, handle?)` | paints the snapshot `tracker-cache-v2-<did>` and what only this device knows (`tracker-only-here-<did>`: `recount`, §2.13, and a clock on a private tracker; apart, so that another tab's snapshot never takes it back), binds `state/checkinDevice.js` to the DID, attaches the online listener, counts the outbox, then flush and load. Idempotent per DID; a different DID resets the store first | `app/effects/useBoot.js` calls it once signed in (§5.2) |
+| `initTrackers(agent, did, handle?)` | reads the snapshot (`state/deviceCopy.js`, §2.1 "The snapshot") and the queue, and paints the one with the other laid over it in one `set()`, with what only this device knows (`tracker-only-here-<did>`: `recount`, §2.13, and a clock on a private tracker; apart, so that another tab's snapshot never takes it back), binds `state/checkinDevice.js` to the DID, attaches the online listener, counts the outbox, then flush and load; both wait for that first paint. Idempotent per DID; a different DID resets the store first | `app/effects/useBoot.js` calls it once signed in (§5.2) |
 | `resetTrackers({ forgetSnapshot })` | sign-out: memory back to empty and no agent; a load or drain still in flight drops its result. `forgetSnapshot` also deletes the snapshot, `tracker-only-here-<did>` and this device's check-in times and Later. The outbox is kept (its ops are keyed by DID and drain at the next sign-in) | `useAuth().logout` |
 | `load({ launch = false })` async | reads every collection in parallel, straight from your own host where its address is known (§3.1). Unless it is the `launch`'s (a resync says so, the session having just been asked about), it asks beside that whether this session still stands, and one that was refused applies nothing: what is held stays and `loadedAt` doesn't move. A collection whose read fails keeps what the store holds and the load counts as partial (`loadedAt` stays, `settledAt` moves); a failed entries read fails the whole load and keeps everything. Every write still queued or in flight is laid back over the result (`overlayLocalWrites`), so a record written while the reads ran doesn't vanish. Then it merges the space bundles (a space's entries that didn't read are kept for every tracker of it still there, however many loads fail), resolves a pending referrer and forward-syncs connected trackers, archived ones aside. Started from `error`, it keeps `error` and sets `retrying` | NET (no-op offline) |
 | `refresh()` async | flush, then load, then the Bluesky posts that are due (§2.19) (pull to refresh) | NET |
@@ -456,6 +456,37 @@ waiting sends them at once, as one back online does. A sign-in that ended
 (`FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING`) or that doesn't cover the
 app's own records (`SCOPE_MISSING`, `base`) sets none, and a sign-out, a switch
 of account and a deletion clear it.
+
+**The snapshot** (`state/deviceCopy.js`) is what the app paints at launch and
+all it has offline: the store's own slices, private parts included, on this
+device only. It is kept in IndexedDB, a row for each tracker's entries and for
+each other slice or few, under a head row that says it is whole. `persist()`
+asks for a save after every change; about a tenth of a second later, and at
+once when the page is hidden or left, the rows whose slice is another object
+than the one last stored are written, all in one transaction.
+
+- **The snapshot and the queue together are what the person last saw.** An op
+  leaves the outbox only once the snapshot holds what it did (the drain awaits
+  `copyHolds`), and a launch lays what is still queued over it before anything
+  is shown. So a tap on the first paint builds on every tap before it, wherever
+  the page was closed. One gap is accepted: a page that ends within that tenth
+  of a second while another tab has sent the op it queued.
+- **One that can't be brought up to date is given up, never left behind.** With
+  no room, or a database that doesn't open or answer (5 seconds; 3 at launch,
+  15 offline), saves go to `localStorage` as one value
+  (`tracker-cache-v2-<did>`) for a minute; where that won't take it either, the
+  next op that lands empties the value, which says there is no snapshot: the
+  next launch is a new device's.
+- **The old value comes first while it holds anything**, since a build from
+  before the rows wrote it, or this one in their stead. The first save stored in
+  rows, and read back, replaces it. Where there is no IndexedDB it is the
+  snapshot, written whole at every change.
+- None, or none that could be read, is `loading` ("not loaded yet"), never an
+  empty account. A sign-out empties the old value at once and the rows a moment
+  later (`forgetCopy`, `copiesGone`), at the next launch if the page closed
+  first (`sweepCopies`).
+- Two tabs: the last to change a tracker's entries, or another slice, has its
+  row stored.
 
 Outbox ops are keyed `did::collection::rkey`, or `did::space::collection::rkey`
 for a write into a space (`state/outbox.js#opKey`); a later write to the same
@@ -2533,7 +2564,8 @@ Storage keys (localStorage unless named): `tracker-had-session`,
 sessionStorage when localStorage refuses, §5.7),
 `tracker-backend-profile-<did>` (the last confirmed profile and capabilities,
 for an offline launch), `tracker-pending-ref`, `ui-theme` (the theme cache),
-`tracker-cache-v2-<did>` (snapshot), `tracker-notif-seen-<did>`,
+`tracker-cache-v2-<did>` (the snapshot where it can't be in IndexedDB's
+`tracker-snapshot-v1`, `state/deviceCopy.js`), `tracker-notif-seen-<did>`,
 `tracker-spaces-<did>`, `tracker-spaces-support-<did>`, `tracker-groups-<did>`,
 `tracker-bsky-graph-<did>`, `tracker-support-<did>` (whether you support the
 app and the free limits, as last answered: `state/limitsStore.js`), `tracker-share-<did>`,
@@ -3612,7 +3644,8 @@ SQL.
 Volume: one occurrence record per occurrence forever (about 1,100 a year at
 three a day). `listRecords` sorts by rkey (check-in id, then date) with no date
 filter, so the store reads all of them at load, in ranges by check-in and age as
-entries are (§3.1); they are cached in the snapshot, and parsing stays cheap.
+entries are (§3.1); they are a row of
+their own in the snapshot, written only when one changes.
 
 The open questions this section listed are settled as D-16 (the streak
 setting on `preferences`), D-17 (keyboard shortcuts per device), D-18 (Monday

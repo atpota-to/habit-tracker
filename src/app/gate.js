@@ -145,9 +145,10 @@ export function flowBootShape({ auth, isFlow, offline, hadSession }) {
  *   the session resolving   'shell' for a device that had one (its snapshot
  *                           paints the app next); 'side' when a sign-in has
  *                           just come back (`signingIn`); else 'bare'
- *   signed in, the store    the same two, by what the session's wait drew
- *   not started yet         (one render, before useBoot starts it): 'shell'
- *                           with a session before, else 'side'
+ *   signed in, the store    the same two, by what the session's wait drew,
+ *   not started yet         until this device's copy of the account has been
+ *                           read (trackerStore#initTrackers): 'shell' with a
+ *                           session before, else 'side'
  *   signed in, booting      'shell' once the store holds a preferences record
  *                           with `onboardedAt` (the load publishes it the
  *                           moment its read lands, before the rest), since

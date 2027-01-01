@@ -18,6 +18,7 @@
 // gone or the page is in another one.
 import { SPACE_COLLECTIONS } from '../constants/spaces.js'
 import * as outbox from '../state/outbox.js'
+import { emptyRows } from '../state/deviceCopy.js'
 import { closeForDeletion, forgetAccountOnDevice, getTrackerState, resetTrackers, trackersAreOf } from '../state/trackerStore.js'
 import { forgetSpacesCacheOf, getSpaceState, initSpaces, refreshSpaces, resetSpaces, spacesAreOf, spacesKnownOf } from '../state/spaceStore.js'
 import { resetLibraries } from '../state/libraryStore.js'
@@ -129,6 +130,8 @@ async function emptyQueue(did) {
     return false
   }
 }
+// What this device keeps of it in its two databases.
+const emptyDatabases = async (did) => (await Promise.all([emptyQueue(did), emptyRows(did)])).every(Boolean)
 
 /**
  * Everything this device keeps of an account (§8.1), then read back. The
@@ -146,7 +149,7 @@ export async function eraseAccountOnDevice(did, { client }) {
   const next = client.leaveAccount(did)
   if (trackersAreOf(did)) await closeForDeletion().catch(() => {})
   const unsent = await within(outbox.countStored(did), DEVICE_MS).catch(() => 0)
-  let ok = await emptyQueue(did)
+  let ok = await emptyDatabases(did)
   const quietly = (fn) => {
     try {
       fn()
@@ -167,7 +170,7 @@ export async function eraseAccountOnDevice(did, { client }) {
   await settleDeviceSignOut()
   // What was still on its way when it all went.
   sweepKeys(did, inUse)
-  await emptyQueue(did)
+  await emptyDatabases(did)
   return { ok, unsent, inUse, next }
 }
 

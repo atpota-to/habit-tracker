@@ -28,6 +28,12 @@
  *                 launch reads the account once, its spaces with it, and a
  *                 set of spaces that changes after that is read too; each
  *                 space comes in one listing
+ *   the copy      (state/deviceCopy.js) wherever the browser ends the page,
+ *                 the next one paints what was last seen, the queue laid over
+ *                 it in one go; a log writes its own row; nothing of it is
+ *                 left after a sign-out; the old value is moved once; no room,
+ *                 no database or one that never answers; two tabs. And after
+ *                 every case it is what the store holds
  *   the clock     a tracker that didn't read is not one that is gone; a start
  *                 or a stop sent late meets another device's clock
  *   posting       a post with no connection waits out its day and goes once;
@@ -91,40 +97,54 @@ const day = (n, from = '2026-10-18') => {
 }
 
 // ---- a browser's storage ----------------------------------------------------
-// One object store by `key`; each transaction runs whole, in turn, and its
-// writes are kept only if none of them fails.
+// One object store by `key` in each database; each transaction runs whole, in
+// turn, and its writes are kept only if none of them fails.
 globalThis.IDBKeyRange = { bound: (from, to) => ({ has: (k) => k >= from && k <= to }) }
+const COPY = 'tracker-snapshot-v1'
 class FakeIndexedDB {
   constructor() {
-    this.rows = new Map()
-    this.read = 0 // how many rows were handed out
-    this.made = false
+    this.rows = new Map() // the outbox
+    this.copy = new Map() // the copy of the account (deviceCopy.js)
+    this.made = new Set()
+    this.read = 0 // how many of the outbox's rows were handed out
+    this.saves = [] // the keys each transaction on the copy wrote or deleted
     this.full = false // a put fails (QuotaExceededError)
     this.shut = false // no transaction opens
     this.missing = false // the database won't open
+    this.done = null // (name, keys written) => {}: a transaction has been kept, and nobody told yet
+    this.bad = {} // the same three, and `mute` (never an answer), for the copy alone
   }
-  open() {
+  is(how, name) {
+    return !!this[how] || (name === COPY && !!this.bad[how])
+  }
+  /** As one page has it: nothing it asks for happens once that page is gone. */
+  for(page) {
+    return { open: (name) => this.open(name, page) }
+  }
+  open(name, page = {}) {
     const req = {}
     setTimeout(() => {
-      if (this.missing) {
+      if (page.dead) return
+      if (this.is('missing', name)) {
         req.error = new Error('can’t open')
         return req.onerror?.()
       }
-      req.result = this.db()
-      if (!this.made) {
-        this.made = true
+      req.result = this.db(name, page)
+      if (!this.made.has(name)) {
+        this.made.add(name)
         req.onupgradeneeded?.()
       }
       req.onsuccess?.()
     })
     return req
   }
-  db() {
+  db(name, page) {
+    const at = name === COPY ? 'copy' : 'rows'
     return {
-      objectStoreNames: { contains: () => this.made },
+      objectStoreNames: { contains: () => false },
       createObjectStore: () => {},
       transaction: () => {
-        if (this.shut) throw Object.assign(new Error('The connection was lost'), { name: 'InvalidStateError' })
+        if (this.is('shut', name)) throw Object.assign(new Error('The connection was lost'), { name: 'InvalidStateError' })
         const tx = { error: null }
         const work = []
         const queue = (fn) => {
@@ -135,31 +155,43 @@ class FakeIndexedDB {
           })
           return req
         }
-        const next = new Map(this.rows)
+        const next = new Map()
+        const wrote = []
+        const keys = (k) => (k?.has ? [...next.keys()].filter((x) => k.has(x)) : [k])
         tx.objectStore = () => ({
           put: (v) =>
             queue(() => {
-              if (this.full) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' })
+              if (this.is('full', name)) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' })
+              wrote.push(v.key)
               next.set(v.key, structuredClone(v))
             }),
-          delete: (k) => queue(() => void next.delete(k)),
+          delete: (k) => queue(() => keys(k).forEach((x) => next.delete(x) && wrote.push(x))),
           get: (k) => queue(() => structuredClone(next.get(k))),
-          getAll: () => queue(() => [...next.values()].map((v) => (this.read++, structuredClone(v)))),
-          count: (range) => queue(() => [...next.keys()].filter((k) => range.has(k)).length),
+          getAll: (range) =>
+            queue(() => {
+              const all = (range ? keys(range) : [...next.keys()]).sort().map((k) => structuredClone(next.get(k)))
+              if (at === 'rows') this.read += all.length
+              return all
+            }),
+          count: (range) => queue(() => keys(range).length),
         })
-        setTimeout(() => {
-          next.clear()
-          for (const [k, v] of this.rows) next.set(k, v)
-          try {
-            for (let i = 0; i < work.length; i++) work[i]()
-          } catch (e) {
-            tx.error = e
-            tx.onerror?.()
-            return
-          }
-          this.rows = next
-          tx.oncomplete?.()
-        })
+        if (!this.is('mute', name))
+          setTimeout(() => {
+            if (page.dead) return
+            next.clear()
+            for (const [k, v] of this[at]) next.set(k, v)
+            try {
+              for (let i = 0; i < work.length; i++) work[i]()
+            } catch (e) {
+              tx.error = e
+              tx.onerror?.()
+              return
+            }
+            this[at] = next
+            if (at === 'copy' && wrote.length) this.saves.push(wrote)
+            this.done?.(name, wrote)
+            if (!page.dead) tx.oncomplete?.()
+          })
         return tx
       },
     }
@@ -254,9 +286,10 @@ class Host {
       },
     }
   }
-  agent(device) {
+  agent(device, from = {}) {
     const reach = async () => {
       await null
+      if (from.dead) await new Promise(() => {})
       if (!device.online) throw lost()
     }
     const write = (kind) => async (a) => {
@@ -350,7 +383,7 @@ const COMPOSER = `export function openBskyCompose(p) { (globalThis.__composed ||
 const STUBS = { 'toastStore.js': TOASTS, 'spaceStore.js': SPACES, 'uiStore.js': COMPOSER }
 const REAL_STATE = path.join(ROOT, 'src/state')
 const bundled = await esbuild.build({
-  stdin: { contents: `export * from ${JSON.stringify(path.join(STATE, 'trackerStore.js'))}\nexport { pageSignedIn } from ${JSON.stringify(path.join(STATE, 'deletionStore.js'))}`, loader: 'js', resolveDir: REAL_STATE, sourcefile: 'check-sync-store.js' },
+  stdin: { contents: `export * from ${JSON.stringify(path.join(STATE, 'trackerStore.js'))}\nexport { pageSignedIn } from ${JSON.stringify(path.join(STATE, 'deletionStore.js'))}\nexport { saveNow, sweepCopies, warmCopy } from ${JSON.stringify(path.join(STATE, 'deviceCopy.js'))}`, loader: 'js', resolveDir: REAL_STATE, sourcefile: 'check-sync-store.js' },
   bundle: true,
   write: false,
   format: 'esm',
@@ -402,11 +435,14 @@ class Device {
     this.local = new Map()
     this.online = true
     this.store = null
+    this.room = Infinity // the longest value localStorage takes
+    this.noDatabase = false // no IndexedDB at all
+    this.beside = false // another tab is open on it, which saves what it has
     this.watched = false // the page has a `document`, and is on screen or not
     this.clock = 0
-    this.timers = [] // a page's timers of a second and over: they run in pass()
+    this.timers = [] // a page's timers of half a second and over: they run in pass()
   }
-  async open({ settle = true, signedIn = false } = {}) {
+  async open({ settle = true, signedIn = false, before = null } = {}) {
     this.close()
     const listeners = {}
     this.events = {
@@ -414,7 +450,8 @@ class Device {
       removeEventListener: () => {},
       fire: (type) => (listeners[type] || []).forEach((fn) => fn({})),
     }
-    const [device, mem] = [this, this.local]
+    const [device, mem, page] = [this, this.local, { dead: false }]
+    this.page = page
     this.store = await newPage({
       navigator: {
         get onLine() {
@@ -424,16 +461,20 @@ class Device {
       localStorage: {
         getItem: (k) => (mem.has(k) ? mem.get(k) : null),
         setItem: (k, v) => {
-          if (device.full) throw new Error('QuotaExceededError')
-          mem.set(k, String(v))
+          if (device.full || String(v).length > device.room) throw new Error('QuotaExceededError')
+          if (!page.dead) mem.set(k, String(v))
         },
-        removeItem: (k) => void mem.delete(k),
+        removeItem: (k) => void (page.dead || mem.delete(k)),
+        key: (i) => [...mem.keys()][i] ?? null,
+        get length() {
+          return mem.size
+        },
       },
-      indexedDB: this.idb,
+      indexedDB: this.noDatabase ? undefined : this.idb.for(page),
       window: this.events,
       document: this.watched ? (this.document = { visibilityState: 'visible', ...this.events }) : undefined,
       setTimeout: (fn, ms, ...rest) => {
-        if (!(ms >= 1000)) return setTimeout(fn, ms, ...rest)
+        if (!(ms >= 500)) return setTimeout(() => page.dead || fn(...rest), ms)
         const t = { at: device.clock + ms, fn }
         device.timers.push(t)
         return t
@@ -446,9 +487,16 @@ class Device {
     })
     this.toasts = globalThis.__toasts
     if (signedIn) this.store.pageSignedIn(this.did)
-    this.store.initTrackers(this.host.agent(this), this.did, 'me.example')
+    await before?.(this.store)
+    this.store.initTrackers(this.host.agent(this, page), this.did, 'me.example')
     if (settle) await this.settle()
     return this
+  }
+  /** The browser ends the page where it stands: what it asked for and wasn't done yet never is. */
+  kill() {
+    this.page.dead = true
+    this.store = null
+    this.timers = []
   }
   /** The page goes: nothing it had in memory is left. */
   close() {
@@ -482,6 +530,35 @@ class Device {
       await this.store.flush().catch(() => {})
       quiet = this.host.writes.length === before ? quiet + 1 : 0
     }
+    await this.copied()
+  }
+  /** What the next launch would paint, as the store has it, or null: the old value where there is one, else the rows. */
+  copy() {
+    const old = this.local.get(`tracker-cache-v2-${this.did}`)
+    if (old != null) return old ? JSON.parse(old) : null
+    const rows = [...this.idb.copy.values()].filter((r) => r.key.startsWith(`${this.did}|`))
+    const head = rows.find((r) => r.key === `${this.did}|`)
+    if (!head) return null
+    const out = { entriesByTracker: {} }
+    const text = new Map(rows.map((r) => [r.key, r.text]))
+    const lists = rows.filter((r) => r.key.startsWith(`${this.did}|e|`)).map((r) => r.key.slice(`${this.did}|e|`.length))
+    for (const uri of new Set([...JSON.parse(head.text).order.filter((u) => lists.includes(u)), ...lists])) out.entriesByTracker[uri] = JSON.parse(text.get(`${this.did}|e|${uri}`))
+    for (const r of rows) if (r.key.startsWith(`${this.did}|s|`)) Object.assign(out, JSON.parse(r.text))
+    return out
+  }
+  /** Whatever a case did, a moment later the copy is what the store holds. */
+  async copied() {
+    const { idb } = this
+    if (!this.state.loadedAt || this.beside || this.noDatabase || idb.full || idb.shut || idb.missing || Object.keys(idb.bad).length || this.full) return
+    const slices = Object.keys(this.copy() || {}).filter((k) => k !== 'known')
+    let off = ['nothing stored']
+    for (let n = 0; off.length && n < 40; n++) {
+      await this.store.saveNow() // what is asked for; when by itself, other cases say
+      if (n) await wait(25)
+      const copy = this.copy()
+      off = copy ? slices.filter((k) => show(copy[k] ?? null) !== show(JSON.parse(JSON.stringify(this.state[k] ?? null)))) : off
+    }
+    if (off.length) throw new Error(`the copy isn’t the store’s: ${off}`)
   }
   async load() {
     await this.store.load()
@@ -709,7 +786,8 @@ check('…by the next page, when this one went before it could', async () => {
 /** Another tab on the same device as `d`, open beside it. */
 const tabOf = async (w, d) => {
   const tab = w.device()
-  Object.assign(tab, { local: d.local, idb: d.idb, online: d.online })
+  d.beside = true
+  Object.assign(tab, { local: d.local, idb: d.idb, online: d.online, beside: true })
   return tab.open()
 }
 
@@ -1235,8 +1313,8 @@ check('a write an earlier page left, sent while a load is out, stays on screen',
   release()
   await wait(100)
   eq(d.days(uri), { '2026-10-18': 7 }, 'on screen')
-  const saved = JSON.parse(d.local.get(`tracker-cache-v2-${w.did}`))
-  eq((saved.entriesByTracker[uri] || []).length, 1, 'in the snapshot')
+  await d.copied()
+  eq((d.copy().entriesByTracker[uri] || []).length, 1, 'in the copy')
   d.close()
 })
 
@@ -1558,6 +1636,383 @@ check('…and a queue left from before a sign-in is asked about again while the 
   await d.pass(5000)
   eq([hostDays(w.host, uri), d.queued()], [{ '2026-10-18': 3 }, []])
   d.close()
+})
+
+// ==== this device's copy ========================================================
+const OLD_COPY = (did) => `tracker-cache-v2-${did}`
+const copyRows = (d) => [...d.idb.copy.keys()].map((k) => k.split('|').slice(1).join('|'))
+/** The page opens, and nothing it asks the host to list comes back until `let go()`. */
+async function openHeld(w, d, { until = 'ready', before } = {}) {
+  let go
+  const gate = new Promise((r) => (go = r))
+  const held = async (store) => {
+    await before?.(store)
+    w.host.reads = () => gate
+  }
+  await d.open({ settle: false, before: held })
+  for (let n = 0; d.state.status !== until && n < 400; n++) await wait(5)
+  return () => {
+    w.host.reads = null
+    go()
+  }
+}
+/** What a page paints, as plain values. */
+const SLICES = ['trackers', 'entriesByTracker', 'entryParts', 'folderParts', 'folders', 'challenges', 'participations', 'follows', 'likes', 'blocks', 'dashboards', 'widgets', 'preferences', 'progress', 'referral', 'profile', 'runningTimer', 'checkins', 'checkinRecords', 'levelSaid']
+const painted = (d) => JSON.parse(JSON.stringify(Object.fromEntries(SLICES.map((k) => [k, d.state[k] ?? null]))))
+
+check('a log touches the one row of the copy it is in', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER, tea: { ...WATER, name: 'Tea' } } } })
+  const d = await w.device().open()
+  for (const k of ['water', 'tea']) await d.store.logNumber(d.tracker(w.uri('number', k)), 1)
+  await d.settle()
+  d.idb.saves = []
+  await d.store.stepCounter(d.tracker(w.uri('number', 'water')), 1)
+  await d.settle()
+  eq(d.idb.saves, [[`${w.did}|e|${w.uri('number', 'water')}`, `${w.did}|`]], 'its entries, and the head')
+  eq(d.local.has(OLD_COPY(w.did)), false, 'and nothing of it in localStorage')
+  d.close()
+})
+
+check('…and wherever the browser ends the page, the next one counts on from what the host or the queue holds', async () => {
+  for (let at = 1; at < 40; at++) {
+    const w = world({ records: { [TC.number]: { water: WATER } } })
+    const uri = w.uri('number', 'water')
+    const day = '2026-10-18'
+    const d = await w.device().open()
+    await d.store.stepCounter(d.tracker(uri), 1)
+    await d.settle()
+    // Three taps, and the page gone as the `at`th transaction after them is kept.
+    let n = 0
+    d.idb.done = () => ++n === at && d.kill()
+    for (let i = 0; i < 3 && d.store; i++) {
+      d.store.stepCounter(d.tracker(uri), 1)
+      await wait(i === 1 ? 260 : 20)
+    }
+    for (let i = 0; i < 60 && d.store; i++) await wait(10)
+    d.idb.done = null
+    const over = !!d.store // it was never reached: every place has been tried
+    d.kill()
+    const host = hostDays(w.host, uri)[day]
+    const queued = [...d.idb.rows.values()].find((o) => o.record?.tracker === uri)?.record.value || 0
+    const go = await openHeld(w, d)
+    eq(d.days(uri)[day], Math.max(host, queued), `painted, ended at ${at} (host ${host}, queued ${queued})`)
+    await d.store.stepCounter(d.tracker(uri), 1)
+    go()
+    await d.settle()
+    eq(hostDays(w.host, uri)[day], Math.max(host, queued) + 1, `after one more, ended at ${at}`)
+    d.close()
+    if (over) {
+      ok(at > 8, `only ${at} places were tried`)
+      return
+    }
+  }
+  throw new Error('it never came to an end')
+})
+
+check('what was only queued when the page went is painted with the copy, whatever it was', async () => {
+  const focus = { name: 'Focus', inputMethod: 'clock', visibility: 'public' }
+  const ride = { name: 'Ride', inputMethod: 'form', visibility: 'public', fields: [{ key: 'km', label: 'Distance', type: 'number' }, { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' }] }
+  const acts = {
+    'a count': (d, u) => d.store.stepCounter(d.tracker(u('number', 'water')), 1),
+    'a day cleared': (d, u) => d.store.clearDay(d.tracker(u('number', 'tea'))),
+    'a row with a private column': (d, u) => d.store.addRow(d.tracker(u('dataset', 'ride')), { fields: [{ key: 'km', value: 12 }, { key: 'hr', value: 140 }] }),
+    'a private value changed': (d, u) => d.store.editRow(d.tracker(u('dataset', 'ride')), d.rows(u('dataset', 'ride'))[0], { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 155 }] }),
+    'a clock started': (d, u) => d.store.startClock(d.tracker(u('time', 'focus'))),
+    'a tracker renamed': (d, u) => d.store.updateTracker(d.tracker(u('number', 'water')), { ...d.tracker(u('number', 'water')).value, name: 'Aqua' }),
+    'a tracker deleted': (d, u) => d.store.deleteTracker(d.tracker(u('number', 'tea'))),
+    'an area': (d, u) => d.store.createFolder({ name: 'Body', members: [u('number', 'water')] }),
+    'a setting': (d) => d.store.savePreferences({ theme: 'dark' }),
+    'someone followed': (d) => d.store.followUser('did:plc:mira'),
+  }
+  for (const [what, act] of Object.entries(acts)) {
+    const w = world({ records: { [TC.number]: { water: WATER, tea: { ...WATER, name: 'Tea' } }, [TC.dataset]: { ride }, [TC.time]: { focus } } })
+    const space = personalOf(w.did)
+    globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: space, groups: [] }
+    const d = await w.device().open()
+    await d.store.logNumber(d.tracker(w.uri('number', 'tea')), 2)
+    await d.store.addRow(d.tracker(w.uri('dataset', 'ride')), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }] })
+    await d.settle()
+    await d.load()
+    await d.go(false)
+    d.idb.bad.shut = true // the copy is as it was before this
+    const before = show(painted(d))
+    await act(d, w.uri)
+    await wait(30)
+    const want = painted(d)
+    ok(show(want) !== before, `${what} changed nothing`)
+    ok(d.queued().length > 0, `${what} queued nothing`)
+    d.kill()
+    d.idb.bad = {}
+    const go = await openHeld(w, d)
+    const got = painted(d)
+    // As a load lays the queue over what it read: a tracker goes to its place
+    // by date, and a record is named by its uri whether or not it has a cid.
+    for (const x of [want, got]) {
+      x.trackers.sort((a, b) => (a.uri < b.uri ? -1 : 1))
+      const rows = (l) => l.map(({ rkey, value, part }) => ({ rkey, value, part: part && { value: part.value, own: part.entryFields } }))
+      for (const k of SLICES) if (Array.isArray(x[k]) && k !== 'trackers') x[k] = rows(x[k])
+      x.entriesByTracker = Object.fromEntries(Object.keys(x.entriesByTracker).sort().filter((u) => x.entriesByTracker[u].length).map((u) => [u, rows(x.entriesByTracker[u])]))
+      for (const k of ['preferences']) x[k] = x[k]?.value
+    }
+    for (const k of SLICES) eq(got[k], want[k], `${what}: ${k}`)
+    go()
+    await d.go(true)
+    await d.load()
+    eq(d.queued(), [], `${what}: sent`)
+    d.close()
+  }
+})
+
+check('…in one go: no moment shows the copy without them, and nothing is sent or read before', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = await w.device().open()
+  await d.store.stepCounter(d.tracker(uri), 1)
+  await d.settle()
+  d.close()
+  await wait(50)
+  const [op] = [...d.idb.copy.values()].filter((r) => r.key.includes('|e|')).map((r) => JSON.parse(r.text)[0])
+  const record = { ...op.value, value: 5 }
+  const key = `${w.did}::${TC.entry}::${op.rkey}`
+  d.idb.rows.set(key, { key, id: 'x', did: w.did, type: 'put', collection: TC.entry, rkey: op.rkey, space: null, record, ts: Date.now() })
+  d.idb.made.add('tracker-outbox-v2')
+  const writes = w.host.writes.length
+  const go = await openHeld(w, d, { until: 'idle' })
+  const flushed = d.store.flush()
+  const seen = []
+  for (let n = 0; n < 200 && d.state.status !== 'ready'; n++) {
+    seen.push([d.state.status, d.state.trackers.length, w.host.writes.length - writes])
+    await wait(0)
+  }
+  ok(seen.length > 0 && seen.every((x) => show(x) === show(['idle', 0, 0])), show(seen.at(-1)))
+  eq(d.days(uri), { '2026-10-18': 5 }, 'the first it shows')
+  await flushed
+  eq(hostDays(w.host, uri), { '2026-10-18': 5 }, 'sent after')
+  go()
+  await d.settle()
+  d.close()
+})
+
+check('a sign-out while the copy is read, or a moment after a change, leaves nothing of it', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = await w.device().open()
+  await d.store.stepCounter(d.tracker(uri), 1)
+  await d.settle()
+  ok(copyRows(d).length > 3, 'a copy')
+  // A change whose save is still to come.
+  d.store.stepCounter(d.tracker(uri), 1)
+  await wait(0)
+  d.store.resetTrackers({ forgetSnapshot: true })
+  eq(d.copy(), null, 'at once')
+  await wait(400)
+  eq([copyRows(d), [...d.local.keys()].filter((k) => k.includes('cache'))], [[], []], 'a moment later')
+  // And with the read under way.
+  await d.open()
+  await d.settle()
+  d.close()
+  await wait(50)
+  await d.open({ settle: false })
+  eq(d.state.status, 'idle')
+  const { store } = d
+  store.resetTrackers({ forgetSnapshot: true })
+  await wait(400)
+  eq([store.getTrackerState().status, store.getTrackerState().trackers, copyRows(d)], ['idle', [], []], 'while it was read')
+  d.close()
+})
+
+check('…and of another account’s, or one whose page closed before its rows had gone', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const d = await w.device().open()
+  const other = `${w.did}x`
+  d.idb.copy.set(`${other}|`, { key: `${other}|`, text: '{"v":1,"order":[]}' })
+  d.idb.copy.set(`${other}|s|self`, { key: `${other}|s|self`, text: '{}' })
+  const mine = copyRows(d).length - 2
+  d.store.forgetAccountOnDevice(other)
+  await wait(50)
+  eq([...d.idb.copy.keys()].filter((k) => k.startsWith(`${other}|`)), [], 'another’s')
+  d.idb.bad.mute = true
+  d.store.resetTrackers({ forgetSnapshot: true })
+  await wait(50)
+  d.kill()
+  d.idb.bad = {}
+  ok(copyRows(d).length >= mine, 'its rows are still there')
+  await openHeld(w, d, { until: 'loading' })
+  eq([d.state.status, d.state.trackers], ['loading', []], 'never painted')
+  d.store.sweepCopies()
+  await wait(50)
+  eq([copyRows(d), d.local.has(OLD_COPY(w.did))], [[], false], 'swept')
+  w.host.reads = null
+  d.close()
+})
+
+check('the copy an older build kept is moved over once, and let go only when it has been read back', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER }, [TC.list]: { notes: { name: 'Notes', inputMethod: 'note', visibility: 'public' } } } })
+  const uri = w.uri('number', 'water')
+  const d = w.device()
+  d.noDatabase = true // the older build's way
+  await d.open()
+  await d.store.stepCounter(d.tracker(uri), 1)
+  await d.settle()
+  const want = painted(d)
+  const old = d.local.get(OLD_COPY(w.did))
+  ok(old, 'the old copy')
+  d.close()
+  d.noDatabase = false
+  const steps = []
+  d.idb.done = (name, wrote) => name === COPY && wrote.length && steps.push(d.local.has(OLD_COPY(w.did)))
+  let go = await openHeld(w, d)
+  eq(painted(d), want, 'painted from it')
+  eq([d.local.get(OLD_COPY(w.did)), copyRows(d)], [old, []], 'untouched until there is something to save')
+  await d.store.stepCounter(d.tracker(uri), 1)
+  go()
+  await d.settle()
+  eq([steps[0], d.local.has(OLD_COPY(w.did)), d.copy().entriesByTracker[uri][0].value.value], [true, false, 2], 'moved')
+  d.close()
+  d.idb.done = null
+  // Rows that don't read back are no copy: the old value stays, brought up to date.
+  d.local.set(OLD_COPY(w.did), old)
+  d.idb.copy.clear()
+  d.idb.done = (name, wrote) => name === COPY && wrote.length && d.idb.copy.delete(wrote.find((k) => k.includes('|e|')))
+  go = await openHeld(w, d)
+  await d.store.stepCounter(d.tracker(uri), 1)
+  await wait(400)
+  eq(JSON.parse(d.local.get(OLD_COPY(w.did))).entriesByTracker[uri][0].value.value, 2, 'kept')
+  d.idb.done = null
+  go()
+  d.close()
+})
+
+check('an account too long for localStorage has a copy, and one that can be kept nowhere paints no old one', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = w.device()
+  d.room = 600
+  await d.open()
+  for (let i = 0; i < 3; i++) await d.store.stepCounter(d.tracker(uri), 1)
+  await d.settle()
+  d.close()
+  let go = await openHeld(w, d)
+  eq(d.days(uri), { '2026-10-18': 3 }, 'painted')
+  go()
+  await d.settle()
+  // The device is full: what it holds can't follow any more.
+  d.idb.bad.full = true
+  await d.store.stepCounter(d.tracker(uri), 1)
+  await d.settle()
+  eq([hostDays(w.host, uri), d.queued()], [{ '2026-10-18': 4 }, []], 'sent')
+  d.kill()
+  d.idb.bad = {}
+  go = await openHeld(w, d, { until: 'loading' })
+  eq([d.state.status, d.days(uri)], ['loading', {}], 'not loaded yet, rather than three')
+  go()
+  await d.settle()
+  eq(d.days(uri), { '2026-10-18': 4 })
+  eq([d.copy().entriesByTracker[uri].length, d.local.has(OLD_COPY(w.did))], [1, false], 'and a copy again')
+  d.close()
+})
+
+check('a database that doesn’t open, or never answers, is no empty account, and the old way carries on', async () => {
+  for (const how of ['missing', 'mute']) {
+    const w = world({ records: { [TC.number]: { water: WATER } } })
+    const uri = w.uri('number', 'water')
+    const d = await w.device().open()
+    await d.store.stepCounter(d.tracker(uri), 1)
+    await d.settle()
+    d.close()
+    await wait(50)
+    d.idb.bad = { [how]: true }
+    await openHeld(w, d, { until: 'loading' })
+    // Waited for a few seconds, no more.
+    if (how === 'mute') {
+      eq(d.state.status, 'idle')
+      await d.pass(4000)
+    }
+    eq([d.state.status, d.state.loadedAt, d.state.trackers], ['loading', null, []], how)
+    w.host.reads = null
+    await d.load()
+    eq(d.days(uri), { '2026-10-18': 1 }, how)
+    await d.store.stepCounter(d.tracker(uri), 1)
+    await d.pass(30 * 1000)
+    await d.settle()
+    eq([hostDays(w.host, uri), d.queued()], [{ '2026-10-18': 2 }, []], `${how}: sent`)
+    eq(JSON.parse(d.local.get(OLD_COPY(w.did))).entriesByTracker[uri][0].value.value, 2, `${how}: kept`)
+    // And back in rows once the database is back, by the next page.
+    d.close()
+    d.idb.bad = {}
+    const go = await openHeld(w, d)
+    eq(d.days(uri), { '2026-10-18': 2 }, `${how}: painted`)
+    go()
+    await d.settle()
+    eq(d.local.has(OLD_COPY(w.did)), false, `${how}: moved`)
+    d.close()
+  }
+})
+
+check('with no IndexedDB at all the copy is one value, saved at every change', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = w.device()
+  d.noDatabase = true
+  await d.open()
+  d.store.stepCounter(d.tracker(uri), 1)
+  await wait(20)
+  eq(JSON.parse(d.local.get(OLD_COPY(w.did))).entriesByTracker[uri][0].value.value, 1)
+  d.kill()
+  const go = await openHeld(w, d)
+  eq(d.days(uri), { '2026-10-18': 1 })
+  go()
+  d.close()
+})
+
+check('a page on its way out saves at once, and two tabs keep each other’s rows', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER, tea: { ...WATER, name: 'Tea' } } } })
+  const [water, tea] = ['water', 'tea'].map((k) => w.uri('number', k))
+  const d = await w.device().open()
+  await d.go(false)
+  await wait(200)
+  d.idb.saves = []
+  await d.store.stepCounter(d.tracker(water), 1)
+  eq(d.idb.saves.length, 0, 'not yet')
+  d.events.fire('pagehide')
+  await wait(15)
+  eq([d.idb.saves.length, d.copy().entriesByTracker[water]?.length], [1, 1])
+  await d.go(true)
+  const tab = await tabOf(w, d)
+  await tab.store.stepCounter(tab.tracker(tea), 1)
+  await tab.settle()
+  await d.store.stepCounter(d.tracker(water), 1)
+  await d.settle()
+  await wait(200)
+  eq([water, tea].map((u) => d.copy().entriesByTracker[u][0].value.value), [2, 1])
+  // One tab's sign-out of it: the other writes none of it back a part at a time.
+  d.idb.copy.clear()
+  await d.store.stepCounter(d.tracker(water), 1)
+  await d.settle()
+  await wait(200)
+  eq([d.copy().trackers.length, d.copy().entriesByTracker[water][0].value.value], [2, 3], 'whole again')
+  d.close()
+  tab.close()
+})
+
+check('what another tab logs and sends while this one opens is on its first paint', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = await w.device().open()
+  const tab = w.device()
+  d.beside = true
+  Object.assign(tab, { local: d.local, idb: d.idb, beside: true })
+  const logged = async (store) => {
+    store.warmCopy(w.did) // read as the page loads, and the session checked meanwhile
+    await wait(30)
+    await d.store.stepCounter(d.tracker(uri), 1)
+    await d.settle()
+    eq([hostDays(w.host, uri), d.queued()], [{ '2026-10-18': 1 }, []], 'sent')
+  }
+  const go = await openHeld(w, tab, { before: logged })
+  eq([tab.state.loadedAt, tab.days(uri)], [null, { '2026-10-18': 1 }])
+  go()
+  for (const x of [d, tab]) x.close()
 })
 
 // ==== private parts, spaces =====================================================
@@ -2845,7 +3300,8 @@ check('a post due every log: each waits, with its words as they are now, and non
 check('…nor lost to another tab, which hasn’t read what this one logged', async () => {
   const { w, d, t } = await poster({ name: 'Read', inputMethod: 'note', visibility: 'public', share: share({ trigger: 'cadence' }) }, 'list')
   const tab = w.device()
-  Object.assign(tab, { local: d.local, idb: d.idb })
+  d.beside = true
+  Object.assign(tab, { local: d.local, idb: d.idb, beside: true })
   await tab.open()
   w.host.before = async () => {
     throw xrpc(503, 'down')

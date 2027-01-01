@@ -1,11 +1,12 @@
 // Shared, optimistic, OFFLINE-FIRST tracker store.
 //
-// Every mutation: (1) updates local state instantly, (2) persists a localStorage
-// snapshot for instant cold paint, (3) enqueues a durable op in the IndexedDB
-// outbox. A background flush drains the outbox to the PDS whenever we're online;
-// offline changes simply wait in the outbox and sync on reconnect. We never roll
-// back on transient/offline failures — only a permanent (4xx) write is dropped,
-// after which we reload from the PDS to reconcile.
+// Every mutation: (1) updates local state instantly, (2) saves this device's
+// copy for the next cold paint, a moment later (deviceCopy.js), (3) enqueues a
+// durable op in the IndexedDB outbox. A background flush drains the outbox to
+// the PDS whenever we're online; offline changes simply wait in the outbox and
+// sync on reconnect. We never roll back on transient/offline failures — only a
+// permanent (4xx) write is dropped, after which we reload from the PDS to
+// reconcile.
 import { useEffect, useSyncExternalStore } from 'react'
 import * as svc from '../services/trackerService.js'
 import { ownReads } from '../services/ownRepo.js'
@@ -58,6 +59,7 @@ import { withoutDeviceFields } from '../utils/checkin.js'
 import { mergeOccurrenceValues, sameOccurrence } from '../utils/checkinFlowMerge.js'
 import { isRecordMissing, isRecordNotFound } from '../utils/recordNotFound.js'
 import { isNameless } from '../utils/unclearAnswer.js'
+import * as deviceCopy from './deviceCopy.js'
 import { mayWriteHere, needsQueueCheck, queueChecked } from './deletionStore.js'
 import { forgetSupportOnDevice, getLimitsState, initLimits, subscribeLimits } from './limitsStore.js'
 import { keepList, keepLists, keepRecord, sameData } from '../utils/keepHeld.js'
@@ -209,67 +211,50 @@ function subscribe(l) {
 const nowIso = () => new Date().toISOString()
 const isOnline = () => (typeof navigator === 'undefined' ? true : navigator.onLine)
 
-// ---- cache ----
-// Substrate-recut cutover: the cache key is bumped to `-v2`. Old snapshots
-// reference retired kind NSIDs (habit/target/average/logbook), so we abandon them
-// and repaint from the PDS (the `-v2` key starts empty until the first persist()).
-const cacheKey = (d) => `tracker-cache-v2-${d}`
-function readCache(d) {
-  try {
-    const s = localStorage.getItem(cacheKey(d))
-    return s ? JSON.parse(s) : null
-  } catch {
-    return null
-  }
-}
-// The snapshot holds the owner's rows as the store does (P8.3's precedent):
-// a workout's public route in its entry and a private route in its part
-// (D-28, P8.6), each a simplified polyline of at most 7200 characters; the
-// full track (its points, times, heights and heart rates) never reaches the
-// store, so never this. The localStorage quota trap: an origin gets about
-// 5 MB, and an archive of many routed workouts can pass it. setItem then
-// throws, the catch below swallows it and the LAST snapshot that fit stays
-// (a stale cold paint until the load lands; the outbox, in IndexedDB, is
-// untouched). Never strip routes from the snapshot to make it fit: an edit
-// made from a cold paint re-puts the row it holds (editRow spreads the
-// entry, partFor keeps the part's route), so a stripped route would be
-// written away.
+// ---- this device's copy ----
+// What the app paints at launch and all it has offline, called the snapshot
+// elsewhere (deviceCopy.js keeps it). It holds the owner's rows as the store
+// does (P8.3's precedent): a workout's public route in its entry and a private
+// route in its part (D-28, P8.6), each a simplified polyline of at most 7200
+// characters; the full track (its points, times, heights and heart rates)
+// never reaches the store, so never this. Never strip routes from it to make
+// it smaller: an edit made from a cold paint re-puts the row it holds (editRow
+// spreads the entry, partFor keeps the part's route), so a stripped route
+// would be written away.
+//
+// Called after set() and before the op is queued. What changed is told by its
+// reference (deviceCopy.js#rowsOf), so a slice is never changed in place.
 function persist() {
-  if (!did) return // signed out: nothing to snapshot, and no key to write it under
+  if (!did) return // signed out: nothing to save, and no key to save it under
   if (!mayWriteHere(did)) return // the account is being deleted, or this tab missed its end
+  if (_opening) return // the copy isn't read yet: over it, this would be nothing at all
   persistHere()
-  try {
-    localStorage.setItem(
-      cacheKey(did),
-      JSON.stringify({
-        trackers: state.trackers,
-        entriesByTracker: state.entriesByTracker,
-        entryParts: state.entryParts,
-        folderParts: state.folderParts,
-        folders: state.folders,
-        challenges: state.challenges,
-        participations: state.participations,
-        follows: state.follows,
-        likes: state.likes,
-        blocks: state.blocks,
-        dashboards: state.dashboards,
-        widgets: state.widgets,
-        preferences: state.preferences,
-        progress: state.progress,
-        referral: state.referral,
-        profile: state.profile,
-        runningTimer: state.runningTimer,
-        checkins: state.checkins,
-        checkinRecords: state.checkinRecords,
-        levelSaid: state.levelSaid,
-        known: [...known],
-      }),
-    )
-  } catch {}
+  deviceCopy.saveCopy(did, {
+    trackers: state.trackers,
+    entriesByTracker: state.entriesByTracker,
+    entryParts: state.entryParts,
+    folderParts: state.folderParts,
+    folders: state.folders,
+    challenges: state.challenges,
+    participations: state.participations,
+    follows: state.follows,
+    likes: state.likes,
+    blocks: state.blocks,
+    dashboards: state.dashboards,
+    widgets: state.widgets,
+    preferences: state.preferences,
+    progress: state.progress,
+    referral: state.referral,
+    profile: state.profile,
+    runningTimer: state.runningTimer,
+    checkins: state.checkins,
+    checkinRecords: state.checkinRecords,
+    levelSaid: state.levelSaid,
+    known: [...known],
+  })
 }
-// Your Bluesky lists, as this device last read them (D-36). Not in the
-// snapshot, which is written whole on every change: they are long, and change
-// only when they are read.
+// Your Bluesky lists, as this device last read them (D-36). Kept apart from
+// the copy: they are long, and change only when they are read.
 const bskyKey = (d) => `tracker-bsky-graph-${d}`
 function readHeldGraph(d) {
   try {
@@ -287,12 +272,12 @@ function persistGraph() {
 }
 // What nothing but this device knows: which trackers are still to be counted
 // again (_recount), and a clock on a space tracker (isLocalClock). Two tabs
-// each save the whole snapshot as they see it, so these are kept apart, and a
-// tab writes only what it changed over what is there by then.
+// each save the copy as they see it, so these are kept apart, and a tab writes
+// only what it changed over what is there by then.
 const hereKey = (d) => `tracker-only-here-${d}`
 const NOTHING_HERE = { recount: [], clock: null }
 let _here = NOTHING_HERE // as this tab last read or wrote it
-/** What is kept for `d`, or null when nothing ever was: then a clock may be in its snapshot. */
+/** What is kept for `d`, or null when nothing ever was: then a clock may be in its copy. */
 function readHere(d) {
   try {
     const kept = JSON.parse(localStorage.getItem(hereKey(d)))
@@ -332,59 +317,125 @@ export function initTrackers(agentArg, didArg, handleArg) {
   initCheckinDevice(did)
   initLimits(did)
 
-  const cached = readCache(did)
-  const bsky = readHeldGraph(did)
   const here = readHere(did)
   _here = here || NOTHING_HERE
   for (const uri of _here.recount) _recount.add(uri)
-  // Another tab may have stopped the clock the snapshot still shows.
-  const clock = here && (here.clock || isLocalClock(cached?.runningTimer || null)) ? here.clock : cached?.runningTimer || null
-  if (cached && cached.trackers) {
-    known = new Set(Array.isArray(cached.known) ? cached.known.filter((k) => SINGLETON_LOADERS[k]) : [])
-    set({
-      status: 'ready',
-      trackers: cached.trackers,
-      entriesByTracker: cached.entriesByTracker || {},
-      // The joined rows above are painted as they were saved; `partsAt`
-      // waits for this session's own read of the parts.
-      entryParts: Array.isArray(cached.entryParts) ? cached.entryParts : [],
-      partsAt: null,
-      // An area's private part (D-27), as it was saved; `folderPartsAt`
-      // waits for this session's own read.
-      folderParts: Array.isArray(cached.folderParts) ? cached.folderParts : [],
-      folderPartsAt: null,
-      folders: cached.folders || [],
-      challenges: cached.challenges || [],
-      participations: cached.participations || [],
-      follows: cached.follows || [],
-      likes: cached.likes || [],
-      blocks: cached.blocks || [],
-      dashboards: cached.dashboards || [],
-      widgets: cached.widgets || [],
-      preferences: cached.preferences || null,
-      progress: cached.progress || null,
-      referral: cached.referral || null,
-      profile: cached.profile || null,
-      runningTimer: clock,
-      timerConflicts: findSessionConflicts(cached.entriesByTracker || {}),
-      checkins: cached.checkins || null,
-      checkinRecords: cached.checkinRecords || [],
-      levelSaid: Number.isFinite(cached.levelSaid) ? cached.levelSaid : null,
-      bsky,
-      bskyAt: null,
-      bskyFailed: false,
-      loadedAt: null,
-      settledAt: null,
-      error: null,
-    })
-  } else {
-    set({ ...INITIAL_STATE, status: 'loading', runningTimer: clock, bsky })
-  }
-
+  const bsky = readHeldGraph(did)
   attachConnectivityListeners()
+  if (!deviceCopy.inRows()) {
+    paintCopy(deviceCopy.readOld(did), { here, bsky })
+    begin()
+    return
+  }
+  // Read, with the queue laid over it, and painted in one set(): until then
+  // the store is as it was before (`status` 'idle', the app's boot screen),
+  // and every load and flush waits (_opening).
+  const gen = sessionGen
+  const token = beginLoad()
+  const opening = deviceCopy
+    .openCopy(did)
+    .then(({ fields, ops }) => {
+      if (gen !== sessionGen || !mayWriteHere(did)) return false
+      _opening = null
+      const local = localWritesFor(
+        token,
+        ops.filter((o) => o.queued).map((o) => o.op),
+      )
+      for (const { op } of ops) if (!local.has(op.key)) local.set(op.key, { op, queued: false })
+      paintCopy(fields, { here, bsky, local })
+      return true
+    })
+    .catch(() => {
+      if (gen !== sessionGen) return false
+      _opening = null
+      paintCopy(null, { here, bsky }) // one that can't be painted is none
+      return true
+    })
+    .finally(() => {
+      endLoad(token)
+      if (_opening === opening) _opening = null
+    })
+  _opening = opening
+  opening.then((painted) => painted && begin())
+}
+
+// The launch's read of the copy while it is out, or null.
+let _opening = null
+
+function begin() {
   outbox.countOps(did).then((n) => setSync({ pending: n, online: isOnline() })).catch(() => {})
-  if (cached?.checkinRecords?.length) noteOccurrencesHeld(cached.checkinRecords).catch(() => {})
   resync()
+}
+
+// What this device kept of the account goes up: `cached` (null for none, or
+// none that could be read: not loaded yet, never an empty account), and over
+// it `local`, the writes still queued, as a load lays them over what it read.
+// The copy holds them too, but for what was queued in the moment before the
+// page closed; a tap on a figure without them would write it without them.
+function paintCopy(cached, { here, bsky, local = null }) {
+  // Another tab may have stopped the clock the copy still shows.
+  let clock = here && (here.clock || isLocalClock(cached?.runningTimer || null)) ? here.clock : cached?.runningTimer || null
+  if (!cached?.trackers) {
+    set({ ...INITIAL_STATE, status: 'loading', runningTimer: clock, bsky })
+    return
+  }
+  known = new Set(Array.isArray(cached.known) ? cached.known.filter((k) => SINGLETON_LOADERS[k]) : [])
+  const slices = {
+    trackers: cached.trackers,
+    entriesByTracker: cached.entriesByTracker || {},
+    // The joined rows above are painted as they were saved; `partsAt`
+    // waits for this session's own read of the parts.
+    entryParts: Array.isArray(cached.entryParts) ? cached.entryParts : [],
+    // An area's private part (D-27), as it was saved; `folderPartsAt`
+    // waits for this session's own read.
+    folderParts: Array.isArray(cached.folderParts) ? cached.folderParts : [],
+    folders: cached.folders || [],
+    challenges: cached.challenges || [],
+    participations: cached.participations || [],
+    follows: cached.follows || [],
+    likes: cached.likes || [],
+    blocks: cached.blocks || [],
+    dashboards: cached.dashboards || [],
+    widgets: cached.widgets || [],
+    preferences: cached.preferences || null,
+    progress: cached.progress || null,
+    referral: cached.referral || null,
+    profile: cached.profile || null,
+    checkins: cached.checkins || null,
+    checkinRecords: cached.checkinRecords || [],
+  }
+  if (local?.size) {
+    overlayLocalWrites(slices, local)
+    joinQueuedParts(slices, local)
+    const timer = local.get(outbox.opKey(did, C_.timer, 'self'))?.op
+    if (timer && !isLocalClock(clock)) clock = timer.type === 'put' ? clockFrom(timer.record) : null
+  }
+  set({
+    status: 'ready',
+    ...slices,
+    partsAt: null,
+    folderPartsAt: null,
+    runningTimer: clock,
+    timerConflicts: findSessionConflicts(slices.entriesByTracker),
+    levelSaid: Number.isFinite(cached.levelSaid) ? cached.levelSaid : null,
+    bsky,
+    bskyAt: null,
+    bskyFailed: false,
+    loadedAt: null,
+    settledAt: null,
+    error: null,
+  })
+  if (slices.checkinRecords.length) noteOccurrencesHeld(slices.checkinRecords).catch(() => {})
+  // The copy holds what was laid over it before any of it is sent.
+  if (local?.size) persist()
+}
+// The overlay puts a queued row up as its public record alone: joined again
+// with its private part, which the copy's list or a queued part op holds.
+function joinQueuedParts(slices, local) {
+  const moved = new Set([...local.values()].filter(({ op }) => op.collection === C_.entry || op.collection === C_.entryPart).map(({ op }) => op.rkey))
+  if (!moved.size || !(slices.entryParts.length || [...local.values()].some(({ op }) => op.collection === C_.entryPart))) return
+  const touched = Object.fromEntries(Object.entries(slices.entriesByTracker).filter(([, list]) => list.some((e) => moved.has(e?.rkey))))
+  slices.entriesByTracker = { ...slices.entriesByTracker, ...joinEntryParts(touched, slices.entryParts, { did, trackers: slices.trackers }) }
 }
 
 /** Is this the account the store is bound to? */
@@ -393,8 +444,10 @@ export const trackersAreOf = (didArg) => !!didArg && didArg === did
 /**
  * Forget the signed-in account: memory back to empty, no agent, and anything
  * still in flight for it (a load, a drain, a counter burst) drops its result
- * when it lands. `forgetSnapshot: true` also deletes this device's snapshot of
- * the account (sign-out: it can hold space records, which are not public),
+ * when it lands. `forgetSnapshot: true` also deletes this device's copy of
+ * the account (sign-out: it can hold space records, which are not public;
+ * deviceCopy.js#copiesGone says when its rows have gone), without it what the
+ * copy still lacks is written,
  * its check-in times and Later (state/checkinDevice.js; they show a routine)
  * and its challenge notes and reads (state/challengeDevice.js). What
  * state/shareStore.js counts stays: without it, signing in again would post
@@ -403,9 +456,10 @@ export const trackersAreOf = (didArg) => !!didArg && didArg === did
  * user's unsynced work, so they drain the next time this account signs in.
  */
 export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription = false } = {}) {
+  if (!forgetSnapshot) deviceCopy.saveNow()
   if (forgetSnapshot && did) {
+    deviceCopy.forgetCopy(did)
     try {
-      localStorage.removeItem(cacheKey(did))
       localStorage.removeItem(hereKey(did))
       localStorage.removeItem(bskyKey(did))
     } catch {}
@@ -414,6 +468,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
     forgetSupportOnDevice(did)
   }
   sessionGen++
+  _opening = null
   agent = null
   did = null
   syncUnitsViewer()
@@ -497,8 +552,8 @@ export async function closeForDeletion() {
  */
 export function forgetAccountOnDevice(didArg, { keepDeviceSubscription = true } = {}) {
   if (!didArg || didArg === did) return
+  deviceCopy.forgetCopy(didArg)
   try {
-    localStorage.removeItem(cacheKey(didArg))
     localStorage.removeItem(hereKey(didArg))
     localStorage.removeItem(bskyKey(didArg))
   } catch {}
@@ -508,15 +563,16 @@ export function forgetAccountOnDevice(didArg, { keepDeviceSubscription = true } 
 }
 
 /**
- * Does another account's snapshot on this device hold a clock running only
- * here (a space tracker's)? Signing out of that account forgets the snapshot,
- * and the clock with it, so the Accounts sheet asks first.
+ * Does this device hold a clock of another account's running only here (a
+ * space tracker's)? Signing out of that account forgets it, so the Accounts
+ * sheet asks first. It is kept apart from the copy (persistHere), but for one
+ * last saved by a build from before that, whose copy is in the old value.
  */
 export function deviceClockOf(didArg) {
   if (!didArg) return false
   if (didArg === did) return isLocalClock(state.runningTimer)
   const here = readHere(didArg)
-  return isLocalClock(here ? here.clock : readCache(didArg)?.runningTimer || null)
+  return isLocalClock(here ? here.clock : deviceCopy.readOld(didArg)?.runningTimer || null)
 }
 
 // Back online, a signed-in account flushes and reloads. syncStore flips the
@@ -533,8 +589,11 @@ function attachConnectivityListeners() {
   window.addEventListener('online', () => {
     if (agent && did) resync()
   })
+  // The copy's last moment of writing: a phone may end the page any time after.
+  window.addEventListener('pagehide', () => deviceCopy.saveOnLeaving())
   if (typeof document === 'undefined') return
   document.addEventListener('visibilitychange', () => {
+    if (!isOnScreen()) deviceCopy.saveOnLeaving()
     if (isOnScreen() && isOnline() && !_signInFirst && getSync().pending > 0) flush().catch(() => {})
   })
 }
@@ -766,6 +825,7 @@ let retries = 0
 // deleted elsewhere clears this device (useAuth's onDataDeleted), and is never
 // taken for one with nothing in it.
 export async function load({ launch = false } = {}) {
+  if (_opening) await _opening // what the copy holds goes up first
   if (!agent || !did || !mayWriteHere(did)) return
   // Offline there's nothing to read. A painted snapshot is already 'ready';
   // without one the store stays 'loading' rather than calling an account it
@@ -1830,6 +1890,7 @@ function writeLanded() {
 // changesLeft), so no pass does (sayUnstored) until another change is queued.
 export function flush({ asks = false } = {}) {
   if (asks) _asked = true
+  if (_opening) return _opening.then(() => flush()) // nothing leaves the queue before the copy is read with it
   if (!agent || !did || !mayWriteHere(did)) return Promise.resolve()
   if (_flushP) return _flushP
   const p = _drainOutbox().finally(() => {
@@ -2283,6 +2344,11 @@ async function _drainOutbox() {
       // One an earlier page queued was never journaled: a load out now whose
       // reads missed it must lay it over them as it does this page's own.
       if (!journal.has(op.key)) journalWrite(op)
+      // It leaves the queue only once this device's copy holds what it did:
+      // closed in between, the next launch would paint neither, and a tap
+      // would write a count without it over the host's. An account being
+      // deleted meanwhile keeps it queued.
+      if (!(await deviceCopy.copyHolds(op.did))) return
       // Only if it's still this op: an edit made while the write was in flight
       // replaced it under the same key and must stay queued.
       await outbox.deleteOpIf(op.key, op)

@@ -3057,8 +3057,9 @@ accessibility, product and privacy, a first-time user) led to:
     - **The snapshot's size.** A public route in the entry and a private one
       in the part are both in the owner's snapshot on this device (a few KB
       each, at most 7,200 characters), so hundreds of imported workouts add
-      a few hundred KB to it. Whether old routes should be left out of the
-      snapshot and read on demand is open.
+      a few hundred KB to it. It is kept in IndexedDB, a row per tracker,
+      so they slow only the writes of their own tracker. Whether old routes
+      should be left out of the snapshot and read on demand is open.
     - **Import is an app overlay** (`import`), so a sheet holding workouts
       read from files holds a waiting app update, as the log sheet does.
       The page's route waits with a skeleton only while the private parts

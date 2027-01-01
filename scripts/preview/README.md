@@ -120,7 +120,9 @@ Gabarito and Rethink Sans with no font cache to fetch.
    snapshot, `tracker-notif-seen-<did>`, the theme choice `ui-theme`, and
    `fixture.storage` (this device's check-in times,
    `tracker-checkin-device-<did>`, and Later, `tracker-checkin-later-<did>`,
-   when it holds something). The app therefore boots **signed in and already
+   when it holds something). The snapshot's value is the one from before it
+   was kept in IndexedDB (`src/state/deviceCopy.js`): the app paints it, and
+   moves it with its first save. The app therefore boots **signed in and already
    painted**, then confirms itself against the fake PDS. Signed out, only
    the theme (and `--no-shortcuts`, `--referral`'s pending invite) land, and
    what an earlier target's sign-in round trip or `?ref=` left (the token,
@@ -371,7 +373,7 @@ accessibility tree).
                      uses (src/app/screens.jsx, plus the log and report sheets and the landing),
                      as the PWA's precache has them in production; on with --offline
 --no-preload         don't (--offline then shows the route error for a screen not yet loaded)
---cold               a device with no store snapshot (tracker-cache-v2-<did> is not seeded), so
+--cold               a device with no store snapshot (tracker-cache-v2-<did> is seeded empty), so
                      the app waits for its first load (below)
 --first-load <mode>  the account's first load goes wrong (below): fail (each of its collections'
                      first read answers 503; Try again then loads) | hold (every read of its
@@ -1352,8 +1354,8 @@ node scripts/preview/shoot.mjs --offline --no-preload /trackers --click "New tra
 ## `--cold` and `--first-load <fail|hold>` (P6.18)
 
 A new device and its first load. `--cold` seeds no store snapshot
-(`tracker-cache-v2-<did>`; one an earlier target's load wrote is removed
-too), so the gate holds the boot screen until the first load against the fake
+(`tracker-cache-v2-<did>` empty, which says that one an earlier target's load
+saved in the database is none either), so the gate holds the boot screen until the first load against the fake
 PDS lands (`app/gate.js`), then the app paints from what it read. On its own
 the shots end as the default ones do (the file name gains `-cold`).
 

@@ -496,34 +496,44 @@ export class FakeStorage {
 
 globalThis.IDBKeyRange = { bound: (from, to) => ({ has: (k) => k >= from && k <= to }) }
 
-/** One database, one object store by `key`; a transaction commits whole or not at all. */
+// The copy of the account (src/state/deviceCopy.js); any other name is the outbox.
+const COPY = 'tracker-snapshot-v1'
+/** The two databases, each one object store by `key`; a transaction commits whole or not at all. */
 class FakeDatabase {
   constructor() {
-    this.rows = new Map()
+    this.rows = new Map() // the outbox
+    this.copy = new Map()
+    // Each true, or the name of the one database it is so for:
     this.shut = false // no transaction opens
     this.stuck = false // a transaction that deletes fails
     this.mute = false // a transaction never answers
+  }
+  /** What is kept of `did`, in either. */
+  of(did) {
+    return [...this.rows.values()].filter((o) => o.did === did).concat([...this.copy.values()].filter((r) => r.key.startsWith(`${did}|`)))
   }
   for(page) {
     const db = this
     const { world } = page.device
     const later = (fn) => world.after(1, fn, page)
     return {
-      open() {
+      open(name) {
         const req = {}
         later(() => {
-          req.result = connection()
+          req.result = connection(name)
           req.onsuccess?.()
         })
         return req
       },
     }
-    function connection() {
+    function connection(name) {
+      const at = name === COPY ? 'copy' : 'rows'
+      const is = (how) => db[how] === true || db[how] === name
       return {
         objectStoreNames: { contains: () => true },
         createObjectStore() {},
         transaction() {
-          if (db.shut) throw Object.assign(new Error('Lost'), { name: 'InvalidStateError' })
+          if (is('shut')) throw Object.assign(new Error('Lost'), { name: 'InvalidStateError' })
           const tx = { error: null }
           const work = []
           const queue = (fn) => {
@@ -536,23 +546,24 @@ class FakeDatabase {
           }
           let next
           let wrote = null
+          const keys = (k) => (k?.has ? [...next.keys()].filter((x) => k.has(x)) : [k])
           tx.objectStore = () => ({
             put: (v) => queue(() => ((wrote ||= []).push(`put ${v.key}`), next.set(v.key, structuredClone(v)))),
-            delete: (k) => queue(() => ((wrote ||= []).push(`delete ${k}`), void next.delete(k))),
+            delete: (k) => queue(() => void keys(k).forEach((x) => ((wrote ||= []).push(`delete ${x}`), next.delete(x)))),
             get: (k) => queue(() => structuredClone(next.get(k))),
-            getAll: () => queue(() => [...next.values()].map((v) => structuredClone(v))),
-            count: (range) => queue(() => [...next.keys()].filter((k) => range.has(k)).length),
+            getAll: (range) => queue(() => (range ? keys(range) : [...next.keys()]).map((k) => structuredClone(next.get(k)))),
+            count: (range) => queue(() => keys(range).length),
           })
-          if (!db.mute)
+          if (!is('mute'))
             later(() => {
-              next = new Map(db.rows)
+              next = new Map(db[at])
               for (let i = 0; i < work.length; i++) work[i]()
-              if (db.stuck && wrote?.some((x) => x.startsWith('delete'))) {
+              if (is('stuck') && wrote?.some((x) => x.startsWith('delete'))) {
                 tx.error = new Error('It won’t')
                 return tx.onerror?.()
               }
               if (wrote) {
-                db.rows = next
+                db[at] = next
                 world.effect(page, { database: wrote })
               }
               if (!page.dead) tx.oncomplete?.()

@@ -508,7 +508,9 @@ iOS already here, so a Stop doesn't bring it back.
    the rest in the account." With a clock only this device holds: "@b has a
    clock running only on this device. Forget it again to discard the clock."
 
-**Then it reads back.** `outbox.countStored(did)` must answer 0 and every key
+**Then it reads back.** `outbox.countStored(did)` must answer 0, the copy's
+rows must be gone (`deviceCopy.js#emptyRows` deletes them and counts what is
+left in one transaction) and every key
 of the table must be absent. A failure in one doesn't stop the
 others. **The session token goes after all of them, the account's entry in the
 list just before it** (a page closed between the two would otherwise leave an
@@ -528,7 +530,8 @@ again."
 | `tracker-backend-session-<did>`, `tracker-backend-profile-<did>` | the session token, the public profile | removed | removed |
 | `tracker-backend-did` | which account is in | moves on | moves on, when it was this one |
 | `tracker-accounts` | the device's list | the entry stays, signed out | the entry goes |
-| `tracker-cache-v2-<did>` | the snapshot | removed | removed |
+| IndexedDB `tracker-snapshot-v1`, the rows whose key begins `<did>\|` | the snapshot (`src/state/deviceCopy.js`) | removed | removed |
+| `tracker-cache-v2-<did>` | the snapshot where there is no IndexedDB, or it took no write, and from a build before it was kept there. Empty: rows that couldn't be removed are no copy, and go at the next launch | removed | removed |
 | `tracker-only-here-<did>` | what only this device knows: a clock on a private tracker, what still has to be counted again | removed | removed |
 | `tracker-checkin-device-<did>`, `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>` | check-in times, Later, Let go | removed | removed |
 | `tracker-spaces-<did>`, `tracker-spaces-support-<did>` | the spaces, and whether they work | removed | removed |
