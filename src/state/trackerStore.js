@@ -423,6 +423,10 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   if (_flushTimer) clearTimeout(_flushTimer)
   _flushTimer = null
   _flushP = null
+  stopRetrying()
+  _retryWait = RETRY_MIN_MS
+  _signInFirst = false
+  _saidUnstored = false
   _counterState.clear()
   _syncing.clear()
   _recount.clear()
@@ -480,6 +484,7 @@ export async function closeForDeletion() {
   sessionGen++
   if (_flushTimer) clearTimeout(_flushTimer)
   _flushTimer = null
+  stopRetrying()
   _sharing = false
   if (draining) await Promise.race([draining.catch(() => {}), new Promise((done) => setTimeout(done, CLOSE_MS))])
 }
@@ -518,11 +523,19 @@ export function deviceClockOf(didArg) {
 // online flag itself (it listens from load, signed in or out), and its
 // listener was added first, so the flag is already true when this runs;
 // signed out (no agent) there is nothing to resync.
+//
+// A page looked at again sends what it still has at once: nothing tried while
+// it was in the background (retryLater), and the foreground resync below comes
+// at most every 30 seconds.
 function attachConnectivityListeners() {
   if (_listenersAttached || typeof window === 'undefined') return
   _listenersAttached = true
   window.addEventListener('online', () => {
     if (agent && did) resync()
+  })
+  if (typeof document === 'undefined') return
+  document.addEventListener('visibilitychange', () => {
+    if (isOnScreen() && isOnline() && !_signInFirst && getSync().pending > 0) flush().catch(() => {})
   })
 }
 
@@ -1759,6 +1772,52 @@ function scheduleFlush() {
   }, 200)
 }
 
+// ---- trying again ----
+// A pass that ends with writes it couldn't send (the host away, a limit, a
+// lost answer, a queue the host wasn't there to be asked about) sets one timer,
+// and all the timer does is flush(). It waits as long as a 429 asked, else
+// RETRY_MIN_MS, twice that after each try that ends the same way and
+// RETRY_MAX_MS at most, since a write that never gets a clear answer is sent
+// again for as long as the app is open. A write that lands starts it over.
+//
+// Only while the page is on screen and online. Two tabs sending one queue are
+// how a private value can still be lost (docs/SPACES.md "Writes"), so one in
+// the background doesn't try; it sends what it has as soon as it is looked at
+// (attachConnectivityListeners), as one that is back online does. And never
+// after a refusal that only signing in again mends.
+const RETRY_MIN_MS = 3 * 1000
+const RETRY_MAX_MS = 2 * 60 * 1000
+const RETRY_ASKED_MAX_MS = 60 * 60 * 1000
+let _retryTimer = null
+let _retryWait = RETRY_MIN_MS // how long the next one waits
+let _signInFirst = false // the last pass was refused for the session or its grant
+const isOnScreen = () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
+const asksToSignIn = (e) => e?.code === 'FRONTEND_SESSION_INVALID' || e?.code === 'OAUTH_SESSION_MISSING' || (e?.code === 'SCOPE_MISSING' && !!e.base)
+function stopRetrying() {
+  if (_retryTimer) clearTimeout(_retryTimer)
+  _retryTimer = null
+}
+// `e` is what the pass ended on.
+function retryLater(e) {
+  stopRetrying()
+  _signInFirst = asksToSignIn(e)
+  if (_signInFirst || !isOnline() || !isOnScreen()) return
+  const asked = e?.status === 429 ? Math.min(Number(e.retryAfter) * 1000 || 0, RETRY_ASKED_MAX_MS) : 0
+  const wait = asked > 0 ? asked : _retryWait
+  // A little over, and never the same: devices turned away together don't come back together.
+  _retryTimer = setTimeout(() => {
+    _retryTimer = null
+    if (!isOnline() || !isOnScreen()) return
+    _retryWait = Math.min(_retryWait * 2, RETRY_MAX_MS)
+    flush().catch(() => {})
+  }, wait * (1 + Math.random() / 4))
+}
+function writeLanded() {
+  _retryWait = RETRY_MIN_MS
+  _signInFirst = false
+  _saidUnstored = false
+}
+
 // Drain the outbox. RE-ENTRANT CALLERS GET THE IN-FLIGHT PROMISE, not a no-op:
 // resync() does `await flush()` before load() precisely so a just-started clock's
 // write lands on the PDS before load() reads it back. A boolean guard made that
@@ -1792,12 +1851,16 @@ async function queueStillWanted() {
   if (gen !== sessionGen) return false
   if (ops.length && !ops.some((op) => op.type === 'put' && !op.space && op.collection === C_.preferences)) {
     let listed = null
+    let failed = null
     try {
       listed = (await agent.com.atproto.repo.describeRepo({ repo: did }))?.data?.collections
-    } catch {}
+    } catch (e) {
+      failed = e
+    }
     if (gen !== sessionGen) return false
     if (!Array.isArray(listed)) {
       setSync({ online: isOnline(), syncing: false })
+      retryLater(failed)
       return false
     }
     if (!listed.some(isOurs)) {
@@ -2090,6 +2153,7 @@ async function _drainOutbox() {
     setSync({ online: false })
     return
   }
+  stopRetrying() // this is the next try
   // The account this drain is for: a sign-out mid-drain stops it.
   const gen = sessionGen
   if (needsQueueCheck(did) && !(await queueStillWanted())) return
@@ -2125,8 +2189,10 @@ async function _drainOutbox() {
   // write's decision, or held for a later pass behind a newer write of
   // their entry or folder.
   const skip = new Set()
-  // The ids of ops this pass leaves queued for a later one, going on with the rest.
+  // The ids of ops this pass leaves queued for a later one, going on with the
+  // rest, and the last answer that left one.
   const held = new Set()
+  let heldBy = null
   let unclear = 0 // answers in a row that said nothing (isUnclear)
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i]
@@ -2208,6 +2274,7 @@ async function _drainOutbox() {
         await agent.com.atproto.repo.deleteRecord({ repo: did, collection: op.collection, rkey: op.rkey })
       }
       unclear = 0
+      writeLanded()
       _unclear.delete(op.id)
       if (isTimerOp(op)) _clockSent = op.record?.startedAt || null
       // The host has this write: a refusal later decides its parts' versions
@@ -2235,6 +2302,7 @@ async function _drainOutbox() {
         outbox.store().then(sayUnstored)
         setSync({ online: isOnline(), syncing: false })
         settle()
+        retryLater(e)
       }
       // A host that doesn't implement spaces answers a space write with a
       // 501 (or MethodNotImplemented), which no retry will change: holding
@@ -2250,6 +2318,7 @@ async function _drainOutbox() {
         _unclear.delete(op.id) // to the end of them
         _unclear.add(op.id)
         held.add(op.id)
+        heldBy = e
         for (const o of ops.slice(i + 1)) {
           if (!partFollows(o).includes(op.key)) continue
           skip.add(o)
@@ -2262,7 +2331,7 @@ async function _drainOutbox() {
       if (!never && retryable(e)) {
         if (SENT_MARKED.has(op.collection)) _ambiguous.add(op.id)
         stop(i + 1)
-        return // leave this and the rest queued; we'll retry on reconnect
+        return // leave this and the rest queued, and try again later
       }
       unclear = 0
       _unclear.delete(op.id)
@@ -2334,9 +2403,13 @@ async function _drainOutbox() {
   // Every op this pass read was written or dropped, so what's left was queued
   // (or replaced, deleteOpIf) while it ran. The flush its enqueue scheduled may
   // have fired mid-drain and only joined this one (flush() hands back the
-  // in-flight promise), so nothing else would pick it up: drain again. Not
-  // for an op this pass left on purpose: at once is what didn't work.
-  if (left > 0 && (!held.size || (await outbox.getOps(did)).some((o) => !held.has(o.id)))) scheduleFlush()
+  // in-flight promise), so nothing else would pick it up: drain again. Not at
+  // once for an op this pass left on purpose, which is what didn't work.
+  if (!left) return
+  const more = !held.size || (await outbox.getOps(did)).some((o) => !held.has(o.id))
+  if (gen !== sessionGen) return
+  if (more) scheduleFlush()
+  else retryLater(heldBy)
 }
 
 async function bumpPending() {
@@ -2459,6 +2532,7 @@ async function enqueueOps(ops) {
   // stored still keeps them.
   ops.forEach(journalWrite)
   _asked = false
+  _saidUnstored = false
   await addStamped(ops)
   // Online they are on their way whatever the browser stored; if they can't
   // be sent either, the pass says so.
@@ -2467,9 +2541,12 @@ async function enqueueOps(ops) {
   scheduleFlush()
 }
 let _asked = false // the person was asked about what isn't stored (flush)
+let _saidUnstored = false // said since the last write queued or sent: not by each try again
 // A change is on this page's screen and nowhere else.
 function sayUnstored() {
-  if (!_asked && !outbox.isStored()) pushToast('Couldn’t queue an offline change.', 'error')
+  if (_asked || _saidUnstored || outbox.isStored()) return
+  _saidUnstored = true
+  pushToast('Couldn’t queue an offline change.', 'error')
 }
 // ---- atproto Spaces routing ----
 // A tracker that lives in a permissioned space has a space-form at:// URI, and

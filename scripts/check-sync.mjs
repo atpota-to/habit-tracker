@@ -13,7 +13,9 @@
  *                 and what the account's other apps hold read a few pages deep
  *   the outbox    a write the browser won't store goes on in memory, is sent,
  *                 and holds an app update's reload; a long queue is read a
- *                 few times, not once an op; one sent while a load
+ *                 few times, not once an op; what the host couldn't take is
+ *                 tried again by itself, less and less often, only on screen,
+ *                 online and signed in; one sent while a load
  *                 is out stays on screen; a stamp is later than every one
  *                 waiting, whatever the clock says
  *   nothing new   a load that brings what is held changes no slice, whatever
@@ -348,7 +350,7 @@ const COMPOSER = `export function openBskyCompose(p) { (globalThis.__composed ||
 const STUBS = { 'toastStore.js': TOASTS, 'spaceStore.js': SPACES, 'uiStore.js': COMPOSER }
 const REAL_STATE = path.join(ROOT, 'src/state')
 const bundled = await esbuild.build({
-  stdin: { contents: `export * from ${JSON.stringify(path.join(STATE, 'trackerStore.js'))}`, loader: 'js', resolveDir: REAL_STATE, sourcefile: 'check-sync-store.js' },
+  stdin: { contents: `export * from ${JSON.stringify(path.join(STATE, 'trackerStore.js'))}\nexport { pageSignedIn } from ${JSON.stringify(path.join(STATE, 'deletionStore.js'))}`, loader: 'js', resolveDir: REAL_STATE, sourcefile: 'check-sync-store.js' },
   bundle: true,
   write: false,
   format: 'esm',
@@ -381,7 +383,7 @@ const CODE = bundled.outputFiles[0].text
 const PAGES = (globalThis.__pages = [])
 const newPage = (globals) => {
   const n = PAGES.push(globals) - 1
-  const own = `const { navigator, localStorage, indexedDB, window } = globalThis.__pages[${n}]\n`
+  const own = `const { navigator, localStorage, indexedDB, window, document, setTimeout, clearTimeout } = globalThis.__pages[${n}]\n`
   return import(`data:text/javascript;base64,${Buffer.from(own + CODE).toString('base64')}`)
 }
 globalThis.location = { origin: 'https://app.example', hostname: 'app.example', href: 'https://app.example/' }
@@ -400,8 +402,11 @@ class Device {
     this.local = new Map()
     this.online = true
     this.store = null
+    this.watched = false // the page has a `document`, and is on screen or not
+    this.clock = 0
+    this.timers = [] // a page's timers of a second and over: they run in pass()
   }
-  async open({ settle = true } = {}) {
+  async open({ settle = true, signedIn = false } = {}) {
     this.close()
     const listeners = {}
     this.events = {
@@ -426,8 +431,21 @@ class Device {
       },
       indexedDB: this.idb,
       window: this.events,
+      document: this.watched ? (this.document = { visibilityState: 'visible', ...this.events }) : undefined,
+      setTimeout: (fn, ms, ...rest) => {
+        if (!(ms >= 1000)) return setTimeout(fn, ms, ...rest)
+        const t = { at: device.clock + ms, fn }
+        device.timers.push(t)
+        return t
+      },
+      clearTimeout: (t) => {
+        const i = device.timers.indexOf(t)
+        if (i >= 0) device.timers.splice(i, 1)
+        else clearTimeout(t)
+      },
     })
     this.toasts = globalThis.__toasts
+    if (signedIn) this.store.pageSignedIn(this.did)
     this.store.initTrackers(this.host.agent(this), this.did, 'me.example')
     if (settle) await this.settle()
     return this
@@ -436,6 +454,25 @@ class Device {
   close() {
     this.store?.resetTrackers()
     this.store = null
+    this.timers = []
+  }
+  /** `ms` go by, nothing pressed: what the page set for then runs. */
+  async pass(ms) {
+    const end = this.clock + ms
+    for (;;) {
+      const due = this.timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0]
+      if (!due) break
+      this.timers.splice(this.timers.indexOf(due), 1)
+      this.clock = due.at
+      due.fn()
+      await wait(60)
+    }
+    this.clock = end
+  }
+  async look(visible) {
+    this.document.visibilityState = visible ? 'visible' : 'hidden'
+    this.events.fire('visibilitychange')
+    await wait(60)
   }
   async settle() {
     // Long enough for the burst timer (200 ms) and what it sends.
@@ -1286,7 +1323,7 @@ check('…one that never gets through doesn’t hold up the rest, and its privat
   eq([hostDays(w.host, w.uri('number', 'water')), hostDays(w.host, w.uri('number', 'tea'))], [{ '2026-10-18': 3 }, { '2026-10-18': 1 }], 'the ones behind it')
   eq(d.queued(), [`put entry/${rkey}`, `put entryPart/${rkey}`], 'what waits')
   eq([w.host.spaces.size, notSaved(d), d.rows(w.uri('dataset', 'ride')).length], [0, [], 1], 'its part, and nothing said')
-  // It is asked again when something else is, never over and over by itself.
+  // It is asked again when something else is, or a while later (below), never over and over at once.
   await wait(300) // the offline logs' own flush
   const before = asked
   await wait(600)
@@ -1364,6 +1401,163 @@ check('…a space’s host with no such method has said so, and one that is away
     w.host.before = null
     d.close()
   }
+})
+
+// What a pass couldn't send is tried again with nothing pressed (pass).
+const DOWN = () => xrpc(503, 'down')
+const LIMIT = (retryAfter) => Object.assign(xrpc(429, 'Too many requests', 'RateLimitExceeded'), { retryAfter })
+/** A log the host turns away with `answer` until `w.host.before` is null, and how often it was asked. */
+async function turnedAway(answer, { watched = false } = {}) {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const d = w.device()
+  d.watched = watched
+  await d.open()
+  const asked = { n: 0 }
+  w.host.before = async () => {
+    asked.n++
+    throw answer()
+  }
+  const uri = w.uri('number', 'water')
+  await d.store.logNumber(d.tracker(uri), 3)
+  await wait(300) // the log's own flush
+  eq([asked.n, d.queued().length], [1, 1], 'turned away')
+  const back = () => (w.host.before = null)
+  return { w, d, uri, asked, back }
+}
+
+check('a write the host couldn’t take goes by itself once the host is back, asked less and less often', async () => {
+  for (const [what, answer] of Object.entries({ 'a 503': DOWN, 'no answer': lost, 'a 404 from in front of the host': BARE })) {
+    const { w, d, uri, asked, back } = await turnedAway(answer)
+    await d.pass(4000)
+    eq(asked.n, 2, `${what}: after about three seconds`)
+    await d.pass(4000)
+    eq(asked.n, 2, `${what}: not as soon the next time`)
+    await d.pass(4000)
+    eq(asked.n, 3, `${what}: after about six`)
+    await d.pass(60 * 60 * 1000)
+    ok(asked.n > 24 && asked.n < 40, `${what}: asked ${asked.n} times in an hour, every two minutes at most`)
+    back()
+    await d.pass(150 * 1000)
+    eq([hostDays(w.host, uri), d.queued(), notSaved(d)], [{ '2026-10-18': 3 }, [], []], what)
+    eq(d.timers.length, 0, 'nothing left to try')
+    d.close()
+  }
+})
+
+check('…starting over once one lands', async () => {
+  const { w, d, uri, asked, back } = await turnedAway(DOWN)
+  await d.pass(10 * 60 * 1000)
+  back()
+  await d.store.flush()
+  eq(hostDays(w.host, uri), { '2026-10-18': 3 })
+  w.host.before = async () => {
+    asked.n++
+    throw DOWN()
+  }
+  await d.store.logNumber(d.tracker(uri), 4)
+  await wait(300)
+  const before = asked.n
+  await d.pass(4000)
+  eq(asked.n, before + 1)
+  d.close()
+})
+
+check('…a limit is waited for as long as the host asked', async () => {
+  const { w, d, uri, asked, back } = await turnedAway(() => LIMIT(90))
+  await d.pass(89 * 1000)
+  eq(asked.n, 1)
+  back()
+  await d.pass(30 * 1000)
+  eq(hostDays(w.host, uri), { '2026-10-18': 3 })
+  d.close()
+})
+
+check('…never for a sign-in that ended, or one without the permission', async () => {
+  for (const answer of [
+    () => xrpc(401, 'Ended', 'FRONTEND_SESSION_INVALID'),
+    () => xrpc(401, 'Ended', 'OAUTH_SESSION_MISSING'),
+    () => Object.assign(xrpc(403, 'Not allowed', 'SCOPE_MISSING'), { base: true }),
+  ]) {
+    const { d, asked } = await turnedAway(answer, { watched: true })
+    await d.pass(60 * 60 * 1000)
+    await d.look(false)
+    await d.look(true)
+    eq([asked.n, d.queued().length], [1, 1], answer().code)
+    d.close()
+  }
+})
+
+check('…not while the page is out of sight, and at once when it is looked at again', async () => {
+  const { w, d, uri, asked, back } = await turnedAway(DOWN, { watched: true })
+  await d.look(false)
+  await d.pass(60 * 60 * 1000)
+  eq(asked.n, 1, 'out of sight')
+  back()
+  await d.look(true)
+  eq(hostDays(w.host, uri), { '2026-10-18': 3 }, 'at once')
+  // With nothing waiting, a look asks nothing of the host.
+  const writes = w.host.writes.length
+  await d.look(false)
+  await d.look(true)
+  eq(w.host.writes.length, writes)
+  d.close()
+})
+
+check('…nor offline, nor after a sign-out', async () => {
+  const off = await turnedAway(DOWN)
+  off.d.online = false
+  await off.d.pass(60 * 60 * 1000)
+  eq(off.asked.n, 1, 'offline')
+  off.back()
+  await off.d.go(true)
+  eq(hostDays(off.w.host, off.uri), { '2026-10-18': 3 }, 'back online')
+  off.d.close()
+  const { d, asked } = await turnedAway(DOWN)
+  d.store.resetTrackers()
+  await d.pass(60 * 60 * 1000)
+  eq(asked.n, 1, 'signed out')
+  const held = await turnedAway(DOWN)
+  held.d.store.closeForDeletion()
+  await held.d.pass(60 * 60 * 1000)
+  eq(held.asked.n, 1, 'the account is being deleted')
+  held.d.close()
+})
+
+check('…nor does each try say again that the change is kept nowhere', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const d = await w.device().open()
+  d.idb.full = true
+  w.host.before = async () => {
+    throw DOWN()
+  }
+  await d.store.logNumber(d.tracker(w.uri('number', 'water')), 3)
+  await wait(300)
+  eq(d.said(), ['Couldn’t queue an offline change.'])
+  d.toasts.length = 0 // dismissed
+  await d.pass(10 * 60 * 1000)
+  eq(d.said(), [])
+  await d.store.logNumber(d.tracker(w.uri('number', 'water')), 4)
+  await wait(300)
+  eq(d.said(), ['Couldn’t queue an offline change.'], 'of another change')
+  d.close()
+})
+
+check('…and a queue left from before a sign-in is asked about again while the host doesn’t answer', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = await w.device().open()
+  await d.go(false)
+  await d.store.logNumber(d.tracker(uri), 3)
+  await d.settle()
+  d.online = true
+  w.host.collections = null
+  await d.open({ settle: false, signedIn: true })
+  await wait(100)
+  eq([w.host.writes.length, d.queued().length], [0, 1], 'not sent unasked')
+  w.host.collections = [TC.number]
+  await d.pass(5000)
+  eq([hostDays(w.host, uri), d.queued()], [{ '2026-10-18': 3 }, []])
+  d.close()
 })
 
 // ==== private parts, spaces =====================================================

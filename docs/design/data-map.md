@@ -444,8 +444,18 @@ Risks left: a failed entries read fails the whole load; the store keeps
 everything, `settledAt` moves and `loadedAt` doesn't, so a screen built on
 `utils/trackerPage.js#missingState` or `screens/shared/LoadNotice.jsx#loadNotice`
 says the figures may be out of date (Home and Friends show the cache without a
-word: plan, "Known gaps P6.18 left"). There is no periodic retry beyond
-reconnect and the foreground resync.
+word: plan, "Known gaps P6.18 left"). A failed load has no periodic retry
+beyond reconnect and the foreground resync.
+
+A pass that ends with writes it couldn't send does (`retryLater`): one timer,
+which only calls `flush()`, set as long as a 429 asked (`retryAfter`), else 3
+seconds, twice that after each try and 2 minutes at most, a little over at
+random; a write that lands starts it over. It runs only while the page is on
+screen and online: a page that comes back to the foreground with changes
+waiting sends them at once, as one back online does. A sign-in that ended
+(`FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING`) or that doesn't cover the
+app's own records (`SCOPE_MISSING`, `base`) sets none, and a sign-out, a switch
+of account and a deletion clear it.
 
 Outbox ops are keyed `did::collection::rkey`, or `did::space::collection::rkey`
 for a write into a space (`state/outbox.js#opKey`); a later write to the same
@@ -453,7 +463,8 @@ key replaces the queued op. An op IndexedDB won't take (no room, no database)
 is held in this page's memory and sent all the same (`isStored()` false, an
 app update's reload waits: §5.5); it is stored as soon as it can be, and
 "Couldn’t queue an offline change." is said only when it can't be sent now
-either, and not beside a question that says it (`flush({ asks: true })`).
+either, once for what waits and not at each try, and not beside a question that
+says it (`flush({ asks: true })`).
 While there is one, closing or reloading the tab gets the browser's own
 question, and a trip to another site (`useAuth().login`, `requestAccess`,
 Stripe) sends it first or asks (`hooks/useAuth.js#mayLeave`, the `leave`

@@ -1398,6 +1398,11 @@ settle()
 if left > 0: scheduleFlush()
 ```
 
+The web also tries again by itself what a pass couldn't send (`retryLater`,
+since 2027-01-01; data-map §2.1 has its rules). Not carried here yet: this
+app's next pass is the next change's, the next foreground's or the next time
+it is back online.
+
 `decideRefused(op, gen)` (runs under the outbox lock; `op` is the refused
 public entry or folder op, or any other refused op, for which it only deletes):
 
