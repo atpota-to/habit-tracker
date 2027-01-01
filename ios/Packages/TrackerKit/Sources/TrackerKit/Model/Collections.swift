@@ -1,6 +1,6 @@
 // The one collection registry (docs/ios/port/01-model.md §3.1, §4.8;
 // 00-conventions.md §3.16): `TRACKER_COLLECTIONS` of
-// src/services/trackerService.js, in its key order (25 at ddecb23). `checkins`
+// src/services/trackerService.js, in its key order (26 since D-47). `checkins`
 // (the setup singleton) and `checkin` (one occurrence) differ by one letter:
 // always go through the cases.
 
@@ -27,6 +27,9 @@ public enum TrackerCollection: String, CaseIterable, Sendable, Codable {
     case checkins
     /// One check-in occurrence.
     case checkin
+    /// The settings and check-in times the web keeps in the personal space
+    /// (D-47): this app neither reads nor writes them yet.
+    case privateSettings
 
     /// The full NSID, `app.ethogram.<name>`.
     public var nsid: String { "\(trackerNS).\(rawValue)" }
@@ -43,10 +46,10 @@ public enum TrackerCollection: String, CaseIterable, Sendable, Codable {
         self = match
     }
 
-    /// The six records kept under rkey "self".
+    /// The records kept under rkey "self".
     public var isSingleton: Bool {
         switch self {
-        case .preferences, .progress, .referral, .profile, .timer, .checkins: true
+        case .preferences, .progress, .referral, .profile, .timer, .checkins, .privateSettings: true
         default: false
         }
     }
@@ -54,13 +57,13 @@ public enum TrackerCollection: String, CaseIterable, Sendable, Codable {
     /// Written only into the personal space, never to the public repo; never
     /// a `repo:` OAuth scope (backend/lib/scopes.js `SPACE_ONLY_COLLECTIONS`).
     /// Parts are keyed by their record's rkey, not "self".
-    public var isSpaceOnly: Bool { self == .entryPart || self == .folderPart }
+    public var isSpaceOnly: Bool { self == .entryPart || self == .folderPart || self == .privateSettings }
 
     /// The substrate of the six tracker collections; nil for the rest.
     public var substrate: Substrate? { Substrate(rawValue: rawValue) }
 
     /// backend/lib/scopes.js `APP_COLLECTIONS`: every record NSID but the
-    /// space-only parts, sorted (one `repo:` scope each).
+    /// space-only ones, sorted (one `repo:` scope each).
     public static var appCollections: [String] {
         allCases.filter { !$0.isSpaceOnly }.map(\.nsid).sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
     }

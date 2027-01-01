@@ -61,6 +61,37 @@ public struct PreferencesValue: LexiconRecord {
     }
 }
 
+/// `app.ethogram.privateSettings` (rkey "self", the personal space only):
+/// what the web moved out of the public preferences (D-47), and the times set
+/// for each check-in. The model knows it; the app doesn't read it yet.
+public struct PrivateSettingsValue: LexiconRecord {
+    public static let collection = TrackerCollection.privateSettings
+    public var raw: JSONObject
+    public init(raw: JSONObject) { self.raw = raw }
+
+    public var checkinTimes: [CheckinTimes]? { get { read("checkinTimes") } set { write("checkinTimes", newValue) } }
+    public var theme: ThemePreference? { get { read("theme") } set { write("theme", newValue) } }
+    public var haptics: Bool? { get { read("haptics") } set { write("haptics", newValue) } }
+    public var defaultVisibility: TrackerVisibility? { get { read("defaultVisibility") } set { write("defaultVisibility", newValue) } }
+    public var defaultEngagement: Engagement? { get { read("defaultEngagement") } set { write("defaultEngagement", newValue) } }
+    public var autoShareEnabled: Bool? { get { read("autoShareEnabled") } set { write("autoShareEnabled", newValue) } }
+    public var createdAt: String? { get { read("createdAt") } set { write("createdAt", newValue) } }
+    public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
+}
+
+/// `#checkinTimes`: when one check-in asks, "HH:MM"; `from` and `to` are a
+/// random schedule's window.
+public struct CheckinTimes: LexiconObject {
+    public var raw: JSONObject
+    public init(raw: JSONObject) { self.raw = raw }
+
+    public var checkin: String? { get { read("checkin") } set { write("checkin", newValue) } }
+    public var times: [String]? { get { read("times") } set { write("times", newValue) } }
+    public var from: String? { get { read("from") } set { write("from", newValue) } }
+    public var to: String? { get { read("to") } set { write("to", newValue) } }
+    public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
+}
+
 /// `#bskyGraph`: which of the account's Bluesky lists count here, and whom of
 /// them it undid here (27 §1).
 public struct BskyGraphChoice: LexiconObject {

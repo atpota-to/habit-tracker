@@ -25,11 +25,14 @@ public enum SpaceType: String, CaseIterable, Sendable {
     public var displayName: String { self == .personal ? "Private tracking" : "Tracker group" }
 
     /// `SPACE_COLLECTIONS[type]`, in the JS (and the lexicon's) order. Only
-    /// the personal space holds the two parts.
+    /// the personal space holds the two parts, and what the web keeps there
+    /// since D-47 (check-ins, the clock, boards, settings), which this app
+    /// leaves alone.
     public var collections: [TrackerCollection] {
         switch self {
         case .personal:
-            [.number, .time, .list, .dataset, .game, .project, .entry, .folder, .entryPart, .folderPart]
+            [.number, .time, .list, .dataset, .game, .project, .entry, .folder, .entryPart, .folderPart,
+             .checkins, .checkin, .timer, .dashboard, .dashboardWidget, .privateSettings]
         case .group:
             [.challenge, .challengeParticipant, .number, .time, .list, .dataset, .game, .project, .entry, .folder,
              .comment]
