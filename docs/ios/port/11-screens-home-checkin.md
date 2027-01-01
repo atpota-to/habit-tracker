@@ -1977,7 +1977,7 @@ about first, and before first run.
   | | First time | After an earlier version |
   |---|---|---|
   | Title | `Terms and privacy` | `Updated terms and privacy` |
-  | To read | `Ethogram has Terms of use and a Privacy policy. Please read them before you go on.` | `The Terms of use and the Privacy policy changed on January 2, 2027. Please read them before you go on.` |
+  | To read | `Ethogram has Terms of use and a Privacy policy. Please read them before you go on.` | `The Terms of use and the Privacy policy changed on January 3, 2027. Please read them before you go on.` |
 
   with each page's name its link, opening the legal page in the Safari sheet
   (§10.3) over the step. Then the public-record line with its globe (`What you
@@ -2088,7 +2088,10 @@ the one the snapshot was saved after, which knows the check-ins record:
    upcoming / paused card), the other check-ins as rows.
 4. If there is no hero: today's trackers (§3.5 `TodayTrackers`, sections
    `Still to log today`, `Logged today`); else `So far today`.
-5. Only projects: the `Your projects` row.
+5. Only projects: the `Your projects` row. (The web replaced it on
+   2027-01-01 with a state for every account that has trackers and none to
+   log day by day, Books alone among them: `Your trackers` over the card
+   `Nothing to log each day yet`. Not carried: 00, I-152.)
 6. Mondays: `A new week`.
 7. Before noon: the `Last night` card.
 8. No check-ins at all: `Set up a check-in` text button.
@@ -4146,8 +4149,12 @@ Chrome:
   Words (check-areas at `ddecb23`): `They go in two areas: Training and
   Reading.` · `They go in one area: Training.` · some picks in none: `Two
   of them go in one area: Training.` · no area, no line. Nothing else on this step names an area.
-- When either is on: `Anyone can see when you check in and what you skip. The
-  times you set aren’t public.`
+- When the step makes a check-in or adds to one (`FirstRun.checkinsLine(plan)`,
+  web `firstRun.js#checkinsLine`; 2027-01-01: it was "when either is on", which
+  said it with Books alone, where no check-in is made): `Anyone can see when you
+  check in and what you skip. The times you set aren’t public.` With none,
+  nothing. (On the web it is said in the words of the check-ins the step makes,
+  some of which may be private there: I-148, I-153.)
 - With picks: `Who can see each one` (h2), `Public puts it on your profile,
   like a Bluesky post. Off your profile keeps it out of the feed here, but
   it’s still public data, like an unlisted link.`; one row per pick: a
@@ -4171,6 +4178,13 @@ Chrome:
   can’t ask about a private tracker.` (On the web it makes its check-in private,
   D-50; the app has no private check-ins yet, I-148.) Where spaces stop working before Finish, its row is open again, never public
   because that is where it would have started.
+- **Why Books and Films have two words** (2027-01-01), one line under the
+  rows and before How far back, only where spaces work here and one of them is
+  picked (`FirstRun.libraryLockLine(ideas, spaces:)`, web
+  `firstRun.js#libraryLockLine`): `Books can’t go in a private space: it’s kept
+  in Bookhive, where anyone can see it.` / `Films … it’s kept in Popfeed …` /
+  `Books and Films can’t go in a private space: they’re kept in Bookhive and
+  Popfeed, where anyone can see them.`
 - **How far back** the picks from your other apps start, at the list's foot:
   `Books starts with everything already there, Songs played and Links saved
   with your last 30 days.` (`AppSuggestions.pastLine`).
@@ -4264,7 +4278,7 @@ view rebuilds it only when `moment`'s day changes. Vectors (node at HEAD,
 Europe/London): now Sunday 18 October 2026 21:00, 19:00, and Monday 19
 October 09:00 → moment Sunday 18 October 20:20; the tiles at that moment:
 Run `bars` `14.1` `of 20 km`, note `5.9 km to go` · Water `ring` · Stretch
-`boxes` `5` `days running` · Mood `line`, off your profile, meta `Average
+`boxes` `5` `day streak` · Mood `line`, off your profile, meta `Average
 3.3 · not rated today` (short `Average 3.3`) · Reading `split` `4h 31m`,
 caption `Fiction 59%` · Kitchen reno `steps` `5 of 9`, caption `Next:
 Splashback` · Weight `trend` `71.4` `kg`, meta `−0.9 kg this month` (short

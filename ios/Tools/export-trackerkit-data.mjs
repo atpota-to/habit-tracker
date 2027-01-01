@@ -72,6 +72,9 @@
  *       src/utils/terms.js (D-40) and the two email sheets' words in
  *       src/utils/youSettings.js (D-41), with constants/legal.js's version and
  *       date, which the app carries a copy of.
+ *   P/Tests/TrackerKitTests/Fixtures/trackers-grouping.json
+ *       src/utils/boardGroups.js (D-53): how Trackers is grouped until you
+ *       choose, what an address's `group` asks for, and the select's words.
  *   P/Tests/TrackerKitTests/Fixtures/README.md
  *       the list of fixtures above, naming this generator.
  *   ios/Tracker/Resources/Preview/fixture-snapshot.json
@@ -353,6 +356,9 @@ async function londonPart() {
   // ---- Fixtures/terms.json (D-40, D-41: the terms step and the email rows)
   out[`${FIXTURES}/terms.json`] = await termsStep()
 
+  // ---- Fixtures/trackers-grouping.json (D-53: grouped by area until you choose)
+  out[`${FIXTURES}/trackers-grouping.json`] = await trackersGrouping()
+
   // ---- Fixtures/first-run.json (D-45, and a private space on its last step)
   out[`${FIXTURES}/first-run.json`] = await firstRunPicks()
 
@@ -564,6 +570,26 @@ async function londonPart() {
 }
 
 // UTC, the global Date pinned to 2026-10-18T20:20:00Z: check-trackers' fixture.
+/**
+ * Fixtures/trackers-grouping.json: what src/utils/boardGroups.js says of how
+ * Trackers is grouped (D-53), for TrackersViewStateTests: the default, the
+ * select's choices in order with their words, what each `group` value on an
+ * address asks for (null is no value at all) and the query each grouping
+ * travels in.
+ */
+async function trackersGrouping() {
+  const B = await mod('src/utils/boardGroups.js')
+  const asked = [null, '', 'folder', 'checkin', 'Checkin', 'CHECKIN', 'checkin ', 'check-in', 'area', 'x', 'folder,checkin']
+  return {
+    generator: GENERATOR,
+    source: 'src/utils/boardGroups.js#DEFAULT_GROUP, GROUP_CHOICES, groupFrom, groupQuery',
+    default: B.DEFAULT_GROUP,
+    choices: B.GROUP_CHOICES.map((c) => ({ value: c.value, label: c.label, phrase: c.phrase })),
+    from: asked.map((value) => ({ value, group: B.groupFrom(value) })),
+    query: B.GROUP_CHOICES.map((c) => ({ group: c.value, query: B.groupQuery(c.value) })),
+  }
+}
+
 /**
  * Fixtures/terms.json: what src/utils/terms.js and youSettings.js's email
  * words say, for TermsTests.
@@ -906,9 +932,15 @@ async function firstRunPicks() {
           left: ids(plan.left),
           apart: ids(plan.apart),
           sentence: F.joinSentence(plan),
+          line: F.checkinsLine(plan),
         })
       }
     }
+  }
+  // Why Books and Films have no private space among their choices.
+  const locks = []
+  for (const ideas of [[], [water], [by.books], [by.films], [by.books, water], [by.books, by.films], [by.music, by.books, by.films, ...some], list]) {
+    for (const spaces of [false, true]) locks.push({ ideas: ids(ideas), spaces, line: F.libraryLockLine(ideas, { spaces }) })
   }
   const all = [...I.IDEAS, ...list]
   const who = []
@@ -952,6 +984,7 @@ async function firstRunPicks() {
       renamed: filled({ ...d1, name: 'My plays' }, by.links, by.music),
     },
     joins,
+    locks,
     who,
     seeded: { personal: seeded(personal), none: seeded(null), group: seeded('at:space/did:plc:me/app.ethogram.group/3k') },
   }
@@ -987,6 +1020,8 @@ async function freeLimits() {
     { limits: { trackers: 1, boards: 0 }, active: false, endedAt: null },
     { limits: { trackers: 5, boards: null }, active: false, endedAt: ended(1) },
     { limits: { trackers: null, boards: 2 }, active: false, endedAt: null },
+    ...['anisota', 'grant', 'stripe', 7].map((via) => ({ limits: both, active: false, endedAt: ended(3), via })),
+    { limits: both, active: true, endedAt: null, via: 'anisota' },
   ].map((raw) => {
     const reading = L.cleanReading(raw)
     return { raw, reading, limits: L.limitsFor(reading, now), without: L.withoutSupportWords(reading, now) }
@@ -1864,8 +1899,9 @@ const FIXTURE_NOTES = {
   'landing-features.json': 'The landing\'s words under its board: the headline\'s second line, What else it does (three cards with their sample rows, four shorter items; src/utils/landingFeatures.js) and How your data works\' three words (read out of src/screens/landing/DataLevels.jsx), for LandingFeatures, LandingNote and DataLevel.',
   'splash.json': 'The mark\'s drawing (src/ui/brandMark.js: the tile\'s corner, the sheets and their turns, the cells, the shadow, where the stack is set) and the splash\'s motion as src/ui/splash.css declares it (its times, its spring, each animation\'s keyframes), for SplashMark and SplashMotion.',
   'ideas.json': 'D-58: the ideas catalogue by the web\'s own code: what a goal for the year comes to on a run of days (src/utils/yearGoal.js: the plan, its stamps, a figure\'s share, roundFigure), every yearly preset\'s built goal on four days in both systems (trackerDraft.js#presetFields), each idea\'s note for its chip (presetNotes.js), first run\'s chips and groups (firstRunIdeas.js) and what it makes of each chip (firstRun.js#seedItemsFor), an idea\'s line and each kind\'s ideas in New tracker (trackerForm.js#ideaLine, ideasForKind, kindIdeasTitle), and the area templates with what each ticks and the areas first run makes (areaTemplates.js, areas.js). Europe/London, words in en-US.',
-  'first-run.json': 'Trackers suggested from the account\'s other apps and a private space on first run\'s last step, by the web\'s own code: what appSuggestions.js reads, suggests, folds away, words and fills in over made-up reads (check-app-suggestions\' moment, 31 December 2026 in London), which tracker already counts one, the idea index with the suggestions first, and firstRun.js\'s planCheckins, joinSentence, whoChoices, visibilityFor and seedItemsFor with picks kept in a space.',
+  'first-run.json': 'Trackers suggested from the account\'s other apps and a private space on first run\'s last step, by the web\'s own code: what appSuggestions.js reads, suggests, folds away, words and fills in over made-up reads (check-app-suggestions\' moment, 31 December 2026 in London), which tracker already counts one, the idea index with the suggestions first, and firstRun.js\'s planCheckins, joinSentence, checkinsLine, libraryLockLine, whoChoices, visibilityFor and seedItemsFor with picks kept in a space.',
   'terms.json': 'D-40 and D-41: the terms step and the email rows, by the web\'s own code (src/utils/terms.js, src/utils/youSettings.js): the version and date of src/constants/legal.js, when the terms are due, every sentence of the step for each account and server, and the two sheets\' words.',
+  'trackers-grouping.json': 'D-53: how Trackers is grouped until you choose, by the web\'s own code (src/utils/boardGroups.js): DEFAULT_GROUP, GROUP_CHOICES in the select\'s order with both sets of words, groupFrom over what an address\'s `group` may say, and groupQuery for each grouping.',
   'limits.json': 'D-43: what the app lets you use without supporting it, by the web\'s own code (src/utils/limits.js): cleanLimits and cleanReading over what a server may answer, the limits in force on either side of the 30 days with the Support sheet\'s line for each, whose a challenge is, applyLimits and roomOf over lists of trackers, boards and challenges joined (check-limits\' cases), and every sentence.',
   'custom-colours.json': 'D-37: src/utils/customColor.js#customRoles over the colours scripts/design/check-tokens.mjs sweeps (every colour, one line in twenty written out, one digest over all), and what normalizeHex, isCustomColor and labelOf read. Written by ios/Tools/export-tokens.mjs, not by this tool.',
   'landing-weeks-london.json': 'src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at check-welcome\'s MOMENTS, Europe/London: the expected output of LandingSample\'s port (an oracle, not an input).',

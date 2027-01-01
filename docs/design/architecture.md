@@ -100,6 +100,10 @@ src/
                         (--foot-h): the running clock's strip sits on it on a
                         phone, in the room the foot grows by (--clock-h)
     theme.js            System/Light/Dark: resolve, apply, persist; PREPAINT_SCRIPT
+    visits.js           counting visits (D-52): Vercel Web Analytics, asked for
+                        once the page has loaded, only at the app's own address,
+                        every event through utils/visits.js. The one file that
+                        imports @vercel/analytics
   ui/                   presentational primitives; no imports from state/, services/ or app/
     fonts.css           the self-hosted fonts (@fontsource)
     tokens.css          every colour, size and font token, light and dark
@@ -214,11 +218,16 @@ src/
                         shortcuts.js (every key and its words: what the
                         bindings, the palette's hints and the Keyboard
                         shortcuts sheet all read; P24, rule 20);
+                        visits.js (what a counted visit says of an address:
+                        the route it matched, never the address; D-52);
                         trend.js (one tracker over time),
                         insights.js (everything at once) and
                         challengeLines.js (a challenge's people), the
                         models every chart with an axis draws (D-51, rule
                         22);
+                        challengeMake.js (the kinds New challenge sets up
+                        with New tracker's own editors, apart from groups.js,
+                        which Home loads; D-57);
                         metricForm.js is the Metrics
                         editor's model over trackerMetrics.js (and, like
                         trackerForm.js, reads fieldPrivacy.js), and
@@ -238,7 +247,10 @@ src/
                         source held when it was last counted),
                         deletionStore (an account whose data is being
                         deleted, rule 17), limitsStore (the free limits
-                        as last answered, rule 19); router.js (the
+                        as last answered, rule 19), deletedHere (the public
+                        records this page deleted this session, in memory,
+                        so the index's copy of one doesn't stand on in a
+                        feed, spec §10.59); router.js (the
                         navigate bridge) and uiStore.js (the composer hand-off)
   services/             the PDS, AppView and backend calls (data-map §3);
                         ownRepo.js (your own public records read straight
@@ -267,8 +279,9 @@ script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
 `bootSplash` plugin fills from `ui/splash.js`; its title,
 `apple-mobile-web-app-title` and description are `%APP_NAME%` and
 `%APP_DESCRIPTION%`, which `vite.config.js`'s `appWords` plugin fills in from
-`constants/app.js`), `vite.config.js` (also the PWA manifest),
-`ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg` and the PNG
+`constants/app.js`, and its tab icons' addresses carry `%APP_ICON%`, a hash of
+`favicon.svg`, so a new drawing is a new address), `vite.config.js` (also the PWA manifest),
+`ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg`, `favicon.ico` and the PNG
 icons, all written by `scripts/icons/render-icons.mjs` from the mark's one
 drawing, `src/ui/brandMark.js`, and `sw-push.js`, `sw-install.js` and
 `sw-pictures.js`, the app's parts of the service worker, which
@@ -599,6 +612,19 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     never a public page. The primitives take a `drawKey`, and a chart draws
     in again only when it changes; all of their motion multiplies by
     `--motion-slide`, so it is still under reduced motion.
+23. **A figure is a whole number before it is written.** atproto has no
+    float, and a host takes only an integer up to 2^53: a decimal is
+    `toStored(real, scale)` with its scale beside it (`utils/scale.js`), and
+    no lexicon may say `float` or `number` (`npm run lint:lexicons`). A store
+    action that puts a figure it was given asks `refuseFigures(record)`
+    before its `set()` and answers as it does for any refusal
+    (`{ ok: false }`, null from a create, `false` from `updateTracker` and
+    `updateChallenge`), so nothing is on screen that isn't saved; whoever
+    calls one stops there, since the toast has said why. Behind them the
+    queue takes no write holding a number a host would refuse
+    (`enqueueOps`). `check-whole-numbers` types fractions into every form
+    that builds a record, and `check-sync`'s fake host refuses what a real
+    one does.
 
 ## Theme
 

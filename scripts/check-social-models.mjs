@@ -451,12 +451,13 @@ group('challenge · compatibleTrackers (D-3)', () => {
   ok(compatibleTrackers({ ...vol, value: { ...vol.value, goal: { ...vol.value.goal, key: 'tonnage' } } }, [lifts]).length === 0, 'a dataset tracker without the bound rollup')
   ok(compatibleTrackers({ ...vol, value: { ...vol.value, goal: { type: 'reach', basis: 'field', key: 'reps', aggregation: 'sum' } } }, [lifts]).length === 1, 'a bound field')
   ok(compatibleTrackers({ ...vol, value: { ...vol.value, goal: { type: 'reach', basis: 'count' } } }, [lifts]).length === 1, 'a row count')
-  // A challenge inside a group space takes trackers in that same space only.
+  // A challenge inside a group's space takes trackers in that same space, then
+  // those in your public repo (D-57); never one in another space.
   const inGroup = ch({ substrate: 'number', visibility: 'unlisted', goal: { type: 'reach', aggregation: 'sum' }, template: { unit: 'km', scale: 1 } }, `${GROUP}/${MIRA}/${NS}.challenge/c2`, GROUP)
   const groupRun = T('number', 'grun', { ...run.value, visibility: 'unlisted' }, { space: GROUP })
   const personalRun = T('number', 'prun', { ...run.value }, { space: SPACE })
-  ok(same(ids(compatibleTrackers(inGroup, [run, groupRun, personalRun])), ['grun']), 'a group challenge takes its own space’s tracker, unlisted or not')
-  ok(compatibleTrackers(inGroup, [run, groupRun], (r) => r?.space || null).length === 1, 'a caller’s spaceOf')
+  ok(same(ids(compatibleTrackers(inGroup, [run, groupRun, personalRun])), ['grun', run.rkey]), 'a group challenge takes its own space’s tracker, unlisted or not, then a public one')
+  ok(same(ids(compatibleTrackers(inGroup, [run, groupRun], (r) => r?.space || null)), ['grun', run.rkey]), 'a caller’s spaceOf')
   ok(same(compatibleTrackers(null, trackers), []) && same(compatibleTrackers({ value: {} }, trackers), []), 'no challenge, nothing fits')
   ok(goalAggregation({ type: 'reach' }, 'number') === 'latest' && goalAggregation({ type: 'reach', aggregation: 'mean' }, 'time') === 'mean', 'reach aggregations')
   ok(goalAggregation({ type: 'reach', aggregation: 'mean' }, 'game') === 'sum' && goalAggregation({ type: 'limit' }, 'number') === null && goalAggregation(null, 'number') === null, 'count reaches sum; other goals have none')
@@ -535,7 +536,7 @@ group('challenge · measured templates (D-24, D-25)', () => {
     const base = { inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 }
     ok(same(templateFromTracker(mrun), base), `a measured tracker's template ${show(templateFromTracker(mrun))}`)
     ok(same(templateFromTracker(pinned), base), 'a pinned tracker’s template carries no pin')
-    ok(same(templateFromTracker(T('number', 'conn', { ...mrun.value, connection: { collection: 'app.bsky.feed.post', metric: 'count' } })), { inputMethod: 'value', unit: 'm', scale: 3 }), 'a connected tracker never measures, so no dimension')
+    ok(same(templateFromTracker(T('number', 'conn', { ...mrun.value, connection: { collection: 'app.bsky.feed.post', metric: 'count' } })), { inputMethod: 'value', unit: 'm', scale: 3, connection: { collection: 'app.bsky.feed.post', metric: 'count' } }), 'a connected tracker never measures, so no dimension; what it counts is everyone’s (D-57)')
     ok(same(templateFromTracker(T('number', 'odd', { ...mrun.value, dimension: 'furlongs' })), { inputMethod: 'value', unit: 'm', scale: 3 }), 'an unknown dimension is left off')
     const pinnedCols = T('dataset', 'pc', {
       inputMethod: 'form',

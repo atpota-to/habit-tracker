@@ -258,6 +258,9 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 someone who isn't here (socialFixture.mjs). With first-run
 //                 the records are there and the setting isn't: what a new
 //                 account finds in its profile step
+//   no-follows    the account follows nobody here, and with --social nobody
+//                 on Bluesky but someone who isn't here (socialFixture.mjs):
+//                 Friends' Following feed with nobody in it (D-56)
 //   other-apps    other apps' records in the repo, as those apps write them,
 //                 and no tracker counting them (D-45): a month of teal.fm
 //                 plays in the collection it writes now (about 25 a day, so
@@ -271,11 +274,23 @@ export const CHECKIN_DEVICE_KEYS = {
 //   colours       seven trackers in colours of their own, a near-white and
 //                 a near-black among them, and one with no emoji, which
 //                 wears its stand-in (D-37, P14)
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'colours', 'other-apps']
+//   only:<names>  the account keeps only the trackers named, joined by "+"
+//                 (only:Books, only:Posts+Kitchen reno), with their entries:
+//                 everything else that hangs off a tracker goes, as under
+//                 no-trackers, and each check-in asks only what is left.
+//                 With library or connected it is an account whose trackers
+//                 are none of them logged day by day (Home's "Your trackers"
+//                 over "Nothing to log each day yet", spec §10.57). A name
+//                 the account doesn't have is refused
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'no-follows', 'colours', 'other-apps', 'only:<names>']
 
 // The plain flags parseVariant accepts: every listed variant but the
-// evening ones (read by their own pattern).
-const PLAIN_VARIANTS = FIXTURE_VARIANTS.filter((v) => !v.startsWith('evening:'))
+// evening ones and only:<names> (each read by its own pattern).
+const PLAIN_VARIANTS = FIXTURE_VARIANTS.filter((v) => !v.startsWith('evening:') && !v.startsWith('only:'))
+
+// A flag as the clash lists name it: every evening:<k> is 'evening', every
+// only:<names> 'only'.
+const clashName = (f) => (f.startsWith('evening:') ? 'evening' : f.startsWith('only:') ? 'only' : f)
 
 // A variant that brings another with it: private-fields's columns are Ride's,
 // and Ride is the metrics variant's; routes are Running's and Cycling's, the
@@ -287,12 +302,15 @@ const VARIANT_IMPLIES = { 'private-fields': ['metrics'], routes: ['workouts'] }
 // evening:<k> and evening:done clash with both (tonight's answers need live
 // trackers). library and pace each make a Books and a Films, so they don't
 // go together either. Everything else combines (areas with no-trackers too:
-// with no Body it has nothing to change).
+// with no Body it has nothing to change). only:<names> keeps some of the
+// trackers the others add, so it goes with them, and not with the three that
+// leave none to keep or answer tonight's.
 const VARIANT_CLASHES = {
   'no-trackers': ['first-run', 'all-archived', 'count', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'evening'],
   'all-archived': ['first-run', 'no-trackers', 'metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library', 'evening'],
   // library's Books and Films (D-31) and pace's (D-30) share their names
   library: ['pace'],
+  only: ['first-run', 'no-trackers', 'evening'],
 }
 
 // ---------------------------------------------------------------- rkeys / cids
@@ -381,21 +399,26 @@ function parseVariant(variant) {
       .filter(Boolean),
   )
   let evening = null
+  // only:<names>: the tracker names to keep, or null.
+  let only = null
   for (const f of flags) {
     const m = /^evening:(done|[0-6])$/.exec(f)
+    const o = /^only:(.+)$/.exec(f)
     if (m) evening = m[1] === 'done' ? 'done' : Number(m[1])
+    else if (o) only = [...(only || []), ...o[1].split('+').map((n) => n.trim()).filter(Boolean)]
     else if (!PLAIN_VARIANTS.includes(f)) {
       throw new Error(`Unknown fixture variant "${f}". Have: ${FIXTURE_VARIANTS.join(', ')}`)
     }
   }
+  const named = [...flags].map(clashName)
   for (const [v, clashes] of Object.entries(VARIANT_CLASHES)) {
-    if (!flags.has(v)) continue
-    const bad = [...flags].filter((f) => clashes.includes(f.startsWith('evening:') ? 'evening' : f))
+    if (!named.includes(v)) continue
+    const bad = [...flags].filter((f) => clashes.includes(clashName(f)))
     if (bad.length) throw new Error(`Fixture variant "${v}" doesn't go with ${bad.join(', ')}`)
   }
   // What a variant brings with it (after the clashes, which name what was asked).
   for (const [v, implied] of Object.entries(VARIANT_IMPLIES)) if (flags.has(v)) for (const i of implied) flags.add(i)
-  return { flags, evening }
+  return { flags, evening, only }
 }
 
 /**
@@ -2627,7 +2650,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   // ----------------------------------------------------- follows and blocks
   // Deterministic rkeys, exactly as trackerStore.followUser / blockUser write.
   const follows = []
-  FOLLOWING.forEach((key, i) => {
+  ;(has('no-follows') ? [] : FOLLOWING).forEach((key, i) => {
     const subject = FRIENDS.find((f) => f.key === key).did
     const rkey = deterministicRkey(`${did}|${subject}`)
     const value = { $type: C.follow, subject, createdAt: iso(at(now, 70 - i * 9, 19)) }
@@ -2792,6 +2815,27 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     for (const list of [trackers, folders, challenges, participations, occurrences, dashboards, widgets]) list.length = 0
     for (const uri of Object.keys(entriesByTracker)) delete entriesByTracker[uri]
     for (const c of checkinsValue.checkins) c.trackers = []
+    checkinsValue.updatedAt = iso(at(now, 2, 21))
+    later = {}
+    runningTimer = null
+  }
+  if (variant.only) {
+    // Only the trackers named stay, with their entries. What else hangs off a
+    // tracker goes, as under no-trackers (folders, boards, the challenges and
+    // their joins, occurrences, the clock), and each check-in keeps only the
+    // ones left, since deleting a tracker takes it out of every check-in.
+    const names = trackers.map((t) => t.value.name)
+    const unknown = variant.only.filter((n) => !names.includes(n))
+    if (unknown.length) throw new Error(`Fixture variant only: no tracker named ${unknown.map((n) => `"${n}"`).join(', ')}. Have: ${names.join(', ')}`)
+    const keep = trackers.filter((t) => variant.only.includes(t.value.name))
+    const kept = new Set(keep.map((t) => t.uri))
+    for (const nsid of [C.number, C.time, C.list, C.dataset, C.game, C.project]) records[nsid] = records[nsid].filter((r) => kept.has(r.uri))
+    records[C.entry] = records[C.entry].filter((r) => kept.has(r.value.tracker))
+    for (const nsid of [C.folder, C.challenge, C.challengeParticipant, C.dashboard, C.dashboardWidget, C.checkin, C.timer]) records[nsid] = []
+    trackers.splice(0, trackers.length, ...keep)
+    for (const list of [folders, challenges, participations, occurrences, dashboards, widgets]) list.length = 0
+    for (const uri of Object.keys(entriesByTracker)) if (!kept.has(uri)) delete entriesByTracker[uri]
+    for (const c of checkinsValue.checkins) c.trackers = c.trackers.filter((u) => kept.has(u))
     checkinsValue.updatedAt = iso(at(now, 2, 21))
     later = {}
     runningTimer = null

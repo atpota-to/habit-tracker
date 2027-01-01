@@ -6,6 +6,7 @@
 //   const pitch = useSupportPitch()
 //   pitch.support    useSupportInfo()'s reading and its two actions
 //   pitch.places     { supporter, card, row }: who is shown what
+//   pitch.via        'anisota' | 'grant' for full access without paying, else null
 //   pitch.reading    the limits reading kept on this device, or null
 //   pitch.usage      { trackers, boards } against the free limits, or null
 //   pitch.prices     { monthly, yearly } or null
@@ -16,10 +17,11 @@ import { useMinute } from './useMinute.js'
 import { useSupportInfo, useSupportReading } from './useSupportInfo.js'
 import { useLimitsState } from '../state/limitsStore.js'
 import { useTrackers } from '../state/trackerStore.js'
-import { supportCard, supportPlaces, usageOf } from '../utils/supportPitch.js'
+import { supportCard, supportPlaces, supportVia, usageOf } from '../utils/supportPitch.js'
 
 /**
- * Where the Support card, link and row show. For the shell and the settings
+ * Where the Support card, link and row show, `via` (supportVia: full access
+ * without paying, D-55) and whether you keep the list of it (`admin`). For the shell and the settings
  * rows: it reads nothing from the tracker store (so a log redraws neither) and
  * asks the server nothing of its own (useSupportReading), so the sidebar's
  * link adds no request to a launch.
@@ -27,7 +29,7 @@ import { supportCard, supportPlaces, usageOf } from '../utils/supportPitch.js'
 export function useSupportPlaces() {
   const support = useSupportReading()
   const { reading } = useLimitsState()
-  return supportPlaces({
+  const places = supportPlaces({
     isSupporter: support.isSupporter,
     wasSupporter: reading?.active === true,
     heard: support.stripeConfigured !== null,
@@ -35,6 +37,7 @@ export function useSupportPlaces() {
     showStripe: support.showStripe,
     patreonUrl: support.patreonUrl,
   })
+  return { ...places, via: supportVia(support.supporter, reading), admin: support.admin }
 }
 
 export function useSupportPitch() {
@@ -56,5 +59,5 @@ export function useSupportPitch() {
   })
   const prices = support.prices
   const card = useMemo(() => supportCard({ reading, usage, prices }, now.getTime()), [reading, usage, prices, now])
-  return { support, places, reading, usage, prices, card }
+  return { support, places, via: supportVia(support.supporter, reading), reading, usage, prices, card }
 }

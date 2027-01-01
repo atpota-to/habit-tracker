@@ -23,8 +23,9 @@ struct SetupStepView: View {
             }
             Group {
                 if !model.areasLine.isEmpty { FirstRunNote(model.areasLine, inset: 0) }
-                // A reminder here is the device's own, so the times never leave it.
-                if state.times.evening.on || state.times.morning.on { FirstRunNote(CheckinSetup.privacyLine, inset: 0) }
+                // Only with a check-in to make or add to: with Books alone there is
+                // none. A reminder here is the device's own, so the times never leave it.
+                if !state.checkinsLine.isEmpty { FirstRunNote(state.checkinsLine, inset: 0) }
             }
             .padding(.horizontal, Space.s1)
         }
@@ -74,8 +75,10 @@ struct SetupStepView: View {
                         .hairline(.bottom, layout == .phone && idea.id == ideas.last?.id ? .clear : Palette.rule)
                 }
             }
+            // Why Books and Films have two words where the others have three.
+            if !state.libraryLockLine.isEmpty { FirstRunNote(state.libraryLockLine, inset: 6).padding(.top, Space.s1) }
             // How far back one counting another app's records starts.
-            if !state.pastLine.isEmpty { FirstRunNote(state.pastLine, inset: 6).padding(.top, Space.s1) }
+            if !state.pastLine.isEmpty { FirstRunNote(state.pastLine, inset: 6).padding(.top, state.libraryLockLine.isEmpty ? Space.s1 : 0) }
         }
         .padding(.top, 2)
         .onChange(of: state.stops) { asked = model.state.stillToPick.first?.id }

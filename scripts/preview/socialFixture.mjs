@@ -134,6 +134,14 @@ const NAMED = {
 const FIRST = ['Ada', 'Bea', 'Cal', 'Dev', 'Eli', 'Fay', 'Gus', 'Hana', 'Ivo', 'Jade', 'Kit', 'Lena', 'Milo', 'Nia', 'Otto', 'Pia', 'Quin', 'Rhea', 'Sol', 'Tara', 'Uma', 'Vik', 'Wren', 'Xan', 'Yara', 'Zed', 'Abe', 'Bo', 'Cleo', 'Dara', 'Esme', 'Finn', 'Gia', 'Hal', 'Iris', 'Jun', 'Kai', 'Lia', 'Max', 'Noor']
 const LAST = ['Abbott', 'Bauer', 'Chen', 'Diaz', 'Evans', 'Fischer', 'Garcia', 'Hughes', 'Ito', 'Jensen', 'Kowalski', 'Lopez', 'Moreau', 'Nakamura', 'Owens', 'Patel', 'Quinn', 'Rossi', 'Silva', 'Tanaka', 'Ueda', 'Vance', 'Weber', 'Xu', 'Young', 'Zhou', 'Adler', 'Brooks', 'Costa', 'Duarte', 'Engel', 'Ferreira', 'Gray', 'Holm', 'Ibarra']
 
+/**
+ * Someone on Bluesky who has never used the app (D-56): in the directory,
+ * with a Bluesky profile and a repo that holds nothing of this app's. Her
+ * profile says she isn't here yet, and a Bluesky follow of her (the
+ * `bluesky` and `no-follows` variants) counts nowhere.
+ */
+export const ELSEWHERE = { key: 'greta', did: 'did:plc:preview8elsewhere8one', handle: 'gretalindqvist.bsky.social', displayName: 'Greta Lindqvist', description: 'Letterpress and long walks.' }
+
 /** How many generated accounts stand behind the big counts. */
 export const CROWD_SIZE = 1300
 
@@ -157,8 +165,8 @@ export function crowdPerson(i) {
 
 /**
  * Everyone the harness can answer for, by DID: Alex (the signed-in account),
- * the named people and the crowd. Each: `{ key, did, handle, displayName,
- * description, xp?, badge? }`. `bskyBio` is Alex's Bluesky bio (only with
+ * the named people, Greta (on Bluesky, not here) and the crowd. Each: `{ key,
+ * did, handle, displayName, description, xp?, badge? }`. `bskyBio` is Alex's Bluesky bio (only with
  * --bsky-profile, which writes the record it comes from).
  */
 export function buildDirectory(base, { bskyBio = '' } = {}) {
@@ -170,6 +178,7 @@ export function buildDirectory(base, { bskyBio = '' } = {}) {
     const key = m.displayName.toLowerCase()
     add({ key, did: m.did, handle: m.handle, displayName: m.displayName, description: NAMED[key]?.bio || '', ...pick(NAMED[key]) })
   }
+  add({ ...ELSEWHERE })
   for (let i = 0; i < CROWD_SIZE; i++) add({ ...crowdPerson(i), description: '' })
   // The two accounts Alex blocked (D16 "Blocked accounts 2"): no name of
   // their own, as Blocked accounts draws them.
@@ -1007,7 +1016,7 @@ export function buildSocialFixture(base, now, opts = {}) {
     { did: byKey.get('priya').did, handle: byKey.get('priya').handle, status: 'active', tier: 'yearly', source: 'stripe', created_at: iso(at(now, 200, 12)), updated_at: iso(at(now, 200, 12)) },
     { did: byKey.get('jonas').did, handle: byKey.get('jonas').handle, status: 'canceled', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 300, 12)), updated_at: iso(at(now, 100, 12)) },
   ]
-  if (opts.stripe && opts.stripe !== 'off' && opts.stripe !== 'configured') supporters.push({ did: me.did, handle: me.handle, status: 'active', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 10, 12)), updated_at: iso(at(now, 10, 12)) })
+  if (opts.stripe && !['off', 'configured', 'ended', 'anisota-ended'].includes(opts.stripe)) supporters.push({ did: me.did, handle: me.handle, status: 'active', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 10, 12)), updated_at: iso(at(now, 10, 12)) })
 
   // ====================================== Alex's Bluesky follows (DD5's rail)
   // "You follow them on Bluesky": Priya ("Tracks climbing, sleep") and Ben
@@ -1017,21 +1026,30 @@ export function buildSocialFixture(base, now, opts = {}) {
   // account that counts them here (D-36: the `bluesky` variant, which adds a
   // follow of someone who isn't here, and blocks of Tomas and of another).
   // The connected variant already follows everyone on Bluesky: no doubles.
+  // The no-follows variant follows only Greta there, who isn't here (D-56).
   const BSKY_FOLLOW = 'app.bsky.graph.follow'
+  const variants = String(base.variant || '').split(',').map((v) => v.trim())
   const bskyFollowed = new Set((base.records[BSKY_FOLLOW] || []).map((r) => r.value?.subject))
-  ;[
-    ['priya', 120],
-    ['ben', 95],
-  ].forEach(([k, off], i) => {
+  ;(variants.includes('no-follows')
+    ? []
+    : [
+        ['priya', 120],
+        ['ben', 95],
+      ]
+  ).forEach(([k, off], i) => {
     const subject = byKey.get(k).did
     if (bskyFollowed.has(subject)) return
     const when = at(now, off, 21, 5)
     ownPut(BSKY_FOLLOW, tidAt(when.getTime(), 900 + i), { $type: BSKY_FOLLOW, subject, createdAt: iso(when) })
   })
-  if (String(base.variant || '').split(',').some((s) => s.trim() === 'bluesky')) {
+  if (variants.includes('no-follows') && !variants.includes('bluesky') && !bskyFollowed.has(ELSEWHERE.did)) {
+    const when = at(now, 130, 21, 30)
+    ownPut(BSKY_FOLLOW, tidAt(when.getTime(), 910), { $type: BSKY_FOLLOW, subject: ELSEWHERE.did, createdAt: iso(when) })
+  }
+  if (variants.includes('bluesky')) {
     const BSKY_BLOCK = 'app.bsky.graph.block'
     ;[
-      [BSKY_FOLLOW, 'did:plc:preview8elsewhere8one', 130],
+      [BSKY_FOLLOW, ELSEWHERE.did, 130],
       [BSKY_BLOCK, byKey.get('tomas').did, 80],
       [BSKY_BLOCK, 'did:plc:preview8elsewhere8two', 75],
     ].forEach(([nsid, subject, off], i) => {

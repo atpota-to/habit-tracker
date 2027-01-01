@@ -1,6 +1,7 @@
 // useTrackerGroups(by) → the Trackers list's and board's groups (plan P4.1,
-// P4.2; D-13, D-27): by check-in (each check-in with its time and state, then
-// "Not in a check-in") or by area (`folder`). The grouping itself is pure
+// P4.2; D-13, D-27): by area (`folder`, the one you get without asking, D-53)
+// or by check-in (each check-in with its time and state, then "Not in a
+// check-in"). The grouping itself is pure
 // (utils/boardGroups.js); this hook reads the store slices (the areas'
 // private parts too, so a tracker kept in the personal space draws under its
 // area), this device's check-in settings and the minute, and re-derives when
@@ -8,14 +9,14 @@
 import { useMemo } from 'react'
 import { useAreaPartsState, useCheckinConfig, useCheckinOccurrences, useTrackers } from '../state/trackerStore.js'
 import { deviceSettingsFor, laterFor, useCheckinDevice } from '../state/checkinDevice.js'
-import { checkinGroups, folderGroups } from '../utils/boardGroups.js'
+import { DEFAULT_GROUP, checkinGroups, folderGroups } from '../utils/boardGroups.js'
 import { useMinute } from './useMinute.js'
 
 /**
  * @param {'checkin' | 'folder'} by
  * @param {{ withEmpty?: boolean }} [opts]  by area: keep an empty area in its place (the list, where areas are made)
  */
-export function useTrackerGroups(by = 'checkin', { withEmpty = false } = {}) {
+export function useTrackerGroups(by = DEFAULT_GROUP, { withEmpty = false } = {}) {
   const store = useTrackers()
   const { trackers, entriesByTracker, folders } = store
   const folderParts = store.folderParts || []

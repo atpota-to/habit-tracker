@@ -47,7 +47,7 @@ export function initLimits(didArg) {
   snap = { reading: did ? kept(did) : null, over: NONE }
 }
 
-/** An answer the server gave for `didArg`: `{ limits, active, endedAt }`. */
+/** An answer the server gave for `didArg`: `{ limits, active, endedAt, via }`. */
 export function keepSupportReading(didArg, answer) {
   const reading = cleanReading(answer)
   if (!didArg || !reading || !mayWrite(didArg)) return

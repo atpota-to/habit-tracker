@@ -22,6 +22,7 @@
 }
 
 .box {
+  position: relative;
   display: block;
   height: 16px;
   border-radius: 5px;
@@ -40,8 +41,9 @@
   box-shadow: inset 0 0 0 2px var(--miss-line);
 }
 
+/* Its outline is ui/DashedOutline. */
 .box[data-state='pending'] {
-  border: 2px dashed var(--done);
+  --dashes: var(--done);
 }
 
 .box[data-state='todo'] {

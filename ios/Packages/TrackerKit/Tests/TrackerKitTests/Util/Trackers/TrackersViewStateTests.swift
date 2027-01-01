@@ -18,16 +18,71 @@ import Testing
         #expect(kept.mode == .board && kept.grouping == .folder && kept.boardKey == "b2" && kept.week == .this)
         #expect(TrackersViewState().boardKey == Dashboard.defaultBoard)
         // The place opens on its board (web D-39); a scene that was on the list keeps it.
-        #expect(TrackersViewState().mode == .board && TrackersViewState().grouping == .checkin)
+        #expect(TrackersViewState().mode == .board)
         #expect(TrackersViewState(storedMode: "list", storedGrouping: nil, storedBoard: nil).mode == .list)
+        // And grouped by area (web D-53, C-320); a scene that chose by check-in keeps that.
+        #expect(TrackersViewState().grouping == .folder)
+        #expect(TrackersViewState(storedMode: nil, storedGrouping: "checkin", storedBoard: nil).grouping == .checkin)
+        #expect(TrackersViewState(storedMode: "list", storedGrouping: "colour", storedBoard: nil).grouping == .folder)
+    }
+
+    /// How Trackers is grouped until you choose, what an address asks for and
+    /// the select's words, against `src/utils/boardGroups.js`'s own answers
+    /// (`trackers-grouping.json`, written by
+    /// `ios/Tools/export-trackerkit-data.mjs`; web D-53, C-320).
+    @Test func groupedByAreaUntilYouChoose() throws {
+        typealias Grouping = TrackersViewState.Grouping
+        let fixture = try #require(try TrackerJSON.decode(Fixtures.data("trackers-grouping.json")).objectValue)
+        func rows(_ key: String) throws -> [JSONObject] {
+            let list = (fixture[key]?.arrayValue ?? []).compactMap(\.objectValue)
+            try #require(!list.isEmpty, "\(key)")
+            return list
+        }
+
+        #expect(Grouping.start.rawValue == fixture["default"]?.stringValue)
+        #expect(TrackersViewState().grouping == Grouping.start)
+
+        let choices = try rows("choices")
+        #expect(Grouping.choices.map(\.rawValue) == choices.map { $0["value"]?.stringValue })
+        #expect(Grouping.choices.map(\.label) == choices.map { $0["label"]?.stringValue })
+        #expect(Grouping.choices.map(\.phrase) == choices.map { $0["phrase"]?.stringValue })
+        #expect(Grouping.choices.first == Grouping.start && Set(Grouping.choices) == Set(Grouping.allCases))
+
+        for row in try rows("from") {
+            // null in the fixture is an address with no `group` at all.
+            let value = row["value"]?.stringValue
+            #expect(Grouping(address: value).rawValue == row["group"]?.stringValue, "\(value ?? "nil")")
+        }
+        #expect(Grouping(address: nil) == .folder)
+
+        let queries = try rows("query")
+        #expect(queries.count == Grouping.allCases.count)
+        for row in queries {
+            let grouping = try #require(row["group"]?.stringValue.flatMap(Grouping.init(rawValue:)))
+            #expect(grouping.query == row["query"]?.stringValue, "\(grouping)")
+        }
+        // Each comes back from its own address, and `Paths.areasPath` still says by area.
+        for grouping in Grouping.allCases {
+            let value = FormURLEncoding.decodeForm(grouping.query).first { $0.0 == "group" }?.1
+            #expect(Grouping(address: value) == grouping)
+        }
+        let areas = Paths.areasPath.split(separator: "?", maxSplits: 1).last.map(String.init) ?? ""
+        #expect(Grouping(address: FormURLEncoding.decodeForm(areas).first { $0.0 == "group" }?.1) == .folder)
     }
 
     @Test func arriving() {
         var view = TrackersViewState()
         view.openBoard(key: "b2")
-        #expect(view.mode == .board && view.boardKey == "b2" && view.grouping == .checkin)
-        view.openList(grouping: .folder)
+        #expect(view.mode == .board && view.boardKey == "b2" && view.grouping == .folder)
+        view.openList(grouping: .checkin)
+        #expect(view.mode == .list && view.grouping == .checkin)
+        // A plain address is by area, over what was chosen (web D-53).
+        view.openList()
         #expect(view.mode == .list && view.grouping == .folder)
+        view.openBoard(key: "b2", grouping: .checkin)
+        #expect(view.mode == .board && view.grouping == .checkin)
+        view.openBoard()
+        #expect(view.grouping == .folder && view.boardKey == Dashboard.defaultBoard)
         view.showBoard(nil)
         #expect(view.boardKey == Dashboard.defaultBoard)
         view.openBoard()

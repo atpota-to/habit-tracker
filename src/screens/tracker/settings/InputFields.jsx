@@ -7,9 +7,9 @@
 // Measures (D-24, P8.1): an amount, and a form's number column, can measure
 // a distance, a weight… (a Measures select before the unit; no artboard, so
 // built from Select, Button and the read row and lock patterns here). Then
-// its unit is a select of that dimension's units and it has no precision of
-// its own; a typed unit the app knows is offered as one ("Measure as
-// distance"), never applied.
+// its unit is a select of that dimension's units, with how precise it is
+// read beside it (D-54, never locked: no stored figure changes); a typed unit
+// the app knows is offered as one ("Measure as distance"), never applied.
 import { useId, useRef } from 'react'
 import { Field, FieldLabel, Icons, Segmented, Select, Stepper } from '../../../ui'
 import { MAX_RATING_LABELS, cleanCategories } from '../../../utils/trackerDraft.js'
@@ -23,15 +23,17 @@ import {
   inputWords,
   kindOf,
   setColumnMeasure,
+  setColumnPlaces,
   setColumns,
   setMeasure,
   setMeasureUnit,
   setNoteStyle,
+  setPlaces,
   setPolarity,
   setPrecision,
   setTotals,
 } from '../../../utils/trackerForm.js'
-import FieldsEditor, { MEASURE_FIXED_NOTE, MeasureOffer, MeasuredUnit, MeasuresSelect, PrecisionField } from './FieldsEditor.jsx'
+import FieldsEditor, { MEASURE_FIXED_NOTE, MeasureOffer, MeasuredPair, MeasuresSelect, PrecisionField } from './FieldsEditor.jsx'
 import PicksEditor from './PicksEditor.jsx'
 import StepsEditor from './StepsEditor.jsx'
 import WordsEditor from './WordsEditor.jsx'
@@ -64,8 +66,8 @@ export function UnitPrecision({ form }) {
   // An amount says what it measures: changeable until it is logged (and
   // then fixed, said beside Measures once a dimension is chosen, as How
   // precise says it for a typed unit). Once logged, a measured one reads it
-  // under How it's logged (HowLogged) and keeps its unit open (a pin never
-  // changes a stored figure); a free-text one stays as it always was.
+  // under How it's logged (HowLogged) and keeps its unit and how precise open
+  // (neither changes a stored figure); a free-text one stays as it always was.
   const dm = k === 'amount' ? draftMeasure(draft) : null
   const canMeasure = k === 'amount' && !locks?.dimension
   const measure = (dim, unit = null) => setDraft((d) => setMeasure(d, dim, unit))
@@ -75,7 +77,7 @@ export function UnitPrecision({ form }) {
       {/* The one Measures select, first whatever it measures, so choosing keeps its focus. */}
       {canMeasure && <MeasuresSelect ref={measuresRef} value={dm?.dimension || ''} note={dm ? MEASURE_FIXED_NOTE : undefined} onChange={(dim) => measure(dim)} />}
       {dm ? (
-        <MeasuredUnit dimension={dm.dimension} value={dm.unit} onChange={(unit) => setDraft((d) => setMeasureUnit(d, unit))} />
+        <MeasuredPair measure={dm} onUnit={(unit) => setDraft((d) => setMeasureUnit(d, unit))} onPlaces={(places) => setDraft((d) => setPlaces(d, places))} />
       ) : (
         <div className={s.pair}>
           <div className={s.pairNarrow}>
@@ -138,6 +140,7 @@ export function HowLogged({ form }) {
               // Only an amount measures (D-24).
               delete config.dimension
               delete config.unitPick
+              delete config.precision
             }
             // Its metrics (D-26): none on a yes or no or a rating; an amount's
             // targets go when it becomes a count, or back (another precision).
@@ -280,7 +283,9 @@ function PolarityConfig({ form }) {
  * measured column is in WorkoutEditor's column cards, and its Routes after
  * them, both in settings), a
  * project's steps and due date, a game's scorecard, and what another app
- * counts.
+ * counts. `form.shared`: it sets up a challenge everyone joins (D-57), so
+ * what is a tracker's own is left out (a step's link, its finish by, its past
+ * brought in, a measured column's unit and how precise it is read).
  */
 export function KindConfig({ form, linkedName }) {
   const { draft, setDraft, patchConfig, mode, locks } = form
@@ -311,6 +316,7 @@ export function KindConfig({ form, linkedName }) {
         onRollups={(rollups) => setDraft((d) => setTotals(d, rollups))}
         measures
         onMeasure={(rowId, dimension, unit) => setDraft((d) => setColumnMeasure(d, rowId, dimension, unit))}
+        onPlaces={form.shared ? undefined : (rowId, places) => setDraft((d) => setColumnPlaces(d, rowId, places))}
         privacy={form.privacy}
         storedVisibility={form.storedVisibility}
         loggedRows={mode === 'settings' ? locks?.count || 0 : 0}
@@ -321,8 +327,8 @@ export function KindConfig({ form, linkedName }) {
   if (k === 'project') {
     return (
       <div className={s.stack}>
-        <StepsEditor steps={draft.config?.milestones || []} onChange={(milestones) => patchConfig({ milestones })} space={draft.space || null} />
-        <Field label="Finish by" note="optional" type="date" value={draft.config?.targetDate || ''} onChange={(e) => patchConfig({ targetDate: e.target.value })} />
+        <StepsEditor steps={draft.config?.milestones || []} onChange={(milestones) => patchConfig({ milestones })} space={draft.space || null} links={!form.shared} />
+        {!form.shared && <Field label="Finish by" note="optional" type="date" value={draft.config?.targetDate || ''} onChange={(e) => patchConfig({ targetDate: e.target.value })} />}
       </div>
     )
   }

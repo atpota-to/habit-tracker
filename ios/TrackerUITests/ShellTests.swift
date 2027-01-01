@@ -124,7 +124,8 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(app.buttons["Edit Cribbage"].waitForExistence(timeout: 60))
         XCTAssertTrue(app.buttons["Stop Reading"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons.matching(clocks).count, 1, "opened there")
-        app = open("legacy-extra", "-route", "/trackers")
+        // By check-in, as this was written: the list opens by area (web D-53).
+        app = open("legacy-extra", "-route", "/trackers?group=checkin")
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cribbage'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 60))
         // Clear of the strip over the tab bar, which would take the press.

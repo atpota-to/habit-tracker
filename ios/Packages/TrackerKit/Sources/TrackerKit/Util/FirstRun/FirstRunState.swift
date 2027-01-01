@@ -467,6 +467,10 @@ public struct FirstRunState: Sendable {
     }
     /// "All four join the evening check-in. You can move any of them later."
     public var joinSentence: String { FirstRun.joinSentence(plan) }
+    /// What others see of the check-ins it makes or adds to; empty with none.
+    public var checkinsLine: String { FirstRun.checkinsLine(plan) }
+    /// Why Books and Films have no private space among their choices.
+    public var libraryLockLine: String { FirstRun.libraryLockLine(ideas, spaces: reading.spaces) }
 
     /// How many each check-in will ask, for "4 questions, about a minute": a
     /// replay's asks what it already did too.

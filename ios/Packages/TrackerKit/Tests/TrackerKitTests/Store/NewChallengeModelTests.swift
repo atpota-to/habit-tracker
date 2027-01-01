@@ -57,6 +57,20 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
         model.stop()
     }
 
+    /// The picked one says what it doesn't pass on, and only that one.
+    @Test func oneThatFillsItselfInSaysSo() async throws {
+        let (social, run) = try await world()
+        let model = NewChallengeModel(social.cx)
+        model.start()
+        model.edit(.source(.tracker))
+        let books = SocialBench.with(run, ["unit": "books", "connection": .object(Library.info(.books).connection)])
+        #expect(model.words(for: books) == "Kept in Bookhive")
+        model.edit(.tracker(run.uri))
+        #expect(model.words(for: books) == "Kept in Bookhive. Anyone who joins with a new tracker logs it by hand.")
+        #expect(model.words(for: run) == "An amount · km")
+        model.stop()
+    }
+
     @Test func somethingNewGetsATrackerInItsColour() async throws {
         let (social, _) = try await world()
         let model = NewChallengeModel(social.cx)

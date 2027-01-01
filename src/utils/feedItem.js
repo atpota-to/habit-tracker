@@ -203,7 +203,7 @@ export function feedItemFor(tracker, entry) {
 }
 
 /**
- * A measured tracker's `dimension` and `unitOverride` for an item, only the
+ * A measured tracker's `dimension`, `unitOverride` and `precision` for an item, only the
  * ones it has (D-24); none for a connected tracker, which never measures
  * (utils/units.js#measureOf).
  */
@@ -212,6 +212,7 @@ function measureKeys(v) {
   return {
     ...(v.dimension ? { dimension: v.dimension } : {}),
     ...(v.unitOverride ? { unitOverride: v.unitOverride } : {}),
+    ...(v.precision ? { precision: v.precision } : {}),
   }
 }
 
@@ -299,6 +300,36 @@ const inSpace = (t) => !!(t?.space || spaceOfUri(t?.uri))
 export function entryOnProfile(tracker, entry) {
   if (!isPublic(tracker?.value) || inSpace(tracker)) return false
   return !entry?.value?.visibility || isPublic(entry.value)
+}
+
+/**
+ * Is one of the index's rows an entry of your own that this device knows is
+ * no longer in the feeds? The index hears of a delete, or of an entry or its
+ * tracker taken off your profile, a moment after the store does, and a feed
+ * read before then still carries the row; your own items ask the store (D-38).
+ *
+ * - The store holds the entry: it says (`entryOnProfile`), whatever was
+ *   deleted before (an Undo put it back).
+ * - It doesn't, and this device deleted the entry or its tracker this session
+ *   (`gone`, state/deletedHere.js): gone.
+ * - It doesn't, and its tracker is here and off your profile: gone with it.
+ * - Anything else stays: an entry the store has yet to read (logged on
+ *   another device since) is not one that was deleted.
+ *
+ * Never true of someone else's row, or of one with no address.
+ *
+ * @param {object} item  a feed row (`feedService.enrichEntries`)
+ * @param {{ did, trackers: Map|Array, entriesByTracker: object, gone: Set }} own
+ *   your DID, the store's trackers (by URI) and entries, and what was deleted here
+ */
+export function ownRowGone(item, { did = null, trackers = null, entriesByTracker = null, gone = null } = {}) {
+  if (!did || !item?.uri || item.actorDid !== did) return false
+  const tracker = item.trackerUri ? (trackers instanceof Map ? trackers.get(item.trackerUri) : (trackers || []).find((t) => t.uri === item.trackerUri)) || null : null
+  const rkey = rkeyOfUri(item.uri)
+  const entry = tracker ? (entriesByTracker?.[tracker.uri] || []).find((e) => e.uri === item.uri || e.rkey === rkey) || null : null
+  if (entry) return !entryOnProfile(tracker, entry)
+  if (gone && (gone.has(item.uri) || (item.trackerUri && gone.has(item.trackerUri)))) return true
+  return !!tracker && !entryOnProfile(tracker, null)
 }
 
 /**

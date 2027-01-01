@@ -6,7 +6,8 @@
 // streak only when shown) and src/utils/friendsGroups.js (the challenge
 // list's order and figures), src/utils/friendsOccurrences.js (reading other
 // people's check-ins off their PDS, so their cards name them),
-// src/utils/friendsBluesky.js (DD5's "You follow them on Bluesky"), the
+// src/utils/friendsBluesky.js (DD5's "You follow them on Bluesky"; D-56: who
+// of them is here, Follow all's words, a profile that isn't here yet), the
 // profile tabs utils/permalinks.js routes, and the notification titles'
 // names. Uses the preview fixture
 // (scripts/preview/fixture.mjs) at the artboards' moment, Sunday 18 October
@@ -24,7 +25,12 @@
 // only for a workout whose routes are Public in effect, outside any space,
 // from the public entry's own trimmed route (fieldPrivacy.js#broadcastRoute),
 // never a part's; a tracker whose routes went private or off draws no old
-// one; every other item and card is exactly as before. Pure Node:
+// one; every other item and card is exactly as before. Your own rows off
+// the index yield to the store (feedItem.js#ownRowGone over
+// state/deletedHere.js#noteWrites: one you deleted here, or took off your
+// profile, is gone whatever the index still answers, and an Undo puts it
+// back), and utils/listPresence.js says which rows of a list close up, open
+// or simply stand (the feed's cards, ui/Presence). Pure Node:
 // `node scripts/check-friends.mjs`.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -32,7 +38,9 @@ import { buildFixture, PREVIEW_DID, FRIENDS } from './preview/fixture.mjs'
 import * as F from '../src/utils/friendsFeed.js'
 import * as P from '../src/utils/friendsProfile.js'
 import * as G from '../src/utils/friendsGroups.js'
-import { entryOnProfile, myFeedItems, feedEntryText, feedItemFor, feedItemFromRecords, broadcastItemFields, entriesFromItems } from '../src/utils/feedItem.js'
+import { entryOnProfile, ownRowGone, myFeedItems, feedEntryText, feedItemFor, feedItemFromRecords, broadcastItemFields, entriesFromItems } from '../src/utils/feedItem.js'
+import { presentRows, settleRow, rowsMoving } from '../src/utils/listPresence.js'
+import { noteWrites, deletedHere, resetDeletedHere } from '../src/state/deletedHere.js'
 import { joinPart, partRecordUri, publicValueOf } from '../src/utils/fieldPrivacy.js'
 import { buildSpaceUri } from '../src/utils/spaceUri.js'
 import { SPACE_TYPES, PERSONAL_SKEY } from '../src/constants/spaces.js'
@@ -857,6 +865,87 @@ check('"You follow them on Bluesky": app users you don\'t follow here, the most 
   eq(B.blueskySuggestions({ follows, trackersByDid: new Map(), viewerDid: 'did:me' }), [], 'nobody shown to use the app: no card')
 })
 
+check('Friends and Bluesky (D-56): who is here and who is left to follow, never a guess', () => {
+  const read = { follows: ['did:a', 'did:b', 'did:c', 'did:a', 'did:me', 'did:blocked', 'did:gone'], blocks: [], here: ['did:a', 'did:b', 'did:blocked', 'did:me'] }
+  const ask = (over = {}) => B.blueskyHere({ read, settings: { follows: false }, following: new Set(['did:b']), blocked: new Set(['did:blocked']), viewerDid: 'did:me', ...over })
+  // Five followed there (once each, never you), two of them here and not
+  // blocked, one of those not followed here yet.
+  eq(ask(), { total: 5, here: 2, dids: ['did:a'], on: false })
+  eq(ask({ settings: { follows: true } }).on, true, 'your Bluesky follows count here')
+  eq(ask({ following: new Set() }).dids, ['did:a', 'did:b'], 'in your follow order')
+  eq(ask({ read: { follows: ['did:x', 'did:y'], here: [] } }), { total: 2, here: 0, dids: [], on: false }, 'nobody here: said, with how many')
+  // Nothing can be said: the lists unread, who is here unknown, nobody followed.
+  eq([ask({ read: null }), ask({ read: { follows: ['did:a'], here: null } }), ask({ read: { follows: [], here: [] } }), ask({ read: { follows: ['did:me'], here: ['did:me'] } })], [null, null, null, null])
+
+  // Someone the AppView says is here is listed even with no public tracker, after those with some.
+  const follows = [
+    { did: 'did:quiet', handle: 'quiet.bsky.social', displayName: 'Quiet One' },
+    { did: 'did:ben', handle: 'ben.bsky.social', displayName: 'Ben Ortiz' },
+    { did: 'did:away', handle: 'away.bsky.social' },
+  ]
+  const trackersByDid = new Map([['did:ben', [{ name: 'Guitar practice' }]]])
+  eq(
+    B.blueskySuggestions({ follows, trackersByDid, here: new Set(['did:quiet', 'did:ben']), max: B.LIST_MAX }).map((p) => [p.did, p.line]),
+    [
+      ['did:ben', 'Tracks guitar practice'],
+      ['did:quiet', ''],
+    ],
+  )
+  eq(B.blueskySuggestions({ follows, trackersByDid }).map((p) => p.did), ['did:ben'], 'without it, only by a public tracker, as before')
+  ok(B.SUGGEST_MAX === 3 && B.LIST_MAX === 100)
+})
+
+check('Friends and Bluesky (D-56): the words', () => {
+  const priya = { displayName: 'Priya Nair' }
+  const ben = { displayName: 'Ben Ortiz', handle: 'ben.bsky.social' }
+  eq(B.namesLine([priya]), 'Priya Nair')
+  eq(B.namesLine([priya, ben]), 'Priya Nair and Ben Ortiz')
+  eq(B.namesLine([priya, ben, { displayName: 'Ana Ruiz' }], 7), 'Priya Nair, Ben Ortiz and 5 more')
+  eq(B.namesLine([priya], 4), 'Priya Nair and 3 more')
+  eq(B.namesLine([{ handle: 'quiet.bsky.social' }, priya]), '@quiet.bsky.social and Priya Nair', 'a handle where there is no name')
+  eq([B.namesLine([]), B.namesLine([{}], 3)], ['', ''], 'nothing until a name is known')
+  eq([B.seeAllLabel(7), B.moreLine(23), B.moreLine(0)], ['See all 7', 'And 23 more.', ''])
+  eq([B.noneHereLine(1), B.noneHereLine(42)], ['The account you follow on Bluesky isn’t here yet.', 'None of the 42 accounts you follow on Bluesky are here yet.'])
+  // The switch as a button: four states, each read out beginning with what is seen.
+  const states = [B.followAllWords(), B.followAllWords({ on: true }), B.followAllWords({ none: true }), B.followAllWords({ on: true, none: true })]
+  eq(states.map((w) => w.label), ['Follow all', 'Following all', 'Follow them as they join', 'Following as they join'])
+  for (const w of states) ok(w.name.startsWith(w.label), `"${w.name}" begins with its label`)
+  eq(B.BLUESKY_TITLE, 'You follow them on Bluesky')
+
+  // Someone who isn't here: only on their own host's word, and only with nothing of theirs found.
+  eq(B.notHere({ here: false }), true)
+  eq([B.notHere({ here: null }), B.notHere({ here: true }), B.notHere({}), B.notHere()], [false, false, false, false], 'no answer is never a no')
+  eq([B.notHere({ here: false, trackers: 1 }), B.notHere({ here: false, checkins: 2 }), B.notHere({ here: false, custom: true })], [false, false, false], 'anything of theirs found: here')
+  eq(B.notHereWords({ who: 'Greta', app: 'Ethogram' }), { title: 'Greta isn’t on Ethogram yet', text: 'Follow them now, and their check-ins show in Following once they start.', invite: 'Invite them' })
+  eq(B.notHereWords({ who: '@greta.test', app: 'Ethogram', signedOut: true }).title, '@greta.test isn’t on Ethogram yet')
+  eq(B.notHereWords({ app: 'Ethogram', signedOut: true }), { title: 'This account isn’t on Ethogram yet', text: 'What they track in public shows here once they start.', invite: 'Invite them' }, 'a visitor is told nothing about following')
+
+  // Spec §7: plain words, no dash, the network never by its protocol's name.
+  const said = [
+    B.BLUESKY_TITLE,
+    B.FOLLOW_ALL_NOTE,
+    B.FOLLOWING_ALL,
+    B.STOPPED_ALL,
+    B.noneHereLine(1),
+    B.noneHereLine(9),
+    B.moreLine(4),
+    ...states.flatMap((w) => [w.label, w.name]),
+    ...Object.values(B.notHereWords({ who: 'Greta', app: 'Ethogram' })),
+    ...Object.values(B.notHereWords({ app: 'Ethogram', signedOut: true })),
+  ]
+  for (const w of said) ok(!/[—–]|atproto|AT Protocol|\bPDS\b|'/.test(w), `plain words: ${w}`)
+})
+
+check('Friends and Bluesky (D-56): Follow all is the setting, never a write of a follow', () => {
+  const src = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
+  const followAll = src('src/screens/friends/followAll.js')
+  ok(/setBskyGraph\(\{ follows: !!on, blocks \}/.test(followAll), 'it saves the setting, your blocks as they were')
+  ok(!/followUser|app\.bsky|putRecord|createRecord/.test(followAll), 'and writes no follow, here or on Bluesky')
+  // A profile says "isn't here yet" only through the model, on their host's word.
+  ok(/notHere\(\{ here: p\.here,/.test(src('src/screens/profile/Profile.jsx')), 'the profile asks the model')
+  ok(/loadAccountHere\(did\)/.test(src('src/hooks/useUserProfile.js')), 'and the hook their own host')
+})
+
 // ---------------------------------------------------------------- names and tabs
 
 check('Discover names each tile apart (four people\'s Run)', () => {
@@ -1165,6 +1254,179 @@ check('a check-in shows only while its tracker is public too (D-38)', () => {
   eq(entryOnProfile(null, rows[0]), false, 'no tracker')
   const mine = (t) => myFeedItems([t], { [RIDE_URI]: rows }, { did: ME, now: NOW }).length
   eq([mine(at('public')), mine(at('unlisted'))], [2, 0], 'your own items say the same')
+})
+
+check('the index\'s row of your own entry yields to the store (D-38): deleted here, off your profile, put back', () => {
+  const at = (visibility) => ({ ...RIDE, value: { ...RIDE.value, visibility } })
+  const entry = (rkey, visibility) => {
+    const r = rideRow(rkey, { route: 'Canal loop', distance: 92 })
+    r.value = { ...r.value, visibility }
+    return r
+  }
+  const uriOf = (rkey) => buildAtUri(ME, TRACKER_COLLECTIONS.entry, rkey)
+  // The index's row, as feedService.enrichEntries shapes it.
+  const indexed = (rkey, who = ME, trackerUri = RIDE_URI) => ({ id: uriOf(rkey).replace(ME, who), uri: uriOf(rkey).replace(ME, who), actorDid: who, trackerUri })
+  const held = entry('3kride0000g1', undefined)
+  const none = new Set()
+  const own = (over = {}) => ({ did: ME, trackers: new Map([[RIDE_URI, at('public')]]), entriesByTracker: { [RIDE_URI]: [held] }, gone: none, ...over })
+
+  eq(ownRowGone(indexed('3kride0000g1'), own()), false, 'the store holds it, public: it stays')
+  eq(ownRowGone(indexed('3kride0000g1'), own({ gone: new Set([uriOf('3kride0000g1')]) })), false, 'held again after a delete (an Undo): the store says, not the delete')
+  eq(ownRowGone(indexed('3kride0000g1'), own({ entriesByTracker: { [RIDE_URI]: [entry('3kride0000g1', 'unlisted')] } })), true, 'the store holds it off your profile: gone')
+  eq(ownRowGone(indexed('3kride0000g1'), own({ trackers: new Map([[RIDE_URI, at('unlisted')]]) })), true, 'its tracker off your profile: gone with it')
+  // The store doesn't hold it.
+  eq(ownRowGone(indexed('3kride0000g2'), own()), false, 'not held and not deleted here (logged on another device since): it stays')
+  eq(ownRowGone(indexed('3kride0000g2'), own({ gone: new Set([uriOf('3kride0000g2')]) })), true, 'deleted here: gone, whatever the index answers')
+  eq(ownRowGone(indexed('3kride0000g2'), own({ trackers: new Map([[RIDE_URI, at('unlisted')]]) })), true, 'not held, its tracker off your profile: gone')
+  eq(ownRowGone(indexed('3kride0000g2'), own({ trackers: new Map([[RIDE_URI, { ...at('public'), space: 'ats://x' }]]) })), true, 'nor one whose tracker is in a space')
+  // A tracker deleted here takes its entries' rows with it; one the store never had leaves them.
+  eq(ownRowGone(indexed('3kride0000g3'), own({ trackers: new Map(), entriesByTracker: {}, gone: new Set([RIDE_URI]) })), true, 'its tracker deleted here: gone')
+  eq(ownRowGone(indexed('3kride0000g3'), own({ trackers: new Map(), entriesByTracker: {} })), false, 'a tracker the store has yet to read: it stays')
+  // The trackers as a list read the same.
+  eq(ownRowGone(indexed('3kride0000g1'), own({ trackers: [at('unlisted')] })), true, 'the trackers as a list')
+  eq(ownRowGone(indexed('3kride0000g1'), own({ trackers: [at('public')] })), false)
+  // Never someone else's, never with nobody signed in, never a row with no address.
+  const everything = new Set([uriOf('3kride0000g4').replace(ME, mira.did), RIDE_URI])
+  eq(ownRowGone(indexed('3kride0000g4', mira.did), own({ gone: everything })), false, 'someone else\'s row is never yours to drop')
+  eq(ownRowGone(indexed('3kride0000g2'), own({ did: null, gone: new Set([uriOf('3kride0000g2')]) })), false, 'nobody signed in')
+  eq(ownRowGone({ actorDid: ME, trackerUri: RIDE_URI }, own({ gone: new Set([RIDE_URI]) })), false, 'no address')
+  eq(ownRowGone(null, own()), false)
+  eq(ownRowGone(indexed('3kride0000g2')), false, 'nothing known')
+
+  // What the feed does with it: the index's row is left out before your own
+  // items are merged in, so nothing of the entry is left.
+  const app = [indexed('3kride0000g2'), indexed('3kride0000g1'), indexed('3kride0000g5', mira.did, `at://${mira.did}/x/y`)]
+  const after = own({ gone: new Set([uriOf('3kride0000g2')]) })
+  eq(F.mergeOwnItems(app.filter((i) => !ownRowGone(i, after)), []).map((i) => i.uri), [uriOf('3kride0000g1'), app[2].uri])
+  eq(F.mergeOwnItems(app, []).map((i) => i.uri).includes(uriOf('3kride0000g2')), true, 'without the rule the index\'s copy stood on (the fault)')
+})
+
+check('what was deleted here: a delete adds its record, a put takes it away (state/deletedHere.js)', () => {
+  resetDeletedHere()
+  const E = TRACKER_COLLECTIONS.entry
+  const uri = (rkey, c = E) => `at://${ME}/${c}/${rkey}`
+  const first = deletedHere()
+  eq(first.size, 0)
+  noteWrites([{ type: 'delete', did: ME, collection: E, rkey: 'a' }])
+  ok(deletedHere().has(uri('a')), 'a delete is noted')
+  ok(deletedHere() !== first && first.size === 0, 'the set is replaced, never edited')
+  const one = deletedHere()
+  noteWrites([{ type: 'delete', did: ME, collection: E, rkey: 'a' }])
+  ok(deletedHere() === one, 'the same delete again changes nothing')
+  noteWrites([{ type: 'put', did: ME, collection: E, rkey: 'b', record: {} }])
+  ok(deletedHere() === one, 'nor a put of something never deleted')
+  noteWrites([{ type: 'put', did: ME, collection: E, rkey: 'a', record: {} }])
+  ok(!deletedHere().has(uri('a')), 'a put of the same record (an Undo, the day logged again) takes it away')
+  // A batch, in order: a row and its tracker.
+  noteWrites([
+    { type: 'delete', did: ME, collection: E, rkey: 'c' },
+    { type: 'delete', did: ME, collection: TRACKER_COLLECTIONS.number, rkey: 'water' },
+    { type: 'delete', did: ME, collection: E, rkey: 'd' },
+    { type: 'put', did: ME, collection: E, rkey: 'd', record: {} },
+  ])
+  eq([...deletedHere()].sort(), [uri('c'), uri('water', TRACKER_COLLECTIONS.number)].sort(), 'a batch is read in order')
+  // Nothing in a space: the index never had it.
+  const before = deletedHere()
+  noteWrites([{ type: 'delete', did: ME, collection: E, rkey: 'e', space: PERSONAL }, null, { type: 'delete', did: ME, collection: E }, { type: 'delete', collection: E, rkey: 'f' }])
+  ok(deletedHere() === before, 'a space\'s records, and an op that names no record, are left alone')
+  // It is a fixed size: the oldest go.
+  noteWrites(Array.from({ length: 2100 }, (_, i) => ({ type: 'delete', did: ME, collection: E, rkey: `n${i}` })))
+  eq(deletedHere().size, 2000)
+  ok(!deletedHere().has(uri('c')) && deletedHere().has(uri('n2099')), 'the newest are kept')
+  resetDeletedHere()
+  eq(deletedHere().size, 0, 'a sign-out forgets them')
+})
+
+check('a list\'s rows arrive and leave in view: which close, which open, which stand (utils/listPresence.js)', () => {
+  const L = (...keys) => keys.map((k) => ({ key: k, item: { id: k, parts: [k] } }))
+  const look = (rows) => rows.map((r) => `${r.key}${r.phase === 'in' ? '' : r.phase === 'leaving' ? '-' : '+'}`).join(' ')
+  const partsOf = (item) => item.parts
+
+  // The first draw is simply there.
+  const first = presentRows(null, L('a', 'b', 'c'))
+  eq(look(first), 'a b c')
+  eq(rowsMoving(first), false)
+  eq(presentRows(null, null), [])
+  eq(look(presentRows([], L('a', 'b'))), 'a b', 'rows into a list drawn empty: nothing was shown, so nothing is among them')
+
+  // One that goes is kept where it was, closing, with the item it had.
+  const gone = presentRows(first, L('a', 'c'))
+  eq(look(gone), 'a b- c')
+  ok(gone[1].item === first[1].item, 'the item it had')
+  eq(rowsMoving(gone), true)
+  eq(look(presentRows(first, L('b', 'c'))), 'a- b c', 'the first row')
+  eq(look(presentRows(first, L('a', 'b'))), 'a b c-', 'the last')
+  eq(look(presentRows(first, [])), 'a- b- c-', 'all of them: the list stays until they have closed')
+  eq(look(presentRows(first, L('b'))), 'a- b c-')
+  // Still closing at the next draw, whatever else changed.
+  eq(look(presentRows(gone, L('a', 'c'))), 'a b- c')
+  eq(look(presentRows(gone, L('a'))), 'a b- c-', 'two in a row keep their order')
+  // Let go of once it has closed.
+  const closed = settleRow(gone, 'b')
+  eq(look(closed), 'a c')
+  ok(settleRow(closed, 'b') === closed && settleRow(closed, 'a') === closed, 'nothing moving under that key: the same rows')
+  eq(look(presentRows(closed, L('a', 'c'))), 'a c')
+
+  // Back while it was still closing (an Undo): it opens again where the list has it.
+  const back = presentRows(gone, L('a', 'b', 'c'))
+  eq(look(back), 'a b+ c')
+  eq(look(settleRow(back, 'b')), 'a b c')
+  eq(look(presentRows(back, L('a', 'b', 'c'))), 'a b+ c', 'still opening at the next draw')
+  // Back after it had closed: among rows shown it opens; after the last it needs to be known as returning.
+  eq(look(presentRows(closed, L('a', 'b', 'c'))), 'a b+ c')
+  const tail = settleRow(presentRows(first, L('a', 'b')), 'c')
+  eq(look(presentRows(tail, L('a', 'b', 'c'))), 'a b c', 'after the last row shown, a row nobody has seen is an older page')
+  eq(look(presentRows(tail, L('a', 'b', 'c'), { returning: new Set(['c']) })), 'a b c+', 'one that left this list opens wherever it comes back')
+
+  // New rows: among the rows shown they open; after the last shown they are a page of older ones.
+  eq(look(presentRows(first, L('n', 'a', 'b', 'c'))), 'n+ a b c', 'a new row at the top (a refresh)')
+  eq(look(presentRows(first, L('a', 'n', 'b', 'c'))), 'a n+ b c')
+  eq(look(presentRows(first, L('a', 'b', 'c', 'd', 'e'))), 'a b c d e', 'an older page stands')
+  eq(look(presentRows(first, L('n', 'a', 'c', 'd'))), 'n+ a b- c d', 'all three at once')
+  eq(look(presentRows(gone, L('a', 'c', 'd'))), 'a b- c d', 'a row closing isn\'t one that is shown: what follows the last that is stands')
+
+  // A row re-keyed over the same things is the same row: nothing moves, and
+  // it is drawn under the name it had (React's key), so it is never made again.
+  const card = (key, ...parts) => ({ key, item: { id: key, parts } })
+  const ids = (rows) => rows.map((r) => r.id).join(' ')
+  const unique = (rows) => eq(new Set(rows.map((r) => r.id)).size, rows.length, `no two rows drawn under one name (${ids(rows)})`)
+  const cards = presentRows(null, [card('x|1', '1', '2'), card('y|3', '3'), card('z|4', '4')])
+  eq(ids(cards), 'x|1 y|3 z|4', 'a row is drawn under its key')
+  eq(ids(gone), 'a b c', 'closing too')
+  const rekeyed = presentRows(cards, [card('x|2', '2'), card('y|3', '3'), card('z|4', '4')], { partsOf })
+  eq(look(rekeyed), 'x|2 y|3 z|4', 'a card that lost its first entry')
+  eq(ids(rekeyed), 'x|1 y|3 z|4', 'is still the card on the page')
+  eq(ids(presentRows(rekeyed, [card('x|2', '2'), card('y|3', '3'), card('z|4', '4')], { partsOf })), 'x|1 y|3 z|4', 'and at every draw after')
+  eq(ids(settleRow(presentRows(rekeyed, [card('n', 'n'), card('x|2', '2'), card('y|3', '3'), card('z|4', '4')], { partsOf }), 'n')), 'n x|1 y|3 z|4', 'a row that settles keeps its name')
+  // The entry comes back (an Undo): the card takes its first key again, and is the same card still.
+  const undone = presentRows(rekeyed, [card('x|1', '1', '2'), card('y|3', '3'), card('z|4', '4')], { partsOf })
+  eq([look(undone), ids(undone)], ['x|1 y|3 z|4', 'x|1 y|3 z|4'])
+  // Or comes back as a card of its own, beside the one drawn under its key: a name of its own.
+  const beside = presentRows(rekeyed, [card('x|1', '1'), card('x|2', '2'), card('y|3', '3'), card('z|4', '4')], { partsOf })
+  eq([look(beside), ids(beside)], ['x|1+ x|2 y|3 z|4', 'x|1~2 x|1 y|3 z|4'])
+  unique(beside)
+  eq(ids(presentRows(beside, [card('x|1', '1'), card('y|3', '3'), card('z|4', '4')], { partsOf })), 'x|1~2 x|1 y|3 z|4', 'which it keeps while the other closes')
+  const strangers = presentRows(cards, [card('x|2', '2'), card('y|3', '3'), card('z|4', '4')])
+  eq([look(strangers), ids(strangers)], ['x|1- x|2+ y|3 z|4', 'x|1 x|2 y|3 z|4'], 'without partsOf the two are strangers')
+  const merged = presentRows(cards, [card('m', '1', '2', '3'), card('z|4', '4')], { partsOf })
+  eq([look(merged), ids(merged)], ['m z|4', 'x|1 z|4'], 'two cards that became one: the first of them')
+  const shed = presentRows(cards, [card('x|1', '1'), card('x|2', '2'), card('y|3', '3'), card('z|4', '4')], { partsOf })
+  eq([look(shed), ids(shed)], ['x|1 x|2+ y|3 z|4', 'x|1 x|2 y|3 z|4'], 'one that stays and sheds an entry into a new card: the new one opens')
+  const split = presentRows(cards, [card('p', '1'), card('q', '2'), card('y|3', '3'), card('z|4', '4')], { partsOf })
+  eq([look(split), ids(split)], ['p q y|3 z|4', 'x|1 q y|3 z|4'], 'one card split in two: the first half is the card that was there')
+  for (const rows of [rekeyed, undone, strangers, merged, shed, split]) unique(rows)
+  const emptied = presentRows(cards, [card('y|3', '3'), card('z|4', '4')], { partsOf })
+  eq(look(emptied), 'x|1- y|3 z|4', 'a card whose every entry went closes')
+  // One of its entries comes back while it closes, under another key: the same card, opening again.
+  const reopened = presentRows(emptied, [card('x|2', '2'), card('y|3', '3'), card('z|4', '4')], { partsOf })
+  eq([look(reopened), ids(reopened)], ['x|2+ y|3 z|4', 'x|1 y|3 z|4'])
+  // A part that is null is no part.
+  eq(look(presentRows(presentRows(null, [card('a', null), card('b', 'b')]), [card('c', null), card('b', 'b')], { partsOf })), 'a- c+ b')
+
+  // Pure: the rows handed in are never edited.
+  const frozen = Object.freeze(first.map((r) => Object.freeze(r)))
+  presentRows(frozen, L('a'))
+  settleRow(Object.freeze(gone.map((r) => Object.freeze(r))), 'b')
 })
 
 check('a column made public after rows were written prints nothing from their parts', () => {

@@ -34,13 +34,16 @@
 //                                 agent and SKILL.md, AgentSheet)
 //   Delete account                (Settings only, last in Your account: its
 //                                 page, DeleteAccount.jsx)
-//   Support the app · Supporter   (P6.15: Monthly, Yearly, Patreon; Manage
+//   Support the app · Supporter   (Anisota member or Full access for who
+//                                 doesn't pay, D-55; P6.15: Monthly, Yearly, Patreon; Manage
 //                                 once you are one; hidden when none of
 //                                 them is set up and you aren't one; no
 //                                 value on You, whose head wears the badge)
 //   You were invited · Mira Okafor  while a ?ref= invite is unanswered: the
 //                                 same prompt as first run (ReferralSheet)
 //   Invite friends                the invites page (/settings/invites)
+//   People with full access       (Settings only, for the app's admins alone,
+//                                 D-55: its page, Access.jsx)
 //   Privacy policy, Terms of use, Contact   (Settings only: the legal pages)
 //   Sign out                      (asks first when it would lose something;
 //                                 "Signed in as" beside it, except on You,
@@ -52,11 +55,12 @@
 //
 // `layout="list"` is You's one list; `layout="sections"` (with `full`) is the
 // Settings page: the same rows under headings, plus Haptics (on a touch
-// device that can vibrate), posting to Bluesky, Replay first run and the
-// app's version.
+// device that can vibrate), posting to Bluesky, Replay first run, that the
+// app is a beta and its version.
 import { useId, useMemo, useRef, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
-import { CHECKINS_PATH, DELETE_ACCOUNT_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
+import { ACCESS_PATH, CHECKINS_PATH, DELETE_ACCOUNT_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
+import { APP_STAGE_LINE } from '../../constants/app.js'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -129,6 +133,8 @@ import {
   visibilityWord,
 } from '../../utils/youSettings.js'
 import { GRAPH_ROW, graphSettings, graphWord } from '../../utils/bskyGraph.js'
+import { ACCESS_ROW } from '../../utils/fullAccess.js'
+import { supportRowWord } from '../../utils/supportPitch.js'
 import AgentSheet from './AgentSheet.jsx'
 import BskyGraphSheet from './BskyGraphSheet.jsx'
 import ChoiceSheet from './ChoiceSheet.jsx'
@@ -217,13 +223,15 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
           group: 'support',
           title: 'Support the app',
           // Where the head already wears the Supporter badge (You), the row doesn't say it again.
-          value: !supporterInHead ? 'Supporter' : '',
+          value: !supporterInHead ? supportRowWord(supportPlaces.via) : '',
           onClick: () => openSupport(),
           dialog: true,
         }
       : null,
     pendingReferrer?.did ? { id: 'referral', group: 'support', title: 'You were invited', value: referrerName, ...opens('referral') } : null,
     { id: 'invite', group: 'support', title: 'Invite friends', href: INVITES_PATH },
+    // For the app's admins alone (D-55): the status says so, and the server asks again.
+    full && supportPlaces.admin ? { id: 'access', group: 'support', title: ACCESS_ROW, href: ACCESS_PATH } : null,
     full ? { id: 'replay', group: 'about', title: 'Replay first run', onClick: () => openOnboarding() } : null,
     // The legal pages (constants/legal.js), also public and linked from the landing.
     full ? { id: 'privacy', group: 'about', title: 'Privacy policy', href: PRIVACY_PATH } : null,
@@ -307,7 +315,7 @@ function UnitsSheet({ open, onClose, preferences }) {
   )
 }
 
-/** The app's version and a check for a new one (Settings page only). */
+/** That the app is a beta, its version and a check for a new one (Settings page only). */
 function About() {
   const v = getVersionInfo()
   const online = useOnline()
@@ -323,6 +331,7 @@ function About() {
   const built = v.buildTime ? v.buildTime.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
   return (
     <div className={s.about}>
+      {APP_STAGE_LINE && <p className={s.aboutLine}>{APP_STAGE_LINE}</p>}
       <p className={s.aboutLine}>
         Version {v.version || 'unknown'}
         {v.commit ? ` (${v.commit})` : ''}

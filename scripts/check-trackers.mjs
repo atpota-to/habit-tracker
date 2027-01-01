@@ -34,6 +34,7 @@ const tp = await import('../src/utils/trackerPage.js')
 const G = await import('../src/utils/trackerGlyph.js')
 const bt = await import('../src/utils/boardTiles.js')
 const bg = await import('../src/utils/boardGroups.js')
+const dashes = await import('../src/ui/dashes.js')
 const lg = await import('../src/utils/trackerPageLog.js')
 const { SPACE_COPY, SPACE_TYPES, PERSONAL_SKEY } = await import('../src/constants/spaces.js')
 const { areaPrivateWords } = await import('../src/utils/areas.js')
@@ -134,6 +135,37 @@ await group('groups by check-in and by folder', () => {
   ok(!desc.some((g) => g.title === 'Crew'), 'a group space descriptor is never a folder')
 })
 
+// D-53: Trackers is grouped by area until you choose, on the list and the
+// board. What an address asks for, and what a grouping's address says.
+await group('which grouping an address names (D-53)', () => {
+  eq(bg.DEFAULT_GROUP, 'folder', 'by area is what you get without asking')
+  eq(bg.groupFrom(null), 'folder', 'a plain address: by area')
+  eq(bg.groupFrom(undefined), 'folder', 'no value: by area')
+  eq(bg.groupFrom(''), 'folder', 'an empty value: by area')
+  eq(bg.groupFrom('folder'), 'folder', '?group=folder, as AREAS_PATH and older links say: by area')
+  eq(bg.groupFrom('checkin'), 'checkin', '?group=checkin: by check-in')
+  eq(bg.groupFrom('Checkin'), 'folder', 'the word exactly')
+  eq(bg.groupFrom('area'), 'folder', 'a word nobody knows: by area')
+  eq(bg.groupFrom(['checkin']), 'folder', 'only a string')
+  eq(bg.groupQuery('folder'), '', 'by area travels as no word, so the switch keeps a plain address')
+  eq(bg.groupQuery('checkin'), 'group=checkin', 'by check-in says so')
+  eq(bg.groupQuery(undefined), '', 'nothing: no word')
+  eq(bg.groupQuery('x'), '', 'a word nobody knows never reaches an address')
+  for (const c of bg.GROUP_CHOICES) eq(bg.groupFrom(new URLSearchParams(bg.groupQuery(c.value)).get('group')), c.value, `${c.value} comes back from its own address`)
+  eq(bg.GROUP_CHOICES.map((c) => c.value).join(','), 'folder,checkin', 'the select offers both, the default first')
+  eq(bg.GROUP_CHOICES[0].value, bg.DEFAULT_GROUP, 'and its first choice is the default')
+  eq(bg.GROUP_CHOICES.map((c) => c.label).join(' | '), 'Area | Check-in', 'on desktop, under Group by')
+  eq(bg.GROUP_CHOICES.map((c) => c.phrase).join(' | '), 'Grouped by area | Grouped by check-in', 'on a phone, whole phrases')
+  ok(Object.isFrozen(bg.GROUP_CHOICES) && bg.GROUP_CHOICES.every(Object.isFrozen), 'shared, so frozen')
+  // The default fixture, as a plain /trackers now draws it: its two areas,
+  // then the two trackers in neither.
+  const byDefault = bg.folderGroups(S.trackers, S.folders, { withEmpty: true })
+  ok(byDefault.length > 0 && byDefault.every((g) => g.kind !== 'checkin'), 'the default grouping draws no check-in')
+  eq(byDefault.filter((g) => g.kind === 'folder').map((g) => g.title).join(','), 'Body,Home', 'the fixture’s areas lead')
+  const none = bg.folderGroups(S.trackers, [], { withEmpty: true })
+  ok(none.length === 1 && none[0].title === null && none[0].trackers.length === 10, 'with no areas: one plain list, no heading')
+})
+
 await group('board tiles (D5, DD3)', () => {
   const tile = (n) => bt.tileModel(T(n), E(n), { now, ctx })
   const run = tile('Run')
@@ -145,7 +177,15 @@ await group('board tiles (D5, DD3)', () => {
   eq(`${tile('Water').chart.value}/${tile('Water').chart.max}`, '5/8', '5 of 8')
   ok(tile('Water').action?.kind === 'step', 'Water has its plus')
   eq(tile('Stretch').kind, 'boxes', 'Stretch is day boxes')
-  eq(`${tile('Stretch').value} ${tile('Stretch').unit}`, '5 days running', '5 days running')
+  eq(`${tile('Stretch').value} ${tile('Stretch').unit}`, '5 day streak', "its streak, in no word that reads as the sport")
+  // A streak is counted in what its goal is kept by, on the tile, in its name and in the row.
+  for (const [frequency, word] of [['daily', 'day'], ['weekly', 'week'], ['monthly', 'month']]) {
+    const t = { ...T('Stretch'), value: { ...T('Stretch').value, goal: { type: 'streak', cadence: { frequency } } } }
+    const none = bt.tileModel(t, [], { now, ctx })
+    eq(`${none.value} ${none.unit}`, `0 ${word} streak`, `${frequency}, nothing logged: 0 ${word} streak`)
+    ok(none.summary.startsWith(`Stretch, 0-${word} streak, `), `${frequency}: and so its link's name`)
+    ok(new RegExp(`^[1-9]\\d*-${word} streak$`).test(bt.rowReading(t, E('Stretch'), { now, ctx })), `${frequency}: and its row`)
+  }
   eq(tile('Stretch').chart.days.join(','), 'missed,done,done,done,done,done,pending', "this week's boxes")
   eq(tile('Mood').kind, 'line', 'Mood is a line')
   eq(tile('Mood').meta, 'Average 3.3 · not rated today', 'Mood meta (D5)')
@@ -163,6 +203,20 @@ await group('board tiles (D5, DD3)', () => {
   eq(tile('Kitchen reno').caption, 'Next: Splashback', 'next step (D5)')
   const last = bt.tileModel(T('Run'), E('Run'), { now, weekOffset: -1, ctx })
   ok(last.chart.pending === false && last.value === '19.8', `last week has no pending bar and its own total: ${last.value}`)
+})
+
+await group("a still-to-come outline's dashes (ui/dashes.js)", () => {
+  const near = (a, b) => Math.abs(a - b) < 0.02
+  const count = (w, h, r) => dashes.roundBox(w, h, r) / dashes.dashesFor(w, h, r).split(' ').reduce((n, x) => n + Number(x), 0)
+  // Inside the line: a phone's day box (18 by 13), a desktop's, a bar, a cell, a rating's circle.
+  const BOXES = [[16.5, 11.5, 3.25, 11], [22.5, 14.5, 4.25, 15], [14.6, 33.9, 5.25, 19], [30.5, 30.5, 9.25, 23], [11.5, 11.5, 6.25, 8]]
+  for (const [w, h, r, n] of BOXES) ok(near(count(w, h, r), n), `${w} by ${h}: ${n} dashes, and a whole one where the line meets itself`)
+  ok(near(dashes.roundBox(11.5, 11.5, 99), Math.PI * 11.5), 'a corner past half a side is a circle')
+  for (let w = 8; w <= 60; w += 1.3) {
+    const [dash, gap] = dashes.dashesFor(w, 11.5, 3.25).split(' ').map(Number)
+    if (!(dash > 2.3 && dash < 3.1 && gap > 1.6 && gap < 2.3)) ok(false, `${w} wide: a fine dash still (${dash}, ${gap})`)
+  }
+  eq([dashes.dashesFor(0, 10, 2), dashes.dashesFor(NaN, 10, 2)].join('|'), '|', 'no size yet: nothing to draw by')
 })
 
 await group('areas: the private parts on the list and the board (D-27)', () => {

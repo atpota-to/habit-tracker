@@ -285,7 +285,6 @@ await check('time boards (sql/022): Read every day has rows for Mira, Sam and Al
   eq(rows.map((r) => r.participant_handle.split('.')[0]).sort(), ['alexrivera', 'miraokafor', 'samlee'])
   ok(rows.every((r) => r.days_logged > 0 && r.total > 0), 'days and seconds')
   eq([...new Set(rows.map((r) => r.rank_by))], [read.value.goal?.type === 'streak' ? 'days_logged' : 'total'], 'rank_by')
-  ok(A.BOARD_SUBSTRATES.includes('time'), 'time is summed')
 })
 
 await check('an invite-only board counts only its list (sql/020): Sunday long runs', () => {
@@ -1569,7 +1568,20 @@ await check('areas: a part’s write is a space write (--writes public:false); a
     ],
     'the folder permalink is the area page; with the part; someone else’s is their profile; a group’s descriptor is never an area; signed out the sign-in; /folder/new still Trackers',
   )
+  // D-53: a plain /trackers and its board are grouped by area, so --all also
+  // shoots both by check-in, the grouping that now needs a word.
+  eq(
+    ['trackers', 'trackers-board', 'trackers-group-checkin', 'trackers-board-group-checkin'].map((n) => rows.get(n)),
+    [
+      ['/trackers', 'trackers'],
+      ['/trackers/board', 'trackers-board'],
+      ['/trackers?group=checkin', 'trackers'],
+      ['/trackers/board?group=checkin', 'trackers-board'],
+    ],
+    '--all shoots the list and the board as they open (by area) and by check-in',
+  )
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+  ok(readme.includes('`/trackers?group=checkin` and `/trackers/board?group=checkin` (by check-in)'), 'the README’s --all row names them')
   const flat = (t) => t.replace(/\s+/g, ' ')
   const help = flat(shootList('--help').stdout)
   ok(readme.includes('| `areas` |') && readme.includes('area:Body (folder:Body too): the area page') && readme.includes('node scripts/preview/shoot.mjs area:Body --spaces --variant areas --size both --theme both --out <dir>'), 'the README has the variant, the shortcut and the example')
@@ -1603,6 +1615,35 @@ const refusal = (variant) => {
   }
   return ''
 }
+
+await check('only:<names>: the account keeps the trackers named and their entries, and what it refuses', () => {
+  const v = (variant) => buildFixture(PREVIEW_DID, now, { variant })
+  ok(FIXTURE_VARIANTS.includes('only:<names>'), 'listed')
+  const one = v('library,only:Books')
+  const books = one.snapshot.trackers
+  eq(books.map((t) => t.value.name), ['Books'], 'one tracker')
+  ok(books[0].value.connection, 'the library variant’s Books, its connection with it')
+  const entries = one.records[ENTRY]
+  ok(entries.length > 0 && entries.every((e) => e.value.tracker === books[0].uri), 'only its entries, in the repo')
+  eq(Object.keys(one.snapshot.entriesByTracker), [books[0].uri], 'and in the snapshot')
+  eq([one.snapshot.folders.length, one.snapshot.challenges.length, one.snapshot.participations.length, one.snapshot.checkinRecords.length, one.snapshot.dashboards.length], [0, 0, 0, 0, 0], 'nothing else that hangs off a tracker')
+  eq(one.snapshot.checkins.value.checkins.map((c) => [c.id, c.trackers.length]), [['morning', 0], ['evening', 0], ['mood-sample', 0]], 'the check-ins are there and ask nothing')
+  ok(one.records['buzz.bookhive.book'].length > 0 && one.snapshot.preferences.value.onboardedAt, 'the shelf and the singletons stay')
+  // Several names, and a check-in keeps the ones it asked that are left.
+  const two = v('connected,only:Posts+Water')
+  eq(two.snapshot.trackers.map((t) => t.value.name).sort(), ['Posts', 'Water'])
+  const water = two.snapshot.trackers.find((t) => t.value.name === 'Water')
+  ok(two.snapshot.checkins.value.checkins.some((c) => c.trackers.length === 1 && c.trackers[0] === water.uri), 'Water is still asked')
+  ok(v('library,only:Books,no-checkins').snapshot.checkins === null, 'and it goes with no-checkins')
+  eq([...variantFlags('library,only:Books')].sort(), ['library', 'only:Books'], 'the flag is kept whole')
+  // A name the account doesn't have, and the variants that leave none to keep.
+  ok(/no tracker named "Books"/.test(refusal('only:Books')) && /Have: Water,/.test(refusal('only:Books')), 'Books needs the library variant, and the refusal lists the names')
+  for (const bad of ['only:Water,first-run', 'no-trackers,only:Water', 'only:Water,evening:2']) ok(/doesn't go with/.test(refusal(bad)), `${bad} is refused (${refusal(bad)})`)
+  // --all can't open its rows over it.
+  const all = shootList('--all', '--variant', 'library,only:Books')
+  ok(all.status !== 0 && /takes away what the route table opens/.test(all.stderr), '--all refuses it')
+  eq(listNames('--variant', 'library,only:Books', '/'), ['home-library-only-books'], 'the shot’s name')
+})
 
 await check('workouts (P8.5): listed, brings nothing, refused with no-trackers and all-archived; everything but the three and the evening check-in is the default’s', () => {
   ok(FIXTURE_VARIANTS.includes('workouts'), 'listed')
@@ -2247,6 +2288,28 @@ await check('bluesky: the edge views over both sources, who is here, an AppView 
   eq(A.accountsHere(new Map(), asked), null, 'no settings row yet: it can’t say')
 })
 
+await check('someone on Bluesky who isn’t here, and an account that follows nobody (D-56)', async () => {
+  const BSKY_FOLLOW = 'app.bsky.graph.follow'
+  const bskyFollows = (sf) => sf.own.filter((r) => r.collection === BSKY_FOLLOW).map((r) => r.value.subject)
+  // Greta: in the directory by name, a Bluesky profile, a repo with nothing of the app's.
+  const greta = S.findPerson(social.directory, 'Greta')
+  eq([greta?.did, greta?.handle, greta?.displayName], [S.ELSEWHERE.did, S.ELSEWHERE.handle, 'Greta Lindqvist'])
+  eq(Object.values(social.repos[greta.did] || {}).flat().length, 0, 'her repo holds nothing')
+  const get = (u) => net.handle(new URL(u), 'fetch')
+  eq(JSON.parse(get(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.describeRepo?repo=${greta.did}`).body).collections, [], 'her host lists no collection')
+  ok(JSON.parse(get(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.describeRepo?repo=${MIRA}`).body).collections.some((c) => c.startsWith('app.ethogram.')), 'Mira’s lists ours')
+  eq(JSON.parse(get(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${greta.did}`).body).displayName, 'Greta Lindqvist', 'Bluesky knows her')
+  eq(A.accountsHere(av.tables, [greta.did, MIRA]), [MIRA], 'the index has never seen her')
+  // The default account doesn't follow her; `bluesky` does, and `no-follows` follows only her, and nobody here.
+  ok(!bskyFollows(social).includes(greta.did), 'not followed by default')
+  const lonely = buildFixture(PREVIEW_DID, now, { variant: 'no-follows' })
+  eq((lonely.records[FC.follow] || []).length, 0, 'no-follows: no follow here')
+  const lonelySocial = S.buildSocialFixture(lonely, now)
+  eq(bskyFollows(lonelySocial), [greta.did], 'no-follows: on Bluesky, only someone who isn’t here')
+  const both = S.buildSocialFixture(buildFixture(PREVIEW_DID, now, { variant: 'no-follows,bluesky' }), now)
+  eq(bskyFollows(both).filter((d) => d === greta.did).length, 1, 'with bluesky too, she is followed once')
+})
+
 // The default fakes as they were before P8.3 (the digests of their JSON, at
 // the artboards' moment in Europe/London): the snapshot gained only
 // `entryParts: []`, (P8.6) every AppView entry row `route: null`, and each
@@ -2286,14 +2349,15 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
     }
     const tables = [...av2.tables].filter(([t]) => !GRAPH_TABLES.includes(t)).map(([t, rows]) => [t, t === 'trackerapp_entry_records' ? rows.map(({ route: _r, ...rest }) => rest) : rows])
     // sql/025 gave each leaderboard row `score`, the measure it ranks by: the
-    // views are digested without it, and it is checked to be that measure.
+    // views are digested without it, and it is checked to be that measure. So is
+    // sql/036's `measure`, what its total is.
     const board = av2.views.trackerapp_challenge_leaderboard
     ok(board.length > 0 && board.every((r) => r.score === (r.rank_by === 'days_logged' ? r.days_logged : r.total)), `${v}: every leaderboard row's score is its rank_by measure`)
     // sql/033 (D-38) gave the feeds a view: the public entries, whose trackers
     // are all public here, so it is digested as nothing but checked to be those.
     eq(av2.views.trackerapp_feed_entries.map((r) => r.uri), entryRows.filter((r) => r.visibility === 'public').map((r) => r.uri), `${v}: the feeds' entries`)
     const { trackerapp_follow_edges: _fe, trackerapp_block_edges: _be, trackerapp_feed_entries: _en, ...olderViews } = av2.views
-    const views = { ...olderViews, trackerapp_challenge_leaderboard: board.map(({ score: _s, ...rest }) => rest) }
+    const views = { ...olderViews, trackerapp_challenge_leaderboard: board.map(({ score: _s, measure: _m, ...rest }) => rest) }
     const got = { records: h(f.records), snapshot: h(snap), storage: h(f.storage), spaces: h(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), social: h(sf.repos), socialSnap: h(ssnap), tables: h(tables), views: h(views) }
     eq(got, want, `${v} (if the change to the default fixture is deliberate, update these digests)`)
   }
@@ -2512,7 +2576,7 @@ addEventListener('popstate', async () => {
           await page.close()
         }
       })
-      await check('a run with steps holds the other screens’ code off (holdPreloading): a toast a click raises is still up once the step settles; only the preloading asks for idle time', async () => {
+      await check('a run with steps holds the other screens’ code off (holdPreloading): a toast a click raises is still up once the step settles; only the preloading and the visit counter ask for idle time', async () => {
         const page = await browser.newPage()
         await page.addInitScript(F.holdPreloading)
         await page.goto(`${origin}/`)
@@ -2538,7 +2602,8 @@ addEventListener('popstate', async () => {
         }
         const root = fileURLToPath(new URL('..', import.meta.url))
         const files = readdirSync(`${root}/src`, { recursive: true }).filter((f) => /\.jsx?$/.test(f))
-        eq(files.filter((f) => readFileSync(`${root}/src/${f}`, 'utf8').includes('requestIdleCallback(')), ['app/screens.jsx'], 'who asks for idle time')
+        // app/visits.js asks too (D-52), only at the app's own address, which a harness run never is.
+        eq(files.filter((f) => readFileSync(`${root}/src/${f}`, 'utf8').includes('requestIdleCallback(')).sort(), ['app/screens.jsx', 'app/visits.js'], 'who asks for idle time')
         ok(/if \(opts\.steps\.length && !opts\.motion\) await context\.addInitScript\(holdPreloading\)/.test(readFileSync(`${root}/scripts/preview/shoot.mjs`, 'utf8')), 'shoot.mjs holds it for steps')
       })
       // --focus-walk (a11y.mjs#focusWalk) on a page with every kind of ring

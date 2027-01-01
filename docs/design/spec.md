@@ -339,7 +339,13 @@ name and your own on You. Only a sheet takes the sheet title.
   `checkinFlow.js#cardEnter`). A figure that changes after a log (a row's
   line, a tile's number, a tracker's head) fades in and rises 4px (220ms,
   `ui/Tick`); what a disclosure opens fades in and drops 4px (120ms); the
-  like's heart gives under a press and springs back. None of these runs on
+  like's heart gives under a press and springs back. A card that leaves a
+  feed (a check-in of yours deleted, or taken off your profile) fades as
+  its place closes up, the cards under it moving up with it, and one that
+  arrives among the cards shown, or comes back (Undo), has its place open
+  before it shows (240ms, `--dur-sheet`, as the toast that says so rises;
+  `ui/Presence`, §10.59); a page of older cards simply stands, and a card
+  that lost one of several entries stays where it is. None of these runs on
   a first draw. A one-tap action turning done (a row's or a tile's check) gives a
   small pop as its check draws in from the left, once, over 300ms; a
   progress bar's fill moves to a new value over 300ms (never on its first
@@ -365,11 +371,12 @@ name and your own on You. Only a sheet takes the sheet title.
   page at once. On the build an update reloaded into it is drawn settled
   from its first frame, so the reload doesn't show there either. Under
   `prefers-reduced-motion` the slides become a 120ms fade, the pop is gone,
-  the check fades in, a bar's fill jumps, the splash's mark is still (it
-  fades in, whole), and
+  the check fades in, a bar's fill jumps, a feed's card only fades as it
+  leaves or arrives (the list closing or opening at once), the splash's
+  mark is still (it fades in, whole), and
   page and step transitions and the loading screen's hand-off don't run
-  (tokens `--dur-card`, `--dur-rise`, `--dur-sink`, `--dur-push`,
-  `--dur-step`, `--dur-tab`, `--dur-reveal`, `--dur-fade`).
+  (tokens `--dur-card`, `--dur-sheet`, `--dur-rise`, `--dur-sink`,
+  `--dur-push`, `--dur-step`, `--dur-tab`, `--dur-reveal`, `--dur-fade`).
 
 **Deviations made in the tokens for contrast** (src/ui/tokens.css is the
 source of truth; `scripts/design/check-tokens.mjs` checks 520 pairs):
@@ -381,7 +388,9 @@ the mustard tint use `#A87508`. Dark values the spec didn't give were chosen
 in the tokens file (`--checkin-raised`, `--checkin-strip`, `--raised`,
 `--line-strong`, `--line-dash`, the label `--l-ink-deep`, `--l-mark`,
 `--l-soft`, `--l-mid` roles). The dashed "still to come" outline
-(`--line-dash`) is decorative and carries hidden text.
+(`--line-dash`) is decorative and carries hidden text. Every one of them is
+drawn by `ui/DashedOutline`: 1.5px, in short dashes counted to fit the box,
+never CSS's `dashed` border, whose dash each browser picks (§10.60).
 
 ## 4. Layout
 
@@ -416,9 +425,9 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 ### 4.2 Desktop (≥ 1000px)
 
 - **Sidebar**, 232px, white with a rule on its right edge, sticky:
-  brand · **Search** (`⌘K`, `Ctrl K` off Apple's: it opens Search and
-  commands, §6) · nav (44px items, active `--fill-on`) · **New tracker**
-  (`N`) · on pages other than Home, the next check-in as a dark "6 to go ·
+  brand, with its Beta tag (§7) · **Search** (`⌘K`, `Ctrl K` off Apple's:
+  it opens Search and commands, §6) · nav (44px items, active
+  `--fill-on`) · **New tracker** (`N`) · on pages other than Home, the next check-in as a dark "6 to go ·
   Start" button · your account at the bottom.
 - **Main**, centred, max 1120px. Page title 40–44px with tools on the right.
 - **A sub-page of rows** (Settings and its pages, Check-ins and a check-in's
@@ -561,7 +570,10 @@ artboard.
   workout, the last note for a list, a trend line for a measurement. D5, DD3.
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
   A tracker's own tile leads its name with the tracker's emoji (`mark`; the
-  artboards drew none), and its meta gives way before the name wraps.
+  artboards drew none), and its meta gives way before the name wraps. A name
+  of two lines is set 17px apart, so it reads as one name (§10.60). A yes or
+  no's streak reads "5 day streak" (week or month by its goal), not DD3's
+  "days running".
   Someone else's tracker's tile (Discover, a profile's Trackers) is laid out
   the same every time: the tracker's emoji on a 40px surface chip with the
   More menu level with it, its dots on the content's edge; the name as the
@@ -570,7 +582,9 @@ artboard.
 - `ProgressBar`: a bar toward a target. The label's solid on its tint (D6's
   head, DD3's inspector), ink (the level), white on a solid hero, and the
   tint tone for a bar on a tile: the label's mark on its soft track, no ring
-  (a metric's target, P8.2). D6, DD3, D16.
+  (a metric's target, P8.2). D6, DD3, D16. A `partial` is what is under way
+  and not yet counted, a lighter stretch after the fill (the books in
+  progress toward a goal that counts finished ones, P10.4; not drawn).
 - `Ledger`: the week as a real `<table>`, one row per tracker grouped by
   check-in, days across, a "This week" summary column. Cells are 32px: the
   value on the tint, a check, a note icon, an empty outline (nothing), or a
@@ -671,11 +685,12 @@ the comment at the head of its file names any artboard it borrows from.
 | Home | D1, DD1 | `/` | Hero + still to come; ledger and rails on desktop |
 | Home, next morning | D1b | `/` | A check-in not finished last night stays open until noon |
 | Home, nothing due or no check-ins | not drawn | `/` | Today's trackers, each logged in one tap; the next check-in if there is one, else a quiet "Set up a check-in" |
+| Home, trackers and none to log day by day | not drawn | `/` | Your trackers, each with its own button, over the card "Nothing to log each day yet" with New tracker (§10.57) |
 | Check-ins | not drawn | `/check-ins`, `/check-ins/:id` (`new` makes one) | The list, Change the order, Pause check-ins; one check-in's name, trackers with their order and questions, schedule, this device's times, reminders on this device, pause or delete |
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
-| Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
+| Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by area (what you get without asking, D-53, where D4 draws check-ins; someone with no areas gets one plain list), or by check-in (`?group=checkin`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
+| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
 | Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.56); its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
@@ -699,6 +714,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
 | Terms and privacy | not drawn (§10.41) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-40) |
 | Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
+| People with full access | not drawn (§10.62) | `/settings/access` | For an admin alone (D-55): who has everything a supporter has without paying, and adding, changing and removing them |
 | Blocked accounts | not drawn | `/settings/blocked` | |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
@@ -978,8 +994,9 @@ Just you).
     yet says which ("This area is gone" with All trackers, "This area
     didn’t load" with Try again, "This area isn’t on this device yet"),
     never reading a failed load as gone (architecture rule 9).
-  - **Trackers grouped by area** ("Group by: Check-in | Area", "Grouped by
-    area"): each area's heading is a link to its page (one focus stop, the
+  - **Trackers grouped by area** ("Group by: Area | Check-in", "Grouped by
+    area"; the grouping the list and the board open in, D-53, §10.58): each
+    area's heading is a link to its page (one focus stop, the
     heading's own words), the trackers in none come last under "In no
     area", and New area sits in the tools row (at the list's end on a
     phone). An area with nothing live in it keeps its heading with "Nothing
@@ -1081,6 +1098,32 @@ Just you).
     instead. Its area keeps it in the area's private part (Areas, above),
     and a suggestion from another app brings its past days into the space
     with it.
+  - **First run, who can see a check-in** (the owner's note of 2027-01-01,
+    with a phone shot of the step with Books alone; no artboard, §10.48).
+    The line about check-ins ("Anyone can see when you check in and what you
+    skip. The times you set aren’t public.") is said only while the step
+    makes a check-in or adds to one, and in the words of those
+    (`firstRun.js#checkinsLine` over `checkinSetup.js#listPrivacyLine`):
+    nothing with no check-in (Books alone, a ticked time with nothing to
+    ask), nothing when every one is private, the public ones alone when they
+    are mixed. Where a private check-in can be kept (D-50), each check-in the
+    step makes has a row of its own, first in the list under Who can see
+    each one: a calendar glyph, "Evening check-in", and a menu of Public and
+    A private space, Public to start. A private pick decides it: the row
+    then reads "A private space" with a lock and no menu, and the sentence
+    under the times gives the reason. A check-in the account already has has
+    no row (its own settings change it). While a check-in's menu and a
+    pick's both offer a space, the lock line reads "A private space keeps it
+    to only you. A tracker can’t be moved out of one later."
+    (`firstRun.js#spaceMeans`), since a check-in can be made public again and
+    a tracker can't; with only a check-in's, "A private space keeps it to
+    only you." A private check-in said where it can no longer be kept asks
+    again ("Pick who can see the evening check-in to go on."), never made
+    public instead. Books and Films say why their menu has two words, once,
+    under the list and only where spaces work: "Books can’t go in a private
+    space: it’s kept in Bookhive, where anyone can see it." ("Books and Films
+    … they’re kept in Bookhive and Popfeed, where anyone can see them.",
+    `firstRun.js#libraryLockLine`).
   - **New area.** The same menus, under Its trackers, for the ticked new ones
     that ask, a workout's heart rate as one of its own.
   - **Track this too and Duplicate** open a sheet, "Who can see Sleep?", with
@@ -1105,7 +1148,16 @@ Just you).
     free-text Unit and How precise, as before. A dimension replaces both
     with a Unit select of that dimension's units (Distance: km, mi, m, yd),
     a field-look select in the free-text Unit's place with your system's
-    unit picked; the unit sets the places, so there is no How precise.
+    unit picked, and How precise beside it (D-54), as a typed unit has:
+    the unit's own places until you choose (5.2 for fl oz, 5.25 for km, 5
+    for ml), offering 5, 5.2 and 5.25, never finer than what is stored (ml,
+    g, mm and °F stop at 5.2). It is for reading and typing alone: no
+    figure already logged changes, so it carries no "fixed once you log".
+    Whole figures are typed on the number pad. Fewer places round the goal,
+    its checkpoints, a metric's target and the quick picks there and then,
+    in view before Save; a pick that rounds to 0 or to another pick goes.
+    It is kept when the unit changes, and is for the unit it was chosen in:
+    someone reading your fl oz in ml sees ml's own places.
     While a dimension is chosen and the tracker (or column) is not yet
     logged, the label reads "Measures · fixed once you log", as How precise
     does for a typed unit. A unit typed under Something else that the app
@@ -1117,12 +1169,13 @@ Just you).
   - **Locks.** What an amount measures is fixed once you log: How you log
     it shows "How it's logged" and "Measures · Distance" as two read rows
     over the one lock line ("Fixed once you log: 12 entries already use it.
-    Duplicate the tracker to start fresh."), then the open Unit select,
-    since the unit you read in never changes a stored figure. A free-text
+    Duplicate the tracker to start fresh."), then the open Unit select and
+    How precise, since neither changes a stored figure. A free-text
     amount with entries shows no Measures: it can't become measured.
-  - **Form columns.** A number column has the same Measures and Unit pair.
-    Once it holds data, Type and Measures are read rows over one lock line,
-    "Type and what it measures are fixed once you log", and its Unit stays
+  - **Form columns.** A number column has the same Measures, Unit and How
+    precise (a workout's columns don't: they are fixed). Once it holds data,
+    Type and Measures are read rows over one lock line, "Type and what it
+    measures are fixed once you log", and its Unit and How precise stay
     open. A total's dimension is worked out from its sum, never chosen: one
     measured column times columns or numbers that measure nothing (reps ×
     weight is a weight); anything else measures nothing. A duration column
@@ -1381,8 +1434,8 @@ Just you).
     off a post, and a board's post names its tracker among those left out
     ("Bluesky posts are public, so Strength is left out.").
   - **Challenges.** A tracker whose counted column or total is private
-    isn't offered to count for a challenge (Start something together counts
-    a form's rows, never a column). One already counting whose column went
+    isn't offered to count for a challenge (Start something together offers a
+    form's rows and the columns that aren't private, D-57). One already counting whose column went
     private shows no figure, only "Heart rate is private now, so Ride
     doesn’t count here." on the challenge, Home's challenge card and the
     check-in summary. On the challenge page a stopped tracker is treated as
@@ -1689,11 +1742,21 @@ Just you).
   List and ListRow on the page.
   - **Settings** (the Goal section, and New tracker's goal step). Under the
     goal's amount, a total in all or a count first asks what it
-    **Counts**: Everything (every entry, as a total always has) or From a
-    date, with a **From** date (today at first, never after today): then
-    only what is logged from that day counts, so "24 books" can run again
-    next year. Then **By when** (a date, optional; "That date has gone
-    by." under one in the past), then **Checkpoints**: a card each with
+    **Counts**: Everything (every entry, as a total always has), This
+    year, or From a date, with a **From** date (today at first, never
+    after today): then only what is logged from that day counts, so "24
+    books" can run again next year. **This year** (P9.4, D-30 §14) is a
+    yearly goal with no date to pick: it counts from 1 January and is to
+    reach by 31 December of the year it is picked in, and while it is
+    picked neither From nor By when is shown (the card's own line says
+    both, "12 films from 1 Jan to 31 Dec"). Leaving it for Everything or
+    From a date puts back what the form held before it, so looking at it
+    costs no date already typed and the arrow keys, which pass through
+    it, change nothing on the way; a goal saved with exactly this year's
+    two ends reads back as This year, and last year's as the dates it
+    has. Books and Films start their Reach on it, at 12. Then **By when**
+    (a date, optional; "That date has gone by." under one in the past),
+    then **Checkpoints**: a card each with
     its figure (a Stepper in the goal's own unit, as the goal is typed),
     a Date and a Name (both optional; the name's placeholder suggests
     "Halfway", "Three quarters" or "The last stretch" by how far along it
@@ -1963,11 +2026,19 @@ Just you).
     whatever this tracker says.
   - **The page.** The head with no goal reads the year: "This year", "5",
     "books", "1 this month." ("Nothing finished yet.", "None finished this
-    month."; Films' "watched"); a goal's head is a number tracker's. The
+    month."; Films' "watched"); a goal's head is a number tracker's. On
+    your own Books page, once the shelf is read, the head also shows the
+    books in progress (P10.4): the figure stays the books finished ("0",
+    "of 24 books"), the bar carries what is read of the others as a
+    lighter stretch after its fill (ProgressBar's `partial`; a book 35%
+    read is 0.35 of a book, one with no place adds nothing, never past
+    the goal), and the note adds "1 in progress, 35% read." for one book
+    with a place, else "1 in progress." or "3 in progress.", with no goal
+    too ("Nothing finished yet. 1 in progress, 35% read."). The
     foot is "Add a book" or "Log a film". Under it, read from the app's
     records each time the page opens (never the outbox or the snapshot):
-    Books' shelf, Reading now (each row with "Page 120 of 272" and a bar, or
-    "Started 15 Oct"), Want to read, Finished ("Finished 7 Oct · 3½ stars"),
+    Books' shelf, Reading now (each row with "Page 120 of 272" or "35%
+    read" and a bar, or "Started 15 Oct"), Want to read, Finished ("Finished 7 Oct · 3½ stars"),
     Didn’t finish, then any other shelf as On your shelf, each heading with
     its count but Reading now; Films' Want to watch, then the diary by month
     ("16 Oct · Reviewed", "Seen before", the year and the director), its
@@ -1982,6 +2053,12 @@ Just you).
     takes the history's place in the rail, and About reads "Kept in ·
     Bookhive". Month and week sections, History and Last session are left
     out: the shelf is the history.
+  - **Challenges.** A Books or Films tracker starts a challenge as well as
+    joining one (so does any tracker that fills itself in): Start something
+    together lists it under One of my trackers, where it is kept as its line
+    ("Kept in Bookhive"), and the challenge's own button keeps its words
+    ("Add a book", never "Add a book: Books"). Whoever joins with a new
+    tracker gets one that fills itself in the same way (D-57, §10.64).
   - **Adding a book.** "Add a book" opens a sheet, a SearchField ("Find a
     book", "Title, author or ISBN") over Bookhive's own catalogue, results
     as rows (the cover, "Susanna Clarke · 2020 · 272 pages", and "On your
@@ -1989,7 +2066,12 @@ Just you).
     cover, title and authors) over: Shelf (chip radios Reading, Want to
     read, Finished, Didn’t finish), Started and Finished (date fields,
     today at most, each shown by the shelf; moving a book to Finished fills
-    Finished with today), On page and Pages while reading, Your stars
+    Finished with today), while reading "Keep your place by" (chip radios
+    Percent and Page, P10.4: Percent is a Stepper, "Percent read", 0 to
+    100 in steps of 5, a typed figure kept as typed; Page is On page and
+    Pages; a new book and one with no page open by Percent, one with a
+    page by Page, and going to Percent with none fills it from the page),
+    Your stars
     (StarRating, with Clear), Review, "I own a copy", "Open in Bookhive",
     and the privacy sentence. The foot is Back and "Add to your shelf"; an
     open book's is Remove (asking "Remove Piranesi from your shelf?", "It
@@ -1997,8 +2079,11 @@ Just you).
     and Save. A book already on your shelf opens as yours, never a second
     record. Toasts: "Piranesi is on your shelf.", "Saved.", "Removed from
     your shelf." What stops a save is one line above the foot ("Choose a
-    shelf for it.", "The page is past the last one, 272.", "It finishes
-    before it starts.").
+    shelf for it.", "The page is past the last one, 272.", "The percent is
+    a whole number from 0 to 100.", "It finishes before it starts."). A
+    percent is saved as Bookhive's own `percent`; the book's pages stay,
+    and its page number goes only when its place moves from Page to
+    Percent.
   - **Logging a film.** "Log a film" opens the search ("Find a film", "A
     film’s title") over Wikidata's films with a TMDB id, rows "2016 · Denis
     Villeneuve" with "In your diary" or "On your watchlist". A film's form:
@@ -2118,7 +2203,11 @@ Just you).
     last row pressed filled them in); Books and Films turn the draft into
     that kind. Its past is the form's own choice, Bring in past history, off
     as for any source. Nothing is drawn when there is nothing to suggest.
-- **Friends.** Pull down on a phone to read the feed again. Discover lists
+- **Friends.** Pull down on a phone to read the feed again. A check-in of
+  your own that you delete, or take off your profile, from its card's More
+  leaves the feed at once, whatever the index still answers, and its card
+  closes up where that was its only entry (§3.5, §10.59); each says so in a
+  toast with Undo, which brings it back. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. A tile leads with the tracker's emoji and name, then
   what kind of tracker it is in D7's words ("An amount", "A form", "Notes")
@@ -2128,8 +2217,32 @@ Just you).
   description, its kind, its goal and how it is set up, the way to its
   owner's profile, and Track this too (§10.46). A tile on a profile's
   Trackers opens the same sheet, without the way to the profile it is on.
-  DD5's "You follow them on Bluesky" card hides while there is nobody to
-  show (the AppView dark, or none of them here yet).
+  DD5's "You follow them on Bluesky" (D-56, §10.63) lists the people you
+  follow on Bluesky who are here and whom you don't follow here yet, out of
+  your whole list: on desktop the rail card, three of them with what they
+  track and Follow, See all once there are more, and Follow all at its
+  foot; on a phone one row over the Following feed, the card's title over
+  the first two by name and how many more ("Priya Nair, Tomas Kral and 2
+  more"), which opens the sheet. The sheet lists them all (100 at most, then
+  "And 23 more."), says what Follow all does that its label can't ("Follow
+  all follows everyone you follow on Bluesky who is here, and the rest as
+  they join. A change there shows here too.") and ends with Follow all.
+  Follow all is the setting of §10.38 as a button: pressed it reads
+  Following all, and a toast says what it did. In a Following feed with
+  nobody in it, when none of them is here, one line says so ("None of the 42
+  accounts you follow on Bluesky are here yet.") beside Follow them as they
+  join. All of it hides while there is nothing to say (the AppView dark or
+  unable to say who is here, your lists unread, nobody left to follow).
+- **Someone who isn't here yet** (D-56, §10.63; not drawn). A profile of an
+  account whose own host lists nothing of this app's in its repo, and of
+  whom nothing was found anywhere else, keeps its head (the face, name,
+  handle and bio, Follow, Share, More) without the level, the streak or the
+  counts, and in place of the tabs says it once: "Greta isn’t on Ethogram
+  yet", "Follow them now, and their check-ins show in Following once they
+  start.", and Invite them, which shares your invite link. Signed out it
+  says "What they track in public shows here once they start." and has no
+  button. A host that didn't answer says nothing, and the page is as it is
+  for anyone.
 - **Groups and challenges.** On desktop (D12 draws the phone) the rail puts
   Start something together above Starting soon, so Starting soon arriving
   never moves the primary; Starting soon hides while the AppView has none.
@@ -2145,7 +2258,8 @@ Just you).
   with a copy offers "Also delete my copy (12 entries)", off by default),
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
-  Start something together is three steps; New group is one page, and a
+  Start something together is three steps, and its kinds, what it is raced
+  on and Count it with are §10.64; New group is one page, and a
   group left half made offers Finish it. A new group made from Start
   something together says what is missing under its name, and Create goes on
   with that group before it makes the challenge.
@@ -2160,7 +2274,8 @@ Just you).
   nothing under them (§10.49). Its rows
   beyond D16's are §10.15. The Settings page adds Post to Bluesky as you
   log, Vibrate on a tap (on a touch device that can), Bluesky follows and
-  blocks (§10.38), Agent access, Replay first run and the version.
+  blocks (§10.38), Agent access, Replay first run, that the app is in beta
+  (§7) and the version.
 - **Edit profile** uses first run's words: Picture, Choose a picture (and
   Banner, Choose a banner), About you, and offline "You're offline. A picture
   needs a connection to save. The rest saves now and syncs later." (first
@@ -2508,6 +2623,25 @@ Just you).
     Patreon"); alone, it is the button. For 30 days after support ends the
     sheet gives the day the limits apply from, over the card. Offline the
     buttons are off and a line says why.
+  - **Someone who doesn't pay** (D-55) has what a supporter has, and nothing
+    thanks them for paying. The sheet says how they came by it ("Everything a
+    supporter has comes with your Anisota membership. Thank you.", "You’ve been
+    given everything a supporter has.") and offers nothing to manage; Settings'
+    row reads "Anisota member" or "Full access" where it says "Supporter"; the
+    sheet behind their own badge doesn't say they support the app. Anyone else
+    who presses that badge reads what every supporter's says.
+  - **People with full access** (D-55; `/settings/access`), a row in Settings
+    under Support the app for an admin and nobody else, never on You. The list:
+    a row a person, admins first and then by name, with "Admin" the only value a
+    row carries, since the page says the rest. Under it Add people (the primary)
+    and how many Anisota members have it too. A press on a person opens their
+    sheet: two choice cards (Full access; Admin), Remove with what it does, and
+    Save; a change or a removal toasts with Undo. The only admin is locked, with
+    the reason in place of the buttons. Add people is the people search every
+    invite uses, the same two cards, and one line: a badge shows beside their
+    name, and they aren't told. A list that didn't load says so with Try again;
+    someone who isn't an admin, or has just taken themselves off, is told so and
+    shown none of it.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -2765,6 +2899,17 @@ Just you).
   rounded to 24. A checkpoint is a checkpoint, never a milestone (a
   project's steps are its milestones).
 - A setting that can't change says why ("fixed once you log").
+- **Beta** (the owner's ask, 2027-01-01; not drawn). While the app is one, a
+  tag says so beside its name wherever a screen draws the name: the
+  landing's header, a public page's bar, the sign-in pages, the terms step,
+  first run's top row on a phone, and the sidebar. It is the 22px badge chip
+  (`Chip tone="badge"`), not a control, and a reader hears "Ethogram Beta"
+  on the landing, in the public bar and in the sidebar. A phone signed in
+  never draws the name, so Settings' About says it in a line over the
+  version, at every size: "Ethogram is in beta, and parts of it may change."
+  Both are `constants/app.js#APP_STAGE` (`APP_STAGE_LINE`): empty it and both
+  go. It is never part of the name: not in the tab's title, the manifest, the
+  splash, a link's card or a post. The web only (`docs/ios/app-review.md`).
 - Keep copy that changes what you do; cut copy that explains the design.
 
 ## 8. Accessibility
@@ -2777,6 +2922,15 @@ Just you).
   round its hit area: round the name alone it would cut into the meta line).
 - Text colours no lighter than `--faint` (5.1:1). `--icon-dim` is for icons only.
   Control boundaries at least 3:1 (§10.1).
+- A field's text is 16px or more on a phone. iOS Safari zooms the page in
+  when a field under 16px takes focus and leaves it zoomed, cut off at both
+  sides; the viewport tag is left alone, so pinch zoom stays. Fields are
+  `--fs-row` (16px) or larger as drawn. The three that aren't are 16px where
+  the main pointer is a finger (`@media (pointer: coarse)`), and as drawn
+  with a mouse: a feed card's reply field (15px), the small SearchField
+  (15px), and the amount a long figure shrinks to fit, which stops at 16px
+  everywhere. `scripts/design/check-field-zoom.mjs` reads every field's
+  size; not yet seen on an iPhone.
 - One `h1` per screen; a `main` landmark; labelled `nav`s; lists are lists;
   tabular data is a `table`; `aria-current` for the current page, step and row
   (in the tab bar and the sidebar `"page"` on a place's own page, `"true"` on
@@ -3660,6 +3814,17 @@ accessibility, product and privacy, a first-time user) led to:
       turn it on.
     - **A challenge's pace** counts from nothing at its start (it counts
       its window) and takes no checkpoints.
+    - **This year** (P9.4; the owner asked for yearly goals with no date
+      to pick, the rest are defaults). It is a choice of Counts, not "a
+      year" beside a day, a week and a month: five don't fit that row on
+      a phone, and a year here does not start again by itself. So a total
+      that starts on "a week" is two presses from it (in all, then This
+      year), and one press for a count, and none for Books and Films.
+      Open: whether a year should renew by itself (now Start again on
+      its page, one press, with Undo); the 12 Books and Films start on;
+      whether a reading should have "by the end of the year" as a pick;
+      "this year" picked in December is the few days left of it. Not in
+      the iOS app (iOS spec 00's I-151).
 34. **Books and films** (P10.1 to P10.3; §6 "Books and films"). What they
     leave open:
     - **TMDB.** A film is found through Wikidata (its TMDB and IMDb ids, no
@@ -3722,8 +3887,9 @@ accessibility, product and privacy, a first-time user) led to:
     list who you unfollow or unblock only here. Undoing one Bluesky still has
     says so in its toast ("Unfollowed Priya Nair here. You still follow them
     on Bluesky."). Blocked accounts lists those who are here and counts the
-    rest in one line. Friends' "You follow them on Bluesky" card is gone
-    while follows are on: they are in Following. Left open: whether both
+    rest in one line. Friends' "You follow them on Bluesky" card has nobody
+    left to offer while follows are on: they are in Following (its Follow
+    all is this setting's follows, D-56, §10.63). Left open: whether both
     should start on.
 
 39. **Emoji and any colour** (D-37; §3.3, §6 "Emoji and colour"). No artboard
@@ -3959,6 +4125,23 @@ accessibility, product and privacy, a first-time user) led to:
       it is always a press.
     - **Not on a real host.** Checked against the harness's fake host only.
     - **iOS** has it since 2027-01-01 (iOS spec 00, C-315), not in a build yet.
+    - **Who can see a check-in** (the same day, later: the owner's phone
+      shot of the step with Books alone, which said check-ins are public
+      with no check-in made and gave Books two words with no reason). D0b
+      draws the line about check-ins under the times whenever a time is
+      ticked; it now follows the check-ins the step really makes. The
+      check-in's own row is new, and not the owner's ask in so many words:
+      D-50 says a check-in can be private "when it is made", and first run
+      made one without asking. Left open: the row's words ("Evening
+      check-in"), its place (first in the list, so it sits by the sentence
+      it answers; after three picks it was under the fold on a phone), and
+      the lock line's two forms have had no owner review; the row shows only
+      where this sign-in can keep a private check-in, so an account whose
+      sign-in can't yet sees the step as it was; Books' reason shows only
+      where spaces work, since elsewhere no menu has a third word to miss.
+      In the iOS app the line follows the check-ins and Books says its
+      reason; the check-in's row is not there, as it has no private
+      check-ins (iOS spec 00, I-148, I-153).
 49. **The badge beside your name, and one-line settings rows** (the owner's
     notes of 2027-01-01, with a phone shot of You). D16 draws no worn badge
     and no line under any row.
@@ -4251,6 +4434,257 @@ accessibility, product and privacy, a first-time user) led to:
       Home's button word are carried, and the new sentence over Trackers is
       in its core with nothing drawing it yet; the rest is web only (iOS
       spec 00, I-150).
+57. **Home with trackers and none to log day by day** (the owner, 2027-01-01,
+    with two phone shots: one tracker, Books, on Trackers' board, and Home
+    blank but for the friends strip; "should we have an empty state that
+    directs people to create a tracker or track stuff"). Not drawn.
+    - **What was wrong.** Home lists a tracker as "Still to log today" only
+      when it is logged from a row by hand. One that counts itself from
+      another app, Books and Films (added through their own sheet), a
+      project and one past the free limit are left out until they hold
+      something today, and a check-in never asks about them. An account
+      whose trackers are all of those kinds fell through every state Home
+      had: no hero, no rows, and with check-ins set up not even "Set up a
+      check-in". Only projects had a row of their own ("Your projects",
+      which pointed to Trackers).
+    - **Now** (`utils/homeModel.js#nothingByHand`, `NOTHING_BY_HAND`;
+      `check-home`). Where no live tracker is logged by hand, Home lists
+      every live one under **Your trackers**, in check-in order then the
+      store's, each the row Trackers draws with its own button: Books' Add
+      and Films' Log (their sheet), a project's Open, none for one that
+      counts itself ("2 posts today · automatic"). On desktop the list is
+      today's card, over the week's ledger. Under it, at the foot of the
+      day, one card: **Nothing to log each day yet**, "Make a tracker for
+      something you do most days. Then log it here in one tap, or let a
+      check-in ask you about it.", and New tracker, the screen's one primary
+      button (its words follow Nothing to track yet's).
+    - **What it replaces.** "Your projects" is gone: an account with only
+      projects is this state, its rows saying "5 of 9 steps" and opening the
+      project where the old row opened Trackers. "Set up a check-in" isn't
+      shown beside the card: a check-in has none of these to ask.
+    - **The list holds still.** It is every live tracker, not the ones with
+      nothing today, so a post counted at noon moves no row, and it ends
+      only when a tracker logged by hand is made, which today's two lists
+      then hold.
+    - **What it leaves open.** With one tracker logged by hand, Books and
+      the ones that count themselves are still off Home until they hold
+      something today: Home is the day's list, and Trackers has them. The
+      card stays for as long as the account is only these kinds, for
+      someone who wants nothing else too; it can't be put away. Web only:
+      the iOS app still draws "Your projects" and a blank day here (iOS
+      spec 00, I-152). Preview: `--variant library,only:Books`,
+      `"connected,only:Posts+Kitchen reno"`, `"only:Kitchen reno"`.
+58. **Trackers is grouped by area until you choose** (D-53, the owner,
+    2027-01-01). D4, D5 and DD3 draw the list and the board grouped by
+    check-in ("Grouped by check-in", "Group by Check-in"), and that was what
+    both opened in. This spec wins: both open grouped by area, each area
+    with its trackers, then "In no area", and for someone with no areas one
+    plain list with no heading. By check-in, as drawn, is the select's other
+    choice ("Group by: Area | Check-in", the default first) and
+    `?group=checkin` on the address, which the List | Board | Insights
+    switch carries; a finished check-in's fold (D4's "Morning check-in ·
+    Done 07:12 · 2") is seen only there. What it leaves open:
+    - **The choice isn't kept.** It is a word on the address, so each
+      arrival from the tab bar or the sidebar is by area again. The iOS app
+      keeps the grouping its scene last showed (iOS spec 00, C-320).
+    - **Older addresses.** `/trackers?group=folder` still means by area
+      (`AREAS_PATH` says it, and an area's Back goes there). A plain
+      `/trackers` or `/trackers/board` saved before this opens by area
+      where it opened by check-in.
+    - **New area is in view** on the list without choosing a grouping
+      first (the tools row on desktop, the list's end on a phone).
+    - **Home is as drawn**: its week is still by check-in, since check-ins
+      are what Home is about.
+    - **Two rows of Search and commands open one page.** "Trackers as a
+      list" and "Areas" both land on the list grouped by area now; each is
+      still found by its own words, so both are kept.
+59. **A card that leaves the feed** (the owner, 2027-01-01, with two
+    screenshots of Friends' All: "When I delete an item in a feed like
+    this, the item doesn't optimistically go away. It should animate away,
+    and the feed should reorder nicely"). Not drawn. The toast said "Entry
+    deleted" and the card stayed: All lays the index's rows beside the
+    store's, the store let go of the entry at once, and the index went on
+    answering with its own row of it until the delete had been sent, heard
+    and indexed, and the feed read again. The card it left had no More, so
+    there was nothing more to do to it. Built instead:
+    - **Your own rows ask the store** (D-38's rule for your own items,
+      taken to the index's rows of them: `utils/feedItem.js#ownRowGone`).
+      An entry this page deleted this session (`state/deletedHere.js`, told
+      by the store's one enqueue: a delete adds its record, a put of the
+      same record takes it away, so Undo and logging the day again both
+      bring it back), one the store holds off your profile, and one whose
+      tracker is deleted here or off your profile, are left out of the feed
+      whatever the index says. An entry the store doesn't hold and this
+      page didn't delete stays: it may have been logged on another device
+      since the last load. A check-in's own page opened from a card leaves
+      the card's deleted entries out the same way.
+    - **Taking one off your profile does the same**, so its toast now has
+      Undo ("Reading 29m is off your profile. It can still be looked up."):
+      where the entry was the card's only one, the card and its "Make it
+      public" go with it, and the toast is the way back from the feed.
+    - **The card closes up** (§3.5; `ui/Presence`, `utils/listPresence.js`):
+      it fades as its place closes, the cards under it moving up, and Undo
+      opens the place again before the card shows. While it closes it is
+      inert, and focus that was in it goes to the first link of the card
+      after it (else the one before), without scrolling. The list stays
+      until its last card has closed, then the empty state takes its place.
+    - **A card that only changes stays.** One of several entries deleted
+      takes its chip and the card stands. A card with no check-in is keyed
+      by its first entry, so deleting that one gives the card a new key: it
+      is still the card on the page, neither closed nor opened, and focus
+      stays on its More.
+    - **What doesn't move**: a feed's first draw, a page of older cards
+      under the last one shown, and other people's cards regrouping as
+      their check-ins are read. A card arriving above the ones shown (a
+      refresh that brings a newer check-in) opens its place.
+    What it leaves open:
+    - **Only what this page deleted.** Another tab's or another device's
+      delete still waits for the index, as everything of other people's
+      does.
+    - **An entry leaving a card that stays isn't animated**: its chip is
+      gone at the next draw.
+    - **After the toast has gone**, an entry off your profile is brought
+      back from its own page (a notification opens it) or by nothing: no
+      list of your off-profile check-ins exists.
+    - **Other lists that lose a row** (a tracker's history, an area's Edit,
+      the journal) keep their own behaviour; `ui/Presence` is there for
+      them.
+    - **Not in the iOS app** (iOS spec 00, I-154): its feed drops the rows
+      of a tracker that is gone or off your profile, not a deleted entry's,
+      and a check-in taken off by itself keeps its card there.
+60. **Today on a board tile, its words and a name of two lines** (the owner,
+    2027-01-01, with a phone shot of the board holding two yes or no
+    trackers, "Leave home without phone" and "Walk", both at "0 days
+    running"). Three things, each against DD3 or what was built from it:
+    - **"Day streak", not "days running".** DD3's words read as a tracker
+      for running, beside Walk most of all. The tile now says what the
+      list's row, Home and the summary already said: "5 day streak", big
+      figure first, and "0 day streak" with none. It goes by the goal's
+      cadence (`boardTiles.js#streakPeriod`): a weekly goal's tile said
+      "days" over a count of weeks, and its row said "day" for a monthly
+      one. New tracker's preview and the app's own link card say it too. A
+      challenge's figure keeps "2 days in a row".
+    - **A name's two lines are 17px apart**, from 20 (15px type). The head's
+      padding gives back what one line loses, so a tile whose name fits on
+      one line didn't move.
+    - **Today, still to come, is drawn in fine dashes.** It was `2px dashed`,
+      which leaves the dash to the browser: about 6px each, so a day box 18
+      by 13 came out as four brackets. `ui/DashedOutline` draws the line
+      itself, 1.5px, a dash of about 2.7px and a gap of 1.9, and counts them
+      to the box (`ui/dashes.js`) so the last meets the first. Every mark of
+      a day still to come has it: the day box, tonight's bar, a rating not
+      given yet, the week ledger's cells. A supporter's open tracker slots
+      and a dart score's marks are other things and keep theirs.
+    What it leaves open:
+    - **Not seen in Safari**, where the old dashes were worst: only Chromium
+      was here to look with. The line is an SVG's, with its dashes as
+      numbers, which every browser draws the same way.
+    - **The brand kit's banners** (`scripts/brand/banners.mjs`) still say
+      "days running": pictures already in use elsewhere, left for the owner.
+61. **How precise a measured tracker is** (D-54, the owner, 2027-01-01).
+    Water in fl oz read "0.0" and took a tenth, with no way to say whole
+    ones, since the unit set the places (§6 "Units"). How precise now sits
+    beside Unit wherever a unit of a dimension is picked. What it leaves
+    open:
+    - **A total and a workout's columns have none.** A form's total keeps
+      its unit's own places ("82.5 kg" under a column in whole kg), and a
+      workout reads as its sport does (§6 "Workouts").
+    - **Worked-out figures follow it**, as they follow a typed unit's: an
+      average of whole kg reads "72 kg". A rate keeps a tenth ("0.4 kg a
+      week", To get there), since it is never logged, and so does what is
+      left where whole figures would print it as 0.
+    - **A chart's axis is its own**: its ticks may fall between whole
+      figures ("71.5").
+    - **Only 5, 5.2 and 5.25.** Steps of 5 or of 8 oz aren't offered; the
+      quick picks are for that.
+    - **Logged figures keep what they were**, so a day's 12.4 and 12.4 read
+      "12" each and "25" together.
+    - **Not in the iOS app** (iOS spec 00, I-155).
+62. **Full access without paying** (D-55; the owner, 2027-01-01). Not drawn:
+    the page, its two sheets, and the words of the Support sheet, its row and
+    the badge for someone who doesn't pay (§6 "Free limits and Support the
+    app"). What it leaves open:
+    - **The public badge is the only sign of it.** Nothing tells someone they
+      were added. The Support sheet says it when they open it.
+    - **Who added whom isn't shown**, nor kept: the row has when, and the role.
+    - **An Anisota member isn't on the list**, only counted under it, so an
+      admin who looks for one there finds a number. They can be added as well,
+      and then keep access when the membership ends.
+    - **A membership and its badge.** An Anisota member who has used Ethogram
+      shows as a supporter here whether or not they would choose to. The badge
+      says nothing of Anisota, and Anisota's own lists of its members are public.
+    - **Moderators are another list** where a branch has them (the backend's
+      own setting), not a role here.
+63. **The people you follow on Bluesky, from Friends, and a profile that
+    isn't here yet** (§6 "Friends", "Someone who isn't here yet"; D-56, the
+    owner's ask of 2027-01-01). No artboard draws the phone's row, the
+    sheet, Follow all, the line in an empty Following feed or the profile's
+    state; DD5 draws only the rail card, and D15 a profile of someone who is
+    here. They are built from the primitives: `Card` and `ListRow` with
+    `FollowButton`, a `ListRow` card with an `AvatarStack` of faces (which
+    takes their pictures since, `srcs`), `ResponsiveSheet` with a note and a
+    footer, `Button`, and `Empty` with one action.
+    - **Follow all is a switch drawn as a button**, as Follow is: its label
+      is its state (Follow all, Following all), its name begins with its
+      label and says the rest ("Following all the people you follow on
+      Bluesky. Stop"), and it is primary only in the sheet's foot while off.
+      Its toast says the part a label can't ("…and the rest as they join.").
+    - **Nothing moves under a press**: whoever was offered this visit stays
+      listed, their button turned to Following, through a Follow, a Follow
+      all and its undoing, and the card and the row stay with them.
+    - **A profile is "not here" only on its own host's word** (the list of
+      collections in its repo, asked with no sign-in), never on the index
+      having nothing: an index that is dark, behind or empty proves nothing
+      (§10.56's rule for counts). The tabs hold their loading shapes up to
+      2.5 s for that word, so "No public trackers yet" is not said and then
+      taken back.
+    - What it leaves open: the row and the card can't be dismissed; the
+      sheet has no search; Find people and the followers lists don't mark
+      who is here; nothing tells you when someone you follow on Bluesky
+      joins; whether an account not here should show followers it has here
+      (it shows no counts); the iOS app has none of it (iOS spec 00, I-157).
+64. **A challenge of nearly any kind, counted with the trackers you have**
+    (D-57, the owner, 2027-01-01, with two phone shots: New tracker's kinds
+    beside the five of Something new). Not drawn; built from New tracker's
+    tiles and editors and the Join sheet's cards (D14).
+    - **What will it count?** Something new lists twelve tiles in New
+      tracker's words: An amount, A count, Yes or no, Time spent, Entries, A
+      rating, A workout, A form, A project ("Same steps for all"), Books
+      ("Kept in Bookhive"), Films ("Kept in Popfeed") and From another app.
+      The first five keep their one field. Picking one of the others opens
+      its setup under the tiles, scrolled into view: a rating's range, a
+      workout's sport and columns, a form's columns, a project's steps, what
+      another app's records count. It is New tracker's editor less what is a
+      tracker's own: no name, emoji, colour, goal, privacy or question, and
+      nothing about bringing in past history, nor a measured column's Unit
+      and How precise, since everyone reads it in their own units.
+    - **How does it work?** A form or a workout has a Counts select first:
+      its rows ("Runs"), then each number column that isn't private
+      ("Distance"), a workout starting on its distance. The ways to win read
+      in that measure: "Most runs", "Most km", "Highest average" for a
+      rating, "Most films".
+    - **Who it's for** ends with Take part. Where you have a tracker that
+      can count, Count it with lists it as the Join sheet does ("Your Books
+      tracker", "What’s in Books from 1 January counts."), then "A new
+      tracker for this". The one it is built from is picked where it can
+      count as it is. With nothing that fits there is no list, only what a
+      new one is.
+    - **In a group** your public trackers are listed after the group's own,
+      each saying "It stays public, not only the group’s."
+    - **Count it with another tracker** is in a challenge's More while it
+      runs and another tracker of yours fits. It opens the Join sheet's
+      cards with the one counting now picked, Save, and no new tracker.
+      Saving the same one closes the sheet and writes nothing; another says
+      "Run counts for Crew 400 km now."
+    - **What it leaves open.** No game (D-57.1). A public challenge on a
+      rating, a form, a workout or a project shows only your own figure
+      until `sql/036` is applied. A member's public tracker that can't be
+      read shows no figure on a group's board. Hosts keep a lexicon for up
+      to a day, so a template's connection may be refused by a strict one
+      until then. An amount of one reads "1 books", as free-text units do
+      everywhere. Web only (iOS spec 00, I-158). Seen in the preview
+      harness, never with real accounts. Preview: `/friends/groups/new`
+      with `--variant library`, `workouts` or `metrics`, and `--spaces`.
 65. **The ideas** (§6 "Ideas"; D-58, every detail a default the owner hasn't
     reviewed). D0a draws first run's chips on one line and More ideas as one
     fold holding every group; New tracker's first step is not drawn with

@@ -545,6 +545,7 @@ import Testing
         #expect(words("Pick one", "sheet", "Mood words") == "Pick one for Mood words" && words("Log Run", "sheet", "Run") == "Log Run")
         #expect(words("Unarchive", "unarchive", "Run") == "Unarchive Run")
         #expect(words("Mark Tiles done", "milestone", "Kitchen reno") == "Mark Tiles done" && G.actionWords(nil, name: "x") == "")
+        #expect(words("Add a book", "library", "Books") == "Add a book" && words("Log a film", "library", "Films") == "Log a film")
         #expect(words("Write an entry", nil, "Journal") == "Write in Journal" && words("Log", nil, "Run x") == "Log: Run x")
         #expect(words("Do thing", nil, "Run") == "Do thing: Run" && words("Do thing", nil, "") == "Do thing" && words("", nil, "Run") == "")
     }

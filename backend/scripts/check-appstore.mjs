@@ -200,6 +200,9 @@ await group("sql/027's and 028's rules read as their JS twins (the text, not a d
   ok(view.startsWith(viewHead), 'the view: did and status only, claimed rows only, one per DID (isActiveNow: did null is false)');
   ok(view === `${viewHead}HAVING bool_or( e.counts AND ( (e.state = 'active' AND (e.expires_at IS NULL OR e.expires_at + INTERVAL '1 day' > NOW())) OR (e.state = 'grace' AND COALESCE(e.grace_expires_at, e.expires_at + INTERVAL '1 day') > NOW()) ) )`,
     "the view's HAVING is isActiveNow's rule and nothing else: counts, active within a day of expiry, grace until its date or expiry + a day");
+  // 037 makes the view again with full access beside it: who pays is 027's rule still.
+  const view037 = between('CREATE OR REPLACE VIEW trackerapp.trackerapp_supporters AS', ';', read('037_full_access.sql'));
+  ok(view037.includes(view.slice(viewHead.length)) && view037.includes("FROM trackerapp.trackerapp_supporter_entitlements e WHERE e.did IS NOT NULL AND e.provider <> 'grant' GROUP BY e.did"), "037's view keeps that rule word for word, for every row but a grant");
   ok(S.EXPIRY_SLACK_MS === 864e5 && (view.match(/INTERVAL '1 day'/g) || []).length === 2, "EXPIRY_SLACK_MS is the view's INTERVAL '1 day'");
   // 028 replaces 027's apply: the same but for the two columns that a Stripe
   // row whose account was deleted never gets back.
@@ -611,6 +614,16 @@ await group('account token', async () => {
   ok(r7.statusCode === 405, 'GET → 405');
 });
 
+// A Supabase client that answers one DID's rows, and its Anisota membership
+// (sql/037's view) where there is one; `fail` for a database that doesn't.
+const supportClient = ({ rows = [], member = null, fail = false } = {}) => ({
+  from: (table) => {
+    const answer = fail ? { data: null, error: { message: 'down' } } : { data: table === 'trackerapp_anisota_members' ? (member ? [member] : []) : rows, error: null };
+    const q = { select: () => q, eq: () => q, limit: () => q, then: (yes, no) => Promise.resolve(answer).then(yes, no) };
+    return q;
+  },
+});
+
 // ── Stripe's write path: the real lib/stripe.js and api/stripe/* ───────────
 // Fresh copies with `stubs` standing in for the modules named exactly
 // ('stripe', './supabase', '../../lib/oauth-storage', '../../lib/config').
@@ -839,11 +852,10 @@ await group('when support ended, the free limits and the status that says both (
   ok(free({ FREE_TRACKERS: ' 12 ' }) === '{"trackers":12,"boards":null}' && free({ FREE_BOARDS: '0' }) === '{"trackers":null,"boards":0}', 'either alone; no custom boards at all is a limit');
   for (const bad of ['0', '-1', '1.5', 'ten', '', '1e3']) ok(free({ FREE_TRACKERS: bad }) === 'null', `FREE_TRACKERS=${JSON.stringify(bad)} is no limit, never none allowed`);
 
-  const status = (env, rows, fail) => withEnv({ ...STRIPE_ENV, FREE_TRACKERS: '10', FREE_BOARDS: '1', ...env }, async () => {
-    const query = { select: () => query, eq: async () => (fail ? { data: null, error: { message: 'down' } } : { data: rows, error: null }) };
+  const status = (env, rows, fail, member = null) => withEnv({ ...STRIPE_ENV, FREE_TRACKERS: '10', FREE_BOARDS: '1', ...env }, async () => {
     const handler = loadWith('api/stripe/status.js', {
       stripe: fakeStripe(),
-      './supabase': { getSupabaseClient: () => ({ from: () => query }) },
+      './supabase': { getSupabaseClient: () => supportClient({ rows, member, fail }) },
       '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ALICE, error: null }) } },
     });
     const r = httpRes();
@@ -856,6 +868,17 @@ await group('when support ended, the free limits and the status that says both (
   ok(r.body.supporter.active === true && r.body.supporter.endedAt === null && r.body.limits.trackers === 10, 'a supporter: the same limits, which the app lifts');
   r = await status({}, [row({ signed_at: new Date(Date.now() - 5 * day).toISOString() })]);
   ok(r.body.supporter.active === false && Math.abs(Date.parse(r.body.supporter.endedAt) - (Date.now() - 5 * day)) < 1000, 'support that ended, and when');
+  // Full access without paying (sql/037): a supporter as any other, with nothing that bills.
+  r = await status({}, [], false, { did: ALICE, tier: 'cocoon', active: true, changed_at: at(-90) });
+  ok(r.body.supporter.active === true && r.body.supporter.source === 'anisota' && r.body.supporter.sources.join() === 'anisota' && r.body.billing.length === 0 && r.body.admin === false, 'an Anisota member');
+  for (const [tier, admin] of [['admin', true], ['member', false]]) {
+    r = await status({}, [row({ provider: 'grant', external_id: ALICE, state: 'active', tier })]);
+    ok(r.body.supporter.active === true && r.body.supporter.source === 'grant' && r.body.billing.length === 0 && r.body.admin === admin, `given by hand, as ${tier}: admin ${admin}`);
+  }
+  r = await status({}, [row({ provider: 'grant', external_id: ALICE, state: 'revoked', tier: 'admin' })]);
+  ok(r.body.supporter.active === false && r.body.supporter.endedAt === at(-10) && r.body.admin === false, 'taken away: support that ended, and no admin');
+  r = await status({}, []);
+  ok(r.body.admin === false, 'nobody: no admin');
   for (const gone of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']) {
     r = await status({ [gone]: undefined }, []);
     ok(r.body.stripeConfigured === false && r.body.limits === null, `no ${gone}: not offered, and no limits`);
@@ -944,10 +967,9 @@ await group("what the plans cost: Stripe's prices, read once and sent with the s
   });
 
   const status = (stripe, env = {}, fail = false) => withEnv({ ...STRIPE_ENV, FREE_TRACKERS: '10', FREE_BOARDS: '2', ...env }, async () => {
-    const query = { select: () => query, eq: async () => (fail ? { data: null, error: { message: 'down' } } : { data: [], error: null }) };
     const handler = loadWith('api/stripe/status.js', {
       stripe,
-      './supabase': { getSupabaseClient: () => ({ from: () => query }) },
+      './supabase': { getSupabaseClient: () => supportClient({ fail }) },
       '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ALICE, error: null }) } },
     });
     const r = httpRes();
@@ -981,10 +1003,10 @@ await group("the billing portal opens on this app's own settings", async () => {
   const open = (env) => withEnv({ ...STRIPE_ENV, ...env }, async () => {
     const asked = [];
     const stripe = () => ({ billingPortal: { sessions: { create: async (a) => { asked.push(a); return { url: 'https://billing.stripe.test/p/1' }; } } } });
-    const query = { select: () => query, eq: async () => ({ data: [{ did: ALICE, provider: 'stripe', state: 'active', tier: 'monthly', customer_ref: 'cus_1', updated_at: new Date().toISOString() }], error: null }) };
+    const rows = [{ did: ALICE, provider: 'stripe', state: 'active', tier: 'monthly', customer_ref: 'cus_1', updated_at: new Date().toISOString() }];
     const handler = loadWith('api/stripe/create-portal-session.js', {
       stripe,
-      './supabase': { getSupabaseClient: () => ({ from: () => query }) },
+      './supabase': { getSupabaseClient: () => supportClient({ rows }) },
       '../../lib/config': { frontendUrl: 'https://app.example' },
       '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ALICE, error: null }) } },
     });
