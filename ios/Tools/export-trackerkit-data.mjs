@@ -619,6 +619,7 @@ async function freeLimits() {
     words: {
       readOnly: [[10, ''], [1, ''], [10, 'Run'], [5, '  Run  '], [5, '   ']].map(([n, name]) => ({ n, name, words: L.readOnlyWords(n, name) })),
       trackersFull: [[10, 0], [1, 0], [10, 2], [5, 1]].map(([n, past]) => ({ n, past, words: L.trackersFullWords({ limits: { trackers: n, boards: 1 }, past }) })),
+      pastLimit: [[10, 1], [10, 3], [1, 2], [5, 0]].map(([n, past]) => ({ n, past, words: L.pastLimitWords({ limits: { trackers: n, boards: 1 }, past }) })),
       room: lefts.map((n) => ({ n, words: L.roomWords(n) })),
       roomNote: [null, ...lefts].map((n) => ({ n, words: L.roomNote(n) })),
       tooMany: [[1, 0], [4, 1], [4, 3]].map(([picked, left]) => ({ picked, left, words: L.tooManyWords(picked, left) })),

@@ -32,6 +32,15 @@ public enum LimitsWords {
             : "\(keep). Archive one to make room."
     }
 
+    /// `pastLimitWords`: at the top of Trackers while some are past the limit:
+    /// how many, why, and the way out that costs nothing; "" with none.
+    public static func pastLimit(_ room: LimitsRoom) -> String {
+        guard let limits = room.limits, room.past > 0 else { return "" }
+        let one = room.past == 1
+        return "\(many(room.past, "tracker")) \(one ? "is" : "are") read only. You can keep \(many(limits.trackers ?? 0, "active tracker")) "
+            + "without supporting the app, the oldest first. Archive \(one ? "an older one to use it" : "older ones to use them")."
+    }
+
     /// `roomWords`: room for some, but not for all that was picked.
     static func room(_ left: Int) -> String {
         left > 0 ? "You can add \(left) more \(left == 1 ? "tracker" : "trackers") without supporting the app."

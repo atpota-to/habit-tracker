@@ -60,6 +60,9 @@ export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, 
   const half = phone && !wide
   const compact = half && model.compact
   const meta = half ? '' : phone ? model.meta : model.metaShort || model.meta
+  // Past the free limit a half tile still says so ("Read only", D-43), under
+  // its figure: beside a name it would wrap.
+  const pastLimit = half && !!tracker.overLimit
   const action =
     model.action?.kind === 'step'
       ? { label: model.action.label, icon: <Icons.plus size={20} />, onClick: () => stepCounter(tracker, toStored(model.action.step, tracker.value?.scale || 0) || 1) }
@@ -76,7 +79,7 @@ export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, 
       unit={(compact ? compact.unit : model.unit) || undefined}
       valueSize={row ? 'xl' : model.kind === 'boxes' ? 'lg' : model.value && model.value.length > 6 ? 'sm' : 'md'}
       note={(phone ? model.note : (model.deskNote ?? model.note)) || undefined}
-      caption={(compact ? compact.caption : model.caption) || undefined}
+      caption={(pastLimit ? model.meta : compact ? compact.caption : model.caption) || undefined}
       action={action}
       href={trackerPath(tracker.uri)}
       linkAs={Link}

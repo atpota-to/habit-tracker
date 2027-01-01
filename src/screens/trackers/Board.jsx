@@ -21,7 +21,7 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
 import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
 import { archivedTracks } from '../../utils/trackers.js'
-import { TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
+import { PastLimitNote, TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
 import { GroupSelect, ListState } from './Trackers.jsx'
 import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
 import BoardTile from './BoardTile.jsx'
@@ -280,6 +280,7 @@ export default function Board() {
                 <DashboardView dashboard={dashboard} phone={phone} controls={controls} query={view.query} onClearQuery={() => view.setQuery('')} />
               ) : (
                 <>
+                  {!view.query.trim() && !allArchived && <PastLimitNote />}
                   {tools}
                   {content}
                   {phone && !controls.select && !allArchived && <div className={b.addBelow}>{controls.newButton}</div>}
