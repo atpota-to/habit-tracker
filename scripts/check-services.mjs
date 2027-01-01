@@ -2217,6 +2217,36 @@ await check('a clock only this device has is discarded by a second press that wa
   }
 })
 
+await check('a sign-out, and an account’s data deleted here, let go of who blocked you and of the people Home last showed', async () => {
+  const client = `
+    export const isSignInReturn = () => false
+    export class BackendOAuthClient {
+      onAccountsChange() {} onDataDeleted() {} onChange() {} refreshAgents() {}
+      accounts() { return [] }
+      nextAccount() { return null }
+      async signOut() { return { next: null } }
+    }`
+  const ends = {
+    'a sign-out': (M) => M.Auth.signOutEverywhere({ reload: false }),
+    'a deletion': (M) => M.Deletion.eraseAccountOnDevice(ME, { client: { userDid: ME, leaveAccount: () => null, eraseAccount: () => true } }),
+  }
+  globalThis.__world = { supabase: appView(() => ({ data: [{ did: SAM }], error: null })) }
+  for (const [what, end] of Object.entries(ends)) {
+    device({})
+    try {
+      const M = await load({ Auth: 'src/hooks/useAuth.js', Deletion: 'src/services/accountDeletionService.js', Feed: 'src/services/feedService.js' }, { 'oauth-client-backend.js': client, 'supabase.js': HOOKED['supabase.js'] })
+      await M.Feed.blocks.read('incoming', ME)
+      M.Feed.keepFollowing('a page', [{ uri: 'at://x' }])
+      const held = () => [[...(M.Feed.blocks.last('incoming', ME) || [])], !!M.Feed.keptFollowing('a page')]
+      eq(held(), [[SAM], true], `${what}: held until then`)
+      await end(M)
+      eq(held(), [[], false], what)
+    } finally {
+      delete globalThis.localStorage
+    }
+  }
+})
+
 await check('Accounts, Edit: a clock is asked for the same way, and a double press takes one account, out or forgotten', async () => {
   const world = (globalThis.__world = { clocks: [MIRA], out: [], gone: [] })
   const useAuth = `
