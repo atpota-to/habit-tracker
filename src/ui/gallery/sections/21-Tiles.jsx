@@ -78,7 +78,13 @@ function PhoneBoard() {
         <Ring value={water} max={8} size={80} label={`${water} of 8 glasses today`} />
       </Tile>
       <Tile as="li" color="moss" mark={<Emoji size={14}>🧘</Emoji>} title="Meditate" value="13" valueSize="lg" unit="days">
-        <DayBoxes size="sm" days={['missed', ...Array(13).fill('done')]} label="13 days running" />
+        <DayBoxes size="sm" days={['missed', ...Array(13).fill('done')]} label="13 days in a row" />
+      </Tile>
+      <Tile as="li" color="kraft" mark={<Emoji size={14}>📱</Emoji>} title="Leave home without phone" value="0" valueSize="lg" unit="day streak">
+        <DayBoxes size="sm" days={['missed', 'missed', 'missed', 'missed', 'pending', 'future', 'future']} />
+      </Tile>
+      <Tile as="li" color="mustard" mark={<Emoji size={14}>🚶</Emoji>} title="Walk" value="0" valueSize="lg" unit="day streak">
+        <DayBoxes size="sm" days={['missed', 'missed', 'missed', 'missed', 'pending', 'future', 'future']} />
       </Tile>
       <Tile as="li" color="plum" mark={<Emoji size={14}>🙂</Emoji>} title="Mood" span={2} size="auto" meta="Average 3.3 · not rated today">
         <MiniLine values={MOOD} baseline={3.3} pending labels={DAYS} height={56} label="Mood this week: 3, 4, 2, 3, 4, 4. Not rated today." />
@@ -159,7 +165,7 @@ function DeskBoard() {
             size="lg"
             title="Stretch"
             value="5"
-            unit="days running"
+            unit="day streak"
             href="#stretch"
             onSelect={pick('stretch')}
             selected={selected === 'stretch'}
@@ -192,7 +198,7 @@ function DeskBoard() {
           Morning check-in <span className={s.boardMeta}>Done at 07:12</span>
         </h4>
         <Board labelledBy="g-mo">
-          <Tile as="li" color="moss" title="Meditate" value="13" unit="days running" href="#meditate" onSelect={pick('meditate')} selected={selected === 'meditate'}>
+          <Tile as="li" color="moss" title="Meditate" value="13" unit="day streak" href="#meditate" onSelect={pick('meditate')} selected={selected === 'meditate'}>
             <DayBoxes days={Array(7).fill('done')} label="Done every day this week" />
           </Tile>
           <Tile as="li" color="grey" title="Weight" meta="−0.6 kg this month" value="71.4" unit="kg" href="#weight" onSelect={pick('weight')} selected={selected === 'weight'}>

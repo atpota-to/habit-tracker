@@ -63,6 +63,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-51 | Insights: trends on every tracker, a third view in Trackers, and a challenge's lines | a tracker's page, Trackers, a challenge's page, Home, an area | **decided** 2027-01-01, from a mock-up; built on the web; the numbered details are defaults |
 | D-52 | Counting visits with Vercel Web Analytics | the web app's boot, the privacy policy | **decided** 2027-01-01 (the owner: add it, and change the policy's no-analytics line); built on the web; the numbered details are defaults |
 | D-53 | Trackers is grouped by area until you choose | Trackers' list and board, the Group by select, the iOS app | **decided** 2027-01-01; built; the numbered details are defaults |
+| D-54 | How precise a measured tracker is | New tracker, a tracker's settings, every figure of it, the number and dataset lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-55 | Full access without paying: a list admins keep, and Anisota's members | Settings, a page for admins, the Support sheet, the badge, the privacy policy, `sql/037` | **decided** 2027-01-01 (the owner); built; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
@@ -101,9 +102,10 @@ one message and with no mock-up; every numbered detail is a default chosen
 while building, none yet reviewed.
 D-53 (Trackers grouped by area) is the owner's of 2027-01-01, in one sentence;
 its numbered details are defaults chosen while building.
+D-54 (how precise a measured tracker is) is the owner's of the same day, from a
+phone shot; its numbered details are defaults chosen while building.
 D-55 (full access without paying) was asked for by the owner on 2027-01-01 in
-one message; its numbered details are defaults chosen while building. D-54 was
-left for a branch open at the time.
+one message; its numbered details are defaults chosen while building.
 
 ---
 
@@ -2141,6 +2143,50 @@ Trackers is grouped by area until you choose by check-in.**
    value, `folder` or anything else is by area
    (`utils/boardGroups.js#groupFrom`).
 
+## D-54 · How precise a measured tracker is
+
+With D-24 a tracker that measures (a volume, a distance) took its places from
+its unit: fl oz a tenth, km a hundredth. How precise, which a typed unit has,
+was left out of the form.
+
+**The owner, 2027-01-01**, from a phone shot of New tracker (Water, Volume,
+fl oz, the card reading "0.0 fl oz"): "I also need to be able to like control
+precision of logging entries for things like if I wanted to track water by
+fluid ounces and volume, but didn't want to allow for granularity there."
+
+**Decision: a measured amount, and a form's measured column, has How precise
+beside its Unit**, the control a typed unit has: 5, 5.2 or 5.25.
+
+**The record**: an optional `precision: { unit, places }` on
+`app.ethogram.number` and on the dataset's `#field`, absent for the unit's own
+places. What is stored stays in the dimension's base unit at its fixed scale
+(D-24), so nothing that computes, no other app and no older build is touched
+by it.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **It is for reading and typing, never for what is stored.** So it stays
+   open once a tracker has entries, where a typed unit's is fixed, and no
+   logged figure changes: 12.4 logged before reads "12" after, and is 12.4
+   again if you go back.
+2. **It names the unit it was chosen in.** Whole fl oz says nothing about ml,
+   so a reader on the other system, a follower or a challenge's member sees
+   their unit's own places. It is kept through a change of unit, and dropped
+   when what it measures changes.
+3. **Fewer places round what you set.** The goal, its checkpoints, a metric's
+   target and the quick picks, in the form, before Save; one that would read
+   0 stays at the smallest figure it can show. A goal that already reads
+   whole keeps the very number it had.
+4. **Never finer than what is stored.** ml, g, mm and °F offer 5 and 5.2;
+   the rest offer all three.
+5. **Duplicate and Track this too keep it; a challenge doesn't carry it**, as
+   it carries no unit of its own.
+6. **No control on a total, a workout's column or a game's.** Spec §10.61
+   has what else it leaves open.
+7. **Agent access says it** ("Round what I say to a whole fl oz first"). The
+   MCP server's `log` doesn't round: what it is given is stored, and read at
+   the places chosen.
+
 ## D-55 · Full access without paying: a list admins keep, and Anisota's members
 
 **Decision (2027-01-01, the owner: "can we make it so that … we can easily add
@@ -2186,4 +2232,4 @@ and stops with it. `docs/SUPPORTERS.md`, "Full access without paying".
 8. **Someone who pays too** is a supporter first: the sheet offers the
    subscription they can change.
 9. **The web only** for the page that keeps the list. The iOS app lifts the
-   limits and shows the badge by the same answer (iOS spec 00, C-322, I-155).
+   limits and shows the badge by the same answer (iOS spec 00, C-322, I-156).
