@@ -3529,4 +3529,8 @@ What the research could not confirm without Xcode, and what the build found:
     kept. The ruling was written as C-308 and renumbered C-310 once `main` had given 308 to the boot screen's chrome.
   - Merged with `main` again after `claude/discover-tiles` went in (`a03bb448`): four conflicts, three in logs and
     specs (both sides kept) and `Tile.swift`, which keeps `main`'s `byline`, emoji and title size with this work's
-    `pressed` and `noteSpoken`. The next free numbers: C-311 and I-142.
+    `pressed` and `noteSpoken`. On the merged tree: the package, 6,163 tests in 506 suites, all passing (`main`
+    had mended the three failures above); `TrackerTests` on iPhone 17, 1,037 in 117 suites, all passing;
+    `AuthScreensTests` there, 7 tests, 0 failures; `export-trackerkit-data.mjs` and `export-tokens.mjs` write nothing
+    (135 files). Not run again after the merge: the iPad, and the looks in light, dark and the largest text.
+    The next free numbers: C-311 and I-142.
