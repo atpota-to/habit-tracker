@@ -3666,3 +3666,16 @@ What the research could not confirm without Xcode, and what the build found:
     question: the app's sheet is StoreKit's, and I-146 stands as it was. `00-conventions.md`'s front matter and 24
     §8.3's note say it where they quote the web.
   - No exporter reads `utils/supportPitch.js`, so none was run. No Swift changed, and nothing was compiled or run.
+- 2027-01-01 (Linux cloud session, no Xcode), This year in a goal's Counts on the web (web plan P9.4, D-30's 14):
+  - The owner, from a phone shot of the web's New tracker for Films, its goal step showing two date pickers on
+    1 January: a yearly goal should be easy to set without picking dates. On the web Counts now reads `Everything` ·
+    `This year` · `From a date`; This year counts from 1 January to reach by 31 December with no date shown, and
+    Books' and Films' Reach starts on it, at 12.
+  - Not carried: the app's Counts is `Everything` · `From a date`, and a goal the web made with This year should read
+    there as From a date with its two dates (by 12 §10.6; not run). `00-conventions.md`'s front matter says what
+    changed in `goalForm.js`, `GoalPlanFields.jsx` and `GoalFields.jsx`, 04 §2.9 and 12 §10.6 and §13 say it where
+    they quote the web, and I-150 is the owner's question (default: left so, until three segments can be built and
+    seen on a Mac).
+  - `export-trackerkit-data.mjs` was run and wrote nothing (135 files).
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers: C-313 and I-151.

@@ -1618,11 +1618,21 @@ Just you).
   List and ListRow on the page.
   - **Settings** (the Goal section, and New tracker's goal step). Under the
     goal's amount, a total in all or a count first asks what it
-    **Counts**: Everything (every entry, as a total always has) or From a
-    date, with a **From** date (today at first, never after today): then
-    only what is logged from that day counts, so "24 books" can run again
-    next year. Then **By when** (a date, optional; "That date has gone
-    by." under one in the past), then **Checkpoints**: a card each with
+    **Counts**: Everything (every entry, as a total always has), This
+    year, or From a date, with a **From** date (today at first, never
+    after today): then only what is logged from that day counts, so "24
+    books" can run again next year. **This year** (P9.4, D-30 §14) is a
+    yearly goal with no date to pick: it counts from 1 January and is to
+    reach by 31 December of the year it is picked in, and while it is
+    picked neither From nor By when is shown (the card's own line says
+    both, "12 films from 1 Jan to 31 Dec"). Leaving it for Everything or
+    From a date puts back what the form held before it, so looking at it
+    costs no date already typed and the arrow keys, which pass through
+    it, change nothing on the way; a goal saved with exactly this year's
+    two ends reads back as This year, and last year's as the dates it
+    has. Books and Films start their Reach on it, at 12. Then **By when**
+    (a date, optional; "That date has gone by." under one in the past),
+    then **Checkpoints**: a card each with
     its figure (a Stepper in the goal's own unit, as the goal is typed),
     a Date and a Name (both optional; the name's placeholder suggests
     "Halfway", "Three quarters" or "The last stretch" by how far along it
@@ -3537,6 +3547,17 @@ accessibility, product and privacy, a first-time user) led to:
       turn it on.
     - **A challenge's pace** counts from nothing at its start (it counts
       its window) and takes no checkpoints.
+    - **This year** (P9.4; the owner asked for yearly goals with no date
+      to pick, the rest are defaults). It is a choice of Counts, not "a
+      year" beside a day, a week and a month: five don't fit that row on
+      a phone, and a year here does not start again by itself. So a total
+      that starts on "a week" is two presses from it (in all, then This
+      year), and one press for a count, and none for Books and Films.
+      Open: whether a year should renew by itself (now Start again on
+      its page, one press, with Undo); the 12 Books and Films start on;
+      whether a reading should have "by the end of the year" as a pick;
+      "this year" picked in December is the few days left of it. Not in
+      the iOS app (iOS spec 00's I-150).
 34. **Books and films** (P10.1 to P10.3; §6 "Books and films"). What they
     leave open:
     - **TMDB.** A film is found through Wikidata (its TMDB and IMDb ids, no

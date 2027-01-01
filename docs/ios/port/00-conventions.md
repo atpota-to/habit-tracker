@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-149; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-150; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -26,8 +26,9 @@ splash, I-143 that of a private space in the web's first run, I-144 that
 of the badge beside your name, I-145 that of the web's pages under You
 going back to where they were opened, I-146 that of the web's Support
 card, priced sheet and supporter badge, I-147 that of the web's Search
-and commands, I-148 that of what the web's private space keeps and
-I-149 that of the web's Trends and Insights (all eight 2027-01-01). The build
+and commands, I-148 that of what the web's private space keeps,
+I-149 that of the web's Trends and Insights and I-150 that of a yearly
+goal on the web (all nine 2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
@@ -559,6 +560,35 @@ and `utils/challengeLines.js` (asserted by `scripts/check-insights.mjs`),
 `export-tokens.mjs` and `export-collation.mjs` were run with Node 22 and
 wrote nothing. No Swift changed: the session was on Linux and compiled
 nothing.
+
+**This year in a goal's Counts (2027-01-01; web plan P9.4, D-30's 14).** Not
+carried (I-150). On the web a goal's Counts reads `Everything` · `This
+year` · `From a date` (`COUNTS`: `all`, `year`, `start`), where it read
+`Everything` · `From a date`. `This year` writes a goal the form could
+already write, with no date picked: `countFrom: 'start'`, `startDate`
+1 January and `deadline` 31 December of the year it is picked in (each
+the day's noon UTC, `dates.js#dayStamp`), and while it is picked neither
+From nor By when is drawn (web spec §6 "Pace toward a goal", §10.33). No
+lexicon changed and nothing is stored that wasn't. What the specs quote
+that changed: (1) `goalForm.js#goalFormFrom` takes a third argument,
+`{ now }`, and its form has two more keys, `yearly` (the goal counts from
+its start and its two dates are this year's ends) and `yearPrev` (what
+Counts, From and By when held before This year, put back on leaving it);
+(2) `goalForm.js` exports `yearDays`, `yearGoal`, `formIsYearly`,
+`formCounts` and `countsPatch`, and `GoalPlanFields.jsx` calls the last
+two where it set `countFrom` and `startDate` itself (04 §2.9's table, 12
+§10.6's Counts, §13's `COUNTS` row); (3) `GoalFields.jsx#startGoal` takes
+`{ now }` and starts Books' and Films' Reach as this year's, 12 in the
+year, where it was `defaultGoal`'s 10 a week (12 §10.6, §13;
+`trackerForm.js#defaultGoal` is unchanged). `goalFromForm`,
+`formCanCountFrom`, `formCountsFrom`, `formStartDay` and
+`checkpointIssues` are as they were, and so is every goal word. A goal the
+web made with This year is one the app already reads and paces; by 12
+§10.6 its form there reads `From a date`, From 1 January, By when
+31 December (not run). `scripts/check-goal-pace.mjs` asserts the new rules
+(its `This year:` groups). `export-trackerkit-data.mjs` was run with
+Node 22 and wrote nothing. No Swift changed: the session was on Linux and
+compiled nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3678,6 +3708,9 @@ at the end.
 **Raised by the web's Trends and Insights (2027-01-01): I-149**, under
 "Trends and Insights" at the end.
 
+**Raised by the web's This year in a goal's Counts (2027-01-01): I-150**,
+under "A yearly goal" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -4882,6 +4915,27 @@ at the end.
   for, has not been run: it is under Trackers by `tabForPath`, and should
   open the board. Touches 05, 10, 11, 12, 13.
 
+**A yearly goal** (web plan P9.4, D-30's 14, 2027-01-01)
+
+- **I-150 This year in a goal's Counts.** On the web since 2027-01-01 (the
+  owner, from a phone shot of New tracker's goal step for Films with both
+  date pickers on 1 January: a yearly goal should be easy to set without
+  picking dates): Counts has a third choice, `This year`, which counts
+  from 1 January to reach by 31 December with neither date shown, and
+  Books' and Films' Reach starts on it, at 12. The app's Counts is
+  `Everything` · `From a date`, so a year's goal there is From a date with
+  its two dates picked, and one the web made with This year reads that way
+  in the app. Options: (a) left so; (b) the port: `yearDays`, `yearGoal`,
+  `formIsYearly`, `formCounts` and `countsPatch` to 04's `GoalFormModel`,
+  with `yearly` and `yearPrev` on `GoalFormDraft` and a `now` into
+  `formFrom(_:_:)`, fixtures from an exporter (the `This year:` cases of
+  `scripts/check-goal-pace.mjs`, which are worked by hand), a third
+  segment in the Goal section's Counts with From and By when not drawn
+  while it is picked (12 §10.6), and `GoalFormState.startGoal` for Books
+  and Films. **Default: (a)**, until it can be built and seen on a Mac
+  (three segments in a phone's width, at the larger text sizes); once it
+  is, (b), so a goal is set the same way in both apps. Touches 04, 12.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -4893,6 +4947,13 @@ at the end.
 ---
 
 ## Review notes
+
+**This year in a goal's Counts (2027-01-01; web plan P9.4).** The front
+matter says what the web changed and that none of it is carried. §8: I-150
+new. 04 §2.9 and 12 §10.6 and §13 say it where they quote the web.
+`export-trackerkit-data.mjs` was run and wrote nothing (135 files), and no
+Swift changed or was compiled. The next free numbers are 313 for a ruling
+and 151 for an owner question.
 
 **What else the private space keeps (2027-01-01; web D-50).** The front matter
 says what the web changed and what was carried. §7: C-312 new; §8: I-148 new. 01
