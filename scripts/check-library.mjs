@@ -538,6 +538,30 @@ await group('a log’s review: the one it names, before one that names it', () =
   ok(L.reviewFor({ uri: log.uri, value: {} }, [older, mine]) === older && L.reviewFor(log, []) === null && L.reviewFor(null, [mine]) === null, 'none named: the first that names it; none: null')
 })
 
+await group('the diary finds each film’s review as the sheet does, however many share one', () => {
+  let seed = 11
+  const int = (n) => (seed = (seed * 48271) % 2147483647) % n
+  const at = (c, i) => `at://did:plc:alex/${c}/${i}`
+  const logs = Array.from({ length: 300 }, (_, i) => ({
+    uri: at(L.POPFEED.log, i),
+    value: { creativeWorkType: 'movie', title: `Film ${i}`, experiencedOn: `2026-${String(1 + int(12)).padStart(2, '0')}-${String(1 + int(28)).padStart(2, '0')}`, identifiers: { tmdbId: String(i) }, ...(int(3) ? { reviewUri: at(L.POPFEED.review, int(400)) } : {}) },
+  }))
+  // Some twice, some naming a log that is gone, some naming none, some with no text.
+  const reviews = Array.from({ length: 320 }, () => ({
+    uri: at(L.POPFEED.review, int(400)),
+    value: { creativeWorkType: 'movie', rating: 1 + int(10), ...(int(5) ? { logUri: at(L.POPFEED.log, int(330)) } : {}), ...(int(2) ? { text: 'Good.' } : {}) },
+  }))
+  const rows = L.filmDiary(logs, reviews, NOW).months.flatMap((m) => m.rows)
+  ok(rows.length === logs.length, 'every film')
+  let found = 0
+  for (const row of rows) {
+    const review = L.reviewFor(logs.find((l) => l.uri === row.uri), reviews)
+    if (review) found++
+    ok(row.stars === (review ? review.value.rating : null) && row.reviewed === !!review?.value.text, row.uri)
+  }
+  ok(found > 100 && found < 300, `${found} have one`)
+})
+
 await group('a hit already on your shelf says which one', () => {
   const on = (status) => L.onShelfWords({ value: { status } })
   ok(on('buzz.bookhive.defs#reading') === 'On your shelf · Reading', 'as Bookhive writes it')
