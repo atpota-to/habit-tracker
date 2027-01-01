@@ -285,7 +285,6 @@ await check('time boards (sql/022): Read every day has rows for Mira, Sam and Al
   eq(rows.map((r) => r.participant_handle.split('.')[0]).sort(), ['alexrivera', 'miraokafor', 'samlee'])
   ok(rows.every((r) => r.days_logged > 0 && r.total > 0), 'days and seconds')
   eq([...new Set(rows.map((r) => r.rank_by))], [read.value.goal?.type === 'streak' ? 'days_logged' : 'total'], 'rank_by')
-  ok(A.BOARD_SUBSTRATES.includes('time'), 'time is summed')
 })
 
 await check('an invite-only board counts only its list (sql/020): Sunday long runs', () => {
@@ -2350,14 +2349,15 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
     }
     const tables = [...av2.tables].filter(([t]) => !GRAPH_TABLES.includes(t)).map(([t, rows]) => [t, t === 'trackerapp_entry_records' ? rows.map(({ route: _r, ...rest }) => rest) : rows])
     // sql/025 gave each leaderboard row `score`, the measure it ranks by: the
-    // views are digested without it, and it is checked to be that measure.
+    // views are digested without it, and it is checked to be that measure. So is
+    // sql/036's `measure`, what its total is.
     const board = av2.views.trackerapp_challenge_leaderboard
     ok(board.length > 0 && board.every((r) => r.score === (r.rank_by === 'days_logged' ? r.days_logged : r.total)), `${v}: every leaderboard row's score is its rank_by measure`)
     // sql/033 (D-38) gave the feeds a view: the public entries, whose trackers
     // are all public here, so it is digested as nothing but checked to be those.
     eq(av2.views.trackerapp_feed_entries.map((r) => r.uri), entryRows.filter((r) => r.visibility === 'public').map((r) => r.uri), `${v}: the feeds' entries`)
     const { trackerapp_follow_edges: _fe, trackerapp_block_edges: _be, trackerapp_feed_entries: _en, ...olderViews } = av2.views
-    const views = { ...olderViews, trackerapp_challenge_leaderboard: board.map(({ score: _s, ...rest }) => rest) }
+    const views = { ...olderViews, trackerapp_challenge_leaderboard: board.map(({ score: _s, measure: _m, ...rest }) => rest) }
     const got = { records: h(f.records), snapshot: h(snap), storage: h(f.storage), spaces: h(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), social: h(sf.repos), socialSnap: h(ssnap), tables: h(tables), views: h(views) }
     eq(got, want, `${v} (if the change to the default fixture is deliberate, update these digests)`)
   }

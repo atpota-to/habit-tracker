@@ -35,10 +35,11 @@ export { MAX_STEPS }
 
 /**
  * @param {{ steps: Array<{ id, title, trackerUri?, done? }>, onChange: Function,
- *   space?: string|null, linkedName?: (uri: string) => string }} props
+ *   space?: string|null, links?: boolean, linkedName?: (uri: string) => string }} props
+ *   `links` false offers no links: a challenge's steps are everyone's (D-57).
  *   (`linkedName` is no longer needed: the editor reads the trackers itself)
  */
-export default function StepsEditor({ steps = [], onChange, space = null }) {
+export default function StepsEditor({ steps = [], onChange, space = null, links = true }) {
   const { trackers, entriesByTracker } = useTrackers()
   // A link to a goal over a private column waits for the parts (D-26), as the page's step does.
   const partsState = usePartsState()
@@ -50,7 +51,7 @@ export default function StepsEditor({ steps = [], onChange, space = null }) {
   const ordering = wantOrdering && steps.length > 1
   if (wantOrdering && !ordering) setOrdering(false)
   const full = steps.length >= MAX_STEPS
-  const candidates = linkCandidates(trackers, { space })
+  const candidates = links ? linkCandidates(trackers, { space }) : []
   // A linked row's line, worked out as the page would ("Linked to Run, 14.1 of 20 km").
   const notes = new Map(resolveMilestones({ value: { milestones: steps } }, trackers, entriesByTracker, undefined, { partsState }).map((m) => [m.id, m.linked ? stepNote(m, trackers) : '']))
 
@@ -128,9 +129,9 @@ export default function StepsEditor({ steps = [], onChange, space = null }) {
                     <Menu
                       label={`More for ${name}`}
                       items={[
-                        { label: m.trackerUri ? 'Change the link' : 'Link to a tracker', onSelect: () => setLinking({ id: m.id, title: m.title, current: m.trackerUri || null }) },
+                        ...(links ? [{ label: m.trackerUri ? 'Change the link' : 'Link to a tracker', onSelect: () => setLinking({ id: m.id, title: m.title, current: m.trackerUri || null }) }] : []),
                         ...(m.trackerUri ? [{ label: 'Unlink it', onSelect: () => onChange(linkStep(steps, m.id, '')) }] : []),
-                        { label: 'Remove', onSelect: () => remove(m.id), separated: true },
+                        { label: 'Remove', onSelect: () => remove(m.id), separated: links },
                       ]}
                     />
                   </li>

@@ -185,6 +185,11 @@
             "type": "ref",
             "ref": "#milestone"
           }
+        },
+        "connection": {
+          "type": "ref",
+          "ref": "#connection",
+          "description": "for number, what the tracker counts from another app's records in its owner's own repo (Books, Films, plays, posts), so a joiner's tracker fills itself in from their own (decision D-57). Never with connectedAt or backfilledAt, which are each tracker's own."
         }
       }
     },
@@ -521,6 +526,91 @@
         "order": {
           "type": "integer",
           "description": "display order"
+        }
+      }
+    },
+    "connection": {
+      "type": "object",
+      "description": "Auto-tracking source. Instead of (or alongside) manual logs, derive this tracker's datapoints from another AT Protocol collection in the user's own repo, e.g. app.bsky.feed.post → posts per day, or fm.teal.feed.play → scrobbles. The app reads the collection with com.atproto.repo.listRecords, buckets each record into a local civil day by its timestamp, and maps each day to an entry value per `metric`. Auto-tracked trackers are read-only in the UI (manual logging is disabled). Pair `metric:distinct` with a sum-aggregation reach goal for goals like 'listen to 100 artists' (cumulative unique count).",
+      "required": [
+        "collection"
+      ],
+      "properties": {
+        "collection": {
+          "type": "string",
+          "format": "nsid",
+          "description": "NSID of the source collection in the user's repo (e.g. app.bsky.feed.post, fm.teal.feed.play)"
+        },
+        "metric": {
+          "type": "string",
+          "enum": [
+            "count",
+            "distinct",
+            "sum"
+          ],
+          "default": "count",
+          "description": "count = one datapoint per record (records per day); distinct = number of newly-seen distinct `field` values per day (with a sum reach goal this yields a cumulative distinct total, e.g. unique artists); sum = per-day total of the numeric `field`"
+        },
+        "field": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "dot-path into the record for distinct/sum (e.g. subject.uri; a list on the way is read through, so artists.artistName is each artist's name). Ignored for count."
+        },
+        "dateField": {
+          "type": "string",
+          "maxLength": 128,
+          "default": "createdAt",
+          "description": "dot-path to the record timestamp used to bucket by local day (default createdAt)"
+        },
+        "filters": {
+          "type": "array",
+          "maxLength": 8,
+          "description": "optional AND-ed conditions; a record counts only if every condition passes",
+          "items": {
+            "type": "ref",
+            "ref": "#connectionFilter"
+          }
+        },
+        "connectedAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "when auto-tracking was enabled"
+        },
+        "backfilledAt": {
+          "type": "string",
+          "format": "datetime",
+          "description": "when a historical backfill last completed (drives the backfill button state)"
+        }
+      }
+    },
+    "connectionFilter": {
+      "type": "object",
+      "description": "A condition on a source record. The record counts only when the value at `path` satisfies `op` against `equals` (all conditions on a connection are AND-ed). Values are compared as strings; arrays are tested element-wise.",
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "dot-path into the record (e.g. embed.$type, langs, reply.parent.uri)"
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "eq",
+            "neq",
+            "contains",
+            "exists",
+            "absent"
+          ],
+          "default": "eq",
+          "description": "eq/neq = equals/not-equals `equals`; contains = substring (or array membership); exists/absent = the value at `path` is present/missing (no `equals` needed)"
+        },
+        "equals": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "comparison value for eq/neq/contains (ignored for exists/absent)"
         }
       }
     }

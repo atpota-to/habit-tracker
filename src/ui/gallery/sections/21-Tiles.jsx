@@ -515,9 +515,29 @@ function ActionStates() {
   )
 }
 
+// The corner's disc (D-58): a tile of a board being edited, its whole face one
+// button, and the picture chosen in the sheet it opens.
+function BadgeStates() {
+  return (
+    <div className={s.phoneBoard}>
+      <Board label="Tiles with a badge">
+        <Tile as="li" color="mustard" title="Books" value="3" unit="of 24 books" note="21 books to go" onSelect={noop} linkLabel="Books. Change how it’s drawn" badge={<Icons.pencil size={14} />}>
+          <ProgressBar value={3} max={24} tone="tint" />
+        </Tile>
+        <Tile as="li" color="mustard" title="Progress" meta="Default" value="3" unit="of 24 books" note="21 books to go" badge={<Icons.check size={14} strokeWidth={3.2} />}>
+          <ProgressBar value={3} max={24} tone="tint" />
+        </Tile>
+      </Board>
+    </div>
+  )
+}
+
 export function Section() {
   return (
     <>
+      <Group title="Tiles with a badge" note="D-58. The disc is over the edge, so nothing in the tile moves when it comes; it is hidden from a screen reader, and the tile's name says what a press does.">
+        <BadgeStates />
+      </Group>
       <Group title="Tile on a Board, phone" note="D5. Two columns; wide tiles span both. Each name leads with its tracker’s emoji (`mark`, D-37). The water tile's plus is its one action. Under 1000px tiles take D5's 26px radius and 150px height.">
         <PhoneBoard />
       </Group>

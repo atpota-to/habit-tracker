@@ -3306,8 +3306,8 @@ Try again applies; never signed out.
   step to mark agrees with its own page) worded by `Groups.actionWords(main, name)`:
   `Log a run` / `Log Run` (already names it), `Start Reading`, `Stop
   Reading`, `Add a note to Garden log`, `Pick one for Mood`, `Write in
-  Journal`, `Unarchive Run`, `{label}: {name}` (Books and Films, P10:
-  `Add a book: Books`, `Log a film: Films`). Tap: `sheet` → log sheet
+  Journal`, `Unarchive Run`, else `{label}: {name}`; Books and Films (P10)
+  keep their own words, `Add a book` and `Log a film` (since 2027-01-01). Tap: `sheet` → log sheet
   (`OverlayCenter.openLogSheet(trackerUri:)`), `start` → start the clock
   with its toast, `stop` → stop with its toast, `milestone` →
   `toggleMilestone`, `unarchive` → `toggleArchive(tracker)`, `library` →
@@ -3719,8 +3719,8 @@ and has a handle or a display name, as `{ did, handle, displayName }`
 - `ChoiceGroup` (legend `Start from`, hidden): `One of my trackers` / `How
   it’s set up becomes everyone’s, so all count the same way.` (disabled when
   you have none: `Groups.sourceTrackers`: not archived, a challenge
-  substrate (number, time, list, dataset, project; never game), not a
-  connected number); `Something new` / `Pick what it counts. Everyone gets a
+  substrate (number, time, list, dataset, project; never game); one that
+  fills itself in is offered since 2027-01-01); `Something new` / `Pick what it counts. Everyone gets a
   tracker set up for it.` Changing resets the win and target.
 - Trackers: `ChoiceGroup` legend `Which tracker`, a card per source tracker:
   title its name (else `Untitled`), description `sourceWords(t)`: the kind's
@@ -3732,6 +3732,10 @@ and has a handle or a display name, as `{ did, handle, displayName }`
   imperial, your own pin when you set one), a workout's is its distance
   column's (`A workout · km`, a swim's `A workout · m` / `yd`; none
   without a distance column, `A workout`) (§20.2).
+  Books and Films read where they are kept (`Kept in Bookhive`) and any
+  other that fills itself in `From another app · plays`; the picked one adds
+  `Anyone who joins with a new tracker logs it by hand.` (`Groups.sourceNote`,
+  2027-01-01).
 - Something new: `ChoiceGroup` legend `It counts`, a grid (two columns
   phone, three iPad) of tile cards with a 22 pt glyph:
   `An amount` / `Km run, pages read`; `A count` / `Glasses, push-ups`; `Yes
@@ -3820,7 +3824,9 @@ and has a handle or a display name, as `{ did, handle, displayName }`
   one set up the same way counts for you{ in the group}.`; `{Run} is off your
   profile, so a new public one set up the same way counts for you.`; `{Run}
   isn’t in the group, so a new one set up the same way counts for you
-  there.`
+  there.` For one that fills itself in, `you log by hand` stands where
+  `set up the same way` does (2027-01-01): a copy never carries its
+  connection.
 
 ### 8.5 Create
 
@@ -5162,8 +5168,8 @@ shipped words are in the section and the difference is said here.
     workout` (§2.10), in both apps, so there is no line to differ.
 28. **Fixed on the web.** A Books or Films tracker (P10, D-31) can count a
     public number challenge whose template is an amount in `books` (or
-    `films`) at scale 0. Its page's foot reads `Add a book: Books` (or `Log a
-    film: Films`; `mainAction`'s `library` kind through `actionWords`), and a
+    `films`) at scale 0. Its page's foot reads `Add a book` (or `Log a
+    film`; `mainAction`'s `library` kind through `actionWords`), and a
     press opens 14's library sheet, as `TrackerFoot` does (§7.7).
 
 ### 19.2 Open questions for the owner

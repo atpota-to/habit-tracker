@@ -130,6 +130,20 @@ div.body {
   }
 }
 
+/* A kind's own setup, New tracker's editors one under another. */
+.make {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .make {
+    gap: 18px;
+  }
+}
+
 /* Two fields side by side (Unit · How precise; Starts · Ends), wrapping when narrow. */
 .pair {
   display: flex;

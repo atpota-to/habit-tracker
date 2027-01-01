@@ -189,7 +189,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 321 rulings (§7, C-1 to C-321). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-323, and a new question I-159.
+   free number, C-323, and a new question I-161.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2189,7 +2189,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 158 (I-1 to I-158), each with its options, the
+`00-conventions.md` §8 lists 160 (I-1 to I-160), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2214,7 +2214,7 @@ stands on its default until you answer. These matter most:
   over Trackers. Not carried: each is a view's drawing, to be built and
   seen on a Mac. What it changed in rules and words is carried, in the
   package.
-- **I-158 What the consistency pass's Low findings changed in how things
+- **I-160 What the consistency pass's Low findings changed in how things
   are drawn** (web plan P7.11, 2027-01-01): the audit's 22 Low findings,
   mended on the web. Thirteen drawings the app doesn't have, among them
   first run's top row and foot on a phone, `No category` in the log sheet's
@@ -3842,6 +3842,15 @@ What the research could not confirm without Xcode, and what the build found:
     to look at on a Mac is item 9 of [Next session](#next-session-start-here).
   - The next free numbers, with what `main` had taken meanwhile (I-151, This year; I-152, Home with none to log by hand):
     C-321 and I-153.
+- 2027-01-01 (Linux cloud session, no Xcode), a challenge from a tracker that fills itself in (carried from the web,
+  the same day):
+  - `Groups.sourceTrackers` no longer leaves out connected number trackers, so Books, Films and From another app can
+    start a challenge, as they could always join one. `Groups.sourceNote` says under the picked one that anyone who
+    joins with a new tracker logs it by hand, `takePartWords` says the same of your own copy, `sourceWords` names
+    where Books and Films are kept, and `actionWords` leaves "Add a book" and "Log a film" as they are. 06 and 13 have
+    the words.
+  - Checked on Linux: TrackerKit's suites for groups and New challenge. No app file changed, and nothing was seen on
+    a Mac.
 - 2027-01-01 (Linux cloud session, no Xcode), who can see a check-in on first run's last step:
   - The owner, from a phone shot of the web's step with Books alone: it said check-ins are public though no check-in
     was made, and Books' menu had two words with no reason. The app had both faults.
@@ -3925,12 +3934,21 @@ What the research could not confirm without Xcode, and what the build found:
   - The next free numbers, with what `main` had taken meanwhile (C-320 and C-321; I-152, Home with none to log by
     hand; I-153, first run's check-in row; I-154, a card that leaves the feed; I-155, how precise a tracker is;
     C-322 and I-156, full access without paying): C-323 and I-158.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's challenges of nearly any kind (web D-57, web plan Phase 31):
+  - Not carried (I-158): the twelve kinds, Count it with, and a joiner's new tracker that fills itself in.
+    `00-conventions.md`'s front matter says what a challenge made that way on the web does in the app.
+  - Carried: `PreviewAppView` computes the public board as `sql/036` does (averages, a form's rows or one column, a
+    project's steps, and `measure`). `export-trackerkit-data.mjs` wrote `preview-worlds-london.json`,
+    `preview-worlds-new-york.json`, `models-fixture.json` and `fixture-catalogues.json`.
+    `ChallengeTemplate.connection` reads the lexicon's new key, so a template keeps it; nothing acts on it.
+  - Checked on Linux: TrackerKit's whole suite. Nothing was seen on a Mac.
+  - The next free numbers: C-323 and I-159.
 - 2027-01-01 (Linux cloud session, no Xcode), the consistency pass's Low findings on the web (web plan P7.11, web
-  spec §10.64):
+  spec §10.66):
   - The owner asked for the audit's 22 Low findings to be mended after its High and Medium ones. They are, on the web.
   - Not carried: all of it is how the web draws things. `00-conventions.md`'s front matter says what the specs quote
     that changed there (first run's phone top row and foot, the log sheet's category picks, a tracker foot's second
-    action, Track this too, the tab bar on pages further in), 11 §9 says it where it describes the row, and I-158 is
+    action, Track this too, the tab bar on pages further in), 11 §9 says it where it describes the row, and I-160 is
     the owner's question with thirteen drawings (default: left so until they can be built and seen on a Mac).
   - One token is new on the web, `--checkin-ring`; no Swift table reads its group. `export-tokens.mjs`,
     `export-trackerkit-data.mjs` and `export-collation.mjs` were run and wrote nothing.
@@ -3939,4 +3957,5 @@ What the research could not confirm without Xcode, and what the build found:
     nothing of the app was built, run or seen.
   - The next free numbers, with what `main` had taken meanwhile (I-153 and C-321, first run's check-in row; I-154, a
     card leaving the feed; I-155, how precise a measured tracker is; C-320, Trackers grouped by area; C-322 and I-156,
-    full access without paying; I-157, Friends and Bluesky follows): C-323 and I-159.
+    full access without paying; I-157, Friends and Bluesky follows; I-158, challenges of nearly any kind; I-159, how a
+    tile is drawn): C-323 and I-161.

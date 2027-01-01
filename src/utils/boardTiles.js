@@ -4,6 +4,7 @@
 //
 //   tileModel(t, entries, opts)   the tile: its drawing kind, headline and the
 //                                 chart's props (plain numbers, no colour)
+//   goalTile(t, entries, opts)    the tile as its goal's progress, or null
 //   rowReading(t, entries, opts)  the row's subtitle ("14.1 of 20 km this week")
 //   metricLines(t, entries, opts) the row's metrics, read only under it (P8.2)
 //
@@ -11,6 +12,11 @@
 // a ring for a daily count, day boxes for a yes/no streak, a line for a
 // rating, the last session for a workout, the last note for a list, a trend
 // for a measurement, steps for a project, time this week for a time tracker.
+// Where that would be the week's days and the goal adds up over longer than a
+// week (24 films by December, 100 km this month), this week's seven days say
+// little about it, so the tile draws the goal's progress instead (D-58).
+// That is the tile a tracker starts with; its owner may pick another picture
+// for it on the board (utils/tileViews.js, which builds on baseTile).
 // The screen maps `kind` to the chart primitive and spreads `chart` into it.
 //
 // A measured amount (D-24, P8.1: a dimension, km or miles) prints through
@@ -38,15 +44,15 @@ import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey, weekWindow, weekdayName, shortDate } from './dates.js'
 import { PERIOD_LABEL, valuesByDate } from './metrics.js'
 import { countFromDay, deriveGoalStatus } from './goals.js'
-import { dayText } from './goalPace.js'
+import { dayText, goalPlan, hasPlan, paceMark } from './goalPace.js'
 import { durationByCategory } from './analytics.js'
 import { fmtReal, fmtShort } from './readings.js'
 import { paceFor } from './kept.js'
 import { countsRecords, hasConnection, unitFor } from './connection.js'
-import { resolveMilestones, stepsInOrder } from './project.js'
+import { goalPartsHold, resolveMilestones, stepsInOrder } from './project.js'
 import { lastSession } from './dataset.js'
 import { matchRecord, recordLine } from './game.js'
-import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords, figureSpec, repeatsFigure, metricNothingWords, workoutWeek, workoutRowWords, noWorkoutsYet, paceClause } from './trackerPage.js'
+import { visibilityOf, rowWords, goalScopeOf, latestPerDay, scopeWords, listWords, figureSpec, repeatsFigure, metricNothingWords, workoutWeek, workoutRowWords, noWorkoutsYet, paceClause, heroModel, goalFigureWords } from './trackerPage.js'
 import { deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { measuredChange, measuredOf } from './figureHelpers.js'
@@ -103,7 +109,7 @@ const capWord = (w) => (w ? w[0].toUpperCase() + w.slice(1) : w)
 // D5's day letters, and the full names a chart's text alternative reads.
 const LETTER = { Mon: 'M', Tue: 'T', Wed: 'W', Thu: 'T', Fri: 'F', Sat: 'S', Sun: 'S' }
 const LONG = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' }
-function axis(win) {
+export function weekAxis(win) {
   return {
     labels: win.cols.map((c) => LETTER[c.short] || c.short),
     longLabels: win.cols.map((c) => LONG[c.short] || c.short),
@@ -118,7 +124,8 @@ function axis(win) {
  *   kind     'bars' (MiniBars) | 'ring' (Ring) | 'boxes' (DayBoxes) | 'line'
  *            (MiniLine) | 'trend' (TrendLine) | 'split' (HBar) | 'session'
  *            (TileSession) | 'quote' (TileQuote) | 'steps' (DayBoxes, todo) |
- *            'text' (no chart)
+ *            'progress' (ProgressBar) | 'text' (no chart); and, only where its
+ *            owner picked it (tileViews.js), 'heat' (the calendar)
  *   chart    the chart's props (numbers and words only)
  *   action   { kind: 'step', step, label } for a counter's plus, else null
  *   summary  the tile in one sentence, for its link's name
@@ -126,7 +133,12 @@ function axis(win) {
  * @param {{ now?: Date, weekOffset?: number, ctx?: object, liveSeconds?: number }} [opts]
  */
 export function tileModel(tracker, entries = [], opts = {}) {
-  const m = readOnlyTile(tracker, baseTile(tracker, entries, opts))
+  return dressTile(tracker, entries, baseTile(tracker, entries, opts), opts)
+}
+
+/** A tile with what every picture of it carries: "Read only" past the free limit, and its goal's pace. */
+export function dressTile(tracker, entries, model, opts = {}) {
+  const m = readOnlyTile(tracker, model)
   // A goal with a date or checkpoints (D-30) says its pace on this week's
   // tile: after what is left where the note says it ("9 books to go, on
   // pace"), as the note where there is none, else as the caption (a
@@ -136,7 +148,7 @@ export function tileModel(tracker, entries = [], opts = {}) {
   if (!pace) return m
   const out = { ...m, summary: m.summary ? `${m.summary}, ${pace}` : m.summary }
   if (/ to (go|lose)$/.test(m.note || '')) out.note = `${m.note}, ${pace}`
-  else if (!m.note && (m.kind === 'bars' || m.kind === 'boxes' || m.kind === 'trend' || m.kind === 'text' || m.kind === 'ring' || substrateOf(tracker) === 'game')) out.note = capWord(pace)
+  else if (!m.note && (m.kind === 'bars' || m.kind === 'boxes' || m.kind === 'trend' || m.kind === 'text' || m.kind === 'ring' || m.kind === 'progress' || m.kind === 'heat' || substrateOf(tracker) === 'game')) out.note = capWord(pace)
   else if (!m.caption) out.caption = capWord(pace)
   return out
 }
@@ -145,7 +157,30 @@ export function tileModel(tracker, entries = [], opts = {}) {
 const readOnlyTile = (tracker, m) =>
   tracker?.overLimit ? { ...m, meta: 'Read only', metaShort: 'Read only', summary: m.summary ? `${m.summary}, read only` : m.summary } : m
 
-function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx, liveSeconds = 0 } = {}) {
+/** A tile with nothing in it: every key a model has. */
+export const EMPTY_TILE = Object.freeze({ kind: 'text', value: '', unit: '', meta: '', metaShort: '', note: '', deskNote: undefined, caption: '', chart: null, action: null, summary: '', compact: null })
+
+/**
+ * Does the goal add up over longer than a week: a total for the month, one
+ * with a date, one counted in all, a monthly limit? Then the tile that would
+ * draw the week's days draws its progress (D-58).
+ */
+export function outlastsWeek(goal) {
+  if (goal?.type === 'limit') return goal.cadence?.frequency === 'monthly'
+  if (goal?.type !== 'reach' || (goal.aggregation || 'latest') !== 'sum') return false
+  const scope = goalScopeOf(goal)
+  return scope !== 'day' && scope !== 'week'
+}
+
+/**
+ * The tile a tracker starts with, before dressTile. Two things only
+ * tileViews.js asks for: `days` draws the week's days whatever the goal, and
+ * `figure` on the answer is the headline in words of its own (`{ value, unit,
+ * note, caption }`), for a picture that isn't this one: a last note's tile
+ * has no figure, and "14.1 of 20 km" over the week's bars needs "this week"
+ * over anything else.
+ */
+export function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx, liveSeconds = 0, days: drawDays = false } = {}) {
   const v = tracker?.value || {}
   const name = v.name || 'Untitled'
   const substrate = substrateOf(tracker)
@@ -153,8 +188,8 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
   const week = weekEntries(entries, win)
   const thisWeek = weekOffset === 0
   const scope = thisWeek ? 'this week' : 'last week'
-  const base = { kind: 'text', value: '', unit: '', meta: '', metaShort: '', note: '', deskNote: undefined, caption: '', chart: null, action: null, summary: '', compact: null }
-  const ax = axis(win)
+  const base = EMPTY_TILE
+  const ax = weekAxis(win)
   const todayKey = dayKey(now)
 
   if (substrate === 'project') {
@@ -179,7 +214,8 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
     const split = durationByCategory(week).filter((g) => g.seconds > 0)
     const value = formatDurationPadded(secs)
     const top = split[0]
-    if (split.length > 1 || (split.length === 1 && top.label)) {
+    const figure = { value, note: scope }
+    if (!drawDays && (split.length > 1 || (split.length === 1 && top.label))) {
       const segments = split.slice(0, 3).map((g) => ({ label: g.label || 'Other', value: Math.round(g.seconds / 60), display: formatDurationPadded(g.seconds) }))
       return {
         ...base,
@@ -190,9 +226,12 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
           segments,
           label: `${name}, ${value} ${scope}: ${segments.map((s) => `${s.label} ${s.display}`).join(', ')}`,
         },
+        figure,
         summary: `${name}, ${value} ${scope}`,
       }
     }
+    const progress = thisWeek && !drawDays && outlastsWeek(goalOf(tracker)) ? goalTile(tracker, entries, { now, ctx, liveSeconds }) : null
+    if (progress) return progress
     const perDay = win.cols.map((c) => {
       const s = week.filter((e) => e.value.date === c.key).reduce((n, e) => n + (Number(e.value?.value) || 0), 0) + (c.today ? live : 0)
       return c.future ? null : s ? Math.round(s / 60) : null
@@ -202,6 +241,7 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
       kind: 'bars',
       value,
       chart: { values: perDay, ...ax, format: (m) => formatDurationPadded(m * 60), label: `${name}, ${value} ${scope}` },
+      figure,
       summary: `${name}, ${value} ${scope}`,
     }
   }
@@ -220,6 +260,7 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
       kind: 'quote',
       meta: week.length ? `${plural(week.length, w.one, w.many)} ${scope}` : '',
       chart: { text: text.length > 140 ? `${text.slice(0, 139)}…` : text, when },
+      figure: { value: String(week.length), unit: `${week.length === 1 ? w.one : w.many} ${scope}`, caption: `Last ${w.one} ${dayWord(last.value.date, now)}` },
       summary: `${name}, last ${w.one} ${dayWord(last.value.date, now)}: ${text}`,
     }
   }
@@ -254,6 +295,7 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
       value: String(played),
       unit: 'played',
       caption: rec.decisive || rec.draws ? `Record ${recordLine(rec.wins, rec.losses, rec.draws)}` : '',
+      figure: { value: String(played), unit: `played ${scope}`, caption: rec.decisive || rec.draws ? `Record ${recordLine(rec.wins, rec.losses, rec.draws)}` : '' },
       summary: `${name}, ${played} played ${scope}`,
     }
   }
@@ -271,15 +313,19 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
   // Books and Films (D-31) with no goal read as their head does: this year's count.
   if (!g && libraryOf(tracker)) return { ...base, ...libraryTile(tracker, entries, now) }
 
+  const action = input === 'counter' && !auto && thisWeek && !isReadOnly(tracker) ? { kind: 'step', step: stepReal, label: `Add ${formatNum(stepReal)} to ${name}` } : null
+  const progress = thisWeek && !drawDays && outlastsWeek(g) ? goalTile(tracker, entries, { now, ctx }) : null
+  if (progress) return { ...progress, action }
+
   if (input === 'counter') {
     const target = paceFor(tracker)
-    const action = !auto && thisWeek && !isReadOnly(tracker) ? { kind: 'step', step: stepReal, label: `Add ${formatNum(stepReal)} to ${name}` } : null
-    if (thisWeek && target) {
+    if (thisWeek && target && !drawDays) {
       const n = todayReal ?? 0
       return {
         ...base,
         kind: 'ring',
         chart: { value: n, max: target, label: `${fmtReal(n, scale)} of ${withUnit(fmtShort(target, scale), unit)} today` },
+        figure: { value: fmtReal(n, scale), unit: `of ${withUnit(fmtShort(target, scale), unit)}`, note: 'today' },
         action,
         summary: `${name}, ${fmtReal(n, scale)} of ${fmtShort(target, scale)}${unit ? ` ${unit}` : ''} today`,
       }
@@ -318,7 +364,7 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
       }
     }
     const past = days.filter((d) => d !== 'future').length
-    return { ...base, kind: 'boxes', value: String(kept), unit: `of ${plural(past, 'day', 'days')}`, chart: { days }, summary: `${name}, ${kept} of ${past} days done ${scope}` }
+    return { ...base, kind: 'boxes', value: String(kept), unit: `of ${plural(past, 'day', 'days')}`, chart: { days }, figure: { value: String(kept), unit: `of ${plural(past, 'day', 'days')}`, note: scope }, summary: `${name}, ${kept} of ${past} days done ${scope}` }
   }
 
   if (input === 'rating') {
@@ -344,6 +390,7 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
         baseline: mean ?? undefined,
         label: `${name} ${scope}: ${vals.length ? vals.map((x) => formatNum(x)).join(', ') : 'nothing rated'}.${pending ? ' Not rated today.' : ''}`,
       },
+      figure: mean != null ? { value: formatNum(mean), note: `average ${scope}` } : { value: '', note: `Not rated ${scope}` },
       summary: `${name}, ${mean != null ? `average ${formatNum(mean)} ${scope}` : `nothing rated ${scope}`}${pending ? ', not rated today' : ''}`,
     }
   }
@@ -388,14 +435,16 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
     const leftText = measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unitFor(tracker, left))
     // The dashed bar for what is left today makes sense only while the gap fits in a day's bar.
     const pendingBar = thisWeek && todayReal == null && left > 0 && (period === 'week' || period === 'day') ? left : false
+    const ofTarget = `of ${measuredFigure(tracker, target, { trim: true }) ?? withUnit(fmtShort(target, scale), unitFor(tracker, target))}`
     return {
       ...base,
       kind: 'bars',
       value: bare(current),
-      unit: `of ${measuredFigure(tracker, target, { trim: true }) ?? withUnit(fmtShort(target, scale), unitFor(tracker, target))}`,
+      unit: ofTarget,
       note: left > 0 ? `${leftText} to go${togo}` : `Goal reached${togo}`,
       // DD3's desktop tile is the figure and the bars: a week's sum needs no line (the board says the week).
       deskNote: period === 'week' ? '' : undefined,
+      figure: period === 'week' ? { value: bare(current), unit: ofTarget, note: left > 0 ? `${leftText} to go ${scope}` : `Goal reached ${scope}` } : undefined,
       chart: {
         values,
         ...ax,
@@ -458,15 +507,7 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
   const latest = all.length ? realOf(all[all.length - 1], scale) : null
   if (latest == null) return { ...base, note: 'Nothing logged yet', summary: `${name}, nothing logged yet` }
   let meta = ''
-  if (readings.length >= 2) {
-    // A measured change is the one its reader reads, nothing when it prints as nothing.
-    const ch = measuredChange(tracker, readings[0], readings[readings.length - 1])
-    if (ch) meta = ch.zero ? 'No change this month' : `${ch.sign}${ch.text} this month`
-    else {
-      const d = round(readings[readings.length - 1] - readings[0])
-      meta = d ? `${d > 0 ? '+' : '−'}${withUnit(fmtReal(Math.abs(d), scale), unit)} this month` : 'No change this month'
-    }
-  }
+  if (readings.length >= 2) meta = changeText(tracker, readings[0], readings[readings.length - 1], 'this month')
   return {
     ...base,
     kind: readings.length >= 2 ? 'trend' : 'text',
@@ -474,8 +515,100 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
     unit: unitWord(latest),
     meta,
     chart: readings.length >= 2 ? { values: readings, format: fig, label: `${name} this month, from ${fig(readings[0])} to ${fig(readings[readings.length - 1])}` } : null,
+    figure: { value: bare(latest), unit: unitWord(latest), note: meta },
     summary: `${name}, ${fig(latest)}${meta ? `, ${meta}` : ''}`,
   }
+}
+
+/** How far a reading moved, in words: "−0.6 kg this month", "No change this year". */
+export function changeText(tracker, from, to, when) {
+  // A measured change is the one its reader reads, nothing when it prints as nothing.
+  const ch = measuredChange(tracker, from, to)
+  if (ch) return ch.zero ? `No change ${when}` : `${ch.sign}${ch.text} ${when}`
+  const d = round(to - from)
+  return d ? `${d > 0 ? '+' : '−'}${withUnit(fmtReal(Math.abs(d), scaleOf(tracker)), unitOf(tracker))} ${when}` : `No change ${when}`
+}
+
+/* ==========================================================================
+   The goal's progress (D-58)
+   ========================================================================== */
+
+// The day a limit or a reach is for, as scopeWords knows it.
+const LIMIT_SCOPE = { __proto__: null, daily: 'day', weekly: 'week', monthly: 'month' }
+
+/**
+ * The tile as its goal's progress: the figure against the target, what is
+ * left, and a bar (`chart: { value, max, mark? }`, the mark where a goal with
+ * a date should stand today). Null where there is no progress to draw: no
+ * goal, a streak or a range, a goal coming down, a limit of none, no reading
+ * yet, a figure waiting for private parts not read here (architecture rule
+ * 9), a project with no steps.
+ *
+ * The figures are the goal engine's in goalFigureWords' words, as a tracker's
+ * page prints them; a project's, a form's week and a workout's week are the
+ * page's own head (trackerPage.js#heroModel).
+ *
+ * @param {{ now?: Date, ctx?: object, liveSeconds?: number }} [opts]
+ */
+export function goalTile(tracker, entries = [], { now = new Date(), ctx, liveSeconds = 0 } = {}) {
+  const substrate = substrateOf(tracker)
+  const g = goalOf(tracker)
+  if (!g && substrate !== 'project') return null
+  if (g && goalPartsHold(tracker, entries, ctx?.partsState)) return null
+  const name = tracker?.value?.name || 'Untitled'
+  const tile = (value, unit, note, chart, { caption = '', over = '' } = {}) => ({
+    ...EMPTY_TILE,
+    kind: 'progress',
+    value,
+    unit,
+    note,
+    caption,
+    chart,
+    summary: [`${name}, ${[value, unit, over].filter(Boolean).join(' ')}`, note && note[0].toLowerCase() + note.slice(1)].filter(Boolean).join(', '),
+  })
+  if (substrate === 'project' || substrate === 'dataset') {
+    const hero = heroModel(tracker, entries, { now, ctx })
+    const said = hero.note.replace(/\.$/, '')
+    if (hero.progress) return substrate === 'project' ? tile(hero.value, '', '', hero.progress, { caption: said }) : tile(hero.value, hero.unit, said, hero.progress)
+    if (substrate === 'project') return null
+  }
+  if ((g.type !== 'reach' && g.type !== 'limit') || (g.type === 'reach' && g.direction === 'decrease')) return null
+
+  const agg = g.aggregation || 'latest'
+  const latest = g.type === 'reach' && agg === 'latest' && g.basis !== 'count'
+  const scope = g.type === 'limit' ? LIMIT_SCOPE[g.cadence?.frequency || 'daily'] : goalScopeOf(g)
+  const status = deriveGoalStatus(tracker, entries || [], { now })
+  const target = Number(status?.target)
+  if (!status || status.indeterminate || !(target > 0)) return null
+  let current = Number(status.current) || 0
+  if (latest) {
+    // A reading for each day is today's (none yet is a real 0); any other is the last one there is.
+    const logged = (entries || []).filter((e) => e?.value?.date && (scope !== 'day' || e.value.date === dayKey(now)))
+    if (!logged.length && scope !== 'day') return null
+    if (!logged.length) current = 0
+  }
+  if (substrate === 'time') current += Math.max(0, liveSeconds)
+
+  const when = scope ? ` ${scopeWords(scope)}` : ''
+  const fig = goalFigureWords(tracker, g)
+  // What lies between two figures, as the page's head says it: a measured one is the difference its reader reads.
+  const gap = (from, to) => (substrate === 'number' ? measuredChange(tracker, from, to)?.text : null) ?? fig(to - from)
+  const past = round(current - target)
+  // A total with no period says what it counts from, for its summary.
+  const from = g.type === 'reach' && agg === 'sum' && !scope ? dayText(countFromDay(g, 'sum', tracker), now) : ''
+  const plan = hasPlan(tracker, g) ? goalPlan(tracker, entries || [], { now }) : null
+  const mark = plan ? paceMark(plan) : null
+  let note
+  if (g.type === 'limit') note = past > 0 ? `Over by ${gap(target, current)}${when}` : `${gap(current, target)} left${when}`
+  else if (agg === 'mean') note = `average${when}`
+  else note = past >= 0 ? `Goal reached${when}` : `${gap(current, target)} to go${when}`
+  return tile(
+    fig(current, { bare: true }),
+    `of ${fig(target, { trim: true })}`,
+    note,
+    { value: Math.min(current, target), max: target, ...(mark != null ? { mark } : {}) },
+    { over: from ? `since ${from}` : agg === 'sum' && g.type === 'reach' && !scope ? 'so far' : '' },
+  )
 }
 
 /* ==========================================================================

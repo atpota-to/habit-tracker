@@ -17,6 +17,10 @@
 // again, after the tracker you joined with is gone, upserts the same
 // participant record (its rkey is deterministic).
 //
+// With `current` (the tracker you count it with now) it is More's Count it
+// with another tracker instead (D-57): your others that can, no new one, and
+// Save writes the same participant record again with the one picked.
+//
 // Writes go through the store's offline-first actions.
 import { useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, ChoiceCard, ChoiceGroup, PrivacyNote, ResponsiveSheet } from '../../ui'
@@ -30,7 +34,7 @@ import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Challenge.module.css'
 
-export default function JoinSheet({ open, onClose, onJoined, challenge, displayName, color }) {
+export default function JoinSheet({ open, onClose, onJoined, challenge, displayName, color, current = null }) {
   const { trackers, room } = useTrackers()
   const { session } = useAuth()
   const config = useCheckinConfig()
@@ -40,7 +44,8 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
   // else's it is outside it (D-43).
   const full = room.trackers === 0 && challengeOwner(challenge?.uri) === session?.did
   const model = joinModel(challenge, trackers, { spaceOf, checkins: config?.value?.checkins || [] })
-  const [choice, setChoice] = useState(model.defaultValue)
+  const start = current || model.defaultValue
+  const [choice, setChoice] = useState(start)
   const [ask, setAsk] = useState(true)
   const [busy, setBusy] = useState(false)
   const firstRef = useRef(null)
@@ -48,7 +53,7 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
   // Each time it opens, start on the default (D-3).
   useEffect(() => {
     if (open) {
-      setChoice(model.defaultValue)
+      setChoice(start)
       setAsk(true)
       setBusy(false)
     }
@@ -57,6 +62,10 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
 
   const join = async () => {
     if (busy || (choice === 'copy' && full)) return
+    if (current && choice === current) {
+      onClose?.()
+      return
+    }
     setBusy(true)
     try {
       if (choice === 'copy') {
@@ -74,7 +83,8 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
         if (!t) return
         const res = await joinChallenge({ challengeUri: challenge.uri, trackerUri: t.uri, substrate: v.substrate, joinedVia: 'bind', displayName })
         if (!res) return
-        pushToast(`You joined ${v.name || 'the challenge'}. ${t.value?.name || 'Your tracker'} counts for it.`)
+        const counts = `${t.value?.name || 'Your tracker'} counts for`
+        pushToast(current ? `${counts} ${v.name || 'the challenge'} now.` : `You joined ${v.name || 'the challenge'}. ${counts} it.`)
       }
       onJoined?.()
       onClose?.()
@@ -87,7 +97,7 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
     <ResponsiveSheet
       open={open}
       onClose={onClose}
-      title={`Join ${v.name || 'this challenge'}`}
+      title={current ? 'Count it with another tracker' : `Join ${v.name || 'this challenge'}`}
       description={`${ruleLine(v)}.`}
       initialFocus={firstRef}
       showClose={false}
@@ -96,14 +106,14 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button full onClick={join} busy={busy} busyLabel="Joining" disabled={choice === 'copy' && full}>
-            Join
+          <Button full onClick={join} busy={busy} busyLabel={current ? 'Saving' : 'Joining'} disabled={choice === 'copy' && full}>
+            {current ? 'Save' : 'Join'}
           </Button>
         </>
       }
     >
       <div className={s.sheetBody}>
-        <ChoiceGroup legend="Count it with" value={choice} onChange={setChoice}>
+        <ChoiceGroup legend="Count it with" hideLegend={!!current} value={choice} onChange={setChoice}>
           {model.options.map((o, i) => (
             <ChoiceCard
               key={o.value}
@@ -115,13 +125,15 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
               icon={<TrackerGlyph tracker={o.tracker} size={13} />}
             />
           ))}
-          <ChoiceCard ref={model.options.length ? undefined : firstRef} value="copy" title={model.copy.title} description={full ? trackersFullWords(room) : model.copy.description} disabled={full}>
-            {model.checkin && !full && !inSpace && choice === 'copy' && (
-              <Checkbox label={checkinWords(model.checkin)} checked={ask} onChange={(e) => setAsk(e.target.checked)} />
-            )}
-          </ChoiceCard>
+          {!current && (
+            <ChoiceCard ref={model.options.length ? undefined : firstRef} value="copy" title={model.copy.title} description={full ? trackersFullWords(room) : model.copy.description} disabled={full}>
+              {model.checkin && !full && !inSpace && choice === 'copy' && (
+                <Checkbox label={checkinWords(model.checkin)} checked={ask} onChange={(e) => setAsk(e.target.checked)} />
+              )}
+            </ChoiceCard>
+          )}
         </ChoiceGroup>
-        {inSpace ? (
+        {current ? null : inSpace ? (
           <PrivacyNote kind="space" size="md" tone="ink" notEncrypted={SPACE_COPY.notEncrypted}>
             {joinSentence(challenge)}
           </PrivacyNote>
