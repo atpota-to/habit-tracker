@@ -139,8 +139,9 @@ export function deletionAnswer(d, { route, http, xrpc, postData, did, repo, stri
 
   function own() {
     if (route === '/account/delete' && http === 'POST') return { status: 200, body: { success: true, again: false, recordsLeft: [], support: { stripe: stripe === 'supporter' ? 'cancelled' : null, billing: billingOf(stripe) } } }
-    if (method === 'repo.applyWrites') {
-      for (const w of body.writes || []) if (w.$type?.endsWith('#delete')) repo.del(w.collection, w.rkey)
+    // A batch of deletes; new records together are shoot.mjs's, as any write is.
+    if (method === 'repo.applyWrites' && body.writes?.every((w) => w.$type?.endsWith('#delete'))) {
+      for (const w of body.writes) repo.del(w.collection, w.rkey)
       return { status: 200, body: { success: true, data: { commit: { cid: 'bafyreipreviewdel', rev: '1' } } } }
     }
     return null

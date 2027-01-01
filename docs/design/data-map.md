@@ -252,7 +252,7 @@ saved: the dropped-write toast then counts it out (§2.1).
 | `useIsMobile()` | bool | `(max-width: 999px)`: the spec's 1000px breakpoint |
 | `useResolvedDid(actor)` | DID \| null | PDS when `actor` is a handle; null while resolving or on failure |
 | `useRecordUri()` | at-uri \| null | from `/profile/:actor/:nsid/:rkey` or `/space/:authority/:type/:skey/:did/:nsid/:rkey` params. `useRecordUriState()` → `{ uri, status, retry }` adds why there is none yet (`ready`, `resolving`, `missing`, `offline`, `failed`, from `useResolvedActor`) |
-| `useAvatarUrl(did, blob, fallback)` | URL | NET (`utils/images.js#resolveImageUrl`, cached per DID) |
+| `useAvatarUrl(did, blob, fallback)` | URL | NET (`utils/images.js#resolveImageUrl`, cached per DID); nothing is read where `fallback` already shows that blob, as a picture imported from Bluesky does (`utils/bskyPictures.js#showsBlob`) |
 | `useWakeLock(active)` | | keeps the screen on (a live match: `screens/tracker/game/GameParts.jsx`) |
 | `useKeyboardInset()` | sets `--kb` on `<html>` | no screen uses it (§7.4) |
 
@@ -882,6 +882,9 @@ outbox), then `addListEntry({ ..., images })`. Show them with
 camera wrote (where a photo was taken) goes up with it: a PNG or GIF stays a
 PNG while it fits, one you can see through stays see-through, the rest are
 JPEGs, long edge at most 2048px, under 950 KB, an animation its first frame.
+Given `AVATAR`, as an account's and a group's picture are (a banner isn't), it
+is at most 512px and about 150 KB, or under the 950 KB where it can be seen
+through.
 It throws "That image couldn’t be read. Try another." or "That image is too
 large even after resizing." Both upload helpers call it, so a screen never
 does. The
@@ -1480,8 +1483,8 @@ here over the network, never the outbox or the snapshot (rule 16).
 |---|---|
 | `useLibrary(id, { load })` → `{ status: 'idle'\|'loading'\|'ready'\|'error'\|'offline', records: { [collection]: [{ uri, cid, value }] }, capped, error, loadedAt }`, `id` `'books'` or `'films'`; `load` reads them when the page or sheet opens, and again when the connection comes back | NET |
 | `loadLibrary(id, { force })`: every collection the library names, read whole (`libraryService.listAll`, at most `MAX_PAGES` pages each), one read in flight per account and library, shared but by `force`, whose read always starts its own, and only the newest read for the account signed in keeps what it read; then the count of every Books (or Films) tracker that isn't archived or in a space, from those records (`trackerStore#syncLibraryCount`) | NET |
-| `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`; a failed write takes back the creates before it), then `loadLibrary` force | NET |
-| `trackerStore#syncLibraryCount(tracker, records, { capped })`: the connected sync (`syncConnectedTracker`) over the records' values (never the rows), history when the tracker has `backfilledAt` | OFF write |
+| `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`, or in one commit where all are creates; a failed write takes back the creates before it), then what landed laid over the records held, from the host's own answers (each record as sent, under the cid it gave), and the days that changes counted; `loadLibrary` force runs behind it and replaces that. Waited for instead where the plan failed, an answer carries no cid or no records were held; after a switch of account nothing is applied or read | NET |
+| `trackerStore#syncLibraryCount(tracker, records, { capped, began, was })`: the connected sync (`syncConnectedTracker`) over the records' values (never the rows), history when the tracker has `backfilledAt`. With `was`, the records as they were before a save, only the days the save changed are counted, and only where they still count what `was` makes of them. Asked for while a sync of that tracker is reading, it is made when that one ends, unless it is of a read begun (`began`) before that sync's | OFF write |
 | `trackerStore#networkAccount()` → `{ agent, did }` or null | — |
 | `resetLibraries()` on sign-out (`useAuth#signOut`; a switch reloads) | — |
 
@@ -1797,7 +1800,7 @@ picture through the backend. AppView: `loadDeclaredGroups()` (Supabase,
 ### 3.14 Images (`utils/images.js`, NET)
 
 `uploadEntryImages(oauthClient, [{ file, alt }])`, `uploadBlobImage(oauthClient, file)`,
-`resolveImageUrl(did, img)` (async; PDS cached per DID), `imageCid(img)`,
+`resolveImageUrl(did, img)` (async; PDS cached per DID, a lookup that failed asked again), `imageCid(img)`,
 `prepareImage(file)` (§2.9), `MAX_ENTRY_IMAGES`. Uploading is online and
 signed in only; gate on `useOnline()` and `oauthClient.agent?.uploadBlob`.
 
@@ -1805,6 +1808,14 @@ A picture shown once is kept by the service worker (§5.5), so looked at again
 it isn't fetched, and it shows offline: where its host can't be found,
 `resolveImageUrl` gives the address of the kept one
 (`utils/keptPictures.js#keptPictureUrl`), else null, as before.
+
+A host gives only the whole file, so a cover in a list
+(`screens/library/Cover.jsx`'s `thumbnail`) whose owner is on one of Bluesky's
+own hosts asks Bluesky's picture host for a small copy first
+(`utils/bskyPictures.js#smallPicture`, null for any other host: no one new
+learns what is read there), then the host. `ui/usePicture.js` goes down the
+addresses as each fails. The browser keeps those small copies; the worker
+keeps only what came from a host.
 
 ### 3.15 Shapes services return
 
@@ -1915,9 +1926,11 @@ TMDB id, `filmsFromSparql`) → `catalogFilm`[]; both under `MIN_QUERY` (2)
 letters return [] and throw on a failed read (the hook says "The search
 didn’t answer."). `libraryService`: `listAll(agent, did, collection)` →
 `{ records: [{ uri, cid, value }], capped }`, from your own host (§3.1);
-`runOps(agent, did, ops)`, through the backend;
-`uploadCover(agent, url)` (a book's cover from the catalogue as the
-record's blob, best effort); `writeWords(error, app)` (a refused swap,
+`runOps(agent, did, ops)`, through the backend, new records alone as one
+`applyWrites` (all land or none; one at a time where the host refuses it);
+`uploadCover(agent, url, { thumbnail })` (a book's cover from the catalogue
+as the record's blob, best effort: asked for at 800 px tall where the
+catalogue's small address says how, `sizedCovers`, else as it is); `writeWords(error, app)` (a refused swap,
 a missing grant, offline). Only `state/libraryStore.js` and the sheets'
 hooks call them.
 
@@ -1951,6 +1964,7 @@ hooks call them.
 | `utils/profile.js` | `effectiveProfile`, `DISPLAY_NAME_MAX`, `BIO_MAX` | |
 | `utils/images.js` | §3.14 | NET |
 | `utils/keptPictures.js` | `keptPictureUrl(did, cid)`, `forgetPictures()`, `makeRoom()`, `makeRoomForBuild()` | the pictures the service worker keeps (§5.5); the name of its cache and its keys are `public/sw-pictures.js`'s too (`check-build`) |
+| `utils/bskyPictures.js` | §3.14 | `smallFace(url)`, `ui/Avatar`'s: a Bluesky avatar at 128 px |
 | `utils/richtext.js` | `utf8Len`, `buildRichText`, `externalEmbed`, `clampPostText`, `POST_MAX_GRAPHEMES`, `postBudget`, `hostOf` | the composer's budget (300 graphemes less the mention line) |
 | `utils/og.js` | `ogImageUrl(params)`, `shareUrl({ ref, to, ... })` | URL builders; the functions may not be deployed; `hue` is accepted from older links and ignored |
 | `utils/pagePreview.js` | `previewTarget(address)`, `canonicalPath`, `homeCard`, `profileCard`, `trackerCard`, `challengeCard`, `entryCard`, `groupCard`, `shareCard`, `entriesFromRows`, `previewTile`, `weekChart`, `dayWords`, `windowWords` | pure; no screen imports it: the link-preview functions do (`og/read.js`, `api/og.js`; `docs/OG.md`, D-44). A preview is a broadcast surface, so every card goes through `feedItem.js#broadcastItemFields` and `entryOnProfile`; `check-link-previews` |

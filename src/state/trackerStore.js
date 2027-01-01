@@ -485,6 +485,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   _saidUnstored = false
   _counterState.clear()
   _syncing.clear()
+  _countNext.clear()
   _recount.clear()
   _here = NOTHING_HERE
   _graphRead = null
@@ -1465,7 +1466,14 @@ export const refresh = resync
 // (reachedDay) or the days before: what was counted there stays as it is, and
 // no other day is taken away either.
 
-const _syncing = new Set() // tracker URIs with an in-flight sync (de-dupe)
+// Trackers with an in-flight sync (de-dupe): URI -> when the read it counts from
+// began (0 for a save's count, made over an older read).
+const _syncing = new Map()
+// A count asked for with its records (syncLibraryCount) while a sync of the
+// same tracker was reading: that sync may have begun before a book was saved,
+// so the count is made when it ends, from the newest records given. One from a
+// read begun before that sync's is not: what the sync reads is newer.
+const _countNext = new Map() // tracker URI -> { conn, history, records, capped, was, began }
 // Tracker URIs told to count another way, not counted again yet. Kept on the
 // device (persistHere): the next page counts them when this one goes before
 // it could.
@@ -1475,20 +1483,33 @@ const sameConnection = (a, b) => connectionDefinition(a) === connectionDefinitio
 // history=false → forward window from connection.connectedAt (default open sync).
 // history=true  → whole collection (the opt-in "Backfill history" button); days
 //                 before connectedAt are tagged backfill:true so feeds can hide them.
-// `records` (with `capped`): the source's record values when the caller has
-// just read the whole collection (a Books or Films page, D-31), so it isn't
-// read twice.
+// `records` (with `capped`, and `began`, when its read did): the source's
+// record values when the caller has just read the whole collection (a Books or
+// Films page, D-31), so it isn't read twice.
+// `was`: those records as they were before a save here changed them. They may
+// have been read hours ago, and a load have counted since what the other app
+// added, so only the days the save changed are counted, and of those only the
+// ones that still count what `was` makes of them. The rest is for the read that
+// follows a save.
 // `from` (a local day, with history): an import of part of the past, the days
 // from that one on (first run's suggestions, D-45). Days before it are neither
 // brought in nor taken away, and the connection isn't stamped `backfilledAt`,
 // so the rest can still be brought in from the tracker's settings.
-export async function syncConnectedTracker(tracker, { history = false, from = null, records: given = null, capped: givenCapped = false } = {}) {
-  const cur = agent && did ? toSync(tracker) : null
+export async function syncConnectedTracker(tracker, { history = false, from = null, records: given = null, capped: givenCapped = false, was = null, began = Date.now() } = {}) {
+  const cur = agent && did ? toCount(tracker) : null
   if (!cur) return { ok: false }
-  _syncing.add(cur.uri)
+  if (_syncing.has(cur.uri)) {
+    const next = _countNext.get(cur.uri)
+    if (Array.isArray(given) && (was || began >= _syncing.get(cur.uri))) {
+      // Over a count already waiting, a save's has that one's changes to make too.
+      _countNext.set(cur.uri, { conn: cur.value.connection, history, records: given, capped: givenCapped, was: was && next ? next.was : was, began })
+    }
+    return { ok: false }
+  }
+  _syncing.set(cur.uri, was ? 0 : began)
   try {
     const read = Array.isArray(given) ? { records: given, capped: !!givenCapped } : await connSvc.listForeignRecords(agent, did, cur.value.connection.collection)
-    return await countIn(cur, toWrite(cur, read, { history, from }))
+    return await countIn(cur, toWrite(cur, read, { history, from, was }))
   } catch {
     return { ok: false } // transient — next resync retries
   } finally {
@@ -1497,7 +1518,7 @@ export async function syncConnectedTracker(tracker, { history = false, from = nu
 }
 
 // The tracker as it is now, where its source is to be counted; null where it isn't.
-function toSync(tracker) {
+function toCount(tracker) {
   const cur = currentTracker(tracker.uri) || tracker
   // Connections are Number-only (List/Dataset are TID-many-per-day; a day-rkey
   // reconcile would corrupt them). Belt-and-suspenders — create/settings gate the
@@ -1505,30 +1526,38 @@ function toSync(tracker) {
   if (!isConnectable(cur)) return null
   // One that is archived, or past the free limit, waits: its days are counted
   // once it is back.
-  if (!cur.value?.connection?.collection || isReadOnly(cur) || _syncing.has(cur.uri)) return null
+  if (!cur.value?.connection?.collection || isReadOnly(cur)) return null
   return cur
 }
 
-// A tracker's sync is over. One asked for because what it counts was changed
-// came while this one was out, and was turned away: it runs now.
+// A tracker's sync is over, and what was turned away while it was out runs now:
+// the count from records given meanwhile, of what the tracker still counts and
+// from a read no older than this one's (a source's own read may have begun
+// after it was given, syncSource), or the sync asked for because what the
+// tracker counts was changed.
 function syncOver(cur) {
+  const began = _syncing.get(cur.uri)
+  const next = _countNext.get(cur.uri)
   _syncing.delete(cur.uri)
+  _countNext.delete(cur.uri)
   const live = currentTracker(cur.uri)?.value?.connection
-  if (live?.collection && !sameConnection(live, cur.value.connection)) syncConnectedTracker(cur).catch(() => {})
+  if (next && sameConnection(live, next.conn) && (next.was || next.began >= began)) syncConnectedTracker(cur, next).catch(() => {})
+  else if (live?.collection && !sameConnection(live, cur.value.connection)) syncConnectedTracker(cur).catch(() => {})
 }
 
 // What a read of its source (`{ records, capped }`) wants of the days a
 // tracker holds: a function that says so of the days held when it is called,
 // or null when this read is no use any more. Asked again after each wait, so
 // that what is queued is told from the days held at that moment.
-function toWrite(cur, { records, capped }, { history = false, from = null } = {}) {
+function toWrite(cur, { records, capped }, { history = false, from = null, was = null } = {}) {
   const conn = cur.value.connection
   const connectedDate = localDateOf(conn.connectedAt) || svc.todayLocalDate()
   const partFrom = history && typeof from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : null
   const since = history ? partFrom : connectedDate
   const edge = capped ? reachedDay(records, conn) : null
-  const derived = deriveEntries(records, conn, cur.value.scale || 0, { since }) // [{ value:{date,value} }]
-  const derivedByDate = new Map(derived.map((e) => [e.value.date, e.value.value]))
+  const byDate = (rows) => new Map(deriveEntries(rows, conn, cur.value.scale || 0, { since }).map((e) => [e.value.date, e.value.value]))
+  const derivedByDate = byDate(records)
+  const wasByDate = was ? byDate(was) : null
 
   return () => {
     // The tracker may have been deleted while we were reading the source — its
@@ -1559,6 +1588,11 @@ function toWrite(cur, { records, capped }, { history = false, from = null } = {}
       if (edge && date < edge) return !history || !!prev
       return !!last && date >= countedFrom && date < last && !(prev && value < Number(prev.value?.value))
     }
+    // Is this day a save's to count (`was`)?
+    const isSaved = (date) => {
+      const before = Number(wasByDate.get(date)) || 0
+      return before !== (Number(derivedByDate.get(date)) || 0) && before === (Number(autoByDate.get(date)?.value?.value) || 0)
+    }
 
     const puts = [] // { date, value, backfill }
     const deletes = [] // date
@@ -1567,7 +1601,7 @@ function toWrite(cur, { records, capped }, { history = false, from = null } = {}
       // value would silently overwrite the user's own log, so leave it alone.
       if (manualDates.has(date)) continue
       const prev = autoByDate.get(date)
-      if (isLeft(date, value, prev)) continue
+      if (isLeft(date, value, prev) || (wasByDate && !isSaved(date))) continue
       if (!prev || Number(prev.value?.value) !== Number(value)) {
         puts.push({ date, value, backfill: date < connectedDate })
       }
@@ -1582,10 +1616,10 @@ function toWrite(cur, { records, capped }, { history = false, from = null } = {}
         if (!history && date < connectedDate) continue // pre-connect history: leave alone
         if (partFrom && date < partFrom) continue // before a part import's first day: not read, so not judged
         if (edge && date <= edge) continue
-        if (!derivedByDate.has(date)) deletes.push(date)
+        if (!derivedByDate.has(date) && (!wasByDate || isSaved(date))) deletes.push(date)
       }
     }
-    return { now, manual, autoByDate, puts, deletes, capped }
+    return { now, manual, autoByDate, puts, deletes, capped, whole: !was }
   }
 }
 
@@ -1603,9 +1637,9 @@ async function countIn(cur, wanted) {
   }
   // From here to the queue there is no wait: a day logged, a tracker deleted
   // or a load landing after this comes after these writes.
-  const { now, manual, autoByDate, puts, deletes, capped } = plan
+  const { now, manual, autoByDate, puts, deletes, capped, whole } = plan
   if (!puts.length && !deletes.length) {
-    if (_recount.delete(cur.uri)) persist()
+    if (whole && _recount.delete(cur.uri)) persist()
     return { ok: true, capped, changed: 0 }
   }
 
@@ -1636,8 +1670,9 @@ async function countIn(cur, wanted) {
   set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: merged } })
   persist()
   await enqueueBatch(items)
-  // Counted again once that is queued, unless told to count yet another way.
-  if (sameConnection(currentTracker(cur.uri)?.value?.connection, conn) && _recount.delete(cur.uri)) persist()
+  // Counted again once that is queued, unless told to count yet another way, or
+  // only a save's days were counted.
+  if (whole && sameConnection(currentTracker(cur.uri)?.value?.connection, conn) && _recount.delete(cur.uri)) persist()
   return { ok: true, capped, changed: puts.length + deletes.length }
 }
 
@@ -1666,15 +1701,18 @@ async function syncAllConnections(trackers) {
 async function syncSource(collection, list) {
   const [via, who, gen] = [agent, did, sessionGen]
   const gone = () => gen !== sessionGen || !mayWriteHere(who)
-  const due = list.map(toSync).filter((t) => t?.value.connection.collection === collection)
+  const due = list.map(toCount).filter((t) => t?.value.connection.collection === collection && !_syncing.has(t.uri))
+  const reading = () => due.forEach((t) => _syncing.set(t.uri, Date.now()))
   if (!via || !due.length) return
-  for (const t of due) _syncing.add(t.uri)
+  reading()
   let note = null
   try {
     const last = sources.noteOf(who, collection)
     const before = last && (await connSvc.sourceMark(via, collection))
     if (gone()) return
     if (sources.noteStands(last, before) && (await nothingToCount(due, last.days))) return
+    if (gone()) return
+    reading()
     const read = await connSvc.listForeignRecords(via, who, collection)
     if (gone()) return
     // Asked before anything is written, which would move the repo on.
@@ -1783,15 +1821,17 @@ export async function backfillWithFeedback(tracker) {
 
 /**
  * A Books or Films tracker's count (D-31), from the records its page just
- * read: the whole collection when its history was brought in, else from the
- * day it was connected, as every load's forward sync counts.
+ * read (`began`: when that read did), or from those held with what a save wrote
+ * over them (`was`: as they were before it): the whole collection when its
+ * history was brought in, else from the day it was connected, as every load's
+ * forward sync counts.
  */
-export function syncLibraryCount(tracker, records, { capped = false } = {}) {
+export function syncLibraryCount(tracker, records, { capped = false, was = null, began } = {}) {
   const cur = currentTracker(tracker?.uri) || tracker
   if (!cur || isReadOnly(cur) || !Array.isArray(records)) return Promise.resolve({ ok: false })
   // The page reads whole records ({ uri, cid, value }); the count reads their values.
-  const values = records.map((r) => (r && r.value && r.uri ? r.value : r)).filter(Boolean)
-  return syncConnectedTracker(cur, { history: !!cur.value?.connection?.backfilledAt, records: values, capped })
+  const values = (rows) => rows.map((r) => (r && r.value && r.uri ? r.value : r)).filter(Boolean)
+  return syncConnectedTracker(cur, { history: !!cur.value?.connection?.backfilledAt, records: values(records), capped, was: was && values(was), began })
 }
 
 /**

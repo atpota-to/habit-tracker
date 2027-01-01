@@ -1,0 +1,15 @@
+// The first of these addresses that draws: each is tried once the one before it
+// has failed, and `src` is null when none is left (the caller draws its
+// initials or its glyph). New addresses start again from the first.
+//
+//   const { src, onError } = usePicture(small, whole)
+//   {src ? <img src={src} alt="" onError={onError} /> : <Glyph />}
+import { useState } from 'react'
+
+export function usePicture(...addresses) {
+  const tries = [...new Set(addresses.filter(Boolean))]
+  const key = tries.join(' ')
+  const [failed, setFailed] = useState({ key: '', n: 0 })
+  const n = failed.key === key ? failed.n : 0
+  return { src: tries[n] || null, onError: () => setFailed({ key, n: n + 1 }) }
+}

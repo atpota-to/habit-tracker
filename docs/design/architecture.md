@@ -97,6 +97,7 @@ src/
                         is index.html's, outside the root (html[data-splash])
     <Name>.jsx + <Name>.module.css
     icons.jsx  labels.js  useIsoLayoutEffect.js  useJustDone.js
+    usePicture.js       the first of some picture addresses that draws
     scrollEdges.js      what is hidden at an edge, measured (ScrollFoot's
                         fade and arrow, TabBar's fade, a box's mask)
     useKeyboardFill.js  a bottom sheet's fill under the iOS keyboard: page
@@ -458,10 +459,15 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     every field it doesn't know, and never invents an id (a book's `hiveId`
     comes from Bookhive's search). `libraryService.runOps` writes them over
     the network, never the outbox, in order, each put and delete with
-    `swapRecord`, taking back the records it created when a later write
-    fails; `state/libraryStore.js#saveLibrary` reads them again after, and
-    the count follows from that read (`syncLibraryCount`, which hands the
-    sync the records' values, never the rows). A save waits until the
+    `swapRecord` (new records alone in one commit), taking back the records
+    it created when a later write fails. The version an edit names is the one
+    its form was made from, never one read behind the open sheet, so the host
+    refuses a save that would write over what the other app changed; `state/libraryStore.js#saveLibrary` shows what the host says it
+    wrote and reads them again behind it (before it lets go, when a write
+    failed or an answer doesn't say), and the count follows from both
+    (`syncLibraryCount`, which hands the sync the records' values, never the
+    rows; a save's own count is of the days it changed alone, since the records
+    held may be hours old and a load have counted more since). A save waits until the
     records are read whole (rule 9: find before create, one record per
     book, one list item per film per list). Nothing here goes into a space
     (the records are public in their app), and writing needs the step-up

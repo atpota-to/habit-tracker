@@ -67,8 +67,9 @@ export function readsWhenKnown(known) {
   const repo = (method) => (params) => then((r) => r.com.atproto.repo[method](params))
   return {
     com: { atproto: { repo: { listRecords: repo('listRecords'), getRecord: repo('getRecord') } } },
-    // As a caller reads an agent that has neither: no ranges, and no doubt.
+    // As a caller reads an agent that has none of them: no ranges, and no doubt.
     listInRanges: (params, cuts) => then((r) => r.listInRanges?.(params, cuts) ?? null),
+    rangeMark: (collection) => then((r) => r.rangeMark?.(collection) ?? null),
     sessionStands: () => then((r) => r.sessionStands?.() ?? true),
   }
 }
