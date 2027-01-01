@@ -94,6 +94,10 @@ on a server of its own) — plus **Supabase**.
   the brand account. The web app writes the field already. Until then the
   published schemas don't describe it, and nothing refuses it: a schema lets a
   record hold fields it doesn't name, and no permission changes with it.
+- ▢ **The private space's new collections aren't published** (D-47): the same
+  command publishes them with the above (§7, "Check-ins, boards, the clock and
+  settings"). Until then private check-ins, boards and settings aren't offered or
+  moved, and nothing else changes.
 - ✅ **The feeds' view** (D-38): the shared project has had
   `trackerapp_feed_entries` as `sql/033_feed_view.sql` makes it since
   `trackerapp_025_review_fixes`, so there is nothing to apply there. A fresh
@@ -588,8 +592,8 @@ changes.
 **What turning it on shares.** The device sends that check-in's times (or its
 random window), days and its time zone to the backend, which keeps them in two
 private tables (service role only, like the moderation reports). That is the
-one exception to decision D-1's "times stay on the device" (its note), and the
-switch says so. Nothing goes to the user's PDS.
+one time this server keeps them (D-1's note), and the switch says so. Nothing
+public goes to the user's PDS.
 
 1. **Apply the migration** (done on `zdzjtziydmwkxbzlkwxv`). Run
    `sql/024_push_reminders.sql` in the Supabase SQL editor (idempotent). It creates `trackerapp_push_subscriptions` and
@@ -786,6 +790,21 @@ out). Once it has been on,
 leave it on: with it off nobody's private spaces can be found any more, so
 Delete account can't delete them and says it didn't look. Existing sessions
 keep the scope they were granted: sign out and back in after turning it on.
+
+**Check-ins, boards, the clock and settings** (D-47, `docs/SPACES.md`) are kept in
+the personal space once the lexicons say they may be:
+
+- Publish the lexicons again (`node scripts/publish-lexicons.mjs --publish`):
+  `app.ethogram.personal` with its six new `collections`, the new
+  `app.ethogram.privateSettings`, and the changed `app.ethogram.preferences` and
+  `app.ethogram.checkins`. Any time, before or after the deploy: until a host
+  has read them, everything stays where it was.
+- Nobody has to sign in again. A host writes the declared collections into the
+  grant at the next token refresh, once its own copy of the declaration is
+  renewed (within about a day). To see it sooner, sign out and in.
+- The backend needs its deploy (`/spaces/blob`, for photos on private entries, and
+  the reminders' reads) and no new setting. Nothing in Supabase, nothing for the
+  consumer.
 
 **Private fields** (P8.3, D-26) keep a form column's values in a
 `app.ethogram.entryPart` record in the owner's personal space:

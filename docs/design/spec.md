@@ -769,7 +769,7 @@ Just you).
   "Starting it stops Reading at 42m."). Its strip sits above the tab bar on
   a phone, at the top on a page with its own bottom bar, and sticky at the
   top of the content column on desktop; it hides on its own tracker's page.
-  A space tracker's clock stays on this device ("Only on this device"). Stop
+  A clock in a group's space stays on this device ("Only on this device"). Stop
   says what it logged ("Logged 42m of Reading").
 - **A time tracker.** Under the head, the clock running here (Discard, with
   Undo) or a double stop to resolve ("Keep this stop"; the toast "A timer was
@@ -794,8 +794,9 @@ Just you).
 - **Journals** (a list tracker's page). Entries by day, 25 at a time, then
   "Show older entries". A photo opens the viewer (Previous, Next, ← and →).
   Edit is the log sheet; Delete has Undo, but an entry with photos asks first
-  and has no Undo, everywhere (`utils/entryActions.js`). Up to four photos,
-  none in a private space.
+  and has no Undo, everywhere (`utils/entryActions.js`). Up to four photos;
+  in a group's space none, and in your own private space only where the
+  tracker is (§10.52).
 - **Boards and charts** (D-4). A board's ⋯ holds Rename, Share to Bluesky and
   Delete; the new-board sheet says a board is kept off your profile. A chart
   is a line, bars by day, week, month or year, a calendar, or one figure,
@@ -957,13 +958,15 @@ Just you).
     while any menu offers a space one lock line stands under
     `VISIBILITY_MEANS`, whatever is chosen: "A private space keeps it to
     only you, and it can’t be moved out later." then the not-encrypted
-    sentence (`firstRun.js#SPACE_MEANS`). A pick kept there joins no
-    check-in, since a check-in is a public record: the sentence under the
-    times ends "Mood stays on Trackers: a check-in is a public record, so it
-    can’t ask about a tracker in a private space." ("Mood and Sleep stay …",
-    "Five of them stay …" past three; after "You can move it later.", never
-    after "No check-in for now…", which already says where each one is
-    logged), and when every pick is kept there the button is Done. Finish
+    sentence (`firstRun.js#SPACE_MEANS`). A pick kept there makes the
+    check-in it joins private (D-47): the sentence under the times ends "Mood
+    is private, so the evening check-in is too." Where a private check-in
+    can't be kept yet, or a replay finds that check-in public, the pick joins
+    none: "Mood stays on Trackers: a public check-in can’t ask about a private
+    tracker." ("Mood and Sleep stay …", "Five of them stay …" past three;
+    after "You can move it later.", never after "No check-in for now…", which
+    already says where each one is logged), and when no check-in is left the
+    button is Done. Finish
     makes the space first, over the network, before anything is written:
     offline it says "You're offline. A private space is made the first time
     you use one, so try again when you're back." and the step stays with

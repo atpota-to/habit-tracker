@@ -108,6 +108,9 @@ windows and reminder choices stay on each device; a second device asks when to
 remind you there. Each tracker gets an optional `prompt` string (the question;
 public is fine). Move times into the personal space once Spaces is stable.
 
+**Since D-47 (2027-01-01)** the times are also kept in the personal space, where the
+account has one, and a check-in itself can be private.
+
 **Note (2026-10-19, reminders, P6.3).** A reminder has to be sent by a server
 while the app is closed, so the server has to know when. Turning reminders on
 for a check-in on a device sends that check-in's times (or its random window),
@@ -154,6 +157,7 @@ skipped. Streaks and "done" read from these records; entries, aggregations,
 XP and feeds are untouched. The consumer ignores the collection. These records
 are public like everything else (they show when you checked in and what you
 said no to); say so where check-ins are set up. "Later" stays on the device.
+Since D-47 a check-in can be private, and then so are its occurrences.
 
 Sketch (P1.1 finalises names):
 
@@ -1654,3 +1658,58 @@ which making more projects gets round, so it is three steps a day instead. And i
 asked for a limit a day on goals besides one a month on each tracker; that is three
 a month across the account, which holds against the same trick and is easier to
 say. Goals reached needed no change to the consumer after all, only the view.
+
+---
+
+## D-47 · What else the private space keeps
+
+**Question.** The owner read the line under a check-in's times ("Anyone can look
+up when you checked in and what you said no to, but the times stay on this
+device"), asked whether it was true, and what else should be in a private space or
+allowed there.
+
+**Decided (2027-01-01).** The words say less ("Anyone can see when you check in and
+what you skip. The times you set aren’t public."), and everything on the list goes:
+
+1. **The times set for a check-in** (D-1's clock times and random windows) go to
+   the personal space, so every browser the account signs in on has them. Later,
+   Let go and whether a device reminds you stay on the device.
+2. **Settings nobody else needs** go with them: the theme, haptics, what new
+   trackers start as, who can like and reply, and Post to Bluesky as you log
+   (`utils/privateSettings.js#PRIVATE_KEYS`), in one new record,
+   `app.ethogram.privateSettings`. Public for good: `units` (a link preview's
+   figures), `showStreak` and `bskyGraph` (others read them) and `onboardedAt`
+   (first run is decided before a space is read).
+3. **Private check-ins.** A check-in can be Public or in A private space, when it
+   is made or later. A private one is off the public network with its days, and
+   may ask about the trackers in your private space; a public one never can (the
+   leak rule). Its streak and badges are yours alone.
+4. **The running clock** of a tracker in your private space is kept there, so it
+   follows you to another device. A group's stays on the device.
+5. **Boards.** A new board is kept in the private space, so it can chart
+   anything of yours there. One that is public moves whole the first time a private
+   tracker is put on it, and the sheet says so first.
+6. **Photos on a private entry**, shown through the backend
+   (`GET /spaces/blob`), since nothing public serves them.
+
+**Rules that hold it together.**
+
+- **Nothing changes until it can.** Each kind is written to the space only where
+  spaces work and this sign-in's permission lists its collection
+  (`spaceStore.personalKeeps`), which a host adds by itself within about a day of
+  the lexicons being published. Until then the app does what it did.
+- **What is moved is never lost.** A move writes the private copy before the public
+  one is deleted, and where both are held the later word wins
+  (`joinSettings`, `joinCheckins`, `reconcileTimes`).
+- **A setting that can't be read is not a default.** The public preferences say
+  `inPrivateSpace: true` once the five are kept privately. A device, or the iOS app,
+  that can't read them posts nothing by itself and starts a tracker off your
+  profile (`trackerStore.settingsSettled`, `healthData.startsAs`).
+- **What was public was public.** The firehose keeps nothing for us to take back:
+  moving a setting or a check-in deletes the public record, and a check-in's past
+  days stay where they were done.
+
+**What this doesn't settle.** The iOS app has none of it but the holdback
+(iOS spec 00, I-146). The words have had no owner review. A group's trackers still
+have no check-in, clock or board. No XP comes from a private check-in, which never
+earned any, nor from private trackers on the board others see (D-46).
