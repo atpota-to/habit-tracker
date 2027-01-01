@@ -30,6 +30,7 @@ import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey } from './dates.js'
 import { fromStored, toStored, typedNumber } from './scale.js'
 import { CHALLENGE_SUBSTRATES, compatibleTrackers, templateFromTracker } from './challenge.js'
+import { hasConnection } from './connection.js'
 import { spaceOfUri } from './spaceUri.js'
 import { DIMENSIONS, isDimension, measureFields } from './units.js'
 import { countWords, isMovingField, isWorkout, sportOf, storedSportOf } from './workout.js'
@@ -865,12 +866,13 @@ export function notInvited(challenge, viewerDid) {
  * The main action's words on a challenge page, naming the tracker where the
  * tracker page's own words don't (its name is that page's title): "Start
  * Reading", "Stop Reading", "Add a note to Garden log", "Unarchive Run".
- * "Log Run" and "Mark Tiles done" already say what they act on.
+ * "Log Run", "Mark Tiles done", "Add a book" and "Log a film" already say
+ * what they act on.
  */
 export function actionWords(main, name) {
   if (!main?.label) return ''
   const n = String(name || '').trim()
-  if (!n || main.label.includes(n) || main.kind === 'milestone' || main.kind === 'support') return main.label
+  if (!n || main.label.includes(n) || main.kind === 'milestone' || main.kind === 'support' || main.kind === 'library') return main.label
   if (main.kind === 'start' || main.kind === 'stop' || main.kind === 'unarchive') return `${main.label} ${n}`
   if (main.label === 'Add a note') return `Add a note to ${n}`
   if (main.label === 'Pick one') return `Pick one for ${n}`
@@ -977,9 +979,22 @@ export const SCRATCH_KINDS = [
 
 const KIND_BY_ID = Object.fromEntries(SCRATCH_KINDS.map((k) => [k.id, k]))
 
-/** Your trackers a challenge can be built from: live, a challenge substrate, not a game. */
+/**
+ * Your trackers a challenge can be built from: live, a challenge substrate,
+ * not a game. One that fills itself in from another app (Books, teal.fm
+ * plays) is an amount like any other, so it starts a challenge as it joins one
+ * (challenge.js#compatibleTrackers, D-31); `sourceNote` says what others do.
+ */
 export function sourceTrackers(trackers) {
-  return (trackers || []).filter((t) => !isReadOnly(t) && CHALLENGE_SUBSTRATES.includes(substrateOf(t)) && !(substrateOf(t) === 'number' && t.value?.connection))
+  return (trackers || []).filter((t) => !isReadOnly(t) && CHALLENGE_SUBSTRATES.includes(substrateOf(t)))
+}
+
+/**
+ * What the picked tracker doesn't pass on, or '': a template carries no
+ * connection, so a copy of one that fills itself in is logged by hand.
+ */
+export function sourceNote(tracker) {
+  return hasConnection(tracker) ? 'Anyone who joins with a new tracker logs it by hand.' : ''
 }
 
 /**
@@ -1228,9 +1243,11 @@ export function takePartWords(tracker, draft, spaceOf) {
   if (!tracker) return { label, description: '' }
   const inSpace = !!(spaceOf && spaceOf(tracker))
   const group = draft?.where === 'group'
-  if (inSpace) return { label, description: `${name} is in a private space, so a new one set up the same way counts for you${group ? ' in the group' : ''}.` }
-  if (!group && tracker.value?.visibility !== 'public') return { label, description: `${name} is off your profile, so a new public one set up the same way counts for you.` }
-  if (group) return { label, description: `${name} isn’t in the group, so a new one set up the same way counts for you there.` }
+  // The copy of one that fills itself in doesn't (sourceNote).
+  const how = hasConnection(tracker) ? 'you log by hand' : 'set up the same way'
+  if (inSpace) return { label, description: `${name} is in a private space, so a new one ${how} counts for you${group ? ' in the group' : ''}.` }
+  if (!group && tracker.value?.visibility !== 'public') return { label, description: `${name} is off your profile, so a new public one ${how} counts for you.` }
+  if (group) return { label, description: `${name} isn’t in the group, so a new one ${how} counts for you there.` }
   return { label, description: '' }
 }
 

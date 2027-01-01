@@ -103,6 +103,7 @@ import {
   metricOf,
   metricTarget,
   setupLeaves,
+  sourceNote,
   sourceTrackers,
   takePartWords,
   targetKind,
@@ -140,8 +141,10 @@ const NEXT = { what: 'Next: the rules', rules: 'Next: who it’s for' }
 
 // What a tracker is, in the words New tracker uses (spec 2.6: never a substrate): "An amount · km", "… · A private space".
 // A workout (D-28) is its own kind, in its distance's unit ("A workout · km", a swim's "m").
+// One that fills itself in says so ("From another app · plays"), Books and Films where they are kept (D-31).
 function sourceWords(t) {
-  const kind = kindById(kindOf({ substrate: substrateOf(t), inputMethod: inputMethodOf(t), config: { entryMode: t.value?.entryMode } }))
+  const kind = kindById(kindOf({ substrate: substrateOf(t), inputMethod: inputMethodOf(t), connection: t.value?.connection, config: { entryMode: t.value?.entryMode } }))
+  if (kind?.library) return kind.sub
   // A measured one in the unit you read it in ("mi"), never its stored base.
   const unit = isMeasured(t) ? figureUnit(t) : isWorkout(t) ? workoutUnit(t) : String(t.value?.unit || '').trim()
   return [kind?.title, unit, spaceOf(t) ? 'A private space' : ''].filter(Boolean).join(' · ') || undefined
@@ -198,7 +201,7 @@ function WhatStep({ draft, patch, trackers }) {
               key={t.uri}
               value={t.uri}
               title={t.value?.name || 'Untitled'}
-              description={sourceWords(t)}
+              description={t.uri === draft.trackerUri ? [sourceWords(t), sourceNote(t)].filter(Boolean).join('. ') : sourceWords(t)}
               color={colorIdOf(t)}
               icon={<TrackerGlyph tracker={t} size={13} />}
             />

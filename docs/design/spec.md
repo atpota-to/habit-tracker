@@ -1988,6 +1988,11 @@ Just you).
     takes the history's place in the rail, and About reads "Kept in ·
     Bookhive". Month and week sections, History and Last session are left
     out: the shelf is the history.
+  - **Challenges.** A Books or Films tracker starts a challenge as well as
+    joining one (so does any tracker that fills itself in): Start something
+    together lists it under One of my trackers, where it is kept as its line
+    ("Kept in Bookhive"), and the challenge's own button keeps its words
+    ("Add a book", never "Add a book: Books").
   - **Adding a book.** "Add a book" opens a sheet, a SearchField ("Find a
     book", "Title, author or ISBN") over Bookhive's own catalogue, results
     as rows (the cover, "Susanna Clarke · 2020 · 272 pages", and "On your

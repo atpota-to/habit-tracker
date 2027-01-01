@@ -39,7 +39,8 @@ if (process.env.CHECK_GROUPS_CHILD !== '1') {
 const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
 const G = await import('../src/utils/groups.js')
 const E = await import('../src/utils/challengeEdit.js')
-const { challengeProgressFor, challengeStoppedWords } = await import('../src/utils/challenge.js')
+const { challengeProgressFor, challengeStoppedWords, compatibleTrackers } = await import('../src/utils/challenge.js')
+const { libraryConnection } = await import('../src/utils/library.js')
 const FG = await import('../src/utils/friendsGroups.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { substrateOf } = await import('../src/constants/kinds.js')
@@ -533,6 +534,7 @@ check('the main action names the tracker on a challenge page', () => {
   eq(G.actionWords({ kind: 'sheet', label: 'Log Run' }, 'Run'), 'Log Run', 'already named')
   eq(G.actionWords({ kind: 'unarchive', label: 'Unarchive' }, 'Run'), 'Unarchive Run')
   eq(G.actionWords({ kind: 'milestone', label: 'Mark Tiles done' }, 'Kitchen reno'), 'Mark Tiles done')
+  eq(G.actionWords({ kind: 'library', label: 'Add a book' }, 'Books'), 'Add a book')
   eq(G.actionWords(null, 'Run'), '')
 })
 
@@ -602,6 +604,15 @@ check('what it can count, and how it is won', () => {
   eq(G.winOptions({ substrate: 'project' }), [])
   const sources = G.sourceTrackers(st.trackers).map((t) => t.value.name)
   ok(sources.includes('Run') && sources.includes('Reading') && sources.includes('Kitchen reno'), 'trackers it can start from')
+  // One that fills itself in starts a challenge as it joins one (D-31): the
+  // template is a plain amount, which the tracker itself and a hand-logged one both fit.
+  const books = { uri: 'at://me/app.ethogram.number/books', substrate: 'number', value: { name: 'Books', visibility: 'public', inputMethod: 'value', unit: 'books', scale: 0, connection: { ...libraryConnection('books'), connectedAt: now.toISOString() } } }
+  eq(G.sourceTrackers([books, { ...books, value: { ...books.value, archivedAt: now.toISOString() } }]), [books], 'Books, until it is archived')
+  eq([books, run].map(G.sourceNote).concat(G.sourceNote(null)), ['Anyone who joins with a new tracker logs it by hand.', '', ''], 'said of one that fills itself in')
+  const made = G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: books.uri, win: 'most', name: 'Winter reading' }, { trackers: [books] })
+  eq(made.template, { inputMethod: 'value', unit: 'books', scale: 0 }, 'never its connection')
+  const byHand = { ...books, uri: 'at://me/app.ethogram.number/hand', value: { ...books.value, connection: undefined } }
+  eq(compatibleTrackers({ uri: 'at://me/app.ethogram.challenge/1', value: made }, [books, byHand]), [books, byHand], 'both count for it')
 })
 
 check('goals for a win (the shared #goal shape)', () => {
@@ -701,6 +712,11 @@ check('taking part as you make it: bound only where it can count as it is (D-3)'
   eq(G.takePartWords(off, { where: 'public' }, spaceOfT), { label: 'Take part with a tracker set up for it', description: 'Mood is off your profile, so a new public one set up the same way counts for you.' })
   eq(G.takePartWords(personal, { where: 'public' }, spaceOfT).description, 'Resting pulse is in a private space, so a new one set up the same way counts for you.')
   eq(G.takePartWords(null, { where: 'public' }, spaceOfT), { label: 'Take part with a tracker set up for it', description: '' })
+  // The copy of one that fills itself in doesn't.
+  const fills = (t) => ({ ...t, value: { ...t.value, connection: libraryConnection('books') } })
+  eq(G.takePartWords(fills(pub), { where: 'public' }, spaceOfT), { label: 'Take part, counting Run', description: '' })
+  eq(G.takePartWords(fills(off), { where: 'public' }, spaceOfT).description, 'Mood is off your profile, so a new public one you log by hand counts for you.')
+  eq(G.takePartWords(fills(pub), { where: 'group', group: grp }, spaceOfT).description, 'Run isn’t in the group, so a new one you log by hand counts for you there.')
   ok(G.setupLeaves(personal, { where: 'public' }, spaceOfT), 'a private tracker’s setup into a public challenge')
   ok(G.setupLeaves(inGroup, { where: 'group', group: 'at:space/did:plc:me/app.ethogram.group/other' }, spaceOfT), 'into another group')
   ok(!G.setupLeaves(inGroup, { where: 'group', group: grp }, spaceOfT), 'its own group')

@@ -102,12 +102,13 @@ public extension Groups {
 
     /// The main action's words on a challenge page, naming the tracker where
     /// the tracker page's own words don't (its name is that page's title):
-    /// "Start Reading", "Add a note to Garden log", "Unarchive Run". "Log Run"
-    /// and "Mark Tiles done" already say what they act on.
+    /// "Start Reading", "Add a note to Garden log", "Unarchive Run". "Log Run",
+    /// "Mark Tiles done", "Add a book" and "Log a film" already say what they
+    /// act on.
     static func actionWords(_ main: ActionMain?, name: String?) -> String {
         guard let label = main?.label, !label.isEmpty else { return "" }
         let n = JSText.trim(name ?? "")
-        if n.isEmpty || JSText.includes(label, n) || main?.kind == "milestone" || main?.kind == "support" { return label }
+        if n.isEmpty || JSText.includes(label, n) || ["milestone", "support", "library"].contains(main?.kind) { return label }
         switch (main?.kind, label) {
         case ("start"?, _), ("stop"?, _), ("unarchive"?, _): return "\(label) \(n)"
         case (_, "Add a note"): return "Add a note to \(n)"
