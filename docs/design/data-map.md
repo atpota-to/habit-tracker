@@ -3162,6 +3162,7 @@ view, under the same header, search and switch as the list and the board
 | A tracker that reads a private column (P8.3): it waits while your private parts load, and is charted from what this device can read where they can't be | `usePartsState()`, `fieldPrivacy.js#privatePartsHold`, `trend.js#trendReadsPrivate`, `trendBasis(t, { viewer: true })`; `goalHeld` | |
 | The foot line, with `SPACE_COPY.notEncrypted` once where private trackers are shown | `insightsFootLine({ anyPrivate })` | |
 | The header's search narrows the trackers | `useTrackersView()`; `scopedTrackers(…, query)` | |
+| Found in Search and commands: "Insights" under Go to, by its name or trends, charts, stats or analytics (no key, and not listed before a search) | `utils/palette.js`' `PLACES` (`key: 'insights'`, `icon: 'trend'`); `app/nav.js#PLACE_PATHS.insights`; `check-palette` | |
 | No trackers (Trackers' empty card), nothing logged yet, loading, a failed load with Try again | `Trackers.jsx#ListState`; `loadNotice`, `useLoadErrorCard`, `useOnline()` | |
 
 ### 6.5a An area (P8.4, D-27)
