@@ -1651,8 +1651,9 @@ queues, sends or reads anything of an account.
 ### 3.11 `services/supporterService.js` (BFF)
 
 `PATREON_URL`, `stripeEnabled`, `startCheckout(oauthClient, plan: 'monthly' | 'yearly')`
-(form POST of the plan and the session token, navigates away; throws signed
-out), `openBillingPortal(oauthClient)` (form POST of the session token),
+(form POST of the plan and the session token, navigates away once a launch has
+heard its session stands; rejects signed out or with the session over),
+`openBillingPortal(oauthClient)` (the same, of the session token alone),
 `fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources, endedAt } | null,
 stripeConfigured: bool | null, limits: { trackers, boards } | null }` (never throws; `ok: false` with both unknown
 when it couldn't ask; `hooks/useSupportInfo.js`, whose two trips to Stripe go

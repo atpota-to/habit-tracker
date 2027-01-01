@@ -1694,9 +1694,9 @@ await group('auth · the sign-in nonce, pure (A4)', () => {
 
 // The client itself, bundled with its backend URL set, against a fake
 // window, storage and backend: the sign-in fixation of A4.
-async function bundleOAuthClient() {
+async function bundleOAuthClient(file = 'oauth-client-backend.js') {
   const out = await esbuild.build({
-    entryPoints: [path.join(ROOT, 'oauth-client-backend.js')],
+    entryPoints: [path.join(ROOT, file)],
     bundle: true,
     write: false,
     format: 'esm',
@@ -2011,7 +2011,7 @@ if (esbuild) {
     const m = new Map()
     const local = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size } }
     const saved = {}
-    for (const k of ['window', 'localStorage', 'sessionStorage', 'fetch', 'navigator']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+    for (const k of ['window', 'document', 'localStorage', 'sessionStorage', 'fetch', 'navigator']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
     const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
     const at = (search = '') => put('window', { location: { origin: 'https://app.test', href: `https://app.test/trackers${search}`, pathname: '/trackers' }, history: { replaceState: () => {} } })
     put('localStorage', local)
@@ -2084,6 +2084,22 @@ if (esbuild) {
       out.splice(0).forEach((f) => f(good)) // askSession's own
       await Promise.all([...calls, again])
       ok(asked.includes('host com.atproto.repo.listRecords') && asked.filter((x) => x.startsWith('proxy')).length === 2, `then they go, an own read to the host (${asked})`)
+
+      // Support's two forms, which the page leaves for.
+      const support = await bundleOAuthClient('src/services/supporterService.js')
+      const posted = []
+      put('document', { createElement: () => ({ inputs: {}, appendChild(i) { this.inputs[i.name] = i.value }, submit() { posted.push(`${new URL(this.action).pathname.split('/').pop()} ${this.inputs.session_token}`) } }), body: { appendChild: () => {} } }) // prettier-ignore
+      for (const [a, sent] of [[good, ['create-checkout-session T1', 'create-portal-session T1']], [refused(), []]]) {
+        ;({ c } = await open())
+        posted.length = 0
+        const forms = [() => support.startCheckout(c, 'monthly'), () => support.openBillingPortal(c)].map((f) => end(Promise.resolve().then(f)))
+        await tick()
+        ok(!posted.length, 'neither leaves before the answer')
+        out.shift()(a)
+        const errors = (await Promise.all(forms)).filter((f) => f.e).length
+        ok(eq(posted, sent) && errors === 2 - sent.length, `${sent.length ? 'then both do' : 'nor ever, for a session that is over'} (${posted})`)
+        if (!sent.length) ok((await end(support.startCheckout(c, 'monthly'))).e && !posted.length, 'pressed again, either')
+      }
 
       // One that says something new lands as it does on a running page.
       ;({ c } = await open())
