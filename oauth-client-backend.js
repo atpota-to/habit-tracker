@@ -568,6 +568,19 @@ export class BackendOAuthClient {
       if (did) localStorage.removeItem(SESSION_PREFIX + did)
     } catch {}
   }
+  // Sessions that ended by themselves: the accounts stay listed, signed out.
+  // The list says so before a token goes, so that another tab, finding it
+  // gone, knows nobody signed out (deletionStore#takeBack).
+  _sessionsOver(dids, list = this._readAccounts()) {
+    try {
+      writeAccounts(localStorage, dids.reduce((l, did) => markSignedOut(l, did, { ended: true }), list))
+    } catch {}
+    for (const did of dids) {
+      this._dropToken(did)
+      this._clearProfile(did)
+    }
+    this._emitAccounts()
+  }
   _setActive(did) {
     try {
       if (did) localStorage.setItem(ACTIVE_DID_KEY, did)
@@ -626,8 +639,8 @@ export class BackendOAuthClient {
 
   /**
    * The accounts this device has signed in with, newest first:
-   * `{ did, handle, displayName, avatar, lastUsed, signedOut?, signedIn,
-   * active }`. `signedIn` is whether this browser holds its token (and it
+   * `{ did, handle, displayName, avatar, lastUsed, signedOut?, ended?,
+   * signedIn, active }`. `signedIn` is whether this browser holds its token (and it
    * wasn't marked signed out); `active` is the one the app is in. A token
    * found with no entry (from before the list) is listed with what its
    * cached profile knows, until checkAccounts() asks about it.
@@ -680,9 +693,7 @@ export class BackendOAuthClient {
       const why = await this._readRefusal(did, token, data)
       if (why === 'deleted') return { ok: false, reason: 'deleted' }
       if (why === 'replaced') return this.switchTo(did)
-      this._dropToken(did)
-      this._clearProfile(did)
-      this._writeAccounts(markSignedOut(this._readAccounts(), did))
+      this._sessionsOver([did])
       return { ok: false, reason: 'signed-out' }
     }
     if (data.user?.did && data.user.did !== did) return { ok: false, reason: 'signed-out' }
@@ -720,6 +731,7 @@ export class BackendOAuthClient {
         )
         let next = this._readAccounts()
         let changed = false
+        const over = []
         for (const a of answers) {
           // One signed out of, forgotten or signed in to again meanwhile isn't
           // the one the answer is about.
@@ -729,13 +741,11 @@ export class BackendOAuthClient {
             // Keep when it was last used: a check is not a visit.
             next = rememberAccount(next, { ...(a.user || {}), did: a.did }, old?.lastUsed || 0)
           } else {
-            this._dropToken(a.did)
-            this._clearProfile(a.did)
-            next = old ? markSignedOut(next, a.did) : next
+            over.push(a.did)
           }
           changed = true
         }
-        if (changed) this._writeAccounts(next)
+        if (changed) this._sessionsOver(over, next)
       } finally {
         this._checkingAccounts = null
       }
@@ -978,9 +988,8 @@ export class BackendOAuthClient {
       // not signed in: the session is over. Queued writes stay in the outbox,
       // keyed by DID, and drain when this account signs in again. It stays
       // on the device's list, signed out, so signing back in is one press.
-      this._clearToken(this.userDid)
-      this._clearProfile(this.userDid)
-      this._writeAccounts(markSignedOut(this._readAccounts(), this.userDid))
+      this._sessionsOver([this.userDid])
+      this._setActive(null)
       this.sessionToken = null
       this.session = null
       return { authenticated: false, session: null }

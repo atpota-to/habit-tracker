@@ -1423,6 +1423,38 @@ async function device(app) {
     }
     ok(wrote > 0, 'it wrote, at some of them')
   })
+  await check('a session that ends by itself, found by another tab: this one reloads, and what only the device holds of the account stays', async () => {
+    const notes = JSON.stringify({ mine: [], groups: {}, asked: { 'did:plc:g1': '2026-10-01T00:00:00Z' }, events: [], declined: { 'did:plc:g2': '2026-10-01T00:00:00Z' } })
+    for (const how of ['a launch', 'the look at the others', 'the switch', 'a sign-out'])
+      for (const lag of [0, 30]) {
+        const at = `${how}, heard ${lag} ms late`
+        const s = setting(app)
+        s.w.rule = null
+        const { map } = s.d.local
+        map.set(`tracker-groups-${A}`, notes)
+        const p = await open(s)
+        await loaded(s, p)
+        map.set('tracker-backend-did', how === 'a launch' ? A : B)
+        const q = how === 'a launch' ? null : await open(s)
+        if (q) await loaded(s, q)
+        const spaces = map.get(`tracker-spaces-${A}`)
+        ok(spaces && inUse(p) === A, `${at}: in the account, its spaces known`)
+        if (how !== 'a sign-out') s.w.sessions.get(s.tokens[A]).state = 'ended'
+        else map.set('tracker-backend-did', A)
+        s.d.local.lag = lag
+        const c = q?.app.auth.getOAuthClient()
+        if (how === 'a launch') {
+          map.delete(`tracker-backend-profile-${A}`) // one that opens on no answer waits for it
+          await open(s)
+        } else if (how === 'a sign-out') await s.w.of(q, q.app.auth.signOutAccount(A))
+        else await s.w.of(q, how === 'the switch' ? c.switchTo(A) : c.checkAccounts())
+        await s.w.pass(30000)
+        const kept = how !== 'a sign-out'
+        same([p.dead, map.has(`tracker-backend-session-${A}`), map.has(`tracker-backend-profile-${A}`)], ['reloaded', false, false], at)
+        same([map.get(`tracker-groups-${A}`) || null, map.get(`tracker-spaces-${A}`) || null], kept ? [notes, spaces] : [null, null], `${at}: what is kept`)
+        same(JSON.parse(map.get('tracker-accounts')).find((e) => e.did === A).ended, kept || undefined, `${at}: what the list says`)
+      }
+  })
   await check('the other accounts asked about at launch, and a switch, with one signed out of or forgotten in another tab before the answer: it stays so', async () => {
     for (const how of ['the look at the others', 'the switch']) {
       const s = setting(app)
