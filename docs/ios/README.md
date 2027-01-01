@@ -183,7 +183,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 319 rulings (§7, C-1 to C-319). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-320, and a new question I-152.
+   free number, C-320, and a new question I-154.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2183,7 +2183,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 151 (I-1 to I-151), each with its options, the
+`00-conventions.md` §8 lists 153 (I-1 to I-153), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2208,6 +2208,14 @@ stands on its default until you answer. These matter most:
   over Trackers. Not carried: each is a view's drawing, to be built and
   seen on a Mac. What it changed in rules and words is carried, in the
   package.
+- **I-153 What the consistency pass's Low findings changed in how things
+  are drawn** (web plan P7.11, 2027-01-01): the audit's 22 Low findings,
+  mended on the web. Thirteen drawings the app doesn't have, among them
+  first run's top row and foot on a phone, `No category` in the log sheet's
+  category picks, a tracker foot's second action as a pick in its colour,
+  Track this too in the page's foot, no tab bar on pages further in, and a
+  bar under every badge still to earn. Not carried: each is a view's
+  drawing, to be built and seen on a Mac.
 - **I-151 This year in a goal's Counts** (web plan P9.4, D-30's 14,
   2027-01-01): on the web a goal's Counts reads `Everything` · `This year` ·
   `From a date`, and This year is a yearly goal with no date to pick, from
@@ -3779,3 +3787,17 @@ What the research could not confirm without Xcode, and what the build found:
   - `export-trackerkit-data.mjs` was run and wrote nothing (135 files; again over the merge with `main`, 140 files).
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-150, the consistency pass): C-320 and I-152.
+- 2027-01-01 (Linux cloud session, no Xcode), the consistency pass's Low findings on the web (web plan P7.11, web
+  spec §10.58):
+  - The owner asked for the audit's 22 Low findings to be mended after its High and Medium ones. They are, on the web.
+  - Not carried: all of it is how the web draws things. `00-conventions.md`'s front matter says what the specs quote
+    that changed there (first run's phone top row and foot, the log sheet's category picks, a tracker foot's second
+    action, Track this too, the tab bar on pages further in), 11 §9 says it where it describes the row, and I-153 is
+    the owner's question with thirteen drawings (default: left so until they can be built and seen on a Mac).
+  - One token is new on the web, `--checkin-ring`; no Swift table reads its group. `export-tokens.mjs`,
+    `export-trackerkit-data.mjs` and `export-collation.mjs` were run and wrote nothing.
+  - Checked on Linux: `swift test --package-path ios/Packages/TrackerKit`, the whole suite (its result is in the web
+    plan's session log). `FirstRunBar.swift`, where a comment changed, was only parsed (`swiftc -frontend -parse`):
+    nothing of the app was built, run or seen.
+  - The next free numbers, with what `main` had taken meanwhile (I-151, a yearly goal; I-152, Home with none to log
+    by hand, which this log has no entry for): C-320 and I-154.

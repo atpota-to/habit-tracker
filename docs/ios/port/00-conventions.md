@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-152; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-153; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -28,9 +28,9 @@ You going back to where they were opened, I-146 that of the web's Support
 card, priced sheet and supporter badge, I-147 that of the web's Search
 and commands, I-148 that of what the web's private space keeps,
 I-149 that of the web's Trends and Insights, I-150 that of the web's
-consistency pass, I-151 that of a yearly goal on the web and I-152 that of
-the web's Home with trackers and none to log day by day (all eleven
-2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
+consistency pass, I-151 that of a yearly goal on the web, I-152 that of
+the web's Home with trackers and none to log day by day and I-153 that of
+the consistency pass's Low findings (all twelve 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
@@ -641,6 +641,34 @@ out of the preview fixtures the exporter writes (`preview-fixtures.mjs`).
 `scripts/check-home.mjs` asserts the new state. `export-trackerkit-data.mjs`
 was run with Node 22 and wrote nothing. No Swift changed: the session was on
 Linux and compiled nothing.
+
+**The consistency pass's Low findings (2027-01-01; web plan P7.11, web spec
+§10.58).** Not carried (I-153). The 22 Low findings of the audit behind
+I-150 are mended on the web. Each is how the web draws something; none
+changes a record, a rule the two apps share, or a word. What the specs quote
+that changed on the web: (1) **first run's phone top row** (11 §9, "Chrome")
+is a flow's: the mark or Back, the segmented progress with `1 of 3`, then
+`Skip`, the sync words always on a line of their own under it, and the foot
+one full-width button on every step with what is picked on the line over it;
+`useSyncFit.js` is gone from the web, and the app's `FirstRunBar` is still
+the row 11 describes. (2) **A session's category in the log sheet** (11's
+`PickGroup` `Category`) is chosen from `timeTracking.js#categoryChoices`,
+the page's own choices, so it ends with `No category`; `categoryOptions`
+stays in `timeEntry.js`, tested, and is what the app's sheet lists
+(`LogSheetState.categories`). (3) **A tracker foot's second action** (12
+§7.4's table, §8.1) is a pick in the tracker's colour for `Add past` and
+`Log a past one` too, which 12 has as secondary buttons. (4) **Track this
+too** on someone else's tracker is in the page's foot on a phone and a row
+under the head on desktop, with one line saying what it makes. (5) **The tab
+bar** is not shown on a phone on pages further in from a page with its own
+foot (a tracker's History and Settings, a group's page); the app's tab bar
+is the system's. One token is new in `tokens.css`, `--checkin-ring` (the
+check-in hero's edge in dark), in the check-in surface group, which no Swift
+table reads: `export-tokens.mjs`, `export-trackerkit-data.mjs` and
+`export-collation.mjs` were run with Node 22 and wrote nothing. One Swift
+comment changed (`FirstRunBar.swift`, where it named `useSyncFit.js`), and
+the file was only parsed: the session was on Linux and built nothing of the
+app.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3779,6 +3807,9 @@ under "A yearly goal" at the end.
 **Raised by the web's Home with trackers and none to log day by day
 (2027-01-01): I-152**, under "Home with none to log by hand" at the end.
 
+**Raised by the web's consistency pass's Low findings (2027-01-01):
+I-153**, under "The consistency pass's Low findings" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -5085,6 +5116,41 @@ under "A yearly goal" at the end.
   built and seen on a Mac; once it is, (b): the blank Home is the same
   fault in both apps. Touches 05, 11.
 
+**The consistency pass's Low findings** (web plan P7.11, web spec §10.58,
+2027-01-01)
+
+- **I-153 What the consistency pass's Low findings changed in how things
+  are drawn.** The 22 Low findings of I-150's audit, mended on the web
+  since 2027-01-01 and not in the app; each is a drawing. (1) **First run
+  on a phone**: the top row carries the segmented progress and the count as
+  New tracker's does, the sync words have their own line, and the foot is
+  one full-width button; the app's `FirstRunBar` and foot are 11 §9's. (2)
+  **A session's category** in the log sheet ends with `No category`, as on
+  the page's foot; the app's sheet lists the categories alone. (3) **A
+  tracker foot's second action** is always a pick in the tracker's colour
+  (`Add past`, `Log a past one`); the app draws those two as secondary
+  buttons. (4) **Track this too** is in the page's foot on a phone, full
+  width in the tracker's colour under one line saying what it makes; the
+  app's is where its spec puts it. (5) **No tab bar on a phone on pages further
+  in** from a page with its own foot. (6) **The check-in hero's edge in
+  dark**, and **an ink dot on a notification not seen yet**. (7) **An empty
+  state's secondary button** is outlined on its sunken card, and every
+  empty state has an icon. (8) **Labels, hints and errors of a form** start
+  6pt in, on one edge. (9) **A line of parts joined by a middle dot** wraps
+  between its parts with no dot left at a line's end, and a row's title on
+  two lines breaks evenly. (10) **Trackers' board** draws a later half tile
+  in the gap a wide one would leave. (11) **A profile's Share** is the size
+  and corner of Following beside it. (12) **Achievements**: a bar under
+  every badge still to earn that counts toward a number. (13) **Outlines**:
+  every outlined control wears the button's outline. The rest are the
+  web's own widths (320pt, 1000 to 1250pt) and its landing and legal pages.
+  Options: (a) left so; (b) taken one by one where the app has the same
+  thing, each built and seen on a Mac: (2) and (12) are the two that change
+  what a screen offers or says, and (2) is a small change: the core's
+  `LogSheetState.categories` over `TimeTracking.categoryChoices`, which
+  it already has, and the sheet's picks. **Default: (a)**, until they can be built and seen on a Mac.
+  Touches 10, 11, 12, 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5096,6 +5162,16 @@ under "A yearly goal" at the end.
 ---
 
 ## Review notes
+
+**The consistency pass's Low findings (2027-01-01; web plan P7.11, web spec
+§10.58).** The front matter says what the web changed, what the specs quote
+of it, and that none of it is carried. §8: I-153 new (written as I-151,
+then I-152: `main` gave each away while this was built, to a yearly goal
+and to Home with none to log by hand). 11 §9 says where the web's first-run
+top row now differs. `export-tokens.mjs`, `export-trackerkit-data.mjs` and
+`export-collation.mjs` were run and wrote nothing. The package's suite was
+run on Linux; `FirstRunBar.swift`, whose comment changed, was only parsed.
+The next free numbers are 320 for a ruling and 154 for an owner question.
 
 **Home with trackers and none to log day by day (2027-01-01; web plan
 P7.12).** The front matter says what the web changed and that none of it is

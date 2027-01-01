@@ -139,6 +139,7 @@ function NothingByHand() {
   return (
     <Empty
       className={s.first}
+      icon={<Icons.plus size={22} />}
       title={NOTHING_BY_HAND.title}
       action={
         <Button href={NEW_TRACKER_PATH} linkAs={Link} icon={<Icons.plus size={18} />}>

@@ -89,7 +89,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     so its parts move, as a string `index.html` carries, P7.8; `shell/` the
     TabBar, Sidebar and FocusBar; `ScrollFoot` and
     `scrollEdges.js`, the scroll edges: a bar's fade and a flow's arrow, a
-    box's faded edges, spec §5; `charts/`, with
+    box's faded edges, spec §5; `DotLine`, words joined by a middle dot that
+    wrap between their parts; `charts/`, with
     `RouteLine`, a workout's route as a line, P8.6, and the charts with an
     axis, D-51: `SeriesChart`, `LinesChart`, `MonthHeat`, `WeekdayBars`,
     `SparkPair`, `WeekGrid`; `gallery/`
@@ -1062,6 +1063,11 @@ app counts nothing.
   "under the keyboard"; iOS only): never try to cover that strip with
   anything fixed.
 - **Layout:** spec §4. Under 1000px a four-tab bar; from 1000px a sidebar.
+  On a phone a page with its own foot has no tab bar (`<main
+  data-tabbar="off">`, the foot measured by `app/usePageFoot.js`), and
+  neither have the pages further in from one (a tracker's History and
+  Settings, a group's page: `data-tabbar="none"`, `useNoTabBar()`), which
+  end at the screen's edge (spec §10.58).
   A desktop sub-page of rows (Settings, Check-ins, Notifications) sits in
   `ui/SubColumn`, 680px at the page's left edge, and a title's size goes by
   how far in the page is (spec §3.4), not by which screen it is.
@@ -1090,7 +1096,7 @@ Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app, an accessibility pass and
 a consistency pass (P7.10: an audit's High and Medium findings, spec §10.56;
-its Low ones are P7.11, not started).
+P7.11: its Low ones, spec §10.58).
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
@@ -1398,7 +1404,8 @@ losers. Goals evaluate on summed seconds per local day (`goals.js#resolveSeries`
 connectable, no photos; XP per active day. The consumer promotes
 `started_at`/`ended_at`/`categories`; the MCP server has `log_session`. UI:
 `app/RunningClock.jsx` shows the running clock anywhere (at the bottom on a
-phone, on the tab bar or a page's own foot, `app/usePageFoot.js`; sticky at
+phone, on the tab bar, a page's own foot or the screen's edge where a page
+has neither, `app/usePageFoot.js`; sticky at
 the top on desktop, hidden on its own tracker's page: the name
 opens the tracker, a category select, Stop); the tracker page's
 `screens/tracker/time/` (`TimeTop`: the clock running here or a double stop to
