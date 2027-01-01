@@ -639,7 +639,10 @@ segment inside it or a malformed escape. A trailing slash, the query and the
 hash don't change the answer.
 
 Check-ins, Settings and its pages, Notifications, Achievements and the
-leaderboard sit under You (`app/nav.js#tabForPath`). Other old addresses go
+leaderboard sit under You (`app/nav.js#tabForPath`). One of them that Home's
+own page opened (the bell, the paused check-ins row, the level toast pressed
+there) stays in Home until you go back: the Home tab stays lit and its way
+back reads "Home" (`nav.js#placeOf`; §10.51). Other old addresses go
 somewhere near: `/challenges/…` to Groups and challenges, `/folder/…` to
 Trackers, and `/log`, `/quick-log` and `/record` to Home (`app/routes.jsx`
 REDIRECTS). A folder's permalink is its area's page; someone else's opens
@@ -1879,7 +1882,9 @@ Just you).
   run's line leaves out "You're offline.").
 - **Notifications.** Newest first, grouped by day; each line names the person
   ("Sam Lee replied") and opens what it is about. A moment after the page
-  opens everything is marked seen; read state is per device.
+  opens everything is marked seen; read state is per device. Its way back
+  goes to the page it was opened from and names it: "Home" from Home's bell,
+  "You" or "Settings" from their rows (§10.51).
 - **Achievements** puts its one privacy sentence before the badge choice:
   "The badge you wear is public. It shows beside your name wherever your
   level does." Your level counts everything you log, at once; where some of it
@@ -3517,3 +3522,42 @@ accessibility, product and privacy, a first-time user) led to:
     is as it was. It reaches every such row: Who can join (New group, and a
     group's own sheet), a match's result, and a settings sheet whose choices
     say nothing more (Vibrate on a tap). The iOS app follows.
+51. **A page under You goes back to where it was opened** (the owner,
+    2027-01-01, with a recording: Home's bell opened Notifications, the You
+    tab lit up, and "‹ You" then went to You, not back to Home). Not drawn.
+    Notifications, Check-ins, Achievements and Settings' pages (Blocked
+    accounts, Private spaces, Invite friends, Delete account) are reached
+    from more than one page, and their way back used to return only to You
+    or Settings; from anywhere else it was a link up to You. Built instead
+    (`hooks/useYouBack.js`, `app/nav.js#YOU_PARENTS`, `openerOf`, `placeOf`):
+    - **Back goes back.** Whenever the app pushed the page, the way back
+      pops to the page it was opened from. It names that page where the link
+      that opened it said which: "Home", "You" or "Settings". From anywhere
+      else (the level toast on a tracker's page, a tracker's Asked in) it
+      reads "Back" alone, with no "Back to" for a screen reader.
+    - **Opened cold** (a shared link, a visit's first page) it reads its
+      parent, "You" or "Settings", which takes its place, as every other
+      sub-page's does.
+    - **It stays in the place that opened it.** Opened from Home's own page
+      it is shown in Home: the Home tab (the sidebar's row) stays lit, the
+      lit tab pressed goes back up to Home, and the You tab is another
+      place. From You or Settings, cold, or from a page that didn't say, it
+      is You's, as before. A page opened from it is where its address says
+      (a notification's profile is in Friends), and Back from that returns
+      to Notifications still in Home.
+    - **What says Home**: the bell, Home's "Check-ins are paused" row, and
+      code that opens one of these pages while Home shows (the level toast's
+      See it: `nav.js#fromHere`).
+    What it leaves open:
+    - **Notifications is still a page, and the bell is still only on Home.**
+      A sheet over the page you are on was weighed and not built: its lines
+      lead to other pages, and Back from one should return to the list. A
+      bell on Friends, or on every place, is the owner's to ask for.
+    - **The tab changes when you go further in** from a page kept in Home
+      (Check-ins, then one check-in's setup, is You's), as it does from Home
+      to a tracker.
+    - **The other sub-pages keep one parent's word** whatever opened them
+      (a tracker opened from Home reads "Trackers" and goes back to Home):
+      `nav.js#useBack`, as before.
+    - **Not in the iOS app** (iOS spec 00, I-145): its bell still opens
+      Notifications on the You tab, and Back there still shows You.
