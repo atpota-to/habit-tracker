@@ -124,6 +124,7 @@ export class World {
     this.mostCalls = 20000 // more than that is a run that never ends
     this.effects = 0
     this.fault = null
+    this.slow = null // (call) → how much longer its answer takes, in ms
     this.killAt = 0
     this.rule = null
     this.tokens = 0
@@ -232,7 +233,7 @@ export class World {
         if (kind === 'lost') return lost()
         if (kind === 'mute') return // applied, and never answered
         const out = kind === 'broken' ? { status: 500, html: true } : answer
-        this.after(4, () => {
+        this.after(4 + (this.slow?.(call) || 0), () => {
           if (gone()) return
           resolve({
             ok: out.status >= 200 && out.status < 300,
@@ -262,7 +263,8 @@ export class World {
         success: true,
         authenticated: true,
         user: { did: a.did, handle: a.handle },
-        capabilities: { spaces: a.backendSpaces, accountDeletion: a.serverCan },
+        capabilities: { spaces: a.backendSpaces, accountDeletion: a.serverCan, ...(a.terms == null ? {} : { terms: true }) },
+        ...(a.terms == null ? {} : { terms: { accepted: a.terms } }),
         grants: { collections: [], missingAppCollections: a.missing },
         ...(a.issuer ? { issuer: a.issuer } : {}),
         ...(a.pds && session.state !== 'reauth' ? { pds: a.pds } : {}),

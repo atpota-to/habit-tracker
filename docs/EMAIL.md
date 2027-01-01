@@ -47,7 +47,9 @@ keep acceptances at all. The gate asks when that number is below the app's
 
 - before `sql/034` is applied, nobody is asked;
 - offline, or when the read fails, nobody is asked;
-- nothing comes up over a page that is already drawn.
+- nothing comes up over a page that is already drawn. A launch that opened on
+  the saved session, whose last answer said the terms were accepted, and then
+  hears they are due, asks at the next launch.
 
 That makes it a record of agreement, not a lock. It cannot keep anyone out of
 their data, and it does not have to: the terms also say that using the app is

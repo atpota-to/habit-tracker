@@ -12,6 +12,13 @@
 //   idle → checking → clear
 //                   → holding → reloading | clear
 //
+// The check goes out before the app's code is here: index.html's head carries
+// UPDATE_CHECK_SCRIPT, which asks where this gate would and leaves what it
+// heard on the page (`early`), and the gate goes on from there. A launch that
+// draws from this device has little else to wait for (hooks/useAuth.js). A new
+// build can then be in charge of the page before the code that would hold for
+// it has run: the page reloads at once.
+//
 // It fails open, leaving the update to versionService as before (deferred
 // while busy): no service worker, an uncontrolled page (a first visit or a
 // hard reload is already the newest build), offline, the OAuth trip's way back
@@ -43,11 +50,15 @@ import { readCallbackQuery } from '../../oauth-client-backend.js'
 import { deferNextUpdate, reloadForUpdate } from './versionService.js'
 
 export const UPDATE_GATE_TIMINGS = {
-  // The forced check (fetching sw.js). It runs beside the session check,
-  // which holds the boot screen for its own round trip (8s at most).
+  // The forced check (fetching sw.js), from when it was asked.
   CHECK_MS: 4000,
-  // update() can resolve a beat before `updatefound` fires.
-  FOUND_GRACE_MS: 300,
+  // update() can resolve a beat before `updatefound` fires: this long from
+  // when it did. A new worker is the registration's `installing` before then
+  // (the Install algorithm's order, and Chromium's, 1 to 15 ms before the
+  // event), so this only has to outlast two tasks run in the other order; one
+  // later still is held for until the app is drawn (watchLate). Every launch
+  // with no update waits it out.
+  FOUND_GRACE_MS: 100,
   // The new worker precaching the build. Workbox fetches the changed files
   // one at a time, so this is about a round trip per file, and the entry,
   // the largest, is nearly always one of them; the rest are the screens the
@@ -68,6 +79,22 @@ export const UPDATE_GATE_TIMINGS = {
 const RELOAD_KEY = 'tracker-update-reload'
 // The reload's mark for the build it loads: { at, words }.
 const REVEAL_KEY = 'tracker-update-reveal'
+
+/** Where UPDATE_CHECK_SCRIPT leaves what it heard, on `window`. */
+export const UPDATE_CHECK_KEY = '__updateCheck'
+
+/**
+ * index.html's inline script, verbatim (scripts/check-shell.mjs fails if they
+ * drift): the forced check, asked as the page's head is read. It stands down
+ * where startUpdateGate does, so nothing is asked with no one to hold for it.
+ * It leaves, in the clock of performance.now():
+ *   at      when it asked
+ *   done    when update() was over, found or failed; 0 until then
+ *   asked   a promise of that
+ *   worker  the new worker, once `updatefound` has named it
+ *   taken   a new worker has taken control of the page
+ */
+export const UPDATE_CHECK_SCRIPT = `(function(){try{var w=navigator.serviceWorker;if(!w||!w.controller||navigator.onLine===false||/[?&](session|did|signin|error)(=|&|$)/.test(location.search))return;var t=Number(sessionStorage.getItem(${JSON.stringify(RELOAD_KEY)}));if(t>0&&Date.now()-t<${UPDATE_GATE_TIMINGS.LOOP_MS})return;var c={at:performance.now(),done:0,worker:null,taken:false},d=function(){c.done=performance.now()};w.addEventListener('controllerchange',function(){c.taken=true});c.asked=w.getRegistration().then(function(r){if(!r)return;c.worker=r.installing||r.waiting;r.addEventListener('updatefound',function(){c.worker=r.installing||c.worker});return r.update()}).then(d,d);window[${JSON.stringify(UPDATE_CHECK_KEY)}]=c}catch(e){}})();`
 
 let state = 'idle'
 let sealed = false
@@ -184,11 +211,20 @@ function takeReveal() {
   }
 }
 
-// Force a check; resolve whether a new worker is on its way, as soon as one
-// is: the browser's own check on navigation can be running already, and then
-// update() queues behind it and resolves only once that install has finished.
-async function detectUpdate(reg) {
-  if (reg.installing || reg.waiting) return true
+// The new worker on its way to this page, null for none. Between waiting and
+// in charge it is neither of the registration's two, so the one the early
+// check saw come is asked for itself.
+function incoming(reg, early) {
+  const seen = early?.worker
+  return reg.installing || reg.waiting || (seen && seen.state !== 'redundant' ? seen : null)
+}
+
+// Force a check, or go on with the one index.html asked; resolve whether a new
+// worker is on its way, as soon as one is: the browser's own check on
+// navigation can be running already, and then update() queues behind it and
+// resolves only once that install has finished.
+async function detectUpdate(reg, early) {
+  if (early?.taken || incoming(reg, early)) return true
   let found = false
   let onFound
   const foundNow = new Promise((resolve) => {
@@ -198,16 +234,19 @@ async function detectUpdate(reg) {
     }
   })
   reg.addEventListener('updatefound', onFound)
+  const since = (at) => performance.now() - at
   try {
     await Promise.race([
-      Promise.resolve()
-        .then(() => reg.update())
-        .catch(() => {}),
+      early
+        ? early.asked
+        : Promise.resolve()
+            .then(() => reg.update())
+            .catch(() => {}),
       foundNow,
-      sleep(UPDATE_GATE_TIMINGS.CHECK_MS),
+      sleep(UPDATE_GATE_TIMINGS.CHECK_MS - (early ? since(early.at) : 0)),
     ])
-    if (!found && !reg.installing && !reg.waiting) await sleep(UPDATE_GATE_TIMINGS.FOUND_GRACE_MS)
-    return found || !!(reg.installing || reg.waiting)
+    if (!found && !incoming(reg, early)) await sleep(UPDATE_GATE_TIMINGS.FOUND_GRACE_MS - (early?.done ? since(early.done) : 0))
+    return found || !!early?.taken || !!incoming(reg, early)
   } finally {
     reg.removeEventListener('updatefound', onFound)
   }
@@ -215,7 +254,7 @@ async function detectUpdate(reg) {
 
 // Hold until the new worker takes control (reload), dies or a budget runs out
 // (clear). Two budgets: INSTALL_MS while it downloads, then FINISH_MS.
-function hold(sw, reg) {
+function hold(sw, reg, early) {
   if (state === 'holding' || state === 'reloading') return Promise.resolve()
   heldHere = true
   setState('holding')
@@ -279,7 +318,7 @@ function hold(sw, reg) {
     }
     // The incoming worker, including one that appears after the hold starts.
     function track() {
-      const w = reg.installing || reg.waiting || null
+      const w = incoming(reg, early)
       if (!w || w === tracked) return
       if (tracked) tracked.removeEventListener('statechange', onState)
       tracked = w
@@ -290,6 +329,7 @@ function hold(sw, reg) {
     reg.addEventListener('updatefound', track)
     arm(UPDATE_GATE_TIMINGS.INSTALL_MS, () => finish(false, true))
     track()
+    if (early?.taken) finish(true) // it was quicker than the app's code
   })
 }
 
@@ -309,11 +349,11 @@ function watchLate(sw, reg) {
   lateDetach = detach
 }
 
-async function run(sw) {
+async function run(sw, early) {
   try {
     const reg = await sw.getRegistration()
     if (!reg) return
-    if (await detectUpdate(reg)) await hold(sw, reg)
+    if (await detectUpdate(reg, early)) await hold(sw, reg, early)
     else watchLate(sw, reg)
   } catch {
     if (state === 'holding') setState('clear')
@@ -324,9 +364,10 @@ async function run(sw) {
 
 /**
  * Start the gate; idempotent. main.jsx calls it at module scope, so the check
- * overlaps the session check. `opts` are for the check script: `sw` (a
- * ServiceWorkerContainer, null for none), `search` (location.search),
- * `online`, `storage` (sessionStorage), `reload`, `defer`, `now`.
+ * overlaps the session check; index.html has asked already. `opts` are for
+ * the check script: `sw` (a ServiceWorkerContainer, null for none), `early`
+ * (UPDATE_CHECK_SCRIPT's), `search` (location.search), `online`, `storage`
+ * (sessionStorage), `reload`, `defer`, `now`.
  */
 export function startUpdateGate(opts = {}) {
   if (state !== 'idle') return
@@ -361,6 +402,7 @@ export function startUpdateGate(opts = {}) {
   const sw = 'sw' in opts ? opts.sw : nav && 'serviceWorker' in nav ? nav.serviceWorker : null
   const search = 'search' in opts ? opts.search : win?.location?.search || ''
   const online = 'online' in opts ? opts.online : nav?.onLine !== false
+  const early = ('early' in opts ? opts.early : win?.[UPDATE_CHECK_KEY]) || null
   // Every reason to stand down is known now, so the boot screen never waits
   // on any of them.
   if (!sw || !sw.controller || !online || readCallbackQuery(search).found || readMark()) {
@@ -368,7 +410,7 @@ export function startUpdateGate(opts = {}) {
     return
   }
   setState('checking')
-  run(sw)
+  run(sw, early)
 }
 
 /**

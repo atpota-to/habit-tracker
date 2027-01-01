@@ -47,6 +47,13 @@
     <title>%APP_NAME%</title>
 
     <!--
+      The check for a new build: src/utils/updateGate.js UPDATE_CHECK_SCRIPT,
+      copied verbatim (scripts/check-shell.mjs fails if they drift). On a page
+      the service worker answered it asks for the newest sw.js at once, and the
+      update gate in the app’s code goes on from what it heard.
+    -->
+    <script>(function(){try{var w=navigator.serviceWorker;if(!w||!w.controller||navigator.onLine===false||/[?&](session|did|signin|error)(=|&|$)/.test(location.search))return;var t=Number(sessionStorage.getItem("tracker-update-reload"));if(t>0&&Date.now()-t<60000)return;var c={at:performance.now(),done:0,worker:null,taken:false},d=function(){c.done=performance.now()};w.addEventListener('controllerchange',function(){c.taken=true});c.asked=w.getRegistration().then(function(r){if(!r)return;c.worker=r.installing||r.waiting;r.addEventListener('updatefound',function(){c.worker=r.installing||c.worker});return r.update()}).then(d,d);window["__updateCheck"]=c}catch(e){}})();</script>
+    <!--
       Pre-paint theme: src/app/theme.js PREPAINT_SCRIPT, copied verbatim
       (scripts/design/check-tokens.mjs fails if they drift). Reads the cached
       System, Light or Dark choice ('ui-theme'), resolves System through

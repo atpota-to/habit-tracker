@@ -294,7 +294,10 @@ whichever account was asked about, **before the token is dropped**: in
 (`oauth-client-backend.js`; the same four in `BFFClient.swift`). An answer
 that doesn't say `authenticated`, true or false (a page of HTML with a 200, a
 wrong turn of a proxy), is no answer: nobody is signed out by it and nothing
-is cleared. On `DATA_DELETED`:
+is cleared. A launch of the web app may have opened on the saved session before
+the answer comes (never with a deletion held on this device); then it is read
+in `revalidate`, as on a running page, and no call carrying the token has gone
+before it. On `DATA_DELETED`:
 
 - if the token kept for that DID is no longer the refused one, nothing: a
   sign-in came between;
@@ -482,6 +485,7 @@ and the intents can ask it). It is false when
 | Asked by | When false |
 |---|---|
 | `trackerStore`: `enqueue`, `enqueueBatch`, `persist`, `flush`, `load` and what follows it (`syncAllConnections`) | nothing is written, queued, sent or read, and any page but the one deleting reloads, since what it shows is no longer so. Every mutation goes through them |
+| `spaceStore` and `groupStore`, before they keep what they know on the device | nothing is kept: a tab on its way out may still hear the end of something it asked |
 | a tab, on `pageshow` (kept in the back/forward cache) and `visibilitychange` | everything in memory is dropped and the page reloads: such a page hears no `storage` event |
 | **iOS**: also Apple Health copying, `ReminderSync`, the inbox's writer in the widget and the intents | §14 |
 

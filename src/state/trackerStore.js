@@ -600,6 +600,13 @@ function attachConnectivityListeners() {
   })
 }
 
+// The launch's session check, while it is out on a page drawn without waiting
+// for it (oauth-client-backend.js#settled): nothing is sent and no load begins
+// before it is answered, so what is tapped meanwhile goes once, as it then
+// stands, and the load knows where the host is. Null when none is.
+const checkOut = () => agent?.settled?.() || null
+const OVER = 'This session has ended'
+
 // Push pending writes, then pull fresh truth (order matters so a refresh can't
 // clobber not-yet-synced local changes).
 //
@@ -617,9 +624,12 @@ async function resync() {
   _lastResyncAt = Date.now()
   const gen = sessionGen
   const mine = (_resyncing = ++_resyncCount)
+  const asked = checkOut()
   try {
     await flush()
+    const stands = !asked || (await asked)
     if (gen !== sessionGen) return // another account's now, and it has its own
+    if (!stands) return loadFailed(OVER) // nothing of it can be read
     await load({ launch })
   } finally {
     if (gen === sessionGen && mine === _resyncing) {
@@ -854,6 +864,9 @@ let retries = 0
 // taken for one with nothing in it.
 export async function load({ launch = false } = {}) {
   if (_opening) await _opening // what the copy holds goes up first
+  const asked = checkOut()
+  const before = sessionGen
+  if (asked && !(await asked)) return void (before === sessionGen && did && loadFailed(OVER))
   if (!agent || !did || !mayWriteHere(did)) return
   // Offline there's nothing to read. A painted snapshot is already 'ready';
   // without one the store stays 'loading' rather than calling an account it
@@ -1048,8 +1061,7 @@ export async function load({ launch = false } = {}) {
     syncBskyGraph().catch(() => {})
   } catch (e) {
     if (gen !== sessionGen) return
-    if (state.status !== 'ready') set({ status: 'error', error: e.message, settledAt: Date.now() })
-    else set({ settledAt: Date.now() })
+    loadFailed(e.message)
   } finally {
     endLoad(token)
     if (retry && gen === sessionGen) {
@@ -1057,6 +1069,11 @@ export async function load({ launch = false } = {}) {
       if (!retries && state.retrying) set({ retrying: false })
     }
   }
+}
+
+// A load came back with nothing: what is on screen stays.
+function loadFailed(error) {
+  set(state.status === 'ready' ? { settledAt: Date.now() } : { status: 'error', error, settledAt: Date.now() })
 }
 
 // The running clock after a load. The PDS singleton is the source of truth
@@ -1904,6 +1921,7 @@ let _retryTimer = null
 let _retryWait = RETRY_MIN_MS // how long the next one waits
 let _signInFirst = false // the last pass was refused for the session or its grant
 const isOnScreen = () => typeof document === 'undefined' || document.visibilityState !== 'hidden'
+const SESSION_OVER = { code: 'FRONTEND_SESSION_INVALID' }
 const asksToSignIn = (e) => e?.code === 'FRONTEND_SESSION_INVALID' || e?.code === 'OAUTH_SESSION_MISSING' || (e?.code === 'SCOPE_MISSING' && !!e.base)
 function stopRetrying() {
   if (_retryTimer) clearTimeout(_retryTimer)
@@ -1943,6 +1961,11 @@ function writeLanded() {
 export function flush({ asks = false } = {}) {
   if (asks) _asked = true
   if (_opening) return _opening.then(() => flush()) // nothing leaves the queue before the copy is read with it
+  const out = checkOut()
+  if (out) {
+    const gen = sessionGen
+    return out.then((stands) => (stands ? flush() : void (gen === sessionGen && did && retryLater(SESSION_OVER))))
+  }
   if (!agent || !did || !mayWriteHere(did)) return Promise.resolve()
   if (_flushP) return _flushP
   const p = _drainOutbox().finally(() => {
@@ -3388,6 +3411,8 @@ function loggedInAnotherTab(w) {
 // milestone stays due, unmarked, for the next log that finds it met.
 let _sharing = false
 async function sendWaitingShares() {
+  const asked = checkOut()
+  if (asked && !(await asked)) return // one's words are put together once it can go
   if (_sharing || !agent || !did || !isOnline()) return
   const gen = sessionGen
   const tried = new Set()

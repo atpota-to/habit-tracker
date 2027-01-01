@@ -23,7 +23,9 @@
  *                 refused (whose row has the host's cid), is taken
  *   your host     the repo read straight from it, the backend taking over when
  *                 it says anything odd; a load after the launch's asks whether
- *                 the session stands, and applies nothing when it doesn't
+ *                 the session stands, and applies nothing when it doesn't;
+ *                 a launch drawn before its session check was answered reads
+ *                 and sends nothing until it is
  *   spaces        a space whose entries won't read keeps the ones held; a
  *                 launch reads the account once, its spaces with it, and a
  *                 set of spaces that changes after that is read too; each
@@ -349,6 +351,7 @@ class Host {
               },
             })
           : agent,
+      settled: () => device.checkOut,
       uploadBlob: async () => ({ data: { blob: null } }),
       com: {
         atproto: {
@@ -465,6 +468,7 @@ class Device {
     this.noDatabase = false // no IndexedDB at all
     this.beside = false // another tab is open on it, which saves what it has
     this.watched = false // the page has a `document`, and is on screen or not
+    this.checkOut = null // the launch's session check, still out (oauth-client-backend.js#settled): a promise of whether it stands
     this.clock = 0
     this.timers = [] // a page's timers of half a second and over: they run in pass()
   }
@@ -3565,6 +3569,115 @@ check('…and one that can’t be read waits', async () => {
   await p.refresh(p.phone)
   eq([p.phone.queued(), p.w.host.get(TIMER, 'self').category], [[], 'Writing'])
   p.close()
+})
+
+// ==== a launch whose session check is still out =================================
+async function gap() {
+  const w = world({ records: { [TC.number]: { water: WATER, tea: { ...WATER, name: 'Tea' }, old: { ...WATER, name: 'Old' } }, [TC.time]: { focus: { name: 'Focus', inputMethod: 'clock', visibility: 'public' } } } })
+  w.host.atHome()
+  const d = await w.device().open()
+  await d.store.logNumber(d.tracker(w.uri('number', 'water')), 2)
+  await d.settle()
+  d.close()
+  let answer
+  d.checkOut = new Promise((yes) => (answer = (stands) => ((d.checkOut = null), yes(stands))))
+  d.watched = true
+  await d.open({ settle: false })
+  for (let n = 0; d.state.status !== 'ready' && n < 400; n++) await wait(5)
+  Object.assign(w.host, { asked: [], writes: [] })
+  const taps = async () => {
+    const water = () => d.tracker(w.uri('number', 'water'))
+    for (let i = 0; i < 3; i++) await d.store.stepCounter(water(), 1)
+    await d.store.logNumber(d.tracker(w.uri('number', 'tea')), 4)
+    await d.store.clearDay(d.tracker(w.uri('number', 'tea')))
+    await d.store.deleteTracker(d.tracker(w.uri('number', 'old')))
+    await d.store.startClock(d.tracker(w.uri('time', 'focus')))
+    await d.store.startOccurrence?.('evening', '2026-10-18', 1)
+  }
+  return { w, d, answer, taps, water: w.uri('number', 'water') }
+}
+
+check('a launch whose session check is still out paints, reads nothing and sends nothing', async () => {
+  const g = await gap()
+  const { d, w } = g
+  eq(d.days(g.water), { '2026-10-18': 2 }, 'painted from the copy')
+  await g.taps()
+  eq(d.days(g.water), { '2026-10-18': 5 })
+  await d.look(false)
+  await d.look(true) // and whatever else asks for a pass or a load
+  d.events.fire('online')
+  d.store.refresh()
+  d.store.flush({ asks: true })
+  await d.pass(5000)
+  await wait(300)
+  eq([w.host.asked, w.host.writes], [[], []], 'nothing reached the host')
+  eq([d.state.loadedAt ?? null, d.state.settledAt ?? null, d.state.retrying ?? false], [null, null, false], 'and no load is said to have come back')
+  const queue = d.queued()
+  ok(queue.length > 3, `queued: ${queue}`)
+  g.answer(true)
+  await wait(100)
+  await d.settle()
+  eq(d.queued(), [])
+  const sent = w.host.writes.map(([kind, c, rkey]) => `${kind} ${c.split('.').pop()}/${rkey}`)
+  eq([...sent].sort(), queue, 'each went once, as it then stood')
+  eq([hostDays(w.host, g.water), d.days(g.water)], [{ '2026-10-18': 5 }, { '2026-10-18': 5 }])
+  ok(d.state.loadedAt && w.host.asked.includes('straight listRecords number') && !w.host.asked.some((x) => x.startsWith('proxied listRecords')), `then it is read, straight from its host: ${w.host.asked}`)
+  d.close()
+})
+
+check('…and when the session turns out to be over, still nothing, with the queue and the page kept', async () => {
+  const g = await gap()
+  const { d, w } = g
+  await g.taps()
+  const queue = d.queued()
+  const was = painted(d)
+  await wait(300)
+  g.answer(false)
+  await wait(300)
+  await d.pass(600_000)
+  eq([w.host.asked, w.host.writes], [[], []], 'nothing reached the host')
+  eq([d.queued(), painted(d)], [queue, was], 'the queue and what is drawn as they were')
+  eq([d.state.status, d.state.loadedAt ?? null, !!d.state.settledAt], ['ready', null, true], 'a load that didn’t come back')
+  d.close()
+  await d.open() // signed in again
+  await d.settle()
+  eq([d.queued(), hostDays(w.host, g.water)], [[], { '2026-10-18': 5 }], 'and all of it goes once signed in again')
+  d.close()
+})
+
+check('…nor a post, which says what is logged once it can go', async () => {
+  for (const stands of [true, false]) {
+    const { w, d, t } = await poster({ name: 'Read', inputMethod: 'note', visibility: 'public', share: share({ trigger: 'cadence' }) }, 'list')
+    await d.settle()
+    d.close()
+    let answer
+    d.checkOut = new Promise((yes) => (answer = (v) => ((d.checkOut = null), yes(v))))
+    await d.open({ settle: false })
+    for (let n = 0; d.state.status !== 'ready' && n < 400; n++) await wait(5)
+    for (const text of ['One', 'Two']) await d.store.addListEntry(t(), { text })
+    await d.store.deleteListEntry(t(), d.rows(t().uri).find((e) => e.value.note === 'Two'))
+    await wait(300)
+    eq(postsOf(w.host), [], 'none before the answer')
+    answer(stands)
+    await wait(100)
+    await d.settle()
+    eq(postsOf(w.host), stands ? ['New entry in Read: “One”'] : [], String(stands))
+    d.close()
+  }
+})
+
+check('…nor for an account the page has left by then', async () => {
+  for (const stands of [true, false]) {
+    const g = await gap()
+    await g.taps()
+    const queue = g.d.queued()
+    const { store } = g.d
+    g.d.close()
+    g.answer(stands)
+    await wait(300)
+    eq([g.w.host.asked, g.w.host.writes, g.d.queued()], [[], [], queue])
+    eq([store.getTrackerState().trackers.length, store.getTrackerState().settledAt ?? null], [0, null], 'nothing is put back')
+  }
 })
 
 check('a stop queued before clocks were noted is sent as it was', async () => {

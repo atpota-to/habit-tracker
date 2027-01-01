@@ -1058,6 +1058,67 @@ await check('one account’s host serving spaces says nothing of the next one’
   }
 })
 
+await check('a tab that hears its session’s answer after another signed the account out keeps nothing of its spaces or groups', async () => {
+  const all = device({ [`tracker-backend-session-${ME}`]: 'T' })
+  const known = {
+    [`tracker-spaces-${ME}`]: { supported: true, personal: null, groups: [{ uri: GROUP }], labelsBySpace: { [GROUP]: 'Crew km' } },
+    [`tracker-groups-${ME}`]: { mine: [MIRA], groups: { [MIRA]: { did: MIRA, handle: 'walkers.test', profile: { about: { name: 'Walkers' } } } } },
+  }
+  let out // what every call waits for (oauth-client-backend.js#_afterCheck)
+  const gone = async () => {
+    await out
+    throw new TypeError('Failed to fetch')
+  }
+  try {
+    for (const capabilities of [{ spaces: false }, { spaces: true, groups: true }]) {
+      for (const [k, v] of Object.entries(known)) all.set(k, JSON.stringify(v))
+      all.set(`tracker-backend-session-${ME}`, 'T')
+      const { S, G, D } = await load({ S: 'src/state/spaceStore.js', G: 'src/state/groupStore.js', D: 'src/state/deletionStore.js' })
+      D.pageStartsWith(ME)
+      let answer
+      out = new Promise((r) => (answer = r))
+      const client = { ...spacesClient(gone, gone), capabilities, settled: () => out }
+      const waiting = [S.initSpaces(client, ME), G.initGroups(client, ME)]
+      await tick()
+      eq(S.getSpaceState().labelsBySpace, { [GROUP]: 'Crew km' }, 'drawn meanwhile')
+      for (const k of [...all.keys()]) if (k.includes(ME)) all.delete(k) // the other tab's sign-out
+      out = null
+      answer(true) // the page is leaving, which reads as no answer
+      await Promise.all(waiting)
+      await tick()
+      eq([...all.keys()].filter((k) => k.includes(ME)), [], JSON.stringify(capabilities))
+    }
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
+await check('a device that last heard spaces don’t work says so again only once it has asked, and groups wait for that', async () => {
+  const all = device()
+  try {
+    for (const now of [true, false]) {
+      all.clear()
+      all.set(`tracker-spaces-${ME}`, JSON.stringify({ supported: false, personal: null, groups: [], labelsBySpace: {} }))
+      const { S, G, V } = await load({ S: 'src/state/spaceStore.js', G: 'src/state/groupStore.js', V: 'src/utils/spacesView.js' })
+      let answer
+      let out = new Promise((r) => (answer = r)) // the launch's session check, still out
+      const client = { ...spacesClient(LISTED.listSpaces), capabilities: { spaces: false, groups: false }, settled: () => out }
+      const waiting = [S.initSpaces(client, ME), G.initGroups(client, ME)]
+      await tick()
+      eq(V.spaceGate(S.getSpaceState()).state, 'checking', 'still out')
+      out = null
+      client.capabilities = { spaces: now, groups: now }
+      answer(true)
+      await Promise.all(waiting)
+      await tick(20)
+      const gate = V.spaceGate(S.getSpaceState())
+      eq([gate.state, gate.reason ?? null, G.getGroupState().status === 'off'], now ? ['ready', null, false] : ['off', 'backend', true], `spaces ${now ? 'on' : 'off'} now`)
+    }
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
 await check('spaces are off only when the host says it doesn’t know them; anything else leaves what was known', async () => {
   const all = device()
   const NO = {
