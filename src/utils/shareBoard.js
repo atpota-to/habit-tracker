@@ -167,7 +167,7 @@ export function boardSharePayload({ dashboard, widgets = [], trackers = [], entr
  * composing one: it stops at the first.
  */
 export function canShareBoard({ dashboard, widgets = [], trackers = [], entriesByTracker = {}, now = new Date() } = {}) {
-  if (!dashboard || inSpace(dashboard)) return false
+  if (!dashboard) return false
   return boardCharts(dashboard, widgets).some((w) => {
     const tracker = (trackers || []).find((t) => t.uri === w?.value?.tracker) || null
     return chartShareable(w, tracker, (tracker && entriesByTracker?.[tracker.uri]) || [], now)

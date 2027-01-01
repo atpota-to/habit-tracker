@@ -296,7 +296,7 @@ await check('shareBoard: Share is offered exactly where there is a post to compo
   const boards = {
     'the board': [all, true],
     'no board': [{}, false],
-    'one in a space': [{ ...all, dashboard: { ...weekly, space: SPACE } }, false],
+    'one in a space, its public charts': [{ ...all, dashboard: { ...weekly, space: SPACE } }, true],
     'one with no charts': [{ ...all, widgets: [] }, false],
     'off your profile only': [{ ...all, widgets: [on(mood)] }, false],
     'off your profile, then public': [{ ...all, widgets: [on(mood), on(run)] }, true],
