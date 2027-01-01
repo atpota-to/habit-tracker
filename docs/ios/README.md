@@ -3803,4 +3803,5 @@ What the research could not confirm without Xcode, and what the build found:
     and `ShellTests` were only parsed (`swiftc -frontend -parse`): not built, not run, not seen. The UI tests that
     were written against the check-in grouping now open `?group=checkin`; `testAreas` opens a plain `/trackers`. What
     to look at on a Mac is item 9 of [Next session](#next-session-start-here).
-  - The next free numbers: C-321 and I-152.
+  - The next free numbers, with what `main` had taken meanwhile (I-151, This year; I-152, Home with none to log by hand):
+    C-321 and I-153.

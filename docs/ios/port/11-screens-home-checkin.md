@@ -2088,7 +2088,10 @@ the one the snapshot was saved after, which knows the check-ins record:
    upcoming / paused card), the other check-ins as rows.
 4. If there is no hero: today's trackers (§3.5 `TodayTrackers`, sections
    `Still to log today`, `Logged today`); else `So far today`.
-5. Only projects: the `Your projects` row.
+5. Only projects: the `Your projects` row. (The web replaced it on
+   2027-01-01 with a state for every account that has trackers and none to
+   log day by day, Books alone among them: `Your trackers` over the card
+   `Nothing to log each day yet`. Not carried: 00, I-152.)
 6. Mondays: `A new week`.
 7. Before noon: the `Last night` card.
 8. No check-ins at all: `Set up a check-in` text button.

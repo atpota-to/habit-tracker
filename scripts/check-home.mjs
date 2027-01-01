@@ -5,7 +5,9 @@
 // Garden log put off), and the states the artboards don't draw (nothing due,
 // a random moment waiting, a weekly count, no check-ins at all, done for the
 // day), and a measured Run and Weight in each viewer's units (P8.1, D-24,
-// D-25). A workout (P8.5, D-28) on Home and on the Trackers row and tile
+// D-25), and trackers with none to log day by day (spec §10.57: which
+// accounts it is, who is listed and in what order, the card's words). A
+// workout (P8.5, D-28) on Home and on the Trackers row and tile
 // (boardTiles.js, over trackerPage.js#workoutWeek): "27.5 km this week",
 // its goal's and its streak's words, its day's distance, "Done, 2 runs" in
 // the ledger. Pure Node, no browser: `node scripts/check-home.mjs`.
@@ -624,6 +626,43 @@ check('today: auto-tracked trackers are never "to log"; the split holds still fo
   eq(names(H.steadySplit(after, new Map()).todo).includes('Stretch'), false, 'unpinned, it sorts as usual')
 })
 
+check('trackers and none to log day by day: they are listed, over the card that says what would wait here', () => {
+  const at = '2026-10-18T20:20'
+  const quiet = (variant) => H.nothingByHand(stateOf(variant, at, at))
+  // The owner's account of 2027-01-01: one tracker, Books, and check-ins that ask nothing.
+  const books = stateOf('library,only:Books', at, at)
+  eq(names(H.nothingByHand(books)), ['Books'])
+  const c = H.homeCheckins(books)
+  eq([c.hasCheckins, c.hero, c.upcoming, c.others.length, c.catchUps.length], [true, null, null, 0, 0], 'the check-ins are there and have nothing to ask')
+  eq(H.todayTrackers(books).todo, [], 'Books is never "still to log today"')
+  eq(names(quiet('library,only:Books+Films,no-checkins')), ['Books', 'Films'], 'with no check-ins too')
+  // One that counts itself and a project; only projects (once "Your projects", a row that only pointed to Trackers).
+  eq(names(quiet('connected,only:Posts+Kitchen reno')).sort(), ['Kitchen reno', 'Posts'])
+  eq(names(quiet('only:Kitchen reno')), ['Kitchen reno'])
+  // One to log by hand: today's lists hold it, and the rest stay off Home.
+  eq([quiet('artboard'), quiet('only:Water'), quiet('library'), quiet('connected')], [null, null, null, null])
+  eq(quiet('library,only:Books+Water'), null)
+  // A game's row opens its page and it is listed as "to log", so it counts as one.
+  eq(quiet('depth,only:Darts'), null)
+  // None live is another state's: Nothing to track yet, every tracker archived.
+  eq([quiet('no-trackers'), quiet('all-archived')], [null, null])
+  // An archived one is never listed; one past the free limit is, in check-in
+  // order then the store's (Water is the morning's).
+  const two = stateOf('library,only:Books+Water', at, at)
+  const put = (name, over) => ({ ...two, trackers: two.trackers.map((t) => (t.value.name === name ? over(t) : t)) })
+  eq(names(H.nothingByHand(put('Water', (t) => ({ ...t, value: { ...t.value, archivedAt: '2026-10-18T10:00:00Z' } })))), ['Books'])
+  eq(names(H.nothingByHand(put('Water', (t) => ({ ...t, overLimit: 'trackers' })))), ['Water', 'Books'])
+  // The words: a heading for the list, then what is missing, what to do, one action.
+  eq(H.NOTHING_BY_HAND, {
+    heading: 'Your trackers',
+    title: 'Nothing to log each day yet',
+    text: 'Make a tracker for something you do most days. Then log it here in one tap, or let a check-in ask you about it.',
+    action: 'New tracker',
+  })
+  ok(Object.isFrozen(H.NOTHING_BY_HAND))
+  ok(!Object.values(H.NOTHING_BY_HAND).some((w) => /[—!]/.test(w)), 'no em dash, no exclamation mark')
+})
+
 check('ledger caption says when space trackers are left out', () => {
   const st = stateOf('no-checkins', '2026-10-18T20:20', '2026-10-18T20:20')
   eq(H.weekLedger(st).caption, 'Every tracker, Monday to Sunday')
@@ -640,6 +679,7 @@ check('model is total on empty input', () => {
   eq(H.newWeekReadings({ now: new Date('2026-10-19T08:00') }), [])
   eq(H.todayTrackers({ now }), { todo: [], done: [], all: [] })
   eq(H.steadySplit(null, null), { todo: [], done: [] })
+  eq([H.nothingByHand(), H.nothingByHand({}), H.nothingByHand({ trackers: null })], [null, null, null])
   eq(H.weekLedger({ now }).empty, true)
   eq(H.friendsToday(null, now), [])
   eq(H.homeCheckins({ config: null, now: new Date('nope') }).hasCheckins, false)
