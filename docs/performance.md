@@ -1,7 +1,7 @@
 # Speed: what was measured, what was done, what is left
 
 Written 2027-01-01, from a study of the web app, the backend, the index and the
-iOS app. Read it before starting speed work: most of the list in "What is left"
+iOS app, and brought up to the second round of work the same day. Read it before starting speed work: most of the list in "What is left"
 has been measured already, and several ideas that look good were tried and
 shown not to be.
 
@@ -21,6 +21,8 @@ are not what a stopwatch would say on your phone. **Nothing was tried in Safari,
 on a real phone or with a real account.**
 
 ## What was done
+
+### The first round (P22.1 to P22.5)
 
 | | Before | After |
 |---|---|---|
@@ -64,6 +66,60 @@ How, in the order they matter:
 Found on the way and mended: Undo did nothing in the built app from 2026-10-20
 to this work (plan, session log).
 
+### The second round (P22.8 to P22.12)
+
+Each row compares the build before it with all of it together. The rows that
+share a name with one above were measured with other delays, so read them
+within a row.
+
+| | Before | After |
+|---|---|---|
+| Opening the app again, 1 year, the session check answering in 0.65 s | 0.86 s | 0.34 s |
+| The same on a phone | 1.48 s | 1.10 s |
+| The same where the server never answers | 8.7 s | 0.8 s |
+| Launch after a deploy that changed 41 files, 100 ms and 9 Mbps | 7.5 s | 4.0 s |
+| The same at 150 ms and 1.6 Mbps | 11.4 s, and the old build | 8.2 s, the new one |
+| A shared tracker opened by a stranger, slow 4G, phone | 5.2 s | 3.8 s |
+| A shared challenge, its name, then complete, the same | 5.0 s, 6.2 s | 3.9 s, 5.2 s |
+| Saving a book with 500 on the shelf | 0.97 s | 0.42 s |
+| Adding a book with a large cover, slow 4G | 9.3 s | 1.3 s |
+| Opening Books, 15 covers from Bluesky's hosts | 2.5 MB | 0.6 MB |
+| Nine journal photos looked at again | 3.2 s, 1.4 MB | 1.6 s, nothing fetched |
+| Requests at a launch with two trackers on one long source | 104 | 60 |
+| A 440-person group's challenge board, on the server | 17 s | 6 s |
+
+How:
+
+1. **The app opens on the saved session** and asks the server about it beside
+   the page (`hooks/useAuth.js#opensAhead`); nothing carrying the token is sent
+   until it has answered (`oauthClient.settled()`). The check for a new build
+   starts in `index.html`'s head.
+2. **An update's files are asked for six at a time**, and the worker is one file,
+   so the browser's look for a new one is one round trip where it was three
+   (`public/sw-install.js`).
+3. **Public pictures are kept on the device for 30 days** once shown, each
+   checked against the hash its address names, so photos and covers open at once
+   and offline (`public/sw-pictures.js`). Small faces and covers are Bluesky's
+   small copies where it hosts the account (`utils/bskyPictures.js`), and new
+   covers and profile pictures are kept at the size they are drawn.
+4. **A book or film is on the shelf when the host has taken it**, and the library
+   is read again behind it. A save counts only the days it changed.
+5. **A connected tracker's source is read once for every tracker on it, and not at
+   all when nothing in it changed** (`state/countedSources.js`), from the third
+   launch on: the first two read it whole, to be sure of the mark.
+6. **A launch reads only what each group wrote, and your own confirmation.** Its
+   members are read by the screens that show them. A space is read from 28 places
+   at once and at most 6 at any one host, so a host that hangs costs its own
+   members alone.
+7. **A public page's first reads begin from its address**, in a 1 KB script before
+   the app's code is here (`app/earlyReads.js`), what the address allows at once
+   is asked at once, and a person's host and profile are remembered for five
+   minutes. `/s` is kept at the edge for a day.
+
+Three faults of the library as it was before went with it: a save whose read
+behind it failed took the book off the shelf, an edit could write over what the
+other app had changed meanwhile, and a film's records could be half saved.
+
 ## What is left, in order
 
 "Gain" is what the second reader of each finding could reproduce with the work
@@ -74,15 +130,8 @@ L longer.
 
 | What | Gain | Effort |
 |---|---|---|
-| **The app opens before the session check answers.** Signed-in people look at the loading shape until `/oauth/session` replies, though their data is on the device. Draw at once, check beside it. Care: the terms step, changed grants, and what an ended session shows over a drawn page. | 0.65 s off every launch, up to 4 s on a connection that hangs | M |
-| **The iOS app's launch: the same, and direct reads.** It waits up to 8 s for the same check, reads everything through the server, and reads twice with a space. Its drain doesn't try again by itself either. | 0.3 to 0.6 s usually, 8 s at worst; entries 2 to 15 s sooner | M each |
-| **Saving a book or film waits for the whole library to be read again**, and the saved book vanishes from the shelf if that read fails. Show what was written, then read. | a fault first; a few hundred ms now that the library is read straight from the host | S |
-| **A book's cover is fetched, and sent, at full size after Add is pressed.** Ask for a sized one. | 9.3 s to 1.3 s on slow 4G for a large cover, 1 to 1.5 s for a usual one | S |
-| **Shelf covers and journal photos are downloaded whole at each launch.** Small covers from Bluesky's picture host, the rest kept by the service worker. | up to 3 MB each time Books opens, up to 950 KB a photo | S, then M |
-| **A connected tracker reads its whole source again on every launch.** One read for every tracker on a collection, and none when nothing in the repo has changed. | up to 40 background calls a launch for each | M |
-| **The service worker fetches an update's files one at a time.** Six at a time, for updates only, failing whole on any bad answer. | 1.7 s off at 50 ms, 2.5 s at 100 ms, after an ordinary merge | M |
-| **Groups: a launch reads every member of every group.** Read only the group's own records until its page opens; then up to 32 readers at a time rather than 8. | about 2,600 requests to 150 for someone in five groups; a 440-person group's page 10 s to 3 or 4 s | M |
-| **A stranger opening a shared link loads the whole app first.** Start the page's reads from the address at once, then give visitors an entry of their own. | on slow 4G a tracker in 2.3 s rather than 5.4 s, 1 s of it from the first step | M, then L |
+| **The iOS app's launch: open on the saved session, as the web does, and direct reads.** It waits up to 8 s for the session check, reads everything through the server, and reads twice with a space. Its drain doesn't try again by itself either. | 0.3 to 0.6 s usually, 8 s at worst; entries 2 to 15 s sooner | M each |
+| **A stranger opening a shared link loads the whole app first.** The page's reads start from the address now; what is left is an entry of its own for visitors, without the store and the sign-in. Care: a held deletion, a sign-in's return and the update gate must always get the whole app. | on slow 4G a tracker in 2.3 s rather than 3.8 s and the landing drawn 1.6 s sooner, 0.3 to 0.5 s on fast 4G, at best | L |
 
 ### Smaller, and cheap
 
@@ -92,16 +141,12 @@ L longer.
 | Home reads a whole feed page each time it opens, for a strip of names: keep the last one | 8 requests a visit, and the strip stops blinking | S |
 | Someone else's tracker with metrics reads their whole history in series: take it from the index | 4 to 6 s of waiting tiles to one read | M |
 | A profile's tiles wait for its slowest read | 700 to 350 ms | M |
-| Remember a person's host and profile for a few minutes | 100 to 150 ms a page about someone | S |
-| Challenge and check-in pages read in series what the address allows at once | 0.8 s on a shared link on slow 4G | S |
 | Ticking a box in the import sheet redraws every workout in it | 1 s to 0.25 s a tap with 500 files, little at 50 | S |
 | A custom board works each chart out five times on a phone | 0.6 s to 0.27 s to open one of 12 charts | S |
 | The emoji sheet redraws 400 cells for each letter | a letter in 40 ms rather than 96 | S |
 | A check-in's record is read back before each of its writes | a third of a check-in's requests, nothing to see | S |
-| Profile pictures are sent at up to 2,048 px | 700 KB or more to about 100 KB each time one is drawn | S |
 | Code in the first file that it doesn't need: legal words, unused primitives, the deletion service, the composer | 68 KB less, about 0.3 s on slow 4G | M |
 | Deleting a tracker with years of logs sends one request an entry: 200 at a time | 1,000 entries in seconds, not 3.4 minutes, in the background | M |
-| Bluesky faces asked for at 1,000 px to draw 32 | 8 KB a face | S |
 | iOS: the copy's writer spends most of its time on quoting | 228 to 54 ms of work a log at 5 years | S |
 | iOS: a HealthKit wake reads the whole account first and can run out of time | copying finishes in the background | M |
 | Photos are sent as text, a third bigger than they are | 0.5 s a photo on a slow line | S |
@@ -139,6 +184,22 @@ Supabase, so it is the owner's to approve.
 
 ### Gaps this work leaves
 
+- **A visitor's loading shape comes about a quarter of a second later on slow 4G**
+  (3.5 to 3.7 s), since the page's own files and reads share the line with the
+  app's first file; the page itself is there 1.2 s sooner. An entry of their own
+  for visitors would mend it.
+- **A browser opened cold asks for `sw.js` late**: full Chromium two and a half to
+  three and a half seconds after it is told to, so a cold start can wait the
+  check's four seconds out, and with slow files the old build is drawn first. It
+  was so before, and worse.
+- **A launch still waits for the look for a new build**, a round trip and a tenth
+  of a second. Giving it up would mean drawing the old build first: a decision,
+  not work.
+- **A tap before the first read has landed** counts on from the figure this device
+  holds, so it can write over what another device logged since. It was so before;
+  the page is up sooner now, so there is a little longer to do it in.
+- **A group's answer over 4.5 MB**, about 7,100 rows in one call, is more than
+  Vercel sends. It was so before.
 - **Two tabs, one record, a slow request**: a write already on its way in one tab
   can land after a newer one the other tab queued and sent. It was so before. The
   other ways two tabs could write over each other are mended; this one needs a lock
@@ -161,6 +222,12 @@ Supabase, so it is the owner's to approve.
 
 ## Looked at and left alone
 
+- **The repo's revision as the sign that a connected source hasn't changed.**
+  Every log moves it, so it would hardly ever have saved a read: the proofs for
+  the source's own first and last key are asked for instead.
+- **Keeping a picture without holding up a new build.** Chromium keeps the old
+  worker until the answer it passes on has ended, so only cutting that answer
+  short (after 2 s, with a build waiting) lets the new one in.
 - **Skipping the read when the account hasn't changed.** The mark a host gives
   for that moves with every Bluesky like and post, so it rarely helps, and it
   lets the device and the host disagree quietly. An unchanged read now redraws
@@ -186,6 +253,15 @@ Supabase, so it is the owner's to approve.
 - An `OPTIONS` to the backend: `Access-Control-Max-Age: 7200`.
 - Signed in, the network panel: `listRecords` going to your own host.
 - An iPhone with the app installed: launch, log offline, come back online.
+- Signed in, with the network slowed: the page is up before `/oauth/session` has
+  answered, and nothing else goes to the backend with the token until it has.
+- `/sw.js`: one file of about 35 KB that imports nothing.
+- `/s?title=x` asked twice: the second answer a `HIT`, and still one after five
+  minutes.
+- A tracker's address in a private window: the directory and `getRecord` asked
+  before `/app.js` has come, and neither asked twice.
+- The first real film saved (one `applyWrites` for its records), and a large
+  group's page, for 429s and `partial`.
 
 The first deploy still renames nearly every file, once. Take a bad deploy back
 with a revert, not a force push.

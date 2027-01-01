@@ -576,6 +576,11 @@ PDS, your own public records straight from the browser with no sign-in
   (`tracker-backend-did`), and the accounts this device has signed in with
   (`utils/accounts.js`, `tracker-accounts`, public fields only); a switch moves
   the pointer and reloads, since every per-account cache is keyed by DID.
+  An answer about a session that another tab has signed out of or forgotten meanwhile is
+  written down nowhere (`_leftHere`), and a tab that finds its account's token gone removes
+  what its launch wrote before it reloads (`deletionStore.js#takeBack`; where the session
+  ended by itself, `ended` in the accounts list, only the cached profile), since a browser
+  tells each tab a moment late what another removed.
   The iOS app signs in through the same BFF: the callback may hand the
   session to an address listed exactly (`backend/lib/config.js`,
   `nativeRedirectKind`), a claimed https one (`NATIVE_HTTPS_REDIRECTS`, an
@@ -923,8 +928,10 @@ each is for, so change the two together.
   can't install a build that has the file (`vercel.json`; data-map §5.5). The
   precache names what `/app.js` holds (`vite.config.js#entryAsBuilt`), so a worker
   installing while another build goes out fails its install rather than keep that
-  build's entry; a test server that rewrites `/app.js` must rewrite the hash in
-  `sw.js` too. An update asks for its files six at a time and a first install one at a
+  build's entry; a test server that rewrites `/app.js` must rewrite its hash in
+  `sw.js` too: the one that reads `integrity:"sha384-…"`, not the first `integrity:`, which
+  is Workbox's own (with the wrong one the worker never installs, and nothing says so). An
+  update asks for its files six at a time and a first install one at a
   time (`public/sw-install.js`); any answer that isn't the build's own file fails the
   whole install, which goes on at the next launch from the files it has, so
   `/index.html` must never redirect.
@@ -1023,7 +1030,7 @@ server and the web, not in the iOS app:
 "Accepting the terms and the account's email", below. Phase 19 is link
 previews (P19.1, D-44): "Link previews", below. Phase 21 is levels
 (P21.1 to P21.4, D-46): "Leveling", below. Phase 22 is speed
-(P22.1 to P22.5): `docs/performance.md` has what was measured, what was done
+(P22.1 to P22.12): `docs/performance.md` has what was measured, what was done
 and what is left, in order; read it before any work on speed.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -1807,7 +1814,9 @@ book's `hiveId` comes from Bookhive's
 own search), one record per book and one list item per film per list. A save shows what the
 host answered and counts only
 the days it changed (`syncLibraryCount`'s `was`), then the library is read again behind it,
-which counts the rest; an edit names the version its form was made from, so the host
+which counts the rest; given while that tracker's source is being asked about or read, it
+is counted when that ends (`trackerStore#syncOver`); an edit names the version its form was
+made from, so the host
 refuses a save over what the other app changed meanwhile. A cover is kept at about 800 px,
 and one in a list is Bluesky's small copy where the account is on one of Bluesky's hosts
 (`utils/bskyPictures.js`), else the host's own file. Stars are half stars, 1 to 10 in the
@@ -1964,7 +1973,9 @@ still get a
 real identity. Display is **per-field fallback** (`utils/profile.js#effectiveProfile`):
 the custom record wins field by field, else the Bluesky profile (the session for
 your own, `getProfiles` or a public `getRecordFromPds` read for others); blob refs
-resolve through `hooks/useAvatarUrl.js`. Offline-first like every singleton:
+resolve through `hooks/useAvatarUrl.js` (a picture imported from Bluesky from Bluesky's
+own address, and from the account's host where that one doesn't draw). Offline-first like
+every singleton:
 `trackerService.loadProfile`, `trackerStore.saveProfile` (merge-write; a `null`
 field clears it; the blob is uploaded first, then the record rides the outbox),
 `importBskyProfile` (copies the Bluesky record, re-referencing its blob CIDs) and
