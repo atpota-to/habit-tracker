@@ -253,6 +253,12 @@ check('friends: quiet words never claim a quiet day the AppView can’t see', ()
   eq(H.friendsQuiet({ ...base, online: false, people: [{ did: 'x' }] }), '', 'offline keeps the people already read')
   eq(H.friendsQuiet({ ...base, loading: true, people: [{ did: 'x' }] }), '', 'a read running again keeps them')
 })
+check('a quiet day read a moment ago is said again while it is read again, and never over midnight', () => {
+  const at = (h, m) => +new Date(2026, 9, 18, h, m)
+  eq([at(20, 19), at(20, 16), at(20, 14), null].map((t) => H.quietStands(t, new Date(2026, 9, 18, 20, 20))), [true, true, false, false])
+  eq(H.quietStands(at(23, 59), new Date(2026, 9, 19, 0, 1)), false)
+  eq(H.quietStands(at(20, 20) + 40_000, new Date(2026, 9, 18, 20, 20)), true, 'the minute Home goes by is behind the clock')
+})
 
 check('pick challenge: active, ending soonest, joined first', () => {
   const now = new Date('2026-10-18T20:20')
