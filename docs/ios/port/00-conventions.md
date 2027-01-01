@@ -935,8 +935,8 @@ screen's file that failed once be asked for again (web spec §10.69,
 `utils/chunkFiles.js`): that is the web's build and its loader, and the app
 has neither.
 
-**Times of day, 12-hour or 24-hour (2027-01-01; web D-60, plan Phase 34, web
-spec §10.70).** Not carried (I-161). The web prints a time as `4:47 PM` until
+**Times of day, 12-hour or 24-hour (2027-01-01; web D-61, plan Phase 35, web
+spec §10.71).** Not carried (I-161). The web prints a time as `4:47 PM` until
 the account picks 24-hour, in a `Time format` row under `Units`; the specs
 quote its times as they were, `16:47`, and the app prints those. On the web
 `checkin.js`, `dates.js` and `feedItem.js` no longer have `hhmm`, nor
@@ -5588,7 +5588,7 @@ day" at the end.
   it already has, and the sheet's picks. **Default: (a)**, until they can be built and seen on a Mac.
   Touches 10, 11, 12, 13.
 
-**Times of day** (web D-60, plan P34.2, 2027-01-01)
+**Times of day** (web D-61, plan P35.2, 2027-01-01)
 
 - **I-161 12-hour times, and the setting.** On the web since 2027-01-01 (the
   owner: "i think time should default to be formatted in 12 hour time rather
@@ -5615,7 +5615,7 @@ day" at the end.
 
 ## Review notes
 
-**Times of day, 12-hour or 24-hour (2027-01-01; web D-60, plan P34.1).** The
+**Times of day, 12-hour or 24-hour (2027-01-01; web D-61, plan P35.1).** The
 front matter says what the web changed and that none of it is carried. §8:
 I-161 new. No Swift changed. The exporters were run with Node 22 and wrote
 one line: `workout-import.json` names where its block sits in

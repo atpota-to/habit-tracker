@@ -205,7 +205,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
     { id: 'theme', group: 'device', title: 'Theme', value: themeWord(theme), ...opens('theme') },
     // Metric or Imperial (D-24): until the account chooses, the device's region.
     { id: 'units', group: 'device', title: 'Units', value: when(unitsWord(unitsOf(p))), ...opens('units') },
-    // How a time of day is written (D-60); the clock itself is always this device's.
+    // How a time of day is written (D-61); the clock itself is always this device's.
     { id: 'timeFormat', group: 'device', title: 'Time format', value: when(timeFormatWord(timeFormatOf(p))), ...opens('timeFormat') },
     { id: 'keys', group: 'device', title: 'Keyboard shortcuts', value: onOffWord(keyboardShortcuts), ...opens('keys') },
     full && canVibrate() ? { id: 'haptics', group: 'device', title: 'Vibrate on a tap', value: when(onOffWord(p?.haptics !== false)), ...opens('haptics') } : null,

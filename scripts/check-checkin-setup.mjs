@@ -16,7 +16,7 @@ import * as S from '../src/utils/checkinSetup.js'
 import { setTimeFormatViewer } from '../src/utils/timeOfDay.js'
 
 // The times below are written as the artboards write them (20:30); how each reads
-// by default, 8:30 PM, is check-time-format's (D-60).
+// by default, 8:30 PM, is check-time-format's (D-61).
 setTimeFormatViewer('24h')
 
 let passed = 0

@@ -389,7 +389,7 @@ accessibility tree).
                      the device's language, en-GB or en-US, the account's left unset). The
                      file name ends -units-<s> (-units-imperial, -units-device-imperial)
 --time-format <f>    how times of day are written: 12h | 24h (timeFormat in the account's
-                     preferences, D-60). Without it there is no key and the app writes them
+                     preferences, D-61). Without it there is no key and the app writes them
                      12-hour. The file name ends -<f>
 --stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
                      configured (no subscription), supporter (an active one), appstore
