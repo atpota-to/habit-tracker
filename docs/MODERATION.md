@@ -215,8 +215,10 @@ hides each account's content from the other **on this app's surfaces only**.
   half (`subject_did = viewer`) is read from the AppView, and kept in memory
   for two minutes, so someone who blocks you while you are in the app can show
   here for that long (`feedService.blocks`, `utils/blockMemory.js`; a pull or a
-  Try again asks at once, and nothing of anyone's shows while the answer is out
-  or after one that failed). Every surface passes
+  Try again asks at once). Nothing in a feed or a thread, nor on a page about
+  one person, shows while the answer is out or after one that failed; Home's
+  names and the challenge surfaces are drawn by the last one and ask again
+  behind it. Every surface passes
   the store's list, with `localOutgoing` once the store's blocks are known
   (`hooks/useOwnRecords#ownBlockRead`; until then, after a failed first load,
   the AppView's rows of who you blocked count too): the global, following

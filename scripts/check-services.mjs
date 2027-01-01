@@ -1532,6 +1532,76 @@ await check('a screen about someone waits until it is known who blocked you, and
   eq(open(SAM).result.known, false)
 })
 
+await check('a page about one person never goes by a block read from before the last two minutes, and stays as it is while it is open', async () => {
+  const saved = Date.now
+  let at = saved()
+  let status = 200
+  let rows = []
+  let hold = null
+  let asked = 0
+  const answer = async (table) => {
+    asked++
+    if (hold) await hold.until
+    return status === 200 ? { data: rows, error: null } : { data: null, error: { message: '503' } }
+  }
+  const out = () => {
+    hold = {}
+    hold.until = new Promise((go) => (hold.go = () => ((hold = null), go())))
+    return hold
+  }
+  globalThis.__world = { people, sync: { online: true }, store: people({ status: 'ready', loadedAt: 1, blocks: [] }), supabase: appView(answer) }
+  Date.now = () => at
+  const M = await load({ Blocks: 'src/hooks/useChallengeBlocks.js', Kept: 'src/utils/blockMemory.js', React: 'react' }, HOOKED)
+  const open = (did) => {
+    const h = M.React.renderHook(() => M.Blocks.useBlockedBy(ME, did))
+    h.render()
+    return h
+  }
+  try {
+    const mira = open(MIRA)
+    await tick()
+    eq([mira.result.known, asked], [true, 1])
+    at += M.Kept.BLOCKS_MS - 1
+    eq([open(MIRA).result.known, asked], [true, 1], 'the next page within two minutes, at once')
+    // Sam blocks you, and his page is opened an hour on.
+    at += 3600_000
+    rows = [{ did: SAM }]
+    const wait = out()
+    const sam = open(SAM)
+    eq([sam.result.known, sam.result.blocked, sam.result.busy], [false, false, true], 'an hour-old answer is none')
+    mira.render()
+    eq(mira.result.known, true, 'the page that was open stays')
+    wait.go()
+    await tick()
+    eq([sam.result.known, sam.result.blocked], [true, true])
+    at += 3600_000
+    status = 503
+    const again = open(MIRA)
+    await tick()
+    eq([again.result.known, again.result.failed], [false, true], 'nor is it after a read that failed')
+    status = 200
+    again.result.retry()
+    await tick()
+    eq([again.result.known, again.result.failed], [true, false])
+    // One that took longer than that to come is this page's own answer.
+    at += 3600_000
+    const slow = out()
+    const late = open(MIRA)
+    at += M.Kept.BLOCKS_MS + 1
+    slow.go()
+    await tick()
+    eq([late.result.known, late.result.failed], [true, false])
+    // A board is drawn by the last answer, and asks again behind it.
+    at += 3600_000
+    const board = M.React.renderHook(() => [...M.Blocks.useChallengeBlocks(ME)])
+    board.render()
+    eq(board.result, [SAM])
+    await tick()
+  } finally {
+    Date.now = saved
+  }
+})
+
 await check('someone’s profile: each part lands as it is answered, and nothing of theirs is asked for until the page says', async () => {
   const waits = {}
   const asked = []
