@@ -3985,11 +3985,13 @@ What the research could not confirm without Xcode, and what the build found:
   - The typed idea in the tests and the previews is "Language drills": "Language practice" is one of the catalogue's
     now, so typing it presses that chip.
   - Checked on Linux: TrackerKit's whole suite. Before `main` was merged in, 6268 tests with the four
-    `TypedNumberTests` issues Linux always has and no other. Over `main` merged in, 6274 tests with 17 issues: those
-    four, and 13 that `main` brought and this change has no part in, all in `LexiconFixtureTests` and
-    `LensRoundTripTests` and all about `precision`, the key the web's D-54 added to the number and dataset lexicons
-    with no Swift beside it (I-155; that session's entry above says nothing was compiled or run). Whoever takes I-155
-    up mends them: the lens needs `precision` on a number tracker and on a form's `#field`, and its `#precision` def.
+    `TypedNumberTests` issues Linux always has and no other. Over `main` merged in, 6274 tests with 34 issues: those
+    four, and 30 that `main` brought and this change has no part in, all in `LexiconFixtureTests` and
+    `LensRoundTripTests`. 13 are about `precision`, the key the web's D-54 added to the number and dataset lexicons
+    with no Swift beside it (I-155; that session's entry above says nothing was compiled or run), and 17 about
+    `tile`, the key the web's D-58 added to the six tracker lexicons the same way (I-159). Whoever takes I-155 or
+    I-159 up mends them: the lens needs `precision` on a number tracker and on a form's `#field` with its
+    `#precision` def, and `tile` on every tracker with its list of values.
   - **First on a Mac:** build the app, run `FirstRunViewModelTests`, `NewTrackerViewModelTests`, `ChoosingTests`,
     `SuggestionTests`, `IntelligenceServiceTests` and `SuggestionsUITests`, then look at first run (the chips' second
     line in both themes and at the largest text size, More ideas on iPhone and iPad, the last step's lines) and New

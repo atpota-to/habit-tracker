@@ -5556,9 +5556,9 @@ changed; §7: C-323 new. Carried in full, on Linux. The core: `YearGoal`,
 kinds' ideas and the templates follow the web, every expectation from
 `ideas.json` or a run of the web's modules; the package's suite passed but
 for the four `TypedNumberTests` issues Linux always has, and over `main`
-merged in it has 13 more that are `main`'s own: the lexicons' `precision`
-(web D-54, I-155) has no lens yet, which `LexiconFixtureTests` and
-`LensRoundTripTests` say. The app: the chip's
+merged in it has 30 more that are `main`'s own: the lexicons' `precision`
+(web D-54, I-155; 13) and `tile` (web D-58, I-159; 17) have no lens yet,
+which `LexiconFixtureTests` and `LensRoundTripTests` say. The app: the chip's
 second line (`ChipToggle`'s `sub`), More ideas as group chips
 (`IdeasStepView`), the line under a pick (`SetupStepView`) and New tracker's
 ideas (`NewTrackerSteps`) were written and parsed (`swiftc -frontend
