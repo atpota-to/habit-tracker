@@ -12,7 +12,9 @@
 //   size      32 | 36 | 40 (default) | 44 (DD5's feed) | 60 | 76; any other
 //             size warns in dev and draws at 40
 //   src       an image; the initials show while it loads or if it fails. Up
-//             to 44 a Bluesky avatar is asked for at 128 px, then as it is
+//             to 44 a Bluesky avatar is asked for at 128 px, then as it is;
+//             larger, as it is, then at 128 px, which the browser may still
+//             hold with no connection
 //   label     give the avatar its own name (role="img"); leave it out when
 //             the person's name is printed beside it, which is almost always
 //   tone      'neutral' (default) | 'ink' (your own row in standings, D13)
@@ -34,7 +36,8 @@ export function initialsOf(name = '') {
 }
 
 export default function Avatar({ name, initials, size = 40, src, label, tone = 'neutral', className, style }) {
-  const picture = usePicture(size <= SMALL ? smallFace(src) : null, src)
+  const small = smallFace(src)
+  const picture = usePicture(...(size <= SMALL ? [small, src] : [src, small]))
   const text = initials ?? initialsOf(name)
   const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' }
   if (import.meta.env?.DEV && !SIZES[size]) console.warn(`Avatar: size ${size} is not one of ${Object.keys(SIZES).join(', ')}; drawing at 40.`)
