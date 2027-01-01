@@ -41,11 +41,12 @@ fi
 say "restarting on $new"
 docker compose stop host
 docker compose up -d host
-docker compose up -d console
+docker compose up -d gate console
 
 if out=$(wait_healthy 90); then
 	sed -i "s/^GROUP_HOST_VERSION=.*/GROUP_HOST_VERSION=$new/" .env
 	say "up: $out"
+	check_gate
 	exit 0
 fi
 

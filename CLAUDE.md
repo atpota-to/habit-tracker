@@ -39,9 +39,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-46, all
-  decided but D-43's group size (D-36's, D-43's and D-45's numbered details
-  are defaults). Ask the owner rather than guessing an undecided one.
+- `docs/design/decisions.md`: product decisions D-1 to D-47, all
+  decided but D-43's group size (D-36's, D-43's, D-45's and D-47's numbered
+  details are defaults). Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
 The Multitrack UI (and before it GRAIN and the Observatory) was deleted in the
@@ -149,7 +149,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `ethogram-groups`, and where New group starts groups since then. This folder is the
   source: change a file here and send it, never on the droplet. Its
   `README.md` says where it stands, and the one rule it puts on everything
-  else: nothing of ours sets a cookie for `.ethogram.app`.
+  else: nothing of ours sets a cookie for `.ethogram.app`. `names.cjs` is what a
+  group there may not be called and `gate.cjs` holds every app to it (D-47;
+  Status, "Atmosphere Groups").
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
@@ -272,7 +274,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   order, a hex colour, a caller's kind never changing a tracker's mark, the
   pickers' words and rules in `utils/pickers.js`);
   people `check-friends`,
-  `check-groups` (its dates are en-GB's; a challenge's window inside one
+  `check-group-names` (what a group may not be called under our domain, the
+  gate's calls and limit, the backend's copy, the Caddyfile's and
+  `env.example`'s lists), `check-groups` (its dates are en-GB's; a challenge's window inside one
   month runs again in processes started in en-US, ja-JP and fa-IR),
   `check-spaces` (also the space declarations' parity with
   `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
@@ -2443,6 +2447,19 @@ the set is asked for its parts instead (`backend/lib/config.js`). Starting a
 group, a waiting request, invites sent and deleting a group are group-host's own
 methods, not the spec's, so another host may not have them.
 
+**Names under our domain** (D-47; `docs/GROUPS.md`, `group-host/README.md`
+"Names nobody may take"). A group on our host may not have an address or a name
+that is offensive or passes for us, a company or a sign-in page.
+`group-host/names.cjs` holds every rule (pure, CommonJS, no imports), and
+`backend/lib/group-names.js` is the same bytes: change one, copy it over the
+other. It is read by the gate in front of the host (`group-host/gate.cjs`, a
+container of its own, for every app and the host's console, with five new groups
+a day for one person) and by `/groups/rpc` and `/groups/act`, which refuse with
+`InvalidHandle` or `NameNotAllowed`. A host's new call that names a group goes
+into `names.cjs#CALLS` and the Caddyfile's list. `check-group-names` holds all of
+it together; given names, it prints what each gets. The gate is not on the
+droplet yet (`docs/SETUP.md`'s status).
+
 State is `state/groupStore.js` over `services/groupService.js`, all over the
 network, never the outbox; a failed read keeps what was there and says so. UI:
 `/friends/groups` lists your groups, invites and Find a group
@@ -2459,7 +2476,8 @@ until there are some. `sql/031` teaches account deletion and the daily session
 sweep about groups: after any re-run of `028`, run it again, then `032`, or the sweep takes
 every group session. Moderation (reports to a group, a queue, labels) is left to
 the host's tools; a group's `!takedown` labels are honoured on read. Checks:
-`check-atgroups`, and `check-groups` in the backend's `npm run check`. Preview:
+`check-atgroups`, `check-group-names`, and `check-groups` in the backend's `npm
+run check`. Preview:
 `--groups` (a fake host; brings `--spaces`), `--group-session` (signed in as the
 group), `group:longrun`, `group:walkers`.
 

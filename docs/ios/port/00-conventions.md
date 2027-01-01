@@ -397,6 +397,17 @@ package's `SettingsRowsTests` and `YouSettingsTests` pass there (48 tests),
 and the two app files (`ChoiceCard.swift`, `SettingsRowsView.swift`) were
 only parsed (`swiftc -frontend -parse`), not built, run or seen.
 
+**Group names under our domain (2027-01-01; web D-47, plan P23.1).** Carried. A
+group started on our host is refused an address or a name that is offensive or
+passes for an official one, by the host's gate and by the backend
+(`docs/GROUPS.md`, "Names under our domain"). The app has no rules of its own:
+it says what came back. `atgroups.js#groupErrorWords` has three words more
+(`AtGroups.errorWords`): `InvalidHandle`, `That address can’t be used here. Try
+another.`; `NameNotAllowed`, `That name can’t be used here. Try another.`;
+`RateLimitExceeded`, `That’s too many for now. Try again later.` And
+`NewAtGroupForm.jsx` goes to the name for a name refused
+(`NewAtGroupState.Landing.refused(Field?)`; 13 §6.7).
+
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9, web spec §10.51).** Not carried (I-145). The owner sent a recording of
 the web on a phone: Home's bell opened Notifications, the You tab lit up,
@@ -4656,6 +4667,12 @@ under "You" at the end.
 ---
 
 ## Review notes
+
+**Group names under our domain (2027-01-01; web D-47).** The front matter says
+what the web changed; it is carried, in `AtGroupWords.swift`,
+`NewAtGroupState.swift` and `NewAtGroupModel.swift`, and 13 §6.7 says it. No new
+ruling or question. `export-trackerkit-data.mjs` was run and wrote nothing. The
+next free numbers stay 311 for a ruling and 146 for an owner question.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

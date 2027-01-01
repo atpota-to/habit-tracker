@@ -2592,8 +2592,10 @@ handle: {address}.{domain}`); `About it (optional)`; `Who can join`; the checkbo
 What’s in it is for its members.` over `SpaceCopy.notEncrypted`. The foot's line
 is `why`: offline first, then the host's refusal, then the field that is wrong
 once Make was pressed. `create()` answers `.fix(.name | .address)`, focus going
-to it (an address that is taken or that the host won't have comes back here,
-with everything typed still there), `.open(did:)` after the toast `{name} is
+to it (an address that is taken, or an address or a name that isn't allowed
+here, comes back to its own field, with everything typed still there:
+`HandleTaken` and `InvalidHandle` to the address, `NameNotAllowed` to the name;
+web D-47), `.open(did:)` after the toast `{name} is
 made.`, on to the group's page, or `.stay`. A second press while one is out does
 nothing. There is no half-made page: a try after a lost answer finds the address
 taken. Leaving asks by the group's own name (`leaveTitle`).
