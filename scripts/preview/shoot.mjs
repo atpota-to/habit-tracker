@@ -1138,9 +1138,14 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
       repo.del(body.collection, body.rkey)
       return ok({ commit: { cid: 'bafyreipreviewdel', rev: '1' } })
     case 'com.atproto.repo.applyWrites': {
-      // A new film's records (Delete account's batches are deletion.mjs's).
+      // A new film's records, an import's days and a deleted tracker's entries
+      // (Delete account's batches are deletion.mjs's).
       const results = (body.writes || []).map((w) => {
-        if (w.$type !== 'com.atproto.repo.applyWrites#create') throw new Error(`The preview's applyWrites takes creates, not ${w.$type}`)
+        if (w.$type === 'com.atproto.repo.applyWrites#delete') {
+          repo.del(w.collection, w.rkey)
+          return { $type: 'com.atproto.repo.applyWrites#deleteResult' }
+        }
+        if (w.$type !== 'com.atproto.repo.applyWrites#create') throw new Error(`The preview's applyWrites takes creates and deletes, not ${w.$type}`)
         const row = repo.put(w.collection, w.rkey, w.value)
         return { $type: 'com.atproto.repo.applyWrites#createResult', uri: row.uri, cid: row.cid, validationStatus: 'valid' }
       })
@@ -1163,6 +1168,13 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
       // thrown error that would trip the console-error check.
       return ok({})
   }
+}
+
+/** A request as the fakes read it: one that sends a picture as itself, as the JSON that endpoint takes too. */
+function inJson(req) {
+  const encoding = req.headers()['content-type'] || ''
+  if (!encoding.startsWith('image/')) return req
+  return Object.assign(Object.create(req), { postData: () => JSON.stringify({ blob: req.postDataBuffer()?.toString('base64'), encoding }) })
 }
 
 const accountRepo = (other, { state, repos }) => (state.repos[other.did] ??= makeRepo({ did: other.did, records: repos?.[other.did] || {} }))
@@ -2291,7 +2303,7 @@ async function main() {
     // --first-load fail: the collections whose first read has failed, per target.
     const firstLoadSeen = new Set()
     await context.route(`**${BFF_PATH}/**`, async (route) => {
-      const req = route.request()
+      const req = inJson(route.request())
       const url = new URL(req.url())
       const xrpc = req.headers()['x-xrpc-method']
       // --first-load: the account's own reads fail (each collection's first)
