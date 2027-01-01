@@ -46,7 +46,12 @@ function usePart(did, { on, ask = '', nonce, always = false, none }, read) {
   const have = useRef(null) // the question last answered
   useEffect(() => {
     const question = `${did} ${ask}`
-    if (!on || !did || (!always && have.current === question)) return undefined
+    if (!on || !did) return undefined
+    if (!always && have.current === question) {
+      // Asked something else and back before that came: what is here answers it.
+      setState((prev) => (prev.reading ? { ...prev, reading: false } : prev))
+      return undefined
+    }
     let alive = true
     let failed = false
     setState((prev) => (prev.did === did ? { ...prev, reading: true } : { did, value: none, landed: false, reading: true, failed: false }))

@@ -1651,6 +1651,19 @@ await check('someone’s profile: each part lands as it is answered, and nothing
   for (const k of Object.keys(waits).filter((n) => /count|supporters/.test(n))) waits[k]()
   await tick()
   eq([h.result.followerCount, h.result.followingCount, h.result.countsKnown, h.result.anyone], [210, 9, { followers: true, following: true }, true], 'less the two either side of a block with you')
+  // Someone blocked and let go of again before the new figures are in: the ones
+  // on screen are right, and nobody waits for others.
+  const was = world.store
+  world.store = people({ ...was, blocks: [...was.blocks, block('did:plc:jo')] })
+  h.render()
+  await tick()
+  eq(h.result.waiting.counts, true)
+  world.store = was
+  h.render()
+  await tick()
+  for (const k of Object.keys(waits).filter((n) => /count|supporters/.test(n))) waits[k]()
+  await tick()
+  eq([h.result.waiting.counts, h.result.followerCount], [false, 210])
   // Another tab asks for what it draws and nothing again; back, nothing.
   let n = asked.length
   opts = { ...opts, show: 'check-ins' }
