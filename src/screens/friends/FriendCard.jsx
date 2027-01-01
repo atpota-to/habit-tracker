@@ -303,7 +303,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
         badge={
           supporter || (metaInHeading && words.meta) ? (
             <>
-              {supporter && <SupporterBadge size="xs" />}
+              {supporter && <SupporterBadge size="xs" name={name} own={mine} />}
               {/* " · " as the line it repeats: a hidden span is a block of its own, so a comma would read " , ". */}
               {metaInHeading && words.meta && <span className="sr">{` · ${words.meta}`}</span>}
             </>

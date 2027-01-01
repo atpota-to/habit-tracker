@@ -1,4 +1,4 @@
-// What a group may not be called where its address is under our domain (D-47):
+// What a group may not be called where its address is under our domain (D-48):
 // the rules (group-host/names.cjs, and the backend's copy of it), the calls
 // they are asked of, the settings that name the same things, and the gate that
 // asks them on the droplet (group-host/gate.cjs) in front of a host in memory.

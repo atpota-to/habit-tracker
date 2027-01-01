@@ -71,7 +71,7 @@ on a server of its own) — plus **Supabase**.
   only. Its first group, `community.ethogram.app`, was started in its console
   and resolves, and `GROUP_HOST_URL` points the app at it. Not yet tried: New
   group from the app with a real account.
-- ⬜ **The gate on that host** (D-47, 2027-01-01): what refuses an offensive or
+- ⬜ **The gate on that host** (D-48, 2027-01-01): what refuses an offensive or
   an official-looking group name from any app. Written, not on the droplet yet:
   `group-host/README.md`, "Putting the gate in". Until then only our backend
   refuses them, so our app does and the host's console and other apps don't.

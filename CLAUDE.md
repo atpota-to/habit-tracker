@@ -39,8 +39,8 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-47, all
-  decided but D-43's group size (D-36's, D-43's, D-45's and D-47's numbered
+- `docs/design/decisions.md`: product decisions D-1 to D-48, all
+  decided but D-43's group size (D-36's, D-43's, D-45's, D-47's and D-48's numbered
   details are defaults). Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -66,7 +66,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
-    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1),
+    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
     loading screen in each page's own shape; `splash.js`, the switch of the
     splash it is where nobody is known; `useBootReveal.js` its hand-off
@@ -150,7 +150,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   source: change a file here and send it, never on the droplet. Its
   `README.md` says where it stands, and the one rule it puts on everything
   else: nothing of ours sets a cookie for `.ethogram.app`. `names.cjs` is what a
-  group there may not be called and `gate.cjs` holds every app to it (D-47;
+  group there may not be called and `gate.cjs` holds every app to it (D-48;
   Status, "Atmosphere Groups").
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
@@ -346,7 +346,15 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   policy's lines); the free limits
   `check-limits` (`utils/limits.js`: what counts, what stays in use, the 30
   days, unknown answers, the words; and the store over a fake host: what it
-  refuses, what it never does); trackers suggested from the account's
+  refuses, what it never does); Support the app `check-support`
+  (`utils/supportPitch.js`, D-47: which plans are offered and which is
+  chosen, an amount in words, "$5" in every locale, the yearly saving, the
+  button and the line under it, the trackers and boards in use, the card's
+  line, who is shown the card and who the row, the words of a supporter
+  badge's sheet, "no ads" never up front or among what support gives, the
+  privacy policy still making the promise; the service and the hook keeping
+  the prices through a failed read; the harness's `--prices`); trackers
+  suggested from the account's
   other apps `check-app-suggestions` (`utils/appSuggestions.js`: the
   catalogue, a suggestion by the dates inside the records, teal.fm's two
   collections and Rocksky as one, what is already tracked, the words, how
@@ -452,6 +460,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   or one read: `hold:alex/listRecords` holds a page's entries while its record
   answers), `--referral`, `--share`,
   `--stripe`, `--limits <trackers>[/<boards>]` (the free limits, D-43),
+  `--prices usd|cents|jpy|monthly|failed|none` (what the plans cost in that
+  answer, D-47: made-up figures, the real ones are Stripe's),
   `--report`, `--terms accepted|due|fail` (the step that asks
   an account to accept the terms; without it nobody is asked), `--email
   kept|news|unconfirmed|none|fail` (a backend that keeps addresses:
@@ -957,7 +967,8 @@ Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
 is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
 Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
 apps. Phase 16 is Trackers opening on the board (D-39). Phase 18 is the
-free limits (D-43): "Free limits", below. Phase 20 is trackers suggested
+free limits (D-43): "Free limits", below; P18.8 (D-47) is where Support the
+app is offered, its prices and its badge: "Supporters", below. Phase 20 is trackers suggested
 from the account's other apps (D-45), on the web only: "Suggested from your
 other apps", below. Phase 17 is the terms
 step and the account's email address (P17.1, P17.2, D-40, D-41), on the
@@ -1879,9 +1890,13 @@ invite to a challenge, open on Bluesky), then Trackers | Check-ins | Badges
 `trackerapp_follow_records` resolved through `getProfiles`) or straight off their
 PDS, and each part says it is coming online while the AppView is dark. The
 **supporter badge** reads the public `trackerapp_supporters` view (`did` and
-`status` only, `sql/027`; `feedService.loadSupporterSet`, `hooks/useSupporters.js`) and shows beside names
+`status` only, `sql/027`; `feedService.loadSupporterSet`, `hooks/useSupporters.js`) and shows after names
 on feed cards, replies, the leaderboard, You and the profile head
-(`screens/you/SupporterBadge.jsx`).
+(`screens/you/SupporterBadge.jsx`): a mark with no word
+(`ui/icons.jsx`'s `supporter`), in ink, a button named Supporter whose press
+opens what it means (`app/overlays.js#openSupporter`,
+`screens/you/SupporterSheet.jsx`, signed out too; D-47), and the mark alone
+(`still`) inside a row that is itself a link.
 
 **Custom profile (own your identity).** A singleton **`app.ethogram.profile`**
 record (rkey `self`, consumer-ignored) mirroring `app.bsky.actor.profile`
@@ -2265,15 +2280,32 @@ the DIDs that support now, the union of every provider (`lib/supporters.js`:
 `isActiveNow`, `mergeEntitlement` and `claimEntitlement` are the SQL's JS
 twins, a parity contract;
 016's table, with its Stripe ids, kept private as `trackerapp_supporters_016`).
-The authenticated `status` endpoint answers `{ active, tier, source, sources }`
-and `appStoreConfigured`. UI: the Support the app row on You and Settings opens
-a sheet (Monthly, Yearly, Patreon; once you are one, Manage your support while
-a Stripe plan counts and Stripe is offered, or Manage on Patreon for a Patreon supporter:
-`useSupportInfo.js#supportSheetChoice`; one who supports only through the App
-Store is told to change it in their Apple Account's settings; hidden when none
-is set up and you aren't one); Stripe returns to
+The authenticated `status` endpoint answers `{ active, tier, source, sources }`,
+`appStoreConfigured` and `prices`, what the two plans cost, read from Stripe
+by the backend and kept ten minutes (`lib/stripe.js#planPrices`; never a
+price id, and null for a plan it couldn't read). UI (P18.8, D-47; spec §6
+"Free limits and Support the app", §10.52; web only, iOS spec 00's I-146):
+someone who isn't a supporter has the Support card on You (after the badges)
+and at the top of Settings (`screens/you/SupportCard.jsx`: the price, and how
+much of what is free is in use, a slot per tracker,
+`screens/shared/TrackerSlots.jsx`) and, from 1000px, a Support the app link
+over the sidebar's account (`ui/shell/Sidebar`'s `support`); a supporter has
+neither, only Settings' Support the app row. Each opens the Support sheet
+(`screens/settings/SupportSheet.jsx`): how the app is paid for, what is free,
+what support gives with a preview of your name wearing the badge, the plans
+as a radio group with Stripe's prices, one priced button, Patreon as a quiet
+link; once you are one, Manage your support while a Stripe plan counts and
+Stripe is offered, or Manage on Patreon for a Patreon supporter
+(`useSupportInfo.js#supportSheetChoice`; one who supports only through the
+App Store is told to change it in their Apple Account's settings). Nothing is
+shown when none is set up and you aren't one. `utils/supportPitch.js` holds
+the rules and every word (pure; `check-support`); `hooks/useSupportPitch.js`
+has `useSupportPlaces()` (who is shown what, over `useSupportReading()`,
+which asks the server nothing: what the shell draws must not add a request to
+a launch) and `useSupportPitch()`. "No ads" is never the opening or among
+what support gives: nobody is shown one. Stripe returns to
 `/settings?support=…` (`hooks/useSupportReturn.js`); the badge is under Public
-profiles.
+profiles. Preview: `--stripe configured --limits 12/2`, `--prices`.
 
 **Free limits** (P18, D-43; `docs/SUPPORTERS.md`, "The free limits"). Without
 supporting the app, so many active trackers and custom boards can be used at
@@ -2293,7 +2325,7 @@ rule 19). **The app enforces it and the server refuses no write**, since the
 outbox drops a refused write for good. `createTracker`, `createDashboard` and
 `toggleArchive` can refuse (null, null, `{ ok: false }`); `useRoom()` says what
 is left. UI: `screens/shared/LimitNote.jsx`, the Support sheet as an app overlay
-(`openSupport`), spec §6 "Free limits". iOS has the same rules and words
+(`openSupport`), spec §6 "Free limits and Support the app". iOS has the same rules and words
 (`Util/Limits/`, held to `utils/limits.js` by `Fixtures/limits.json`; iOS spec
 00, C-304), and Siri, widgets and Apple Health go by them: change one, change
 both. Group size on our own host is open (P18.6). Preview: `--limits 5/1`, `--stripe ended`.
@@ -2447,7 +2479,7 @@ the set is asked for its parts instead (`backend/lib/config.js`). Starting a
 group, a waiting request, invites sent and deleting a group are group-host's own
 methods, not the spec's, so another host may not have them.
 
-**Names under our domain** (D-47; `docs/GROUPS.md`, `group-host/README.md`
+**Names under our domain** (D-48; `docs/GROUPS.md`, `group-host/README.md`
 "Names nobody may take"). A group on our host may not have an address or a name
 that is offensive or passes for us, a company or a sign-in page.
 `group-host/names.cjs` holds every rule (pure, CommonJS, no imports), and

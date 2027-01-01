@@ -1,6 +1,6 @@
 /**
  * The gate: what stands in front of the group host for the calls that give a
- * group an address or a name (D-47; README.md, "Names nobody may take").
+ * group an address or a name (D-48; README.md, "Names nobody may take").
  *
  * group-host's own rule is a list of whole addresses nobody may take. This adds
  * the rest, in names.cjs, and how many groups one person may start in a day. It

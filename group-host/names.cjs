@@ -1,6 +1,6 @@
 /**
  * What a group may not be called where its address is under our domain
- * (D-47; README.md, "Names nobody may take").
+ * (D-48; README.md, "Names nobody may take").
  *
  * Two files hold these bytes: this one, which gate.cjs reads on the droplet,
  * and backend/lib/group-names.js. Change one and copy it over the other

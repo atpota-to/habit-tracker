@@ -67,7 +67,7 @@ section is what is done about that.
 group-host has one rule of its own for names: an address that is, word for word, in
 `GROUP_HOST_RESERVED_ADDRESSES` can't be taken. That stops `support` and lets by
 `ethogram-support`, `paypal-login` and any slur, and nothing reads a group's name. So the
-rules are ours (D-47), in `names.cjs`, kept in two places:
+rules are ours (D-48), in `names.cjs`, kept in two places:
 
 - **The gate** (`gate.cjs`), on the droplet. Anyone with an Atmosphere account may start a
   group here from any app, so this is the one that holds.

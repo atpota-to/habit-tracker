@@ -234,7 +234,7 @@ remembers either way, so the invite stays gone.
 ## Names under our domain
 
 A group started on our own host gets an address under `ethogram.app`, so an
-offensive one, or one that passes for a bank or for us, would be ours (D-47).
+offensive one, or one that passes for a bank or for us, would be ours (D-48).
 `group-host/names.cjs` holds the rules for the address and for the group's
 name; `group-host/README.md`, "Names nobody may take", says what they refuse
 and how to change them. They are read twice:
