@@ -258,20 +258,25 @@ async function save(did, fields) {
   const may = () => !given && mine() && mayWrite(did)
   const notHeld = () => void (mine() && behind.add(did))
   if (!may()) return notHeld()
-  if (Date.now() >= downUntil) {
+  let again = true
+  while (Date.now() >= downUntil) {
     try {
-      for (;;) {
-        const done = await writeRows(did, fields, may)
-        if (done === 'stored') return void (behind.delete(did), unread.delete(did))
-        if (done === 'left') return notHeld()
-        stored.delete(did) // the rows went from under it: all of them again
+      const done = await writeRows(did, fields, may)
+      if (done === 'stored') return void (behind.delete(did), unread.delete(did))
+      if (done === 'left') return notHeld()
+      stored.delete(did) // the rows went from under it: all of them again
+    } catch (e) {
+      stored.delete(did)
+      // One the browser dropped (Safari does, as it puts a page to sleep) is
+      // made again at once, over a new connection.
+      if (again && e?.name !== 'QuotaExceededError' && e?.code !== 'TIMEOUT') {
+        again = false
+        continue
       }
-    } catch {
       // No room, or a database that won't open or answer. Left alone for a
       // while, so that what changes meanwhile isn't worked out for nothing.
       given = true
       downUntil = Date.now() + AGAIN_MS
-      stored.delete(did)
     }
   }
   if (!mine() || !mayWrite(did)) return notHeld()

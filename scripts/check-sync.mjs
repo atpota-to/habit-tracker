@@ -113,6 +113,7 @@ class FakeIndexedDB {
     this.missing = false // the database won't open
     this.done = null // (name, keys written) => {}: a transaction has been kept, and nobody told yet
     this.bad = {} // the same three, and `mute` (never an answer), for the copy alone
+    this.cut = 0 // so many writes to the copy are aborted, as by a browser putting the page to sleep
   }
   is(how, name) {
     return !!this[how] || (name === COPY && !!this.bad[how])
@@ -182,6 +183,7 @@ class FakeIndexedDB {
             for (const [k, v] of this[at]) next.set(k, v)
             try {
               for (let i = 0; i < work.length; i++) work[i]()
+              if (at === 'copy' && wrote.length && this.cut && this.cut--) throw Object.assign(new Error('aborted'), { name: 'AbortError' })
             } catch (e) {
               tx.error = e
               tx.onerror?.()
@@ -1965,6 +1967,26 @@ check('…nor where localStorage has no room to say so', async () => {
   await d.store.stepCounter(d.tracker(uri), 1)
   await d.settle()
   eq(hostDays(w.host, uri), { '2026-10-18': 3 })
+  d.close()
+})
+
+check('a save the browser dropped is made again at once, and nothing is given up for it', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = w.device()
+  d.room = 600
+  await d.open()
+  await d.store.stepCounter(d.tracker(uri), 1)
+  await d.settle()
+  d.idb.cut = 1
+  await d.store.stepCounter(d.tracker(uri), 1)
+  await d.settle()
+  eq([hostDays(w.host, uri), d.queued()], [{ '2026-10-18': 2 }, []], 'sent')
+  d.close()
+  // Nothing but the copy to go by.
+  d.online = false
+  await openHeld(w, d)
+  eq(d.days(uri), { '2026-10-18': 2 }, 'painted')
   d.close()
 })
 

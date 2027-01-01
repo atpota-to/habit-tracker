@@ -471,9 +471,10 @@ than the one last stored are written, all in one transaction.
   is shown. So a tap on the first paint builds on every tap before it, wherever
   the page was closed. One gap is accepted: a page that ends within that tenth
   of a second while another tab has sent the op it queued.
-- **One that can't be brought up to date is given up, never left behind.** With
-  no room, or a database that doesn't open or answer (5 seconds; 3 at launch,
-  15 offline), saves go to `localStorage` as one value
+- **One that can't be brought up to date is given up, never left behind.** A
+  save the browser dropped is made once more at once. With no room, or a
+  database that doesn't open or answer (5 seconds; 3 at launch, 15 offline),
+  saves go to `localStorage` as one value
   (`tracker-cache-v2-<did>`) for a minute; where that won't take it either, the
   next op that lands empties the value, which says there is no snapshot (the
   rows go, where there is no room even for that): the next launch is a new
