@@ -54,7 +54,7 @@ import BootScreen from './BootScreen.jsx'
 import PublicLayout from './PublicLayout.jsx'
 import { useRouteFocus } from './useRouteFocus.js'
 import { useHeadingTitle } from '../hooks/useDocumentTitle.js'
-import { APP_NAME } from '../constants/app.js'
+import { APP_NAME, APP_STAGE } from '../constants/app.js'
 import s from './Shell.module.css'
 
 function useAccount() {
@@ -143,6 +143,7 @@ function AppShell({ booting, tabs, children }) {
           as="aside"
           label="App"
           appName={APP_NAME}
+          stage={APP_STAGE}
           items={items4}
           current={current}
           currentSub={currentSub}
