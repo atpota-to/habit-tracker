@@ -16,7 +16,7 @@
 
 // The date the pages take effect, printed at the top of Privacy and Terms:
 // the day they went live. Move it on with every change to their words.
-export const POLICY_DATE = 'December 31, 2026'
+export const POLICY_DATE = 'January 1, 2027'
 
 // Which terms an account is asked to accept (D-40): the app asks once, and
 // the server keeps the version and POLICY_DATE with the acceptance
@@ -58,7 +58,7 @@ export const PRIVACY = [
     '**Deleting:** you can delete a tracker, an entry, or your {app} data as a whole (Settings, under [[Delete account|/settings/delete-account]]). Copies other services already made may remain.',
     '**Your account host’s policy:** your account host’s own privacy policy covers how it stores your account.',
     '**Books and films:** a Books tracker saves the books you add as Bookhive records, and a Films tracker saves the films you log, your stars and reviews as Popfeed records, in your account, where those apps read them. They’re public whatever the tracker’s own setting, and deleting the tracker leaves them there: remove a book or a film in {app} or in those apps.',
-    '**Suggestions from your other apps:** a tracker can count records another app keeps in your account, such as songs you played, books you finished or links you saved. When you set {app} up in a browser, or make a tracker there that counts from another app, the app looks at which kinds of records your account holds and reads the most recent of a few of them, so it can suggest trackers. These are public records already. The request goes through our server to your account host, and we keep none of what comes back. Nothing is made until you pick a suggestion.',
+    '**Suggestions from your other apps:** a tracker can count records another app keeps in your account, such as songs you played, books you finished or links you saved. When you set {app} up in a browser, or make a tracker there that counts from another app, the app looks at which kinds of records your account holds and reads the most recent of a few of them, so it can suggest trackers. These are public records already. The app asks your account host for them, in part through our server, and we keep none of what comes back. Nothing is made until you pick a suggestion.',
   ]],
   ['h', 'Keeping data out of public view'],
   ['p', 'You can keep some data off the public network by putting it in your personal private space, or in a private space you share with people you choose. Private spaces are new, so this works only if your account host offers them. Only a space’s members can read what’s in it, and none of it goes into our index of public records. **It isn’t encrypted.** Your account host, each member’s account host, and any app a member signs in to can read it. To show you a shared space, our server reads it from each member’s account host on your behalf, and it doesn’t keep a copy.'],
@@ -115,7 +115,7 @@ export const PRIVACY = [
   ['p', 'A backup you make of the device, to iCloud or a computer, holds the app’s settings and a few small things kept with them, such as your check-in times, the names of your private spaces, the accounts listed here, a timer that’s running, a note you’ve just posted on a challenge and a report you haven’t sent. If it includes your Keychain, it also holds your session tokens. It doesn’t hold your entries, or anything read from Apple Health.'],
   ['h', 'Services we rely on'],
   ['ul', [
-    '**Your account host** (for example Bluesky) stores your records.',
+    '**Your account host** (for example Bluesky) stores your records. In a browser, the app reads your own public records straight from it, which means it can see your IP address when it does.',
     '**Vercel** hosts the app and our server.',
     '**Supabase** hosts our database, including our index of public records.',
     '**DigitalOcean** hosts our group host, with daily backups, and the server that keeps our index of public records up to date.',
