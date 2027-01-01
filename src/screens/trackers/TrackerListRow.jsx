@@ -10,6 +10,7 @@ import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { TrackerRow, Icons } from '../../ui'
 import { useOneTap } from '../../hooks/useOneTap.js'
+import { useReader } from '../../hooks/useReader.js'
 import { stopClockWithToast, useLiveSeconds } from '../../hooks/useTrackerClock.js'
 import { useClock } from '../../state/trackerStore.js'
 import { trackerPath } from '../../app/nav.js'
@@ -40,9 +41,12 @@ export default function TrackerListRow({ tracker, entries, now, ctx, as }) {
   const name = tracker.value?.name || 'Untitled'
   const subtitle = rowReading(tracker, entries, { now, ctx, running, liveSeconds })
   const partsHold = usePrivatePartsHold(tracker, entries)
+  const reader = useReader()
   const details = useMemo(
     () => metricLines(tracker, entries, { now, running, liveSeconds, wait: partsHold ? (m) => metricReadsPrivate(tracker, m) : null }),
-    [tracker, entries, now, running, liveSeconds, partsHold],
+    // `reader`: whose units the figures read in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tracker, entries, now, running, liveSeconds, partsHold, reader],
   )
   let action
   if (tap) {

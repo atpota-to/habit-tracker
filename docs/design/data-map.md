@@ -3208,6 +3208,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useStableRowIds(list)` | stable row ids for string arrays | `VocabularyEditor.jsx`, `CategoryEditor` |
 | `useElementWidth(ref)` | ResizeObserver width | `charts/useChartWidth.js` |
 | `useMinute()` | minute tick | `profile/useMinute.js` |
+| `useReader()` | who reads the figures (units, pins, locale) as one string, for the dependencies of a memo that words them: a load keeps the records it held, so the units can change with nothing else moving | `screens/tracker/History.jsx` |
 | `useEscapeClose(fn)` (unreferenced, §7.4) | capture-phase Escape (or fold into `Sheet`/`Dialog`) | `settings/useEscapeClose.js` |
 
 ### 7.3 App and screens

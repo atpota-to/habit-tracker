@@ -44,11 +44,10 @@ import { historyItems, listWords, privateHistoryNote } from '../../utils/tracker
 import { metricReadsPrivate } from '../../utils/fieldPrivacy.js'
 import { isBrokenMetric, metricsOf } from '../../utils/trackerMetrics.js'
 import { usePrivatePartsHold } from '../../hooks/usePrivateInputLocks.js'
+import { useReader } from '../../hooks/useReader.js'
 import { refusalFor } from '../../utils/trackerPageLog.js'
 import { countWords, isWorkout, sportOf } from '../../utils/workout.js'
 import { splitAtUri } from '../../utils/permalinks.js'
-import { viewerDid, viewerSystem } from '../../utils/units.js'
-import { viewerLocale } from '../../utils/format.js'
 import EntryImages from './EntryImages.jsx'
 import RouteFigure from '../shared/RouteFigure.jsx'
 import { focusRowAt } from './focusRow.js'
@@ -185,7 +184,7 @@ export function HistoryList({ tracker, items, compact = false, editable = true }
  * read, their locale) change. None at 0, for a list (its journal draws them).
  */
 function useHistory(tracker, entries, now, limit) {
-  const reader = `${viewerSystem()}|${viewerDid() || ''}|${viewerLocale()}`
+  const reader = useReader()
   const items = useMemo(() => (limit ? historyItems(tracker, entries, { now, limit }) : []), [tracker, entries, now, limit, reader])
   const total = useMemo(() => entries.reduce((n, e) => (e?.value?.date ? n + 1 : n), 0), [entries])
   return { items, total }

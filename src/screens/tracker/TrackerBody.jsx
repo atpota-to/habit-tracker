@@ -41,6 +41,7 @@ import { setGoal, trackerByUri, useCheckinConfig, useClock, usePartsState, useTr
 import { pushToast } from '../../state/toastStore.js'
 import { CHECKINS_PATH, checkinSetupPath, trackerSettingsPath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
+import { useReader } from '../../hooks/useReader.js'
 import { useLiveSeconds } from '../../hooks/useTrackerClock.js'
 import { substrateOf } from '../../constants/kinds.js'
 import {
@@ -173,7 +174,8 @@ function MonthSection({ tracker, entries, now, compact, headingLevel, withoutTot
  */
 function GoalPlan({ tracker, entries, now, headingLevel, compact, partsState, editable }) {
   const held = goalPartsHold(tracker, entries, partsState)
-  const sections = useMemo(() => (held ? null : goalPlanSections(tracker, entries, { now })), [held, tracker, entries, now])
+  const reader = useReader()
+  const sections = useMemo(() => (held ? null : goalPlanSections(tracker, entries, { now })), [held, tracker, entries, now, reader]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!sections) return null
   const { pace, checkpoints, restart, addNext } = sections
   const size = compact ? 'sm' : 'md'
@@ -317,7 +319,8 @@ const ROUTE_HEIGHT = 180
 function RouteHead({ tracker, entries, now }) {
   const hold = useRouteHold(tracker, entries)
   const waits = hold === 'loading' && entries.some((e) => e?.value?.auto)
-  const route = useMemo(() => (waits ? null : latestRoute(tracker, entries, { now })), [waits, tracker, entries, now])
+  const reader = useReader()
+  const route = useMemo(() => (waits ? null : latestRoute(tracker, entries, { now })), [waits, tracker, entries, now, reader]) // eslint-disable-line react-hooks/exhaustive-deps
   if (waits) {
     return (
       <Loading label="Loading the route">
@@ -384,6 +387,7 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
   // one): 'loading', or 'unavailable' where they can't be read here.
   const partsHold = usePrivatePartsHold(tracker, entries)
   const readsPrivate = partsHold ? (m) => metricReadsPrivate(tracker, m) : null
+  const reader = useReader()
   const tiles = useMemo(
     () =>
       metricsOf(tracker).length
@@ -396,9 +400,9 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
             unavailable: partsHold === 'unavailable' ? readsPrivate : null,
           })
         : NO_TILES,
-    // `live` stands for liveSeconds and its category.
+    // `live` stands for liveSeconds and its category; `reader`: whose units the figures read in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tracker, entries, now, liveSeconds, liveCategory, partsHold],
+    [tracker, entries, now, liveSeconds, liveCategory, partsHold, reader],
   )
   const yields = metricYields(tracker, tiles)
   return (

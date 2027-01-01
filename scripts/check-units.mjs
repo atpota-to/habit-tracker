@@ -12,6 +12,7 @@ process.env.TZ = 'Europe/London'
 
 import { spawnSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import * as U from '../src/utils/units.js'
 import * as F from '../src/utils/figures.js'
@@ -548,6 +549,39 @@ group('a reader’s figures are in the reader’s signs on every screen, and a p
     const strays = x.others.filter((text, i) => text !== en.others[i])
     ok(x.others.length === en.others.length && !strays.length, `written for others, from ${from}: ${strays.slice(0, 5).join('; ')}`)
   }
+})
+
+// The units change under an open screen (the Units setting, set on another
+// device) and every record stays the object it was: a memo that puts figures
+// into words names who reads them, or it goes on in the old units.
+group('a memo that words figures is keyed on who reads them', () => {
+  const WORDS = new Set(['goalPlanSections', 'historyItems', 'latestRoute', 'metricLines', 'metricTiles', 'rowReading', 'soFarToday', 'tileModel', 'todayTrackers', 'weekLedger'])
+  const { parseSync, traverse } = createRequire(createRequire(import.meta.url).resolve('@vitejs/plugin-react'))('@babel/core')
+  const memos = (code) => {
+    const out = []
+    traverse(parseSync(code, { sourceType: 'module', configFile: false, babelrc: false, parserOpts: { plugins: ['jsx'] } }), {
+      CallExpression(at) {
+        if (!at.get('callee').isIdentifier({ name: 'useMemo' })) return
+        const called = []
+        at.get('arguments.0').traverse({
+          CallExpression(c) {
+            if (WORDS.has(c.node.callee.name)) called.push(c.node.callee.name)
+          },
+        })
+        if (called.length) out.push({ line: at.node.loc.start.line, called, keyed: (at.node.arguments[1]?.elements || []).some((d) => d.name === 'reader' || d.name === 'units') })
+      },
+    })
+    return out
+  }
+  ok(memos('const a = useMemo(() => metricTiles(t, e), [t, e])').some((m) => !m.keyed) && memos('const a = useMemo(() => metricTiles(t, e), [t, e, reader])').every((m) => m.keyed), 'one without is seen')
+  const src = new URL('../src/', import.meta.url)
+  const files = ['hooks/', 'screens/', 'app/'].flatMap((d) => readdirSync(new URL(d, src), { recursive: true }).filter((f) => /\.jsx?$/.test(f)).map((f) => d + f))
+  const found = files.flatMap((f) => {
+    const code = readFileSync(new URL(f, src), 'utf8')
+    return /useMemo/.test(code) ? memos(code).map((m) => ({ ...m, f })) : []
+  })
+  ok(found.length >= 8, `${found.length} memos word figures`)
+  for (const m of found) ok(m.keyed, `src/${m.f}:${m.line} (${m.called.join(', ')}) is keyed on the reader (hooks/useReader.js) or the units`)
 })
 
 // The parity copies (CLAUDE.md Conventions): the MCP server's conversion
