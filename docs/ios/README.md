@@ -192,7 +192,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 323 rulings (§7, C-1 to C-323). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-325, and a new question I-163 (#258 and #260 have I-161).
+   free number, C-325, and a new question I-163.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2192,7 +2192,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 160 (I-1 to I-160), each with its options, the
+`00-conventions.md` §8 lists 161 (I-1 to I-161), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2238,6 +2238,12 @@ stands on its default until you answer. These matter most:
   so water can be kept in whole fl oz. Not carried: the app reads such a
   tracker at its unit's own places ("13.0 fl oz"), and editing a form's
   columns in the app should lose a column's choice (by reading, not run).
+- **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
+  web has a public board at `/feedback`, from a `Feedback` row in
+  Settings, where people send bugs and suggestions, vote and reply, in
+  userinput.app's records. Not carried: the app has no such row or screen.
+  Left so until the web's has met real use; a row that opens the web's
+  board in the browser is the small version.
 - **I-151 This year in a goal's Counts** (web plan P9.4, D-30's 14,
   2027-01-01): on the web a goal's Counts reads `Everything` · `This year` ·
   `From a date`, and This year is a yearly goal with no date to pick, from
@@ -4047,3 +4053,13 @@ What the research could not confirm without Xcode, and what the build found:
     line in both themes and at the largest text size, More ideas on iPhone and iPad, the last step's lines) and New
     tracker's first step with a kind picked.
   - The next free numbers: C-325 and I-161.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's feedback board (web plan P35, web D-61, web spec §10.71):
+  - The owner asked for a feedback, bug reporting and suggestions area on the web, as Anisota has, in userinput.app's
+    records. It is a public board at `/feedback` from a `Feedback` row in Settings: send, vote, reply, and for the
+    owner and moderators a status, pin, hide and close replies.
+  - Not carried (I-161; default: left so). `00-conventions.md`'s front matter says what the specs quote that changed:
+    Settings' new row, the web's "This stays" line on Delete account, the privacy policy's lines, and nine
+    collections the backend declares for the web's step-up (the app's sign-in is unchanged).
+  - `export-trackerkit-data.mjs` was run and wrote nothing.
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers: C-325 and I-162.

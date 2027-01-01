@@ -680,7 +680,7 @@ artboard.
   the same yes or no said twice shows once (D-59, §10.67). On desktop the reply thread opens
   inline with "Replies are public, like the check-in." D11, DD5. On a card
   each chip is a button that opens what was logged (§6 "What a friend
-  logged", D-61): the 32px chip drawn in a 44px target, so a row of chips
+  logged", D-62): the 32px chip drawn in a 44px target, so a row of chips
   sits where it did and a second row 12px under it. A press on a note or on a
   route is a press on its tracker's chip, a bigger place to hit and never the
   only one.
@@ -746,6 +746,9 @@ the comment at the head of its file names any artboard it borrows from.
 | Accounts | not drawn | sheet over the current route | `screens/accounts/AccountsSheet.jsx`: switch, add, sign out of or forget an account on this device |
 | Search and commands | not drawn (§10.53) | sheet over the current route | `screens/palette/Palette.jsx` (D-49): `⌘K` or `Ctrl K`, the sidebar's Search, `/` where the page has no search. Your trackers and logging each, areas, boards, check-ins, challenges, groups, the places, what can be made; people on Bluesky when asked |
 | Keyboard shortcuts | not drawn (§10.53) | sheet over the current route | `screens/palette/ShortcutsSheet.jsx`: every key, by where it works; `?`, Search and commands, Settings' Keyboard shortcuts |
+| Feedback | not drawn (§10.71) | `/feedback` | `screens/feedback/Feedback.jsx` (D-61): the public board of bugs and suggestions, from Settings' Feedback row and Search and commands. Signed out it is the sign-in |
+| A piece of feedback | not drawn (§10.71) | `/feedback/:did/:rkey` | `screens/feedback/FeedbackItem.jsx`: its status, its words, the vote, the replies |
+| Send feedback, Edit feedback | not drawn (§10.71) | sheet over the current route | `screens/feedback/FeedbackSheet.jsx`: a kind, a title, details. An app overlay, so Search and commands opens it from anywhere |
 | Not found | not drawn | any other address | |
 
 Signed out (`app/gate.js#signedOutView`), `/` is the landing and
@@ -2236,7 +2239,7 @@ Just you).
   description, its kind, its goal and how it is set up, the way to its
   owner's profile, and Track this too (§10.46). A tile on a profile's
   Trackers opens the same sheet, without the way to the profile it is on.
-  **What a friend logged** (D-61, §10.71; no artboard): a press on a chip of a
+  **What a friend logged** (D-62, §10.72; no artboard): a press on a chip of a
   friend's card, on its note or on its route opens that log as a sheet (a
   dialog on desktop) over the feed it was pressed in. Its title is the
   tracker's name beside its emoji; the line under it says who and when ("Mira
@@ -2843,6 +2846,80 @@ Just you).
     While single-key shortcuts are off on this device it says so, with
     "Turn them on", and the keys that are off read as secondary text.
   - What it leaves open is §10.53.
+- **Feedback** (D-61, P35; not drawn; every word is `utils/feedback.js`'s
+  `FEEDBACK_COPY`). A public board where people send bugs, suggestions and
+  questions, vote for them and reply, kept in userinput.app's records: each
+  piece of feedback, vote and reply in the repo of whoever made it, the
+  board itself in the repo of the app's own account. Reached from the
+  Feedback row in Settings (beside Support the app) and from Search and
+  commands ("Feedback" under Go to, "Send feedback" under Actions). A page
+  under You, in `ui/SubColumn`, that goes back to where it was opened.
+  - **The board** (`/feedback`). "Send feedback" first, the primary
+    button. Then one row of controls: Top | New | Yours, and two bare
+    selects, Kind (Every kind, Bug, Suggestion, Question) and Show (Active,
+    each status that has feedback, then Everything). All three are words
+    on the address (`?tab=`, `?kind=`, `?show=`), so Back returns to the
+    same list. Each row is the vote button, then a link: the title, and
+    under it one line of parts that never break inside a part, "Pinned ·
+    Bug · **Planned** · Tove Lind · 3d · 2 replies" (a part is left out
+    when there is nothing to say; the status only once a moderator set
+    one). Top is by votes, New by date, pinned ones first in both; Active
+    leaves out what is Done, Declined, Duplicate or Closed; Yours is
+    everything you sent, whatever the filters say. "Show more" reads the
+    next fifty. Under the list, once, the public-record sentence:
+    "Feedback is public. It is saved in your account, and anyone can read
+    it, here and in other apps."
+  - **The vote button** is an up arrow over the count, 48 by 52px on
+    `--fill`, a toggle (`aria-pressed`) named for what a press does. Voted
+    is `--fill-on` with the ink ring and the heavy weight, never a colour.
+    It moves at once and goes back, with a toast, when the vote didn't
+    save.
+  - **A piece of feedback** (`/feedback/:did/:rkey`). The title is the
+    page's `h1`; under it "Bug · Kofi Mensah · 3d"; then, once a moderator
+    set one, the status in a box: "**Planned** · Ethogram · 2d" and the
+    moderator's note; the details; the vote button with its words
+    ("4 votes"); then Replies, oldest first, each with its author's face,
+    name, a **Team** badge on a moderator's, and when. The field under them
+    is "Add a reply" with a Reply button, or "Replies are closed." More
+    holds Edit and Delete on your own, Report on anyone else's. The
+    public-record sentence ends this page too.
+  - **Send feedback** is a sheet: Kind as three choice cards, Title,
+    Details (optional; for a bug the hint is "What happened, and what you
+    expected."), and one button whose words say what is missing ("Pick a
+    kind", "Add a title", then "Send"). It says the public-record sentence
+    above the button. Sending toasts "Sent. Thank you." with See it, and
+    the sender's own vote is cast with it. Edit feedback is the same sheet
+    over your own. A draft holds an app update back, as every editor does.
+  - **The first time** someone sends, votes or replies, a sheet says why
+    the account's server will ask ("Allow feedback": "Feedback is saved in
+    your account as public records, so your account’s server asks you
+    first. You come back here afterwards."), and Continue goes there
+    (D-33's step-up). Sign-in never asks for it.
+  - **Deleting**: a reply goes at once with Undo. Feedback asks first
+    ("Delete this feedback?", "Replies and votes stay in the accounts of
+    the people who left them, and stop showing here.").
+  - **Moderators** (the board's owner and whom the owner named) get, on
+    each row of the board, a bare select with the item's status: picking
+    one sets it at once, with Undo in the toast ("Marked planned."). On a
+    piece of feedback, More also has Set status (a sheet: the nine as
+    radios, a note shown under the status), Pin to the top, Hide and Close
+    replies, each of which reads as its undo once it is on (Unpin, Show
+    again, Open replies), or as "Pinned by another moderator", disabled,
+    when the mark is someone else's. A hidden item or reply is shown only
+    to its author and the moderators, marked so with the eye-off icon and
+    a sentence; a reply's own More has Hide. The owner's board has More →
+    Moderators: a handle to add, looked up before anything is written, and
+    Remove beside each ("A moderator can set a status, pin, hide and close
+    replies. Who moderates is public.").
+  - **States** (rule 9: a failed read is never an empty board). Loading is
+    a skeleton in the list's shape. "Feedback didn’t load" with Try again
+    when nothing could be read; "Some feedback didn’t load." with Try
+    again over a list that is short; "No feedback yet"; "Nothing matches"
+    under a filter; "You haven’t sent any" on Yours; "Feedback isn’t open
+    yet" with Contact while the board hasn't been made, which its owner
+    sees as "Set up the feedback board" with the button that makes it;
+    "This feedback isn’t here" for an address that names none.
+  - What it leaves open is §10.71.
 
 ## 7. Copy
 
@@ -4955,7 +5032,44 @@ accessibility, product and privacy, a first-time user) led to:
       target.
     - **In the iOS app** the same (iOS spec 00, C-324): written on Linux,
       its core tested there, its screens only parsed.
-71. **What a friend logged opens as a sheet** (D-61, the owner, 2027-01-01).
+71. **Feedback** (§6; D-61, the owner, 2027-01-01). No artboard: built from
+    §6's patterns for a page under You (a sub-column of rows, a sheet for
+    the form, the thread as Friends draws replies). Every numbered detail
+    of D-61 is a default the owner hasn't reviewed. What it leaves open:
+    - **The board has to be made once.** Until the app's own account has
+      opened Feedback and pressed "Set up feedback", everyone sees
+      "Feedback isn’t open yet". Moderators are then named from the
+      owner's board (`docs/FEEDBACK.md`).
+    - **It depends on a public index that isn't ours.** The list, the
+      counts and the replies are found through Microcosm's Constellation
+      and Slingshot. While they can't be reached the board says it didn't
+      load; your own feedback, read from your own host, still shows.
+    - **Counts lag.** A vote or a reply shows at once on the device that
+      made it, and for others once the index has seen it, which is
+      usually seconds.
+    - **Top is the top of what was read.** The board reads fifty pieces of
+      feedback at a time, newest first, and sorts those; "Show more" reads
+      further back. No search.
+    - **No notification** when your feedback gets a status or a reply:
+      nothing of ours indexes these records. Yours shows what became of
+      each.
+    - **Hidden is hidden here only.** The record stays public in its
+      author's repo, and another app may show it.
+    - **The same board in userinput.app** shows whatever that app chooses
+      to: its own statuses, bans and pictures aren't read here, and a
+      duplicate doesn't name what it duplicates.
+    - **Not on a phone's tab bar or Home**: Settings' row and Search and
+      commands are the ways in.
+    - **Signed out it is the sign-in**, though every record is public.
+    - **Not in the iOS app** (iOS spec 00, I-161).
+    - **Only its reads have met the real services.** The app's own read
+      code was run against the real index and cache over Anisota's public
+      board (a page of feedback, its counts, a thread, the next page), and
+      both allow a browser at the app's address. Everything else was
+      checked over fakes (`check-feedback`, the harness's `--feedback`): no
+      real record has been written, and no real host has been asked for
+      permission to write these yet.
+72. **What a friend logged opens as a sheet** (D-62, the owner, 2027-01-01).
     A chip on a friend's card said what was logged and a press on it did
     nothing; the way to the tracker was through the person's profile, and
     Track this too was on Discover and the tracker's page alone. §6 "What a

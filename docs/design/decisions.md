@@ -69,7 +69,9 @@ Status key: `open` · `decided` · `deferred`.
 | D-57 | A challenge counts nearly everything a tracker can, with the trackers you have | Start something together, joining, a challenge's More, groups' boards, `sql/036` | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-58 | How a tracker's tile on the board is drawn is its owner's to pick | Trackers' board, New tracker's preview, the six tracker lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-59 | A friend's card is one sitting, with a line for each log | Friends, profiles, a check-in's page, clearing a day, the MCP server, the iOS app | **decided** 2027-01-01 (the owner: "build all four"); built; the numbered details are defaults |
-| D-61 | A press on what a friend logged opens it as a sheet | Friends, profiles, a check-in's page | **decided** 2027-01-01 (the owner's ask); built on the web; the numbered details are defaults |
+| D-60 | The ideas: a bigger catalogue, goals for the year, and a chip that says what it is | first run's ideas step, New tracker | built as defaults 2027-01-01, for the owner to change |
+| D-61 | Feedback: a public board for bugs and suggestions, in userinput.app's records | Settings' Feedback row, `/feedback`, the backend's scopes, the privacy policy | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-62 | A press on what a friend logged opens it as a sheet | Friends, profiles, a check-in's page | **decided** 2027-01-01 (the owner's ask); built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -119,7 +121,7 @@ another; which pictures there are, which goals start as their progress and
 the numbered details are defaults chosen while building.
 D-59 (a card per sitting) is the owner's of the same day, from a phone shot and
 four proposals they took whole; its numbered details are defaults.
-D-61 (what a friend logged opens as a sheet) is the owner's of the same day;
+D-62 (what a friend logged opens as a sheet) is the owner's of the same day;
 they named what the sheet might hold, and its numbered details are defaults,
 none yet reviewed.
 
@@ -2599,9 +2601,85 @@ were written on Linux and only parsed, never built or seen.
 
 Built as P34.1 to P34.4; spec §6 "Ideas", §10.70.
 
+## D-61 · Feedback: a public board for bugs and suggestions
+
+There was no way to tell us something from inside the app but the contact
+address on the legal pages, and no place to see what others had asked for.
+Anisota has one: a board where people send bugs and suggestions, vote and
+reply, kept in the `app.userinput.*` records of userinput.app.
+
+**Decision (2027-01-01, the owner: "a user feedback and bug reporting area
+and suggestions box … similar to what we have in Anisota, in that you can
+use those lexicons to submit feedback and bugs and such, and upvote on
+issues or leave comments, and I can go in and flag them and change the
+status of them really easily"): a Feedback board in the app, in
+userinput.app's records as they are.**
+
+- **The records are userinput.app's, unchanged.** A piece of feedback is an
+  `app.userinput.discussion`, a reply an `app.userinput.reply`, a vote an
+  `app.userinput.upvote`, each in the repo of whoever made it; the board
+  itself is one `app.userinput.space` in the repo of the app's own account,
+  `ethogram.app`. No lexicon of ours, no table, no server of ours in
+  between: what is sent here shows in userinput.app and any other app that
+  reads these records, and the other way round.
+- **It is public, and says so.** Feedback, votes and replies are public
+  records under the sender's own name. The board says it once, the form
+  says it, and the step that first asks the account's host says it.
+- **Sign-in doesn't ask for it.** Writing another app's records needs the
+  account's say, and most people will never send feedback, so the host is
+  asked the first time someone sends, votes or replies (D-33's step-up),
+  not at sign-in.
+- **The owner and the moderators the owner names run it.** A status, a
+  pin, a hidden item and closed replies are records in a moderator's own
+  repo, and count only when that moderator is the board's owner or named
+  by a member record in the owner's repo. Anyone can write such a record;
+  one from anyone else is ignored.
+- **Reached from Settings and from Search and commands.** A Feedback row
+  beside Support the app, a Go to row and a "Send feedback" action. Not a
+  fifth place, and not on a phone's tab bar.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Three kinds**: Bug, Suggestion, Question, which are the board's tags.
+   The owner's first visit writes them with the board ("Set up feedback").
+2. **Votes are upvotes only**, one a person, and whoever sends a piece of
+   feedback votes for it.
+3. **Nine statuses, the lexicon's own**, under these words: Open, Under
+   review, Backlog, Planned, In progress, Done, Declined, Duplicate,
+   Closed. The newest status from a moderator stands. Done, Declined,
+   Duplicate and Closed are resolved, and the board opens on **Active**,
+   which leaves those out; Show has Everything and each status.
+4. **Top, New, Yours.** Top is by votes, New by date, pinned ones first in
+   both; Yours is everything you sent, whatever became of it.
+5. **A moderator changes a status in one tap** from the board's own rows (a
+   select on each), with Undo, or with a note from the item's More. Pin,
+   Hide and Close replies are in the same menu. A mark another moderator
+   made is theirs to take back.
+6. **Hidden means hidden here**: a hidden item or reply is shown only to
+   its author and the moderators, and stays a public record in its
+   author's repo. Replies written after replies were closed aren't shown.
+7. **Your own feedback can be edited and deleted**, a reply deleted with
+   Undo. Deleting feedback asks first: others' votes and replies stay in
+   their accounts and stop showing here.
+8. **Anything can be reported** through the app's own private report sheet
+   (`docs/MODERATION.md`), which goes to us and is not a record.
+9. **Nothing is kept on the device.** The board is read each visit from a
+   public index of the network (Microcosm's Constellation and Slingshot),
+   your own records from your own host, and the moderators' from theirs;
+   a count you just moved is shown as moved for two minutes while the
+   index catches up.
+10. **Signed out, `/feedback` is the sign-in**, not a public page.
+11. **Delete my Ethogram data leaves it**, as it leaves Bluesky posts and
+    Bookhive's books: the records are another app's, and the page that
+    lists what stays says so.
+12. **Left out for now**: pictures on feedback, banning someone from the
+    board, naming what a duplicate is a duplicate of, a notification when
+    your feedback gets a status or a reply, and the iOS app (iOS spec 00,
+    I-161).
+
 ---
 
-## D-61 · A press on what a friend logged opens it as a sheet
+## D-62 · A press on what a friend logged opens it as a sheet
 
 On a friend's card a chip says a tracker and its figure ("Run 8.4 km"), and a
 press on it did nothing. Only the name, the like and Replies could be pressed.
@@ -2630,4 +2708,4 @@ the like and the replies, and Track this too.
 7. **Replies still goes where it went**: inline on desktop, the check-in's
    page on a phone.
 
-Spec §10.71 has what it leaves open.
+Spec §10.72 has what it leaves open.

@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-61, all
+- `docs/design/decisions.md`: product decisions D-1 to D-62, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's and D-61's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's and D-62's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -70,7 +70,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
-    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49),
+    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49; `openFeedbackForm`, Send feedback, D-61),
     `commands.js` (what a row of Search and commands or a tracker page's key
     does; imported only by lazy chunks, never the shell),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
@@ -104,7 +104,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     is an area's page, P8.4; `tracker/workout/` a workout's Import from a
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10; `palette/`
-    Search and commands and the Keyboard shortcuts sheet, P24), and `shared/` for what several draw
+    Search and commands and the Keyboard shortcuts sheet, P24; `feedback/` the
+    feedback board, P35), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `TilePicture`, `OrderList`, a
     list while its order is changed, `rowAction`, a tracker's row button built
     once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
@@ -113,7 +114,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     host; `theirEntries.js`, someone else's entries read whole the same way; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
     `libraryService.js`, Bookhive's and Wikidata's search and another app's
-    records, P10), `utils/` (pure models,
+    records, P10; `feedbackService.js`, the feedback board's records,
+    userinput.app's, P35), `utils/` (pure models,
     most asserted by a check script; `keptPictures.js`, the page's side of the worker's
     picture cache; `chunkFiles.js`, a lazy chunk's file asked for again when it
     didn't come; `bskyPictures.js`,
@@ -126,7 +128,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `countedSources.js`, what was last counted from a connected
     tracker's source,
     `checkinDevice.js`, `spaceStore.js`,
-    `libraryStore.js`, `limitsStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, the
+    `libraryStore.js`, `limitsStore.js`, `feedbackStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, `feedback.js`, the
     presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
     account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
@@ -249,7 +251,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `performance.md` speed (what was measured and done, the ranked list of what is
   left, what was tried and left alone); `tracker-framework*.md` the data model;
   `books-and-films.md` the study behind Books and films (D-31, built as
-  P10: writing Bookhive's and Popfeed's records from a tracker).
+  P10: writing Bookhive's and Popfeed's records from a tracker);
+  `FEEDBACK.md` the feedback board: its records, setting it up, moderating
+  it (D-61).
 - `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6), built (Status,
   "The iOS app"). `project.yml` is the source of `Tracker.xcodeproj` (`cd ios
   && xcodegen generate`, then commit what it writes). `Packages/TrackerKit`
@@ -475,7 +479,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   address, the one file that touches Vercel's analytics; the pages' referrer
   rule; the policy's lines); numbers `check-whole-numbers` (no fraction, and nothing past 2^53, in what the app
   writes: `utils/scale.js#numberFault`, fractions typed into every form that builds a
-  record, and the lexicon lint over altered copies); and `check-names` (every name the
+  record, and the lexicon lint over altered copies); the feedback board `check-feedback`
+  (`utils/feedback.js`: every record it builds against userinput.app's lexicons, copies
+  in `scripts/fixtures/userinput/`; who moderates and whose status, pin, hide and lock
+  count; the board's and a thread's views; the words; and the store over the harness's
+  fake hosts: a stranger's status counting for nothing, a vote put back when it didn't
+  save, what only a moderator or the owner may write, a failed read never an empty
+  board, nothing read or written signed out or for an account being deleted; which
+  files must not import any of it); and `check-names` (every name the
   app's code uses is declared, as written and as the build compiles it for its
   browsers: the dev server and the harness never show a missing one).
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
@@ -579,6 +590,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   answer, D-47: made-up figures, the real ones are Stripe's), `--pictures`
   (faces and covers as flat colours; an address the real servers wouldn't
   answer fails the run),
+  `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]`
+  (the feedback board over fake hosts, D-61; `/feedback`, `feedback:clock`),
   `--report`, `--terms accepted|due|fail` (the step that asks
   an account to accept the terms; without it nobody is asked), `--email
   kept|news|unconfirmed|none|fail` (a backend that keeps addresses:
@@ -1226,7 +1239,9 @@ the MCP server and in the iOS app's core.
 Phase 34 is the ideas (P34.1 to P34.4, D-60): a bigger catalogue, goals for
 the year and a chip that says what it is, in both apps, the iOS one written
 on Linux: "The ideas", below.
-Phase 35 is what a friend logged, opened as a sheet (P35.1, D-61), on the web
+Phase 35 is the feedback board (P35.1 to P35.3, D-61), on the web only:
+"Feedback", below.
+Phase 36 is what a friend logged, opened as a sheet (P36.1, D-62), on the web
 only: Friends and the social graph, below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -2259,7 +2274,7 @@ than once in one, the same yes or no shown once; spec §10.67), with likes and r
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
 people, Invite, the groups strip and "You follow them on Bluesky" (Bluesky
 follows from Friends, below). **A press on a chip, its note or its route opens
-what was logged as a sheet** (D-61, spec §6 "What a friend logged", §10.71;
+what was logged as a sheet** (D-62, spec §6 "What a friend logged", §10.72;
 web only, iOS spec 00's I-162), wherever a `FriendCard` is drawn: the log in
 full, the tracker, the like and replies, Track this too (`LoggedSheet.jsx` over
 `friendsFeed.js#cardLog`, which says no more than the card may; a feed item
@@ -2945,6 +2960,63 @@ it to Tab to is a Tab stop (`ui/Sheet`). Every detail of D-49 is a default
 the owner hasn't reviewed; not seen on a Mac, in Safari or Firefox, or with
 a screen reader. Preview: `--press Control+k`, then `--type` and
 `--press Enter`; `--press ?`.
+
+**Feedback** (P35, D-61; `docs/FEEDBACK.md`, read it first; web only, iOS
+spec 00's I-161; no artboard, spec §6 "Feedback", §10.71). A public board at
+`/feedback` where people send a bug, a suggestion or a question, vote for
+what others sent and reply, and the board's owner and moderators set a
+status, pin, hide and close replies. Every record is one of userinput.app's
+(`app.userinput.*`, the ones Anisota's board uses; `constants/feedback.js`'s
+`USERINPUT`), in the repo of whoever made it: a `discussion`, a `reply`, an
+`upvote` at the discussion's own key, and for moderators `status`, `pin`,
+`hide` and `lock`; the board itself is one `space` at a fixed key in the
+repo of the app's own account (`FEEDBACK_OWNER_DID`, `ethogram.app`; a
+build's `VITE_FEEDBACK_OWNER_DID` names another), and `member` records
+there name the moderators. **No lexicon, table or server of ours**, and
+nothing kept on the device.
+
+Three rules (architecture rule 25). **Records are built only in
+`utils/feedback.js`** (pure; every word of the screens too, `FEEDBACK_COPY`)
+**and written only through `services/feedbackService.js`**, over the
+network, never the outbox; `state/feedbackStore.js` holds one entry an
+account in memory, and every read and write asks `mayWrite`. **A status, a
+pin, a hide, a lock and a member record count only from the owner and the
+moderators the owner named** (`moderationOf`, `moderatorsOf`), read from
+those repos and never from an index, where anyone's would be found; the
+store refuses such a write from anyone else before it is sent. **A failed
+read is never an empty board** (rule 9): only the owner's host saying there
+is no board is "Feedback isn’t open yet".
+
+Reads: the board's record and the moderators' from their hosts, your own
+feedback, votes and replies from your own host, and everyone else's through
+Microcosm's Constellation (which records link to the board and to each
+discussion) and Slingshot (each record), two public services the privacy
+policy names. Votes and replies are shown at once and put back when the
+write fails; a count this device moved is shown as moved for two minutes.
+**Sign-in doesn't ask to write these**: the nine collections are an
+integration (`backend/lib/scopes.js`' `INTEGRATIONS.userinput`), asked for
+by step-up at the first write (`screens/feedback/parts.jsx#useAllowGate`
+over `useWriteAccess(FEEDBACK_WRITES[…])`, the Allow sheet). Delete my
+Ethogram data leaves feedback where it is, and its page says so
+(`accountDeletion.js#staysLines`).
+
+UI (`screens/feedback/`, a page under You in `ui/SubColumn`, reached from
+Settings' Feedback row and Search and commands' "Feedback" and "Send
+feedback"): `Feedback.jsx` the board (Top | New | Yours, Kind and Show on
+the address; Active leaves out Done, Declined, Duplicate and Closed; a
+moderator's status select on each row, with Undo), `FeedbackItem.jsx` one
+piece of feedback at `/feedback/:did/:rkey` (its status and note, the vote,
+the replies, More: Edit, Delete, Report, and a moderator's Set status, Pin,
+Hide, Close replies), `FeedbackSheet.jsx` the form as an app overlay
+(`openFeedbackForm({ uri })`), `ModeratorSheets.jsx` (Set status, the
+owner's Moderators), over `hooks/useFeedback.js` (`useFeedback`,
+`useFeedbackItem`, joined by `boardOf` and `threadOf`). Signed out it is the
+sign-in. **Before anyone can use it** (plan P35.4): the backend deployed
+with the new scopes, then `ethogram.app` signed in once to press Set up
+feedback and name moderators. Its reads were run against the real index
+and cache over Anisota's board; no real record has been written yet, and
+every detail of D-61 is a default the owner hasn't reviewed. Preview:
+`--feedback [mode]`; `check-feedback`.
 
 **Moderation** (`sql/021`, `docs/MODERATION.md`), three parts. **(1) Private
 reports**: the one sensitive artifact that is deliberately NOT a PDS record.

@@ -1,4 +1,4 @@
-// What a friend logged, in full (spec §6 "What a friend logged", §10.71): a
+// What a friend logged, in full (spec §6 "What a friend logged", §10.72): a
 // press on a chip of a FriendCard, on its note or on its route opens this, a
 // sheet on a phone and a dialog on desktop, over the feed it was pressed in.
 //

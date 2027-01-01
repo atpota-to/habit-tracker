@@ -118,7 +118,7 @@ export function reportTitle(target) {
     case 'entry':
       return 'Report this check-in'
     case 'comment':
-      return target.noun === 'note' ? 'Report this note' : 'Report this reply'
+      return target.noun === 'note' ? 'Report this note' : target.noun === 'feedback' ? 'Report this feedback' : 'Report this reply'
     case 'challenge':
       return 'Report this challenge'
     default:
