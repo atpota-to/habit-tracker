@@ -272,6 +272,18 @@ import Testing
         #expect(gap(ranked, autumn) == "4.4 km to 2nd")
         #expect(standing(autumn, nil, board: ranked) == .init(strong: "3rd", rest: "of 6", kind: "rank"))
 
+        // A board of hundreds, of which only the top was read (`rankPage`).
+        let top = (0 ..< 200).map { Self.row("p\($0)", Double(400 - $0)) }
+        func page(_ mine: Double, place: Int? = nil) -> [RankedRow] {
+            G.rankPage(top + [Self.row("you", mine, you: true)], autumn, of: 512, place: place)
+        }
+        let far = page(12, place: 347)
+        #expect(far.last?.you == true && far.last?.rank == 347 && far.first?.rank == 1)
+        #expect(standing(autumn, nil, board: far) == .init(strong: "347th", rest: "of 512", kind: "rank") && gap(far, autumn) == "189.0 km to 200th")
+        #expect(page(12).filter(\.you).isEmpty, "a place that couldn’t be read is never said as last of the ones read")
+        #expect(page(350.5).first(where: \.you)?.rank == 51 && page(201).first(where: \.you)?.rank == 200 && page(12, place: 180).last?.rank == 201)
+        #expect(G.rankPage(shuffled, autumn, of: 6) == ranked)
+
         let ties = G.rankRows([Self.row("a", 10), Self.row("b", 8), Self.row("c", 8, you: true), Self.row("d", nil)], autumn)
         #expect(ties.map(\.rank) == [1, 2, 2, 4] && ties.last?.id == "d" && gap(ties, autumn) == "2.0 km to 1st")
         func words(_ rows: RankedRow..., v: ChallengeValue? = nil) -> String {

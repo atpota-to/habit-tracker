@@ -151,6 +151,8 @@ public extension TrackerStore {
         refusedWrites = RefusedWrites()
         flushTimer?.cancel()
         flushTimer = nil
+        stopRetrying()
+        writeLanded()
         drain = nil
         unclearOps = []
         clockSent = nil
@@ -160,14 +162,15 @@ public extension TrackerStore {
         findingGraph = nil
         partsDecidedAway = []
         partsDropped = []
+        strayParts = StrayParts()
+        strayFolderParts = StrayParts()
         partsSwept = []
         folderPartsSwept = []
-        strayParts = [:]
-        strayFolderParts = [:]
         areasDeletedHere = []
         areaPartsTaken = [:]
         deletedRows = []
         syncing = []
+        otherApps = OtherAppsKept()
         recounts = []
         levelSaid = nil
         isSharing = false

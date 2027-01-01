@@ -41,7 +41,7 @@ struct AppRootView: View {
     private var phase: GatePhase {
         let auth = container.auth, store = container.store
         return GatePhase.of(
-            auth: GatePhase.Auth(isReady: auth.isReady, isAuthenticated: auth.isAuthenticated, offline: auth.offline),
+            auth: GatePhase.Auth(isReady: auth.isReady, isAuthenticated: auth.isAuthenticated, offline: auth.offline, termsAccepted: auth.termsAccepted),
             store: store.onboardingFacts, sync: GatePhase.Sync(online: container.sync.online),
             onboardingOpen: container.onboarding.open,
             deletion: GatePhase.Deletion(isDone: auth.marks.note != nil, isStuck: auth.marks.stuck != nil,
@@ -103,11 +103,18 @@ private struct Gate: View {
     let container: AppContainer
 
     var body: some View {
+        let boot = phase == .booting ? bootScreen : nil
+        screen(boot).modifier(SplashCover(isUp: boot == .splash))
+    }
+
+    @ViewBuilder private func screen(_ boot: BootScreen?) -> some View {
         switch phase {
-        case .booting: booting
+        case .booting: if let boot { booting(boot) }
         case .deleted: AccountDeletedView()
         case .deleting: DeletingAccountView()
         case .signedOut: PublicLayout()
+        // Made again for the next account, whose tick it isn't.
+        case .terms: AcceptTermsView().id(container.auth.session?.did)
         // The next account may be here before a frame is drawn without one, and
         // the phase then never leaves `.ready`.
         case .onboarding: FirstRunView().id(container.store.did)
@@ -124,28 +131,24 @@ private struct Gate: View {
 
     /// The shell's chrome once someone is known to be in the app, a flow as the
     /// flow, the sidebar without the tabs while it may be first run that comes
-    /// next, and otherwise the page alone.
-    @ViewBuilder private var booting: some View {
-        let auth = container.auth, path = container.router.gatePath
-        let offline = auth.isReady && !container.sync.online
-        let shape = GatePhase.bootShape(path: path)
-        switch GatePhase.flowBootShape(authReady: auth.isReady, isFlow: RouteParser.flowOf(path) != nil, offline: offline,
-                                       hadSession: auth.hadSession) {
-        case .neutral?: BootView(shape: .neutral)
-        case .flow?: BootView(shape: shape)
-        case nil:
-            let chrome = GatePhase.bootChrome(authReady: auth.isReady, storeIdle: container.store.status == .idle,
-                                              onboardedAt: container.store.onboardingFacts.onboardedAt, offline: offline,
-                                              hadSession: auth.hadSessionAtLaunch)
-            switch chrome {
-            case .shell:
-                BootingShell(shape: shape)
-            case .side:
-                BootingShell(shape: shape, hasTabs: false)
-            case .bare:
-                BootView(shape: shape, offline: offline)
-            }
+    /// next, and the page alone, under the splash, while nobody is known.
+    @ViewBuilder private func booting(_ screen: BootScreen) -> some View {
+        let shape = GatePhase.bootShape(path: container.router.gatePath)
+        switch screen {
+        case .splash: BootView(shape: .neutral)
+        case .flow: BootView(shape: shape)
+        case .shell: BootingShell(shape: shape)
+        case .side: BootingShell(shape: shape, hasTabs: false)
+        case .offline: BootView(shape: shape, offline: true)
         }
+    }
+
+    private var bootScreen: BootScreen {
+        let auth = container.auth
+        return GatePhase.bootScreen(authReady: auth.isReady, storeIdle: container.store.status == .idle,
+                                    onboardedAt: container.store.onboardingFacts.onboardedAt,
+                                    isFlow: RouteParser.flowOf(container.router.gatePath) != nil, online: container.sync.online,
+                                    hadSession: auth.hadSession, hadSessionAtLaunch: auth.hadSessionAtLaunch)
     }
 }
 

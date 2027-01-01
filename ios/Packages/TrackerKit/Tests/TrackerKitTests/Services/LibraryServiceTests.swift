@@ -43,8 +43,8 @@ import Testing
         return (result, host.calls.map(words))
     }
 
-    private static func failed(_ error: XRPCError, done: Int = 0) -> LibraryRunResult {
-        .failed(LibraryRunFailure(error: error, done: done))
+    private static func failed(_ error: XRPCError, written: [LibraryWritten] = []) -> LibraryRunResult {
+        .failed(LibraryRunFailure(error: error, done: written.count, written: written))
     }
 
     // MARK: run
@@ -83,7 +83,7 @@ import Testing
     @Test func whatLandedStays() async {                                                                        // 6
         let ran = await Self.run(Self.host(["delete d1 s2": Self.swapped]), [Self.put("p1", "s1"), Self.create("r1"), Self.delete("d1", "s2")])
         #expect(ran.calls == ["put p1 s1", "create r1", "delete d1 s2", "delete r1 -"])
-        #expect(ran.result == Self.failed(Self.swapped, done: 1))
+        #expect(ran.result == Self.failed(Self.swapped, written: [LibraryWritten(op: Self.put("p1", "s1"), uri: Self.at("p1"), cid: "c2")]))
     }
 
     @Test func anAnswerThatNamesNothing() async {                                                               // 8

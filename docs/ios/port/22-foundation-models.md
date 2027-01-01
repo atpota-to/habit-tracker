@@ -881,8 +881,10 @@ the on-device unavailable states. That the same items remain in 27 is
 
 **Built (2026-12-24, README N6.4): I-17's default set and no more.** `Shape it` in
 New tracker and first run (§11.2), and `Suggest` beside a check-in's question
-(§11.4's last paragraphs). §11.1, §11.3, §11.4's note starters, §11.5 to §11.8 and
-§13, and the parts of §12, §14 and §16 that serve them, are designs for later.
+(§11.4's last paragraphs). **Built (2027-01-01, C-316): Log in your own words
+(§11.1) and Your week (§11.3)**, each with a `Built` paragraph that stands over its
+design where the two differ. §11.4's note starters, §11.5 to §11.9, and the parts
+of §12, §14 and §16 that serve them, are designs for later.
 
 ### 11.0 Rules every feature follows
 
@@ -941,6 +943,29 @@ New tracker and first run (§11.2), and `Suggest` beside a check-in's question
    shell's row before it (row 2: every overlay closes).
 
 ### 11.1 Log in words
+
+**Built (C-316).** Over the design below:
+
+- **Where.** A step of the log sheet, not a flow of its own: the picker's first row
+  is `Log in your own words` (`Ran 5k, slept badly`), and Back returns to the picker
+  (11 §8.1a). So a log is written by the sheet's own calls, under its one Undo rule.
+- **Two steps.** The note (`What did you do?`, `Find the trackers`), then `Log
+  these?`: a checkbox, not a switch, on each line; `Change {name}` opens its answers
+  to be typed over, and a line that can't be logged says why in the words the log
+  sheet uses. `Change the words` goes back to the note.
+- **Answers stay text.** `ProposedLog.Answer` keeps what was said ("3 miles",
+  "52:10", "Squat"), which is what a person changes; `LogWords` reads it each time
+  with the log sheet's own readers, so the model's answer and a typed one go through
+  the same checks. There is no `LogPlanDraft`, `LogValidation` or `ValidatedLog`.
+- **One pass.** One request over `LogSchema`'s union. Where there are more than 30
+  trackers, or the model says it is too much, the catalogue is cut, the ones
+  `QuickParse` found in the note first (`LogCatalog.cut(to:first:)`). No second pass
+  and no `FindTrackersTool`.
+- **Nothing it wasn't told.** `LogPlan.said(in:catalog:)` drops a note, a form's text
+  or an unmatched phrase that isn't in the person's own words, and the same log twice.
+- **Without a model** `QuickParse` reads the note, and the line under the field says so
+  only where the person can change it (§14).
+- Not built: the shortcut (§11.9), and the evaluation over real notes (§16.2).
 
 **What.**
 - The person types or dictates "ran 5k and slept badly, 2 coffees".
@@ -1562,6 +1587,28 @@ three lines on what each kind means, plus `Prompts.localeLine()`.
 
 ### 11.3 Weekly reflection
 
+**Built (C-316), as `Your week`.** Over the design below:
+
+- **Where.** On You, under the level card and badges (13 §13.2a): a section, its
+  dates beside its title, there while the last whole week (Monday to Sunday) has
+  anything in it, and not before the first load has settled.
+- **Not streamed.** Every sentence is checked before it is shown, so the trackers'
+  own figures stand there until the checked sentences take their place.
+  `WeekReflection.accept` keeps up to four, turns down one over 200 characters, with a
+  question in it, out of the app's copy rules or with a figure the week hasn't
+  (`numberGuard`: in digits or in words; "14.2" passes for "14.20"), and asks again
+  once when fewer than two are left.
+- **Without a model**, or when nothing passes, the four trackers with the most days,
+  each with its figures, opening its page. No sentence is composed and there is no
+  question.
+- **Kept** one per account in the snapshot's folder (out of backups, gone with the
+  account: `KeptReflection`), with the figures it was written from: a log added to
+  that week, or changed in it, has it written again. Nothing of it is a record.
+- Check-ins are said as `{5} days`, since a check-in's times may have changed since.
+- The notes the person wrote that week go with the figures, twenty at most, the
+  newest first and 280 characters of each; where they are too long for the model they
+  are halved until they fit. No summaries of summaries.
+
 **What.**
 - A card on You (or in Insights; the owner decides where) with two to four
   short notes about the week and one question for the next.
@@ -1828,6 +1875,13 @@ Spotlight donation work, an artboard, and evals for grounding.
 Every feature has a no-model path. Unavailability never shows as an error
 dialog.
 
+**As built (C-316)**, for the two columns that are: Log in words has `QuickParse`
+in every state, and its line says what the model would add, `Turn on Apple
+Intelligence in Settings for longer notes than these.`, `Apple Intelligence is still
+getting ready on this iPhone.` or `Apple Intelligence doesn’t read notes in {Language}
+yet.` (nothing on a device that can't have it). Your week isn't streamed, and without
+the model it is the trackers' own figures, not sentences made from them.
+
 | State (`IntelligenceState`) | Log in words | New tracker | Weekly reflection | Note starters | Chart reading | Alt text |
 |---|---|---|---|---|---|---|
 | `.ready` | model | `Shape it` | model, streamed | chips | `Read it` | `Describe` |
@@ -1859,6 +1913,9 @@ dialog.
 
 ## 13. How a request flows (Log in words)
 
+As built it is a step of the log sheet and logs through the sheet's own calls; the
+rest of the flow stands (C-316, §11.1).
+
 ```
 UI (FocusLayout)  →  IntelligenceService.logInWords(text)          @MainActor
    ├─ QuickParse.propose(text, catalog)  → instant proposals        TrackerKit
@@ -1874,6 +1931,14 @@ UI (FocusLayout)  →  IntelligenceService.logInWords(text)          @MainActor
 ---
 
 ## 14. Copy (spec §7) collected
+
+The words in the app are `IntelligenceWords` (TrackerKit). Against the table: the
+field's label is `What did you do?`, its button `Find the trackers` then `Reading it`,
+and `Change the words` goes back; the note under a proposal with nothing ticked is
+`Tick one to log it.`, and with nothing found `Nothing here matches a tracker.`; the
+lines for a model that is off, getting ready or without the language are §12's; a log
+says `Logged 3 entries`; and Your week's label is `Written by Apple Intelligence on
+this iPhone.`
 
 | Where | String |
 |---|---|
@@ -1984,6 +2049,9 @@ All use `’` (doc 12 §12.3 item 2), no exclamation marks and no em dashes.
 ---
 
 ## 17. Open questions for the owner
+
+Questions 1, 3 and 4 are settled by C-316 (2027-01-01): in the log sheet; on the
+device alone, with no Keep as a note; once per surface, in §14's words.
 
 1. **Where "Log in words" lives in Concept D.** Options: a Home row, the
    search field on Trackers, inside the check-in, or all three. It needs an
@@ -2528,3 +2596,18 @@ the files differ:
 Not seen: how fast a phone is, a phone with a 4,096-token context, and the states
 "turned off", "still downloading" and "not this device" on a real device (a
 stand-in showed them).
+
+## Update log (2027-01-01: Log in your own words and Your week)
+
+Built on Linux at the owner's asking (00 C-316; I-17, I-18, I-20 and I-96 settled):
+§11.1 and §11.3 begin with what was built and where it leaves the design under it, and
+§12, §13, §14 and §17 point there. `LogRowIntent` came with them (21 §7.9).
+
+**Still not built**: the note starters' chips (§11.4, but for `Suggest`), chart readings
+(§11.5), alt text (§11.6), journal tags (§11.7), asking the journal (§11.8) and Log in
+words as an intent (§11.9).
+
+**Not seen.** The rules, the schema's plan and the checks on an answer are TrackerKit's
+and tested there (`LogWordsTests`, `WeekFactsTests`, `WeekStoreTests`). TrackerIntelligence was type-checked against a stand-in for
+Foundation Models and the screens were only parsed. No model has answered either
+feature: try both with the real one before a release, and read what it writes.

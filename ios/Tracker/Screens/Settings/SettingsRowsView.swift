@@ -87,6 +87,7 @@ private struct SettingRowSections: View {
         .onChange(of: store.pendingReferrer, initial: true) { _, referrer in model.follow(referrer) }
         .onAppear { support.readStatusTwice() }
         .task(id: sync.online) { await model.askGraph(page) }
+        .task(id: sync.online) { await model.readEmail(page) }
         #if DEBUG
         .task {
             guard let row = PreviewSheet.setting else { return }
@@ -101,7 +102,7 @@ private struct SettingRowSections: View {
         }
         #endif
         .sheet(item: $model.sheet) { sheet in
-            SettingSheet(sheet: sheet) {
+            SettingSheet(sheet: sheet, email: model.email) {
                 // The row that opened it has gone: the next one, not the page.
                 focused = .invite
             }
@@ -181,7 +182,9 @@ private struct AboutLine: View {
 /// What a row opens over the page.
 private struct SettingSheet: View {
     let sheet: SettingsRowsViewModel.Sheet
+    let email: EmailChoicesModel
     let onAnswered: () -> Void
+    @Environment(ToastCenter.self) private var toasts
     @Environment(TrackerStore.self) private var store
     @Environment(CheckinDeviceStore.self) private var device
     @Environment(ThemeController.self) private var theme
@@ -228,6 +231,8 @@ private struct SettingSheet: View {
                 title: "Vibrate on a tap", description: "A short buzz when you log, like or tick a step, where the device can.",
                 options: [SettingChoice(true, "On", ""), SettingChoice(false, "Off", "")],
                 selection: saved(preferences?.effectiveHaptics != false) { await store.setHaptics($0) })
+        case .emailNews: emailSheet(.emailNews, .news, YouSettings.emailNewsChoices())
+        case .emailNotify: emailSheet(.emailNotify, .notifications, YouSettings.emailNotificationChoices())
         case .data: YourDataSheet(again: sheet.again)
         case .agent:
             let identity = services?.identity
@@ -239,6 +244,15 @@ private struct SettingSheet: View {
         case .referral: if let invite = sheet.invite { ReferralSheet(invite: invite, onAnswered: onAnswered) }
         default: EmptyView()
         }
+    }
+
+    /// One of the two email choices, which the server keeps, not a record.
+    private func emailSheet(_ row: SettingsRows.RowID, _ key: EmailChoices.Key, _ options: [SettingChoice<Bool>]) -> some View {
+        ChoiceSheet(
+            title: row.title, description: YouSettings.emailSheetWords(email.choices?.email), options: options,
+            selection: saved(email.choices?[key] == true) { on in
+                if await !email.set(key, on) { toasts.push(YouSettings.emailChoiceFailed, .error) }
+            })
     }
 
     /// A choice the account keeps: read from its record, and saved to it.

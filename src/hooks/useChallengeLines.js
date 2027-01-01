@@ -38,7 +38,7 @@ export function useChallengeLines(challenge, board, { myDid = null, joined = fal
   const started = !!v && phaseOf(v, now) !== 'upcoming'
   const entries = tracker ? store.entriesByTracker?.[tracker.uri] : null
 
-  const { shown, more } = useMemo(() => linesMembers(board?.ranked || []), [board?.ranked])
+  const { shown, more } = useMemo(() => linesMembers(board?.ranked || [], { of: board?.of || 0 }), [board?.ranked, board?.of])
   const others = useMemo(() => (board?.kind === 'public' && measure && started ? shown.filter((r) => !r.you && r.did).map((r) => r.did) : []), [board?.kind, measure, started, shown])
   const key = uri && others.length ? `${uri} ${others.join(' ')}` : ''
 

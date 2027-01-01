@@ -6,6 +6,7 @@
 
 import Foundation
 import Observation
+import TrackerIntelligence
 import TrackerKit
 import UIKit
 
@@ -41,6 +42,8 @@ import UIKit
     }
 
     var state: LogSheetState
+    /// Log in your own words, over the picker it was opened from.
+    private(set) var words: LogWordsModel?
     private var pictures: [String: Picture] = [:]
     /// The figure being typed into a big number, once it is one; `nil` when
     /// none is. The number's own is `state.amount` until it is kept.
@@ -56,11 +59,13 @@ import UIKit
     @ObservationIgnored private let health: HealthDeviceStore?
     @ObservationIgnored private let clock: any StoreClock
     @ObservationIgnored private let work: Work
+    @ObservationIgnored private let intelligence: IntelligenceService?
     @ObservationIgnored private let close: () -> Void
 
     init(
         _ opening: LogSheetState.Opening, store: TrackerStore, sync: SyncStatus, toasts: ToastCenter,
-        health: HealthDeviceStore? = nil, clock: any StoreClock, work: Work, close: @escaping () -> Void
+        health: HealthDeviceStore? = nil, clock: any StoreClock, work: Work, intelligence: IntelligenceService? = nil,
+        close: @escaping () -> Void
     ) {
         self.store = store
         self.sync = sync
@@ -68,6 +73,7 @@ import UIKit
         self.health = health
         self.clock = clock
         self.work = work
+        self.intelligence = intelligence
         self.close = close
         state = LogSheetState(opening, Self.reading(store, sync, health, clock))
     }
@@ -87,7 +93,27 @@ import UIKit
     private var reading: LogSheetState.Reading { Self.reading(store, sync, health, clock) }
 
     /// The minute moved on, or the app is in front again.
-    func refresh() { state.update(reading, typing: typed != nil) }
+    func refresh() { update(reading) }
+
+    private func update(_ reading: LogSheetState.Reading) {
+        state.update(reading, typing: typed != nil)
+        words?.update(reading)
+    }
+
+    // MARK: - In words
+
+    func openWords() {
+        words = LogWordsModel(reading, store: store, toasts: toasts, intelligence: intelligence) { [weak self] in
+            guard let self, !isGone else { return }
+            close()
+        }
+    }
+
+    /// Back to the picker.
+    func closeWords() {
+        words?.stop()
+        words = nil
+    }
 
     /// Keeps the day, and what Today means, as the minutes go.
     func keepTime() async {
@@ -107,7 +133,7 @@ import UIKit
     /// Follows the store and the network until the sheet goes.
     func keepUp() async {
         for await reading in Observations({ [store, sync, health, clock] in Self.reading(store, sync, health, clock) }) {
-            state.update(reading, typing: typed != nil)
+            update(reading)
         }
     }
 
@@ -115,7 +141,10 @@ import UIKit
 
     /// It was closed or swiped away. A save whose photos are on their way goes
     /// on, and says how it went.
-    func gone() { isGone = true }
+    func gone() {
+        isGone = true
+        words?.stop()
+    }
 
     /// The tracker's own colour, for its picks and Log.
     var color: TrackerLabel { TrackerLabels.colorIdOf(state.tracker) }
@@ -318,40 +347,9 @@ import UIKit
         }
     }
 
-    /// The store call each write is. → whether the store took it; one it
-    /// refuses it says why itself.
     private func perform(_ write: LogSheetState.Write, photos: [EntryImage]) -> Bool {
         guard let tracker = state.tracker else { return false }
-        let new = photos.isEmpty ? nil : photos
-        return switch write {
-        case .number(let write):
-            switch write.call {
-            case .logNumber:
-                store.logNumber(
-                    tracker, value: write.value, op: write.op == .add ? .add : .set, date: write.optsDate, note: write.note ?? nil).ok
-            case .editDay: store.editDay(tracker, date: write.date ?? "", value: write.value, note: write.note).ok
-            }
-        case .addEntry(let text, let title, let choice, let date):
-            store.addListEntry(tracker, text: text, title: title, choice: choice, date: date, images: new).ok
-        case .editEntry(let entry, let text, let title, let choice):
-            store.editListEntry(
-                tracker, entry: entry, text: .some(text), title: .some(title), choice: choice.map { .some($0) } ?? .none,
-                images: state.photos.images(for: photos)).ok
-        case .addRow(let fields, let date, let note):
-            store.addRow(tracker, fields: fields, date: date, note: note, images: new).ok
-        case .editRow(let entry, let fields, let note):
-            store.editRow(tracker, entry: entry, fields: fields, note: .some(note)).ok
-        case .addSession(let times, let category, let note):
-            store.addTimeEntry(
-                tracker, startedAt: times.startedAt, endedAt: times.endedAt, category: category, note: note,
-                durationSeconds: Double(times.durationSeconds)).ok
-        case .editSession(let entry, let times, let category, let note):
-            store.editTimeEntry(
-                tracker, entry: entry, startedAt: times?.startedAt, endedAt: times?.endedAt, category: .some(category),
-                note: .some(note)).ok
-        case .addMatch(let rounds, let opponent, let result, let date):
-            store.logGameSession(tracker, rounds: rounds, opponent: opponent, result: result, date: date).ok
-        }
+        return store.take(write, on: tracker, photos: photos, kept: state.photos.images(for: photos))
     }
 
     private func finish(_ ok: Bool) {

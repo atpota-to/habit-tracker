@@ -236,6 +236,8 @@ export class BackendOAuthClient {
     this.session = null // { did, sub, handle, displayName, avatar }
     this.agent = null
     this.authError = null
+    // The error a sign-in this browser started came back with at launch.
+    this.signInFailed = null
     this.capabilities = { spaces: false }
     // What the session may write (backend/api/oauth/session.js), or null when
     // unknown: { generic, anyCollection, collections, missingAppCollections, images }
@@ -909,6 +911,7 @@ export class BackendOAuthClient {
       returning = trip.found
       if (trip.error) this.authError = trip.error
       const ours = !!trip.signin && this._claimSignIn(trip.signin)
+      if (ours && trip.error) this.signInFailed = trip.error
       if (ours && trip.session && trip.did) {
         this._setToken(trip.did, trip.session)
         this.sessionToken = trip.session
@@ -1001,6 +1004,7 @@ export class BackendOAuthClient {
     // good token was already in storage — that error is stale, and printing
     // it over a working session would be a lie.
     this.authError = null
+    this.signInFailed = null
     return { authenticated: true, session: this.session, offline: false }
   }
 

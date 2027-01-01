@@ -199,6 +199,13 @@ public enum Connections {
         KnownSource(collection: "social.popfeed.feed.log", name: "Popfeed diary", one: "entry", many: "entries",
                     about: "Each film, show or book in your Popfeed diary", dateField: "experiencedOn",
                     units: [.init(one: "film", many: "films")]),
+        // The other apps a tracker is suggested from (`AppSuggestions`), by
+        // name here too. Not standard.site's documents: the landing's sample
+        // shows that one by its NSID, as a source the form doesn't know.
+        KnownSource(collection: "app.rocksky.scrobble", name: "Rocksky scrobbles", one: "scrobble", many: "scrobbles",
+                    about: "Each song Rocksky scrobbled", dateField: "createdAt"),
+        KnownSource(collection: "network.cosmik.card", name: "Semble cards", one: "card", many: "cards",
+                    about: "Each link or note you save in Semble", dateField: "createdAt"),
     ]
 
     /// `knownSource(collection)`: a known app's entry, the NSID trimmed; nil

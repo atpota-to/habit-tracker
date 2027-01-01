@@ -3,7 +3,7 @@
 //
 // One is written whole, so each of the group's takes the `others` of the one it
 // goes over: the fields this app doesn't know, which another may have put there
-// (C-299). The web drops them.
+// (C-299).
 
 import Foundation
 

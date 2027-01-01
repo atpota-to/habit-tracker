@@ -35,6 +35,7 @@ nonisolated struct GroupHandoff: Sendable, Hashable {
     private var madeToasts: [String: Int] = [:]
     private var reconciling: Set<String> = []
     private var area: String?
+    private var idea: String?
 
     /// The trackers whose Goal section opens with one checkpoint added (P9.2).
     /// The settings page takes its own as it appears:
@@ -87,6 +88,14 @@ nonisolated struct GroupHandoff: Sendable, Hashable {
 
     // MARK: A tracker
 
+    /// What New tracker's ideas are searched for as it opens: the words a note
+    /// of the day had no tracker for. nil lets go of some nobody took.
+    func startIdea(_ words: String?) { idea = words }
+    func takeIdea() -> String? {
+        defer { idea = nil }
+        return idea
+    }
+
     /// The "made" toast, which the tracker's page takes down if it then says the
     /// tracker wasn't saved.
     func made(_ uri: String, toast: Int) { madeToasts[uri] = toast }
@@ -118,6 +127,7 @@ nonisolated struct GroupHandoff: Sendable, Hashable {
         madeToasts = [:]
         reconciling = []
         area = nil
+        idea = nil
         addCheckpoint = []
     }
 }

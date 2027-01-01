@@ -327,6 +327,7 @@ await group('running a plan: in order, a failure undoes this run’s creates', a
   ok(good.ok && good.written.length === 3 && same(calls, ['create r1', 'create r2', 'put r3 old']), 'in order, the put naming the version it replaces')
   calls.length = 0
   const bad = await runOps(agent(3), DID, ops)
+  ok(same(bad.written, []) && bad.done === 0, 'nothing of it stayed')
   ok(!bad.ok && bad.error.code === 'InvalidSwap' && same(calls, ['create r1', 'create r2', 'put r3 old', 'delete r2', 'delete r1']), 'the put refused: the two creates undone, newest first')
 })
 
@@ -770,6 +771,26 @@ export const syncLibraryCount = (t, rows, { was = null, began } = {}) => {
     await waits('a write answered with no cid', async (ops, did) => ({ ok: true, written: (await landed(ops, did)).written.map((w) => ({ ...w, cid: null })) }))
     fresh()
     await waits('no records held', landed)
+  })
+
+  await group('what landed of a plan that failed part way shows, though the read after it fails', async () => {
+    await opened()
+    const edit = { hiveId: 'bk_a', title: 'Persuasion', stars: 9 }
+    F.run = async (ops, did) => ({ ok: false, error: new Error('x'), done: 1, written: (await landed(ops.slice(0, 1), did)).written })
+    const saved = S.saveLibrary('books', [{ op: 'put', collection: BOOK, rkey: 'a', record: edit, swap: 'a-1' }, { op: 'delete', collection: BOOK, rkey: 'b', swap: 'b-1' }])
+    await settle()
+    ok(same(held(), ['b', 'a'].map(at)) && rows()[1].value === edit && F.counts.length === 1, 'the edit that landed, there and counted before the read answers')
+    F.reads.at(-1).reject(new Error('offline'))
+    ok(!(await saved).ok && S.useLibrary('books').status === 'ready' && rows()[1].value === edit && /^cid/.test(rows()[1].cid), 'and after it failed, under the cid the next edit names')
+    fresh()
+    const first = S.loadLibrary('books')
+    F.reads[0].reject(new Error('offline'))
+    await first
+    const blind = S.saveLibrary('books', add('c', 'bk_c'))
+    await settle()
+    F.reads[1].reject(new Error('offline'))
+    await blind
+    ok(held() === undefined && S.useLibrary('books').status !== 'ready', 'a shelf never read is not said to hold one book')
   })
 
   await group('a save’s answer is never another account’s', async () => {

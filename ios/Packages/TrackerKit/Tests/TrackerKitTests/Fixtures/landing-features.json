@@ -1,0 +1,22 @@
+{
+  "generator": "ios/Tools/export-trackerkit-data.mjs",
+  "source": "src/utils/landingFeatures.js, src/screens/landing/DataLevels.jsx#DATA_WORDS",
+  "heroLines": ["You own the data.","Other apps can use it too."],
+  "title": "What else it does",
+  "cards": [
+    {"id":"auto","title":"Trackers that log themselves","text":"Connect a tracker to another Atmosphere app and it counts what you do there, from Bluesky posts to any other app’s records in your account.","sample":"Three trackers that log themselves","rows":[{"id":"posts","emoji":"💬","color":"plum","name":"Posts","reading":"12 posts this week","source":"app.bsky.feed.post","from":"Bluesky posts"},{"id":"artists","emoji":"🎧","color":"slate","name":"New artists","reading":"87 of 100 artists","source":"fm.teal.alpha.feed.play","from":"teal.fm plays"},{"id":"writing","emoji":"✍️","color":"mustard","name":"Writing","reading":"3 essays this month","source":"site.standard.document","from":"site.standard.document"}]},
+    {"id":"challenges","title":"Challenges","text":"Set a goal, invite friends, and everyone counts toward it with a tracker of their own.","sample":"Three challenges","rows":[{"id":"books","emoji":"📚","color":"kraft","name":"Twelve books","reading":"7 of 12 books · 2nd of 5"},{"id":"stretch","emoji":"🤸","color":"moss","name":"Stretch every day","reading":"9-day streak · 1st of 4"},{"id":"rides","emoji":"🚴","color":"slate","name":"Easy rides","reading":"3 rides this week · 4th of 9"}]},
+    {"id":"groups","title":"Groups","tag":"Beta","text":"A group keeps its name, members and roles in every app that supports Atmosphere Groups.","sample":"A group and two of its members","rows":[{"id":"group","avatar":"Saturday Long Run","initials":"SR","name":"Saturday Long Run","reading":"24 members · Open to join"},{"id":"rowan","avatar":"Rowan","name":"Rowan","reading":"Pace setter"},{"id":"imani","avatar":"Imani","name":"Imani","reading":"Member"}]}
+  ],
+  "notes": [
+    {"id":"checkins","icon":"check","word":"Check-ins","text":"A check-in asks about the trackers you pick, one card at a time. About two minutes."},
+    {"id":"library","icon":"book","word":"Books and films","text":"Kept in Bookhive and Popfeed, so your shelf and your diary are there too."},
+    {"id":"workouts","icon":"run","word":"Workouts and routes","text":"Bring in runs and rides from GPX or FIT files. A route is saved only if you turn routes on."},
+    {"id":"agent","icon":"bubble","word":"Agent access","text":"An AI agent can read your trackers and log to them in your own account."}
+  ],
+  "data": [
+    {"id":"public","word":"Public","text":"On your profile and in friends’ feeds, like a Bluesky post. New trackers start here, except health ones, which ask you first."},
+    {"id":"off","word":"Off your profile","text":"Kept off feeds and your profile here. The record can still be looked up, like an unlisted link."},
+    {"id":"space","word":"A private space","text":"Only the people in it can ask for it. Spaces are new, so you may not be able to make one yet.","more":"A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it."}
+  ]
+}

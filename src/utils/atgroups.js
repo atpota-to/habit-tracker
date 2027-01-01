@@ -12,9 +12,9 @@ import {
   ADDRESS_RE,
   ATGRP,
   GROUP_COPY,
-  JOIN_POLICIES,
   MEMBER_ROLE,
   ADMIN_ROLE,
+  GROUP_NAME_MAX,
   PERMISSION_SETS,
   ROLE_ID_RE,
   TRACKER_SPACE_TYPE,
@@ -48,7 +48,37 @@ export function cleanGroupRef(s) {
     .toLowerCase()
 }
 
+/**
+ * What a record has beside the fields the app knows, as `{ others }` to spread
+ * on what is read of it ({} when there is nothing). A group's records are
+ * written whole, so whatever another app keeps in one goes back with it. It
+ * stays in memory (state/groupStore.js#writeCache leaves it out).
+ */
+function othersIn(value, ...known) {
+  const rest = Object.entries(value || {}).filter(([k]) => k !== '$type' && !known.includes(k))
+  return rest.length ? { others: Object.fromEntries(rest) } : {}
+}
+
 // ---- the profile (meta space) ----
+
+/** An about record as the app holds it. A website that is no web address isn't shown, and is kept as it is (`otherWebsite`). */
+export function aboutOf(value) {
+  const website = typeof value.website === 'string' ? value.website : ''
+  const isWeb = /^https?:\/\//i.test(website)
+  return {
+    displayName: String(value.displayName || '').trim(),
+    description: String(value.description || '').trim(),
+    website: isWeb ? website : '',
+    avatar: value.avatar || null,
+    ...(website && !isWeb ? { otherWebsite: website } : {}),
+    ...othersIn(value, 'displayName', 'description', 'website', 'avatar'),
+  }
+}
+
+/** A config record as the app holds it. */
+export function configOf(value) {
+  return { joinPolicy: value.joinPolicy || null, ...othersIn(value, 'joinPolicy') }
+}
 
 /**
  * The group's about and config out of a read of its meta space. Only the
@@ -60,16 +90,20 @@ export function profileOf(records, groupDid) {
   const about = own.find((r) => r.collection === ATGRP.about)?.value || null
   const config = own.find((r) => r.collection === ATGRP.config)?.value || null
   return {
-    about: about
-      ? {
-          displayName: String(about.displayName || '').trim(),
-          description: String(about.description || '').trim(),
-          website: typeof about.website === 'string' && /^https?:\/\//i.test(about.website) ? about.website : '',
-          avatar: about.avatar || null,
-        }
-      : null,
-    config: config ? { joinPolicy: JOIN_POLICIES.includes(config.joinPolicy) ? config.joinPolicy : config.joinPolicy || null } : null,
+    about: about ? aboutOf(about) : null,
+    config: config ? configOf(config) : null,
   }
+}
+
+/** The profile as this device keeps it: only what the page shows. */
+export function profileToKeep(profile) {
+  if (!profile) return null
+  const shown = (held) => {
+    if (!held) return null
+    const { others: _others, otherWebsite: _otherWebsite, ...rest } = held
+    return rest
+  }
+  return { about: shown(profile.about), config: shown(profile.config) }
 }
 
 /** The group's name: its about record's, else its handle, else a stand-in that never pretends. */
@@ -88,6 +122,38 @@ export function roleName(role) {
   if (name) return name
   const id = String(role.id || '')
   return id ? id[0].toUpperCase() + id.slice(1).replace(/-/g, ' ') : ''
+}
+
+const texts = (list) => (Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [])
+
+/** A role record as the roster holds it. */
+export function roleOf(id, value) {
+  return {
+    id,
+    displayName: String(value?.displayName || '').trim(),
+    description: String(value?.description || '').trim(),
+    permissions: texts(value?.permissions),
+    canAssign: texts(value?.canAssign),
+    default: value?.default === true,
+    ...othersIn(value, 'displayName', 'description', 'permissions', 'canAssign', 'default'),
+  }
+}
+
+/** A rule record as the roster holds it. */
+export function ruleOf(uri, rkey, value) {
+  return {
+    uri,
+    title: String(value?.title || '').trim(),
+    text: String(value?.text || '').trim(),
+    order: Number.isInteger(value?.order) ? value.order : null,
+    rkey,
+    ...othersIn(value, 'title', 'text', 'order'),
+  }
+}
+
+/** Rules as members see them: by number, one with none last, and by key where that settles nothing. */
+export function sortedRules(rules) {
+  return [...rules].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || String(a.rkey).localeCompare(String(b.rkey)))
 }
 
 /**
@@ -160,6 +226,9 @@ export function memberCount(entry) {
  *     spaces: [{ space, type, createdAt }],         the group's space index
  *     rules: [{ uri, title, text, order }] }
  *
+ * A role, a member or a rule also has `others` where its record holds a field
+ * this app doesn't know.
+ *
  * Memberships, roles, the index and rules count only from the group's repo.
  * `known` is who confirmed (above): true, false, or null where that isn't
  * known; a confirmation beside no membership is nobody's (spec §5: apps
@@ -170,32 +239,23 @@ export function buildRoster(records, groupDid, known = NOT_ASKED) {
   const fromGroup = list.filter((r) => r?.did === groupDid)
   const roles = fromGroup
     .filter((r) => r.collection === ATGRP.role && ROLE_ID_RE.test(r.rkey || ''))
-    .map((r) => ({
-      id: r.rkey,
-      displayName: String(r.value?.displayName || '').trim(),
-      description: String(r.value?.description || '').trim(),
-      permissions: Array.isArray(r.value?.permissions) ? r.value.permissions.filter((p) => typeof p === 'string') : [],
-      canAssign: Array.isArray(r.value?.canAssign) ? r.value.canAssign.filter((p) => typeof p === 'string') : [],
-      default: r.value?.default === true,
-    }))
+    .map((r) => roleOf(r.rkey, r.value))
     .sort((a, b) => ROLE_ORDER(a.id) - ROLE_ORDER(b.id) || a.id.localeCompare(b.id))
   const memberships = new Map()
   for (const r of fromGroup) {
     if (r.collection !== ATGRP.membership || !DID_RE.test(r.rkey || '')) continue
     memberships.set(r.rkey, {
-      roles: Array.isArray(r.value?.roles) ? r.value.roles.filter((x) => typeof x === 'string') : [],
+      roles: texts(r.value?.roles),
       createdAt: typeof r.value?.createdAt === 'string' ? r.value.createdAt : null,
+      rest: othersIn(r.value, 'roles', 'createdAt'),
     })
   }
-  const members = [...memberships].map(([did, m]) => ({ did, roles: m.roles, createdAt: m.createdAt, confirmed: confirmedOf(known, did) }))
+  const members = [...memberships].map(([did, m]) => ({ did, roles: m.roles, createdAt: m.createdAt, confirmed: confirmedOf(known, did), ...m.rest }))
   const spaces = fromGroup
     .filter((r) => r.collection === ATGRP.space && typeof r.value?.space === 'string' && parseSpaceUri(r.value.space)?.authority === groupDid)
     .map((r) => ({ space: r.value.space, type: parseSpaceUri(r.value.space).type, createdAt: r.value.createdAt || null }))
     .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
-  const rules = fromGroup
-    .filter((r) => r.collection === ATGRP.rule && String(r.value?.title || '').trim())
-    .map((r) => ({ uri: r.uri, title: String(r.value.title).trim(), text: String(r.value.text || '').trim(), order: Number.isInteger(r.value.order) ? r.value.order : null, rkey: r.rkey }))
-    .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || String(a.rkey).localeCompare(String(b.rkey)))
+  const rules = sortedRules(fromGroup.filter((r) => r.collection === ATGRP.rule && String(r.value?.title || '').trim()).map((r) => ruleOf(r.uri, r.rkey, r.value)))
   return { roles, members, spaces, rules }
 }
 
@@ -207,6 +267,79 @@ export function trackerSpaceOf(roster) {
 /** A member of the roster, or null. */
 export function memberOf(roster, did) {
   return (roster?.members || []).find((m) => m.did === did) || null
+}
+
+// ---- over what someone else changed ----
+//
+// Several people may run a group, and its records are written whole. So the
+// store reads the one it is about to write again, and only what was changed
+// here since it was shown goes over it. What can't be meant any more is
+// refused, in these words, with nothing sent.
+
+export const REFUSALS = {
+  details: 'The group’s details are gone. Save again to write them anew.',
+  member: 'They aren’t in the group any more.',
+  request: 'That request is gone.',
+  role: 'That role is gone.',
+  roleTaken: 'There’s a role with that name already.',
+  rule: 'That rule is gone.',
+  nobodyTakesPart: 'Pick at least one role, or nobody can take part.',
+}
+
+/** A list as it is now, with what was changed here of it: `from` as it was shown, `to` as it was left. */
+export function mergedList(now = [], from = [], to = []) {
+  return [...now.filter((x) => !from.includes(x) || to.includes(x)), ...to.filter((x) => !from.includes(x) && !now.includes(x))]
+}
+
+/** The details that differ from how they opened, as the patch to save: what wasn't touched isn't in it. */
+export function aboutPatch(draft, opened) {
+  const clean = (d) => ({
+    displayName: String(d?.displayName || '').trim().slice(0, GROUP_NAME_MAX),
+    description: String(d?.description || '').trim(),
+    website: String(d?.website || '').trim(),
+  })
+  const before = clean(opened)
+  return Object.fromEntries(Object.entries(clean(draft)).filter(([k, v]) => v !== before[k]))
+}
+
+/** What the role editor opens with; blank for a new one. A role with no name of its own opens on its id made readable. */
+export function roleDraftOf(role) {
+  return {
+    displayName: role ? roleName(role) : '',
+    description: role?.description || '',
+    isDefault: !!role?.default,
+    capabilities: capabilitiesOf(role?.permissions || []).ids,
+    canAssign: role?.canAssign || [],
+  }
+}
+
+/**
+ * `role` as it is now with what its editor changed of it (`opened` is the
+ * draft it started from), as roleRecord takes it. The permissions the app
+ * doesn't name are the role's own as they are now.
+ */
+export function mergedRole(draft, role, opened) {
+  const held = capabilitiesOf(role.permissions)
+  return {
+    // One with no name of its own is shown by its id, which isn't its name.
+    displayName: draft.displayName === opened.displayName ? role.displayName : draft.displayName,
+    description: draft.description === opened.description ? role.description : draft.description,
+    isDefault: draft.isDefault === opened.isDefault ? role.default : draft.isDefault,
+    capabilities: mergedList(held.ids, opened.capabilities, draft.capabilities),
+    other: held.other,
+    canAssign: mergedList(role.canAssign, opened.canAssign, draft.canAssign),
+  }
+}
+
+/** The same of a rule, which stays where it is now. No `opened`: its words are the draft's. */
+export function mergedRule(draft, rule, opened) {
+  const words = (key) => (opened && draft[key] === opened[key] ? rule[key] : draft[key])
+  return { title: words('title'), text: words('text'), order: draft.order ?? rule.order }
+}
+
+/** A new rule's draft, after all the others: their numbers may have gaps. */
+export function ruleAtTheEnd(draft, rules = []) {
+  return { ...draft, order: draft.order ?? Math.max(rules.length, ...rules.map((r) => (r.order ?? -1) + 1)) }
 }
 
 // ---- what someone's roles allow ----
@@ -431,7 +564,7 @@ export function roleProblem(draft, roster, { isNew = false } = {}) {
   if (isNew) {
     const id = roleIdFrom(draft?.id || name)
     if (!ROLE_ID_RE.test(id)) return { field: 'name', message: 'A role’s name needs at least 3 letters.' }
-    if ((roster?.roles || []).some((r) => r.id === id)) return { field: 'name', message: 'There’s a role with that name already.' }
+    if ((roster?.roles || []).some((r) => r.id === id)) return { field: 'name', message: REFUSALS.roleTaken }
   }
   return null
 }
@@ -440,11 +573,13 @@ export function roleProblem(draft, roster, { isNew = false } = {}) {
  * The role record for a draft: its name and description, whether new
  * members get it, the capabilities ticked plus every permission it held that
  * the app doesn't name, and the roles it may give ('*' for every role).
+ * `others`, here and in the records below, is what the record it goes over
+ * holds that the app doesn't know (othersIn).
  */
-export function roleRecord({ displayName, description, isDefault = false, capabilities = [], other = [], canAssign = [] } = {}) {
+export function roleRecord({ displayName, description, isDefault = false, capabilities = [], other = [], canAssign = [] } = {}, others = null) {
   const perms = [...ROLE_CAPABILITIES.filter((c) => capabilities.includes(c.id)).map((c) => c.permission), ...other]
   const assign = canAssign.includes('*') ? ['*'] : [...new Set(canAssign)].filter((r) => ROLE_ID_RE.test(r))
-  const out = { $type: ATGRP.role }
+  const out = { ...others, $type: ATGRP.role }
   const name = String(displayName || '').trim()
   if (name) out.displayName = name.slice(0, 64)
   const desc = String(description || '').trim()
@@ -475,8 +610,8 @@ export function ruleProblem(draft) {
 }
 
 /** The rule record (org.atgrp.rule): title, text, and where it sits. */
-export function ruleRecord({ title, text, order } = {}) {
-  const out = { $type: ATGRP.rule, title: String(title || '').trim().slice(0, 64), text: String(text || '').trim().slice(0, 2000) }
+export function ruleRecord({ title, text, order } = {}, others = null) {
+  const out = { ...others, $type: ATGRP.rule, title: String(title || '').trim().slice(0, 64), text: String(text || '').trim().slice(0, 2000) }
   if (Number.isInteger(order) && order >= 0) out.order = order
   return out
 }
@@ -491,6 +626,16 @@ export function rulesInOrder(rules, rkeys) {
   const byKey = new Map(all.map((r) => [r.rkey, r]))
   const named = new Set((rkeys || []).map((k) => byKey.get(k)).filter(Boolean))
   return [...named, ...all.filter((r) => !named.has(r))]
+}
+
+/**
+ * Do the rules stand in the order of `rkeys` already, whatever their numbers?
+ * Not where two have the same one, as an order stopped half way may leave them:
+ * only their keys put those in order, and no other app has to go by them.
+ */
+export function rulesStand(rules, rkeys) {
+  const all = rules || []
+  return rulesInOrder(all, rkeys).every((r, i) => r === all[i] && (i === 0 || r.order == null || r.order !== all[i - 1].order))
 }
 
 /** The writes that put the rules in the order of `rkeys`: numbered 0..n, only those whose `order` changes. */
@@ -513,21 +658,25 @@ export function rolesTakingPart(policy) {
 }
 
 /**
- * The tracker space's policy with exactly `roles` reading and writing as
- * themselves; any grant's `permissions` (acting as the group there) kept, and
- * a role taken out keeps its permissions with read and write off.
+ * The tracker space's policy with `roles` reading and writing as themselves,
+ * from `before`, those shown as doing so (the policy's own, where nobody
+ * says). Only a role put in or taken out changes: one another app lets only
+ * read stays so. One taken out that may act as the group there (the grant's
+ * `permissions`) keeps that, its reading and writing off; one with nothing
+ * else goes.
  */
-export function withRolesTakingPart(policy, roles) {
-  const want = new Set(roles)
+export function withRolesTakingPart(policy, roles, before = rolesTakingPart(policy)) {
+  const added = [...new Set(roles)].filter((r) => !before.includes(r))
+  const out = before.filter((r) => !roles.includes(r))
   const grants = []
   const seen = new Set()
   for (const g of policy?.grants || []) {
     seen.add(g.role)
-    const on = want.has(g.role)
-    if (!on && !(g.permissions || []).length) continue
-    grants.push({ ...g, read: on, write: on })
+    if (added.includes(g.role)) grants.push({ ...g, read: true, write: true })
+    else if (!out.includes(g.role)) grants.push(g)
+    else if ((g.permissions || []).length) grants.push({ ...g, read: false, write: false })
   }
-  for (const r of roles) if (!seen.has(r)) grants.push({ role: r, read: true, write: true })
+  for (const r of added) if (!seen.has(r)) grants.push({ role: r, read: true, write: true })
   return { ...(policy || {}), $type: ATGRP.policy, grants }
 }
 
@@ -609,6 +758,28 @@ export function joinWords(state) {
   }
 }
 
+/**
+ * Is "Report the group" offered on its page? To whoever doesn't run it, once
+ * there is a group to report and it is known that they don't: for one of
+ * yours, when its roster has been read.
+ */
+export function canReportGroup({ did = null, loading = false, mine = false, entry = null, manages = false } = {}) {
+  if (!did || loading || manages) return false
+  return !mine || !!entry?.roster || entry?.rosterState === 'closed'
+}
+
+/**
+ * Who may invite people to a challenge. A public one, until it ends: whoever
+ * made it or is in it. One in a space: whoever made it, where the space is on
+ * their own account, since an invite puts someone on its member list, and
+ * online. An Atmosphere Group's list is the group's: people join it on its page.
+ */
+export function canInviteToChallenge({ space = null, myDid = null, owner = false, joined = false, ended = false, online = true } = {}) {
+  if (!myDid) return false
+  if (space) return owner && online && groupDidOfSpace(space) === myDid
+  return !ended && (joined || owner)
+}
+
 /** A join request's answer from the host, as what happened. */
 export function joinOutcome(out) {
   if (out?.status === 'admitted') return 'admitted'
@@ -644,9 +815,9 @@ export function confirmationRecord(now = new Date()) {
   return { $type: ATGRP.confirmation, createdAt: now.toISOString() }
 }
 
-export function membershipRecord(roles, createdAt = new Date().toISOString()) {
+export function membershipRecord(roles, createdAt = new Date().toISOString(), others = null) {
   const list = [...new Set([MEMBER_ROLE, ...(roles || [])])].filter((r) => ROLE_ID_RE.test(r))
-  return { $type: ATGRP.membership, roles: list, createdAt }
+  return { ...others, $type: ATGRP.membership, roles: list, createdAt }
 }
 
 export function inviteRecord({ message, expiresAt } = {}, now = new Date()) {
@@ -654,10 +825,14 @@ export function inviteRecord({ message, expiresAt } = {}, now = new Date()) {
   return { $type: ATGRP.invite, createdAt: now.toISOString(), ...(m ? { message: m.slice(0, 2000) } : {}), ...(expiresAt ? { expiresAt } : {}) }
 }
 
-/** The about record with `patch` applied; an empty description or website is left out. */
+/**
+ * The about record with `patch` applied to what is held of it (aboutOf); an
+ * empty description or website is left out. A website the app doesn't show,
+ * since it is no web address, stays until another is given.
+ */
 export function aboutRecord(prev, patch = {}) {
-  const next = { ...(prev || {}), ...patch }
-  const out = { $type: ATGRP.about, displayName: String(next.displayName || '').trim() }
+  const next = { ...prev, website: prev?.website || prev?.otherWebsite, ...patch }
+  const out = { ...prev?.others, $type: ATGRP.about, displayName: String(next.displayName || '').trim() }
   const description = String(next.description || '').trim()
   if (description) out.description = description
   const website = String(next.website || '').trim()
@@ -666,8 +841,8 @@ export function aboutRecord(prev, patch = {}) {
   return out
 }
 
-export function configRecord(joinPolicy) {
-  return { $type: ATGRP.config, joinPolicy }
+export function configRecord(joinPolicy, others = null) {
+  return { ...others, $type: ATGRP.config, joinPolicy }
 }
 
 /** The tracker space's policy: every member reads it and writes to it as themselves. */

@@ -116,6 +116,52 @@ import TrackerKit
         #expect(try await service.question(about: facts) == nil && model.again.count == 3)
     }
 
+    private static let viewer = UnitsViewer(system: .metric, did: "did:plc:a", locale: Locale(identifier: "en_GB"))
+
+    private static func tracker(_ kind: String, _ rkey: String, _ value: JSONObject) -> TrackerRef {
+        TrackerRef(uri: "at://did:plc:a/app.ethogram.\(kind)/\(rkey)", rkey: rkey, collection: "app.ethogram.\(kind)", value: value)
+    }
+
+    private static let notes = tracker("list", "notes", ["name": "Journal", "inputMethod": "composer"])
+
+    /// The journal, then as many counters as make `count`.
+    private func catalog(_ count: Int = 1) -> LogCatalog {
+        let counters = (1...count).dropFirst().map { Self.tracker("number", "\($0)", ["name": .string("Count \($0)"), "inputMethod": "counter"]) }
+        return LogCatalog([Self.notes] + counters, viewer: Self.viewer)
+    }
+
+    /// Only what the note says comes back, whatever the model made of it.
+    @Test func aNoteLogsWhatItSays() async throws {
+        let model = StandInModel(), service = IntelligenceService(model: model)
+        model.plan = LogPlan(logs: [ProposedLog(uri: Self.notes.uri, "slept badly"), ProposedLog(uri: Self.notes.uri, "slept like a log")])
+        let plan = try await service.logs(for: " Slept badly ", in: catalog())
+        #expect(plan.logs.map(\.answers.first?.text) == ["slept badly"] && model.typed == ["Slept badly"])
+        // With nothing to log to, or too much said, it isn't asked.
+        #expect(try await service.logs(for: "ran", in: LogCatalog([], viewer: Self.viewer)) == LogPlan(left: [.init("ran")]))
+        await #expect(throws: IntelligenceFailure.tooLong) {
+            try await service.logs(for: String(repeating: "ran and ", count: IntelligenceService.longest / 8 + 1), in: catalog())
+        }
+        #expect(model.typed.count == 1)
+        // The ones the rules found are always among those it is told of.
+        _ = try await service.logs(for: "ran", in: catalog(40), first: ["at://did:plc:a/app.ethogram.number/40"])
+        #expect(model.catalogs.last?.items.count == 30 && model.catalogs.last?.items.contains { $0.alias == "t40" } == true)
+    }
+
+    @Test func aWeekHasOnlyItsOwnFigures() async throws {
+        let model = StandInModel(), service = IntelligenceService(model: model)
+        let london = JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)
+        let entry = RepoRecord(uri: "at://did:plc:a/app.ethogram.entry/one", rkey: "one", collection: "app.ethogram.entry",
+                               value: ["date": "2026-10-06", "value": 1, "note": "Slept in"])
+        let facts = WeekFacts(ProjectContext(trackers: [Self.notes], entriesByTracker: [Self.notes.uri: [entry]]), now: Date(timeIntervalSince1970: 1_791_882_000),
+                              cal: london, locale: Self.viewer.locale, viewer: Self.viewer)
+        #expect(facts.facts.count == 1)
+        model.weeks = [WeekDraft(notes: ["You wrote 12 notes."], question: ""), WeekDraft(notes: ["You wrote about your sleep."], question: "What helps?")]
+        #expect(try await service.week(facts) == WeekReflection(notes: ["You wrote about your sleep."], question: "What helps?"))
+        #expect(model.again == [false, true])
+        model.weeks = [WeekDraft(notes: ["You wrote 12 notes."], question: "")]
+        #expect(try await service.week(facts) == nil && model.weeksAsked == 4)
+    }
+
     /// An account change ends what is under way, even when the model goes on to
     /// answer it.
     @Test func anAccountChangeCancels() async throws {
@@ -146,6 +192,56 @@ import TrackerKit
         let run = try idea(#"{"name":"Run","kind":"amount","unit":"km","goal":{"type":"total","amount":20,"per":"week"},"decimals":1,"options":[],"columns":[],"question":"How far did you run today?"}"#)
         #expect(run.shape == IdeaShape(name: "Run", kind: .amount, unit: "km", decimals: 1, goal: .total(amount: 20, per: .week),
                                        question: "How far did you run today?"))
+    }
+
+    /// One of everything a note can be logged to.
+    private static let every = LogCatalog([
+        tracker("number", "stretch", ["name": "Stretch", "inputMethod": "toggle"]),
+        tracker("number", "water", ["name": "Water", "inputMethod": "counter", "unit": "glasses"]),
+        tracker("number", "run", ["name": "Run", "inputMethod": "value", "dimension": "distance", "unit": "m", "scale": 3]),
+        tracker("number", "sleep", ["name": "Sleep", "inputMethod": "rating", "rating": ["min": 1, "max": 5]]),
+        tracker("time", "reading", ["name": "Reading", "categories": ["Book", "Book", "Paper"]]),
+        tracker("time", "nap", ["name": "Nap"]),
+        notes,
+        tracker("list", "tea", ["name": "Tea", "inputMethod": "choice", "vocabulary": ["Green", "Black"]]),
+        tracker("dataset", "ride", ["name": "Ride", "fields": [
+            ["key": "distance", "label": "Distance", "type": "number", "dimension": "distance", "unit": "m", "scale": 3],
+            ["key": "reps", "label": "Reps", "type": "number"],
+            ["key": "rest", "label": "Rest", "type": "duration", "unit": "min"],
+            ["key": "feel", "label": "Feel", "type": "rating"],
+            ["key": "where", "label": "Where", "type": "choice", "vocabulary": ["In", "Out"]],
+            ["key": "day", "label": "Day", "type": "text"],
+            ["key": "hard", "label": "Hard", "type": "toggle"],
+        ]]),
+    ], viewer: viewer)
+
+    /// A tracker of each kind is a schema the system takes, and each answer is
+    /// read back as the field it goes into would be typed.
+    @Test func whatANoteIsReadInto() throws {
+        #expect(Self.every.items.count == 9)
+        _ = try LogSchema(catalog: Self.every).make()
+        let plan = try LogDecoder(catalog: Self.every).plan(GeneratedContent(json: #"""
+        {"logs": [
+          {"tracker": "t1", "day": "today", "done": true},
+          {"tracker": "t2", "day": "yesterday", "count": 3, "mode": "add"},
+          {"tracker": "t3", "day": "today", "amount": 3.1, "unit": "miles"},
+          {"tracker": "t3", "day": "today", "amount": 5},
+          {"tracker": "t4", "day": "today", "rating": 2},
+          {"tracker": "t5", "day": "today", "minutes": 45, "category": "Book"},
+          {"tracker": "t6", "day": "today", "minutes": 20},
+          {"tracker": "t7", "day": "today", "note": "slept badly"},
+          {"tracker": "t8", "day": "today", "choice": "Green"},
+          {"tracker": "t9", "day": "today", "f_distance": 20, "f_distance_unit": "km", "f_rest": 5, "f_feel": 7, "f_day": "Easy", "f_hard": false},
+          {"tracker": "t9", "day": "today"},
+          {"tracker": "t99", "day": "today", "done": true}
+        ], "unmatched": ["called mum"]}
+        """#))
+        #expect(plan.logs.map(\.uri) == [0, 1, 2, 2, 3, 4, 5, 6, 7, 8].map { Self.every.items[$0].uri })
+        #expect(plan.logs.prefix(9).map { $0.answers[0].text } == ["yes", "3", "3.1 miles", "5", "2", "45 min", "20 min", "slept badly", "Green"])
+        #expect(plan.logs[1].day == .yesterday && plan.logs[1].adds == true && plan.logs[5].category == "Book" && plan.logs[6].category == nil)
+        #expect(plan.logs[9].answers.map { "\($0.column) \($0.text)" }
+            == ["distance 20 km", "rest 5 min", "feel 7", "day Easy", "hard no"])
+        #expect(plan.left == [.init("called mum")])
     }
 
     /// Every kind, column and goal of the model's has its own in TrackerKit.

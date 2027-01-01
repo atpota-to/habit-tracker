@@ -107,7 +107,8 @@ struct ConnectionSection: View {
 
     @ViewBuilder private func connected(_ at: ConnectionStanding) -> some View {
         let editor = model.connection, online = sync.online
-        let rows = ConnectionForm.summaryRows(at.connection, cal: clock.cal, locale: clock.locale)
+        let rows = ConnectionForm.summaryRows(
+            at.connection, pastFrom: ConnectionForm.pastFrom(at.connection, model.entries), cal: clock.cal, locale: clock.locale)
         VStack(spacing: 0) {
             ForEach(rows) { ReadRow(title: $0.title, value: $0.value, isLast: $0.id == rows.last?.id) }
         }

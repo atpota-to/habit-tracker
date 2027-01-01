@@ -64,18 +64,16 @@
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 		</dict>
-		<!-- the address on the account, which the server keeps when the account's host gives it at
-		     sign-in (web D-41, `ENABLE_EMAIL`): notices about the account and the terms and, for
-		     someone who turned them on, email notifications (App Functionality) and the newsletter
-		     (Developer's Advertising or Marketing). The app never reads or shows it -->
+		<!-- D-41: the address the account's host gives our server at sign-in, for notices about the
+		     account and, for whoever turns them on, email notifications and the newsletter -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeEmailAddress</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key><true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key><false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array>
-				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 				<string>NSPrivacyCollectedDataTypePurposeDeveloperAdvertising</string>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
 		<dict>

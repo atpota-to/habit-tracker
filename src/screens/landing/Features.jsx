@@ -8,8 +8,8 @@
 // and films, workouts and routes, agent access.
 //
 // The words and the samples are utils/landingFeatures.js (pure). Nothing
-// here is a control: the samples are lists, read as lists. The web's
-// alone: the iOS app's landing doesn't draw it (docs/ios/port/00, I-139).
+// here is a control: the samples are lists, read as lists. The iOS app's
+// landing draws them too (docs/ios/port/00, C-313).
 import { Avatar, Card, Chip, Emoji, Icons, labelAttr } from '../../ui'
 import { FEATURE_CARDS, FEATURE_NOTES } from '../../utils/landingFeatures.js'
 import WordRows from './WordRows.jsx'

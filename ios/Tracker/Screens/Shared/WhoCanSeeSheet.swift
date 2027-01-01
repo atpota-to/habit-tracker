@@ -66,23 +66,21 @@ private struct WhoCanSeeQuestion: View {
 }
 
 /// Who can see one tracker of several, in a line of its own: a name and the
-/// choice, which says Choose until there is one (first run's last step, New
-/// area).
+/// choice, which says Choose until there is one (first run's last step, where a
+/// private space may be one of them, and New area).
 struct WhoSelect: View {
     let name: String
-    @Binding var visibility: TrackerVisibility?
+    var choices: [IdeaVisibility] = [.public, .unlisted]
+    @Binding var visibility: IdeaVisibility?
     /// What is still to be picked, once a press was stopped by it.
     var missing = ""
 
     var body: some View {
-        SelectMenu(label: "\(name): who can see it", placeholder: "Choose", options: Self.choices, selection: $visibility)
+        SelectMenu(label: "\(name): who can see it", placeholder: "Choose", options: choices.map { SelectItem(value: $0, title: $0.words.title) },
+                   selection: $visibility)
             .accessibilityHint(Text(verbatim: visibility == nil ? missing : ""))
     }
 
-    private static let choices: [SelectItem<TrackerVisibility?>] = [
-        SelectItem(value: .public, title: TrackerVisibilityWords.public.title),
-        SelectItem(value: .unlisted, title: TrackerVisibilityWords.unlisted.title),
-    ]
 }
 
 #Preview("WhoCanSeeSheet") {

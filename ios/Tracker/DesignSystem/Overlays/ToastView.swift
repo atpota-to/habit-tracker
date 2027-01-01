@@ -25,7 +25,9 @@ struct ToastView: View {
     private let onDismiss: (() -> Void)?
     private let dismissLabel: String
     private let onHold: (Bool) -> Void
+    private let onControls: ([CGRect]) -> Void
 
+    @State private var controls: [Part: CGRect] = [:]
     @State private var isHovered = false
     @FocusState private var focus: Part?
     @AccessibilityFocusState private var voiceOverFocus: Part?
@@ -39,10 +41,13 @@ struct ToastView: View {
     ///     state (you are signed out), which stays until that changes.
     ///   - onHold: `true` while focus or a pointer is on it, when its clock
     ///     must not run out.
+    ///   - onControls: Where its buttons are, in the window's points: a touch
+    ///     that went down on one is a press for longer (`ToastSwipe`).
     init(
         message: String, tone: ToastTone = .default, icon: ConceptIcon? = nil,
         action: (label: String, run: () -> Void)? = nil, takesFocus: Bool = false, onDismiss: (() -> Void)? = nil,
-        dismissLabel: String = DesignStrings.dismiss, onHold: @escaping (Bool) -> Void = { _ in }
+        dismissLabel: String = DesignStrings.dismiss, onHold: @escaping (Bool) -> Void = { _ in },
+        onControls: @escaping ([CGRect]) -> Void = { _ in }
     ) {
         self.message = message
         self.tone = tone
@@ -52,6 +57,7 @@ struct ToastView: View {
         self.onDismiss = onDismiss
         self.dismissLabel = dismissLabel
         self.onHold = onHold
+        self.onControls = onControls
     }
 
     var body: some View {
@@ -71,6 +77,7 @@ struct ToastView: View {
             .onHover { isHovered = $0 }
             .accessibilityElement(children: .contain)
             .onChange(of: isHeld) { _, isHeld in onHold(isHeld) }
+            .onChange(of: controls) { _, controls in onControls(Array(controls.values)) }
             // One taken away with the pointer or the focus on it lets go.
             .onDisappear { if isHeld { onHold(false) } }
             .task {
@@ -124,6 +131,7 @@ struct ToastView: View {
                 .buttonStyle(ToastActionStyle())
                 .focused($focus, equals: .action)
                 .accessibilityFocused($voiceOverFocus, equals: .action)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { controls[.action] = $0 }
                 .padding(.trailing, onDismiss == nil ? Space.s1 : 0)
                 .layoutPriority(1)
         }
@@ -135,6 +143,7 @@ struct ToastView: View {
                 .foregroundStyle(Palette.dim)
                 .focused($focus, equals: .dismiss)
                 .accessibilityFocused($voiceOverFocus, equals: .dismiss)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { controls[.dismiss] = $0 }
         }
     }
 }

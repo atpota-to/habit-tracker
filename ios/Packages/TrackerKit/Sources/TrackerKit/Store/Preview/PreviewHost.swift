@@ -64,6 +64,7 @@ final class PreviewHost: Sendable {
         var refused: Set<String> = []
         /// The accounts whose data the backend was told to let go of.
         var erased: Set<String> = []
+        var contact = Contact()
     }
 
     private let state = Mutex(State())
@@ -171,6 +172,19 @@ final class PreviewHost: Sendable {
 
     /// How many records a deletion has taken.
     var gone: Int { state.withLock { $0.gone } }
+
+    /// What the backend was told of the terms and the email choices, over what
+    /// the launch says; nil: nothing yet.
+    struct Contact: Sendable {
+        var accepted: Int?
+        var news: Bool?
+        var notifications: Bool?
+    }
+
+    var contact: Contact {
+        get { state.withLock { $0.contact } }
+        set { state.withLock { $0.contact = newValue } }
+    }
 
     /// `POST /account/delete` worked.
     func erase(_ did: String) { state.withLock { _ = $0.erased.insert(did) } }

@@ -81,11 +81,12 @@ import Shell, { HELD } from './Shell.jsx'
 import FocusLayout from './FocusLayout.jsx'
 import BootScreen from './BootScreen.jsx'
 import { Lazy, S, preloadScreens, whenScreenReady } from './screens.jsx'
-import { bootChrome, flowBootShape, gatePhase, phaseHolds, screensAhead, signedOutScreen } from './gate.js'
+import { bootChrome, flowBootShape, gatePhase, phaseHolds, screensAhead, signedOutScreen, signedOutView } from './gate.js'
 import { flowOf, publicPageOf } from './nav.js'
 import { screenAtPath } from './viewTransitions.js'
 import { useBootReveal } from './useBootReveal.js'
 import { endPrepaint } from './splash.js'
+import { signInErrorWords } from '../screens/auth/authWords.js'
 
 // The code of the screen a phase draws first at this address: for the boot
 // screen's reveal to wait on (so it dissolves into the screen, not its
@@ -200,6 +201,14 @@ export default function AppRoot() {
     const said = takeSaid()
     if (said) pushToast(said, 'info', 8000)
   }, [])
+
+  // A sign-in begun from a shared page comes back to it when it fails. The
+  // page draws no sign-in, so a toast says what happened; the landing and the
+  // sign-in say it themselves.
+  const failed = phase === 'signed-out' ? auth.signInFailed : null
+  useEffect(() => {
+    if (failed && signedOutView(window.location.pathname) === 'public') pushToast(signInErrorWords(failed), 'error')
+  }, [failed])
 
   useBoot({ held })
   useForegroundResync({ held })

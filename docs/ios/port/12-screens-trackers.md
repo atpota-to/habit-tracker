@@ -4852,7 +4852,8 @@ for a rating` / `Only before you log`):
 `As` · `How many posts` / `How many new ones` / `A total`; `Reads` ·
 `{field}`; `Only when` · `{conditions}`; `Day from` · `{dateField}` (when not
 the usual one); `Since` · `{12 Oct}` / `It was connected`; `The days before`
-· `Brought in {12 Oct}` / `Not brought in`. Then the note `It logs itself,
+· `Brought in {12 Oct}` / `From {1 Dec}` (only some of them: 05 §2.22's
+`pastFromOf`) / `Not brought in`. Then the note `It logs itself,
 so there’s nothing to log by hand. It catches up each time you open the
 app.` (+ ` Bringing in past history needs a connection, and you're
 offline.`) and the actions `Change it`, `Bring in past history` (busy
@@ -4864,6 +4865,17 @@ What it counted stays.`
 
 **Editing** (`ConnectionFields`, also New tracker's "From another app"):
 
+0. **From your other apps** (web D-45, 00 C-314; New tracker only;
+   `SuggestedSources`, `AppSuggestionsModel`): a radio group of the trackers
+   first run suggests (05 §2.28a), three, then `Show {n} more`, each the same
+   card as there (11 §9.1: the emoji, the name, `214 in the last 7 days ·
+   teal.fm`). A press fills the form under it with the source and its
+   conditions, and the name, the unit and the emoji where none was given (what
+   the one pressed before filled in makes way); Books and Films turn the draft
+   to their own kind. The one the draft counts is lit. Nothing at all while it
+   is being read, where nothing is suggested, offline, or when the read failed.
+   The store keeps what it read for five minutes, in memory, so first run and a
+   Back don't read it again; it is read once more when the connection is back.
 1. **Where it counts from**: once it has counted, a read row `Where it
    counts from` · `{source}` with the lock `Fixed once it has counted. To
    count something else, make a new tracker from another app.` Otherwise a
@@ -7413,3 +7425,9 @@ old field opens in the editor on `artists.artistName`, and its summary's
 the rest.
 Suites: `ConnectionTests`, `ConnectionFormTests`, `ConnectionWordsTests`,
 `SourcePickerStateTests`.
+
+## Update log (2027-01-01: suggested from the account's other apps)
+
+§10.9: From your other apps over the sources in New tracker (00 C-314), and a
+tracker that started with some of its past says from which day. Written on Linux:
+parsed, not built or run.

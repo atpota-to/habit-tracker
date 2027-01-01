@@ -313,6 +313,7 @@ group('challenge lines · a member’s days', () => {
   const ranked = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, did: `p${i}`, you: i === 10 }))
   const { shown, more } = L.linesMembers(ranked)
   eq([shown.length, more, shown.some((r) => r.you), shown[0].id], [L.LINES_MAX, 4, true, 'p0'], 'you and the leaders, in the board’s order')
+  eq([L.linesMembers(ranked, { of: 500 }).more, L.linesMembers(ranked, { of: 11 }).more, L.linesMembers([], { of: 0 }).more], [492, 4, 0], 'the people left out of a long board, of which only the top was read, are all of them')
 })
 
 const MEMBERS = [

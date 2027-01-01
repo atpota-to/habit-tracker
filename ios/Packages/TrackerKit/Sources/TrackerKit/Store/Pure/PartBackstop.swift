@@ -129,24 +129,6 @@ enum PartBackstop {
         }
     }
 
-    /// `stillGone(seen, found, seq)`: of the parts a load found with no
-    /// tracker, or no folder, those to delete. A load reads the parts a little
-    /// after the trackers and folders they name, so one whose tracker isn't
-    /// there may have been made with it, on another device, in between: it is
-    /// deleted only when a load begun after one that found it so finds it so
-    /// again. `seen`: a part's rkey to the newest load begun (`newest`) by the
-    /// time it was first found; one no longer found is forgotten. `seq`: the
-    /// load that found these.
-    static func stillGone(_ seen: inout [String: Int], found: [RepoRecord], seq: Int, newest: Int) -> [RepoRecord] {
-        let was = seen
-        seen = [:]
-        for part in found {
-            guard let rkey = rkey(of: part) else { continue }
-            seen[rkey] = was[rkey] ?? newest
-        }
-        return found.filter { part in rkey(of: part).flatMap { seen[$0] }.map { seq > $0 } ?? false }
-    }
-
     // MARK: Cells
 
     private static func key(of value: JSONValue) -> String? {

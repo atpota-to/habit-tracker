@@ -182,14 +182,16 @@ private extension GroupBoard.Place {
         let ticket = cx.ticket
         reads.run(cx, { [cx, held] in
             var reading = held
-            let answer = await cx.services.challenges.loadChallengeStandings(subject.uri)
+            let answer = await cx.services.challenges.loadChallengeStandings(
+                subject.uri, viewerDid: subject.did, least: Groups.rankOrder(challenge.challenge) == .asc)
             guard answer.answered, !answer.rows.isEmpty else {
                 reading.land([], answered: answer.answered, failed: answer.failed)
                 return reading
             }
             if cx.holds(ticket) { cx.appView.markLive() }
             let profiles = await cx.services.bsky.getProfiles(answer.rows.map(\.participantDid))
-            reading.land(ChallengeStandings.people(answer.rows, profiles: profiles, challenge.challenge), answered: true, failed: false)
+            reading.land(ChallengeStandings.people(answer.rows, profiles: profiles, challenge.challenge), of: answer.of, place: answer.place,
+                         answered: true, failed: false)
             return reading
         }) { [weak self] reading in
             self?.held = reading
