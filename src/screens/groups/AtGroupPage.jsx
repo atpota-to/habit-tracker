@@ -21,6 +21,8 @@
 //     sends you to its host to approve the app, and back here (spec §6,
 //     per-person sessions; the host narrows the session to your roles).
 //   - Leave the group, and the not-encrypted sentence, verbatim (D-8).
+//   - More, for anyone who doesn't run it: Report the group, about its
+//     account, to the app's moderators (utils/atgroups.js#canReportGroup).
 //
 // Everything here is NET (the store toasts its failures); offline the
 // buttons stay in reach (aria-disabled) and say why, as GroupPage's do.
@@ -85,8 +87,10 @@ import { useProfiles } from '../../hooks/useProfiles.js'
 import { useAtGroup, useGroupAvatar, useTrackerSpaceGroup } from '../../hooks/useAtGroups.js'
 import { isTouchDevice } from '../../utils/device.js'
 import {
+  aboutPatch,
   canChangeRoles,
   canRemove,
+  canReportGroup,
   metaSpaceOf,
   groupName,
   joinPolicyWords,
@@ -100,6 +104,7 @@ import { ChallengesBlock } from './GroupPage.jsx'
 import { DeleteGroupSheet, InvitesSentSheet, ListingSheet, RoleListSheet, RulesSheet, TrackingSheet, VisibilitySheet } from './GroupAdminSheets.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
 import ReadFailed from '../friends/ReadFailed.jsx'
+import { reportItem } from '../moderation/items.jsx'
 import s from './Groups.module.css'
 import g from './GroupPage.module.css'
 import a from './AtGroupPage.module.css'
@@ -274,7 +279,12 @@ function RolesSheet({ target, onClose, roster, abilities, groupDid }) {
   const [picked, setPicked] = useState(() => new Set(target?.member?.roles || []))
   const [busy, setBusy] = useState(false)
   useEffect(() => setPicked(new Set(target?.member?.roles || [])), [target])
-  if (!target) return null
+  // They left, or were put out, with this open: there is nobody to give roles to.
+  const gone = !!target && !(roster?.members || []).some((m) => m.did === target.member.did)
+  useEffect(() => {
+    if (gone) onClose()
+  }, [gone]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!target || gone) return null
   const roles = (roster?.roles || []).filter((r) => r.id !== MEMBER_ROLE)
   const from = target.member.roles
   const to = [MEMBER_ROLE, ...roles.filter((r) => picked.has(r.id)).map((r) => r.id)]
@@ -284,7 +294,7 @@ function RolesSheet({ target, onClose, roster, abilities, groupDid }) {
     if (busy) return
     setBusy(true)
     try {
-      if (await setRoles(groupDid, target.member.did, to)) {
+      if (await setRoles(groupDid, target.member.did, to, from)) {
         pushToast(`${target.name}’s roles are saved.`)
         onClose()
       }
@@ -480,6 +490,7 @@ function ManageBlock({ groupDid, entry, name, abilities, session, trackerSpace, 
 
 function EditSheet({ open, onClose, groupDid, about, avatarUrl }) {
   const [draft, setDraft] = useState(() => ({ displayName: about?.displayName || '', description: about?.description || '', website: about?.website || '' }))
+  const [opened, setOpened] = useState(draft) // the draft as the sheet opened
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
   const [tried, setTried] = useState(false)
@@ -487,7 +498,9 @@ function EditSheet({ open, onClose, groupDid, about, avatarUrl }) {
   const fileRef = useRef(null)
   useEffect(() => {
     if (open) {
-      setDraft({ displayName: about?.displayName || '', description: about?.description || '', website: about?.website || '' })
+      const words = { displayName: about?.displayName || '', description: about?.description || '', website: about?.website || '' }
+      setDraft(words)
+      setOpened(words)
       setFile(null)
       setPreview(null)
       setTried(false)
@@ -501,7 +514,8 @@ function EditSheet({ open, onClose, groupDid, about, avatarUrl }) {
     if (nameProblem || siteProblem) return setTried(true)
     setBusy(true)
     try {
-      if (await saveGroupProfile(groupDid, { displayName: draft.displayName.trim().slice(0, GROUP_NAME_MAX), description: draft.description, website: draft.website.trim() }, file)) {
+      // With its details gone since (REFUSALS.details), all of these are new.
+      if (await saveGroupProfile(groupDid, aboutPatch(draft, about ? opened : null), file)) {
         pushToast('The group’s details are saved.')
         onClose()
       }
@@ -668,7 +682,7 @@ export default function AtGroupPage({ groupRef }) {
   const online = useOnline()
   const offline = online === false
   const store = useGroupStore()
-  const { did, status, entry, member, abilities, manages, trackerSpace, asked, invite, retry } = useAtGroup(groupRef)
+  const { did, status, entry, member, abilities, manages, trackerSpace, asked, invite, mine, retry } = useAtGroup(groupRef)
   const avatarUrl = useGroupAvatar(did, entry?.profile?.about?.avatar)
   const tracker = useTrackerSpaceGroup(member ? trackerSpace : null, now)
   const [sheet, setSheet] = useState(null) // 'join' | 'edit' | 'policy' | 'invite' | { roles } | { remove } | 'leave'
@@ -930,9 +944,17 @@ export default function AtGroupPage({ groupRef }) {
   const kicker = count != null ? `Group · ${memberCountWords(count)}` : policy ? `Group · ${GROUP_COPY.joinPolicy[policy]?.short || ''}` : 'Group'
   const loadingProfile = !entry?.profile && (entry?.profileState === 'loading' || entry?.profileState === 'idle' || status === 'resolving')
 
+  const report = canReportGroup({ did, loading: loadingProfile, mine, entry, manages }) ? reportItem({ type: 'account', did, handle, name: entry?.profile?.about?.displayName || undefined }, myDid, 'Report the group') : null
+
   return (
     <Screen name="groups" labelledBy={titleId}>
-      <ScreenHeader back={back} kicker={kicker} title={loadingProfile ? 'A group' : name} titleId={titleId} />
+      <ScreenHeader
+        back={back}
+        kicker={kicker}
+        title={loadingProfile ? 'A group' : name}
+        titleId={titleId}
+        backActions={report ? <Menu label="More: report the group" items={[report]} /> : undefined}
+      />
       <ScreenBody className={s.body}>
         <PageColumns>
           <MainColumn className={s.main}>

@@ -326,6 +326,19 @@ check('ties share a rank; the gap names the rank above', () => {
   const sharedFirst = G.rankRows([{ id: 'x', current: 5 }, { id: 'y', current: 5, you: true }, { id: 'z', current: 2 }], autumn.value)
   eq(G.gapWords(sharedFirst, autumn.value), '3.0 km ahead of 3rd', 'a shared 1st reads the gap to the next rank held')
   eq(G.gapWords([{ id: 'y', current: 5, you: true, rank: 1 }], autumn.value), '', 'alone')
+  // A board of hundreds, of which only the top was read.
+  const top = Array.from({ length: 200 }, (_, n) => ({ id: `p${n}`, current: 400 - n }))
+  const page = (current, opts) => G.rankPage([...top, { id: 'y', current, you: true }], autumn.value, opts)
+  const far = page(12, { of: 512, place: 347 })
+  const me = (rows) => rows.find((r) => r.you)
+  eq([me(far).rank, far.at(-1).you, far[0].rank], [347, true, 1], 'past the ones read, your row says where the board has you')
+  eq(G.standingFor({ v: autumn.value, board: far }), { strong: '347th', rest: 'of 512', kind: 'rank' })
+  eq(G.gapWords(far, autumn.value), '189.0 km to 200th', 'the gap is to the last of the ones read')
+  eq(me(page(12, { of: 512, place: null })), undefined, 'a place that couldn’t be read is never said as last of the ones read')
+  eq([me(page(350.5, { of: 512 })).rank, me(page(350.5, { of: 512 })).of], [51, 512], 'among the ones read, your rank is the board’s')
+  eq([me(page(201, { of: 512 })).rank, me(page(201, { of: 512 })).of], [200, 512], 'level with the last of them')
+  eq(me(page(12, { of: 512, place: 180 })).rank, 201, 'a place from before the top moved is never above it')
+  eq(G.rankPage([{ id: 'z', current: 5 }, { id: 'y', current: 9, you: true }], autumn.value, { of: 2 }), G.rankRows([{ id: 'z', current: 5 }, { id: 'y', current: 9, you: true }], autumn.value), 'a board read whole')
 })
 
 check('a limit ranks the least first', () => {

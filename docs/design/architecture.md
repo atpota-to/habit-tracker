@@ -453,8 +453,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     comes from Bookhive's search). `libraryService.runOps` writes them over
     the network, never the outbox, in order, each put and delete with
     `swapRecord`, taking back the records it created when a later write
-    fails; `state/libraryStore.js#saveLibrary` reads them again after, and
-    the count follows from that read (`syncLibraryCount`, which hands the
+    fails; `state/libraryStore.js#saveLibrary` shows and counts what landed,
+    then reads them again, and the count follows from that read (`syncLibraryCount`, which hands the
     sync the records' values, never the rows). A save waits until the
     records are read whole (rule 9: find before create, one record per
     book, one list item per film per list). Nothing here goes into a space

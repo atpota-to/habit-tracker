@@ -1959,10 +1959,11 @@ are the label ids every tracker's `color` field stores, resolved through
 - **No images.** Entry image blobs are not in the fixture; `getBlob` would
   have to be stubbed with real bytes. Avatar and banner are omitted from the
   profile record for the same reason.
-- **A sign-in always succeeds.** The fake `/oauth/login` sends every handle
-  straight back signed in as the fixture account, so a failed OAuth trip
-  can't be driven; the backend sends one to the landing with `?error=<code>`,
-  so shoot `--logged-out "/?error=access_denied"` for its words. A share
+- **A sign-in succeeds, or is refused.** The fake `/oauth/login` sends every
+  handle straight back signed in as the fixture account; with `--sign-in fail`
+  (which implies `--logged-out`) it comes back refused, as when it is cancelled
+  at the account's host, to the page it was started from. For the landing's
+  words alone shoot `--logged-out "/?error=access_denied"`. A share
   link's `/s` (a Vercel function) can't be shot either: shoot the path it
   redirects to.
 - **Some failures can't be shot.** A failed older page (Show older on the

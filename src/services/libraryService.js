@@ -49,8 +49,8 @@ export async function listCollections(agent, did, collections) {
 
 /**
  * Run a plan's ops in order. Resolves `{ ok: true, written: [{ op, uri, cid }] }`
- * or `{ ok: false, error, done }` (`done`: how many landed before the
- * failure, after undoing this run's creates). An error keeps its `code`:
+ * or `{ ok: false, error, done, written }` (`done`: how many landed before the
+ * failure, after undoing this run's creates; `written`: those). An error keeps its `code`:
  * `InvalidSwap` (changed elsewhere meanwhile), `SCOPE_MISSING`, …
  */
 export async function runOps(agent, did, ops) {
@@ -79,7 +79,8 @@ export async function runOps(agent, did, ops) {
           /* best effort */
         }
       }
-      return { ok: false, error, done: written.filter((w) => w.op.op !== 'create').length }
+      const kept = written.filter((w) => w.op.op !== 'create')
+      return { ok: false, error, done: kept.length, written: kept }
     }
   }
   return { ok: true, written }

@@ -6,12 +6,12 @@
 //
 //   useLibrary(id)            { status, records, capped, error, loadedAt, refreshing } for 'books' or 'films'
 //   loadLibrary(id, opts)     read it (again with { force: true }); counts every tracker of it after
-//   saveLibrary(id, ops)      run a plan (utils/library.js), then read again and count
+//   saveLibrary(id, ops)      run a plan (utils/library.js), show what it wrote, then read again and count
 //
 // A failed read is never read as none (architecture rule 9): `status` is
 // 'error' (or 'offline') with no records, and the page says so with Try again.
 import { useEffect, useSyncExternalStore } from 'react'
-import { LIBRARIES, libraryOf } from '../utils/library.js'
+import { LIBRARIES, libraryOf, withWritten } from '../utils/library.js'
 import { listCollections, runOps } from '../services/libraryService.js'
 import { useOnline } from './syncStore.js'
 import { getTrackerState, networkAccount, syncLibraryCount } from './trackerStore.js'
@@ -111,13 +111,21 @@ export function loadLibrary(id, { force = false } = {}) {
 
 /**
  * Run a sheet's plan (utils/library.js's ops) and read the library again, so
- * the shelf and the count follow. Resolves runOps' answer.
+ * the shelf and the count follow. What landed is on the shelf and counted
+ * before that read, which may fail. Resolves runOps' answer.
  */
 export async function saveLibrary(id, ops) {
   const acct = networkAccount()
   if (!acct) return { ok: false, error: Object.assign(new Error('Signed out'), { code: 'OAUTH_SESSION_MISSING' }) }
   if (!ops.length) return { ok: true, written: [] }
   const res = await runOps(acct.agent, acct.did, ops)
+  const key = keyFor(acct.did, id)
+  const held = state[key]
+  if (held?.records && res.written?.length && networkAccount()?.did === acct.did) {
+    const records = withWritten(held.records, res.written)
+    setEntry(key, { records })
+    countAll(id, records, held.capped)
+  }
   // Read again whatever happened: a failure part way may have left an edit.
   await loadLibrary(id, { force: true })
   return res

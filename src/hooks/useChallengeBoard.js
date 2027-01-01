@@ -15,6 +15,7 @@
 //
 //   const { kind, ranked, loading, partial, error, measure, status, answered, retry } = useChallengeBoard(…)
 //   kind: 'group' | 'public' | 'none'; ranked: rankRows output, your row `you`
+//     (a public board of hundreds: its top and you, utils/groups.js#rankPage)
 //   status: your own goal status (challengeSelfProgress) when you are in it
 //   error: a group board's read error, or 'failed' when a public board's
 //     AppView read didn't come back (services/challengeService.js)
@@ -24,7 +25,7 @@
 // `active` false reads nothing (a row you aren't in).
 import { useMemo } from 'react'
 import { challengeSelfProgress, entriesFor, spaceOf, useTrackers } from '../state/trackerStore.js'
-import { boardSelfValue, notInvited, rankRows } from '../utils/groups.js'
+import { boardSelfValue, notInvited, rankPage } from '../utils/groups.js'
 import { useChallengeBlocks } from './useChallengeBlocks.js'
 import { useChallengeStandings } from './useChallengeStandings.js'
 import { useGroupBoard } from './useGroups.js'
@@ -35,7 +36,7 @@ export function useChallengeBoard(challenge, { myDid = null, joined = false, tra
   const space = challenge ? spaceOf(challenge) : null
   const blocked = useChallengeBlocks(active && !space ? myDid : null)
   const group = useGroupBoard(active && space ? challenge : null, myDid)
-  const pub = useChallengeStandings(challenge, { enabled: active && !space, blocked })
+  const pub = useChallengeStandings(challenge, { enabled: active && !space, blocked, myDid })
   const status = joined && challenge ? challengeSelfProgress(challenge) : null
   const entries = tracker ? store.entriesByTracker?.[tracker.uri] || entriesFor(tracker.uri) : null
   const day = now.toDateString()
@@ -46,8 +47,8 @@ export function useChallengeBoard(challenge, { myDid = null, joined = false, tra
     if (space || !pub.rows.length) return []
     const rows = pub.rows.map((r) => ({ id: r.did, did: r.did, name: r.name, current: r.did === myDid && mine != null ? mine : r.current, you: !!myDid && r.did === myDid }))
     if (joined && counted && myDid && mine != null && !rows.some((r) => r.you)) rows.push({ id: myDid, did: myDid, name: 'You', current: mine, you: true })
-    return rankRows(rows, v)
-  }, [space, pub.rows, myDid, mine, joined, counted, v, day]) // eslint-disable-line react-hooks/exhaustive-deps
+    return rankPage(rows, v, { of: pub.of, place: pub.place })
+  }, [space, pub.rows, pub.of, pub.place, myDid, mine, joined, counted, v, day]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (space) return { kind: 'group', ranked: group.ranked, loading: group.loading, partial: group.partial, error: group.error, measure: null, status, answered: false, retry: group.retry }
   if (!ranked.length) return { kind: 'none', ranked: [], loading: pub.loading, partial: false, error: pub.failed ? 'failed' : null, measure: pub.measure, status, answered: pub.answered, retry: pub.retry }

@@ -194,13 +194,22 @@ allow that"):
 | Give and take roles | rewrite a member's membership; only roles in the person's `canAssign` union, and `member` always stays (group-host refuses a membership without it) |
 | Remove | delete the membership (only for a member whose every role the person may assign) |
 | Make, change and remove roles | `org.atgrp.role` in members, keyed by the role id (`roleIdFrom`: "Pace setter" is `pace-setter`). The editor names the spec's four permission sets and four narrow grants (`ROLE_CAPABILITIES`); any other permission a role holds is kept as it is. What the person may offer comes from group-host's `getGroup` (`viewer.grantable`) where it answers, else from their own roles; the host refuses anything more (nobody gives more than they hold). A role still held, and `member`, can't go |
-| Rules | `org.atgrp.rule` in members (TID keys, an `order`); add, edit, remove, and change the order (moved on the device, then one save that rewrites only the orders that change) |
+| Rules | `org.atgrp.rule` in members (TID keys, an `order`); add, edit, remove, and change the order (moved on the device, then one save that reads before each write and rewrites only the orders that change) |
 | Who can see it | the meta space's policy: `publicRead` on or off (`com.atproto.space.getSpace`, `updateSpace`) |
-| Who takes part in tracking | the tracker space's policy: which roles read and write; a grant's own `permissions` are kept |
+| Who takes part in tracking | the tracker space's policy: which roles read and write; only the roles put in or taken out change, and every other grant is kept as it is |
 | Who can find it | the group's `org.atgrp.declaration` in its **public** repo (spec §8), put or deleted (see Finding groups) |
 | Set up tracking | `com.atproto.space.createSpace` of type `app.ethogram.group` with an `org.atgrp.policy`; the host lists it in the index |
 | Invites waiting, Take back | group-host's `org.atgrp.internal.listInvites`; taking one back deletes the invite in the person's inbox |
 | Delete the group | group-host's `org.atgrp.internal.deleteGroup`, admins only |
+
+**Several people may run a group**, and its records are written whole. So each
+write reads the record again first, from the group's own repo alone (a member's
+slow host never holds it up; a picture goes up before the read), and puts only
+what was changed since it was shown over it. Something that has gone is not
+made again: nothing is sent, and the app says so. So is what can't be meant any
+more: a role name taken since, a role someone has by now, a request that went,
+a policy that leaves nobody taking part. Fields the app doesn't know go back as
+they were. One more save landing between the read and the write would still win.
 
 A person turns down an invite with Turn down: group-host's
 `org.atgrp.internal.declineInvite` where the host has it, and this device
@@ -305,8 +314,9 @@ and in again asks afresh.
 
 ## Left out (owner decision D-34, or not settled)
 
-- **Moderation in the app.** No report to a group, no moderator queue, no
-  labels written. The app does respect a group's `!takedown` labels: the
+- **Moderation in the app.** No report to a group: Report the group, on its
+  page, goes to this app's moderators, about the group's account. No moderator
+  queue, no labels written. The app does respect a group's `!takedown` labels: the
   backend's space reads drop a record, or an author, the authority took down
   in that space (SPACES.md). A role can still be given the spec's
   `authModerate` set, for the host's own tools.

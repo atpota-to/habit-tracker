@@ -326,6 +326,7 @@ await group('running a plan: in order, a failure undoes this run’s creates', a
   ok(good.ok && good.written.length === 3 && same(calls, ['create r1', 'create r2', 'put r3 old']), 'in order, the put naming the version it replaces')
   calls.length = 0
   const bad = await runOps(agent(3), DID, ops)
+  ok(same(bad.written, []) && bad.done === 0, 'nothing of it stayed')
   ok(!bad.ok && bad.error.code === 'InvalidSwap' && same(calls, ['create r1', 'create r2', 'put r3 old', 'delete r2', 'delete r1']), 'the put refused: the two creates undone, newest first')
 })
 
@@ -489,7 +490,7 @@ if (esbuild) {
   const stub = {
     'src/services/libraryService.js': `const F = globalThis.__lib
 export const listCollections = (agent, did) => new Promise((resolve, reject) => F.reads.push({ did, resolve, reject }))
-export const runOps = async () => ({ ok: true, written: [] })`,
+export const runOps = async () => F.run || { ok: true, written: [] }`,
     'src/state/syncStore.js': 'export const useOnline = () => globalThis.__lib.online !== false',
     'src/state/trackerStore.js': `const F = globalThis.__lib
 export const networkAccount = () => (F.did ? { did: F.did, agent: {} } : null)
@@ -529,7 +530,7 @@ export const syncLibraryCount = (t, rows) => F.counts.push(rows.map((r) => r.uri
   const held = () => S.useLibrary('books').records?.['buzz.bookhive.book']?.map((r) => r.uri)
   const fresh = (did = 'did:plc:me') => {
     S.resetLibraries()
-    Object.assign(F, { did, reads: [], counts: [], effects: [], online: true })
+    Object.assign(F, { did, reads: [], counts: [], effects: [], online: true, run: null })
   }
 
   await group('a save’s own read is never one that began before it', async () => {
@@ -545,6 +546,44 @@ export const syncLibraryCount = (t, rows) => F.counts.push(rows.map((r) => r.uri
     F.reads[0].resolve(shelf('before'))
     await page
     ok(same(held(), ['after']) && same(F.counts, [['after']]), 'the older read, last to answer, changes nothing and counts nothing')
+  })
+
+  await group('what a save wrote is on the shelf though the read after it fails', async () => {
+    fresh()
+    const page = S.loadLibrary('books')
+    F.reads[0].resolve(shelf('held'))
+    await page
+    const book = { op: 'create', collection: 'buzz.bookhive.book', rkey: 'new', record: { title: 'Piranesi' } }
+    F.run = { ok: true, written: [{ op: book, uri: 'new', cid: 'c1' }] }
+    const saved = S.saveLibrary('books', [book])
+    await settle()
+    ok(same(held(), ['new', 'held']) && same(F.counts.at(-1), ['new', 'held']), 'there, and counted, before the read answers')
+    F.reads[1].reject(new Error('offline'))
+    await saved
+    const at = S.useLibrary('books')
+    ok(same(held(), ['new', 'held']) && at.status === 'ready' && at.records['buzz.bookhive.book'][0].cid === 'c1', 'and after it failed, with the version a later edit names')
+    F.run = { ok: false, error: new Error('x'), done: 1, written: [{ op: { op: 'put', collection: 'buzz.bookhive.book', rkey: 'held', record: { title: 'Edited' } }, uri: 'held', cid: 'c2' }] }
+    const half = S.saveLibrary('books', [book])
+    await settle()
+    F.reads[2].reject(new Error('offline'))
+    await half
+    ok(S.useLibrary('books').records['buzz.bookhive.book'][1].value.title === 'Edited', 'an edit that landed before a failure shows too')
+    F.run = { ok: true, written: [{ op: { op: 'delete', collection: 'buzz.bookhive.book', rkey: 'new' }, uri: 'new', cid: null }] }
+    const gone = S.saveLibrary('books', [book])
+    await settle()
+    F.reads[3].reject(new Error('offline'))
+    await gone
+    ok(same(held(), ['held']), 'a deleted one is gone')
+    fresh()
+    const first = S.loadLibrary('books')
+    F.reads[0].reject(new Error('offline'))
+    await first
+    F.run = { ok: true, written: [{ op: book, uri: 'new', cid: 'c1' }] }
+    const blind = S.saveLibrary('books', [book])
+    await settle()
+    F.reads[1].reject(new Error('offline'))
+    await blind
+    ok(held() === undefined && S.useLibrary('books').status !== 'ready', 'a shelf never read is not said to hold one book')
   })
 
   await group('a read begun by one account is never another’s', async () => {

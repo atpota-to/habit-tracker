@@ -5,10 +5,13 @@
 // The read is services/challengeService.js#loadChallengeStandings, which
 // owns the dark state; names come from Bluesky.
 //
-//   const { rows, configured, loading, measure, answered, failed, retry } = useChallengeStandings(challenge, { enabled, blocked })
+//   const { rows, of, place, configured, loading, measure, answered, failed, retry } = useChallengeStandings(challenge, { enabled, blocked, myDid })
 //   rows: [{ did, handle, name, current }]   current is a real number (km, days, entries);
 //         a record number, so a measured challenge's is in its base unit
 //         (metres), converted only where it prints (utils/groups.js#fmtFor)
+//   of: how many the board ranks, which a long one reads only the top of;
+//   place: where `myDid` stands on it past those (null otherwise, and when
+//         that couldn't be read): utils/groups.js#rankPage puts both to use
 //   answered: the AppView answered this read (an empty board is then true
 //             only once hooks/useFriendsAppView is live: rows make it so)
 //   failed: it is set up but the read didn't come back (offline, or the
@@ -31,9 +34,11 @@ import { getProfiles } from '../services/bskyService.js'
 import { fromStored } from '../utils/scale.js'
 import { recordScale } from '../utils/figures.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
-import { boardMeasure } from '../utils/groups.js'
+import { boardMeasure, rankOrder } from '../utils/groups.js'
 import { useOnline } from '../state/syncStore.js'
 import { markAppViewLive } from './useFriendsAppView.js'
+
+const NONE = { rows: [], of: 0, place: null }
 
 /** One leaderboard row → a real-valued figure, by the board's measure. */
 export function standingValue(row, v) {
@@ -46,12 +51,12 @@ export function standingValue(row, v) {
   return total
 }
 
-export function useChallengeStandings(challenge, { enabled = true, blocked = null } = {}) {
+export function useChallengeStandings(challenge, { enabled = true, blocked = null, myDid = null } = {}) {
   const uri = challenge?.uri || null
   const v = challenge?.value || null
   const measure = boardMeasure(v)
   const on = !!(enabled && uri && challengeReadsConfigured() && !isSpaceUri(uri) && measure)
-  const [state, setState] = useState({ rows: [], loading: on, answered: false, failed: false })
+  const [state, setState] = useState({ ...NONE, loading: on, answered: false, failed: false })
   const [nonce, setNonce] = useState(0)
   const retry = useCallback(() => setNonce((n) => n + 1), [])
   // Back online after a read that failed: read it again.
@@ -64,16 +69,16 @@ export function useChallengeStandings(challenge, { enabled = true, blocked = nul
 
   useEffect(() => {
     if (!on) {
-      setState({ rows: [], loading: false, answered: false, failed: false })
+      setState({ ...NONE, loading: false, answered: false, failed: false })
       return undefined
     }
     let alive = true
     setState((s) => ({ ...s, loading: true }))
     ;(async () => {
-      const res = await loadChallengeStandings(uri)
+      const res = await loadChallengeStandings(uri, { viewerDid: myDid, least: rankOrder(v) === 'asc' })
       if (!alive) return
       if (!res.answered || !res.rows.length) {
-        setState({ rows: [], loading: false, answered: res.answered, failed: res.failed })
+        setState({ ...NONE, loading: false, answered: res.answered, failed: res.failed })
         return
       }
       markAppViewLive()
@@ -85,19 +90,21 @@ export function useChallengeStandings(challenge, { enabled = true, blocked = nul
           const handle = p.handle || r.participant_handle || ''
           return { did: r.participant_did, handle, name: p.displayName || handle || 'Someone', current: standingValue(r, v) }
         })
-        setState({ rows, loading: false, answered: true, failed: false })
+        setState({ rows, of: res.of, place: res.place, loading: false, answered: true, failed: false })
       } catch {
-        if (alive) setState({ rows: [], loading: false, answered: false, failed: true })
+        if (alive) setState({ ...NONE, loading: false, answered: false, failed: true })
       }
     })()
     return () => {
       alive = false
     }
     // The figures depend on the substrate, goal and scale, which never change after create.
-  }, [on, uri, nonce]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [on, uri, nonce, myDid]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = useMemo(() => (blocked && blocked.size ? state.rows.filter((r) => !blocked.has(r.did)) : state.rows), [state.rows, blocked])
-  return { rows, loading: state.loading, configured: challengeReadsConfigured(), measure: on ? measure : null, answered: on && state.answered, failed: on && state.failed, retry }
+  // The people left out stand among the ones read, so before anyone past them.
+  const hidden = state.rows.length - rows.length
+  return { rows, of: state.of - hidden, place: state.place == null ? null : state.place - hidden, loading: state.loading, configured: challengeReadsConfigured(), measure: on ? measure : null, answered: on && state.answered, failed: on && state.failed, retry }
 }
 
 export default useChallengeStandings

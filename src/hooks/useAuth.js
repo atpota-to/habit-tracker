@@ -109,6 +109,7 @@ let _state = {
   isAuthenticated: false,
   session: null,
   authError: null,
+  signInFailed: null, // the error a sign-in this browser started came back with
   offline: false,
   needsSignIn: false,
   signInReason: null,
@@ -235,6 +236,7 @@ async function ensureInit() {
         isAuthenticated: authenticated,
         session,
         authError: client.authError || null,
+        signInFailed: client.signInFailed || null,
         offline: authenticated && client.offline,
         needsSignIn: authenticated && client.needsSignIn,
         signInReason: authenticated ? client.signInReason : null,

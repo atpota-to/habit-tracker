@@ -140,9 +140,10 @@ Supabase, so it is the owner's to approve.
 ### Gaps this work leaves
 
 - **Two tabs, one record, a slow request**: a write already on its way in one tab
-  can land after a newer one the other tab queued and sent. It was so before. The
-  other ways two tabs could write over each other are mended; this one needs a lock
-  across tabs (the Web Locks API, with care for a tab the system has frozen). Of
+  could land after a newer one the other tab queued and sent. It was so before, and
+  was mended after this work, on 2027-01-01: the drain holds a record's turn across
+  tabs while it sends (`src/utils/tabTurn.js`, the Web Locks API; a frozen tab's
+  turn is taken from it after 35 s). Of
   1,600 made-up stories run through the store, 1,200 of them with two tabs, slow
   and lost requests, and pages closed part way, 40 ended wrong before this work
   and 3 after it, all three this way; none of the 400 with one tab.

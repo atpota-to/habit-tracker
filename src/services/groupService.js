@@ -77,11 +77,23 @@ export async function loadInvites(oauthClient, did, now = new Date()) {
   return { invites: invitesFrom(out?.records || [], now), partial: !!out?.partial }
 }
 
+/**
+ * What a group wrote in one of its spaces, from its own host alone. One that
+ * didn't answer, or not for every collection, throws: its records with a hole
+ * in them would read as a group with no name, nobody in it or no tracker space.
+ */
+async function ownRecords(oauthClient, groupDid, space, collections) {
+  const out = await readAcrossMembers(oauthClient, space, collections, { dids: [groupDid] })
+  if (out?.partial) throw new Error('The group’s host didn’t answer.')
+  return out?.records || []
+}
+
 /** A group's profile, from its meta space: { about, config }. */
 export async function loadProfile(oauthClient, groupDid) {
-  const out = await readAcrossMembers(oauthClient, metaSpaceOf(groupDid), [ATGRP.about, ATGRP.config], { dids: [groupDid] })
-  return profileOf(out?.records || [], groupDid)
+  return profileOf(await ownRecords(oauthClient, groupDid, metaSpaceOf(groupDid), [ATGRP.about, ATGRP.config]), groupDid)
 }
+
+const ownRosterRecords = (oauthClient, groupDid) => ownRecords(oauthClient, groupDid, membersSpaceOf(groupDid), [ATGRP.role, ATGRP.membership, ATGRP.space, ATGRP.rule])
 
 /**
  * A group's roster, from its members space: what the group wrote (roles,
@@ -90,13 +102,17 @@ export async function loadProfile(oauthClient, groupDid) {
  * collection, not five.
  */
 export async function loadRoster(oauthClient, groupDid) {
-  const space = membersSpaceOf(groupDid)
-  const [own, confirmations] = await Promise.all([
-    readAcrossMembers(oauthClient, space, [ATGRP.role, ATGRP.membership, ATGRP.space, ATGRP.rule], { dids: [groupDid] }),
-    readAcrossMembers(oauthClient, space, [ATGRP.confirmation]),
-  ])
-  const roster = buildRoster([...(own?.records || []), ...(confirmations?.records || [])], groupDid)
-  return { ...roster, partial: !!(own?.partial || confirmations?.partial) }
+  const [own, confirmations] = await Promise.all([ownRosterRecords(oauthClient, groupDid), readAcrossMembers(oauthClient, membersSpaceOf(groupDid), [ATGRP.confirmation])])
+  return { ...buildRoster([...own, ...(confirmations?.records || [])], groupDid), partial: !!confirmations?.partial }
+}
+
+/**
+ * The roster as the group's own repo has it, with nobody confirmed: for a
+ * write over a record in it. It asks one host, the group's, where loadRoster
+ * waits for each member's.
+ */
+export async function loadOwnRoster(oauthClient, groupDid) {
+  return buildRoster(await ownRosterRecords(oauthClient, groupDid), groupDid)
 }
 
 /** Ask to join, or redeem an invite. Resolves the host's { status, request?, membership? }. */
@@ -173,7 +189,11 @@ export function signOutOfGroup(oauthClient, groupDid) {
   return oauthClient.groupSignOut(groupDid)
 }
 
-/** Write the group's about record: `prev` with `patch` applied (its picture kept unless replaced). */
+// A record is written whole. `others`, in these, is what the one it goes over
+// holds that the app doesn't know, from the read just before
+// (utils/atgroups.js, and groupStore's "over what someone else changed").
+
+/** Write the group's about record: `prev` (aboutOf) with `patch` applied (its picture kept unless replaced). */
 export async function saveAbout(oauthClient, groupDid, prev, patch) {
   const record = aboutRecord(prev, patch)
   await act(oauthClient, groupDid, 'com.atproto.space.putRecord', {
@@ -182,10 +202,12 @@ export async function saveAbout(oauthClient, groupDid, prev, patch) {
   return record
 }
 
-export async function saveJoinPolicy(oauthClient, groupDid, joinPolicy) {
+export async function saveJoinPolicy(oauthClient, groupDid, joinPolicy, others = null) {
+  const record = configRecord(joinPolicy, others)
   await act(oauthClient, groupDid, 'com.atproto.space.putRecord', {
-    input: { space: metaSpaceOf(groupDid), repo: groupDid, collection: ATGRP.config, rkey: 'self', record: configRecord(joinPolicy) },
+    input: { space: metaSpaceOf(groupDid), repo: groupDid, collection: ATGRP.config, rkey: 'self', record },
   })
+  return record
 }
 
 /** The requests waiting, newest first (the host's private list). */
@@ -207,8 +229,8 @@ export async function denyJoinRequest(oauthClient, groupDid, member) {
 }
 
 /** Let someone in, or change their roles: the membership record, keyed by their DID. */
-export async function putMembership(oauthClient, groupDid, member, roles, createdAt) {
-  const record = membershipRecord(roles, createdAt)
+export async function putMembership(oauthClient, groupDid, member, roles, createdAt, others = null) {
+  const record = membershipRecord(roles, createdAt || undefined, others)
   await act(oauthClient, groupDid, 'com.atproto.space.putRecord', {
     input: { space: membersSpaceOf(groupDid), repo: groupDid, collection: ATGRP.membership, rkey: member, record },
   })
@@ -302,8 +324,8 @@ export async function groupDetail(oauthClient, groupDid) {
 // ---- roles and rules, as the group ----
 
 /** Make or change a role (keyed by its id). `draft` as utils/atgroups.js#roleRecord takes it. */
-export async function putRole(oauthClient, groupDid, roleId, draft) {
-  const record = roleRecord(draft)
+export async function putRole(oauthClient, groupDid, roleId, draft, others = null) {
+  const record = roleRecord(draft, others)
   await act(oauthClient, groupDid, 'com.atproto.space.putRecord', {
     input: { space: membersSpaceOf(groupDid), repo: groupDid, collection: ATGRP.role, rkey: roleId, record },
   })
@@ -317,9 +339,9 @@ export async function deleteRole(oauthClient, groupDid, roleId) {
 }
 
 /** Make or change a rule (a new one gets a TID, so a report citing it keeps its URI). Resolves { rkey, record }. */
-export async function putRule(oauthClient, groupDid, draft, rkey = null) {
+export async function putRule(oauthClient, groupDid, draft, rkey = null, others = null) {
   const key = rkey || generateTid()
-  const record = ruleRecord(draft)
+  const record = ruleRecord(draft, others)
   await act(oauthClient, groupDid, 'com.atproto.space.putRecord', {
     input: { space: membersSpaceOf(groupDid), repo: groupDid, collection: ATGRP.rule, rkey: key, record },
   })

@@ -139,6 +139,7 @@ import { startClockWithToast, stopClockWithToast } from '../../hooks/useTrackerC
 import { mainAction } from '../../utils/trackerPage.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
 import { paceLine } from '../../utils/challengeView.js'
+import { canInviteToChallenge } from '../../utils/atgroups.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
@@ -595,7 +596,7 @@ function Page({ challenge }) {
   const unit = inDays ? '' : challengeUnit(v)
   // Days in words ("1 day", "5 days"); any other figure with the template's unit.
   const fmt = inDays ? daysFmt : fmtFor(v, 'reach')
-  const canInvite = !signedOut && (space ? owner && online : phase !== 'ended' && (joined || owner))
+  const canInvite = !signedOut && canInviteToChallenge({ space, myDid, owner, joined, ended: phase === 'ended', online })
   const counted = !notInvited(challenge, myDid)
   const open = joinable(v, now)
 

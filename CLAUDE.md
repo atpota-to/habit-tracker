@@ -785,8 +785,12 @@ each is for, so change the two together.
   again when an older one lands on top of it (`newerGoesAgain`, asking the host
   first once the newer has left the queue); a load lets go of what another tab has
   sent (`letGoOfSent`), and after one every row is written where another tab has
-  saved since (`deviceCopy.js#copyStamp`). A request already on its way in one tab
-  while another queues and sends a newer one can still land last (plan, Known gaps).
+  saved since (`deviceCopy.js#copyStamp`). One tab at a time sends one record's
+  writes: the drain takes the record's turn (`utils/tabTurn.js`, the Web Locks
+  API) from its look at the queue to the answer, and waits at most 35 s for it,
+  since a tab the system froze may never end its own. So a newer write never
+  overtakes an older one still on its way; only where a frozen tab's request
+  lands after those 35 s, or the browser has no locks, can the older land last.
 - **Nothing in the state is edited in place**: a record or a list is replaced.
   What changed is told by its reference: the snapshot saves only the slices that
   are new, and streaks, goal periods and check-in occurrences are kept by the
@@ -2428,7 +2432,12 @@ or whose host doesn't say who did.
 and, as the group, writes only in the group's spaces, an invite in someone's
 inbox, and the group's own `org.atgrp.declaration`. `utils/atgroups.js#abilitiesOf`
 only guesses what to offer; a refusal is said in the host's words
-(`groupErrorWords`).
+(`groupErrorWords`). Several
+people may run a group and its records are written whole, so every write as the
+group reads its record again first (the group's own repo only) and applies only
+what was changed from what was shown (`groupStore.js`, "over what someone else
+changed"); a new one must too. Whoever doesn't run a group can report it from
+its page's More.
 
 Gated on both `ENABLE_SPACES` and `ENABLE_GROUPS`, with `GROUP_HOST_URL` naming
 the host New group starts groups on (`https://groups.ethogram.app` in production
