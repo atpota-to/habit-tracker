@@ -446,12 +446,11 @@ export const trackersAreOf = (didArg) => !!didArg && didArg === did
  * still in flight for it (a load, a drain, a counter burst) drops its result
  * when it lands. `forgetSnapshot: true` also deletes this device's copy of
  * the account (sign-out: it can hold space records, which are not public;
- * deviceCopy.js#copiesGone says when its rows have gone), without it what the
- * copy still lacks is written,
- * its check-in times and Later (state/checkinDevice.js; they show a routine)
- * and its challenge notes and reads (state/challengeDevice.js). What
- * state/shareStore.js counts stays: without it, signing in again would post
- * milestones to Bluesky a second time.
+ * deviceCopy.js#copiesGone waits for its rows to go), its check-in times and
+ * Later (state/checkinDevice.js; they show a routine) and its challenge notes
+ * and reads (state/challengeDevice.js). What state/shareStore.js counts stays:
+ * with that gone, signing in again would post milestones to Bluesky a second
+ * time. Without `forgetSnapshot`, what the copy still lacks is saved.
  * The outbox is kept, space ops included: its ops are keyed by DID and are the
  * user's unsynced work, so they drain the next time this account signs in.
  */

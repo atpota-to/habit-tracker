@@ -469,8 +469,10 @@ than the one last stored are written, all in one transaction.
   leaves the outbox only once the snapshot holds what it did (the drain awaits
   `copyHolds`), and a launch lays what is still queued over it before anything
   is shown. So a tap on the first paint builds on every tap before it, wherever
-  the page was closed. One gap is accepted: a page that ends within that tenth
-  of a second while another tab has sent the op it queued.
+  the page was closed. Two tabs can still part the two, as they could before:
+  a page that ends within that tenth of a second while another tab has sent the
+  op it queued, and a load that read the host before another tab logged and
+  saves after it. The next launch paints without that log until its load lands.
 - **One that can't be brought up to date is given up, never left behind.** A
   save the browser dropped is made once more at once. With no room, or a
   database that doesn't open or answer (5 seconds; 3 at launch, 15 offline),
