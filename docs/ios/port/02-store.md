@@ -2670,7 +2670,8 @@ itself; the moved `startDate` is
 `source?.uri` → `fields.source = { uri, did?, handle? }`; then (P8.6) `if
 (source?.did && source.did !== did && 'routes' in fields) delete fields.routes`
 (Track this too starts with routes off; Duplicate, your own, keeps them; a
-copy with no `source.did` keeps them too); `createTracker(substrate, fields,
+copy with no `source.did` keeps them too), and by the same test `delete
+fields.tile` (web D-58: how a tile is drawn is its owner's); `createTracker(substrate, fields,
 { space: opts.space })`. A measure, a column's visibility and routes are then
 cleaned by `createTracker`, whoever built the fields (a copy, a clone, a
 seed, an import of a template).
@@ -2764,7 +2765,7 @@ if record.fields !== undefined: record.fields = stripForTemplate(record.fields) 
 if substrate == 'number' && record.inputMethod == 'value' && isDimension(tpl.dimension):   // P8.1
   record.unit = DIMENSIONS[tpl.dimension].base; record.scale = DIMENSIONS[tpl.dimension].scale
 else: delete record.dimension
-if record.fields is an array with any f.unitOverride !== undefined: each such field loses `unitOverride` (others kept by identity)
+if record.fields is an array with any f.unitOverride !== undefined: each such field loses `unitOverride`, and its `precision` (web D-54: `unpinned`, 06); others kept by identity
 if project: record.milestones = (tpl.milestones || []).map(({ done, doneAt, ...m }) => ({ ...m, done: false })); record.startDate = nowIso()
 if v.goal && v.goal.type: record.goal = v.goal
 space = spaceOf(challenge); if space: record.visibility = 'unlisted'

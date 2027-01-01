@@ -4148,6 +4148,7 @@ What the research could not confirm without Xcode, and what the build found:
     `Screens/Moderation/ReportSheet.swift` and `Screens/Trackers/TrackersViewModel.swift`; in its tests, `Platform/HealthEngineTests.swift#startedByAChange`.
   - `PrecisionDef` and `TilePicture` (01 §2.2, §2.3): the model reads the web's `precision` (D-54) and `tile` (D-58) and does
     nothing with either. The four tests over `lexicons/` that the entries above found failing on `main` pass since.
-  - The package, over `main` at `47fde619`: 6,369 tests in 530 suites, all passing but the four `TypedNumberTests`
-    checks that fail on Linux only. The exporters wrote nothing (142 files).
+    Someone else's `tile` no longer comes with Track this too, nor a column's `precision` with a challenge, as on the web.
+  - The package, over `main` at `d4f9ad25`: 6,397 tests in 531 suites, all passing but the four `TypedNumberTests`
+    checks that fail on Linux only. The exporters wrote nothing (145 files).
   - The next free numbers: C-329 and I-170.

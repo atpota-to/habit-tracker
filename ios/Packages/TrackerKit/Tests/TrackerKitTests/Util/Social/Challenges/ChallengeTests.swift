@@ -326,7 +326,8 @@ import Testing
         #expect(Challenge.templateFromTracker(Self.measured("odd", ["dimension": "furlongs"])) == free)
         let pinned = B.T("dataset", "pc", """
             {"inputMethod":"form",
-             "fields":[{"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"g","scale":1,"unitOverride":"lb"}],
+             "fields":[{"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"g","scale":1,"unitOverride":"lb",
+                        "precision":{"unit":"lb","places":0}}],
              "rollups":[{"key":"vol","label":"Volume","expr":"weight * 2","dimension":"mass","unit":"g"}]}
             """)
         let tpl = Challenge.templateFromTracker(pinned)

@@ -5681,7 +5681,7 @@ group's members" at the end.
   the core and testable on Linux, with the bar in the tile's view); (c) both,
   with the edit mode and its sheet. Meanwhile an edit made in the app keeps the
   web's pick: `updateTracker` lays a patch over the record as it was read (by
-  reading it; not run). **Default: (a)** until a session takes it
+  reading it; not run), and Track this too leaves someone else's out (02 §2.15). **Default: (a)** until a session takes it
   up; then (c), and (b) first if there is no Mac. Touches 05, 10, 12.
 
 **The consistency pass's Low findings** (web plan P7.11, web spec §10.66,
