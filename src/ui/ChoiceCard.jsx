@@ -24,7 +24,8 @@
 //   icon         an svg; with color it sits in the label's solid tile (D14
 //                "Your Run tracker"), otherwise it is drawn in ink
 //   color        a label id for that tile
-//   outline      no fill, a field outline instead (D7 "From another app")
+//   outline      no fill, a field outline instead: only inside a filled card,
+//                where a fill wouldn't show (a form column's Who can see it)
 //   align        'start' (default: the dot lines up with the title) | 'center'
 //   children     settings shown inside the card under the label, for the
 //                chosen option (D9 "Reach an amount"); render them only when

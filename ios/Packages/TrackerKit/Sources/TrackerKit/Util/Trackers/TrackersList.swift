@@ -209,9 +209,10 @@ public struct TrackersBoard: Sendable, Equatable {
     }
 
     /// What a heading reads beside its name: a finished check-in's time as
-    /// "Done at 07:12" ("Done" when it kept none, where the web says "Done at").
+    /// the list's fold says it, "Done 07:12" ("Done" when it kept none),
+    /// without the fold's count, since its tiles are all here.
     public static func meta(_ group: BoardGroup) -> String {
         guard group.state == .done else { return group.meta }
-        return group.doneAt.isEmpty ? "Done" : "Done at \(group.doneAt)"
+        return group.doneAt.isEmpty ? "Done" : "Done \(group.doneAt)"
     }
 }

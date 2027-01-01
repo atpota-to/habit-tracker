@@ -19,10 +19,13 @@
   padding-bottom: max(calc(60px + var(--tabbar-inset)), calc(var(--toast-room, 0px) - var(--clock-h, 0px)));
 }
 
-/* With the clock strip on top, the strip takes the status-bar inset, so the
-   page header under it does not add it again. */
-.content[data-clock] {
-  --safe-top: 0px;
+/* With the clock strip on top (desktop), the strip takes the status-bar
+   inset, so the page header under it does not add it again. On a phone the
+   strip is at the bottom and the page keeps its inset. */
+@media (min-width: 1000px) {
+  .content[data-clock] {
+    --safe-top: 0px;
+  }
 }
 
 /* A sub-page that brings its own flow foot (D6: "5 km · Log a run") marks
@@ -46,8 +49,10 @@
 
   /* Only inside the app's shell: a public page (app/PublicLayout) has its
      own foot and sets --tabbar-h for it. */
+  /* The foot's own height, measured (--foot-h, app/usePageFoot.js); until
+     it lands, a one-row foot's. */
   :global(html):has(.shell main[data-tabbar='off']) {
-    --tabbar-h: calc(68px + max(30px, calc(var(--safe-bottom) + 12px)));
+    --tabbar-h: var(--foot-h, calc(68px + max(30px, calc(var(--safe-bottom) + 12px))));
   }
 
   /* Keyboard focus never parks under the fixed tab bar (WCAG 2.4.11): the
@@ -64,7 +69,7 @@
   }
 
   :global(html):has(:where(.shell main[data-tabbar='off'])) {
-    scroll-padding-bottom: max(calc(var(--tabbar-h) + var(--s-4)), var(--toast-room, 0px));
+    scroll-padding-bottom: max(calc(var(--tabbar-h) + var(--clock-h, 0px) + var(--s-4)), var(--toast-room, 0px));
   }
 }
 

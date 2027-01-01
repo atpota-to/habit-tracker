@@ -601,10 +601,14 @@ async function customFixture(T, summary) {
   }
   const colours = [...sweep]
   let nudged = 0
+  // How many of them each theme draws a shade off its page (rule 6).
+  const held = { light: 0, dark: 0 }
   const lines = colours.map((colour) => {
     const r = custom.customRoles(colour)
     if (!r) fail(`customRoles answered nothing for ${colour}`)
     if (r.nudged) nudged++
+    if (r.held.light) held.light++
+    if (r.held.dark) held.dark++
     const roles = (theme) => custom.ROLE_NAMES.map((n) => written(r[theme][n])).join(',')
     return [r.hex, r.solid, r.nudged ? 1 : 0, r.onDark ? 1 : 0, roles('light'), roles('dark')].join('|')
   })
@@ -619,6 +623,10 @@ async function customFixture(T, summary) {
       source: 'src/utils/customColor.js#customRoles over the sweep of scripts/design/check-tokens.mjs; src/utils/labels.js#labelOf',
       roles: custom.ROLE_NAMES,
       tintShows: custom.TINT_SHOWS,
+      solidShows: custom.SOLID_SHOWS,
+      solidHue: custom.SOLID_HUE,
+      heldWords: custom.HELD_WORDS,
+      held: { light: held.light, dark: held.dark },
       colours,
       nudged,
       digest: createHash('sha256').update(lines.join('\n')).digest('hex'),

@@ -1277,7 +1277,8 @@ iPad selecting a tile opens the inspector beside the board.
 3. The groups, 24 pt apart: each with a heading row (title display 19/24
    at 800 = `--fs-section`, `.isHeader`; meta beside it 14/20 at 600 `dim`, baseline-aligned,
    wrapping): a check-in group's meta (`20:30 · 6 to go`); a finished
-   check-in reads `Done at {07:12}`; no heading for the single unnamed
+   check-in reads `Done {07:12}`, as the list's fold does without its
+   count (`Done at` until 2027-01-01); no heading for the single unnamed
    group (label `Your trackers`). Under each, a `Board` grid (two columns,
    10 pt apart) of tiles (§4.4).
 4. With **no custom boards yet**, `+ New board` sits at the end of the

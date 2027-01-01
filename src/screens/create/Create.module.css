@@ -91,12 +91,14 @@ div.body {
   }
 }
 
-/* D7 "What do you want to track?": 32/36 on a phone (22px in), 36/42 in DD4. */
+/* "What do you want to track?": a flow's step is a page with nothing above
+   it, so its title is a page title (spec §3.4: 34/40, 42/48 from 1000px;
+   D7 and DD4 drew 32 and 36). */
 .title {
   margin: 0 calc(var(--gutter-title) - var(--gutter)) 0;
   font-family: var(--font-display);
-  font-size: 32px;
-  line-height: 36px;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
   font-weight: var(--fw-heavy);
   letter-spacing: var(--ls-tight);
   text-wrap: balance;
@@ -106,8 +108,8 @@ div.body {
 @media (min-width: 1000px) {
   .title {
     margin: 0 0 2px;
-    font-size: 36px;
-    line-height: 42px;
+    font-size: var(--fs-title-xl);
+    line-height: var(--lh-title-xl);
   }
 }
 

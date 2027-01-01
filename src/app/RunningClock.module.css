@@ -2,21 +2,24 @@
    its dot, its name and category, the elapsed time and Stop.
 
    Where it sits:
-   - phone, tab bar showing: fixed just above the tab bar, under the thumb;
-     the content column gets room for it (padding), and so do toasts and
-     a focused control (--clock-h, read by ui/Toast.module.css and the
-     shell's scroll padding, app/Shell.module.css).
-   - phone, a page with its own bottom bar (main[data-tabbar='off'], D6's
-     foot): in flow at the top, so it never covers that bar; it takes the
-     status-bar inset there (the shell zeroes --safe-top under it).
+   - phone: fixed just above the bottom bar, under the thumb, whichever bar
+     that is: the tab bar, or on a page that brings its own (main
+     [data-tabbar='off'], D6's foot) that foot. It was at the top on such a
+     page, so Stop moved from one end of the screen to the other between
+     Trackers and a tracker's page (the owner's audit of 2027-01-01). Over
+     the tab bar the content column gets room for it (padding); over a
+     page's foot that foot grows by the strip's height at its top, and the
+     strip lies over that room (--tabbar-h is the foot's own height,
+     app/usePageFoot.js). Toasts and a focused control clear it either way
+     (--clock-h, read by ui/Toast.module.css and the shell's scroll padding,
+     app/Shell.module.css).
    - desktop: at the top of the content column, sticky.
-   The shell sets data-clock on the content while a clock runs and zeroes
-   --safe-top there (for a strip on top); wherever the strip is NOT on top,
-   the rules below hand the inset back to the page.
 
    The shell draws two strips, data-place="top" (before the content) and
    "bottom" (after it), and these rules show the one that fits, so the DOM
-   order, and with it the tab order, matches where the strip is drawn. The
+   order, and with it the tab order, follows where the strip is drawn: on
+   desktop before the page, on a phone after it (over a page's own foot it
+   comes after that foot's buttons, one step out of what is drawn). The
    strip measures itself into --clock-h (bottom) and --sticky-top (desktop's
    sticky one; ui/Inspector.module.css sticks under it); the values below
    are the first paint's. */
@@ -161,8 +164,7 @@
 }
 
 @media (max-width: 999.98px) {
-  :global(html:not(:has(main[data-tabbar='off']))) .strip[data-place='top'],
-  :global(html:has(main[data-tabbar='off'])) .strip[data-place='bottom'] {
+  .strip[data-place='top'] {
     display: none;
   }
 }
@@ -178,32 +180,23 @@
     box-shadow: var(--shadow-hairline-top);
   }
 
-  :global(html:has([data-clock-strip]):not(:has(main[data-tabbar='off']))) {
+  /* A page with its own bottom bar: the strip sits on that bar instead. */
+  :global(html:has(main[data-tabbar='off'])) .strip {
+    bottom: var(--tabbar-h);
+  }
+
+  :global(html:has([data-clock-strip])) {
     --clock-h: calc(var(--target) + var(--s-3));
   }
 
-  :global(html:has([data-clock-strip][data-local]):not(:has(main[data-tabbar='off']))) {
+  :global(html:has([data-clock-strip][data-local])) {
     --clock-h: calc(var(--target) + var(--lh-caption) + var(--s-2));
   }
 
-  /* Strip at the bottom, or none: the page keeps its status-bar inset and
-     makes room for the strip at its end. */
+  /* Over the tab bar the page makes room for the strip at its end; a page
+     with its own foot leaves that to the foot. */
   :global(html:not(:has(main[data-tabbar='off'])) [data-clock]) {
-    --safe-top: env(safe-area-inset-top, 0px);
     padding-bottom: var(--clock-h, 0px);
-  }
-
-  /* A page with its own bottom bar: the strip goes on top, in flow. */
-  :global(html:has(main[data-tabbar='off'])) .strip {
-    position: relative;
-    bottom: auto;
-    padding-top: calc(var(--safe-top) + var(--s-1));
-    box-shadow: var(--shadow-hairline);
-  }
-
-  /* ...and on its own tracker's page there is no strip: the inset goes back. */
-  :global(html:has(main[data-tabbar='off']):not(:has([data-clock-strip])) [data-clock]) {
-    --safe-top: env(safe-area-inset-top, 0px);
   }
 }
 

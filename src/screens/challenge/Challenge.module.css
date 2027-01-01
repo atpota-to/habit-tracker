@@ -24,14 +24,10 @@
     flex-direction: column;
   }
 
-  /* D13's title (34/38) and big figure ("3rd", 64/60): larger than D6's,
-     which SolidHero draws by default. The figure is the first word of the
-     hero's last block (the figure line). */
-  .hero h1 {
-    font-size: 34px;
-    line-height: 38px;
-  }
-
+  /* D13's big figure ("3rd", 64/60): larger than D6's, which SolidHero
+     draws by default. The figure is the first word of the hero's last block
+     (the figure line). The title is a sub-page's, as a tracker's (D13 drew
+     it at a place's size). */
   .hero > div:last-child > span:last-child > span:first-child {
     font-size: 64px;
     line-height: 60px;
@@ -143,8 +139,10 @@
   z-index: var(--z-bar);
   margin: auto calc(-1 * var(--gutter)) 0;
   padding: var(--s-3) var(--gutter) max(30px, calc(var(--safe-bottom) + var(--s-3)));
-  /* A toast that stays over the foot: the bar grows under it (ui/Toast.module.css). */
-  padding-top: calc(var(--s-3) + var(--toast-foot-room, 0px));
+  /* Room over the bar's own row, which the bar grows by: a toast that stays
+     (ui/Toast.module.css) or the running clock's strip, which lies over it
+     (app/RunningClock.module.css). The toast's room counts the strip. */
+  padding-top: calc(var(--s-3) + max(var(--toast-foot-room, 0px), var(--clock-h, 0px)));
   background: var(--page);
   box-shadow: var(--shadow-hairline-top);
 }

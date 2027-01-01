@@ -18,7 +18,7 @@
 
 .card[data-tone='sunken'] {
   background: var(--sunken);
-  box-shadow: none;
+  box-shadow: var(--sunken-ring);
 }
 
 .card[data-tone='tint'] {

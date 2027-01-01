@@ -12,6 +12,25 @@ import { libraryOf } from './library.js'
 import { isReadOnly } from './limits.js'
 
 /**
+ * What a "sheet" action's button says in a row, and its whole name for
+ * assistive tech: Rate a rating, Note a journal, Pick a choice list, else
+ * Log. Every row that draws the action words it here (Trackers, Home, an
+ * area), so the same tracker never reads "Log" in one place and "Rate" in
+ * another.
+ * @returns {{ text: string, ariaLabel: string }}
+ */
+export function sheetWord(tracker) {
+  const name = tracker?.value?.name || 'this tracker'
+  const substrate = substrateOf(tracker)
+  const input = inputMethodOf(tracker)
+  if (substrate === 'list') {
+    return input === 'choice' ? { text: 'Pick', ariaLabel: `Pick one for ${name}` } : { text: 'Note', ariaLabel: `Add a note to ${name}` }
+  }
+  if (substrate === 'number' && input === 'rating') return { text: 'Rate', ariaLabel: `Rate ${name}` }
+  return { text: 'Log', ariaLabel: `Log ${name}` }
+}
+
+/**
  * @param {object} tracker   a store tracker ({ uri, value })
  * @param {Array}  entries   its entries (state.entriesByTracker[uri] or [])
  * @param {object|null} running  state.runningTimer

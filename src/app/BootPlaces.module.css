@@ -854,8 +854,21 @@ header.recordHero {
 
 .subColumn {
   width: 100%;
-  max-width: calc(680px + 2 * var(--main-pad));
+  max-width: calc(var(--sub-max) + 2 * var(--main-pad));
   margin: 0 auto;
+}
+
+/* As ui/PageColumns' SubColumn: at the page's left edge from 1000px. */
+@media (min-width: 1000px) {
+  .subColumn {
+    max-width: calc(var(--content-max) + 2 * var(--main-pad));
+  }
+
+  .subColumn.subColumn > * {
+    max-width: calc(var(--sub-max) + 2 * var(--main-pad));
+    margin-left: 0;
+    margin-right: auto;
+  }
 }
 
 .subBack {

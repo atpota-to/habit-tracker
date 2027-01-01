@@ -23,6 +23,12 @@ import s from './PageColumns.module.css'
  * Rail({ as = 'aside', label })  the context column (flex 1 1 300px, max
  *   340px); an <aside> named by `label`. Rails that only add context can be
  *   hidden under 1000px with `hideOnPhone`.
+ * SubColumn({ as = 'div' })     a sub-page's own measure (Settings, Check-ins,
+ *   Notifications): it wraps the page's header and body, which share one
+ *   680px column (`--sub-max`). From 1000px the column starts at the page's
+ *   left edge, where every place's title and every other sub-page's is, so
+ *   a title never moves sideways between a place and a page under it; under
+ *   1000px it is centred.
  */
 export function PageBody({ as: Tag = 'div', wide = false, className, children, ...rest }) {
   return (
@@ -37,6 +43,14 @@ export default function PageColumns({ gap = 'md', className, children }) {
     <div className={[s.columns, className].filter(Boolean).join(' ')} data-gap={gap}>
       {children}
     </div>
+  )
+}
+
+export function SubColumn({ as: Tag = 'div', className, children, ...rest }) {
+  return (
+    <Tag className={[s.sub, className].filter(Boolean).join(' ')} {...rest}>
+      {children}
+    </Tag>
   )
 }
 

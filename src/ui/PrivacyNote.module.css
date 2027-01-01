@@ -24,3 +24,68 @@
 .note[data-tone='ink'] {
   color: var(--ink-2);
 }
+
+/* Folded (`fold`): the words are the summary, a 44px line with a chevron;
+   the not-encrypted sentence opens under them, level with the words. */
+.fold {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.fold[data-size='md'] {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+}
+
+.fold[data-tone='ink'] {
+  color: var(--ink-2);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--target);
+  border-radius: var(--r-segment);
+  cursor: pointer;
+  list-style: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary > svg {
+  flex: none;
+}
+
+.chevron {
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.fold[open] .chevron {
+  transform: rotate(180deg);
+}
+
+@media (hover: hover) {
+  .summary:hover {
+    color: var(--ink-2);
+  }
+}
+
+.folded {
+  margin: 0 0 var(--s-2);
+  /* Under the words, past the 14px icon and its gap. */
+  padding-left: 20px;
+}
+
+.fold[data-size='md'] .folded {
+  padding-left: 24px;
+}
+

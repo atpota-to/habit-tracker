@@ -24,6 +24,7 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { usePrivatePartsHold } from '../../hooks/usePrivateInputLocks.js'
 import { visibilityOf } from '../../utils/trackerPage.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import ChartPicture from './ChartPicture.jsx'
 import s from './Boards.module.css'
 
@@ -56,6 +57,7 @@ export default function WidgetTile({ widget, tracker, entries, phone, onEdit, as
     <Tile
       as={as}
       color={tracker ? colorIdOf(tracker) : 'grey'}
+      mark={tracker ? <TrackerGlyph tracker={tracker} size={14} /> : undefined}
       title={m.heading}
       offProfile={!!tracker && visibilityOf(tracker).kind === 'off-profile'}
       meta={held ? undefined : m.meta || undefined}

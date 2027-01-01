@@ -94,6 +94,7 @@ import Testing
             ("--canvas", NeutralTokens.canvas, "#F7F6FA", "#0E0D12"),
             ("--surface", NeutralTokens.surface, "#FFFFFF", "#1C1B22"),
             ("--sunken", NeutralTokens.sunken, "#F4F3F8", "#18171E"),
+            ("--sunken-edge", NeutralTokens.sunkenEdge, "clear", "#3A3944"),
             ("--fill", NeutralTokens.fill, "#F1F0F5", "#26252E"),
             ("--fill-2", NeutralTokens.fill2, "#ECEBF1", "#2A2933"),
             ("--fill-3", NeutralTokens.fill3, "#E6E5EC", "#2E2D36"),
@@ -161,7 +162,7 @@ import Testing
             ("--scrim", NeutralTokens.scrim, "#17161D @ 45%", "#000000 @ 60%"),
             ("--solid-ring", NeutralTokens.solidRing, "clear", "#FFFFFF @ 18%"),
         ]
-        #expect(rows.count == 71)
+        #expect(rows.count == 72)
         #expect(Set(NeutralTokens.byCSSName.keys) == Set(rows.map(\.0)))
         for (css, token, light, dark) in rows {
             #expect(token.light == Self.specColor(light), "\(css) light")

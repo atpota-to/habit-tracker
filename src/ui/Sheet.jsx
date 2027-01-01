@@ -51,6 +51,10 @@
 //                          sheet never answers it unread
 //   toolbar                a node that stays put between the heading and the
 //                          scrolling body (a picker's search and its tabs)
+//   note                   a line that stays put between the scrolling body
+//                          and the actions (a log sheet's privacy sentence:
+//                          said where the decision is made, never scrolled
+//                          out of sight under the buttons)
 //   initialFocus           a ref to focus on open
 //   labelledBy             label it by another element instead of the title
 //   inline                 render in place with no portal, no focus or inert
@@ -137,6 +141,7 @@ export function Modal({
   closeDisabled = false,
   footer,
   toolbar,
+  note,
   initialFocus,
   labelledBy,
   inline = false,
@@ -424,6 +429,7 @@ export function Modal({
         <div ref={setBody} className={s.body}>
           {children}
         </div>
+        {note && <div className={s.note}>{note}</div>}
         {footer && <div className={s.foot}>{footer}</div>}
       </div>
     </div>

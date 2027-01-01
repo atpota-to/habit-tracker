@@ -175,9 +175,10 @@
     border-radius: var(--r-hero-desk);
   }
 
+  /* A page further in, as PageHeader's sub-page title (spec §3.4). */
   .title {
-    font-size: 30px;
-    line-height: 36px;
+    font-size: var(--fs-title);
+    line-height: var(--lh-title);
   }
 
   .value {
