@@ -9,7 +9,9 @@ general-data tracker on the **AT Protocol**. The name (decision D-14) is
 `APP_NAME` in `src/constants/app.js`, the one constant the manifest,
 `index.html`, the share card, the share page and every screen read; the
 backend's `client_name` (`backend/lib/config.js`) and iOS's `AppInfo.swift`
-keep copies. "tracker" was the working title, and the code's own identifiers
+keep copies. `APP_STAGE` beside it ("Beta"; empty takes it away) is the tag
+next to the name and the line in Settings' About, on the web only and never
+part of the name (spec §7). "tracker" was the working title, and the code's own identifiers
 (`trackerapp`, package names, storage keys) still use it. The lexicons were
 `to.atpota.tracker.*` until 2026-12-27, and so were the iOS app's identities:
 its bundle id is `app.ethogram`, its App Group `group.app.ethogram`, its URL
@@ -89,7 +91,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     so its parts move, as a string `index.html` carries, P7.8; `shell/` the
     TabBar, Sidebar and FocusBar; `ScrollFoot` and
     `scrollEdges.js`, the scroll edges: a bar's fade and a flow's arrow, a
-    box's faded edges, spec §5; `charts/`, with
+    box's faded edges, spec §5; `Presence`, a list's row arriving and
+    leaving in view, spec §3.5; `charts/`, with
     `RouteLine`, a workout's route as a line, P8.6, and the charts with an
     axis, D-51: `SeriesChart`, `LinesChart`, `MonthHeat`, `WeekdayBars`,
     `SparkPair`, `WeekGrid`; `gallery/`
@@ -300,7 +303,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   tracker's emoji and colour: its own emoji, the stand-in's
   order, a hex colour, a caller's kind never changing a tracker's mark, the
   pickers' words and rules in `utils/pickers.js`);
-  people `check-friends`,
+  people `check-friends` (also your own rows in the feed yielding to the
+  store, what was deleted here, and a list's rows arriving and leaving,
+  `utils/listPresence.js`),
   `check-group-names` (what a group may not be called under our domain, the
   gate's calls and limit, the backend's copy, the Caddyfile's and
   `env.example`'s lists), `check-groups` (its dates are en-GB's; a challenge's window inside one
@@ -1090,7 +1095,8 @@ Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app, an accessibility pass and
 a consistency pass (P7.10: an audit's High and Medium findings, spec §10.56;
-its Low ones are P7.11, not started).
+its Low ones are P7.11, not started), and a card that leaves Friends' feed
+(P7.13, spec §10.59).
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
@@ -2083,7 +2089,15 @@ per check-in session with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
 people, Invite, the groups strip and "You follow them on Bluesky" (`BlueskyCard`).
 All also carries your own public check-ins from the store (never a space
-tracker's). Discover lists other people's public trackers, each a Track this too
+tracker's), and the index's rows of your own entries yield to the store
+(`utils/feedItem.js#ownRowGone`): one this page deleted this session
+(`state/deletedHere.js`, told by the store's one enqueue, in memory only), one
+the store holds off your profile, or one whose tracker is gone or off it, leaves
+the feed at once, whatever the index still answers, and Undo brings it back. Its
+card closes up and the cards under it move up (`ui/Presence`, `usePresence`, over
+the pure `utils/listPresence.js`; spec §3.5, §10.59; web only, iOS spec 00's
+I-154): a list that keeps a row drawn while it leaves draws each row under its
+`id`, never its key. Discover lists other people's public trackers, each a Track this too
 away (`trackToo.js` → `copyTracker`). One entry and its thread is
 `/activity/:did/:rkey` (`Activity.jsx`, `hooks/useActivityItem.js`).
 

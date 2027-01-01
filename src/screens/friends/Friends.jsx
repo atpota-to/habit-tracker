@@ -12,7 +12,11 @@
 // Following and All read the AppView (hooks/useFriendsFeed), which is dark
 // until the consumer deploys: the screen says so plainly and keeps working.
 // All also carries your own public check-ins from the store, so it is never
-// empty of you, offline included. Pull down on a phone to read the feed
+// empty of you, offline included. A check-in of yours that you delete or take
+// off your profile leaves at once, whatever the AppView still answers, and
+// Undo brings it back; a card that leaves closes up and one that arrives
+// among the cards shown opens its place (ui/Presence; never the first draw
+// or an older page). Pull down on a phone to read the feed
 // again (it also does when the app comes back after a while away). While
 // you follow nobody, Following offers people to follow, each with Follow.
 // Discover lists public trackers other people made (hooks/useFriendsDiscover),
@@ -31,7 +35,7 @@
 // shows its loading state, never your own cards alone as if they were all
 // there is.
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, Empty, IconButton, Icons, MainColumn, Menu, PageColumns, Rail, Segmented, Swap } from '../../ui'
+import { Button, Empty, IconButton, Icons, MainColumn, Menu, PageColumns, Presence, Rail, Segmented, Swap, usePresence } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -179,6 +183,12 @@ function PullStrip({ pull }) {
   )
 }
 
+// A card's key, and the entries it is made of: a card is keyed by its first
+// entry, so one that loses that entry is the same card under a new key, and
+// stays the card on the page (focus on its More button included).
+const cardKey = (c) => c.id
+const cardParts = (c) => c.items.map((i) => i.uri || i.id)
+
 function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
   const feed = useFriendsFeed(scope, { now })
   const pull = useFriendsPull({ onRefresh: feed.refresh })
@@ -197,6 +207,8 @@ function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
 
   // The hook leaves out a card with nothing worth showing (only a "No").
   const cards = feed.cards
+  // The cards to draw: those, and any that has just left, while it closes up.
+  const shown = usePresence(cards, { keyOf: cardKey, partsOf: cardParts, ready: feed.settled })
   const older = useOlder({ count: cards.length, loading: feed.loadingMore, load: feed.loadMore })
   return (
     <section aria-labelledby={headId} className={s.feedSection}>
@@ -214,10 +226,10 @@ function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
       )}
       {!feed.settled ? (
         <FeedSkeleton />
-      ) : cards.length ? (
+      ) : shown.rows.length ? (
         <ul ref={older.listRef} role="list" className={s.feed}>
-          {cards.map((c) => (
-            <li key={c.id}>
+          {shown.rows.map(({ key, id, item: c, phase }) => (
+            <Presence as="li" key={id} phase={phase} onDone={() => shown.done(key)}>
               <FriendCard
                 card={c}
                 viewerDid={viewerDid}
@@ -230,7 +242,7 @@ function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
                 onThreadCount={(n) => setCounts((m) => (m[c.id] === n ? m : { ...m, [c.id]: n }))}
                 mod={mod}
               />
-            </li>
+            </Presence>
           ))}
         </ul>
       ) : (
