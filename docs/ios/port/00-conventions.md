@@ -673,6 +673,23 @@ ran there, and the app's files and its tests (`DeepLink.swift`,
 the check-in grouping now open `?group=checkin`, so each keeps the screen it
 was written against; `testAreas` opens a plain `/trackers`.
 
+**A friend's card is one sitting (2027-01-01; web D-59, plan Phase 33, web
+spec §10.67).** Carried the same day, with no ruling of its own: the app does
+what the web does. A card of what no check-in asked for closes after 15 quiet
+minutes, measured from its earliest entry, where it was an hour from its
+newest (`FriendsFeed.sessionGapMin`, 06 §1.9 and §2.3); a tracker logged more
+than once on a card has a line for each log with its time, and its chip the
+total or the bare name (`cardWords`); a yes or no said twice, same day and
+note, is one item (`foldRepeats`); and `clearDay` deletes every record of a
+day, whichever app wrote it, and gives them back for Undo (02 §2.11, 05's
+`deleteEntry`), or only this app's with `own: true`, which a check-in's Undo
+asks (11, `CheckinFlowEngine`). `ActivityPage` keeps the card it was opened
+from whole (`gapMin: .infinity`). The exporters read nothing of it; the
+harness gained the variant `sittings`, so `export-trackerkit-data.mjs` wrote
+`fixture-sittings.json` and named it in the two lists. The Swift
+was edited on Linux: the package's suite ran there, no view changed, and the
+app was only parsed (`swiftc -frontend -parse`), not built, run or seen.
+
 **Who can see a check-in, on first run's last step (2027-01-01; web spec §6
 "First run, who can see a check-in", §10.48).** Carried but for the
 check-in's own row (C-321, I-153). The owner sent a phone shot of the web's
@@ -900,6 +917,24 @@ table reads: `export-tokens.mjs`, `export-trackerkit-data.mjs` and
 comment changed (`FirstRunBar.swift`, where it named `useSyncFit.js`), and
 the file was only parsed: the session was on Linux and built nothing of the
 app.
+
+**Finding people asks an index of every account first (2027-01-01; the
+owner's ask, web data-map §3.7).** Carried the same day (03 §1.2, §2.8.5 and
+§3.8). Every search for a person by name or handle, the sign-in's field
+included, asked Bluesky's public AppView alone; it now asks
+`https://typeahead.waow.tech`, a community-run index that answers the same
+method, and Bluesky where that fails, hasn't answered in two seconds or finds
+nobody. One that failed is left alone for a minute. `onError` hears a search
+only when neither answered. An AppView chosen on the device is still the only
+one asked. In Swift: `HostSettings.peopleSearch` and `peopleSearchHosts()`,
+`PublicAppView.get`'s `at:` and `timeout:`, and `BskyService`, which keeps
+the minute, so it is made once (`AppServices`). Two things are the app's own:
+a search whose task was cancelled leaves nobody alone, since SwiftUI cancels
+one at each letter typed; and the app names itself to neither host (the
+index's docs ask native apps for an `X-Client` header, which the app doesn't
+send until the owner says so). No words changed ("People on Bluesky", "No one
+on Bluesky matches “x”."). The policy has a line for it, under January 3, the date the
+day's other changes had given it (`Terms.policyDate`, `terms.json`).
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every

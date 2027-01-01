@@ -146,6 +146,7 @@ public extension TrackerStore {
         trackerReads = []
         spaceTrackerReads = [:]
         spaceEntryReads = []
+        dayRest = [:]
         spaceStreaks = SpaceMerge.Streaks()
         ledger.resetForSignOut()
         refusedWrites = RefusedWrites()

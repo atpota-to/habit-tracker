@@ -622,14 +622,14 @@ way (D-2). "No run today" on an amount is a skip on the occurrence, never a 0.
 | Call | Does |
 |---|---|
 | `editDay(t, date, valueScaled, { note? })` async → `{ ok }` | number: rewrite a day (or write one that doesn't exist yet); keeps `createdAt`, `visibility`, `backfill`; drops `auto`; `note: ''` clears, `undefined` keeps; refuses a connected tracker (toast) and a guardrail breach (toast); no archived check; no auto-share |
-| `clearDay(t, date = today)` async | number: delete the day (silent no-op when connected; no archived check) |
+| `clearDay(t, date = today, { own? })` async → the entries deleted | number: delete every record of the day, whichever app wrote it, one this app has logged over since the load included (D-59; `[]` and nothing done when connected; no archived check). `own: true` deletes only this app's record of the day and leaves another app's in view: a check-in's Undo |
 | `editTimeEntry(t, entry, { startedAt?, endedAt?, category?, note? })` async | recomputes value and date when the times change; `''` clears category or note |
 | `deleteTimeEntry(t, entry)` async | |
 | `editListEntry(t, entry, { text?, title?, choice?, images? })` async | needs text or choice after the edit; `images` undefined keeps the photos, `[]` removes them all, an array replaces them (the kept ones plus new uploads, already blob refs, capped at four; `utils/journal.js#imagesForEdit` builds it). A removed photo's blob goes from the PDS with the edit |
 | `deleteListEntry(t, entry)` async | |
 | `editRow(t, entry, { fields?, note? })`, `deleteRow(t, entry)` async | |
 | `deleteGameSession(t, session)` async (alias `cancelGameSession`) | |
-| `restoreEntry(t, entry)` async | Undo for any delete (an rkey-addressed re-put); also undoes a number `clearDay`. Sorts by `createdAt` or rkey, so a restored past entry can sit out of order until the next load. Not for an entry with photos: the PDS drops a deleted record's unreferenced blobs, so the re-put is refused. `entryActions.deleteEntry` offers no Undo for one (`photoCount`; its toast names the photos) and deletes it only after its `confirm` resolves true (the journal, History and a friend card ask with `journal/DeletePhotosSheet.jsx`); without a `confirm` it refuses (false, nothing written) |
+| `restoreEntry(t, entry)` async | Undo for any delete (an rkey-addressed re-put); also undoes a number `clearDay`, once for each entry it gave back. Sorts by `createdAt` or rkey, so a restored past entry can sit out of order until the next load. Not for an entry with photos: the PDS drops a deleted record's unreferenced blobs, so the re-put is refused. `entryActions.deleteEntry` offers no Undo for one (`photoCount`; its toast names the photos) and deletes it only after its `confirm` resolves true (the journal, History and a friend card ask with `journal/DeletePhotosSheet.jsx`); without a `confirm` it refuses (false, nothing written) |
 | `setEntryVisibility(t, entry, 'public' \| 'unlisted')` async → `{ ok }` | per-entry discoverability; 'public' shows only while its tracker is public too (D-38), so offer it only then |
 
 One dispatch by substrate lives in `utils/entryActions.js`:
@@ -640,7 +640,7 @@ photos, see `restoreEntry` above), `liveEntryFor`, `readingOf`, `photoCount`,
 
 | Substrate | Edit | Delete | Undo |
 |---|---|---|---|
-| number | `editDay(t, date, v)` | `clearDay(t, date)` | `restoreEntry(t, entry)` |
+| number | `editDay(t, date, v)` | `clearDay(t, date)` | `restoreEntry(t, entry)` for each it deleted |
 | time | `editTimeEntry` | `deleteTimeEntry` | `restoreEntry` |
 | list | `editListEntry` | `deleteListEntry` | `restoreEntry` |
 | dataset | `editRow` | `deleteRow` | `restoreEntry` |
@@ -1565,6 +1565,7 @@ and BFF extras.
 | BFF extras (`/spaces/read`, `/spaces/blob` (a photo on a private entry, `oauthClient.spaceBlob` behind `services/privatePhotos.js`), `/oauth/upload-blob`, `/moderation/report`, `/api/stripe/*`, `/push/*`) | `VITE_BACKEND_URL` | throws or `null`s | n/a |
 | Supabase AppView | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, schema `trackerapp` | caught, empty | empty |
 | Public Bluesky AppView | `utils/appViewService.js#getAppViewUrl()` (default `https://public.api.bsky.app`) | `[]`, empty Map, null | n/a |
+| Finding people by name or handle | `utils/appViewService.js#peopleSearchHosts()`: `https://typeahead.waow.tech`, then the row above (§3.7) | the next host, then `[]` and `onError` | n/a |
 | PLC directory | `utils/plcDirectoryService.js#getPlcDirectoryUrl()` | throws | n/a |
 | Someone's PDS | from their DID doc | throws | n/a |
 
@@ -1683,7 +1684,16 @@ rewards that exist).
 ### 3.7 `services/bskyService.js` (PDS; never throws)
 
 `searchActorsTypeahead(query, limit = 8, { onError })` → `[{ did, handle, displayName, avatar }]`
-(empty query → `[]`); `getProfiles(dids)` → `Map<did, { did, handle, displayName, avatar, description }>` (the Bluesky bio, the per-field fallback for `effectiveProfile`; 25 to a
+(empty query → `[]`). The hosts are asked in turn
+(`utils/appViewService.js#peopleSearchHosts`): `typeahead.waow.tech`, a
+community-run index of every Atmosphere account that answers Bluesky's own
+method ([its docs](https://typeahead.waow.tech/docs): no key, 60 questions a
+minute from one person, hidden and taken-down accounts left out), then the
+public AppView where that fails, hasn't answered in two seconds or finds
+nobody. One that failed is left alone for a minute, so the next letter doesn't
+wait for it again. `onError` hears it only when no host answered. An AppView
+chosen on this device (`tracker-appview-url`) is the only one asked.
+`getProfiles(dids)` → `Map<did, { did, handle, displayName, avatar, description }>` (the Bluesky bio, the per-field fallback for `effectiveProfile`; 25 to a
 question, side by side; an answer is remembered for five minutes
 (`utils/briefMemory.js`) and a question on its way is shared for three
 seconds, so one nobody answers holds up nobody else; someone it doesn't know,
@@ -1942,7 +1952,9 @@ check-in occurrences are consumer-ignored (D-2), so the AppView knows nothing
 about them. Cards group by check-in: yours from the store's occurrence
 records, anyone else's read off their PDS (`hooks/useFriendsOccurrences.js`,
 `utils/friendsOccurrences.js`); until those land, or for someone with no
-check-ins, by time ("Run · 20:12"). An automatic figure's `createdAt` is its
+check-ins, by sitting ("Run · 20:12"): one day's entries, each at most 15
+minutes after the one before (`SESSION_GAP_MIN`, D-59). A yes or no said twice,
+same day and note, is one item (`foldRepeats`). An automatic figure's `createdAt` is its
 day's noon in UTC, not a time (`dates.js#isDayOnly`): a card prints its newest
 item that has one, else its day ("Songs · Today"), and Home's rows print none.
 `utils/friendsFeed.js` builds the cards
@@ -3394,7 +3406,7 @@ before.
 | Capability | Calls | Mode |
 |---|---|---|
 | Following, All, Discover (the scope remembered on this device) | `hooks/useFriendsFeed.js` over `useFeed` (`loadFollowingFeed`, `loadGlobalFeed`); `hooks/useFriendsDiscover.js` (`loadDiscoverTrackers`, caught) | AV |
-| Card: who, check-in and time, logged items on their tints, notes on their tracker | `FeedItem`; `utils/friendsFeed.js` (`clusterItems`, `cardWords`); grouped by check-in (§3.15) | AV, PDS |
+| Card: who, check-in and time, logged items on their tints, notes on their tracker | `FeedItem`; `utils/friendsFeed.js` (`clusterItems`, `cardWords`); grouped by check-in, else by sitting, a line for each log of a tracker logged twice in one (§3.15) | AV, PDS |
 | A form's row on a card prints only its public columns (P8.3): an off-your-profile or a private column is absent, whatever value the row holds | others' items through `feedService.js` (`feedItem.js#broadcastItemFields` over the tracker's `#field[]`); your own through `feedItem.js#myFeedItems` (`broadcastValue`); `friendsFeed.js#rowWords` (`fieldOnBroadcast`) | AV, OFF |
 | Like and unlike with your tap counted at once | `likeSubject`, `unlikeSubject`, `likeCountWithLocal` | OFF |
 | Replies (inline on desktop): read, post, keep yours until indexed | `readEngagement`, `postComment`; `hooks/useThread.js` | AV, OFF |
@@ -3514,7 +3526,7 @@ never lose an answer):
 
 | Capability | Calls | Mode |
 |---|---|---|
-| Handle field with suggestions (2+ characters, 220 ms) | `useActorSearch` over `searchActorsTypeahead(q, 6)` | PDS |
+| Handle field with suggestions (2+ characters, 220 ms) | `useActorSearch` over `searchActorsTypeahead(q, 6)` (§3.7: `typeahead.waow.tech`, then Bluesky) | NET |
 | Sign in; empty submit focuses the field; show `authError` | `login(handle, { redirectPath })`, the path from `returnPathFor` (§5.2) | NET |
 | Look the account up before leaving (P9.1): Continue → "Is this you?" (its face, "Continue at bsky.social"); no such handle under the field, only when the answer says so; a lookup that failed offers Continue anyway | `screens/accounts/useIdentityLookup.js` over `services/identityService.js#resolveSignInIdentity` (the public AppView's `getProfile`, else `resolveHandle`; the DID document through `utils/plcDirectoryService.js`; the PDS's `/.well-known/oauth-protected-resource`); words `utils/signInIdentity.js`; then `login(signInIdOf(identity), { redirectPath })` | NET |
 | Welcome back: the accounts this device has signed in with, a press signing back in (or switching, when one is still signed in here), Edit's Forget, Use another account | `useAuth()`: `accounts`, `switchAccount(did, { to })`, `signOutAccount`, `forgetAccount`; `screens/accounts/AccountFace.jsx#AccountRow` | NET |
@@ -3544,7 +3556,7 @@ never lose an answer):
 | An overlay that can't open (offline, its code not cached) | `app/OverlayHost.jsx`'s error boundary closes it with a toast (§5.3) | |
 | Focus after a route change, and back to the opener on Back | `app/useRouteFocus.js` (§5.3) | |
 | Search and commands (P24, D-49): `⌘K` or `Ctrl K`, the sidebar's Search, `/` where the page has no search | `openPalette({ query })` → `screens/palette/Palette.jsx` over `hooks/usePalette.js(query)` → `{ groups, options, status, retry }`: `useTrackers` (trackers, folders, dashboards), `useClock`, `useCheckinConfig`, `useNextCheckin`, `useHomeChallenges`, `useSpaces` with `loadSpaceLabel`, `useGroupStore`, `useSettingsTheme`, `useMinute`, `useOnline`, all from what the device holds; `utils/palette.js#paletteItems`, `paletteGroups`, `flatten`, `moveIndex`, `statusWords`, `emptyWords`. A row runs through `app/commands.js#runCommand(run)`: `{ go }` a path, `{ overlay }` the log sheet, a library sheet, New area, New board, Keyboard shortcuts or Accounts, `{ clock }` `startClockWithToast` or `stopClockWithToast`, `{ theme }` `setTheme` and `savePreferences({ theme })`, `{ profile }` `openProfile` | OFF |
-| People in Search and commands, only for a search that begins with `@` or after "Find “x” on Bluesky" is picked (`palette.js#isPeopleQuery`, `peopleOffer`) | `useActorSearch(peopleQuery(q), { limit: 5, minLength: 2 })` (Bluesky's public typeahead, as Find people); failed or offline is said, never read as no one | NET |
+| People in Search and commands, only for a search that begins with `@` or after "Find “x” on Bluesky" is picked (`palette.js#isPeopleQuery`, `peopleOffer`) | `useActorSearch(peopleQuery(q), { limit: 5, minLength: 2 })` (§3.7's search, as Find people); failed or offline is said, never read as no one | NET |
 | Keyboard shortcuts, every key by where it works (`?`, the palette, Settings' row) | `openShortcuts()` → `screens/palette/ShortcutsSheet.jsx`: `utils/shortcuts.js#shortcutGroups({ apple })`, `keysSpoken`; `useCheckinDevice().keyboardShortcuts`, `setKeyboardShortcuts(true)` from "Turn them on" | OFF |
 | New area and New board from anywhere | `openNewArea()`, `openNewBoard()` → the sheets Trackers and the board draw (`screens/trackers/NewArea.jsx`, `screens/boards/BoardSheets.jsx#BoardNameSheet`), the new board opened at `nav.js#boardPath(rkey)`; both ask `useRoom()` as they do there | OFF |
 

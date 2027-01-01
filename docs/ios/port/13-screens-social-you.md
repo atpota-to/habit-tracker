@@ -839,7 +839,8 @@ challenge page opens its join sheet once).
   words).
 - **Grouping into cards**: `FriendsFeed.clusterItems(items, occurrenceOf:,
   leads:)`: one card per person per check-in occurrence, else per person per
-  stretch of entries within 60 minutes on one day. `occurrenceOf`: your own
+  sitting, each entry within 15 minutes of the one before on one day (web
+  D-59; 06 §2.3). `occurrenceOf`: your own
   from `occurrenceIndex(store.checkinRecords, store.checkins)`; anyone
   else's from their PDS (`AuthorOccurrences`, port of
   `useFriendsOccurrences`: for up to 30 authors, `resolvePdsEndpoint`, list
@@ -1298,9 +1299,9 @@ the sign-in field 2 with limit 6; `PeoplePicker` keeps the default 1 with
 limit 6); each change waits 220 ms; a late answer for an older query is
 dropped; the last answer stays while the next is pending; `exclude` (DIDs
 or `{ did }` rows) filters without searching again. Calls
-`bskyService.searchActorsTypeahead(q, limit, onError:)` (PDS, the public
-Bluesky AppView via `appViewService`, never throws; `onError` hears a
-non-2xx answer or a throw). `results`, `loading`, `settled` (the answer for
+`bskyService.searchActorsTypeahead(q, limit, onError:)` (`typeahead.waow.tech`,
+then the public Bluesky AppView, 03 §2.8.5; never throws; `onError` hears a
+search neither answered). `results`, `loading`, `settled` (the answer for
 the current query is in), `failed` (that answer was the search not
 answering, not "nobody matches"), `retry()` (asks again with the same
 query: `failed` holds while it does, with `loading`, so the line and its

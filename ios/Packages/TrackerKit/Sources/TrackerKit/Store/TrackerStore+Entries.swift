@@ -191,6 +191,8 @@ extension JSONValue {
 
 /// `EntryActions.deleteEntry`'s calls (05 §2.19).
 extension TrackerStore: EntryDeleteActions {
+    @discardableResult
+    public func clearDay(_ t: TrackerRef, date: String?) -> [EntryRef] { clearDay(t, date: date, own: false) }
     public func deleteTimeEntry(_ t: TrackerRef, _ e: EntryRef) { deleteTimeEntry(t, entry: e) }
     public func deleteListEntry(_ t: TrackerRef, _ e: EntryRef) { deleteListEntry(t, entry: e) }
     public func deleteRow(_ t: TrackerRef, _ e: EntryRef) { deleteRow(t, entry: e) }

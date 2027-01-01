@@ -1419,6 +1419,13 @@ await groupAsync('entry actions and time entry', async () => {
   ok(toasts[0][0] === 'Entry deleted' && toasts[0][3].label === 'Undo', 'with Undo')
   await toasts[0][3].onAction()
   ok(calls[1][0] === 'restoreEntry' && calls[1][2] === e(run, 2), 'Undo puts the exact record back')
+  // A day another app had written too (D-59): what the store says went is what Undo puts back.
+  const second = { rkey: '3kother', value: { ...e(run, 2).value, value: 7 } }
+  const back = []
+  const said = []
+  await entryActions.deleteEntry(run, e(run, 2), { actions: { ...actions, clearDay: async () => [second, e(run, 2)], restoreEntry: async (t, x) => back.push(x) }, toast: (...a) => said.push(a) })
+  await said[0][3].onAction()
+  ok(said[0][0] === '2 entries deleted' && back.length === 2 && back[0] === e(run, 2) && back[1] === second, 'and every other record of the day')
   await entryActions.deleteEntry(reading, e(reading), { actions, toast })
   ok(calls[2][0] === 'deleteTimeEntry' && calls[2][2] === e(reading), 'a session is deleted by record')
   await entryActions.deleteEntry(kitchen, null, { actions, toast, milestoneId: 'm2' })

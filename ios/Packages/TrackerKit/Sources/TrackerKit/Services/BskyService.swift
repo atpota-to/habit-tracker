@@ -1,9 +1,10 @@
 // Services/BskyService.swift (owner 03; docs/ios/port/03-services.md §3.8;
-// `src/services/bskyService.js`): Bluesky's public lookups, for the people a
-// search finds and the names and pictures beside a DID. Read from the public
-// AppView, never through the BFF.
+// `src/services/bskyService.js`): public account lookups, for the people a
+// search finds and the names and pictures beside a DID. Read from the hosts
+// `HostSettings` names, never through the BFF.
 
 import Foundation
+import Synchronization
 
 /// Someone on Bluesky, as a search or a follow list names them. Every field is
 /// a string: "" where the AppView has none.
@@ -63,32 +64,70 @@ public struct OrderedProfiles: Sendable, Equatable {
 public struct BskyService: Sendable {
     /// The most accounts `getProfiles` takes in one call.
     static let profilesPerCall = 25
+    /// How long the first host of a search has to answer before the next is
+    /// asked, and how long it is left alone once it hasn't: someone is typing,
+    /// and the next letter must not wait as long again.
+    static let searchWait: TimeInterval = 2
+    static let searchRest: TimeInterval = 60
 
-    private let appView: PublicAppView
+    /// Since when each host of a search has been left alone.
+    private final class Resting: Sendable {
+        private let since = Mutex<[String: Date]>([:])
 
-    public init(appView: PublicAppView) {
-        self.appView = appView
+        func begin(_ host: String, at now: Date) { since.withLock { $0[host] = now } }
+
+        func holds(_ host: String, at now: Date) -> Bool {
+            // A clock set back leaves nobody alone for longer.
+            since.withLock { $0[host] }.map { (0..<BskyService.searchRest).contains(now.timeIntervalSince($0)) } ?? false
+        }
     }
 
-    /// People whose handle or name starts with what has been typed. `[]` for
-    /// blank text, which asks nobody, and for a search that failed, which
-    /// `onError` hears, so a picker can tell "nobody matches" from "the search
-    /// didn't answer".
+    private let appView: PublicAppView
+    private let now: @Sendable () -> Date
+    private let resting = Resting()
+
+    public init(appView: PublicAppView, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.appView = appView
+        self.now = now
+    }
+
+    /// People whose handle or name starts with what has been typed. The hosts
+    /// are asked in turn (`HostSettings.peopleSearchHosts`): Bluesky only where
+    /// the index before it doesn't answer, or finds nobody, since it can lack
+    /// an account Bluesky has. `[]` for blank text, which asks nobody, and for
+    /// a search no host answered, which `onError` hears, so a picker can tell
+    /// "nobody matches" from "the search didn't answer".
     public func searchActorsTypeahead(_ query: String?, limit: Int = 8, onError: ReadErrorHandler? = nil) async
         -> [ActorSummary] {
         let q = JSText.trim(query ?? "")
         if q.isEmpty { return [] }
-        do {
-            let answer = try await appView.get("app.bsky.actor.searchActorsTypeahead",
-                                               [("q", .string(q)), ("limit", .int(limit))])
-            guard (200..<300).contains(answer.status) else {
-                throw HTTPStatusError(status: answer.status, message: "HTTP \(answer.status)")
+        let hosts = appView.peopleSearchHosts
+        var answered = false, failure: (any Error)?
+        for host in hosts {
+            let isLast = host == hosts.last
+            if !isLast, resting.holds(host, at: now()) { continue }
+            do {
+                let people = try await search(q, limit, at: host, timeout: isLast ? nil : Self.searchWait)
+                if !people.isEmpty { return people }
+                answered = true
+            } catch {
+                failure = error
+                // A search nobody waits for any more says nothing of the host.
+                if Task.isCancelled { break }
+                if !isLast { resting.begin(host, at: now()) }
             }
-            return try Self.list("actors", in: answer.json).compactMap(ActorSummary.init(actor:))
-        } catch {
-            onError?(error)
-            return []
         }
+        if !answered, let failure { onError?(failure) }
+        return []
+    }
+
+    private func search(_ q: String, _ limit: Int, at host: String, timeout: TimeInterval?) async throws -> [ActorSummary] {
+        let answer = try await appView.get("app.bsky.actor.searchActorsTypeahead",
+                                           [("q", .string(q)), ("limit", .int(limit))], at: host, timeout: timeout)
+        guard (200..<300).contains(answer.status) else {
+            throw HTTPStatusError(status: answer.status, message: "HTTP \(answer.status)")
+        }
+        return try Self.list("actors", in: answer.json).compactMap(ActorSummary.init(actor:))
     }
 
     /// The profiles of `dids`, 25 to a call, one call after another. A call

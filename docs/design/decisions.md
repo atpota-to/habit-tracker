@@ -68,6 +68,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-56 | The people you follow on Bluesky, from Friends, and a profile that isn't here yet | Friends, someone's profile | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-57 | A challenge counts nearly everything a tracker can, with the trackers you have | Start something together, joining, a challenge's More, groups' boards, `sql/036` | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-58 | How a tracker's tile on the board is drawn is its owner's to pick | Trackers' board, New tracker's preview, the six tracker lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-59 | A friend's card is one sitting, with a line for each log | Friends, profiles, a check-in's page, clearing a day, the MCP server, the iOS app | **decided** 2027-01-01 (the owner: "build all four"); built; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -115,6 +116,8 @@ numbered detail is a default, none yet reviewed.
 D-58 (how a tracker's tile is drawn) is the owner's of the same day too, from
 another; which pictures there are, which goals start as their progress and
 the numbered details are defaults chosen while building.
+D-59 (a card per sitting) is the owner's of the same day, from a phone shot and
+four proposals they took whole; its numbered details are defaults.
 
 ---
 
@@ -2444,6 +2447,47 @@ record. The push to `main` publishes the lexicons.
 7. **Duplicate keeps the pick; Track this too and a challenge don't carry
    it.** It is how you like to see it, not what it is.
 8. **Only the web** (iOS spec 00, I-159).
+
+## D-59 · A friend's card is one sitting, with a line for each log
+
+Friends, a profile's Check-ins and a check-in's own page draw the same cards.
+What a check-in asked for is one card; anything else was grouped by the hour,
+and a card printed a line per note with no time on it.
+
+**The owner, 2027-01-01**, from a phone shot of a friend's profile whose
+Reading card said the same line twice: "Is this a glitch? … maybe we need to
+think through how we show new activity in a person's feed so that it's more
+granular." The friend's repo held two records of one yes, 18 minutes apart,
+the second made by another app of theirs.
+
+**Decision (the same day, the owner: "yes, build all four"):**
+
+- **One card per sitting.** A card closes after 15 quiet minutes, so a later
+  log has its own card, like and replies.
+- **A time on each log**, a line each, where a tracker was logged more than
+  once in a sitting.
+- **The same yes or no shows once**, at its first time.
+- **Clearing a day removes every record of it**, whichever app wrote it.
+
+Not every log a card of its own: three glasses of water would be three cards.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **15 minutes is from one log to the next**, not from the first, and never
+   across midnight. A check-in's answers stay one card however long it took,
+   other people's too: theirs are read from their own records.
+2. **Only a yes is folded**, and only with the same note. A count, a reading
+   or a session twice may be two things.
+3. **Which yes stands**: the one a check-in asked for, then the one already on
+   the page, then the first.
+4. **The chip keeps the total** where logs add up ("Guitar 45m"), else the
+   tracker's name alone.
+5. **Undo in a check-in** takes back only the record its answer wrote, never
+   another app's.
+6. **Agents clear a day whole too**: the MCP server's `clear_day` lists the
+   day first, and deletes nothing when it can't.
+
+Spec §10.67 has what it leaves open.
 
 ---
 

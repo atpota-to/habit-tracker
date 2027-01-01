@@ -21,7 +21,7 @@ append with fresh TID rkeys, many a day, and nothing is overwritten.
 | `log_note` | Append a text entry (with an optional `title`) to a list tracker. |
 | `log_row` | Append a row to a dataset tracker: one value per field, by the field's `key` (`value` for numbers, ratings, durations and yes/no, `text`, or `choice`). A number field that measures takes `unit` as `log` does. On a workout, `distance` and `elevation` take a `unit` (`10.2` with `km`), and `moving` is the moving time in whole seconds (`3130` for 52:10), never converted: a unit other than `s` is refused. A private field is refused and nothing is written: leave it out and log it in the app. |
 | `get_entries` | Recent entries for a tracker (unscaled), newest first: up to `limit` (default 30, at most 365), optionally `since` a date. A measured tracker's or field's values are in its base unit (metres, grams…), named in `unit`. Only what the public entry holds, never the values a private field keeps in your private space; a dataset with private fields names them in `privateFields`. A workout row with a public route carries it as `route`: Google’s encoded polyline (precision 5) with its first and last 500 m already cut off; a route kept in your private space is never returned. |
-| `clear_day` | Delete a number tracker's datapoint for a date. |
+| `clear_day` | Delete what a number tracker has for a date, whichever app logged it. |
 
 `log`, `log_session`, `log_note` and `log_row` refuse an archived tracker, and
 `log` refuses an auto-tracked (connected) one, whose entries the app manages.

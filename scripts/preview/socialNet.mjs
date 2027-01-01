@@ -9,6 +9,8 @@
 //     app.bsky.graph.getFollows (from the app.bsky.graph.follow records in
 //     that person's repo: Alex follows Priya and Ben there under --social),
 //     com.atproto.identity.resolveHandle
+//   typeahead.waow.tech, asked first when someone looks for a person: its
+//     app.bsky.actor.searchActorsTypeahead, with the same people
 //   the PLC directory (utils/plcDirectoryService.js, plc.directory)
 //   the PDS's /.well-known/oauth-protected-resource (its sign-in host)
 //     GET /<did> -> a DID document whose #atproto_pds is the fake PDS
@@ -35,6 +37,8 @@ import { BLOCKED } from './fixture.mjs'
 import { SOCIAL_PDS } from './socialFixture.mjs'
 
 const APPVIEW_HOST = 'public.api.bsky.app'
+const PEOPLE_HOST = 'typeahead.waow.tech'
+const PEOPLE_SEARCH = 'app.bsky.actor.searchActorsTypeahead'
 const BSKY_FOLLOW = 'app.bsky.graph.follow'
 const PLC_HOST = 'plc.directory'
 const PDS_HOST = new URL(SOCIAL_PDS).host
@@ -163,7 +167,7 @@ export function makeSocialNet({ directory, repos = null, liveRepo = null, did = 
         const p = byHandle.get(lower(q.get('handle')))
         return p ? answer({ did: p.did }) : answer({ error: 'InvalidRequest', message: 'Unable to resolve handle' }, 400)
       }
-      case 'app.bsky.actor.searchActorsTypeahead': {
+      case PEOPLE_SEARCH: {
         const term = lower(q.get('q') || q.get('term'))
         const limit = Math.max(1, Math.min(100, Number(q.get('limit')) || 10))
         if (!term) return answer({ actors: [] })
@@ -215,6 +219,7 @@ export function makeSocialNet({ directory, repos = null, liveRepo = null, did = 
   function handle(url, resourceType) {
     if (resourceType === 'image' || resourceType === 'stylesheet' || resourceType === 'font') return null
     const xrpc = url.pathname.startsWith('/xrpc/') ? url.pathname.slice('/xrpc/'.length) : null
+    if (url.host === PEOPLE_HOST && xrpc === PEOPLE_SEARCH) return appView(xrpc, url.searchParams)
     if (url.host === APPVIEW_HOST && xrpc) return appView(xrpc, url.searchParams)
     if (!repos) return null // --referral alone: identity only
     if (url.host === PLC_HOST) {
