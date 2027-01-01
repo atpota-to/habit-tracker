@@ -143,7 +143,8 @@ com.atproto.space.{createRecord, putRecord, deleteRecord, getRecord, listRecords
                    createSpace, updateSpace, deleteSpace, getSpace}
 com.atproto.memberspace.{putMembers, removeMembers, listMembers}
 app.bsky.actor.getProfile          (unused)
-uploadBlob(bytes, { encoding })    POST /oauth/upload-blob, NET
+uploadBlob(bytes, { encoding })    POST /oauth/upload-blob, NET: a picture as the body itself,
+                                   in base64 in JSON where the backend can't read that
 ownReads()                         what one load reads your own public repo with (§3.1);
                                    through `services/ownRepo.js#ownReads(agent)`, never a screen
 ```

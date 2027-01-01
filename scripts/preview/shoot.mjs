@@ -1152,6 +1152,13 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
   }
 }
 
+/** A request as the fakes read it: one that sends a picture as itself, as the JSON that endpoint takes too. */
+function inJson(req) {
+  const encoding = req.headers()['content-type'] || ''
+  if (!encoding.startsWith('image/')) return req
+  return Object.assign(Object.create(req), { postData: () => JSON.stringify({ blob: req.postDataBuffer()?.toString('base64'), encoding }) })
+}
+
 const accountRepo = (other, { state, repos }) => (state.repos[other.did] ??= makeRepo({ did: other.did, records: repos?.[other.did] || {} }))
 
 const PERSONAL = createRequire(import.meta.url)('../../lexicons/app.ethogram.personal.json')
@@ -2271,7 +2278,7 @@ async function main() {
     // --first-load fail: the collections whose first read has failed, per target.
     const firstLoadSeen = new Set()
     await context.route(`**${BFF_PATH}/**`, async (route) => {
-      const req = route.request()
+      const req = inJson(route.request())
       const url = new URL(req.url())
       const xrpc = req.headers()['x-xrpc-method']
       // --first-load: the account's own reads fail (each collection's first)
