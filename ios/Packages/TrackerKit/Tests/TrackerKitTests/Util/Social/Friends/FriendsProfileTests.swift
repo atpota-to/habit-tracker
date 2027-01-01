@@ -30,6 +30,24 @@ import Testing
     /// What a Discover tile says under its name.
     static func kind(_ row: DiscoveryRow) -> String { P.discoverTile(row).note }
 
+    /// One of what a source counts is singular, by the figure the tile prints.
+    @Test func oneOfWhatASourceCounts() {
+        func said(_ goal: JSONObject?, _ values: [Int], connected: Bool = true) -> String {
+            var record: JSONObject = ["name": "Bluesky posts", "inputMethod": "value", "unit": "posts"]
+            if connected { record["connection"] = ["collection": "app.bsky.feed.post", "metric": "count"] }
+            if let goal { record["goal"] = .object(goal) }
+            let entries = values.enumerated().map { Self.entry("e\($0.offset)", "2026-10-\(18 - $0.offset)", ["value": .int($0.element)]) }
+            let tile = Self.tile(Self.row("number", record), entries)
+            return "\(tile.value ?? "") \(tile.unit)"
+        }
+        let sum: JSONObject = ["type": "reach", "aggregation": "sum", "targetValue": 5, "period": "week"]
+        let mean: JSONObject = ["type": "reach", "aggregation": "mean", "targetValue": 3]
+        #expect(said(nil, [1]) == "1 post" && said(nil, [2, 1]) == "2 posts")
+        #expect(said(sum, [1]) == "1 post" && said(sum, [1, 1]) == "2 posts")
+        #expect(said(mean, [2, 1, 1, 1]) == "1 post", "an average of 1.25, as it prints")
+        #expect(said(nil, [1], connected: false) == "1 posts", "a unit its owner typed")
+    }
+
     // MARK: The head
 
     @Test func tabs() {

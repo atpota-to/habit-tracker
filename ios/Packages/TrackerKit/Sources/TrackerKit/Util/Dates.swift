@@ -249,6 +249,25 @@ public struct Dates: Sendable {
         (item.startedAt ?? "").isEmpty && isDayStamp(item.createdAt, day: item.date, cal: cal)
     }
 
+    /// `countedAt(item)`: when a feed item that is only its day was counted,
+    /// in epoch milliseconds: when the index last heard of it (`indexedAt`: it
+    /// is written again each time its count changes), as long as its day
+    /// wasn't over by then in `cal`'s zone. nil otherwise: a day counted to
+    /// its end the morning after was not logged that morning, and an item the
+    /// index never gave has no such moment.
+    public static func countedAt(_ item: FeedItem, cal: JSCalendar) -> Double? {
+        guard isDayOnly(item, cal: cal), let heard = JSDate.parseMs(item.indexedAt, cal: cal),
+              let end = dayEnd(item.date, cal: cal), heard <= end else { return nil }
+        return heard
+    }
+
+    /// `dayEnd(key)`: the last millisecond of the local day `key`; nil when it
+    /// names none.
+    public static func dayEnd(_ key: String?, cal: JSCalendar) -> Double? {
+        guard let first = key.flatMap({ cal.parseLocal(day: $0) }) else { return nil }
+        return Double(JSEpoch.ms(cal.startOfDay(cal.addingDays(1, to: first))) - 1)
+    }
+
     /// `stampDay(iso)` (P9.2): the day a goal's stored date names, `""` for
     /// none. A day stamp, `YYYY-MM-DDT12:00:00Z` or `…T12:00:00.000Z` in
     /// ASCII digits exactly, gives its first ten characters unvalidated

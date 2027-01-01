@@ -248,9 +248,14 @@ public enum FriendsFeed {
 
     /// When an item was logged, in epoch milliseconds: its `createdAt` (a
     /// session's is its stop), else its end or start, else noon on its day;
-    /// nil when nothing parses.
+    /// nil when nothing parses. One stamped with its day alone is when it was
+    /// counted (`Dates.countedAt`), or the end of its day where the index only
+    /// heard of it after that.
     public static func itemTime(_ item: FeedItem?, cal: JSCalendar) -> Double? {
         guard let item else { return nil }
+        if Dates.isDayOnly(item, cal: cal), JSDate.parseMs(item.indexedAt, cal: cal) != nil {
+            return Dates.countedAt(item, cal: cal) ?? Dates.dayEnd(item.date, cal: cal)
+        }
         return JSDate.parseMs(item.createdAt, cal: cal) ?? JSDate.parseMs(item.endedAt, cal: cal)
             ?? JSDate.parseMs(item.startedAt, cal: cal)
             ?? text(item.date).flatMap { JSDate.parseMs("\($0)T12:00:00", cal: cal) }
@@ -305,7 +310,8 @@ public enum FriendsFeed {
     /// The words after a tracker's name on its chip ("8.4 km", "8 of 8",
     /// "Good"). "" when the name alone says it: a yes/no done, or an entry
     /// whose words are its note. nil when the item isn't shown at all: a
-    /// recorded miss on a yes/no. A measured amount reads in the viewer's units.
+    /// recorded miss on a yes/no. A measured amount reads in the viewer's
+    /// units, and one of what a source counts in the singular ("1 post").
     public static func itemReading(_ item: FeedItem?, locale: Locale, viewer: UnitsViewer) -> String? {
         guard let item else { return nil }
         if item.type == .milestone { return item.title.isEmpty ? "A step" : item.title }
@@ -335,8 +341,11 @@ public enum FriendsFeed {
             let done = amountText(value, scale: Double(item.scale), locale: locale)
             return "\(done) of \(JSFormat.formatNum(target, locale: locale))"
         }
-        return Figures.measuredFigureStored(FigureHelpers.itemTracker(item.figureFields), value, viewer: viewer)
-            ?? amountText(value, scale: Double(item.scale), unit: item.unit, locale: locale)
+        let holder = FigureHelpers.itemTracker(item.figureFields)
+        return Figures.measuredFigureStored(holder, value, viewer: viewer)
+            ?? amountText(value, scale: Double(item.scale),
+                          unit: Connections.unitFor(value: holder.value, fromStored(value, scale: item.scale)),
+                          locale: locale)
     }
 
     /// The note an item puts on its card: a list entry's title and text, a
@@ -517,9 +526,13 @@ public enum FriendsFeed {
     /// It is measured from a card's earliest entry back, so something newer
     /// never splits a card already shown. `gapMin: .infinity` keeps a person's
     /// entries on one card whenever they were logged (a card's own entries,
-    /// handed to its page). A yes or no said twice shows once. The lead is an
-    /// item the caller showed as a lead before (`leads`, entry URIs), else the
-    /// earliest. An item with no time is left out.
+    /// handed to its page). What was counted for them in a day
+    /// (`Dates.isDayOnly`) is one card, apart from the rest: such an entry is
+    /// written again at every new count, so beside what was logged by hand it
+    /// would move that card, or split it, and take its thread along. A yes or
+    /// no said twice shows once. The lead is an item the caller showed as a
+    /// lead before (`leads`, entry URIs), else `firstLead`'s. An item with no
+    /// time is left out.
     public static func clusterItems(_ items: [FeedItem], occurrenceOf: (FeedItem) -> FeedOccurrence? = { _ in nil },
                                     gapMin: Double = sessionGapMin, leads: Set<String>? = nil, cal: JSCalendar) -> [FeedCardModel] {
         struct ActorOccurrence: Hashable {
@@ -535,18 +548,25 @@ public enum FriendsFeed {
         var cards: [FeedCardModel] = []
         var lastFree: [String: (card: Int, day: String)] = [:]
         var byOccurrence: [ActorOccurrence: Int] = [:]
+        var byCountedDay: [ActorOccurrence: Int] = [:]
         for row in rows {
             let item = row.item, at = row.at, occ = row.occ
             let actor = item.actorDid ?? ""
+            let counted = occ == nil && gap != .infinity && Dates.isDayOnly(item, cal: cal)
+                ? ActorOccurrence(actor: actor, key: item.date ?? "") : nil
             var found: Int?
             if let occ {
                 found = byOccurrence[ActorOccurrence(actor: actor, key: occ.key)]
+            } else if let counted {
+                found = byCountedDay[counted]
             } else if let free = lastFree[actor], gap == .infinity || (cards[free.card].oldest - at <= gap && free.day == dayKey(at)) {
                 found = free.card
             }
             guard let i = found else {
                 if let occ {
                     byOccurrence[ActorOccurrence(actor: actor, key: occ.key)] = cards.count
+                } else if let counted {
+                    byCountedDay[counted] = cards.count
                 } else {
                     lastFree[actor] = (cards.count, dayKey(at))
                 }
@@ -570,7 +590,7 @@ public enum FriendsFeed {
             let shown = leads.flatMap { leads in
                 cards[i].items.first { text($0.uri).map(leads.contains) ?? false }
             }
-            let lead = shown ?? cards[i].items[0]
+            let lead = shown ?? firstLead(cards[i].items, cal: cal)
             cards[i].lead = lead
             cards[i].id = "\(cards[i].actorDid ?? "")|\(cards[i].occ?.key ?? text(lead.id) ?? lead.uri ?? "undefined")"
             cards[i].at = cardTime(cards[i], cal: cal)
@@ -578,20 +598,28 @@ public enum FriendsFeed {
         return cards.stableSorted { $0.at == $1.at ? $0.newest > $1.newest : $0.at > $1.at }
     }
 
+    /// The item a card's likes and replies hang off where none was shown as it
+    /// yet: the earliest, or, on a card of automatic figures, the same one
+    /// whichever was counted again since (the first by address), so a reply
+    /// never leaves the card. `items` is never empty.
+    private static func firstLead(_ items: [FeedItem], cal: JSCalendar) -> FeedItem {
+        func address(_ item: FeedItem) -> String.UTF16View { (text(item.uri) ?? item.id).utf16 }
+        guard Dates.isDayOnly(items[0], cal: cal) else { return items[0] }
+        return items.dropFirst().reduce(items[0]) { address($1).lexicographicallyPrecedes(address($0)) ? $1 : $0 }
+    }
+
     /// The moment a card prints: its check-in's finish (else start), else its
-    /// newest item with a time of its own (`Dates.isDayOnly`), else its newest
-    /// item.
+    /// newest item's.
     private static func cardTime(_ card: FeedCardModel?, cal: JSCalendar) -> Double {
-        JSDate.parseMs(card?.occ?.at, cal: cal)
-            ?? card?.items.last { !Dates.isDayOnly($0, cal: cal) }.flatMap { itemTime($0, cal: cal) } ?? card?.newest ?? 0
+        JSDate.parseMs(card?.occ?.at, cal: cal) ?? card?.newest ?? 0
     }
 
     /// When a card was, in words: `whenWords`, or the day alone ("Today",
-    /// "Sat") where nothing on it says a time.
+    /// "Sat") for automatic figures nobody can say the time of
+    /// (`Dates.countedAt`).
     private static func cardWhen(_ card: FeedCardModel?, now: Date, cal: JSCalendar) -> String {
-        let items = card?.items ?? []
-        guard (card?.occ?.at ?? "").isEmpty, !items.isEmpty, items.allSatisfy({ Dates.isDayOnly($0, cal: cal) }),
-              let day = JSDate.parseMs("\(items[items.count - 1].date ?? "")T12:00:00", cal: cal)
+        guard (card?.occ?.at ?? "").isEmpty, let last = card?.items.last, Dates.isDayOnly(last, cal: cal),
+              Dates.countedAt(last, cal: cal) == nil, let day = JSDate.parseMs("\(last.date ?? "")T12:00:00", cal: cal)
         else { return whenWords(cardTime(card, cal: cal), now: now, cal: cal) }
         return dayBefore(day, now: now, cal: cal) ?? "Today"
     }
