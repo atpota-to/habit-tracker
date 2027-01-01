@@ -34,6 +34,8 @@ import { MINI_REACT } from './mini-react.mjs'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const BFF = 'https://bff.test'
 export const APP = 'https://app.test'
+/** Where an account's public records are read with no sign-in (src/services/ownRepo.js). */
+export const PDS = 'https://pds.test'
 export const NS = 'app.ethogram.'
 
 /* ---- the bundle ---- */
@@ -248,6 +250,7 @@ export class World {
   }
 
   serve(call) {
+    if (call.url.origin === PDS) return this.straight(call)
     if (call.url.origin !== BFF) return json(404, { error: 'Not here' })
     const session = this.sessions.get(call.token)
     const route = `${call.method} ${call.path}`
@@ -262,6 +265,7 @@ export class World {
         capabilities: { spaces: a.backendSpaces, accountDeletion: a.serverCan },
         grants: { collections: [], missingAppCollections: a.missing },
         ...(a.issuer ? { issuer: a.issuer } : {}),
+        ...(a.pds && session.state !== 'reauth' ? { pds: a.pds } : {}),
         ...(session.state === 'reauth' ? { oauthSessionMissing: true } : {}),
       })
     }
@@ -279,6 +283,19 @@ export class World {
     if (call.path === '/api/stripe/status') return json(200, { success: true, supporter: null, stripeConfigured: false, billing: this.accounts.get(session.did).server.billing })
     if (call.path.startsWith('/push/')) return { ...json(200, { success: true, configured: false }), changed: call.method === 'POST' }
     return json(404, { success: false, error: 'No such route' })
+  }
+
+  // The host itself, asked by the page: anyone may read a public repo.
+  straight(call) {
+    const name = call.path.replace('/xrpc/', '')
+    const a = this.accounts.get(call.params.repo)
+    if (call.token || call.method !== 'GET' || !/^com\.atproto\.repo\.(listRecords|getRecord)$/.test(name)) {
+      this.serverErrors.push(`${call.method} ${name} sent straight to the host`)
+      return json(401, { error: 'AuthMissing' })
+    }
+    if (!a) return json(400, { error: 'InvalidRequest', message: `Could not find repo: ${call.params.repo}` })
+    const { status, body } = a.xrpc({ ...call, xrpc: name }, this)
+    return json(status, body.success ? body.data : { error: body.code, message: body.error })
   }
 
   // §9.1, as the app sees it.
@@ -312,6 +329,7 @@ class Account {
     this.handle = handle
     this.world = world
     this.issuer = 'https://host.test'
+    this.pds = PDS // null for a server that doesn't say
     this.repo = new Map() // collection → Map(rkey → value)
     this.spaces = new Map() // uri → { authority, members: [], repos: Map(did → Map(collection/rkey → value)) }
     this.server = { gone: false, billing: [] }
@@ -442,11 +460,14 @@ class Account {
       }
       if (p.repo !== this.did) return wrong(`another account’s records in a space, ${p.repo}`)
       const rows = s.repos.get(this.did) || new Map()
-      if (name.endsWith('listRecords'))
+      if (name.endsWith('listRecords')) {
+        // One collection, or with none named everything in the space.
+        const all = [...rows.keys()].sort().map((k) => k.split('/'))
         return page(
-          [...rows.keys()].filter((k) => k.startsWith(`${p.collection}/`)).map((k) => ({ rkey: k.slice(p.collection.length + 1), collection: p.collection, cid: 'c', value: {} })),
+          all.filter(([collection]) => !p.collection || collection === p.collection).map(([collection, rkey]) => ({ rkey, collection, cid: 'c', value: {} })),
           'records',
         )
+      }
       if (name.endsWith('deleteRecord')) {
         call.deletes = [`${p.space}|${p.collection}/${p.rkey}`]
         rows.delete(`${p.collection}/${p.rkey}`)

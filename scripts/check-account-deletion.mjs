@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url'
 import { Worker, isMainThread, parentPort } from 'node:worker_threads'
 import * as M from '../src/utils/accountDeletion.js'
 import { APP_NAME, CONTACT_EMAIL } from '../src/constants/app.js'
-import { APP, BFF, FakeStorage, NS, World, bundleApp } from './deletion-world.mjs'
+import { APP, BFF, FakeStorage, NS, PDS, World, bundleApp } from './deletion-world.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const A = 'did:plc:aaaaaaaaaaaaaaaaaaaaaaaa'
@@ -1183,6 +1183,32 @@ async function device(app) {
     const q = await open(s, p.to, { tab })
     same([inUse(q), cleared(s, A), q.said.startsWith(deletedToast)], [B, [], true], 'on as B, cleared, and told')
   })
+  await check('heard by a load that read the records straight from their host: cleared, never drawn as an account with nothing in it', async () => {
+    for (const emptied of [true, false]) {
+      // With no spaces nothing of a load goes through our server but the question about the session.
+      const s = setting(app, { spaces: false })
+      s.a.hostSpaces = s.a.backendSpaces = false
+      s.w.rule = null // the repo is emptied by hand
+      const tab = new FakeStorage()
+      const p = await open(s, '/', { tab })
+      await loaded(s, p)
+      const had = p.app.store.getTrackerState().trackers.length
+      if (emptied) s.a.deleteElsewhere()
+      else for (const session of s.w.sessions.values()) if (session.did === A) session.state = 'deleted'
+      const from = s.w.calls.length
+      p.app.store.load().catch(() => {})
+      let fewest = had
+      for (let i = 0; i < 1000 && !p.dead; i++) {
+        await s.w.pass(10)
+        const { status, trackers } = p.app.store.getTrackerState() // 'idle' once it is cleared, and the page on its way
+        if (!p.dead && status === 'ready') fewest = Math.min(fewest, trackers.length)
+      }
+      const straight = s.w.calls.slice(from).filter((c) => c.url.origin === PDS)
+      ok(straight.length && straight.every((c) => !c.token), `the load read from the host itself, with no sign-in (${straight.length})`)
+      const q = await open(s, p.to, { tab })
+      same([had > 0, fewest, inUse(q), cleared(s, A), q.said.startsWith(deletedToast)], [true, had, B, [], true], emptied ? 'nothing left at the host' : 'all of it still there')
+    }
+  })
   await check('heard on the way into the other account, and by the look at the others at launch', async () => {
     for (const how of ['switch', 'launch']) {
       const s = setting(app)
@@ -1811,6 +1837,28 @@ async function scenes(app) {
     const out = await person(s)
     ended(s, out)
     ok(sent < 8, `all ${sent} were sent`)
+  })
+  await check('a change waiting to be tried again as it begins is never sent, by this tab or one that is asleep', async () => {
+    for (const here of [true, false])
+      for (let ms = 250; ms <= 12000; ms += 1250) {
+        const s = arm(setting(app))
+        const p = await open(s)
+        const other = here ? p : await open(s)
+        await loaded(s, p)
+        if (!here) await loaded(s, other)
+        let away = true
+        s.w.fault = (i, call) => (away && call.xrpc?.endsWith('putRecord') ? 500 : null)
+        other.app.store.createTracker('number', { title: 'New', inputMethod: 'toggle' }).catch(() => {})
+        await s.w.pass(ms)
+        ok([...s.d.database.rows.values()].some((o) => o.did === A), `${ms} ms: it waits`)
+        away = false
+        other.asleep = !here
+        await confirm(s, p)
+        await s.w.until(() => p.dead)
+        await s.w.pass(HOUR)
+        const late = s.w.calls.filter((c) => c.xrpc?.endsWith('putRecord') && c.sent > s.flagAt)
+        same([late.length, s.laws, remains(s)], [0, [], []], `${ms} ms, ${here ? 'this tab' : 'another'}`)
+      }
   })
   await check('an answer lost after they had left the rest never reads as all gone', async () => {
     const s = arm(setting(app))
