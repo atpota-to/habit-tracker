@@ -41,26 +41,58 @@ export function recordOf(uri) {
   return m ? { did: m[1], collection: m[2], rkey: m[3] } : null
 }
 
+// The index holds this app's own records and no other app's, so only those
+// can be hidden in it. A report may be about another app's record: feedback
+// (D-61) is userinput.app's, and the feedback board has a Hide of its own.
+// A literal, as the lexicons' namespace is everywhere the app never runs the
+// services (check-moderation holds it to TRACKER_COLLECTIONS).
+export const INDEXED_PREFIX = 'app.ethogram.'
+/** Is this the address of a public record the index holds, under this account? */
+const indexedRecordOf = (uri, did) => {
+  const rec = recordOf(uri)
+  return !!rec && rec.did === did && rec.collection.startsWith(INDEXED_PREFIX)
+}
+
 /**
  * May this viewer moderate it? Only a moderator, never their own, an account
- * by its DID, a record by a public address that is its owner's.
+ * by its DID, a record by a public address that is its owner's and that the
+ * index holds (one of this app's own).
  */
 export function canModerateTarget(target, viewerDid, moderator) {
   if (moderator !== true || !viewerDid || !target || typeof target.did !== 'string' || !target.did) return false
   if (target.did === viewerDid) return false
   if (target.type === 'account') return true
   if (!MOD_RECORD_TYPES.includes(target.type)) return false
-  return recordOf(target.uri)?.did === target.did
+  return indexedRecordOf(target.uri, target.did)
 }
 
 /**
- * Can this be hidden? Only a public record of its owner's. A report may be
- * about more (a record in a space, which the index never holds): its reports
- * can still be dismissed, and its account acted on.
+ * Can this be hidden? Only a public record of its owner's that the index
+ * holds. A report may be about more (a record in a space, or another app's,
+ * as feedback is: the index never holds either): its reports can still be
+ * dismissed, and its account acted on.
  */
 export function canHide(subject) {
-  return !!subject && MOD_RECORD_TYPES.includes(subject.type) && !!subject.did && recordOf(subject.uri)?.did === subject.did
+  return !!subject && MOD_RECORD_TYPES.includes(subject.type) && !!subject.did && indexedRecordOf(subject.uri, subject.did)
 }
+
+// Feedback's two records (constants/feedback.js#USERINPUT, which needs the
+// build's env to import; check-moderation holds these to it).
+const FEEDBACK_NOUNS = Object.freeze({ 'app.userinput.discussion': 'Feedback', 'app.userinput.reply': 'Feedback reply' })
+
+/**
+ * A report's subject on the feedback board, else null: `{ did, rkey, reply }`.
+ * A reply doesn't say which feedback it is under, so only a piece of feedback
+ * can be opened by its own address.
+ */
+export function feedbackSubject(subject) {
+  const rec = subject?.type === 'account' ? null : recordOf(subject?.uri)
+  if (!rec || !FEEDBACK_NOUNS[rec.collection]) return null
+  return { did: rec.did, rkey: rec.rkey, reply: rec.collection !== 'app.userinput.discussion' }
+}
+
+/** Under a feedback report's choices: why there is no Hide among them. */
+export const FEEDBACK_ELSEWHERE = 'To hide it, use the feedback board’s own Hide.'
 
 /** Whose a key is: an account's DID itself, or the account a public record's address is under. */
 export const probeOwner = (key) => (String(key).startsWith('did:') ? String(key) : String(key).slice('at://'.length).split('/')[0])
@@ -221,6 +253,7 @@ export function moderationFailure(err, { online = true } = {}) {
   if (!online) return 'You’re offline. Try again when you’re back online.'
   if (err?.code === 'not_configured') return 'Moderation isn’t set up on this server yet.'
   if (err?.code === 'protected') return 'A moderator can’t be moderated here.'
+  if (err?.code === 'not_indexed') return 'That can’t be hidden here: it isn’t one of this app’s records.'
   if (err?.code === 'not_moderator' || err?.status === 403) return 'This account isn’t a moderator.'
   if (err?.status === 401) return 'Sign in again to do that.'
   if (err?.code === 'not_found') return 'That was already undone.'
@@ -277,6 +310,8 @@ const reasonWord = (reason) => REASON_WORDS[reason] || 'Something else'
 
 const NOUN = { entry: 'Check-in', comment: 'Reply', tracker: 'Tracker', challenge: 'Challenge' }
 const nounOf = (type) => NOUN[type] || 'Record'
+/** A subject's noun: what kind of record it is here, or "Feedback" for the feedback board's, by its address's own collection (a report's is its sender's word). */
+const subjectNoun = (subject) => FEEDBACK_NOUNS[recordOf(subject.uri)?.collection] || nounOf(subject.type)
 
 export const reportsCount = (n) => `${n} ${n === 1 ? 'report' : 'reports'}`
 
@@ -317,12 +352,13 @@ export const reasonsLine = (group) => (group?.reasons || []).map((r) => reasonWo
 
 /**
  * What a row is about, in words: "Ben Okafor" for an account, else
- * "Check-in by Ben Okafor", "Reply by …", "Tracker by …", "Challenge by …".
+ * "Check-in by Ben Okafor", "Reply by …", "Tracker by …", "Challenge by …",
+ * and "Feedback by …" or "Feedback reply by …" for the feedback board's.
  */
 export function subjectTitle(subject, person) {
   const who = personWords(person)
   if (!subject || subject.type === 'account' || !subject.uri) return who === 'this account' ? 'An account' : who
-  return `${nounOf(subject.type)} by ${who}`
+  return `${subjectNoun(subject)} by ${who}`
 }
 
 /** A line of the record itself, from the queue's excerpt: "Run: Deal", "Run", "well run". */

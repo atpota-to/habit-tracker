@@ -1,133 +1,18 @@
 /*
- * You (D16). Phone: the head (a 60px avatar, the name 26/30 at 800 with the
- * badge you wear beside it, the handle 14/500 --dim, Edit as a 44px --fill
- * pill) at 16px right and 22px left; the level card 18px under it and the
- * badges row (60px, "12 badges" at 16/700) 10px under that, both 16px from
- * the edges; Settings 20px under, its rows inset 16px.
- * Desktop: the head across the top of the 1120px measure; the settings rows
- * in a surface panel in the main column (flex 999 1 560px), the level card
- * and badges as two cards in a 340px rail beside it (flex 1 1 340px, spec
- * 4.2's 300 to 340). When the window is too narrow for both, the two cards
- * sit side by side above Settings instead (data-rail="above", at the end).
+ * You: a profile's layout and head are profile/Profile.module.css's, which
+ * this screen shares; here is what only your own has. In the name's line, the
+ * badge you wear and the supporter mark. On Badges, D16's level card and its
+ * badges row (60px, "12 badges" at 16/700) 10px under it. Under every tab,
+ * the Support card (D-47).
  */
-.screen {
-  min-width: 0;
-}
 
-.column {
-  width: 100%;
-  min-width: 0;
-}
-
-/* ---- the head ----
-   A grid: the avatar, the name and handle, and Edit centred on one row; the
-   counts on a row of their own under the pair, so they never move the
-   avatar, the name or Edit from where they sit without them. */
-.head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 14px;
-  min-width: 0;
-  padding: calc(var(--safe-top) + var(--s-3)) var(--gutter) 0 var(--gutter-title);
-}
-
-.avatar {
-  grid-row: 1;
-  grid-column: 1;
-}
-
-.who {
-  grid-row: 1;
-  grid-column: 2;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.nameRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-1) var(--s-2);
-  min-width: 0;
-}
-
-/* The supporter badge (D-47): a mark in the name's run of text, after the
-   badge worn and held with it (.wornHold), centred on the letters as that
-   badge is. */
-.supporter {
-  top: -0.07em;
-}
-
-/* The row under the pair: your followers
-   and following, two links with a 44px target round their 20px line (D15's
-   counts), wrapping as a pair. The row starts under the avatar's, so each
-   target (and its focus ring) stays clear of the handle above it. */
-.meta {
-  grid-row: 2;
-  grid-column: 2 / 4;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 14px;
-  min-width: 0;
-  font-size: var(--fs-secondary);
-  line-height: var(--lh-secondary);
-  color: var(--dim);
-}
-
-.meta:empty {
-  display: none;
-}
-
-.counts {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  column-gap: 14px;
-  white-space: nowrap;
-}
-
-/* 4px either side inside the target, taken back outside, so the ring
-   clears the words and they keep their place. */
-.count {
-  min-height: var(--target);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0 -4px;
-  padding: 0 4px;
-  border-radius: var(--r-segment);
-  color: var(--dim);
-  text-decoration: none;
-}
-
-.count strong {
-  color: var(--ink);
-  font-weight: var(--fw-heavy);
-}
-
-@media (hover: hover) {
-  .count:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.15em;
-  }
-}
-
-/* The name and the badge you wear are one run of text, in the name's type:
-   the badge follows the name's last word after a no-break space, and the two
-   are held together (.wornHold), so a name that takes two lines ends with
-   the badge and the badge never has a line to itself between the name and
-   the handle. */
+/* ---- the name's line ----
+   The name and the badges are one run of text, in the name's type
+   (Profile.module.css .name): they follow the name's last word after a
+   no-break space and are held to it (.wornHold), so a name that takes two
+   lines ends with them and they never have a line to themselves. */
 .nameLine {
   min-width: 0;
-  font-family: var(--font-display);
-  font-size: var(--fs-subtitle);
-  line-height: var(--lh-subtitle);
-  font-weight: var(--fw-heavy);
-  letter-spacing: var(--ls-tight);
-  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
@@ -152,19 +37,9 @@
   top: -0.07em;
 }
 
-.handle {
-  font-size: var(--fs-secondary);
-  line-height: var(--lh-secondary);
-  font-weight: var(--fw-medium);
-  color: var(--dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.edit {
-  grid-row: 1;
-  grid-column: 3;
+/* The supporter badge (D-47), centred on the letters as the badge worn is. */
+.supporter {
+  top: -0.07em;
 }
 
 /* The sync words get their own line under the head on a phone (spec 10.5);
@@ -178,15 +53,19 @@
   margin-top: var(--s-3);
 }
 
-/* ---- the body ---- */
-.layout {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-5);
-  min-width: 0;
-  padding: 18px var(--gutter) var(--s-10);
+/* ---- Trackers ---- */
+
+/* Under the tiles: how many of yours they leave out. */
+.left {
+  margin-top: var(--s-3);
+  padding: 0 calc(var(--gutter-title) - var(--gutter));
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
 }
 
+/* ---- Badges ---- */
 .progress {
   display: flex;
   flex-direction: column;
@@ -194,12 +73,6 @@
   min-width: 0;
 }
 
-.levelCard {
-  min-width: 0;
-}
-
-/* D16's badges card: 60px tall, "12 badges" at 16/700 (the card variant's
-   own title is 15/600, D1's). */
 .badgesRow {
   min-width: 0;
 }
@@ -214,13 +87,9 @@
   font-weight: var(--fw-bold);
 }
 
-.settings {
-  min-width: 0;
-}
-
-/* The Support card (D-47) ends the stack, under the badges. */
+/* The Support card (D-47) ends the page, apart from the tab over it. */
 .supportCard {
-  min-width: 0;
+  margin-top: var(--s-8);
 }
 
 /* The shapes the level card and badges row hold before the first load. */
@@ -296,143 +165,17 @@
 }
 
 @media (min-width: 1000px) {
-  .column {
-    max-width: calc(var(--content-max) + 2 * var(--main-pad));
-    margin: 0 auto;
-    padding: var(--s-10) var(--main-pad) var(--s-10);
-  }
-
-  .head {
-    padding: 0;
-    column-gap: var(--s-5);
-  }
-
-  .nameLine {
-    font-size: var(--fs-title-xl);
-    line-height: var(--lh-title-xl);
-  }
-
   .worn .badge24 {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
   }
 
   .worn .badge24 :where(svg) {
-    width: 17px;
-    height: 17px;
+    width: 15px;
+    height: 15px;
   }
 
-  /* The supporter mark grows with the name, as the badge worn does. */
-  .supporter {
-    width: 32px;
-    height: 32px;
-  }
-
-  .supporter :where(svg) {
-    width: 26px;
-    height: 26px;
-  }
-
-  .handle {
-    font-size: var(--fs-row);
-    line-height: var(--lh-row);
-  }
-
-  /* The pair is taller than the avatar here, so the row starts right under
-     the handle: 4px more keeps a focus ring off it. */
-  .meta {
-    margin-top: var(--s-1);
-  }
-
-  .syncRow {
-    display: none;
-  }
-
-  .layout {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: var(--s-8);
-    padding: var(--s-8) 0 0;
-  }
-
-  .settings {
-    flex: 999 1 560px;
-    padding: var(--s-3) var(--s-5) var(--s-5);
-    border-radius: var(--r-card-lg);
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--fill-2);
-  }
-
-  /* The rail: two cards on the canvas, no panel round them, so the level
-     and its XP keep one line at 340px. */
-  .progress {
-    flex: 1 1 var(--inspector-w);
-    max-width: var(--inspector-w);
-  }
-
-  .progress .levelCard,
-  .progress .supportCard,
-  .levelSkeleton {
-    padding: 16px 18px;
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--fill-2);
-  }
-
-  @media (hover: hover) {
-    .progress .supportCard:hover {
-      background: var(--fill);
-    }
-  }
-
-  .progress .badgesRow,
-  .badgesSkeleton {
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--fill-2);
-  }
-
-  .stacked,
-  .badgesRow .stacked {
-    box-shadow: 0 0 0 2px var(--surface);
-  }
-}
-
-/* Too narrow for 560 + 32 + 340 (hooks/useYouRail measures it, about 1000
-   to 1260px): the level card and badges come first, as on a phone, side by
-   side above Settings rather than wrapped under the whole list. You.jsx puts
-   them first in the DOM too. */
-@media (min-width: 1000px) {
-  .layout[data-rail='above'] {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    gap: var(--s-6);
-  }
-
-  .layout[data-rail='above'] .settings {
-    flex: none;
-  }
-
-  .layout[data-rail='above'] .progress {
-    flex: none;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: stretch;
-    gap: var(--s-4);
-    max-width: none;
-  }
-
-  /* The level card keeps its rail width or more; the badges card takes the
-     rest, as tall as the level card, all of it the link. */
-  .layout[data-rail='above'] .progress > * {
-    flex: 2 1 260px;
-  }
-
-  .layout[data-rail='above'] .progress > .levelCard {
-    flex: 3 1 var(--inspector-w);
-  }
-
-  .layout[data-rail='above'] .progress .badgesRow > :first-child {
-    align-self: stretch;
+  .left {
+    padding: 0;
   }
 }

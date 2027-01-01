@@ -10,10 +10,13 @@ import { createRequire } from 'node:module'
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FEEDBACK_WRITES, USERINPUT } from '../src/constants/feedback.js'
 
 const require = createRequire(import.meta.url)
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const S = require('../backend/lib/scopes.js')
+// The most collections one step-up takes, read as text: the registry itself needs the backend's packages.
+const REGISTRY = { MAX_PER_REQUEST: Number(/const MAX_PER_REQUEST = (\d+)/.exec(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../backend/lib/scope-registry.js'), 'utf8'))?.[1]) }
 
 let failures = 0
 let checks = 0
@@ -105,6 +108,19 @@ await group('declared scope: base, integrations, registered', () => {
     ok(declared.includes(`repo:${n}`), `${n} declared`)
     ok(S.baseScopeTokens().includes(`repo:${n}`) && S.baseScopeTokens({ plain: true }).includes(`repo:${n}`), `${n} asked for at sign-in`)
   }
+  // Feedback (D-61): the board's records are declared so a step-up can ask
+  // for them, and never asked for at sign-in, whose every wording would then
+  // change for everyone (and gain nine lines on the host's page).
+  const feedback = Object.values(USERINPUT)
+  ok(same([...S.INTEGRATIONS.userinput.collections].sort(), [...feedback].sort()), 'the feedback collections are the app\'s own list (src/constants/feedback.js)')
+  for (const n of feedback) {
+    ok(declared.includes(`repo:${n}`), `${n} declared`)
+    ok(!S.baseScopeTokens().includes(`repo:${n}`) && !S.baseScopeTokens({ plain: true }).includes(`repo:${n}`), `${n} not asked for at sign-in`)
+    ok(S.connectRefusal(n) === null, `${n} may be asked for by a step-up`)
+  }
+  const roles = [FEEDBACK_WRITES.everyone, [...FEEDBACK_WRITES.everyone, ...FEEDBACK_WRITES.moderator], [...FEEDBACK_WRITES.everyone, ...FEEDBACK_WRITES.moderator, ...FEEDBACK_WRITES.owner]]
+  ok(roles.every((list) => list.length <= REGISTRY.MAX_PER_REQUEST && list.every((n) => feedback.includes(n))), 'each role\'s writes fit one step-up')
+  ok(same([...roles[2]].sort(), [...feedback].sort()), 'the owner\'s writes are all nine')
   ok(declared.includes('repo:fm.teal.alpha.feed.play'), 'a registered collection')
   ok(!declared.some((t) => t.includes('com.atproto.server') || t.includes('app.ethogram.x') || t.includes('not an')), 'refused names never declared')
 })

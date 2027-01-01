@@ -33,7 +33,7 @@
 // stopped account or a hidden record reaches (MODERATED_COLUMNS, which the
 // fake index applies and scripts/check-moderation.mjs holds to the SQL).
 
-import { TRACKER_COLLECTIONS as C } from '../../src/services/trackerService.js'
+import { NS, TRACKER_COLLECTIONS as C } from '../../src/services/trackerService.js'
 import { findPerson, socialPath } from './socialFixture.mjs'
 
 /**
@@ -134,9 +134,11 @@ const iso = (now, minutesAgo) => new Date(new Date(now).getTime() - minutesAgo *
 /**
  * The reports waiting when a moderator opens the page: two people reporting
  * one check-in of Mira's, a reply, a challenge, and an account. Made only of
- * records the fixture holds, so each opens.
+ * records the fixture holds, so each opens. With the feedback board's fakes
+ * (`--feedback`), one more about a piece of feedback there: another app's
+ * record, which the index can't hide.
  */
-function sampleReports(social, now) {
+function sampleReports(social, now, feedback = null) {
   const who = (label) => findPerson(social.directory, label)
   const out = []
   let id = 40
@@ -162,6 +164,8 @@ function sampleReports(social, now) {
   if (reply) add({ type: 'comment', did: reply.did, uri: reply.c.uri, collection: C.comment }, other(reply.did), 'harassment', 'Keeps replying like this after I asked them to stop.', 190)
   const ben = who('Ben')
   if (ben) add({ type: 'account', did: ben.did, uri: null, collection: null }, who('Sam'), 'misleading', 'Says he is a coach I know. He is not.', 60 * 26)
+  const sold = feedback?.items?.spam
+  if (sold) add({ type: 'comment', did: sold.did, uri: sold.uri, collection: sold.uri.split('/')[3] }, who('Mira'), 'spam', 'Selling followers on the feedback board.', 35)
   return out
 }
 
@@ -169,8 +173,8 @@ function sampleReports(social, now) {
  * The fake's state and its three faces (the endpoint, the probe, the lists).
  * `me` is the viewer: `{ did, handle }`.
  */
-export function buildModeration(social, { marks = [], moderator = false, me, now = new Date() } = {}) {
-  const state = { nextId: 1, actions: [], reports: moderator ? sampleReports(social, now) : [] }
+export function buildModeration(social, { marks = [], moderator = false, me, now = new Date(), feedback = null } = {}) {
+  const state = { nextId: 1, actions: [], reports: moderator ? sampleReports(social, now, feedback) : [] }
 
   // sql/038's trackerapp_moderate, a row as the table holds it.
   function moderate({ actor, action, type, did, uri, collection, note }, at = new Date().toISOString()) {
@@ -290,6 +294,8 @@ export function buildModeration(social, { marks = [], moderator = false, me, now
     if (![...ACTIONS, 'dismiss'].includes(b.action) || typeof subject.did !== 'string') return { status: 400, body: { success: false, code: 'invalid', error: 'Unknown action' } }
     if (subject.did === me.did) return { status: 400, body: { success: false, code: 'protected', error: 'A moderator can’t be moderated here' } }
     const m = PUBLIC_URI.exec(subject.uri || '')
+    // Only one of this app's own records is in the index (review.js#validateAct).
+    if (b.action === 'hide' && m && !m[2].startsWith(`${NS}.`)) return { status: 400, body: { success: false, code: 'not_indexed', error: 'Only one of this app’s records can be hidden here' } }
     const row = moderate({ actor: me.did, action: b.action, type: subject.type, did: subject.did, uri: m ? subject.uri : null, collection: m ? m[2] : null, note: typeof b.note === 'string' ? b.note.trim() || null : null })
     return { status: 200, body: { success: true, already: row.already === true, action: actionOut(row) } }
   }

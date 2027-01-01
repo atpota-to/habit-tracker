@@ -330,23 +330,64 @@ public enum Moderator {
 
     // MARK: What may be done to what
 
+    /// `INDEXED_PREFIX`: the index holds this app's own records and no other
+    /// app's, so only those can be hidden in it. A report may be about
+    /// another app's record: feedback (web D-61) is userinput.app's.
+    public static let indexedPrefix = "app.ethogram."
+
+    /// `indexedRecordOf`: the address of a public record the index holds,
+    /// under this account.
+    private static func isIndexedRecord(_ uri: String?, of did: String) -> Bool {
+        guard let address = recordOf(uri) else { return false }
+        return JSText.utf8Equal(address.did, did) && address.collection.utf8.starts(with: indexedPrefix.utf8)
+    }
+
     /// `canModerateTarget`: only a moderator, never their own, an account by
-    /// its DID, a record by a public address that is its owner's.
+    /// its DID, a record by a public address that is its owner's and that
+    /// the index holds.
     public static func canModerateTarget(_ t: ReportTarget?, viewerDid: String?, moderator: Bool) -> Bool {
         guard moderator, let viewerDid, !viewerDid.isEmpty, let t, let did = t.did, !did.isEmpty else { return false }
         if JSText.utf8Equal(did, viewerDid) { return false }
         if t.type == ReportType.account.rawValue { return true }
-        guard recordTypes.contains(t.type), let address = recordOf(t.uri) else { return false }
-        return JSText.utf8Equal(address.did, did)
+        guard recordTypes.contains(t.type) else { return false }
+        return isIndexedRecord(t.uri, of: did)
     }
 
-    /// `canHide`: only a public record of its owner's can be hidden. A report
-    /// may be about more (a record in a space, which the index never holds):
-    /// its reports can still be dismissed, and its account acted on.
+    /// `canHide`: only a public record of its owner's that the index holds
+    /// can be hidden. A report may be about more (a record in a space, or
+    /// another app's, as feedback is: the index never holds either): its
+    /// reports can still be dismissed, and its account acted on.
     public static func canHide(type: String?, did: String?, uri: String?) -> Bool {
-        guard let type, recordTypes.contains(type), let did, !did.isEmpty, let address = recordOf(uri) else { return false }
-        return JSText.utf8Equal(address.did, did)
+        guard let type, recordTypes.contains(type), let did, !did.isEmpty else { return false }
+        return isIndexedRecord(uri, of: did)
     }
+
+    /// `FEEDBACK_NOUNS`: the feedback board's two records, and what the queue
+    /// calls each.
+    private static let feedbackDiscussion = "app.userinput.discussion"
+    private static let feedbackNouns = [feedbackDiscussion: "Feedback", "app.userinput.reply": "Feedback reply"]
+
+    /// `feedbackSubject`'s answer: a report's subject on the feedback board.
+    /// A reply doesn't say which feedback it is under.
+    public struct FeedbackSubject: Sendable, Equatable {
+        public var did: String
+        public var rkey: String
+        public var reply: Bool
+    }
+
+    /// `feedbackSubject`: nil for anything that isn't on the feedback board.
+    public static func feedbackSubject(type: String?, uri: String?) -> FeedbackSubject? {
+        guard type != ReportType.account.rawValue, let address = recordOf(uri), feedbackNouns[address.collection] != nil else { return nil }
+        return FeedbackSubject(did: address.did, rkey: address.rkey, reply: address.collection != feedbackDiscussion)
+    }
+
+    public static func feedbackSubject(_ subject: ModerationSubject?) -> FeedbackSubject? {
+        feedbackSubject(type: subject?.type, uri: subject?.uri)
+    }
+
+    /// `FEEDBACK_ELSEWHERE`: under a feedback report's choices, why there is
+    /// no Hide among them.
+    public static let feedbackElsewhere = "To hide it, use the feedback board’s own Hide."
 
     public static func canHide(_ subject: ModerationSubject?) -> Bool {
         guard let subject else { return false }
@@ -553,6 +594,7 @@ public enum Moderator {
         if !online { return "You’re offline. Try again when you’re back online." }
         if code == "not_configured" { return "Moderation isn’t set up on this server yet." }
         if code == "protected" { return "A moderator can’t be moderated here." }
+        if code == "not_indexed" { return "That can’t be hidden here: it isn’t one of this app’s records." }
         if code == "not_moderator" || status == 403 { return "This account isn’t a moderator." }
         if status == 401 { return "Sign in again to do that." }
         if code == "not_found" { return "That was already undone." }
@@ -688,11 +730,13 @@ public enum Moderator {
 
     /// `subjectTitle`: what a row is about, in words: "Ben Okafor" for an
     /// account, else "Check-in by Ben Okafor", "Reply by …", "Tracker by …",
-    /// "Challenge by …".
+    /// "Challenge by …", and "Feedback by …" or "Feedback reply by …" for the
+    /// feedback board's, by the address's own collection.
     public static func subjectTitle(type: String?, uri: String?, _ p: PersonRef?) -> String {
         let who = Moderation.personWords(p)
         guard type != ReportType.account.rawValue, uri?.isEmpty == false else { return who == thisAccount ? "An account" : who }
-        return "\(noun(type)) by \(who)"
+        let what = recordOf(uri).flatMap { feedbackNouns[$0.collection] } ?? noun(type)
+        return "\(what) by \(who)"
     }
 
     /// `subjectTitle` of a subject; nil reads as an account.

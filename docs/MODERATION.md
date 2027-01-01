@@ -280,7 +280,7 @@ their own.
 | **Hide for everyone** | One record (a check-in, a reply or a note, a tracker, a challenge) isn't shown to anyone else, and neither is what points at it: a hidden check-in's likes and replies, a hidden tracker's check-ins (and theirs) and the place of anyone counting a challenge with it, a hidden challenge's board, notes and participants. | The record itself, in its owner's repo and on the network. |
 | **Keep off feeds** | An account's check-ins, trackers and challenges leave All, Following, Discover, Starting soon and the leaderboard. | Its profile, its trackers' pages and any link to them still open; its likes and replies show; it still counts on a challenge's board. |
 | **Stop showing this account** | Nothing of the account is shown to anyone else, its pages say they aren't available, and neither is anything that points at a record of theirs, whoever wrote it: replies under their check-ins, likes on them, everyone's place in a challenge they made. | The account: they can still use the app, and their records are where they were. |
-| **Dismiss** | Closes the reports about something, whatever it is (a record in a space can be reported and can't be hidden: its reports are dismissed, and its account can still be acted on). | Everything. |
+| **Dismiss** | Closes the reports about something, whatever it is (a record in a space, or another app's as feedback is, can be reported and can't be hidden: its reports are dismissed, and its account can still be acted on). | Everything. |
 
 An account has one level at a time: a stop replaces a limit, and lifting it
 doesn't bring the limit back. **A limit never lowers a stop**: asked for where
@@ -465,6 +465,30 @@ what pointed at hidden things, four tables and a view missed, reports that
 couldn't be dismissed, a limit lowering a stop); each is mended and held by a
 check, but two findings are accepted and listed under Honest limits. Nothing
 has been run against the production database: `sql/038` is not applied yet.
+
+### Feedback
+
+The feedback board (D-61, `docs/FEEDBACK.md`) reports through the same
+private sheet, so a report about a piece of feedback or a reply to one is in
+this queue. Its record is userinput.app's (`app.userinput.discussion`,
+`app.userinput.reply`), in its author's repo, and the index never holds
+another app's record, so a hide in the index would be written down and do
+nothing. So:
+
+- **Only one of this app's own records can be hidden.** The app doesn't
+  offer Hide for everyone for anything else (`utils/moderator.js#canHide`,
+  `canModerateTarget`, by the address's own collection, never the report's
+  word for it), and the endpoint refuses one with 400 `not_indexed`
+  (`review.js#validateAct`, `lib/scopes.js#isAppCollection`).
+- **Its reports can be dismissed and its account acted on**, as for a
+  record in a space.
+- **The queue says what it is** ("Feedback by …", "Feedback reply by …"),
+  the sheet says "To hide it, use the feedback board’s own Hide." and opens
+  the feedback (a reply opens the board: a reply doesn't say which feedback
+  it is under).
+- **Who hides feedback is the board's own list**: its owner and the
+  moderators the owner named there, not `MODERATOR_DIDS`. Someone on both
+  lists does it from the feedback's More.
 
 ### Not built
 

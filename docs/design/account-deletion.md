@@ -155,6 +155,14 @@ Bookhive (`buzz.bookhive.book`) and films in Popfeed (`social.popfeed.feed.*`)
 are the person's own records in other apps, and stay as they do when such a
 tracker is deleted (D-31).
 
+So does feedback (D-61): what the person sent to the app's feedback board, and
+their votes and replies there, are records in userinput.app's collections
+(`app.userinput.*`) in their repo, public and shown by any app that reads
+them. A piece of feedback or a reply is deleted from its own page, and the
+owner's and moderators' records (the board itself, who moderates, statuses,
+pins) are never deleted by a deletion of the brand account's Ethogram data
+either: they are not `app.ethogram.*`.
+
 ## 4. The flow
 
 ### 4.1 The flag
@@ -1430,6 +1438,10 @@ rounded up; over 31,500, "about 2 days" (÷ 31,500).
 
 - "Posts you shared to Bluesky"
 - "Books in Bookhive and films in Popfeed" (with a tracker of either)
+- Web: "Feedback you sent, and your votes and replies there" (D-61: the
+  feedback board's records are userinput.app's, `app.userinput.*`, in the
+  account; each piece is deleted from its own page. The iOS app has no
+  feedback board, 00 I-161)
 - iOS, when something is saved to it: "What [App name] saved to Apple Health"
 - iOS, when they are in an Atmosphere Group or their groups couldn't be read:
   "Atmosphere Groups you started or joined, and your place in them. Leave or

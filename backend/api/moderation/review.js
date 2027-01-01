@@ -19,10 +19,16 @@
  * A moderator can't be acted on (`protected`): a stolen moderator session
  * can't hide the other moderators.
  *
+ * Only one of this app's own records can be hidden (`not_indexed`): the
+ * index holds no other app's, so a hide of one (feedback, which is
+ * userinput.app's and is reported through the same sheet) would be written
+ * down and do nothing. Its reports can be dismissed and its account acted on.
+ *
  * 503 `not_configured` where there is nowhere to keep it (no database, or
  * sql/038 not applied).
  */
 const { isModerator, moderatorDids, DID_RE } = require('../../lib/moderators');
+const { isAppCollection } = require('../../lib/scopes');
 
 const ACTIONS = ['hide', 'limit', 'stop', 'dismiss'];
 const RECORD_TYPES = ['tracker', 'entry', 'comment', 'challenge'];
@@ -89,6 +95,7 @@ function validateAct(body, { moderators = moderatorDids() } = {}) {
   const m = RECORD_URI_RE.exec(uri);
   if (!m || uri.length > 2048) return bad('Which record?');
   if (m[1] !== did) return bad('That record isn’t theirs');
+  if (!isAppCollection(m[2])) return bad('Only one of this app’s records can be hidden here', 'not_indexed');
   return { args: { action: b.action, type: subject.type, did, uri, collection: m[2], note } };
 }
 

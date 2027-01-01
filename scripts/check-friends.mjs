@@ -1372,6 +1372,49 @@ check('the index\'s row of your own entry yields to the store (D-38): deleted he
   eq(F.mergeOwnItems(app, []).map((i) => i.uri).includes(uriOf('3kride0000g2')), true, 'without the rule the index\'s copy stood on (the fault)')
 })
 
+check('your own check-ins on You go by how many there are, never by how long ago, and never cut a day in two', () => {
+  const uri = (n) => `at://${ME}/${TRACKER_COLLECTIONS.entry}/w${n}`
+  // Noon, so a day is a day in whatever zone this runs; 30 days apart.
+  const item = (n, daysAgo, over = {}) => ({ uri: uri(n), actorDid: ME, createdAt: new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - daysAgo, 12, 0, n % 60).toISOString(), ...over })
+  const uris = (r) => r.items.map((i) => i.uri).sort()
+
+  const sparse = [0, 1, 2, 3, 4].map((n) => item(n, n * 30))
+  let r = F.ownWindow([], sparse, 3)
+  eq([uris(r), r.older], [[uri(0), uri(1), uri(2)], true], 'someone who logs once a month sees their last three, months apart')
+  r = F.ownWindow([], sparse, 5)
+  eq([uris(r).length, r.older], [5, false], 'all of them: nothing older')
+  eq(F.ownWindow([], [...sparse].reverse(), 3).items.map((i) => i.uri).sort(), uris(F.ownWindow([], sparse, 3)), 'whatever order the store gave them in')
+
+  // Two on each of three days: three asked for brings the whole of the second day.
+  const paired = [item(0, 0), item(1, 0), item(2, 1), item(3, 1), item(4, 2), item(5, 2)]
+  r = F.ownWindow([], paired, 3)
+  eq([uris(r), r.older], [[uri(0), uri(1), uri(2), uri(3)], true], 'the last day shown is whole')
+  r = F.ownWindow([], paired, 5)
+  eq([r.items.length, r.older], [6, false], 'and when that is the rest, nothing is older')
+
+  // The index adds its likes, and a row logged on another device; one from before the window waits.
+  const app = [item(1, 0, { likeCount: 4 }), item(9, 1), item(8, 2), item(4, 2, { likeCount: 2 })]
+  r = F.ownWindow(app, paired, 3)
+  eq(uris(r), [uri(0), uri(1), uri(2), uri(3), uri(9)], 'another device\u2019s row joins its day')
+  eq(r.items.find((i) => i.uri === uri(1)).likeCount, 4, 'with the index\u2019s likes')
+  eq([F.ownWindow([], [], 3), F.ownWindow(undefined, undefined)], [{ items: [], older: false }, { items: [], older: false }], 'nothing logged')
+  eq(F.ownWindow([item(9, 400)], [item(0, 0)], 3).items.length, 2, 'the whole store is shown, so whatever the index has is too')
+  ok(F.OWN_PAGE >= 20, 'a page is a screenful at least')
+})
+
+check('your own trackers on You are the ones others see, and the line says how many are not (D-63)', () => {
+  const t = (n, over = {}, extra = {}) => ({ uri: `at://${ME}/${TRACKER_COLLECTIONS.number}/p${n}`, substrate: 'number', value: { name: `T${n}`, unit: 'km', visibility: 'public', createdAt: `2026-0${n}-01T12:00:00Z`, ...over }, ...extra })
+  const inSpace = t(5, {}, { uri: `${PERSONAL}/${ME}/${TRACKER_COLLECTIONS.number}/p5`, space: PERSONAL })
+  const own = P.ownPublicTrackers([t(1), t(3), t(2, { visibility: 'unlisted' }), t(4, { archivedAt: '2026-09-01T00:00:00Z' }), inSpace, null, {}])
+  eq(own.rows.map((r) => r.name), ['T3', 'T1'], 'public, outside a space, not archived, newest first')
+  eq([own.offProfile, own.inSpaces], [1, 1], 'an archived one is not counted as kept off')
+  eq([own.rows[0].kind, own.rows[0].unit, own.rows[0].record.name], ['number', 'km', 'T3'], 'a row is a discovery row, which a profile\u2019s tile reads')
+  eq(P.notShownWords(own), 'Not shown here: 1 off your profile and 1 in a private space.')
+  eq([P.notShownWords({ offProfile: 2 }), P.notShownWords({ inSpaces: 3 })], ['Not shown here: 2 off your profile.', 'Not shown here: 3 in a private space.'])
+  eq([P.notShownWords({}), P.notShownWords()], ['', ''], 'nothing kept off, nothing said')
+  eq(P.ownPublicTrackers(), { rows: [], offProfile: 0, inSpaces: 0 })
+})
+
 check('what was deleted here: a delete adds its record, a put takes it away (state/deletedHere.js)', () => {
   resetDeletedHere()
   const E = TRACKER_COLLECTIONS.entry
@@ -1726,8 +1769,13 @@ check('routes: feedItemFromRecords (Activity cold) carries a public route only',
   const strength = byName('Strength')
   const se = (S.entriesByTracker[strength.uri] || [])[0]
   ok(!('route' in feedItemFromRecords({ ...se, uri: buildAtUri(ME, TRACKER_COLLECTIONS.entry, se.rkey) }, strength, null)), 'a plain form')
-  const bare = feedItemFromRecords(workoutEntry(pub, '3kwrr00000003', RUN_FIELDS), pub, null)
-  eq(bare, feedItemFromRecords(workoutEntry(routed(null, mira.did), '3kwrr00000003', RUN_FIELDS), routed(null, mira.did), null), 'a workout row with no route reads the same, routes on or off')
+  // (trackerRecord is the tracker as it is, its routes setting with it.)
+  const bareOf = (t) => {
+    const { trackerRecord, ...rest } = feedItemFromRecords(workoutEntry(t, '3kwrr00000003', RUN_FIELDS), t, null)
+    eq(trackerRecord, t.value, 'the tracker\'s own record comes with it')
+    return rest
+  }
+  eq(bareOf(pub), bareOf(routed(null, mira.did)), 'a workout row with no route reads the same, routes on or off')
 })
 
 check('routes: your own items (All, Activity) carry a public route only, never a part\'s', () => {
@@ -1817,6 +1865,89 @@ check('routes: the AppView\'s rows carry a public route off the record, and no q
   const cols = src.match(/ENTRY_COLS =\s*'([^']*)'/)[1].split(',')
   eq(cols.filter((c) => /route/i.test(c)), ['recordRoute:record->route'], 'a feed asks for the record’s')
   ok(!/e\.route\b/.test(src), 'never the row\'s route column (its polyline has no trimmed beside it)')
+})
+
+/* ---- what a press on a card opens (D-62) ---- */
+
+check('a chip\'s sheet: the log in full, one tracker of the card\'s', () => {
+  const at = (t) => `2026-10-18T${t}:00`
+  const run = row(mira, { name: 'Run', color: 'brick', substrate: 'number', inputMethod: 'value', at: at('20:06'), value: 84, scale: 1, unit: 'km', note: ' Canal loop, finally dry. ' })
+  const yes = row(mira, { name: 'Meditate', color: 'moss', substrate: 'number', inputMethod: 'toggle', at: at('20:07'), value: 1 })
+  const miss = row(mira, { name: 'Stretch', color: 'moss', substrate: 'number', inputMethod: 'toggle', at: at('20:08'), value: 0 })
+  const reading = row(mira, { name: 'Reading', color: 'plum', substrate: 'time', at: at('20:09'), value: 2400, choice: 'Fiction' })
+  const log = row(mira, { name: 'Garden log', color: 'moss', substrate: 'list', at: at('20:10'), value: 1, title: 'Bed three', note: 'Garlic in.\nThen rain.', choice: 'Weeded' })
+  const card = F.clusterItems([run, yes, miss, reading, log])[0]
+  eq(card.items.length, 5, 'one card')
+  const w = F.cardWords(card, NOW)
+  const open = (text) => F.cardLog(card, w.chips.find((c) => c.text.startsWith(text)).id, NOW)
+
+  const r = open('Run')
+  eq([r.name, r.color, r.figure, r.lines.map((l) => [l.head, l.text]), r.others, r.trackerUri], ['Run', 'brick', '8.4 km', [['', 'Canal loop, finally dry.']], true, run.trackerUri])
+  eq([open('Meditate').figure, open('Meditate').lines], ['Done', []], 'a yes reads Done')
+  eq([open('Reading').figure, open('Reading').lines.map((l) => l.head)], ['40m', ['Fiction']])
+  eq([open('Garden').figure, open('Garden').lines.map((l) => [l.head, l.text])], ['', [['Weeded · Bed three', 'Garlic in.\nThen rain.']]], 'a note as it was written')
+  eq(F.cardLog(card, F.clusterItems([miss])[0].id, NOW), null)
+  eq(F.chipIdOf(card, miss.uri), null, 'a recorded miss has no chip and no sheet')
+  eq(F.cardLog(card, 'gone', NOW), null, 'a log the card holds no more')
+
+  // Every chip and every note of a card opens its own tracker's.
+  for (const c of [card, ...ownCards]) {
+    const words = F.cardWords(c, NOW)
+    for (const chip of words.chips) {
+      eq(F.chipIdOf(c, chip.id), chip.id)
+      const l = F.cardLog(c, chip.id, NOW)
+      ok(l && chip.text.startsWith(l.name), `${chip.text} opens ${l?.name}`)
+      eq(l.color, chip.color)
+    }
+    for (const n of words.notes) eq(F.cardLog(c, F.chipIdOf(c, n.id), NOW)?.name, n.tracker, `the note on ${n.tracker}`)
+    ok(words.chips.length === 1 || words.chips.every((x) => F.cardLog(c, x.id, NOW).others), 'others: the card holds more than this')
+  }
+})
+
+check('a chip\'s sheet: several logs of one tracker, a line each, and sessions\' total', () => {
+  const at = (t) => `2026-10-18T${t}:00`
+  const guitar = (t, value, more) => row(mira, { name: 'Guitar', color: 'kraft', substrate: 'time', at: at(t), value, ...more })
+  const two = F.clusterItems([guitar('19:00', 1500, { choice: 'Scales' }), guitar('19:05', 1200, { note: 'The bridge, slowly.' })])[0]
+  const g = F.cardLog(two, F.cardWords(two, NOW).chips[0].id, NOW)
+  eq(g.figure, '45m')
+  eq(g.lines.map((l) => l.head).sort(), ['19:00 · 25m · Scales', '19:05 · 20m'])
+  eq(g.lines.find((l) => l.head.startsWith('19:05')).text, 'The bridge, slowly.')
+  eq(g.others, false, 'the card is this tracker\'s alone')
+  // A form's rows answered in one go share a minute, so no line says it.
+  const schema = [{ key: 'exercise', label: 'Exercise', type: 'text' }, { key: 'rpe', label: 'RPE', type: 'number', visibility: 'private' }]
+  const lift = (x) => row(mira, { name: 'Strength', color: 'slate', substrate: 'dataset', inputMethod: 'form', at: at('20:00'), fieldSchema: schema, fields: [{ key: 'exercise', text: x }, { key: 'rpe', value: 9 }] })
+  const rows = F.clusterItems([{ ...lift('Squat'), uri: 'at://a/b/1', id: 'at://a/b/1' }, { ...lift('Press'), uri: 'at://a/b/2', id: 'at://a/b/2' }])[0]
+  const f = F.cardLog(rows, F.cardWords(rows, NOW).chips[0].id, NOW)
+  eq([f.figure, f.lines.map((l) => l.head).sort()], ['', ['Press', 'Squat']], 'and a private column is never said')
+})
+
+check('a chip\'s sheet: its tracker\'s record, its own route, and where its week says more', () => {
+  const rec = { name: 'Run', substrate: 'number', inputMethod: 'value', visibility: 'public' }
+  const it = row(mira, { name: 'Run', color: 'brick', substrate: 'number', inputMethod: 'value', at: '2026-10-18T20:06:00', value: 84, scale: 1, unit: 'km' })
+  const chipOf = (i) => { const c = F.clusterItems([i])[0]; return F.cardLog(c, F.cardWords(c, NOW).chips[0].id, NOW) }
+  eq(chipOf(it).record, null)
+  eq(chipOf({ ...it, trackerRecord: rec }).record, rec, 'the index\'s row')
+  eq(chipOf({ ...it, tracker: { uri: it.trackerUri, value: rec } }).record, rec, 'your own')
+  ok(/trackerRecord: t\.record \|\| null/.test(readFileSync(new URL('../src/services/feedService.js', import.meta.url), 'utf8')), 'enrichEntries carries it')
+
+  const line = PUBLIC_ROUTE.polyline
+  const other = row(mira, { name: 'Water', color: 'slate', substrate: 'number', inputMethod: 'counter', at: '2026-10-18T19:05:00', value: 8, target: 8 })
+  const ran = { ...row(mira, { name: 'Running', color: 'kraft', substrate: 'dataset', inputMethod: 'form', at: '2026-10-18T19:00:00', fields: RUN_FIELDS, fieldSchema: W.workoutColumns('run') }), entryMode: 'workout', sport: 'run', route: line }
+  const card = F.clusterItems([ran, other])[0]
+  const w = F.cardWords(card, NOW)
+  const chip = (t) => w.chips.find((c) => c.text.startsWith(t)).id
+  eq(F.routeChipOf(card, NOW), chip('Running'), 'a press on the route is a press on its tracker')
+  eq(F.cardLog(card, chip('Running'), NOW).route?.polyline, line)
+  ok(!('route' in F.cardLog(card, chip('Water'), NOW)), 'never another tracker\'s')
+  eq(F.routeChipOf(F.clusterItems([other])[0], NOW), null)
+
+  const adds = (kind, record = {}) => P.weekAddsUp({ kind, record })
+  for (const k of ['time', 'dataset', 'game']) ok(adds(k), k)
+  for (const k of ['list', 'project']) ok(!adds(k), k)
+  ok(adds('number', { inputMethod: 'toggle' }) && adds('number', { inputMethod: 'rating' }))
+  ok(!adds('number', { inputMethod: 'value' }), 'the latest reading again')
+  ok(!adds('number', { inputMethod: 'value', goal: { type: 'reach', aggregation: 'latest' } }))
+  ok(adds('number', { inputMethod: 'value', goal: { type: 'reach', aggregation: 'sum' } }))
 })
 
 console.log(`check-friends: ${passed} passed, ${failed} failed`)

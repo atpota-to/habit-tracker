@@ -165,6 +165,15 @@ export function openShortcuts() {
   return findOverlay('shortcuts') || openOverlay('shortcuts')
 }
 
+/**
+ * Send feedback, or edit a piece of your own (`uri`): the form of the
+ * feedback board (D-61), from anywhere. Drawn by
+ * screens/feedback/FeedbackSheet.jsx.
+ */
+export function openFeedbackForm({ uri = null } = {}) {
+  return openOverlay('feedback', { uri })
+}
+
 /** New area, from anywhere (D-27's sheet, screens/trackers/NewArea.jsx, which opens the area it makes). */
 export function openNewArea() {
   return openOverlay('newArea')
@@ -194,7 +203,7 @@ export function askWhoCanSee(record, { name, starts, action }) {
  * switch as you): signed out (a public page, D-22) OverlayHost closes one at
  * once.
  */
-export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'moderate', 'import', 'accounts', 'library', 'support', 'who', 'palette', 'newArea', 'newBoard'])
+export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'moderate', 'import', 'accounts', 'library', 'support', 'who', 'palette', 'newArea', 'newBoard', 'feedback'])
 
 /**
  * The newest open overlay of `kind` whose payload `same(payload)` accepts

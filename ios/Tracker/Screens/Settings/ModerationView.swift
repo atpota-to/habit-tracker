@@ -279,9 +279,12 @@ private struct ReportGroupSheet: View {
     var body: some View {
         let line = Moderator.excerptLine(excerpt, max: 280)
         // A report may be about a record that can't be hidden (one in a
-        // space): its reports are dismissed, and its account can still be
-        // acted on.
+        // space, or another app's): its reports are dismissed, and its
+        // account can still be acted on.
         let hideable = Moderator.canHide(group.subject)
+        // Feedback (web D-61) is another app's record, reported through the
+        // same sheet: the index can't hide it, its own board can.
+        let onBoard = Moderator.feedbackSubject(group.subject) != nil
         // A record's own choice, then the account's two levels, named.
         let choices = (hideable ? Moderator.moderatorChoices(target, staff.index, account: false) : [])
             + Moderator.moderatorChoices(account, staff.index, named: true)
@@ -297,6 +300,7 @@ private struct ReportGroupSheet: View {
                     ForEach(choices, id: \.key) { choice in
                         Button(choice.label) { run(choice) }.buttonStyle(.concept(.secondary, full: true, busy: busy == choice.key))
                     }
+                    if onBoard { SheetNote(Moderator.feedbackElsewhere) }
                     Button(hideable ? "Open it" : "Open their profile") {
                         close()
                         open()

@@ -18,7 +18,7 @@ import { useId, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, Button, Empty, Icons, List, ListRow, Loading, ResponsiveSheet, Section, Segmented, SkeletonRow, SubColumn } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { activityPath, challengePath, profilePath, trackerPath } from '../../app/nav.js'
+import { FEEDBACK_PATH, activityPath, challengePath, feedbackItemPath, profilePath, trackerPath } from '../../app/nav.js'
 import { openModerate } from '../../app/overlays.js'
 import { useModerator } from '../../hooks/useModerator.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
@@ -27,6 +27,7 @@ import { refreshModeration } from '../../state/moderationStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { dateInWords } from '../../utils/format.js'
 import {
+  FEEDBACK_ELSEWHERE,
   MOD_EMPTY,
   MOD_NOTE,
   MOD_ROW,
@@ -37,6 +38,7 @@ import {
   liftWords,
   logRow,
   canHide,
+  feedbackSubject,
   moderatorChoices,
   reportGroups,
   reportLine,
@@ -84,6 +86,7 @@ function GroupSheet({ open, group, mod, byDid, excerpts, onClose }) {
   // A report may be about a record that can't be hidden (one in a space):
   // its reports are dismissed, and its account can still be acted on.
   const hideable = canHide(subject)
+  const onBoard = feedbackSubject(subject)
   const line = excerptLine(excerpts[subject.uri], 280)
   // A record's own choice, then the account's two levels, named.
   const choices = [
@@ -134,9 +137,17 @@ function GroupSheet({ open, group, mod, byDid, excerpts, onClose }) {
               {c.label}
             </Button>
           ))}
-          <Button variant="text" full href={hideable ? subjectHref(subject) : profilePath(subject.did)} linkAs={Link} onClick={onClose}>
-            {hideable ? 'Open it' : 'Open their profile'}
-          </Button>
+          {/* Feedback (D-61) is another app's record: the index can't hide it, its board can. */}
+          {onBoard && <p className={s.sheetNote}>{FEEDBACK_ELSEWHERE}</p>}
+          {onBoard ? (
+            <Button variant="text" full href={onBoard.reply ? FEEDBACK_PATH : feedbackItemPath(onBoard.did, onBoard.rkey)} linkAs={Link} onClick={onClose}>
+              {onBoard.reply ? 'Open the feedback board' : 'Open it'}
+            </Button>
+          ) : (
+            <Button variant="text" full href={hideable ? subjectHref(subject) : profilePath(subject.did)} linkAs={Link} onClick={onClose}>
+              {hideable ? 'Open it' : 'Open their profile'}
+            </Button>
+          )}
         </div>
       </div>
     </ResponsiveSheet>

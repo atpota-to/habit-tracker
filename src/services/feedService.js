@@ -471,6 +471,9 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set(), { stri
       actorAvatar: p.avatar || '',
       actorSupporter: supporters.has(e.did),
       trackerUri: e.tracker_uri,
+      // The tracker's public record, whole: what a press on its chip says about
+      // it and what Track this too copies (friendsFeed.js#cardLog).
+      trackerRecord: t.record || null,
       // The parent tracker's engagement gate (who may like/comment); null = the
       // owner's account default (treated as 'everyone' by other viewers).
       engagement: t.engagement || null,

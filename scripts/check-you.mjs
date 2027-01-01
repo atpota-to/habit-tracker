@@ -360,13 +360,16 @@ check('a page under You goes back to where it was opened, and says where that is
   eq(B.backParent({ key: 'k', state: { from: 'friends' } }, 'you'), { parent: { href: '/profile', label: 'You' }, pushed: true, named: false }, 'Achievements from a toast on Friends goes back to Friends, never to You')
   eq(B.backParent({ key: 'k', state: { from: 'home', firstOfVisit: true } }, 'you').pushed, false, 'the parent a cold Back put in place is not pushed')
   eq(B.BACK_WORD, 'Back')
-  // Notifications' three ways in each say where they are: Home's bell, You's row, Settings' row.
+  // Notifications' three ways in each say where they are: Home's bell, You's, Settings' row.
   const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')
   ok(/href=\{NOTIFICATIONS_PATH\}\s+linkAs=\{FromHomeLink\}/.test(src('screens/home/Home.jsx')), 'Home’s bell opens Notifications from Home')
   ok(/href=\{CHECKINS_PATH\}\s+linkAs=\{FromHomeLink\}/.test(src('screens/home/HomeCheckins.jsx')), 'Home’s paused check-ins row opens Check-ins from Home')
-  ok(/const rowLink = layout === 'sections' \? FromSettingsLink : FromYouLink/.test(src('screens/settings/SettingsRows.jsx')), 'the rows say You or Settings')
-  for (const f of ['notifications/Notifications.jsx', 'achievements/Achievements.jsx', 'checkins/Checkins.jsx'])
-    ok(/useYouBack\('you'\)/.test(src(`screens/${f}`)), `${f} asks the hook`)
+  ok(/linkAs=\{r\.href \? FromSettingsLink : undefined\}/.test(src('screens/settings/SettingsRows.jsx')), 'Settings’ rows say Settings')
+  const you = src('screens/you/You.jsx')
+  for (const to of ['NOTIFICATIONS_PATH', 'ACHIEVEMENTS_PATH']) ok(new RegExp(`href=\\{${to}\\}[^>]*linkAs=\\{FromYouLink\\}`).test(you), `You opens ${to} from You`)
+  // Each asks the hook, with the page that leads to it for an address opened cold.
+  for (const [f, parent] of [['notifications/Notifications.jsx', 'you'], ['achievements/Achievements.jsx', 'you'], ['checkins/Checkins.jsx', 'settings']])
+    ok(new RegExp(`useYouBack\\('${parent}'\\)`).test(src(`screens/${f}`)), `${f} asks the hook`)
 })
 
 // ---------------------------------------------------------------- badges
@@ -640,13 +643,16 @@ check('Delete account is the last row of Your account, and on Settings alone', (
   const src = readFileSync(new URL('../src/screens/settings/SettingsRows.jsx', import.meta.url), 'utf8')
   const rows = [...src.matchAll(/^    (.*?)\{ id: '(\w+)', group: 'account', title: ([^,]+),(.*)$/gm)].map(([, before, id, title, rest]) => ({ before, id, title, rest }))
   eq(rows.map((r) => r.id), ['accounts', 'notifications', 'emailNews', 'emailNotify', 'blocked', 'moderation', 'bskyGraph', 'data', 'agent', 'deleteAccount'], 'Your account')
-  // Moderation (D-64): for a moderator alone, and only on Settings' full list.
-  ok(/\n    full && staff\.moderator\n      \? \{ id: 'moderation', group: 'account', title: MOD_ROW,[^\n]*href: MODERATION_PATH \}\n      : null,/.test(src), 'the Moderation row is drawn for a moderator alone, on the full list')
+  // Moderation (D-64): for a moderator alone. Settings' rows are on Settings alone (D-63).
+  ok(/\n    staff\.moderator\n      \? \{ id: 'moderation', group: 'account', title: MOD_ROW,[^\n]*href: MODERATION_PATH \}\n      : null,/.test(src), 'the Moderation row is drawn for a moderator alone')
   const row = rows.at(-1)
-  eq([row.before, row.title], ['full ? ', 'DELETE_WORDS.row'], 'only on the full list')
-  ok(/href: DELETE_ACCOUNT_PATH \} : null/.test(row.rest) && !/value|dialog/.test(row.rest), 'it opens its page, and says nothing more')
+  eq([row.before, row.title], ['', 'DELETE_WORDS.row'], 'always there')
+  ok(/href: DELETE_ACCOUNT_PATH \},/.test(row.rest) && !/value|dialog/.test(row.rest), 'it opens its page, and says nothing more')
   const file = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
-  ok(!/<SettingsList[^>]*\bfull\b/.test(file('screens/you/You.jsx')) && /\bfull\b/.test(file('screens/settings/Settings.jsx')), 'Settings is the full list, You isn’t')
+  // You is your profile (D-63): it draws no settings row, and leads to Settings.
+  const you = file('screens/you/You.jsx')
+  ok(!/SettingsRows|settings\//.test(you.replace(/^\s*(\/\/|\*).*$/gm, '')), 'You draws no settings rows')
+  ok(/href=\{SETTINGS_PATH\}/.test(you) && /<SettingsRows \/>/.test(file('screens/settings/Settings.jsx')), 'You leads to Settings, which has them all')
   const { DELETE_ACCOUNT_PATH } = AD_NAV
   eq([AD.DELETE_WORDS.row, DELETE_ACCOUNT_PATH, B.backParent('settings', '/settings')?.path ?? '/settings'], ['Delete account', '/settings/delete-account', '/settings'], 'its name, its address, and the way back')
 })

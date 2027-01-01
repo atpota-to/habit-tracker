@@ -2240,7 +2240,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 160 (I-1 to I-160), each with its options, the
+`00-conventions.md` §8 lists 163 (I-1 to I-162, and I-166), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2273,6 +2273,14 @@ stands on its default until you answer. These matter most:
   Track this too in the page's foot, no tab bar on pages further in, and a
   bar under every badge still to earn. Not carried: each is a view's
   drawing, to be built and seen on a Mac.
+- **I-162 A press on what a friend logged** (web D-62, 2027-01-01): you asked
+  for it to open a sheet, and on the web it does: the log, the tracker, the
+  replies and Track this too. Not carried: it is a sheet to be built and seen
+  on a Mac.
+- **I-166 You as your profile** (web D-63, 2027-01-01): you asked for the
+  web's You to show your profile and feed in place of settings, and it does.
+  The app's You is still a head, the level card, Your week and the settings
+  rows. Not carried: it is a screen to be built and seen on a Mac.
 - **I-154 Your own check-in deleted, or taken off your profile, in the
   feed** (web plan P7.13, web spec §10.59, 2027-01-01): on the web the
   card leaves Friends' feed at once, whatever the index still answers,
@@ -2286,6 +2294,12 @@ stands on its default until you answer. These matter most:
   so water can be kept in whole fl oz. Not carried: the app reads such a
   tracker at its unit's own places ("13.0 fl oz"), and editing a form's
   columns in the app should lose a column's choice (by reading, not run).
+- **I-161 The feedback board** (web plan P35, web D-61, 2027-01-01): the
+  web has a public board at `/feedback`, from a `Feedback` row in
+  Settings, where people send bugs and suggestions, vote and reply, in
+  userinput.app's records. Not carried: the app has no such row or screen.
+  Left so until the web's has met real use; a row that opens the web's
+  board in the browser is the small version.
 - **I-151 This year in a goal's Counts** (web plan P9.4, D-30's 14,
   2027-01-01): on the web a goal's Counts reads `Everything` · `This year` ·
   `From a date`, and This year is a yearly goal with no date to pick, from
@@ -4095,7 +4109,21 @@ What the research could not confirm without Xcode, and what the build found:
     line in both themes and at the largest text size, More ideas on iPhone and iPad, the last step's lines) and New
     tracker's first step with a kind picked.
   - The next free numbers: C-325 and I-161.
-  - The next free numbers: C-323 and I-159.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's feedback board (web plan P35, web D-61, web spec §10.71):
+  - The owner asked for a feedback, bug reporting and suggestions area on the web, as Anisota has, in userinput.app's
+    records. It is a public board at `/feedback` from a `Feedback` row in Settings: send, vote, reply, and for the
+    owner and moderators a status, pin, hide and close replies.
+  - Not carried (I-161; default: left so). `00-conventions.md`'s front matter says what the specs quote that changed:
+    Settings' new row, the web's "This stays" line on Delete account, the privacy policy's lines, and nine
+    collections the backend declares for the web's step-up (the app's sign-in is unchanged).
+  - `export-trackerkit-data.mjs` was run and wrote nothing.
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers: C-325 and I-162.
+- 2027-01-01 (Linux cloud session, no Xcode), You is your profile on the web (web D-63, web plan P37.1):
+  - The owner asked for the web's You to show your profile and feed rather than settings. It is a profile pointed at
+    yourself now, and the settings rows are on Settings alone.
+  - Not carried: I-166 is the owner's question. No Swift changed; the three exporters were run and wrote nothing.
+  - The next free numbers: C-325 and I-167 (I-162 to I-165 are the open branches' to take).
 - 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-64, plan Phase 38: this is
   P38.3; `port/28-moderation.md`, new; 00's C-325 to C-329). **Only TrackerKit was built and tested. The app
   was only parsed: it has not been built, run or seen with any of this.** Written in two passes the same day,
@@ -4167,4 +4195,12 @@ What the research could not confirm without Xcode, and what the build found:
     moderator's page could go by the older of two answers; the web's hook was rewritten and both apps go by
     one rule now, C-325), a short address that skipped the probe, and a list's filter that compared a record
     with a word.
+  - **Feedback** (web D-61, which reached `main` while this was open; the board isn't in this app, I-161). The web
+    reports feedback through the same private sheet, so a report about it is in this queue too, and its record is
+    userinput.app's, which the index never holds. `Moderator.canHide` and `canModerateTarget` now take only one of
+    this app's own records (`indexedPrefix`), `feedbackSubject` and `feedbackElsewhere` are ported,
+    `subjectTitle` says "Feedback by …", and `moderationFailure` words the backend's new 400 `not_indexed`.
+    `moderator.json` gained those rows (another app's records among what may be moderated, hidden and titled, and
+    `feedback`), `ModeratorTests` a test. The queue's sheet says the one line under its choices
+    (`ModerationView`, parsed only). Over that merge: **6,363 tests in 526 suites, the same 34 issues**.
   - The next free numbers: C-330 and I-167. `main` took C-311 to C-324 and I-147 to I-166 while this was written, and D-49 to D-63 on the web, so what is here was renumbered before `main` was merged in again, eleven times in all: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, then C-322 to C-326, then C-323 to C-327, and are C-325 to C-329 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58), then D-54 (with §10.59, §10.60 and §10.61 in turn), then D-55 (Phase 29, §10.62), then D-59 (Phase 33, §10.66), then D-61 (Phase 35, §10.71); it is D-64, Phase 38 and §10.74 now, and its migration, written as `sql/036`, is `sql/038`. No question was added.

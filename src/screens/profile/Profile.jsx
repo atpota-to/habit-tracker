@@ -36,9 +36,10 @@
 // they show in Following once they start. A host that didn't answer says
 // nothing, and the page is as it would be for anyone.
 //
-// Your own DID or handle goes to You (/profile), which another group builds;
-// your own followers and following lists (/profile/<you>/followers) stay
-// here, so You can link to them.
+// Your own DID or handle goes to You (/profile, you/You.jsx), on the same
+// tab: your profile with the same head, tabs and cards (ProfileHead.jsx,
+// PublicTiles.jsx, CheckinList.jsx). Your own followers and following lists
+// (/profile/<you>/followers) stay here, so You can link to them.
 //
 // Signed out (a shared link, P6.19, D-22: app/PublicLayout draws the way in)
 // the page reads the same public data and writes nothing: no Follow (in the
@@ -53,14 +54,13 @@
 // (nav.js#isPushed) and Back never steps through the tabs. Any DID or
 // handle is just a profile, yours too. The tab names the page ("Mira Okafor ·
 // Ethogram").
-import { forwardRef, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import {
   Avatar,
   BackLink,
   Board,
   Button,
-  Chip,
   Empty,
   IconButton,
   Icons,
@@ -70,14 +70,13 @@ import {
   Loading,
   Menu,
   Section,
-  Segmented,
   Skeleton,
   SkeletonRow,
   SkeletonText,
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { FIRST_OF_VISIT, FRIENDS_PATH, NEW_CHALLENGE_PATH, YOU_PATH, go, isMe, isPushed, profilePath, useBack, usePublicBack } from '../../app/nav.js'
+import { FRIENDS_PATH, NEW_CHALLENGE_PATH, YOU_PATH, go, isMe, profilePath, useBack, usePublicBack, youPath } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
@@ -106,14 +105,14 @@ import { levelWords } from '../../utils/levelText.js'
 import { stillOnBluesky } from '../../utils/bskyGraph.js'
 import { notHere, notHereWords } from '../../utils/friendsBluesky.js'
 import { cardGate, cardWords, clusterItems, decorateAppItem } from '../../utils/friendsFeed.js'
-import { PROFILE_TABS, countWords, isPeopleTab, levelChip, profileTab, streakWords, tileLabel, tileNames, trackerTile } from '../../utils/friendsProfile.js'
+import { countWords, isPeopleTab, levelChip, profileTab, streakWords, tileLabel, tileNames, trackerTile } from '../../utils/friendsProfile.js'
 import DiscoverSheet from '../friends/DiscoverSheet.jsx'
-import FriendCard from '../friends/FriendCard.jsx'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import FeedSkeleton from '../friends/FeedSkeleton.jsx'
-import { useOlder } from '../friends/useOlder.js'
 import { inviteLink, profileLink, shareLink } from '../friends/share.js'
+import CheckinList from './CheckinList.jsx'
+import { ProfileHead, ProfileTabs } from './ProfileHead.jsx'
 import PublicTiles from './PublicTiles.jsx'
 import FollowButton from './FollowButton.jsx'
 import { useModeration, personWords } from './Moderation.jsx'
@@ -126,8 +125,6 @@ import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Profile.module.css'
 
 export { FollowButton }
-
-const modified = (e) => e && (e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
 
 /* ==========================================================================
    The route: who, which tab, or You
@@ -152,7 +149,8 @@ export default function Profile() {
     return h.handle || h.displayName || h.avatar ? h : null
   }, [hint?.handle, hint?.displayName, hint?.avatar, urlHandle])
 
-  if (me && !isPeopleTab(tab)) return <Navigate to={YOU_PATH} replace />
+  // You is this profile, with the same tabs.
+  if (me && !isPeopleTab(tab)) return <Navigate to={youPath(tab)} replace />
   if (tab === null) return <NoSuchPage actor={actor} />
   if (status !== 'ready' || !did) return <Missing actor={actor} status={status} retry={retry} />
   if (isPeopleTab(tab)) return <PeopleList key={`${did}-${tab}`} did={did} actor={actor} tab={tab} hint={actorHint} />
@@ -331,49 +329,6 @@ const orWords = (w) => (w.length > 2 ? `${w.slice(0, -1).join(', ')} or ${w.at(-
    Pieces
    ========================================================================== */
 
-// A tab switch remounts the page when it moves between /profile/:actor and
-// /profile/:actor/:tab (two routes), so the segment that had focus is gone.
-// A press here hands focus to the new current segment once it mounts.
-//
-// Signed out a press replaces the page instead of pushing it, with its
-// location state: a pushed profile still pops to where it came from, and
-// the visit's first page stays the first (the replace's fresh key would read
-// as pushed, so it carries FIRST_OF_VISIT). Signed in it pushes, as before.
-let armedAt = 0
-const TabLink = forwardRef(function TabLink({ onClick, ...props }, ref) {
-  const location = useLocation()
-  const signedOut = useSignedOut()
-  const view = signedOut ? { replace: true, state: isPushed(location) ? location.state : { ...location.state, ...FIRST_OF_VISIT } } : null
-  return (
-    <Link
-      ref={ref}
-      preventScrollReset
-      {...view}
-      {...props}
-      onClick={(e) => {
-        onClick?.(e)
-        if (!modified(e)) armedAt = Date.now()
-      }}
-    />
-  )
-})
-
-function ProfileTabs({ actor, tab }) {
-  const box = useRef(null)
-  useEffect(() => {
-    if (!armedAt) return
-    const fresh = Date.now() - armedAt < 5000
-    armedAt = 0
-    if (fresh) box.current?.querySelector('[aria-current="page"]')?.focus({ preventScroll: true })
-  }, [tab])
-  const items = PROFILE_TABS.map((t) => ({ ...t, href: profilePath(actor, t.value === 'trackers' ? undefined : t.value) }))
-  return (
-    <div ref={box} className={s.tabs}>
-      <Segmented kind="nav" label="Profile" items={items} value={tab} linkAs={TabLink} />
-    </div>
-  )
-}
-
 function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = false, streak, mod, desktop, avState, held = false, hidden = false, away = false, actionsRef, unblockOn }) {
   const { session } = useAuth()
   const signedOut = useSignedOut()
@@ -397,8 +352,6 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
   const followersKnown = live && p.countsKnown.followers && !(isFollowing(did) && p.followerCount === 0)
   const followers = countWords(p.followerCount, followersKnown, 'followers')
   const following = countWords(p.followingCount, live && p.countsKnown.following, 'following')
-  const chip = levelChip(level)
-  const streakText = streakWords(streak)
   const bluesky = { label: 'Open on Bluesky', icon: <Icons.globe size={18} />, onSelect: () => window.open(`https://bsky.app/profile/${encodeURIComponent(handle || did)}`, '_blank', 'noopener') }
   // Signed out, Report, Block and Invite need an account: Open on Bluesky is all that's left.
   const report = signedOut ? null : reportItem({ type: 'account', did, handle, name: displayName || undefined }, session?.did || null, `Report ${personWords(person)}`)
@@ -435,22 +388,25 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
   const share = () => shareLink({ url: profileLink({ did, handle, name: displayName || undefined }, session), title: displayName || (handle ? `@${handle}` : 'A profile') }, 'Profile link')
   const naming = p.waiting.profile && !displayName && !handle
   return (
-    <header className={s.head}>
-      <div className={s.backRow}>
-        {back && (
-          <BackLink href={back.href} linkAs={Link} onClick={back.onClick} state={back.state} plain={back.plain} link={!!back.link}>
-            {back.label}
-          </BackLink>
-        )}
-        <span className={s.backTools}>
-          {!desktop && <SyncStatus layout="phone" />}
-          {/* Signed out there is no Follow, so Share moves up beside More. */}
-          {signedOut && !hidden && <IconButton label="Share profile" icon={<Icons.share size={20} />} variant="bare" onClick={share} />}
-          <Menu label={menuLabel} items={items} />
-        </span>
-      </div>
-      <div className={s.who}>
-        <Avatar name={displayName || handle || ''} src={p.avatarUrl || undefined} size={76} />
+    <ProfileHead
+      top={
+        <>
+          {back && (
+            <BackLink href={back.href} linkAs={Link} onClick={back.onClick} state={back.state} plain={back.plain} link={!!back.link}>
+              {back.label}
+            </BackLink>
+          )}
+          <span className={s.backTools}>
+            {!desktop && <SyncStatus layout="phone" />}
+            {/* Signed out there is no Follow, so Share moves up beside More. */}
+            {signedOut && !hidden && <IconButton label="Share profile" icon={<Icons.share size={20} />} variant="bare" onClick={share} />}
+            <Menu label={menuLabel} items={items} />
+          </span>
+        </>
+      }
+      avatarName={displayName || handle || ''}
+      avatarUrl={p.avatarUrl}
+      title={
         <h1 id={titleId} className={s.name}>
           {naming ? (
             <>
@@ -465,54 +421,36 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
             </>
           )}
         </h1>
-        {/* The handle comes with the profile read: until it lands its place waits, never the DID. */}
-        {handle ? <p className={s.handle}>@{handle}</p> : p.waiting.profile ? <Skeleton width={150} height={14} className={s.handleSkeleton} /> : p.nameless ? null : <p className={s.handle}>{did}</p>}
-        {/* Only a moderator reads this: what stands on the account (D-64). */}
-        {standing && (
-          <p className={s.standing}>
-            <Icons.eyeOff size={16} />
-            {standingWords(standing)}
-          </p>
-        )}
-        {p.effective.description && !held && !hidden && <p className={s.bio}>{p.effective.description}</p>}
-        {!hidden && !away && (
-          // Two groups that wrap whole (the chips, then the counts), so a
-          // phone never leaves "180 following" alone on a line.
-          <div className={s.meta}>
-            {(chip || levelLoading || streakText) && (
-              <span className={s.chips}>
-                {/* The level's place while it reads, a "Level 14 · Dedicated" wide, so the counts barely move when it lands. */}
-                {levelLoading && <Skeleton width={128} height={28} radius={14} />}
-                {chip && (
-                  <Chip tone="neutral" size="sm" className={s.levelChip}>
-                    {chip}
-                  </Chip>
-                )}
-                {streakText && (
-                  <Chip tone="neutral" size="sm" className={s.levelChip}>
-                    {streakText}
-                  </Chip>
-                )}
-              </span>
-            )}
-            <span className={s.counts}>
-              <Link to={profilePath(actor, 'followers')} className={s.count}>
-                {followers.figure && <strong>{followers.figure}</strong>} {followers.noun}
-              </Link>
-              <Link to={profilePath(actor, 'following')} className={s.count}>
-                {following.figure && <strong>{following.figure}</strong>} {following.noun}
-              </Link>
-            </span>
-          </div>
-        )}
-        {!hidden && !signedOut && (
-          <div ref={actionsRef} className={s.actions}>
+      }
+      // The handle comes with the profile read: until it lands its place waits, never the DID.
+      // Under it, for a moderator alone, what stands on the account (D-64).
+      handle={
+        <>
+          {handle ? <p className={s.handle}>@{handle}</p> : p.waiting.profile ? <Skeleton width={150} height={14} className={s.handleSkeleton} /> : p.nameless ? null : <p className={s.handle}>{did}</p>}
+          {standing && (
+            <p className={s.standing}>
+              <Icons.eyeOff size={16} />
+              {standingWords(standing)}
+            </p>
+          )}
+        </>
+      }
+      bio={held || hidden ? '' : p.effective.description}
+      meta={!hidden && !away}
+      chips={[levelChip(level), streakWords(streak)]}
+      chipLoading={levelLoading}
+      followers={{ ...followers, href: profilePath(actor, 'followers') }}
+      following={{ ...following, href: profilePath(actor, 'following') }}
+      actionsRef={actionsRef}
+      actions={
+        !hidden && !signedOut ? (
+          <>
             <FollowButton did={did} name={sayName} full size="md" />
             <IconButton label="Share profile" icon={<Icons.share size={20} />} size="lg" className={s.share} onClick={share} />
-          </div>
-        )}
-      </div>
-    </header>
+          </>
+        ) : null
+      }
+    />
   )
 }
 
@@ -609,15 +547,11 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, waiting
   const { session } = useAuth()
   // Signed out a card has no block menu (and the card reads only: FriendCard).
   const signedOut = useSignedOut()
-  const online = useOnline()
   const viewer = session?.did || null
   const { graph } = useTrackers()
   const own = useOwnGraph('follow')
-  const headId = useId()
   const [edge, setEdge] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [open, setOpen] = useState(() => new Set())
-  const [counts, setCounts] = useState({})
   const needsEdge = p.feed.some((i) => i.engagement === 'following' || i.engagement === 'mutuals')
   // A card keeps the lead it was first shown with as Show older pages in.
   const leads = useRef(new Set())
@@ -645,13 +579,6 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, waiting
   useEffect(() => {
     for (const c of cards) if (c.lead?.uri) leads.current.add(c.lead.uri)
   }, [cards])
-  const toggle = (id) =>
-    setOpen((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
   const loadOlder = async () => {
     setBusy(true)
     try {
@@ -660,8 +587,6 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, waiting
       setBusy(false)
     }
   }
-  // How many Show older brought, said; focus to the first of them when the button goes.
-  const older = useOlder({ count: cards.length, loading: busy, load: loadOlder })
   if (!blockFailed && (held || waiting || (p.waiting.feed && !p.feed.length && !p.failed.feed))) {
     // The feed's own card shapes, as Friends draws them.
     return <FeedSkeleton label="Loading their check-ins" />
@@ -682,57 +607,17 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, waiting
     )
   }
   return (
-    <section aria-labelledby={headId} className={s.feedTab}>
-      <h2 id={headId} className="sr">
-        Check-ins
-      </h2>
-      <ul ref={older.listRef} role="list" className={s.feed}>
-        {cards.map((c) => (
-          <li key={c.id}>
-            <FriendCard
-              card={c}
-              viewerDid={viewer}
-              now={now}
-              layout={desktop ? 'desktop' : 'phone'}
-              headingLevel={3}
-              expanded={open.has(c.id)}
-              onToggleThread={toggle}
-              threadCount={counts[c.id]}
-              onThreadCount={(n) => setCounts((m) => (m[c.id] === n ? m : { ...m, [c.id]: n }))}
-              mod={signedOut ? null : mod}
-              metaInHeading
-            />
-          </li>
-        ))}
-      </ul>
-      {p.feedMore && (
-        <div className={s.more}>
-          {/* A page that didn't come back says so here, and the same button tries it again (online: offline it can only fail). */}
-          <p id={`${headId}-older`} className={s.moreNote} role="status">
-            {(p.olderFailed || online === false) && (
-              <>
-                {online === false ? <Icons.offline size={16} /> : <Icons.alert size={16} />}
-                <span>{online === false ? 'Older check-ins need a connection.' : 'Couldn’t load older check-ins.'}</span>
-              </>
-            )}
-          </p>
-          <Button
-            variant="secondary"
-            size="sm"
-            busy={busy}
-            busyLabel="Loading older check-ins"
-            aria-disabled={online === false || undefined}
-            aria-describedby={online === false ? `${headId}-older` : undefined}
-            onClick={online === false ? undefined : older.load}
-          >
-            {p.olderFailed && online !== false ? 'Try again' : 'Show older'}
-          </Button>
-        </div>
-      )}
-      <span role="status" className="sr">
-        {older.said.text && <span key={older.said.n}>{older.said.text}</span>}
-      </span>
-    </section>
+    <CheckinList
+      cards={cards}
+      viewerDid={viewer}
+      now={now}
+      desktop={desktop}
+      mod={signedOut ? null : mod}
+      hasMore={p.feedMore}
+      loadingMore={busy}
+      moreFailed={p.olderFailed}
+      loadMore={loadOlder}
+    />
   )
 }
 
@@ -908,7 +793,7 @@ function ProfileView({ did, actor, tab, hint }) {
           actionsRef={actionsRef}
           unblockOn={unblockOn}
         />
-        {!hidden && !away && <ProfileTabs actor={actor} tab={tab} />}
+        {!hidden && !away && <ProfileTabs tab={tab} hrefOf={(t) => profilePath(actor, t)} />}
         <ScreenBody className={s.body}>{content}</ScreenBody>
       </div>
       {mod.dialogs}

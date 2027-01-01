@@ -43,7 +43,7 @@ Trackers · Friends · You), specified in `docs/design/`:
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-64, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's and D-64's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's and D-64's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -70,7 +70,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
-    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49),
+    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49; `openFeedbackForm`, Send feedback, D-61),
     `commands.js` (what a row of Search and commands or a tracker page's key
     does; imported only by lazy chunks, never the shell),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
@@ -104,7 +104,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     is an area's page, P8.4; `tracker/workout/` a workout's Import from a
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10; `palette/`
-    Search and commands and the Keyboard shortcuts sheet, P24), and `shared/` for what several draw
+    Search and commands and the Keyboard shortcuts sheet, P24; `feedback/` the
+    feedback board, P35), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `TilePicture`, `OrderList`, a
     list while its order is changed, `rowAction`, a tracker's row button built
     once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
@@ -113,7 +114,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     host; `theirEntries.js`, someone else's entries read whole the same way; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
     `libraryService.js`, Bookhive's and Wikidata's search and another app's
-    records, P10), `utils/` (pure models,
+    records, P10; `feedbackService.js`, the feedback board's records,
+    userinput.app's, P35), `utils/` (pure models,
     most asserted by a check script; `keptPictures.js`, the page's side of the worker's
     picture cache; `chunkFiles.js`, a lazy chunk's file asked for again when it
     didn't come; `bskyPictures.js`,
@@ -126,7 +128,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `countedSources.js`, what was last counted from a connected
     tracker's source,
     `checkinDevice.js`, `spaceStore.js`,
-    `libraryStore.js`, `limitsStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, the
+    `libraryStore.js`, `limitsStore.js`, `feedbackStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, `feedback.js`, the
     presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
     account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
@@ -256,7 +258,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `performance.md` speed (what was measured and done, the ranked list of what is
   left, what was tried and left alone); `tracker-framework*.md` the data model;
   `books-and-films.md` the study behind Books and films (D-31, built as
-  P10: writing Bookhive's and Popfeed's records from a tracker).
+  P10: writing Bookhive's and Popfeed's records from a tracker);
+  `FEEDBACK.md` the feedback board: its records, setting it up, moderating
+  it (D-61).
 - `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6), built (Status,
   "The iOS app"). `project.yml` is the source of `Tracker.xcodeproj` (`cd ios
   && xcodegen generate`, then commit what it writes). `Packages/TrackerKit`
@@ -486,7 +490,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   address, the one file that touches Vercel's analytics; the pages' referrer
   rule; the policy's lines); numbers `check-whole-numbers` (no fraction, and nothing past 2^53, in what the app
   writes: `utils/scale.js#numberFault`, fractions typed into every form that builds a
-  record, and the lexicon lint over altered copies); and `check-names` (every name the
+  record, and the lexicon lint over altered copies); the feedback board `check-feedback`
+  (`utils/feedback.js`: every record it builds against userinput.app's lexicons, copies
+  in `scripts/fixtures/userinput/`; who moderates and whose status, pin, hide and lock
+  count; the board's and a thread's views; the words; and the store over the harness's
+  fake hosts: a stranger's status counting for nothing, a vote put back when it didn't
+  save, what only a moderator or the owner may write, a failed read never an empty
+  board, nothing read or written signed out or for an account being deleted; which
+  files must not import any of it); and `check-names` (every name the
   app's code uses is declared, as written and as the build compiles it for its
   browsers: the dev server and the harness never show a missing one).
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
@@ -595,6 +606,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   answer, D-47: made-up figures, the real ones are Stripe's), `--pictures`
   (faces and covers as flat colours; an address the real servers wouldn't
   answer fails the run),
+  `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]`
+  (the feedback board over fake hosts, D-61; `/feedback`, `feedback:clock`),
   `--report`, `--moderator` (the account is a moderator, D-64: the menus'
   items, `/settings/moderation` with sample reports; brings `--social`) and
   `--moderated <marks>` (what a moderator did before the page opened:
@@ -1247,6 +1260,11 @@ the MCP server and in the iOS app's core.
 Phase 34 is the ideas (P34.1 to P34.4, D-60): a bigger catalogue, goals for
 the year and a chip that says what it is, in both apps, the iOS one written
 on Linux: "The ideas", below.
+Phase 35 is the feedback board (P35.1 to P35.3, D-61), on the web only:
+"Feedback", below.
+Phase 36 is what a friend logged, opened as a sheet (P36.1, D-62), on the web
+only: Friends and the social graph, below.
+Phase 37 is You as your profile (P37.1, D-63), on the web only: "You", below.
 Phase 38 is moderators' controls (P38.1 to P38.3, D-64), on the server, the
 web and the iOS app, and not turned on: "Moderation", below.
 The iOS app is built too: "The iOS app", below.
@@ -2279,7 +2297,13 @@ quiet minutes, D-59: a line with its time for each log of a tracker logged more
 than once in one, the same yes or no shown once; spec §10.67), with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
 people, Invite, the groups strip and "You follow them on Bluesky" (Bluesky
-follows from Friends, below).
+follows from Friends, below). **A press on a chip, its note or its route opens
+what was logged as a sheet** (D-62, spec §6 "What a friend logged", §10.72;
+web only, iOS spec 00's I-162), wherever a `FriendCard` is drawn: the log in
+full, the tracker, the like and replies, Track this too (`LoggedSheet.jsx` over
+`friendsFeed.js#cardLog`, which says no more than the card may; a feed item
+brings its tracker's record as `trackerRecord`). A card has one like and one
+thread, its lead's, so every sheet over it shows the same ones.
 All also carries your own public check-ins from the store (never a space
 tracker's), and the index's rows of your own entries yield to the store
 (`utils/feedItem.js#ownRowGone`): one this page deleted this session
@@ -2400,7 +2424,7 @@ asking). A tracker off your profile is offered and never picked by itself.
 rows: `challenge_invite`, `challenge_join`, `comment`, `follow`, `like` and
 `referral` (never for a block). UI: `/notifications`
 (`screens/notifications/Notifications.jsx`: by day, each line opening its subject,
-`utils/notifications.js#targetFor`), reached from Home's bell and the You rows;
+`utils/notifications.js#targetFor`), reached from Home's bell, You's and Settings' row;
 read state is per device (`state/notificationStore.js`), and the unread count
 badges the You tab. A page under You (Notifications, Check-ins, Achievements,
 Settings' pages) goes back to where it was opened and says where
@@ -2412,7 +2436,8 @@ lit, until you go back: the shell and the transitions ask
 `tabForPath` alone (spec §10.51; web only, iOS spec 00's I-145).
 
 **Public profiles.** `/profile/:actor[/:tab]` (`screens/profile/Profile.jsx`; a DID
-or a handle; your own goes to You): the head (avatar, name, handle and bio with
+or a handle; your own goes to You, on the same tab, and You draws the same
+pieces: `ProfileHead.jsx`, `CheckinList.jsx`, `PublicTiles.jsx`): the head (avatar, name, handle and bio with
 the custom profile winning field by field, the level chip, the streak only when
 they show it, D-10, followers and following as their own lists
 `/profile/:actor/followers|following`, Follow, Share, and More with report, block,
@@ -2465,21 +2490,34 @@ record is the source of truth, applied by `app/effects/PreferencesSync.jsx`
 before taking an absence for the default. `hand`, `scheme`, `uiStyle`, `quickLog` and `navOrder` stay in
 the lexicon, but nothing in the UI reads or sets them (D-12): there is no
 handedness, tab-order or colour-scheme setting. Keyboard shortcuts are per device
-(D-17). UI: You (`/profile`, `screens/you/You.jsx`: the head, followers and
-following, the level card and badges, then the settings rows) and `/settings`
-share `screens/settings/SettingsRows.jsx` (Check-ins, Pause check-ins, New
-trackers start as, Who can like and reply, Show my streak on my profile, Private
-spaces, Theme, Units, Keyboard shortcuts, Notifications, Blocked accounts, Your data,
-Support the app, You were invited, Invite friends, Sign out; a row with nothing
-behind it is left out, and You shows Private spaces only where spaces work;
-every row is one line, its title and its value, never a line under them: what a
-choice reaches or leaves public is said in the sheet it opens, spec §10.49);
-Settings adds Post to Bluesky as you log, Vibrate on a tap (where the device can),
-Agent access, Replay first run, the version and Delete account. Your data downloads the whole account as JSON (`utils/exportData.js`;
+(D-17). UI: `/settings` (`screens/settings/SettingsRows.jsx`, under headings:
+Check-ins, Pause check-ins, New trackers start as, Who can like and reply, Show my
+streak on my profile, Private spaces, Post to Bluesky as you log, Theme, Units,
+Keyboard shortcuts, Vibrate on a tap where the device can, Accounts, Notifications,
+Blocked accounts, Your data, Agent access, Delete account, Support the app, You were
+invited, Invite friends, Feedback, Replay first run, the version, Sign out; a row with nothing
+behind it is left out; every row is one line, its title and its value, never a line
+under them: what a choice reaches or leaves public is said in the sheet it opens,
+spec §10.49). You has none of them, only the button that leads there (D-63, You,
+below). Your data downloads the whole account as JSON (`utils/exportData.js`;
 entries as their public records, the private parts in `entryParts`, the
 areas' in `folderParts`). A new tracker starts as `defaultVisibility` says,
 Public until it is changed, except one about health (`utils/healthData.js`),
 which can't be made until who can see it is picked (D-35, architecture rule 18).
+
+**You** (`/profile`, `screens/you/You.jsx`; D-63, spec §6 "You", §10.73; web only,
+iOS spec 00's I-166) is your profile as others see it, drawn with a profile's own
+pieces: the head (Settings and the bell beside the picture, Edit profile and Share
+where a follow would be) and Trackers | Check-ins | Badges, the tab a query
+(`nav.js#youPath`, `?tab=check-ins`), since `/profile/<word>` is somebody's. It is made
+of what the device holds, so it is there at once and offline. Trackers is
+`utils/friendsProfile.js#ownPublicTrackers` as a profile's tiles, never the board's
+(`drawnTile` is how you like to see one, this is how others do), with one line for how
+many aren't shown (`notShownWords`). Check-ins is `hooks/useYouFeed.js`: your own public
+items from the store, the index adding likes, replies and what another device logged,
+shown by count and never by age (`friendsFeed.js#ownWindow`, `OWN_PAGE`). Badges is the
+level card and your badges, both opening Achievements. Anything new on it must be public
+or be said to be yours alone.
 
 **Delete account** (D-32; `docs/design/account-deletion.md` is the binding
 contract, every word on screen included: read it first, and change it with the
@@ -2622,7 +2660,7 @@ looks the account up before the trip (`services/identityService.js`: the
 public profile, the DID document's PDS and the authorization server it names;
 `utils/signInIdentity.js`'s words) and asks "Is this you?" with its face,
 "Continue at bsky.social", signing in by the DID. Signed in, the Accounts row
-in You and Settings opens the Accounts sheet (`screens/accounts/`,
+in Settings opens the Accounts sheet (`screens/accounts/`,
 `app/overlays.js#openAccounts`): switch (`useAuth().switchAccount`, asking
 first when changes couldn't sync, `unsyncedChanges`), Add an account through
 the same lookup, sign out of another (`signOutAccount`) or forget a signed-out
@@ -2690,7 +2728,7 @@ has said, yours whole, is the snapshot's `levelSaid` (`markLevelSaid`), and
 `utils/levelClaim.js` decides between the two; the consumer indexes it into `trackerapp_progress_records`,
 which the view joins. Rank titles go by level (Sprout to Legendary). The premium
 scheme ids (`constants/schemes.js`) are kept for the lexicon; nothing shows them.
-UI: `ui/LevelCard` on You (level, title, the XP bar, the check-in streak) and the
+UI: `ui/LevelCard` on You's Badges (level, title, the XP bar, the check-in streak) and the
 badges, both opening `/achievements` (`screens/achievements/`: equip a badge, the
 ones to earn, how XP was earned), `/leaderboard` from Achievements
 (`hooks/useLeaderboard.js`; blocked accounts left out), a level chip on profiles
@@ -2842,7 +2880,7 @@ The authenticated `status` endpoint answers `{ active, tier, source, sources }`,
 by the backend and kept ten minutes (`lib/stripe.js#planPrices`; never a
 price id, and null for a plan it couldn't read). UI (P18.8, D-47; spec §6
 "Free limits and Support the app", §10.52; web only, iOS spec 00's I-146):
-someone who isn't a supporter has the Support card on You (after the badges)
+someone who isn't a supporter has the Support card at the foot of You
 and at the top of Settings (`screens/you/SupportCard.jsx`: the price, and how
 much of what is free is in use, a slot per tracker,
 `screens/shared/TrackerSlots.jsx`) and, from 1000px, a Support the app link
@@ -2961,6 +2999,65 @@ the owner hasn't reviewed; not seen on a Mac, in Safari or Firefox, or with
 a screen reader. Preview: `--press Control+k`, then `--type` and
 `--press Enter`; `--press ?`.
 
+**Feedback** (P35, D-61; `docs/FEEDBACK.md`, read it first; web only, iOS
+spec 00's I-161; no artboard, spec §6 "Feedback", §10.71). A public board at
+`/feedback` where people send a bug, a suggestion or a question, vote for
+what others sent and reply, and the board's owner and moderators set a
+status, pin, hide and close replies. Every record is one of userinput.app's
+(`app.userinput.*`, the ones Anisota's board uses; `constants/feedback.js`'s
+`USERINPUT`), in the repo of whoever made it: a `discussion`, a `reply`, an
+`upvote` at the discussion's own key, and for moderators `status`, `pin`,
+`hide` and `lock`; the board itself is one `space` at a key the app knows
+(`FEEDBACK_SPACE_RKEY`, the record the owner made at userinput.app on
+2027-01-01) in the repo of the app's own account (`FEEDBACK_OWNER_DID`,
+`ethogram.app`; a build's `VITE_FEEDBACK_OWNER_DID` names another), and
+`member` records there name the moderators. **No lexicon, table or server of ours**, and
+nothing kept on the device.
+
+Three rules (architecture rule 25). **Records are built only in
+`utils/feedback.js`** (pure; every word of the screens too, `FEEDBACK_COPY`)
+**and written only through `services/feedbackService.js`**, over the
+network, never the outbox; `state/feedbackStore.js` holds one entry an
+account in memory, and every read and write asks `mayWrite`. **A status, a
+pin, a hide, a lock and a member record count only from the owner and the
+moderators the owner named** (`moderationOf`, `moderatorsOf`), read from
+those repos and never from an index, where anyone's would be found; the
+store refuses such a write from anyone else before it is sent. **A failed
+read is never an empty board** (rule 9): only the owner's host saying there
+is no board is "Feedback isn’t open yet".
+
+Reads: the board's record and the moderators' from their hosts, your own
+feedback, votes and replies from your own host, and everyone else's through
+Microcosm's Constellation (which records link to the board and to each
+discussion) and Slingshot (each record), two public services the privacy
+policy names. Votes and replies are shown at once and put back when the
+write fails; a count this device moved is shown as moved for two minutes.
+**Sign-in doesn't ask to write these**: the nine collections are an
+integration (`backend/lib/scopes.js`' `INTEGRATIONS.userinput`), asked for
+by step-up at the first write (`screens/feedback/parts.jsx#useAllowGate`
+over `useWriteAccess(FEEDBACK_WRITES[…])`, the Allow sheet). Delete my
+Ethogram data leaves feedback where it is, and its page says so
+(`accountDeletion.js#staysLines`).
+
+UI (`screens/feedback/`, a page under You in `ui/SubColumn`, reached from
+Settings' Feedback row and Search and commands' "Feedback" and "Send
+feedback"): `Feedback.jsx` the board (Top | New | Yours, Kind and Show on
+the address; Active leaves out Done, Declined, Duplicate and Closed; a
+moderator's status select on each row, with Undo), `FeedbackItem.jsx` one
+piece of feedback at `/feedback/:did/:rkey` (its status and note, the vote,
+the replies, More: Edit, Delete, Report, and a moderator's Set status, Pin,
+Hide, Close replies), `FeedbackSheet.jsx` the form as an app overlay
+(`openFeedbackForm({ uri })`), `ModeratorSheets.jsx` (Set status, the
+owner's Moderators), over `hooks/useFeedback.js` (`useFeedback`,
+`useFeedbackItem`, joined by `boardOf` and `threadOf`). Signed out it is the
+sign-in. The board exists since 2027-01-01 (plan P35.4): the owner made it
+and named a moderator at userinput.app, so the record has no tags and the
+app offers its own three kinds (`kindsOf`). Its reads were run against the
+real index and cache over Anisota's board and the real board's own records;
+this app has written no real record yet (P35.5), and
+every detail of D-61 is a default the owner hasn't reviewed. Preview:
+`--feedback [mode]`; `check-feedback`.
+
 **Moderation** (`sql/021`, `sql/038`, `docs/MODERATION.md`), four parts. **(1) Private
 reports**: the one sensitive artifact that is deliberately NOT a PDS record.
 `services/reportService.js` posts to the BFF (`backend/api/moderation/report.js`,
@@ -3032,6 +3129,11 @@ asked for again five minutes on (`services/views.js#onView`). Anything new
 the app's key can read must be under the rule or a `security_invoker` view,
 or `check-moderation-sql` fails; a new read with the server's key (as the
 email digest's) filters by the probe itself. A limit never lowers a stop.
+Only one of this app's own records can be hidden: a report about feedback
+(D-61: userinput.app's records, sent through the same sheet) is in the queue
+as "Feedback by …" with the account's choices and Dismiss, and the endpoint
+refuses a hide of any other app's record (`not_indexed`), which the index
+never holds (`utils/moderator.js#canHide`, `feedbackSubject`).
 A page read straight from someone's host asks `rpc trackerapp_moderated`
 first (`services/moderationService.js#loadModerated`, `hooks/useModerated.js`;
 a failed answer is never "not hidden", rule 9; asked by DID and

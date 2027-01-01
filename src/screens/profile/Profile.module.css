@@ -60,6 +60,34 @@
   }
 }
 
+/* You's head has no back row (it is a place, not a page further in): its
+   Settings and Notifications sit at the right, level with the picture's top,
+   where Home's own pair is. */
+.whoTop {
+  padding-top: calc(var(--safe-top) + var(--s-3));
+}
+
+.faceRow {
+  align-self: stretch;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.beside {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .whoTop {
+    padding-top: 0;
+  }
+}
+
 .name {
   margin-top: var(--s-3);
   font-family: var(--font-display);
@@ -270,12 +298,19 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  /* For a card that leaves or arrives (ui/Presence): the gap goes with it. */
+  --presence-gap: 10px;
+  min-width: 0;
 }
 
 @media (min-width: 1000px) {
   .feed,
   .feedTab {
     gap: 14px;
+  }
+
+  .feed {
+    --presence-gap: 14px;
   }
 }
 

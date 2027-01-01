@@ -721,6 +721,10 @@ check('moderator: the harness’s fakes keep sql/038’s rules', () => {
   eq(get().reports.map((r) => r.id), [1], 'an undo reopens the reports its action closed')
   eq([post({ action: 'lift', id: 999 }).status, post({ action: 'lift', id: 999 }).body.code], [404, 'not_found'])
   eq([post({ action: 'stop', subject: { type: 'account', did: MOD } }).body.code, post({ action: 'ban', subject: { type: 'account', did: THEM } }).body.code], ['protected', 'invalid'])
+  // Another app's record: the fake refuses a hide as the endpoint does, and takes a dismiss.
+  const onBoard = { type: 'comment', did: THEM, uri: `at://${THEM}/app.userinput.discussion/3kfeedback` }
+  eq([post({ action: 'hide', subject: onBoard }).status, post({ action: 'hide', subject: onBoard }).body.code, get().standing.length], [400, 'not_indexed', 0], 'feedback can’t be hidden in the index')
+  ok(/isAppCollection\(m\[2\]\)[^\n]*'not_indexed'/.test(readFileSync(join(ROOT, 'backend/api/moderation/review.js'), 'utf8')), 'as the endpoint refuses it')
   const dismissed = post({ action: 'dismiss', subject: { type: 'entry', did: THEM, uri: T_ENTRY } })
   eq([dismissed.body.action.action, get().reports.length, get().standing.length], ['dismiss', 0, 0], 'a dismiss closes the reports and hides nothing')
   const anyone = PM.buildModeration(social, { moderator: false, me: { did: 'did:plc:anyone', handle: 'a.example.com' } })
@@ -805,7 +809,9 @@ check('moderator: the app asks the server, and shows nobody what stands against 
   ok(!/INSERT INTO trackerapp\.trackerapp_notifications/.test(sqlFile), 'sql/038 writes no notification')
   ok(!/notif/i.test(file('backend/api/moderation/review.js').replace(/Nothing here\s+\*?\s*writes a notification[^\n]*/g, '')), 'nor does the endpoint')
   // The row and the page are for moderators.
-  ok(/full && staff\.moderator/.test(file('src/screens/settings/SettingsRows.jsx')), 'the Settings row')
+  // Settings' rows are drawn on Settings alone since You became the profile (D-63).
+  ok(/staff\.moderator\s*\? \{ id: 'moderation'/.test(file('src/screens/settings/SettingsRows.jsx')), 'the Settings row, for a moderator alone')
+  ok(!/SettingsRows|moderat/i.test(file('src/screens/you/You.jsx')), 'and nothing of it on You')
   ok(/settings\/moderation/.test(file('src/app/routes.jsx')) && /MODERATION_PATH = '\/settings\/moderation'/.test(file('src/app/nav.js')), 'its address')
 })
 
@@ -830,6 +836,31 @@ check('moderator: what can be hidden, and a press that did nothing', () => {
   const spaced = `at:space/did:plc:authority/app.ethogram.group/3k/${THEM}/app.ethogram.entry/3k`
   const [g] = MD.reportGroups([{ id: 1, type: 'entry', did: THEM, uri: spaced, collection: 'app.ethogram.entry', reason: 'spam', at: '2026-12-31T10:00:00Z' }])
   eq([g.key, g.subject.did, MD.canHide(g.subject)], [spaced, THEM, false])
+  // Another app's record is never in the index, so a hide of it would do
+  // nothing: feedback (D-61) is userinput.app's, and is reported through the
+  // same sheet. Its reports are dismissed, its account acted on.
+  const fbSource = readFileSync(join(ROOT, 'src/constants/feedback.js'), 'utf8')
+  const nsidOf = (key) => new RegExp(`\\b${key}: '([^']+)'`).exec(fbSource)?.[1]
+  const FB = `at://${THEM}/${nsidOf('discussion')}/3kfeedback`
+  const FB_REPLY = `at://${THEM}/${nsidOf('reply')}/3kreply`
+  eq([nsidOf('discussion'), nsidOf('reply')], ['app.userinput.discussion', 'app.userinput.reply'], 'the feedback board’s two records, as constants/feedback.js names them')
+  for (const uri of [FB, FB_REPLY, `at://${THEM}/app.bsky.feed.post/3k`, `at://${THEM}/to.atpota.tracker.entry/3k`]) {
+    ok(!MD.canHide({ type: 'comment', did: THEM, uri }), `${uri}: can’t be hidden here`)
+    ok(!MD.canModerateTarget({ type: 'comment', did: THEM, uri }, MOD, true), `${uri}: no menu offers it`)
+  }
+  eq(MD.INDEXED_PREFIX, `${/export const NS = '([^']+)'/.exec(readFileSync(join(ROOT, 'src/services/trackerService.js'), 'utf8'))?.[1]}.`, 'the prefix the index’s records share is the lexicons’ own (trackerService.js#NS)')
+  eq(MD.feedbackSubject({ type: 'comment', did: THEM, uri: FB }), { did: THEM, rkey: '3kfeedback', reply: false }, 'a piece of feedback opens by its own address')
+  eq(MD.feedbackSubject({ type: 'comment', did: THEM, uri: FB_REPLY }), { did: THEM, rkey: '3kreply', reply: true }, 'a reply doesn’t say which feedback it is under')
+  eq([MD.feedbackSubject({ type: 'comment', did: THEM, uri: `at://${THEM}/app.ethogram.comment/3k` }), MD.feedbackSubject({ type: 'account', did: THEM, uri: FB }), MD.feedbackSubject(null)], [null, null, null], 'nothing else is on the board')
+  const fbGroups = MD.reportGroups([
+    { id: 2, type: 'comment', did: THEM, uri: FB, collection: nsidOf('discussion'), reason: 'spam', at: '2027-01-01T10:00:00Z' },
+    { id: 3, type: 'comment', did: THEM, uri: FB_REPLY, reason: 'harassment', at: '2027-01-01T09:00:00Z' },
+  ])
+  eq(fbGroups.map((x) => [MD.subjectTitle(x.subject, person), MD.canHide(x.subject)]), [['Feedback by Ben Okafor', false], ['Feedback reply by Ben Okafor', false]], 'the queue says it is feedback, by its address’s own collection')
+  eq(MD.subjectTitle({ type: 'comment', did: THEM, uri: `at://${THEM}/app.ethogram.comment/3k` }, person), 'Reply by Ben Okafor', 'a reply here is still a reply')
+  eq(MD.subjectTitle({ type: 'comment', did: THEM, uri: `at://${THEM}/app.ethogram.comment/3k`, collection: 'app.userinput.discussion' }, person), 'Reply by Ben Okafor', 'whatever collection its report claimed')
+  ok(/feedback board/.test(MD.FEEDBACK_ELSEWHERE) && !MD.FEEDBACK_ELSEWHERE.includes('—'), 'and where it is hidden instead')
+  eq(MD.moderationFailure({ code: 'not_indexed', status: 400 }), 'That can’t be hidden here: it isn’t one of this app’s records.', 'the server’s refusal, in words')
   // Done already by someone else: the toast says what stands, and carries no Undo.
   eq(MD.alreadyWords('limit', act(7, 'stop'), person), 'Ben Okafor is already not shown to anyone.', 'a limit asked for where a stop stands says the stop')
   eq(MD.alreadyWords('limit', act(7, 'stop'), {}), 'This account is already not shown to anyone.')

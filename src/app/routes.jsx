@@ -72,6 +72,8 @@ export const SHELL_ROUTES = [
   { path: 'notifications', element: page(S.Notifications) },
   { path: 'achievements', element: page(S.Achievements) },
   { path: 'leaderboard', element: page(S.Leaderboard) },
+  { path: 'feedback', element: page(S.Feedback) },
+  { path: 'feedback/:did/:rkey', element: page(S.FeedbackItem) },
   // The legal pages (constants/legal.js), public signed out too.
   { path: 'privacy', element: page(S.Privacy) },
   { path: 'terms', element: page(S.Terms) },

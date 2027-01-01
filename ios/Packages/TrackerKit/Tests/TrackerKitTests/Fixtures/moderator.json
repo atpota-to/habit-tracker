@@ -36,7 +36,9 @@
       },
       "log": {"title":"Nothing yet","line":"Every moderator’s actions are listed here."}
     },
-    "note": "Only moderators see this page. Nobody is told they were reported, hidden or kept off feeds."
+    "note": "Only moderators see this page. Nobody is told they were reported, hidden or kept off feeds.",
+    "indexedPrefix": "app.ethogram.",
+    "feedbackElsewhere": "To hide it, use the feedback board’s own Hide."
   },
   "people": [
     null,
@@ -168,7 +170,22 @@
     {"target":{"type":"account","did":"did:plc:me"},"viewerDid":"did:plc:me","moderator":false,"can":false},
     {"target":{"type":"account","did":"did:plc:me"},"viewerDid":"did:plc:ben","moderator":true,"can":true},
     {"target":{"type":"account","did":"did:plc:me"},"viewerDid":"","moderator":true,"can":false},
-    {"target":{"type":"account","did":"did:plc:me"},"viewerDid":null,"moderator":true,"can":false}
+    {"target":{"type":"account","did":"did:plc:me"},"viewerDid":null,"moderator":true,"can":false},
+    {"target":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff","collection":"app.userinput.discussion","name":"Ben Okafor"},"viewerDid":"did:plc:me","moderator":true,"can":false},
+    {"target":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff","collection":"app.userinput.discussion","name":"Ben Okafor"},"viewerDid":"did:plc:me","moderator":false,"can":false},
+    {"target":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff","collection":"app.userinput.discussion","name":"Ben Okafor"},"viewerDid":"did:plc:ben","moderator":true,"can":false},
+    {"target":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff","collection":"app.userinput.discussion","name":"Ben Okafor"},"viewerDid":"","moderator":true,"can":false},
+    {"target":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff","collection":"app.userinput.discussion","name":"Ben Okafor"},"viewerDid":null,"moderator":true,"can":false},
+    {"target":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.reply/3kggg"},"viewerDid":"did:plc:me","moderator":true,"can":false},
+    {"target":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.reply/3kggg"},"viewerDid":"did:plc:me","moderator":false,"can":false},
+    {"target":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.reply/3kggg"},"viewerDid":"did:plc:ben","moderator":true,"can":false},
+    {"target":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.reply/3kggg"},"viewerDid":"","moderator":true,"can":false},
+    {"target":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.reply/3kggg"},"viewerDid":null,"moderator":true,"can":false},
+    {"target":{"type":"entry","did":"did:plc:ben","uri":"at://did:plc:ben/app.bsky.feed.post/3kppp"},"viewerDid":"did:plc:me","moderator":true,"can":false},
+    {"target":{"type":"entry","did":"did:plc:ben","uri":"at://did:plc:ben/app.bsky.feed.post/3kppp"},"viewerDid":"did:plc:me","moderator":false,"can":false},
+    {"target":{"type":"entry","did":"did:plc:ben","uri":"at://did:plc:ben/app.bsky.feed.post/3kppp"},"viewerDid":"did:plc:ben","moderator":true,"can":false},
+    {"target":{"type":"entry","did":"did:plc:ben","uri":"at://did:plc:ben/app.bsky.feed.post/3kppp"},"viewerDid":"","moderator":true,"can":false},
+    {"target":{"type":"entry","did":"did:plc:ben","uri":"at://did:plc:ben/app.bsky.feed.post/3kppp"},"viewerDid":null,"moderator":true,"can":false}
   ],
   "subjects": [
     {"target":null,"subject":null},
@@ -212,7 +229,20 @@
     {"subject":{"type":"entry","did":null,"uri":"at://did:plc:ben/app.ethogram.entry/3kaaa"},"can":false},
     {"subject":{"type":"entry","did":"did:plc:ben","uri":"at://ben.example/app.ethogram.entry/3kaaa"},"can":false},
     {"subject":{"type":"comment","did":"did:plc:mira","uri":"at://did:plc:mira/app.ethogram.comment/3kccc"},"can":true},
-    {"subject":{"type":"challenge","did":"did:plc:ben","uri":"at://did:web:example.com/app.ethogram.challenge/3khhh"},"can":false}
+    {"subject":{"type":"challenge","did":"did:plc:ben","uri":"at://did:web:example.com/app.ethogram.challenge/3khhh"},"can":false},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff","collection":"app.userinput.discussion","name":"Ben Okafor"},"can":false},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.reply/3kggg"},"can":false},
+    {"subject":{"type":"entry","did":"did:plc:ben","uri":"at://did:plc:ben/app.bsky.feed.post/3kppp"},"can":false}
+  ],
+  "feedback": [
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff","collection":"app.userinput.discussion","name":"Ben Okafor"},"on":{"did":"did:plc:ben","rkey":"3kfff","reply":false}},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.reply/3kggg"},"on":{"did":"did:plc:ben","rkey":"3kggg","reply":true}},
+    {"subject":{"type":"entry","did":"did:plc:ben","uri":"at://did:plc:ben/app.bsky.feed.post/3kppp"},"on":null},
+    {"subject":{"type":"account","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff"},"on":null},
+    {"subject":{"type":"comment","did":"did:plc:mira","uri":"at://did:plc:mira/app.ethogram.comment/3kccc"},"on":null},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff/more"},"on":null},
+    {"subject":{"type":"comment","did":"did:plc:ben"},"on":null},
+    {"subject":null,"on":null}
   ],
   "probes": [
     {"ask":{},"keys":[],"held":false},
@@ -1687,6 +1717,7 @@
     {"status":401,"code":"protected","online":true,"words":"A moderator can’t be moderated here."},
     {"status":404,"code":"not_found","online":true,"words":"That was already undone."},
     {"status":400,"code":"invalid","online":true,"words":"That didn’t go through. Try again."},
+    {"status":400,"code":"not_indexed","online":true,"words":"That can’t be hidden here: it isn’t one of this app’s records."},
     {"status":500,"code":null,"online":true,"words":"That didn’t go through. Try again."},
     {"status":503,"code":null,"online":true,"words":"That didn’t go through. Try again."}
   ],
@@ -1799,7 +1830,31 @@
     {"subject":{"did":"did:plc:ben","uri":"at://did:plc:ben/app.ethogram.entry/3kaaa"},"person":{"name":"Ben Okafor","handle":"ben.example"},"title":"Record by Ben Okafor"},
     {"subject":{"did":"did:plc:ben","uri":"at://did:plc:ben/app.ethogram.entry/3kaaa"},"person":{"handle":"ben.example"},"title":"Record by @ben.example"},
     {"subject":{"did":"did:plc:ben","uri":"at://did:plc:ben/app.ethogram.entry/3kaaa"},"person":{"handle":"@ben.example"},"title":"Record by @ben.example"},
-    {"subject":{"did":"did:plc:ben","uri":"at://did:plc:ben/app.ethogram.entry/3kaaa"},"person":{"name":"Someone","handle":"mira.example"},"title":"Record by @mira.example"}
+    {"subject":{"did":"did:plc:ben","uri":"at://did:plc:ben/app.ethogram.entry/3kaaa"},"person":{"name":"Someone","handle":"mira.example"},"title":"Record by @mira.example"},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff","collection":"app.userinput.discussion","name":"Ben Okafor"},"person":null,"title":"Feedback by this account"},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff","collection":"app.userinput.discussion","name":"Ben Okafor"},"person":{},"title":"Feedback by this account"},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff","collection":"app.userinput.discussion","name":"Ben Okafor"},"person":{"name":"Ben Okafor","handle":"ben.example"},"title":"Feedback by Ben Okafor"},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff","collection":"app.userinput.discussion","name":"Ben Okafor"},"person":{"handle":"ben.example"},"title":"Feedback by @ben.example"},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff","collection":"app.userinput.discussion","name":"Ben Okafor"},"person":{"handle":"@ben.example"},"title":"Feedback by @ben.example"},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.discussion/3kfff","collection":"app.userinput.discussion","name":"Ben Okafor"},"person":{"name":"Someone","handle":"mira.example"},"title":"Feedback by @mira.example"},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.reply/3kggg"},"person":null,"title":"Feedback reply by this account"},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.reply/3kggg"},"person":{},"title":"Feedback reply by this account"},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.reply/3kggg"},"person":{"name":"Ben Okafor","handle":"ben.example"},"title":"Feedback reply by Ben Okafor"},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.reply/3kggg"},"person":{"handle":"ben.example"},"title":"Feedback reply by @ben.example"},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.reply/3kggg"},"person":{"handle":"@ben.example"},"title":"Feedback reply by @ben.example"},
+    {"subject":{"type":"comment","did":"did:plc:ben","uri":"at://did:plc:ben/app.userinput.reply/3kggg"},"person":{"name":"Someone","handle":"mira.example"},"title":"Feedback reply by @mira.example"},
+    {"subject":{"type":"entry","did":"did:plc:ben","uri":"at://did:plc:ben/app.bsky.feed.post/3kppp"},"person":null,"title":"Check-in by this account"},
+    {"subject":{"type":"entry","did":"did:plc:ben","uri":"at://did:plc:ben/app.bsky.feed.post/3kppp"},"person":{},"title":"Check-in by this account"},
+    {"subject":{"type":"entry","did":"did:plc:ben","uri":"at://did:plc:ben/app.bsky.feed.post/3kppp"},"person":{"name":"Ben Okafor","handle":"ben.example"},"title":"Check-in by Ben Okafor"},
+    {"subject":{"type":"entry","did":"did:plc:ben","uri":"at://did:plc:ben/app.bsky.feed.post/3kppp"},"person":{"handle":"ben.example"},"title":"Check-in by @ben.example"},
+    {"subject":{"type":"entry","did":"did:plc:ben","uri":"at://did:plc:ben/app.bsky.feed.post/3kppp"},"person":{"handle":"@ben.example"},"title":"Check-in by @ben.example"},
+    {"subject":{"type":"entry","did":"did:plc:ben","uri":"at://did:plc:ben/app.bsky.feed.post/3kppp"},"person":{"name":"Someone","handle":"mira.example"},"title":"Check-in by @mira.example"},
+    {"subject":{"type":"comment","did":"did:plc:mira","uri":"at://did:plc:mira/app.ethogram.comment/3kccc","collection":"app.userinput.discussion"},"person":null,"title":"Reply by this account"},
+    {"subject":{"type":"comment","did":"did:plc:mira","uri":"at://did:plc:mira/app.ethogram.comment/3kccc","collection":"app.userinput.discussion"},"person":{},"title":"Reply by this account"},
+    {"subject":{"type":"comment","did":"did:plc:mira","uri":"at://did:plc:mira/app.ethogram.comment/3kccc","collection":"app.userinput.discussion"},"person":{"name":"Ben Okafor","handle":"ben.example"},"title":"Reply by Ben Okafor"},
+    {"subject":{"type":"comment","did":"did:plc:mira","uri":"at://did:plc:mira/app.ethogram.comment/3kccc","collection":"app.userinput.discussion"},"person":{"handle":"ben.example"},"title":"Reply by @ben.example"},
+    {"subject":{"type":"comment","did":"did:plc:mira","uri":"at://did:plc:mira/app.ethogram.comment/3kccc","collection":"app.userinput.discussion"},"person":{"handle":"@ben.example"},"title":"Reply by @ben.example"},
+    {"subject":{"type":"comment","did":"did:plc:mira","uri":"at://did:plc:mira/app.ethogram.comment/3kccc","collection":"app.userinput.discussion"},"person":{"name":"Someone","handle":"mira.example"},"title":"Reply by @mira.example"}
   ],
   "excerptLines": [
     {"excerpt":null,"max":null,"line":""},

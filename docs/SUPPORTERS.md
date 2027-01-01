@@ -2,7 +2,7 @@
 
 You and Settings invite optional financial support (plan P6.15 and P18.8,
 D-47; over `services/supporterService.js` and `hooks/useSupportInfo.js`):
-someone who isn't a supporter has a **Support card** on You and at the top of
+someone who isn't a supporter has a **Support card** at the foot of You and at the top of
 Settings (`screens/you/SupportCard.jsx`) and, on desktop, a **Support the
 app** link in the sidebar; a supporter has the Support the app row in
 Settings (`screens/settings/SettingsRows.jsx`). Each opens the Support sheet

@@ -50,10 +50,10 @@ import Testing
 
     @Test func theFixtureIsWhole() {
         #expect(Self.fixture["source"]?.stringValue == "src/utils/moderator.js")
-        let counts = ["people": 10, "addresses": 26, "may": 90, "subjects": 18, "actions": 14, "standing": 9, "choices": 810,
+        let counts = ["people": 10, "addresses": 26, "may": 105, "subjects": 18, "actions": 14, "standing": 9, "choices": 810,
                       "unindexed": 18, "items": 6, "trackers": 4, "shown": 54, "confirms": 40, "done": 100, "standingWords": 7,
-                      "failures": 14, "counts": 5, "reports": 14, "groups": 7, "groupRows": 14, "titles": 60, "excerptLines": 21,
-                      "reportLines": 12, "logRows": 28, "canHide": 22, "probes": 24, "owners": 8, "already": 324]
+                      "failures": 15, "counts": 5, "reports": 14, "groups": 7, "groupRows": 14, "titles": 84, "excerptLines": 21,
+                      "reportLines": 12, "logRows": 28, "canHide": 25, "feedback": 8, "probes": 24, "owners": 8, "already": 324]
         for (key, count) in counts { #expect(Self.fixture[key]?.arrayValue?.count == count, "\(key)") }
         #expect(Self.actions.count == 14)
         #expect(Self.sets.count == 9)
@@ -89,6 +89,8 @@ import Testing
             #expect(empty[view]?.objectValue?["line"]?.stringValue == words.line, "\(view)")
         }
         #expect(c["note"]?.stringValue == Moderator.note)
+        #expect(c["indexedPrefix"]?.stringValue == Moderator.indexedPrefix)
+        #expect(c["feedbackElsewhere"]?.stringValue == Moderator.feedbackElsewhere)
     }
 
     // MARK: A record's address
@@ -142,6 +144,29 @@ import Testing
         }
         #expect(can == 7)
         #expect(!Moderator.canHide(nil as ReportTarget?) && !Moderator.canHide(nil as ModerationSubject?))
+    }
+
+    /// Another app's record is never in the index: feedback (web D-61) is
+    /// userinput.app's, reported through the same sheet, and hidden on its
+    /// own board.
+    @Test func whatIsOnTheFeedbackBoard() {
+        var on = 0
+        for row in Self.rows("feedback") {
+            let subject = row["subject"]?.objectValue, want = row["on"]?.objectValue
+            let got = Moderator.feedbackSubject(type: Self.text(subject?["type"]), uri: Self.text(subject?["uri"]))
+            #expect((got == nil) == (want == nil), "\(row)")
+            #expect(got?.did == Self.text(want?["did"]), "\(row)")
+            #expect(got?.rkey == Self.text(want?["rkey"]), "\(row)")
+            #expect(got?.reply == want.map { $0["reply"] == .bool(true) }, "\(row)")
+            if let subject, let type = Self.text(subject["type"]), let did = Self.text(subject["did"]) {
+                let typed = ModerationSubject(type: type, did: did, uri: Self.text(subject["uri"]))
+                #expect(Moderator.feedbackSubject(typed) == got)
+                if got != nil { #expect(!Moderator.canHide(typed), "nothing on the board can be hidden in the index") }
+            }
+            if got != nil { on += 1 }
+        }
+        #expect(on == 2)
+        #expect(Moderator.feedbackSubject(nil) == nil)
     }
 
     @Test func whatAPageMayAskTheIndex() {
@@ -275,7 +300,7 @@ import Testing
             #expect(words == Self.text(row["words"]), "\(row)")
             said.insert(words)
         }
-        #expect(said.count == 7, "every sentence is reached")
+        #expect(said.count == 8, "every sentence is reached")
     }
 
     // MARK: The queue

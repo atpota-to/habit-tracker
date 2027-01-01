@@ -60,7 +60,17 @@ more since the review:
 
 - `canHide(_:)`: only a public record of its owner's can be hidden, an
   `at://<did>/<collection>/<rkey>` address whose DID is the subject's. A
-  record in a space, or an address that names none, can't be.
+  record in a space, or an address that names none, can't be. Nor can
+  another app's record (`indexedPrefix`: the index holds only
+  `app.ethogram.*`), which is what a report about feedback names (web D-61:
+  userinput.app's records, reported through the web's same sheet);
+  `canModerateTarget` refuses it too, and the backend answers a hide of one
+  with 400 `not_indexed`, which `moderationFailure` says in words.
+- `feedbackSubject(_:)` and `feedbackElsewhere`: whether a report's subject
+  is on the feedback board (a piece of feedback or a reply, by its
+  address's own collection), and the one line its sheet then says, "To hide
+  it, use the feedback board’s own Hide." `subjectTitle` calls it "Feedback
+  by …" or "Feedback reply by …".
 - `alreadyWords(_:_:_:)`: what the toast says when the server answers
   `already: true`. A limit asked where a stop stands is answered with the
   stop: "Ben Okafor is already not shown to anyone."
@@ -266,9 +276,11 @@ reports" once the queue is read, nothing before.
   record's few words, the choices for the record and for its account, Open
   it, and Dismiss 3 reports. The record's own Hide is offered only where
   `Moderator.canHide`: a report about a record in a space (or about an
-  address that names no record) still groups, still offers Dismiss and the
-  account's two levels, and its text link is "Open their profile", to the
-  account.
+  address that names no record, or another app's record) still groups,
+  still offers Dismiss and the account's two levels, and its text link is
+  "Open their profile", to the account. A report about feedback says under
+  the choices where it is hidden (`feedbackElsewhere`); the feedback board
+  isn't in this app (00's I-161), so its link is the profile's too.
 - **Hidden**. Accounts, then Hidden for everyone, each with its undo.
 - **Log**. What moderators did, newest first.
 

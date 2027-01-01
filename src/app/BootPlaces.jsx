@@ -489,50 +489,63 @@ function SettingsRows({ count }) {
   return range(count).map((i) => <ValueRow key={i} i={i + 2} />)
 }
 
+/* A profile's shapes under its picture, and its tabs and tiles: someone's
+   (`action`: each tile's Track this too) and your own on You. */
+function ProfileShapes({ desktop, action = false }) {
+  return (
+    <>
+      <Skeleton width={desktop ? 220 : 190} height={desktop ? 36 : 30} radius={10} className={s.profileName} />
+      <Skeleton width={160} height={14} />
+      <Skeleton width={desktop ? 280 : 250} height={14} />
+      <span className={s.profileChips}>
+        <Pill width={134} height={28} />
+        <Skeleton width={84} height={14} />
+        <Skeleton width={84} height={14} />
+      </span>
+      <span className={s.profileActions}>
+        <Skeleton height={52} radius={18} className={s.profileFollow} />
+        <Dot size={48} />
+      </span>
+      <Switch count={3} at={0} className={s.profileTabs} />
+      <span className={action ? s.profileTiles : `${s.profileTiles} ${s.profileTilesBare}`}>
+        {range(desktop ? 6 : 4).map((i) => (
+          <span key={i} className={s.tile}>
+            <Skeleton width={40} height={40} radius={12} />
+            <Skeleton width={pick(NAMES, i)} height={15} />
+            <Skeleton width={84} height={30} radius={10} className={s.tileFigure} />
+            <Skeleton width={72} height={12} />
+            {action && <Pill width={130} />}
+          </span>
+        ))}
+      </span>
+    </>
+  )
+}
+
+/* Your own profile: its picture, with Settings and Notifications at the
+   right where the page has them. */
 export function YouBoot({ name, label }) {
   const titleId = useId()
   const desktop = !useIsMobile()
-  const progress = (
-    <span className={s.progress} key="progress">
-      <span className={s.levelCard}>
-        <Skeleton width="55%" height={26} />
-        <Skeleton height={8} radius={4} />
-        <Skeleton width="40%" height={13} />
-      </span>
-      <span className={s.badgesRow}>
-        <Dot size={34} />
-        <Skeleton width="30%" height={16} />
-      </span>
-    </span>
-  )
-  const settings = (
-    <span className={s.settings} key="settings">
-      <SectionHead width={92} end={84} className={s.settingsHead} />
-      <SettingsRows count={desktop ? 9 : 7} />
-    </span>
-  )
   return (
     <Screen name={name} labelledBy={titleId}>
       <HiddenTitle id={titleId} label={label} />
-      <div className={s.youColumn}>
-        <span className={s.youHead}>
-          <Dot size={60} />
-          <span className={s.youWho}>
-            <Skeleton width={desktop ? 240 : 170} height={desktop ? 38 : 26} radius={10} />
-            <Skeleton width={desktop ? 180 : 150} height={14} />
-          </span>
-          <Pill width={64} />
-          <Skeleton width={150} height={14} className={s.youCounts} />
-        </span>
-        {/* The sync words where You draws them on a phone ("Updating the
-            app" while a new build installs). */}
+      <div className={s.profilePage}>
+        {/* The sync words ("Updating the app" while a new build installs). */}
         {!desktop && (
           <div className={s.youSync}>
             <SyncStatus layout="phone" />
           </div>
         )}
-        <Loading label={label} className={s.youLayout}>
-          {desktop ? [settings, progress] : [progress, settings]}
+        <Loading label={label} className={`${s.profileHead} ${s.youHead}`}>
+          <span className={s.youFace}>
+            <Dot size={76} />
+            <span className={s.youTools}>
+              <Pill width={104} />
+              <Dot size={44} />
+            </span>
+          </span>
+          <ProfileShapes desktop={desktop} />
         </Loading>
       </div>
     </Screen>
@@ -555,30 +568,7 @@ export function ProfileBoot({ name, label }) {
         </span>
         <Loading label={label} className={s.profileHead}>
           <Dot size={76} />
-          <Skeleton width={desktop ? 220 : 190} height={desktop ? 36 : 30} radius={10} className={s.profileName} />
-          <Skeleton width={160} height={14} />
-          <Skeleton width={desktop ? 280 : 250} height={14} />
-          <span className={s.profileChips}>
-            <Pill width={134} height={28} />
-            <Skeleton width={84} height={14} />
-            <Skeleton width={84} height={14} />
-          </span>
-          <span className={s.profileActions}>
-            <Skeleton height={52} radius={18} className={s.profileFollow} />
-            <Dot size={48} />
-          </span>
-          <Switch count={3} at={0} className={s.profileTabs} />
-          <span className={s.profileTiles}>
-            {range(desktop ? 6 : 4).map((i) => (
-              <span key={i} className={s.tile}>
-                <Skeleton width={40} height={40} radius={12} />
-                <Skeleton width={pick(NAMES, i)} height={15} />
-                <Skeleton width={84} height={30} radius={10} className={s.tileFigure} />
-                <Skeleton width={72} height={12} />
-                <Pill width={130} />
-              </span>
-            ))}
-          </span>
+          <ProfileShapes desktop={desktop} action />
         </Loading>
       </div>
     </Screen>

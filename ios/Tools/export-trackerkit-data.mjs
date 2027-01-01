@@ -1184,11 +1184,21 @@ async function moderatorModel() {
     ['', true],
     [null, true],
   ]
-  const may = targets.flatMap((target) => viewers.map(([viewerDid, moderator]) => ({ target, viewerDid, moderator, can: M.canModerateTarget(target, viewerDid, moderator) })))
+  // Another app's record, which the index never holds: feedback (web D-61)
+  // is userinput.app's and is reported through the same sheet.
+  const fb = `at://${ben}/app.userinput.discussion/3kfff`
+  const fbReply = `at://${ben}/app.userinput.reply/3kggg`
+  const foreign = [
+    { type: 'comment', did: ben, uri: fb, collection: 'app.userinput.discussion', name: 'Ben Okafor' },
+    { type: 'comment', did: ben, uri: fbReply },
+    { type: 'entry', did: ben, uri: `at://${ben}/app.bsky.feed.post/3kppp` },
+  ]
+  const may = [...targets, ...foreign].flatMap((target) => viewers.map(([viewerDid, moderator]) => ({ target, viewerDid, moderator, can: M.canModerateTarget(target, viewerDid, moderator) })))
+  const feedback = [...foreign, { type: 'account', did: ben, uri: fb }, { type: 'comment', did: mira, uri: c1 }, { type: 'comment', did: ben, uri: `${fb}/more` }, { type: 'comment', did: ben }, null].map((subject) => ({ subject, on: M.feedbackSubject(subject) }))
   const subjects = targets.map((target) => ({ target, subject: M.moderationSubject(target) }))
 
   // ---- what can be hidden, and what a page may ask the index about
-  const canHide = [...targets, { type: 'entry', did: null, uri: e1 }, { type: 'entry', did: ben, uri: 'at://ben.example/app.ethogram.entry/3kaaa' }, { type: 'comment', did: mira, uri: c1 }, { type: 'challenge', did: ben, uri: ch1 }].map((subject) => ({ subject, can: M.canHide(subject) }))
+  const canHide = [...targets, { type: 'entry', did: null, uri: e1 }, { type: 'entry', did: ben, uri: 'at://ben.example/app.ethogram.entry/3kaaa' }, { type: 'comment', did: mira, uri: c1 }, { type: 'challenge', did: ben, uri: ch1 }, ...foreign].map((subject) => ({ subject, can: M.canHide(subject) }))
   const byHandle = 'at://ben.example/app.ethogram.entry/3kaaa'
   const probes = [
     {},
@@ -1321,6 +1331,7 @@ async function moderatorModel() {
     [401, 'protected', true],
     [404, 'not_found', true],
     [400, 'invalid', true],
+    [400, 'not_indexed', true],
     [500, null, true],
     [503, null, true],
   ].map(([status, code, online]) => ({ status, code, online, words: M.moderationFailure(status == null && code == null ? null : { status: status ?? undefined, code }, { online }) }))
@@ -1359,7 +1370,7 @@ async function moderatorModel() {
     { key: g.key, person: null, excerpt: null, row: M.groupRow(g) },
     { key: g.key, person: people[2 + (i % 4)], excerpt: excerpts[2 + (i % 4)], row: M.groupRow(g, { person: people[2 + (i % 4)], excerpt: excerpts[2 + (i % 4)] }) },
   ])
-  const titles = [null, { type: 'account', did: ben }, { type: 'account', did: ben, uri: e1 }, { type: 'entry', did: ben, uri: e1 }, { type: 'entry', did: ben }, { type: 'comment', did: mira, uri: c1 }, { type: 'tracker', did: ben, uri: t1 }, { type: 'challenge', did: web, uri: ch1 }, { type: 'folder', did: ben, uri: e1 }, { did: ben, uri: e1 }].flatMap((subject) =>
+  const titles = [null, { type: 'account', did: ben }, { type: 'account', did: ben, uri: e1 }, { type: 'entry', did: ben, uri: e1 }, { type: 'entry', did: ben }, { type: 'comment', did: mira, uri: c1 }, { type: 'tracker', did: ben, uri: t1 }, { type: 'challenge', did: web, uri: ch1 }, { type: 'folder', did: ben, uri: e1 }, { did: ben, uri: e1 }, ...foreign, { type: 'comment', did: mira, uri: c1, collection: 'app.userinput.discussion' }].flatMap((subject) =>
     people.slice(0, 6).map((person) => ({ subject, person, title: M.subjectTitle(subject, person) })),
   )
   const excerptLines = excerpts.flatMap((excerpt) => [undefined, 280, 20].map((max) => ({ excerpt, max: max ?? null, line: max === undefined ? M.excerptLine(excerpt) : M.excerptLine(excerpt, max) })))
@@ -1385,12 +1396,15 @@ async function moderatorModel() {
       reasons: M.REASON_WORDS,
       empty: M.MOD_EMPTY,
       note: M.MOD_NOTE,
+      indexedPrefix: M.INDEXED_PREFIX,
+      feedbackElsewhere: M.FEEDBACK_ELSEWHERE,
     },
     people,
     addresses,
     may,
     subjects,
     canHide,
+    feedback,
     probes,
     owners,
     actions,

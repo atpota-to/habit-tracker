@@ -64,6 +64,17 @@ await group('a request, as what sql/038 is called with', () => {
   const subject = { type: 'entry', did: BEN, uri: ENTRY };
   same(validateAct({ action: 'hide', subject, note: '  spam links ' }), { args: { action: 'hide', type: 'entry', did: BEN, uri: ENTRY, collection: `${NS}.entry`, note: 'spam links' } }, 'hide');
   same(validateAct({ action: 'hide', subject: { ...subject, collection: 'app.evil.thing' } }).args.collection, `${NS}.entry`, 'the collection is the address\'s own, never the request\'s');
+  // Another app's record is never in the index: feedback (D-61) is
+  // userinput.app's, and is reported through the same sheet.
+  for (const coll of ['app.userinput.discussion', 'app.userinput.reply', 'app.bsky.feed.post', 'to.atpota.tracker.entry', `${NS}.nothing`]) {
+    const uri = `at://${BEN}/${coll}/3kaaa`;
+    same(validateAct({ action: 'hide', subject: { type: 'comment', did: BEN, uri } }).code, 'not_indexed', `${coll}: a hide is refused, it would do nothing`);
+    same(validateAct({ action: 'dismiss', subject: { type: 'comment', did: BEN, uri } }).args, { action: 'dismiss', type: 'comment', did: BEN, uri, collection: coll, note: null }, `${coll}: its reports can still be dismissed`);
+    same(validateAct({ action: 'limit', subject: { type: 'comment', did: BEN, uri } }).args.type, 'account', `${coll}: and its account acted on`);
+  }
+  for (const coll of ['number', 'time', 'list', 'dataset', 'game', 'project', 'entry', 'comment', 'challenge']) {
+    same(validateAct({ action: 'hide', subject: { type: 'tracker', did: BEN, uri: `at://${BEN}/${NS}.${coll}/3kaaa` } }).args?.collection, `${NS}.${coll}`, `${NS}.${coll} can be hidden`);
+  }
   same(validateAct({ action: 'limit', subject: { type: 'account', did: BEN } }), { args: { action: 'limit', type: 'account', did: BEN, uri: null, collection: null, note: null } }, 'limit');
   same(validateAct({ action: 'stop', subject }).args, { action: 'stop', type: 'account', did: BEN, uri: null, collection: null, note: null }, 'a stop named from a record is still about the account');
   same(validateAct({ action: 'dismiss', subject }).args.uri, ENTRY, 'dismissing a record\'s reports');

@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-160; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-162 and I-166; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -35,8 +35,10 @@ a card leaving the web's feed, I-155 that of how precise a measured
 tracker is on the web, I-156 that of the web's list of people with full
 access, I-157 that of the web's Friends and Bluesky follows, I-158
 that of the web's challenges of nearly any kind, I-159 that of picking
-how a tile is drawn there and I-160 that of the consistency pass's Low
-findings (all nineteen 2027-01-01).
+how a tile is drawn there, I-160 that of the consistency pass's Low
+findings, I-161 that of the web's feedback board and I-166 that of the
+web's You as your profile (all twenty-one
+2027-01-01).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -735,6 +737,14 @@ harness gained the variant `sittings`, so `export-trackerkit-data.mjs` wrote
 was edited on Linux: the package's suite ran there, no view changed, and the
 app was only parsed (`swiftc -frontend -parse`), not built, run or seen.
 
+**What a friend logged, as a sheet (2027-01-01; web D-62, plan P36.1, web spec
+§6 "What a friend logged", §10.72).** Not carried (I-162). On the web a press
+on a chip of a friend's card, on its note or on its route opens that log as a
+sheet: what was logged, About this tracker, the card's like and replies, and
+Track this too. 13's friend card draws its chips and notes as text. A feed
+item on the web carries its tracker's record for it (`trackerRecord`), which
+the app's `FeedItem` does not. No exporter reads any of it.
+
 **Who can see a check-in, on first run's last step (2027-01-01; web spec §6
 "First run, who can see a check-in", §10.48).** Carried but for the
 check-in's own row (C-321, I-153). The owner sent a phone shot of the web's
@@ -884,6 +894,27 @@ the app asks for the columns it did, and reads such a board's totals in the
 unit it has. Carried: `PreviewAppView` computes the board as 036 does, held
 to the web's stand-in by `preview-worlds-*.json`.
 
+**Feedback (2027-01-01; web plan P35, web D-61, web spec §10.71).** Not
+carried (I-161). The web has a public feedback board at `/feedback`: bugs,
+suggestions and questions that people send, vote for and reply to, kept in
+userinput.app's `app.userinput.*` records in each sender's own repo, with
+the board's owner and moderators setting a status, pinning, hiding and
+closing replies. What the specs quote that changed: (1) Settings' rows gain
+`Feedback` in the group that holds `Support the app` (12's settings rows),
+opening the board; (2) Delete account's "This stays" list gains `Feedback
+you sent, and your votes and replies there` (`utils/accountDeletion.js#staysLines`,
+web contract §13.1; the app's own list is its own and is unchanged);
+(3) the privacy policy has a Feedback line, a sentence under access to
+other apps' data and Microcosm under the services relied on, with
+`POLICY_DATE` and `TERMS_VERSION` as they were; (4) the backend declares
+nine more collections (`backend/lib/scopes.js`' `INTEGRATIONS.userinput`),
+asked for by the web's step-up and never at sign-in, so the app's sign-in
+is unchanged. Everything else is new files (`utils/feedback.js`,
+`services/feedbackService.js`, `state/feedbackStore.js`,
+`screens/feedback/`). `scripts/check-feedback.mjs` asserts it.
+`export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
+Swift changed: the session was on Linux and compiled nothing.
+
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
 and says `Ethogram is in beta, and parts of it may change.` in Settings'
@@ -934,6 +965,13 @@ someone on Bluesky who isn't here (Greta Lindqvist, `socialFixture.mjs`'s
 the app's sample account: `fixture-people.json` lists her,
 `fixture-no-follows.json` is new, and `fixture-default.json` and
 `preview-worlds-london.json` name the variant.
+
+**You is your profile (2027-01-01; web D-63, web plan P37.1, web spec
+§10.73).** Not carried (I-166). The web's You is no longer D16: it is
+someone's profile (13 §5) pointed at yourself, with Trackers, Check-ins and
+Badges, and the settings rows 13 §13.2 lists on it are on Settings alone, a
+button beside the picture. The app's `YouView` is still 13 §13.2's. No rule
+or word the two share changed, and the exporters wrote nothing.
 
 **The consistency pass's Low findings (2027-01-01; web plan P7.11, web spec
 §10.66).** Not carried (I-160). The 22 Low findings of the audit behind
@@ -4169,6 +4207,15 @@ drawn" at the end.
 **Raised by the web's consistency pass's Low findings (2027-01-01):
 I-160**, under "The consistency pass's Low findings" at the end.
 
+**Raised by the web's feedback board (2027-01-01): I-161**, under
+"Feedback" at the end.
+
+**Raised by the web's sheet of what a friend logged (2027-01-01): I-162**,
+under "What a friend logged, as a sheet" at the end.
+
+**Raised by the web's You as your profile (2027-01-01): I-166**, under "You is
+your profile" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -5641,6 +5688,55 @@ I-160**, under "The consistency pass's Low findings" at the end.
   it already has, and the sheet's picks. **Default: (a)**, until they can be built and seen on a Mac.
   Touches 10, 11, 12, 13.
 
+**Feedback** (web plan P35, web D-61, web spec §10.71, 2027-01-01)
+
+- **I-161 The feedback board.** On the web since 2027-01-01 (the owner: "a
+  user feedback and bug reporting area and suggestions box … similar to
+  what we have in Anisota"): Settings' `Feedback` row opens a public board
+  where people send a bug, a suggestion or a question, vote and reply, in
+  userinput.app's records in their own repos, and the owner and the
+  moderators set a status, pin, hide and close replies. The app has no
+  such row and no such screen; someone using only the app can write to the
+  contact address on the legal pages. Options: (a) left so; (b) a
+  `Feedback` row in Settings that opens the web's board in the browser
+  (`https://ethogram.app/feedback`, which asks for a sign-in there); (c)
+  the port: `Feedback` as a util held to `utils/feedback.js` by fixtures
+  from `scripts/check-feedback.mjs`'s cases (the records, who moderates,
+  the board's views, a thread, the words), a service over the same two
+  public hosts and the BFF's proxy, the step-up for the nine collections
+  (the native sign-in would have to run it: 02 has no step-up today), and
+  three screens. **Default: (a)**, since (b) sends someone out of the app
+  to sign in a second time, and (c) wants the web's to have met real use
+  first: every detail of D-61 is a default the owner hasn't reviewed.
+  App review: a place to report what other people wrote is already the
+  app's own report sheet. Touches 02, 06, 12.
+
+**What a friend logged, as a sheet** (web plan P36.1, D-62, web spec §6 and
+§10.72, 2027-01-01)
+
+- **I-162 A press on what a friend logged.** On the web it opens a sheet with
+  the log in full, the tracker's details, the like and replies, and Track this
+  too. In the app a friend's card answers only its name, the like, Replies and
+  More. Options: (a) left so; (b) the same sheet, over the app's own friend
+  card and its Discover sheet, built and seen on a Mac. **Default: (a)**, until
+  it can be. Touches 06, 13.
+
+**You is your profile** (web D-63, web spec §10.73, 2027-01-01)
+
+- **I-166 You as your profile.** The owner found the web's You "mostly
+  settings", with nowhere to see your own profile and feed. On the web it is
+  now your profile as others see it: a profile's head with Edit profile and
+  Share, then your public trackers as tiles, your public check-ins as cards
+  and your badges, with Settings and Notifications as two buttons beside the
+  picture and every settings row on Settings alone. The app's You is still
+  D16's (13 §13.2), and has Your week too, which the web hasn't. Options: (a)
+  left so; (b) the port: `YouView` over the profile's own views, its rows
+  moved to `SettingsView`, Your week kept (on Trackers, or over the tabs).
+  The pieces are in the app already, and its own items are in the store.
+  **Default: (a)**, until it can be built and seen on a Mac; (b) is what the
+  owner asked of the web. Touches 13 §5, §13.2, §13.3, 22. I-162 to I-165
+  were left to the web's branches open that day.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5652,6 +5748,13 @@ I-160**, under "The consistency pass's Low findings" at the end.
 ---
 
 ## Review notes
+
+**You is your profile (2027-01-01; web D-63, web plan P37.1).** The front
+matter says what the web changed and that none of it is carried. §8: I-166
+new. No Swift changed, and no spec: 13 §13.2 describes what the app does.
+`export-trackerkit-data.mjs`, `export-tokens.mjs` and `export-collation.mjs`
+were run and wrote nothing. The next free numbers are 325 for a ruling and
+167 for an owner question (162 to 165 are the open branches' to take).
 
 **The ideas (2027-01-01; web D-60).** The front matter says what the web
 changed; §7: C-324 new. Carried in full, on Linux. The core: `YearGoal`,

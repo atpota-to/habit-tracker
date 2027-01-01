@@ -142,6 +142,13 @@ export function profilePath(actor, tab) {
   if (!actor) return YOU_PATH
   return `/profile/${enc(actor)}${tab ? `/${enc(tab)}` : ''}`
 }
+/**
+ * You on one of its tabs: `/profile`, `/profile?tab=check-ins`. A query, not a
+ * path: `/profile/<word>` is the profile of whoever that names.
+ */
+export function youPath(tab) {
+  return tab && tab !== 'trackers' ? `${YOU_PATH}?tab=${enc(tab)}` : YOU_PATH
+}
 /** One logged entry with its thread: (did, rkey) or the entry's at-uri. */
 export function activityPath(didOrUri, rkey) {
   if (isAtUri(didOrUri)) {
@@ -285,7 +292,7 @@ export function tabForPath(pathname, me) {
   if (first === 'trackers') return p.startsWith(NEW_TRACKER_PATH) ? null : 'trackers'
   if (first === 'check-in') return null
   if (first === 'friends' || first === 'challenge' || first === 'activity') return 'friends'
-  if (first === 'check-ins' || first === 'settings' || first === 'notifications' || first === 'achievements' || first === 'leaderboard') {
+  if (first === 'check-ins' || first === 'settings' || first === 'notifications' || first === 'achievements' || first === 'leaderboard' || first === 'feedback') {
     return 'you'
   }
   if (first === 'space') {
@@ -403,6 +410,9 @@ export const ACHIEVEMENTS_PATH = '/achievements'
 export const LEADERBOARD_PATH = '/leaderboard'
 export const EDIT_PROFILE_PATH = '/profile/edit'
 export const BLOCKED_PATH = '/settings/blocked'
+/** Feedback (D-61): the board, and one piece of feedback by its author and record key. */
+export const FEEDBACK_PATH = '/feedback'
+export const feedbackItemPath = (did, rkey) => `${FEEDBACK_PATH}/${enc(did)}/${enc(rkey)}`
 
 /**
  * The location state a page under You is opened with from code (a toast's
@@ -459,6 +469,7 @@ export const PLACE_PATHS = Object.freeze({
   leaderboard: LEADERBOARD_PATH,
   editProfile: EDIT_PROFILE_PATH,
   invites: INVITES_PATH,
+  feedback: FEEDBACK_PATH,
   spaces: SPACES_PATH,
   blocked: BLOCKED_PATH,
   deleteAccount: DELETE_ACCOUNT_PATH,
@@ -480,7 +491,7 @@ export const PLACE_PATHS = Object.freeze({
 
 /** The pages under You whose way back says where they were opened (hooks/useYouBack.js). */
 const SAYS_WHERE_FROM = new Set([
-  NOTIFICATIONS_PATH, CHECKINS_PATH, ACHIEVEMENTS_PATH, BLOCKED_PATH, SPACES_PATH, INVITES_PATH, DELETE_ACCOUNT_PATH,
+  NOTIFICATIONS_PATH, CHECKINS_PATH, ACHIEVEMENTS_PATH, BLOCKED_PATH, SPACES_PATH, INVITES_PATH, DELETE_ACCOUNT_PATH, FEEDBACK_PATH,
 ])
 
 /**

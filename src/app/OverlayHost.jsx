@@ -38,6 +38,7 @@ const Palette = lazy(() => loadChunk(() => import('../screens/palette/Palette.js
 const ShortcutsSheet = lazy(() => loadChunk(() => import('../screens/palette/ShortcutsSheet.jsx')))
 const NewAreaSheet = lazy(() => loadChunk(() => import('../screens/trackers/NewArea.jsx')))
 const NewBoardSheet = lazy(() => loadChunk(() => import('../screens/boards/BoardSheets.jsx')).then((m) => ({ default: m.BoardNameSheet })))
+const FeedbackSheet = lazy(() => loadChunk(() => import('../screens/feedback/FeedbackSheet.jsx')))
 
 // Long enough for the sheet's exit (--dur-sink, 280ms) before it unmounts.
 const EXIT_MS = 320
@@ -123,6 +124,11 @@ const KINDS = {
   newArea: ({ open, onClose }) => (
     <Suspense fallback={null}>
       <NewAreaSheet open={open} onClose={onClose} />
+    </Suspense>
+  ),
+  feedback: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <FeedbackSheet open={open} uri={payload?.uri ?? null} onClose={onClose} />
     </Suspense>
   ),
   // The board it makes opens on Trackers (its own Select picks it there).
