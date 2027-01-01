@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-140; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-142; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -20,8 +20,9 @@ to I-108 the 2026-12-16 and 2026-12-17 updates' (web `ddecb23` and `2ac5180`),
 I-109 that of the update to web `7ad3c23`, I-110 to I-129 what the build
 raised (2026-12-25; I-110, deleting an account, is settled), I-130 to
 I-134 those of 26, I-135 that of emoji and any colour (web D-37,
-2026-12-28), and I-136 to I-140 those of the web's changes of 2026-12-31
-that the app doesn't carry. The build proceeds on each open one's RECOMMENDED default
+2026-12-28), I-136 to I-140 those of the web's changes of 2026-12-31
+that the app doesn't carry, I-141 the widgets', and I-142 that of the web's
+splash (2027-01-01). The build proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
 
@@ -298,6 +299,24 @@ follows: `Groups.dayRange` over the new `DateWords.parts`, which is
 the two apps say the same. `export-trackerkit-data.mjs` was run and wrote
 nothing, en-GB's words being as they were. TrackerKit was built and its tests
 run on Linux; the app's own files did not change.
+
+**The web's splash (2027-01-01; plan P7.8).** Not carried (I-142). The
+web's loading screen where nobody is known to be signed in was the address's
+loading shape with no chrome, or for a flow's address a plain page (11 §2.1's
+`bootChrome == .bare` and `flowBootShape == .neutral` rows); it is now one
+screen whatever the address, the splash: the app's mark on its tile, in
+motion (its sheets fan out from the foot, the E's days are ticked in reading
+order, then a wave runs through them), the app's name under it, and under
+that the update gate's `Updating the app`, which the app has no use for (the
+update gate is not ported, 11 §2.1). It draws nothing for its first 600ms
+and dissolves into the page that follows (`src/ui/splash.js`,
+`src/ui/splash.css`, `src/app/splash.js`, `app/useBootReveal.js`; web spec
+§10.5 "Loading", §3.5). `gate.js#bootChrome` and `flowBootShape` answer as
+they did, so `GatePhase`'s vectors hold; only what the web draws for `bare`
+and `neutral` changed, and `BootView` draws what 11 says. Signed in, both
+apps' loading screens are as they were. No exporter reads the new files
+(`brandMark.js`, which `export-mark.mjs` reads, is unchanged), so none was
+run, and no Swift changed: the session was on Linux and compiled nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3391,6 +3410,9 @@ landing" at the end.
 **Raised by the web's D-45 (2026-12-31): I-140**, under "First run and From
 another app" at the end.
 
+**Raised by the web's splash (2027-01-01): I-142**, under "The loading
+screen" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -4422,6 +4444,23 @@ another app" at the end.
   it wrote, and a count's +1 on a small target is easy to press by mistake
   with no Undo on a widget. Touches 21.
 
+**The loading screen** (the web's splash, plan P7.8, 2027-01-01)
+
+- **I-142 The mark, moving, while the app loads for nobody known.** On the
+  web a visitor's loading screen (and anyone's before the app knows them) is
+  the splash since 2027-01-01: the mark on its tile with its sheets fanning
+  out and the E's days ticked one after another, the app's name under it,
+  whatever the address. Here that wait is `BootView` with no chrome, in the
+  address's shape (11 §2.1), after the system's launch screen, a plain page
+  in `page` (I-50). Options: (a) left so; (b) the port: a splash view at
+  `bootChrome == .bare` (online) and `flowBootShape == .neutral`, the mark
+  drawn from `BrandMarkShape`'s geometry with the web's motion and timings
+  (`ui/splash.css`), still under Reduce Motion, giving way to the landing or
+  the sign-in with a crossfade; nothing of the update's words, which the
+  app has no gate for. **Default: (a)**, until it can be built and seen on a
+  Mac: the app's launch is short (no code to fetch), so the wait it would
+  fill is the session check alone. Touches 10, 11.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -4433,6 +4472,11 @@ another app" at the end.
 ---
 
 ## Review notes
+
+**The web's splash (2027-01-01; plan P7.8).** The front matter says what the
+web changed and that none of it is carried. §8: I-142 new. No exporter was
+run (none reads the new files) and no Swift changed or was compiled. The
+next free numbers are 311 for a ruling and 143 for an owner question.
 
 **What was reached, and the badges (2026-12-31; web D-46, P21.3 and P21.4).** The
 front matter says what came. §4.1: `Util/Reached.swift` and

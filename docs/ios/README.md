@@ -2143,7 +2143,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 141 (I-1 to I-141), each with its options, the
+`00-conventions.md` §8 lists 142 (I-1 to I-142), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2152,6 +2152,10 @@ Trackers tab opens on the board, as the web's, C-307) and I-138 (an iPad's
 loading screen keeps its sidebar, C-308) by asking for both. Everything else
 stands on its default until you answer. These matter most:
 
+- **I-142 The web's splash** (web P7.8, 2027-01-01): the mark, moving, as a
+  visitor's loading screen. Not carried: the app's is `BootView` with no
+  chrome, as it was. The other choice is a splash view at that point, with
+  the web's motion.
 - **I-141 A count logged from a widget** without opening the app. Built on
   the default: a yes or no is ticked on the widget, anything else opens its
   log sheet. The other choice is a counter's +1 in place.
@@ -3534,3 +3538,11 @@ What the research could not confirm without Xcode, and what the build found:
     `AuthScreensTests` there, 7 tests, 0 failures; `export-trackerkit-data.mjs` and `export-tokens.mjs` write nothing
     (135 files). Not run again after the merge: the iPad, and the looks in light, dark and the largest text.
     The next free numbers: C-311 and I-142.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's splash (web plan P7.8):
+  - The web's loading screen where nobody is known to be signed in is now the splash, the mark in motion with the
+    app's name under it. Not carried: `00-conventions.md`'s front matter says what changed, and I-142 is the owner's
+    question (default: left as it is). `gate.js#bootChrome` and `flowBootShape` answer as they did, so no vector
+    changed.
+  - No Swift changed, nothing was compiled or run, and no exporter was run (none reads the new files; the mark's
+    drawing, `brandMark.js`, is unchanged).
+  - The next free numbers: C-311 and I-143.

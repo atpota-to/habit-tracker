@@ -10,7 +10,8 @@ The presentational layer of the new UI (`docs/design/spec.md` section 5,
   gallery (`src/ui/gallery/`), whose files may import `app/theme.js` for the
   theme switch and nothing else from `src/app`.
 - **CSS Modules.** `Name.jsx` with `Name.module.css` beside it. The only global
-  CSS is `fonts.css`, `tokens.css` and `base.css`. `base.css` also defines the
+  CSS is `fonts.css`, `tokens.css`, `base.css` and `splash.css` (the splash,
+  whose node is `index.html`'s, outside the root). `base.css` also defines the
   two global utility classes, `.sr` (visually hidden) and `.sr-focusable`
   (hidden until it takes focus).
 - **No hex outside `tokens.css`.** Components read `var(--token)`. In `src/ui`,
@@ -33,8 +34,8 @@ edges' `useScrollEdges`, `watchScrollEdges`, `useFootOver`, `watchContentOver`
 and `scrollerOf` (`scrollEdges.js`).
 
 The app's entry imports the global stylesheets once, before any component, in
-this order: `./ui/fonts.css`, `./ui/tokens.css`, `./ui/base.css`. The barrel
-does not import them.
+this order: `./ui/fonts.css`, `./ui/tokens.css`, `./ui/base.css`,
+`./ui/splash.css`. The barrel does not import them.
 
 Each file's header comment repeats its props with examples. This README is the
 overview. Where they disagree, the code is right; fix this file.
@@ -245,7 +246,7 @@ Then read the PNGs and compare them with `docs/design/artboards/png/`.
 | `21-Tiles` | Tile on a Board (phone and desktop, with Select tools and the Inspector), someone else's tracker's tile (emoji, More, byline) with its action held and busy, Ledger in a Card, TrackerRow (and with its metrics), Disclosure |
 | `22-Checkin` | Progress, CheckinHero (every state), CheckinCatchUp, CheckinCard with each input, the DD2 desktop check-in with CheckinQueue and CheckinPanel, the inputs on a page, UndoStrip |
 | `23-Social` | FeedCard (with a Menu, with a public route as its `media`, and read only as a visitor sees it: the likes as a figure with Replies on a phone, both figures over a read-only thread on desktop), FeedReplies, Standings, LevelCard (link and button), Card |
-| `24-Shell` | BrandMark, TabBar, Sidebar, PageBody with PageColumns, MainColumn, Rail and Cards, scroll edges (ScrollFoot with and without the arrow, a box and a row that scroll), FocusBar, StepList |
+| `24-Shell` | BrandMark, the splash (loading, and a new build installing, each with Play again), TabBar, Sidebar, PageBody with PageColumns, MainColumn, Rail and Cards, scroll edges (ScrollFoot with and without the arrow, a box and a row that scroll), FocusBar, StepList |
 
 ---
 
@@ -269,6 +270,13 @@ The app's mark (D-42): a sheet of days, tilted, on two sheets of paper, on the i
 - Drawing: `brandMark.js` holds the geometry on a 1024 grid and no colour (the sheet, its three turns round one pivot, the fifteen cells and which row colours each, the shadow) and `markSvg(paints, opts)`, which builds the same drawing as an SVG file for everything that can't run a component: `scripts/icons/render-icons.mjs` (`public/`'s icons, the favicon, the badge), `scripts/brand/render-brand.mjs` (`brand/`) and `api/og.js` (the share card). Change the drawing there and all of them follow.
 - Colour: the `--brand-*` tokens, the same in both themes, since the mark is a picture; the tile is `--checkin` with `--solid-ring` inset, so in dark it lifts off the page as every solid does.
 - Accessibility: `aria-hidden`; the name beside it says what it is. Each mark's shadow filter has its own id (`useId`), so two on a page don't share one.
+
+#### The splash (`splash.js`, `splash.css`)
+The loading screen where there is no page shape to draw (spec §10.5 "Loading", §3.5): the mark on its tile, in motion, the app's name under it and a line for "Updating the app". Not a component: a string, since the page needs it before React is there.
+- `splashHtml({ name, words = '', carried = '', id, wordsId })` is the node (`id` defaults to `SPLASH_ID`, the words' line to `SPLASH_WORDS_ID`); `splashMarkSvg({ id })` the mark alone, drawn from `brandMark.js` so its parts can move (each sheet's turn as `--turn`, the pivot as `--px` and `--py`, a day's place in the E as `--n`); `SPLASH_DAYS` how many days the E has. `vite.config.js` writes the node into `index.html`; `app/splash.js` shows and hides it (`html[data-splash]`), writes its words, and makes it where a page came without one.
+- Look and motion: `splash.css`, global because the node is outside the root. Colours are the `--brand-*` tokens on a `--checkin` tile with `--solid-ring`, as `BrandMark`; the timings are the splash's own custom properties (`--at`, the wait before anything is drawn, 600ms; `--fan`, `--day`, `--wave`). `html[data-splash='carried']` draws it settled from its first frame (a negative `--at`) with `carried` as its words: the build an update reloaded into.
+- States: hidden (`hidden`, until the stylesheet and the switch show it); on; carried. Under reduced motion nothing moves: it fades in whole.
+- Accessibility: `aria-hidden`. The page under it carries the `Loading` status a screen reader hears.
 
 #### LinkOrButton (`LinkOrButton.jsx`)
 The one decision between a link and a button: `href` renders `linkAs` (or `<a>`), otherwise a `<button type="button">`. `forwardRef({ href, linkAs, type = 'button', children, ...rest })`. Used by Section, LevelCard, FeedCard, Standings, TrackerRow, CheckinHero, Ledger, FocusBar, StepList and the shell (`NavLink` is this).
