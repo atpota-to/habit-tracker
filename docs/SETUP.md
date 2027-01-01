@@ -30,12 +30,13 @@ on a server of its own) — plus **Supabase**.
   the app then finds no script and sends nothing. Not yet seen counting on
   the deployed site (plan P27.2).
 - ▢ **Verify** login + a write reaching your PDS (§5).
-- ▢ **The feedback board** (D-61, `docs/FEEDBACK.md`): once the backend with
-  `INTEGRATIONS.userinput` is deployed, sign in to the app as `ethogram.app`,
-  open Settings → Feedback and press **Set up feedback**, then add the
-  moderators from that board's More → Moderators. Until then the page says
-  "Feedback isn’t open yet". The web app takes one optional build setting,
-  `VITE_FEEDBACK_OWNER_DID`, only where another account should own the board.
+- ✔ **The feedback board** (D-61, `docs/FEEDBACK.md`): the backend with
+  `INTEGRATIONS.userinput` is deployed, and the owner made the board and
+  named a moderator at userinput.app (2027-01-01; its key is
+  `FEEDBACK_SPACE_RKEY` in `src/constants/feedback.js`). More moderators are
+  added there, or as `ethogram.app` from the app's board, More → Moderators.
+  The web app takes one optional build setting, `VITE_FEEDBACK_OWNER_DID`,
+  only where another account should own the board.
 - ▢ **Reminders** (optional): the VAPID keys and `CRON_SECRET` are set on the
   production backend (checked 2026-12-18). What calls `/push/send` every
   5 minutes can't be seen from the repo (§8; `backend/vercel.json` has no

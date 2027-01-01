@@ -2646,7 +2646,9 @@ userinput.app's records as they are.**
 **Details that are defaults** (built this way; say if one should change):
 
 1. **Three kinds**: Bug, Suggestion, Question, which are the board's tags.
-   The owner's first visit writes them with the board ("Set up feedback").
+   The app's Set up feedback writes them with the board; the board the owner
+   made at userinput.app (2027-01-01) has no tags, and the app then offers
+   these three all the same.
 2. **Votes are upvotes only**, one a person, and whoever sends a piece of
    feedback votes for it.
 3. **Nine statuses, the lexicon's own**, under these words: Open, Under

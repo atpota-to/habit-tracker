@@ -35,10 +35,10 @@ export const USERINPUT = Object.freeze({
   lock: 'app.userinput.lock',
 })
 
-// The board's record key, fixed, so its address is known before the record
-// exists: the app reads it from the owner's repo, and the owner's first
-// visit writes it there (Set up feedback). A TID, as the lexicon asks.
-export const FEEDBACK_SPACE_RKEY = '3n625klzo2222'
+// The board's record key: the record the owner made at userinput.app. The app
+// reads it from the owner's repo, and where there is none there, the owner's
+// Set up feedback writes one at this key. A TID, as the lexicon asks.
+export const FEEDBACK_SPACE_RKEY = '3n63bh3nzgg2q'
 export const FEEDBACK_SPACE_URI = `at://${FEEDBACK_OWNER_DID}/${USERINPUT.space}/${FEEDBACK_SPACE_RKEY}`
 
 // What each kind of person writes. Sign-in asks for none of them
