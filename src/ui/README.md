@@ -473,7 +473,7 @@ A Field for more than a line. Spec 10.3 (the note card), D4b.
 #### SearchField (`SearchField.jsx`)
 A search box with its icon and an optional key hint. Artboards: D7, DD3, DD5.
 - Props: `forwardRef({ label = 'Search', size = 'md', kbd, onClear, value, className, placeholder, ...input })`; `size`: `'md'` 52 · `'sm'` 44
-- States: the `kbd` hint hides on focus, with a value (controlled or not) and on touch; with `onClear` and a value, a 44px Clear search button appears.
+- States: the `kbd` hint hides on focus, with a value (controlled or not) and on touch; with `onClear` and a value, a 44px Clear search button appears. `'sm'` is typed at 15px with a mouse and 16px on touch, so a phone doesn't zoom the page when it takes focus (spec §8).
 - Accessibility: `type="search"`, named by `label` (never the placeholder); Clear keeps focus in the field. The `/` shortcut belongs to the screen's keyboard layer.
 
 ### Lists, headers and states
@@ -710,7 +710,7 @@ A friend's check-in in the feed. Artboards: D11, DD5.
   - `layout`: `'phone'` (an outlined card) · `'desktop'` (a surface, 44px avatar, the thread inline).
   - States: the actions row draws only when it holds something; a read-only figure has the button's look at rest in the same 44px row, with no hover, so a card keeps its shape; `children` that render nothing draw no rule above them.
   - `badge` (and a reply's `badge`): a node after the name, in the heading but outside the link: the supporter badge (`screens/you/SupporterBadge`).
-- Accessibility: an `article` labelled by the name heading. With `nameHref` the name is a link, with only `onName` a button; its hit area covers the avatar and the words (44px or more), and its focus ring is drawn round that area (round the name alone it cut into the meta line). Logged items are a list of tint chips; each note is attached to its tracker ("On Run", ended by a real space, so a reader hears "On Run Canal loop", not "RunCanal"). Like is `aria-pressed` and named "Like, 3 likes" (a brick heart when pressed); a read-only figure is text, not a target, read by its hidden words ("4 likes"); replies is named "Replies, 1" with `aria-expanded` and `aria-controls` when the thread is inline, and is a link when it opens the thread's own page. No scores on people. `FeedReplies` is a form with a labelled field ("Reply to Mira") and the one privacy sentence.
+- Accessibility: an `article` labelled by the name heading. With `nameHref` the name is a link, with only `onName` a button; its hit area covers the avatar and the words (44px or more), and its focus ring is drawn round that area (round the name alone it cut into the meta line). Logged items are a list of tint chips; each note is attached to its tracker ("On Run", ended by a real space, so a reader hears "On Run Canal loop", not "RunCanal"). Like is `aria-pressed` and named "Like, 3 likes" (a brick heart when pressed); a read-only figure is text, not a target, read by its hidden words ("4 likes"); replies is named "Replies, 1" with `aria-expanded` and `aria-controls` when the thread is inline, and is a link when it opens the thread's own page. No scores on people. `FeedReplies` is a form with a labelled field ("Reply to Mira") and the one privacy sentence; the field is 15px with a mouse and 16px on touch, so a phone doesn't zoom the page when it takes focus (spec §8).
 
 #### Standings (`Standings.jsx`)
 A challenge's ranking. Artboards: D13; compact in the DD1 rail.
