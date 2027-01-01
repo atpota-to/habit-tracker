@@ -7,8 +7,10 @@
  * month, past the date, met, each checkpoint's state, the words on the head
  * and the page, a challenge's pace, the goal form's round trip (a date and
  * checkpoints only where the goal builds, a measured figure kept as read),
- * the figure movers, Save's blocker, the goal's words with its date, and the
- * lexicon's #checkpoint against the model.
+ * the figure movers, Save's blocker, the goal's words with its date, the
+ * lexicon's #checkpoint against the model, and Counts' This year (P9.4): the
+ * goal it writes with no date picked, what it is read back as, what leaving
+ * it puts back, and where it isn't offered.
  *
  *   node scripts/check-goal-pace.mjs     → exits 0, prints a line per group
  */
@@ -21,7 +23,7 @@ import { figureSpec, goalFigureWords, goalPlanSections, goalRowWords, heroModel,
 import { countFromDay, deriveGoalStatus, goalSeriesDays } from '../src/utils/goals.js'
 import { goalWords, specLine } from '../src/utils/goalText.js'
 import { buildPresetFields, getPreset, PRESETS } from '../src/constants/onboardingPresets.js'
-import { checkpointIssues, formBuilds, goalContext, goalFormFrom, goalFromForm, nextCheckpoint, CHECKPOINT_NAME_MAX } from '../src/utils/goalForm.js'
+import { checkpointIssues, countsPatch, formBuilds, formCanCountFrom, formCounts, formIsYearly, goalContext, goalFormFrom, goalFromForm, nextCheckpoint, yearDays, yearGoal, CHECKPOINT_NAME_MAX } from '../src/utils/goalForm.js'
 import { CHECKPOINT_BLOCKER, createBlocker, goalLineFor, rescaleGoal, settingsBlocker, stepBlocker } from '../src/utils/trackerForm.js'
 import { dateToIso, dayKey, dayStamp, stampDay } from '../src/utils/dates.js'
 import { setUnitsViewer } from '../src/utils/units.js'
@@ -849,6 +851,166 @@ group('Start again: the goal it writes and the words beside it', () => {
   eq([s.checkpoints, s.restart, s.addNext], [null, true, false], 'no checkpoints, Start again, no Add')
   // Running, nothing to start again: no words.
   ok(!('again' in (goalPlanSections(numberTracker(booksGoal()), BOOK_DAYS, { now: NOW }).pace || {})), 'on the way: no again')
+})
+
+/* ==========================================================================
+   This year (P9.4): a yearly goal with no date picked
+   ========================================================================== */
+
+// The form's edits as the editor makes them: a patch over the form.
+const pick = (form, value, now = NOW) => ({ ...form, ...countsPatch(form, value, now) })
+const JAN1 = '2026-01-01T12:00:00.000Z'
+const DEC31 = '2026-12-31T12:00:00.000Z'
+
+group('This year: the year it is', () => {
+  eq(yearDays(NOW), { start: '2026-01-01', end: '2026-12-31' }, 'the year now is in')
+  // The device's own year: half past midnight on 1 January in London.
+  eq(yearDays(new Date('2027-01-01T00:30:00Z')), { start: '2027-01-01', end: '2027-12-31' }, 'the new year from its first minute')
+  eq(yearDays(new Date('2026-12-31T23:30:00Z')), { start: '2026-01-01', end: '2026-12-31' }, 'the old one to its last')
+  // A leap year ends on the 31st as any other; the days are days, not a count.
+  eq(yearDays(new Date('2028-02-29T12:00:00Z')), { start: '2028-01-01', end: '2028-12-31' }, 'a leap year')
+})
+
+group('This year: one pick writes the goal, no date typed', () => {
+  const ctx = { type: 'reach', substrate: 'number', inputMethod: 'value', scale: 0 }
+  // A fresh total: 10 a week, as a number's Reach starts; then in all.
+  const fresh = { ...goalFormFrom({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 10, period: 'week', scope: 'current' }, ctx, { now: NOW }), sumPeriod: 'all' }
+  ok(formCanCountFrom(fresh, ctx), 'a total in all offers Counts')
+  eq(formCounts(fresh, ctx), 'all', 'which starts on Everything')
+  ok(!fresh.yearly && !formIsYearly(fresh, ctx), 'not this year’s yet')
+  const year = pick(fresh, 'year')
+  eq(formCounts(year, ctx), 'year', 'picked: This year')
+  ok(formIsYearly(year, ctx), 'and the form knows it')
+  eq([year.startDate, year.deadline, year.countFrom], ['2026-01-01', '2026-12-31', 'start'], 'the year’s two ends, counting from the first')
+  const g = goalFromForm(year, ctx)
+  eq(g, { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 10, deadline: DEC31, countFrom: 'start', startDate: JAN1 }, 'the goal: in all, from 1 Jan to 31 Dec')
+  ok(!('period' in g) && !('scope' in g), 'no period: the lexicon has no year')
+  ok(P.buildsOverTime(numberTracker(g), g), 'it builds over time, so it has a pace')
+  eq(goalLineFor(g, { substrate: 'number', unit: 'films', scale: 0 }, { now: NOW }), `10 films from ${md(2026, 1, 1)} to ${md(2026, 12, 31)}`, 'its line says both dates')
+  // The engine counts the year only: the day before 1 January is left out.
+  const t = numberTracker(g, { createdAt: '2025-06-01T09:00:00.000Z' })
+  const entries = [day('2025-12-31', 4), day('2026-01-01', 1), day('2026-03-10', 2)]
+  eq(deriveGoalStatus(t, entries, { now: NOW }).current, 3, 'last year’s are not counted')
+  // Picked again it is the same goal, and still remembers what came before.
+  const twice = pick(year, 'year')
+  eq(goalFromForm(twice, ctx), g, 'picked twice: the same goal')
+  eq(twice.yearPrev, year.yearPrev, 'and what it held before is kept')
+  // Picked in another year, that year's.
+  const next = goalFromForm(pick(fresh, 'year', new Date('2027-01-01T12:13:00Z')), ctx)
+  eq([stampDay(next.startDate), stampDay(next.deadline)], ['2027-01-01', '2027-12-31'], 'on 1 January 2027: 2027')
+})
+
+group('This year: read back from a goal, in its own year only', () => {
+  const ctx = { type: 'reach', substrate: 'number', inputMethod: 'value', scale: 0 }
+  const g = yearGoal({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 24 }, NOW)
+  eq(g, { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 24, deadline: DEC31, countFrom: 'start', startDate: JAN1 }, 'yearGoal: the stored goal')
+  eq(yearGoal({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 24, period: 'week', scope: 'current', deadline: 'x', startDate: 'y' }, NOW), g, 'a weekly total made this year’s drops its period and old dates')
+  const form = goalFormFrom(g, ctx, { now: NOW })
+  ok(form.yearly, 'read as this year’s')
+  eq(formCounts(form, ctx), 'year', 'Counts says This year')
+  eq(goalFromForm(form, ctx, g), g, 'and saves back byte for byte')
+  // Dates typed by hand that are the year's ends are the same goal.
+  const byHand = goalFormFrom({ ...g, startDate: '2026-01-01T00:00:00.000Z', deadline: '2026-12-31T00:00:00.000Z' }, ctx, { now: NOW })
+  ok(byHand.yearly, 'an older instant of the same days reads the same')
+  eq(goalFromForm(byHand, ctx).startDate, '2026-01-01T00:00:00.000Z', 'and keeps its stored bytes')
+  // Next year it is last year's plan: the dates it has, its date gone by.
+  const later = goalFormFrom(g, ctx, { now: new Date('2027-01-02T12:00:00Z') })
+  ok(!later.yearly, 'in 2027 it is not this year’s')
+  eq(formCounts(later, ctx), 'start', 'Counts says From a date')
+  eq([later.startDate, later.deadline], ['2026-01-01', '2026-12-31'], 'with the dates it has')
+  const moved = goalFromForm(pick(later, 'year', new Date('2027-01-02T12:00:00Z')), ctx, g)
+  eq([stampDay(moved.startDate), stampDay(moved.deadline), moved.countFrom], ['2027-01-01', '2027-12-31', 'start'], 'This year then moves it to 2027')
+  // Not this year's: another span, or a total counting everything.
+  ok(!goalFormFrom({ ...g, deadline: iso('2026-11-30') }, ctx, { now: NOW }).yearly, 'ending in November: not this year’s')
+  ok(!goalFormFrom({ ...g, startDate: iso('2026-02-01') }, ctx, { now: NOW }).yearly, 'from February: not this year’s')
+  const all = { ...g }
+  delete all.countFrom
+  ok(!goalFormFrom(all, ctx, { now: NOW }).yearly, 'counting everything by 31 Dec: not this year’s')
+  ok(!goalFormFrom({ type: 'streak', cadence: { frequency: 'daily' } }, { ...ctx, type: 'streak' }, { now: NOW }).yearly, 'nor a streak')
+})
+
+group('This year: leaving it puts back what was there', () => {
+  const ctx = { type: 'reach', substrate: 'number', inputMethod: 'value', scale: 0 }
+  const plain = goalFormFrom({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 10 }, ctx, { now: NOW })
+  const shown = (f) => [formCounts(f, ctx), f.startDate, f.deadline]
+  // Everything, This year, Everything: a plain total again.
+  const back = pick(pick(plain, 'year'), 'all')
+  eq(goalFromForm(back, ctx), { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 10 }, 'no date, no start, counting everything')
+  eq([back.deadline, back.startDate, back.countFrom, back.yearly, back.yearPrev], ['', '', 'all', false, null], 'the form as it was')
+  // The choices are a radio group: the arrow keys reach From a date through
+  // This year. It is the same From a date as a press straight on it.
+  const straight = pick(plain, 'start')
+  const through = pick(pick(plain, 'year'), 'start')
+  eq(shown(through), shown(straight), 'through This year or straight: the same')
+  eq(shown(through), ['start', dayKey(NOW), ''], 'from today, with no By when')
+  eq(goalFromForm(through, ctx), goalFromForm(straight, ctx), 'and the same goal')
+  eq(goalFromForm(pick(through, 'all'), ctx), goalFromForm(plain, ctx), 'and on to Everything, the plain total')
+  // A By when typed under Everything survives a look at This year.
+  const dated = { ...plain, deadline: '2026-06-30', startDate: '2026-12-17' }
+  eq(shown(pick(pick(dated, 'year'), 'all')), ['all', '2026-12-17', '2026-06-30'], 'By when and the plan’s start come back')
+  // Dates typed under From a date come back to it, or to Everything.
+  const mine = { ...plain, countFrom: 'start', startDate: '2026-03-01', deadline: '2026-09-30' }
+  eq(shown(pick(pick(mine, 'year'), 'start')), ['start', '2026-03-01', '2026-09-30'], 'the dates typed before are back')
+  eq(shown(pick(pick(mine, 'year'), 'all')), ['all', '2026-03-01', '2026-09-30'], 'or everything, by the date typed')
+  eq(shown(pick(pick(pick(mine, 'year'), 'year'), 'start')), ['start', '2026-03-01', '2026-09-30'], 'picked twice, what was under it is still the first')
+  // A goal read as this year's has its own two dates under it: they stay, now to change.
+  const g = yearGoal({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 24 }, NOW)
+  const stored = goalFormFrom(g, ctx, { now: NOW })
+  const custom = pick(stored, 'start')
+  eq(shown(custom), ['start', '2026-01-01', '2026-12-31'], 'From a date shows the year’s ends')
+  ok(!custom.yearly, 'as dates of its own')
+  eq(goalFromForm(custom, ctx, g), g, 'the same goal until one is moved')
+  eq(goalFromForm({ ...custom, deadline: '2026-11-30' }, ctx, g).deadline, '2026-11-30T12:00:00.000Z', 'and one can be')
+  eq(goalFromForm(pick(stored, 'all'), ctx, g), { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 24, deadline: DEC31, startDate: JAN1 }, 'Everything keeps its By when and stops counting from the start')
+  eq(shown(pick(pick(stored, 'all'), 'year')), ['year', '2026-01-01', '2026-12-31'], 'and This year again is the year')
+  // Checkpoints added under This year on a goal with no plan start today once it is left.
+  const withCp = pick({ ...pick(plain, 'year'), checkpoints: [{ value: '5', date: '' }] }, 'all')
+  eq(withCp.startDate, dayKey(NOW), 'its checkpoints’ plan starts today')
+  eq(goalFromForm(withCp, ctx).startDate, dayStamp(dayKey(NOW)), 'and is stamped')
+  // Without a year in play, the two old choices do what they did.
+  eq(countsPatch(plain, 'all', NOW), { countFrom: 'all' }, 'Everything alone changes one thing')
+  eq(countsPatch(plain, 'start', NOW), { countFrom: 'start', startDate: dayKey(NOW) }, 'From a date starts today')
+  eq(countsPatch({ ...plain, startDate: '2026-10-09' }, 'start', NOW).startDate, '2026-10-09', 'or where the plan already started')
+  eq(countsPatch({ ...mine, deadline: '2026-09-30' }, 'all', NOW), { countFrom: 'all' }, 'and Everything leaves a By when alone')
+})
+
+group('This year: checkpoints are held to the year', () => {
+  const ctx = { type: 'reach', substrate: 'number', inputMethod: 'value', scale: 0 }
+  const year = pick({ ...goalFormFrom({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 24 }, ctx, { now: NOW }), checkpoints: [{ value: '6', date: '2025-12-01' }, { value: '12', date: '2026-03-31' }, { value: '18', date: '2027-01-15' }] }, 'year')
+  eq(checkpointIssues(year, ctx, { now: NOW }), ['early', '', 'late'], 'one before 1 January is early, one after 31 December late')
+  eq(goalFromForm({ ...year, checkpoints: [{ value: '6', date: '2026-03-31' }] }, ctx).checkpoints, [{ value: 6, date: '2026-03-31T12:00:00.000Z' }], 'one inside it is kept')
+})
+
+group('This year: a count’s, a time tracker’s, and where it isn’t offered', () => {
+  // A journal counts notes: no period, Counts always there.
+  const list = { type: 'reach', substrate: 'list', inputMethod: 'note' }
+  const notes = goalFormFrom({ type: 'reach', basis: 'count', targetValue: 50 }, list, { now: NOW })
+  ok(formCanCountFrom(notes, list), 'a count offers Counts')
+  eq(goalFromForm(pick(notes, 'year'), list), { type: 'reach', basis: 'count', targetValue: 50, deadline: DEC31, countFrom: 'start', startDate: JAN1 }, 'a count this year')
+  ok(goalFormFrom(goalFromForm(pick(notes, 'year'), list), list, { now: NOW }).yearly, 'and read back')
+  // A time tracker's hours in all.
+  const time = { type: 'reach', substrate: 'time', inputMethod: 'clock' }
+  const hours = { ...goalFormFrom({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 200 * 3600 }, time, { now: NOW }) }
+  const th = goalFromForm(pick(hours, 'year'), time)
+  eq([th.targetValue, th.deadline, th.countFrom, th.startDate], [200 * 3600, DEC31, 'start', JAN1], '200 hours this year')
+  // A total a week, an average and a reading have no Counts, and a year picked before writes nothing there.
+  const num = { type: 'reach', substrate: 'number', inputMethod: 'value', scale: 0 }
+  const year = pick(goalFormFrom({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 10 }, num, { now: NOW }), 'year')
+  for (const [what, edit] of [['a week', { sumPeriod: 'week' }], ['an average', { aggregation: 'mean' }]]) {
+    const f = { ...year, ...edit }
+    ok(!formCanCountFrom(f, num), `${what}: no Counts`)
+    ok(!formIsYearly(f, num) && formCounts(f, num) === 'all', `${what}: not this year’s`)
+    const g = goalFromForm(f, num)
+    ok(!('deadline' in g) && !('countFrom' in g) && !('startDate' in g), `${what}: none of the year’s dates written`)
+  }
+  ok(!formCanCountFrom({ ...year, aggregation: 'latest' }, num), 'a reading has By when alone')
+  ok(!formIsYearly({ ...year, aggregation: 'latest' }, num), 'and is never this year’s')
+  // Back to a total in all, the year is still picked.
+  ok(formIsYearly({ ...year, sumPeriod: 'week', sumPeriod: 'all' }, num), 'in all again: still This year')
+  // A workout's moving time takes no date, so no year.
+  const shape = { substrate: 'dataset', entryMode: 'workout', sport: 'run', fields: [{ key: 'moving', label: 'Moving time', type: 'duration', unit: 's' }] }
+  const moving = goalContext({ type: 'reach', substrate: 'dataset', inputMethod: 'form', binding: { basis: 'field', key: 'moving', scale: 0, unit: 's' }, spec: shape })
+  ok(!formCanCountFrom({ aggregation: 'sum', sumPeriod: 'all', direction: 'increase' }, moving), 'a workout’s moving time: no Counts')
 })
 
 console.log(`\n${failures ? `${failures} of ${checks} checks failed` : `All ${checks} checks pass`}.`)

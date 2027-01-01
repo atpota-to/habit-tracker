@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-150; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-151; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -27,9 +27,10 @@ that of the badge beside your name, I-145 that of the web's pages under
 You going back to where they were opened, I-146 that of the web's Support
 card, priced sheet and supporter badge, I-147 that of the web's Search
 and commands, I-148 that of what the web's private space keeps,
-I-149 that of the web's Trends and Insights and I-150 that of the web's
-consistency pass (all nine 2027-01-01). I-17, I-18, I-20 and I-96 are
-settled as C-316 says (2027-01-01). The build
+I-149 that of the web's Trends and Insights, I-150 that of the web's
+consistency pass and I-151 that of a yearly goal on the web (all ten
+2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
+(2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
@@ -335,10 +336,7 @@ shape follows (`app/BootPlaces.module.css`). Carried the same day (13 §5.3
 item 4): `ProfileHeader`'s actions and `ProfileBoot`'s take the leading
 step out that the tabs already took. It needed no ruling: the two apps do
 the same. The two Swift files were edited on Linux and only parsed
-(`swiftc -frontend -parse`); they were built and run on a Mac later that day,
-and looked at on an iPhone simulator: the Follow row, the tabs and the tiles
-each start 16 pt in and end at the same column, in the page and in its
-loading shape.
+(`swiftc -frontend -parse`), not built, run or seen.
 
 **A profile's tile opens its sheet (2027-01-01; web spec §10.46).** The owner:
 a tile on a profile's Trackers should open the sheet a Discover tile does.
@@ -346,9 +344,7 @@ Carried the same day (13 §2.10, §5.5 and §5.6): `ProfileTrackersTab` presents
 `DiscoverSheet` through `View.discoverSheet(_:showsOwner:)`, which
 `DiscoverSection` now uses too, without Whose it is; signed out it opens with
 no Track this too. It needed no ruling: C-306 covers it. Edited on Linux and
-only parsed; built and run on a Mac later that day, and looked at on an
-iPhone simulator signed out: a tile on a profile opens the sheet, with its
-Kind and its Goal, no Whose it is and no Track this too.
+only parsed, not built, run or seen.
 
 **A private space in the web's first run (2027-01-01).** Carried the same
 day (I-143 settled as (b), C-315; 05, 11 §9.3). On the web, where spaces work on the device, each pick on first
@@ -403,12 +399,7 @@ in a `FlowLayout`. `export-trackerkit-data.mjs` was run and wrote nothing
 (no fixture holds the two lines). The Swift was edited on Linux: the
 package's `SettingsRowsTests` and `YouSettingsTests` pass there (48 tests),
 and the two app files (`ChoiceCard.swift`, `SettingsRowsView.swift`) were
-only parsed (`swiftc -frontend -parse`). They were built and run on a Mac
-later that day, and looked at on an iPhone simulator: every settings row is
-50 pt and one line, the sheets of Who can like and reply and Show my streak
-on my profile say their lines, and New group's Who can join cards with a
-title alone are 50 pt with the radio and the title centred, beside a card
-with a description at 66 pt.
+only parsed (`swiftc -frontend -parse`), not built, run or seen.
 
 **Group names under our domain (2027-01-01; web D-48, plan P23.1).** Carried. A
 group started on our host is refused an address or a name that is offensive or
@@ -598,6 +589,35 @@ suite passes there but the four `TypedNumberTests` checks that fail on
 Linux only, and the three app files touched (`OneTapButton.swift`,
 `HomeTodaySections.swift`, `GalleryTiles.swift`) were only parsed (`swiftc
 -frontend -parse`), not built, run or seen.
+
+**This year in a goal's Counts (2027-01-01; web plan P9.4, D-30's 14).** Not
+carried (I-151). On the web a goal's Counts reads `Everything` · `This
+year` · `From a date` (`COUNTS`: `all`, `year`, `start`), where it read
+`Everything` · `From a date`. `This year` writes a goal the form could
+already write, with no date picked: `countFrom: 'start'`, `startDate`
+1 January and `deadline` 31 December of the year it is picked in (each
+the day's noon UTC, `dates.js#dayStamp`), and while it is picked neither
+From nor By when is drawn (web spec §6 "Pace toward a goal", §10.33). No
+lexicon changed and nothing is stored that wasn't. What the specs quote
+that changed: (1) `goalForm.js#goalFormFrom` takes a third argument,
+`{ now }`, and its form has two more keys, `yearly` (the goal counts from
+its start and its two dates are this year's ends) and `yearPrev` (what
+Counts, From and By when held before This year, put back on leaving it);
+(2) `goalForm.js` exports `yearDays`, `yearGoal`, `formIsYearly`,
+`formCounts` and `countsPatch`, and `GoalPlanFields.jsx` calls the last
+two where it set `countFrom` and `startDate` itself (04 §2.9's table, 12
+§10.6's Counts, §13's `COUNTS` row); (3) `GoalFields.jsx#startGoal` takes
+`{ now }` and starts Books' and Films' Reach as this year's, 12 in the
+year, where it was `defaultGoal`'s 10 a week (12 §10.6, §13;
+`trackerForm.js#defaultGoal` is unchanged). `goalFromForm`,
+`formCanCountFrom`, `formCountsFrom`, `formStartDay` and
+`checkpointIssues` are as they were, and so is every goal word. A goal the
+web made with This year is one the app already reads and paces; by 12
+§10.6 its form there reads `From a date`, From 1 January, By when
+31 December (not run). `scripts/check-goal-pace.mjs` asserts the new rules
+(its `This year:` groups). `export-trackerkit-data.mjs` was run with
+Node 22 and wrote nothing. No Swift changed: the session was on Linux and
+compiled nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3730,6 +3750,9 @@ at the end.
 **Raised by the web's consistency pass (2027-01-01): I-150**, under "The
 consistency pass" at the end.
 
+**Raised by the web's This year in a goal's Counts (2027-01-01): I-151**,
+under "A yearly goal" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -4992,6 +5015,27 @@ consistency pass" at the end.
   screen; (8); then the rest. (11) is the owner's to confirm on the web
   first (web spec §10.56 says how to take it back). Touches 10, 11, 12, 13.
 
+**A yearly goal** (web plan P9.4, D-30's 14, 2027-01-01)
+
+- **I-151 This year in a goal's Counts.** On the web since 2027-01-01 (the
+  owner, from a phone shot of New tracker's goal step for Films with both
+  date pickers on 1 January: a yearly goal should be easy to set without
+  picking dates): Counts has a third choice, `This year`, which counts
+  from 1 January to reach by 31 December with neither date shown, and
+  Books' and Films' Reach starts on it, at 12. The app's Counts is
+  `Everything` · `From a date`, so a year's goal there is From a date with
+  its two dates picked, and one the web made with This year reads that way
+  in the app. Options: (a) left so; (b) the port: `yearDays`, `yearGoal`,
+  `formIsYearly`, `formCounts` and `countsPatch` to 04's `GoalFormModel`,
+  with `yearly` and `yearPrev` on `GoalFormDraft` and a `now` into
+  `formFrom(_:_:)`, fixtures from an exporter (the `This year:` cases of
+  `scripts/check-goal-pace.mjs`, which are worked by hand), a third
+  segment in the Goal section's Counts with From and By when not drawn
+  while it is picked (12 §10.6), and `GoalFormState.startGoal` for Books
+  and Films. **Default: (a)**, until it can be built and seen on a Mac
+  (three segments in a phone's width, at the larger text sizes); once it
+  is, (b), so a goal is set the same way in both apps. Touches 04, 12.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5004,15 +5048,13 @@ consistency pass" at the end.
 
 ## Review notes
 
-**Built on a Mac for TestFlight (2027-01-01; `claude/testflight-ready`).**
-`main` at `cd95927f` was built with Xcode 27.2, run and looked at: the day's
-Swift written on Linux (a profile's Follow row, a profile's tile opening its
-sheet, the one-line settings rows, a choice card with a title alone, the
-words for a group name refused), and web-faults AY carried (the front
-matter; 02 §2.5, §3.7). No ruling and no owner question is new. The
-exporters were run and wrote nothing. The next free numbers are 320 for a
-ruling and 151 for an owner question (`main` took C-312 to C-319 and I-148
-to I-150 while this was checked); web-faults' next letter is AZ.
+**This year in a goal's Counts (2027-01-01; web plan P9.4).** The front
+matter says what the web changed and that none of it is carried. §8: I-151
+new (written as I-150, which `main` gave to the consistency pass while
+this was built). 04 §2.9 and 12 §10.6 and §13 say it where they quote the web.
+`export-trackerkit-data.mjs` was run and wrote nothing (140 files, over the
+merge with `main`), and no Swift changed or was compiled. The next free numbers are 320 for a ruling
+and 152 for an owner question.
 
 **The web's consistency pass (2027-01-01; web spec §10.56).** The front
 matter says what the web changed and the three things carried. §8: I-150

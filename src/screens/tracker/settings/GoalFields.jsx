@@ -16,11 +16,13 @@
 // Checkpoints (GoalPlanFields.jsx); a time tracker's total in all is typed
 // in hours past a week's, and its checkpoints in hours. A count reads in the
 // tracker's nouns (a journal's notes, a game's matches, a form's rows), and
-// a 1 beside one of it (goalForm.goalUnit).
+// a 1 beside one of it (goalForm.goalUnit). Books and Films read by the year
+// (D-31), so their Reach starts as this year's (P9.4, goalForm.yearGoal): 12
+// from 1 January to 31 December, with no date picked.
 import { useCallback, useId, useMemo, useRef } from 'react'
 import { ChoiceCard, ChoiceGroup, FieldLabel, Segmented, Select, Stepper } from '../../../ui'
 import { useGoalForm } from '../../../hooks/useGoalForm.js'
-import { GOAL_KIND_WORDS, bindingId, bindingOptions, formBuilds, goalContext, goalKindsFor, goalUnit, resolveBinding } from '../../../utils/goalForm.js'
+import { GOAL_KIND_WORDS, bindingId, bindingOptions, formBuilds, goalContext, goalKindsFor, goalUnit, resolveBinding, yearGoal } from '../../../utils/goalForm.js'
 import { deriveGoalStatus } from '../../../utils/goals.js'
 import { defaultGoal, goalLineFor, shapeOf } from '../../../utils/trackerForm.js'
 import { formatNum } from '../../../utils/format.js'
@@ -28,6 +30,7 @@ import { toStored } from '../../../utils/scale.js'
 import { displayToRecord, recordToDisplay } from '../../../utils/figures.js'
 import { formatNumberIn } from '../../../utils/units.js'
 import { isMovingField, isWorkout } from '../../../utils/workout.js'
+import { libraryOf } from '../../../utils/library.js'
 import { formatDurationPadded, hmsToSeconds } from '../../../utils/duration.js'
 import GoalPlanFields from './GoalPlanFields.jsx'
 import s from './Form.module.css'
@@ -106,9 +109,17 @@ function startOn(type, shape, opt) {
   return { type, ...bind, targetValue: real(10), direction: 'decrease', cadence: { frequency: 'daily' } }
 }
 
-/** A goal of `type` to start on, for this tracker's shape (a form's binds its first number; a workout's Reach, a weekly distance). */
-export function startGoal(type, shape) {
+// A book or a film a month: what Books' and Films' Reach starts on.
+const LIBRARY_YEAR = 12
+
+/**
+ * A goal of `type` to start on, for this tracker's shape (a form's binds its
+ * first number; a workout's Reach, a weekly distance; Books' and Films', 12
+ * this year).
+ */
+export function startGoal(type, shape, { now = new Date() } = {}) {
   if (type === 'none') return null
+  if (type === 'reach' && libraryOf(shape)) return yearGoal({ type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: LIBRARY_YEAR }, now)
   if (shape.substrate === 'dataset' && type === 'reach' && isWorkout(shape)) {
     const weekly = defaultGoal('reach', shape)
     if (weekly) return weekly
