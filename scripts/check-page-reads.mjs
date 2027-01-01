@@ -8,7 +8,7 @@
  *     believed before the directory has been asked again, so a person who
  *     moved is found at their new host and their records are never said to be
  *     gone; your own records always ask the directory; a failure is kept by
- *     nobody
+ *     nobody, and a question nobody answers holds up only whoever asked it
  *   services/bskyService.js   profiles the same: one question for a person,
  *     however many parts of a page ask, and the ones it didn't answer asked
  *     again
@@ -225,6 +225,31 @@ await check('what failed is kept by nobody, and your own record asks the directo
   eq(then, ['directory', 'old host', 'directory', 'old host'])
 })
 
+await check('a question nobody will ever answer takes only its own reader with it', async () => {
+  device()
+  let dead = true
+  const asked = network((who, url) => (dead && who !== 'old host' ? new Promise(() => {}) : who === 'directory' ? docAt('old.host') : who === 'bluesky' ? json({ profiles: [{ did: MIRA, handle: 'mira.test' }] }) : record(url)))
+  const { R, B } = await load({ ...RESOLVER, B: 'src/services/bskyService.js' })
+  R.getRecordFromPds(MIRA, 'a.b.c', '1')
+  B.getProfiles([MIRA])
+  await tick()
+  dead = false
+  const inTime = (p) => Promise.race([p, tick(500).then(() => 'still waiting')])
+  eq((await inTime(B.getProfiles([MIRA], { fresh: true })))?.size, 1, 'a Try again is a question of its own')
+  late = 4000
+  eq((await inTime(R.getRecordFromPds(MIRA, 'a.b.c', '1')))?.value, { at: 'old.host' }, 'nor does anyone who comes later wait for it')
+  late = 0
+  eq(asked.slice(2), ['bluesky', 'directory', 'old host'])
+  dead = true
+  const { B: again } = await load({ B: 'src/services/bskyService.js' })
+  again.getProfiles([MIRA])
+  await tick()
+  dead = false
+  late = 4000
+  eq((await inTime(again.getProfiles([MIRA])))?.size, 1, 'a face the same')
+  late = 0
+})
+
 /* --------------------------------------------------------- who they are */
 
 const SERVICE = { B: 'src/services/bskyService.js', V: 'src/utils/appViewService.js' }
@@ -334,6 +359,32 @@ await check('an answer begun early is handed out once, and never an old one, a f
   H.headStart('a', read())
   letGo()
   eq((await H.pickUp('a', read())).n, 8, 'letting go of one leaves the next')
+})
+
+await check('…and one still on its way after a moment is asked for beside it', async () => {
+  const { H } = await load({ H: 'src/utils/headStart.js' })
+  const taken = async (begun, own, age) => {
+    H.headStart('a', () => begun)
+    late = age
+    let asked = false
+    const got = await Promise.race([H.pickUp('a', async () => ((asked = true), own)), tick(500).then(() => ({ n: 'still waiting' }))])
+    late = 0
+    return [got.n, !!got.failed, asked]
+  }
+  const in5 = (a) => tick().then(() => a)
+  const never = new Promise(() => {})
+  const own = { n: 'own' }
+  const no = { failed: true }
+  eq(await taken(in5({ n: 'begun' }), own, 1000), ['begun', false, false], 'a moment')
+  eq(await taken(never, in5(own), 4000), ['own', false, true], 'it never comes')
+  eq(await taken(in5({ n: 'begun' }), never, 4000), ['begun', false, true], 'whichever is first')
+  eq(await taken(in5(no), tick(10).then(() => own), 4000), ['own', false, true], 'but not a failure, while the other may still come')
+  eq(await taken(in5(no), no, 4000), [undefined, true, true], 'both failed')
+  H.headStart('a', async () => ({ n: 'begun' }))
+  await tick()
+  late = 4000
+  eq((await H.pickUp('a', async () => own)).n, 'begun', 'one that is here is the answer')
+  late = 0
 })
 
 await check('replies begun with the entry are the thread’s only for the same reader with the same blocks, and never for a Try again', async () => {

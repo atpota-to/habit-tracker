@@ -3,7 +3,7 @@
 // mirroring how didResolver.js resolves profiles.
 
 import { buildXrpcUrl, getAppViewUrl } from '../utils/appViewService.js'
-import { briefMemory } from '../utils/briefMemory.js'
+import { briefMemory, onTheWay } from '../utils/briefMemory.js'
 import { earlyFetch } from '../utils/earlyFetch.js'
 import { foreign } from '../utils/foreign.js'
 
@@ -34,7 +34,7 @@ export async function searchActorsTypeahead(query, limit = 8, { onError = null }
 }
 
 const profiles = briefMemory() // `${AppView} ${did}` → profile
-const asking = new Map() // the same key → the answer it will be in, on its way
+const asking = onTheWay() // the same key → the answer it will be in, on its way
 
 /** One question: up to 25 people. A Map did -> profile of those it knows, empty when it doesn't come back. */
 async function askProfiles(base, dids) {
@@ -65,7 +65,7 @@ async function askProfiles(base, dids) {
 // (briefMemory.js) and a question on its way is shared, since one page asks
 // about the same person from several places. Someone it doesn't know, and a
 // question that failed, are asked again next time; `fresh` (a Try again) asks
-// whatever is remembered.
+// whatever is remembered or on its way.
 export async function getProfiles(dids = [], { fresh = false } = {}) {
   const unique = [...new Set((dids || []).filter(Boolean))]
   const base = getAppViewUrl()
@@ -75,13 +75,14 @@ export async function getProfiles(dids = [], { fresh = false } = {}) {
   for (const did of unique) {
     const key = `${base} ${did}`
     const held = fresh ? undefined : profiles.get(key)
+    const coming = held || fresh ? undefined : asking.get(key)
     if (held) out.set(did, held)
-    else if (asking.has(key)) answers.add(asking.get(key))
+    else if (coming) answers.add(coming)
     else ask.push(did)
   }
   for (let i = 0; i < ask.length; i += 25) {
     const chunk = ask.slice(i, i + 25)
-    const answer = askProfiles(base, chunk).finally(() => chunk.forEach((did) => asking.delete(`${base} ${did}`)))
+    const answer = askProfiles(base, chunk)
     chunk.forEach((did) => asking.set(`${base} ${did}`, answer))
     answers.add(answer)
   }

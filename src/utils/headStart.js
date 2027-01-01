@@ -13,10 +13,14 @@
 // `read()` answers an object, with `failed` true where it didn't come back,
 // and never throws. An answer is handed out once. What failed before anyone
 // took it is let go of, and so is one nobody has taken in half a minute, so a
-// reader that comes later, and every Try again, asks for itself. The key names
-// everything the answer depends on, whoever is asking included.
+// reader that comes later, and every Try again, asks for itself. One still on
+// its way after a moment (SHARE_MS) may never come: the reader asks beside it,
+// and whichever comes first is the answer. The key names everything the answer
+// depends on, whoever is asking included.
+import { SHARE_MS } from './briefMemory.js'
+
 const LIFE_MS = 30_000
-const begun = new Map() // key → { answer, at }
+const begun = new Map() // key → { answer, at, here }
 
 const old = (e) => {
   const age = Date.now() - e.at
@@ -33,6 +37,7 @@ export function headStart(key, read) {
   mine = { answer: read(), at: Date.now() }
   begun.set(key, mine)
   mine.answer.then((a) => {
+    mine.here = true
     if (a?.failed) letGo()
   })
   return letGo
@@ -41,5 +46,19 @@ export function headStart(key, read) {
 export function pickUp(key, read) {
   const e = begun.get(key)
   begun.delete(key)
-  return e && !old(e) ? e.answer : read()
+  if (!e || old(e)) return read()
+  return e.here || Date.now() - e.at < SHARE_MS ? e.answer : either(e.answer, read())
+}
+
+/** The first of two to come back, or the last where both failed. */
+function either(a, b) {
+  return new Promise((tell) => {
+    let left = 2
+    const heard = (x) => {
+      left -= 1
+      if (!x?.failed || !left) tell(x)
+    }
+    a.then(heard)
+    b.then(heard)
+  })
 }

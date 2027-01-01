@@ -1560,9 +1560,10 @@ rewards that exist).
 `searchActorsTypeahead(query, limit = 8, { onError })` → `[{ did, handle, displayName, avatar }]`
 (empty query → `[]`); `getProfiles(dids)` → `Map<did, { did, handle, displayName, avatar, description }>` (the Bluesky bio, the per-field fallback for `effectiveProfile`; 25 to a
 question, side by side; an answer is remembered for five minutes
-(`utils/briefMemory.js`) and a question on its way is shared; someone it
-doesn't know, or a question that failed, is asked about again; `{ fresh: true }`,
-a Try again, always asks). Wrap the typeahead in
+(`utils/briefMemory.js`) and a question on its way is shared for three
+seconds, so one nobody answers holds up nobody else; someone it doesn't know,
+or a question that failed, is asked about again; `{ fresh: true }`, a Try
+again, always asks). Wrap the typeahead in
 `hooks/useActorSearch.js` (debounced 220 ms, stale-safe, excludes chosen);
 several profiles for a screen: `hooks/useProfiles.js`.
 
@@ -1574,7 +1575,7 @@ several profiles for a screen: `hooks/useProfiles.js`.
 | `listRecordsFromPds(pdsEndpoint, did, collection, { cursor, limit = 100 })` | one raw `listRecords` page `{ records, cursor }` | throws (`err.status` set); one page per call, page with `cursor` yourself. The reader for someone else's whole collection (their check-in occurrences, §3.15). Inside `fromTheirHost`, which hands it `pdsEndpoint` |
 | `resolveDidToHandle(did)` | handle \| null | via the public Bluesky AppView's `getProfile`; caches null forever, even for a transient failure |
 | `resolveHandleToDid(handle)` | DID | via the public Bluesky AppView's `resolveHandle`; throws |
-| `resolvePdsEndpoint(handleOrDid)` | `{ did, pdsEndpoint, didDoc }` | throws; always asks the directory, one question at a time for a DID |
+| `resolvePdsEndpoint(handleOrDid)` | `{ did, pdsEndpoint, didDoc }` | throws; always asks the directory; asked together, it is one question (shared for three seconds, as `getProfiles`') |
 | `fromTheirHost(did, read, { fresh })` | what `read(pdsEndpoint)` answers | their host as remembered for five minutes, else the directory's word. Whatever a remembered host refuses, a missing record included, the directory is asked again before it is believed: someone who moved is read at their new host. A host that failed is forgotten |
 | `fetchDidDocument(did)`, `extractPdsEndpoint(didDoc)` | DID doc; endpoint \| null | did:plc through the PLC helper, did:web through `.well-known/did.json`; other methods throw |
 

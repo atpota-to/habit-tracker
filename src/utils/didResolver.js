@@ -12,7 +12,7 @@
 
 import { buildPlcDirectoryUrl, fetchFromPlcDirectory } from './plcDirectoryService.js'
 import { buildXrpcUrl } from './appViewService.js'
-import { briefMemory } from './briefMemory.js'
+import { briefMemory, onTheWay } from './briefMemory.js'
 import { earlyFetch } from './earlyFetch.js'
 import { foreign } from './foreign.js'
 import { isRecordMissing, isRecordNotFound } from './recordNotFound.js'
@@ -71,23 +71,22 @@ export function extractPdsEndpoint(didDoc) {
 }
 
 const hosts = briefMemory() // hostKey → { did, pdsEndpoint, didDoc }
-const asking = new Map() // hostKey → that, on its way
+const asking = onTheWay() // hostKey → that, on its way
 // By the address asked, so another directory (plcDirectoryService.js) starts with none.
 const hostKey = (did) => (did.startsWith('did:plc:') ? buildPlcDirectoryUrl(did) : did)
 
-/** Ask where a DID's records are. One question at a time for each; a failure is kept by nobody. */
+/** Ask where a DID's records are. Asked together, it is one question; a failure is kept by nobody. */
 function askHost(did, asked = did) {
   const key = hostKey(did)
-  if (asking.has(key)) return asking.get(key)
-  const answer = fetchDidDocument(did)
-    .then((didDoc) => {
-      const pdsEndpoint = extractPdsEndpoint(didDoc)
-      if (!pdsEndpoint) throw new Error(`No PDS endpoint found for ${asked} (${did})`)
-      const found = { did, pdsEndpoint, didDoc }
-      hosts.set(key, found)
-      return found
-    })
-    .finally(() => asking.delete(key))
+  const out = asking.get(key)
+  if (out) return out
+  const answer = fetchDidDocument(did).then((didDoc) => {
+    const pdsEndpoint = extractPdsEndpoint(didDoc)
+    if (!pdsEndpoint) throw new Error(`No PDS endpoint found for ${asked} (${did})`)
+    const found = { did, pdsEndpoint, didDoc }
+    hosts.set(key, found)
+    return found
+  })
   asking.set(key, answer)
   return answer
 }
