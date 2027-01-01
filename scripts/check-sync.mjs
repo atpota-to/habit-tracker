@@ -2334,7 +2334,9 @@ check('a tab slow to send the queue sends none of it over what the other has sen
     let sent = 0
     w.host.before = () => (sent++ ? undefined : way)
     w.host.after = () => {
-      if (answer === 'is lost' && sent === 2) throw xrpc(502, 'down')
+      if (answer !== 'is lost' || sent !== 2) return
+      sent = 3
+      throw xrpc(502, 'down')
     }
     const was = Object.values(hostDays(w.host, water))[0]
     await d.store.stepCounter(d.tracker(water), 1)
@@ -2346,13 +2348,14 @@ check('a tab slow to send the queue sends none of it over what the other has sen
     await tab.store.flush()
     eq(Object.values(hostDays(w.host, water)), [was + 2], 'sent by the other')
     sent = 2
+    const before = w.host.writes.length
     land()
     await slow
-    w.host.after = null
-    eq(Object.values(hostDays(w.host, water)), [was + 1], `it ${answer}`)
     await d.store.flush()
     await d.settle()
-    eq(Object.values(hostDays(w.host, water)), [was + 2], `it ${answer}, and the newer goes again`)
+    w.host.after = null
+    eq(w.host.writes.slice(before).map(([, , , v]) => v.value), [was + 1, was + 2], `it ${answer}, and the newer goes again`)
+    eq(Object.values(hostDays(w.host, water)), [was + 2], `it ${answer}, and the newer is what stays`)
   }
   // So it is with a load between, which finds the newer gone from the queue;
   // and one that never got there leaves alone what is on the host since.
