@@ -1,3 +1,4 @@
+import DashedOutline from '../DashedOutline.jsx'
 import s from './DayBoxes.module.css'
 
 const STATES = ['done', 'missed', 'pending', 'future', 'todo']
@@ -37,7 +38,9 @@ export default function DayBoxes({ days = [], columns = 7, size = 'md', tone = '
       style={{ '--cols': columns }}
     >
       {days.map((d, i) => (
-        <span key={i} className={s.box} data-state={STATES.includes(d) ? d : 'future'} />
+        <span key={i} className={s.box} data-state={STATES.includes(d) ? d : 'future'}>
+          {d === 'pending' && <DashedOutline radius={size === 'sm' ? 4 : 5} />}
+        </span>
       ))}
     </div>
   )

@@ -728,6 +728,23 @@ About (`constants/app.js#APP_STAGE`, `APP_STAGE_LINE`), and the app says
 neither (`docs/ios/app-review.md`, "What review may object to"). No Swift
 changed and no exporter reads either word.
 
+**Today on a board tile (2027-01-01; web spec §10.60).** Carried the same
+day; no ruling, since the app does what the web does. (1) A yes or no's
+streak tile reads `5 day streak` where it read `5 days running`, by the
+goal's cadence: `TrackerPage.streakPeriod(_:)` (`day`, `week`, `month`) is
+asked by `BoardTiles`' tile, its summary and the row's words, and by the page's head
+as before (05's `tileModel`, 12 §4.4). New tracker's preview
+tile says `0 day streak` (`TrackerForm+Preview.swift`). (2) A tile's name is
+15pt on 17pt lines, its head padded 1.5 above and below (`Tile.swift`; 10
+§9.9's Tile). (3) The "still to come" outline is 1.5pt in counted dashes:
+`DashedOutlineGeometry` (TrackerKit, `ChartGeometry.swift`) over the web's
+`ui/dashes.js`, drawn by `dashedOutline(_:in:)` and by `MiniLine`'s hollow
+dot (10 §3.5 and its charts). `export-trackerkit-data.mjs` was run
+with Node 22 and wrote `landing-play-london.json` (the landing's Stretch).
+The package's suite passes on Linux but the four `TypedNumberTests` checks
+that fail there only; the app's files were only parsed
+(`swiftc -frontend -parse`), not built, run or seen.
+
 **Bluesky follows from Friends, and a profile that isn't here yet
 (2027-01-01; web plan P29.1 to P29.3, D-54).** Not carried (I-155). On the
 web, Friends' "You follow them on Bluesky" no longer reads the newest 200
@@ -5301,6 +5318,13 @@ the four `TypedNumberTests` issues, and nothing of the app was compiled.
 I-155 was written as I-152, then as I-154: `main` gave the first to Home,
 with I-153, and the second to the feed's card, while this was built. The
 next free numbers are 322 for a ruling and 156 for an owner question.
+**Today on a board tile (2027-01-01; web spec §10.60).** The front matter
+says what the web changed and what is carried: 05 (`tileModel`'s yes or no,
+New tracker's preview, the sample rows), 10 (the CSS table, MiniBars,
+MiniLine, DayBoxes, Tile, Ledger, the gaps), 11 (the landing's sample) and
+12 (§4.4's tiles, the preview) say the new words and sizes. No ruling and no
+owner question: the next free numbers stay 322 and 155.
+
 **A card that leaves the feed (2027-01-01; web plan P7.13, web spec
 §10.59).** The front matter says what the web changed and that none of it
 is carried. §8: I-154 new (written as I-151, then I-152, then I-153: `main` gave them to

@@ -579,20 +579,26 @@ Plain numbers in; colours from the nearest `data-label`. Every chart is
 `role="img"` with a text alternative: pass `label`, or one is composed from the
 data.
 
+#### DashedOutline (`DashedOutline.jsx`)
+The outline of something still to come: today's day box, tonight's bar, a rating not given yet, a ledger cell. Used by MiniBars, MiniLine, DayBoxes and Ledger; import it from the file (it is not in the barrel).
+- Props: `{ radius = 0 }`, the parent's corner in px (a circle's: half its side or more). It fills its parent, which is positioned, has no border of its own and sets the line's colour as `--dashes`.
+  - An SVG rect, 1.5px, its dashes counted to a whole number round the box (`dashes.js#dashesFor`, pure; `scripts/check-trackers.mjs`), so they are the same in every browser. Never a CSS `dashed` border for this: the browser picks its dash, about 6px at 2px wide, which is four of them round a day box. One `ResizeObserver` sizes them all.
+- Accessibility: `aria-hidden`; the chart or the cell says "not yet" in words.
+
 #### MiniBars (`charts/MiniBars.jsx`)
 A week of amounts as bars. Artboards: D5, DD3 "Run".
 - Props: `{ values: (number|null)[], labels, longLabels, todayIndex, pending = false, max, height = 56, fill = false, tone = 'tint', label, format = (v) => String(v), className }`
-  - `tone`: `'tint'` (a tile) · `'solid'` (a card) · `'dark'` (the check-in). An empty day is a 4px soft stub. `pending` draws today's dashed bar when today has no value: a number is the amount still to come, `true` is half height.
+  - `tone`: `'tint'` (a tile) · `'solid'` (a card) · `'dark'` (the check-in). An empty day is a 4px soft stub. `pending` draws today's dashed bar (DashedOutline) when today has no value: a number is the amount still to come, `true` is half height.
 
 #### MiniLine (`charts/MiniLine.jsx`)
 Ratings or scores as a line with dots. Artboards: D2 context, D5 and DD3 "Mood", DD2 side panel.
 - Props: `{ values: (number|null)[], labels, longLabels, todayIndex, min = 1, max = 5, pending = false, baseline, height = 64, tone = 'tint', label, format = (v) => String(v), className }`
-  - A `null` breaks the line; `pending` draws today's dashed hollow point; `baseline` a dashed reference line. SVG line with a non-scaling stroke; HTML dots stay round at any width.
+  - A `null` breaks the line; `pending` draws today's dashed hollow point (DashedOutline); `baseline` a dashed reference line. SVG line with a non-scaling stroke; HTML dots stay round at any width.
 
 #### DayBoxes (`charts/DayBoxes.jsx`)
 A yes/no streak as day boxes. Artboards: D5 "Meditate", DD3 "Stretch".
 - Props: `{ days: ('done'|'missed'|'pending'|'future'|'todo')[], columns = 7, size = 'md', tone = 'tint', label, noun, className }`; the composed text says "5 of 6 days done", or "steps" when any box is `todo` (`noun` overrides)
-  - Done is filled with `--l-mark`; missed is a 2px outline mixed from the mark (D5's weight, visible in dark); pending is dashed; future is a faint outline; `todo` is a soft filled box for project steps (D5 "Kitchen reno"). 14 days wrap to two rows; `size`: `'sm'` 13px · `'md'` 16px.
+  - Done is filled with `--l-mark`; missed is a 2px outline mixed from the mark (D5's weight, visible in dark); pending is dashed (DashedOutline); future is a faint outline; `todo` is a soft filled box for project steps (D5 "Kitchen reno"). 14 days wrap to two rows; `size`: `'sm'` 13px · `'md'` 16px.
 
 #### Ring (`charts/Ring.jsx`)
 A daily count against its target, "5/8". Artboards: D5, DD3 "Water".
@@ -677,6 +683,7 @@ A linear bar toward a goal. Artboards: D6 hero, DD3 inspector, D16 level; the ti
 A board tile on the label's tint, drawn to fit what it tracks. Artboards: D5, DD3, D15.
 - Props: `Tile({ as = 'div', color, icon, mark, control, title, titleSize = 'md', offProfile = false, offProfileText = ', off your profile', meta, value, unit, valueSize = 'md', note, children, caption, byline, action, href, linkAs, onSelect, linkLabel, pressed, selected = false, size = 'md', span = 1, layout = 'column', className, ...rest })`; `TileSession({ when, rows })` (the last workout); `TileQuote({ text, when })` (the last note)
   - `children` is the one chart (MiniBars, Ring, DayBoxes, MiniLine, TrendLine, HBar, RouteLine on `tone="tint"`, TileSession, TileQuote); `action` is `{ label, icon?, text?, onClick, pressed?, disabled?, busy? }`, one 44px round button; `valueSize`: `'xl'` 44 (D5's wide Run) · `'lg'` 38 (D5's streak) · `'md'` 34 · `'sm'` 28; `size`: `'md'` (150 under 1000px as D5, 140 from 1000px as DD3) · `'lg'` 164 · `'auto'`; `span = 2` takes two grid columns (use a Board); `layout = 'row'` is a wide tile (D5 "Run"). Under 1000px tiles take D5's 26px radius and a half tile's 14px 16px padding. The unit is `--l-ink-deep` ("/ 20 km").
+- A name at `titleSize="md"` is 15px on 17px lines, closer than a row's 20, so one of two lines reads as one name; the head's padding gives the difference back, so a name of one line sits where a row's would.
 - `mark` is the tracker's emoji leading its name on the board's own tiles (a node, since `ui/` can't draw a tracker: `<TrackerGlyph size={14} />`), held to the name's first line; the meta takes what the name leaves, so its words wrap before the name's do. With `icon` it is left out.
 - Someone else's tracker (Discover, a profile's Trackers; `screens/profile/PublicTiles.jsx`): `icon` is the tracker's emoji on a 40px `--surface` chip at the head, the title under it; `control` is one control in the top right corner (a More menu), level with the chip, or with the title's first line when there is no `icon`, its 44px target reaching 14px into the tile's padding so the dots, not the button's box, sit on the content's edge (never put a control in `meta`, which is baseline-aligned text); `titleSize = 'lg'` is the name as the tile's heading (19px display, two lines at most; `'md'` is the 15px label over a figure); `byline` is whose it is, held at the foot above the action, so it and the action are level across a row whatever the words above run to.
 - States: static, linked or selectable (hover), `selected` (a 2px canvas gap and a 4px ink ring: the tile in the inspector). With `onSelect` and `pressed` (true or false) the tile is a toggle: its button carries `aria-pressed` and keeps one name (`linkLabel`), as the landing's Run and Stretch do; left out, the button is a plain one. Without `href`, `onSelect` or `action` a tile is static, a figure to read with no control in it: a tracker's metric tiles (P8.2, `screens/tracker/MetricTiles.jsx`), each its name, figure, note and, toward an at-least target, a `tone="tint"` ProgressBar as its child. The action: pressed (the solid), held (`disabled`: its words in `--dim`, as Button's secondary) and `busy` (Button's spinner over its words, which keep the button's size).
@@ -875,9 +882,6 @@ The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers
   ClockFace are pixel values in module CSS (sizes, not colours).
 - **The unchecked radio ring** uses `--faint`, the nearest token to the
   artboards' grey; a dedicated control-ring token would be cleaner.
-- **Dashed marks** (MiniBars' pending bar, MiniLine's pending dot) use a CSS
-  dashed border, not the artboards' SVG dasharray, so the dash spacing differs
-  slightly.
 - **Sheet** has no drag-to-dismiss; the grabber is decorative. The scroll lock
   sets `overflow: hidden` on `<html>` without scrollbar-gutter compensation,
   so a desktop page with a visible scrollbar can shift slightly while a dialog
