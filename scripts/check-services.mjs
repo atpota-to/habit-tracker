@@ -829,7 +829,7 @@ await check('a listing of several pages is read to its end, and another app’s 
   eq((await Co.listForeignRecords(agent, ME, 'a.b.c', { maxPages: 5 })).capped, false, 'nothing left past the cap')
 })
 
-await check('whether an account is here is its own host’s word, and no answer is never a no (D-54)', async () => {
+await check('whether an account is here is its own host’s word, and no answer is never a no (D-55)', async () => {
   const saved = globalThis.fetch
   const HER = 'did:plc:her'
   let repo = { collections: [] }

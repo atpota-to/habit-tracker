@@ -25,7 +25,7 @@
 // "/" focuses Find people (spec §8): the header's field on desktop, and on
 // a phone it opens the search row under the title.
 //
-// "You follow them on Bluesky" (D-54; DD5's last rail card, BlueskyCard.jsx):
+// "You follow them on Bluesky" (D-55; DD5's last rail card, BlueskyCard.jsx):
 // people you follow on Bluesky who use the app and whom you don't follow
 // here yet, each with Follow, and Follow all, which counts your Bluesky
 // follows here (D-36). The rail's card on desktop, one row over the Following

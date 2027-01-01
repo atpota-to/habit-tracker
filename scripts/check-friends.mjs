@@ -6,7 +6,7 @@
 // streak only when shown) and src/utils/friendsGroups.js (the challenge
 // list's order and figures), src/utils/friendsOccurrences.js (reading other
 // people's check-ins off their PDS, so their cards name them),
-// src/utils/friendsBluesky.js (DD5's "You follow them on Bluesky"; D-54: who
+// src/utils/friendsBluesky.js (DD5's "You follow them on Bluesky"; D-55: who
 // of them is here, Follow all's words, a profile that isn't here yet), the
 // profile tabs utils/permalinks.js routes, and the notification titles'
 // names. Uses the preview fixture
@@ -865,7 +865,7 @@ check('"You follow them on Bluesky": app users you don\'t follow here, the most 
   eq(B.blueskySuggestions({ follows, trackersByDid: new Map(), viewerDid: 'did:me' }), [], 'nobody shown to use the app: no card')
 })
 
-check('Friends and Bluesky (D-54): who is here and who is left to follow, never a guess', () => {
+check('Friends and Bluesky (D-55): who is here and who is left to follow, never a guess', () => {
   const read = { follows: ['did:a', 'did:b', 'did:c', 'did:a', 'did:me', 'did:blocked', 'did:gone'], blocks: [], here: ['did:a', 'did:b', 'did:blocked', 'did:me'] }
   const ask = (over = {}) => B.blueskyHere({ read, settings: { follows: false }, following: new Set(['did:b']), blocked: new Set(['did:blocked']), viewerDid: 'did:me', ...over })
   // Five followed there (once each, never you), two of them here and not
@@ -895,7 +895,7 @@ check('Friends and Bluesky (D-54): who is here and who is left to follow, never 
   ok(B.SUGGEST_MAX === 3 && B.LIST_MAX === 100)
 })
 
-check('Friends and Bluesky (D-54): the words', () => {
+check('Friends and Bluesky (D-55): the words', () => {
   const priya = { displayName: 'Priya Nair' }
   const ben = { displayName: 'Ben Ortiz', handle: 'ben.bsky.social' }
   eq(B.namesLine([priya]), 'Priya Nair')
@@ -936,7 +936,7 @@ check('Friends and Bluesky (D-54): the words', () => {
   for (const w of said) ok(!/[—–]|atproto|AT Protocol|\bPDS\b|'/.test(w), `plain words: ${w}`)
 })
 
-check('Friends and Bluesky (D-54): Follow all is the setting, never a write of a follow', () => {
+check('Friends and Bluesky (D-55): Follow all is the setting, never a write of a follow', () => {
   const src = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
   const followAll = src('src/screens/friends/followAll.js')
   ok(/setBskyGraph\(\{ follows: !!on, blocks \}/.test(followAll), 'it saves the setting, your blocks as they were')

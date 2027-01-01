@@ -135,7 +135,7 @@ const FIRST = ['Ada', 'Bea', 'Cal', 'Dev', 'Eli', 'Fay', 'Gus', 'Hana', 'Ivo', '
 const LAST = ['Abbott', 'Bauer', 'Chen', 'Diaz', 'Evans', 'Fischer', 'Garcia', 'Hughes', 'Ito', 'Jensen', 'Kowalski', 'Lopez', 'Moreau', 'Nakamura', 'Owens', 'Patel', 'Quinn', 'Rossi', 'Silva', 'Tanaka', 'Ueda', 'Vance', 'Weber', 'Xu', 'Young', 'Zhou', 'Adler', 'Brooks', 'Costa', 'Duarte', 'Engel', 'Ferreira', 'Gray', 'Holm', 'Ibarra']
 
 /**
- * Someone on Bluesky who has never used the app (D-54): in the directory,
+ * Someone on Bluesky who has never used the app (D-55): in the directory,
  * with a Bluesky profile and a repo that holds nothing of this app's. Her
  * profile says she isn't here yet, and a Bluesky follow of her (the
  * `bluesky` and `no-follows` variants) counts nowhere.
@@ -1026,7 +1026,7 @@ export function buildSocialFixture(base, now, opts = {}) {
   // account that counts them here (D-36: the `bluesky` variant, which adds a
   // follow of someone who isn't here, and blocks of Tomas and of another).
   // The connected variant already follows everyone on Bluesky: no doubles.
-  // The no-follows variant follows only Greta there, who isn't here (D-54).
+  // The no-follows variant follows only Greta there, who isn't here (D-55).
   const BSKY_FOLLOW = 'app.bsky.graph.follow'
   const variants = String(base.variant || '').split(',').map((v) => v.trim())
   const bskyFollowed = new Set((base.records[BSKY_FOLLOW] || []).map((r) => r.value?.subject))

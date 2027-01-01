@@ -2289,7 +2289,7 @@ await check('bluesky: the edge views over both sources, who is here, an AppView 
   eq(A.accountsHere(new Map(), asked), null, 'no settings row yet: it can’t say')
 })
 
-await check('someone on Bluesky who isn’t here, and an account that follows nobody (D-54)', async () => {
+await check('someone on Bluesky who isn’t here, and an account that follows nobody (D-55)', async () => {
   const BSKY_FOLLOW = 'app.bsky.graph.follow'
   const bskyFollows = (sf) => sf.own.filter((r) => r.collection === BSKY_FOLLOW).map((r) => r.value.subject)
   // Greta: in the directory by name, a Bluesky profile, a repo with nothing of the app's.

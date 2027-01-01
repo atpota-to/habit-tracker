@@ -1,4 +1,4 @@
-// Follow all on Friends (D-54): count your Bluesky follows here, or stop,
+// Follow all on Friends (D-55): count your Bluesky follows here, or stop,
 // with one press. It is Settings' own switch (D-36, trackerStore
 // #setBskyGraph): nothing is copied, your Bluesky blocks stay as they were
 // set, and whoever you unfollowed only here stays unfollowed. `read` is what

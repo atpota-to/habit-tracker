@@ -1,4 +1,4 @@
-// "You follow them on Bluesky" on Friends (D-54; DD5's last rail card):
+// "You follow them on Bluesky" on Friends (D-55; DD5's last rail card):
 // people you follow on Bluesky who use this app and whom you don't follow
 // here yet (hooks/useFriendsBluesky, which Friends calls once and hands to
 // each piece here), and Follow all, which counts your Bluesky follows here

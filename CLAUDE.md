@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-54, all
+- `docs/design/decisions.md`: product decisions D-1 to D-55, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's and D-54's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's and D-55's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -475,7 +475,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `first-run`, `no-trackers` and `no-checkins` are refused). Shortcuts look
   records up (`detail:Run`, `detail:Ride`, `settings:Run/goal`,
   `checkin:evening`, `person:Mira`, `person:Greta` (on Bluesky, never here:
-  D-54), `board:<title>`,
+  D-55), `board:<title>`,
   `space:Rowan/Crew km`, `challenge:Easy rides`, `detail:Mira/Swim`,
   `area:<Name>` an area's page, as `area:Body`); steps run in order (`--click`,
   which presses a choice card such as `A workout` or `Run` by its own name
@@ -512,7 +512,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `bluesky` (with `--social`: the account counts its Bluesky follows and
   blocks here; with `first-run`, the profile step offers them),
   `no-follows` (with `--social`: it follows nobody here, and on Bluesky only
-  someone who isn't here: Friends' empty Following feed says so, D-54),
+  someone who isn't here: Friends' empty Following feed says so, D-55),
   `other-apps` (teal.fm plays, a Bookhive shelf, a Popfeed diary and Semble
   cards in the repo with no tracker counting them: with `first-run`, From
   your other apps; `/trackers/new/details?kind=auto`), …; `first-run` with
@@ -1138,7 +1138,7 @@ Analytics (P27.1, D-52), on the web only: Privacy, "Visits are counted".
 Phase 28 is Trackers grouped by area until you choose (P28.1, P28.2, D-53),
 in both apps, the iOS one written on Linux.
 Phase 29 is the people you follow on Bluesky, from Friends, and a profile
-that isn't here yet (P29.1 to P29.3, D-54), on the web only: "Bluesky
+that isn't here yet (P29.1 to P29.3, D-55), on the web only: "Bluesky
 follows from Friends", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -2135,8 +2135,8 @@ read. iOS has the same (`docs/ios/port/27-bluesky-graph.md`). Preview:
 `--social --variant bluesky`.
 
 **Bluesky follows from Friends, and a profile that isn't here yet** (P29,
-D-54; web only, iOS spec 00's I-155; spec §6 "Friends", "Someone who isn't
-here yet", §10.61). Friends' "You follow them on Bluesky" lists the people
+D-55; web only, iOS spec 00's I-156; spec §6 "Friends", "Someone who isn't
+here yet", §10.62). Friends' "You follow them on Bluesky" lists the people
 you follow on Bluesky who are here and whom you don't follow here yet, out
 of your whole list (`hooks/useFriendsBluesky.js` over `useBskyGraph`, so the
 list is your own repo's and who is here is `accountsHere`'s word; a public
@@ -2216,7 +2216,7 @@ invite to a challenge, open on Bluesky), then Trackers | Check-ins | Badges
 `trackerapp_follow_records` resolved through `getProfiles`) or straight off their
 PDS, and each part says it is coming online while the AppView is dark. An
 account with nothing of this app's in its repo says it isn't here yet in
-place of the tabs (D-54: Bluesky follows from Friends, above). The
+place of the tabs (D-55: Bluesky follows from Friends, above). The
 **supporter badge** reads the public `trackerapp_supporters` view (`did` and
 `status` only, `sql/027`; `feedService.loadSupporterSet`, `hooks/useSupporters.js`) and shows after names
 on feed cards, replies, the leaderboard, You and the profile head

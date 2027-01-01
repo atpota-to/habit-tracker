@@ -29,7 +29,7 @@
 // everything again (as coming back online does). Their followers and
 // following lists wait for it the same way.
 //
-// An account with nothing of this app's in its repo (D-54: its own host's
+// An account with nothing of this app's in its repo (D-55: its own host's
 // word, hooks/useUserProfile's `here`, and nothing of theirs found anywhere
 // else) is not here yet: the page says so once, with Invite them, in place
 // of the tabs, and the head drops its level and counts. Follow stays, so
@@ -757,7 +757,7 @@ function BadgesTab({ lv, who, avState, held = false, waiting = false, blockFaile
 }
 
 /**
- * Someone with nothing of this app's in their repo (D-54): that they aren't
+ * Someone with nothing of this app's in their repo (D-55): that they aren't
  * here yet, what a follow does meanwhile, and your invite link to send them
  * (the share sheet, else the clipboard). Signed out there is nobody to
  * invite as.
@@ -829,7 +829,7 @@ function ProfileView({ did, actor, tab, hint }) {
     if (lv.failed) lv.retry()
     p.retry()
   }
-  // Not here yet (D-54): their host says nothing of this app's is in their
+  // Not here yet (D-55): their host says nothing of this app's is in their
   // repo, and nothing of theirs was found. Until it has said (2.5 s at most),
   // a tab with nothing to show waits rather than say so first.
   const nothing = !p.publicTrackers.length && !p.feed.length && !p.customProfile
