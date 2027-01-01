@@ -52,11 +52,13 @@
  *     again, in the format that keeps it, under the cap; a face is made small
  *   screens/library/Cover.jsx, utils/bskyPictures.js   a cover in a list is the
  *     small copy Bluesky's picture host has of it, for a picture on one of
- *     Bluesky's own hosts alone, then the whole file, then the glyph
+ *     Bluesky's own hosts alone, then the whole file, then the glyph; in a
+ *     sheet, the whole file first
  *   screens/library/BookSheet.jsx, FilmSheet.jsx   a save names the version its
  *     form was made from, so what the other app changed since is refused, never
  *     written over
- *   ui/Avatar.jsx   a small face is the small copy Bluesky has of an avatar
+ *   ui/Avatar.jsx   a small face is the small copy Bluesky has of an avatar, and
+ *     so is a larger one whose whole picture doesn't draw
  *   hooks/useAvatarUrl.js, utils/images.js   a picture imported from Bluesky is
  *     shown from Bluesky's address, or from your host where that doesn't draw,
  *     and a failed lookup of a host isn't kept
@@ -1438,7 +1440,8 @@ await check('a cover in a list: the small copy Bluesky’s picture host has, the
     const small = `https://cdn.bsky.app/img/feed_thumbnail/plain/${ME}/${CID}`
     eq(await asks({ did: ME, blob: blobRef(), thumbnail: true }), [small, getBlobOf(ME), 'a book'], 'on a host of Bluesky’s')
     eq(await asks({ did: MIRA, blob: blobRef(), thumbnail: true }), [getBlobOf(MIRA), 'a book'], 'on any other, its host alone is asked')
-    eq(await asks({ did: ME, blob: blobRef() }), [getBlobOf(ME), 'a book'], 'its own sheet has the whole file')
+    eq(await asks({ did: ME, blob: blobRef() }), [getBlobOf(ME), small, 'a book'], 'its own sheet has the whole file, or what the list drew')
+    eq(await asks({ did: MIRA, blob: blobRef() }), [getBlobOf(MIRA), 'a book'])
     eq(await asks({ url: 'https://images.test/1.jpg', kind: 'film', thumbnail: true }), ['https://images.test/1.jpg', 'a film'], 'an address the record gave is as it is')
     eq(await asks({ thumbnail: true }), ['a book'])
     eq(await asks({ did: ME, blob: blobRef('../../x?y'), thumbnail: true }), [getBlobOf(ME, encodeURIComponent('../../x?y')), 'a book'], 'a name that isn’t a blob’s goes in no address of ours')
@@ -1520,7 +1523,7 @@ await check('a book’s or a film’s form replaces the version it was made from
   }
 })
 
-await check('a face: Bluesky’s 128 px copy up to 44 px, then the one it was given, then the initials', async () => {
+await check('a face: Bluesky’s 128 px copy up to 44 px, then the one it was given, the other way round above, then the initials', async () => {
   const M = await load({ A: 'src/ui/Avatar.jsx', React: 'react' }, DRAWN)
   const at = (preset, end = '') => `https://cdn.bsky.app/img/${preset}/plain/${ME}/${CID}${end}`
   /** What a face asks for, each address failing in its turn. */
@@ -1538,7 +1541,7 @@ await check('a face: Bluesky’s 128 px copy up to 44 px, then the one it was gi
   }
   for (const size of [32, 36, 40, 44]) eq(faces({ size, src: at('avatar') }), [at('avatar_thumbnail'), at('avatar')], `${size}`)
   eq(faces({ src: at('avatar', '@jpeg') }), [at('avatar_thumbnail', '@jpeg'), at('avatar', '@jpeg')], 'the size it takes unsaid')
-  for (const size of [60, 76]) eq(faces({ size, src: at('avatar') }), [at('avatar')], `${size}`)
+  for (const size of [60, 76]) eq(faces({ size, src: at('avatar') }), [at('avatar'), at('avatar_thumbnail')], `${size}: whole, or what a small face drew`)
   // Your own picture on your host, another AppView's, a file just picked, none.
   for (const src of [getBlobOf(ME), `https://cdn.elsewhere.test/img/avatar/plain/${ME}/${CID}`, 'https://cdn.bsky.app.elsewhere.test/img/avatar/x', 'blob:face']) eq(faces({ size: 32, src }), [src])
   eq(faces({ size: 32, src: null }), [])

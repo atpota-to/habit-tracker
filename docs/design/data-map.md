@@ -1815,7 +1815,9 @@ own hosts asks Bluesky's picture host for a small copy first
 (`utils/bskyPictures.js#smallPicture`, null for any other host: no one new
 learns what is read there), then the host. `ui/usePicture.js` goes down the
 addresses as each fails. The browser keeps those small copies; the worker
-keeps only what came from a host.
+keeps only what came from a host. So where the whole picture is wanted (a
+sheet's cover, a face over 44 px) and doesn't draw, as with no connection, the
+small copy the list or a small face drew is tried last.
 
 ### 3.15 Shapes services return
 
@@ -1964,7 +1966,7 @@ hooks call them.
 | `utils/profile.js` | `effectiveProfile`, `DISPLAY_NAME_MAX`, `BIO_MAX` | |
 | `utils/images.js` | §3.14 | NET |
 | `utils/keptPictures.js` | `keptPictureUrl(did, cid)`, `forgetPictures()`, `makeRoom()`, `makeRoomForBuild()` | the pictures the service worker keeps (§5.5); the name of its cache and its keys are `public/sw-pictures.js`'s too (`check-build`) |
-| `utils/bskyPictures.js` | §3.14 | `smallFace(url)`, `ui/Avatar`'s: a Bluesky avatar at 128 px |
+| `utils/bskyPictures.js` | §3.14 | `smallFace(url)`, `ui/Avatar`'s: a Bluesky avatar at 128 px, first up to 44 px, last above |
 | `utils/undrawnPictures.js` | `noteUndrawn(url)`, `isUndrawn(url)`, `onUndrawn(fn)` → off | the picture addresses that didn't draw since the page opened, in memory: `useAvatarUrl` then gives the same picture's address on its owner's host |
 | `utils/richtext.js` | `utf8Len`, `buildRichText`, `externalEmbed`, `clampPostText`, `POST_MAX_GRAPHEMES`, `postBudget`, `hostOf` | the composer's budget (300 graphemes less the mention line) |
 | `utils/og.js` | `ogImageUrl(params)`, `shareUrl({ ref, to, ... })` | URL builders; the functions may not be deployed; `hue` is accepted from older links and ignored |
