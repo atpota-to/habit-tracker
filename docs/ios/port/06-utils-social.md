@@ -1567,8 +1567,8 @@ it the goal, from here: the web keeps it for a link preview's tracker card
 (`pagePreview.js`, D-44), which this app doesn't draw.
 
 **`discoverDetails(row, { now = new Date() })`** (web spec §10.46; the owner,
-2026-12-31): what a press on a Discover tile opens, what Track this too would
-copy, said before you copy it. `v = row.record || {}`, `substrate = row.kind ||
+2026-12-31): what a press on a Discover tile, or on a profile's, opens: what
+Track this too would copy, said before you copy it. `v = row.record || {}`, `substrate = row.kind ||
 v.substrate || 'number'`. It returns `{ ...tileBase(row), description, rows }`:
 
 - `description` = `String(v.description || row.description || '').trim()` (as

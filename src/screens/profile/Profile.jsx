@@ -8,8 +8,9 @@
 // their streak only if they chose to show it (D-10, D-16), followers and
 // following (each a list of its own), Follow and Share. Then Trackers |
 // Check-ins | Badges: their public trackers as tiles, each one a "Track this
-// too" away, with this week's figures (hooks/usePeopleWeek) and Report in its
-// More menu (the one report sheet, screens/moderation); their public
+// too" away, with this week's figures (hooks/usePeopleWeek), Report in its
+// More menu (the one report sheet, screens/moderation) and, at a press,
+// Discover's sheet of what it tracks (friends/DiscoverSheet); their public
 // check-ins as the feed draws them; their level and the badge they wear.
 //
 // Everything here is public, read from the AppView or straight off their
@@ -35,11 +36,11 @@
 // Signed out (a shared link, P6.19, D-22: app/PublicLayout draws the way in)
 // the page reads the same public data and writes nothing: no Follow (in the
 // head or on the people lists), no Track this too and no tile menus
-// (PublicTiles), the cards read only (FriendCard, with no block menu), and
-// More holds only Open on Bluesky. Share stays (the share sheet or the
-// clipboard) and moves up beside More, as Follow's row is gone. A
-// profile is the root of a shared link: Back is nav.js#usePublicBack (on a
-// phone "What is Ethogram?" to the landing, drawn as a text link, on
+// (PublicTiles; a tile's sheet only reads), the cards read only (FriendCard,
+// with no block menu), and More holds only Open on Bluesky. Share stays (the
+// share sheet or the clipboard) and moves up beside More, as Follow's row is
+// gone. A profile is the root of a shared link: Back is nav.js#usePublicBack
+// (on a phone "What is Ethogram?" to the landing, drawn as a text link, on
 // desktop none). Its tabs are views of the one page: a press replaces the
 // address rather than pushing it, so a cold visit stays cold
 // (nav.js#isPushed) and Back never steps through the tabs. Any DID or
@@ -96,7 +97,8 @@ import { levelWords } from '../../utils/levelText.js'
 import { entriesFromItems } from '../../utils/feedItem.js'
 import { stillOnBluesky } from '../../utils/bskyGraph.js'
 import { cardGate, cardWords, clusterItems, decorateAppItem } from '../../utils/friendsFeed.js'
-import { PROFILE_TABS, countWords, isPeopleTab, levelChip, profileTab, streakWords, tileNames, trackerTile } from '../../utils/friendsProfile.js'
+import { PROFILE_TABS, countWords, isPeopleTab, levelChip, profileTab, streakWords, tileLabel, tileNames, trackerTile } from '../../utils/friendsProfile.js'
+import DiscoverSheet from '../friends/DiscoverSheet.jsx'
 import FriendCard from '../friends/FriendCard.jsx'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
 import FeedSkeleton from '../friends/FeedSkeleton.jsx'
@@ -510,6 +512,9 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
   // their activity carries it when the week has none.
   const recent = useMemo(() => entriesFromItems(p.feed), [p.feed])
   const headId = useId()
+  // The tile whose sheet is open, by its tracker's uri.
+  const [detail, setDetail] = useState(null)
+  const detailRow = detail ? p.publicTrackers.find((row) => row.uri === detail) || null : null
   if (!blockFailed && (held || (p.loading && !p.publicTrackers.length && !p.failed.trackers) || (p.publicTrackers.length && week.loading))) {
     return (
       // The tiles' own grid (PublicTiles' Board), so nothing reflows when they land.
@@ -554,7 +559,10 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
           'Report this tracker',
         )
     const menu = report ? <Menu label={`More: report ${names[i]}`} items={[report]} /> : undefined
-    return { row, tile, copy: copies.get(row.uri) || null, menu, name: names[i] }
+    // The button over the tile is named with its figure, as Discover's is with
+    // its kind; a description or a quoted note is too long to be a name.
+    const said = tile.value != null ? tileLabel({ ...tile, title: names[i] }) : names[i]
+    return { row, tile, copy: copies.get(row.uri) || null, menu, name: names[i], onSelect: () => setDetail(row.uri), linkLabel: `${said}. See what it tracks` }
   })
   return (
     <section aria-labelledby={headId}>
@@ -562,6 +570,8 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
         Public trackers
       </h2>
       <PublicTiles labelledBy={headId} tiles={tiles} />
+      {/* Whose it is goes unsaid: this is their profile. */}
+      <DiscoverSheet row={detailRow} copy={detailRow ? copies.get(detailRow.uri) || null : null} showOwner={false} onClose={() => setDetail(null)} />
     </section>
   )
 }

@@ -1,7 +1,9 @@
 // Someone's public trackers on their profile (docs/ios/port/
 // 13-screens-social-you.md §5.5; `TrackersTab` in
 // `src/screens/profile/Profile.jsx`; artboard D15): a tile each with what this
-// week says, Track this too on it, and Report behind its dots.
+// week says, Track this too on it, and Report behind its dots. A press on one
+// opens the sheet Discover's do (`DiscoverSheet`, §2.10), which leaves out
+// whose it is: this is their profile.
 
 import SwiftUI
 import TrackerKit
@@ -15,6 +17,8 @@ struct ProfileTrackersTab: View {
     @Environment(\.services) private var services
     @Environment(\.storeClock) private var clock
     @Environment(\.isSignedOut) private var isSignedOut
+    /// The tile whose sheet is open.
+    @State private var detail: DiscoverSheet.Open?
 
     var body: some View {
         let blocks = page.blocks, rows = page.publicTrackers
@@ -33,6 +37,7 @@ struct ProfileTrackersTab: View {
                 MinuteClock { now in PublicTilesGrid(label: "Public trackers", tiles: tiles(rows, now: now)) { trackThisToo?.copy($0) } }
             }
             .accessibilityElement(children: .contain)
+            .discoverSheet($detail, showsOwner: false)
         }
     }
 
@@ -43,7 +48,9 @@ struct ProfileTrackersTab: View {
             let tile = FriendsProfile.trackerTile(
                 row, entries: page.entries(for: row), now: now, partial: page.isWeekPartial, dates: dates, locale: clock.locale,
                 viewer: store.unitsViewer)
-            return PublicTile(row: row, tile: tile, name: name, more: report(row, title: tile.title, name: name))
+            return PublicTile(
+                row: row, tile: tile, name: name, more: report(row, title: tile.title, name: name),
+                target: .perform { detail = DiscoverSheet.Open(row: row) }, linkLabel: DiscoverPage.opens(name))
         }
     }
 

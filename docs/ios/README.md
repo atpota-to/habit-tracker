@@ -3572,6 +3572,16 @@ What the research could not confirm without Xcode, and what the build found:
     functions answer as they did, so no fixture changed.
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers: C-311 and I-144.
+- 2027-01-01 (Linux cloud session, no Xcode), a profile's tile opens its sheet (web spec §10.46):
+  - The owner: on a profile, Track this too should work as it does on Discover, where a tile opens a sheet of its
+    details. Carried with the web's change: `ProfileTrackersTab` presents `DiscoverSheet` through a new
+    `View.discoverSheet(_:showsOwner:)`, which `DiscoverSection` uses in place of its own code; Whose it is is left
+    out on a profile; signed out the sheet has no foot and no line about a copy (13 §2.10, §5.5, §5.6).
+  - New tests: `ProfileTests.testATilesSheet`, and a step in `PublicPagesUITests.testAProfile`.
+  - The six Swift files were only parsed (`swiftc -frontend -parse`): not built, not run, not seen. First on a Mac:
+    build, then `ProfileTests`, `PublicPagesUITests` and `FriendsUITests` (its `testADiscoverTilesSheet` covers the
+    code that moved), and look at the sheet signed out, which has no foot.
+  - TrackerKit is unchanged and no exporter was run. The next free numbers: C-311 and I-144.
 - 2027-01-01 (Linux cloud session, no Xcode), one-line settings rows, a choice card with a title alone, and the
   badge beside your name (web spec §10.49, §10.50):
   - The owner, from phone shots of the web: the badge worn on You sat on a line of its own under a long name; a
