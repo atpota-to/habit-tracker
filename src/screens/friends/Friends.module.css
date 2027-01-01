@@ -229,6 +229,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  /* For a card that leaves or arrives (ui/Presence): the gap goes with it. */
+  --presence-gap: 10px;
   min-width: 0;
 }
 
@@ -520,6 +522,7 @@
 
 .main .feed {
   gap: 14px;
+  --presence-gap: 14px;
 }
 
 /* ---- The rail ---- */

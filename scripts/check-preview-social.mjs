@@ -2538,7 +2538,9 @@ addEventListener('popstate', async () => {
         }
         const root = fileURLToPath(new URL('..', import.meta.url))
         const files = readdirSync(`${root}/src`, { recursive: true }).filter((f) => /\.jsx?$/.test(f))
-        eq(files.filter((f) => readFileSync(`${root}/src/${f}`, 'utf8').includes('requestIdleCallback(')), ['app/screens.jsx'], 'who asks for idle time')
+        // app/visits.js asks too (D-52), only at the app's own address, so
+        // never in the harness; the hold would stop it as it stops the other.
+        eq(files.filter((f) => readFileSync(`${root}/src/${f}`, 'utf8').includes('requestIdleCallback(')).sort(), ['app/screens.jsx', 'app/visits.js'], 'who asks for idle time')
         ok(/if \(opts\.steps\.length && !opts\.motion\) await context\.addInitScript\(holdPreloading\)/.test(readFileSync(`${root}/scripts/preview/shoot.mjs`, 'utf8')), 'shoot.mjs holds it for steps')
       })
       // --focus-walk (a11y.mjs#focusWalk) on a page with every kind of ring

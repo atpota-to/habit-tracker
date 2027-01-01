@@ -183,7 +183,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 319 rulings (§7, C-1 to C-319). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-320, and a new question I-152.
+   free number, C-320, and a new question I-153.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2183,7 +2183,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 151 (I-1 to I-151), each with its options, the
+`00-conventions.md` §8 lists 152 (I-1 to I-152), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2208,6 +2208,14 @@ stands on its default until you answer. These matter most:
   over Trackers. Not carried: each is a view's drawing, to be built and
   seen on a Mac. What it changed in rules and words is carried, in the
   package.
+- **I-152 Your own check-in deleted, or taken off your profile, in the
+  feed** (web plan P7.12, web spec §10.57, 2027-01-01): on the web the
+  card leaves Friends' feed at once, whatever the index still answers,
+  closing up as the cards under it move up, and Undo brings it back. Not
+  carried: the app's feed drops the rows of a tracker that is gone or off
+  your profile, not a deleted entry's, so its card should stand until the
+  feed is read again (not run). Left so until the rule and the motion can
+  be built and seen together on a Mac.
 - **I-151 This year in a goal's Counts** (web plan P9.4, D-30's 14,
   2027-01-01): on the web a goal's Counts reads `Everything` · `This year` ·
   `From a date`, and This year is a yearly goal with no date to pick, from
@@ -3779,3 +3787,16 @@ What the research could not confirm without Xcode, and what the build found:
   - `export-trackerkit-data.mjs` was run and wrote nothing (135 files; again over the merge with `main`, 140 files).
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-150, the consistency pass): C-320 and I-152.
+- 2027-01-01 (Linux cloud session, no Xcode), a card that leaves the web's feed (web plan P7.12, web spec §10.57):
+  - The owner, with two phone shots of the web's Friends feed: a check-in deleted from its card's More stayed in the
+    feed under "Entry deleted". The index's row of it stood on after the store had let go of the entry. On the web your
+    own rows now ask the store (`feedItem.js#ownRowGone` over `state/deletedHere.js`), so one deleted here or taken off
+    your profile leaves at once, its card closes up (`ui/Presence`) and Undo brings it back.
+  - Not carried: the app's `FriendsFeedModel.goneFromProfile` goes by the tracker alone, so a deleted entry's card
+    should stand there until the feed is read again (not run), and a check-in taken off by itself keeps its card.
+    `00-conventions.md`'s front matter says what changed, 13's More menu on your own card says it where it quotes the
+    web, and I-152 is the owner's question (default: left so, until the rule and the motion can be built and seen
+    together on a Mac).
+  - `export-trackerkit-data.mjs` was run and wrote nothing.
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers, with what `main` had taken meanwhile (I-151, This year): C-320 and I-153.

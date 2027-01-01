@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-151; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-152; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -28,7 +28,8 @@ You going back to where they were opened, I-146 that of the web's Support
 card, priced sheet and supporter badge, I-147 that of the web's Search
 and commands, I-148 that of what the web's private space keeps,
 I-149 that of the web's Trends and Insights, I-150 that of the web's
-consistency pass and I-151 that of a yearly goal on the web (all ten
+consistency pass, I-151 that of a yearly goal on the web and I-152 that of
+a card leaving the web's feed (all eleven
 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -618,6 +619,32 @@ web made with This year is one the app already reads and paces; by 12
 (its `This year:` groups). `export-trackerkit-data.mjs` was run with
 Node 22 and wrote nothing. No Swift changed: the session was on Linux and
 compiled nothing.
+
+**A card that leaves the feed (2027-01-01; web plan P7.12, web spec
+§10.57).** Not carried (I-152). On the web's Friends feed a check-in of
+your own that you delete, or take off your profile, from its card's More
+leaves at once, whatever the AppView still answers, and its card closes up
+(240ms; the cards under it move up), Undo opening its place again. What
+the specs quote that changed: (1) `utils/feedItem.js` exports
+`ownRowGone(item, { did, trackers, entriesByTracker, gone })`, which
+`hooks/useFriendsFeed.js` asks of each of the AppView's rows before
+`mergeOwnItems`: true of a row of yours whose entry the store holds off
+your profile, whose entry this page deleted this session
+(`state/deletedHere.js`, new: the public at-uris the store's enqueue saw
+deleted and not put back, in memory), or whose tracker is deleted here or
+off your profile; never of a row the store doesn't hold and didn't delete
+(13's friend card, `FriendsFeedModel.goneFromProfile`, which goes by the
+tracker alone); (2) the toast after `Take {who} off your profile` carries
+`Undo` (6 s, so a toast with an action's 8), which calls
+`setEntryVisibility(…, 'public')`; the toast after `Make {who} public` is
+as it was (13's More menu on your own card quotes both as 4 s with no
+action); (3) `ui/Presence` and `utils/listPresence.js`, new, draw a feed
+card leaving and arriving; a card re-keyed by losing its first entry stays
+the card on the page. `myFeedItems`, `entryOnProfile`, `mergeOwnItems` and
+`clusterItems` are as they were, so `FriendsFeed`, `FeedItem` and their
+fixtures hold. `scripts/check-friends.mjs` asserts the new rules.
+`export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
+Swift changed: the session was on Linux and compiled nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3753,6 +3780,9 @@ consistency pass" at the end.
 **Raised by the web's This year in a goal's Counts (2027-01-01): I-151**,
 under "A yearly goal" at the end.
 
+**Raised by a card leaving the web's feed (2027-01-01): I-152**, under "A
+card that leaves the feed" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -5036,6 +5066,35 @@ under "A yearly goal" at the end.
   (three segments in a phone's width, at the larger text sizes); once it
   is, (b), so a goal is set the same way in both apps. Touches 04, 12.
 
+**A card that leaves the feed** (web plan P7.12, web spec §10.57, 2027-01-01)
+
+- **I-152 Your own check-in deleted, or taken off your profile, in the
+  feed.** On the web since 2027-01-01 (the owner, with two shots of
+  Friends' All: "When I delete an item in a feed like this, the item
+  doesn't optimistically go away. It should animate away, and the feed
+  should reorder nicely"): the AppView's row of an entry of yours yields to
+  the store, so one deleted on this device, or taken off your profile,
+  leaves the feed at once; its card closes up and the cards under it move
+  up; Undo (on both toasts now) opens its place again. The app drops the
+  page's rows of a tracker that is gone or off your profile
+  (`FriendsFeedModel.goneFromProfile`) and nothing for a deleted entry, so
+  its card should stand there, without its More, until the feed is read
+  again, as the web's did (not run); a check-in taken off by itself keeps
+  its card and its `Make it public`, by that model's own note, and its
+  toast has no Undo. Options: (a) left so; (b) the port: a set of the
+  public records the store's enqueue saw deleted this session and not put
+  back (the web's `state/deletedHere.js`), `FeedItem.ownRowGone` held to
+  the web's by a fixture from `scripts/check-friends.mjs`'s cases, asked in
+  `FriendsFeedModel.merged` in place of `goneFromProfile`'s filter (which
+  it contains), `Undo` on the off-your-profile toast, and the feed's
+  `ForEach` animated on removal and insertion (a card's identity its
+  entries, so one that loses its first entry stays the same card), still
+  under Reduce Motion; (c) (b) without the entry's own visibility, so a
+  check-in taken off by itself keeps its card as now. **Default: (a)**,
+  until it can be built and seen on a Mac; then (b), so a delete reads the
+  same in both apps. The rule alone could be ported and tested on Linux,
+  and was left with the drawing so the two arrive together. Touches 06, 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5047,6 +5106,14 @@ under "A yearly goal" at the end.
 ---
 
 ## Review notes
+
+**A card that leaves the feed (2027-01-01; web plan P7.12, web spec
+§10.57).** The front matter says what the web changed and that none of it
+is carried. §8: I-152 new (written as I-151, which `main` gave to This year
+while this was built). 13's More menu on your own card says it where it
+quotes the web. `export-trackerkit-data.mjs` was run and wrote nothing, and
+no Swift changed or was compiled. The next free numbers are 320 for a
+ruling and 153 for an owner question.
 
 **This year in a goal's Counts (2027-01-01; web plan P9.4).** The front
 matter says what the web changed and that none of it is carried. §8: I-151
