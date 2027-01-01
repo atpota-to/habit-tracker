@@ -108,23 +108,23 @@ public enum SettingsRows {
         case legal(LegalPage)
     }
 
+    /// One line: its title and its value, nothing under them. What a choice
+    /// reaches, or leaves public, is said in the sheet the row opens.
     public struct Row: Sendable, Hashable, Identifiable {
         public var id: RowID
-        public var subtitle: String?
         /// "" while there is nothing to print: not loaded, not known, or none.
         public var value: String
 
-        public init(_ id: RowID, _ value: String = "", subtitle: String? = nil) {
+        public init(_ id: RowID, _ value: String = "") {
             self.id = id
             self.value = value
-            self.subtitle = subtitle
         }
 
         public var group: Group { id.group }
         public var title: String { id.title }
         public var opens: Opens { id.opens }
 
-        /// The row said whole; its subtitle is the hint.
+        /// The row said whole.
         public var label: String { value.isEmpty ? title : "\(title), \(value)" }
     }
 
@@ -238,13 +238,11 @@ public enum SettingsRows {
             rows.append(Row(.pause, YouSettings.pauseWord(pause, now: now, cal: cal, locale: locale)))
         }
         rows.append(Row(.visibility, mine(YouSettings.visibilityWord(i.startsAs))))
-        // The default reaches new trackers only (docs/MODERATION.md §2), so the row says its scope.
-        rows.append(Row(.engagement, mine(YouSettings.engagementWord(YouSettings.engagementOf(i.preferences))),
-                        subtitle: YouSettings.engagementScope))
+        // The default reaches new trackers only (docs/MODERATION.md §2): its sheet says so.
+        rows.append(Row(.engagement, mine(YouSettings.engagementWord(YouSettings.engagementOf(i.preferences)))))
         // With no check-ins there is no streak to show; the row comes with the first one.
         if !known || count > 0 {
-            rows.append(Row(.streak, mine(YouSettings.onOffWord(YouSettings.showStreakOf(i.preferences))),
-                            subtitle: YouSettings.streakHonesty))
+            rows.append(Row(.streak, mine(YouSettings.onOffWord(YouSettings.showStreakOf(i.preferences)))))
         }
         // On You only where they work (no dead end there); Settings always has it, so the reason stays reachable.
         if i.full || i.spaces.supported { rows.append(Row(.spaces, SpacesView.spacesRowValue(i.spaces))) }

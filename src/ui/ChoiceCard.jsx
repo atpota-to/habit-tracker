@@ -12,7 +12,8 @@
 // chooses it and a radio group's arrow keys come from the platform. The
 // input's name is the title (aria-labelledby); the description is its
 // description (aria-describedby). Selected is a 2px ink inset ring and, for a
-// radio, a filled dot.
+// radio, a filled dot. A row with a title and no description is as tall as
+// the title needs, the dot and the title centred in it.
 //
 // Props
 //   type         'radio' (default) | 'checkbox'
@@ -103,6 +104,7 @@ const ChoiceCard = forwardRef(function ChoiceCard(
         checked && s.checked,
         disabled && s.disabled,
         align === 'center' && s.center,
+        row && !description && s.titleOnly,
         className,
       )}
     >

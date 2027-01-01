@@ -2471,7 +2471,9 @@ D7 (kinds), D9 (goals), D10, D14 (Count it with), DD4.
   plus a managed form `ChoiceGroup(legend:, selection: Binding<V>)` /
   `(selection: Binding<Set<V>>)` that drives its cards by value.
   `DesignSystem/Choosing/ChoiceCard.swift`, `ChoiceGroup.swift`.
-- Row layout (D9, D10, D14): `sunken`, radius 22, min height 62, padding 12/16,
+- Row layout (D9, D10, D14): `sunken`, radius 22, min height 62 (a card
+  with a title and no description: 50, `Size.rowHMin`, the radio, the title
+  and the badge centred on it; web spec §10.50, 2027-01-01), padding 12/16,
   gap 12; a 22pt radio (ring 2pt `faint` on `surface`; chosen: a 7pt `ink`
   ring = filled dot) or a 22pt checkbox (ink); title 16/22 at 800 (with an
   optional icon: in a 22pt `l.solid` rounded square, radius 7, icon 13pt

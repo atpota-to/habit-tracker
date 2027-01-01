@@ -2736,7 +2736,7 @@ viewer DID. What makes it work:
     DID.
   - `SyncStatus` and `FollowButton` draw nothing, `OverlayHost` refuses
     `compose`, `log` and `report` (§5.3), `screens/profile/PublicTiles.jsx#PublicTile` has no
-    action, and `reportItem` returns null with no viewer.
+    action, its sheet (`screens/friends/DiscoverSheet.jsx`) neither, and `reportItem` returns null with no viewer.
   - `cardGate` and `useThread` answer `{ allowed: false, reason: '' }` with
     no viewer (no Like, no reply field, no line about who may respond), and
     `toggleLike` and `reply` return before anything; `canEngage` with no
@@ -3061,7 +3061,7 @@ before.
 | Activity, paged; cards grouped by check-in | `loadUserFeed`; `useFriendsOccurrences` (§3.15) | AV, PDS |
 | Their week and check-in streak (the streak only when their `preferences.showStreak`) | `hooks/usePeopleWeek.js` (their week from `loadUserFeed`, AV), `hooks/usePeopleStreak.js` (their check-ins off their PDS); `utils/friendsProfile.js` (`trackerTile`, `bestStreak`, `streakWords`) | AV, PDS |
 | Their form rows on the Check-ins tab and the tiles: public columns only (P8.3) | `loadUserFeed` items through `feedItem.js#broadcastItemFields`, `entriesFromItems` | AV |
-| Their public trackers, Track this too | `loadPublicTrackers`; `screens/profile/PublicTiles.jsx` over `screens/friends/trackToo.js#trackThisToo` (§3.4) | AV, OFF |
+| Their public trackers, Track this too; a press on a tile opens Discover's sheet of what it tracks (§6.9), without Whose it is | `loadPublicTrackers`; `screens/profile/PublicTiles.jsx` over `screens/friends/trackToo.js#trackThisToo` (§3.4); `screens/friends/DiscoverSheet.jsx` (`showOwner={false}`) over `friendsProfile.js#discoverDetails` | AV, OFF |
 | Invite to a challenge | the challenge create flow with the invitee | |
 | Report, block, unblock; blocked state hides everything. Someone who blocked you: "This profile isn't available", and their week, streak and level aren't read; a block read that failed holds every part on its failed state, with Try again | `openReport`, `blockUser`, `unblockUser`, `blocks`; `useBlockedBy(viewerDid, owner)` (§3.2) | OFF, BFF, AV |
 | Open on Bluesky (the More menu) | `https://bsky.app/profile/<handle>` | |

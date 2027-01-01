@@ -28,12 +28,6 @@
   }
 }
 
-/* A settings row's title stays 16/700 (D16) when a subtitle is under it;
-   ListRow lifts a titled-and-subtitled row to 800 for D12's lists. */
-.rowTitle {
-  font-weight: var(--fw-bold);
-}
-
 /* ---- inside a sheet ----
    Notes and buttons in a sheet's body start where its title and description
    do (the sheet head's 6px inset); choice cards keep the full width. */
