@@ -330,7 +330,10 @@ shape follows (`app/BootPlaces.module.css`). Carried the same day (13 §5.3
 item 4): `ProfileHeader`'s actions and `ProfileBoot`'s take the leading
 step out that the tabs already took. It needed no ruling: the two apps do
 the same. The two Swift files were edited on Linux and only parsed
-(`swiftc -frontend -parse`), not built, run or seen.
+(`swiftc -frontend -parse`); they were built and run on a Mac later that day,
+and looked at on an iPhone simulator: the Follow row, the tabs and the tiles
+each start 16 pt in and end at the same column, in the page and in its
+loading shape.
 
 **A private part made elsewhere during a load (2027-01-01; web #212,
 web-faults AY).** The web's load deletes a part whose tracker or folder is
@@ -352,7 +355,9 @@ Carried the same day (13 §2.10, §5.5 and §5.6): `ProfileTrackersTab` presents
 `DiscoverSheet` through `View.discoverSheet(_:showsOwner:)`, which
 `DiscoverSection` now uses too, without Whose it is; signed out it opens with
 no Track this too. It needed no ruling: C-306 covers it. Edited on Linux and
-only parsed, not built, run or seen.
+only parsed; built and run on a Mac later that day, and looked at on an
+iPhone simulator signed out: a tile on a profile opens the sheet, with its
+Kind and its Goal, no Whose it is and no Track this too.
 
 **A private space in the web's first run (2027-01-01).** Not carried
 (I-143). On the web, where spaces work on the device, each pick on first
@@ -410,7 +415,12 @@ in a `FlowLayout`. `export-trackerkit-data.mjs` was run and wrote nothing
 (no fixture holds the two lines). The Swift was edited on Linux: the
 package's `SettingsRowsTests` and `YouSettingsTests` pass there (48 tests),
 and the two app files (`ChoiceCard.swift`, `SettingsRowsView.swift`) were
-only parsed (`swiftc -frontend -parse`), not built, run or seen.
+only parsed (`swiftc -frontend -parse`). They were built and run on a Mac
+later that day, and looked at on an iPhone simulator: every settings row is
+50 pt and one line, the sheets of Who can like and reply and Show my streak
+on my profile say their lines, and New group's Who can join cards with a
+title alone are 50 pt with the radio and the title centred, beside a card
+with a description at 66 pt.
 
 **Group names under our domain (2027-01-01; web D-48, plan P23.1).** Carried. A
 group started on our host is refused an address or a name that is offensive or
@@ -4755,6 +4765,15 @@ under "You" at the end.
 ---
 
 ## Review notes
+
+**Built on a Mac for TestFlight (2027-01-01; `claude/testflight-ready`).**
+`main` at `cd95927f` was built with Xcode 27.2, run and looked at: the day's
+Swift written on Linux (a profile's Follow row, a profile's tile opening its
+sheet, the one-line settings rows, a choice card with a title alone, the
+words for a group name refused), and web-faults AY carried (the front
+matter; 02 §2.5, §3.7). No ruling and no owner question is new. The
+exporters were run and wrote nothing. The next free numbers stay 311 for a
+ruling and 147 for an owner question; web-faults' next letter is AZ.
 
 **Support the app on the web (2027-01-01; web plan P18.8, D-47).** The front
 matter says what the web changed and that none of it is carried. §8: I-146

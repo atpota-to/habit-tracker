@@ -21,7 +21,8 @@ five things only the native app has:
 - **Supporting the app** with an App Store subscription through StoreKit
   (24-supporters-storekit.md). The web keeps Stripe and Patreon.
 
-**Status (2026-12-30): the app is built.** Every item of the
+**Status (2027-01-01): the app is built, and its first TestFlight build waits only
+on the owner's Apple Account.** Every item of the
 [build plan](#build-plan) is done but the parts only the owner can do: the
 https sign-in callback on a real host (S0.6, I-61, I-100), universal links
 (I-7) and App Store Connect with its sandbox and TestFlight (F7.4). What
@@ -35,41 +36,23 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   built on 27 and 28 December. Two changes written that week in cloud sessions
   with no Mac, your Bluesky follows and blocks and emoji and any colour, were
   built with Xcode for the first time on 28 December.
-- **Tests.** The last whole run, on 30 December 2026, over `349a8a6d` with D-38 and
-  that day's fixes on top. The package: 6,063 tests in 499 suites, all passing on
-  macOS. `TrackerTests`: 1,029 in 117, none failed: 1,026 passed on an
-  iPhone 17 and 1,020 on an iPad Air 11, and the rest were skipped (3 need the real
-  language model, and 6 more are for a phone). `TrackerUITests`: 349, in 38
-  classes, none failed: 341 passed on each, and 8 are for the other and were skipped.
-  The Friends feed's last fixes came after that run of `TrackerUITests`: `FriendsUITests`
-  (9, one of them for a phone) passed again over them on both, as did the
-  package's tests and `TrackerTests`.
-  Someone else's tracker's tile came on 31 December, from the web's `e49254e4`,
-  and the same day a Discover tile was cut to its kind and given a sheet. None
-  was followed by a whole run: after the last `TrackerTests` (1,032 in 117)
-  passed, and of `TrackerUITests` the five classes that draw the tile and the
-  gallery's tiles audit, on both (the session log has which).
-  The board first, the boot screen's sidebar and two widgets came that day too:
-  the package (6,076 in 500) and `TrackerTests` (1,036 in 117, on both) ran
-  whole over them, and fifteen classes of `TrackerUITests` (the session log has
-  which, and on what). That evening `main` was merged in twice and the branch
-  into `main`: after it the package (6,158 in 505) and `TrackerTests` (1,037 in
-  117 on both over the first merge, 1,037 in 117 on the iPhone over the second) ran
-  whole, with six classes of `TrackerUITests` on the iPhone and four on the iPad
-  (the session log's last entry).
+- **Tests.** The last whole run, on 1 January 2027, over `main` at `f04768d3` with
+  that day's part sweep (web-faults AY) on top, on `claude/testflight-ready`. The
+  package: 6,165 tests in 506 suites, all passing on macOS. `TrackerTests`: 1,037
+  in 117, none failed: 1,034 passed on an iPhone 17 and 1,028 on an iPad Air 11,
+  and the rest were skipped (3 need the real language model, and 6 more are for a
+  phone). `TrackerUITests`: UI-RUN-TBD
   The app compiles without a warning. The tests don't: the ones in
   `SheetDetentsTests` and `SheetRoomTests` that are for one device ask
   `UIDevice` in their `.enabled(if:)`, and the compiler says so.
-- **The release build**, 1.0 (1), made from the same code on 30 December with the
-  real addresses, unsigned, passes `ios/Tools/check-release.mjs` (36.4 MB, and the
-  widgets 19.4 MB; no warnings, and none of Debug's types, fixtures or paths).
-  Nothing has been signed or uploaded.
-- **Since that run**, on 31 December, in cloud sessions with no Mac: the tagline and the cards' last
-  sentence, the free limits (web D-43, C-304), `FeedWords.detailText` removed with the web's
-  `feedDetailText`, which nothing called, and a challenge's rule for a window inside one month
-  where the month is written first (web-faults AX). The package builds on Linux with them and
-  its tests pass, but for the six checks the log's last entries name; the app has
-  not been compiled with any of it.
+- **The release build**, 1.0 (1), made from `46aa12c1` on 1 January 2027 with the
+  real addresses, unsigned, passes `ios/Tools/check-release.mjs` (37.2 MB, and the
+  widgets 20.1 MB; no warnings, and none of Debug's types, fixtures or paths). Its
+  privacy manifest names the email address since that day (the server keeps an
+  account's at any sign-in, web D-41). **Nothing has been signed or uploaded**:
+  Xcode on the owner's Mac held no Apple Account that day, so nothing could be
+  registered with the team. `ios/Tools/archive-release.sh` makes the signed
+  archive once it does (12).
 - **It follows the web at `349a8a6d`** (`main` on 30 December 2026): with
   what came after `d56a583` (#179), the commit most specs name, so the fixes of 25
   and 26 December, new trackers starting Public (web D-35, C-282), your Bluesky
@@ -78,13 +61,23 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   Atmosphere Groups (D-34, C-291 to C-302, 13 §6.10) and a tracker's old check-ins
   leaving the feeds with it (D-38, 13 §2). What a sign-in asks for
   (D-33) is the backend's to decide. Where the app means to differ, 00 §7 or §8
-  says so.
+  says so. What came after `349a8a6d` is carried in by name (00's front matter),
+  through `main` at `cd95927f` on 1 January 2027; what the app doesn't carry is
+  named there too: the terms step and the email rows (web P17; plan P17.3), the
+  landing's second line and What else it does (I-139), trackers suggested from
+  your other apps (I-140), link previews (D-44), the splash (I-142), a private
+  space on first run's last step (I-143), the badge you wear ending your
+  name's last line (I-144), a page under You going back to where it was opened
+  (I-145) and the web's Support card, its pitch and a badge that is a mark
+  (I-146).
 - **Seen only in simulators**: an iPhone 17 (upright and on its side) and an
   iPad Air 11 (upright, and in windows of every width), iOS 27.2, against the
   web's harness and the artboards; the largest iPhone only as a window of its
   size. Apple Health was tried with samples put in there. **Never on a
   device**: see [what a device must show](#what-a-device-must-show). Nobody
-  has signed in to a real account with it, and nothing has been bought. Private
+  has signed in to a real account with it (on 1 January 2027 it went as far as
+  iOS's own sign-in sheet for the real host: "Next session", below), and nothing
+  has been bought. Private
   spaces and Atmosphere Groups have met no host but the tests' and the previews'.
 - **Delete account** was built on 25 and 26 December in both apps and on the
   server ([account-deletion.md](../design/account-deletion.md)). It is on in the
@@ -99,7 +92,9 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 
 **The first TestFlight build waits on the owner**: 12, the record alone of
 13, then 15 [below](#yours-to-do-in-order). That is the app's ids with their
-Apple team, the record in App Store Connect and the upload. 11, the backend's
+Apple team, the record in App Store Connect and the upload. 12 and 15's archive
+are one sign-in in Xcode (Settings › Accounts) and one command,
+`ios/Tools/archive-release.sh`. 11, the backend's
 setting for sign-in, is live since 31 December 2026. On 1 January 2027 a Debug
 build with the real addresses went as far as a sign-in can without an account's
 password, on an iPhone simulator: the handle's suggestions, "Is this you?" with
@@ -3666,3 +3661,76 @@ What the research could not confirm without Xcode, and what the build found:
   - Checked on Linux: `swift test --filter 'AtGroup|PreviewGroup'`, 350 tests in 29 suites, all passing. No file of
     the app itself changed. Nothing was built with Xcode, run or seen.
   - `export-trackerkit-data.mjs` was run and wrote nothing (135 files). The next free numbers: C-311 and I-147.
+- 2027-01-01 (a Mac, Xcode 27.2; branch `claude/testflight-ready`): **Ready for its first TestFlight build, but for
+  the owner's Apple Account.** The owner asked for the latest `main` and whatever it takes to get the app ready for
+  TestFlight. The branch was cut from `main` at `d8636d6b`. `main` moved three times while it was being checked, and
+  each was merged in: `f04768d3` (#212, the web's speed work; #214, a profile's Follow row), `3d1fbc8f` (#215 to #218:
+  a profile's tile opens its sheet, one-line settings rows, a choice card with a title alone) and `cd95927f` (#219,
+  #220 and #222: the words for a group name refused; the rest is the web's). The only conflicts were in
+  `00-conventions.md`'s front matter and this log, and both sides were kept.
+  - **The email address in the privacy manifest.** Since `ENABLE_EMAIL` went on in production (2026-12-31, web D-41)
+    the server keeps an account's email address at any sign-in, this app's too, and the manifest didn't say so.
+    `PrivacyInfo.xcprivacy` names Email Address (linked to the person, not for tracking; App Functionality and
+    Developer's Advertising or Marketing, the newsletter), `PrivacyManifestTests` holds it, and `app-review.md`'s
+    answers say the same. The rest of plan P17.3 (the terms step, Settings' two email rows) is not built.
+  - **A private part made elsewhere during a load** (web-faults AY), mended in the web by #212 and here the same
+    day: a part whose tracker or folder is gone is left out at once and deleted only when a load begun after the one
+    that found it so finds it so again (`PartBackstop.stillGone`, `TrackerStore`'s `strayParts` and
+    `strayFolderParts`; 02 §2.5, §3.7). `LoadSettlesTests.madeElsewhereWhileThisOneReads` is the web's `check-sync`
+    case, and fails with the old sweep put back, as `PartBackstopTests.stillGone` does. Three older tests that
+    asserted a delete at the first whole load assert it at the second (`PartsStoreTests.partsOfATrackerThatIsGone`
+    and `partsNobodyCouldRead`, `AreasStoreTests.swept`).
+  - **First built on a Mac**, the day's Swift from the Linux sessions, and each looked at on the iPhone simulator:
+    - the Follow row (`-fixture default -social -route person:Mira`): the row, the tabs and the tiles each start
+      16 pt in and end at the same column, in the page and in its loading shape (`-first-load hold`);
+    - a profile's tile (`-fixture signed-out -social -route person:Mira`): Run's opens the sheet with its Kind and
+      its Goal, no Whose it is and no Track this too;
+    - Settings' rows: each 50 pt and one line, and the sheets of Who can like and reply and Show my streak on my
+      profile say their lines;
+    - New group's Who can join (`/friends/groups/new-group?kind=own -social -groups`): a card with a title alone is
+      50 pt with the radio and the title centred, a card with a description 66 pt.
+    The words for a group name refused are the package's, and no preview host refuses a name: not seen.
+  - **Two tests that were out of date, not the app.** Badges came in families on 31 December (web D-46, P21.4),
+    and the screens for them were written without a Mac. The sample account earns 11 of 38, and Achievements offers
+    the furthest badge of a family, so `YouUITests.testABadgeIsWorn` and `testTheyPassTheSystemsAudit`, which looked
+    for "7 badges" and On fire, failed on both simulators. They read "11 badges" and wear A month straight, which
+    is what the web says for this account too.
+  - **Two races in the group sheets' audit**, lost on the iPhone simulator over `3d1fbc8f` and never before
+    (`AtGroupsUITests.testTheSheetsPassTheAudit`). The Debug opener (`PreviewSheet.OverGroup`) put Leave up as soon
+    as the page counted you in the group, which it does before the group's profile is read, and the confirm sheet
+    keeps the name it was opened with: its title said the handle. The opener now waits for the page's head. And the
+    Ask to join sheet's wait was for "Message", which the toast region, named Messages, always answers: it waits
+    for the sheet's title. Neither is in a release build.
+  - **One command for the archive**: `ios/Tools/archive-release.sh` (`ios/Tools/README.md`; steps 12 and 15 above).
+    Run here, it stopped where it should: Xcode held no Apple Account (`xcodebuild` said "No Accounts", and of the
+    one its keychain entry names, "missing Xcode-Username"), and the Mac's one signing identity, an Apple
+    Development certificate of the team's, has no profile for `app.ethogram` or `app.ethogram.widgets`. So nothing
+    was signed, and nothing is registered with the team.
+  - Run, at each of the four states of `main`: the exporters with Node 22.22 (`export-trackerkit-data.mjs`, 135
+    files, `export-tokens.mjs`, `export-icons.mjs`), none of which ever wrote anything, and the package, 6,165 tests
+    in 506 suites, all passing. `xcodegen generate` changed only the order of two groups (put back).
+    - Over `f04768d3` with AY: `TrackerTests`, 1,037 in 117 on both simulators, none failed. `TrackerUITests`, whole,
+      on both, three hours: 352 tests in 38 classes, 342 passed and 8 skipped on each (the ones for the other
+      device), and the two You tests above failed on both; corrected, `YouUITests` passed 11 of 11 on both.
+    - Over `3d1fbc8f`: `TrackerTests`, none failed; the nine UI classes nearest what changed (You, Settings,
+      profiles, public pages, Friends, Choosing, the gallery's audit, groups of both kinds), 106 tests: all passed
+      on the iPad (2 skipped) and 105 on the iPhone, the one failure the races above; with the fix,
+      `AtGroupsUITests` passed 24 of 24 on both, none tried twice.
+    - Over `cd95927f`, at `ed4c6cc3`: FINAL-RUN-TBD
+  - Asked of the live backend: a sign-in for `app.ethogram://oauth/callback` begins (200, with bsky.social's address
+    to go to), and another path of the scheme is turned away (400).
+  - Also looked at on the iPhone simulator: in dark the landing, the sign-in, first run and a public profile's bar;
+    the icon on the home screen in light and in dark; in the sample account Achievements, Trackers with
+    `-limits 5/1` and the board in dark. With the real addresses, a sign-in as far as iOS's sheet ("“Ethogram” Wants
+    to Use “bsky.social” to Sign In"), then Cancel and the page's words.
+  - Not done: a sign-in finished with a password; a signed archive, an upload, anything in App Store Connect;
+    anything on a device; the terms step and the email rows (P17.3); I-143 to I-146, which stay the owner's
+    questions (I-144, the badge ending the name's last line, can now be built and seen on a Mac).
+  - For the next session: `main` moves several times a day and its iOS changes arrive only parsed, so build and
+    run them on a Mac before an upload; the whole UI suite takes three hours on the two simulators side by side.
+    `export-mark.mjs` was run and what it wrote put back. It wrote the icon and the mark's three images with other
+    bytes than the committed ones, though the drawing is as it was (`brandMark.js` differs only in comments since
+    they were made): run it only when the mark changes, and look at what it writes. `export-collation.mjs` wrote
+    nothing: this Node's ICU (77.1) is older than the tables' (78.3). And a push to `main` that changes only
+    `ios/` and `docs/` no longer builds the web or the backend (`scripts/skip-build.sh`).
+  - The next free numbers: C-311 and I-147. web-faults' next letter: AZ.

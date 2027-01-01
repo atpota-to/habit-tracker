@@ -315,3 +315,8 @@ in `#if DEBUG`, and `EXCLUDED_SOURCE_FILE_NAMES` leaves their files out of
 Release. `ReleaseSourceTests` holds the source to that, and
 `node ios/Tools/check-release.mjs <folder>/Tracker.xcarchive` reads the archive itself:
 its files, its names, its words, its Info.plist and its manifests.
+
+The build to upload is another: `ios/Tools/archive-release.sh` archives the
+commit that is checked out with the team and the addresses of
+`ios/Config/Local.xcconfig`, signed, into Xcode's Archives folder, and reads
+it with the same check (README, "Yours to do, in order", 12 and 15).

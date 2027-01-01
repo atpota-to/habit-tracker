@@ -225,7 +225,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   its tests, `Config/` the xcconfigs, Info.plists, entitlements and the
   StoreKit file, and `Tools/` the Node scripts that make its fixtures,
   tokens and icons from this repo's JS (`README.md` there; their outputs
-  are committed) with `check-release.mjs`.
+  are committed) with `check-release.mjs` and `archive-release.sh`, which
+  makes the signed archive to upload.
   Only TrackerKit builds on Linux, so a session with no Mac tests the core
   and can only parse the app (`swiftc -frontend -parse`): say so plainly in
   the report and the session log.
