@@ -148,6 +148,7 @@ await group('app/visits.js · how it is asked for', () => {
   ok(/whenQuiet\(\(\) => \{\s+import\('@vercel\/analytics'\)/.test(code) && /addEventListener\('load', idle, \{ once: true \}\)/.test(code), 'asked for once the page has loaded, and idle')
   ok(/\.catch\(\(\) => \{\}\)/.test(code), 'a failure is nothing')
   ok(!/\btrack\b\(|pageview\(/.test(code), 'no event of our own')
+  ok(!/identify|enableCookie|\bva\(/.test(code), 'and nothing that has Vercel’s script keep an id or set a cookie')
   const main = read('src/main.jsx')
   ok(/import \{ countVisits \} from '\.\/app\/visits\.js'/.test(main) && /\ncountVisits\(routes\)\n/.test(main), 'main.jsx starts it, over the one route table')
 

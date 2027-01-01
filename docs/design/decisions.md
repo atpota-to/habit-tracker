@@ -2069,10 +2069,13 @@ and the policy says so in place of the no-analytics line.
 
 **Not decided here.** Speed Insights (another Vercel product, which sends
 timings), the backend project, and the paid Web Analytics Plus add-on were
-not asked for and are not on. The policy's words rest on Vercel's own
-published description of what Web Analytics keeps (no cookies, a visitor
-told apart by a code from the request that lasts a day at most) and have
-had no legal review.
+not asked for and are not on. What the browser sends was read in Vercel's
+script as deployed (the address our filter gives back, the script's
+versions, and on the first view the referrer when it is another site's; no
+cookie, and no id kept, unless the app asks, which it never does). What
+Vercel then keeps (a visitor told apart by a code from the request that
+lasts a day at most, a rough place from the IP address) is by Vercel's own
+published description. The policy's words have had no legal review.
 
 Built on the web as P27.1; on for the `habit-tracker` project on Vercel
 since 2027-01-01.
