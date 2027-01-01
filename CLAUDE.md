@@ -291,7 +291,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   counting from the start, Start again, the head and the page's sections,
   the few words on other surfaces, the form's Counts, By when and
   checkpoints, their blockers, the goal words, the challenge's pace, the
-  lexicon's `#checkpoint` and `countFrom`), `check-timeprojgame` (time, projects, games),
+  lexicon's `#checkpoint` and `countFrom`; Counts' This year: the goal one
+  pick writes, what is read back and in which year, what leaving it puts
+  back), `check-timeprojgame` (time, projects, games),
   `check-journalboard` (journals, boards), `check-connection` (also the proof that a source hasn't
   changed, and a mark of the counting code that holds `COUNTED_AS`), `check-glyphs` (a
   tracker's emoji and colour: its own emoji, the stand-in's
@@ -1091,7 +1093,8 @@ fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
 and routes with GPX and FIT import (P8.6). Phase 9 is P9.1 (D-29): the
 sign-in and several accounts on one device, anisota's pattern; and P9.2
 (D-30) and P9.3, its follow-up: pace toward a goal, a date to reach it by,
-checkpoints, counting from a date and Start again.
+checkpoints, counting from a date and Start again; and P9.4, This year, a
+yearly goal with no date to pick (web only).
 Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
 their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
@@ -1547,11 +1550,25 @@ plan's start, or not past one dated before it, blocks Save
 cadence and a reading's period it doesn't show (`goalForm.js#keptShape`).
 Derived, never stored; nothing server side (the consumer, SQL, AppView
 and MCP are unchanged). UI (no artboard; spec §6 "Pace toward a goal"):
-Counts (Everything or From a date), By when and Checkpoints under the
-goal's amount in a tracker's Goal section and New tracker's goal step
-(`settings/GoalPlanFields.jsx` in `GoalFields.jsx`, over
+Counts (Everything, This year or From a date), By when and Checkpoints
+under the goal's amount in a tracker's Goal section and New tracker's goal
+step (`settings/GoalPlanFields.jsx` in `GoalFields.jsx`, over
 `goalForm.js#formBuilds`, `formCanCountFrom`, `checkpointIssues`,
-`nextCheckpoint`; `?add=checkpoint` opens it with one added); the goal's
+`nextCheckpoint`; `?add=checkpoint` opens it with one added). **This
+year** (P9.4, D-30 §14; web only, iOS spec 00's I-151) is a yearly goal
+with no date to pick: the same stored goal, counting from 1 January to
+reach by 31 December of the year it is picked in, with From and By when
+not shown. It is a choice of Counts and never a period beside a day, a
+week and a month: the lexicon's `period` is a closed list with no year,
+and it does not start again by itself (Start again does). Every rule is
+`goalForm.js` (`countsPatch`, `formCounts`, `formIsYearly`, `yearDays`,
+`yearGoal`): leaving This year puts back what the form held before it
+(`yearPrev`), so a choice is the same however it was reached (Counts is a
+radio group, and the arrow keys pass through the one between); a goal
+whose two dates are this year's ends reads back as This year
+(`goalFormFrom`'s `{ now }`), last year's as the dates it has. Books and
+Films start their Reach on it, at 12 (`GoalFields.jsx#startGoal`, not
+`trackerForm.js#defaultGoal`, which the iOS app ports); the goal's
 words end "by 31 Dec" or "from 1 Jan to 31 Dec" (`goalText.js#goalSpan`,
 `trackerForm.js#goalLineFor`); a number tracker's head says "Since 9 Oct"
 for a goal counting from a date, the pace in its note and marks the bar

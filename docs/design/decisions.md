@@ -899,12 +899,34 @@ open questions).**
    glasses a day") and a reading's period survive an edit while the
    amount's shape is unchanged (before, saving any edit dropped them).
 
+**Amended (2027-01-01, the owner, from a phone shot of New tracker's goal
+step on New Year's Day, a Films goal being set by hand, From and By when
+each a date to pick: "we need to make yearly goals be easy to set without
+picking dates").** The ask is the owner's; the details below are defaults.
+
+14. **This year.** Counts has a third choice between the two, **This
+   year**: the goal counting from 1 January to reach by 31 December of the
+   year it is picked in, with no date to pick, and From and By when not
+   shown while it is picked (the goal's line says both: "12 films from 1
+   Jan to 31 Dec"). It is the goal 8 already stores (`countFrom: 'start'`,
+   `startDate`, `deadline`), so there is no lexicon change and every
+   reader knows it: the pace, checkpoints, the head's "Since 1 Jan" and
+   Start again (9), which is how it runs again next year. It is not a
+   period beside a day, a week and a month: the shared `#goal`'s `period`
+   is a closed list with no year, a total a week starts again by itself
+   and this does not, and five choices do not fit that row on a phone.
+   Leaving This year puts back what the form held before it. A goal whose
+   two dates are this year's ends reads back as This year; last year's
+   reads as the dates it has. Books and Films, whose pages read by the
+   year, start their Reach as this year's, at 12. A reading ("75 kg") has
+   By when alone, as before.
+
 The lexicon change is additive: `startDate` and `checkpoints` (`#checkpoint`:
 `value`, `date`, `name`) and, with the amendment, `countFrom` (knownValues
 `all`, `start`) on the shared `#goal` of the number, time, list, dataset
 and game records; the challenge's `#goal` is unchanged. Nothing server
 side. What it leaves open is spec §10.33. Built as P9.2 and its
-follow-up.
+follow-up, P9.3; 14 as P9.4.
 
 ## D-31 · Books and films kept in Bookhive and Popfeed
 
