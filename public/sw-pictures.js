@@ -127,9 +127,25 @@ const mayKeep = (res) =>
   num(res, 'content-length') <= MAX_BYTES
 
 async function keepNew(cache, key, cid, res) {
-  const bytes = await res.arrayBuffer()
-  if (bytes.byteLength <= MAX_BYTES && (await cidOf(bytes)) === cid) await keep(cache, key, bytes, res, Date.now())
+  const bytes = await bytesOf(res)
+  if (bytes && (await cidOf(bytes)) === cid) await keep(cache, key, bytes, res, Date.now())
 }
+
+// An answer's bytes, or nothing for one with more than are kept. Counted as
+// they come too: a host needn't say how many there are, and may never stop.
+async function bytesOf(res) {
+  const reader = res.body.getReader()
+  const parts = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return new Blob(parts).arrayBuffer()
+    size += value.byteLength
+    if (size > MAX_BYTES) return void reader.cancel().catch(() => {})
+    parts.push(value)
+  }
+}
+
 // Once a day, written again to say it was used: when it was fetched stays.
 const useAgain = async (cache, key, held) => keep(cache, key, await held.arrayBuffer(), held, num(held, 'x-fetched'))
 

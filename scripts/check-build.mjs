@@ -358,8 +358,7 @@ function workerOf(built, { caches = cacheStorage(), active = true, over = () => 
       if (said.never) return await new Promise(() => {})
       if (said.error || (said.noCors && r.mode === 'cors')) throw new TypeError('Failed to fetch')
       const body = said.body ?? readFileSync(path.join(built.dir, file))
-      const sha = `sha384-${createHash('sha384').update(body).digest('base64')}`
-      if (r.integrity && r.integrity !== sha) throw new TypeError('Failed to fetch')
+      if (r.integrity && r.integrity !== `sha384-${createHash('sha384').update(body).digest('base64')}`) throw new TypeError('Failed to fetch')
       const res = new Response(body, { status: said.status || 200, headers: { 'content-type': said.type || typeOf(file), ...said.headers } })
       return Object.defineProperty(res, 'redirected', { value: !!said.redirected })
     } finally {
@@ -595,6 +594,16 @@ await group('the pictures the worker keeps', async () => {
   }
   w = inUse({ type: 'image/jpeg', body: photo, noCors: true })
   ok(isShown(await look(w)) && w.asked.map((a) => a.mode).join() === 'cors,no-cors' && !held(w).length, `a host that won’t have CORS: asked as the page did, shown, and not kept: ${w.asked.map((a) => a.mode)}`)
+  // One that never ends, and says nothing of it.
+  let sent = 0
+  w = inUse((r) => ({
+    type: 'image/jpeg',
+    body: new ReadableStream({ pull: (c) => (r.signal.aborted || sent > 20e6 ? c.close() : (c.enqueue(new Uint8Array(65536)), void (sent += 65536))) }),
+  }))
+  const endless = await w.fire('fetch', { request: { url: at(), method: 'GET', headers: new Headers(), ...IMG } })
+  await w.settle()
+  ok(endless.status === 200 && sent < 2.5e6 && !held(w).length, `one that never ends is read no further than what is kept: ${sent}`)
+  await endless.body.cancel()
 
   // Everything else goes by.
   w = inUse()
