@@ -49,7 +49,7 @@
  *     says. A load asks beside that whether the session
  *     still stands; the same answer again draws nothing
  *   utils/images.js   no picked file goes up as it is: every one is drawn
- *     again, in the format that keeps it, under the cap
+ *     again, in the format that keeps it, under the cap; a face is made small
  *   screens/library/Cover.jsx, utils/bskyPictures.js   a cover in a list is the
  *     small copy Bluesky's picture host has of it, for a picture on one of
  *     Bluesky's own hosts alone, then the whole file, then the glyph
@@ -838,14 +838,23 @@ await check('Bluesky follows stop with what came', async () => {
   }
 })
 
+/** What a component or a hook is drawn with: a small React, no stylesheet, no primitives. */
+const DRAWN = {
+  react: `${MINI_REACT}\nexport const createContext = () => ({})\nexport const useContext = () => null\n`,
+  'react/jsx-runtime': 'export const jsx = (type, props) => ({ type, props }); export const jsxs = jsx',
+  ui: "export const Icons = { film: 'a film', book: 'a book' }",
+  'Library.module.css': 'export default {}',
+}
+
 /* --------------------------------------------- a picture, before it goes up */
 
 /**
  * A page that can draw: `pictures` names what each file decodes to (its size,
  * and whether it can be seen through), `bytes(type, canvas, quality)` how big
- * an encoding comes out. Nothing here can carry a file's own bytes along.
+ * an encoding comes out; `describe`: what goes up says its type and long edge.
+ * Nothing here can carry a file's own bytes along.
  */
-async function withCanvas({ pictures, bytes = () => 1000, writes = ['image/png', 'image/webp', 'image/jpeg'] }, fn) {
+async function withCanvas({ pictures, bytes = () => 1000, writes = ['image/png', 'image/webp', 'image/jpeg'], describe = false }, fn) {
   const saved = { createImageBitmap: globalThis.createImageBitmap, document: globalThis.document, Image: globalThis.Image }
   const seen = []
   globalThis.createImageBitmap = async (file, options) => {
@@ -872,7 +881,7 @@ async function withCanvas({ pictures, bytes = () => 1000, writes = ['image/png',
     toBlob(done, type, quality) {
       const as = writes.includes(type) ? type : 'image/png'
       const size = bytes(as, this, quality)
-      done({ type: as, size, drawn: this.drawn, white: !!this.filled, edge: Math.max(this.width, this.height), quality, arrayBuffer: async () => new TextEncoder().encode(`drawn again as ${as}`).buffer })
+      done({ type: as, size, drawn: this.drawn, white: !!this.filled, edge: Math.max(this.width, this.height), quality, arrayBuffer: async () => new TextEncoder().encode(describe ? `${as} ${Math.max(this.width, this.height)}` : `drawn again as ${as}`).buffer })
     },
   })
   globalThis.document = { createElement: canvas }
@@ -925,6 +934,35 @@ await check('one you can see through stays see-through, and every one under the 
   })
   await withCanvas({ pictures: {} }, async () => {
     eq((await thrown(() => I.prepareImage(picked('notes.jpg', 'image/jpeg'))))?.message, 'That image couldn’t be read. Try another.', 'never sent as it is')
+  })
+})
+
+await check('a face goes up at 512 px and about 150 KB, yours and a group’s: one you can see through as it is, a banner as large as ever', async () => {
+  const pictures = { 'me.jpg': { width: 4032, height: 3024 }, 'me.png': { width: 3000, height: 3000 }, 'logo.png': { width: 400, height: 400 }, 'cut.png': { width: 2000, height: 2000, seeThrough: true }, 'noise.jpg': { width: 4000, height: 4000 } }
+  const sent = []
+  const client = {
+    agent: { uploadBlob: async (body) => (sent.push(new TextDecoder().decode(body)), { data: { blob: { $type: 'blob' } } }) },
+    uploadGroupBlob: async (did, body) => (sent.push(new TextDecoder().decode(body)), { blob: { $type: 'blob' } }),
+  }
+  // What each comes to, as measured on a real page: a PNG by its area, a JPEG by its quality too.
+  const bytes = (type, c, q) => c.width * c.height * (type === 'image/png' ? (c.drawn.width === 400 ? 0.3 : c.drawn.seeThrough ? 1.5 : 2) : c.drawn.width === 4000 ? 0.7 : 0.45 * q)
+  const of = (b) => [b.type, b.edge, b.quality]
+  await withCanvas({ pictures, bytes }, async () => {
+    const I = await load('src/utils/images.js')
+    const face = async (name, type) => of(await I.prepareImage(picked(name, type), I.AVATAR))
+    eq(await face('me.jpg', 'image/jpeg'), ['image/jpeg', 512, 0.85])
+    eq(await face('me.png', 'image/png'), ['image/jpeg', 512, 0.85], 'a photo kept as a PNG')
+    eq(await face('logo.png', 'image/png'), ['image/png', 400, undefined], 'a small drawing stays exact')
+    eq(await face('cut.png', 'image/png'), ['image/png', 512, undefined], 'see-through')
+    eq(await face('noise.jpg', 'image/jpeg'), ['image/jpeg', 512, 0.85], 'one that comes to more still goes up')
+  })
+  await withCanvas({ pictures, describe: true }, async () => {
+    const { Draft, Group } = await load({ Draft: 'src/hooks/useProfileDraft.js', Group: 'src/services/groupService.js' }, { ...DRAWN, 'state/trackerStore.js': 'export const saveProfile = async () => ({ ok: true }); export const getTrackerState = () => ({}); export const useTrackers = () => ({}); export const networkAccount = () => null; export const importBskyProfile = async () => null; export const getBskyProfileRecord = async () => null', 'useAuth.js': 'export const useAuth = () => ({})' })
+    const jpg = () => picked('me.jpg', 'image/jpeg')
+    await Draft.commitOnboardingProfile({ mode: 'fresh', avatarDraft: jpg(), oauthClient: client })
+    await Group.uploadGroupAvatar(client, 'did:plc:crew', jpg())
+    await Draft.blobForDraft(client, jpg())
+    eq(sent, ['image/jpeg 512', 'image/jpeg 512', 'image/jpeg 2048'])
   })
 })
 
@@ -1279,12 +1317,6 @@ const CID = 'bafkreibl4bjx7trp7lhtj7qm2gztcpqueuwvgnws3ddrsf47l3pebdead4'
 const blobRef = (cid = CID) => ({ $type: 'blob', ref: { $link: cid }, mimeType: 'image/jpeg', size: 182000 })
 const HOSTS = { [ME]: 'https://morel.us-east.host.bsky.network', [MIRA]: 'https://pds.test' }
 const getBlobOf = (did, cid = CID) => `${HOSTS[did]}/xrpc/com.atproto.sync.getBlob?did=${encodeURIComponent(did)}&cid=${cid}`
-const DRAWN = {
-  react: HOOKED.react,
-  'react/jsx-runtime': 'export const jsx = (type, props) => ({ type, props }); export const jsxs = jsx',
-  ui: "export const Icons = { film: 'a film', book: 'a book' }",
-  'Library.module.css': 'export default {}',
-}
 
 /** Run `fn` with the directory answering `status`, or failing where it is 0; counts what was asked of it. */
 async function withDirectory(fn) {

@@ -850,6 +850,9 @@ outbox), then `addListEntry({ ..., images })`. Show them with
 camera wrote (where a photo was taken) goes up with it: a PNG or GIF stays a
 PNG while it fits, one you can see through stays see-through, the rest are
 JPEGs, long edge at most 2048px, under 950 KB, an animation its first frame.
+Given `AVATAR`, as an account's and a group's picture are (a banner isn't), it
+is at most 512px and about 150 KB, or under the 950 KB where it can be seen
+through.
 It throws "That image couldn’t be read. Try another." or "That image is too
 large even after resizing." Both upload helpers call it, so a screen never
 does. The

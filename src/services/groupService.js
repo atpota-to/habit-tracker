@@ -17,7 +17,7 @@
 import { ATGRP, TRACKER_SPACE_TYPE } from '../constants/groups.js'
 import { POLICY } from '../constants/spaces.js'
 import { generateTid } from '../utils/tid.js'
-import { prepareImage } from '../utils/images.js'
+import { AVATAR, prepareImage } from '../utils/images.js'
 import { parseSpaceUri } from '../utils/spaceUri.js'
 import {
   aboutRecord,
@@ -251,7 +251,7 @@ const AVATAR_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 
 /** Upload a picture for the group, as the group. Resolves the blob ref for its about record. */
 export async function uploadGroupAvatar(oauthClient, groupDid, file) {
-  let prepared = await prepareImage(file)
+  let prepared = await prepareImage(file, AVATAR)
   if (!AVATAR_TYPES.includes(prepared.type)) {
     // A small GIF or HEIC passes prepareImage as it is; org.atgrp.about takes three types.
     const bitmap = await createImageBitmap(prepared)
