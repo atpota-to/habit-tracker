@@ -51,8 +51,12 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   gallery's tiles audit, on both (the session log has which).
   The board first, the boot screen's sidebar and two widgets came that day too:
   the package (6,076 in 500) and `TrackerTests` (1,036 in 117, on both) ran
-  whole over them, and fifteen classes of `TrackerUITests` (the session log's
-  last entry has which, and on what).
+  whole over them, and fifteen classes of `TrackerUITests` (the session log has
+  which, and on what). That evening `main` was merged in twice and the branch
+  into `main`: after it the package (6,158 in 505) and `TrackerTests` (1,037 in
+  117 on both over the first merge, 1,037 in 117 on the iPhone over the second) ran
+  whole, with six classes of `TrackerUITests` on the iPhone and four on the iPad
+  (the session log's last entry).
   The app compiles without a warning. The tests don't: the ones in
   `SheetDetentsTests` and `SheetRoomTests` that are for one device ask
   `UIDevice` in their `.enabled(if:)`, and the compiler says so.
@@ -3465,3 +3469,37 @@ What the research could not confirm without Xcode, and what the build found:
     Not done: a device, where the App Group is a signed one; the Lock Screen's
     families anywhere but the tests' drawing; a tinted or clear Home Screen;
     VoiceOver heard; the rest of `TrackerUITests`.
+- 2026-12-31: **`main` merged in again, and this branch into `main`**, on `claude/discover-tiles`, on a Mac with
+  Xcode 27.2. The owner said to merge. `main` had moved 67 commits on since the morning's merge (the terms and
+  email, the free limits, link previews, suggested trackers, levels, the app's mark), and 17 more while that
+  was being checked (teal.fm's plays, link previews' first deploy, `feedDetailText`, a challenge's window).
+  - Renumbered before merging, since `main` had taken the same numbers that day: the Discover sheet's ruling is
+    C-306, the board first, the boot's sidebar and the widgets are C-307 to C-309, a count logged from a widget
+    is I-141, and someone else's tracker's tile is web spec §10.46. The next free numbers are C-310 and I-142.
+  - One conflict in code, `WidgetSnapshot.build`: `main`'s filter (nothing archived or past the free limit takes
+    a log, C-304) met the week of logged days, and both are in. So a tracker past the free limit isn't in the
+    widgets' snapshot, and a widget set to one says "This tracker is archived or gone. Edit the widget to choose
+    another." (21 §10.4). Those words were written before the limits and don't name them; whether they should
+    is the owner's, and has not been asked.
+  - A break no conflict showed: this branch had removed the web's `goalPhrase` when a Discover tile stopped
+    saying a goal, and `main`'s link previews (D-44) import it. It is back as `main` has it, with its checks.
+    TrackerKit still has none: this app draws no link preview (06's log).
+  - Two of `main`'s tests were stale on a Mac, where its sessions couldn't run them. `PreviewWorldTests` counted
+    91 worlds where the fixtures hold 92 since the `other-apps` account (`main` mended it the same hour).
+    `DeleteAccountTests`' list of what an account keeps on the device lacked `tracker-support-<did>`, the free
+    limits' copy of what the server last said: the deletion takes it, and `account-deletion.md` names it.
+  - **First built on a Mac**: `main`'s Swift of that day, written on Linux (the mark, the free limits' screens,
+    the levels' screens, the connection form's fields). It compiles as written. The mark was looked at on the
+    iPad simulator in light: the sidebar, the landing's bar and the icon in the Dock ("Next session", above, has
+    what is left). The limits' and the levels' screens were not opened.
+  - Run over the first merge (`main` at `4c841abb`): the web's 45 check scripts, `check-tokens`, the lexicons'
+    lint and `npm run build`; the exporters, which wrote nothing; the package, 6,143 tests in 505 suites;
+    `TrackerTests`, 1,037 in 117, whole on the iPad, and on the iPhone whole but for the stale list, then
+    `DeleteAccountTests` again (14). Of `TrackerUITests`, on the iPhone `TrackerIntentsTests`, `ShellTests`,
+    `LaunchTests`, `TrackersTests`, `FriendsUITests` and `HomeUITests` (55: 52 passed, 3 are for an iPad), and
+    on the iPad the first four of those (37: 36 passed, 1 is for a phone). Over the second (`main` at
+    `8ff67146`): the web's checks and build again, the exporters, the package (6,158 in 505) and `TrackerTests`
+    on the iPhone (1,037 in 117). The web's Discover page and a tile's sheet were shot from the merged
+    code, the page in both sizes and themes.
+  - Not run after the merges: the other classes of `TrackerUITests`, the release archive, and anything on a
+    device.
