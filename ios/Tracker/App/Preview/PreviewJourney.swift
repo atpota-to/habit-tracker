@@ -69,8 +69,9 @@ import UIKit
         if let one = numbers.first {
             for _ in 0 ..< 3 { await step("Trackers, one entry logged") { _ = store.stepCounter(one) } }
         }
-        await step("Trackers, by area") { router.trackersView.grouping = .folder }
+        // It opens by area (web D-53): the other grouping, then back.
         await step("Trackers, by check-in") { router.trackersView.grouping = .checkin }
+        await step("Trackers, by area") { router.trackersView.grouping = .folder }
         await step("The board") { router.open(address: "/trackers/board") }
         await scroll("The board, scrolled")
         if let one = numbers.first { await step("The board, one entry logged") { _ = store.stepCounter(one) } }

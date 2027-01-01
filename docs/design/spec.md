@@ -671,8 +671,8 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-ins | not drawn | `/check-ins`, `/check-ins/:id` (`new` makes one) | The list, Change the order, Pause check-ins; one check-in's name, trackers with their order and questions, schedule, this device's times, reminders on this device, pause or delete |
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
-| Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
+| Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by area (what you get without asking, D-53, where D4 draws check-ins; someone with no areas gets one plain list), or by check-in (`?group=checkin`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
+| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
 | Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.56); its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
@@ -975,8 +975,9 @@ Just you).
     yet says which ("This area is gone" with All trackers, "This area
     didn’t load" with Try again, "This area isn’t on this device yet"),
     never reading a failed load as gone (architecture rule 9).
-  - **Trackers grouped by area** ("Group by: Check-in | Area", "Grouped by
-    area"): each area's heading is a link to its page (one focus stop, the
+  - **Trackers grouped by area** ("Group by: Area | Check-in", "Grouped by
+    area"; the grouping the list and the board open in, D-53, §10.58): each
+    area's heading is a link to its page (one focus stop, the
     heading's own words), the trackers in none come last under "In no
     area", and New area sits in the tools row (at the list's end on a
     phone). An area with nothing live in it keeps its heading with "Nothing
@@ -4278,3 +4279,27 @@ accessibility, product and privacy, a first-time user) led to:
       the iOS app still draws "Your projects" and a blank day here (iOS
       spec 00, I-152). Preview: `--variant library,only:Books`,
       `"connected,only:Posts+Kitchen reno"`, `"only:Kitchen reno"`.
+58. **Trackers is grouped by area until you choose** (D-53, the owner,
+    2027-01-01). D4, D5 and DD3 draw the list and the board grouped by
+    check-in ("Grouped by check-in", "Group by Check-in"), and that was what
+    both opened in. This spec wins: both open grouped by area, each area
+    with its trackers, then "In no area", and for someone with no areas one
+    plain list with no heading. By check-in, as drawn, is the select's other
+    choice ("Group by: Area | Check-in", the default first) and
+    `?group=checkin` on the address, which the List | Board | Insights
+    switch carries; a finished check-in's fold (D4's "Morning check-in ·
+    Done 07:12 · 2") is seen only there. What it leaves open:
+    - **The choice isn't kept.** It is a word on the address, so each
+      arrival from the tab bar or the sidebar is by area again. The iOS app
+      keeps the grouping its scene last showed (iOS spec 00, C-320).
+    - **Older addresses.** `/trackers?group=folder` still means by area
+      (`AREAS_PATH` says it, and an area's Back goes there). A plain
+      `/trackers` or `/trackers/board` saved before this opens by area
+      where it opened by check-in.
+    - **New area is in view** on the list without choosing a grouping
+      first (the tools row on desktop, the list's end on a phone).
+    - **Home is as drawn**: its week is still by check-in, since check-ins
+      are what Home is about.
+    - **Two rows of Search and commands open one page.** "Trackers as a
+      list" and "Areas" both land on the list grouped by area now; each is
+      still found by its own words, so both are kept.

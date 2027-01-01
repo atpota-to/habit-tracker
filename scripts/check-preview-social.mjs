@@ -1568,7 +1568,20 @@ await check('areas: a part’s write is a space write (--writes public:false); a
     ],
     'the folder permalink is the area page; with the part; someone else’s is their profile; a group’s descriptor is never an area; signed out the sign-in; /folder/new still Trackers',
   )
+  // D-53: a plain /trackers and its board are grouped by area, so --all also
+  // shoots both by check-in, the grouping that now needs a word.
+  eq(
+    ['trackers', 'trackers-board', 'trackers-group-checkin', 'trackers-board-group-checkin'].map((n) => rows.get(n)),
+    [
+      ['/trackers', 'trackers'],
+      ['/trackers/board', 'trackers-board'],
+      ['/trackers?group=checkin', 'trackers'],
+      ['/trackers/board?group=checkin', 'trackers-board'],
+    ],
+    '--all shoots the list and the board as they open (by area) and by check-in',
+  )
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
+  ok(readme.includes('`/trackers?group=checkin` and `/trackers/board?group=checkin` (by check-in)'), 'the README’s --all row names them')
   const flat = (t) => t.replace(/\s+/g, ' ')
   const help = flat(shootList('--help').stdout)
   ok(readme.includes('| `areas` |') && readme.includes('area:Body (folder:Body too): the area page') && readme.includes('node scripts/preview/shoot.mjs area:Body --spaces --variant areas --size both --theme both --out <dir>'), 'the README has the variant, the shortcut and the example')

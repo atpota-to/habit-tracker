@@ -9,6 +9,10 @@
 //                          area in its place; with the areas' private parts,
 //                          a tracker kept in the personal space draws under
 //                          its area)
+//   groupFrom(value)       which of the two an address asks for: by area
+//                          unless it says `?group=checkin` (D-53)
+//   groupQuery(group)      the query string a grouping travels in: none for
+//                          by area, the one you get without asking
 //   filterGroups(...)      the groups with only the trackers a search matches
 //   folderPickList(...)    the trackers a folder can hold (live, same repo)
 //   folderMembersToSave()  a folder's members after the folder sheet: the
@@ -27,6 +31,39 @@ import { isSpaceUri } from './spaceUri.js'
 import { isChallengeUri } from './folders.js'
 import { AREA_WORDS, areaMembers, areaPrivateWords, folderPartOf, isAreaFolder } from './areas.js'
 import { weekdayName } from './dates.js'
+
+/**
+ * How Trackers is grouped until you choose (D-53: by area; it was by
+ * check-in). The value stays `folder`, as the record and `?group=folder` do
+ * (D-27).
+ */
+export const DEFAULT_GROUP = 'folder'
+
+/**
+ * The two groupings as the Group by select offers them, the default first:
+ * `[{ value, label, phrase }]`, "Area" on desktop under its "Group by" lead,
+ * "Grouped by area" on a phone, where the select has no lead.
+ */
+export const GROUP_CHOICES = Object.freeze([
+  Object.freeze({ value: 'folder', label: 'Area', phrase: 'Grouped by area' }),
+  Object.freeze({ value: 'checkin', label: 'Check-in', phrase: 'Grouped by check-in' }),
+])
+
+/**
+ * The grouping an address asks for, from its `group` value: `checkin` is by
+ * check-in, and anything else (none, `folder`, a word nobody knows) by area.
+ * So `/trackers?group=folder`, which is what AREAS_PATH and every link made
+ * before D-53 say, still opens the areas.
+ */
+export function groupFrom(value) {
+  return value === 'checkin' ? 'checkin' : DEFAULT_GROUP
+}
+
+/** The query string a grouping travels in: '' for the default, so a plain address is the default's. */
+export function groupQuery(group) {
+  const g = groupFrom(group)
+  return g === DEFAULT_GROUP ? '' : `group=${g}`
+}
 
 const live = (trackers) => (trackers || []).filter((t) => t?.uri && !t.value?.archivedAt)
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
