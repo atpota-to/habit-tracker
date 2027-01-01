@@ -291,7 +291,7 @@ challenge's clone draws through `draftAsTracker(draft)` and
 
 | Substrate | Input methods, with plain words | Extra `value` fields |
 |---|---|---|
-| `number` | `toggle` (yes or no), `counter` (a count), `value` (an amount), `rating` (a rating); `timer` only in old records, never offer it | `unit?`, `scale` 0..6, `dimension?`, `unitOverride?` (an amount only, below), `rating?: { min, max, labels? }`, `presets?: [{ id, label, value, op: 'set'\|'add', note? }]` (max 12), `entry?: { min?, max?, step?, method?: 'manual'\|'slider'\|'dropdown'\|'cycle', options?: [{ label?, value }] }` (min/max are the guardrails, step the counter step; `method` and `options` (max 24) are declared but read by no code), `connection?` (§2.13) |
+| `number` | `toggle` (yes or no), `counter` (a count), `value` (an amount), `rating` (a rating); `timer` only in old records, never offer it | `unit?`, `scale` 0..6, `dimension?`, `unitOverride?`, `precision?` (an amount only, below), `rating?: { min, max, labels? }`, `presets?: [{ id, label, value, op: 'set'\|'add', note? }]` (max 12), `entry?: { min?, max?, step?, method?: 'manual'\|'slider'\|'dropdown'\|'cycle', options?: [{ label?, value }] }` (min/max are the guardrails, step the counter step; `method` and `options` (max 24) are declared but read by no code), `connection?` (§2.13) |
 | `time` | `clock` (a timer) | `categories: string[]` (max 64, 40 graphemes each) |
 | `list` | `note` (a line), `composer` (a page with a title and photos), `choice` (pick a word) | `vocabulary?: string[]` |
 | `dataset` | `form` (rows of fields, e.g. lifts; a workout is a form too, below) | `entryMode?: 'generic'\|'workout'` and `sport?` (a workout's, below), `routes?: { visibility: 'public'\|'private' }` (a workout's routes, P8.6, below; absent = off), `fields: [{ key, label, type: 'number'\|'text'\|'choice'\|'rating'\|'duration'\|'toggle', unit?, scale?, dimension?, unitOverride?, min?, max?, labels?, vocabulary?, required?, visibility? }]` (1 to 32; `dimension` and `unitOverride` on a number column only; `visibility` below), `rollups?: [{ key, label, expr, unit?, scale?, dimension? }]` (max 16) |
@@ -307,12 +307,16 @@ Then its `unit` and `scale` are the dimension's base unit and scale
 `ml` at 1, temperature `°C` at 2, speed `m/s` at 3), and every stored
 figure (entries, the goal, picks, guardrails) is in that base. `unitOverride`
 is the owner's display pin, one of the dimension's units; it never changes
-a stored figure. A rollup's `dimension` is inferred on save
+a stored figure. `precision?: { unit, places }` (D-54) is how precise it is
+read and typed in one of those units (places 0 to 2, `units.js#placesOffered`),
+for whoever reads that unit; absent, the unit's own (`decimalsFor`), which is
+never written. It changes no stored figure either: `decimalsOf` and `stepOf`
+read it, and `figureHelpers.js#typedPlaces` rounds what is typed. A rollup's `dimension` is inferred on save
 (`utils/dataset.js#inferRollupDimension`), never chosen or pinned. Absent,
 the unit is free text and nothing converts. The store's backstop
-`utils/measureRecord.js#cleanMeasure` keeps both keys only where they mean
-something (a connected tracker, a counter or a pin from another dimension
-loses them).
+`utils/measureRecord.js#cleanMeasure` keeps the three keys only where they
+mean something (a connected tracker, a counter, or a pin or a precision from
+another dimension loses them; a rollup has neither).
 
 **Metrics** (D-26, P8.2). A number amount or counter (connected ones too),
 a time tracker or a dataset may carry `metrics?: [{ key, label, basis:
@@ -586,6 +590,18 @@ A day's note stays when its number is logged again, by this, `stepCounter`,
 (`presetNote`) is written only on a day with none, and `clearDay` takes the
 note with the day.
 
+**A figure no record can hold** (architecture rule 23): `logNumber`, `editDay`,
+`stepCounter`, `addTimeEntry`, `addRow`, `editRow`, `addGameRound`,
+`editGameRound` and `logGameSession` change nothing and answer
+`{ ok: false }`, the toast "That number is too large to save." (past 2^53 once
+scaled), or "That wasn’t saved: one of its numbers can’t be kept." for a
+fraction or NaN, which no form makes. `createTracker` and `createChallenge`
+answer null for one, `updateTracker` and `updateChallenge` `false`. The outbox
+refuses any write that holds one, with everything of the same rkey in that
+write (a row and its private part), and the next load puts back what was drawn.
+A day a connected source adds up to one is left out of what is written
+(`toWrite`), since each load would write it, be refused and load again.
+
 **Sum-goal rule** (decided: spec §5, and "Amounts outside a check-in" in spec
 §6). In a check-in an amount card writes the day's total, never a delta: an
 empty day with `logNumber`, a logged day rewritten with `editDay`. Outside a
@@ -643,7 +659,7 @@ must not imply that making a tracker public publishes its history.
 |---|---|
 | `createTracker(substrate, fields, { space? })` async → tracker | TID rkey; record `{ $type, ...fields, createdAt, updatedAt }`. Visibility left undefined takes `preferences.defaultVisibility` (`getDefaultVisibility()`, absent: public, D-6, D-35; unlisted while the settings haven't been read whole, `settingsSettled()`); a space forces unlisted. A health tracker's is always passed, picked by its owner (`utils/healthData.js`). Stamps `engagement` from `preferences.defaultEngagement` unless set or `'everyone'`. Clamps `prompt`; drops a `source` the destination can't reference and unlinks a step whose tracker it can't reference (the step stays, plain and not done: the leak rule, `keepReachableLinks`). `fields` must already be lexicon-shaped: build them with `utils/trackerDraft.js#buildFields(draft)` (`draftFromPreset(preset)` for a preset) |
 | `copyTracker(substrate, record, source { uri, did?, handle? }, { space?, visibility?, heart?, now? })` async | Track this too, Duplicate, Discover save: strips timestamps, archive, what it reached (`reached`, D-46) and the source's visibility, so the copy takes the account default (D-20; `visibility` overrides; Duplicate's is never more than its original's), keeps a workout's heart rate off your profile unless `heart` is `'public'` (D-35; a duplicate's own columns keep what they say), drops the iOS app's `health` link, resets manual milestones (and strips `done` off linked ones), re-stamps `connection.connectedAt` and drops `backfilledAt`, adds `source`; keeps `share`, `engagement` and `goal` as they were. Track this too passes someone else's record through `utils/trackerPage.js#foreignCopy` first, which drops their `share`, `engagement` and unit pin (`unitOverride`, on the record and on each column: the copy reads in its new owner's system, D-25) and unlinks their linked steps (`screens/friends/trackToo.js#trackThisToo`, `screens/tracker/RemoteTracker.jsx`); Duplicate passes the tracker's own value with a renamed copy, its `dimension` and pin kept. A workout's `routes` (P8.6): `foreignCopy` drops them, and `copyTracker` drops them too whenever `source` names another account's DID, so a copier starts with routes off; Duplicate keeps them |
-| `updateTracker(t, fields)` async | merge; a key set to `undefined` is removed. Name, description, icon, color (`undefined` for grey), prompt, unit, `dimension` and `unitOverride` (§1.4), presets, rating labels, counter step, categories, vocabulary, fields, rollups. Every create and update passes through `utils/measureRecord.js#cleanMeasure`, so connecting a tracker or making an amount a count, a yes or no or a rating drops its `dimension` and `unitOverride` (the settings' connection editor also moves its goal back out of base units) |
+| `updateTracker(t, fields)` async | merge; a key set to `undefined` is removed. Name, description, icon, color (`undefined` for grey), prompt, unit, `dimension` and `unitOverride` (§1.4), presets, rating labels, counter step, categories, vocabulary, fields, rollups. Every create and update passes through `utils/measureRecord.js#cleanMeasure`, so connecting a tracker or making an amount a count, a yes or no or a rating drops its `dimension` and `unitOverride` (the settings' connection editor also moves its goal back out of base units). `false` when a figure in it can't be kept (§2.2), and nothing is changed |
 | `toggleArchive(t)` | reads the passed object's `archivedAt` |
 | `setVisibility(t, 'public' \| 'unlisted')` | |
 | `setTrackerEngagement(t, mode \| '')` | `''` clears it, and viewers then read everyone (the account default is never inherited). Tracker settings save a real mode instead: `updateTracker(t, { engagement: utils/engagement.js#engagementToSave(mode) })` |
@@ -662,7 +678,9 @@ and precision once it holds data, and the column the score adds up
 `screens/tracker/settings/GameEditor.jsx`). Reason text:
 `utils/trackerSettings.js#lockNote(count, what)`. Fixed at create: the
 destination (public repo or a space). Never locked: everything else,
-`unitOverride` included (a pin changes only what its owner reads). Gaps to
+`unitOverride` and a measured one's `precision` included (neither changes a
+stored figure; `trackerForm.js#setPlaces` and `setColumnPlaces` round the
+goal, metrics' targets and quick picks when it goes down). Gaps to
 know: `polarity` (build or break a habit) is never stored, it only seeds the
 default goal; changing `scale` with zero entries keeps the quick picks,
 the goal and the metrics' targets reading as they did, at the new precision
@@ -1138,7 +1156,7 @@ why. `distinct` and `sum` need a field: `utils/connectionForm.js#connectionBlock
 | Call | Does |
 |---|---|
 | `createChallenge(fields, { space? })` async | default public (unlisted in a space); `fields.template` from `utils/challenge.js#templateFromTracker` (New challenge builds the whole record with `utils/groups.js#challengeFields`); a workout's template carries `entryMode` and `sport` after `inputMethod`, as the lexicon's `#template` declares them, and never a column's `visibility` |
-| `updateChallenge(c, fields)`, `deleteChallenge(c)` async | substrate and template are fixed after create |
+| `updateChallenge(c, fields)`, `deleteChallenge(c)` async | substrate and template are fixed after create; `updateChallenge` is `false` when a figure in it can't be kept (§2.2) |
 | `joinChallenge({ challengeUri, trackerUri, substrate, joinedVia?, displayName? })` async → participation \| null | bind your tracker; deterministic rkey (rejoining upserts); written into the challenge's space if it has one; a tracker kept anywhere but where the challenge is is refused (null, toast, §2.23) |
 | `joinChallengeByClone(challenge, displayName?)` async → tracker \| null | copy the template (`inputMethod`, `unit`, `scale`, `dimension` (a measured amount then stores the dimension's base unit and scale), `rating`, `vocabulary`, `categories`, `fields`, `rollups`, never a `unitOverride`; a project's milestones reset with `startDate` now; a workout's `entryMode` and a known `sport`, no `rollups`, and the sport's `defaultMetrics`, D-28) plus the challenge goal into a new public (or in-space, unlisted) tracker named after the challenge, back-link it with `source: { uri: challenge }`, and join with `joinedVia: 'clone'`. `null` when the challenge has no `substrate` |
 | `leaveChallenge(challengeUri)` async | keeps the tracker |
@@ -1866,7 +1884,7 @@ and the cold activity mapper `feedItemFromRecords`):
 ```js
 { id, uri /* entry at-uri = like and reply subject */, actorDid, actorHandle, actorName, actorAvatar,
   actorXp, actorFlair, actorSupporter, trackerUri, engagement /* null = everyone (the tracker sets none) */,
-  substrate, inputMethod, fieldSchema, fields, name, icon, color, unit, scale, dimension?, unitOverride? /* a measured amount's, D-24 */,
+  substrate, inputMethod, fieldSchema, fields, name, icon, color, unit, scale, dimension?, unitOverride?, precision? /* a measured amount's, D-24, D-54 */,
   goal, rating /* the tracker's, from its record */, date, value,
   title, note, choice, startedAt, endedAt, images, createdAt, indexedAt /* cursor */,
   likeCount, likedByMe, commentCount,
@@ -1875,7 +1893,7 @@ and the cold activity mapper `feedItemFromRecords`):
 // runningItem: { id: `${uri}:live`, live: true, ... } (no record: no like, no reply; no caller)
 ```
 
-A measured item's `dimension` and `unitOverride` come from the tracker's
+A measured item's `dimension`, `unitOverride` and `precision` come from the tracker's
 `record` jsonb, which `enrichEntries` already selects: it adds no select
 column, so the read keeps working before `sql/025` is applied (a connected
 tracker's are dropped). Read an item's figures through
@@ -3272,7 +3290,7 @@ before.
 | Areas (D-27): a checkbox each and New area, ticked through the areas' parts too; none for a tracker in a group's space ("A tracker in a group’s space can’t be in an area."), and for one in your personal space only where its area's part can be written ("Your private space isn’t available here, so this tracker can’t join an area.") | `hooks/useTrackerSettings.js` over `trackerForm.js#folderChoices`, `areaSpaceKind`, `AREA_CHOICE_NOTES`, `areas.js#areasWith`, `canJoinArea` and `privatePartSpace()`; Save through `toggleFolderMember` (the store's split) and `createFolder` | OFF |
 | How it's logged (read-only; fixed once you log) | `utils/trackerSettings.js#lockNote` | |
 | Amount: unit (max 16), how precise (fixed once you log), quick picks | `updateTracker({ unit, scale, presets })` through `hooks/useTrackerSettings.js` (`trackerForm.js#settingsPatch`; `trackerDraft.js#serializePresets`, `deserializePresets`, `emptyPreset`) | OFF |
-| Amount: Measures (Something else or a dimension) and its Unit select, in place of the free-text unit and how precise; "Measure as …" for a typed unit the app knows; what it measures fixed once you log, its unit open (spec §6 "Units") | `screens/tracker/settings/InputFields.jsx` (`FieldsEditor.jsx#MeasuresSelect`, `MeasuredUnit`, `MeasureOffer`): `trackerForm.js#draftMeasure`, `setMeasure`, `setMeasureUnit`, `locksFor` (`dimension`); `units.recogniseUnit`, `unitsForDimension`, `pickedUnit`, `DIMENSION_ORDER`; saved as `units.measureFields` (dimension, base unit and scale, a `unitOverride` only when the pick isn't the owner's system's) through `buildFields` and `settingsPatch`, the goal and picks moved with it; going back to Something else removes those keys | OFF |
+| Amount: Measures (Something else or a dimension) and its Unit select, in place of the free-text unit, with how precise beside it (D-54); "Measure as …" for a typed unit the app knows; what it measures fixed once you log, its unit open (spec §6 "Units") | `screens/tracker/settings/InputFields.jsx` (`FieldsEditor.jsx#MeasuresSelect`, `MeasuredUnit`, `MeasureOffer`): `trackerForm.js#draftMeasure`, `setMeasure`, `setMeasureUnit`, `locksFor` (`dimension`); `units.recogniseUnit`, `unitsForDimension`, `pickedUnit`, `DIMENSION_ORDER`; saved as `units.measureFields` (dimension, base unit and scale, a `unitOverride` only when the pick isn't the owner's system's) through `buildFields` and `settingsPatch`, the goal and picks moved with it; going back to Something else removes those keys | OFF |
 | Count: unit, each tap, quick picks | `updateTracker({ entry: { ...entry, step } })` | OFF |
 | Rating: range (fixed once you log, read as "1 to 5"), step names | `updateTracker({ rating })`; `trackerDraft.js#cleanRating` (at most 16 named steps) | OFF |
 | Timer categories: add, rename, remove, reorder, this week's split | `updateTracker({ categories })`; the category rules in `utils/timeTracking.js` (`categoryIssues`, `renameCategory`, `moveCategory`) and `trackerDraft.js#cleanCategories`; `trackerSettings.js#categoryRows` | OFF |
@@ -3545,7 +3563,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useTrackerDraft()` | patch, patchConfig, pickPreset, startConnect, submit (folder filing by `sameRepo`, refresh vs import) | `CreateTrackerSheet.jsx` |
 | `useGoalForm(ctx)` | re-init on `type`, `basis`, `key`, `scale`; every edit emits a whole goal | `GoalParamsForm.jsx` |
 | `useArmedClock()` (unreferenced, §7.4) | running, else last used, else the only time tracker | `TracksTransport.jsx`, `ClockBar.jsx`, `ChooserPage.jsx` |
-| `useConnectionEditor(tracker, { onSaved, entryCount })` | connecting a measured amount patches `dimension`/`unitOverride` away and converts its goal, quick picks and `entry` min/max out of the base unit, and one at another precision moves the same to it (`trackerForm.js#rescaleAmount`) (the goal also rides `onSaved`'s `fields.goal`, which `useTrackerSettings.adoptConnection` follows); `editableConnection` on begin, `connectOffer`/`sourceLocked`, `connectionBlocker` (`blocker`), `cleanConnection`, `updateTracker` (a first connection's input method, unit and precision), `connectTracker`, then `backfillWithFeedback`; `useConnectionForm({ connection, scale, connectedAt })` is the form's reads (repo collections, sample fields, the debounced preview) | `TrackerSettings.jsx` |
+| `useConnectionEditor(tracker, { onSaved, entryCount })` | connecting a measured amount patches `dimension`/`unitOverride`/`precision` away and converts its goal, quick picks and `entry` min/max out of the base unit, and one at another precision moves the same to it (`trackerForm.js#rescaleAmount`) (the goal also rides `onSaved`'s `fields.goal`, which `useTrackerSettings.adoptConnection` follows); `editableConnection` on begin, `connectOffer`/`sourceLocked`, `connectionBlocker` (`blocker`), `cleanConnection`, `updateTracker` (a first connection's input method, unit and precision), `connectTracker`, then `backfillWithFeedback`; `useConnectionForm({ connection, scale, connectedAt })` is the form's reads (repo collections, sample fields, the debounced preview) | `TrackerSettings.jsx` |
 | `useCricketTurn(session)` | pending marks to field values, thrower swap | `CricketGrid.jsx` |
 | `useStableRowIds(list)` | stable row ids for string arrays | `VocabularyEditor.jsx`, `CategoryEditor` |
 | `useElementWidth(ref)` | ResizeObserver width | `charts/useChartWidth.js` |

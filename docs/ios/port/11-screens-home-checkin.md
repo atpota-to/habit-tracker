@@ -4278,7 +4278,7 @@ view rebuilds it only when `moment`'s day changes. Vectors (node at HEAD,
 Europe/London): now Sunday 18 October 2026 21:00, 19:00, and Monday 19
 October 09:00 → moment Sunday 18 October 20:20; the tiles at that moment:
 Run `bars` `14.1` `of 20 km`, note `5.9 km to go` · Water `ring` · Stretch
-`boxes` `5` `days running` · Mood `line`, off your profile, meta `Average
+`boxes` `5` `day streak` · Mood `line`, off your profile, meta `Average
 3.3 · not rated today` (short `Average 3.3`) · Reading `split` `4h 31m`,
 caption `Fiction 59%` · Kitchen reno `steps` `5 of 9`, caption `Next:
 Splashback` · Weight `trend` `71.4` `kg`, meta `−0.9 kg this month` (short

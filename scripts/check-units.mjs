@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 import * as U from '../src/utils/units.js'
 import * as F from '../src/utils/figures.js'
 import { plainFigure, typedDigits, typedNumber } from '../src/utils/scale.js'
-import { inputText } from '../src/utils/figureHelpers.js'
+import { inputText, typedInputMode, typedPlaces, typedToStored } from '../src/utils/figureHelpers.js'
 import * as MCP from '../mcp/src/units.js'
 import { buildSpaceUri, buildSpaceRecordUri } from '../src/utils/spaceUri.js'
 
@@ -271,6 +271,67 @@ group('record fields: base unit and scale, a pin only when it differs from the o
   ok(U.pickedUnit({ dimension: 'distance' }, 'imperial') === 'mi', 'unpinned, the owner sees their system’s unit picked')
   ok(U.pickedUnit({ dimension: 'distance', unitOverride: 'yd' }, 'metric') === 'yd', 'pinned, the pin')
   ok(U.unitsForDimension('mass').join() === 'kg,lb,g,oz', 'mass pins in picker order')
+})
+
+group('how precise (D-54): the owner’s places, for the unit they were chosen in and no other', () => {
+  for (const id of U.DIMENSION_ORDER) {
+    const d = U.DIMENSIONS[id]
+    for (const u of d.units) {
+      const offered = U.placesOffered(u, id)
+      ok(offered[0] === 0 && offered.length >= 2 && offered.includes(U.decimalsFor(u)), `${u} (${id}): whole is offered, and its own places (${offered})`)
+      // Never finer than one stored step: a figure typed at the places reads back as typed.
+      for (const places of offered) {
+        const m = U.measureOfSpec({ dimension: id, precision: U.precisionFor(u, places, id) })
+        ok(U.decimalsOf(m, u) === places, `${u} (${id}) reads at the ${places} places chosen`)
+        let back = true
+        for (let n = 1; n < 400; n++) {
+          const typed = Number((n * 10 ** -places).toFixed(places))
+          if (Number(U.storedToDisplay(U.displayToStored(typed, m, { unit: u }), m, { unit: u }).toFixed(places)) !== typed) back = false
+        }
+        ok(back, `${u} (${id}) at ${places}: what is typed is what is read`)
+      }
+    }
+  }
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  ok(same(U.precisionFor('fl oz', 0, 'volume'), { unit: 'fl oz', places: 0 }), 'whole fl oz is written')
+  ok(U.precisionFor('fl oz', 1, 'volume') === null && U.precisionFor('ml', 0, 'volume') === null, 'a unit’s own places are never written')
+  for (const bad of [null, 0, 'fl oz', [], {}, { unit: 'fl oz' }, { unit: 'km', places: 0 }, { unit: 'fl oz', places: 3 }, { unit: 'fl oz', places: -1 }, { unit: 'fl oz', places: 0.5 }, { unit: 'fl oz', places: '0' }, { unit: 'ml', places: 2 }, { unit: 'furlong', places: 0 }]) {
+    ok(U.cleanPrecision(bad, 'volume') === null, `${JSON.stringify(bad)} says nothing about a volume`)
+    ok(U.decimalsOf(U.measureOfSpec({ dimension: 'volume', precision: bad }), 'fl oz') === 1, `and ${JSON.stringify(bad)} in a record changes nothing`)
+  }
+  ok(same(U.cleanPrecision({ unit: 'fl oz', places: 0, more: 1 }, 'volume'), { unit: 'fl oz', places: 0 }), 'only the two keys are kept')
+
+  const water = { uri: `at://${ME}/app.ethogram.number/3kwater`, value: { name: 'Water', inputMethod: 'value', dimension: 'volume', unit: 'ml', scale: 1, precision: { unit: 'fl oz', places: 0 } } }
+  const plain = { ...water, value: { ...water.value, precision: undefined } }
+  try {
+    U.setUnitsViewer({ system: 'imperial', did: ME })
+    ok(F.measuredFigureStored(water, 3697) === '13 fl oz' && F.measuredFigureStored(plain, 3697) === '12.5 fl oz', 'whole fl oz reads 13 where a tenth reads 12.5')
+    const ride = (precision) => ({ uri: `at://${ME}/app.ethogram.number/3kride`, value: { ...run(ME).value, unitOverride: 'km', precision } })
+    ok(F.figureDecimals(water) === 0 && F.figureStep(water) === 1, 'and steps by one')
+    ok(F.figureStep(ride()) === 0.1 && F.figureStep(ride({ unit: 'km', places: 0 })) === 1 && F.figureStep(ride({ unit: 'km', places: 1 })) === 0.1, 'a step is never finer than what is kept: whole km step by one')
+    ok(typedToStored(water, 12.4) === U.displayToStored(12, U.measureOf(water)) && typedToStored(plain, 12.4) === 3667, '12.4 typed is kept as 12, and as 12.4 where nothing was chosen')
+    ok(typedToStored(water, 13, { seeds: [{ stored: 3697 }] }) === 3697, 'a figure already logged, left as it reads, is kept exactly as it was')
+    ok(typedPlaces(water) === 0 && typedPlaces(plain) === null && typedInputMode(water) === 'numeric' && typedInputMode(plain) === 'decimal', 'whole figures take the number pad')
+    ok(typedPlaces({ value: { inputMethod: 'value', unit: 'kg', scale: 0 } }) === 0 && typedPlaces({ value: { inputMethod: 'value', unit: 'kg', scale: 2 } }) === 2, 'a typed unit’s places are its scale’s')
+    U.setUnitsViewer({ system: 'imperial', did: THEM })
+    ok(F.measuredFigureStored(water, 3697) === '13 fl oz', 'someone else who reads fl oz reads it as its owner does')
+    U.setUnitsViewer({ system: 'metric', did: THEM })
+    ok(F.measuredFigureStored(water, 3697) === '370 ml' && F.figureStep(water) === F.figureStep(plain), 'someone who reads ml is as they were')
+    const litres = { ...water, value: { ...water.value, unitOverride: 'L', precision: { unit: 'L', places: 1 } } }
+    U.setUnitsViewer({ system: 'metric', did: ME })
+    ok(F.measuredFigureStored(litres, 3697) === '0.4 L', 'a pin’s places for the owner')
+    U.setUnitsViewer({ system: 'metric', did: THEM })
+    ok(F.measuredFigureStored(litres, 3697) === '0.4 L', 'and for a reader who reads that unit too')
+    U.setUnitsViewer({ system: 'imperial', did: THEM })
+    ok(F.measuredFigureStored(litres, 3697) === F.measuredFigureStored(plain, 3697), 'not for one who never sees it')
+    // A form's column, and a total worked out from it.
+    const lift = { uri: `at://${ME}/app.ethogram.dataset/3klift`, value: { inputMethod: 'form', fields: [{ key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, precision: { unit: 'kg', places: 0 } }, { key: 'reps', type: 'number', scale: 0 }], rollups: [{ key: 'volume', expr: 'reps * weight', dimension: 'mass' }] } }
+    U.setUnitsViewer({ system: 'metric', did: ME })
+    ok(F.measuredFigureStored(lift, 825000, { field: 'weight' }) === '83 kg' && typedPlaces(lift, { field: 'weight' }) === 0, 'a column reads and types at its places')
+    ok(F.measuredFigureStored(lift, 825000, { field: { rollup: 'volume' } }) === '82.5 kg', 'a total keeps its unit’s own')
+  } finally {
+    U.setUnitsViewer({ system: null, did: null })
+  }
 })
 
 group('recognising a typed unit: offered, never applied', () => {

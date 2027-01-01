@@ -24,6 +24,7 @@ import { fmtMin, parseMin, spanMinutes, crossesMidnight, categoryOptions } from 
 import { formatDurationPadded } from '../../utils/duration.js'
 import { resultModeOf } from '../../utils/game.js'
 import { figureUnit } from '../../utils/figures.js'
+import { typedInputMode } from '../../utils/figureHelpers.js'
 import s from './LogSheet.module.css'
 
 export function AmountBody({ tracker, plan, value, onChange, color, inputRef }) {
@@ -198,7 +199,7 @@ function FieldControl({ f, value, onChange, tracker, lock, held }) {
   }
   // A measured column is typed in the reader's unit ("lb"); any other keeps its own.
   const unit = tracker ? figureUnit(tracker, { field: f.key }) : f.unit
-  return <Field label={name} note={req} type="number" unit={unit || undefined} value={value ?? ''} onChange={(e) => onChange(e.target.value)} required={!!req} />
+  return <Field label={name} note={req} type="number" inputMode={tracker ? typedInputMode(tracker, { field: f.key }) : 'decimal'} unit={unit || undefined} value={value ?? ''} onChange={(e) => onChange(e.target.value)} required={!!req} />
 }
 
 /**

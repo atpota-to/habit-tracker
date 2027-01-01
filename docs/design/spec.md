@@ -388,7 +388,9 @@ the mustard tint use `#A87508`. Dark values the spec didn't give were chosen
 in the tokens file (`--checkin-raised`, `--checkin-strip`, `--raised`,
 `--line-strong`, `--line-dash`, the label `--l-ink-deep`, `--l-mark`,
 `--l-soft`, `--l-mid` roles). The dashed "still to come" outline
-(`--line-dash`) is decorative and carries hidden text.
+(`--line-dash`) is decorative and carries hidden text. Every one of them is
+drawn by `ui/DashedOutline`: 1.5px, in short dashes counted to fit the box,
+never CSS's `dashed` border, whose dash each browser picks (§10.60).
 
 ## 4. Layout
 
@@ -564,7 +566,10 @@ artboard.
   workout, the last note for a list, a trend line for a measurement. D5, DD3.
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
   A tracker's own tile leads its name with the tracker's emoji (`mark`; the
-  artboards drew none), and its meta gives way before the name wraps.
+  artboards drew none), and its meta gives way before the name wraps. A name
+  of two lines is set 17px apart, so it reads as one name (§10.60). A yes or
+  no's streak reads "5 day streak" (week or month by its goal), not DD3's
+  "days running".
   Someone else's tracker's tile (Discover, a profile's Trackers) is laid out
   the same every time: the tracker's emoji on a 40px surface chip with the
   More menu level with it, its dots on the content's edge; the name as the
@@ -1136,7 +1141,16 @@ Just you).
     free-text Unit and How precise, as before. A dimension replaces both
     with a Unit select of that dimension's units (Distance: km, mi, m, yd),
     a field-look select in the free-text Unit's place with your system's
-    unit picked; the unit sets the places, so there is no How precise.
+    unit picked, and How precise beside it (D-54), as a typed unit has:
+    the unit's own places until you choose (5.2 for fl oz, 5.25 for km, 5
+    for ml), offering 5, 5.2 and 5.25, never finer than what is stored (ml,
+    g, mm and °F stop at 5.2). It is for reading and typing alone: no
+    figure already logged changes, so it carries no "fixed once you log".
+    Whole figures are typed on the number pad. Fewer places round the goal,
+    its checkpoints, a metric's target and the quick picks there and then,
+    in view before Save; a pick that rounds to 0 or to another pick goes.
+    It is kept when the unit changes, and is for the unit it was chosen in:
+    someone reading your fl oz in ml sees ml's own places.
     While a dimension is chosen and the tracker (or column) is not yet
     logged, the label reads "Measures · fixed once you log", as How precise
     does for a typed unit. A unit typed under Something else that the app
@@ -1148,12 +1162,13 @@ Just you).
   - **Locks.** What an amount measures is fixed once you log: How you log
     it shows "How it's logged" and "Measures · Distance" as two read rows
     over the one lock line ("Fixed once you log: 12 entries already use it.
-    Duplicate the tracker to start fresh."), then the open Unit select,
-    since the unit you read in never changes a stored figure. A free-text
+    Duplicate the tracker to start fresh."), then the open Unit select and
+    How precise, since neither changes a stored figure. A free-text
     amount with entries shows no Measures: it can't become measured.
-  - **Form columns.** A number column has the same Measures and Unit pair.
-    Once it holds data, Type and Measures are read rows over one lock line,
-    "Type and what it measures are fixed once you log", and its Unit stays
+  - **Form columns.** A number column has the same Measures, Unit and How
+    precise (a workout's columns don't: they are fixed). Once it holds data,
+    Type and Measures are read rows over one lock line, "Type and what it
+    measures are fixed once you log", and its Unit and How precise stay
     open. A total's dimension is worked out from its sum, never chosen: one
     measured column times columns or numbers that measure nothing (reps ×
     weight is a weight); anything else measures nothing. A duration column
@@ -4418,3 +4433,51 @@ accessibility, product and privacy, a first-time user) led to:
     - **Not in the iOS app** (iOS spec 00, I-154): its feed drops the rows
       of a tracker that is gone or off your profile, not a deleted entry's,
       and a check-in taken off by itself keeps its card there.
+60. **Today on a board tile, its words and a name of two lines** (the owner,
+    2027-01-01, with a phone shot of the board holding two yes or no
+    trackers, "Leave home without phone" and "Walk", both at "0 days
+    running"). Three things, each against DD3 or what was built from it:
+    - **"Day streak", not "days running".** DD3's words read as a tracker
+      for running, beside Walk most of all. The tile now says what the
+      list's row, Home and the summary already said: "5 day streak", big
+      figure first, and "0 day streak" with none. It goes by the goal's
+      cadence (`boardTiles.js#streakPeriod`): a weekly goal's tile said
+      "days" over a count of weeks, and its row said "day" for a monthly
+      one. New tracker's preview and the app's own link card say it too. A
+      challenge's figure keeps "2 days in a row".
+    - **A name's two lines are 17px apart**, from 20 (15px type). The head's
+      padding gives back what one line loses, so a tile whose name fits on
+      one line didn't move.
+    - **Today, still to come, is drawn in fine dashes.** It was `2px dashed`,
+      which leaves the dash to the browser: about 6px each, so a day box 18
+      by 13 came out as four brackets. `ui/DashedOutline` draws the line
+      itself, 1.5px, a dash of about 2.7px and a gap of 1.9, and counts them
+      to the box (`ui/dashes.js`) so the last meets the first. Every mark of
+      a day still to come has it: the day box, tonight's bar, a rating not
+      given yet, the week ledger's cells. A supporter's open tracker slots
+      and a dart score's marks are other things and keep theirs.
+    What it leaves open:
+    - **Not seen in Safari**, where the old dashes were worst: only Chromium
+      was here to look with. The line is an SVG's, with its dashes as
+      numbers, which every browser draws the same way.
+    - **The brand kit's banners** (`scripts/brand/banners.mjs`) still say
+      "days running": pictures already in use elsewhere, left for the owner.
+61. **How precise a measured tracker is** (D-54, the owner, 2027-01-01).
+    Water in fl oz read "0.0" and took a tenth, with no way to say whole
+    ones, since the unit set the places (§6 "Units"). How precise now sits
+    beside Unit wherever a unit of a dimension is picked. What it leaves
+    open:
+    - **A total and a workout's columns have none.** A form's total keeps
+      its unit's own places ("82.5 kg" under a column in whole kg), and a
+      workout reads as its sport does (§6 "Workouts").
+    - **Worked-out figures follow it**, as they follow a typed unit's: an
+      average of whole kg reads "72 kg". A rate keeps a tenth ("0.4 kg a
+      week", To get there), since it is never logged, and so does what is
+      left where whole figures would print it as 0.
+    - **A chart's axis is its own**: its ticks may fall between whole
+      figures ("71.5").
+    - **Only 5, 5.2 and 5.25.** Steps of 5 or of 8 oz aren't offered; the
+      quick picks are for that.
+    - **Logged figures keep what they were**, so a day's 12.4 and 12.4 read
+      "12" each and "25" together.
+    - **Not in the iOS app** (iOS spec 00, I-155).
