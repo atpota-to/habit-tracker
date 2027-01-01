@@ -119,6 +119,8 @@ await check('who confirmed is yes, no or not known: only an answer makes it no, 
   eq(said(A.withConfirmations(all, { records: wrote(MIRA) })), [false, true, false], 'asked, and they never wrote one')
   eq(said(A.withConfirmations(all, { records: [] }, [ME])), [false, true, null], 'by name: only them')
   eq(A.withConfirmations(all, { records: [] }, [ME]).rest, false)
+  const none = A.withConfirmations(null, { records: [] })
+  eq([said(none), said(A.withConfirmations(none, { records: wrote(MIRA), failures: quiet(JONAS) }))], [[false, false, false], [false, true, null]], 'one who has written since, and whose host is silent')
   eq(A.withConfirmed(roster, all).members.map((m) => m.confirmed), [true, true, null])
   eq(A.withConfirmed(null, all), null)
 })

@@ -111,14 +111,15 @@ export function confirmedOf(known, did) {
 /**
  * What is known once a read of the confirmations came back, of everyone
  * (`dids` null) or of these people. Somebody whose host didn't answer stays as
- * they were known.
+ * they were known by an answer of their own: `rest` was said of whoever had
+ * written nothing then, and they are among the writers now.
  */
 export function withConfirmations(known, { records, failures } = {}, dids = null) {
   const from = (list) => (list || []).filter((r) => r?.did && r.collection === ATGRP.confirmation)
   const wrote = new Set(from(records).filter((r) => r.rkey === 'self').map((r) => r.did))
   const unread = new Set(from(failures).map((f) => f.did))
   const said = dids ? { ...(known || NOT_ASKED).said } : {}
-  for (const did of dids || [...wrote, ...unread]) said[did] = wrote.has(did) || (unread.has(did) ? confirmedOf(known, did) : false)
+  for (const did of dids || [...wrote, ...unread]) said[did] = wrote.has(did) || (unread.has(did) ? (known?.said[did] ?? null) : false)
   return { said, rest: dids ? (known || NOT_ASKED).rest : false }
 }
 
