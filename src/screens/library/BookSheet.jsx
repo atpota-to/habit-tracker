@@ -54,6 +54,12 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
   const [book, setBook] = useState(null) // a catalogue book, for a new one
   const [pickedUri, setPickedUri] = useState(uri) // the record being edited
   const [form, setForm] = useState(null)
+  // The record the form was made from. A read landing behind it (the one that
+  // follows an earlier save) may bring a newer one, changed in Bookhive: the
+  // version this replaces is still the one it was made from, so the host
+  // refuses what would write over that change. Let go of by a save that failed,
+  // which has read again.
+  const [from, setFrom] = useState(null)
   const [tried, setTried] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const fieldRef = useRef(null)
@@ -68,8 +74,10 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
   // The form starts from the record once it is read (an edit), or from the catalogue book.
   useEffect(() => {
     if (form) return
-    if (pickedUri && record) setForm(bookForm(record))
-    else if (book) setForm(bookForm(null, { pages: book.pages }))
+    if (pickedUri && record) {
+      setForm(bookForm(record))
+      setFrom(record)
+    } else if (book) setForm(bookForm(null, { pages: book.pages }))
   }, [form, pickedUri, record, book])
 
   // catalogService answers with catalogue books already (utils/library.js#catalogBook).
@@ -79,6 +87,7 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
     if (held) {
       setPickedUri(held.uri)
       setForm(bookForm(held))
+      setFrom(held)
     } else {
       setBook(b)
       setForm(bookForm(null, { pages: b.pages }))
@@ -89,6 +98,7 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
     setBook(null)
     setPickedUri(null)
     setForm(null)
+    setFrom(null)
     setTried(false)
     requestAnimationFrame(() => fieldRef.current?.focus())
   }
@@ -170,7 +180,8 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
     setTried(true)
     if (problem || blocked) return
     if (editing) {
-      run([{ op: 'put', collection: BOOKHIVE_BOOK, rkey: rkeyOf(record.uri), record: bookRecord(value, f, { now: new Date() }), swap: record.cid }], 'Saved.')
+      const prev = from || record
+      run([{ op: 'put', collection: BOOKHIVE_BOOK, rkey: rkeyOf(prev.uri), record: bookRecord(prev.value, f, { now: new Date() }), swap: prev.cid }], 'Saved.').then((ok) => ok || setFrom(null))
       return
     }
     // Read meanwhile and already on the shelf: this saves onto that record, never a second one.

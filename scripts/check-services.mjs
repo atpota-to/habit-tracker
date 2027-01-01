@@ -53,6 +53,9 @@
  *   screens/library/Cover.jsx, utils/bskyPictures.js   a cover in a list is the
  *     small copy Bluesky's picture host has of it, for a picture on one of
  *     Bluesky's own hosts alone, then the whole file, then the glyph
+ *   screens/library/BookSheet.jsx, FilmSheet.jsx   a save names the version its
+ *     form was made from, so what the other app changed since is refused, never
+ *     written over
  *   ui/Avatar.jsx   a small face is the small copy Bluesky has of an avatar
  *   hooks/useAvatarUrl.js, utils/images.js   a picture imported from Bluesky is
  *     shown from Bluesky's address, and a failed lookup of a host isn't kept
@@ -1373,6 +1376,73 @@ await check('a cover in a list: the small copy Bluesky’s picture host has, the
     await tick()
     eq(h.result.props.src, small.replace(CID, 'bafkreinew'))
   })
+})
+
+await check('a book’s or a film’s form replaces the version it was made from, whatever is read behind it', async () => {
+  const G = (globalThis.__sheet = { ran: [] })
+  const M = await load(
+    { Book: 'src/screens/library/BookSheet.jsx', Film: 'src/screens/library/FilmSheet.jsx', React: 'react' },
+    {
+      ...DRAWN,
+      react: `${DRAWN.react}\nexport const useId = () => 'id'\n`,
+      'react/jsx-runtime': `${DRAWN['react/jsx-runtime']}; export const Fragment = 'fragment'`,
+      ui: ['Button', 'Checkbox', 'ChipRadioGroup', 'DayPicker', 'Field', 'FieldLabel', 'PrivacyNote', 'ResponsiveSheet', 'StarRating', 'TextArea'].map((c) => `export const ${c} = '${c}'`).join('\n'),
+      'Cover.jsx': "export default 'Cover'; export const didOfUri = () => ''",
+      'LibrarySheet.jsx': "export const AccessButton = 'AccessButton', AccessLine = 'AccessLine', CatalogSearch = 'CatalogSearch'",
+      'useCatalogSearch.js': 'export const useCatalogSearch = () => ({ results: [] })',
+      'useMinute.js': 'const now = new Date(2026, 11, 17, 18, 30); export const useMinute = () => now',
+      'useLibrarySheet.js': 'export const useLibrarySheet = () => globalThis.__sheet.sheet',
+      'libraryStore.js': 'export const loadLibrary = () => {}',
+      'libraryService.js': 'export const uploadCover = async () => null',
+      'trackerStore.js': `export const networkAccount = () => ({ did: '${ME}' })`,
+    },
+  )
+  /** The element under `x` that `is` the one. */
+  const find = (x, is) => {
+    if (!x || typeof x !== 'object') return null
+    if (Array.isArray(x)) return x.reduce((hit, c) => hit || find(c, is), null)
+    return is(x) ? x : find(x.props?.footer, is) || find(x.props?.children, is)
+  }
+  const row = (nsid, rkey, cid, value) => ({ uri: `at://${ME}/${nsid}/${rkey}`, cid, value })
+  /** Opens a sheet on the first of `held`, reads `newer` behind it, types a review and presses Save; the ops of each press, the first one refused. */
+  const saves = async (Sheet, held, newer) => {
+    const uri = Object.values(held)[0][0].uri
+    const showing = (records) => (G.sheet = { entry: { status: 'ready', records }, online: true, access: {}, needsAccess: false, saving: false, error: '', tracker: null, run: async (ops) => (G.ran.push(ops), G.ran.length > 1) })
+    G.ran = []
+    showing(held)
+    const h = M.React.renderHook(() => Sheet({ open: true, onClose() {}, trackerUri: 'at://t', uri }))
+    h.render()
+    showing(newer)
+    h.render()
+    find(h.result, (x) => x.type === 'TextArea').props.onChange({ target: { value: 'Mine' } })
+    for (let i = 0; i < 2; i++) {
+      find(h.result, (x) => x.type === 'Button' && x.props.children === 'Save').props.onClick()
+      await tick()
+    }
+    return G.ran.map((ops) => ops.map((o) => [o.op, o.swap, o.record.review ?? o.record.text ?? null, o.record.kept]))
+  }
+  const BOOK = 'buzz.bookhive.book'
+  const LOG = 'social.popfeed.feed.log'
+  const REVIEW = 'social.popfeed.feed.review'
+  const book = (cid, more) => ({ [BOOK]: [row(BOOK, 'a', cid, { title: 'Emma', hiveId: 'bk_a', status: 'buzz.bookhive.defs#finished', ...more })] })
+  try {
+    eq(
+      await saves(M.Book.default, book('b1', { kept: 'old' }), book('b2', { kept: 'new', stars: 9, review: 'Theirs' })),
+      [[['put', 'b1', 'Mine', 'old']], [['put', 'b2', 'Mine', 'new']]],
+      'the one it was made from, so the host refuses it; then the one read again',
+    )
+    const film = (log, review, more) => ({
+      [LOG]: [row(LOG, 'l', log, { creativeWorkType: 'movie', title: 'Arrival', identifiers: { tmdbId: '329865' }, experiencedOn: '2026-12-10', rating: 8, reviewUri: `at://${ME}/${REVIEW}/r`, kept: log })],
+      [REVIEW]: [row(REVIEW, 'r', review, { creativeWorkType: 'movie', title: 'Arrival', rating: 8, logUri: `at://${ME}/${LOG}/l`, kept: review, ...more })],
+    })
+    eq(
+      await saves(M.Film.default, film('l1', 'r1'), film('l2', 'r2', { text: 'Theirs' })),
+      [[['put', 'r1', 'Mine', 'r1'], ['put', 'l1', null, 'l1']], [['put', 'r2', 'Mine', 'r2'], ['put', 'l2', null, 'l2']]],
+      'a film’s review and its log both',
+    )
+  } finally {
+    delete globalThis.__sheet
+  }
 })
 
 await check('a face: Bluesky’s 128 px copy up to 44 px, then the one it was given, then the initials', async () => {
