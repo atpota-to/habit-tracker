@@ -2497,7 +2497,7 @@ with the legacy CSS.
   own and draw a blank page, so the precache entry carries the file's hash
   (`integrity`, `entryAsBuilt`): any other file fails the install, and the
   device stays on the build it has until the next check. An edit to one
-  screen is then three files of the 224 (the page, the entry and the screen;
+  screen is then three files of the 230 (the page, the entry and the screen;
   130 before), which `scripts/check-build.mjs` holds. The hold starts when
   the new worker appears (`updatefound`), not when `update()` answers: the
   browser's own check on navigation is often running already, and `update()`

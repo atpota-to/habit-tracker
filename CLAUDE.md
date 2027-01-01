@@ -513,7 +513,11 @@ PDS, your own public records straight from the browser with no sign-in
   The server reads tokens with more than 45 s left without the account's lock and
   refreshes only under it (`backend/lib/refresh-lock.js`, which stands in for a
   part of `@atproto/oauth-client` outside its public types, so both packages are
-  pinned: after raising either, run `check-refresh-lock`). Whatever ends a
+  pinned: after raising either, run `check-refresh-lock`). Tokens the host refuses
+  are refreshed once between all copies of the server, and only the ones refused,
+  so a late refusal, or a copy still holding an older sign-in, leaves the new ones
+  alone. The lock gives up after 6 s, so a host slower than that to refresh can
+  still end a sign-in. Whatever ends a
   sign-in runs inside `afterAnyRefresh`: a sign-out, Delete account, and a new
   sign-in's callback, which gives back the one before. The sign-in's return
   address carries a one-time nonce
@@ -763,7 +767,8 @@ each is for, so change the two together.
   entries and per other slice, only the changed ones written), and enqueue a
   durable op in the IndexedDB **outbox** (`src/state/outbox.js`). An op leaves the
   outbox only once the snapshot holds what it did, or has been given up
-  (`copyHolds`), and a launch lays what is queued over the snapshot before
+  (`copyHolds`; where it can be neither, the op waits and the rest goes on:
+  `leaveQueue`), and a launch lays what is queued over the snapshot before
   anything is shown. A background flush drains the outbox to the PDS when online;
   offline changes sync on reconnect (`resync` = flush then load), and what a pass
   couldn't send is tried again by one timer (3 s doubling to 2 minutes, or as long
@@ -772,6 +777,13 @@ each is for, so change the two together.
   tracker write refused for good is remembered (`state.refused`, `wasRefused`,
   `claimRefused`), so its page says it wasn't saved rather than that it is gone;
   `state.retrying` is true while a load runs again after a failed first load.
+- **Two tabs share one outbox and one snapshot.** A pass looks each op up before
+  sending it and leaves one another tab has sent or queued over; a newer op goes
+  again when an older one lands on top of it (`newerGoesAgain`, asking the host
+  first once the newer has left the queue); a load lets go of what another tab has
+  sent (`letGoOfSent`), and after one every row is written where another tab has
+  saved since (`deviceCopy.js#copyStamp`). A request already on its way in one tab
+  while another queues and sends a newer one can still land last (plan, Known gaps).
 - **Nothing in the state is edited in place**: a record or a list is replaced.
   What changed is told by its reference: the snapshot saves only the slices that
   are new, and streaks, goal periods and check-in occurrences are kept by the
@@ -779,12 +791,17 @@ each is for, so change the two together.
   `utils/checkin.js#readOccurrence`; what they hand back is shared and frozen, so
   filter it, never sort it). A load is compared by value with what is held
   (`utils/keepHeld.js`), so one that brings nothing new changes no reference:
-  anything worked out from a slice that also depends on the day or the minute
-  must name that in its dependencies too.
+  a memo that says a day or a time names `useMinute()`'s Date in its dependencies
+  (read again as the page is seen after a sleep or in another time zone), and one
+  that words figures names `useReader()` (`hooks/useReader.js`: units, whose pins,
+  locale).
 - The snapshot's old localStorage value (`tracker-cache-v2-<did>`) is moved over
   once, and is still the snapshot where there is no IndexedDB or it doesn't
   answer; `status` is `idle`, the boot screen, until the snapshot has been read
-  (data-map §2.1, "The snapshot").
+  (data-map §2.1, "The snapshot"). If the app is ever taken back to a build from
+  before the rows (2027-01-01), the build after that takes another `DB_NAME`
+  (`deviceCopy.js`) and deletes `tracker-snapshot-v1`: the older build neither
+  keeps those rows up nor clears them at a sign-out.
 - A load reads the account once: a set of spaces that changes while it is out is
   read with it, or by one more load when it changed after the load had looked.
   Entries and check-in occurrences are read in ranges side by side where the
@@ -851,7 +868,14 @@ each is for, so change the two together.
   `index.html` alone (`vite.config.js`; `check-build`). A missing file under
   `/assets/` is a 404, never the app's page, and the others are kept ten minutes,
   no longer: Vercel sends a 404 with the same header, and a device that kept one
-  can't install a build that has the file (`vercel.json`; data-map §5.5). At
+  can't install a build that has the file (`vercel.json`; data-map §5.5). The
+  precache names what `/app.js` holds (`vite.config.js#entryAsBuilt`), so a worker
+  installing while another build goes out fails its install rather than keep that
+  build's entry; a test server that rewrites `/app.js` must rewrite the hash in
+  `sw.js` too. A new worker left waiting after it installs is asked once more to
+  take over, when the launch's requests have stopped for a quarter of a second or
+  after three seconds (`utils/versionService.js#letIn`, heard in
+  `public/sw-push.js`). At
   launch the update gate (`utils/updateGate.js`, anisota's splash update gate)
   asks for a new build beside the session check and, when one is installing,
   holds the boot screen and reloads behind it, so a stale cache never draws the
@@ -1407,9 +1431,11 @@ store never makes it, settings' Save and New tracker call
 only, and `state.partsAt` (the parts read whole this session, never from the
 snapshot) gates an edit that moves a private value. Deleting a row deletes
 its part only when the store holds it (never blind; its Undo puts it back),
-deleting a tracker deletes its parts, and a part whose entry is gone is kept,
-never joined and never deleted (there is no sweep: an orphaned part is
-private and read by nothing). Each row write queues its entry and its part
+deleting a tracker deletes its parts, a part whose tracker is gone is left out
+by a whole load and deleted by the next that finds it so
+(`trackerStore#stillGone`: another device may make both while this one reads),
+and a part whose entry is gone is kept, never joined and never deleted (an
+orphaned part is private and read by nothing). Each row write queues its entry and its part
 in one outbox transaction (`enqueueBatch`), the part op's `versions`
 tagged with the entry op's `since`. The drain sends a part only after its
 entry's and its tracker's queued writes, never while those keep failing,
@@ -1487,7 +1513,8 @@ and `createFolder`, `createArea`, `seedArea`, `updateFolder`,
 its split; edits start from `areaMembersOf(folder).order`; `folderPartOf`,
 `areaGateFor`, `areasContaining`, `useAreaPartsState`. Deleting an area deletes
 its part where the gate is `ready` (Undo through `restoreArea`), a whole load
-sweeps parts whose folder is gone (not while its delete is queued, nor one
+leaves out parts whose folder is gone and the next one that finds them so
+deletes them (`stillGone`; not while the folder's delete is queued, nor one
 this session's Undo may need), the folder and its part are queued in one
 outbox transaction, the drain sends a part only after its folder's write (a
 refused one decides it as a row's: `partDecision`), and enqueue refuses a folder naming a space URI or a part bound anywhere but the

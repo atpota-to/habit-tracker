@@ -28,14 +28,14 @@ on a real phone or with a real account.**
 | First launch after signing in, 1 year of logs | 8.6 s | 1.3 s |
 | First launch after signing in, 3 years | 15.1 s | 2.0 s |
 | The same with a private space, 1 year / 3 years | 18.3 s / 31.4 s | 1.8 s / 2.3 s |
-| Opening the app again, 1 year, phone | 1.19 s | 0.93 s |
-| Opening the app again, 3 years, phone | 1.46 s | 1.19 s |
+| Opening the app again, 1 year, phone | 1.19 s | 0.92 s |
+| Opening the app again, 3 years, phone | 1.46 s | 1.23 s |
 | A tap answered, 1 year, phone | 248 ms | 48 ms |
 | A tap answered, 3 years, phone | 256 ms | 64 ms |
 | Files fetched after a deploy that changed one screen | 130 | 3 |
 | Launch after such a deploy, 100 ms and 9 Mbps | 10.7 s, and the old build | 3.5 s, the new one |
 | Landing page on slow 4G, drawn | 4.2 s, 187 files | 3.6 s, 34 files |
-| The app's first file, compressed | 387 KB | 346 KB |
+| The app's first file, compressed | 381 KB | 354 KB |
 | `/oauth/session` on a cold server | 410 ms | 156 ms |
 
 How, in the order they matter:
@@ -136,6 +136,25 @@ Supabase, so it is the owner's to approve.
   day.
 - **The reminder job** calls the server every five minutes with nobody
   subscribed. Under a cent a week. Leave it, or ask once an hour.
+
+### Gaps this work leaves
+
+- **Two tabs, one record, a slow request**: a write already on its way in one tab
+  can land after a newer one the other tab queued and sent. It was so before. The
+  other ways two tabs could write over each other are mended; this one needs a lock
+  across tabs.
+- **A host that takes over 6 s to renew a sign-in** can be sent one renewal twice
+  and end it. It was so before, and far likelier: a wait of 20 s, or an answer of
+  503, would close it.
+- **Where the browser's IndexedDB never answers**, the app says it is loading, or
+  offline, rather than painting: the device's copy is kept there now.
+- **If the app is taken back to a build from before this work**, that build opened
+  offline has nothing to paint until it has been online once (what is queued is
+  kept and sent), and the build that follows it must take another `DB_NAME` in
+  `src/state/deviceCopy.js` and delete `tracker-snapshot-v1`, whose rows the older
+  build neither keeps up nor clears at a sign-out.
+- **A delete the host refuses** leaves the entry off the page, with no word, until
+  the next load. It was so before, and nothing is lost.
 
 ## Looked at and left alone
 
