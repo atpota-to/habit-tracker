@@ -88,6 +88,16 @@ processor where it took 250, and a deploy that changes one screen is three files
 for an installed app where it was 130 (P22.1 to P22.5). No screen changed. Not
 tried in Safari, on a phone or with a real account (P22.6). The next steps are
 P22.7's list.
+**Phase 23** (2027-01-01) is D-47, Trends and Insights: a chart with an axis
+and ranges on every tracker's page, yours and someone else's, with the month
+shaded by amount and the days of the week; Insights, a third view in Trackers
+(`/trackers/insights`: a period, a scope, three figures, What changed, Your
+week, Seen together); and a challenge's How it’s going, everyone's running
+total against the pace. Built on the web (P23.1 to P23.5; what it leaves open
+is spec §10.49). All of it is worked out on the device: no lexicon, SQL,
+consumer or backend change, so nothing is to be deployed but the web app. Not
+in the iOS app (P23.6), and a public challenge's lines have met no real index
+rows (P23.7).
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -940,6 +950,50 @@ What was measured, how, and the whole list: `docs/performance.md`.
   session check, the iOS app's launch, saving a book, pictures, connected trackers.
   The database items there need the owner's word first.
 
+## Phase 23 · Trends and Insights (D-47)
+
+No artboard: a mock-up of seven boards the owner picked from (spec §6 "Trends
+and Insights", §10.49). Everything is derived on the device and nothing is
+stored; nothing server side changed.
+
+- [x] **P23.1** The models and the charts. `utils/trend.js` (what a trend
+  counts, a day's figure, the ranges, the chart's buckets and axis, the goal
+  line, the weekdays, the shaded month), and six primitives under
+  `ui/charts/`: `SeriesChart`, `MonthHeat`, `WeekdayBars`, `SparkPair`,
+  `WeekGrid`, `LinesChart`, with the motion tokens `--dur-chart` and
+  `--chart-stagger` (still under reduced motion). The gallery's `25-Trends`
+  draws them from the real models. `check-insights`, `check-tokens`,
+  `check-controls`.
+- [x] **P23.2** A tracker's page: Trends under the head and the metric tiles
+  (`screens/tracker/Trends.jsx`), the month shaded by amount
+  (`TrackerBody.jsx#MonthSection`), By day of the week, Keep on a board
+  (`KeepOnBoard.jsx`, the one write) and Compare in Insights. Someone else's
+  tracker and the signed-out page have the same three from public values
+  (`RemoteTracker.jsx`, which now reads the entries of any tracker with days
+  to chart). A trend over a private column waits for the private parts.
+- [x] **P23.3** Insights, Trackers' third view (`screens/trackers/Insights.jsx`
+  over `utils/insights.js`; `app/nav.js#INSIGHTS_PATH`, `insightsPath`): the
+  switch List · Board · Insights, `/insights` redirecting there, the boot
+  screen's shape, Home's This week card and an area's More leading to it.
+  `check-shell`.
+- [x] **P23.4** A challenge's How it’s going (`screens/challenge/HowItsGoing.jsx`
+  over `utils/challengeLines.js`, `hooks/useChallengeLines.js`,
+  `challengeService.loadChallengeDays`): the lines against the pace, each
+  standings row's note (`ui/Standings`' `note`, `groups.js#boardRows`), and
+  a private group's Together. `check-groups`.
+- [x] **P23.5** The audit and the docs: `scripts/check-insights.mjs` (138
+  checks, worked by hand, in three locales), axe and the focus walk on the
+  three screens, both themes and sizes read against the mock-up, what the
+  audit mended (the session log), D-47, the spec, the data map and iOS spec
+  00's I-144.
+- [ ] **P23.6** The iOS app (iOS spec 00, I-144): the three models to
+  TrackerKit with fixtures from an exporter, the charts in Swift Charts, a
+  third segment in Trackers' switch. Needs a Mac.
+- [ ] **P23.7** Look at it over real data: a public challenge's lines over
+  what the consumer indexed (`loadChallengeDays` has only met the harness's
+  fake), Insights on an account with a year of logs, and the owner's read of
+  the words.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -947,6 +1001,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-01 | #221, claude/serene-lovelace-xgo1bd | P23.1 to P23.5 | **Trends and Insights** (D-47). The owner asked what the app had for insights and charts; the answer was board tiles, five chart types on custom boards and a month of ticks. A mock-up of seven boards followed, and the owner picked from it: a third view in Trackers rather than a fifth tab, Trends on someone else's tracker too, and Seen together. **Built** (spec §6 "Trends and Insights", §10.49): on every tracker's page a chart with an axis over 4 weeks, 3 months, 1 year or All against the goal, the picked bar in words, the month shaded by how much each day held, and the days of the week; `/trackers/insights` with a period, a scope (Everything, an area, a check-in, Just you), three figures, What changed against the period before up to the same day, Your week and Seen together; on a challenge, everyone's running total against the even pace, each standings row saying where it stands, and for a private group what the totals come to and who logged each day. Derived on the device from records already read: no lexicon, SQL, consumer or backend change. Others read public values only; a failed read is said, never drawn as zero. **The audit mended**: a month's day numbers sat on their squares and failed contrast in the darker steps (now over them); the range switch pushed the third figure under the others on desktop (now beside the heading); a tap on a picked day on a phone couldn't let go; What changed's rows had a name unlike their words (axe's `label-content-name-mismatch`, now one run of hidden text); "1 glasses more" (one of a worded unit now drops it); a fullest day named from four days of logs (none under three weeks), and one named over seven squares of the same shade (a day is named only where the grid shows it); Standings' pace notes and the head's pace line could disagree on the day's pace (both now hold a total to where the pace stood when today began); the gallery's sample of a colour of one's own was written as a hex, which `check-tokens` refuses (now made by `hsvToHex`). **Checked**: `check-insights` (138, also under en-GB and ja-JP), the checks of everything touched, `check-build`, `check-sync`, `check-tokens`, `check-selectors`, `check-controls`, `check-names`; axe with 0 violations and a 40-stop focus walk with no problem on the three screens; shots read in both themes and sizes, with a target, in a private group, with the index failing, signed out, with no trackers and with private trackers; `shoot.mjs --all`. **Not checked**: anything over real index rows or a real host (P23.7); Safari or a phone. **iOS**: not carried (I-144, P23.6); the three exporters were run and wrote nothing, and no Swift changed. Spec §10.49 has what is open. |
 | 2027-01-01 | #215, claude/amazing-bohr-xjxyn9 | A toast's Open on a phone (web) | **The owner, on an iPhone: Open in the toast after Track this too did nothing.** That was the build's fault that "Undo on the live site", below, mends (`Toaster.jsx#keepFocus`, b1d68cf7, merged with #212 before this): every press of a toast's action threw before it ran. This session took it for something else first, since the harness runs the dev server, and learnt of the mend only when `main` was merged in. Shown here on a production build served by `vite preview`, the harness's fakes over it: with the old default back, a finger on Open that does not move at all throws `ReferenceError: t is not defined` and the page stays on Friends with the toast up, the owner's screenshot; on the merged tree a finger on Open opens the copy. **What this PR mends is a second fault, found on the way and not known to be what anyone hit**: the toast's swipe (2026-12-29, `useSwipeAway`) took any touch that travelled 8px for a drag, wherever it went down, and swallowed the click after it, so a press on Open, Undo or the close button whose finger moved that far settled the toast back and did nothing. Now a touch that went down on a control is a press for 16px before it is a drag (8px on the toast's words, as before), and the rules are a pure module, `utils/toastSwipe.js` (`dragAxis`, `dragOffset`, `sendsAway`). The click a drag's release brings is timed on `performance.now()` at both ends, no longer on a pointer event's `timeStamp` against a click's. **Checked**: `check-shell` 1,152 (27 of them these: the distances, a press that shifts 9px, where a dragged toast is drawn, what sends it away, and that the Toaster goes by the module), `check-names` 1,310, `check-tokens`, `npm run build`. In the harness with real touch events (`--swipe` on the toast's Open, phone, Chromium, the dev server): before, a finger that moved 9px or more left the page on Friends with the toast up; after, presses moving 0 to 13px open the copy, a 30px drag from Open settles back and opens nothing, a swipe down or sideways from Open sends the toast away and opens nothing, a press on the close button that shifts closes it, a swipe down from the words still sends it away, and a press right after a drag that settled back works; the same 9px press opens the copy on the production build too. The swallowed click was seen once with its window stretched for the run. **Not checked**: an iPhone, and how far Safari lets a finger move and still sends a click. The harness has no way to run its steps over a production build: it was done once here with a throwaway copy of `shoot.mjs` that builds and runs `vite preview` in the dev server's place. The iOS app has no such toast (iOS spec 00: the swipe is not carried). |
 | 2027-01-01 | #216, claude/loving-clarke-lmm2e3 | First run: A private space (web) | The owner sent a phone shot of first run's last step and said there is no way there to make a tracker private in a space: each pick's menu under Who can see each one had two words, Public and Off your profile, and the step never asked whether spaces work. **Built** (spec §6 "Health trackers ask", §10.48; no artboard): where spaces work on the device each pick's menu has the third word, A private space (your own; never Books or Films, whose records are public in their app: `firstRun.js#whoChoices`, `spaceOffered`); while any menu offers it, one lock line stands under the step's words, "A private space keeps it to only you, and it can’t be moved out later." then the not-encrypted sentence (`SPACE_MEANS`, `ui/PrivacyNote`), since a Select's options can't carry it (§10.28). A pick kept there joins no check-in, a check-in being a public record: `planCheckins(ideas, times, { inSpace })` answers it as `apart`, and the sentence under the times ends "Mood stays on Trackers: a check-in is a public record, so it can’t ask about a tracker in a private space." Finish makes the personal space first, over the network (`ensurePersonalSpace`), before anything is written; offline it says `PRIVATE_SPACE_OFFLINE`, and there or when the space can't be made the step stays and nothing is made. A pick chosen for a space is never made public instead: `visibilityFor` answers nothing for one no longer offered, so Finish asks again, and `seedItemsFor(…, { space })` leaves it out with no personal space to write to. `seedOnboarding` passes an item's `space` to `createTracker`, so a suggestion from another app brings its past days into the space too; the areas keep such a pick in the area's private part as they already did. **Checked**: `check-welcome` 669 (37 new, the group "a private space, where spaces work"); `check-sync` 77, one new (a first-run item for a space is written there with its 31 past days, nothing public naming it; it fails with the store's pass-through taken out); `check-shell`, `check-areas`, `check-app-suggestions`, `check-tracker-models`, `check-private-fields`, `check-checkin-setup`, `check-account-deletion`, `check-limits`, `check-library`, `check-spaces`, `check-preview-social` (its one known gap), `check-tokens` and the build. In the harness (`--variant first-run --spaces`, a new account with no space yet: the run empties the space fixture itself, `shoot.mjs`): the step in both themes on a phone, at 320px and on desktop, `--axe` with no violation; Finish with two private picks (`--writes`: both trackers in the personal space, the check-ins record naming only the public one, no public write naming either or an `at:space` address); with an area (the public folder lists the public member, the part the whole order); `--offline` (the toast, no write, the step stays); with `other-apps` (Books' menu has two words, Songs played three; its 31 entries in the space, Books' five public); First check-in landing on the check-in. **Not checked**: a real host (the harness's fake only); a space that can't be made, which `--fail-writes` doesn't reach (it takes the offline run's path). The words have had no owner review. **iOS**: not carried (iOS spec 00's front matter, I-143); `export-trackerkit-data.mjs` wrote nothing, and no Swift changed or was compiled. **Merged with `main`** (79 commits: the speed work, #212, and a profile's Follow row, #214): four conflicts, all in docs (this log, the spec, the iOS README and iOS spec 00), both sides kept; `main` had taken spec §10.47, so this is §10.48, and I-143 was still free. On the merged tree: all 47 `scripts/check-*.mjs` (`check-welcome` 669, `check-sync` 125 with this change's case among them), `check-tokens`, the lexicons' lint and the build; the exporter again (nothing written); and in the harness again Finish with a private pick (`--axe`, no violation), with a suggestion kept private (its 31 past days in the space, nothing public naming it) and offline (the toast, no write). |
 | 2027-01-01 | #214, claude/beautiful-cori-wor4m4 | A profile's Follow row | The owner sent a phone shot of someone's profile: the head looked further in than the tabs and tiles. It was: the head sat 22px from the left and 16px from the right, so Follow and Share matched neither the boxes under them nor D15 (22px both sides). **Changed** (spec §10.47): on a phone the Follow row keeps the 16px gutter on both sides, with the tabs and tiles; the head's words stay on the title's line, as every heading does. The loading shape follows, and its tabs and tiles, which ran 6px past the right gutter, stop at it. Measured in the harness's shots (`--social person:Mira`, and with `--booting`): 16px each side for the row, the tabs and the tiles, both themes; desktop is the same picture as before. **iOS**: the same step in `ProfileHeader` and `ProfileBoot`, parsed only, not built or seen. |
