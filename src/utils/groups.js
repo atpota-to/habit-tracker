@@ -43,6 +43,7 @@ import {
   isMeasured,
   measureFor,
   measuredFigure,
+  recordScale,
   recordToDisplay,
 } from './figures.js'
 import { goalFigure, goalFigureOpts, goalStoredScale } from './figureHelpers.js'
@@ -273,7 +274,8 @@ export function fmtFor(v, kind) {
   if (o && daysClean(v)) return (n) => formatNum(Math.round(Number(n) || 0))
   if (o) return (n) => (Number.isFinite(Number(n)) ? measuredFigure(tpl(v), Number(n), { ...o, bare: true }) : '')
   if (substrate === 'number') {
-    const scale = Math.min(3, clamp6(tpl(v).scale))
+    // An average falls between the whole numbers it is of: one place more ("4.3").
+    const scale = Math.min(3, clamp6(tpl(v).scale) + (averages(v) ? 1 : 0))
     return (n) => (Number.isFinite(Number(n)) ? Number(n).toLocaleString(undefined, { minimumFractionDigits: scale, maximumFractionDigits: scale }) : '')
   }
   return (n) => formatNum(Number(n) || 0)
@@ -289,6 +291,9 @@ function boundColumn(v) {
   return (Array.isArray(list) && list.find((f) => f && f.key === g.key)) || {}
 }
 
+// Is it won on an average (a rating's "Highest average")?
+const averages = (v) => v?.goal?.type === 'reach' && v.goal.aggregation === 'mean' && !countsEntries(v)
+
 const countsEntries = (v) => !boundColumn(v) && (v?.substrate === 'list' || v?.substrate === 'dataset' || v?.goal?.basis === 'count')
 
 // A workout's goal on its moving time (D-28): its figures are whole seconds,
@@ -302,6 +307,14 @@ function movingGoal(v) {
 // template's entryMode and sport, so a count reads "12 runs", never rows; null
 // for anything else.
 const workoutSport = (v) => (v?.substrate === 'dataset' ? sportOf(tpl(v)) : null)
+
+// What a count is of, one and many: a workout's own noun, a form's rows, else entries.
+function entryNouns(v) {
+  const sport = workoutSport(v)
+  if (sport) return [sport.noun, sport.plural]
+  return v?.substrate === 'dataset' ? ['row', 'rows'] : ['entry', 'entries']
+}
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /**
  * A challenge's figure with its unit, for the pace's words (D-30,
@@ -695,7 +708,7 @@ export function standingFor({ v, status = null, board = null, entries = null, no
   const days = !!o && status.unit === 'days'
   const fmt = fmtFor(v, days ? 'days' : status.type)
   const unit =
-    v?.substrate === 'time' ? '' : days ? 'days' : challengeUnit(v) || (countsEntries(v) ? (workoutSport(v)?.plural ?? (v?.substrate === 'dataset' ? 'rows' : 'entries')) : '')
+    v?.substrate === 'time' ? '' : days ? 'days' : challengeUnit(v) || (countsEntries(v) ? entryNouns(v)[1] : '')
   if (hasTarget(v) && status.type === 'reach') {
     // The target as the rule writes it ("of 400 km", not "of 400.0 km"): a
     // figure you reach shows its decimals, the round goal doesn't.
@@ -703,38 +716,67 @@ export function standingFor({ v, status = null, board = null, entries = null, no
     const target = o ? measuredFigure(tpl(v), tgt, { ...o, bare: true, trim: true }) : v?.substrate === 'number' ? formatNum(tgt) : fmt(tgt)
     return { strong: fmt(cur), rest: `of ${target}${unit ? ` ${unit}` : ''}`, kind: 'target' }
   }
-  return { strong: fmt(cur), rest: unit, kind: 'total' }
+  return { strong: fmt(cur), rest: averages(v) ? `${unit} on average`.trim() : unit, kind: 'total' }
 }
 
 /**
- * What the AppView's public board (sql/020) measures for a challenge, when it
- * measures what this app scores you by: 'total' (the window's sum: a reach
- * that adds up, a list's entries), 'days' (a streak, read as the days logged)
- * or null. Null (a mean, a latest value, a limit, a range, time, a dataset, a
- * project, no goal) means the view would rank a different figure than yours,
- * so the challenge shows your own figure until a later migration scores it.
+ * What the AppView's public board (sql/036) measures for a challenge, when it
+ * measures what this app scores you by:
+ *   - 'total': what adds up over the window (an amount, a time, a list's
+ *     entries, a form's rows or one of its columns, a project's steps done);
+ *   - 'mean': the average (a rating's "Highest average");
+ *   - 'days': a streak, read as the days logged;
+ *   - null: a latest value, a limit, a range, a form's worked-out total, a
+ *     time's average, no goal. The view would rank a different figure than
+ *     yours, so the challenge shows your own.
  */
 export function boardMeasure(v) {
   const g = v?.goal
-  if (!g?.type || (v.substrate !== 'number' && v.substrate !== 'list')) return null
+  if (v?.substrate === 'project') return 'total'
+  if (!g?.type || !['number', 'time', 'list', 'dataset'].includes(v.substrate)) return null
   if (g.type === 'streak') return 'days'
   if (g.type !== 'reach') return null
   if (v.substrate === 'list') return !g.aggregation || g.aggregation === 'sum' || g.basis === 'count' ? 'total' : null
-  return g.aggregation === 'sum' && g.basis !== 'count' ? 'total' : null
+  if (v.substrate === 'dataset') return g.basis === 'count' || (g.basis === 'field' && g.aggregation === 'sum') ? 'total' : null
+  if (g.basis === 'count') return null
+  if (g.aggregation === 'mean') return v.substrate === 'number' ? 'mean' : null
+  return g.aggregation === 'sum' ? 'total' : null
+}
+
+/**
+ * Does a challenge's board need the view sql/036 made (a form, a project, an
+ * average)? The one before it has no rows for a form or a project and a sum
+ * where the average belongs, so the read asks for the `measure` column only
+ * the newer one has, and where there is none the board reads as not online.
+ */
+export const newerBoard = (v) => !!boardMeasure(v) && (v.substrate === 'dataset' || v.substrate === 'project' || boardMeasure(v) === 'mean')
+
+/**
+ * One row of that board as a real figure: the days logged, or the total (or
+ * the average) in the units its records are stored in, read at their scale: a
+ * number's, or the form column's that is added up. A record number (the base
+ * unit when the template measures, D-24): the figures convert where they print.
+ */
+export function boardFigure(row, v) {
+  if (!row) return null
+  if (boardMeasure(v) === 'days') return Number(row.days_logged) || 0
+  const total = Number(row.total) || 0
+  if (v?.substrate === 'number') return fromStored(total, recordScale(tpl(v)))
+  const col = boundColumn(v)
+  return col ? fromStored(total, goalStoredScale(tpl(v), v.goal)) : total
 }
 
 /**
  * Your figure on the AppView's board, measured the way it measures everyone:
- * the window's total (your goal status's `current`), or the days you logged
- * in the window. Null when there is no board measure or nothing to read,
- * and for a tracker that stopped counting (`status.stopped`, P8.3).
+ * the window's total or average (your goal status's `current`), or the days
+ * you logged in the window. Null when there is no board measure or nothing to
+ * read, and for a tracker that stopped counting (`status.stopped`, P8.3).
  */
 export function boardSelfValue(v, { status = null, entries = null, now = new Date() } = {}) {
   if (status?.stopped) return null
   const m = boardMeasure(v)
   if (m === 'days') return entries ? daysLogged(entries, v, now, { misses: true }).done : null
-  if (m === 'total') return status && !status.indeterminate ? num(status.current) : null
-  return null
+  return m && status && !status.indeterminate ? num(status.current) : null
 }
 
 /** A board row's figure ("47.6", "1h 06m", "12"), from its status. */
@@ -768,10 +810,8 @@ export function boardNote(v, { days = false } = {}) {
         : v?.substrate === 'time' || movingGoal(v)
           ? 'Totals in hours and minutes'
           : countsEntries(v)
-            ? 'Entries'
-            : u
-              ? `Totals in ${u}`
-              : 'Totals'
+            ? cap(entryNouns(v)[1])
+            : `${averages(v) ? 'Averages' : 'Totals'}${u ? ` in ${u}` : ''}`
   return `${what}, from each person’s tracker for this challenge.`
 }
 
@@ -786,7 +826,7 @@ export function togetherWords(rows, v) {
   if (!vals.length) return ''
   const sum = vals.reduce((a, b) => a + b, 0)
   const fmt = fmtFor(v, 'reach')
-  const u = v.substrate === 'time' ? '' : challengeUnit(v) || (countsEntries(v) ? (workoutSport(v)?.plural ?? 'entries') : '')
+  const u = v.substrate === 'time' ? '' : challengeUnit(v) || (countsEntries(v) ? entryNouns(v)[1] : '')
   // A measured sum is read in the viewer's unit, whole ("224 mi together").
   const o = daysClean(v) ? null : measure(v)
   const figure = o ? formatNum(Math.round(recordToDisplay(tpl(v), sum, o) ?? 0)) : v.substrate === 'number' ? formatNum(Math.round(sum)) : fmt(sum)
