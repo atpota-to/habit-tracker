@@ -39,9 +39,12 @@ import { isRecordNotFound } from '../utils/recordNotFound.js'
 
 const LIST = 'com.atproto.repo.listRecords'
 const GET = 'com.atproto.repo.getRecord'
-// How long the host may take over one answer. The backend is asked after
-// that, and it has its own ways to give up.
-const READ_TIMEOUT_MS = 10 * 1000
+// How long the host may take to begin an answer, and then to send the rest of
+// it: a dozen pages side by side share the line, and on a slow one each can be
+// a long time on its way. The backend is asked after that, and it has its own
+// ways to give up.
+const ANSWER_TIMEOUT_MS = 10 * 1000
+const BODY_TIMEOUT_MS = 30 * 1000
 
 export const ownReads = (agent) => (typeof agent?.ownReads === 'function' ? agent.ownReads() : agent)
 
@@ -63,13 +66,16 @@ const goesDown = (keys) => keys.every((k, i) => !i || k < keys[i - 1])
 // before each) and nothing kept: `{ ok, status, data }`, or a throw.
 async function ask(pds, method, params) {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), READ_TIMEOUT_MS) : null
+  const within = (ms) => (ctrl ? setTimeout(() => ctrl.abort(), ms) : null)
+  let timer = within(ANSWER_TIMEOUT_MS)
   try {
     const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null))
     const res = await fetch(`${pds}/xrpc/${method}?${query}`, { cache: 'no-store', ...(ctrl ? { signal: ctrl.signal } : {}) })
+    clearTimeout(timer)
+    timer = within(BODY_TIMEOUT_MS)
     return { ok: res.ok, status: res.status, data: await res.json() }
   } finally {
-    if (timer) clearTimeout(timer)
+    clearTimeout(timer)
   }
 }
 

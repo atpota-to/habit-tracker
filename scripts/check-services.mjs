@@ -1535,10 +1535,10 @@ const NOT_THE_PAGE = {
       signal.aborted ? gone() : signal.addEventListener('abort', gone)
     }),
 }
-/** The ten seconds a host gets, in five milliseconds. */
+/** The ten seconds a host gets to begin, and the thirty for the rest, in five milliseconds and a hundred. */
 async function hurried(fn) {
   const real = globalThis.setTimeout
-  globalThis.setTimeout = (f, ms, ...a) => real(f, ms === 10_000 ? 5 : ms, ...a)
+  globalThis.setTimeout = (f, ms, ...a) => real(f, { 10000: 5, 30000: 100 }[ms] ?? ms, ...a)
   try {
     return await fn()
   } finally {
@@ -1568,6 +1568,35 @@ await check('anything else it says is asked again through the backend, and so is
       eq((await T.loadPreferences(agent, ME)).value, { theme: 'light' }, `a singleton: ${what}`)
       eq(since(), ['host getRecord preferences', 'backend getRecord preferences'])
     })
+  }
+})
+
+await check('a page on its way down a slow line is waited for; one that stops half way isn’t, for ever', async () => {
+  const rows = [own('number', 'aaa'), own('number', 'bbb')]
+  // An answer that begins at once: half of it, and the rest `later`.
+  const arriving = (later) => async (nsid, q, { signal }) => {
+    const text = await paged(rows)(nsid, q).text()
+    const bytes = new TextEncoder().encode(text)
+    const body = new ReadableStream({
+      async start(line) {
+        signal.addEventListener('abort', () => line.error(new DOMException('aborted', 'AbortError')))
+        line.enqueue(bytes.slice(0, 20))
+        await later
+        if (signal.aborted) return
+        line.enqueue(bytes.slice(20))
+        line.close()
+      },
+    })
+    return new Response(body, { headers: { 'content-type': 'application/json' } })
+  }
+  for (const [what, host, asked] of [
+    ['slow', (...a) => arriving(tick(30))(...a), ['host listRecords number', 'host listRecords number aaa']],
+    ['stopped', arriving(new Promise(() => {})), ['host listRecords number', 'backend listRecords number', 'backend listRecords number aaa']],
+  ]) {
+    await hurried(() => straight({ host, backend: paged(rows) }, async ({ agent, T, since }) => {
+      eq((await ends(T.loadTrackersOfKind(agent, ME, 'number'), what)).length, 2, `${what}: read whole`)
+      eq(since(), asked, what)
+    }))
   }
 })
 
