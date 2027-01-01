@@ -1,0 +1,75 @@
+/* SparkPair (D-47; spec §6 "Trends and Insights"): this period's line over
+   the last one's. No axes: the row beside it says the figures. */
+.root {
+  --under: var(--page);
+  position: relative;
+  display: block;
+  width: 100%;
+  height: var(--h);
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.before,
+.now {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The period before: grey, thinner, under the other. 3:1 on a page and a
+   surface in both themes (--faint is text on either). */
+.before {
+  stroke: var(--faint);
+  stroke-width: 1.5px;
+  opacity: 0.55;
+}
+
+.now {
+  stroke: var(--l-mark);
+  stroke-width: 2px;
+  animation: sparkIn var(--dur-chart) var(--ease-out) both;
+}
+
+@keyframes sparkIn {
+  from {
+    clip-path: inset(-10% calc(100% * var(--motion-slide)) -10% -10%);
+    opacity: calc(1 - var(--motion-slide) * 0.6);
+  }
+
+  to {
+    clip-path: inset(-10% -10% -10% -10%);
+    opacity: 1;
+  }
+}
+
+/* Where the period stands today. */
+.dot {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--l-mark);
+  box-shadow: 0 0 0 2px var(--under);
+  animation: dotIn var(--dur-chart) var(--ease-out) both;
+}
+
+@keyframes dotIn {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 - var(--motion-slide) * 0.6));
+  }
+
+  60% {
+    opacity: 0;
+    transform: scale(calc(1 - var(--motion-slide) * 0.6));
+  }
+}

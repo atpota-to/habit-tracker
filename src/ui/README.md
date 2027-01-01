@@ -261,7 +261,7 @@ input where noted). `linkAs` is always a router link component that receives
 #### Icons (`icons.jsx`)
 Every UI and tracker glyph the artboards draw, on one 24px grid. Primitives import from here; screens do too.
 - Props (each icon): `forwardRef({ size = 20, strokeWidth, className, style })`; `Icons.heart` also takes `filled`, and defaults to 18px.
-- Glyphs: trackers `run`, `water`, `mood`, `stretch`, `strength`, `garden`, `book`, `meditate`, `weight`, `sleep`, `trophy`; kinds `yesNo`, `count`, `amount`, `rating`, `time`, `notes`, `form`, `project`, `plug`; UI `check`, `dash`, `plus`, `minus`, `close`, `arrowRight`, `chevronLeft`, `chevronRight`, `chevronDown`, `dots`, `search`, `invite`, `bell`, `share`, `globe`, `eyeOff`, `lock`, `pencil` (Add a note), `edit`, `noteDoc`, `alert`, `calendar`, `bubble`, `heart`, `flag`, `block`, `leave`, `people`, `star`, `offline`, `play`, `stop`.
+- Glyphs: trackers `run`, `water`, `mood`, `stretch`, `strength`, `garden`, `book`, `meditate`, `weight`, `sleep`, `trophy`; kinds `yesNo`, `count`, `amount`, `rating`, `time`, `notes`, `form`, `project`, `plug`; UI `check`, `dash`, `plus`, `minus`, `close`, `arrowRight`, `chevronLeft`, `chevronRight`, `chevronDown`, `dots`, `search`, `invite`, `bell`, `share`, `globe`, `eyeOff`, `lock`, `pencil` (Add a note), `edit`, `noteDoc`, `alert`, `calendar`, `bubble`, `heart`, `flag`, `trend` (Insights), `block`, `leave`, `people`, `star`, `offline`, `play`, `stop`.
 - Accessibility: always `aria-hidden` and `focusable="false"`; the control carries the name.
 
 #### BrandMark (`BrandMark.jsx`, `brandMark.js`)

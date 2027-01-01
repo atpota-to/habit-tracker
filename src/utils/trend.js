@@ -194,9 +194,11 @@ export function dayTotals(tracker, entries, basis = trendBasis(tracker)) {
   return map
 }
 
-// A day's own figure: what it added up to, or for readings the mean of the
-// day's entries (a number tracker has one a day; a form may have several).
-const dayValue = (d, basis) => (basis.mode === 'mean' ? tidy(d.total / d.n) : d.total)
+/**
+ * A day's own figure: what it added up to, or for readings the mean of the
+ * day's entries (a number tracker has one a day; a form may have several).
+ */
+export const dayValue = (d, basis) => (basis.mode === 'mean' ? tidy(d.total / d.n) : d.total)
 
 /* ==========================================================================
    Figures in words
@@ -491,14 +493,19 @@ export function goalLineFor(tracker, basis, bucket) {
    The chart
    ========================================================================== */
 
-const firstDayOf = (days) => {
+/** The earliest day a dayTotals map holds, '' for none. */
+export const firstDayOf = (days) => {
   let first = ''
   for (const k of days.keys()) if (!first || k < first) first = k
   return first
 }
 
-// Sum of the days between two keys (inclusive), with how many days and entries.
-function windowOf(days, from, to, basis) {
+/**
+ * The days between two keys (inclusive) as one reading: `{ total, logged,
+ * entries, mean, lo, hi }`, `total` the days' figures added up, `logged` how
+ * many days held something, `mean` the average day that did (null for none).
+ */
+export function windowOf(days, from, to, basis) {
   let total = 0
   let logged = 0
   let entries = 0
@@ -517,8 +524,8 @@ function windowOf(days, from, to, basis) {
   return { total, logged, entries, mean: logged ? tidy(total / logged) : null, lo, hi }
 }
 
-// How two figures differ, in words: "25.7 km more", "3 fewer", "0.2 higher", "About the same".
-function changeWords(basis, fig, now, before) {
+/** How two figures differ, in words: "25.7 km more", "3 fewer", "0.2 higher", "About the same". */
+export function changeWords(basis, fig, now, before) {
   const d = tidy(now - before)
   if (basis.mode === 'mean') {
     const mag = Math.abs(d)

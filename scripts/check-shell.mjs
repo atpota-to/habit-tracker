@@ -187,6 +187,12 @@ await group('nav · paths', () => {
   // Trackers opens on its board (D-39): both views keep their addresses.
   ok(nav.TRACKERS_PATH === '/trackers/board' && nav.BOARD_PATH === nav.TRACKERS_PATH, 'the Trackers place is its board')
   ok(nav.LIST_PATH === '/trackers', 'the list keeps /trackers')
+  // Insights, the place's third view (D-47), and the links that open it narrowed.
+  ok(nav.INSIGHTS_PATH === '/trackers/insights', 'Insights is /trackers/insights')
+  ok(nav.insightsPath() === nav.INSIGHTS_PATH, 'with nothing picked, the bare address')
+  ok(nav.insightsPath({ scope: 'area:3kb', period: 'week' }) === '/trackers/insights?scope=area%3A3kb&period=week', 'narrowed to an area, over a week')
+  ok(nav.insightsPath({ a: 'run1', b: 'mood1' }) === '/trackers/insights?a=run1&b=mood1', 'opened on two trackers to compare')
+  ok(nav.boardPath('3kb') === '/trackers/board?board=3kb' && nav.boardPath() === nav.BOARD_PATH, 'one custom board')
   // ui/ imports nothing from app/, so the place's link is a copy.
   const tab = /id: 'trackers'[^}]*href: '([^']+)'/.exec(readFileSync(path.join(ROOT, 'src/ui/shell/navIcons.jsx'), 'utf8'))?.[1]
   ok(tab === nav.TRACKERS_PATH, 'the tab bar and the sidebar go there (ui/shell/navIcons.jsx#DESTINATIONS)')
@@ -345,7 +351,7 @@ await group('nav · publicPageOf (the public pages signed out, P6.19)', () => {
     ['//privacy', null],
     ['/privacy-policy', null],
     // Every other route.
-    ...['/', '/friends', '/friends/groups', '/friends/groups/new', '/trackers', '/trackers/board', '/trackers/new', '/check-ins', '/check-in/evening']
+    ...['/', '/friends', '/friends/groups', '/friends/groups/new', '/trackers', '/trackers/board', '/trackers/insights', '/trackers/new', '/check-ins', '/check-in/evening']
       .concat(['/settings', '/notifications', '/achievements', '/leaderboard', '/sign-in', '/create-account', '/feed', '/nowhere'])
       .map((p) => [p, null]),
   ]
@@ -358,6 +364,7 @@ await group('nav · tabForPath', () => {
     ['/', 'home'],
     ['/trackers', 'trackers'],
     ['/trackers/board', 'trackers'],
+    ['/trackers/insights', 'trackers'],
     ['/trackers/new', null],
     ['/check-in/evening', null],
     ['/check-in/evening/done', null],
@@ -471,6 +478,9 @@ await group('pageTransition · which way a route change moves', async () => {
     // One screen's other view: a crossfade in place, never a slide.
     ['/trackers', '/trackers/board', 'PUSH', 'swap'],
     ['/trackers/board', '/trackers', 'POP', 'swap'],
+    ['/trackers/board', '/trackers/insights', 'PUSH', 'swap'],
+    ['/trackers/insights', '/trackers', 'PUSH', 'swap'],
+    ['/trackers/insights?period=week', '/trackers/insights', 'REPLACE', null],
     ['/profile/did:plc:mira', '/profile/did:plc:mira/badges', 'PUSH', 'swap'],
     ['/profile/did:plc:mira/check-ins', '/profile/did:plc:mira', 'POP', 'swap'],
     [`${run}/edit`, `${run}/edit/goal`, 'REPLACE', 'swap'],
@@ -660,6 +670,7 @@ await group('gate · signedOutView (what a signed-out address draws)', () => {
     ['/friends', 'sign-in'],
     ['/friends/groups', 'sign-in'],
     ['/trackers/board', 'sign-in'],
+    ['/trackers/insights', 'sign-in'],
     ['/check-in/evening', 'sign-in'],
   ]
   for (const [p, want] of cases) ok(gate.signedOutView(p) === want, `${p} → ${want}`)

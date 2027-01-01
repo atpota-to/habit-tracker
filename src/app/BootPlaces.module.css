@@ -373,6 +373,30 @@
   width: clamp(180px, 18vw, 320px);
 }
 
+/* Insights (screens/trackers/Insights.module.css): three figures, a card. */
+.insightTiles {
+  display: grid;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
+}
+
+.insightTile {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--sunken);
+}
+
+.insightCard {
+  display: grid;
+  gap: var(--s-2);
+  margin-top: var(--s-4);
+  padding: var(--s-5) var(--s-5) var(--s-2);
+  border-radius: var(--r-card);
+  box-shadow: 0 0 0 1px var(--fill-2);
+}
+
 .viewSwitch {
   flex: none;
 }
@@ -394,6 +418,17 @@
 
   .boardHead {
     margin-left: 4px;
+  }
+
+  .insightTiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s-4);
+  }
+
+  .insightTile,
+  .insightCard {
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--fill-2);
   }
 
   /* The list keeps its 760px measure, and so does its head. */

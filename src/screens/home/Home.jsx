@@ -38,7 +38,7 @@ import {
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { openLogSheet } from '../../app/overlays.js'
-import { LIST_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, checkinSetupPath } from '../../app/nav.js'
+import { LIST_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, checkinSetupPath, insightsPath } from '../../app/nav.js'
 import { useHomeModel } from '../../hooks/useHomeModel.js'
 import { useHomeFriends } from '../../hooks/useHomeFriends.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -202,7 +202,7 @@ function WeekCard({ L }) {
   const width = useElementWidth(ref)
   const cols = width >= LEDGER_WIDE_FROM ? LEDGER_WIDE : LEDGER_TIGHT
   return (
-    <Card title="This week" pad="lg" action={{ label: 'All trackers', href: TRACKERS_PATH, linkAs: Link }}>
+    <Card title="This week" pad="lg" action={{ label: 'Insights', href: insightsPath({ period: 'week' }), linkAs: Link }}>
       <div ref={ref} className={s.measure}>
         <Ledger
           caption={L.caption}
