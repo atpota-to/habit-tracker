@@ -2170,7 +2170,7 @@ Just you).
   description, its kind, its goal and how it is set up, the way to its
   owner's profile, and Track this too (§10.46). A tile on a profile's
   Trackers opens the same sheet, without the way to the profile it is on.
-  DD5's "You follow them on Bluesky" (D-55, §10.62) lists the people you
+  DD5's "You follow them on Bluesky" (D-56, §10.63) lists the people you
   follow on Bluesky who are here and whom you don't follow here yet, out of
   your whole list: on desktop the rail card, three of them with what they
   track and Follow, See all once there are more, and Follow all at its
@@ -2186,7 +2186,7 @@ Just you).
   accounts you follow on Bluesky are here yet.") beside Follow them as they
   join. All of it hides while there is nothing to say (the AppView dark or
   unable to say who is here, your lists unread, nobody left to follow).
-- **Someone who isn't here yet** (D-55, §10.62; not drawn). A profile of an
+- **Someone who isn't here yet** (D-56, §10.63; not drawn). A profile of an
   account whose own host lists nothing of this app's in its repo, and of
   whom nothing was found anywhere else, keeps its head (the face, name,
   handle and bio, Follow, Share, More) without the level, the streak or the
@@ -3822,7 +3822,7 @@ accessibility, product and privacy, a first-time user) led to:
     on Bluesky."). Blocked accounts lists those who are here and counts the
     rest in one line. Friends' "You follow them on Bluesky" card has nobody
     left to offer while follows are on: they are in Following (its Follow
-    all is this setting's follows, D-55, §10.62). Left open: whether both
+    all is this setting's follows, D-56, §10.63). Left open: whether both
     should start on.
 
 39. **Emoji and any colour** (D-37; §3.3, §6 "Emoji and colour"). No artboard
@@ -4534,8 +4534,8 @@ accessibility, product and privacy, a first-time user) led to:
       "12" each and "25" together.
     - **Not in the iOS app** (iOS spec 00, I-155).
 
-62. **The people you follow on Bluesky, from Friends, and a profile that
-    isn't here yet** (§6 "Friends", "Someone who isn't here yet"; D-55, the
+63. **The people you follow on Bluesky, from Friends, and a profile that
+    isn't here yet** (§6 "Friends", "Someone who isn't here yet"; D-56, the
     owner's ask of 2027-01-01). No artboard draws the phone's row, the
     sheet, Follow all, the line in an empty Following feed or the profile's
     state; DD5 draws only the rail card, and D15 a profile of someone who is
@@ -4561,4 +4561,4 @@ accessibility, product and privacy, a first-time user) led to:
       sheet has no search; Find people and the followers lists don't mark
       who is here; nothing tells you when someone you follow on Bluesky
       joins; whether an account not here should show followers it has here
-      (it shows no counts); the iOS app has none of it (iOS spec 00, I-156).
+      (it shows no counts); the iOS app has none of it (iOS spec 00, I-157).

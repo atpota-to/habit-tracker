@@ -60,7 +60,7 @@ const EMPTY = {
  *   larger of the count and the list. While the AppView is dark a count is
  *   not known (`countsKnown`), except your own following count, so a screen
  *   shows "not available yet" rather than a false 0.
- * - Whether they have ever kept anything of this app's (D-55) is their own
+ * - Whether they have ever kept anything of this app's (D-56) is their own
  *   host's word (`friendsService.loadAccountHere`): `here` is true, false,
  *   or null while it hasn't said and when it couldn't (never read as not
  *   here). `hereAsked` turns true with the answer, or after 2.5 s without
@@ -156,7 +156,7 @@ export function useUserProfile(did, { actor = null, active = true, askHere = tru
   }, [active, did, isMe])
   const custom = isMe ? myProfile?.value || null : customProfile
 
-  // Whether they are here, from their own host (D-55). A retry asks again.
+  // Whether they are here, from their own host (D-56). A retry asks again.
   const [here, setHere] = useState({ did: null, is: null })
   useEffect(() => {
     if (!active || !did || isMe || !askHere) return undefined

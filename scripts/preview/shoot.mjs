@@ -287,7 +287,7 @@ Flags
                        account counts its Bluesky follows and blocks here, D-36, with
                        --social; with first-run, the profile step offers them),
                        no-follows (with --social: the account follows nobody here, and
-                       on Bluesky only someone who isn't here, D-55: Friends' empty
+                       on Bluesky only someone who isn't here, D-56: Friends' empty
                        Following feed says so),
                        only:<names> (the account keeps only the trackers named, joined
                        by "+": library,only:Books is Home with trackers and none logged
@@ -1422,7 +1422,7 @@ const who = (actor) => {
     lower(SPACE_MEMBERS.find(is)?.displayName) ||
     // The two accounts Alex blocked: profile-blocked-one, as the target names them.
     BLOCKED.find(is)?.handle.split('.')[0] ||
-    // Someone on Bluesky who isn't here (D-55): profile-greta.
+    // Someone on Bluesky who isn't here (D-56): profile-greta.
     (is(ELSEWHERE) ? ELSEWHERE.key : '') ||
     actor
   )

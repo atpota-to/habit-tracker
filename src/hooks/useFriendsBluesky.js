@@ -1,5 +1,5 @@
 // useFriendsBluesky({ enabled }): the people you follow on Bluesky, on
-// Friends (D-55; DD5's "You follow them on Bluesky"): who of them uses this
+// Friends (D-56; DD5's "You follow them on Bluesky"): who of them uses this
 // app and whom you don't follow here yet, and whether your Bluesky follows
 // count here (D-36). utils/friendsBluesky.js says what can be offered, picks
 // the people and holds the words.

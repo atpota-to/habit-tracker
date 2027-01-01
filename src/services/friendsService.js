@@ -1,5 +1,5 @@
 // Reads for Friends' "You follow them on Bluesky" (data-map §3.1, §6.9) and
-// for a profile that has nothing of this app's (D-55):
+// for a profile that has nothing of this app's (D-56):
 //
 //   loadPublicTrackerNames(dids)  → { byDid: Map<did, [{ name, createdAt }]>, answered }
 //   loadAccountHere(did)          → true | false | null

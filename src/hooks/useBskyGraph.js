@@ -1,6 +1,6 @@
 // useBskyGraph(active): who you follow and block on Bluesky as it stands now,
 // for the places that ask about counting them here (D-36): first run's
-// profile step, Settings' sheet, and Friends (D-55, hooks/useFriendsBluesky).
+// profile step, Settings' sheet, and Friends (D-56, hooks/useFriendsBluesky).
 //
 //   const { status, read, retry } = useBskyGraph(active, { keep })
 //

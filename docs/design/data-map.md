@@ -1969,7 +1969,7 @@ already shows, through `hooks/useChallengeLines.js`.
 
 ### 3.18 `services/friendsService.js` (PDS and AV; never throws)
 
-Two reads (D-55). `loadPublicTrackerNames(dids)` → `{ byDid: Map<did,
+Two reads (D-56). `loadPublicTrackerNames(dids)` → `{ byDid: Map<did,
 [{ name, createdAt }]>, answered }`: what the people Friends lists track
 ("Tracks climbing, sleep"), from the app's AppView; `answered` false is
 asked again on the next visit. `loadAccountHere(did)` → `true | false |
@@ -3370,7 +3370,7 @@ before.
 | Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS; a form's row its public columns only, P8.3: `feedItemFromRecords` through `broadcastItemFields`) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` beside the first; the page asks for the thread's likes and replies beside it too (`hooks/useHeadStart.js`, `beginEngagement`), drawn only under the card | PDS, AV |
 | Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is Ethogram?"). The tab: "<h1> · Ethogram" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
 | Dark state copy ("Not switched on yet") | `useFriendsAppView()` (§3.1): an empty answer is a fact only once the AppView is proven live | |
-| "You follow them on Bluesky" (DD5, D-55): the rail card, a phone's row, their sheet, Follow all, and the line in a Following feed with nobody in it; nobody left to offer while your Bluesky follows count here (D-36) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` (`BlueskyCard`, `BlueskyRow`, `BlueskyNone`), `friends/followAll.js` → `setBskyGraph` | PDS, AV, OFF |
+| "You follow them on Bluesky" (DD5, D-56): the rail card, a phone's row, their sheet, Follow all, and the line in a Following feed with nobody in it; nobody left to offer while your Bluesky follows count here (D-36) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` (`BlueskyCard`, `BlueskyRow`, `BlueskyNone`), `friends/followAll.js` → `setBskyGraph` | PDS, AV, OFF |
 | Groups and challenges strip, and the featured challenge ("214 people in, including Jonas") | `hooks/useFriendsGroups.js` (`useHomeChallenges`, `useFeaturedChallenge`, `utils/friendsGroups.js#challengeEntries`, `featuredFromDiscovery`); `friends/GroupsStrip.jsx` on `useChallengeBoard` | OFF, AV |
 | A failed read says so, with Try again | `screens/friends/ReadFailed.jsx` (the feed, an older page, people search, a thread, notes, notifications, a challenge's board, a group's standings, challenges and members), `useRetryFocus` | AV |
 
@@ -3386,7 +3386,7 @@ before.
 | Their form rows on the Check-ins tab and the tiles: public columns only (P8.3) | `loadUserFeed` items through `feedItem.js#broadcastItemFields`, `entriesFromItems` | AV |
 | Their public trackers, Track this too; a press on a tile opens Discover's sheet of what it tracks (§6.9), without Whose it is | `loadPublicTrackers`; `screens/profile/PublicTiles.jsx` over `screens/friends/trackToo.js#trackThisToo` (§3.4); `screens/friends/DiscoverSheet.jsx` (`showOwner={false}`) over `friendsProfile.js#discoverDetails` | AV, OFF |
 | Invite to a challenge | the challenge create flow with the invitee | |
-| Someone who isn't here yet (D-55): the head without level or counts, and one state in place of the tabs, with Invite them | `useUserProfile`'s `here` (`friendsService.loadAccountHere`, their own host's `describeRepo`; null says nothing), `utils/friendsBluesky.js#notHere`, `notHereWords`; `friends/share.js#inviteLink` | PDS |
+| Someone who isn't here yet (D-56): the head without level or counts, and one state in place of the tabs, with Invite them | `useUserProfile`'s `here` (`friendsService.loadAccountHere`, their own host's `describeRepo`; null says nothing), `utils/friendsBluesky.js#notHere`, `notHereWords`; `friends/share.js#inviteLink` | PDS |
 | Report, block, unblock; blocked state hides everything. Someone who blocked you: "This profile isn't available", and their week, streak and level aren't read; a block read that failed holds every part on its failed state, with Try again | `openReport`, `blockUser`, `unblockUser`, `blocks`; `useBlockedBy(viewerDid, owner)` (§3.2) | OFF, BFF, AV |
 | Open on Bluesky (the More menu) | `https://bsky.app/profile/<handle>` | |
 | Load all of it in one place | `hooks/useUserProfile.js` (adds `failed: { counts, feed, trackers, people }`, `retry()`, `olderFailed`), `hooks/useProfiles.js` | |
@@ -3567,7 +3567,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useThread(uri, item)` | `readEngagement`, the owner edge when needed, the gate, optimistic replies, like reconciliation | `FeedInspector.jsx` |
 | `useHeadStart(key, begin)` | the reads a page's address allows, begun while its record is read and let go of when the page goes (`utils/headStart.js`) | none |
 | `useActivityItem(did, rkey)` | own entry from the store (offline) or the cold PDS read | `ActivityDetailSheet.jsx` |
-| `useUserProfile(did)`, `useProfiles(dids)` | the seven parallel reads, older paging, the count rules, the custom profile, whether they are here (D-55) | `UserProfileBody.jsx` |
+| `useUserProfile(did)`, `useProfiles(dids)` | the seven parallel reads, older paging, the count rules, the custom profile, whether they are here (D-56) | `UserProfileBody.jsx` |
 | `useProfileDraft()` | avatar draft (`File`, `'remove'`, unchanged), preview URL lifecycle, upload on save, then `saveProfile` with null clears; whether there is a Bluesky profile to import, or that it wasn't read (Edit profile then says so, with Try again) | `EditProfileSheet.jsx`, `onboarding/ProfileStep.jsx` |
 | `useImageDrafts()` | `image/*` filter, cap 4 with a toast, object URLs created and revoked, alt text, online and agent gate | `LogComposerSheet.jsx`, `FormComposerSheet.jsx` |
 | `useSupportReturn()`, `useSupportInfo()` | `?support=` toast and strip; status with a 3 s re-check (`useSupportReading()`: the same reading, no read) | `SupporterSection.jsx` |

@@ -260,7 +260,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 account finds in its profile step
 //   no-follows    the account follows nobody here, and with --social nobody
 //                 on Bluesky but someone who isn't here (socialFixture.mjs):
-//                 Friends' Following feed with nobody in it (D-55)
+//                 Friends' Following feed with nobody in it (D-56)
 //   other-apps    other apps' records in the repo, as those apps write them,
 //                 and no tracker counting them (D-45): a month of teal.fm
 //                 plays in the collection it writes now (about 25 a day, so

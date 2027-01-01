@@ -64,7 +64,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-52 | Counting visits with Vercel Web Analytics | the web app's boot, the privacy policy | **decided** 2027-01-01 (the owner: add it, and change the policy's no-analytics line); built on the web; the numbered details are defaults |
 | D-53 | Trackers is grouped by area until you choose | Trackers' list and board, the Group by select, the iOS app | **decided** 2027-01-01; built; the numbered details are defaults |
 | D-54 | How precise a measured tracker is | New tracker, a tracker's settings, every figure of it, the number and dataset lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
-| D-55 | The people you follow on Bluesky, from Friends, and a profile that isn't here yet | Friends, someone's profile | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-56 | The people you follow on Bluesky, from Friends, and a profile that isn't here yet | Friends, someone's profile | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -2205,7 +2205,7 @@ by it.
    MCP server's `log` doesn't round: what it is given is stored, and read at
    the places chosen.
 
-## D-55 · The people you follow on Bluesky, from Friends, and a profile that isn't here yet
+## D-56 · The people you follow on Bluesky, from Friends, and a profile that isn't here yet
 
 **Question.** The owner asked (2027-01-01) for three things, saying the first
 had no shape yet: an easier way, from Friends, to bring in your Bluesky
@@ -2272,8 +2272,8 @@ each saying there was nothing yet.
 - Find people's results and the followers lists don't mark who is here.
 
 **Not decided here.** The iOS app keeps the earlier card and the three empty
-tabs (iOS spec 00, I-156). Telling someone that an account they follow on
+tabs (iOS spec 00, I-157). Telling someone that an account they follow on
 Bluesky has just joined (a notification) was not asked for and is not built.
 
 Built on the web as P29.1 to P29.3; spec §6 "Friends", "Someone's profile",
-§10.62.
+§10.63.

@@ -480,7 +480,7 @@ A search box with its icon and an optional key hint. Artboards: D7, DD3, DD5.
 
 #### Avatar, AvatarStack, initialsOf (`Avatar.jsx`)
 Initials on `--avatar` in `--ink-2`, never coloured. Artboards: D1, D11, D13, D15, D16.
-- Props: `Avatar({ name, initials, size = 40, src, label, tone = 'neutral', className, style })` (`size`: 32 · 36 · 40 · 44 (DD5's feed) · 60 · 76; any other size warns in dev and draws at 40; `tone = 'ink'` is your own row, D13); `AvatarStack({ names: string[], srcs: string[] = [], size = 32, max = 3, className })` (`srcs` their pictures, in `names`' order, '' for none: Friends' row of the people you follow on Bluesky, D-55); `initialsOf(name)`
+- Props: `Avatar({ name, initials, size = 40, src, label, tone = 'neutral', className, style })` (`size`: 32 · 36 · 40 · 44 (DD5's feed) · 60 · 76; any other size warns in dev and draws at 40; `tone = 'ink'` is your own row, D13); `AvatarStack({ names: string[], srcs: string[] = [], size = 32, max = 3, className })` (`srcs` their pictures, in `names`' order, '' for none: Friends' row of the people you follow on Bluesky, D-56); `initialsOf(name)`
 - States: initials, image (falls back to initials on error, tracked per `src`; up to 44 a Bluesky avatar is asked for at 128 px first, larger at 128 px last, `utils/bskyPictures.js#smallFace`).
 - Accessibility: `aria-hidden` unless `label` is given (then `role="img"`); leave it out when the name is printed beside it. In a stack earlier faces sit on top so their initials stay whole.
 

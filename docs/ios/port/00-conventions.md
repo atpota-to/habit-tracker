@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-156; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-157; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -32,7 +32,7 @@ consistency pass, I-151 that of a yearly goal on the web, I-152 that of
 the web's Home with trackers and none to log day by day, I-153 that
 of the web's first run asking who can see a check-in, I-154 that of
 a card leaving the web's feed, I-155 that of how precise a measured
-tracker is on the web and I-156 that of the web's Friends and Bluesky
+tracker is on the web and I-157 that of the web's Friends and Bluesky
 follows (all fifteen 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -779,7 +779,7 @@ that fail there only; the app's files were only parsed
 (`swiftc -frontend -parse`), not built, run or seen.
 
 **Bluesky follows from Friends, and a profile that isn't here yet
-(2027-01-01; web plan P29.1 to P29.3, D-55).** Not carried (I-156). On the
+(2027-01-01; web plan P29.1 to P29.3, D-56).** Not carried (I-157). On the
 web, Friends' "You follow them on Bluesky" no longer reads the newest 200
 follows through Bluesky's AppView (`friendsService.loadBskyFollows`, which
 is gone from the web) nor needs a public tracker: it reads the whole follow
@@ -3953,7 +3953,7 @@ card that leaves the feed" at the end.
 **Raised by the web's how precise (2027-01-01): I-155**, under "How precise
 a measured tracker is" at the end.
 
-**Raised by the web's Friends and Bluesky follows (2027-01-01): I-156**,
+**Raised by the web's Friends and Bluesky follows (2027-01-01): I-157**,
 under "Friends and Bluesky follows" at the end.
 
 **Copy, identity, accounts**
@@ -5329,9 +5329,9 @@ under "Friends and Bluesky follows" at the end.
   there is no Mac, since it stops the app losing what the web wrote. Touches
   04, 05, 12.
 
-**Friends and Bluesky follows** (web plan P29.1 to P29.3, D-55, 2027-01-01)
+**Friends and Bluesky follows** (web plan P29.1 to P29.3, D-56, 2027-01-01)
 
-- **I-156 The people you follow on Bluesky, from Friends, and a profile
+- **I-157 The people you follow on Bluesky, from Friends, and a profile
   that isn't here yet.** On the web since 2027-01-01 (the owner asked for
   an easier way, from Friends, to bring in your Bluesky follows or find who
   of them is here, and for a sign on the profile of an account that has
@@ -5342,7 +5342,7 @@ under "Friends and Bluesky follows" at the end.
   `blueskyHere`, the words (`namesLine`, `seeAllLabel`, `moreLine`,
   `followAllWords`, `noneHereLine`, `notHere`, `notHereWords`) and
   `blueskySuggestions`' `here` to `FriendsBluesky.swift`, with fixtures
-  from an exporter (the D-55 cases of `scripts/check-friends.mjs`, worked
+  from an exporter (the D-56 cases of `scripts/check-friends.mjs`, worked
   by hand); the card over `BskyGraphService` (27) in place of
   `loadBskyFollows`; a row over the Following feed on iPhone with its
   sheet; `Follow all` through 27's `setBskyGraph`; `loadAccountHere` in 03
@@ -5364,17 +5364,17 @@ under "Friends and Bluesky follows" at the end.
 
 **Bluesky follows from Friends, and a profile that isn't here yet
 (2027-01-01; web plan P29.1 to P29.3).** The front matter says what the web
-changed and that none of it is carried. §8: I-156 new. No spec is edited:
+changed and that none of it is carried. §8: I-157 new. No spec is edited:
 03's `loadBskyFollows` and 13 §2.11 describe what the app does, which is the
 web before this. `export-trackerkit-data.mjs` was run (141 files, 4 written:
 the harness's new person and variant, above; 142 files and none written
 over the merge with `main`), and `PreviewWorldTests`' count
 of worlds moved with it (94); the package's suite passes on Linux but for
 the four `TypedNumberTests` issues, and nothing of the app was compiled.
-I-156 was written as I-152, then I-154, then I-155: `main` gave them to
-Home (with I-153), the feed's card and a tracker's precision while this was
-built and up. The next free numbers are 322 for a ruling and 157 for an
-owner question.
+I-157 was written as I-152, then I-154, I-155 and I-156: `main` gave them
+to Home (with I-153), the feed's card, a tracker's precision and full access
+without paying (with C-322) while this was built and up. The next free
+numbers are 323 for a ruling and 158 for an owner question.
 **How precise, and whole numbers (2027-01-01; web D-54, plan P8.8 and
 P7.15).** The front matter says what the web changed and that none of it is
 carried. §8: I-155 new (written as I-152, then renumbered: `main` gave that

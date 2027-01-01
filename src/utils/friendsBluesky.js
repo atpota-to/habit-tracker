@@ -1,4 +1,4 @@
-// "You follow them on Bluesky" on Friends (DD5's rail card; D-55; data-map
+// "You follow them on Bluesky" on Friends (DD5's rail card; D-56; data-map
 // §6.9): people you follow on Bluesky who use this app and whom you don't
 // follow here yet, each with what they track ("Tracks climbing, sleep") and
 // Follow, and Follow all, which counts your Bluesky follows here (D-36).
@@ -77,7 +77,7 @@ export function blueskySuggestions({ follows = [], trackersByDid = new Map(), he
 }
 
 /**
- * What Friends can say of the people you follow on Bluesky (D-55):
+ * What Friends can say of the people you follow on Bluesky (D-56):
  *
  *   read       your Bluesky lists as last read, `{ follows, here }` (DIDs,
  *              newest follow first; `here` those of them who use this app),
