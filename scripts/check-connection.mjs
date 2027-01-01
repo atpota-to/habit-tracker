@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { transformSync } from 'esbuild'
 import * as C from '../src/utils/connectionForm.js'
+import { APP_SUGGESTIONS } from '../src/utils/appSuggestions.js'
 import { KNOWN_SOURCES, cleanConnection, connectionDefinition, countsRecords, deriveEntries, fieldPath, flattenPaths, getByPath, knownSource, matchesFilters, recordLocalDate, unitFor, usualDateField } from '../src/utils/connection.js'
 import { PRESETS, buildPresetFields } from '../src/constants/onboardingPresets.js'
 import { createBlocker, kindOf, pickKind } from '../src/utils/trackerForm.js'
@@ -618,7 +619,18 @@ group('a connected count reads in its own words', () => {
   ok(unitFor(films, 1) === 'film' && unitFor(films, 2) === 'films', '1 film, 2 films')
   ok(unitFor(books, 1) === 'book' && unitFor({ value: { ...films.value, unit: 'entries' } }, 1) === 'entry', '1 book, 1 entry')
   ok(unitFor({ value: { ...films.value, unit: 'shows' } }, 1) === 'shows' && unitFor({ value: { ...films.value, unit: 'constructor' } }, 1) === 'constructor', 'a unit of your own is your word')
-  ok(unitFor({ value: { unit: 'kg' } }, 1) === 'kg' && unitFor({ value: { unit: 'artists', connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct' } } }, 1) === 'artists', 'anything else as stored')
+  ok(unitFor({ value: { unit: 'kg' } }, 1) === 'kg' && unitFor({ value: { unit: 'songs', connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct' } } }, 1) === 'songs', 'anything else as stored')
+  // Every tracker the app itself makes that counts records: none reads "1 articles".
+  const made = [
+    ...APP_SUGGESTIONS.flatMap((s) => s.sources.map((c) => [s.label, s.unit, c.collection, s.metric || 'count'])),
+    ...Object.values(PRESETS).filter((p) => ['count', 'distinct'].includes(p.connection?.metric)).map((p) => [p.name, p.unit, p.connection.collection, p.connection.metric]),
+  ]
+  ok(made.length >= 15, `the suggestions and the ideas that count records (${made.length})`)
+  for (const [name, unit, collection, metric] of made) {
+    const t = { value: { unit, connection: { collection, metric } } }
+    ok(unitFor(t, 1) !== unit && unit.startsWith(unitFor(t, 1).slice(0, 3)) && unitFor(t, 2) === unit, `${name}: 1 ${unitFor(t, 1)}, 2 ${unit}`)
+  }
+  ok(unitFor({ value: { unit: 'shows', connection: { collection: 'site.standard.document', metric: 'count' } } }, 1) === 'shows' && unitFor({ value: { unit: 'articles', connection: { collection: 'a.b.c', metric: 'count' } } }, 1) === 'articles', 'and only where the app wrote it')
   ok(countsRecords(posts) && countsRecords({ value: { connection: { collection: 'a.b.c', metric: 'distinct' } } }) && !countsRecords({ value: { connection: { collection: 'a.b.c', metric: 'sum' } } }) && !countsRecords({ value: {} }), 'counts records: how many and new ones, not a total')
 })
 

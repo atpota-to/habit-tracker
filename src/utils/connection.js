@@ -15,6 +15,9 @@ export function hasConnection(tracker) {
   return !!tracker?.value?.connection?.collection
 }
 
+// The units of New artists and New albums, which count the names in a play (utils/appSuggestions.js).
+const PLAY_NAMES = { artists: 'artist', albums: 'album' }
+
 /**
  * The apps we can name (spec §2.6: plain words; an NSID only for an app we
  * don't know). `one`/`many` are the record in words; `about` is the picker's
@@ -32,23 +35,27 @@ export function hasConnection(tracker) {
  * until its date field is changed by hand.
  */
 export const KNOWN_SOURCES = [
-  { collection: 'app.bsky.feed.post', name: 'Bluesky posts', one: 'post', many: 'posts', about: 'Each post you write', dateField: 'createdAt' },
-  { collection: 'fm.teal.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play', dateField: 'playedTime' },
-  { collection: 'fm.teal.alpha.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play, in the older collection', dateField: 'playedTime' },
+  { collection: 'app.bsky.feed.post', name: 'Bluesky posts', one: 'post', many: 'posts', about: 'Each post you write', dateField: 'createdAt', units: { replies: 'reply' } },
+  { collection: 'fm.teal.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play', dateField: 'playedTime', units: PLAY_NAMES },
+  { collection: 'fm.teal.alpha.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play, in the older collection', dateField: 'playedTime', units: PLAY_NAMES },
   { collection: 'app.bsky.feed.like', name: 'Bluesky likes', one: 'like', many: 'likes', about: 'Each post you like', dateField: 'createdAt' },
   { collection: 'app.bsky.feed.repost', name: 'Bluesky reposts', one: 'repost', many: 'reposts', about: 'Each post you repost', dateField: 'createdAt' },
   { collection: 'app.bsky.graph.follow', name: 'Bluesky follows', one: 'follow', many: 'follows', about: 'Each account you follow', dateField: 'createdAt' },
   // The Books and Films trackers' apps (D-31, utils/library.js), by name here too.
   { collection: 'buzz.bookhive.book', name: 'Bookhive books', one: 'book', many: 'books', about: 'Each book on your Bookhive shelf', dateField: 'finishedAt' },
-  { collection: 'social.popfeed.feed.log', name: 'Popfeed diary', one: 'entry', many: 'entries', about: 'Each film, show or book in your Popfeed diary', dateField: 'experiencedOn', units: { films: 'film' } },
+  { collection: 'social.popfeed.feed.log', name: 'Popfeed diary', one: 'entry', many: 'entries', about: 'Each film, show or book in your Popfeed diary', dateField: 'experiencedOn', units: { films: 'film', episodes: 'episode' } },
   // The other apps a tracker is suggested from (D-45, utils/appSuggestions.js), by name here too.
   // Not standard.site's documents: the landing's sample shows that one by its NSID, as the
   // source the form doesn't know (utils/landingFeatures.js, check-welcome).
-  { collection: 'app.rocksky.scrobble', name: 'Rocksky scrobbles', one: 'scrobble', many: 'scrobbles', about: 'Each song Rocksky scrobbled', dateField: 'createdAt' },
-  { collection: 'network.cosmik.card', name: 'Semble cards', one: 'card', many: 'cards', about: 'Each link or note you save in Semble', dateField: 'createdAt' },
+  { collection: 'app.rocksky.scrobble', name: 'Rocksky scrobbles', one: 'scrobble', many: 'scrobbles', about: 'Each song Rocksky scrobbled', dateField: 'createdAt', units: { plays: 'play', ...PLAY_NAMES } },
+  { collection: 'network.cosmik.card', name: 'Semble cards', one: 'card', many: 'cards', about: 'Each link or note you save in Semble', dateField: 'createdAt', units: { links: 'link' } },
 ]
 
 const KNOWN_BY_ID = new Map(KNOWN_SOURCES.map((s) => [s.collection, s]))
+
+// The units the app writes for a source it has no name for, above: a tracker
+// suggested from standard.site's documents (utils/appSuggestions.js).
+const UNNAMED_UNITS = { 'site.standard.document': { articles: 'article' } }
 
 /** A known app's entry in KNOWN_SOURCES, or null. */
 export function knownSource(collection) {
@@ -87,16 +94,21 @@ export function countsRecords(tracker) {
 
 /**
  * A connected count's unit for one figure: "1 post", "2 posts". The unit
- * New tracker fills in is the source's plural, so one record reads singular.
- * Any other unit (or tracker) comes back as stored.
+ * New tracker fills in is the source's plural, so one record reads singular,
+ * and so is any other unit the app writes on a tracker it suggests or offers
+ * as an idea (a source's `units`), one counting new values among them
+ * ("1 artist"). Any other unit (or tracker) comes back as stored.
  */
 export function unitFor(tracker, n) {
   const unit = tracker?.value?.unit || ''
-  if (Number(n) !== 1 || !unit || !hasConnection(tracker) || (tracker.value.connection.metric || 'count') !== 'count') return unit
-  const k = knownSource(tracker.value.connection.collection)
-  if (k && unit === k.many) return k.one
-  if (k?.units && Object.hasOwn(k.units, unit)) return k.units[unit]
-  return unit === 'records' ? 'record' : unit
+  if (Number(n) !== 1 || !unit || !countsRecords(tracker)) return unit
+  const records = (tracker.value.connection.metric || 'count') === 'count'
+  const collection = String(tracker.value.connection.collection || '').trim()
+  const k = knownSource(collection)
+  if (records && k && unit === k.many) return k.one
+  const units = k ? k.units : Object.hasOwn(UNNAMED_UNITS, collection) ? UNNAMED_UNITS[collection] : null
+  if (units && Object.hasOwn(units, unit)) return units[unit]
+  return records && unit === 'records' ? 'record' : unit
 }
 
 // One hop of a dot-path. A list on the way is read through: a part that is

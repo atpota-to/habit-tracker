@@ -5691,16 +5691,21 @@ section 5.8.
 
 #### 2.10.9 Friends and the challenge rail
 
-- `itemDay(it)`: `dates.js#isDayOnly(it)` (its stamp is its own day's noon in
-  UTC) → `it.date`; `Date.parse(it.createdAt || it.startedAt || '')` finite →
-  `dayKey(new Date(t))`, else `it.date || null`.
+- `itemAt(it)` (C-246): `dates.js#isDayOnly(it)` (its stamp is its own day's
+  noon in UTC) → `dates.js#countedAt(it) ?? NaN`, else
+  `Date.parse(it.createdAt || it.startedAt || '')`.
+- `itemDay(it)`: `t = itemAt(it)` finite → `dayKey(new Date(t))`, else
+  `it.date || null`.
+- `dates.js#countedAt(it)`: not `isDayOnly` → null; `heard =
+  Date.parse(it.indexedAt || '')` finite and `<= dayEnd(it.date)` → `heard`,
+  else null. `dayEnd(key)`: the last ms of that local day.
 - `friendsToday(items, now, myDid = null)`:
 
 ```
 invalid now → []; today = dayKey(now)
 people (Map, insertion order) of items with actorDid, actorDid !== myDid, itemDay === today:
    { did, name: actorName || (actorHandle ? `@${actorHandle}` : 'Someone'), handle: actorHandle || '', avatar: actorAvatar || '', items }
-per person: sorted = items sorted by String(createdAt).localeCompare (ascending)
+per person: sorted = items sorted by itemAt || 0 (ascending)
    tracks (Map by trackerUri || name, first-seen order): { name: it.name || 'a tracker', items }
    what = tracks.map(first = items[0]:
        time → `${name} ${fmtDur(Σ Number(x.value) || 0)}`
@@ -5709,11 +5714,11 @@ per person: sorted = items sorted by String(createdAt).localeCompare (ascending)
            last = items.at(-1)
            m = measuredFigureStored(itemTracker(last), last.value); m → `${name} ${m}`          // 07: the reader's units
            real = fromStored(Number(last.value) || 0, last.scale || 0)
-           `${name} ${figure(real, last.scale || 0)}${last.unit ? ` ${last.unit}` : ''}`
+           unit = unitFor(itemTracker(last), real)                                              // "1 post" (2.21.2)
+           `${name} ${figure(real, last.scale || 0)}${unit ? ` ${unit}` : ''}`
        else → name).join(', ')
-   latest = sorted.at(-1); t = Date.parse(latest.createdAt)
-   at = Date.parse(the last of sorted that isn't isDayOnly .createdAt)      // C-246: a connected or Apple Health day is no time
-   push { did, name, handle, avatar, what, time: at finite ? hhmm(new Date(at)) : '', count: sorted.length, latest: finite ? t : 0 }
+   latest = itemAt(sorted.at(-1)) || 0      // C-246: a connected or Apple Health day is when it was counted, or no time
+   push { did, name, handle, avatar, what, time: latest ? hhmm(new Date(latest)) : '', count: sorted.length, latest }
 sort by latest descending (b.latest - a.latest)
 ```
 
@@ -6939,7 +6944,7 @@ imperial `'Over the daily cap of 31.07 mi'`, `'Below the minimum of 1.24 mi'`
 
 ```js
 export const KNOWN_SOURCES = [
-  { collection: 'app.bsky.feed.post', name: 'Bluesky posts', one: 'post', many: 'posts', about: 'Each post you write', dateField: 'createdAt' },
+  { collection: 'app.bsky.feed.post', name: 'Bluesky posts', one: 'post', many: 'posts', about: 'Each post you write', dateField: 'createdAt', units: { replies: 'reply' } },
   { collection: 'fm.teal.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play', dateField: 'playedTime' },
   { collection: 'fm.teal.alpha.feed.play', name: 'teal.fm plays', one: 'play', many: 'plays', about: 'Each song you play, in the older collection', dateField: 'playedTime' },
   { collection: 'app.bsky.feed.like', name: 'Bluesky likes', one: 'like', many: 'likes', about: 'Each post you like', dateField: 'createdAt' },
@@ -6947,11 +6952,11 @@ export const KNOWN_SOURCES = [
   { collection: 'app.bsky.graph.follow', name: 'Bluesky follows', one: 'follow', many: 'follows', about: 'Each account you follow', dateField: 'createdAt' },
   // The Books and Films trackers' apps (D-31, utils/library.js), by name here too.
   { collection: 'buzz.bookhive.book', name: 'Bookhive books', one: 'book', many: 'books', about: 'Each book on your Bookhive shelf', dateField: 'finishedAt' },
-  { collection: 'social.popfeed.feed.log', name: 'Popfeed diary', one: 'entry', many: 'entries', about: 'Each film, show or book in your Popfeed diary', dateField: 'experiencedOn', units: { films: 'film' } },
+  { collection: 'social.popfeed.feed.log', name: 'Popfeed diary', one: 'entry', many: 'entries', about: 'Each film, show or book in your Popfeed diary', dateField: 'experiencedOn', units: { films: 'film', episodes: 'episode' } },
   // The other apps a tracker is suggested from (D-45, utils/appSuggestions.js), by name here too.
   // Not standard.site's documents: the landing's sample shows that one by its NSID.
-  { collection: 'app.rocksky.scrobble', name: 'Rocksky scrobbles', one: 'scrobble', many: 'scrobbles', about: 'Each song Rocksky scrobbled', dateField: 'createdAt' },
-  { collection: 'network.cosmik.card', name: 'Semble cards', one: 'card', many: 'cards', about: 'Each link or note you save in Semble', dateField: 'createdAt' },
+  { collection: 'app.rocksky.scrobble', name: 'Rocksky scrobbles', one: 'scrobble', many: 'scrobbles', about: 'Each song Rocksky scrobbled', dateField: 'createdAt', units: { plays: 'play' } },
+  { collection: 'network.cosmik.card', name: 'Semble cards', one: 'card', many: 'cards', about: 'Each link or note you save in Semble', dateField: 'createdAt', units: { links: 'link' } },
 ]
 export const FILTER_OPS = [
   { op: 'eq', label: 'is', needsValue: true }, { op: 'neq', label: 'is not', needsValue: true },
@@ -6998,8 +7003,12 @@ map has no entry for either, so both draw the plug.
   `unit === 'records' ? 'record' : unit`. (Distinct one artist stays
   `'artists'`.) Bookhive's `books` is its known `many`, so Books reads
   `'1 book'`; Popfeed's known `many` is `entries`, and its source also has
-  `units: { films: 'film' }`, so Films reads `'1 film'` (since 25 December
-  2026). A unit someone typed stays as typed: `'1 books'` on a tracker that
+  `units: { films: 'film', episodes: 'episode' }`, so Films reads `'1 film'`
+  (since 25 December 2026). Since 1 January 2027 so does every other unit the
+  app writes on a tracker it suggests or offers as an idea: a known source's
+  `units` (above: replies, plays, links), and, for a source with no entry,
+  `UNNAMED_UNITS = { 'site.standard.document': { articles: 'article' } }`
+  (Swift `unnamedUnits`). A unit someone typed stays as typed: `'1 books'` on a tracker that
   isn't connected (left, web-faults.md §1, B).
 - `getByPath(obj, path)`: `!path` → undefined;
   `String(path).split('.').reduce(hop, obj)`, with the private
@@ -13792,9 +13801,9 @@ values → `['app.bsky.feed.post', 'app.bsky.graph.follow', 'buzz.bookhive.book'
 `'Bookhive books'`, `(popfeed)` `'Popfeed diary'`;
 `trackerPage.sourceName` `'your Bookhive books'`, `'your Popfeed diary'`.
 `unitFor(books, 1)` `'book'`, `(books, 2)` `'books'`; `unitFor(films, 1)`
-and `(films, 2)` `'films'` (Popfeed's `many` is `entries`, so a Films
-tracker's own unit is never made singular; 5.9 has where it shows; a web
-fault, reported).
+`'film'`, `(films, 2)` `'films'`. One of `plays` from Rocksky, `episodes`,
+`links`, `articles` and `replies` → `play`, `episode`, `link`, `article`,
+`reply`; `shows` from standard.site, `shows`.
 
 teal.fm's two collections (London; `scripts/check-connection.mjs`, the
 group "teal.fm plays, in both collections: on the day they played", and

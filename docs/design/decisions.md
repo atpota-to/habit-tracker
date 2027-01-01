@@ -1748,6 +1748,9 @@ I-167).
       collection the account really writes. The idea carries a goal of 100
       in the year and the suggestion none; a goal is one step away in the
       tracker's settings.
+    - **One reads in the singular**, "1 artist", "1 album", as every unit
+      the app writes does (`connection.js#unitFor`, which takes a count of
+      new values too, for a unit in the source's `units`).
     - **In first run** each starts with its last 30 days, as Songs played
       does: the days in them on which a name first showed up.
 

@@ -183,7 +183,8 @@ public enum Connections {
     /// known here counts nothing until its date field is changed by hand.
     public static let knownSources: [KnownSource] = [
         KnownSource(collection: "app.bsky.feed.post", name: "Bluesky posts", one: "post", many: "posts",
-                    about: "Each post you write", dateField: "createdAt"),
+                    about: "Each post you write", dateField: "createdAt",
+                    units: [.init(one: "reply", many: "replies")]),
         KnownSource(collection: "fm.teal.feed.play", name: "teal.fm plays", one: "play", many: "plays",
                     about: "Each song you play", dateField: "playedTime"),
         KnownSource(collection: "fm.teal.alpha.feed.play", name: "teal.fm plays", one: "play", many: "plays",
@@ -198,14 +199,22 @@ public enum Connections {
                     about: "Each book on your Bookhive shelf", dateField: "finishedAt"),
         KnownSource(collection: "social.popfeed.feed.log", name: "Popfeed diary", one: "entry", many: "entries",
                     about: "Each film, show or book in your Popfeed diary", dateField: "experiencedOn",
-                    units: [.init(one: "film", many: "films")]),
+                    units: [.init(one: "film", many: "films"), .init(one: "episode", many: "episodes")]),
         // The other apps a tracker is suggested from (`AppSuggestions`), by
         // name here too. Not standard.site's documents: the landing's sample
         // shows that one by its NSID, as a source the form doesn't know.
         KnownSource(collection: "app.rocksky.scrobble", name: "Rocksky scrobbles", one: "scrobble", many: "scrobbles",
-                    about: "Each song Rocksky scrobbled", dateField: "createdAt"),
+                    about: "Each song Rocksky scrobbled", dateField: "createdAt",
+                    units: [.init(one: "play", many: "plays")]),
         KnownSource(collection: "network.cosmik.card", name: "Semble cards", one: "card", many: "cards",
-                    about: "Each link or note you save in Semble", dateField: "createdAt"),
+                    about: "Each link or note you save in Semble", dateField: "createdAt",
+                    units: [.init(one: "link", many: "links")]),
+    ]
+
+    /// The units the app writes for a source it has no name for: a tracker
+    /// suggested from standard.site's documents (`AppSuggestions`).
+    private static let unnamedUnits: [(collection: String, units: [KnownSource.UnitWords])] = [
+        ("site.standard.document", [.init(one: "article", many: "articles")]),
     ]
 
     /// `knownSource(collection)`: a known app's entry, the NSID trimmed; nil
@@ -288,15 +297,20 @@ public enum Connections {
 
     /// `unitFor(tracker, n)`: a connected count's unit for one figure, "1
     /// post", "2 posts". The unit New tracker fills in is the source's plural,
-    /// so one record reads singular; any other unit, or tracker, comes back as
+    /// so one record reads singular, as does any other unit the app writes on
+    /// one (`KnownSource.units`); any other unit, or tracker, comes back as
     /// stored ("" for none).
-    public static func unitFor(_ t: TrackerRef?, _ n: Double?) -> String {
-        let unit = text(t?.value["unit"])
-        guard n == 1, !unit.isEmpty, let c = connection(in: t?.value), metricText(c) == "count" else { return unit }
-        if let k = knownSource(text(c["collection"])) {
-            if JSText.utf8Equal(unit, k.many) { return k.one }
-            if let one = k.units.first(where: { JSText.utf8Equal(unit, $0.many) })?.one { return one }
-        }
+    public static func unitFor(_ t: TrackerRef?, _ n: Double?) -> String { unitFor(value: t?.value, n) }
+
+    /// The same over a tracker's value alone, as a feed item's holder has it
+    /// (`FigureHelpers.itemTracker`).
+    public static func unitFor(value: JSONObject?, _ n: Double?) -> String {
+        let unit = text(value?["unit"])
+        guard n == 1, !unit.isEmpty, let c = connection(in: value), metricText(c) == "count" else { return unit }
+        let collection = text(c["collection"]), k = knownSource(collection)
+        if let k, JSText.utf8Equal(unit, k.many) { return k.one }
+        let units = k?.units ?? unnamedUnits.first { JSText.utf8Equal($0.collection, JSText.trim(collection)) }?.units
+        if let one = units?.first(where: { JSText.utf8Equal(unit, $0.many) })?.one { return one }
         return unit == "records" ? "record" : unit
     }
 

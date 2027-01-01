@@ -10,6 +10,7 @@
 // the reader's units, else its count in its sport's nouns ("3 runs").
 
 import { fromStored } from './scale.js'
+import { unitFor } from './connection.js'
 import { formatDurationPadded } from './duration.js'
 import { labelOf } from './labels.js'
 import { weekWindow } from './dates.js'
@@ -339,20 +340,18 @@ function weekTile(row, entries, now) {
   const agg = v.goal?.type === 'reach' ? v.goal.aggregation || 'latest' : null
   // A measured amount reads in the reader's units (D-25): the row's uri says
   // whose tracker it is, so its owner reads their pin and everyone else their
-  // own system. A free-text amount prints as it always has.
+  // own system. A free-text amount prints as it always has, one of what a
+  // source counts in the singular ("1 post", connection.js#unitFor).
   const t = { uri: row?.uri, value: v }
   const measured = isMeasured(t)
   const show = (real) => (measured ? measuredFigure(t, real, { bare: true }) : fmt(real, scale))
-  const unit = measured ? figureUnit(t) : v.unit || row?.unit || ''
-  if (agg === 'sum') {
-    return { ...base, value: show(vals.reduce((a, b) => a + b, 0)), unit, note: 'this week' }
-  }
-  if (agg === 'mean') {
-    return { ...base, value: show(vals.reduce((a, b) => a + b, 0) / vals.length), unit, note: 'average this week' }
-  }
+  const named = { value: { ...v, unit: v.unit || row?.unit || '' } }
+  // By the figure it prints: an average of 1.2 posts reads "1 post" on whole numbers.
+  const filled = (real, note) => ({ ...base, value: show(real), unit: measured ? figureUnit(t) : unitFor(named, round(real, Math.min(scale, 2))), note })
+  if (agg === 'sum') return filled(vals.reduce((a, b) => a + b, 0), 'this week')
+  if (agg === 'mean') return filled(vals.reduce((a, b) => a + b, 0) / vals.length, 'average this week')
   const latest = latestEntry(week)
-  const note = latest.value.date === wk.to ? 'today' : 'last logged'
-  return { ...base, value: show(fromStored(Number(latest.value?.value) || 0, scale)), unit, note }
+  return filled(fromStored(Number(latest.value?.value) || 0, scale), latest.value.date === wk.to ? 'today' : 'last logged')
 }
 
 // weekTile's workout branch: the week's public distance (its page's
@@ -435,8 +434,9 @@ export function goalPhrase(row) {
     }
     const m = substrate === 'number' ? goalFigure(t, g, Number(raw) || 0, { trim: true }) : null
     if (m != null) return m
-    const n = fmtShort(fromStored(Number(raw) || 0, scale), scale)
-    return unit ? `${n} ${unit}` : n
+    const real = fromStored(Number(raw) || 0, scale)
+    const word = unitFor({ value: { ...v, unit } }, real)
+    return word ? `${fmtShort(real, scale)} ${word}` : fmtShort(real, scale)
   }
   const freq = g.cadence?.frequency || 'daily'
   if (g.type === 'streak') {

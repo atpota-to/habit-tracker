@@ -59,6 +59,9 @@ public struct FeedItem: Sendable, Hashable, Identifiable {
     public var entryMode: String?
     /// A workout's sport, as stored.
     public var sport: String?
+    /// What a tracker that counts itself counts, for its unit beside one
+    /// (`Connections.unitFor`); nil for any other's.
+    public var connection: JSONObject?
     /// A public route's encoded polyline; nil for every other row.
     public var route: String?
 
@@ -173,7 +176,7 @@ extension FeedItem: Codable {
         case id, type, uri, rkey, trackerUri, milestoneId
         case actorDid, actorHandle, actorName, actorAvatar, actorXp, actorFlair, actorSupporter
         case substrate, inputMethod, engagement, name, icon, color, unit, scale, goal, rating, fieldSchema
-        case dimension, unitOverride, entryMode, sport, route
+        case dimension, unitOverride, entryMode, sport, connection, route
         case date, createdAt, startedAt, endedAt, indexedAt, value, title, note, choice, fields, result, images
         case likeCount, likedByMe, commentCount
         case total, mine, live, target, ratingLabels, ratingMin, tracker, entry
@@ -223,6 +226,7 @@ extension FeedItem: Codable {
             target: try number(.target), ratingLabels: try read(.ratingLabels), ratingMin: try integer(.ratingMin),
             tracker: try c.decodeIfPresent(TrackerRef.self, forKey: .tracker),
             entry: try c.decodeIfPresent(EntryRef.self, forKey: .entry))
+        connection = try json(.connection)?.objectValue
     }
 }
 
@@ -234,7 +238,8 @@ public extension FeedItem {
     var figureFields: FigureItemFields {
         FigureItemFields(tracker: tracker, trackerUri: trackerUri, uri: uri, inputMethod: inputMethod, unit: unit,
                          scale: scale, dimension: dimension, unitOverride: unitOverride,
-                         fieldSchema: fieldSchema?.map(\.json), entryMode: entryMode, sport: sport)
+                         fieldSchema: fieldSchema?.map(\.json), entryMode: entryMode, sport: sport,
+                         connection: connection)
     }
 
     /// The item's tracker as `FieldPrivacy` and `Workout` read one: the store's
@@ -602,9 +607,12 @@ private extension FeedItem {
     }
 
     /// A measured tracker's dimension and its owner's pin; neither for a
-    /// connected one, which never measures.
+    /// connected one, which never measures: what it counts instead.
     mutating func setMeasure(_ value: TrackerValue) {
-        guard !jsTruthy(value.raw["connection"]) else { return }
+        guard !jsTruthy(value.raw["connection"]) else {
+            connection = value.raw["connection"]?.objectValue
+            return
+        }
         dimension = FeedItem.text(value.raw["dimension"])
         unitOverride = FeedItem.text(value.raw["unitOverride"])
     }
@@ -687,10 +695,10 @@ public enum FeedWords {
         }
         let value = Analytics.numberOr0(item.value)
         if item.inputMethod == InputMethod.toggle.rawValue { return value >= 1 ? "Done" : "Not done" }
-        if let measured = Figures.measuredFigureStored(FigureHelpers.itemTracker(item.figureFields), value,
-                                                       viewer: viewer) { return measured }
+        let holder = FigureHelpers.itemTracker(item.figureFields)
+        if let measured = Figures.measuredFigureStored(holder, value, viewer: viewer) { return measured }
         let real = jsRound(fromStored(value, scale: item.scale) * 1000) / 1000
-        return JSFormat.formatReading(real, unit: item.unit, locale: locale)
+        return JSFormat.formatReading(real, unit: Connections.unitFor(value: holder.value, real), locale: locale)
     }
 
     /// `whoOf`: "you" for your own row, else "@tomas.dev", their name, or the

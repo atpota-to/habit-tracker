@@ -427,5 +427,7 @@ export function itemReading(item) {
   }
   if (substrate === 'project') return item.title || 'A step'
   if (item.inputMethod === 'toggle') return (Number(item.value) || 0) >= 1 ? 'Done' : 'Not done'
-  return measuredFigureStored(itemTracker(item), item.value) ?? figureWithUnit(fromStored(Number(item.value) || 0, item.scale || 0), item.unit || '', '')
+  const holder = itemTracker(item)
+  const real = fromStored(Number(item.value) || 0, item.scale || 0)
+  return measuredFigureStored(holder, item.value) ?? figureWithUnit(real, unitFor(holder, real), '')
 }

@@ -55,6 +55,7 @@ import { notificationTitle } from '../src/utils/youNotifications.js'
 import * as W from '../src/utils/workout.js'
 import * as R from '../src/utils/route.js'
 import { emojiFor } from '../src/utils/trackerGlyph.js'
+import { itemReading } from '../src/utils/readings.js'
 import { setTimeFormatViewer } from '../src/utils/timeOfDay.js'
 
 // The times below are written as the artboards write them (20:30); how each reads
@@ -303,9 +304,17 @@ check('a person’s sitting is one card (D11 Mira, 20:12)', () => {
   eq(m.lead.uri, miraEvening[0].uri, 'the earliest entry')
 })
 
-// Written at their day's noon in UTC, with no time of their own.
-check('a card of automatic figures says its day, never a clock', () => {
-  const songs = (date, extra = {}) => ({ ...row(mira, { name: 'Songs', color: 'plum', inputMethod: 'counter', value: 3, at: `${date}T12:00:00.000Z` }), date, ...extra })
+// Written at their day's noon in UTC, with no time of their own. `heard`: when
+// the index last got one (local).
+const auto = (person, name, date, heard, extra = {}) => ({
+  ...row(person, { name, color: 'plum', inputMethod: 'counter', value: 3, at: `${date}T12:00:00.000Z` }),
+  date,
+  indexedAt: heard ? new Date(heard).toISOString() : undefined,
+  ...extra,
+})
+
+check('automatic figures the index never gave say their day, never a clock', () => {
+  const songs = (date, extra = {}) => auto(mira, 'Songs', date, null, extra)
   const meta = (...items) => F.cardWords(F.clusterItems(items)[0], NOW).meta
   eq(meta(songs('2026-10-18')), 'Songs · Today')
   eq(meta(songs('2026-10-17')), 'Songs · Yesterday')
@@ -315,13 +324,86 @@ check('a card of automatic figures says its day, never a clock', () => {
   eq(meta(songs('2026-10-18', { createdAt: '2026-10-18T12:00:00+00:00' })), 'Songs · Today', 'as the AppView writes the stamp')
   const noon = new Date('2026-10-18T12:00:00.000Z')
   eq(meta(songs('2026-10-18', { startedAt: noon.toISOString() })), `Songs · ${F.whenWords(noon.getTime(), NOW)}`, 'what started then did')
-  // Beside something logged: the time that was, in the place it says.
-  const at = noon.getTime() - 10 * 60000
-  const water = row(mira, { name: 'Water', color: 'slate', inputMethod: 'counter', value: 8, at: new Date(at).toISOString() })
-  const both = F.clusterItems([songs('2026-10-18'), water])
-  eq(both.length, 1)
-  eq(F.cardWords(both[0], NOW).meta, F.whenWords(at, NOW))
-  eq(both[0].at, at)
+})
+
+check('an automatic figure is when it was counted, in its words and its place', () => {
+  const said = (items, opts) => F.clusterItems(items, opts).map((c) => `${c.actorDid === mira.did ? 'Mira' : 'Jonas'}: ${F.cardWords(c, NOW).meta}`)
+  const coffee = row(mira, { name: 'Coffee', color: 'kraft', inputMethod: 'counter', value: 1, at: new Date('2026-10-18T16:39').toISOString() })
+  const water = row(jonas, { name: 'Water', color: 'slate', inputMethod: 'counter', value: 3, at: new Date('2026-10-18T07:23').toISOString() })
+  // Counted at 16:57 and 13:29: over and under what was logged by hand, never all at noon in UTC.
+  eq(said([auto(mira, 'Songs', '2026-10-18', '2026-10-18T16:57'), coffee, auto(jonas, 'Posts', '2026-10-18', '2026-10-18T13:29'), water]), [
+    'Mira: Songs · 16:57',
+    'Mira: Coffee · 16:39',
+    'Jonas: Posts · 13:29',
+    'Jonas: Water · 07:23',
+  ])
+  eq(said([auto(mira, 'Songs', '2026-10-17', '2026-10-17T21:10')]), ['Mira: Songs · Yesterday 21:10'])
+  // Yesterday counted to its end this morning: yesterday's, at the top of it, and no time.
+  const late = row(jonas, { name: 'Water', color: 'slate', inputMethod: 'counter', value: 3, at: new Date('2026-10-17T22:00').toISOString() })
+  eq(said([late, auto(mira, 'Songs', '2026-10-17', '2026-10-18T08:02'), water]), ['Jonas: Water · 07:23', 'Mira: Songs · Yesterday', 'Jonas: Water · Yesterday 22:00'])
+  const last = new Date('2026-10-18T00:00').getTime() - 1
+  eq(F.itemTime(auto(mira, 'Songs', '2026-10-17', last)), last, 'the day’s last moment is still its own')
+  eq(said([auto(mira, 'Songs', '2026-10-17', last)]), ['Mira: Songs · Yesterday 23:59'])
+})
+
+check('what was counted in a day is one card, apart from what was logged by hand', () => {
+  const journal = row(mira, { name: 'Journal', color: 'kraft', substrate: 'list', value: 1, note: 'Rain.', at: new Date('2026-10-18T15:48').toISOString() })
+  const reading = row(mira, { name: 'Reading', color: 'plum', substrate: 'time', inputMethod: 'clock', value: 600, at: new Date('2026-10-18T15:36').toISOString() })
+  const songs = auto(mira, 'Songs', '2026-10-18')
+  const posts = auto(mira, 'Posts', '2026-10-18', '2026-10-18T11:02')
+  const cardsAt = (at) => F.clusterItems([{ ...songs, indexedAt: new Date(at).toISOString() }, journal, posts, reading])
+  const names = (c) => c.items.map((i) => i.name)
+  const threads = new Set()
+  // Counted a minute before the journal, and again an hour after it: her own card, its lead and its time stay.
+  for (const at of ['2026-10-18T15:47', '2026-10-18T16:20']) {
+    const cards = cardsAt(at)
+    eq(cards.length, 2)
+    const hers = cards.find((c) => c.items.includes(journal))
+    eq([names(hers), hers.lead.uri, F.cardWords(hers, NOW).meta], [['Reading', 'Journal'], reading.uri, '15:48'])
+    const counts = cards.find((c) => c !== hers)
+    threads.add(`${counts.id} ${counts.lead.uri}`)
+    eq([names(counts), F.cardWords(counts, NOW).meta], [['Posts', 'Songs'], at.slice(11)])
+  }
+  const early = cardsAt('2026-10-18T09:00').find((c) => !c.items.includes(journal))
+  threads.add(`${early.id} ${early.lead.uri}`)
+  eq(threads.size, 1, 'its likes and replies hang off the same entry, whichever was counted last')
+  eq(F.clusterItems([auto(mira, 'Songs', '2026-10-18', '2026-10-18T00:10'), auto(mira, 'Songs', '2026-10-17', '2026-10-17T23:55')]).length, 2, 'a day each')
+})
+
+// As enrichEntries hands one on: the tracker's public record whole, its connection with it.
+check('one of what a source counts reads singular, wherever someone else’s is shown', () => {
+  const posts = { name: 'Bluesky posts', inputMethod: 'value', unit: 'posts', visibility: 'public', connection: { collection: 'app.bsky.feed.post', metric: 'count' } }
+  const item = (value, rec = posts) => ({
+    ...auto(mira, rec.name, '2026-10-18', '2026-10-18T16:57', { inputMethod: rec.inputMethod, unit: rec.unit, value }),
+    trackerRecord: rec,
+  })
+  const chip = (it) => F.cardWords(F.clusterItems([it])[0], NOW).chips[0].text
+  eq([chip(item(1)), chip(item(2)), chip(item(0))], ['Bluesky posts 1 post', 'Bluesky posts 2 posts', 'Bluesky posts 0 posts'])
+  const card = F.clusterItems([item(1)])[0]
+  eq(F.cardLog(card, F.cardWords(card, NOW).chips[0].id, NOW).figure, '1 post', 'the sheet its chip opens')
+  eq(feedEntryText(item(1)), '1 post')
+  eq(itemReading(item(1)), '1 post')
+  // Read cold off their host, and your own.
+  const did = mira.did
+  const uri = `at://${did}/${TRACKER_COLLECTIONS.number}/posts`
+  const entry = { uri: `at://${did}/${TRACKER_COLLECTIONS.entry}/p1`, rkey: 'p1', value: { tracker: uri, trackerKind: 'number', date: '2026-10-18', value: 1, auto: true, createdAt: '2026-10-18T12:00:00.000Z' } }
+  eq(F.itemReading(feedItemFromRecords(entry, { uri, value: posts }, null)), '1 post')
+  const own = myFeedItems([{ uri, substrate: 'number', value: posts }], { [uri]: [entry] }, { did, now: NOW })
+  eq(own.map((i) => F.itemReading(i)), ['1 post'])
+  // Their profile's tile, their tracker's head, and its goal on a link's card.
+  const tr = { uri, kind: 'number', name: posts.name, record: { ...posts, goal: { type: 'reach', aggregation: 'sum', targetValue: 1, period: 'day' } } }
+  const tile = P.trackerTile(tr, [entry], NOW)
+  eq([tile.value, tile.unit], ['1', 'post'])
+  eq(P.trackerHead(tr, [entry, { ...entry, rkey: 'p2', value: { ...entry.value, date: '2026-10-17' } }], NOW).unit, 'posts', 'two in the week')
+  const mean = { ...tr, record: { ...posts, goal: { type: 'reach', aggregation: 'mean', targetValue: 3 } } }
+  const days = [1, 1, 1, 2].map((value, i) => ({ rkey: `m${i}`, value: { ...entry.value, value, date: `2026-10-${15 + i}` } }))
+  eq([P.trackerTile(mean, days, NOW)].map((t) => `${t.value} ${t.unit}`), ['1 post'], 'an average of 1.25, as it prints')
+  eq(P.goalPhrase(tr), '1 post a day')
+  // A unit its owner typed is theirs, as on their own screens.
+  const { connection: _c, ...typed } = posts
+  eq(chip(item(1, typed)), 'Bluesky posts 1 posts')
+  eq(chip(item(1, { ...posts, unit: 'km' })), 'Bluesky posts 1 km')
+  eq(F.itemReading({ ...item(1), trackerRecord: null }), '1 posts', 'with no record to say what is counted')
 })
 
 check('Show older pulling an older entry into a card keeps its id and lead', () => {
