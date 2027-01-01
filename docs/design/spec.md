@@ -2372,21 +2372,26 @@ Just you).
     supporter badge beside your name"), and under them a row across the
     card with your own picture, your name with the badge after it and your
     handle, as a feed card prints you (decoration: the line over it says it).
-    Then the plans as a radio group
-    of choice cards, each the price in words ("$5 a month", "$50 a year")
-    with what a year saves as its badge ("2 months free" where it is whole
-    months, else "Save 14%"), Monthly chosen; one line under them ("Stop any
-    time in Settings.", with "Tax may be added at checkout." unless the
-    price holds its tax); and one ink button naming what it does, "Support
-    for $5 a month". There is no Not now: the X closes it. An amount wears
-    its currency's plain symbol ("$5", never "US$5"), in the reader's own
-    digits and order, with cents only where there are some. Where the prices
-    couldn't be read the plans say Monthly and Yearly, the button "Support
-    monthly", and the line "Checkout shows the price before you pay, and you
-    can stop any time." Patreon, where it is set up beside Stripe, is a text
-    link under the plans ("Or support on Patreon"); alone, it is the button.
-    For 30 days after support ends the sheet gives the day the limits apply
-    from, over the card. Offline the button is off and a line says why.
+    **The plans are the sheet's foot**, in view however short the screen is
+    while the card over them scrolls: a button for each plan, naming what
+    pressing it costs. "Support for $5 a month" is the ink primary; under
+    it, in the secondary fill, "Support for $50 a year" with what a year
+    saves as its second line ("2 months free" where it is whole months, else
+    "Save 14%"); then one centred line ("Stop any time in Settings.", with
+    "Tax may be added at checkout." unless every price holds its tax). A
+    press goes straight to Stripe's Checkout: that button is busy and the
+    other waits. The plans are never a list to pick from over one button: on
+    a phone the second plan sat under the fold, over a button naming the
+    first, and wasn't seen (the owner, 2027-01-01). There is no Not now: the
+    X closes it. An amount wears its currency's plain symbol ("$5", never
+    "US$5"), in the reader's own digits and order, with cents only where
+    there are some. Where a price couldn't be read its button names the plan
+    ("Support monthly", "Support yearly") and the line reads "Checkout shows
+    the price before you pay, and you can stop any time." Patreon, where it
+    is set up beside Stripe, is a text link under the card ("Or support on
+    Patreon"); alone, it is the button. For 30 days after support ends the
+    sheet gives the day the limits apply from, over the card. Offline the
+    buttons are off and a line says why.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -3916,10 +3921,17 @@ accessibility, product and privacy, a first-time user) led to:
       prices the backend is set to, read at most every ten minutes. Where
       Stripe's Checkout shows a local currency (Adaptive Pricing) or adds
       tax, the amount paid can differ from the one on the button; the line
-      under the plans says tax may be added, and nothing says a currency may
-      change. A price the sheet can't say in a few words (tiered, metered,
+      under the buttons says tax may be added, and nothing says a currency
+      may change. A price the sheet can't say in a few words (tiered, metered,
       pay what you want, archived) is left to Checkout, as before.
-    - **Monthly is chosen first**, the smaller ask. Nothing remembers a pick.
+    - **A button for each plan, Monthly the primary**, the smaller ask, with
+      Yearly under it. The build first had the plans as a radio group over
+      one button; on the owner's phone (Safari, its bar at the foot) the
+      yearly plan sat under the fold and the button named the monthly one,
+      so the second price was never seen (2027-01-01). The foot holds two
+      buttons and a line, about 170px, so on a short phone the badge's
+      preview is what scrolls. A year's saving is the small line of its
+      button.
     - **No link on a phone outside You and Settings.** The tab bar has four
       places and Home says nothing about support (D-43: nothing while there
       is room), so on a phone the card on You is the way in.
@@ -3937,8 +3949,10 @@ accessibility, product and privacy, a first-time user) led to:
       browser's own tooltip, which waits a moment and doesn't show on touch.
     - **A leaderboard row's mark isn't pressable**, since the row is a link:
       the sheet is a press away on the profile.
-    - **Seen only in the harness**, with sample prices (`--prices`), never
-      against a real Stripe account.
+    - **Seen deployed once**, by the owner on a phone (2027-01-01): the
+      monthly price read from Stripe ("$2.99 a month") and the free limits in
+      use. The two buttons, the yearly price and Checkout itself have been
+      seen only in the harness, with sample prices (`--prices`).
     - **Not in the iOS app** (iOS spec 00, I-146), whose sheet has StoreKit's
       prices, whose row stays where it was and whose badge is still the chip.
 53. **Search and commands, and the keys** (§6, §8; D-49). No artboard draws
