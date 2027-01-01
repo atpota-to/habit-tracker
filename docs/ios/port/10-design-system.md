@@ -1189,6 +1189,8 @@ neighbours: `zIndex(1)`).
 | `--dur-reveal` | 480ms | the boot screen an update held dissolves into the app (web `2ac5180`, #172: `viewTransitions.js#revealTransition`, the kind `reveal`, below). iOS: not ported. The app has no launch update gate, so no boot screen is held for a new build and nothing hands off (11 §2.1); no `Motion` constant and no `DesignMetrics` value |
 | `--dur-fade` | 120ms | the reduced-motion replacement for the slides: `.easeOut(duration: 0.12)` opacity only; a toast going (§9.7) |
 | `--dur-quick` | 120ms | press and hover feedback; a menu closing (native `Menu` on iOS) |
+| `--dur-chart` | 520ms | a chart draws in: bars rise, a line wipes in (web D-51, Trends and Insights; `main` on 2027-01-01). iOS: not ported. The app has neither Trends nor Insights (00's I-149); no `Motion` constant and no `DesignMetrics` value, and `DesignMetricsTests` names it as left out |
+| `--chart-stagger` | 14ms | each bar, cell or row of a chart after the one before (web D-51). iOS: not ported, with `--dur-chart` |
 | `--ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | `.timingCurve(0.2, 0.8, 0.2, 1, duration:)` |
 | `--ease-in-out` | `cubic-bezier(0.4, 0, 0.2, 1)` | `.timingCurve(0.4, 0, 0.2, 1, duration:)` |
 | `--ease-settle` | `cubic-bezier(0.32, 0.72, 0, 1)` | a sheet, a page or a step settling: fast, then a long soft stop. `.timingCurve(0.32, 0.72, 0, 1, duration:)` (`Motion.settle`) |
