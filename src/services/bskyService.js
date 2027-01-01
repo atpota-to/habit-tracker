@@ -3,6 +3,8 @@
 // mirroring how didResolver.js resolves profiles.
 
 import { buildXrpcUrl, getAppViewUrl } from '../utils/appViewService.js'
+import { briefMemory, onTheWay } from '../utils/briefMemory.js'
+import { earlyFetch } from '../utils/earlyFetch.js'
 import { foreign } from '../utils/foreign.js'
 
 // Typeahead search as the user types a handle/name. Returns a small list of
@@ -31,30 +33,61 @@ export async function searchActorsTypeahead(query, limit = 8, { onError = null }
   }
 }
 
-// Batch-resolve profiles (handle/displayName/avatar) for a set of DIDs so the
-// feed can show real avatars/names without one request per row. app.bsky.actor
-// .getProfiles takes up to 25 actors per call. Returns a Map did -> profile;
-// never throws (callers fall back to the AppView's denormalized handle).
-export async function getProfiles(dids = []) {
-  const unique = [...new Set((dids || []).filter(Boolean))]
+const profiles = briefMemory() // `${AppView} ${did}` → profile
+const asking = onTheWay() // the same key → the answer it will be in, on its way
+
+/** One question: up to 25 people. A Map did -> profile of those it knows, empty when it doesn't come back. */
+async function askProfiles(base, dids) {
   const out = new Map()
-  if (!unique.length) return out
-  const base = getAppViewUrl()
-  for (let i = 0; i < unique.length; i += 25) {
-    const chunk = unique.slice(i, i + 25)
-    const qs = chunk.map((d) => `actors=${encodeURIComponent(d)}`).join('&')
-    try {
-      const res = await fetch(`${base}/xrpc/app.bsky.actor.getProfiles?${qs}`)
-      if (!res.ok) continue
-      const data = foreign(await res.json())
-      for (const p of data?.profiles || []) {
-        // `description` is the Bluesky bio: a profile with no custom record
-        // of the app's own falls back to it (utils/profile.js#effectiveProfile).
-        out.set(p.did, { did: p.did, handle: p.handle, displayName: p.displayName || '', avatar: p.avatar || '', description: p.description || '' })
-      }
-    } catch {
-      // ignore — the row falls back to its denormalized handle
+  const qs = dids.map((d) => `actors=${encodeURIComponent(d)}`).join('&')
+  try {
+    const res = await earlyFetch(`${base}/xrpc/app.bsky.actor.getProfiles?${qs}`)
+    if (!res.ok) return out
+    const data = foreign(await res.json())
+    for (const p of data?.profiles || []) {
+      // `description` is the Bluesky bio: a profile with no custom record
+      // of the app's own falls back to it (utils/profile.js#effectiveProfile).
+      const profile = { did: p.did, handle: p.handle, displayName: p.displayName || '', avatar: p.avatar || '', description: p.description || '' }
+      out.set(p.did, profile)
+      profiles.set(`${base} ${p.did}`, profile)
     }
+  } catch {
+    // ignore — the row falls back to its denormalized handle
   }
   return out
+}
+
+// Batch-resolve profiles (handle/displayName/avatar) for a set of DIDs so the
+// feed can show real avatars/names without one request per row. app.bsky.actor
+// .getProfiles takes up to 25 actors per call; more are asked side by side.
+// Returns a Map did -> profile; never throws (callers fall back to the
+// AppView's denormalized handle). An answer is remembered for a few minutes
+// (briefMemory.js) and a question on its way is shared, since one page asks
+// about the same person from several places. Someone it doesn't know, and a
+// question that failed, are asked again next time; `fresh` (a Try again) asks
+// whatever is remembered or on its way.
+export async function getProfiles(dids = [], { fresh = false } = {}) {
+  const unique = [...new Set((dids || []).filter(Boolean))]
+  const base = getAppViewUrl()
+  const out = new Map()
+  const ask = []
+  const answers = new Set()
+  for (const did of unique) {
+    const key = `${base} ${did}`
+    const held = fresh ? undefined : profiles.get(key)
+    const coming = held || fresh ? undefined : asking.get(key)
+    if (held) out.set(did, held)
+    else if (coming) answers.add(coming)
+    else ask.push(did)
+  }
+  for (let i = 0; i < ask.length; i += 25) {
+    const chunk = ask.slice(i, i + 25)
+    const answer = askProfiles(base, chunk)
+    chunk.forEach((did) => asking.set(`${base} ${did}`, answer))
+    answers.add(answer)
+  }
+  const wanted = new Set(unique)
+  for (const answer of await Promise.all(answers)) for (const [did, p] of answer) if (wanted.has(did)) out.set(did, p)
+  // A copy each: what is remembered is nobody's to change.
+  return new Map([...out].map(([did, p]) => [did, { ...p }]))
 }

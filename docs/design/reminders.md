@@ -1,9 +1,9 @@
 # Reminders by web push (plan P6.3)
 
 A `times` or `random` check-in can remind this device when it's due, even with
-the app closed. Spec §10.10 asked for it; decision D-1 says times stay on the
-device, so turning a reminder on is the one place they leave it, and the row
-says so.
+the app closed. Spec §10.10 asked for it. A check-in's times are never public
+(D-1; since D-50 they are on the device and in the private space), so turning a
+reminder on is the one place they reach the app's server, and the row says so.
 
 ## The flow
 
@@ -30,7 +30,9 @@ says so.
    (`next_due_at`), so a run reads only the rows that are due, claims each one
    (a version check, so overlapping runs never send twice), works out the next
    moment, and sends with `web-push` and the VAPID keys. Before sending it reads
-   two public records from the user's PDS, best effort: the check-ins record
+   two records from the user's PDS, best effort, the public ones first and, for a
+   private check-in (D-50), those in their private space, as them, with the
+   sign-in the server holds (`lib/push.js#readPrivateRecord`): the check-ins record
    (deleted, paused, renamed or re-scheduled elsewhere wins over the stored copy)
    and the occurrence record `<id>-<date>-<n>` (already finished: no reminder).
    A check-in the record doesn't list is never reminded about (its row goes
@@ -44,7 +46,7 @@ says so.
    times to instants in the device's time zone the way `new Date(y, m, d, 0,
    min)` does (a time in a DST gap moves past it, an ambiguous one takes the
    earlier instant). `backend/scripts/check-push.mjs` asserts the two agree.
-6. **The notification.** `public/sw-push.js` (imported into the Workbox
+6. **The notification.** `public/sw-push.js` (built into the Workbox
    worker) shows "Time for your evening check-in" (the name as typed, a
    capitalised first word lowered, the app's rule); the server can't know how
    many cards are left, so it never says. One per check-in (`tag`), and a new
@@ -80,11 +82,8 @@ says so.
 
 The privacy sentence sits under the switch, worded to be true on or off:
 "Reminders send this check-in's times and time zone to this app's server, not
-to your public records." Whenever this device has the reminder on (whatever
-the row shows while it checks, is offline or waits), or will on Save, the When
-section's line drops "the times stay on this device", which would no longer be
-true; so does the check-ins list's line while any check-in reminds this device
-(`utils/reminders.js#deviceReminds`).
+to your public records." The When section's own line ("The times you set
+aren't public.") is true either way.
 
 ## Staying in step
 

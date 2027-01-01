@@ -12,7 +12,8 @@
 //                (docs/design/account-deletion.md §4.2)
 //   terms        the account has yet to accept this version of the terms
 //                (utils/terms.js#termsDue over `auth.termsAccepted`, what
-//                this launch's own session check said, D-40): before the
+//                this launch's own session check said, D-40, or the last
+//                one's where the app opened ahead of it): before the
 //                store's load is waited for and before first run. Unknown
 //                (offline, a backend that keeps no acceptances) is never due
 //   onboarding   first run: utils/onboarding.js#needsOnboarding (an empty
@@ -93,7 +94,7 @@ const FOR_A_VISITOR = ['SignIn', 'CreateAccount', 'Landing', 'Privacy', 'Terms',
 // What a shared page leads to besides.
 const FROM_A_PUBLIC_PAGE = ['Profile', 'Tracker', 'Challenge', 'Activity']
 // The places, then what is opened from them most.
-const FOR_AN_ACCOUNT = ['Home', 'Board', 'Friends', 'You', 'Tracker', 'Checkin', 'Trackers', 'CheckinDone', 'NewTracker', 'Notifications', 'Settings', 'TrackerSettings', 'Groups', 'Profile']
+const FOR_AN_ACCOUNT = ['Home', 'Board', 'Friends', 'You', 'Tracker', 'Checkin', 'Trackers', 'Insights', 'CheckinDone', 'NewTracker', 'Notifications', 'Settings', 'TrackerSettings', 'Groups', 'Profile']
 
 /**
  * The screens to load ahead once the one drawn has its own code (names in

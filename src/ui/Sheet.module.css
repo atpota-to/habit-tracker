@@ -164,6 +164,13 @@
   padding: var(--s-4) var(--s-4) calc(var(--focus-w) + var(--focus-offset));
 }
 
+/* The body as a Tab stop (one that scrolls with nothing in it to Tab to):
+   its ring is drawn inside it, where the panel doesn't clip it. */
+.body:focus-visible {
+  outline-offset: calc(-1 * var(--focus-w));
+  border-radius: var(--r-segment);
+}
+
 .foot {
   display: flex;
   align-items: center;

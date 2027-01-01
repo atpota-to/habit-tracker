@@ -2328,6 +2328,8 @@ export const useToasts = () => T
 export function getSpaceState() { return { status: 'unsupported', supported: false, reason: 'pds', personal: null, groups: [] } }
 export function allSpaceUris() { return [] }
 export function subscribeSpaces() { return () => {} }
+export const personalKeeps = () => !!getSpaceState().keeps
+export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalThis.__makeSpace() : null)
 `
   let store = null
   try {

@@ -145,11 +145,13 @@ public enum HealthData {
     /// was never set. `known` false says the preferences record hasn't been
     /// read, so what the account chose isn't known: then Off your profile, and
     /// so for a value this app doesn't know, since a tracker can be made
-    /// Public later and a published one can't be taken back.
+    /// Public later and a published one can't be taken back. And so where the
+    /// record says the choice is kept in the private space (`inPrivateSpace`,
+    /// D-50), which this app doesn't read.
     public static func startsAs(_ preferences: JSONObject?, known: Bool = true) -> TrackerVisibility {
         switch preferences?["defaultVisibility"] {
         case .string("public")?: .public
-        case nil, .null?: known || preferences != nil ? .public : .unlisted
+        case nil, .null?: preferences?["inPrivateSpace"] != .bool(true) && (known || preferences != nil) ? .public : .unlisted
         default: .unlisted
         }
     }

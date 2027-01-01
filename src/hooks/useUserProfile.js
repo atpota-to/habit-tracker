@@ -92,7 +92,7 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
       },
     })
     Promise.all([
-      getProfiles([did]),
+      getProfiles([did], { fresh: nonce > 0 }),
       loadFollowCounts(did, heard('counts')),
       loadSupporterSet([did]),
       loadUserFeed({ did, viewerDid, ...ownBlockRead(), limit: PROFILE_FEED_PAGE, ...heard('feed') }),

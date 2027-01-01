@@ -1,0 +1,128 @@
+/* The keyboard shortcuts (D-49): groups of rows, a label and its keys. From
+   1000px two columns in a wider dialog, so the whole list is in view. */
+@media (min-width: 1000px) {
+  .sheet.sheet.sheet {
+    --dialog-max: 720px;
+  }
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.off {
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-field);
+  background: var(--fill);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+.offWords {
+  margin: 0;
+  flex: 1 1 240px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  color: var(--ink-2);
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .groups {
+    display: block;
+    column-count: 2;
+    column-gap: var(--s-7);
+  }
+
+  .group {
+    break-inside: avoid;
+    margin-bottom: var(--s-5);
+  }
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+.rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.row {
+  min-height: 36px;
+  padding: 6px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  box-shadow: inset 0 -1px 0 var(--rule);
+}
+
+.row:last-child {
+  box-shadow: none;
+}
+
+.label {
+  min-width: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--ink);
+}
+
+.value {
+  margin: 0;
+  flex: none;
+}
+
+.keys {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.then {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* A key the setting has turned off: still listed, so it can be learned,
+   but its label reads as the secondary text it is until it works. */
+.row[data-off] .label {
+  color: var(--dim);
+  font-weight: var(--fw-medium);
+}

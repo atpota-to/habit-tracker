@@ -48,7 +48,7 @@ export function focusTimeFoot() {
 
 function RunningHere({ tracker, clock, running, headingLevel, compact }) {
   const [busy, setBusy] = useState(false)
-  // A clock on a tracker kept in a space stays on this device (it never syncs; the store's leak rule).
+  // A clock in a group's space stays on this device (the store's leak rule).
   const local = isLocalClock(running)
   const discard = async () => {
     if (busy) return

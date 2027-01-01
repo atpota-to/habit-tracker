@@ -17,9 +17,9 @@ const PUBLIC_URI = /^at:\/\/([^/]+)\/([^/]+)\/([^/]+)$/
  * - `given` (the row the app opened it from) is used as it is.
  * - Your own entry comes from the offline-first store, so it reads offline,
  *   unlisted ones included (it is your thread).
- * - Anyone else's is read cold off their PDS: the entry, then its tracker
- *   (name, colour, engagement gate) and their Bluesky profile, all public
- *   reads that need no AppView.
+ * - Anyone else's is read cold off their PDS: the entry, with their Bluesky
+ *   profile beside it, then its tracker (name, colour, engagement gate), all
+ *   public reads that need no AppView.
  *
  * `totalOf` is passed through to `myFeedItems` for your own item's running
  * total. Returns `{ uri, item, loading, failed, busy, retry }`: `uri` is the
@@ -67,12 +67,11 @@ export function useActivityItem(did, rkey, { given = null, uri: givenUri = null,
     setInFlight(true)
     ;(async () => {
       try {
+        // Whose it is the address says, so that is asked beside the entry (it never throws).
+        const who = getProfiles([did], { fresh: nonce > 0 })
         const entry = await getRecordFromPds(did, TRACKER_COLLECTIONS.entry, rkey)
         const m = PUBLIC_URI.exec(entry?.value?.tracker || '')
-        const [track, profiles] = await Promise.all([
-          m ? getRecordFromPds(m[1], m[2], m[3]).catch(() => null) : null,
-          getProfiles([did]).catch(() => new Map()),
-        ])
+        const [track, profiles] = await Promise.all([m ? getRecordFromPds(m[1], m[2], m[3]).catch(() => null) : null, who])
         if (!alive) return
         setCold({ key, item: feedItemFromRecords(entry, track, profiles.get(did) || null, { did, rkey }), failed: false })
       } catch (e) {

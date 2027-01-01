@@ -14,21 +14,22 @@
 //   step-back     foot stay (the screens with steps in state call
 //                 viewTransitions.js#stepTransition themselves)
 //   swap          one screen's other view, at another path (a profile's
-//                 three views, Trackers and Board, a tracker's settings
+//                 three views, Trackers' List, Board and Insights, a tracker's settings
 //                 sections): a quick crossfade in place, as a tab's (owner,
 //                 2026-12-29: these used to change in one frame)
 //   null          the same path: a search or a query change. No transition:
 //                 the screen moves its own parts.
-import { HOME_PATH, TRACKERS_PATH, BOARD_PATH, LIST_PATH, FRIENDS_PATH, YOU_PATH, NEW_TRACKER_PATH, flowOf, tabForPath } from './nav.js'
+import { HOME_PATH, TRACKERS_PATH, BOARD_PATH, LIST_PATH, INSIGHTS_PATH, FRIENDS_PATH, YOU_PATH, NEW_TRACKER_PATH, flowOf, tabForPath } from './nav.js'
 import { parseRecordRoute } from '../utils/permalinks.js'
 
 /** The four places' own pages (ui/shell/navIcons.jsx#DESTINATIONS); Trackers' is its board. */
 export const PLACE_PATHS = [HOME_PATH, TRACKERS_PATH, FRIENDS_PATH, YOU_PATH]
 
-// Trackers is one screen with two views, each at its own path: both are the
-// place's page, so the list is reached as the board is (a tab change from
-// another place, back from deeper in Trackers).
-const TRACKERS_VIEWS = [LIST_PATH, BOARD_PATH]
+// Trackers is one screen with three views, each at its own path (the list,
+// the board, and Insights, D-51): all are the place's page, so the list is
+// reached as the board is (a tab change from another place, back from deeper
+// in Trackers).
+const TRACKERS_VIEWS = [LIST_PATH, BOARD_PATH, INSIGHTS_PATH]
 const isPlacePage = (p) => PLACE_PATHS.includes(p) || TRACKERS_VIEWS.includes(p)
 
 /**

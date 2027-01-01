@@ -71,7 +71,7 @@
   align-items: center;
 }
 
-/* "Only on this device": a clock on a tracker kept in a space never syncs.
+/* "Only on this device": a clock that can't sync (trackerStore#isLocalClock).
    The name keeps its 44px line; the strip grows a line for the words. */
 .local {
   font-size: var(--fs-caption);

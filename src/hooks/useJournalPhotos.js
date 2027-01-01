@@ -6,12 +6,16 @@
 //     connection (`online`); keeping or removing existing ones is a plain
 //     record edit and works offline.
 //
-//   usePhotoUrl(did, img)   the display URL of one stored photo, read from its
-//     owner's PDS (utils/images.js#resolveImageUrl, cached per DID; NET).
-//     `{ src, failed, fail }`: `src` is null while it resolves or offline, and
-//     `fail()` is the <img>'s onError.
+//   usePhotoUrl(did, img, space)   the display URL of one stored photo, read
+//     from its owner's PDS (utils/images.js#resolveImageUrl, cached per DID;
+//     NET); one on an entry in a space comes through the backend
+//     (services/privatePhotos.js, D-50).
+//     `{ src, failed, fail }`: `src` is null while it resolves, or offline
+//     where this device doesn't keep it, and `fail()` is the <img>'s onError.
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useAuth } from './useAuth.js'
 import { useImageDrafts } from './useImageDrafts.js'
+import { privatePhotoUrl } from '../services/privatePhotos.js'
 import { resolveImageUrl } from '../utils/images.js'
 import { imagesForEdit, keptPhotos, photoRoom, photosOf } from '../utils/journal.js'
 
@@ -45,7 +49,8 @@ export function useJournalPhotos({ entry = null, disabled = false, noun = 'an en
   }
 }
 
-export function usePhotoUrl(did, img) {
+export function usePhotoUrl(did, img, space = null) {
+  const { oauthClient } = useAuth()
   const [src, setSrc] = useState(null)
   const [failed, setFailed] = useState(false)
   const cid = img?.image?.ref?.$link || img?.image?.ref?.toString?.() || ''
@@ -54,7 +59,7 @@ export function usePhotoUrl(did, img) {
     setSrc(null)
     setFailed(false)
     if (!did || !img) return undefined
-    resolveImageUrl(did, img)
+    ;(space ? privatePhotoUrl(oauthClient, space, did, img) : resolveImageUrl(did, img))
       .then((url) => alive && setSrc(url || null))
       .catch(() => alive && setFailed(true))
     return () => {
@@ -62,7 +67,7 @@ export function usePhotoUrl(did, img) {
     }
     // The blob's CID names the photo; a new object for the same photo is not a new photo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [did, cid])
+  }, [did, cid, space, oauthClient])
   const fail = useCallback(() => setFailed(true), [])
   return { src: failed ? null : src, failed, fail }
 }

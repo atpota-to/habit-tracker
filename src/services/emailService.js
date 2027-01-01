@@ -24,6 +24,7 @@ export function readChoices(data) {
 }
 
 async function call(oauthClient, init) {
+  await oauthClient?.settled?.() // a launch may still be asking about the session
   const token = oauthClient?.sessionToken
   const BACKEND_URL = backendUrl()
   if (!BACKEND_URL || !token) return { ok: false, error: 'SIGNED_OUT' }

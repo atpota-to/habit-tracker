@@ -47,7 +47,7 @@ import SyncStatus from '../../app/SyncStatus.jsx'
 import { CHECKINS_PATH, HOME_PATH, challengePath, checkinPath } from '../../app/nav.js'
 import { useShortcuts } from '../../app/keyboard.js'
 import { useOnline } from '../../state/syncStore.js'
-import { useTrackers, challengeSelfProgress, useCheckinsKnown, usePartsState } from '../../state/trackerStore.js'
+import { useTrackers, challengeSelfProgress, spaceOf, useCheckinsKnown, usePartsState } from '../../state/trackerStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { checkinSummaryPayload, datasetShareLine } from '../../utils/shareText.js'
@@ -63,6 +63,7 @@ import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { checkinXp } from '../../utils/leveling.js'
 import { earnedWords } from '../../utils/youSettings.js'
 import { broadcastRoute, routeOf } from '../../utils/fieldPrivacy.js'
+import { isPrivateCheckin } from '../../utils/privateCheckins.js'
 import { isWorkout, routeLabel } from '../../utils/workout.js'
 import { dayKey, readOccurrence, streak } from '../../utils/checkin.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
@@ -377,7 +378,7 @@ function Summary({ id, checkin, name, occ, o, items, st, now, today, layout, las
         )}
 
         {privacy && (
-          <PrivacyNote kind={privacy.kind} className={s.privacy}>
+          <PrivacyNote kind={privacy.kind} notEncrypted={privacy.notEncrypted} className={s.privacy}>
             {privacy.text}
           </PrivacyNote>
         )}
@@ -456,8 +457,8 @@ const AnswerRow = forwardRef(function AnswerRow({ item, checkin, occ, st, date, 
       <span className={s.value}>
         {offProfile && item.status !== 'skipped' && (
           <>
-            <Icons.eyeOff size={15} className={s.eye} />
-            <span className="sr">Off your profile, </span>
+            {spaceOf(t) ? <Icons.lock size={15} className={s.eye} /> : <Icons.eyeOff size={15} className={s.eye} />}
+            <span className="sr">{spaceOf(t) ? 'Private space, ' : 'Off your profile, '}</span>
           </>
         )}
         <span className={item.status === 'skipped' ? s.dimWords : s.strongWords}>{r.value}</span>
@@ -515,8 +516,10 @@ function challengeLine(challenge, part, st, rank = null) {
 // public naming column only, else the count ("3 rows": datasetShareLine);
 // a workout's is how far ("Ran 10.2 km in 52:10"), from public columns only.
 // checkinSummaryPayload keeps only the public answers (the check-in alone
-// when none is); null when nothing was answered.
+// when none is); null when nothing was answered, and for a private check-in,
+// whose name and streak are nobody's but yours (D-50).
 function summarySharePayload({ checkin, occ, answered, st, date, today, streakText, session }) {
+  if (isPrivateCheckin(checkin) || occ?.space) return null
   const answerOf = (x) => {
     const t = x.tracker
     const kind = cardKindFor(t)

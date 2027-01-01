@@ -56,7 +56,7 @@ await group('app collections match the record lexicons', () => {
 await group('space-only collections (P8.3, P8.4): the personal space holds them, the base never asks to write them', () => {
   const personal = JSON.parse(readFileSync(join(root, 'lexicons', 'app.ethogram.personal.json'), 'utf8')).defs.main.collections
   const group = JSON.parse(readFileSync(join(root, 'lexicons', 'app.ethogram.group.json'), 'utf8')).defs.main.collections
-  ok(same([...S.SPACE_ONLY_COLLECTIONS].sort(), ['app.ethogram.entryPart', 'app.ethogram.folderPart']), 'a row\'s private part and an area\'s')
+  ok(same([...S.SPACE_ONLY_COLLECTIONS].sort(), ['app.ethogram.entryPart', 'app.ethogram.folderPart', 'app.ethogram.privateSettings']), 'a row\'s private part, an area\'s and the private settings')
   ok(S.SPACE_ONLY_COLLECTIONS.every((n) => personal.includes(n)), 'each is declared by the personal space')
   ok(S.SPACE_ONLY_COLLECTIONS.every((n) => !group.includes(n)), 'and by no group space')
   const base = S.baseScopeTokens({ extraTokens: ['space:x'] })

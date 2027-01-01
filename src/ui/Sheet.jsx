@@ -19,7 +19,10 @@
 //   sheet that is closing (its button opened this one as it went) gives
 //   focus back to that sheet's own opener instead. An opener that is no
 //   longer on the page hands it to the screen's <main id="main">.
-// - Tab and Shift+Tab cycle inside it. Esc and a press on the scrim call
+// - Tab and Shift+Tab cycle inside it. A body that scrolls and holds
+//   nothing Tab can reach (a list of words, a listbox whose field keeps the
+//   focus) becomes a Tab stop itself, so the arrow keys scroll it (WCAG
+//   2.1.1); one with a control in it never is. Esc and a press on the scrim call
 //   onClose. Everything else on <body> is inert while it is open, and the
 //   page behind does not scroll. Sheets stack: the topmost one owns Esc.
 // - It rises over --dur-rise, solid, and sinks over --dur-sink before it
@@ -58,7 +61,7 @@
 // under 1000px, a centred dialog from 1000px), and Modal ({ kind:
 // 'sheet' | 'dialog' | 'responsive', ...the props above }), which Dialog.jsx
 // uses.
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import useLayoutEffect from './useIsoLayoutEffect.js'
 import { createPortal } from 'react-dom'
 import IconButton from './IconButton.jsx'
@@ -148,6 +151,14 @@ export function Modal({
   const fillRef = useRef(null)
   // The body fades at an edge while more of it is hidden there (base.css).
   const bodyEdges = useScrollEdges('y')
+  const bodyRef = useRef(null)
+  const setBody = useCallback(
+    (el) => {
+      bodyRef.current = el
+      bodyEdges(el)
+    },
+    [bodyEdges],
+  )
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
@@ -194,6 +205,39 @@ export function Modal({
   useLayoutEffect(() => {
     if (host && mounted) host.setAttribute('data-overlay', closing ? 'closing' : '')
   }, [host, mounted, closing])
+
+  // A body that scrolls with nothing in it to Tab to is a Tab stop itself
+  // (the header has the rest). Read from what the edges watcher already
+  // writes: the body has data-more-start or data-more-end exactly while part
+  // of it is out of view, so nothing is measured here but what Tab reaches,
+  // and only while it scrolls.
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!mounted || inline || !body || typeof MutationObserver !== 'function') return
+    let frame = 0
+    const settle = () => {
+      frame = 0
+      const scrolls = body.hasAttribute('data-more-start') || body.hasAttribute('data-more-end')
+      // tabbables reads what is inside it, never the body's own tabindex.
+      const own = scrolls && tabbables(body).length === 0
+      if (own) {
+        if (body.getAttribute('tabindex') !== '0') body.setAttribute('tabindex', '0')
+      } else if (body.hasAttribute('tabindex') && document.activeElement !== body) {
+        // Not from under the focus: it goes at the next change once focus has left.
+        body.removeAttribute('tabindex')
+      }
+    }
+    const queue = () => {
+      if (!frame) frame = requestAnimationFrame(settle)
+    }
+    settle()
+    const seen = new MutationObserver(queue)
+    seen.observe(body, { attributes: true, attributeFilter: ['data-more-start', 'data-more-end'], childList: true, subtree: true })
+    return () => {
+      seen.disconnect()
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [mounted, inline, host])
 
   // On an iPhone with the keyboard up the page shows under the sheet, where
   // no fixed layer can draw: the fill covers it (useKeyboardFill.js), from
@@ -377,7 +421,7 @@ export function Modal({
           </div>
         )}
         {toolbar && <div className={s.toolbar}>{toolbar}</div>}
-        <div ref={bodyEdges} className={s.body}>
+        <div ref={setBody} className={s.body}>
           {children}
         </div>
         {footer && <div className={s.foot}>{footer}</div>}

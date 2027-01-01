@@ -38,7 +38,6 @@ import {
   editTimeEntry,
   logGameSession,
   logNumber,
-  spaceOf,
   toggleArchive,
   useCheckinsKnown,
   usePartsState,
@@ -50,7 +49,7 @@ import { LIST_PATH, NEW_TRACKER_PATH, trackerPath } from '../../app/nav.js'
 import { useImageDrafts } from '../../hooks/useImageDrafts.js'
 import { useJournalPhotos } from '../../hooks/useJournalPhotos.js'
 import { splitAtUri } from '../../utils/permalinks.js'
-import { JOURNAL_LIMITS, SPACE_PHOTOS, composerBlocker, savedWords } from '../../utils/journal.js'
+import { JOURNAL_LIMITS, composerBlocker, savedWords } from '../../utils/journal.js'
 import JournalBody from './JournalBody.jsx'
 import { useLogSheetBusy } from '../../hooks/useLogSheetBusy.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -299,12 +298,10 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const [touched, setTouched] = useState(false)
   // A journal (a list) keeps or removes the photos it has and adds new ones,
   // also while editing (hooks/useJournalPhotos); a dataset row takes photos
-  // only when it is new. A tracker in a private space takes none: a photo
-  // goes to the public repo's blobs and is shown by a public URL.
+  // only when it is new.
   const listKind = ['note', 'composer', 'choice'].includes(kind)
-  const inSpace = !!spaceOf(tracker)
-  const images = useImageDrafts({ noun: kind === 'form' ? `a ${sport?.noun || 'row'}` : 'an entry', disabled: edit || listKind || inSpace })
-  const photos = useJournalPhotos({ entry: listKind ? entry : null, disabled: !listKind || inSpace })
+  const images = useImageDrafts({ noun: kind === 'form' ? `a ${sport?.noun || 'row'}` : 'an entry', disabled: edit || listKind })
+  const photos = useJournalPhotos({ entry: listKind ? entry : null, disabled: !listKind })
   const typed = touched || images.drafts.length > 0 || photos.changed
   useLogSheetBusy({ trackerUri, date: initialDate, rkey, edit }, open && typed)
   const touch = (set) => (...args) => {
@@ -680,7 +677,6 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               describedBy={privacyId}
               inputRef={noteRef}
               error={tried ? blocker : ''}
-              photosLocked={inSpace ? SPACE_PHOTOS : ''}
             />
           )}
           {kind === 'form' && sport && (
@@ -730,7 +726,6 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               repeatLabel={repeatWords(defs, lastSession(entries), today)}
             />
           )}
-          {kind === 'form' && inSpace && !entry && <p className={s.line}>{SPACE_PHOTOS}</p>}
           {kind === 'session' && <SessionBody tracker={tracker} session={session} setSession={touch(setSession)} />}
           {kind === 'match' && <MatchBody tracker={tracker} match={match} setMatch={touch(setMatch)} errors={tried ? scoreErrs : null} />}
           <div>

@@ -37,8 +37,9 @@ src/
                         or an area (a folder)
     OverlayHost.jsx     draws app/overlays.js: the composer, the log sheet,
                         the report sheet, the import sheet, Accounts, who can
-                        see a copy (D-35) and Leave the app?, each in an
-                        error boundary
+                        see a copy (D-35), Leave the app?, Search and
+                        commands, Keyboard shortcuts, New area and New board
+                        (D-49), each in an error boundary
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
@@ -49,6 +50,9 @@ src/
                         setSplashWords, endPrepaint, splashShowing, over the
                         one node ui/splash.js draws; SPLASH_PREPAINT_SCRIPT
                         (index.html's copy) and splashMarkup (vite.config.js)
+    earlyReads.js       EARLY_READS_SCRIPT (index.html's copy): a public page's
+                        first reads, begun for a visitor before the app's code
+                        is here; utils/earlyFetch.js hands them to the page
     BootPlaces.jsx      the places' loading shapes (Home, Trackers, the board,
                         Friends, You, a profile, a record's page, any other)
     RouteError.jsx  SkipLink.jsx
@@ -64,17 +68,29 @@ src/
                         ReconcileTimerWatcher, Celebration, SignInPrompt,
                         LoadErrorPrompt; and two hooks, useBoot (the init
                         calls) and useStateToast (a toast that stands for a state)
-    nav.js              paths (trackerPath, profilePath, ...), the route helpers
+    nav.js              paths (trackerPath, profilePath, ...; PLACE_PATHS,
+                        the places the keys and the palette go to, D-49), the
+                        route helpers
                         (tabForPath, flowOf, recordTarget, publicPageOf;
                         placeOf, the place a page is shown in), the
-                        open* movers that replaced uiStore's, goBack / useBack
+                        open* movers that replaced uiStore's, goPlace and
+                        goBindings (G then a letter), goBack / useBack
                         (isPushed), and usePublicBack for a public page
     overlays.js         app-wide sheet and dialog state: the composer (held
                         during a check-in), the log sheet, the report sheet,
                         the import sheet (openImportSheet, P8.6), Accounts
                         (openAccounts, P9.1), who can see a health tracker's
-                        copy (askWhoCanSee, a promise of the answer, D-35)
-    keyboard.js         the shortcut layer (its on/off setting is state/checkinDevice.js)
+                        copy (askWhoCanSee, a promise of the answer, D-35),
+                        Search and commands and its Keyboard shortcuts
+                        (openPalette, openShortcuts), New area and New board
+                        from anywhere (openNewArea, openNewBoard; D-49)
+    keyboard.js         the shortcut layer: single keys (their on/off setting
+                        is state/checkinDevice.js), a chord ('Mod+k') and a
+                        sequence (a binding that is a map of next keys)
+    commands.js         what a palette row or a tracker page's key does:
+                        runCommand, pageOf, trackerBindings. Imported only by
+                        lazy chunks (the palette, a tracker's page), never
+                        by the shell (rule 20)
     useRouteFocus.js    focus <main> after a route change; on a POP (Back, Esc
                         out of a flow) the control that opened the page left
                         takes it back, else <main>
@@ -95,6 +111,7 @@ src/
                         is index.html's, outside the root (html[data-splash])
     <Name>.jsx + <Name>.module.css
     icons.jsx  labels.js  useIsoLayoutEffect.js  useJustDone.js
+    usePicture.js       the first of some picture addresses that draws
     scrollEdges.js      what is hidden at an edge, measured (ScrollFoot's
                         fade and arrow, TabBar's fade, a box's mask)
     useKeyboardFill.js  a bottom sheet's fill under the iOS keyboard: page
@@ -102,7 +119,9 @@ src/
                         iOS clips fixed layers there (utils/keyboardFill.js)
     charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...;
                         RouteLine, a workout's route as a line with no map,
-                        P8.6)
+                        P8.6; the charts with an axis, D-51: SeriesChart,
+                        LinesChart, MonthHeat, WeekdayBars, SparkPair,
+                        WeekGrid)
     shell/              TabBar, Sidebar, FocusBar, navIcons.jsx
     gallery/            the dev-only gallery behind ui-gallery.html
     index.js            barrel export
@@ -111,7 +130,10 @@ src/
     home/ checkin/ checkins/ trackers/ tracker/ area/ boards/ create/ log/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ accounts/ landing/ notfound/
-    library/
+    library/ palette/
+    palette/            Search and commands (P24, D-49): Palette.jsx (the
+                        field and its list, over hooks/usePalette.js) and
+                        ShortcutsSheet.jsx (every key), both app overlays
     accounts/           the accounts on this device (P9.1): AccountsSheet.jsx,
                         AccountFace.jsx (an account's face and its row) and
                         useIdentityLookup.js, which auth/SignIn.jsx shares
@@ -129,9 +151,17 @@ src/
                         that fit what it tracks; workout/ is a workout's
                         Import from a file, ImportSheet.jsx, P8.6),
                         MetricTiles.jsx (its metrics
-                        as tiles, or rows in the inspector, P8.2) and
+                        as tiles, or rows in the inspector, P8.2),
+                        Trends.jsx (its trends, yours or someone else's,
+                        and By day of the week) with KeepOnBoard.jsx (the
+                        trend kept as a board's chart; D-51) and
                         settings/ (its rows; MetricsSection.jsx and
                         MetricsEditor.jsx, the Metrics section)
+    trackers/           the place's three views under one header
+                        (TrackersTop.jsx, ViewSwitch.jsx): Trackers.jsx (the
+                        list), Board.jsx, Insights.jsx (D-51)
+    challenge/          also HowItsGoing.jsx: a challenge's lines against
+                        the pace, and a group's week together (D-51)
     shared/             pieces several areas draw: MissingRecord, LoadNotice,
                         TrackerGlyph, RouteFigure (a stored route decoded and
                         projected for RouteLine, in the tracker's colour),
@@ -152,7 +182,9 @@ src/
                         and useCatalogSearch (Books and Films' sheet: its
                         access, its saves, the search, P10);
                         useAppSuggestions (the trackers the account's other
-                        apps suggest, read once and kept in memory, D-45)
+                        apps suggest, read once and kept in memory, D-45);
+                        useChallengeLines (whose days a challenge's lines
+                        draw and where each was read from, D-51)
   utils/                kept logic plus new pure models (checkin.js,
                         homeModel.js, trackerGlyph.js, trackerPage.js,
                         ownRecords.js, ...); units.js, figures.js,
@@ -171,23 +203,34 @@ src/
                         the import loads them); library.js (Books and
                         Films: every record they write in Bookhive and
                         Popfeed, the shelf, the diary and their words,
-                        P10, rule 16);
+                        P10, rule 16); palette.js (what Search and commands
+                        lists, how a search ranks it and its words) and
+                        shortcuts.js (every key and its words: what the
+                        bindings, the palette's hints and the Keyboard
+                        shortcuts sheet all read; P24, rule 20);
+                        trend.js (one tracker over time),
+                        insights.js (everything at once) and
+                        challengeLines.js (a challenge's people), the
+                        models every chart with an axis draws (D-51, rule
+                        22);
                         metricForm.js is the Metrics
                         editor's model over trackerMetrics.js (and, like
                         trackerForm.js, reads fieldPrivacy.js), and
                         rowLocks.js applies a row's locked inputs (the
                         required check and the write skip them) over
                         fieldPrivacy.js; a few kept modules touch the
-                        device or the network (images.js, versionService.js,
-                        updateGate.js, didResolver.js, plcDirectoryService.js,
-                        haptics.js, ...)
+                        device or the network (images.js, keptPictures.js,
+                        versionService.js, updateGate.js, didResolver.js,
+                        plcDirectoryService.js, haptics.js, ...)
   state/                the store (trackerStore.js), its outbox and its
                         snapshot on the device (deviceCopy.js), and small
                         stores: syncStore, toastStore, checkinDevice,
                         celebrationStore, loadErrorStore, notificationStore,
                         onboardingStore, shareStore, spaceStore,
                         libraryStore (Books and Films' records as read,
-                        P10), deletionStore (an account whose data is being
+                        P10), countedSources (what a connected tracker's
+                        source held when it was last counted),
+                        deletionStore (an account whose data is being
                         deleted, rule 17), limitsStore (the free limits
                         as last answered, rule 19); router.js (the
                         navigate bridge) and uiStore.js (the composer hand-off)
@@ -210,16 +253,21 @@ src/
   config/               pdsHosts.js, the hosts Create an account offers
 ```
 
-Outside `src/`: `index.html` (the pre-paint theme script; the splash's
-pre-paint script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
+Outside `src/`: `index.html` (the update check's script,
+`utils/updateGate.js#UPDATE_CHECK_SCRIPT`; the pre-paint theme script; the early
+reads script and, under it, the slot `vite.config.js`'s `screenAhead` plugin fills
+with the files of the screen a visitor arrives at; the splash's pre-paint
+script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
 `bootSplash` plugin fills from `ui/splash.js`; its title,
 `apple-mobile-web-app-title` and description are `%APP_NAME%` and
 `%APP_DESCRIPTION%`, which `vite.config.js`'s `appWords` plugin fills in from
 `constants/app.js`), `vite.config.js` (also the PWA manifest),
 `ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg` and the PNG
 icons, all written by `scripts/icons/render-icons.mjs` from the mark's one
-drawing, `src/ui/brandMark.js`, and `sw-push.js`), `brand/` (the brand kit
-for use outside the app: icons, profile pictures and banners, written by
+drawing, `src/ui/brandMark.js`, and `sw-push.js`, `sw-install.js` and
+`sw-pictures.js`, the app's parts of the service worker, which
+`vite.config.js`'s `oneWorker` plugin puts into `sw.js`), `brand/` (the brand
+kit for use outside the app: icons, profile pictures and banners, written by
 `scripts/brand/render-brand.mjs`; `brand/README.md`) and three Vercel
 functions, `api/og.js` (a link preview's card), `api/page.js` (the shell with
 a page's tags, for link readers) and `api/share.js` (the `/s` page), with
@@ -448,18 +496,25 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     field by hand. `library.js` builds each one from the record as read
     (a book's `bookRecord`; a film's log, review and list items inside the
     plan of its writes, `planFilmSave`, `planFilmDelete`,
-    `planUnwatchlist`; a missing system list's `listRecord`), changing only what the sheet edits and keeping
-    every field it doesn't know, and never invents an id (a book's `hiveId`
-    comes from Bookhive's search). `libraryService.runOps` writes them over
-    the network, never the outbox, in order, each put and delete with
-    `swapRecord`, taking back the records it created when a later write
-    fails; `state/libraryStore.js#saveLibrary` reads them again after, and
-    the count follows from that read (`syncLibraryCount`, which hands the
-    sync the records' values, never the rows). A save waits until the
-    records are read whole (rule 9: find before create, one record per
-    book, one list item per film per list). Nothing here goes into a space
-    (the records are public in their app), and writing needs the step-up
-    grant (`useWriteAccess`), asked for in the sheet.
+    `planUnwatchlist`; a missing system list's `listRecord`), changing only
+    what the sheet edits and keeping every field it doesn't know, and never
+    invents an id (a book's `hiveId` comes from Bookhive's search).
+    `libraryService.runOps` writes them over the network, never the outbox,
+    in order, each put and delete with `swapRecord` (new records alone in one
+    commit), taking back the records it created when a later write fails. The
+    version an edit names is the one its form was made from, never one read
+    behind the open sheet, so the host refuses a save that would write over
+    what the other app changed; `state/libraryStore.js#saveLibrary` shows
+    what the host says it wrote and reads them again behind it (before it
+    lets go, when a write failed or an answer doesn't say), and the count
+    follows from both (`syncLibraryCount`, which hands the sync the records'
+    values, never the rows; a save's own count is of the days it changed
+    alone, since the records held may be hours old and a load have counted
+    more since). A save waits until the records are read whole (rule 9: find
+    before create, one record per book, one list item per film per list).
+    Nothing here goes into a space (the records are public in their app), and
+    writing needs the step-up grant (`useWriteAccess`), asked for in the
+    sheet.
 17. **An account whose data is being deleted is the run's alone** (D-32,
     `docs/design/account-deletion.md` §7). Whatever writes, queues, sends or
     reads something of an account asks `state/deletionStore.js#mayWrite(did)`
@@ -468,7 +523,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     - **a collection** gives it a place in
       `utils/accountDeletion.js#DELETION_STEPS`: what names another record
       goes before it;
-    - **a storage key** (local, session or a database) puts it in
+    - **a storage key** (local, session, a database or a cache) puts it in
       `accountDeletion.js#DEVICE_KEYS`, with whose it is;
     - **a space type** gives it a rule in `SPACE_RULES`;
     - **a table** puts it in `backend/scripts/account-tables.mjs`, in the
@@ -495,6 +550,48 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `createDashboard` and an `{ ok: false }` from `toggleArchive`, and offers
     `app/overlays.js#openSupport`. Archiving, deleting, exporting and joining
     someone else's challenge are never refused.
+20. **A key and a command are declared once, and the palette costs the
+    first load nothing** (D-49). `utils/shortcuts.js` lists every key with
+    its words: a binding takes its key from there (`GO_KEYS`,
+    `TRACKER_KEYS`) or is listed there by hand, and the Keyboard shortcuts
+    sheet draws that list, so a key that is bound and not listed is a bug
+    (`check-palette` holds the two places' keys to `nav.js#PLACE_PATHS`).
+    A new single-character key goes through `app/keyboard.js`, never a
+    listener of a screen's own, so D-17's setting turns it off. What Search
+    and commands lists is `utils/palette.js#paletteItems` (pure): a new
+    thing to find or make is a row there, with a `run` that
+    `app/commands.js#runCommand` knows, and nothing that deletes, archives
+    or signs out is ever a row. The shell imports neither file: it opens
+    the palette through `app/overlays.js` and reads only the few words it
+    draws from `shortcuts.js`, so the model, the runner and the sheets
+    load with the palette's chunk. The palette reads what the device
+    holds; the one thing it asks the network for is a people search, and
+    only for a search that asks for people (`isPeopleQuery`).
+21. **The private space is asked for, never assumed** (D-50). Whatever keeps
+    something new there asks `spaceStore#personalKeeps` (a screen,
+    `hooks/usePersonalKeeps.js`) first and does what it did before where the
+    answer is no. Settings are read from `state.settings` and check-ins from
+    `state.checkins`, where the public and the private record are one, never
+    from `state.preferences` or `state.checkinSetup`. Nothing takes a setting's
+    absence for a choice until `settingsSettled()`. What others can see is made
+    of `publicOccurrences` only.
+22. **A trend is worked out for its reader, and never stored** (D-51). What a
+    chart with an axis draws comes from `utils/trend.js`, `insights.js` or
+    `challengeLines.js` (pure; `check-insights`), never from a sum a screen
+    makes itself. Whatever draws someone else's figures passes `viewer: true`
+    (`trendBasis`, `trendModel`, `weekdayModel`, `monthShades`), so a private
+    column is never read and a value kept off a profile is left out; only the
+    owner's own screens read the joined rows, and a trend over a private
+    column waits for the private parts (`trendReadsPrivate`,
+    `usePrivatePartsHold`) rather than draw the public part as the whole.
+    Nothing these models work out is written anywhere: not a record, not the
+    snapshot, not the index. The one exception is named, Keep on a board,
+    which writes a board's chart as any chart is written (D-4). A read that
+    failed or stopped short is said (rule 9): no bar at zero, no flat line,
+    and a challenge's line only for someone whose days were read. Insights is
+    never a public page. The primitives take a `drawKey`, and a chart draws
+    in again only when it changes; all of their motion multiplies by
+    `--motion-slide`, so it is still under reduced motion.
 
 ## Theme
 
@@ -538,8 +635,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   carries a one-time nonce (`?signin=`) the browser kept when the sign-in
   started, and `initialize()` takes the session only with it, so a link
   carrying `?session=&did=` alone signs nobody in. Legacy paths
-  (`/feed`, `/challenges`, `/insights`, `/log`, …) redirect (`routes.jsx`
-  `REDIRECTS`); any other unknown path is Not found.
+  (`/feed`, `/challenges`, `/insights` (to Insights, `/trackers/insights`,
+  D-51), `/log`, …) redirect (`routes.jsx` `REDIRECTS`); any other unknown
+  path is Not found.
 - `app/nav.js` exports the paths and the `open*` movers, which navigate
   through the `navigate()` that `app/effects/RouterBridge.jsx` registers in
   `state/router.js`, so a store callback or a toast's action can move.
@@ -650,7 +748,11 @@ who can see a health tracker about to be copied (`askWhoCanSee`,
 `screens/shared/WhoCanSeeSheet.jsx`, D-35),
 the question before a trip to another site would lose a change (`leave`,
 `screens/accounts/LeaveSheet.jsx`, asked for through
-`state/uiStore.js#askToLeave`, since a hook never imports the app)
+`state/uiStore.js#askToLeave`, since a hook never imports the app),
+Search and commands (`openPalette`, `screens/palette/Palette.jsx`), its
+Keyboard shortcuts (`openShortcuts`, `ShortcutsSheet.jsx`), New area and New
+board opened from anywhere (`openNewArea`, `openNewBoard`: the sheets
+Trackers and the board draw themselves, D-49)
 and the Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
 `state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
 check-in or over another overlay is held until nothing holds it
@@ -682,7 +784,9 @@ FocusLayout's end and scroll padding and a page's own foot
 
 Signed out (a public page) the kinds that need an account (`compose` posts,
 `log` logs, `report` is sent as you, `import` writes workouts, `accounts`
-switches from the account you're in;
+switches from the account you're in, `palette` lists what is yours,
+`newArea` and `newBoard` write; the list of keys, `shortcuts`, writes
+nothing and isn't one;
 `app/overlays.js#OVERLAY_NEEDS_ACCOUNT`) never open: `OverlayHost` closes one at
 once, before it draws, so a stray control can't put a sheet over a page that
 writes nothing. A sheet drawn without its overlay's id finds its own by kind

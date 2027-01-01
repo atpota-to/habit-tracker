@@ -2173,6 +2173,12 @@ stands on its default until you answer. These matter most:
   mark with no word that opens a short sheet. Not carried: the app keeps its
   row, its StoreKit sheet and the heart chip. The other choice is the port,
   the badge first, once it can be built and seen on a Mac.
+- **I-148 What else the private space keeps** (web D-50, 2027-01-01): on the web
+  check-ins can be private, and set times, a few settings, a private tracker's clock,
+  boards and photos go to the private space. Not carried but for the words and a
+  holdback: where the web has moved the settings, the app posts nothing by itself and
+  starts a tracker off your profile until you set either here. The port is its own
+  piece of work on a Mac.
 - **I-145 Notifications from Home's bell goes back to Home** (web plan
   P7.9, 2027-01-01): on the web a page under You goes back to where it was
   opened, and one opened from Home stays in Home with its tab lit. Not
@@ -3641,6 +3647,13 @@ What the research could not confirm without Xcode, and what the build found:
     reads those files, so none was run.
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers: C-311 and I-146.
+- 2027-01-01 (Linux cloud session, no Xcode), what else the private space keeps (web D-50, web spec §10.54):
+  - Carried: the sentence under a check-in's times; the model (`privateSettings`, the personal space's six new
+    collections, `order`, `inPrivateSpace`); the holdback (C-312); a chart kept where its board is.
+  - Not carried: everything a person would see of it (I-148).
+  - The package was built and its whole suite run on Linux (only `TypedNumberTests`' four known Linux checks fail).
+    No file of the app itself changed. The exporters wrote nothing.
+  - The next free numbers: C-313 and I-149.
 - 2027-01-01 (Linux cloud session, no Xcode), Support the app on the web (web plan P18.8, D-47, web spec §10.52):
   - The owner, from a phone shot of the web's Support sheet: the way to it was buried in Settings, and it had no
     price and little to look at; then that the badge should be a badge with no word, with a sheet behind it. On the
@@ -3661,6 +3674,12 @@ What the research could not confirm without Xcode, and what the build found:
   - Checked on Linux: `swift test --filter 'AtGroup|PreviewGroup'`, 350 tests in 29 suites, all passing. No file of
     the app itself changed. Nothing was built with Xcode, run or seen.
   - `export-trackerkit-data.mjs` was run and wrote nothing (135 files). The next free numbers: C-311 and I-147.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's Support sheet has a button for each plan (web plan P18.9, D-47's 7 and 8):
+  - On the owner's phone the yearly plan sat under the fold of the web's sheet, so its plans are now two buttons in
+    the sheet's foot, each saying its price, where there was a radio group over one button. Not carried, and no new
+    question: the app's sheet is StoreKit's, and I-146 stands as it was. `00-conventions.md`'s front matter and 24
+    §8.3's note say it where they quote the web.
+  - No exporter reads `utils/supportPitch.js`, so none was run. No Swift changed, and nothing was compiled or run.
 - 2027-01-01 (a Mac, Xcode 27.2; branch `claude/testflight-ready`): **Ready for its first TestFlight build, but for
   the owner's Apple Account.** The owner asked for the latest `main` and whatever it takes to get the app ready for
   TestFlight. The branch was cut from `main` at `d8636d6b`. `main` moved three times while it was being checked, and
@@ -3733,4 +3752,5 @@ What the research could not confirm without Xcode, and what the build found:
     they were made): run it only when the mark changes, and look at what it writes. `export-collation.mjs` wrote
     nothing: this Node's ICU (77.1) is older than the tables' (78.3). And a push to `main` that changes only
     `ios/` and `docs/` no longer builds the web or the backend (`scripts/skip-build.sh`).
-  - The next free numbers: C-311 and I-147. web-faults' next letter: AZ.
+  - The next free numbers: C-313 and I-150 (`main` took C-312, I-148 and I-149 while this was checked; nothing
+    here has a number). web-faults' next letter: AZ.

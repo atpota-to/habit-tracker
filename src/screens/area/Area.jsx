@@ -16,7 +16,8 @@
 //     read on this device are set aside with one line saying so
 //   - Edit, the page's own mode (as a project's Edit steps): Move up and
 //     Move down, Remove with Undo, then Add trackers and challenges (the
-//     picker); More: Edit details, Open on Trackers, Delete area (Undo)
+//     picker); More: Edit details, Open on Trackers, See insights (the
+//     Insights view narrowed to this area, D-51), Delete area (Undo)
 //   - on a phone the sync words on their own line under the head (the back
 //     row holds Back, Edit and More), as a tab page draws them
 //
@@ -31,7 +32,8 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import { Button, Empty, IconButton, Icons, Loading, Menu, PrivacyNote, RowIcon, Skeleton, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { AREAS_PATH, go, profilePath, useBack, useLeaveRecord } from '../../app/nav.js'
+import { AREAS_PATH, go, insightsPath, profilePath, useBack, useLeaveRecord } from '../../app/nav.js'
+import { rkeyOfUri } from '../../utils/spaceUri.js'
 import { spaceOf, useAreaPartsState, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
@@ -293,6 +295,8 @@ function AreaPage({ uri, did, back }) {
         { label: 'Edit details', icon: <Icons.edit size={18} />, onSelect: () => setSheet('details') },
         // Trackers grouped by area, with this area's group brought to view (its heading focused).
         { label: 'Open on Trackers', icon: <Icons.arrowRight size={18} />, onSelect: () => go(AREAS_PATH, { state: { area: folder.uri } }) },
+        // Insights narrowed to this area's trackers (D-51).
+        { label: 'See insights', icon: <Icons.trend size={18} />, onSelect: () => go(insightsPath({ scope: `area:${rkeyOfUri(folder.uri)}` })) },
         { label: 'Delete area', icon: <Icons.close size={18} />, onSelect: () => setSheet('delete'), separated: true },
       ]}
     />

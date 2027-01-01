@@ -18,16 +18,23 @@
 //
 //   loadChallengeStandings(uri)          → { rows, answered, failed }
 //   countChallengePeople(uri)            → { count, answered, failed }
+//   beginChallengeReads(uri)             those two, and who is on the board,
+//                                        begun from a page's address while
+//                                        its record is read (headStart.js)
 //   loadOpenChallenges({ … })            → { items, answered, failed }
 //   firstFollowedIn(uri, dids)           → did | null
+//   loadChallengeDays(uri, dids, { … })  → { rows, answered, failed, cut }
 
 import { supabase } from './supabase.js'
+import { getProfiles } from './bskyService.js'
+import { headStart } from '../utils/headStart.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
 import { CHALLENGE_SUBSTRATES } from '../utils/challenge.js'
 
 const LEADERBOARD = 'trackerapp_challenge_leaderboard'
 const CHALLENGES = 'trackerapp_challenge_records'
 const PARTICIPANTS = 'trackerapp_challenge_participant_records'
+const ENTRIES = 'trackerapp_entry_records'
 const CHALLENGE_COLUMNS = 'uri,did,handle,name,start_date,end_date,visibility,record'
 /** A follow list goes in the query string; past this it is read in part. */
 export const MAX_IN_LIST = 100
@@ -75,6 +82,29 @@ export async function countChallengePeople(uri) {
   } catch {
     return { count: null, answered: false, failed: true }
   }
+}
+
+/** The names a challenge's two reads are begun and picked up under. */
+export const standingsKey = (uri) => `standings ${uri}`
+export const peopleKey = (uri) => `people ${uri}`
+
+/**
+ * Ask for a public challenge's board and how many are in it, for the page that
+ * will draw them (hooks/useChallengeStandings, useChallengePeople). Nothing for
+ * one in a space. Returns what lets go of both.
+ */
+export function beginChallengeReads(uri) {
+  if (dark(uri)) return () => {}
+  const ends = [
+    headStart(standingsKey(uri), async () => {
+      const res = await loadChallengeStandings(uri)
+      // Who they are is remembered (bskyService.js), so the board finds them there.
+      if (res.rows.length) getProfiles(res.rows.map((r) => r.participant_did))
+      return res
+    }),
+    headStart(peopleKey(uri), () => countChallengePeople(uri)),
+  ]
+  return () => ends.forEach((end) => end())
 }
 
 /**
@@ -140,5 +170,49 @@ export async function firstFollowedIn(uri, dids = []) {
     return data[0].did || null
   } catch {
     return null
+  }
+}
+
+const DAYS_PAGE = 1000
+
+/**
+ * The days some of a public challenge's people logged inside its window, for
+ * its lines (D-51, "How it's going"): the tracker each of `dids` counts it
+ * with (their newest participant record, as the board's view picks it), then
+ * those trackers' entries from `start` to `end` (day keys), oldest first:
+ * `rows` `[{ did, entry_date, value }]`, stored integers as the board sums
+ * them. `cut` when there were more than `max` and the rest went unread: a
+ * caller draws nothing then, never a line that stops short. Ask only for
+ * the people the board already shows, so the lines and the board agree on
+ * who counts. Empty while dark or on an error.
+ */
+export async function loadChallengeDays(uri, dids = [], { start = null, end = null, max = 4000 } = {}) {
+  const none = (extra) => ({ rows: [], answered: false, failed: false, cut: false, ...extra })
+  const who = [...new Set((dids || []).filter(Boolean))].slice(0, MAX_IN_LIST)
+  if (dark(uri) || !who.length) return none()
+  try {
+    const parts = await supabase.from(PARTICIPANTS).select('did,tracker_uri,created_at,id').eq('challenge_uri', uri).in('did', who).order('created_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false })
+    if (parts.error || !Array.isArray(parts.data)) return none({ failed: true })
+    const trackerOf = new Map()
+    for (const p of parts.data) if (p.tracker_uri && !trackerOf.has(p.did)) trackerOf.set(p.did, p.tracker_uri)
+    const uris = [...new Set(trackerOf.values())]
+    if (!uris.length) return none({ answered: true })
+    const rows = []
+    for (let from = 0; from < max; from += DAYS_PAGE) {
+      let q = supabase.from(ENTRIES).select('did,tracker_uri,entry_date,value').in('tracker_uri', uris)
+      if (start) q = q.gte('entry_date', start)
+      if (end) q = q.lte('entry_date', end)
+      const { data, error } = await q
+        .order('entry_date', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + DAYS_PAGE - 1)
+      if (error || !Array.isArray(data)) return none({ failed: true })
+      // Only an entry its own author wrote on the tracker they joined with (the view's join).
+      for (const r of data) if (trackerOf.get(r.did) === r.tracker_uri) rows.push({ did: r.did, entry_date: r.entry_date, value: r.value })
+      if (data.length < DAYS_PAGE) return { rows, answered: true, failed: false, cut: false }
+    }
+    return { rows, answered: true, failed: false, cut: true }
+  } catch {
+    return none({ failed: true })
   }
 }
