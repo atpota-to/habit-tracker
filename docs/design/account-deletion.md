@@ -508,7 +508,9 @@ iOS already here, so a Stop doesn't bring it back.
    the rest in the account." With a clock only this device holds: "@b has a
    clock running only on this device. Forget it again to discard the clock."
 
-**Then it reads back.** `outbox.countStored(did)` must answer 0 and every key
+**Then it reads back.** `outbox.countStored(did)` must answer 0, the copy's
+rows must be gone (`deviceCopy.js#emptyRows` deletes them and counts what is
+left in one transaction) and every key
 of the table must be absent. A failure in one doesn't stop the
 others. **The session token goes after all of them, the account's entry in the
 list just before it** (a page closed between the two would otherwise leave an
@@ -528,7 +530,8 @@ again."
 | `tracker-backend-session-<did>`, `tracker-backend-profile-<did>` | the session token, the public profile | removed | removed |
 | `tracker-backend-did` | which account is in | moves on | moves on, when it was this one |
 | `tracker-accounts` | the device's list | the entry stays, signed out | the entry goes |
-| `tracker-cache-v2-<did>` | the snapshot | removed | removed |
+| IndexedDB `tracker-snapshot-v1`, the rows whose key begins `<did>\|` | the snapshot (`src/state/deviceCopy.js`) | removed | removed |
+| `tracker-cache-v2-<did>` | the snapshot where there is no IndexedDB, or it took no write, and from a build before it was kept there. Empty: rows that couldn't be removed are no copy, and go at the next launch | removed | removed |
 | `tracker-only-here-<did>` | what only this device knows: a clock on a private tracker, what still has to be counted again | removed | removed |
 | `tracker-checkin-device-<did>`, `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>` | check-in times, Later, Let go | removed | removed |
 | `tracker-spaces-<did>`, `tracker-spaces-support-<did>` | the spaces, and whether they work | removed | removed |
@@ -633,8 +636,10 @@ drive it with no Supabase; its rules are in `lib/account-delete.js`:
    that isn't a 5xx is `"deactivated"`; `RepoSuspended`, `RepoTakendown`,
    `AccountTakedown`, `RepoNotFound`, or a 410 from the directory, `"barred"`.
 3. **The tokens are revoked** at the host with what is stored, no refresh
-   (`restore(did, false)`, then `signOut()`), 5 s, best effort. Nobody is told
-   whether it worked, since the library doesn't say.
+   (`restore(did, false)`, then `signOut()`), 5 s, best effort. A refresh
+   already under way is waited for, or the host would keep the tokens it
+   gives out (`lib/refresh-lock.js`). Nobody is told whether it worked, since
+   the library doesn't say.
 4. **`trackerapp_delete_account(did, token)`** (§10): everything, in one
    transaction, or nothing. `NULL` means the session had ended meanwhile:
    back to 1, once. Its `support` rows, less their `id`, are the answer's
@@ -678,7 +683,7 @@ token.
 
 | Endpoint | Gains |
 |---|---|
-| `/oauth/session` | `capabilities.accountDeletion`: `true` once 028 has been run (the session's row has its column), `false` before: an app would delete every record, and then our part would fail for good; `issuer` (the token's `iss`; §12); 401 `DATA_DELETED` with `authenticated: false` for a marked session (an older app reads it as one that ran out) |
+| `/oauth/session` | `capabilities.accountDeletion`: `true` once 028 has been run (the session's row has its column), `false` before: an app would delete every record, and then our part would fail for good; `issuer` (the token's `iss`; §12), beside which it says `pds` (the token's `aud`, where the account's records are; nothing here reads it); 401 `DATA_DELETED` with `authenticated: false` for a marked session (an older app reads it as one that ran out) |
 | `/oauth/proxy` | on every repo or space write, beside `data` or `error`: `"limit": { "limit": 5000, "remaining": 612, "resetIn": 1840 }`, from the host's `RateLimit-*` headers. `resetIn` is seconds, `RateLimit-Reset` less the same answer's `Date`, so no clock is trusted. A 429 also has `retryAfter` (seconds, from `Retry-After`, else `resetIn`, else 60) |
 | `/api/stripe/status` | `billing`: every row not over, **in any environment** (a reviewer's Sandbox purchase too), `[{ "provider": "stripe" \| "apple" \| "patreon", "renews": true \| false \| null, "until": "2027-03-03T…" \| null }]`. Not over: `active`, `grace` or `billing_retry`, and no more than 60 days past its date |
 | `/api/appstore/verify` | takes `claim: true`; answers `unclaimed: true` (§9.6) |
@@ -712,10 +717,12 @@ create a row: it runs inside an `AsyncLocalStorage` mark. Anywhere else `set`
 is an `UPDATE … WHERE sub`, and throws when it finds none; the library then
 revokes the tokens it couldn't store.
 
-Nor may an old sign-in's copy outlive a new one: a finished sign-in lets go of
-the session this server kept from the one before, and when a host answers a
-call with `invalid_token` the proxy reads the row again and tries once more
-with the new tokens. With no row left, that is `OAUTH_SESSION_MISSING`.
+Nor may an old sign-in's copy outlive a new one: the callback waits for a
+refresh of the old one to end before it writes its own row
+(`lib/refresh-lock.js`), a finished sign-in lets go of the session this server
+kept from the one before, and when a host answers a call with `invalid_token`
+the proxy reads the row again and tries once more with the new tokens. With no
+row left, that is `OAUTH_SESSION_MISSING`.
 
 ### 9.5 Stripe
 

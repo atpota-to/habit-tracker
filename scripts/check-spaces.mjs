@@ -805,26 +805,36 @@ group('the space declarations, item for item', () => {
   })
 })
 
+// What a host lists of a space: one collection, or with none named everything
+// there, each row saying its own. `recs` is that space's { collection: [[rkey,
+// value]] }; a collection `refuse` throws for fails the listing of them all.
+function listed(recs, collection, refuse = () => {}) {
+  const names = collection ? [collection] : Object.keys(recs || {})
+  for (const c of collection ? names : new Set([...names, ...Object.values(TC)])) refuse(c, !collection)
+  return { data: { records: names.flatMap((c) => (recs?.[c] || []).map(([rkey, value]) => ({ rkey, cid: `c-${rkey}`, collection: c, value }))) } }
+}
+
 // loadSpaceBundle against a fake agent that logs what it is asked: a row's
 // part (r1) and an area's part (body) in whichever space is asked.
 const BODY_FOLDER = `at://${ME}/${TC.folder}/body`
 const RESTING_IN = (space) => `${space}/${ME}/${TC.number}/resting`
 const folderPartRec = (rkey, members) => ({ $type: TC.folderPart, folder: `at://${ME}/${TC.folder}/${rkey}`, members, createdAt: T0, updatedAt: T0 })
-function bundleAgent({ failParts = false, failFolderParts = false } = {}) {
+function bundleAgent({ failParts = false, failFolderParts = false, whole = true } = {}) {
   const asked = []
+  const failing = new Set([failParts && TC.entryPart, failFolderParts && TC.folderPart])
+  const rows = (space) => [
+    { rkey: 'body', cid: 'cb', collection: TC.folderPart, value: folderPartRec('body', [`at://${ME}/${TC.number}/run`, RESTING_IN(space)]) },
+    { rkey: 'r1', cid: 'c1', collection: TC.entryPart, value: partRec('r1', [{ key: 'hr', value: 150 }]) },
+  ]
   const agent = {
     com: {
       atproto: {
         space: {
           listRecords: async ({ space, collection }) => {
-            asked.push(collection)
-            if (collection === TC.folderPart) {
-              if (failFolderParts) throw xrpcError(502, 'Bad gateway')
-              return { data: { records: [{ rkey: 'body', cid: 'cb', collection, value: folderPartRec('body', [`at://${ME}/${TC.number}/run`, RESTING_IN(space)]) }] } }
-            }
-            if (collection !== TC.entryPart) return { data: { records: [] } }
-            if (failParts) throw xrpcError(502, 'Bad gateway')
-            return { data: { records: [{ rkey: 'r1', cid: 'c1', collection, value: partRec('r1', [{ key: 'hr', value: 150 }]) }] } }
+            asked.push(collection || 'everything')
+            if (!collection && !whole) throw xrpcError(400, 'collection is required')
+            if (collection ? failing.has(collection) : failParts || failFolderParts) throw xrpcError(502, 'Bad gateway')
+            return { data: { records: rows(space).filter((r) => !collection || r.collection === collection) } }
           },
         },
       },
@@ -844,17 +854,40 @@ const Bn = {}
   Bn.failed = await spaceSvc.loadSpaceBundle(f.agent, ME, PERS)
   const ff = bundleAgent({ failFolderParts: true })
   Bn.folderFailed = await spaceSvc.loadSpaceBundle(ff.agent, ME, PERS)
+  // A host that wants a collection named: what is asked, and that it isn't
+  // asked for everything again until the account signs out.
+  spaceSvc.resetSupportCache(ME)
+  const one = bundleAgent({ whole: false })
+  Bn.named = await spaceSvc.loadSpaceBundle(one.agent, ME, PERS)
+  Bn.namedGroup = await spaceSvc.loadSpaceBundle(one.agent, ME, GRP)
+  Bn.namedAsked = one.asked.splice(0)
+  await spaceSvc.loadSpaceBundle(one.agent, ME, PERS)
+  Bn.namedAgain = one.asked.splice(0)
+  spaceSvc.resetSupportCache(ME)
+  await spaceSvc.loadSpaceBundle(one.agent, ME, PERS)
+  Bn.namedAfter = one.asked
+  spaceSvc.resetSupportCache(ME)
 }
+
+group('a space is read whole, in one listing', () => {
+  check('the personal space, and a group’s: nothing asked for by name', () => eq([Bn.personalAsked, Bn.groupAsked], [['everything'], ['everything']]))
+  check('a host that won’t: a collection at a time, the same rows', () => {
+    eq(Bn.named, Bn.personal)
+    eq(Bn.namedGroup, Bn.group)
+    eq([Bn.namedAsked.filter((c) => c === 'everything').length, Bn.namedAsked.length], [2, 2 + 12 + 10], 'asked for everything once a space, then for twelve and ten')
+  })
+  check('…until the account signs out', () => eq([Bn.namedAgain.includes('everything'), Bn.namedAgain.length, Bn.namedAfter[0]], [false, 12, 'everything']))
+})
 
 group('a space bundle reads the parts from the personal space only', () => {
   check('the personal space: one read of the parts, as rows', () => {
-    eq(Bn.personalAsked.filter((c) => c === TC.entryPart).length, 1)
+    eq(Bn.namedAgain.filter((c) => c === TC.entryPart).length, 1)
     eq(Bn.personal.parts.map((p) => [p.uri, p.rkey, p.space, p.value.fields]), [[`${PERS}/${ME}/${TC.entryPart}/r1`, 'r1', PERS, [{ key: 'hr', value: 150 }]]])
     eq(Bn.personal.failed, [])
   })
   check('never through the entries: a part’s tracker is public', () => eq(Object.keys(Bn.personal.entriesByTracker), []))
-  check('a group space: no request, no parts', () => {
-    ok(!Bn.groupAsked.includes(TC.entryPart), Bn.groupAsked.join(', '))
+  check('a group space: no request, no parts, not even one its host lists', () => {
+    eq(Bn.namedAsked.filter((c) => c === TC.entryPart).length, 1, 'the personal space’s')
     eq(Bn.group.parts, [])
   })
   check('a failed read is named, never read as none', () => {
@@ -865,7 +898,7 @@ group('a space bundle reads the parts from the personal space only', () => {
 
 group('a space bundle reads an area’s parts from the personal space only (D-27)', () => {
   check('the personal space: one read of folderParts, as rows', () => {
-    eq(Bn.personalAsked.filter((c) => c === TC.folderPart).length, 1)
+    eq(Bn.namedAgain.filter((c) => c === TC.folderPart).length, 1)
     eq(
       Bn.personal.folderParts.map((p) => [p.uri, p.cid, p.rkey, p.space, p.value.folder, p.value.members]),
       [[`${PERS}/${ME}/${TC.folderPart}/body`, 'cb', 'body', PERS, BODY_FOLDER, [`at://${ME}/${TC.number}/run`, RESTING_IN(PERS)]]],
@@ -874,11 +907,11 @@ group('a space bundle reads an area’s parts from the personal space only (D-27
   })
   check('never through `folders` (a row there would be a folder in the space, a descriptor)', () => {
     eq(Bn.personal.folders, [])
-    eq(Bn.personalAsked.filter((c) => c === TC.folder).length, 1, 'the folders read is its own')
+    eq(Bn.namedAgain.filter((c) => c === TC.folder).length, 1, 'the folders read is its own')
   })
   check('`parts` stays the rows’ parts', () => eq(Bn.personal.parts.map((p) => p.rkey), ['r1']))
   check('a group space: no folderPart request, none, nothing failed', () => {
-    ok(!Bn.groupAsked.includes(TC.folderPart), Bn.groupAsked.join(', '))
+    eq(Bn.namedAsked.filter((c) => c === TC.folderPart).length, 1, 'the personal space’s')
     eq([Bn.group.folderParts, Bn.group.failed], [[], []])
   })
   check('a failed read is named in `failed`, never read as none', () => {
@@ -1174,9 +1207,10 @@ async function runSweepCases(store) {
         },
         space: {
           listRecords: async ({ space, collection }) => {
-            if (pds.failParts && collection === TC.entryPart) throw xrpcError(502, 'Bad gateway')
-            if (pds.failFolderParts && collection === TC.folderPart) throw xrpcError(502, 'Bad gateway')
-            return { data: { records: (spaces[space]?.[collection] || []).map(([rkey, value]) => ({ rkey, cid: `c-${rkey}`, collection, value })) } }
+            return listed(spaces[space], collection, (c) => {
+              if (pds.failParts && c === TC.entryPart) throw xrpcError(502, 'Bad gateway')
+              if (pds.failFolderParts && c === TC.folderPart) throw xrpcError(502, 'Bad gateway')
+            })
           },
           putRecord: async (a) => {
             if (pds.onSpacePut) await pds.onSpacePut(a)
@@ -2562,10 +2596,11 @@ async function runPartCases(store) {
         },
         space: {
           listRecords: async ({ space, collection }) => {
-            if (pds.failParts && collection === TC.entryPart) throw xrpcError(502, 'Bad gateway')
-            const once = `${space}::${collection}`
-            if (pds.failOnce.delete(once)) throw xrpcError(502, 'Bad gateway')
-            return { data: { records: (spaces[space]?.[collection] || []).map(([rkey, value]) => ({ rkey, cid: `c-${rkey}`, collection, value })) } }
+            return listed(spaces[space], collection, (c, whole) => {
+              if (pds.failParts && c === TC.entryPart) throw xrpcError(502, 'Bad gateway')
+              const once = `${space}::${c}`
+              if (whole ? pds.failOnce.has(once) : pds.failOnce.delete(once)) throw xrpcError(502, 'Bad gateway')
+            })
           },
           putRecord: async (a) => {
             pds.writes.push({ kind: 'put', ...a })
@@ -2651,6 +2686,9 @@ async function runPartCases(store) {
     // g1's delete is queued with the load, and may be sent already (its flush
     // comes 200 ms later); r9 (its entry gone) is kept.
     const partDeletes = () => [...partOps(), ...pds.writes.filter((w) => w.collection === TC.entryPart).map((w) => [w.kind, w.rkey, w.space])]
+    await until(() => partDeletes().length >= 1, 400)
+    Q.sweepFirst = { deletes: partDeletes(), held: S().entryParts.map((p) => p.rkey).sort() }
+    await store.load()
     await until(() => partDeletes().length >= 1, 1000)
     await tick()
     Q.sweepWhole = partDeletes()
@@ -2840,8 +2878,9 @@ async function runStoreCases(store) {
         },
         space: {
           listRecords: async ({ space, collection }) => {
-            if (pds.failParts && collection === TC.entryPart) throw xrpcError(502, 'Bad gateway')
-            return { data: { records: (spaceRecs[space]?.[collection] || []).map(([rkey, value]) => ({ rkey, cid: `c-${rkey}`, collection, value })) } }
+            return listed(spaceRecs[space], collection, (c) => {
+              if (pds.failParts && c === TC.entryPart) throw xrpcError(502, 'Bad gateway')
+            })
           },
           putRecord: async (a) => (pds.writes.push({ kind: 'put', ...a }), { data: {} }),
           deleteRecord: async (a) => (pds.writes.push({ kind: 'delete', ...a }), { data: {} }),
@@ -3137,9 +3176,11 @@ async function runAreaCases(store) {
         },
         space: {
           listRecords: async ({ space, collection }) => {
-            if (pds.failFolderParts && collection === TC.folderPart) throw xrpcError(502, 'Bad gateway')
-            if (pds.failOnce.delete(`${space}::${collection}`)) throw xrpcError(502, 'Bad gateway')
-            return { data: { records: (spaces[space]?.[collection] || []).map(([rkey, value]) => ({ rkey, cid: `c-${rkey}`, collection, value })) } }
+            return listed(spaces[space], collection, (c, whole) => {
+              if (pds.failFolderParts && c === TC.folderPart) throw xrpcError(502, 'Bad gateway')
+              const once = `${space}::${c}`
+              if (whole ? pds.failOnce.has(once) : pds.failOnce.delete(once)) throw xrpcError(502, 'Bad gateway')
+            })
           },
           putRecord: async (a) => {
             pds.writes.push({ kind: 'put', ...a })
@@ -3223,6 +3264,9 @@ async function runAreaCases(store) {
     pds.failFolderParts = false
     ops.clear()
     await signIn()
+    await until(() => ops.size > 0, 400)
+    A.sweepFirst = { deletes: fpOps(), held: S().folderParts.map((p) => p.rkey).sort() }
+    await store.load()
     await until(() => ops.size > 0, 1000)
     A.sweepWhole = fpOps()
     A.sweepHeld = S().folderParts.map((p) => p.rkey).sort()
@@ -3623,8 +3667,9 @@ async function runRouteCases(store) {
         },
         space: {
           listRecords: async ({ space, collection }) => {
-            if (pds.failParts && collection === TC.entryPart) throw xrpcError(502, 'Bad gateway')
-            return { data: { records: (spaces[space]?.[collection] || []).map(([rkey, value]) => ({ rkey, cid: `c-${rkey}`, collection, value })) } }
+            return listed(spaces[space], collection, (c) => {
+              if (pds.failParts && c === TC.entryPart) throw xrpcError(502, 'Bad gateway')
+            })
           },
           putRecord: async (a) => {
             pds.writes.push({ kind: 'put', ...a })
@@ -4046,11 +4091,12 @@ else {
 if (!storeSkipped) {
   const pf = (r) => (r?.queued || []).map((o) => [o.type, o.collection, o.rkey, o.space || null])
   const fieldsAt = (r, collection) => (r?.queued || []).find((o) => o.collection === collection)?.record?.fields
-  group('the store: a whole load deletes the parts of trackers that are gone', () => {
+  group('the store: a second whole load deletes the parts of trackers that are gone', () => {
     check('it ran', () => eq(Q.threw, undefined))
     check('a partial load (a tracker read failed) deletes none', () => eq(Q.sweepPartial, []))
     check('a load whose part read failed deletes none', () => eq(Q.sweepUnread, []))
-    check('a whole load deletes g1 (its tracker gone), never r9 (its tracker here, its entry gone)', () => eq(Q.sweepWhole, [['delete', 'g1', PERS]]))
+    check('one whole load leaves g1 out (its tracker gone), and deletes none: both may have just been made elsewhere', () => eq(Q.sweepFirst, { deletes: [], held: ['r1', 'r2', 'r9'] }))
+    check('the next one deletes g1, never r9 (its tracker here, its entry gone)', () => eq(Q.sweepWhole, [['delete', 'g1', PERS]]))
     check('…leaves g1 out of the store and the personal space, r9 kept in both', () => {
       eq(Q.sweepHeld, ['r1', 'r2', 'r9'])
       eq(Q.sweepLeft, ['r1', 'r2', 'r9'])
@@ -4194,7 +4240,8 @@ if (!storeSkipped) {
     })
     check('a partial load (the folders didn’t read) sweeps no part', () => eq(A.sweepPartial, []))
     check('a load whose part read failed sweeps no part', () => eq(A.sweepUnread, []))
-    check('a whole load deletes the orphan (its folder gone), never Body’s', () => {
+    check('one whole load leaves the orphan out (its folder gone), and deletes none', () => eq(A.sweepFirst, { deletes: [], held: ['body'] }))
+    check('the next one deletes it, never Body’s', () => {
       eq(A.sweepWhole, [['delete', 'old', PERS]])
       eq(A.sweepHeld, ['body'])
       eq(A.sweepLeft, ['body'])

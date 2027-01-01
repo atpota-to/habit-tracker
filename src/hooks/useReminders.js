@@ -33,7 +33,7 @@
 // flight can't put back a reminder the switch has just turned off.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { useCheckinConfig, useCheckinsKnown, useTrackers } from '../state/trackerStore.js'
 import { deviceSettingsFor, setCheckinDevice, useCheckinDevice } from '../state/checkinDevice.js'
 import { getNavigator } from '../state/router.js'
@@ -276,7 +276,7 @@ export function useAppReminders({ held = false } = {}) {
   const { oauthClient, session } = useAuth()
   // `held`: the account is being deleted, so nothing is sent for it.
   const did = (!held && session?.did) || null
-  const { online } = useSync()
+  const online = useOnline()
   const config = useCheckinConfig()
   const known = useCheckinsKnown()
   const { settledAt } = useTrackers()
@@ -332,7 +332,7 @@ export function useAppReminders({ held = false } = {}) {
 export function useCheckinReminder({ checkin, device, draft, isNew = false, saving = false }) {
   const { oauthClient, session } = useAuth()
   const did = session?.did || null
-  const { online } = useSync()
+  const online = useOnline()
   const config = useCheckinConfig()
   const pausedUntil = typeof config?.value?.pausedUntil === 'string' ? config.value.pausedUntil : null
   const [support] = useState(() => push.pushSupport())

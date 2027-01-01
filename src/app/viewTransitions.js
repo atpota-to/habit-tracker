@@ -16,8 +16,9 @@
 // takes the attribute off when the router's transition ends.
 //
 // A screen whose code hasn't loaded yet would be captured as its loading
-// frame, so a navigation to one changes at once, as before; the screens load
-// in the background after boot (screens.jsx#preloadScreens).
+// frame, so a navigation to one changes at once, as before; the screens that
+// may be opened next load in the background after boot
+// (screens.jsx#preloadScreens).
 //
 // stepTransition does the same for a flow whose steps live in state (first
 // run, Start something together): the step ([data-step]) slides, the rest
@@ -29,6 +30,7 @@ import { flushSync } from 'react-dom'
 import { matchRoutes } from 'react-router-dom'
 import { parseRecordRoute } from '../utils/permalinks.js'
 import { transitionFor } from './pageTransition.js'
+import { signedOutScreen } from './gate.js'
 import { recordTarget } from './nav.js'
 import { S, screenReady } from './screens.jsx'
 
@@ -104,9 +106,11 @@ function screenAt(routes, path) {
   return rr && rr.kind !== 'profile' ? S[recordTarget(path).screen] || null : null
 }
 
-// Would the screen at `path` draw at once? (Not: the loading frame.)
+// Would the screen at `path` draw at once? (Not: the loading frame.) With
+// nobody signed in the gate draws its own at most addresses, the landing at /.
 function drawsAtOnce(routes, path) {
-  const screen = screenAt(routes, path)
+  const gates = !me && signedOutScreen(path)
+  const screen = gates ? S[gates] : screenAt(routes, path)
   return !screen || screenReady(screen)
 }
 

@@ -3,16 +3,21 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { readFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { resolve } from 'node:path'
 import { APP_NAME, APP_SHORT_NAME, APP_DESCRIPTION, APP_ORIGIN } from './src/constants/app.js'
 import { splashMarkup } from './src/app/splash.js'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url)))
 
-// Build-time stamp so the app knows exactly which deploy it's running (shown in
-// Settings; the auto-refresh itself keys off the service worker, not this). On
-// Vercel the commit comes from the env; locally we shell out to git; either can
-// fail harmlessly and fall back to 'dev'.
-function buildInfo() {
+// Which deploy this is, for Settings' version row: the commit's first seven
+// characters and the build's time in seconds. On Vercel the commit comes from
+// the env; locally we shell out to git; either can fail harmlessly and fall
+// back to 'dev'. It goes into index.html alone (a meta tag that
+// utils/versionService.js reads), never into the code: a stamp in the code
+// would make every build a new one, and everyone who has the app would fetch
+// it again for a merge that changed nothing in it (scripts/check-build.mjs).
+function buildStamp() {
   let commit = process.env.VERCEL_GIT_COMMIT_SHA || ''
   if (!commit) {
     try {
@@ -21,27 +26,62 @@ function buildInfo() {
       commit = ''
     }
   }
-  return {
-    __COMMIT_SHORT__: JSON.stringify(commit ? commit.slice(0, 7) : 'dev'),
-    __BUILD_TIMESTAMP__: JSON.stringify(String(Math.floor(Date.now() / 1000))),
-  }
+  return `${commit ? commit.slice(0, 7) : 'dev'} ${Math.floor(Date.now() / 1000)}`
 }
 
 // index.html can't import, so its <title>, apple-mobile-web-app-title,
 // description and default link-preview tags say %APP_NAME%, %APP_DESCRIPTION%
 // and %APP_ORIGIN%, and this fills them in from src/constants/app.js in dev
-// and in the build (the origin from VITE_APP_URL where a build sets one). It
-// runs before Vite's own %ENV% replacement, which leaves names it doesn't
-// know alone.
+// and in the build (the origin from VITE_APP_URL where a build sets one), with
+// %APP_BUILD% from buildStamp. It runs before Vite's own %ENV% replacement,
+// which leaves names it doesn't know alone.
 function appWords() {
   const origin = String(process.env.VITE_APP_URL || APP_ORIGIN).replace(/\/+$/, '')
-  const words = { APP_NAME, APP_DESCRIPTION, APP_ORIGIN: origin }
+  const words = { APP_NAME, APP_DESCRIPTION, APP_ORIGIN: origin, APP_BUILD: buildStamp() }
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   return {
     name: 'app-words',
     transformIndexHtml: {
       order: 'pre',
-      handler: (html) => html.replace(/%(APP_NAME|APP_DESCRIPTION|APP_ORIGIN)%/g, (_, key) => esc(words[key])),
+      handler: (html) => html.replace(/%(APP_NAME|APP_DESCRIPTION|APP_ORIGIN|APP_BUILD)%/g, (_, key) => esc(words[key])),
+    },
+  }
+}
+
+// The landing's code is a file of its own, which the browser only hears of once
+// the entry has come and run. So the build writes the landing's files into the
+// page with a line that asks for them beside the entry, where the landing is
+// what will be drawn: at /, on a device no session is known on
+// (hooks/useAuth.js's SESSION_HINT, which decides nothing but how loading
+// looks), and not on the way back from signing in. Every other address and
+// everyone signed in gets nothing from it. Vite finds the scripts' links in the
+// page when the landing is imported and adds only its stylesheets, which are
+// here by then.
+const LANDING = 'src/screens/landing/Landing.jsx'
+function landingAhead() {
+  return {
+    name: 'landing-ahead',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle }) {
+        const chunks = Object.values(bundle || {}).filter((f) => f.type === 'chunk')
+        const landing = chunks.find((f) => f.facadeModuleId?.endsWith(`/${LANDING}`))
+        if (!landing) throw new Error(`landing-ahead: ${LANDING} is not a file of its own in this build`)
+        const files = new Set()
+        const styles = new Set()
+        const visit = (chunk) => {
+          if (!chunk || chunk.isEntry || files.has(chunk.fileName)) return
+          files.add(chunk.fileName)
+          for (const css of chunk.viteMetadata?.importedCss || []) styles.add(css)
+          for (const name of chunk.imports) visit(bundle[name])
+        }
+        visit(landing)
+        const list = [...files, ...styles].map((f) => `/${f}`)
+        const script = `(function(){try{if(location.pathname!=='/'||/[?&]session=/.test(location.search)||localStorage.getItem('tracker-had-session')==='1')return;${JSON.stringify(list)}.forEach(function(f){var l=document.createElement('link');if(/css$/.test(f)){l.rel='preload';l.as='style'}else l.rel='modulepreload';l.crossOrigin='';l.href=f;document.head.appendChild(l)})}catch(e){}})();`
+        if (!html.includes('<!--landing-ahead-->')) throw new Error('landing-ahead: index.html has no place for it')
+        return html.replace('<!--landing-ahead-->', () => `<script>${script}</script>`)
+      },
     },
   }
 }
@@ -65,16 +105,47 @@ function bootSplash() {
   }
 }
 
+// The entry has one name in every build, so a worker that is installing one
+// build while another goes out, or the one before is put back, would keep that
+// one's file as its own; where the other has no such file the answer is the
+// app's HTML, and the next launch is a blank page. So the precache names what is
+// in it: a file that isn't this build's fails the install, the device stays on
+// the build it has, and the next check tries again.
+let outDir = 'dist'
+const outDirOf = () => ({ name: 'out-dir', configResolved: (c) => void (outDir = resolve(c.root, c.build.outDir)) })
+function entryAsBuilt(entries) {
+  const sha = () => `sha384-${createHash('sha384').update(readFileSync(resolve(outDir, 'app.js'))).digest('base64')}`
+  return { manifest: entries.map((e) => (e.url === 'app.js' ? { ...e, integrity: sha() } : e)), warnings: [] }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
-    ...buildInfo(),
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        // What one changed file costs everyone who has the app: they fetch
+        // every renamed file again, one after another, behind the boot screen
+        // (utils/updateGate.js). Nearly every chunk imports the entry, so the
+        // entry keeps one name, or any change renames them all. At the root,
+        // never under assets/: vite-plugin-pwa takes a name there for a
+        // hashed one and would give it no revision, and updates would stop
+        // reaching anyone. And exports keep their own names, since Rollup's
+        // short ones (a, b, c…) are dealt out again when one is added.
+        // scripts/check-build.mjs holds all three.
+        entryFileNames: 'app.js',
+        minifyInternalExports: false,
+      },
+    },
   },
   plugins: [
     react(),
     appWords(),
+    landingAhead(),
     bootSplash(),
+    outDirOf(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
@@ -113,6 +184,7 @@ export default defineConfig({
         // Precache the app shell and serve index.html for offline navigations
         // (SPA). The app itself reads cached data from IndexedDB/localStorage.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        manifestTransforms: [entryAsBuilt],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
         // A freshly-deployed worker activates and claims clients immediately;

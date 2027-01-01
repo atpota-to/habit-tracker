@@ -15,7 +15,9 @@
 //   2. answers that path from ./fixture.mjs: /oauth/session signs the fixture
 //      account in, /oauth/proxy is an in-memory PDS (reads, and writes that
 //      land and read back), /spaces/read and com.atproto.space.* serve the
-//      permissioned side under --spaces; every other host gets a harmless
+//      permissioned side under --spaces; the session names the account's own
+//      host, where the app reads that same repo straight from (socialNet.mjs,
+//      OWN_PDS); every other host gets a harmless
 //      empty answer, unless --social lights the AppView up (appview.mjs, a
 //      fake PostgREST on <origin>/__appview over socialFixture.mjs, and
 //      socialNet.mjs for the people's profiles, DIDs and PDS repos) or
@@ -83,7 +85,7 @@ import { THEME_KEY } from '../../src/app/theme.js'
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
 import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
-import { makeSocialNet } from './socialNet.mjs'
+import { OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
 import { GROUP_PEOPLE, LONGRUN, WALKERS, addGroupDeclarations, addGroupFixture, makeGroupHost } from './groups.mjs'
 import {
   BSKY_BIO,
@@ -106,6 +108,7 @@ import {
   flagSuffix,
   foreignRepo,
   gotoPath,
+  holdPreloading,
   isPublicPath,
   isWriteMethod,
   landingAddress,
@@ -412,7 +415,7 @@ Flags
   --preload            once loaded, import every lazy screen the route table uses (and the log
                        sheet, report sheet, landing), as the PWA precache would have them
   --no-preload         don't, even with --offline (a step to an unloaded screen meets the route error)
-  --cold               no store snapshot seeded (tracker-cache-v2-<did>): the app waits for its
+  --cold               no store snapshot (tracker-cache-v2-<did> seeded empty): the app waits for its
                        first load
   --first-load <mode>  the account's first load goes wrong: fail (each of its collections' first
                        listRecords answers 503; Try again then loads) | hold (its reads held until
@@ -911,7 +914,8 @@ function makeSpaceRepo(sf) {
     removeMember(u, did) {
       members.set(u, (members.get(u) || []).filter((m) => m.did !== did))
     },
-    list: (s, d, c) => [...col(s, d, c).values()],
+    // With no collection, everything that repo holds in the space.
+    list: (s, d, c) => (c ? [c] : [...data.keys()].filter((k) => k.startsWith(K(s, d, ''))).map((k) => k.split('\u0000')[2]).sort()).flatMap((name) => [...col(s, d, name).values()].map((r) => ({ ...r, collection: name }))),
     get: (s, d, c, rkey) => col(s, d, c).get(rkey) || null,
     put(s, d, c, rkey, value) {
       const row = { rkey, cid: `bafyreipreviewspace${(++seq).toString(36)}`, collection: c, value }
@@ -992,14 +996,17 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
         return ok({ spaces: spaces.spaceList().filter((x) => !params.spaceType || x.type === params.spaceType).map((x) => ({ space: x.uri })) })
       case 'com.atproto.space.listRecords': {
         const rows = spaces.list(params.space, params.repo, params.collection)
+        const limit = Math.max(1, Math.min(1000, Number(params.limit) || 50))
+        const start = Number(params.cursor) || 0
         return ok({
-          records: rows.map((r) => ({
-            uri: `${params.space}/${params.repo}/${params.collection}/${r.rkey}`,
+          records: rows.slice(start, start + limit).map((r) => ({
+            uri: `${params.space}/${params.repo}/${r.collection}/${r.rkey}`,
             cid: r.cid,
             rkey: r.rkey,
-            collection: r.collection || params.collection,
+            collection: r.collection,
             value: r.value,
           })),
+          cursor: start + limit < rows.length ? String(start + limit) : undefined,
         })
       }
       case 'com.atproto.space.getRecord': {
@@ -1099,6 +1106,8 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
   }
 }
 
+const accountRepo = (other, { state, repos }) => (state.repos[other.did] ??= makeRepo({ did: other.did, records: repos?.[other.did] || {} }))
+
 function handleBff(repo, fixture, pathname, searchParams, method, postData, spaces, loggedOut = false, extra = null) {
   if (extra?.deleting) return extra.deleting
   const route = pathname.slice(BFF_PATH.length) || '/'
@@ -1118,12 +1127,14 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     // --accounts: another account's own token answers as it (a switch, or
     // the Accounts sheet asking which sessions still stand).
     const other = ACCOUNT_TOKENS[method.bearer]
-    if (other) return json({ authenticated: true, user: { did: other.did, handle: other.handle, displayName: other.displayName, avatar: null }, capabilities: { spaces: !!spaces } })
+    if (other) return json({ authenticated: true, user: { did: other.did, handle: other.handle, displayName: other.displayName, avatar: null }, pds: OWN_PDS, capabilities: { spaces: !!spaces } })
     if (loggedOut && method.bearer !== SESSION_TOKEN) return json({ success: false, error: 'Missing or invalid authorization header', authenticated: false }, 401)
     const said = extra?.terms || extra?.email ? contactSession({ terms: extra.terms, email: extra.email, state: extra.state, version: TERMS_VERSION }) : { capabilities: {} }
     return json({
       authenticated: true,
       user: { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, avatar: null },
+      // Its own host, which the app reads the account's public repo from.
+      pds: OWN_PDS,
       // Gate 1 of two (docs/SPACES.md "Turning it on"): the backend has to have
       // asked for the `space:` OAuth grants. spaceService.probeSupport reads
       // exactly this before it will even try listSpaces.
@@ -1163,8 +1174,7 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     // when --social gives it one.
     const other = ACCOUNT_TOKENS[method.bearer]
     if (other) {
-      const own = (extra.state.repos[other.did] ??= makeRepo({ did: other.did, records: extra.repos?.[other.did] || {} }))
-      return handleXrpc(own, other, xrpc, params, body, spaces)
+      return handleXrpc(accountRepo(other, extra), other, xrpc, params, body, spaces)
     }
     return handleXrpc(repo, fixture, xrpc, params, body, spaces)
   }
@@ -2032,9 +2042,10 @@ async function main() {
             localStorage.setItem('tracker-had-session', '1')
             localStorage.setItem('tracker-backend-did', did)
             localStorage.setItem('tracker-backend-session-' + did, token)
-            // --cold: no snapshot, and none left by an earlier target's load.
-            if (snapshot == null) localStorage.removeItem('tracker-cache-v2-' + did)
-            else localStorage.setItem('tracker-cache-v2-' + did, snapshot)
+            // The snapshot, as the value the app moves into its database
+            // (state/deviceCopy.js). --cold: none, and the empty value says
+            // that one an earlier target's load left there is none either.
+            localStorage.setItem('tracker-cache-v2-' + did, snapshot == null ? '' : snapshot)
             // --social: the Notifications page opens with last night's and
             // today's still new; everywhere else everything is read.
             const notif = seenNotifications != null && (unread || location.pathname.startsWith('/notifications')) ? seenNotifications : seen
@@ -2053,6 +2064,7 @@ async function main() {
               if (k === 'tracker-had-session' || k === 'tracker-backend-did' || k === 'tracker-backend-signin' || k.startsWith('tracker-backend-session-') || k.startsWith('tracker-cache-v2-')) localStorage.removeItem(k)
               if (k === 'tracker-pending-ref' && !(always || {})[k]) localStorage.removeItem(k)
             }
+            localStorage.setItem('tracker-cache-v2-' + did, '') // and what its database holds (deviceCopy.js)
           }
           // --accounts: the other accounts after the wipe above, so a
           // stranger's browser keeps none from an earlier target.
@@ -2090,6 +2102,9 @@ async function main() {
         accounts: opts.accounts ? deviceAccounts(fixture, clock || now, !scenario.loggedOut, scenario.deletion?.kind === 'deleted' && !scenario.deletion.heard) : null,
       },
     )
+    // Steps, unless --motion: no other screen's code loads in the background,
+    // so a step waits for what it opened and nothing else.
+    if (opts.steps.length && !opts.motion) await context.addInitScript(holdPreloading)
     if (scenario.deletion) await context.addInitScript(deletionPage, { page: scenario.deletion.page, fast: scenario.deletion.fast, did: fixture.did })
 
     // --updating: a service worker that controls the page and whose update
@@ -2273,6 +2288,27 @@ async function main() {
         const req = route.request()
         const u = new URL(req.url())
         if (visitor() && isWriteMethod(req.method())) once(`signed out, a ${req.method()} went to ${u.host}${u.pathname}; a public page writes nothing`)
+        // The account's own host: counted, held and failed (--first-load) as
+        // the fake BFF's reads are.
+        if (u.origin === OWN_PDS) {
+          const firstLoad = firstLoadAction(null, { xrpc: u.pathname.slice('/xrpc/'.length), params: u.searchParams, did: fixture.did, mode: opts.firstLoad, seen: firstLoadSeen, direct: true })
+          const held = firstLoad === 'hold' ? hold : null
+          if (!held) activity.inflight++
+          activity.last = Date.now()
+          try {
+            if (visitor()) once(`signed out, the page read ${u.pathname} off the signed-in account's host`)
+            if (held) await held.promise
+            const other = Object.values(ACCOUNT_TOKENS).find((p) => p.did === u.searchParams.get('repo'))
+            const repoOf = (did) => (did === fixture.did ? repo : other ? accountRepo(other, { state: bffState, repos: social?.repos }) : null)
+            await route.fulfill(firstLoad === 'fail' ? firstLoadFailure(true) : ownHostAnswer(u, repoOf))
+          } catch {
+            // The page moved on, or gave up waiting, while the read was held.
+          } finally {
+            if (!held) activity.inflight--
+            activity.last = Date.now()
+          }
+          return
+        }
         if (net?.held(u, req.resourceType())) {
           const until = hold
           if (opts.verbose) console.log(`    ${label} ${currentPath} --pds hold: ${u.pathname.slice('/xrpc/'.length)} ${u.searchParams.get('repo') || ''} held until the shot`)
@@ -2389,6 +2425,10 @@ async function main() {
             await page.waitForTimeout(400)
           }
           if (opts.safeArea) await setSafeArea(page, opts.safeArea)
+          // --motion: the app's own loading of the other screens goes on, since
+          // a page transition is drawn only to a screen whose code it has; let
+          // that end, so the first frames aren't of a change made at once.
+          if (opts.motion && opts.steps.length) await settleScreen(page, scripts)
           // Where the steps start: a sign-in round trip must come back here.
           const startedAt = opts.steps.length ? await page.evaluate(() => location.pathname + location.search) : null
           if (opts.motion && opts.motionRate !== 1) await slowMotion(page, opts.motionRate)

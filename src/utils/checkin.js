@@ -334,7 +334,7 @@ export function parseOccurrenceRkey(rkey) {
   return { id: m[1], date: m[2], n: Number(m[3]) }
 }
 
-const uriList = (x) => (Array.isArray(x) ? [...new Set(x.filter((u) => typeof u === 'string' && u))] : [])
+const uriList = (x) => Object.freeze(Array.isArray(x) ? [...new Set(x.filter((u) => typeof u === 'string' && u))] : [])
 const isTime = (s) => typeof s === 'string' && Number.isFinite(Date.parse(s))
 
 /**
@@ -343,9 +343,24 @@ const isTime = (s) => typeof s === 'string' && Number.isFinite(Date.parse(s))
  * startedAt, finishedAt, finished, record }, or null when it can't be placed.
  * The value's fields win; the rkey is the fallback when they're incomplete.
  * `finished` needs a parseable finishedAt.
+ *
+ * Read once for each record: there is one occurrence a check-in a day for
+ * years, and a screen reads them all several times a render. The record
+ * object is the key, since the store replaces a record it changes and never
+ * edits one; the answer is shared, so it is frozen.
  */
 export function readOccurrence(record) {
   if (!record || typeof record !== 'object') return null
+  let o = occurrenceOfRecord.get(record)
+  if (o === undefined) {
+    o = placeOccurrence(record)
+    occurrenceOfRecord.set(record, o)
+  }
+  return o
+}
+const occurrenceOfRecord = new WeakMap()
+
+function placeOccurrence(record) {
   const v = record.value && typeof record.value === 'object' ? record.value : record
   let { checkin, date, n } = v
   if (!(isValidCheckinId(checkin) && isDay(date) && validN(n))) {
@@ -354,7 +369,7 @@ export function readOccurrence(record) {
     if (!p) return null
     ;({ id: checkin, date, n } = p)
   }
-  return {
+  return Object.freeze({
     checkin,
     date,
     n,
@@ -366,7 +381,7 @@ export function readOccurrence(record) {
     finishedAt: isTime(v.finishedAt) ? v.finishedAt : null,
     finished: isTime(v.finishedAt),
     record,
-  }
+  })
 }
 
 // Could this record belong to check-in `id`? A cheap look before the full
@@ -379,14 +394,26 @@ function mightBelong(r, id) {
   return k.startsWith(`${id}-`)
 }
 
-// One check-in's readable occurrences, oldest first (date, then n).
+// One check-in's readable occurrences, oldest first (date, then n). Sorted
+// once for each records array (the store replaces the array with any change),
+// so what comes back is shared: frozen, for a caller to filter, never to sort.
+const occurrencesByList = new WeakMap()
 function occurrencesOf(records, id) {
   if (!Array.isArray(records) || !isValidCheckinId(id)) return []
-  return records
-    .filter((r) => mightBelong(r, id))
-    .map((r) => readOccurrence(r))
-    .filter((o) => o && o.checkin === id)
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.n - b.n))
+  let byId = occurrencesByList.get(records)
+  if (!byId) occurrencesByList.set(records, (byId = new Map()))
+  let mine = byId.get(id)
+  if (!mine) {
+    mine = Object.freeze(
+      records
+        .filter((r) => mightBelong(r, id))
+        .map((r) => readOccurrence(r))
+        .filter((o) => o && o.checkin === id)
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.n - b.n)),
+    )
+    byId.set(id, mine)
+  }
+  return mine
 }
 
 /** The n for a new occurrence of a check-in on a day: one more than that day's highest; null past 99. */

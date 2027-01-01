@@ -26,7 +26,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { isDiscoveryConfigured, loadDiscoverTrackers } from '../services/discoveryService.js'
 import { DISCOVER_KINDS, matchesKind } from '../utils/friendsProfile.js'
 import { markAppViewLive } from './useFriendsAppView.js'
@@ -39,7 +39,7 @@ export function useFriendsDiscover(active = true, { search = '', kind = 'all', s
   const { session } = useAuth()
   const me = session?.did || null
   const { trackers } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const offline = online === false
   const configured = isDiscoveryConfigured()
   const [state, setState] = useState({ status: configured ? 'loading' : 'dark', items: [], limit: DISCOVER_PAGE, key: '' })

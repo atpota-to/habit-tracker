@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { loadLevel } from '../services/levelingService.js'
 import { supabase } from '../services/supabase.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 
 // Another user's level, read from the AppView and cached module-wide so the same
 // DID isn't re-fetched across cards. For lists of DIDs prefer batching via
@@ -48,7 +48,7 @@ export function useUserLevel(did) {
   }, [did, nonce])
   const retry = useCallback(() => setNonce((n) => n + 1), [])
   // Back online after a read that failed: read it again.
-  const { online } = useSync()
+  const online = useOnline()
   const failedNow = state.did === did && !!state.failed
   useEffect(() => {
     if (online !== false && failedNow) retry()

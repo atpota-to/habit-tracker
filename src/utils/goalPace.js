@@ -34,6 +34,7 @@
 import { goalOf, substrateOf } from '../constants/kinds.js'
 import { countFromDay, deriveGoalStatus, goalSeriesDays } from './goals.js'
 import { dayKey, dayStamp, parseDayKey, stampDay } from './dates.js'
+import { dateInWords } from './format.js'
 import { fromStored } from './scale.js'
 import { goalFigureOpts } from './figureHelpers.js'
 import { isMovingField } from './workout.js'
@@ -635,7 +636,7 @@ export function dayText(day, now = new Date()) {
   if (Number.isNaN(d.getTime())) return ''
   const opts = { month: 'short', day: 'numeric' }
   if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric'
-  return d.toLocaleDateString(undefined, opts)
+  return dateInWords(d, opts)
 }
 
 /** "today", "yesterday" or the date: when something was reached. */

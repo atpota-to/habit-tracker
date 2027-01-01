@@ -389,7 +389,7 @@ await group('nothing private in a log, and the session answer never carries an a
   const session = code('api/oauth/session.js');
   ok(/email: kept\.known \? \{ held: kept\.held === true \} : null/.test(session), 'held, and nothing else');
   ok(!/kept\.(email|address|confirmed)|getEmailChoices|\.email_confirmed/.test(session), 'the address itself is read nowhere there');
-  ok(/config\.emailEnabled \? emailHeld\(userDid\) : \{ known: false \}/.test(session), 'asked only where the deployment keeps addresses');
+  ok(/db && config\.emailEnabled \? emailHeld\(userDid\)/.test(session) && session.match(/emailHeld\(/g).length === 1, 'asked only where the deployment keeps addresses');
   const held = code('lib/account-email.js').match(/async function emailHeld[\s\S]*?\n}\n/)[0];
   ok(/return \{ known: true, held: !!choices\.email \}/.test(held) && !/return \{[^}]*email:/.test(held), 'emailHeld answers a yes or no');
   const callback = code('api/oauth/callback.js');

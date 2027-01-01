@@ -36,8 +36,8 @@ import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openImportSheet, openLogSheet } from '../../app/overlays.js'
-import { usePartsState, useTrackers } from '../../state/trackerStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useClock, usePartsState, useTrackers } from '../../state/trackerStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
@@ -45,7 +45,7 @@ import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useRecordUriState } from '../../hooks/useRecordUri.js'
-import { useTrackerClock } from '../../hooks/useTrackerClock.js'
+import { useLiveSeconds } from '../../hooks/useTrackerClock.js'
 import { heroModel, mainAction, missingState } from '../../utils/trackerPage.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import TrackerBody, { TrackerHistorySection } from './TrackerBody.jsx'
@@ -166,7 +166,7 @@ function Unresolved({ name, back, status, retry, signedOut = false, home = true 
 function HistoryPage({ tracker }) {
   const titleId = useId()
   const store = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const now = useMinute()
   const name = tracker.value?.name || 'Tracker'
   const back = useBack(trackerPath(tracker.uri), name)
@@ -254,15 +254,16 @@ function Page({ tracker }) {
   const phone = useIsMobile()
   const store = useTrackers()
   const partsState = usePartsState()
-  const { online } = useSync()
+  const online = useOnline()
   const now = useMinute()
-  const { liveFor, running } = useTrackerClock()
+  const { running } = useClock()
+  const liveSeconds = useLiveSeconds(tracker.uri)
   const back = useBack(TRACKERS_PATH, 'Trackers')
   const entries = store.entriesByTracker[tracker.uri] || []
   // Only a refresh that failed: a failed first load is the app's toast.
   const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'These figures may be out of date.' }) : null
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
-  const h = heroModel(tracker, entries, { now, ctx, liveSeconds: liveFor(tracker.uri) })
+  const h = heroModel(tracker, entries, { now, ctx, liveSeconds })
   const name = tracker.value?.name || 'Untitled'
   // On a phone the foot is the page's bottom bar (D6), so the tab bar steps
   // aside for it (app/Shell.module.css, data-tabbar="off").
@@ -358,7 +359,7 @@ export default function Tracker(props) {
 function AppTracker({ uri, suffix }) {
   const { session } = useAuth()
   const { trackers, status, loadedAt, settledAt, refused: refusedUris } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const navigate = useNavigate()
   const back = useBack(TRACKERS_PATH, 'Trackers')
   const tracker = uri ? trackers.find((t) => t.uri === uri) : undefined

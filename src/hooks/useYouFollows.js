@@ -25,14 +25,14 @@ import { useOwnGraph } from './useOwnRecords.js'
 import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'
 import { loadFollowCounts, loadFollowerDids } from '../services/feedService.js'
 import { useTrackers } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { countWords } from '../utils/friendsProfile.js'
 
 export function useYouFollows() {
   const { session } = useAuth()
   const { graph } = useTrackers()
   const own = useOwnGraph('follow')
-  const { online } = useSync()
+  const online = useOnline()
   const av = useFriendsAppView()
   const did = session?.did || null
   const exclude = useChallengeBlocks(did)

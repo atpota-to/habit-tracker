@@ -1,7 +1,8 @@
-// Supabase client for AppView (social) reads. Null until configured — the
-// foundation pass reads personal data straight from the user's PDS, so this is
-// only wired up when the AppView/social phase lands.
-import { createClient } from '@supabase/supabase-js'
+// The client for the AppView's (social) reads, null where it isn't configured.
+// The reads are PostgREST queries and nothing else, so this is that client by
+// itself: supabase-js brings a sign-in, realtime, storage and functions
+// along, which the app never uses, in the entry every launch runs.
+import { PostgrestClient } from '@supabase/postgrest-js'
 import { foreignFetch } from '../utils/foreign.js'
 
 const url = import.meta.env.VITE_SUPABASE_URL
@@ -12,7 +13,11 @@ const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 // the project's API "Exposed schemas" before these reads work. The index keeps
 // what anyone wrote, so its answers are held to what a record can say.
 export const supabase = url && anonKey
-  ? createClient(url, anonKey, { db: { schema: 'trackerapp' }, global: { fetch: foreignFetch } })
+  ? new PostgrestClient(`${url.trim().replace(/\/+$/, '')}/rest/v1`, {
+      headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` },
+      schema: 'trackerapp',
+      fetch: foreignFetch,
+    })
   : null
 
 export function requireSupabase() {

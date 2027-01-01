@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { resolveHandleToDid } from '../utils/didResolver.js'
 import { remoteReadFailure } from '../utils/trackerPage.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 
 // Resolve an `:actor` route param (a DID, or a handle with or without "@")
 // to a DID. useResolvedDid returns the DID, or null while a handle is
@@ -34,7 +34,7 @@ function lookup(handle) {
 export function useResolvedActor(actor) {
   const a = norm(actor)
   const direct = a.startsWith('did:') ? a : cache.get(a.toLowerCase()) || null
-  const { online } = useSync()
+  const online = useOnline()
   const initial = () => (direct ? { key: a, did: direct, status: 'ready' } : { key: a, did: null, status: a ? 'resolving' : 'missing' })
   const [state, setState] = useState(initial)
   const [nonce, setNonce] = useState(0)

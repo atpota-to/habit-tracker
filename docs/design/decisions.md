@@ -1604,10 +1604,10 @@ I-140).
    standard.site's documents keep their NSID as the source's name: the
    landing's sample card shows that collection as the one the form doesn't
    know (P7.7).
-10. **What it costs.** One `describeRepo`, then at most three pages (300
-    records) of each collection the account holds from the list, read through
-    the BFF as any connection's read is, kept in memory for five minutes and
-    nowhere else. An account with only Bluesky costs the one request.
+10. **What it costs.** One `describeRepo` through the BFF, then at most three
+    pages (300 records) of each collection the account holds from the list,
+    read as any connection's read is (straight from the account's host,
+    `services/ownRepo.js`), kept in memory for five minutes and nowhere else. An account with only Bluesky costs the one request.
 
 **What this doesn't settle.**
 

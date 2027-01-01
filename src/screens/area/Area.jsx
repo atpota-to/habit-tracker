@@ -33,13 +33,12 @@ import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { AREAS_PATH, go, profilePath, useBack, useLeaveRecord } from '../../app/nav.js'
 import { spaceOf, useAreaPartsState, usePartsState, useTrackers } from '../../state/trackerStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useArea } from '../../hooks/useArea.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { AREA_WORDS, areaPrivateWords, areaReading, isAreaFolder, privateMembersLine } from '../../utils/areas.js'
 import { missingState } from '../../utils/trackerPage.js'
 import { splitAtUri } from '../../utils/permalinks.js'
@@ -137,7 +136,7 @@ export default function Area({ uri, uriStatus, retryUri }) {
   const did = session?.did || null
   const { actor } = useParams()
   const { folders, status, loadedAt, settledAt } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const back = useBack(AREAS_PATH, 'Trackers')
   const mine = isMine(uri, did)
   const folder = uri && mine ? (folders || []).find((f) => f.uri === uri && isAreaFolder(f, { did })) : undefined
@@ -222,8 +221,7 @@ function AreaPage({ uri, did, back }) {
   const now = useMinute()
   const store = useTrackers()
   const partsState = usePartsState()
-  const { online } = useSync()
-  const { running, liveFor } = useTrackerClock()
+  const online = useOnline()
   const area = useArea(uri, { now, did })
   const leave = useLeaveRecord(uri, AREAS_PATH)
   const { folder, model, drawn, items } = area
@@ -321,8 +319,6 @@ function AreaPage({ uri, did, back }) {
                 entries={store.entriesByTracker[m.uri] || []}
                 now={now}
                 ctx={ctx}
-                running={running}
-                liveSeconds={liveFor(m.uri)}
               />
             )
           }

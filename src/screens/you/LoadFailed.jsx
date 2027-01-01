@@ -8,10 +8,10 @@
 // on when the card goes. Offline, Try again could only fail: the account
 // loads by itself once the device is back online.
 import { Button, Empty, Icons } from '../../ui'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 
 export default function LoadFailed({ className, again }) {
-  const { online } = useSync()
+  const online = useOnline()
   const offline = online === false
   return (
     <Empty

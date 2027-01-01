@@ -85,9 +85,24 @@ function prevPeriodStart(d, period) {
 // to { count, logged }: count is the total completions logged in the period
 // (day values summed; multiple days or a single day above 1 both accumulate),
 // logged is whether the period carries any entry at all (incl. an explicit 0).
+//
+// Kept for each entries array and period: a streak goal asks two to four times
+// in one reading, and every screen that reads the goal asks again. Nothing else
+// goes into it (no clock, no units), and the store replaces a tracker's entries
+// with any change, never editing them. The answer is shared, so it is frozen.
+const periodsOf = new WeakMap()
 export function periodData(entries, period = 'daily') {
+  if (!entries) return tally([], period)
+  let byPeriod = periodsOf.get(entries)
+  if (!byPeriod) periodsOf.set(entries, (byPeriod = new Map()))
+  let map = byPeriod.get(period)
+  if (!map) byPeriod.set(period, (map = tally(entries, period)))
+  return map
+}
+
+function tally(entries, period) {
   const map = {}
-  for (const e of entries || []) {
+  for (const e of entries) {
     const date = e.value?.date
     if (date == null) continue
     const k = periodKey(new Date(`${date}T00:00:00`), period)
@@ -96,7 +111,8 @@ export function periodData(entries, period = 'daily') {
     const v = Number(e.value.value) || 0
     if (v > 0) cur.count += v
   }
-  return map
+  for (const k in map) Object.freeze(map[k])
+  return Object.freeze(map)
 }
 
 // State of a period given its tally and the target:
