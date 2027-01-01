@@ -28,6 +28,7 @@
 // going up) comes before it, so what it stands on is as new as it can be.
 
 import { useSyncExternalStore } from 'react'
+import { onTheWay } from '../utils/briefMemory.js'
 import * as svc from '../services/groupService.js'
 import { mayWrite } from './deletionStore.js'
 import { getSpaceState, subscribeSpaces } from './spaceStore.js'
@@ -94,6 +95,13 @@ const landed = new Map() // `${group} roster` | `${group} members` -> its number
 const confirmedAt = new Map() // group -> the number then
 let counting = false // loadMemberCounts is at it
 let finding = false // and loadFound
+// The newest read of all your groups: { g, at, whole }, `whole` a promise of
+// whether your groups and your invites both came.
+let lastRead = null
+const JUST_NOW_MS = 5000
+// Your session in each group, where it is being asked about: a launch asks, and
+// so does the group's page, where that launch opens on it.
+const sessions = onTheWay()
 
 const blank = () => ({
   // 'idle' | 'off' | 'waiting' | 'loading' | 'ready' | 'error'
@@ -293,6 +301,8 @@ export function resetGroups({ forgetCache = false } = {}) {
 export async function refreshGroups() {
   if (!client || !did || state.status === 'off') return
   const g = gen
+  let came
+  lastRead = { g, at: Date.now(), whole: new Promise((done) => (came = done)) }
   set({ status: state.mine.length ? 'ready' : 'loading', invitesState: 'loading' })
   if (!inboxMade) {
     // Best effort: without an inbox, invites wait at the group's host (which
@@ -312,6 +322,7 @@ export async function refreshGroups() {
     // inbox existed is only there); group-host's own method, null elsewhere.
     state.host === null ? Promise.resolve(null) : svc.hostInvites(client),
   ])
+  came(!!mine && !!inbox)
   if (g !== gen || state.status === 'off') return
   const inGroups = new Set(mine || state.mine)
   const byGroup = new Map()
@@ -335,6 +346,22 @@ export async function refreshGroups() {
   }
   // Who may let people in is read off the rosters, so the requests wait for them.
   await Promise.all([checkAsked(g), Promise.all(rosters).then(() => g === gen && checkRequests(g))])
+}
+
+/**
+ * Opening Groups reads them again, so an invite or a join from another app
+ * shows. Not where that was asked a moment ago and came back, as it is when a
+ * launch opens there; one that failed, or is still out after that moment, is
+ * asked again.
+ */
+export async function rereadGroups() {
+  const last = lastRead
+  const age = last?.g === gen ? Date.now() - last.at : -1
+  if (age >= 0 && age < JUST_NOW_MS) {
+    const came = await Promise.race([last.whole, new Promise((done) => setTimeout(done, JUST_NOW_MS - age))])
+    if (came || last !== lastRead || last.g !== gen) return
+  }
+  await refreshGroups()
 }
 
 /**
@@ -374,7 +401,8 @@ async function checkRequests(g) {
   for (const groupDid of can) {
     const session = state.groups[groupDid]?.session || (await loadSession(groupDid))
     if (g !== gen) return
-    if (session?.signedIn) await loadRequests(groupDid)
+    // Its page may be asking already.
+    if (session?.signedIn && state.groups[groupDid]?.requestsState !== 'loading') await loadRequests(groupDid)
   }
 }
 
@@ -600,6 +628,15 @@ export async function loadGroup(groupDid, { force = false } = {}) {
 /** This person's group session: { signedIn, scope }. */
 export async function loadSession(groupDid) {
   if (!client || !groupDid) return null
+  const key = `${gen} ${groupDid}`
+  const out = sessions.get(key)
+  if (out) return out
+  const answer = readSession(groupDid)
+  sessions.set(key, answer)
+  return answer
+}
+
+async function readSession(groupDid) {
   try {
     const session = await svc.groupSession(client, groupDid)
     patchGroup(groupDid, { session })

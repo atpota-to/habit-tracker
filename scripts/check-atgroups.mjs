@@ -1139,6 +1139,49 @@ else {
     eq([w.read('members'), five_.map((g) => A.memberCount(again.of(g)))], [[], five_.map(() => 41)], 'the next launch says the last count, and asks nobody')
   })
 
+  await check('a launch that opens on Groups, or on a group’s page, asks for nothing twice; opened later, or after a read that failed, it asks', async () => {
+    kept.clear()
+    const clock = Date.now
+    let now = clock()
+    Date.now = () => now
+    try {
+      const w = world({ [G]: group([MIRA], ['member', 'admin']) })
+      let sessions = 0
+      let waiting = 0
+      const { groupSession, asGroup } = w.client
+      Object.assign(w.client, { groupSession: async (...a) => (sessions++, await new Promise((r) => setTimeout(r, 5)), groupSession(...a)), asGroup: (...a) => (waiting++, asGroup(...a)) })
+      const inbox = () => w.read('inbox').length
+      const p = await page()
+      await p.spaces.initSpaces(w.client, ME)
+      // Groups opens, and a group's page, with the launch's read still out.
+      const begun = p.groups.initGroups(w.client, ME)
+      for (let i = 0; i < 50 && !inbox(); i++) await new Promise((r) => setTimeout(r, 1))
+      const opened = [p.groups.rereadGroups(), p.groups.loadSession(G), p.groups.loadSession(G)]
+      await Promise.all([begun, ...opened])
+      await settle(w)
+      eq([inbox(), sessions, waiting, p.groups.getGroupState().groups[G].session], [1, 1, 1, { signedIn: true }])
+      await p.groups.rereadGroups()
+      await settle(w)
+      eq(inbox(), 1, 'the launch’s came a moment ago')
+      now += 6000
+      await p.groups.rereadGroups()
+      await settle(w)
+      eq(inbox(), 2, 'later it is read again')
+      // One that failed is asked again at once, and Try again always asks.
+      const { readSpace } = w.client
+      now += 6000
+      w.client.readSpace = async (space, ...rest) => (space.includes(ATGRP.inbox) ? (w.reads.push(['inbox', ME]), Promise.reject(new Error('503'))) : readSpace(space, ...rest))
+      await p.groups.refreshGroups()
+      w.client.readSpace = readSpace
+      await p.groups.rereadGroups()
+      await p.groups.refreshGroups()
+      await settle(w)
+      eq([inbox(), p.groups.getGroupState().invitesState], [5, 'ready'])
+    } finally {
+      Date.now = clock
+    }
+  })
+
   await check('a host that doesn’t answer: nobody is told to confirm, the group and its count stay, and the page says so', async () => {
     kept.clear()
     const w = world({ [G]: group([MIRA, JONAS]) })

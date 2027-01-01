@@ -1381,9 +1381,12 @@ page and a group's page read `utils/spacesView.js`.
 `initGroups(oauthClient, did)` (`app/effects/useBoot.js`, after the
 session's answer and the Spaces probe; `status: 'off'` with `reason: 'backend' | 'pds'` where they can't
 work), `resetGroups({ forgetCache })`, `refreshGroups()` (your groups and
-invites; makes your inbox once), `resolveGroupRef(handleOrDid)`,
+invites; makes your inbox once), `rereadGroups()` (the same for Groups as it
+opens, unless they came within the last five seconds, as they have where a
+launch opens there), `resolveGroupRef(handleOrDid)`,
 `loadGroup(did, { force })`, `loadProfile`, `loadRoster`, `loadMembers`,
-`loadSession(did)` → `{ signedIn, scope }`.
+`loadSession(did)` → `{ signedIn, scope }` (one question for all who ask at
+once: a launch does, and the group's page it may open on).
 
 A group is read in two parts. `loadRoster` is what the group wrote in its
 members space (roles, memberships, the space index, rules) and your own
