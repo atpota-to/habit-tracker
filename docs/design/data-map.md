@@ -2155,7 +2155,10 @@ page's and rows' words (`libraryHero`, `libraryRowWords`, `libraryTile`,
 | 5 | `app/AppRoot.jsx` | the app-wide effects (§5.3), then the gate (§5.2) |
 
 Import-time side effects: `trackerStore` subscribes to `spaceStore` and
-reloads when the set of spaces changes; `syncStore` seeds `online` from
+reloads when the set of spaces changes (while a resync is out, its own load
+reads them, and runs again only when it had looked at the old set already, or
+failed);
+`syncStore` seeds `online` from
 `navigator.onLine` and listens to the browser's `online` and `offline` events
 itself, signed in or out (§5.7).
 

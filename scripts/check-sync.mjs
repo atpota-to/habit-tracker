@@ -15,7 +15,9 @@
  *                 and holds an app update's reload; one sent while a load
  *                 is out stays on screen; a stamp is later than every one
  *                 waiting, whatever the clock says
- *   spaces        a space whose entries won't read keeps the ones held
+ *   spaces        a space whose entries won't read keeps the ones held; a
+ *                 launch reads the account once, its spaces with it, and a
+ *                 set of spaces that changes after that is read too
  *   the clock     a tracker that didn't read is not one that is gone; a start
  *                 or a stop sent late meets another device's clock
  *   posting       a post with no connection waits out its day and goes once;
@@ -265,7 +267,7 @@ const SPACES = `
 const st = () => globalThis.__spaces || { status: 'unsupported', supported: false, reason: 'backend', personal: null, groups: [] }
 export function getSpaceState() { return st() }
 export function allSpaceUris() { const s = st(); return [s.personal, ...(s.groups || []).map((g) => g.uri)].filter(Boolean) }
-export function subscribeSpaces() { return () => {} }
+export function subscribeSpaces(l) { (globalThis.__spaceListeners ||= new Set()).add(l); return () => globalThis.__spaceListeners.delete(l) }
 `
 const COMPOSER = `export function openBskyCompose(p) { (globalThis.__composed ||= []).push(p) }`
 const STUBS = { 'toastStore.js': TOASTS, 'spaceStore.js': SPACES, 'uiStore.js': COMPOSER }
@@ -409,6 +411,7 @@ let people = 0
 function world({ now = '2026-10-18T10:00:00.000Z', records = {} } = {}) {
   at(now)
   globalThis.__spaces = null
+  globalThis.__spaceListeners?.clear()
   globalThis.__composed = []
   const did = `did:plc:person${++people}`
   const host = new Host(did)
@@ -1407,6 +1410,174 @@ check('a space whose entries won’t read keeps the ones held, however long', as
   w.host.spaces.delete(`${space}|${TC.number}/pulse`)
   await d.load()
   eq([d.tracker(uri), d.rows(uri)], [undefined, []], 'its tracker gone')
+  d.close()
+})
+
+// What the space store knows, said to the page that listens to it.
+const spacesAre = (did, over = {}) => {
+  globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: personalOf(did), groups: [], ...over }
+  for (const l of globalThis.__spaceListeners) l()
+}
+const CHECKING = { status: 'checking', supported: false, reason: null, personal: null, groups: [] }
+/** An account with a tracker in its repo and one in its private space, and each listing its loads ask for. */
+function spaceWorld() {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const inSpace = (space, rkey, name) => w.host.spaces.set(`${space}|${TC.number}/${rkey}`, { $type: TC.number, ...WATER, name, visibility: 'unlisted', createdAt: '2026-10-01T10:00:00.000Z' })
+  inSpace(personalOf(w.did), 'pills', 'Pills')
+  const asked = [] // 'entry', or 'space entry'
+  w.host.reads = async (c, space, rkey) => {
+    if (!rkey) asked.push(`${space ? 'space ' : ''}${c.split('.').pop()}`)
+  }
+  const times = (what) => asked.filter((x) => x === what).length
+  const names = (d) => d.state.trackers.map((t) => t.value.name).sort()
+  return { w, asked, times, names, inSpace }
+}
+
+check('a launch that knows its spaces reads the repo once, and them with it', async () => {
+  const { w, times, names } = spaceWorld()
+  const d = await w.device().open({ settle: false })
+  // What initSpaces does straight after: the spaces this device kept.
+  spacesAre(w.did)
+  await d.settle()
+  await wait(50)
+  eq([times('entry'), times('number'), times('space entry')], [1, 1, 1])
+  eq(names(d), ['Pills', 'Water'])
+  // The listing that follows finds the same ones.
+  spacesAre(w.did)
+  await d.settle()
+  eq(times('entry'), 1, 'the same set again')
+  d.close()
+})
+
+check('…one that learns of them while the repo is read takes them in the same read', async () => {
+  const { w, times, names } = spaceWorld()
+  globalThis.__spaces = CHECKING
+  let said = false
+  w.host.listed = async (c) => {
+    if (c !== TC.entry || said) return
+    said = true
+    spacesAre(w.did)
+  }
+  const d = await w.device().open()
+  await wait(50)
+  eq([said, times('entry'), times('space entry')], [true, 1, 1])
+  eq(names(d), ['Pills', 'Water'])
+  d.close()
+})
+
+check('…and one that learns of them once the repo is read reads again', async () => {
+  // Not known yet when the load looked: the probe was still out.
+  const { w, asked, times, names } = spaceWorld()
+  globalThis.__spaces = CHECKING
+  const d = await w.device().open()
+  eq([names(d), times('space entry')], [['Water'], 0])
+  spacesAre(w.did)
+  await d.settle()
+  await wait(50)
+  eq([names(d), times('entry'), times('space entry')], [['Pills', 'Water'], 2, 1])
+  // None of this account's own: nothing more to read.
+  asked.length = 0
+  const e = spaceWorld()
+  globalThis.__spaces = CHECKING
+  const f = await e.w.device().open()
+  spacesAre(e.w.did, { personal: null })
+  await f.settle()
+  await wait(50)
+  eq(e.times('entry'), 1, 'no spaces at all')
+  d.close()
+  f.close()
+})
+
+check('…a group joined after the load looked at them is read too, whether or not the load is still out', async () => {
+  const { w, times, names, inSpace } = spaceWorld()
+  const group = `at:space/did:plc:friend/app.ethogram.group/3kgroup`
+  inSpace(group, 'laps', 'Laps')
+  const groups = [{ uri: group, authority: 'did:plc:friend', skey: '3kgroup', mine: false }]
+  globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: personalOf(w.did), groups: [] }
+  const reads = w.host.reads
+  let joined = false
+  w.host.reads = async (c, space, rkey) => {
+    await reads(c, space, rkey)
+    if (!space || joined) return
+    joined = true
+    spacesAre(w.did, { groups })
+  }
+  const d = await w.device().open()
+  await wait(50)
+  eq([joined, names(d)], [true, ['Laps', 'Pills', 'Water']])
+  eq(times('entry'), 2)
+  // One made with nothing out.
+  const mine = `at:space/${w.did}/app.ethogram.group/3kmine`
+  inSpace(mine, 'reps', 'Reps')
+  spacesAre(w.did, { groups: [...groups, { uri: mine, authority: w.did, skey: '3kmine', mine: true }] })
+  await d.settle()
+  await wait(50)
+  eq([names(d), times('entry')], [['Laps', 'Pills', 'Reps', 'Water'], 3])
+  d.close()
+})
+
+check('…a launch whose load fails as it learns of them tries once more, and one left hanging doesn’t keep a new space out', async () => {
+  const { w, asked, times, names } = spaceWorld()
+  globalThis.__spaces = CHECKING
+  const reads = w.host.reads
+  const failing = (failures) => async (c, space, rkey) => {
+    await reads(c, space, rkey)
+    if (c === TC.entry && !space && failures-- > 0) {
+      spacesAre(w.did)
+      throw xrpc(502, 'down')
+    }
+  }
+  w.host.reads = failing(1)
+  const first = await w.device().open()
+  await wait(50)
+  eq([first.state.status, names(first), times('entry')], ['ready', ['Pills', 'Water'], 2])
+  first.close()
+  asked.length = 0
+  globalThis.__spaces = CHECKING
+  w.host.reads = failing(Infinity)
+  const d = w.device()
+  await d.open()
+  await wait(50)
+  eq([d.state.status, times('entry')], ['error', 2], 'once')
+  w.host.reads = reads
+  await d.refresh()
+  eq([names(d), times('entry')], [['Pills', 'Water'], 3])
+  // A resync whose read never answers, then one that does.
+  let hang = true
+  w.host.reads = async (c, space, rkey) => {
+    await reads(c, space, rkey)
+    if (c === TC.entry && !space && hang) {
+      hang = false
+      await new Promise(() => {})
+    }
+  }
+  d.store.refresh()
+  await wait(30)
+  await d.refresh()
+  const before = times('entry')
+  spacesAre(w.did, { groups: [{ uri: `at:space/${w.did}/app.ethogram.group/3kmine`, authority: w.did, skey: '3kmine', mine: true }] })
+  await d.settle()
+  eq(times('entry'), before + 1, 'the new group’s own read')
+  d.close()
+})
+
+check('…and signing in as someone else mid-read leaves nothing of it behind', async () => {
+  const { w } = spaceWorld()
+  const other = spaceWorld()
+  globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: personalOf(w.did), groups: [] }
+  const d = await w.device().open({ settle: false })
+  spacesAre(w.did)
+  d.store.resetTrackers()
+  d.host = other.w.host
+  globalThis.__spaces = CHECKING
+  d.store.initTrackers(other.w.host.agent(d), other.w.did, 'you.example')
+  await d.settle()
+  await wait(50)
+  eq([other.names(d), other.times('entry')], [['Water'], 1])
+  spacesAre(other.w.did)
+  await d.settle()
+  await wait(50)
+  eq([other.names(d), other.times('entry')], [['Pills', 'Water'], 2])
   d.close()
 })
 

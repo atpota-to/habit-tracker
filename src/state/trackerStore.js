@@ -430,6 +430,9 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   journal.clear()
   activeLoads.clear()
   _lastSpaceKey = null
+  _spacesRead = null
+  _spacesMoved = false
+  _resyncing = 0
   _lastResyncAt = 0
   known = new Set()
   _occSeen.clear()
@@ -523,11 +526,30 @@ function attachConnectivityListeners() {
 
 // Push pending writes, then pull fresh truth (order matters so a refresh can't
 // clobber not-yet-synced local changes).
+//
+// Its load reads the spaces too, whichever are known by the time its public
+// reads are in, so while one is out a set of spaces that changes starts no
+// load of its own (the subscription by mergeSpaceData): at a launch both used
+// to run, and an account with a private space or a group read its whole repo
+// twice. `_resyncing` is the newest resync out (0: none): one left hanging
+// stops counting at the next.
 let _lastResyncAt = 0
+let _resyncCount = 0
+let _resyncing = 0
 async function resync() {
   _lastResyncAt = Date.now()
-  await flush()
-  await load()
+  const gen = sessionGen
+  const mine = (_resyncing = ++_resyncCount)
+  try {
+    await flush()
+    if (gen !== sessionGen) return // another account's now, and it has its own
+    await load()
+  } finally {
+    if (gen === sessionGen && mine === _resyncing) {
+      _resyncing = 0
+      readMovedSpaces()
+    }
+  }
   sendWaitingShares().catch(() => {})
 }
 
@@ -824,6 +846,7 @@ export async function load() {
     // if the PDS stopped serving spaces, or a group was deleted out from under
     // us, the public-repo load still lands intact.
     const spaceReads = new Map()
+    const spacesAt = spaceKey() // the set mergeSpaceData reads
     // `entryParts` starts empty: the parts live only in the personal space,
     // so the merge brings them (or holds the store's, for a failed read).
     // An area's parts (`folderParts`, D-27) the same way.
@@ -833,6 +856,7 @@ export async function load() {
     // Checked after the last await, so nothing local can slip in before set().
     if (gen !== sessionGen || seq < appliedLoadSeq) return
     appliedLoadSeq = seq
+    _spacesRead = spacesAt
     const local = localWritesFor(token, queuedOps)
     if (occurrencesRead) noteOccurrencesSeen(checkinRecords, local)
     const held = (slice, v) => (confirmed.has(slice) ? v : state[slice] || null)
@@ -1005,11 +1029,18 @@ async function endUnlessLogged(tracker, running, endedAt) {
  * read keeps what the store already holds for it in that space, and never
  * costs the load.
  */
-// The space probe runs in parallel with the first tracker load, so that load
-// usually lands before we know which spaces exist. Re-run it whenever the set
-// changes — which also covers creating a private space or joining a group
-// mid-session, without every one of those call sites remembering to refresh.
+// The space probe runs in parallel with the first tracker load, which may
+// land before we know which spaces exist. Re-run it whenever the set changes,
+// which also covers creating a private space or joining a group mid-session,
+// without every one of those call sites remembering to refresh. A resync that
+// is out covers the change itself when its merge comes after it; when it came
+// before, the load is run again as the resync ends (readMovedSpaces).
+const spaceKey = () => `${getSpaceState().supported}:${allSpaceUris().join('|')}`
 let _lastSpaceKey = null
+// The set the last applied load read (null: none has landed this session),
+// and whether it has changed while a resync was out.
+let _spacesRead = null
+let _spacesMoved = false
 // Per space, the tracker collections the last applied load read successfully
 // (space URI -> Set of NSIDs), so a missing space tracker can be told apart
 // from one whose space, or whose collection, just didn't read (stopClock).
@@ -1030,17 +1061,25 @@ const SPACE_FAIL_LIMIT = 3
 let _spaceFailStreak = new Map()
 subscribeSpaces(() => {
   if (!agent || !did) return
-  const st = getSpaceState()
-  if (st.status === 'checking') return
-  const key = `${st.supported}:${allSpaceUris().join('|')}`
+  if (getSpaceState().status === 'checking') return
+  const key = spaceKey()
   if (key === _lastSpaceKey) return
   const first = _lastSpaceKey === null
   _lastSpaceKey = key
   // Nothing to fold in on the first settle if there are no spaces: the load
   // already running covers it.
   if (first && !allSpaceUris().length) return
-  load()
+  if (_resyncing) _spacesMoved = true
+  else load()
 })
+// As a resync ends: the spaces changed while it was out, and what is on
+// screen was read with the set from before, or nothing was read at all (the
+// launch's load failed; this is then its second try).
+function readMovedSpaces() {
+  const moved = _spacesMoved
+  _spacesMoved = false
+  if (moved && _spacesRead !== spaceKey()) load()
+}
 
 // `read` collects, per space, the tracker collections this load read (for
 // stopClock). A collection whose read failed keeps the records the store
