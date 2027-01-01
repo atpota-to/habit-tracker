@@ -339,7 +339,13 @@ name and your own on You. Only a sheet takes the sheet title.
   `checkinFlow.js#cardEnter`). A figure that changes after a log (a row's
   line, a tile's number, a tracker's head) fades in and rises 4px (220ms,
   `ui/Tick`); what a disclosure opens fades in and drops 4px (120ms); the
-  like's heart gives under a press and springs back. None of these runs on
+  like's heart gives under a press and springs back. A card that leaves a
+  feed (a check-in of yours deleted, or taken off your profile) fades as
+  its place closes up, the cards under it moving up with it, and one that
+  arrives among the cards shown, or comes back (Undo), has its place open
+  before it shows (240ms, `--dur-sheet`, as the toast that says so rises;
+  `ui/Presence`, §10.59); a page of older cards simply stands, and a card
+  that lost one of several entries stays where it is. None of these runs on
   a first draw. A one-tap action turning done (a row's or a tile's check) gives a
   small pop as its check draws in from the left, once, over 300ms; a
   progress bar's fill moves to a new value over 300ms (never on its first
@@ -365,11 +371,12 @@ name and your own on You. Only a sheet takes the sheet title.
   page at once. On the build an update reloaded into it is drawn settled
   from its first frame, so the reload doesn't show there either. Under
   `prefers-reduced-motion` the slides become a 120ms fade, the pop is gone,
-  the check fades in, a bar's fill jumps, the splash's mark is still (it
-  fades in, whole), and
+  the check fades in, a bar's fill jumps, a feed's card only fades as it
+  leaves or arrives (the list closing or opening at once), the splash's
+  mark is still (it fades in, whole), and
   page and step transitions and the loading screen's hand-off don't run
-  (tokens `--dur-card`, `--dur-rise`, `--dur-sink`, `--dur-push`,
-  `--dur-step`, `--dur-tab`, `--dur-reveal`, `--dur-fade`).
+  (tokens `--dur-card`, `--dur-sheet`, `--dur-rise`, `--dur-sink`,
+  `--dur-push`, `--dur-step`, `--dur-tab`, `--dur-reveal`, `--dur-fade`).
 
 **Deviations made in the tokens for contrast** (src/ui/tokens.css is the
 source of truth; `scripts/design/check-tokens.mjs` checks 520 pairs):
@@ -416,9 +423,9 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 ### 4.2 Desktop (≥ 1000px)
 
 - **Sidebar**, 232px, white with a rule on its right edge, sticky:
-  brand · **Search** (`⌘K`, `Ctrl K` off Apple's: it opens Search and
-  commands, §6) · nav (44px items, active `--fill-on`) · **New tracker**
-  (`N`) · on pages other than Home, the next check-in as a dark "6 to go ·
+  brand, with its Beta tag (§7) · **Search** (`⌘K`, `Ctrl K` off Apple's:
+  it opens Search and commands, §6) · nav (44px items, active
+  `--fill-on`) · **New tracker** (`N`) · on pages other than Home, the next check-in as a dark "6 to go ·
   Start" button · your account at the bottom.
 - **Main**, centred, max 1120px. Page title 40–44px with tools on the right.
 - **A sub-page of rows** (Settings and its pages, Check-ins and a check-in's
@@ -2116,7 +2123,11 @@ Just you).
     last row pressed filled them in); Books and Films turn the draft into
     that kind. Its past is the form's own choice, Bring in past history, off
     as for any source. Nothing is drawn when there is nothing to suggest.
-- **Friends.** Pull down on a phone to read the feed again. Discover lists
+- **Friends.** Pull down on a phone to read the feed again. A check-in of
+  your own that you delete, or take off your profile, from its card's More
+  leaves the feed at once, whatever the index still answers, and its card
+  closes up where that was its only entry (§3.5, §10.59); each says so in a
+  toast with Undo, which brings it back. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. A tile leads with the tracker's emoji and name, then
   what kind of tracker it is in D7's words ("An amount", "A form", "Notes")
@@ -2182,7 +2193,8 @@ Just you).
   nothing under them (§10.49). Its rows
   beyond D16's are §10.15. The Settings page adds Post to Bluesky as you
   log, Vibrate on a tap (on a touch device that can), Bluesky follows and
-  blocks (§10.38), Agent access, Replay first run and the version.
+  blocks (§10.38), Agent access, Replay first run, that the app is in beta
+  (§7) and the version.
 - **Edit profile** uses first run's words: Picture, Choose a picture (and
   Banner, Choose a banner), About you, and offline "You're offline. A picture
   needs a connection to save. The rest saves now and syncs later." (first
@@ -2787,6 +2799,17 @@ Just you).
   rounded to 24. A checkpoint is a checkpoint, never a milestone (a
   project's steps are its milestones).
 - A setting that can't change says why ("fixed once you log").
+- **Beta** (the owner's ask, 2027-01-01; not drawn). While the app is one, a
+  tag says so beside its name wherever a screen draws the name: the
+  landing's header, a public page's bar, the sign-in pages, the terms step,
+  first run's top row on a phone, and the sidebar. It is the 22px badge chip
+  (`Chip tone="badge"`), not a control, and a reader hears "Ethogram Beta"
+  on the landing, in the public bar and in the sidebar. A phone signed in
+  never draws the name, so Settings' About says it in a line over the
+  version, at every size: "Ethogram is in beta, and parts of it may change."
+  Both are `constants/app.js#APP_STAGE` (`APP_STAGE_LINE`): empty it and both
+  go. It is never part of the name: not in the tab's title, the manifest, the
+  splash, a link's card or a post. The web only (`docs/ios/app-review.md`).
 - Keep copy that changes what you do; cut copy that explains the design.
 
 ## 8. Accessibility
@@ -4366,6 +4389,60 @@ accessibility, product and privacy, a first-time user) led to:
     - **Two rows of Search and commands open one page.** "Trackers as a
       list" and "Areas" both land on the list grouped by area now; each is
       still found by its own words, so both are kept.
+59. **A card that leaves the feed** (the owner, 2027-01-01, with two
+    screenshots of Friends' All: "When I delete an item in a feed like
+    this, the item doesn't optimistically go away. It should animate away,
+    and the feed should reorder nicely"). Not drawn. The toast said "Entry
+    deleted" and the card stayed: All lays the index's rows beside the
+    store's, the store let go of the entry at once, and the index went on
+    answering with its own row of it until the delete had been sent, heard
+    and indexed, and the feed read again. The card it left had no More, so
+    there was nothing more to do to it. Built instead:
+    - **Your own rows ask the store** (D-38's rule for your own items,
+      taken to the index's rows of them: `utils/feedItem.js#ownRowGone`).
+      An entry this page deleted this session (`state/deletedHere.js`, told
+      by the store's one enqueue: a delete adds its record, a put of the
+      same record takes it away, so Undo and logging the day again both
+      bring it back), one the store holds off your profile, and one whose
+      tracker is deleted here or off your profile, are left out of the feed
+      whatever the index says. An entry the store doesn't hold and this
+      page didn't delete stays: it may have been logged on another device
+      since the last load. A check-in's own page opened from a card leaves
+      the card's deleted entries out the same way.
+    - **Taking one off your profile does the same**, so its toast now has
+      Undo ("Reading 29m is off your profile. It can still be looked up."):
+      where the entry was the card's only one, the card and its "Make it
+      public" go with it, and the toast is the way back from the feed.
+    - **The card closes up** (§3.5; `ui/Presence`, `utils/listPresence.js`):
+      it fades as its place closes, the cards under it moving up, and Undo
+      opens the place again before the card shows. While it closes it is
+      inert, and focus that was in it goes to the first link of the card
+      after it (else the one before), without scrolling. The list stays
+      until its last card has closed, then the empty state takes its place.
+    - **A card that only changes stays.** One of several entries deleted
+      takes its chip and the card stands. A card with no check-in is keyed
+      by its first entry, so deleting that one gives the card a new key: it
+      is still the card on the page, neither closed nor opened, and focus
+      stays on its More.
+    - **What doesn't move**: a feed's first draw, a page of older cards
+      under the last one shown, and other people's cards regrouping as
+      their check-ins are read. A card arriving above the ones shown (a
+      refresh that brings a newer check-in) opens its place.
+    What it leaves open:
+    - **Only what this page deleted.** Another tab's or another device's
+      delete still waits for the index, as everything of other people's
+      does.
+    - **An entry leaving a card that stays isn't animated**: its chip is
+      gone at the next draw.
+    - **After the toast has gone**, an entry off your profile is brought
+      back from its own page (a notification opens it) or by nothing: no
+      list of your off-profile check-ins exists.
+    - **Other lists that lose a row** (a tracker's history, an area's Edit,
+      the journal) keep their own behaviour; `ui/Presence` is there for
+      them.
+    - **Not in the iOS app** (iOS spec 00, I-154): its feed drops the rows
+      of a tracker that is gone or off your profile, not a deleted entry's,
+      and a check-in taken off by itself keeps its card there.
 
 60. **The people you follow on Bluesky, from Friends, and a profile that
     isn't here yet** (§6 "Friends", "Someone who isn't here yet"; D-54, the

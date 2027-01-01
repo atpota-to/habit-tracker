@@ -1,5 +1,6 @@
 import Avatar from '../Avatar.jsx'
 import BrandMark from '../BrandMark.jsx'
+import Chip from '../Chip.jsx'
 import Kbd from '../Kbd.jsx'
 import { Icons } from '../icons.jsx'
 import { DESTINATIONS, NAV_ICONS, NavLink, badgeText, badgeWords } from './navIcons.jsx'
@@ -14,6 +15,7 @@ import s from './Sidebar.module.css'
  * Props
  *   brand        a node for the top (the app's mark and name); or appName
  *                for the default mark
+ *   stage        a short tag after the name ("Beta"); none when empty
  *   items, current, currentSub, onNavigate, linkAs   as TabBar: the four
  *                places, the current id (aria-current="page", or "true"
  *                with currentSub on one of its sub-pages), a router link
@@ -43,6 +45,7 @@ export default function Sidebar({
   as: Tag = 'div',
   brand,
   appName = 'Ethogram',
+  stage,
   items = DESTINATIONS,
   current,
   currentSub = false,
@@ -66,6 +69,9 @@ export default function Sidebar({
             <>
               <BrandMark />
               <span className={s.appName}>{appName}</span>
+              {/* A real space (the flex box draws none): "Ethogram Beta", not "EthogramBeta". */}
+              {stage ? ' ' : null}
+              {stage && <Chip tone="badge">{stage}</Chip>}
             </>
           )}
         </div>

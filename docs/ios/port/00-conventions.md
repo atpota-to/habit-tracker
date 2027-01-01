@@ -30,8 +30,9 @@ and commands, I-148 that of what the web's private space keeps,
 I-149 that of the web's Trends and Insights, I-150 that of the web's
 consistency pass, I-151 that of a yearly goal on the web, I-152 that of
 the web's Home with trackers and none to log day by day, I-153 that
-of the web's first run asking who can see a check-in and I-155 that of
-the web's Friends and Bluesky follows (all thirteen
+of the web's first run asking who can see a check-in, I-154 that of
+a card leaving the web's feed and I-155 that of the web's Friends and
+Bluesky follows (all fourteen
 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -693,6 +694,39 @@ sentence are as they were. `export-trackerkit-data.mjs` was run with
 Node 22 and wrote `first-run.json` and the fixtures' `README.md`. The
 package's first-run suites pass on Linux; `SetupStepView.swift` was only
 parsed (`swiftc -frontend -parse`), not built, run or seen.
+
+**A card that leaves the feed (2027-01-01; web plan P7.13, web spec
+§10.59).** Not carried (I-154). On the web's Friends feed a check-in of
+your own that you delete, or take off your profile, from its card's More
+leaves at once, whatever the AppView still answers, and its card closes up
+(240ms; the cards under it move up), Undo opening its place again. What
+the specs quote that changed: (1) `utils/feedItem.js` exports
+`ownRowGone(item, { did, trackers, entriesByTracker, gone })`, which
+`hooks/useFriendsFeed.js` asks of each of the AppView's rows before
+`mergeOwnItems`: true of a row of yours whose entry the store holds off
+your profile, whose entry this page deleted this session
+(`state/deletedHere.js`, new: the public at-uris the store's enqueue saw
+deleted and not put back, in memory), or whose tracker is deleted here or
+off your profile; never of a row the store doesn't hold and didn't delete
+(13's friend card, `FriendsFeedModel.goneFromProfile`, which goes by the
+tracker alone); (2) the toast after `Take {who} off your profile` carries
+`Undo` (6 s, so a toast with an action's 8), which calls
+`setEntryVisibility(…, 'public')`; the toast after `Make {who} public` is
+as it was (13's More menu on your own card quotes both as 4 s with no
+action); (3) `ui/Presence` and `utils/listPresence.js`, new, draw a feed
+card leaving and arriving; a card re-keyed by losing its first entry stays
+the card on the page. `myFeedItems`, `entryOnProfile`, `mergeOwnItems` and
+`clusterItems` are as they were, so `FriendsFeed`, `FeedItem` and their
+fixtures hold. `scripts/check-friends.mjs` asserts the new rules.
+`export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
+Swift changed: the session was on Linux and compiled nothing.
+
+**Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
+is no question to answer: the web draws a `Beta` tag beside the app's name
+and says `Ethogram is in beta, and parts of it may change.` in Settings'
+About (`constants/app.js#APP_STAGE`, `APP_STAGE_LINE`), and the app says
+neither (`docs/ios/app-review.md`, "What review may object to"). No Swift
+changed and no exporter reads either word.
 
 **Bluesky follows from Friends, and a profile that isn't here yet
 (2027-01-01; web plan P29.1 to P29.3, D-54).** Not carried (I-155). On the
@@ -3863,6 +3897,9 @@ under "A yearly goal" at the end.
 **Raised by the web's first run asking who can see a check-in
 (2027-01-01): I-153**, under "First run's check-ins" at the end.
 
+**Raised by a card leaving the web's feed (2027-01-01): I-154**, under "A
+card that leaves the feed" at the end.
+
 **Raised by the web's Friends and Bluesky follows (2027-01-01): I-155**,
 under "Friends and Bluesky follows" at the end.
 
@@ -5190,6 +5227,35 @@ under "Friends and Bluesky follows" at the end.
   web the owner hasn't reviewed (web D-50, "First run asks too"); if it is
   taken out there, this question goes with it. Touches 05, 11.
 
+**A card that leaves the feed** (web plan P7.13, web spec §10.59, 2027-01-01)
+
+- **I-154 Your own check-in deleted, or taken off your profile, in the
+  feed.** On the web since 2027-01-01 (the owner, with two shots of
+  Friends' All: "When I delete an item in a feed like this, the item
+  doesn't optimistically go away. It should animate away, and the feed
+  should reorder nicely"): the AppView's row of an entry of yours yields to
+  the store, so one deleted on this device, or taken off your profile,
+  leaves the feed at once; its card closes up and the cards under it move
+  up; Undo (on both toasts now) opens its place again. The app drops the
+  page's rows of a tracker that is gone or off your profile
+  (`FriendsFeedModel.goneFromProfile`) and nothing for a deleted entry, so
+  its card should stand there, without its More, until the feed is read
+  again, as the web's did (not run); a check-in taken off by itself keeps
+  its card and its `Make it public`, by that model's own note, and its
+  toast has no Undo. Options: (a) left so; (b) the port: a set of the
+  public records the store's enqueue saw deleted this session and not put
+  back (the web's `state/deletedHere.js`), `FeedItem.ownRowGone` held to
+  the web's by a fixture from `scripts/check-friends.mjs`'s cases, asked in
+  `FriendsFeedModel.merged` in place of `goneFromProfile`'s filter (which
+  it contains), `Undo` on the off-your-profile toast, and the feed's
+  `ForEach` animated on removal and insertion (a card's identity its
+  entries, so one that loses its first entry stays the same card), still
+  under Reduce Motion; (c) (b) without the entry's own visibility, so a
+  check-in taken off by itself keeps its card as now. **Default: (a)**,
+  until it can be built and seen on a Mac; then (b), so a delete reads the
+  same in both apps. The rule alone could be ported and tested on Linux,
+  and was left with the drawing so the two arrive together. Touches 06, 13.
+
 **Friends and Bluesky follows** (web plan P29.1 to P29.3, D-54, 2027-01-01)
 
 - **I-155 The people you follow on Bluesky, from Friends, and a profile
@@ -5235,6 +5301,14 @@ the four `TypedNumberTests` issues, and nothing of the app was compiled.
 I-155 was written as I-152, then as I-154: `main` gave the first to Home,
 with I-153, and the second to the feed's card, while this was built. The
 next free numbers are 322 for a ruling and 156 for an owner question.
+**A card that leaves the feed (2027-01-01; web plan P7.13, web spec
+§10.59).** The front matter says what the web changed and that none of it
+is carried. §8: I-154 new (written as I-151, then I-152, then I-153: `main` gave them to
+This year, Home's empty state and first run's check-in row while this was built). 13's More menu on your own card says it where it
+quotes the web. `export-trackerkit-data.mjs` was run and wrote nothing, and
+no Swift changed or was compiled. The next free numbers are 322 for a
+ruling (C-320 is Trackers grouped by area and C-321 first run's check-in
+line, both merged meanwhile) and 155 for an owner question.
 
 **Who can see a check-in, on first run's last step (2027-01-01; web spec
 §10.48).** The front matter says what the web changed and what is carried.
