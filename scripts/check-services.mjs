@@ -1527,7 +1527,7 @@ await check('a book’s or a film’s form replaces the version it was made from
       ...DRAWN,
       react: `${DRAWN.react}\nexport const useId = () => 'id'\n`,
       'react/jsx-runtime': `${DRAWN['react/jsx-runtime']}; export const Fragment = 'fragment'`,
-      ui: ['Button', 'Checkbox', 'ChipRadioGroup', 'DayPicker', 'Field', 'FieldLabel', 'PrivacyNote', 'ResponsiveSheet', 'StarRating', 'TextArea'].map((c) => `export const ${c} = '${c}'`).join('\n'),
+      ui: ['Button', 'Checkbox', 'ChipRadioGroup', 'DayPicker', 'Field', 'FieldLabel', 'PrivacyNote', 'ResponsiveSheet', 'StarRating', 'Stepper', 'TextArea'].map((c) => `export const ${c} = '${c}'`).join('\n'),
       'Cover.jsx': "export default 'Cover'; export const didOfUri = () => ''",
       'LibrarySheet.jsx': "export const AccessButton = 'AccessButton', AccessLine = 'AccessLine', CatalogSearch = 'CatalogSearch'",
       'useCatalogSearch.js': 'export const useCatalogSearch = () => ({ results: [] })',
