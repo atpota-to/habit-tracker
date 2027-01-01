@@ -341,8 +341,8 @@ async function readsBack(did, puts) {
  * first. True once it does, or there is no copy left to be behind: one that
  * can't be stored anywhere is given up, and so is one this launch couldn't
  * read, when what an earlier page queued is sent before the first save. False
- * while the account isn't this page's to write (it is being deleted): what
- * waits for it stays as it is.
+ * where it can't be given up either, and while the account isn't this page's to
+ * write (it is being deleted): what waits for it stays as it is.
  */
 export async function copyHolds(did) {
   if (!inRows()) return true
@@ -350,8 +350,10 @@ export async function copyHolds(did) {
   while ((over.get(did) || 0) < n && (saving || unsaved.has(did))) await saveNow()
   if (!behind.has(did) && !unread.has(did)) return true
   if (!mayWrite(did)) return false
-  if (oldText(did) !== '') writeOld(did, '')
-  return true
+  if (oldText(did) === '' || writeOld(did, '')) return true
+  // No room even to say so: the copy itself goes.
+  dropOld(did)
+  return emptyRows(did)
 }
 
 // ---- reading ----

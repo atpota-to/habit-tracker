@@ -475,9 +475,10 @@ than the one last stored are written, all in one transaction.
   no room, or a database that doesn't open or answer (5 seconds; 3 at launch,
   15 offline), saves go to `localStorage` as one value
   (`tracker-cache-v2-<did>`) for a minute; where that won't take it either, the
-  next op that lands empties the value, which says there is no snapshot: the
-  next launch is a new device's. So is a snapshot this launch couldn't read,
-  when a change from before is sent and nothing has been saved yet.
+  next op that lands empties the value, which says there is no snapshot (the
+  rows go, where there is no room even for that): the next launch is a new
+  device's. So is a snapshot this launch couldn't read, when a change from
+  before is sent and nothing has been saved yet.
 - **The old value comes first while it holds anything**, since a build from
   before the rows wrote it, or this one in their stead. The first save stored in
   rows, and read back, replaces it. Where there is no IndexedDB it is the

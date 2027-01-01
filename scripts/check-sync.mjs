@@ -1944,6 +1944,30 @@ check('an account too long for localStorage has a copy, and one that can be kept
   d.close()
 })
 
+check('…nor where localStorage has no room to say so', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = await w.device().open()
+  await d.store.stepCounter(d.tracker(uri), 1)
+  await d.settle()
+  d.full = true
+  d.idb.bad.full = true
+  await d.store.stepCounter(d.tracker(uri), 1)
+  await d.settle()
+  eq(hostDays(w.host, uri), { '2026-10-18': 2 }, 'sent')
+  d.kill()
+  d.full = false
+  d.idb.bad = {}
+  const go = await openHeld(w, d, { until: 'loading' })
+  eq([d.state.status, d.days(uri)], ['loading', {}], 'not loaded yet, rather than one')
+  go()
+  await d.settle()
+  await d.store.stepCounter(d.tracker(uri), 1)
+  await d.settle()
+  eq(hostDays(w.host, uri), { '2026-10-18': 3 })
+  d.close()
+})
+
 check('a database that doesn’t open, or never answers, is no empty account, and the old way carries on', async () => {
   for (const how of ['missing', 'mute']) {
     const w = world({ records: { [TC.number]: { water: WATER } } })
