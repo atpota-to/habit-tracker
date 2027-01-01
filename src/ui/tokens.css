@@ -223,6 +223,8 @@
   --dialog-max: 520px;
   --fade-edge: 24px;        /* a scrolling box's edge fading where more is hidden (scroll edges) */
   --fade-foot: 32px;        /* the fade rising from a bar the page runs on under */
+  --hint-w: 56px;           /* the scroll arrow's tab on a bar's top edge (ScrollFoot) */
+  --hint-h: 26px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   /* The one breakpoint is 1000px (min-width: 1000px). Custom properties cannot

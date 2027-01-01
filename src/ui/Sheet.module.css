@@ -164,12 +164,22 @@
   padding: var(--s-4) var(--s-4) calc(var(--focus-w) + var(--focus-offset));
 }
 
+/* The line that stays put over the actions (`note`). */
+.note {
+  flex: none;
+  margin-top: var(--s-3);
+}
+
 .foot {
   display: flex;
   align-items: center;
   gap: var(--s-2);
   flex: none;
   margin-top: var(--s-4);
+}
+
+.note + .foot {
+  margin-top: var(--s-3);
 }
 
 /* ---------------------------------------------------------------- sheet */

@@ -434,10 +434,16 @@ artboard.
   (a sheet's body, the inspector's, the Friends groups row, the ledger, a
   scorecard) fades at whichever edge hides more (`useScrollEdges`, a mask).
   A flow's foot (New tracker, first run, Start something together) adds the
-  arrow: a 44px round button on the surface, centred above the bar, that
-  rises in half a second after a step opens with more than a sliver hidden
-  and the page still, bobs twice, goes at the first scroll (until the next
-  step), and scrolls the page on when pressed. Nothing is guessed: each is
+  arrow, and so does a page's own bar that hides most of the page (a
+  tracker's, a challenge's: there the fold can land in the gap between two
+  sections, where a fade has nothing to dissolve and the page looks
+  finished). The arrow is a tab on the bar's top edge in the bar's own
+  background (56 by 26px, inside the band the fade takes, so it never sits
+  over a control further up the page; its target reaches 44px through the
+  bar's top padding). It grows out of the bar half a second after a step or
+  a page opens with more than a sliver hidden and the page still, bobs
+  twice, goes at the first scroll (until the next step or page), and
+  scrolls the page on when pressed. Nothing is guessed: each is
   measured, and a page at its end shows none. Neither the fades nor the
   arrow show while keyboard focus is on the page (§8).
 
@@ -555,9 +561,11 @@ artboard.
   `aria-modal`, labelled by its title, focus moves in on open and back on
   close (to `<main>` when its opener has gone), Esc closes, the page behind
   is `inert`. D4b, D14. A `toolbar` sits between the title and the scrolling
-  body and never scrolls (the emoji sheet's search and groups). A form
-  submitted inside a sheet never submits a form on the page it was opened
-  from.
+  body and never scrolls (the emoji sheet's search and groups); a `note`
+  stays put between the body and the actions (the log sheet's privacy
+  sentence, which a long form used to push out of sight under the
+  buttons). A form submitted inside a sheet never submits a form on the
+  page it was opened from.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
   20:12" (a card of automatic figures alone says its day, "Songs · Today":
   they are stamped with the day and no time, and nowhere else is one printed
@@ -3220,8 +3228,10 @@ accessibility, product and privacy, a first-time user) led to:
       a stale sheet is refused by `swapRecord` and says to try again.
 35. **Scroll edges** (§5 "Scroll edges"; not drawn). The artboards draw
     every screen at its top with nothing cut, so where a page runs on
-    under a bar, or a box scrolls, the fades and the flow's arrow are this
-    spec's. The arrow is a pointer's shortcut: it is `aria-hidden` and out
+    under a bar, or a box scrolls, the fades and the arrow are this
+    spec's. The arrow was a 44px round button floating above the bar until
+    2027-01-01; it sat on whatever was there (a colour swatch, a field), so
+    it is a tab on the bar's edge now. The arrow is a pointer's shortcut: it is `aria-hidden` and out
     of the tab order, since a keyboard scrolls with focus and a screen
     reader reads on, and it never takes focus when pressed. The sidebar
     and the popups that drop over the page (a search's results, the

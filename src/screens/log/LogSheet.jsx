@@ -552,6 +552,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   let leading = null
   let body
   let footer
+  let footNote
   // The picker before the first load (an empty snapshot) waits. Offline, an
   // empty snapshot this device read the account into (the check-ins record
   // known) is the account as it is; one it never read says the trackers
@@ -733,14 +734,9 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           {kind === 'form' && inSpace && !entry && <p className={s.line}>{SPACE_PHOTOS}</p>}
           {kind === 'session' && <SessionBody tracker={tracker} session={session} setSession={touch(setSession)} />}
           {kind === 'match' && <MatchBody tracker={tracker} match={match} setMatch={touch(setMatch)} errors={tried ? scoreErrs : null} />}
-          <div>
-            {showNote && (
-              <Field ref={noteRef} label="Note" placeholder={notePlace} value={note} onChange={(e) => touch(setNote)(e.target.value)} maxLength={3000} aria-describedby={privacyId} />
-            )}
-            <PrivacyNote id={privacyId} kind={pv.kind} notEncrypted={pv.kind === 'space' ? SPACE_COPY.notEncrypted : undefined} className={s.privacy}>
-              {pv.text}
-            </PrivacyNote>
-          </div>
+          {showNote && (
+            <Field ref={noteRef} label="Note" placeholder={notePlace} value={note} onChange={(e) => touch(setNote)(e.target.value)} maxLength={3000} aria-describedby={privacyId} />
+          )}
           {error && (
             <p className={s.error} role="alert">
               <Icons.alert size={16} />
@@ -748,6 +744,13 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
             </p>
           )}
         </div>
+      )
+      // The one privacy sentence stays over the buttons: at the end of the
+      // body a long form pushed it out of sight under them.
+      footNote = (
+        <PrivacyNote id={privacyId} kind={pv.kind} notEncrypted={pv.kind === 'space' ? SPACE_COPY.notEncrypted : undefined} className={s.privacy}>
+          {pv.text}
+        </PrivacyNote>
       )
       footer = (
         <>
@@ -769,6 +772,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
       title={headTitle}
       description={description || undefined}
       leading={leading}
+      note={footNote}
       footer={footer}
       // A journal opens on its words, so you can start writing at once.
       initialFocus={tracker && !refusal && (kind === 'note' || kind === 'composer') ? noteRef : undefined}

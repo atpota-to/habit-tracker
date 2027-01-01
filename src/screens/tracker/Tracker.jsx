@@ -317,7 +317,7 @@ function Page({ tracker }) {
             )}
           </div>
           {phone && hasFoot && (
-            <ScrollFoot ref={footRef} className={s.stickyFoot} data-sticky-foot="">
+            <ScrollFoot ref={footRef} className={s.stickyFoot} data-sticky-foot="" hint={tracker.uri}>
               <TrackerFoot tracker={tracker} />
             </ScrollFoot>
           )}

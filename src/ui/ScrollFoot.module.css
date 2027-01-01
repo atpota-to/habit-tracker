@@ -28,35 +28,48 @@
   opacity: 1;
 }
 
-/* The arrow: a 44px round button on the surface, centred above the bar. */
+/* The arrow: a tab on the bar's own top edge, in the bar's background, so
+   it reads as part of the bar and stays inside the band the fade already
+   takes: it never sits over a control further up the page (a 44px round
+   button floating above the bar did; the owner's audit of 2027-01-01). Its
+   sides and top are a hairline that joins the bar's own. */
 .hint {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + var(--s-3));
+  bottom: 100%;
   z-index: 1;
-  width: var(--target);
-  height: var(--target);
-  margin: 0 0 0 calc(var(--target) / -2);
+  width: var(--hint-w);
+  height: var(--hint-h);
+  margin: 0 0 0 calc(var(--hint-w) / -2);
   padding: 0;
-  border: 0;
-  border-radius: var(--r-full);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--r-chip) var(--r-chip) 0 0;
   display: grid;
   place-items: center;
-  background: var(--surface);
+  background: inherit;
   color: var(--ink);
-  box-shadow: var(--shadow-raised);
   cursor: pointer;
   touch-action: manipulation;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(calc(var(--s-2) * var(--motion-slide)));
+  transform-origin: 50% 100%;
+  transform: scaleY(calc(1 - 0.4 * var(--motion-slide)));
   transition:
     opacity var(--dur-quick) var(--ease-out),
     transform var(--dur-quick) var(--ease-out),
     visibility 0s linear var(--dur-quick);
 }
 
-/* It rises in on the settle ease; going, it only fades. */
+/* The target is 44px tall: the tab, the rest of the fade's band above it
+   and the bar's own top padding under it, where nothing else is pressed. */
+.hint::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--hint-h) - var(--fade-foot)) calc(var(--s-2) * -1) calc(var(--s-3) * -1);
+}
+
+/* It grows out of the bar on the settle ease; going, it only fades. */
 .hint[data-shown] {
   opacity: 1;
   visibility: visible;
@@ -69,12 +82,12 @@
 
 @media (hover: hover) {
   .hint:hover {
-    background: var(--fill);
+    background-color: var(--fill);
   }
 }
 
 .hint:active {
-  background: var(--fill-on);
+  background-color: var(--fill-on);
 }
 
 .arrow {

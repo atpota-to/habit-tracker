@@ -202,7 +202,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
   }
   if (!main && !join && !canInvite && !retry) return null
   return (
-    <ScrollFoot className={[s.foot, className].filter(Boolean).join(' ')} data-label={color}>
+    <ScrollFoot className={[s.foot, className].filter(Boolean).join(' ')} data-label={color} hint>
       {canInvite && (
         <Button variant="secondary" size={size} onClick={onInvite} full={!main && !join && !retry}>
           Invite
