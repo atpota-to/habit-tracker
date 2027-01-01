@@ -2708,7 +2708,11 @@ Built in P2.8 to P2.11 and finished by P7.2:
    `apple-touch-icon.png` (the full square), the notification badge
    `pwa-badge-96.png` (the sheet as a white silhouette) and
    `public/favicon.svg` (two sheets, to read at 16px; its tile lifts in a
-   dark scheme).
+   dark scheme), with `favicon.ico` (the same at 16, 32 and 48) for what
+   can't draw an SVG icon or asks for that address without reading the page.
+   A browser keeps a tab's icon by its address for a week or more, so
+   `index.html`'s two links end in `?v=` and the SVG's hash
+   (`vite.config.js#iconMark`): a new drawing is seen at the next visit.
 5. **`ui/tokens.css`**: light on `:root`, dark on `:root[data-theme="dark"]`
    (architecture). Components never branch on the theme.
 6. **Harness**: `shoot.mjs --theme light|dark|system|both|all` (with `--os`
@@ -3481,7 +3485,7 @@ before.
 | Invites (`/settings/invites`): share or copy your link, post the invite, how many joined, the ladder; accept or decline an invite (P6.15) | `settings/Invites.jsx`: `hooks/useReferralStats.js` (`readReferralCount`), `utils/referrals.js#invitesModel`, `shareText#referralInvitePayload`, `openBskyCompose`, `screens/friends/share.js`; the invite prompt `hooks/useReferralInvite.js` (`settings/ReferralSheet.jsx`, first run's profile step): `acceptReferral`, `declineReferral`, `followUser` | AV, NET, OFF |
 | Download my data (P6.17) | `exportAllJson(state)` over `exportDocument` (every record kind; each entry its public record, the private parts in `entryParts`, P8.3), `downloadFile` | |
 | Agent access, a row on the Settings page opening `screens/settings/AgentSheet.jsx`: copy the instructions, download `SKILL.md`, how many trackers they name (never one in a space; the note says how many are left out); a form's private columns are named, with "leave them out" (P8.3) | `buildAgentInstructions`, `buildSkillFile` through `downloadFile`, `loggableTrackers`, `spaceTrackersLeftOut` with `utils/youSettings.js#agentSpaceWords`; `resolvePdsEndpoint` best effort, capped at 4 s (without it the file says how to resolve the PDS); `agentInstructions.js#privateColumns(t)` over `fieldPrivacy.js#privateFieldKeys` | PDS |
-| About: version, updated, check for a new version | `getVersionInfo`, `relativeTime`, `checkForUpdates` | |
+| About: that the app is in beta, version, updated, check for a new version | `APP_STAGE_LINE` (`constants/app.js`), `getVersionInfo`, `relativeTime`, `checkForUpdates` | |
 | Replay first run | `openOnboarding()` | |
 | Accounts row ("2 signed in" once more than one is signed in here; P9.1) | `accounts`, `utils/accounts.js#accountsRowValue`, `app/overlays.js#openAccounts` (§6.14) | |
 | Signed in as, sign out ("You’ll carry on as @…" when another account is signed in here) | `session`, `accounts`, `logout` (it resets the stores itself, §1.1; `settings/SignOut.jsx`, `youSettings.js#signOutMessage`); a change the browser wouldn't store is sent first, and when it can't be the question says it is lost: `logout({ unkept })` refuses with `reason: 'unkept'` when more would be than was accepted | |

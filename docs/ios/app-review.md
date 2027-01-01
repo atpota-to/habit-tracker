@@ -253,6 +253,12 @@ dictionary from `ios/Tracker/Resources/PrivacyInfo.xcprivacy`, its name from
   you see it work on bsky.social (the README's step 7), one line in
   `PDSHosts.swift` makes the app open that. The fallback is to take Create an
   account out of the iOS app, so that it only signs in.
+- **The word beta, 2.2.** Betas belong on TestFlight, not on the App Store
+  (read in copies of the guideline on 2027-01-01, not on Apple's page). The
+  web says it is in beta, in a tag beside its name and a line in Settings'
+  About; the iOS app says neither, and its store page shouldn't either, in
+  its words or its screenshots. Groups' own beta line stays: it is about the
+  Atmosphere Groups standard, not about the app.
 - **Where sign-in tokens are kept, 5.1.1(v).** "An app may not store
   credentials or tokens to social networks off of the device." Our backend
   holds the host's OAuth tokens and the phone holds a session of ours. The

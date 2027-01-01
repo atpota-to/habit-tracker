@@ -807,8 +807,8 @@ The phone's bottom bar: four destinations, an icon over a 12px word. Artboard: D
 
 #### Sidebar (`shell/Sidebar.jsx`)
 The desktop navigation column, 232px with a rule on its right edge. Artboards: DD1, DD3, DD5.
-- The head is `BrandMark` and `appName`, unless `brand` gives a node of its own.
-- Props: `{ as = 'div', brand, appName = 'Ethogram', items = DESTINATIONS, current, currentSub = false, onNavigate, linkAs, navLabel = 'Main', search, newTracker, checkin, support, account, sync, label, className }`; the shell passes `as="aside"` with `label="App"`, so everything in the column sits in a landmark
+- The head is `BrandMark`, `appName` and, with `stage`, a badge Chip after the name ("Beta"), unless `brand` gives a node of its own.
+- Props: `{ as = 'div', brand, appName = 'Ethogram', stage, items = DESTINATIONS, current, currentSub = false, onNavigate, linkAs, navLabel = 'Main', search, newTracker, checkin, support, account, sync, label, className }`; the shell passes `as="aside"` with `label="App"`, so everything in the column sits in a landmark
   - `search`: `{ label = 'Search', onClick, kbd?: string[], keys? }` (D-49): the button under the brand that opens Search and commands, drawn as the field it leads to (`--fill`, 44px, the search icon, the word in `--dim`). `kbd` is the hint's keys (`['⌘', 'K']`), `keys` its `aria-keyshortcuts` (`'Meta+K'`). Left out, nothing is drawn.
   - `newTracker`: `{ label?, href | onClick, kbd = 'N' (null hides) }`; `checkin`: `{ name, text, startLabel?, href | onClick, ariaLabel? }` (pages other than Home); `support`: `{ label = 'Support the app', href | onClick, dialog? }`, a quiet 44px link with the heart over the account (D-47; `dialog` when it opens a sheet: `aria-haspopup`), which the shell passes only to someone who isn't a supporter; `account`: `{ name, handle, initials?, avatarSrc?, href | onClick }` or a node; `sync`: a node under the account (spec 10.5).
 - States: the check-in button is `--checkin-sidebar`: the dark check-in in light; in dark, where the sidebar is the surface grey, it lifts to the chip grey and its Start becomes the hero's white button, so it stays the sidebar's one strong thing.
@@ -898,7 +898,8 @@ The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers
   (its text alternative then says "steps").
 - **Sidebar's** `appName` defaults to "Ethogram", a copy of the name, since
   `ui/` imports nothing outside itself; the shell passes
-  `constants/app.js#APP_NAME`, the same name (spec 10.7),
+  `constants/app.js#APP_NAME`, the same name (spec 10.7), and its
+  `APP_STAGE` as `stage` (spec 7, "Beta"),
   and fills its `sync` slot with `app/SyncStatus.jsx`.
 - **TabBar and Sidebar** take hrefs as data; `app/Shell.jsx` maps the route to
   `current` (`app/nav.js#tabForPath`) and sets `currentSub` on the place's
