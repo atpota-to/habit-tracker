@@ -485,6 +485,7 @@ and the intents can ask it). It is false when
 | Asked by | When false |
 |---|---|
 | `trackerStore`: `enqueue`, `enqueueBatch`, `persist`, `flush`, `load` and what follows it (`syncAllConnections`) | nothing is written, queued, sent or read, and any page but the one deleting reloads, since what it shows is no longer so. Every mutation goes through them |
+| `spaceStore` and `groupStore`, before they keep what they know on the device | nothing is kept: a tab on its way out may still hear the end of something it asked |
 | a tab, on `pageshow` (kept in the back/forward cache) and `visibilitychange` | everything in memory is dropped and the page reloads: such a page hears no `storage` event |
 | **iOS**: also Apple Health copying, `ReminderSync`, the inbox's writer in the widget and the intents | §14 |
 

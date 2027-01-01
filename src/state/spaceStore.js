@@ -15,6 +15,7 @@ import { SPACE_TYPES } from '../constants/spaces.js'
 import { buildSpaceUri, isSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
 import { runGroupSteps } from '../utils/spacesCreate.js'
 import { generateTid } from '../utils/tid.js'
+import { mayWrite } from './deletionStore.js'
 import { pushToast } from './toastStore.js'
 
 const CACHE_PREFIX = 'tracker-spaces-'
@@ -81,7 +82,9 @@ function readCache(d) {
   }
 }
 function writeCache() {
-  if (!did) return
+  // Not for an account another tab has signed out of or erased: this page is
+  // about to go, and may still hear the end of something it asked.
+  if (!did || !mayWrite(did)) return
   try {
     localStorage.setItem(
       CACHE_PREFIX + did,

@@ -16,6 +16,7 @@
 import { useSyncExternalStore } from 'react'
 import * as svc from '../services/groupService.js'
 import { getSpaceState, subscribeSpaces } from './spaceStore.js'
+import { mayWrite } from './deletionStore.js'
 import { pushToast } from './toastStore.js'
 import {
   abilitiesOf,
@@ -111,7 +112,7 @@ function readCache(d) {
   }
 }
 function writeCache() {
-  if (!did) return
+  if (!did || !mayWrite(did)) return // as spaceStore's
   try {
     const groups = {}
     for (const g of state.mine) {
