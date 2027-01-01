@@ -191,7 +191,7 @@ function PrivateGroups({ groups, myDid, now, desk }) {
       ) : (
         <p className={s.line}>No private groups yet. Start something together and keep it to a group.</p>
       )}
-      <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.spaceNote}>
+      <PrivacyNote kind="space" fold notEncrypted={SPACE_COPY.notEncrypted} className={s.spaceNote}>
         Only members can open a group.
       </PrivacyNote>
     </>
