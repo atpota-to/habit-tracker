@@ -98,6 +98,7 @@ import {
 } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
+import { usePageFoot } from '../../app/usePageFoot.js'
 import { GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, useGoBack, usePublicBack } from '../../app/nav.js'
 import { openLibrarySheet, openLogSheet, openSupport } from '../../app/overlays.js'
 import {
@@ -186,7 +187,7 @@ const countsDays = (v, board) => board.measure === 'days' || v?.goal?.type === '
  * the page (utils/trackerPage.js#mainAction for the tracker you count it
  * with), so the page knows whether there is a foot at all.
  */
-function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, color, size = 'lg', className, mainRef }) {
+function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, color, size = 'lg', className, mainRef, footRef }) {
   const name = tracker?.value?.name || ''
   const onMain = () => {
     if (!main || !tracker) return
@@ -202,7 +203,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
   }
   if (!main && !join && !canInvite && !retry) return null
   return (
-    <ScrollFoot className={[s.foot, className].filter(Boolean).join(' ')} data-label={color} hint>
+    <ScrollFoot ref={footRef} className={[s.foot, className].filter(Boolean).join(' ')} data-label={color} hint>
       {canInvite && (
         <Button variant="secondary" size={size} onClick={onInvite} full={!main && !join && !retry}>
           Invite
@@ -648,6 +649,7 @@ function Page({ challenge }) {
   // WCAG 2.4.3).
   const [afterJoin, setAfterJoin] = useState(false)
   const mainRef = useRef(null)
+  const footRef = usePageFoot(phone && hasFoot)
   useEffect(() => {
     if (!afterJoin || joinOpen) return
     const el = mainRef.current
@@ -844,6 +846,7 @@ function Page({ challenge }) {
       size={phone ? 'lg' : 'md'}
       className={phone ? s.stickyFoot : s.deskFoot}
       mainRef={mainRef}
+      footRef={footRef}
     />
   )
   const reasonNote = unknownWords ? (

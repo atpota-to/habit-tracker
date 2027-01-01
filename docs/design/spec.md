@@ -788,9 +788,13 @@ Just you).
     typed idea's from its words, else its kind's.
 - **The running clock.** One clock runs at a time: starting one stops and
   logs the one running, and says so (a check-in's clock card warns first:
-  "Starting it stops Reading at 42m."). Its strip sits above the tab bar on
-  a phone, at the top on a page with its own bottom bar, and sticky at the
-  top of the content column on desktop; it hides on its own tracker's page.
+  "Starting it stops Reading at 42m."). Its strip sits at the bottom on a
+  phone, on the bottom bar, whichever that is: the tab bar, or a page's own
+  foot (a tracker's, a challenge's), which grows by the strip's height so
+  the strip lies over that room; it is sticky at the top of the content
+  column on desktop; it hides on its own tracker's page. (It was at the top
+  on a page with its own foot until 2027-01-01, which moved Stop from one
+  end of the screen to the other between Trackers and a tracker's page.)
   A space tracker's clock stays on this device ("Only on this device"). Stop
   says what it logged ("Logged 42m of Reading").
 - **A time tracker.** Under the head, the clock running here (Discard, with

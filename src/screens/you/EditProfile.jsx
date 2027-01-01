@@ -18,6 +18,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useBlocker } from 'react-router-dom'
 import { Avatar, Button, Field, FieldLabel, PrivacyNote, ResponsiveSheet, ScrollFoot, SubColumn, TextArea } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
+import { usePageFoot } from '../../app/usePageFoot.js'
 import { YOU_PATH, useBack, useGoBack } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
@@ -140,6 +141,7 @@ export default function EditProfile() {
   const back = useBack(YOU_PATH, 'You')
   const leave = useGoBack(YOU_PATH)
   const phone = useIsMobile()
+  const footRef = usePageFoot(phone)
   const { session } = useAuth()
   const online = useOnline()
   const d = useProfileDraft()
@@ -253,7 +255,7 @@ export default function EditProfile() {
 
             <PrivacyNote kind="public">Your profile is public, like a Bluesky profile.</PrivacyNote>
 
-            <ScrollFoot className={s.foot}>
+            <ScrollFoot ref={footRef} className={s.foot}>
               {blockedOffline && (
                 <p className={s.footNote} role="status">
                   Saving a new picture needs a connection.

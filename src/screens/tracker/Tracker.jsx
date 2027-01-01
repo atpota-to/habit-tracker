@@ -34,6 +34,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Button, PageBody, ScrollFoot, SolidHero, SolidPanel } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
+import { usePageFoot } from '../../app/usePageFoot.js'
 import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openImportSheet, openLogSheet } from '../../app/overlays.js'
 import { useClock, usePartsState, useTrackers } from '../../state/trackerStore.js'
@@ -197,28 +198,6 @@ function HistoryPage({ tracker }) {
   )
 }
 
-/**
- * The phone foot is the page's bottom bar, as tall as what it holds (a time
- * tracker's category row makes it two rows): its height goes on <html> as
- * --foot-h, so a focused control scrolls clear of it and toasts sit above it
- * (Tracker.module.css).
- */
-function useFootHeight(ref, on) {
-  useEffect(() => {
-    const el = ref.current
-    if (!on || !el) return undefined
-    const root = document.documentElement
-    const apply = () => root.style.setProperty('--foot-h', `${Math.ceil(el.getBoundingClientRect().height)}px`)
-    apply()
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(apply) : null
-    ro?.observe(el)
-    return () => {
-      ro?.disconnect()
-      root.style.removeProperty('--foot-h')
-    }
-  }, [ref, on])
-}
-
 // The arrivals already handed to the reconcile card, by location key, so a
 // re-render (or the card's own refocus after Keep) never pulls focus back.
 const reconcileArrivals = new Set()
@@ -269,8 +248,9 @@ function Page({ tracker }) {
   // aside for it (app/Shell.module.css, data-tabbar="off").
   const act = mainAction(tracker, entries, running, { ctx, now })
   const hasFoot = !!(act.main || act.quick || act.reason)
-  const footRef = useRef(null)
-  useFootHeight(footRef, phone && hasFoot)
+  // The foot is as tall as what it holds (a time tracker's category row makes
+  // it two rows): its own height is the page's bottom bar's (app/usePageFoot.js).
+  const footRef = usePageFoot(phone && hasFoot)
   // On desktop a double stop comes before the foot, so Start is not the first thing under the head.
   const time = substrateOf(tracker) === 'time'
   // A workout's Import (P8.6): its name starts with the word it shows (WCAG 2.5.3).

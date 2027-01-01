@@ -1216,8 +1216,9 @@ losers. Goals evaluate on summed seconds per local day (`goals.js#resolveSeries`
 `utils/duration.js#formatDuration` formats seconds. Challenge-eligible, not
 connectable, no photos; XP per active day. The consumer promotes
 `started_at`/`ended_at`/`categories`; the MCP server has `log_session`. UI:
-`app/RunningClock.jsx` shows the running clock anywhere (above the tab bar on a
-phone, sticky at the top on desktop, hidden on its own tracker's page: the name
+`app/RunningClock.jsx` shows the running clock anywhere (at the bottom on a
+phone, on the tab bar or a page's own foot, `app/usePageFoot.js`; sticky at
+the top on desktop, hidden on its own tracker's page: the name
 opens the tracker, a category select, Stop); the tracker page's
 `screens/tracker/time/` (`TimeTop`: the clock running here or a double stop to
 resolve, `ReconcileCard`; `TimeParts`: this week by category, today's sessions;
