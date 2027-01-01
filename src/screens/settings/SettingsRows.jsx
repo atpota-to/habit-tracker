@@ -55,7 +55,7 @@
 // that can vibrate, and that the app is a beta and its version at the foot.
 import { useId, useMemo, useRef, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
-import { ACCESS_PATH, CHECKINS_PATH, DELETE_ACCOUNT_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
+import { ACCESS_PATH, CHECKINS_PATH, DELETE_ACCOUNT_PATH, FEEDBACK_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
 import { APP_STAGE_LINE } from '../../constants/app.js'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -223,6 +223,8 @@ function useRows({ open, theme, referrerName, email }) {
       : null,
     pendingReferrer?.did ? { id: 'referral', group: 'support', title: 'You were invited', value: referrerName, ...opens('referral') } : null,
     { id: 'invite', group: 'support', title: 'Invite friends', href: INVITES_PATH },
+    // The feedback board (D-61): bugs, suggestions and questions, and what became of them.
+    { id: 'feedback', group: 'support', title: 'Feedback', href: FEEDBACK_PATH },
     // For the app's admins alone (D-55): the status says so, and the server asks again.
     supportPlaces.admin ? { id: 'access', group: 'support', title: ACCESS_ROW, href: ACCESS_PATH } : null,
     { id: 'replay', group: 'about', title: 'Replay first run', onClick: () => openOnboarding() },

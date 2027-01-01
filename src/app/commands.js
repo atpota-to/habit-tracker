@@ -27,7 +27,7 @@ import { startClockWithToast, stopClockWithToast } from '../hooks/useTrackerCloc
 import { getTrackerState, savePreferences } from '../state/trackerStore.js'
 import { setTheme } from './theme.js'
 import { go, goPlace, openProfile, openTrackerHistory, openTrackerSettings, recordKind } from './nav.js'
-import { openAccounts, openLibrarySheet, openLogSheet, openNewArea, openNewBoard, openShortcuts } from './overlays.js'
+import { openAccounts, openFeedbackForm, openLibrarySheet, openLogSheet, openNewArea, openNewBoard, openShortcuts } from './overlays.js'
 
 const OVERLAYS = {
   log: (run) => openLogSheet(run.uri || null),
@@ -36,6 +36,7 @@ const OVERLAYS = {
   newBoard: () => openNewBoard(),
   shortcuts: () => openShortcuts(),
   accounts: () => openAccounts(),
+  feedback: () => openFeedbackForm(),
 }
 
 const trackerByUri = (uri) => (getTrackerState().trackers || []).find((t) => t.uri === uri) || null

@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-160 and I-166; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-161 and I-166; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -36,7 +36,8 @@ tracker is on the web, I-156 that of the web's list of people with full
 access, I-157 that of the web's Friends and Bluesky follows, I-158
 that of the web's challenges of nearly any kind, I-159 that of picking
 how a tile is drawn there, I-160 that of the consistency pass's Low
-findings and I-166 that of the web's You as your profile (all twenty
+findings, I-161 that of the web's feedback board and I-166 that of the
+web's You as your profile (all twenty-one
 2027-01-01).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
@@ -839,6 +840,27 @@ more column, `measure`, and rows for averages, forms, workouts and projects;
 the app asks for the columns it did, and reads such a board's totals in the
 unit it has. Carried: `PreviewAppView` computes the board as 036 does, held
 to the web's stand-in by `preview-worlds-*.json`.
+
+**Feedback (2027-01-01; web plan P35, web D-61, web spec §10.71).** Not
+carried (I-161). The web has a public feedback board at `/feedback`: bugs,
+suggestions and questions that people send, vote for and reply to, kept in
+userinput.app's `app.userinput.*` records in each sender's own repo, with
+the board's owner and moderators setting a status, pinning, hiding and
+closing replies. What the specs quote that changed: (1) Settings' rows gain
+`Feedback` in the group that holds `Support the app` (12's settings rows),
+opening the board; (2) Delete account's "This stays" list gains `Feedback
+you sent, and your votes and replies there` (`utils/accountDeletion.js#staysLines`,
+web contract §13.1; the app's own list is its own and is unchanged);
+(3) the privacy policy has a Feedback line, a sentence under access to
+other apps' data and Microcosm under the services relied on, with
+`POLICY_DATE` and `TERMS_VERSION` as they were; (4) the backend declares
+nine more collections (`backend/lib/scopes.js`' `INTEGRATIONS.userinput`),
+asked for by the web's step-up and never at sign-in, so the app's sign-in
+is unchanged. Everything else is new files (`utils/feedback.js`,
+`services/feedbackService.js`, `state/feedbackStore.js`,
+`screens/feedback/`). `scripts/check-feedback.mjs` asserts it.
+`export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
+Swift changed: the session was on Linux and compiled nothing.
 
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
@@ -4127,6 +4149,9 @@ drawn" at the end.
 **Raised by the web's consistency pass's Low findings (2027-01-01):
 I-160**, under "The consistency pass's Low findings" at the end.
 
+**Raised by the web's feedback board (2027-01-01): I-161**, under
+"Feedback" at the end.
+
 **Raised by the web's You as your profile (2027-01-01): I-166**, under "You is
 your profile" at the end.
 
@@ -5602,6 +5627,29 @@ your profile" at the end.
   it already has, and the sheet's picks. **Default: (a)**, until they can be built and seen on a Mac.
   Touches 10, 11, 12, 13.
 
+**Feedback** (web plan P35, web D-61, web spec §10.71, 2027-01-01)
+
+- **I-161 The feedback board.** On the web since 2027-01-01 (the owner: "a
+  user feedback and bug reporting area and suggestions box … similar to
+  what we have in Anisota"): Settings' `Feedback` row opens a public board
+  where people send a bug, a suggestion or a question, vote and reply, in
+  userinput.app's records in their own repos, and the owner and the
+  moderators set a status, pin, hide and close replies. The app has no
+  such row and no such screen; someone using only the app can write to the
+  contact address on the legal pages. Options: (a) left so; (b) a
+  `Feedback` row in Settings that opens the web's board in the browser
+  (`https://ethogram.app/feedback`, which asks for a sign-in there); (c)
+  the port: `Feedback` as a util held to `utils/feedback.js` by fixtures
+  from `scripts/check-feedback.mjs`'s cases (the records, who moderates,
+  the board's views, a thread, the words), a service over the same two
+  public hosts and the BFF's proxy, the step-up for the nine collections
+  (the native sign-in would have to run it: 02 has no step-up today), and
+  three screens. **Default: (a)**, since (b) sends someone out of the app
+  to sign in a second time, and (c) wants the web's to have met real use
+  first: every detail of D-61 is a default the owner hasn't reviewed.
+  App review: a place to report what other people wrote is already the
+  app's own report sheet. Touches 02, 06, 12.
+
 **You is your profile** (web D-63, web spec §10.73, 2027-01-01)
 
 - **I-166 You as your profile.** The owner found the web's You "mostly
@@ -5615,7 +5663,7 @@ your profile" at the end.
   moved to `SettingsView`, Your week kept (on Trackers, or over the tabs).
   The pieces are in the app already, and its own items are in the store.
   **Default: (a)**, until it can be built and seen on a Mac; (b) is what the
-  owner asked of the web. Touches 13 §5, §13.2, §13.3, 22. I-161 to I-165
+  owner asked of the web. Touches 13 §5, §13.2, §13.3, 22. I-162 to I-165
   were left to the web's branches open that day.
 
 **Numbers that name no question**
@@ -5635,7 +5683,7 @@ matter says what the web changed and that none of it is carried. §8: I-166
 new. No Swift changed, and no spec: 13 §13.2 describes what the app does.
 `export-trackerkit-data.mjs`, `export-tokens.mjs` and `export-collation.mjs`
 were run and wrote nothing. The next free numbers are 325 for a ruling and
-167 for an owner question (161 to 165 are the open branches' to take).
+167 for an owner question (162 to 165 are the open branches' to take).
 
 **The ideas (2027-01-01; web D-60).** The front matter says what the web
 changed; §7: C-324 new. Carried in full, on Linux. The core: `YearGoal`,

@@ -882,9 +882,19 @@ await group('overlays · the import sheet (P8.6)', async () => {
   overlays.setOverlayBusy(a, false)
   ok(!overlays.overlaysBusy(), 'and lets it go')
   ok(
-    eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'import', 'library', 'log', 'newArea', 'newBoard', 'palette', 'report', 'support', 'who']),
-    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, Search and commands and what it makes too',
+    eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'feedback', 'import', 'library', 'log', 'newArea', 'newBoard', 'palette', 'report', 'support', 'who']),
+    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, Search and commands and what it makes, and the feedback form (D-61) too',
   )
+  // The feedback form (D-61): an overlay, so an app update waits for a draft.
+  const fbk = overlays.openFeedbackForm()
+  ok(overlays.findOverlay('feedback', (p) => p.uri === null) === fbk, 'Send feedback opens as an overlay, with nothing to edit')
+  overlays.setOverlayBusy(fbk, true)
+  ok(overlays.overlaysBusy(), 'busy while it holds a draft')
+  overlays.closeOverlay(fbk)
+  ok(!overlays.overlaysBusy(), 'and not once it is closed')
+  const edit = overlays.openFeedbackForm({ uri: 'at://did:plc:me/app.userinput.discussion/3abc' })
+  ok(overlays.getOverlays().open.find((x) => x.id === edit)?.payload.uri === 'at://did:plc:me/app.userinput.discussion/3abc', 'or with the feedback to edit')
+  overlays.closeOverlay(edit)
   const acc = overlays.openAccounts('add')
   ok(overlays.findOverlay('accounts', (p) => p.intent === 'add') === acc, 'Accounts opens as an overlay, with its intent (Add an account)')
   overlays.closeOverlay(acc)
