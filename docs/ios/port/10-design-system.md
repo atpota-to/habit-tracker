@@ -574,9 +574,21 @@ read. The rules, in the web's order:
    lifted toward white until they show there, in both themes at once.
 5. A solid that doesn't show against the page gets an inner ring: a darker
    shade in light (as mustard has), a stronger white in dark.
+6. (2027-01-01.) A solid too near the page to be a fill on it at all (near
+   white in light, near black in dark) is drawn a shade off the page in
+   that theme, and rules 2 to 5 are then worked from that shade. A solid
+   stands off a ground by lightness (`SOLID_SHOWS`: 1.25 in light, 1.5 in
+   dark) or by hue (`SOLID_HUE`: a channel 48 of 255 away), and is held off
+   the page, the surface and the canvas alike; its words on the tint are as
+   strong as the grey label's own (`HELD_WORDS`, 7.6:1). So `solid`,
+   `on-solid`, `on-solid-dim`, `on-solid-line`, `glass`, `dot` and `bright`
+   may now differ between the themes for a hex. `customRoles(hex).held`
+   says which themes hold it (`CustomColorRoles.heldLight`, `heldDark`);
+   the top-level `solid` stays rule 1's.
 
 `scripts/design/check-tokens.mjs` holds every pair it asserts for a label
-over a sweep of 7,102 hex colours through `customRoles`.
+over a sweep of 7,102 hex colours through `customRoles`, and that each
+swept solid stands off the three grounds.
 
 Swift: TrackerKit's `DesignTokens/CustomColor.swift` is the port (04
 §2.13.1; `CustomColorTests` reads it against the web's answers for every

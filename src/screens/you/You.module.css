@@ -228,6 +228,7 @@
   padding: 16px 20px;
   border-radius: var(--r-card);
   background: var(--sunken);
+  box-shadow: var(--sunken-ring);
 }
 
 .badgesSkeleton {

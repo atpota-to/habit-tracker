@@ -40,6 +40,9 @@
   --rule: #EDECF2;          /* hairlines, row separators, empty ledger cells (decorative) */
   --line: #E2E0E8;          /* card and control outlines, raised-segment ring */
   --line-strong: #DAD8E2;   /* kbd bottom edge, level bar track on --sunken */
+  --sunken-edge: transparent; /* the hairline a --sunken card wears where its fill alone is within a hair of
+                                 its ground: --line on the desktop canvas (1.03:1) and in dark (1.05:1) */
+  --sunken-ring: inset 0 0 0 1px var(--sunken-edge); /* the same as a ready box-shadow */
   --line-field: #8C8A96;    /* text field and quick-pick outlines, 3:1 (spec 10.1) */
   --line-dash: #B9B7C3;     /* dashed "still to come" outline; the cell carries hidden text */
   --grabber: #CFCDD8;       /* sheet grabber (decorative) */
@@ -195,6 +198,7 @@
   --gutter-title: 22px;     /* headings sit at 22px on phone */
   --main-pad: clamp(16px, 4vw, 48px);
   --content-max: 1120px;
+  --sub-max: 680px;         /* a sub-page's own column (Settings, Check-ins, Notifications): SubColumn */
 
   /* @group Sizes */
   --target: 44px;           /* minimum target */
@@ -333,6 +337,7 @@
   --rule: #2A2933;
   --line: #3A3944;
   --line-strong: #45444F;
+  --sunken-edge: var(--line);
   --line-field: #77757F;
   --line-dash: #5A5964;
   --grabber: #4A4954;
@@ -397,6 +402,14 @@
   --grey-tint: #2A2933;     --grey-ink: #C4C2CF;    --grey-ink-deep: #DCDAE3;
   --grey-mark: #8C8A96;     --grey-soft: #3E3D48;   --grey-mid: #5C5B66;
   --grey-ring: var(--solid-ring);
+}
+
+/* The desktop page is the canvas, which a --sunken card is nearly the colour
+   of: it wears its hairline there, as it does in dark. */
+@media (min-width: 1000px) {
+  :root {
+    --sunken-edge: var(--line);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
