@@ -112,9 +112,11 @@ address, nor the browser offline. Anything else waits, and an answer that comes
 first is taken as before. The check is out from the start either way.
 Until it has answered, `oauthClient.settled()` is a promise, else null:
 
-- Nothing carrying the token is sent. The client holds every such call
-  (`_afterCheck`), the store's `flush()`, `load()` and due posts
-  (`sendWaitingShares`) wait before they begin (`trackerStore#checkOut`), so
+- Nothing carrying the token is sent, but a sign-out. The client holds every
+  such call (`_afterCheck`), a service that sends the token itself (email,
+  reminders, reports, supporters) awaits `settled()` first, the store's
+  `flush()`, `load()` and due posts (`sendWaitingShares`) wait before they
+  begin (`trackerStore#checkOut`), so
   what is tapped meanwhile is queued, coalesced and sent once, and
   `agent.ownReads()` waits to hear where your host is
   (`ownRepo.js#readsWhenKnown`). The spaces probe, the groups, the supporter's

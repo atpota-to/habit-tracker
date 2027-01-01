@@ -40,8 +40,10 @@
  * `ahead` says everything the app needs is here (hooks/useAuth.js), with the
  * check still out. `settled()` is a promise until it has been answered: true
  * when calls may go, false when the session is over. Nothing carrying the
- * token leaves before then, whoever asks (`_afterCheck`), and the reads of
- * your own repo wait to hear where its host is (`ownReads`). What the answer
+ * token leaves before then but a sign-out: every call here waits
+ * (`_afterCheck`), and a service that sends `sessionToken` itself awaits
+ * `settled()` before it reads it. The reads of your own repo wait to hear
+ * where its host is (`ownReads`). What the answer
  * then says lands as revalidate()'s does: a session that ended leaves the page
  * up with `needsSignIn`, and no answer makes it `offline`.
  *
