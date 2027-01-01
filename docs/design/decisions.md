@@ -64,7 +64,8 @@ Status key: `open` · `decided` · `deferred`.
 | D-52 | Counting visits with Vercel Web Analytics | the web app's boot, the privacy policy | **decided** 2027-01-01 (the owner: add it, and change the policy's no-analytics line); built on the web; the numbered details are defaults |
 | D-53 | Trackers is grouped by area until you choose | Trackers' list and board, the Group by select, the iOS app | **decided** 2027-01-01; built; the numbered details are defaults |
 | D-54 | How precise a measured tracker is | New tracker, a tracker's settings, every figure of it, the number and dataset lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
-| D-55 | How a tracker's tile on the board is drawn is its owner's to pick | Trackers' board, New tracker's preview, the six tracker lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-55 | Full access without paying: a list admins keep, and Anisota's members | Settings, a page for admins, the Support sheet, the badge, the privacy policy, `sql/037` | **decided** 2027-01-01 (the owner); built; the numbered details are defaults |
+| D-56 | How a tracker's tile on the board is drawn is its owner's to pick | Trackers' board, New tracker's preview, the six tracker lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -104,7 +105,9 @@ D-53 (Trackers grouped by area) is the owner's of 2027-01-01, in one sentence;
 its numbered details are defaults chosen while building.
 D-54 (how precise a measured tracker is) is the owner's of the same day, from a
 phone shot; its numbered details are defaults chosen while building.
-D-55 (how a tracker's tile is drawn) is the owner's of the same day too, from
+D-55 (full access without paying) was asked for by the owner on 2027-01-01 in
+one message; its numbered details are defaults chosen while building.
+D-56 (how a tracker's tile is drawn) is the owner's of the same day too, from
 another; which pictures there are, which goals start as their progress and
 the numbered details are defaults chosen while building.
 
@@ -2208,7 +2211,54 @@ by it.
    MCP server's `log` doesn't round: what it is given is stored, and read at
    the places chosen.
 
-## D-55 · How a tracker's tile is drawn is its owner's to pick
+## D-55 · Full access without paying: a list admins keep, and Anisota's members
+
+**Decision (2027-01-01, the owner: "can we make it so that … we can easily add
+like admins, so like my own account to that list, and anyone else that I want
+to add, and then also be able to … automatically have all active current
+subscribers to Anisota paid membership given free access to Ethogram?"):**
+everything a supporter has (D-43: no limit on active trackers and boards, and
+the badge) also goes, without paying, to
+
+- **anyone on a list that admins keep** in the app, at Settings → People with
+  full access. An admin is someone on that list who can change it;
+- **every current member of Anisota**, for as long as they are one, with
+  nothing to do in either app.
+
+**How it holds together.** Support is one union already (`sql/027`), so these
+are two more sources in it: `grant`, a row of
+`trackerapp_supporter_entitlements` per person, and `anisota`, read live from
+Anisota's own `public.membership_tiers`, which is in the same Supabase project.
+Nothing of Anisota's is copied, written or changed, and the two never drift: a
+membership counts here the moment Stripe's webhook has reached Anisota's server
+and stops with it. `docs/SUPPORTERS.md`, "Full access without paying".
+
+**Details that are defaults** (say if one should change):
+
+1. **Two roles**: Full access, and Admin, which is the same and can add and
+   remove people. The server checks the role on every call; the app's flag only
+   decides whether the row is drawn.
+2. **The first admin is made by hand**, one statement in the SQL editor. After
+   that, admins make admins. The only admin can't be taken off or changed to
+   Full access, so the list always has someone who can change it.
+3. **Who counts as an Anisota member** is what Anisota's own server says:
+   Cocoon, Moth, Lepidopterist and its team, paid for through Stripe or put on
+   one of its lists. A payment Stripe is still retrying keeps its tier there, and
+   so its access here.
+4. **The supporter badge shows** for both, as for anyone who pays, and never
+   says which. It shows only for accounts that have used Ethogram, so the public
+   list of supporters can't be read as a list of Anisota's members.
+5. **When it ends**, the badge goes at once and the free limits come back after
+   30 days, as when support ends. The app says what ended: "Your Anisota
+   membership has ended.", "Your full access has ended."
+6. **Nobody is told** they were added, and the add sheet says so.
+7. **The page says how many Anisota members there are, never who.**
+8. **Someone who pays too** is a supporter first: the sheet offers the
+   subscription they can change.
+9. **The web only** for the page that keeps the list. The iOS app lifts the
+   limits and shows the badge by the same answer (iOS spec 00, C-322, I-156).
+
+## D-56 · How a tracker's tile is drawn is its owner's to pick
 
 A tile on the board is drawn to fit what it tracks (spec §5): bars for an
 amount, a ring for a daily count, a line for a rating. Nothing could change
@@ -2252,4 +2302,4 @@ record. The push to `main` publishes the lexicons.
 6. **Last week always draws its days.**
 7. **Duplicate keeps the pick; Track this too and a challenge don't carry
    it.** It is how you like to see it, not what it is.
-8. **Only the web** (iOS spec 00, I-156).
+8. **Only the web** (iOS spec 00, I-157).

@@ -5636,7 +5636,7 @@ export async function copyTracker(substrate, record, source, opts = {}) {
   // (someone else's tracker) starts with routes off, as a challenge's clone
   // does; Duplicate (your own) keeps it.
   if (foreign && 'routes' in fields) delete fields.routes
-  // So is how its tile is drawn on their board (D-55).
+  // So is how its tile is drawn on their board (D-56).
   if (foreign) delete fields.tile
   // Nor is a copy linked to Apple Health until its owner links it (docs/ios/port/25).
   delete fields.health
@@ -5701,7 +5701,7 @@ export async function recordReached(uri, reached) {
   await enqueuePut(svc.TRACKER_COLLECTIONS[substrateOf(cur)], cur.rkey, record, spaceOf(cur))
 }
 /**
- * How the tracker's tile on the board is drawn (D-55: utils/tileViews.js says
+ * How the tracker's tile on the board is drawn (D-56: utils/tileViews.js says
  * which pictures there are); '' goes back to the one it starts with, and the
  * record then says nothing. `updatedAt` stays as it was, as for what was
  * reached: choosing a picture must not move the tile being looked at.

@@ -13,7 +13,7 @@ import s from './SupporterSheet.module.css'
 export default function SupporterSheet({ open, name = '', own = false, onClose }) {
   const places = useSupportPlaces()
   const signedOut = useSignedOut()
-  const words = supporterSheetWords({ name, own, viewerSupports: places.supporter, offered: !signedOut && places.card })
+  const words = supporterSheetWords({ name, own, via: places.via, viewerSupports: places.supporter, offered: !signedOut && places.card })
   // The Support sheet opens over this one as it goes.
   const on = () => {
     onClose()

@@ -7,7 +7,7 @@
 // text, read once. While the clock is on this tracker the tile ticks by
 // itself, and no other tile with it.
 //
-// While the board is being edited (`onEdit`, D-55) the whole tile is one
+// While the board is being edited (`onEdit`, D-56) the whole tile is one
 // button that opens its pictures, under a pencil, and its own action is put
 // away: a press must never log.
 import { Link } from 'react-router-dom'

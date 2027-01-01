@@ -2765,7 +2765,7 @@ export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalT
         await store.recordReached('at://did:plc:wkme/app.ethogram.number/none', got)
         ok(S().trackers.length === kept, 'a tracker that is gone')
 
-        // ---- how its tile is drawn (D-55): one word on the record, not an edit, never in someone else's copy
+        // ---- how its tile is drawn (D-56): one word on the record, not an edit, never in someone else's copy
         const drawnAt = held().updatedAt
         const queued = () => [...ops.values()].find((o) => o.rkey === copied.rkey && o.collection === C.number)?.record
         await store.setTileView(copied.uri, 'year')

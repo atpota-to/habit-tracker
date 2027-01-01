@@ -167,14 +167,14 @@ src/
     trackers/           the place's three views under one header
                         (TrackersTop.jsx, ViewSwitch.jsx): Trackers.jsx (the
                         list), Board.jsx, Insights.jsx (D-51);
-                        TileSheet.jsx (how one tile is drawn, D-55)
+                        TileSheet.jsx (how one tile is drawn, D-56)
     challenge/          also HowItsGoing.jsx: a challenge's lines against
                         the pace, and a group's week together (D-51)
     shared/             pieces several areas draw: MissingRecord, LoadNotice,
                         TrackerGlyph, RouteFigure (a stored route decoded and
                         projected for RouteLine, in the tracker's colour),
                         TilePicture (a board tile's one picture, wherever a
-                        tile is drawn from a model, D-55),
+                        tile is drawn from a model, D-56),
                         OrderList (a list while its order is changed),
                         rowAction (a tracker's row button, built once for
                         Home and Trackers over utils/oneTap.js), LimitNote
@@ -625,7 +625,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     (`enqueueOps`). `check-whole-numbers` types fractions into every form
     that builds a record, and `check-sync`'s fake host refuses what a real
     one does.
-24. **A tile has one model, and a pick changes only its picture** (D-55).
+24. **A tile has one model, and a pick changes only its picture** (D-56).
     What a tracker starts with is `boardTiles.js#tileModel`; what its owner
     picked over it is `tileViews.js#drawnTile`, which every screen of your
     own trackers asks (the board, the sheet, a tracker's settings and New

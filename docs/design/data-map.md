@@ -265,7 +265,7 @@ saved: the dropped-write toast then counts it out (§2.1).
 the goal with `goalOf(t)`.
 
 Common `value` fields: `$type`, `name`, `description?`, `color?` (label id
-`brick slate mustard moss plum kraft`; absent means grey), `icon?` (an emoji), `tile?` (how its tile on the board is drawn: `progress week calendar year figure`, D-55),
+`brick slate mustard moss plum kraft`; absent means grey), `icon?` (an emoji), `tile?` (how its tile on the board is drawn: `progress week calendar year figure`, D-56),
 `prompt?` (the check-in question, at most 120 graphemes; `setTrackerPrompt(t,
 text)` trims, clamps and clears), `visibility: 'public' | 'unlisted'`,
 `engagement?: 'everyone' | 'followers' | 'following' | 'mutuals' | 'nobody'`
@@ -1247,7 +1247,7 @@ rather than offer a control that is refused.
 | `importBskyProfile()` → `{ ok, refused } \| { ok: false, empty: true }` | NET read, then saves; re-references the blob CIDs (no upload) |
 | `saveProgress(fields)`, `equipBadge(id \| '')`, `markLevelClaimed(level)` | |
 | `recordReached(uri, reached)` | writes a tracker's `reached` list whole (D-46), leaving `updatedAt` alone: reaching a goal isn't an edit. Only `GoalWatcher.jsx` calls it |
-| `setTileView(uri, view)` | how the tracker's tile on the board is drawn (`tile`, D-55); `''` takes the field away, so it is drawn to fit again. Leaves `updatedAt` alone, as `recordReached` does, works on a tracker past the free limit, and writes nothing when it is that already. `copyTracker` drops it from someone else's. Only `TileSheet.jsx` calls it |
+| `setTileView(uri, view)` | how the tracker's tile on the board is drawn (`tile`, D-56); `''` takes the field away, so it is drawn to fit again. Leaves `updatedAt` alone, as `recordReached` does, works on a tracker past the free limit, and writes nothing when it is that already. `copyTracker` drops it from someone else's. Only `TileSheet.jsx` calls it |
 | display | `utils/profile.js#effectiveProfile(profileValue, session)` → `{ hasCustom, handle, displayName, description, avatarBlob, bannerBlob, bskyAvatarUrl }`; `DISPLAY_NAME_MAX` 64, `BIO_MAX` 256 |
 
 A failed singleton read keeps the value the store held (the loaders throw on
@@ -1747,8 +1747,11 @@ that have a price id are keys, each `{ amount (minor units), currency,
 interval, count, taxIncluded }`, or null for one Stripe didn't answer for or
 that can't be said in a few words; the whole is null where Stripe can't take
 a payment. A failed read keeps the prices last heard. `supporter` is the union of
-every provider (`sql/027`, `docs/SUPPORTERS.md`): `source` the newest that
-counts (`stripe`, `apple` or `patreon`), `sources` all that count now.
+every provider (`sql/027`, `sql/037`, `docs/SUPPORTERS.md`): `source` the newest that
+counts (`stripe`, `apple` or `patreon`; `anisota` or `grant`, D-55, only where none
+of those does), `sources` all that count now. The answer's `admin` (true only from
+a read that said so, never kept on the device) says whether Settings draws People
+with full access.
 Show Stripe when `stripeEnabled && stripeConfigured !== false`. What the
 Support sheet offers a supporter is `hooks/useSupportInfo.js#supportSheetChoice`,
 checked in this order: one whose newest support is Patreon gets Manage on
@@ -1798,6 +1801,20 @@ and Settings, `screens/shared/TrackerSlots.jsx` its row of slots, and
 `trackerapp_supporters` view, `did` and `status` only; null: couldn't ask; the badge
 beside names reads it through `hooks/useSupporters.js`;
 `feedService.loadSupporterSet` is the lenient twin feed enrichment uses).
+
+`services/accessService.js` (BFF; D-55): `fetchAccess(oauthClient)` and
+`saveAccess(oauthClient, did, role)` (`'admin'`, `'member'`, or null to take it
+away) → `{ ok: true, people: [{ did, role }], anisota: n | null }` or `{ ok:
+false, error }` (`NOT_ADMIN`, `LAST_ADMIN`, `SIGNED_OUT`, `NETWORK`, …), over `GET`
+and `POST /api/admin/access`. Never throws; an answer that isn't a whole list is a
+failure, not an empty one. `hooks/useFullAccess.js` → `{ status: 'wait' | 'ready'
+| 'denied' | 'failed', people, anisota, reload, set(did, role) }` for
+`screens/settings/Access.jsx`: in memory only, `mayWrite` asked before and after
+each call, a read begun before a change dropped, and your own support read again
+when the change was to you. `utils/fullAccess.js` (pure; `check-full-access`) has
+the order, the only admin and every word. Which of the two someone who doesn't pay
+has is `utils/supportPitch.js#supportVia`, kept in the limits' reading as `via` so
+the words survive a launch with no answer.
 
 ### 3.12 `services/connectionService.js`
 
@@ -2125,7 +2142,7 @@ through a hook of the same area.
 | The check-in, its summary, setup | `checkin.js`, `checkinFlow.js` (`hooks/useCheckinFlow.js`), `checkinFlowMerge.js`, `checkinSetup.js` (`hooks/useCheckinSetup.js`), `reminders.js` |
 | A tracker's page, History, the log sheet | `trackerPage.js` (`heroModel`, `mainAction`, `missingState`, `askedIn`, `weekStats`, `monthModel` (`withoutTotal`), `rowWords`, `goalRowWords`, `historyItems`, `dayWords`, `foreignCopy`; P8.2's `figureSpec`, `repeatsFigure`, `metricTiles`, `metricNothingWords`, `metricYields`; P8.5's `workoutWeek`, `workoutRowWords`, `workoutBestRows`), `trackerPageLog.js` (`amountPlan`, `numberWrite`, `presetWrite`, `refusalFor`, `logKindOf`), `entryActions.js` |
 | New tracker and its settings | `trackerForm.js` (`createBlocker`, `settingsBlocker`, `stepForPath`, `keepRowIds`, `draftFromTracker`, `settingsPatch`, `removedParts`), `trackerDraft.js` (`buildFields`, `draftFromPreset`, `NOTE_PRESET`), `trackerSettings.js` (`lockNote`, `goalEquals`, `goalPeriods`), `goalForm.js`, `goalText.js`, `connectionForm.js`, `metricForm.js` (the Metrics editor: `metricsSectionOffered`, `addMetric`, `moveMetric`, `removeMetric`, `restoreMetric`, `labelFollows`, `editMetric`, `targetOf`, `setMetricTarget`, `startTarget`, `metricProblemWords`, `metricRowMeta`, `metricsOnInputSwitch`); a workout's (P8.5) `trackerForm.js#pickSport`, `setSport`, `workoutColumnChoices`, `setWorkoutColumn` |
-| Trackers and boards | `boardGroups.js` (`checkinGroups`, `folderGroups` by area, `DEFAULT_GROUP`, `GROUP_CHOICES`, `groupFrom` and `groupQuery`: by area unless the address says `?group=checkin`, D-53; `filterGroups`, and the old folder sheet's `folderPickList`, `folderMembersToSave` and `moveMember`, which only `check-trackers` calls since the area page took the editing; `hooks/useTrackerGroups.js`), `boardTiles.js` (`rowReading`, `tileModel`, `goalTile`, `outlastsWeek`, `boardWeek`, `metricLines`, and `workoutRowWords` re-exported from `trackerPage.js`), `tileViews.js` (`TILE_VIEWS`, `tileViewOf`, `drawnTile`, `tileViewOptions`, `pickedView`: the picture its owner picked, D-55), `trackers.js` (`matchesQuery`, `archivedTracks`, `isSpaceDescriptor`), `dashboard.js`, `charts.js` |
+| Trackers and boards | `boardGroups.js` (`checkinGroups`, `folderGroups` by area, `DEFAULT_GROUP`, `GROUP_CHOICES`, `groupFrom` and `groupQuery`: by area unless the address says `?group=checkin`, D-53; `filterGroups`, and the old folder sheet's `folderPickList`, `folderMembersToSave` and `moveMember`, which only `check-trackers` calls since the area page took the editing; `hooks/useTrackerGroups.js`), `boardTiles.js` (`rowReading`, `tileModel`, `goalTile`, `outlastsWeek`, `boardWeek`, `metricLines`, and `workoutRowWords` re-exported from `trackerPage.js`), `tileViews.js` (`TILE_VIEWS`, `tileViewOf`, `drawnTile`, `tileViewOptions`, `pickedView`: the picture its owner picked, D-56), `trackers.js` (`matchesQuery`, `archivedTracks`, `isSpaceDescriptor`), `dashboard.js`, `charts.js` |
 | Trends and Insights (P26, D-51) | `trend.js`, `insights.js`, `challengeLines.js` (§4.12; `scripts/check-insights.mjs`) |
 | A tracker's metrics (P8.2, D-26) | `trackerMetrics.js`, frozen with `units.js` and `figures.js` (`scripts/check-metrics.mjs`): `metricsOf`, `offersMetrics`, `deriveMetric`, `deriveMetrics`, `metricProblem`, `isBrokenMetric`, `metricKind`, `metricWindow`, the targets (`metricTargetScale`, `metricTargetSpec`, `metricTargetToDisplay`, `metricTargetToStored`, `metricTargetText`, `parsePace`), the editor's vocabulary (`metricOptions`, `metricCategories`, `withMetricOption`, `suggestedLabel`, `newMetric`, `PERIOD_OPTIONS`, `AGGREGATION_OPTIONS`, `MAX_METRICS`) and `cleanMetrics` (what a save writes) |
 | The substrates | `journal.js` (list), `dataset.js` (a workout's moving time too: `movingError`), `workout.js` (a form's workout mode, §4.9), `game.js` and `gameScorecard.js`, `project.js` and `projectSteps.js`, `timeTracking.js` and `timeEntry.js` (time) |
@@ -2838,7 +2855,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/profile/edit` | Edit profile | Shell |
 | `/profile/:actor`, `/profile/:actor/:tab` | someone's profile (`:actor` is a DID or a handle; tabs in `utils/friendsProfile.js#PROFILE_TABS`, with `followers` and `following`) | Shell |
 | `/profile/:actor/:nsid/:rkey/*` and `/space/:authority/:type/:skey/:did/:nsid/:rkey/*` | `app/RecordRoute.jsx` by `app/nav.js#recordTarget`: a tracker's page (`/history` its history, `/log` the page with the log sheet open, `/edit[/:section]` its settings), a challenge, an entry (the activity page), a folder (its area's page, `screens/area/Area.jsx`, D-27; someone else's opens their profile, and a folder with a suffix or in the `/space/…` form is not found), else not found; someone else's tracker read-only through `getRecordFromPds` | Shell |
-| `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/settings/delete-account` | Settings and its pages | Shell |
+| `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/settings/access`, `/settings/delete-account` | Settings and its pages | Shell |
 | `/notifications`, `/achievements`, `/leaderboard` | the pages under You (shown in Home while Home's page opened them: `nav.js#placeOf`, spec §10.51) | Shell |
 | `/sign-in`, `/create-account` | signed in, redirect to `/` (OAuth lands on the address sign-in started from) | |
 | anything else | NotFound | Shell |
@@ -3164,8 +3181,8 @@ viewer makes too, with no viewer DID.
 | Its metrics under the row (P8.2, D-26 B): up to three read-only lines (name, figure, target), then "and 2 more"; none that repeats the row's figure, is broken, or sits on an archived tracker, and none while the entries aren't loaded; on a form with a private column, none reading it until your private parts are read (P8.3, `wait`) | `utils/boardTiles.js#metricLines(t, entries, { now, running, liveSeconds, wait })` → `{ lines: [{ key, label, text, target }], more }` or null, over `trackerMetrics#deriveMetrics` and `trackerPage.js#figureSpec` (`where: 'row'`), `repeatsFigure`, `metricNothingWords`; drawn as `ui/TrackerRow`'s `details` (`screens/trackers/TrackerListRow.jsx`) | OFF |
 | Search name and description, empty-search state | `utils/trackers.js#matchesQuery` | |
 | Archived trackers reachable (collapsed) | `utils/trackers.js#archivedTracks` | |
-| Board tiles and inspector (desktop): each tracker drawn to fit, its goal's progress where the goal runs longer than a week, or as its owner picked (D-55) | `utils/tileViews.js#drawnTile` over `utils/boardTiles.js#tileModel`, `goalTile`, `boardWeek`; `analytics.*`, `deriveGoalStatus`, `charts.js`, `trend.js` (a picture's days); drawn by `shared/TilePicture.jsx` | OFF |
-| Edit on the board: every tile a button that opens its pictures, each the tracker's own tile; a pick applies at once (D-55) | `tileViews.js#tileViewOptions`, `pickedView`; `trackers/TileSheet.jsx`; `setTileView` | OFF |
+| Board tiles and inspector (desktop): each tracker drawn to fit, its goal's progress where the goal runs longer than a week, or as its owner picked (D-56) | `utils/tileViews.js#drawnTile` over `utils/boardTiles.js#tileModel`, `goalTile`, `boardWeek`; `analytics.*`, `deriveGoalStatus`, `charts.js`, `trend.js` (a picture's days); drawn by `shared/TilePicture.jsx` | OFF |
+| Edit on the board: every tile a button that opens its pictures, each the tracker's own tile; a pick applies at once (D-56) | `tileViews.js#tileViewOptions`, `pickedView`; `trackers/TileSheet.jsx`; `setTileView` | OFF |
 | Custom dashboards as extra boards (D-4); add, edit, reorder, delete charts. A linked board (`?board=<rkey>`) falls back to the default only after a whole load came back without it | §2.21; `utils/dashboard.js#widgetTile` over `charts.js#widgetModel`, `CHARTABLE`; `hooks/useDashboardBoard()` → `{ boards, dashboard, boardUri, setBoard, pending }`, `pending` the reason it isn't shown yet (`wait`, `offline`, `failed`) or null | OFF |
 | Share a board or a chart to Bluesky (P6.14): a board from its ⋯ (the public charts' figures, landing on your profile; offered while one may be posted), a chart from its sheet (under the picture; waits while the sheet holds changes) | `openBskyCompose` with `utils/shareBoard.js#boardSharePayload`, `chartSharePayload`; `utils/og.js` | NET |
 | A board's or a chart's post leaves out a chart whose figure reads a column (or a total, or a goal) that isn't public, or a row's private part (P8.3); a board's post names its tracker among those left out. The figure posted is worked out from the rows' public values | `shareBoard.js#chartHeldBack(widget, t, entries)`, `broadcastRows`; the OG card is built from the payload | NET |

@@ -1,5 +1,5 @@
 // How a tracker's tile on the board is drawn, when its owner has picked (pure;
-// D-55; spec §6 "Trackers, board", §10.60).
+// D-56; spec §6 "Trackers, board", §10.63).
 //
 // A tile starts as the drawing that fits what it tracks (boardTiles.js). Its
 // owner may pick another for it on the board, kept as the tracker's own

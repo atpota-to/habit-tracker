@@ -564,9 +564,9 @@ artboard.
   fit what it tracks: bars for a weekly amount, a ring for a daily count, day
   boxes for a yes/no streak, a line for a rating, the last session for a
   workout, the last note for a list, a trend line for a measurement, and the
-  goal's progress for a total that runs longer than a week (D-55). D5, DD3.
+  goal's progress for a total that runs longer than a week (D-56). D5, DD3.
   Its owner may pick another picture for it ("Trackers, board" in §6).
-  `badge` is a small ink disc over its top right corner (§10.62).
+  `badge` is a small ink disc over its top right corner (§10.63).
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
   A tracker's own tile leads its name with the tracker's emoji (`mark`; the
   artboards drew none), and its meta gives way before the name wraps. A name
@@ -689,7 +689,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by area (what you get without asking, D-53, where D4 draws check-ins; someone with no areas gets one plain list), or by check-in (`?group=checkin`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4); Edit, then a tile, to pick how it is drawn (D-55, not drawn: §10.62) |
+| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4); Edit, then a tile, to pick how it is drawn (D-56, not drawn: §10.63) |
 | Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.56); its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
@@ -713,6 +713,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
 | Terms and privacy | not drawn (§10.41) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-40) |
 | Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
+| People with full access | not drawn (§10.62) | `/settings/access` | For an admin alone (D-55): who has everything a supporter has without paying, and adding, changing and removing them |
 | Blocked accounts | not drawn | `/settings/blocked` | |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
@@ -2554,6 +2555,25 @@ Just you).
     Patreon"); alone, it is the button. For 30 days after support ends the
     sheet gives the day the limits apply from, over the card. Offline the
     buttons are off and a line says why.
+  - **Someone who doesn't pay** (D-55) has what a supporter has, and nothing
+    thanks them for paying. The sheet says how they came by it ("Everything a
+    supporter has comes with your Anisota membership. Thank you.", "You’ve been
+    given everything a supporter has.") and offers nothing to manage; Settings'
+    row reads "Anisota member" or "Full access" where it says "Supporter"; the
+    sheet behind their own badge doesn't say they support the app. Anyone else
+    who presses that badge reads what every supporter's says.
+  - **People with full access** (D-55; `/settings/access`), a row in Settings
+    under Support the app for an admin and nobody else, never on You. The list:
+    a row a person, admins first and then by name, with "Admin" the only value a
+    row carries, since the page says the rest. Under it Add people (the primary)
+    and how many Anisota members have it too. A press on a person opens their
+    sheet: two choice cards (Full access; Admin), Remove with what it does, and
+    Save; a change or a removal toasts with Undo. The only admin is locked, with
+    the reason in place of the buttons. Add people is the people search every
+    invite uses, the same two cards, and one line: a badge shows beside their
+    name, and they aren't told. A list that didn't load says so with Try again;
+    someone who isn't an admin, or has just taken themselves off, is told so and
+    shown none of it.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -4511,7 +4531,22 @@ accessibility, product and privacy, a first-time user) led to:
     - **Logged figures keep what they were**, so a day's 12.4 and 12.4 read
       "12" each and "25" together.
     - **Not in the iOS app** (iOS spec 00, I-155).
-62. **How a tile is drawn is yours to pick** (D-55, the owner, 2027-01-01,
+62. **Full access without paying** (D-55; the owner, 2027-01-01). Not drawn:
+    the page, its two sheets, and the words of the Support sheet, its row and
+    the badge for someone who doesn't pay (§6 "Free limits and Support the
+    app"). What it leaves open:
+    - **The public badge is the only sign of it.** Nothing tells someone they
+      were added. The Support sheet says it when they open it.
+    - **Who added whom isn't shown**, nor kept: the row has when, and the role.
+    - **An Anisota member isn't on the list**, only counted under it, so an
+      admin who looks for one there finds a number. They can be added as well,
+      and then keep access when the membership ends.
+    - **A membership and its badge.** An Anisota member who has used Ethogram
+      shows as a supporter here whether or not they would choose to. The badge
+      says nothing of Anisota, and Anisota's own lists of its members are public.
+    - **Moderators are another list** where a branch has them (the backend's
+      own setting), not a role here.
+63. **How a tile is drawn is yours to pick** (D-56, the owner, 2027-01-01,
     with a phone shot of the board holding Films and Books, "0 of 24 films",
     each over seven empty bars). No artboard: built from D5's and DD3's
     tiles.
@@ -4549,4 +4584,4 @@ accessibility, product and privacy, a first-time user) led to:
     - **Nothing for a tile's size or place.** Edit picks a picture; the
       order is the area's or the check-in's.
     - **At 320px a half tile's twelve letters nearly touch.**
-    - **Not in the iOS app** (iOS spec 00, I-156).
+    - **Not in the iOS app** (iOS spec 00, I-157).

@@ -11,7 +11,12 @@
  * equal (scripts/check-appstore.mjs runs the vectors through the JS and
  * checks sql/027's rule text against these constants; it runs no SQL).
  *
- * Writes go through the SQL function trackerapp_apply_entitlement, which
+ * Two kinds of row pay nothing and count all the same (sql/037, D-55): 'grant',
+ * full access given by hand (lib/access.js), and 'anisota', an active paid
+ * membership of Anisota, which is no row of ours but one made here from the
+ * view trackerapp_anisota_members as it is read.
+ *
+ * Payments are written through the SQL function trackerapp_apply_entitlement, which
  * applies an event only when it is at least as new as the stored one
  * (`signed_at`), so retried and out-of-order Stripe events and App Store
  * notifications can't move a row backwards. `mergeEntitlement` is its JS
@@ -27,6 +32,7 @@
  */
 
 const ENTITLEMENTS_TABLE = 'trackerapp_supporter_entitlements';
+const ANISOTA_VIEW = 'trackerapp_anisota_members';
 // Mirrors the view's `interval '1 day'`: an App Store renewal lands a little
 // after the old period ends, and a late notification shouldn't blink the badge.
 const EXPIRY_SLACK_MS = 24 * 60 * 60 * 1000;
@@ -37,9 +43,13 @@ const SIGNED_AT_SLACK_MS = 5 * 60 * 1000;
 // whatever its last event said (Apple retries a payment for 60 days).
 const OVERDUE_MS = 60 * 24 * 60 * 60 * 1000;
 const PROVIDERS = ['apple', 'patreon', 'stripe'];
+// What counts and costs nothing here. Never written by a payment's event.
+const GIVEN = ['anisota', 'grant'];
 const STATES = ['active', 'grace', 'billing_retry', 'expired', 'refunded', 'revoked', 'inactive'];
 const SUPPORTER_READ_FAILED = 'SUPPORTER_READ_FAILED';
 const SUPPORTER_WRITE_FAILED = 'SUPPORTER_WRITE_FAILED';
+// PostgREST's for a table it doesn't know, and Postgres's own.
+const NO_SUCH_TABLE = ['PGRST205', '42P01'];
 
 const ms = (v) => (v == null ? null : typeof v === 'number' ? v : Date.parse(v));
 const iso = (v) => (v == null ? null : new Date(ms(v)).toISOString());
@@ -65,6 +75,9 @@ function isActiveNow(row, nowMs) {
 // Not over: what 028 answers as `support` when an account is deleted.
 const LIVE_STATES = ['active', 'grace', 'billing_retry'];
 
+/** Access nobody pays this app for: nothing to manage, cancel or bill. */
+const isGiven = (row) => GIVEN.includes(row?.provider);
+
 /**
  * What still bills this DID, or may: every row not over, in any environment
  * (a reviewer's Sandbox purchase too), whether or not it lights the badge.
@@ -74,7 +87,7 @@ const LIVE_STATES = ['active', 'grace', 'billing_retry'];
  */
 function billingOf(rows, nowMs) {
   return (rows || [])
-    .filter((r) => r && r.did != null && LIVE_STATES.includes(r.state) && (r.expires_at == null || ms(r.expires_at) > nowMs - OVERDUE_MS))
+    .filter((r) => r && r.did != null && !isGiven(r) && LIVE_STATES.includes(r.state) && (r.expires_at == null || ms(r.expires_at) > nowMs - OVERDUE_MS))
     .map((r) => ({ provider: r.provider, renews: r.will_renew ?? null, until: iso(r.expires_at) }));
 }
 
@@ -103,25 +116,47 @@ function supportEndedAt(rows, nowMs) {
 }
 
 const newestFirst = (a, b) => (ms(b.updated_at) || 0) - (ms(a.updated_at) || 0);
+// What is paid for here before what is given, each newest first: support
+// someone pays for is the one they may need to change.
+const paidFirst = (a, b) => (isGiven(a) ? 1 : 0) - (isGiven(b) ? 1 : 0) || newestFirst(a, b);
 
 /**
  * The status endpoint's `supporter` for one DID's rows:
  *   null                                        no row at all
  *   { active:false, tier, source, sources:[] }  rows, none active (latest row's tier and provider)
  *   { active:true, tier, source, sources }      the most recently updated active row's tier
- *                                               and provider; `sources` every active provider
+ *                                               and provider, one that is paid for before one
+ *                                               that is given; `sources` every active provider
  * Each with `endedAt` (supportEndedAt), null while active.
  */
 function supporterUnion(rows, nowMs) {
   const list = (rows || []).filter((r) => r && r.did != null);
   if (!list.length) return null;
-  const active = list.filter((r) => isActiveNow(r, nowMs)).sort(newestFirst);
+  const active = list.filter((r) => isActiveNow(r, nowMs)).sort(paidFirst);
   if (!active.length) {
     const last = [...list].sort(newestFirst)[0];
     return { active: false, tier: last.tier || null, source: last.provider, sources: [], endedAt: supportEndedAt(list, nowMs) };
   }
-  const sources = PROVIDERS.filter((p) => active.some((r) => r.provider === p));
+  const sources = [...PROVIDERS, ...GIVEN].filter((p) => active.some((r) => r.provider === p));
   return { active: true, tier: active[0].tier || null, source: active[0].provider, sources, endedAt: null };
+}
+
+/** May this DID change who has full access? Its own grant says so, while it counts. */
+const isAdmin = (rows) => (rows || []).some((r) => r && r.provider === 'grant' && r.did != null && r.state === 'active' && r.tier === 'admin');
+
+/** A row of trackerapp_anisota_members as an entitlement: one that ended counts from then (supportEndedAt). */
+function anisotaRow(member) {
+  if (!member || !member.did) return null;
+  return {
+    provider: 'anisota',
+    external_id: member.did,
+    did: member.did,
+    state: member.active === true ? 'active' : 'inactive',
+    tier: member.tier || null,
+    counts: true,
+    signed_at: member.changed_at || null,
+    updated_at: member.changed_at || null,
+  };
 }
 
 /**
@@ -224,7 +259,7 @@ function liveStore(getClient = null) {
       if (e && e.code === SUPPORTER_READ_FAILED) throw code === SUPPORTER_READ_FAILED ? e : coded(code, e.message);
       throw coded(code, (e && e.message) || 'request threw');
     }
-    if (out.error) throw coded(code, out.error.message);
+    if (out.error) throw Object.assign(coded(code, out.error.message), { db: out.error.code });
     return out.data;
   };
   return {
@@ -255,6 +290,20 @@ function liveStore(getClient = null) {
       return Array.isArray(data) ? data : [];
     },
     /**
+     * This DID's Anisota membership as an entitlement, or null: no membership,
+     * or a database without sql/037, where nobody has access through it.
+     */
+    async anisotaFor(did) {
+      let data;
+      try {
+        data = await run(SUPPORTER_READ_FAILED, (supabase) => supabase.from(ANISOTA_VIEW).select('did, tier, active, changed_at').eq('did', did).limit(1));
+      } catch (e) {
+        if (NO_SUCH_TABLE.includes(e.db)) return null;
+        throw e;
+      }
+      return anisotaRow(Array.isArray(data) ? data[0] : null);
+    },
+    /**
      * The live Stripe rows with no account: subscriptions of deleted accounts
      * still to cancel (lib/stripe.js#cancelUnowned), the longest waiting first.
      * Never 016's 'legacy:<did>' rows, which name no subscription.
@@ -282,23 +331,37 @@ function liveStore(getClient = null) {
   };
 }
 
-/** `{ rows, supporter }` for a DID; throws SUPPORTER_READ_FAILED when it couldn't ask. */
+/**
+ * `{ rows, supporter }` for a DID, its Anisota membership among the rows;
+ * throws SUPPORTER_READ_FAILED when it couldn't ask. A membership that couldn't
+ * be read matters only where nothing else already counts.
+ */
 async function readSupport(did, { store = liveStore(), nowMs = Date.now() } = {}) {
   if (!did) return { rows: [], supporter: null };
-  const rows = await store.forDid(did);
+  const [own, member] = await Promise.all([
+    store.forDid(did),
+    store.anisotaFor ? store.anisotaFor(did).then((row) => ({ row }), (error) => ({ error })) : { row: null },
+  ]);
+  if (member.error && !own.some((r) => isActiveNow(r, nowMs))) throw member.error;
+  const rows = member.row ? [...own, member.row] : own;
   return { rows, supporter: supporterUnion(rows, nowMs) };
 }
 
 module.exports = {
   ENTITLEMENTS_TABLE,
+  ANISOTA_VIEW,
   EXPIRY_SLACK_MS,
   OVERDUE_MS,
   SIGNED_AT_SLACK_MS,
   PROVIDERS,
+  GIVEN,
+  NO_SUCH_TABLE,
   STATES,
   SUPPORTER_READ_FAILED,
   SUPPORTER_WRITE_FAILED,
   isActiveNow,
+  isAdmin,
+  anisotaRow,
   billingOf,
   supportEndedAt,
   supporterUnion,
