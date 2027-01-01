@@ -186,7 +186,7 @@ private struct FriendsScreen: View {
 
     @ViewBuilder private func content(_ now: Date) -> some View {
         if scope == .discover {
-            DiscoverSection(model: discover, now: now, gap: layout == .phone ? 10 : 14)
+            DiscoverSection(model: discover, gap: layout == .phone ? 10 : 14)
         } else {
             FriendsFeedSection(model: feed, finder: finder, now: now, moderation: moderation, find: find).id(scope)
         }

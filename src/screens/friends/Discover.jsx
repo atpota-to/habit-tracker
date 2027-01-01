@@ -3,21 +3,25 @@
 // none of their entries, your default visibility, D-20).
 //
 // A search by name, the kind of tracker (D7's words), most saved or newest,
-// and "Show more". Each tile says what the tracker tracks before you copy it
-// ("An amount · 20 km a week", its description) and whose it is, with
-// Report in its More menu. The AppView serves the list: while it is unset
+// and "Show more". Each tile leads with the tracker's emoji and name, says
+// what kind it is ("An amount", "A form") and whose it is, and nothing of
+// its goal, its description or its owner's figures, with Report in its
+// More menu. A press on the tile opens its sheet (DiscoverSheet.jsx): the
+// description, the goal and how it is set up, before you copy it. The
+// AppView serves the list: while it is unset
 // the tab says Discover is coming online; set but not yet answering, an
 // empty list hedges; offline says so; a failed read says so with Try again.
 //
 // `filters` and `onFilters` are held by Friends, so a search survives a
 // switch to Following and back.
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { Button, Empty, Icons, Loading, Menu, SearchField, Select, Skeleton } from '../../ui'
 import { useFriendsDiscover } from '../../hooks/useFriendsDiscover.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
-import { DISCOVER_KINDS, discoverLine, tileNames, trackerTile } from '../../utils/friendsProfile.js'
+import { DISCOVER_KINDS, discoverTile, tileNames } from '../../utils/friendsProfile.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import PublicTiles from '../profile/PublicTiles.jsx'
+import DiscoverSheet from './DiscoverSheet.jsx'
 import { reportItem } from '../moderation/items.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import s from './Friends.module.css'
@@ -30,19 +34,7 @@ const SORTS = [
 ]
 const KIND_OPTIONS = DISCOVER_KINDS.map((k) => ({ value: k.value, label: k.label }))
 
-/** What the tile says under its title: what it tracks, its description, whose it is. */
-function TileWords({ row }) {
-  const description = String(row.record?.description || row.description || '').trim()
-  return (
-    <span className={s.discWords}>
-      <span className={s.discWhat}>{discoverLine(row)}</span>
-      {description && <span className={s.discDesc}>{description}</span>}
-      {row.handle && <span className={s.discBy}>@{row.handle}</span>}
-    </span>
-  )
-}
-
-export default function Discover({ now, mod, filters = DISCOVER_DEFAULTS, onFilters }) {
+export default function Discover({ mod, filters = DISCOVER_DEFAULTS, onFilters }) {
   const headId = useId()
   const f = { ...DISCOVER_DEFAULTS, ...filters }
   const set = (patch) => onFilters?.({ ...f, ...patch })
@@ -50,6 +42,9 @@ export default function Discover({ now, mod, filters = DISCOVER_DEFAULTS, onFilt
   const viewerDid = useAuth().session?.did || null
   const av = useFriendsAppView()
   const narrowed = !!f.search.trim() || f.kind !== 'all'
+  // The tile whose sheet is open, by its tracker's uri.
+  const [detail, setDetail] = useState(null)
+  const detailRow = detail ? d.items.find((row) => row.uri === detail) || null : null
 
   let content
   if (d.status === 'dark') {
@@ -83,7 +78,7 @@ export default function Discover({ now, mod, filters = DISCOVER_DEFAULTS, onFilt
     content = (
       <Loading label="Loading trackers to discover" className={s.tileSkeletons}>
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} height={150} radius={24} />
+          <Skeleton key={i} height="var(--tile-skeleton-h)" radius={24} />
         ))}
       </Loading>
     )
@@ -105,11 +100,20 @@ export default function Discover({ now, mod, filters = DISCOVER_DEFAULTS, onFilt
     // Several people's Run side by side: each button names whose it is.
     const names = tileNames(d.items, { ownerOf: (row) => (row.handle ? `@${row.handle}` : '') })
     const tiles = d.items.map((row, i) => {
-      const tile = trackerTile(row, [], now)
+      const tile = discoverTile(row)
       const collection = splitAtUri(row.uri)?.collection || undefined
       const report = mod ? reportItem({ type: 'tracker', uri: row.uri, did: row.did, collection, handle: row.handle, label: tile.title }, viewerDid, 'Report this tracker') : null
-      const meta = report ? <Menu label={`More: report ${names[i]}`} items={[report]} /> : undefined
-      return { row, tile, copy: d.savedCopy(row.uri), meta, note: <TileWords row={row} />, name: names[i] }
+      const menu = report ? <Menu label={`More: report ${names[i]}`} items={[report]} /> : undefined
+      return {
+        row,
+        tile,
+        copy: d.savedCopy(row.uri),
+        menu,
+        byline: row.handle ? `@${row.handle}` : undefined,
+        name: names[i],
+        onSelect: () => setDetail(row.uri),
+        linkLabel: `${names[i]}, ${tile.note}. See what it tracks`,
+      }
     })
     content = (
       <>
@@ -150,6 +154,7 @@ export default function Discover({ now, mod, filters = DISCOVER_DEFAULTS, onFilt
       </h2>
       {tools}
       {content}
+      <DiscoverSheet row={detailRow} copy={detailRow ? d.savedCopy(detailRow.uri) : null} onClose={() => setDetail(null)} />
     </section>
   )
 }

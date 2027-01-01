@@ -214,28 +214,29 @@
 }
 
 /* A tile's place while their trackers read: a landed tile's height (its
-   figure, words and Track this too: 182px in the phone's two columns, 186px
-   in the desktop Board's three), read by each block's height. */
+   emoji, name, figure, words and Track this too: 212px in the phone's two
+   columns, 216px in the desktop Board's three), read by each block's
+   height. */
 .tileSkeletons {
-  --tile-skeleton-h: 182px;
+  --tile-skeleton-h: 212px;
 }
 
 @media (min-width: 1000px) {
   .tileSkeletons {
-    --tile-skeleton-h: 186px;
+    --tile-skeleton-h: 216px;
   }
 }
 
-/* Signed out a tile has no action (PublicTiles): its figure and words alone,
-   106px on a phone and 110px on desktop (a list's three-line quote sets the
-   row). */
+/* Signed out a tile has no action (PublicTiles): its emoji, name, figure
+   and words alone, 160px on a phone and 164px on desktop (a list's
+   three-line quote sets the row). */
 .tileSkeletons.tileSkeletonsBare {
-  --tile-skeleton-h: 106px;
+  --tile-skeleton-h: 160px;
 }
 
 @media (min-width: 1000px) {
   .tileSkeletons.tileSkeletonsBare {
-    --tile-skeleton-h: 110px;
+    --tile-skeleton-h: 164px;
   }
 }
 

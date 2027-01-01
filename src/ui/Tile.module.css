@@ -49,12 +49,67 @@
   box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--ink);
 }
 
+/* The emoji's row (D-37): the tracker's emoji on a surface chip, as the
+   action's pill is, and the corner control level with it. */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-width: 0;
+  margin-bottom: 10px;
+}
+
+.icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-segment);
+  background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The corner control (a More menu). Its 44px target is centred on the row
+   it sits in and reaches into the tile's padding: a 22px icon's marks start
+   3px inside its box, so 14px out puts the dots, not the box, on the
+   content's edge. Above the title's hit area, and above the next tile's
+   action while its menu is open. */
+.control {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: inline-flex;
+  margin: calc((40px - var(--target)) / 2) -14px calc((40px - var(--target)) / 2) 0;
+  color: var(--l-ink);
+}
+
+.control:has([aria-expanded='true']) {
+  z-index: 3;
+}
+
 .head {
+  --title-lh: var(--lh-row-sm);
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--s-2);
   min-width: 0;
+}
+
+.head[data-title='lg'] {
+  --title-lh: var(--lh-section);
+}
+
+/* With no emoji the control shares the title's row, centred on its first
+   line. */
+.head:has(> .control) {
+  align-items: flex-start;
+}
+
+.head > .control {
+  margin-block: calc((var(--title-lh) - var(--target)) / 2);
 }
 
 .name {
@@ -70,6 +125,19 @@
   line-height: var(--lh-row-sm);
   font-weight: var(--fw-heavy);
   overflow-wrap: anywhere;
+}
+
+/* The tile's own heading (Discover, a profile): the display face at the
+   section size, two lines at most so a long name never grows the row. */
+.head[data-title='lg'] .title,
+.head[data-title='lg'] .titleLink {
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .titleLink {
@@ -167,12 +235,27 @@
   color: var(--l-ink-deep);
 }
 
+/* Whose it is, held at the foot above the action. */
+.byline {
+  margin-top: auto;
+  padding-top: var(--s-2);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+
 .foot {
   margin-top: auto;
   padding-top: var(--s-2);
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+.byline + .foot {
+  margin-top: 0;
 }
 
 .foot[data-action] {

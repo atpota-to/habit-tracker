@@ -48,7 +48,13 @@ public enum NewTrackerStep: String, Sendable, Hashable, Codable, CaseIterable {
 /// Path builders, and the constants they start from.
 public enum Paths {
     public static let homePath = "/"
-    public static let trackersPath = "/trackers"
+    /// Trackers, the list: the place's other view, and the only one that
+    /// draws archived trackers and where areas are made.
+    public static let listPath = "/trackers"
+    /// The Trackers place's own page, where its tab and every plain way to
+    /// Trackers go: the board (web D-39; it was the list). Both views keep the
+    /// address they had.
+    public static let trackersPath = boardPath
     /// `AREAS_PATH`: Trackers grouped by area, where an area's page goes back to.
     public static let areasPath = "/trackers?group=folder"
     public static let boardPath = "/trackers/board"
@@ -393,7 +399,7 @@ public enum RouteParser {
         case "feed": return Paths.friendsPath
         case "challenges": return segs.count == 2 && segs[1] == "new" ? Paths.newChallengePath : Paths.groupsPath
         case "insights": return Paths.boardPath
-        case "folder": return Paths.trackersPath
+        case "folder": return Paths.listPath
         case "log", "quick-log": return Paths.homePath
         case "record", "sign-in", "create-account": return alone ? Paths.homePath : nil
         default: return nil

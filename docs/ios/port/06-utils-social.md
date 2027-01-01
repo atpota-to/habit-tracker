@@ -440,8 +440,10 @@ One line per export: `name(signature)`: purpose. "→" is the return.
 - `trackerTile(row, entries, now, { partial })` → `{ uri, color, title, value, unit, note, quote }`
   (a measured amount in the viewer's units; a workout's week distance or count).
 - `kindWords(row)` → "Yes or no", "A count", …, "A workout".
-- `goalPhrase(row)` → "20 km a week", … | '' (a measured amount in the viewer's units).
-- `discoverLine(row)` → "An amount · 20 km a week".
+- `discoverTile(row)` → a Discover tile: `trackerTile`'s `uri`, `color`, `emoji` and `title`, `note` its `kindWords`,
+  and nothing else (no goal, no description, no figure, no quote).
+- `discoverDetails(row, { now })` → a Discover tile's sheet: the tile's base, the tracker's `description`, and
+  `rows` (`kind`, `goal`, then `columns`, `categories`, `choices` or `steps`).
 - `DISCOVER_KINDS` (11 rows: A form and A workout split the dataset by `mode`).
 - `matchesKind(row, kindValue)` → bool.
 - `tileLabel(tile)` → "Run, 32.1 km this week".
@@ -875,7 +877,7 @@ The JS reads records through optional chaining and `||` defaults, so missing,
 `null` and `''` usually behave the same. The Swift ports read the 01-model
 lenses and must apply the **same default at the same place**; the spec below
 says which (`v.name || 'Untitled'` vs `?? 'a tracker'` etc.). Where the JS
-distinguishes `undefined` from `null` (`?? 0` in `goalPhrase`, `typeof
+distinguishes `undefined` from `null` (`typeof
 likeCount === 'number'` in `hasCounts`, `actorSupporter` booleans), so does
 Swift (`Optional` vs a value).
 
@@ -1552,45 +1554,46 @@ project → `'A project'`, game → `'A game'`; else by
 method (`inputMethod || (categories array ? 'clock' : null)`): toggle →
 `'Yes or no'`, counter → `'A count'`, rating → `'A rating'`, else `'An amount'`.
 
-**`goalPhrase(row)`**:
+**`discoverTile(row)`** = `{ ...tileBase(row), note: kindWords(row) }`, where
+`tileBase(row)` is what `weekTile` starts from too: `{ uri: row.uri || null,
+color: labelOf(v.color) || 'grey', emoji: emojiFor({ substrate, value: v.name ?
+v : { ...v, name: row.name } }), title: v.name || row.name || 'A tracker',
+value: null, unit: '', note: '', quote: null }`. A Discover tile says what
+kind of tracker it is and nothing of its goal, its description, its columns or
+its steps (web spec §10.46; the owner, 2026-12-31). It takes no entries, no
+clock, no locale and no viewer. `discoverLine`, which printed "An amount · 20
+km a week", is gone from the web and from here, and `goalPhrase`, which gave
+it the goal, from here: the web keeps it for a link preview's tracker card
+(`pagePreview.js`, D-44), which this app doesn't draw.
 
-```
-PER = { day: 'a day', daily: 'a day', week: 'a week', weekly: 'a week', month: 'a month', monthly: 'a month', year: 'a year', yearly: 'a year' }
-project → n = milestones count; n ? `${n} ${n === 1 ? 'step' : 'steps'}` : ''
-g = v.goal; !g || !g.type → ''
-g.basis && basis not in {value, count} → ''
-time = substrate === 'time'; scale = number ? v.scale || 0 : 0; unit = number ? v.unit || row.unit || '' : ''
-t = { uri: row.uri, value: v }                                                        // new
-amount(raw):
-    time → formatDurationPadded(max(0, jsRound(Number(raw) || 0)))
-    n = fmt(fromStored(Number(raw) || 0, scale), scale).replace(/\.0+$/, '')   // "12.0" → "12", "10.50" stays
-                                                                          // iOS (I-28): only on toFixed's own text; the JS turns de-DE's "1.000" into "1"
-    substrate === 'list' || basis === 'count' → `${n} ${Number(raw) === 1 ? 'entry' : 'entries'}`
-    m = number ? goalFigure(t, g, Number(raw) || 0, { trim: true }) : null; m != null → m   // new (07)
-    unit ? `${n} ${unit}` : n
-freq = g.cadence?.frequency || 'daily'
-streak → times = Number(timesPerPeriod) || 1; per = PER[freq] || 'a day'
-         times > 1 ? `${times} times ${per}` : `every ${per minus leading "a "}`
-range  → `${amount(g.min ?? 0)} to ${amount(g.max ?? 0)}`
-limit  → `under ${amount(g.targetValue ?? 0)} ${PER[freq] || 'a day'}`
-reach  → agg = g.aggregation || 'latest'; target = amount(g.targetValue ?? 0)
-         latest → (!g.period || g.period === 'day') ? `${target} a day` : target
-         mean   → `${target} on average`
-         period 'rolling' → `${target} over ${Number(g.rollingWindowDays) || 7} days`
-         PER[period] → `${target} ${PER[period]}`; else `${target} in all`
-```
+**`discoverDetails(row, { now = new Date() })`** (web spec §10.46; the owner,
+2026-12-31): what a press on a Discover tile opens, what Track this too would
+copy, said before you copy it. `v = row.record || {}`, `substrate = row.kind ||
+v.substrate || 'number'`. It returns `{ ...tileBase(row), description, rows }`:
 
-(new) A measured amount's goal reads in the reader's units, trimmed as a
-target is (`"20 km a week"`, `"12.43 mi a week"`, `"3.11 mi to 6.21 mi"`,
-`"under 1.86 mi a day"`); the count branch comes first, so a count never
-converts. The row's `uri` names its owner (their pin; everyone else their
-own system).
+- `description` = `String(v.description || row.description || '').trim()` (as
+  `weekTile`'s fallback reads it).
+- `rows`, each `{ key, label, value, wide? }`, in this order:
+  1. `{ kind, 'Kind', kindWords(row) }`, always.
+  2. `{ goal, 'Goal', goalRowWords({ uri, substrate, value: v }, { now }) }`
+     (04's `trackerPage.js#goalRowWords`, the Goal row of someone else's
+     tracker page: "20 km a week", "Every day", "30m a day", "No goal"), unless
+     it is `null`, which it is for a project.
+  3. By substrate, a list of names joined with `', '` and marked `wide: true`,
+     left out when it has none: `dataset` → `{ columns, 'Columns' }` from
+     `v.fields`, each `f?.label || f?.key`; `time` → `{ categories,
+     'Categories' }` from `v.categories`; `list` → `{ choices, 'Choices' }` from
+     `v.vocabulary`. A name is `String(x ?? '').trim()`, an empty one dropped;
+     a list that is no array is empty.
+  4. `project` → `{ steps, 'Steps', String(v.milestones.length) }` when
+     `v.milestones` is an array with any.
 
-Quirks to keep: a list reach with `basis: 'count'` and no aggregation reads
-`"30 entries a day"` (aggregation defaults to `latest`); `.0+$` only strips
-when every fraction digit is zero, and only with `.` as the decimal mark.
-
-**`discoverLine(row)`** = `[kindWords, goalPhrase].filter(Boolean).join(' · ')`.
+`wide` marks a list of names, which reads under its label rather than beside
+it. Everything is the public record's: nothing of the owner's entries. A form
+column kept in its owner's private space is named, since its name is in the
+public record (`FIELD_PRIVACY_NOTES.private`: "Its name and goal stay in the
+public record.") and comes with the copy. A game says only its kind and its
+goal; a number tracker's unit shows only in its goal.
 
 **`DISCOVER_KINDS`** (verbatim, order kept):
 
@@ -4033,8 +4036,10 @@ public enum FriendsProfile {
     public static func trackerTile(_ row: DiscoveryRow, entries: [EntryRef], now: Date, partial: Bool = false,
                                    dates: Dates, locale: Locale, viewer: UnitsViewer) -> TrackerTile
     public static func kindWords(_ row: DiscoveryRow) -> String
-    public static func goalPhrase(_ row: DiscoveryRow, locale: Locale, viewer: UnitsViewer) -> String
-    public static func discoverLine(_ row: DiscoveryRow, locale: Locale, viewer: UnitsViewer) -> String
+    public static func discoverTile(_ row: DiscoveryRow) -> TrackerTile
+    /// `tile` is `tileBase(row)`; a row's `isWide` is the web's `wide`.
+    public static func discoverDetails(_ row: DiscoveryRow, now: Date, cal: JSCalendar, locale: Locale,
+                                       viewer: UnitsViewer) -> DiscoverDetails
     public static func matchesKind(_ row: DiscoveryRow, kind: String) -> Bool
     public static func tileLabel(_ tile: TrackerTile?) -> String
     public static func tileNames(_ rows: [DiscoveryRow], titleOf: ((DiscoveryRow) -> String?)? = nil,
@@ -5542,15 +5547,34 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   an entry only on 2026-10-11 (before Monday) → `value nil, note ""`; a project `[done, done linked, open]` → `("1", "of 3 steps")`;
   a list whose only text is a title `" T "` → quote `{T, 2026-10-01}`. Mira's Sleep (five nights averaging 26400 s) →
   `("7h 20m", "average this week")` (check-preview-social gap).
-- `discoverLine`: Run → `An amount · 20 km a week`; Water → `A count · 8 glasses a day`; Meditate → `Yes or no · every day`;
-  Mood → `A rating`; Reading → `Time spent`; Garden log → `Notes`; Kitchen reno → `A project · 9 steps`; Strength starts `A form`.
-- `goalPhrase` (computed): `{km s1, reach sum 200 week}` → `20 km a week`; `{glasses, reach 8}` → `8 glasses a day`;
-  `{reach 8 period week}` → `8`; `{h, reach mean 7}` → `7 h on average`; `{sum rolling 7}` → `7 over 7 days`;
-  `{sum rolling 14 days}` → `7 over 14 days`; `{sum 7}` → `7 in all`; `{sum period decade}` → `7 in all`; `{streak}` → `every day`;
-  `{streak weekly ×3}` → `3 times a week`; `{streak monthly}` → `every month`; `{coffees, limit 2}` → `under 2 coffees a day`;
-  `{limit 2 weekly}` → `under 2 coffees a week`; time `{range 25200…32400}` → `7h to 9h`; time `{reach 3600 sum day}` → `1h a day`;
-  list `{reach 30 count}` → `30 entries a day`; dataset `{reach 1 count}` → `1 entry a day`; dataset `{basis field}` → `""`;
-  project 2 / 1 / 0 steps → `2 steps` / `1 step` / `""`; `{km s2, reach 1050}` → `10.50 km a day`; `{km s1, reach 123456}` → `12,345.6 km a day`.
+- `discoverTile(row).note`: Run → `An amount`; Water → `A count`; Meditate → `Yes or no`; Mood → `A rating`;
+  Reading → `Time spent`; Garden log → `Notes`; Kitchen reno → `A project`; Strength → `A form`. For every fixture tracker
+  its `note` is `kindWords(row)`, its `value` nil, its `unit` `""`, its `quote` nil, and its `uri`, `color`, `emoji` and
+  `title` are `trackerTile(row, [])`'s. Run with a description `Easy miles, most days` (on the row and in the record):
+  `trackerTile(row, []).note` → `Easy miles, most days`, `discoverTile(row).note` → `An amount`
+  (check-friends "Discover: what kind of tracker it is").
+- `discoverDetails(row).rows` as `[key, label, value, wide]`, each row `{ uri at://did:plc:mira/app.ethogram.<kind>/3k,
+  did, handle mira.test, kind, name, record }` (check-friends "Discover: a tile’s sheet"; Node 22):
+  - number `{Run, description "  Easy miles, most days ", value, km, scale 1, goal reach 200 sum weekly}` →
+    `[[kind, Kind, An amount, false], [goal, Goal, 20 km a week, false]]`, `description` `Easy miles, most days`; its
+    `title`, `emoji` and `color` are `discoverTile(row)`'s.
+  - number `{Meditate, toggle, goal streak daily}` → row 1 `[goal, Goal, Every day, false]`; `{Mood, rating}` →
+    `[[kind, Kind, A rating, false], [goal, Goal, No goal, false]]`.
+  - dataset `{Climbing, fields [{route, Route}, {grade, " Grade "}, {attempts}, {sent, label ""}, {label "", key ""}, "x",
+    {weight, Weight, visibility private}]}` → `[[kind, Kind, A form, false], [goal, Goal, No goal, false],
+    [columns, Columns, "Route, Grade, attempts, sent, Weight", true]]`.
+  - dataset `{Running, entryMode workout, sport run, fields [{distance, Distance}, {moving, Moving time}]}` →
+    `[…A workout…, …No goal…, [columns, Columns, "Distance, Moving time", true]]`.
+  - time `{Reading, clock, categories [Fiction, " ", Non-fiction], goal reach 1800 sum daily}` →
+    `[[kind, Kind, Time spent, false], [goal, Goal, 30m a day, false], [categories, Categories, "Fiction, Non-fiction", true]]`.
+  - list `{Weather, choice, vocabulary [Sun, Rain]}` → row 2 `[choices, Choices, "Sun, Rain", true]`; list
+    `{Garden log, note}` with the row's `description` `Two beds and a lot of hope.` → `[[kind, Kind, Notes, false],
+    [goal, Goal, No goal, false]]` and that `description`.
+  - project `{Kitchen reno, milestones ×3}` → `[[kind, Kind, A project, false], [steps, Steps, 3, false]]`; `{Shed}` →
+    `[[kind, Kind, A project, false]]`; game `{Darts, roundFields [Points]}` → `[[kind, Kind, A game, false],
+    [goal, Goal, No goal, false]]`.
+  - For every fixture tracker `rows[0]` is `[kind, …, discoverTile(row).note]`, and `value`, `unit` and `quote` are
+    nil, `""` and nil.
 - `kindWords` for `[{}, toggle, counter, rating, timer, kind time, kind game, record.substrate list, {categories: []}]` →
   `[An amount, Yes or no, A count, A rating, An amount, Time spent, A game, Notes, An amount]`.
 - `matchesKind(Water, counter)` true, `(Water, value)` false, `(Run, value)` true, `(Reading, time)` true, `(Reading, all)` true,
@@ -5558,7 +5582,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   No `DISCOVER_KINDS` label matches `/number|dataset|substrate|toggle|counter/i`.
   Since `ddecb23`: `DISCOVER_KINDS` has 11 entries, labels 7 and 8 (0-based) `[A form, A workout]`;
   `kindWords({kind dataset, record {fields []}})` and `({record {entryMode generic}})` → `A form`; a workout → `A workout`, and
-  `discoverLine` of it → `A workout`. `matchesKind(workout, dataset)` false, `(workout, workout)` true,
+  `discoverTile` of it says `A workout`. `matchesKind(workout, dataset)` false, `(workout, workout)` true,
   `({dataset, fields []}, workout)` false, `({entryMode generic}, dataset)` true (check-friends "workouts").
 - `tileNames([Run @jonas, Run @ana, Reading @sam, Run @jonas], ownerOf: "@handle")` →
   `["Run by @jonas.bsky.social", "Run by @ana.bsky.social", "Reading by @sam.bsky.social", "Run by @jonas.bsky.social (2)"]`;
@@ -5570,13 +5594,10 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - Since `ddecb23` (check-friends "units: a measured public tile", "workouts: a profile tile"; NOW_FRIENDS). Mira's
   measured Run row (`unit m, scale 3, dimension distance`, goal reach sum week 20000000; entries 10-13 5230000 and 10-16
   8870000):
-  - metric: `trackerTile` → `[14.10, km, this week]`; `tileLabel` → `Run, 14.10 km this week`; `goalPhrase` → `20 km a week`;
-    `discoverLine` → `An amount · 20 km a week`.
-  - imperial: `[8.76, mi, this week]`; `goalPhrase` → `12.43 mi a week`; no goal → `[5.51, mi, last logged]`; mean (target
-    7000000) → `[4.38, mi, average this week]`; range 5000000…10000000 → `3.11 mi to 6.21 mi`; limit 3000000 daily →
-    `under 1.86 mi a day`; streak weekly ×3 → `3 times a week`.
-  - Pinned mi: as Mira metric → unit `mi`, `12.43 mi a week`; ME metric → `km`, `20 km a week`. The fixture's free-text Run,
-    imperial → `[14.1, km]`, `An amount · 20 km a week`; Water → `A count · 8 glasses a day`.
+  - metric: `trackerTile` → `[14.10, km, this week]`; `tileLabel` → `Run, 14.10 km this week`.
+  - imperial: `[8.76, mi, this week]`; no goal → `[5.51, mi, last logged]`; mean (target
+    7000000) → `[4.38, mi, average this week]`.
+  - Pinned mi: as Mira metric → unit `mi`; ME metric → `km`. The fixture's free-text Run, imperial → `[14.1, km]`.
   - A workout (`workoutOf(mira, 'run', 'Running')`; rows 10-13 `RUN_FIELDS`, 10-15 7100000/2220, a third): metric
     `[27.5, km, this week]`, `Running, 27.5 km this week`; `partial` → note `lately`; distance unlisted or private →
     `[3, runs, this week]`; one ride with distance off → unit `ride`; no row with a distance → unit `runs`; imperial → unit `mi`.
@@ -6475,8 +6496,7 @@ recomputed with the placeholder).
    `referrals.countWords` was pinned to en-GB and now follows the device
    locale too. The port keeps exactly this mix; any localization of the
    English-only tables is a product decision, not a port task.
-9. **`dayAfter('2026-13-01')` rolls to `2027-01-02`**, `goalPhrase` reads a
-   count-basis list reach as "a day", `trackerTile` writes "of 1 steps",
+9. **`dayAfter('2026-13-01')` rolls to `2027-01-02`**, `trackerTile` writes "of 1 steps",
    `boardRows` gives every non-zero row a 0 bar on an `asc` board led by a
    0 that was read. All are JS behaviours the port reproduces;
    listed so nobody "fixes" one without the web.
@@ -7335,6 +7355,44 @@ name them), a figure is in the reader's signs and a post's in American English
 `27-bluesky-graph.md` §1 is the spec (00 C-284). Here: `BskyGraph` (new; the
 web's `utils/bskyGraph.js`, its rules and its words) and
 `ProfilePage.unblockedToast(_:onBluesky:)`. Suite: `BskyGraphTests`.
+
+## Update log (2026-12-31: a Discover tile says only its kind)
+
+The owner's word on Discover (web spec §10.46): a tile says what kind of
+tracker it is, with no goal and no description. Corrected in place: §1.5's
+list, §2.0's note on `undefined` and `null`, §2.5 (`discoverTile` in place of
+`goalPhrase` and `discoverLine`), §3.5, §5.10's vectors and §6 item 9. Gone from
+the web and from `FriendsProfile`: `goalPhrase`, `discoverLine`,
+`discoverParts`, and the short figure only they printed (`fmtShort`, `short`),
+with the note on I-28 it carried; `DiscoverPage.Words` is gone too, and
+`DiscoverPage.byline(_:)` gives a tile's foot. The verification log, the change
+tables and the log rows above that name them are the record of what was read
+then. Owner question I-80 (a workout's count goal on Discover) has nothing left
+to ask (00 §8). Suites: `FriendsProfileTests` (`aDiscoverTileSaysOnlyItsKind`
+in place of `discoverLines`, `discoverPhrases`, `goalPhrases` and
+`goalPhrasesInGerman`), `DiscoverPageTests` (`whoseATileIs`),
+`SocialVectorsTests`.
+
+Corrected when `main` was merged in the same day: the web's `goalPhrase` and
+`fmtShort` are back, as `main` has them. Its link previews (D-44,
+`pagePreview.js`), written that day, say a tracker's goal with them, and a
+merge with no conflict had left that import with nothing to find.
+`FriendsProfile` still has neither: this app draws no link preview.
+
+## Update log (2026-12-31: a Discover tile's sheet)
+
+The owner's word the same day (web spec §10.46): a press on a Discover tile
+opens the rest of what it is in a sheet, to see before copying it. New on the
+web and here: `friendsProfile.js#discoverDetails`, as
+`FriendsProfile.discoverDetails(_:now:cal:locale:viewer:)` and
+`DiscoverDetails` (§1.5, §2.5, §3.5, §5.10). Its goal is 04's `goalRowWords`,
+so it takes the clock, the locale and the units viewer that the tile no longer
+does. `DiscoverPage` has the tile's name as a button (`opens(_:)`: "Run by
+@jonas.bsky.social. See what it tracks") and the sheet's two words of its own
+(`about`, `whoseItIs`); the rest are `RemoteTrackerWords`' (Track this too,
+Tracking it, what a copy takes) and `ProfilePage.tileAction`. 13 §2.10 has the
+screen, 00 C-306 where it differs from the web's. Suites: `FriendsProfileTests`
+(`aDiscoverTilesSheet`), `DiscoverPageTests` (`aTilesSheet`).
 
 ## Update log (2026-12-31: `feedDetailText` is gone)
 

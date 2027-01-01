@@ -17,7 +17,19 @@ const cx = (...a) => a.filter(Boolean).join(' ')
  *
  * Props
  *   color        the tracker's label id (data-label); paints tint and marks
+ *   icon         the tracker's emoji (D-37), on a 40px surface chip at the
+ *                head, the title under it. Decorative: the title names it.
+ *                Someone else's tracker wears it (Discover, a profile); the
+ *                board's own tiles lead with their figure and chart.
+ *   control      one control in the top right corner (a More menu). Its
+ *                44px target reaches into the tile's padding, so its icon,
+ *                not its box, sits on the content's edge: level with the
+ *                emoji chip, or with the title's first line when there is
+ *                no icon. Never put a control in `meta`, which is text.
  *   title        the tracker's name
+ *   titleSize    "md" (the default, 15px: a label over the figure) or "lg"
+ *                (19px display: the tile's own heading, where a tile is
+ *                read by its name, as on Discover)
  *   offProfile   adds the eye-slash after the title, with hidden words
  *                (`offProfileText`, ", off your profile")
  *   meta         short text at the right of the title row ("Average 3.3")
@@ -28,6 +40,9 @@ const cx = (...a) => a.filter(Boolean).join(' ')
  *   children     the one chart (MiniBars, Ring, DayBoxes, MiniLine,
  *                TrendLine, HBar, TileSession, TileQuote)
  *   caption      a line under the chart ("Next: splashback")
+ *   byline       whose it is ("@jonasberg.bsky.social"): one line held at
+ *                the foot, above the action, so it sits at the same height
+ *                on every tile of a row whatever the words above it run to
  *   action       { label, icon?, text?, onClick, pressed?, disabled?,
  *                busy? }: one round button (44px), e.g. "+" to add a glass
  *                of water. Its `label` is the accessible name. `disabled`
@@ -56,7 +71,10 @@ const cx = (...a) => a.filter(Boolean).join(' ')
 export default function Tile({
   as: Tag = 'div',
   color,
+  icon,
+  control,
   title,
+  titleSize = 'md',
   offProfile = false,
   offProfileText = ', off your profile',
   meta,
@@ -66,6 +84,7 @@ export default function Tile({
   note,
   children,
   caption,
+  byline,
   action,
   href,
   linkAs: LinkAs,
@@ -106,19 +125,31 @@ export default function Tile({
     titleEl = <span className={s.title}>{title}</span>
   }
 
+  const controlEl = control ? <span className={s.control}>{control}</span> : null
   const head = (
-    <div className={s.head}>
-      <span className={s.name}>
-        {titleEl}
-        {offProfile && (
-          <span className={s.eye}>
-            <Icons.eyeOff size={14} />
-            <span className="sr">{offProfileText}</span>
+    <>
+      {icon && (
+        <div className={s.top}>
+          <span className={s.icon} aria-hidden="true">
+            {icon}
           </span>
-        )}
-      </span>
-      {meta && <span className={s.meta}>{meta}</span>}
-    </div>
+          {controlEl}
+        </div>
+      )}
+      <div className={s.head} data-title={titleSize}>
+        <span className={s.name}>
+          {titleEl}
+          {offProfile && (
+            <span className={s.eye}>
+              <Icons.eyeOff size={14} />
+              <span className="sr">{offProfileText}</span>
+            </span>
+          )}
+        </span>
+        {meta && <span className={s.meta}>{meta}</span>}
+        {!icon && controlEl}
+      </div>
+    </>
   )
 
   const figure =
@@ -194,6 +225,7 @@ export default function Tile({
           {head}
           {figure}
           {note && <span className={s.note}>{note}</span>}
+          {byline && <span className={s.byline}>{byline}</span>}
           {(children || actionEl) && (
             <div className={s.foot} data-action={actionEl ? '' : undefined}>
               {children && <div className={s.chart}>{children}</div>}

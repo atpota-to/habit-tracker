@@ -123,7 +123,7 @@ import TrackerKit
     func rootPath(of place: Place) -> String {
         switch place {
         case .home: Paths.homePath
-        case .trackers: trackersView.mode == .board ? Paths.boardPath : Paths.trackersPath
+        case .trackers: trackersView.mode == .board ? Paths.boardPath : Paths.listPath
         case .friends: Paths.friendsPath
         case .you: Paths.youPath
         }
@@ -688,7 +688,10 @@ import TrackerKit
     // MARK: The movers (nav.js)
 
     @discardableResult func openHome() -> Bool { show(.home) }
-    @discardableResult func openTrackers() -> Bool { show(.trackers) { self.trackersView.openList() } }
+    /// The place's own page, its board (`nav.js#TRACKERS_PATH`, web D-39).
+    @discardableResult func openTrackers() -> Bool { openBoard() }
+    /// The list, by name (`LIST_PATH`).
+    @discardableResult func openList() -> Bool { show(.trackers) { self.trackersView.openList() } }
     /// The list with what was put away in view.
     @discardableResult func openArchivedTrackers() -> Bool { show(.trackers) { self.trackersView.seeArchived() } }
     /// Trackers grouped by area (`/trackers?group=folder`).

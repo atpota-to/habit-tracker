@@ -481,6 +481,11 @@ artboard.
   boxes for a yes/no streak, a line for a rating, the last session for a
   workout, the last note for a list, a trend line for a measurement. D5, DD3.
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
+  Someone else's tracker's tile (Discover, a profile's Trackers) is laid out
+  the same every time: the tracker's emoji on a 40px surface chip with the
+  More menu level with it, its dots on the content's edge; the name as the
+  tile's heading (19px display, two lines at most); its figure or words;
+  then whose it is and Track this too at the foot, level across a row (§10.46).
 - `ProgressBar`: a bar toward a target. The label's solid on its tint (D6's
   head, DD3's inspector), ink (the level), white on a solid hero, and the
   tint tone for a bar on a tile: the label's mark on its soft track, no ring
@@ -718,7 +723,8 @@ Just you).
   (`utils/trackerGlyph.js#emojiFor`; nothing is written for it). Its colour
   is its label or its own hex, else grey (`#colorIdOf`). Every screen draws
   the same pair (`screens/shared/TrackerGlyph.jsx`): on the colour's tint in
-  a list, on a white tile on a solid (the check-in card, a tracker's head).
+  a list, on a white tile on a solid (the check-in card, a tracker's head),
+  on a surface chip on someone else's tile (Discover, a profile).
   The line glyphs stay for what is not a tracker: the kinds in New tracker,
   navigation, actions.
 - **Emoji and colour** (D-37; no artboard). In New tracker's Details and a
@@ -1789,7 +1795,13 @@ Just you).
     as for any source. Nothing is drawn when there is nothing to suggest.
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
-  Track this too away. DD5's "You follow them on Bluesky" card hides while
+  Track this too away. A tile leads with the tracker's emoji and name, then
+  what kind of tracker it is in D7's words ("An amount", "A form", "Notes")
+  and nothing more: no goal, no description, no figure of its owner's, no
+  note quoted (§10.46). Whose it is and Track this too are at the foot. A
+  press on the tile opens its sheet (a dialog on desktop): the tracker's
+  description, its kind, its goal and how it is set up, the way to its
+  owner's profile, and Track this too (§10.46). DD5's "You follow them on Bluesky" card hides while
   there is nobody to show (the AppView dark, or none of them here yet).
 - **Groups and challenges.** On desktop (D12 draws the phone) the rail puts
   Start something together above Starting soon, so Starting soon arriving
@@ -3200,6 +3212,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **axe's "needs review"** on the emoji sheet's nine group buttons
       (`label-content-name-mismatch`): each shows an emoji and is named by
       its group ("Smileys"), as an icon button is.
+
 40. **Trackers opens on the board** (D-39). The artboards draw the list as
     the Trackers tab's page (D4) and the switch as List | Board. What it
     leaves open:
@@ -3210,7 +3223,9 @@ accessibility, product and privacy, a first-time user) led to:
     - **Archived trackers and New area** are on the list only, one press
       from the board ("See them in the list" when every tracker is
       archived).
-    - **The iOS app** still opens the list first (iOS spec 00, I-137).
+    - **The iOS app** opens the board the first time too, and the view its
+      scene last showed after that: there the switch is state, not an
+      address (iOS spec 00, C-307).
 41. **Terms and privacy, and Email** (§6; D-40, D-41). No artboard draws the
     step or the sheets; they are made of the sign-in pages' column, a privacy
     note, a checkbox and two choice sheets. What they leave open:
@@ -3293,3 +3308,70 @@ accessibility, product and privacy, a first-time user) led to:
       doesn't answer, the suggestions are simply absent, in first run and
       in New tracker alike.
     - **Not in the iOS app** (iOS spec 00, I-140).
+46. **Someone else's tracker's tile** (Discover, a profile's Trackers; the
+    owner's review of 2026-12-31). D15 draws the name at 15px over the
+    figure, with no emoji and no menu; the More menu was then put in the
+    title row's text slot, where a 44px button on a baseline pushed the name
+    down and left the dots short of the edge. Built instead (§5 `Tile`): the
+    tracker's emoji on a surface chip (D-37), More level with it, the name
+    at 19px display, and whose it is with Track this too held at the foot.
+    A tile with its action is 30px taller for it (212px on a phone, 216px
+    on desktop). Signed out, where a tile had no menu to make room for, it
+    is 54px taller (160px and 164px), so a phone shows four tiles above the
+    bar where it showed six. The boot screen's profile draws the chip too.
+    The iOS app draws the same tile (iOS spec 10 §9.9, 13 §5.6).
+
+    **On Discover a tile says only what kind of tracker it is** (the owner,
+    2026-12-31): "An amount", "A count", "Yes or no", "A rating", "Time
+    spent", "Notes", "A form", "A workout", "A project", "A game"
+    (`friendsProfile.js#discoverTile`, over `kindWords`). It printed the
+    goal after the kind ("An amount · 20 km a week", "A project · 9 steps")
+    and the tracker's description under it; both are gone from the tile,
+    since they are how one person set theirs up, not what you would be
+    copying into a list of strangers' trackers (the goal phrase's code,
+    `goalPhrase`, stays: a link preview's tracker card says it, §10.44).
+    Track this too
+    still copies the goal and the description with the rest; they show on
+    your copy. A Discover tile is 202px on a phone and 206px on desktop,
+    each one the same height. A profile's tiles are unchanged: they read
+    their owner's public figures, and a tracker with none says its
+    description.
+
+    **A press on a Discover tile opens its sheet** (the owner, 2026-12-31;
+    `screens/friends/DiscoverSheet.jsx` over
+    `friendsProfile.js#discoverDetails`; a dialog on desktop): what Track
+    this too would copy, said before you copy it. Its head is the
+    tracker's emoji and name. Then its description as written, and rows:
+    Kind ("An amount", as the tile says it), Goal as someone else's tracker
+    page says it ("20 km a week", "No goal"; a project has none), and how
+    it is set up, each a list of names under its label: a form's or a
+    workout's Columns, a clock's Categories, a notes tracker's Choices; a
+    project says how many Steps it has. The last row is Whose it is, the
+    handle, which opens its owner's profile. Under the rows is the one
+    line on what a copy takes ("Track this too makes your own copy: the
+    same setup, none of their entries."), and at the foot Track this too,
+    which closes the sheet, makes the copy and says so in the toast, as
+    the tile's does; once you have your copy it is Tracking it, the way to
+    it. While your trackers haven't loaded the action holds as the tile's
+    does, the line says why, and the sheet stays. Everything in it is the
+    tracker's public record: nothing of its owner's entries, and a column
+    kept in their private space is named, since its name is in the record
+    and comes with the copy (the owner is told so where they choose it,
+    `FIELD_PRIVACY_NOTES.private`). The whole tile is the press (its name
+    is the button: "Run by @jonasberg.bsky.social, An amount. See what it
+    tracks"); the dots and Track this too keep their own. A profile's tile
+    opens nothing. What it leaves open:
+    - **axe's "needs review" on a signed-out profile on a phone**
+      (`color-contrast`, ten nodes) is §10.25's false positive, where a
+      background overlaps: the third row now runs under the bar, so axe
+      can't read the colour behind those tiles' words or, through the
+      bar's fade, behind the bar's two buttons. The same tiles pass on
+      desktop, where nothing covers them.
+    - **The Trackers board's own tiles** (D5, DD3) still lead with their
+      figure and chart and draw no emoji.
+    - **The sheet doesn't reach the tracker's own page** (its metric tiles,
+      read from its owner's entries): the way there is its owner's profile.
+      It doesn't say a tracker's unit where no goal does, a rating's range,
+      a game's scorecard or a project's steps by name, and it has no Report
+      (the tile's dots have it).
+    - **A profile's tile is not a link**: its figures are already on it.

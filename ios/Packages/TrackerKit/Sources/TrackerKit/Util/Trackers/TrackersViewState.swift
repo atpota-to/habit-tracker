@@ -52,7 +52,8 @@ public struct TrackersViewState: Sendable, Hashable {
     /// the list").
     public var archivedOpen = false
 
-    public init(mode: Mode = .list, grouping: Grouping = .checkin, boardKey: String = Dashboard.defaultBoard) {
+    /// The place opens on its board (web D-39; it was the list).
+    public init(mode: Mode = .board, grouping: Grouping = .checkin, boardKey: String = Dashboard.defaultBoard) {
         self.mode = mode
         self.grouping = grouping
         self.boardKey = boardKey
@@ -60,7 +61,7 @@ public struct TrackersViewState: Sendable, Hashable {
 
     /// What the scene kept; a word it doesn't know is the default.
     public init(storedMode: String?, storedGrouping: String?, storedBoard: String?) {
-        self.init(mode: storedMode.flatMap(Mode.init(rawValue:)) ?? .list,
+        self.init(mode: storedMode.flatMap(Mode.init(rawValue:)) ?? .board,
                   grouping: storedGrouping.flatMap(Grouping.init(rawValue:)) ?? .checkin,
                   boardKey: storedBoard ?? Dashboard.defaultBoard)
     }
@@ -73,7 +74,7 @@ public struct TrackersViewState: Sendable, Hashable {
 
     // MARK: Arriving
 
-    /// `/trackers`, `/trackers?group=folder`.
+    /// `/trackers`, `/trackers?group=folder`: the list, by name.
     public mutating func openList(grouping: Grouping = .checkin) {
         mode = .list
         self.grouping = grouping

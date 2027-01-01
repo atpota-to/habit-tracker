@@ -93,8 +93,20 @@ public enum GatePhase: String, Sendable, Equatable, CaseIterable {
 /// What a signed-out address draws (the phase stays `.signedOut`).
 public enum SignedOutView: Sendable, Equatable { case landing, createAccount, publicPage, signIn }
 
-/// Whether an address boots inside the app's tabs.
-public enum BootChrome: Sendable, Equatable { case shell, bare }
+/// The app's chrome round the boot screen at an address that is no flow's.
+public enum BootChrome: Sendable, Equatable {
+    /// All of it: the tab bar on a phone, the sidebar where there is one.
+    case shell
+    /// The sidebar where there is one, and no tab bar: someone is signed in
+    /// and first run may be what comes next. The tabs wait, so none show
+    /// before first run replaces them; the sidebar is drawn all the same,
+    /// since the page's shapes are the app's already and would move aside
+    /// when it landed.
+    case side
+    /// None: nobody is known to be signed in, or the device is offline with
+    /// nothing to show (the boot screen says why).
+    case bare
+}
 
 /// How a flow's address boots.
 public enum FlowBootShape: Sendable, Equatable { case flow, neutral }
@@ -126,13 +138,25 @@ extension GatePhase {
         return RouteParser.publicPageOf(address) == nil ? .signIn : .publicPage
     }
 
-    /// `bootChrome`: `.bare` where first run may be what comes next, so no
-    /// tabs show before it replaces them. `offline` is the session resolved
-    /// and the device offline; `hadSession` that this device had one.
-    public static func bootChrome(authReady: Bool, onboardedAt: String?, offline: Bool, hadSession: Bool) -> BootChrome {
-        if !authReady { return hadSession ? .shell : .bare }
+    /// `bootChrome`, by what is known. The session resolving: `.shell` on a
+    /// device that had one, `.side` when a sign-in has just come back
+    /// (`signingIn`), else `.bare`. Signed in with the store not started yet
+    /// (`storeIdle`, one frame): what the session's wait drew. Then `.bare`
+    /// offline, `.shell` once the preferences say first run is done, and
+    /// `.side` until then.
+    ///
+    /// - Parameters:
+    ///   - offline: The session resolved and the device is offline.
+    ///   - hadSession: What this device knew as the app launched
+    ///     (`AuthSession.hadSessionAtLaunch`).
+    ///   - signingIn: The web's sign-in comes back as a page load; the app's
+    ///     comes back inside it with the session known, so it passes none.
+    public static func bootChrome(authReady: Bool, storeIdle: Bool = false, onboardedAt: String?, offline: Bool, hadSession: Bool,
+                                  signingIn: Bool = false) -> BootChrome {
+        if !authReady { return hadSession ? .shell : signingIn ? .side : .bare }
+        if storeIdle { return hadSession ? .shell : .side }
         if offline { return .bare }
-        return (onboardedAt ?? "").isEmpty ? .bare : .shell
+        return (onboardedAt ?? "").isEmpty ? .side : .shell
     }
 
     /// `flowBootShape`: a flow's own page once someone may be signed in, a
@@ -148,7 +172,7 @@ extension GatePhase {
         let p = PathText.rooted(PathText.beforeQuery(path))
         switch p {
         case Paths.homePath: return .home
-        case Paths.trackersPath: return .trackers
+        case Paths.listPath: return .trackers
         case Paths.boardPath: return .board
         case Paths.friendsPath: return .friends
         case Paths.youPath: return .you

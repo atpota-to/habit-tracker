@@ -318,10 +318,21 @@
   gap: 6px;
 }
 
+/* Discover's tiles while they read: the Board's two columns and a landed
+   tile's height (its emoji, name, what kind it is, whose it is and Track
+   this too: 202px on a phone, 206px on desktop). */
 .tileSkeletons {
+  --tile-skeleton-h: 202px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+@media (min-width: 1000px) {
+  .tileSkeletons {
+    --tile-skeleton-h: 206px;
+    gap: 14px;
+  }
 }
 
 /* A reply's place while the thread reads (an avatar and a line), so the
@@ -611,34 +622,32 @@
   min-width: 0;
 }
 
-/* The tile's words (in its note slot, above Track this too): what it
-   tracks, its description in two lines at most, and whose it is. */
-.discWords {
+/* A Discover tile's sheet: the description as written, the rows, then what
+   a copy takes. */
+.discSheet {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s-4);
   min-width: 0;
 }
 
-.discWhat {
-  color: var(--l-ink-deep);
+/* Both lines start where the rows' words do. */
+.discAbout,
+.discNote {
+  padding: 0 6px;
 }
 
-.discDesc {
-  font-weight: var(--fw-medium);
-  color: var(--ink-2);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+.discAbout {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   overflow-wrap: anywhere;
 }
 
-.discBy {
-  margin-top: 2px;
-  font-weight: var(--fw-bold);
-  color: var(--l-ink);
-  overflow-wrap: anywhere;
+.discNote {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
 }
 
 /* ---- The desktop rail (DD5: 340px) ---- */

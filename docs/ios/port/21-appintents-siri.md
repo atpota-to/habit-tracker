@@ -2561,6 +2561,187 @@ reader of every glance surface is the account's owner):
 a form or a workout is done on a day it has a row, whatever its columns'
 visibility, since the public `…entry` exists either way.
 
+### 10.4 A tracker's own widget (2026-12-31; 00 C-309)
+
+One tracker, chosen when the widget is set up: `TrackerWidget`, kind
+`app.ethogram.widget.tracker`, an `AppIntentConfiguration` over
+`TrackerWidgetConfigIntent` (`TrackerIntents/Intents/TrackerWidgetConfigIntent.swift`):
+
+| Parameter | Type | What it does |
+|---|---|---|
+| Tracker | `TrackerEntity?` | the tracker shown; with none, the account's first |
+| When Tapped | `WidgetTapChoice`, `Log it` (the default) or `Open its page` | where a press on the widget leads |
+
+Families: small and medium on the Home Screen, and the Lock Screen's three
+(circular, rectangular, inline).
+
+**What it says is the head of the tracker's page**, 12's
+`TrackerPage.heroModel`, carried as a `GlanceFigure` (`label`, `value`,
+`unit`, `note`, and the goal's bar as `progress` with its plan's `mark`, each
+0 to 1). Nothing is worked out for the widget alone, so it and the page never
+disagree. The sample account's, from the web's `trackerPage.js#heroModel` on
+Sunday 18 October 2026, 20:20 in London:
+
+| Tracker | Label | Figure | Note | Bar |
+|---|---|---|---|---|
+| Run | This week | 14.1 of 20 km | 5.9 km to go this week. | 14.1 of 20 |
+| Water | Today | 5 of 8 glasses | 3 glasses to go today. | 5 of 8 |
+| Strength | This week | 2 of 3 sessions | 1 session to go this week. | 2 of 3 |
+| Meditate | Streak | 13 days | Done today. | |
+| Reading | This week | 4h 31m | 1h 06m today. | |
+| Weight | Latest | 71.4 kg | −0.6 kg this month. | |
+| Garden log | This week | 2 notes | Last note Thursday. | |
+| Mood | This week | 3.3 average | Not rated today. | |
+| Kitchen reno | Steps | 5 of 9 | Next: Splashback, due 27 Oct. | 5 of 9 |
+
+**A figure for today is another one tomorrow**, and the app may not be opened
+for days. So the snapshot carries, per tracker, its figure from now on while
+nothing more is logged (`WidgetSnapshot.figures`, a list of
+`GlanceFigureMoment { from, figure }`): the head read now, then at the start
+of each of the next seven days, of next month and of next year
+(`GlanceFigure.turns`), keeping only those that differ from the one before.
+On Monday the sample's Run says "0.0 of 20 km", "20.0 km to go this week.";
+Water "0 of 8 glasses", "8 glasses to go today."; Meditate "13 days", "Not
+done yet today." and on Tuesday "0 days"; Weight on 1 November "Logged 18
+Oct."; Mood on Monday no figure and "Nothing rated this week." The timeline
+(`GlanceTimeline.tracker`) has an entry at each of those turns and at the
+next midnight. Past the last moment a widget says what it last knew. The
+day's first moment starts at the day's start, not at `now`, so two snapshots
+of one day are equal and the writer skips the second (00 C-16). A figure is
+memoized per tracker by its record, entries, device entry, parts, viewer,
+locale and day (`GlanceMemory.figures`), so a log reads again only the
+tracker it was for; a project's is read afresh, since it follows the
+trackers its steps link. A running clock isn't counted until it is stopped:
+the Live Activity shows it (§11).
+
+**The last seven days.** The snapshot also says, per tracker, which of the
+seven days up to its own day have something logged
+(`WidgetSnapshot.loggedDays`, day keys, oldest first): an entry of any kind
+that day, and for a yes or no a yes, which is what `doneToday` says of
+today. A project has none, having no entries. `WidgetSnapshot.week(of:at:cal:)`
+turns them into the week ending on the day a timeline entry is for
+(`GlanceDay { letter, isLogged }`, today last, the letter the weekday's
+first), so tomorrow's entry has dropped the oldest day and ends on a day with
+nothing in it. The sample account's on that Sunday, Monday to Sunday, from
+the fixture's entries: Water and Meditate all seven; Stretch Tuesday to
+Saturday; Mood Monday to Saturday; Run Thursday and Saturday; Reading
+Monday, Wednesday, Thursday, Saturday and Sunday; Garden log Tuesday and
+Thursday; Strength Monday and Thursday.
+
+**No figure** for a tracker whose `figuresInApp` is true (C-85): nothing of
+it is in `figures` or `loggedDays`, and its widget says "Its figures show in
+the app." A file written before there were figures has no `figures` key and
+still reads; a tracker with none says "Open the app to bring it up to date."
+One written before there were weeks has no `loggedDays`, and its widgets
+draw none.
+
+**The Home Screen** (`TrackerGlance/TrackerGlanceView.swift`). The widget is
+on the tracker's tint (its container background), so the emoji stands on a
+chip of the page's surface (`GlanceChip`, as someone else's tracker's tile
+has it, 10 §9.9). The top row is the chip, the name and the widget's one
+button; a name too long for that row has the line under it to itself. Under
+them, at the bottom, the head: the label, the figure with its unit, the bar
+and the note. The bar is `GlanceBar`: the label's soft track, its mark
+colour filled to `progress`, and a notch at `mark`. In a tinted or clear
+Home Screen every colour is the system's (`widgetRenderingMode`): inks are
+`.primary` and `.secondary`, fills `.quaternary`.
+
+**What gives way** is chosen in one place, the whole widget at once
+(`TrackerGlanceFace.fits`, one `ViewThatFits` over whole layouts, the first
+that fits whole): with the header and the words each choosing for itself,
+both took their roomy form at the largest text and a small widget overflowed
+(`WidgetGlanceTests.aTrackersWidgetIsNeverCut` found it). In order: all of
+it; without the label, since "5.9 km to go this week" says which week;
+the label and no note; neither; no bar; and only then the name on the
+button's row, cut to fit, with the bar and then without. A note beside a
+figure is drawn whole, on as many lines as it needs, or not at all. Where
+there is no figure the note is all the widget says ("Nothing rated this
+week.", "Its figures show in the app."), so it is cut to two lines and then
+to one before the name is.
+
+A medium widget has the week beside the words (`GlanceWeek`), at the bottom
+right: seven rounds over their letters, one logged filled in the label's
+mark colour and one not a ring in its soft, since status is never a colour
+alone; today's letter is the heavy one. It is the medium widget's only: a
+small one has no room, and at text sizes above `xxLarge` it gives its room
+to the words (`WidgetGlanceTests.theWeekIsAMediumWidgets`).
+
+**A tap.** The button at the top right is the board tile's (12 §1.3,
+`TileActionStyle`), round, 32 points in a 44 point target. A yes or no has
+its tick, a `Toggle(isOn:intent:)` over `MarkHabitDoneIntent` as on the
+Today widget (§10.1): the page's surface with the tick in the label's ink,
+and once done the label's solid; named "Mark {name} done", or "Done today"
+once it is. Anything else logged by hand has a plus, a `Button(intent:)`
+over `OpenLogSheetIntent`, named "Log {name}", in both sizes and whatever
+the setup. `OpenLogSheetIntent` (`TrackerIntents/Intents/`) is a foreground
+intent that isn't offered in Shortcuts (`isDiscoverable = false`): it asks
+the app's `TrackerNavigator` for the tracker's `…/log`, which opens its page
+with the log sheet up. A button, not a `Link`, because a small widget is one
+link and takes buttons. The rest of the widget is its `widgetURL`: the log
+sheet (`TrackerSnapshot.logPath`), or the tracker's page when the widget is
+set up to Open its page. A project, a connected tracker and an archived one
+have no log sheet (`TrackerSnapshot.takesLog`): no button, and they open
+their page.
+
+**The Lock Screen.** Inline: "{name} · {figure}", then the figure alone, then
+the name, whichever fits, after a tick, a ring or a bars symbol. Circular: a
+capacity gauge with the figure in it where the head has a bar; else a tick
+for a yes or no, or the emoji as a shape over the figure. Rectangular: the
+name, the figure, then the bar or the note.
+
+**Nothing to show** (`GlanceTimeline.tracker`), each opening the page that
+mends it: "Open the app and sign in first." and "Your trackers haven’t loaded
+yet." as every widget (Home); "No trackers yet." (New tracker); and for a
+tracker that is archived, deleted or another account's, "This tracker is
+archived or gone. Edit the widget to choose another." (the list). One past
+the free limit (00 C-304) is read only and isn't in the snapshot's trackers,
+so its widget says the same, and the Log widget passes it over: the words
+were written before the limits and don't name them.
+
+**Locked**, the name, the emoji and every figure are `privacySensitive`, and
+the week's days are all rings under their letters (`GlanceWeek` reads
+`redactionReasons`: a shape isn't a thing the system blanks), named "The
+last 7 days" (`WidgetGlanceTests.aTrackersWidgetIsHiddenWhileLocked`).
+
+VoiceOver reads the head in one breath (`GlanceFigure.spoken`): "This week,
+14.1 of 20 km. 5.9 km to go this week." The week is one element after it
+(`GlanceDay.spoken`): "Logged on 2 of the last 7 days."
+
+### 10.5 The Log widget (2026-12-31; 00 C-309)
+
+A handful of trackers, each one tap from logged: `QuickLogWidget`, kind
+`app.ethogram.widget.log`, an `AppIntentConfiguration` over
+`QuickLogWidgetConfigIntent` with one parameter, Trackers
+(`[TrackerEntity]?`). Small and medium.
+
+`QuickLogGlance(snapshot, ids:)`: those chosen, in the order chosen, one that
+is gone, archived or another account's passed over, a repeat dropped. With
+none chosen, or none of them left, every tracker logged by hand
+(`takesLog`), the ones still to do today first
+(`DayProgressSnapshot.remaining`), in the account's order.
+
+A grid of cells (`TrackerGlance/QuickLogGlanceView.swift`), two across on a
+small widget and four on a medium, two rows at the most: 4 and 8
+(`QuickLogGlanceView.limit`). At larger text one row, never a cell cut in
+half. A cell is the tracker's emoji over its name on its tint, at least 44
+points tall. A yes or no is a `Toggle` over `MarkHabitDoneIntent`: ticked,
+the whole cell is the tracker's solid with a tick where the emoji was, since
+an emoji is never drawn straight on a solid (D-37). Anything else is a
+`Button(intent:)` over `OpenLogSheetIntent` (§10.4), named "Log {name}":
+buttons, not links, so a small widget's four each lead to their own tracker.
+The space between cells opens Home.
+
+With none chosen, a tracker ticked here goes behind those still to do, so
+its cell gives its place to the next one; chosen ones stay where they were
+put, ticked.
+
+Nothing to show: "No trackers to log yet." (New tracker), and the two every
+widget has. The timeline is now and the next midnight, when nothing is done
+yet.
+
+Whether a count's +1 should be logged in place, without the app, is 00's
+I-141.
+
 ---
 
 ## 11. Live Activity for the running timer
@@ -3764,3 +3945,27 @@ files differ:
 | §10 | names, figures and a tracker's emoji are `.privacySensitive()`; the running time isn't. A challenge's widget reads its standings only while one is placed; nobody else on it is named |
 | §10.2 | the timer control with no tracker chosen starts nothing |
 | §11 | the activity has the `.small` family too (Smart Stack, CarPlay), with no Stop there; the island uses the bright colours, being black in either theme |
+
+## Update log (2026-12-31: a tracker's own widget and the Log widget)
+
+§10.4 and §10.5 are new, with 00's C-309 and I-141. Built and run on a Mac:
+the package's `GlanceFigureTests` (the figures above, from the web's
+`heroModel`, and the weeks, from the fixture's entries),
+`WidgetSnapshotTests` and the app's `WidgetGlanceTests`, which draw both at
+every family and text size. The bundle registers five widgets
+(`TrackerWidgetsBundle.swift`: `TrackerWidget`, `QuickLogWidget`, then the
+three there were).
+
+Seen on the iPhone simulator's Home Screen, the sample account's snapshot
+written by a Debug build launched with `-glance`: both widgets in the
+system's gallery, the setup card choosing a tracker, a yes or no ticked in
+the Log widget (the intent ran in the app, the snapshot was rewritten and
+the widget reloaded), and a tracker widget's plus bringing the app forward
+on that tracker's log sheet. The first drawing was corrected against what
+was seen there: a small widget cut a long note, so a note is whole or
+absent; a `Log` capsule `Link` did nothing in a small widget, so the action
+is a button with an intent; the medium widget's empty half took the week.
+
+Not tried: a real Home or Lock Screen on a device, where the App Group is a
+signed one; the Lock Screen's three families anywhere but in the tests'
+drawing; a tinted or clear Home Screen.

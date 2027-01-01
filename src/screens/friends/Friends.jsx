@@ -330,7 +330,7 @@ export default function Friends() {
   const body = (
     <Swap view={scope}>
       {scope === 'discover' ? (
-        <Discover now={now} mod={mod} filters={discover} onFilters={setDiscover} />
+        <Discover mod={mod} filters={discover} onFilters={setDiscover} />
       ) : (
         // One feed per scope: a switch starts from its own first read.
         <Feed key={scope} scope={scope} now={now} desktop={desktop} viewerDid={viewerDid} mod={mod} onFind={onFind} />
