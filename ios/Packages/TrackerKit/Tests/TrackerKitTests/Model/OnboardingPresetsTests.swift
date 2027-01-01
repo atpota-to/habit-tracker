@@ -1,6 +1,8 @@
-// The preset catalogue: `src/constants/onboardingPresets.js`
-// (docs/ios/port/05-utils-trackers.md §2.33, with check-tracker-models.mjs'
-// and Node's vectors for the two measuring helpers).
+// The ideas catalogue: `src/constants/onboardingPresets.js`
+// (docs/ios/port/05-utils-trackers.md §2.33, §2.34, with
+// check-tracker-models.mjs', check-presets.mjs' and Node's vectors for the two
+// measuring helpers). What it builds is held to the web in
+// `IdeasCatalogueTests` and `TrackerDraftTests`.
 
 import Foundation
 import Testing
@@ -10,8 +12,8 @@ import Testing
     static let workouts = ["workout-run", "workout-ride", "workout-swim", "workout-walk", "workout-hike", "workout-row"]
 
     @Test func theCatalogue() {
-        #expect(OnboardingPresets.order.count == 77)
-        #expect(OnboardingPresets.all.count == 77)
+        #expect(OnboardingPresets.order.count == 159)
+        #expect(OnboardingPresets.all.count == 159)
         #expect(OnboardingPresets.order.allSatisfy { OnboardingPresets.all[$0]?.id == $0 })
         #expect(Array(OnboardingPresets.order.suffix(7)) == Self.workouts + ["cycling-maintenance"])
         #expect(Array(OnboardingPresets.order.prefix(5)) == ["gen-water", "gen-sleep", "gen-mood", "gen-meditate", "gen-steps"])
@@ -22,30 +24,42 @@ import Testing
         let water = try #require(OnboardingPresets.preset("gen-water"))
         #expect(water.substrate == .number)
         #expect(water.inputMethod == .counter)
-        #expect(water.name == "Water" && water.icon == "💧" && water.color == "plum")
-        #expect(water.blurb == "Tap a glass each time; aim for 8 a day")
+        #expect(water.name == "Water" && water.icon == "💧" && water.color == "slate")
+        #expect(water.blurb == "Tap a glass each time, eight a day")
         #expect(water.raw["goal"] == ["type": "streak", "frequency": "daily", "timesPerPeriod": 8])
         // A form names no input method: its substrate's default applies.
         #expect(OnboardingPresets.preset("athlete-strength")?.inputMethod == nil)
+        // What is read on waking joins the morning's check-in.
+        #expect(OnboardingPresets.preset("gen-sleep")?.slot == .morning && water.slot == .evening)
     }
 
-    /// The colours cycle within a persona, the first persona naming a preset
-    /// wins, and one no persona names has none.
+    /// The colours cycle within a group, the first group naming a preset
+    /// wins, and one no group names takes its place in the catalogue.
     @Test func theColours() {
-        for persona in OnboardingPresets.personas.prefix(1) {
-            #expect(persona.presetIds.prefix(6).map { OnboardingPresets.preset($0)?.color }
-                == ["brick", "slate", "mustard", "moss", "plum", "kraft"])
+        let six = ["brick", "slate", "mustard", "moss", "plum", "kraft"]
+        for group in OnboardingPresets.personas.prefix(1) {
+            #expect(group.presetIds.prefix(7).map { OnboardingPresets.preset($0)?.color } == six + ["brick"])
         }
-        #expect(OnboardingPresets.order.filter { OnboardingPresets.preset($0)?.color == "" } == ["engineer-focus", "musician-minutes"])
+        #expect(OnboardingPresets.order.allSatisfy { six.contains(OnboardingPresets.preset($0)?.color ?? "") })
         #expect(OnboardingPresets.preset("cycling-maintenance")?.color == "kraft")
+        // In no group: by where it stands among the 159.
+        #expect(OnboardingPresets.preset("athlete-run")?.color == "mustard" && OnboardingPresets.preset("engineer-focus")?.color == "mustard")
     }
 
-    @Test func thePersonas() {
+    @Test func theGroups() {
         #expect(OnboardingPresets.personas.map(\.id) == [
-            "athlete", "writer", "artist", "engineer", "parent", "student", "gardener", "farmer", "cook", "musician",
-            "reader", "cinephile", "musiclover", "taster", "gamer",
+            "athlete", "health", "mind", "reader", "cinephile", "musiclover", "writer", "artist", "musician", "student", "engineer",
+            "money", "home", "parent", "gardener", "farmer", "cook", "taster", "outdoors", "pets", "gamer", "online", "less",
         ])
-        #expect(OnboardingPresets.persona("cook")?.label == "Cook / homesteader")
+        #expect(OnboardingPresets.persona("cook") == Persona(
+            id: "cook", label: "Kitchen", emoji: "🍳", blurb: "Home cooking and the food bill", starter: 3,
+            presetIds: ["cook-home", "cook-recipes", "cook-veg", "cook-prep", "cook-bakes", "cook-grocery", "cook-preserve"]))
+        // Ten ideas at most, which is every tracker an account may have
+        // without supporting the app (D-43), and a few ticked to begin with.
+        for group in OnboardingPresets.personas {
+            #expect((4 ... 10).contains(group.presetIds.count) && (2 ... 4).contains(group.starter ?? 0), "\(group.id)")
+            #expect(Set(group.presetIds).count == group.presetIds.count && !group.label.isEmpty && !group.emoji.isEmpty, "\(group.id)")
+        }
         #expect(OnboardingPresets.persona("essentials") == nil)
         #expect(OnboardingPresets.persona("nobody") == nil)
         #expect(OnboardingPresets.essentials == Persona(
@@ -58,14 +72,15 @@ import Testing
 
     @Test func whatATypedIdeaSearches() {
         let ids = OnboardingPresets.searchPresets.map(\.id)
-        #expect(ids.count == 70)
+        #expect(ids.count == 152)
         #expect(ids == OnboardingPresets.order.filter { !$0.hasPrefix("workout-") && $0 != "cycling-maintenance" })
     }
 
     // MARK: Measuring presets
 
     @Test(arguments: [("farmer-harvest", "kg", "lb"), ("farmer-rain", "mm", "in"), ("gardener-harvest", "kg", "lb"),
-                      ("athlete-run", "km", "mi"), ("athlete-strength", nil, nil), ("gen-sleep", nil, nil)] as [(String, String?, String?)])
+                      ("athlete-run", "km", "mi"), ("health-weight", "kg", "lb"), ("athlete-strength", nil, nil), ("gen-sleep", nil, nil),
+                      ("fit-run", nil, nil), ("money-savings", nil, nil)] as [(String, String?, String?)])
     func theUnitAPresetIsTypedIn(_ id: String, _ metric: String?, _ imperial: String?) throws {
         let raw = try #require(OnboardingPresets.preset(id)).raw
         #expect(OnboardingPresets.pickedUnit(raw, system: .metric) == metric)
@@ -101,6 +116,7 @@ import Testing
             #expect(preset.substrate == .dataset)
             #expect(preset.raw["entryMode"] == "workout" && preset.raw["sport"]?.stringValue == "\(id)")
             #expect(preset.name == sport.name)
+            // A template has no goal; the ideas of the same sport do (fit-run).
             #expect(preset.raw["goal"] == nil)
             let columns = Workout.workoutColumns(sport).map { column -> JSONValue in
                 var raw = column

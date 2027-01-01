@@ -657,10 +657,19 @@ async function choosing() {
   check('choice tiles: arrows choose', await page.getByRole('radio', { name: 'A rating', exact: true }).isChecked())
 
   // ChipToggle.
-  const sleep = page.getByRole('button', { name: 'Sleep' })
+  const sleep = page.getByRole('button', { name: 'Sleep', exact: true })
   await sleep.click()
   check('chip toggle: aria-pressed turns on', (await sleep.getAttribute('aria-pressed')) === 'true')
   check('chip toggle: the count follows', (await page.getByText('5 picked').count()) === 1)
+  // With a second line (D-60): the chip is named by both lines, stands 48px,
+  // and one beside it with nothing to add is as tall.
+  const lined = page.getByRole('button', { name: 'Sleep 7 to 9 hrs', exact: true })
+  await lined.click()
+  check('chip toggle with a second line: named by both lines, and it presses', (await lined.getAttribute('aria-pressed')) === 'true')
+  const linedBox = await lined.boundingBox()
+  const plainBox = await page.getByRole('button', { name: 'Journal', exact: true }).last().boundingBox()
+  check('chip toggle with a second line: 48px or more', linedBox.height >= 48, `${linedBox.height}px`)
+  check('chip toggle with a second line: one without is as tall in its row', plainBox.y !== linedBox.y || plainBox.height === linedBox.height, `${plainBox.height}px beside ${linedBox.height}px`)
 
   // Checkbox rows.
   const morning = page.getByRole('checkbox', { name: 'Morning check-in' })

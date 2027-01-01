@@ -113,12 +113,15 @@ public extension Areas {
     }
 
     /// `templateDraft(template, { trackers, starts })`: a template's checklist
-    /// in its order, every row checked. A tracker you already have joins the
-    /// area instead of a second one being made, and its row says so. A preset
-    /// the catalogue doesn't hold is left out. `starts`: the account's default,
+    /// in its order. Its first `starter` rows are checked (D-60: a few to begin
+    /// with), and so is a tracker you already have, which joins the area
+    /// instead of a second one being made, its row saying so. A preset the
+    /// catalogue doesn't hold is left out. `starts`: the account's default,
     /// which says what has to be picked for a new one.
     static func templateDraft(_ template: AreaTemplate?, trackers: [TrackerRef] = [], starts: TrackerVisibility = .public) -> [AreaTemplateRow] {
-        dedupe(template?.presetIds ?? []).compactMap { presetId in
+        let ids = template?.presetIds ?? []
+        let starter = Set(ids.prefix(template?.starter ?? ids.count).map(CodeUnits.init))
+        return dedupe(ids).compactMap { presetId in
             guard let preset = OnboardingPresets.preset(presetId) else { return nil }
             let existing = existingForPreset(preset, trackers: trackers)
             let have = existing.map { t in
@@ -126,6 +129,7 @@ public extension Areas {
                 return own.isEmpty ? preset.name : own
             }
             return AreaTemplateRow(presetId: presetId, name: preset.name, substrate: preset.substrate, existing: existing,
+                                   checked: starter.contains(CodeUnits(presetId)) || existing != nil,
                                    description: have.map { "You have \($0): it joins the area." },
                                    asks: existing == nil ? HealthData.asks(preset.raw, starts: starts) : .init())
         }
@@ -231,15 +235,24 @@ public extension Areas {
 
     // MARK: Pieces
 
-    /// `IDEA_PRESETS`: the presets first run's chips stand for. A chip not here
-    /// (Running, Reading, Workouts…) stands for none.
+    /// `IDEA_PRESETS`: the presets first run's chips stand for, each of which
+    /// is one (`FirstRunIdeas.ideas`), for a caller that has only the idea's id.
     private static let ideaPresets: [String: String] = [
+        "idea:running": "fit-run",
         "idea:water": "gen-water",
-        "idea:sleep": "gen-sleep",
         "idea:mood": "gen-mood",
+        "idea:books": "reader-books",
+        "idea:sleep": "gen-sleep",
         "idea:meditation": "gen-meditate",
+        "idea:strength": "athlete-strength",
         "idea:steps": "gen-steps",
+        "idea:weight": "health-weight",
+        "idea:journal": "mind-journal",
+        "idea:reading": "reader-timer",
+        "idea:films": "film-count",
+        "idea:guitar": "musician-timer",
         "idea:coffee": "coffee-cups",
+        "idea:bluesky": "online-posts",
     ]
 
     /// A tracker's stored name, as JS `String(value.name || '')` reads it.

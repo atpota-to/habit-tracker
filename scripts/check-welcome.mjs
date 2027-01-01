@@ -47,7 +47,7 @@ const H = await import('../src/utils/healthData.js')
 const A = await import('../src/screens/auth/authWords.js')
 const P = await import('../src/utils/firstRunProfile.js')
 const { habitStreak, periodProgress } = await import('../src/utils/metrics.js')
-const { PRESETS } = await import('../src/constants/onboardingPresets.js')
+const { PERSONAS, PRESETS } = await import('../src/constants/onboardingPresets.js')
 const { dayKey, weekWindow } = await import('../src/utils/dates.js')
 const R = await import('../src/utils/readings.js')
 const { readOccurrence } = await import('../src/utils/checkin.js')
@@ -392,17 +392,32 @@ group('landing play · each press logs, adds up, and comes back', () => {
 /* ---- D0a's ideas ------------------------------------------------------ */
 
 group('ideas · D0a in its order, each a tracker', () => {
-  eq(I.IDEAS.map((i) => i.label), ['Running', 'Water', 'Mood', 'Reading', 'Sleep', 'Meditation', 'Workouts', 'Steps', 'Weight', 'Journal', 'Stretching', 'Gardening', 'Guitar practice', 'Coffee', 'Bluesky posts'], 'the artboard’s chips')
+  eq(I.IDEAS.map((i) => i.label), ['Running', 'Water', 'Mood', 'Books', 'Sleep', 'Meditation', 'Strength training', 'Steps', 'Weight', 'Journal', 'Reading', 'Films', 'Guitar practice', 'Coffee', 'Bluesky posts'], 'the chips, in order (D-60)')
   ok(I.IDEAS.every((i) => i.id === `idea:${i.key}` && i.preset?.substrate), 'every idea has an id and a preset')
+  // Each is a catalogue preset under the chip's own name, emoji and colour.
+  ok(I.IDEAS.every((i) => PRESETS[i.presetId] && i.preset.substrate === PRESETS[i.presetId].substrate && i.preset.name === i.label), 'each stands for a catalogue preset, under its own name')
+  eq(I.IDEAS.filter((i) => i.label !== PRESETS[i.presetId].name).map((i) => [i.label, PRESETS[i.presetId].name, i.preset.icon]), [['Strength training', 'Strength log', '🏋️'], ['Reading', 'Reading time', '📖'], ['Guitar practice', 'Practice time', '🎸']], 'three are renamed, two with an emoji of their own')
+  eq([...new Set(I.IDEAS.map((i) => `${i.preset.substrate}${i.preset.entryMode === 'workout' ? ':workout' : ''}${i.preset.connection ? ':connected' : ''}`))].sort(), ['dataset', 'dataset:workout', 'list', 'number', 'number:connected', 'time'], 'between them a workout, a form, a clock, a journal, numbers and ones that count themselves')
   ok(I.IDEAS.find((i) => i.key === 'bluesky').note === 'counts itself' && I.IDEAS.find((i) => i.key === 'bluesky').asked === false, 'Bluesky posts counts itself, so no check-in asks it')
   eq(I.IDEAS.filter((i) => F.startVisibility(i, 'public') === null).map((i) => i.key), ['mood', 'sleep', 'weight'], 'mood, sleep and weight are health (D-35)')
   eq(I.IDEAS.filter((i) => i.slot === 'morning').map((i) => i.key), ['sleep', 'meditation', 'weight'], 'the morning ones')
-  ok(I.IDEAS.filter((i) => i.asked !== false).every((i) => i.prompt && i.prompt.length <= 120 && /\?$/.test(i.prompt)), 'every asked idea carries its question')
+  eq(I.IDEAS.filter((i) => i.asked !== false && !i.prompt).map((i) => i.key), ['running'], 'every asked idea carries its question, but the workout, which asks in its sport’s words')
+  ok(I.IDEAS.filter((i) => i.prompt).every((i) => i.prompt.length <= 120 && /\?$/.test(i.prompt)), 'and each is a question')
+  eq(I.IDEAS.filter((i) => i.asked === false).map((i) => i.key), ['books', 'films', 'bluesky'], 'Books, Films and Bluesky posts count themselves')
   const groups = I.ideaGroups()
-  const ids = groups.flatMap((g) => g.ideas.map((i) => i.id))
-  ok(ids.length === new Set(ids).size, 'More ideas: each preset once')
-  ok(!ids.some((id) => ['preset:gen-water', 'preset:gen-sleep', 'preset:gen-mood', 'preset:gen-meditate', 'preset:gen-steps', 'preset:coffee-cups'].includes(id)), 'More ideas leaves out what D0a covers')
-  ok(groups.every((g) => g.ideas.every((i) => PRESETS[i.id.slice(7)])), 'More ideas come from the preset catalogue')
+  eq(groups.map((g) => g.id), PERSONAS.map((p) => p.id), 'More ideas: the catalogue’s groups, in its order')
+  ok(groups.every((g) => g.label && g.emoji && g.ideas.length >= 4), 'each with a name, an emoji and four ideas or more')
+  ok(groups.every((g) => new Set(g.ideas.map((i) => i.id)).size === g.ideas.length), 'each idea once in a group')
+  eq(groups.map((g) => g.ideas.map((i) => i.presetId)), PERSONAS.map((p) => p.presetIds), 'every preset of the group, in its order')
+  // A preset a chip stands for is the chip's idea there, so it is one pick.
+  const health = groups.find((g) => g.id === 'health')
+  ok(health.ideas[0] === I.IDEAS.find((i) => i.key === 'sleep') && health.ideas[1] === I.IDEAS.find((i) => i.key === 'water'), 'Health and body opens on the Sleep and Water chips themselves')
+  ok(groups.find((g) => g.id === 'musician').ideas.some((i) => i.id === 'idea:guitar' && i.label === 'Guitar practice'), 'Practice time is the Guitar practice chip')
+  // One two groups name is the same idea in both.
+  const outside = groups.filter((g) => g.ideas.some((i) => i.presetId === 'mind-outside'))
+  ok(outside.length === 2 && outside[0].ideas.find((i) => i.presetId === 'mind-outside') === outside[1].ideas.find((i) => i.presetId === 'mind-outside'), 'Time outside is one idea under Mind and Outdoors')
+  ok(groups.every((g) => g.ideas.every((i) => PRESETS[i.presetId] && (i.id === `preset:${i.presetId}` || I.IDEAS.includes(i)))), 'More ideas come from the preset catalogue')
+  eq([I.pickedCount(health, ['idea:sleep', 'preset:health-energy', 'idea:running']), I.pickedCount(health, []), I.pickedCount(null, ['idea:sleep'])], [2, 0, 0], 'a group counts its own picks')
   ok(groups.flatMap((g) => g.ideas).filter((i) => i.preset.substrate === 'project').every((i) => i.asked === false), 'a project stays on Trackers')
   const c = I.customIdea('  pottery   class ')
   ok(c.label === 'Pottery class' && c.id === 'custom:pottery class' && c.preset.inputMethod === 'toggle', 'typed words make a yes or no named for them')
@@ -470,7 +485,7 @@ group('plan · a private space, where spaces work', () => {
   const books = { id: 'app:books', label: 'Books', asked: false, preset: { substrate: 'number', inputMethod: 'value', name: 'Books', icon: '📚', connection: LIB.libraryConnection('books') } }
   const films = { id: 'app:films', label: 'Films', asked: false, preset: { substrate: 'number', inputMethod: 'value', name: 'Films', icon: '🎬', connection: LIB.libraryConnection('films') } }
   // Who is offered it.
-  ok([...I.ideaIndex().values()].every((i) => F.spaceOffered(i)), 'every idea may be kept in one')
+  eq([...I.ideaIndex().values()].filter((i) => !F.spaceOffered(i)).map((i) => i.id), ['idea:books', 'idea:films'], 'every idea may be kept in one, but the Books and Films chips')
   ok(!F.spaceOffered(books) && !F.spaceOffered(films) && !F.spaceOffered(null), 'never Books or Films: their records are public in their apps (D-31)')
   eq(F.whoChoices(by.mood, { spaces: true }), ['public', 'unlisted', 'space'], 'the third choice, last')
   eq([F.whoChoices(by.mood), F.whoChoices(by.mood, { spaces: false }), F.whoChoices(books, { spaces: true })], [['public', 'unlisted'], ['public', 'unlisted'], ['public', 'unlisted']], 'not where spaces don’t work, nor for Books')
@@ -521,13 +536,13 @@ group('plan · a private space, where spaces work', () => {
   eq(F.joinSentence(F.planCheckins([by.mood], times(false, false), keeps('mood'))), 'No check-in for now. Each one logs in one tap from Trackers.', 'and with no check-in there is nothing to say')
   // What is made.
   const now = new Date(2026, 9, 18, 20, 20)
-  const vis = { 'idea:running': 'public', 'idea:mood': 'space', 'idea:workouts': 'space' }
-  const items = F.seedItemsFor([by.running, by.mood, by.workouts], vis, { now, space: SPACE })
-  eq(items.map((x) => [x.id, x.space || null, x.fields.visibility]), [['idea:running', null, 'public'], ['idea:mood', SPACE, 'unlisted'], ['idea:workouts', SPACE, 'unlisted']], 'a private one carries the space, and is never stamped Public')
+  const vis = { 'idea:running': 'public', 'idea:mood': 'space', 'idea:strength': 'space' }
+  const items = F.seedItemsFor([by.running, by.mood, by.strength], vis, { now, space: SPACE })
+  eq(items.map((x) => [x.id, x.space || null, x.fields.visibility]), [['idea:running', null, 'public'], ['idea:mood', SPACE, 'unlisted'], ['idea:strength', SPACE, 'unlisted']], 'a private one carries the space, and is never stamped Public')
   ok(!('space' in items[0]), 'the others carry none')
   ok(items[2].fields.fields.every((f) => !('visibility' in f)) && items[1].fields.prompt === 'How was today, overall?', 'its fields are the idea’s, built as for a space')
   eq(JSON.stringify(F.seedItemsFor([by.running], vis, { now, space: SPACE })), JSON.stringify(F.seedItemsFor([by.running], vis, { now })), 'a public one is made the same with or without a space to hand')
-  eq(F.seedItemsFor([by.running, by.mood, by.workouts], vis, { now }).map((x) => x.id), ['idea:running'], 'with no space to go to, a private one is left out: never made in the public repo')
+  eq(F.seedItemsFor([by.running, by.mood, by.strength], vis, { now }).map((x) => x.id), ['idea:running'], 'with no space to go to, a private one is left out: never made in the public repo')
   for (const bad of ['at://did:plc:me/app.ethogram.number/x', buildSpaceUri('did:plc:me', 'app.ethogram.group', '3kgroup'), 'personal', true]) eq(F.seedItemsFor([by.mood], vis, { now, space: bad }), [], `nor into anything but the personal space (${bad})`)
   eq(F.seedItemsFor([books, by.mood], { 'app:books': 'space', 'idea:mood': 'space' }, { now, space: SPACE }).map((x) => x.id), ['idea:mood'], 'nor Books, whatever was asked')
   const songs = { id: 'app:music', label: 'Songs played', asked: false, suggestion: true, past: 30, preset: { substrate: 'number', inputMethod: 'value', name: 'Songs played', icon: '🎵', connection: { collection: 'fm.teal.feed.play', metric: 'count', dateField: 'playedTime' } } }
@@ -635,32 +650,49 @@ group('plan · seed items through the New tracker producer', () => {
   const get = (id) => items.find((x) => x.id === id).fields
   ok(get('idea:running').visibility === 'public' && get('idea:mood').visibility === 'unlisted', 'the chosen visibility is written')
   ok(get('idea:water').visibility === undefined, 'no choice leaves it to createTracker (the account default)')
-  ok(get('idea:running').prompt === 'How far did you run?' && get('idea:running').presets.length === 2, 'Running: the question, two picks')
+  {
+    // Running is a workout (D-60): no question of its own, no heart rate,
+    // and a goal for the year on its distance. 18 October: 75 of 365 days
+    // are left, 500 km × 75/365 = 102.7, so 100 km by 31 December.
+    const run = get('idea:running')
+    ok(run.entryMode === 'workout' && run.sport === 'run' && !run.prompt, 'Running: a run workout, asked in the sport’s words')
+    eq(run.fields.map((f) => f.key), ['distance', 'moving', 'elevation'], 'with no heart rate column to ask about')
+    eq(run.goal, { type: 'reach', basis: 'field', aggregation: 'sum', direction: 'increase', key: 'distance', targetValue: 100000000, startDate: '2026-10-18T12:00:00.000Z', deadline: '2026-12-31T12:00:00.000Z' }, 'and the year’s 500 km as 100 km by 31 December')
+    eq(run.metrics.length, 4, 'its sport’s four metrics')
+  }
   eq(get('idea:mood').rating, { min: 1, max: 5, labels: ['Awful', 'Low', 'Okay', 'Good', 'Great'] }, 'Mood: five words')
   ok(get('idea:bluesky').connection?.collection === 'app.bsky.feed.post' && get('idea:bluesky').connection.connectedAt === now.toISOString(), 'Bluesky posts counts from now on')
   ok(items.every((x) => x.fields.name && !x.fields.$type && !x.fields.createdAt), 'fields only; createTracker stamps the rest')
 })
 
-// Units (D-24, D-25, P8.1): Running, Weight and Workouts' weight measure.
-// Whoever makes them, the record holds the base unit (metres, grams) at the
-// dimension's scale, the picks are 5 and 10 km in metres, the labels stay as
-// written, and neither system pins anything (km and mi are each system's own).
+// Units (D-24, D-25, P8.1): Running's distance, Weight and Strength
+// training's weight measure. Whoever makes them, the record holds the base
+// unit (metres, grams) at the dimension's scale and neither system pins
+// anything (km and mi are each system's own). A goal for the year is a round
+// figure where its owner reads it: 100 km, or 64 mi (500 km is 310.7 mi,
+// × 75/365 = 63.8). An amount with quick picks (none in the catalogue now:
+// `kmIdea`, the Running chip as it was) stores them in metres, their labels
+// as written.
 group('plan · the ideas that measure, on both systems', () => {
   const now = new Date(2026, 9, 18, 20, 20)
   try {
     for (const system of ['metric', 'imperial']) {
       U.setUnitsViewer({ system })
-      const items = F.seedItemsFor([by.running, by.weight, by.workouts, by.steps, by.sleep], {}, { now })
+      const kmIdea = { id: 'idea:km', label: 'Kilometres', slot: 'evening', asked: true, preset: { substrate: 'number', inputMethod: 'value', name: 'Kilometres', icon: '🏃', dimension: 'distance', unit: 'km', presets: [{ id: 'easy', label: '5 km', value: 5, op: 'set' }, { id: 'long', label: '10 km', value: 10, op: 'set' }] } }
+      const items = F.seedItemsFor([by.running, by.weight, by.strength, by.steps, by.sleep, kmIdea], {}, { now })
       const get = (id) => items.find((x) => x.id === id).fields
-      const run = get('idea:running')
-      ok(run.dimension === 'distance' && run.unit === 'm' && run.scale === 3 && !('unitOverride' in run), `${system}: Running is a distance in metres at 3 places, no pin (${JSON.stringify(run)})`)
+      const dist = get('idea:running').fields.find((f) => f.key === 'distance')
+      ok(dist.dimension === 'distance' && dist.unit === 'm' && dist.scale === 3 && !('unitOverride' in dist), `${system}: Running’s distance is in metres at 3 places, no pin (${JSON.stringify(dist)})`)
+      eq(get('idea:running').goal.targetValue, system === 'metric' ? 100000000 : 102998016, `${system}: its goal is ${system === 'metric' ? '100 km' : '64 mi'}, in metres`)
+      const run = get('idea:km')
+      ok(run.dimension === 'distance' && run.unit === 'm' && run.scale === 3 && !('unitOverride' in run), `${system}: an amount of km is a distance in metres at 3 places, no pin (${JSON.stringify(run)})`)
       eq(run.presets.map((p) => p.value), [5000000, 10000000], `${system}: its picks are 5 and 10 km, stored in metres`)
       eq(run.presets.map((p) => p.label), ['5 km', '10 km'], `${system}: their labels stay as written (D-25)`)
       const w = get('idea:weight')
       ok(w.dimension === 'mass' && w.unit === 'g' && w.scale === 1 && !('unitOverride' in w), `${system}: Weight is a mass in grams at 1 place (${JSON.stringify(w)})`)
-      const wo = get('idea:workouts')
+      const wo = get('idea:strength')
       const col = wo.fields.find((f) => f.key === 'weight')
-      ok(col.dimension === 'mass' && col.unit === 'g' && col.scale === 1 && !('unitOverride' in col), `${system}: Workouts' weight column is a mass (${JSON.stringify(col)})`)
+      ok(col.dimension === 'mass' && col.unit === 'g' && col.scale === 1 && !('unitOverride' in col), `${system}: Strength training's weight column is a mass (${JSON.stringify(col)})`)
       ok(wo.fields.filter((f) => f.key !== 'weight').every((f) => !('dimension' in f)), `${system}: its other columns don't measure`)
       eq(wo.rollups, [{ key: 'volume', expr: 'sets * reps * weight', label: 'Volume', dimension: 'mass', unit: 'g' }], `${system}: its volume is a mass too`)
       ok(!('dimension' in get('idea:steps')) && get('idea:steps').unit === 'steps', `${system}: Steps keeps its own word`)
@@ -780,37 +812,44 @@ group('metrics · a streak and the period are read at `now`', () => {
     return i
   }
   const pre = (id) => idea(`preset:${id}`)
+  // Training's own: the yes or no, and the Strength training chip, which
+  // stands for the group's strength form. Steps is the shared one it lists.
   const workout = pre('athlete-workout')
-  const strength = pre('athlete-strength')
-  const sleep = idea('idea:sleep')
+  const strength = idea('idea:strength')
+  const steps = idea('idea:steps')
   const names = (areas) => areas.map((a) => a.name)
 
   group('areas · first run’s areas from D0a’s real ideas', () => {
-    eq(AR.firstRunAreas([strength, workout]), [{ templateId: 'athlete', name: 'Training', presetIds: ['athlete-workout', 'athlete-strength'], ideaIds: ['preset:athlete-workout', 'preset:athlete-strength'] }], 'two athlete presets make one Training, in the template’s order')
+    eq(AR.firstRunAreas([workout, strength]), [{ templateId: 'athlete', name: 'Training', presetIds: ['athlete-strength', 'athlete-workout'], ideaIds: ['idea:strength', 'preset:athlete-workout'] }], 'two of Fitness’s own make one Training, in the template’s order')
     eq(AR.firstRunAreas([workout]), [], 'one makes none')
-    eq(AR.firstRunAreas([workout, sleep]), [], 'a shared preset never counts toward the two')
-    const three = AR.firstRunAreas([workout, strength, pre('parent-read'), pre('parent-dinner'), pre('student-study'), pre('student-hours'), sleep])
-    eq(names(three), ['Training', 'Family', 'Study'], 'three templates, each with two of its own, in the templates’ order')
-    ok(three.every((a) => a.ideaIds.includes('idea:sleep')), 'the Sleep chip joins every area made whose template lists it')
-    eq(three[0].ideaIds, ['preset:athlete-workout', 'preset:athlete-strength', 'idea:sleep'], 'Sleep takes its place in Training’s order')
-    eq(AR.firstRunAreas([workout, strength, pre('parent-read'), sleep]).map((a) => [a.name, a.ideaIds.includes('idea:sleep')]), [['Training', true]], 'and none whose template gave fewer than two')
-    eq(AR.firstRunAreas([idea('idea:coffee'), pre('wine-journal')]).map((a) => [a.name, a.ideaIds]), [['Tasting', ['preset:wine-journal', 'idea:coffee']]], 'the Coffee chip counts toward Tasting')
+    eq(AR.firstRunAreas([workout, steps]), [], 'a shared preset never counts toward the two')
+    const three = AR.firstRunAreas([workout, strength, pre('parent-read'), pre('parent-dinner'), pre('student-study'), pre('student-timer'), steps])
+    eq(names(three), ['Training', 'Study', 'Family'], 'three templates, each with two of its own, in the templates’ order')
+    eq(three.map((a) => a.ideaIds.includes('idea:steps')), [true, false, false], 'the Steps chip joins the area whose template lists it')
+    eq(three[0].ideaIds, ['idea:strength', 'idea:steps', 'preset:athlete-workout'], 'Steps takes its place in Training’s order')
+    eq(AR.firstRunAreas([pre('health-energy'), steps, idea('idea:sleep')]), [], 'and no area is made for it alone')
+    eq(AR.firstRunAreas([idea('idea:coffee'), pre('wine-journal')]).map((a) => [a.name, a.ideaIds]), [['Tasting', ['idea:coffee', 'preset:wine-journal']]], 'the Coffee chip counts toward Tasting')
     const typed = I.customIdea('Pottery')
     const withOthers = AR.firstRunAreas([typed, idea('idea:running'), workout, strength])
-    eq(withOthers.map((a) => a.ideaIds), [['preset:athlete-workout', 'preset:athlete-strength']], 'a typed idea and the Running chip join none')
-    eq(AR.firstRunAreas([typed, idea('idea:running'), workout]), [], 'nor count toward two')
+    eq(withOthers.map((a) => a.ideaIds), [['idea:running', 'idea:strength', 'preset:athlete-workout']], 'a typed idea joins none; the Running chip is one of Fitness’s own')
+    eq(AR.firstRunAreas([typed, workout]), [], 'nor does a typed one count toward two')
+    eq(AR.firstRunAreas([idea('idea:books'), idea('idea:reading')]).map((a) => [a.name, a.ideaIds]), [['Reading', ['idea:books', 'idea:reading']]], 'the Books and Reading chips make Reading')
+    eq(names(AR.firstRunAreas([pre('mind-outside'), pre('fit-hike')])), ['Outdoors'], 'one two groups name counts in each: here only Outdoors has two')
+    eq(AR.firstRunAreas([pre('mind-outside'), pre('mind-gratitude'), pre('fit-hike')]).map((a) => [a.name, a.ideaIds.includes('preset:mind-outside')]), [['Mind', true], ['Outdoors', true]], 'and here both, Time outside in each')
     eq(AR.firstRunAreas(['water', 'sleep', 'mood', 'meditation', 'steps'].map((k) => idea(`idea:${k}`))), [], 'Essentials alone make none')
+    // Every chip is a preset for this, by its id alone too.
+    eq(I.IDEAS.map((i) => AR.presetIdOfIdea(i.id)), I.IDEAS.map((i) => i.presetId), 'each chip’s id names its preset')
   })
 
   group('areas · first run’s one line about them', () => {
     const training = AR.firstRunAreas([workout, strength])
     ok(AR.firstRunAreasLine([], { kept: [workout] }) === '' && AR.firstRunAreasLine(AR.firstRunAreas([workout]), { kept: [workout] }) === '', 'no area, no line')
     ok(AR.firstRunAreasLine(training, { kept: [workout, strength] }) === 'They go in one area: Training.', AR.firstRunAreasLine(training, { kept: [workout, strength] }))
-    const kept2 = [workout, strength, pre('reader-daily'), pre('reader-shelf')]
+    const kept2 = [workout, strength, pre('reader-daily'), pre('reader-pages')]
     const two = AR.firstRunAreas(kept2)
     ok(AR.firstRunAreasLine(two, { kept: kept2 }) === 'They go in two areas: Training and Reading.', AR.firstRunAreasLine(two, { kept: kept2 }))
-    const kept3 = [workout, strength, pre('parent-read'), pre('parent-dinner'), pre('student-study'), pre('student-hours'), sleep]
-    ok(AR.firstRunAreasLine(AR.firstRunAreas(kept3), { kept: kept3 }) === 'They go in three areas: Training, Family and Study.', AR.firstRunAreasLine(AR.firstRunAreas(kept3), { kept: kept3 }))
+    const kept3 = [workout, strength, pre('parent-read'), pre('parent-dinner'), pre('student-study'), pre('student-timer'), steps]
+    ok(AR.firstRunAreasLine(AR.firstRunAreas(kept3), { kept: kept3 }) === 'They go in three areas: Training, Study and Family.', AR.firstRunAreasLine(AR.firstRunAreas(kept3), { kept: kept3 }))
     const more = [workout, strength, idea('idea:water')]
     ok(AR.firstRunAreasLine(AR.firstRunAreas(more), { kept: more }) === 'Two of them go in one area: Training.', AR.firstRunAreasLine(AR.firstRunAreas(more), { kept: more }))
     ok([training, two, AR.firstRunAreas(kept3), AR.firstRunAreas(more)].every((a) => !EM_DASH.test(AR.firstRunAreasLine(a, { kept: [...kept3, ...more] }))), 'no em dash')
@@ -823,17 +862,19 @@ group('metrics · a streak and the period are read at `now`', () => {
     const groupSpace = buildSpaceUri(me, 'app.ethogram.group', '3kgroup')
     const privateUri = buildSpaceRecordUri(personal, me, 'app.ethogram.number', 'pulse')
     const groupUri = buildSpaceRecordUri(groupSpace, me, 'app.ethogram.number', 'crew')
-    const three = AR.firstRunAreas([strength, sleep, workout])
-    const uris = new Map([['preset:athlete-strength', pub('dataset', 's1')], ['preset:athlete-workout', pub('number', 'w1')], ['idea:sleep', pub('number', 'z1')]])
-    eq(F.areaWrites(three, uris), [{ templateId: 'athlete', name: 'Training', members: [pub('number', 'w1'), pub('dataset', 's1'), pub('number', 'z1')], into: null }], 'the template’s order, not the pick order')
-    eq(F.areaWrites(three, { 'preset:athlete-workout': pub('number', 'w1'), 'preset:athlete-strength': pub('dataset', 's1') })[0].members, [pub('number', 'w1'), pub('dataset', 's1')], 'a missing tracker is dropped (an object works as the map)')
+    // Picked as Workout, Steps, Strength training; the template lists
+    // Strength log, Steps, then Workout.
+    const three = AR.firstRunAreas([workout, steps, strength])
+    const uris = new Map([['idea:strength', pub('dataset', 's1')], ['preset:athlete-workout', pub('number', 'w1')], ['idea:steps', pub('number', 'z1')]])
+    eq(F.areaWrites(three, uris), [{ templateId: 'athlete', name: 'Training', members: [pub('dataset', 's1'), pub('number', 'z1'), pub('number', 'w1')], into: null }], 'the template’s order, not the pick order')
+    eq(F.areaWrites(three, { 'preset:athlete-workout': pub('number', 'w1'), 'idea:strength': pub('dataset', 's1') })[0].members, [pub('dataset', 's1'), pub('number', 'w1')], 'a missing tracker is dropped (an object works as the map)')
     eq(F.areaWrites(three, { 'preset:athlete-workout': pub('number', 'w1') }), [], 'fewer than two left: no area')
-    eq(F.areaWrites(three, { 'preset:athlete-workout': pub('number', 'w1'), 'preset:athlete-strength': pub('number', 'w1') })[0]?.members ?? [], [], 'one tracker twice counts once, so too few')
-    const priv = { 'preset:athlete-workout': pub('number', 'w1'), 'preset:athlete-strength': pub('dataset', 's1'), 'idea:sleep': privateUri }
-    eq(F.areaWrites(three, priv)[0].members, [pub('number', 'w1'), pub('dataset', 's1')], 'a personal-space tracker is dropped where no part can be written')
-    eq(F.areaWrites(three, priv, { partSpace: personal })[0].members, [pub('number', 'w1'), pub('dataset', 's1'), privateUri], 'and kept where the part goes in its space')
-    eq(F.areaWrites(three, { 'preset:athlete-workout': pub('number', 'w1'), 'preset:athlete-strength': privateUri }), [], 'dropping it can leave too few')
-    const grp = { 'preset:athlete-workout': pub('number', 'w1'), 'preset:athlete-strength': pub('dataset', 's1'), 'idea:sleep': groupUri }
+    eq(F.areaWrites(three, { 'preset:athlete-workout': pub('number', 'w1'), 'idea:strength': pub('number', 'w1') })[0]?.members ?? [], [], 'one tracker twice counts once, so too few')
+    const priv = { 'preset:athlete-workout': pub('number', 'w1'), 'idea:strength': pub('dataset', 's1'), 'idea:steps': privateUri }
+    eq(F.areaWrites(three, priv)[0].members, [pub('dataset', 's1'), pub('number', 'w1')], 'a personal-space tracker is dropped where no part can be written')
+    eq(F.areaWrites(three, priv, { partSpace: personal })[0].members, [pub('dataset', 's1'), privateUri, pub('number', 'w1')], 'and kept where the part goes in its space')
+    eq(F.areaWrites(three, { 'preset:athlete-workout': pub('number', 'w1'), 'idea:strength': privateUri }), [], 'dropping it can leave too few')
+    const grp = { 'preset:athlete-workout': pub('number', 'w1'), 'idea:strength': pub('dataset', 's1'), 'idea:steps': groupUri }
     ok([null, personal, groupSpace].every((partSpace) => !F.areaWrites(three, grp, { partSpace })[0].members.includes(groupUri)), 'a group-space tracker is always dropped')
     const area = { uri: pub('folder', 'f1'), rkey: 'f1', value: { name: '  training ', members: [pub('number', 'old')] } }
     const descriptor = { uri: buildSpaceRecordUri(groupSpace, me, 'app.ethogram.folder', 'd1'), rkey: 'd1', space: groupSpace, value: { name: 'Training', members: [] } }

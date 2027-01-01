@@ -18,12 +18,13 @@ import Testing
         let s = NewAreaDraft()
         #expect(s.step == .from && s.from == .empty)
         #expect(NewAreaDraft.choices.map(\.title) == [
-            "Start empty", "Training", "Writing", "Art", "Engineering", "Family", "Study", "Garden", "Farm", "Kitchen", "Music", "Reading",
-            "Film and TV", "Listening", "Tasting", "Games", "Running", "Cycling",
+            "Start empty", "Training", "Health", "Mind", "Reading", "Film and TV", "Listening", "Writing", "Art", "Music", "Study", "Work",
+            "Money", "Home", "Family", "Garden", "Farm", "Kitchen", "Tasting", "Outdoors", "Pets", "Games", "Online", "Cutting back",
+            "Running", "Cycling",
         ])
-        #expect(NewAreaDraft.choices[0].description == nil && NewAreaDraft.choices[1].description == "Workouts, runs and recovery")
-        #expect(NewAreaDraft.choices[17].description == "Rides, recovery and bike upkeep")
-        #expect(NewAreaDraft.choices[16].id == .template("running"))
+        #expect(NewAreaDraft.choices[0].description == nil && NewAreaDraft.choices[1].description == "Runs, rides and strength work")
+        #expect(NewAreaDraft.choices[25].description == "Rides, recovery and bike upkeep")
+        #expect(NewAreaDraft.choices[24].id == .template("running"))
     }
 
     @Test func startingEmpty() {
@@ -44,18 +45,18 @@ import Testing
         #expect(!s.isMaking && s.step == .area && s.name == "  Body  ")
     }
 
-    /// A template fills the name and the checklist, every row ticked; one you
-    /// have already joins.
+    /// A template fills the name and the checklist, its starter rows ticked
+    /// (D-60: the farm's first three of six); one you have already joins.
     @Test func fromATemplate() {
         var s = NewAreaDraft()
         s.from = .template("farmer")
-        #expect(s.press(trackers: [Self.water]) == .moved(.back))
-        #expect(s.name == "Farm" && !s.rows.isEmpty && s.rows.allSatisfy(\.checked))
-        #expect(s.rows.compactMap(\.description) == ["You have Water: it joins the area."])
+        #expect(s.press(trackers: [AreasFixture.tracker(.number, "3ke", "Eggs")]) == .moved(.back))
+        #expect(s.name == "Farm" && s.rows.map(\.checked) == [true, true, true, true, false, false])
+        #expect(s.rows.compactMap(\.description) == ["You have Eggs: it joins the area."])
         let first = s.rows[0].presetId
         s.tick(first, false)
         guard case .make(.seed(let name, let rows)) = s.press(trackers: []) else { return #expect(Bool(false)) }
-        #expect(name == "Farm" && rows.map(\.checked) == [false] + rows.dropFirst().map { _ in true })
+        #expect(name == "Farm" && rows.map(\.checked) == [false, true, true, true, false, false])
         // Its rows are inert while it is made.
         s.tick(first, true)
         #expect(!s.rows[0].checked && s.back() == nil)
@@ -94,10 +95,13 @@ import Testing
             Self.opened(.template(id), trackers: account.trackers).rows.compactMap(\.description)
         }
         let alex = try PreviewAccount()
-        #expect(joins("farmer", alex) == ["You have Water: it joins the area."] && joins("cook", alex) == ["You have Water: it joins the area."])
+        #expect(joins("health", alex) == ["You have Water: it joins the area.", "You have Weight: it joins the area."])
         #expect(joins("gardener", alex) == ["You have Garden log: it joins the area."])
-        for id in ["artist", "cinephile", "musiclover"] { #expect(joins(id, alex) == ["You have Mood: it joins the area."]) }
+        #expect(joins("mind", alex) == ["You have Mood: it joins the area."])
+        // Water and Mood are Health's and Mind's alone now (D-60).
+        for id in ["farmer", "cook", "artist", "cinephile", "musiclover"] { #expect(joins(id, alex).isEmpty, "\(id)") }
         let sporty = try PreviewAccount("workouts")
+        #expect(joins("athlete", sporty) == ["You have Running: it joins the area.", "You have Cycling: it joins the area."])
         #expect(joins("running", sporty) == ["You have Running: it joins the area."])
         #expect(joins("cycling", sporty) == ["You have Cycling: it joins the area."])
     }

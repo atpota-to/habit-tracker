@@ -34,6 +34,12 @@
  *       imperial, at 2026-10-18 20:20 Europe/London (05 §2.33.4), with each
  *       preset's shape (presetShape.js) and glyph (trackerGlyph.js);
  *       milestone ids (random editor-row ids) stripped.
+ *   P/Tests/TrackerKitTests/Fixtures/ideas.json
+ *       D-60: what a goal for the year comes to (src/utils/yearGoal.js), the
+ *       yearly presets' built goals on four days, each idea's note
+ *       (presetNotes.js), first run's chips and groups (firstRunIdeas.js),
+ *       New tracker's idea lines and each kind's ideas (trackerForm.js), the
+ *       area templates and what each ticks (areas.js). Europe/London, en-US.
  *   P/Tests/TrackerKitTests/Fixtures/preview-utc-2026-10-18T2020.json
  *       scripts/preview/fixture.mjs#buildFixture(undefined, new
  *       Date('2026-10-18T20:20:00'), opts) under TZ=UTC with the global Date
@@ -356,6 +362,9 @@ async function londonPart() {
   // ---- Fixtures/first-run.json (D-45, and a private space on its last step)
   out[`${FIXTURES}/first-run.json`] = await firstRunPicks()
 
+  // ---- Fixtures/ideas.json (D-60: the catalogue's goals for the year, and its words)
+  out[`${FIXTURES}/ideas.json`] = await ideasCatalogue()
+
   // ---- Fixtures/landing-features.json (web P7.7: the landing under its board)
   out[`${FIXTURES}/landing-features.json`] = await landingFeatures()
 
@@ -665,6 +674,155 @@ async function splash() {
     in: css.match(/animation: splash-in (\d+)ms var\(--ease-out\)/)[1],
     tile: css.match(/animation: splash-tile (\d+)ms var\(--ease-settle\)/)[1],
     keyframes,
+  }
+}
+
+/**
+ * Fixtures/ideas.json (D-60): the ideas catalogue by the web's own code, for
+ * IdeasCatalogueTests: an oracle, each row the JS's own answer. What a goal
+ * for the year comes to on a run of days (yearGoal.js), every yearly preset's
+ * built goal on four of them in both systems (trackerDraft.js#presetFields,
+ * whose goal is presetGoal.js's), each idea's note for its chip
+ * (presetNotes.js), first run's chips and groups (firstRunIdeas.js), an
+ * idea's line and a kind's ideas in New tracker (trackerForm.js), and the
+ * area templates with what each ticks (areaTemplates.js, areas.js). Words
+ * are in the exporter's locale (en-US), dates in Europe/London.
+ */
+async function ideasCatalogue() {
+  const Y = await mod('src/utils/yearGoal.js')
+  const P = await mod('src/constants/onboardingPresets.js')
+  const N = await mod('src/utils/presetNotes.js')
+  const I = await mod('src/utils/firstRunIdeas.js')
+  const F = await mod('src/utils/trackerForm.js')
+  const D = await mod('src/utils/trackerDraft.js')
+  const A = await mod('src/utils/areas.js')
+  const T = await mod('src/constants/areaTemplates.js')
+  const U = await mod('src/utils/units.js')
+  const R = await mod('src/utils/firstRun.js')
+  const SYSTEMS = ['metric', 'imperial']
+  const inSystem = (system, fn) => {
+    U.setUnitsViewer({ system })
+    try {
+      return fn()
+    } finally {
+      U.setUnitsViewer({ system: null })
+    }
+  }
+  const both = (fn) => Object.fromEntries(SYSTEMS.map((system) => [system, inSystem(system, () => fn(system))]))
+  const local = (y, m, d, h = 12, mi = 0) => new Date(y, m - 1, d, h, mi)
+  const pad = (n) => String(n).padStart(2, '0')
+  const wall = (x) => `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}`
+
+  // A run of days: New Year's Day, the clock changes, the last of November,
+  // December (next year's plan), a leap day, a century that isn't one.
+  const days = [
+    local(2026, 1, 1, 0, 30), local(2026, 1, 31), local(2026, 3, 29, 0, 30), local(2026, 3, 29, 12), local(2026, 6, 30, 23, 59),
+    local(2026, 10, 18, 20, 20), local(2026, 10, 25, 1, 30), local(2026, 11, 30), local(2026, 12, 1, 0, 0), local(2026, 12, 15, 9),
+    local(2026, 12, 31, 23, 59), local(2027, 1, 1, 0, 30), local(2028, 2, 29, 23, 50), local(2028, 12, 31), local(2100, 3, 1),
+  ].map((now) => {
+    const plan = Y.yearPlan(now)
+    return { now: now.toISOString(), nowLocal: wall(now), plan, stamps: Y.yearStamps(plan), figures: [1, 4, 12, 24, 52, 150, 500, 1000, 50000].map((n) => [n, Y.yearFigure(n, plan)]) }
+  })
+  const round = [0, 0.4, 0.5, 1, 1.49, 1.5, 4.93, 20.5, 99.4, 99.5, 100, 102.7, 104.5, 105, 205.5, 999, 1000, 1049, 1050, 10274, 123456, 1e9].map((x) => [x, Y.roundFigure(x)])
+
+  // Every preset with a goal for the year, built on four days.
+  const built = [local(2026, 10, 18, 20, 20), local(2026, 12, 15, 9), local(2027, 1, 1, 0, 30), local(2028, 2, 29, 23, 50)]
+  const yearly = Object.values(P.PRESETS).filter((p) => p.goal?.perYear != null)
+  const goals = yearly.map((p) => ({
+    id: p.id,
+    perYear: p.goal.perYear,
+    on: built.map((now) => ({ now: now.toISOString(), ...Object.fromEntries(SYSTEMS.map((system) => [system, D.presetFields(p, { now, system }).goal])) })),
+  }))
+
+  const notes = Object.fromEntries(Object.values(P.PRESETS).map((p) => [p.id, both((system) => N.presetNote(p, { system }))]))
+  const chips = I.IDEAS.map((i) => ({
+    id: i.id,
+    label: i.label,
+    presetId: i.presetId,
+    prompt: i.prompt ?? null,
+    slot: i.slot,
+    asked: i.asked,
+    preset: i.preset,
+    note: both((system) => N.presetNote(i.preset, { system })),
+  }))
+  const groups = I.ideaGroups().map((g) => ({
+    id: g.id,
+    label: g.label,
+    emoji: g.emoji,
+    ideas: g.ideas.map((i) => ({ id: i.id, label: i.label, presetId: i.presetId, slot: i.slot, asked: i.asked })),
+  }))
+  // What first run makes of each chip, whoever makes it. A quick pick's and a
+  // step's id is new each time, so it is left out.
+  const noRowIds = (fields) => {
+    const out = { ...fields }
+    for (const key of ['presets', 'milestones']) if (Array.isArray(out[key])) out[key] = out[key].map(({ id: _, ...row }) => row)
+    return out
+  }
+  const seeded = both(() => R.seedItemsFor(I.IDEAS, {}, { now: built[0] }).map((x) => ({ id: x.id, substrate: x.substrate, fields: noRowIds(x.fields) })))
+  const picked = ['idea:running', 'preset:fit-ride', 'preset:health-vitamins', 'idea:books', 'custom:knitting']
+  const counts = Object.fromEntries(I.ideaGroups().map((g) => [g.id, I.pickedCount(g, picked)]))
+
+  // An idea's line in New tracker, with its kind and under a heading that names it.
+  const lineDays = [built[0], built[2]]
+  const lines = Object.fromEntries(
+    P.SEARCH_PRESETS.map((p) => [
+      p.id,
+      lineDays.map((now) => ({ now: now.toISOString(), ...both(() => [F.ideaLine(p, { now }), F.ideaLine(p, { now, kind: false })]) })),
+    ])
+  )
+  const chipLines = Object.fromEntries(I.IDEAS.map((i) => [i.id, both(() => F.ideaLine(i.preset, { now: built[0], kind: false }))]))
+  const kinds = [...F.KINDS.map((k) => k.id), 'auto'].map((id) => ({
+    id,
+    sub: F.kindById(id).sub,
+    title: F.kindIdeasTitle(id),
+    ideas: F.ideasForKind(id, P.SEARCH_PRESETS).map((p) => p.id),
+  }))
+
+  // The area templates, what each ticks to begin with, and first run's areas.
+  const templates = T.AREA_TEMPLATES.map((t) => ({
+    id: t.id,
+    name: t.name,
+    blurb: t.blurb,
+    presetIds: t.presetIds,
+    starter: t.starter,
+    persona: t.persona,
+    ticked: A.templateDraft(t).filter((r) => r.checked).map((r) => r.presetId),
+  }))
+  const kept = [
+    ['idea:running', 'idea:strength', 'idea:water'],
+    ['idea:books', 'idea:reading', 'idea:films', 'preset:tv-log', 'idea:sleep', 'idea:mood'],
+    ['idea:water', 'idea:sleep', 'idea:mood', 'idea:steps'],
+    ['idea:guitar', 'preset:musician-songs', 'custom:knitting', 'idea:bluesky', 'preset:online-likes'],
+    I.IDEAS.map((i) => i.id),
+  ].map((ids) => {
+    const areas = A.firstRunAreas(ids)
+    return { kept: ids, areas, line: A.firstRunAreasLine(areas, { kept: ids }) }
+  })
+
+  return {
+    generator: GENERATOR,
+    source:
+      'src/utils/yearGoal.js (yearPlan, yearStamps, yearFigure, roundFigure); src/utils/trackerDraft.js#presetFields(preset, { now, system }).goal; src/utils/presetNotes.js#presetNote; src/utils/firstRunIdeas.js (IDEAS, ideaGroups, pickedCount); src/utils/firstRun.js#seedItemsFor(IDEAS) on 18 October 2026 at 20:20 (`seeded`, the ids of quick picks and steps left out); src/utils/trackerForm.js (ideaLine, ideasForKind, kindIdeasTitle, moreIdeasWords, IDEAS_SHOWN, KINDS); src/constants/areaTemplates.js#AREA_TEMPLATES; src/utils/areas.js (templateDraft, presetIdOfIdea, firstRunAreas, firstRunAreasLine)',
+    zone: 'Europe/London',
+    locale: 'en-US',
+    days,
+    round,
+    goals,
+    notes,
+    countsItself: N.COUNTS_ITSELF,
+    chips,
+    seeded,
+    ideaPresets: Object.fromEntries(I.IDEAS.map((i) => [i.id, A.presetIdOfIdea(i.id)])),
+    groups,
+    picked,
+    counts,
+    lines,
+    chipLines,
+    kinds,
+    shown: F.IDEAS_SHOWN,
+    more: [1, 6, 12].map(F.moreIdeasWords),
+    templates,
+    kept,
   }
 }
 
@@ -1740,6 +1898,7 @@ const FIXTURE_NOTES = {
   'tracker-marks.json': 'D-37: the emoji a tracker wears, by the web\'s own code: GLYPH_EMOJI, SPORT_EMOJI and TROPHY_EMOJI, emojiOf over what an icon field may hold, glyphNameFor and emojiFor over a grid of substrate by input method by card kind and over a list of trackers (every preset, check-tracker-models\' sixteen, names, workouts, Books and Films, connected ones), emojiForWords and suggestEmojis, New tracker\'s emoji blocker and the emoji a template brings (pickKind, pickSport), every first-run idea\'s emoji (seedItemsFor), a challenge row\'s (challengeEmoji), and the two pickers\' words (src/utils/pickers.js: the search\'s note, the group an emoji is in, the heading, the seven, a colour drawn a shade off).',
   'landing-features.json': 'The landing\'s words under its board: the headline\'s second line, What else it does (three cards with their sample rows, four shorter items; src/utils/landingFeatures.js) and How your data works\' three words (read out of src/screens/landing/DataLevels.jsx), for LandingFeatures, LandingNote and DataLevel.',
   'splash.json': 'The mark\'s drawing (src/ui/brandMark.js: the tile\'s corner, the sheets and their turns, the cells, the shadow, where the stack is set) and the splash\'s motion as src/ui/splash.css declares it (its times, its spring, each animation\'s keyframes), for SplashMark and SplashMotion.',
+  'ideas.json': 'D-60: the ideas catalogue by the web\'s own code: what a goal for the year comes to on a run of days (src/utils/yearGoal.js: the plan, its stamps, a figure\'s share, roundFigure), every yearly preset\'s built goal on four days in both systems (trackerDraft.js#presetFields), each idea\'s note for its chip (presetNotes.js), first run\'s chips and groups (firstRunIdeas.js) and what it makes of each chip (firstRun.js#seedItemsFor), an idea\'s line and each kind\'s ideas in New tracker (trackerForm.js#ideaLine, ideasForKind, kindIdeasTitle), and the area templates with what each ticks and the areas first run makes (areaTemplates.js, areas.js). Europe/London, words in en-US.',
   'first-run.json': 'Trackers suggested from the account\'s other apps and a private space on first run\'s last step, by the web\'s own code: what appSuggestions.js reads, suggests, folds away, words and fills in over made-up reads (check-app-suggestions\' moment, 31 December 2026 in London), which tracker already counts one, the idea index with the suggestions first, and firstRun.js\'s planCheckins, joinSentence, checkinsLine, libraryLockLine, whoChoices, visibilityFor and seedItemsFor with picks kept in a space.',
   'terms.json': 'D-40 and D-41: the terms step and the email rows, by the web\'s own code (src/utils/terms.js, src/utils/youSettings.js): the version and date of src/constants/legal.js, when the terms are due, every sentence of the step for each account and server, and the two sheets\' words.',
   'trackers-grouping.json': 'D-53: how Trackers is grouped until you choose, by the web\'s own code (src/utils/boardGroups.js): DEFAULT_GROUP, GROUP_CHOICES in the select\'s order with both sets of words, groupFrom over what an address\'s `group` may say, and groupQuery for each grouping.',

@@ -9,9 +9,10 @@
 // can see it is picked. Health is:
 //
 // - anything linked to Apple Health
-// - one logged by hand whose name says weight, sleep, mood, heart rate, blood
-//   pressure, cycle, symptoms, medication or alcohol, or whose unit is bpm or
-//   mmHg
+// - one logged by hand whose name says weight, sleep, mood, therapy, heart
+//   rate, blood pressure, cycle, symptoms, medication, vitamins, alcohol or
+//   smoking, or whose unit is bpm or mmHg (therapy, vitamins and smoking
+//   since D-60, whose ideas name them)
 // - a workout's heart rate columns (`isHeartKey`), whatever the workout's own
 //   answer
 //
@@ -37,13 +38,16 @@ public enum HealthData {
         weight weigh weighing bodyweight bmi
         sleep sleeps sleeping slept asleep nap naps insomnia
         mood moods anxiety anxious depression depressed
+        therapy therapist counselling counseling
         heartrate heartbeat pulse hrv ecg palpitations
         systolic diastolic hypertension
         cycle period periods menstrual menstruation menopause ovulation fertility pregnancy pregnant pms
         symptom symptoms migraine migraines headache headaches pain pains nausea cramps seizure seizures fatigue fever asthma allergy allergies
         medication medications medicine medicines meds pill pills prescription prescriptions insulin glucose inhaler antidepressant \
         antidepressants antibiotic antibiotics dose doses dosage
+        vitamin vitamins supplement supplements
         alcohol alcoholic drinks sober sobriety
+        smoking smoke cigarette cigarettes vape vaping nicotine tobacco
         """.split(whereSeparator: \.isWhitespace).map(String.init)
 
     /// `HEALTH_PHRASES`: words that only say it together, in order.

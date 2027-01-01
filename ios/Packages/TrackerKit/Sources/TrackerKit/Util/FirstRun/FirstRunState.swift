@@ -287,6 +287,14 @@ public struct FirstRunState: Sendable {
 
     public mutating func showAllSuggestions() { showsAllSuggestions = true }
 
+    /// The chips the step opens on, less what a suggestion offers under the
+    /// same name: "Books" is offered once, by the app that has the books.
+    public var topIdeas: [FirstRunIdea] {
+        let suggestions = suggestions
+        guard !suggestions.isEmpty else { return FirstRunIdeas.ideas }
+        return FirstRunIdeas.ideas.filter { idea in !suggestions.contains { AppSuggestions.sameLabel($0, idea) } }
+    }
+
     /// More ideas, less what a suggestion offers under the same name: "Songs
     /// played" is offered once, by the app that has the plays.
     public func moreIdeas(_ groups: [IdeaGroup]) -> [IdeaGroup] {
@@ -294,7 +302,7 @@ public struct FirstRunState: Sendable {
         guard !suggestions.isEmpty else { return groups }
         return groups.compactMap { group in
             let ideas = group.ideas.filter { idea in !suggestions.contains { AppSuggestions.sameLabel($0, idea) } }
-            return ideas.isEmpty ? nil : IdeaGroup(id: group.id, label: group.label, ideas: ideas)
+            return ideas.isEmpty ? nil : IdeaGroup(id: group.id, label: group.label, emoji: group.emoji, ideas: ideas)
         }
     }
 

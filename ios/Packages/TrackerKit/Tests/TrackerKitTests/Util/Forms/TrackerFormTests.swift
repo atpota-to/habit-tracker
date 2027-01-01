@@ -409,19 +409,19 @@ import Testing
         #expect(!search.contains { $0.id.hasPrefix("workout-") || $0.id == "cycling-maintenance" })
         #expect(search.count == Self.catalogue.count - 7)
         let typed = [
-            "li": "Morning livestock check, Plant 50 seedlings, Strength log, Workout timer, Read 20 minutes, Spring planting",
-            "fo": "Focus hours, Focus timer, Water, Games played, Practice timer, Race training plan",
-            "ev": "Write every day, Bookshelf, Writing log, Films watched, Read 20 minutes, Run 100 km this month",
-            "pa": "Pages per day, Term paper, Plan a birthday party, Writing log, Words per day, Fill a sketchbook",
+            "li": "Likes given, Links shared, Livestock check, Cycling, Replies, Job applications",
+            "fo": "Focus time, Focus hours, New follows, New foods tried, Eggs, Sweets",
+            "ev": "Phone-free evening, Books, Films, Floss, Sleep, Journal",
+            "pa": "Pages read, Term paper, Birthday party, Golf, Journal, Running",
         ]
         for (q, list) in typed { #expect(found(q, search).map(\.name).joined(separator: ", ") == list) }
         func ids(_ q: String, _ list: [OnboardingPreset]) -> [String] { found(q, list).map(\.id) }
-        #expect(ids("run", search) == ["athlete-run", "engineer-log", "gardener-log"])
-        #expect(ids("bike", search) == [])
-        #expect(ids("li", search) == ["farmer-chores", "gardener-seedlings", "athlete-strength", "athlete-timer", "reader-daily", "farmer-planting"])
-        #expect(ids("run", Self.catalogue) == ["workout-run", "athlete-run", "engineer-log", "gardener-log"])
-        #expect(ids("bike", Self.catalogue) == ["cycling-maintenance", "workout-ride"])
-        #expect(ids("li", Self.catalogue) == ["farmer-chores", "workout-ride", "gardener-seedlings", "workout-hike", "workout-row", "athlete-strength"])
+        #expect(ids("run", search) == ["fit-run", "athlete-run", "engineer-log", "gardener-log"])
+        #expect(ids("bike", search) == ["fit-ride"])
+        #expect(ids("li", search) == ["online-likes", "online-links", "farmer-chores", "fit-ride", "online-replies", "work-applications"])
+        #expect(ids("run", Self.catalogue) == ["fit-run", "athlete-run", "engineer-log", "gardener-log"])
+        #expect(ids("bike", Self.catalogue) == ["cycling-maintenance", "fit-ride"])
+        #expect(ids("li", Self.catalogue) == ["online-likes", "online-links", "farmer-chores", "fit-ride", "online-replies", "work-applications"])
     }
 
     @Test func anIdeaBecomesADraft() throws {

@@ -38,7 +38,7 @@ import TrackerKit
         guard let asked, asked != "more" else { return }
         if asked == "none" { _ = model.state.next(); return }
         let picks = switch asked {
-        case "areas": ["Workout", "Strength log", "Sleep", "Read 20 minutes", "Bookshelf"]
+        case "areas": ["Running", "Strength training", "Sleep", "Books", "Reading"]
         case "health", "filled", "health-setup": ["Steps", "Sleep", "Meditation", "Weight", "Journal"]
         default: ["Running", "Water", "Mood", "Journal"]
         }
@@ -49,9 +49,9 @@ import TrackerKit
         }
         switch asked {
         case "picked": break
-        case "typed": model.state.type("Language practice")
+        case "typed": model.state.type("Language drills")
         case "shaped":
-            model.state.type("Language practice")
+            model.state.type("Language drills")
             model.state.add()
         case "skip": model.skip()
         case "you", "health": _ = model.state.next()

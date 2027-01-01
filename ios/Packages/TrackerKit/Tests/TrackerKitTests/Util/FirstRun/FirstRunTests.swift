@@ -40,35 +40,20 @@ import Testing
         FirstRun.seedItems(ideas, visibility: visibility, skip: skip, now: evening, system: system, cal: london)
     }
 
-    /// §5.13.1's seeded fields: what each idea makes, ids aside. The emoji
-    /// is the idea's own (D-37; the web's, from `tracker-marks.json`'s
-    /// `ideas`).
-    private static let seeded: [String: String] = [
-        "idea:running": #"{"name":"Running","icon":"🏃","prompt":"How far did you run?","color":"brick","inputMethod":"value","dimension":"distance","unit":"m","scale":3,"presets":[{"value":5000000,"op":"set","label":"5 km"},{"value":10000000,"op":"set","label":"10 km"}]}"#,
-        "idea:water": #"{"name":"Water","icon":"💧","prompt":"How many glasses of water today?","color":"slate","inputMethod":"counter","scale":0,"unit":"glasses","goal":{"type":"streak","cadence":{"frequency":"daily","timesPerPeriod":8}}}"#,
-        "idea:mood": #"{"name":"Mood","icon":"🙂","prompt":"How was today, overall?","color":"plum","inputMethod":"rating","scale":0,"rating":{"min":1,"max":5,"labels":["Awful","Low","Okay","Good","Great"]}}"#,
-        "idea:reading": #"{"name":"Reading","icon":"📖","prompt":"How long did you read today?","color":"mustard","inputMethod":"clock","categories":["Fiction","Non-fiction"]}"#,
-        "idea:sleep": #"{"name":"Sleep","icon":"😴","prompt":"How long did you sleep?","color":"slate","inputMethod":"value","unit":"hrs","scale":1,"goal":{"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":80}}"#,
-        "idea:meditation": #"{"name":"Meditation","icon":"🧘","prompt":"Did you meditate today?","color":"moss","inputMethod":"toggle","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}"#,
-        "idea:workouts": #"{"name":"Workouts","icon":"🏋️","prompt":"Did you train today?","color":"kraft","inputMethod":"form","fields":[{"key":"exercise","label":"Exercise","type":"text","required":true},{"key":"sets","label":"Sets","type":"number","scale":0},{"key":"reps","label":"Reps","type":"number","scale":0},{"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"g","scale":1}],"rollups":[{"key":"volume","expr":"sets * reps * weight","label":"Volume","dimension":"mass","unit":"g"}]}"#,
-        "idea:steps": #"{"name":"Steps","icon":"👟","prompt":"How many steps today?","color":"brick","inputMethod":"value","unit":"steps","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":8000}}"#,
-        "idea:weight": #"{"name":"Weight","icon":"⚖️","prompt":"What did you weigh this morning?","inputMethod":"value","dimension":"mass","unit":"g","scale":1}"#,
-        "idea:journal": #"{"name":"Journal","icon":"📓","prompt":"Anything to write down today?","color":"kraft","inputMethod":"composer"}"#,
-        "idea:stretching": #"{"name":"Stretching","icon":"🤸","prompt":"Did you stretch today?","color":"moss","inputMethod":"toggle","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}"#,
-        "idea:gardening": #"{"name":"Gardening","icon":"🌱","prompt":"Anything from the garden today?","color":"moss","inputMethod":"note"}"#,
-        "idea:guitar": #"{"name":"Guitar practice","icon":"🎸","prompt":"How long did you play today?","color":"plum","inputMethod":"clock","categories":[]}"#,
-        "idea:coffee": #"{"name":"Coffee","icon":"☕","prompt":"How many cups of coffee today?","color":"kraft","inputMethod":"counter","scale":0,"unit":"cups"}"#,
-        "idea:bluesky": #"{"name":"Bluesky posts","icon":"🦋","color":"slate","inputMethod":"value","connection":{"collection":"app.bsky.feed.post","metric":"count","connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"posts","scale":0}"#,
-    ]
-
+    /// What first run makes of each chip, by the web's own code
+    /// (`ideas.json`'s `seeded`: `seedItemsFor` on this evening), ids aside.
     /// A measured one stores the same base figures whoever makes it, with no
-    /// unit pinned (D-25).
+    /// unit pinned (D-25); only a goal for the year differs, a round figure in
+    /// the maker's own unit (D-60: Running's).
     @Test(arguments: UnitSystem.allCases) func whatEachIdeaMakes(_ system: UnitSystem) {
-        #expect(FirstRunIdeas.ideas.count == Self.seeded.count)
-        for idea in FirstRunIdeas.ideas {
+        let seeded = IdeasCatalogueTests.fixture["seeded"]?.objectValue?[system == .metric ? "metric" : "imperial"]?.arrayValue ?? []
+        let want = seeded.compactMap(\.objectValue)
+        #expect(want.count == 15 && want.map { $0["id"]?.stringValue } == FirstRunIdeas.ideas.map(\.id))
+        for (idea, row) in zip(FirstRunIdeas.ideas, want) {
             let made = Self.seeds([idea], [:], system)
             #expect(made.count == 1 && made.first?.id == idea.id && made.first?.substrate == idea.preset.substrate)
-            #expect(made.first?.fields.withoutRowIDs == StoreVectors.object(Self.seeded[idea.id] ?? "{}"), "\(idea.id)")
+            #expect(made.first?.substrate.rawValue == row["substrate"]?.stringValue, "\(idea.id)")
+            #expect(made.first?.fields.withoutRowIDs == row["fields"]?.objectValue, "\(idea.id)")
         }
     }
 
@@ -237,27 +222,35 @@ import Testing
         let index = FirstRunIdeas.ideaIndex()
         func pick(_ ids: String...) throws -> [String] { try ids.map { try #require(index[$0]).id } }
         func names(_ ids: [String]) -> [String] { Areas.firstRunAreas(ids).map(\.name) }
-        let (workout, strength, sleep) = ("preset:athlete-workout", "preset:athlete-strength", "idea:sleep")
-        #expect(try Areas.firstRunAreas(pick(strength, workout)) == [
-            FirstRunArea(templateId: "athlete", name: "Training", presetIds: ["athlete-workout", "athlete-strength"], ideaIds: [workout, strength]),
+        // Training's own: the yes or no, and the Strength training chip, which
+        // stands for the group's strength form. Steps is the shared one it lists.
+        let (workout, strength, steps) = ("preset:athlete-workout", "idea:strength", "idea:steps")
+        #expect(try Areas.firstRunAreas(pick(workout, strength)) == [
+            FirstRunArea(templateId: "athlete", name: "Training", presetIds: ["athlete-strength", "athlete-workout"], ideaIds: [strength, workout]),
         ])
-        #expect(try names(pick(workout)).isEmpty && names(pick(workout, sleep)).isEmpty)
-        let kept = try pick(workout, strength, "preset:parent-read", "preset:parent-dinner", "preset:student-study", "preset:student-hours", sleep)
+        #expect(try names(pick(workout)).isEmpty && names(pick(workout, steps)).isEmpty)
+        let kept = try pick(workout, strength, "preset:parent-read", "preset:parent-dinner", "preset:student-study", "preset:student-timer", steps)
         let three = Areas.firstRunAreas(kept)
-        #expect(three.map(\.name) == ["Training", "Family", "Study"] && three.allSatisfy { $0.ideaIds.contains(sleep) })
-        #expect(three.first?.ideaIds == [workout, strength, sleep])
-        #expect(try names(pick(workout, strength, "preset:parent-read", sleep)) == ["Training"])
-        #expect(try Areas.firstRunAreas(pick("idea:coffee", "preset:wine-journal")).map(\.ideaIds) == [["preset:wine-journal", "idea:coffee"]])
+        // The Steps chip joins the area whose template lists it, in its place.
+        #expect(three.map(\.name) == ["Training", "Study", "Family"] && three.map { $0.ideaIds.contains(steps) } == [true, false, false])
+        #expect(three.first?.ideaIds == [strength, steps, workout])
+        #expect(try names(pick("preset:health-energy", steps, "idea:sleep")).isEmpty)
+        #expect(try Areas.firstRunAreas(pick("idea:coffee", "preset:wine-journal")).map(\.ideaIds) == [["idea:coffee", "preset:wine-journal"]])
+        // A typed idea joins none; the Running chip is one of Fitness's own.
         let typed = try #require(FirstRunIdeas.customIdea("Pottery")).id
-        #expect(try Areas.firstRunAreas([typed] + pick("idea:running", workout, strength)).map(\.ideaIds) == [[workout, strength]])
-        #expect(try names([typed] + pick("idea:running", workout)).isEmpty)
-        #expect(try names(pick("idea:water", sleep, "idea:mood", "idea:meditation", "idea:steps")).isEmpty)
+        #expect(try Areas.firstRunAreas([typed] + pick("idea:running", workout, strength)).map(\.ideaIds) == [["idea:running", strength, workout]])
+        #expect(try names([typed] + pick(workout)).isEmpty)
+        #expect(try Areas.firstRunAreas(pick("idea:books", "idea:reading")).map(\.ideaIds) == [["idea:books", "idea:reading"]])
+        // One two groups name counts in each.
+        #expect(try names(pick("preset:mind-outside", "preset:fit-hike")) == ["Outdoors"])
+        #expect(try names(pick("preset:mind-outside", "preset:mind-gratitude", "preset:fit-hike")) == ["Mind", "Outdoors"])
+        #expect(try names(pick("idea:water", "idea:sleep", "idea:mood", "idea:meditation", steps)).isEmpty)
 
         // And the one line about them.
         func line(_ ids: [String]) -> String { Areas.firstRunAreasLine(Areas.firstRunAreas(ids), kept: ids) }
         #expect(try line(pick(workout)) == "" && line(pick(workout, strength)) == "They go in one area: Training.")
-        #expect(try line(pick(workout, strength, "preset:reader-daily", "preset:reader-shelf")) == "They go in two areas: Training and Reading.")
-        #expect(line(kept) == "They go in three areas: Training, Family and Study.")
+        #expect(try line(pick(workout, strength, "preset:reader-daily", "preset:reader-pages")) == "They go in two areas: Training and Reading.")
+        #expect(line(kept) == "They go in three areas: Training, Study and Family.")
         #expect(try line(pick(workout, strength, "idea:water")) == "Two of them go in one area: Training.")
     }
 
@@ -269,29 +262,31 @@ import Testing
         func inSpace(_ space: String, _ rkey: String, _ collection: String = "number") throws -> String {
             try #require(SpaceURI.buildRecord(spaceUri: space, authorDid: me, collection: "app.ethogram.\(collection)", rkey: rkey))
         }
-        let (workout, strength, sleep) = ("preset:athlete-workout", "preset:athlete-strength", "idea:sleep")
-        let three = Areas.firstRunAreas([strength, sleep, workout])
+        // Picked as Workout, Steps, Strength training; the template lists
+        // Strength training, Steps, then Workout.
+        let (workout, strength, steps) = ("preset:athlete-workout", "idea:strength", "idea:steps")
+        let three = Areas.firstRunAreas([workout, steps, strength])
         let (w1, s1, z1) = (pub("number", "w1"), pub("dataset", "s1"), pub("number", "z1"))
-        let uris = [strength: s1, workout: w1, sleep: z1]
+        let uris = [strength: s1, workout: w1, steps: z1]
 
         // The template's order, not the order picked.
         #expect(FirstRun.areaWrites(three, uris: uris)
-            == [AreaWrite(templateId: "athlete", name: "Training", members: [w1, s1, z1], into: nil)])
-        #expect(FirstRun.areaWrites(three, uris: [workout: w1, strength: s1]).map(\.members) == [[w1, s1]])
+            == [AreaWrite(templateId: "athlete", name: "Training", members: [s1, z1, w1], into: nil)])
+        #expect(FirstRun.areaWrites(three, uris: [workout: w1, strength: s1]).map(\.members) == [[s1, w1]])
         #expect(FirstRun.areaWrites(three, uris: [workout: w1]).isEmpty)
         #expect(FirstRun.areaWrites(three, uris: [workout: w1, strength: w1]).isEmpty)
         #expect(FirstRun.areaWrites(nil, uris: uris).isEmpty)
 
         // One in the personal space, only where its part can be written.
         let pulse = try inSpace(personal, "pulse")
-        let withPrivate = [workout: w1, strength: s1, sleep: pulse]
-        #expect(FirstRun.areaWrites(three, uris: withPrivate).map(\.members) == [[w1, s1]])
-        #expect(FirstRun.areaWrites(three, uris: withPrivate, partSpace: personal).map(\.members) == [[w1, s1, pulse]])
+        let withPrivate = [workout: w1, strength: s1, steps: pulse]
+        #expect(FirstRun.areaWrites(three, uris: withPrivate).map(\.members) == [[s1, w1]])
+        #expect(FirstRun.areaWrites(three, uris: withPrivate, partSpace: personal).map(\.members) == [[s1, pulse, w1]])
         #expect(FirstRun.areaWrites(three, uris: [workout: w1, strength: pulse]).isEmpty)
         // One in a group's space, never.
         let crew = try inSpace(group, "crew")
         for space in [nil, personal, group] {
-            #expect(FirstRun.areaWrites(three, uris: [workout: w1, strength: s1, sleep: crew], partSpace: space).map(\.members) == [[w1, s1]])
+            #expect(FirstRun.areaWrites(three, uris: [workout: w1, strength: s1, steps: crew], partSpace: space).map(\.members) == [[s1, w1]])
         }
 
         func folder(_ uri: String, _ name: String, space: String? = nil) -> FolderRef {

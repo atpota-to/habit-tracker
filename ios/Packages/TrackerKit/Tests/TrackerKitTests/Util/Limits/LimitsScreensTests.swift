@@ -53,11 +53,13 @@ import Testing
         var s = NewAreaDraft()
         s.from = .template("farmer")
         #expect(s.over(Self.full) == nil, "nothing is picked yet")
-        #expect(s.press(trackers: [AreasFixture.water], room: Self.one) == .moved(.back))
-        let new = s.rows.filter { $0.existing == nil }
-        try #require(new.count > 1 && new.count == s.rows.count - 1, "the one it has takes no room")
+        let eggs = AreasFixture.tracker(.number, "3ke", "Eggs")
+        #expect(s.press(trackers: [eggs], room: Self.one) == .moved(.back))
+        // The rows ticked: the farm's starter three, and the one it has.
+        let new = s.rows.filter { $0.existing == nil && $0.checked }
+        try #require(new.count > 1 && new.count == s.rows.filter(\.checked).count - 1, "the one it has takes no room")
         #expect(s.over(Self.one) == "You picked \(new.count) new trackers. You can add 1 more tracker without supporting the app.")
-        #expect(s.press(trackers: [AreasFixture.water], room: Self.one) == .stopped(.trackers) && !s.isMaking)
+        #expect(s.press(trackers: [eggs], room: Self.one) == .stopped(.trackers) && !s.isMaking)
         for row in new.dropFirst() { s.tick(row.presetId, false) }
         #expect(s.over(Self.one) == nil)
         guard case .make = s.press(trackers: [AreasFixture.water], room: Self.one) else { return #expect(Bool(false)) }

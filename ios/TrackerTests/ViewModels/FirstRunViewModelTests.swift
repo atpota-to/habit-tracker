@@ -256,13 +256,13 @@ import UIKit
     /// Two of an area's trackers make the area, with no toast to say so.
     @Test func anAreaIsMadeQuietly() async throws {
         let rig = try await Rig("-fixture first-run"), model = rig.model
-        try rig.pick("Strength log", "Gardening", "Workout")
+        try rig.pick("Strength training", "Garden log", "Workout")
         #expect(model.areasLine == "Two of them go in one area: Training.")
         model.finish()
         await model.ending?.value
         #expect(rig.store.folders.map(\.folder.name) == ["Training"])
         // In the template's order.
-        #expect(rig.names(rig.store.folders.first?.folder.members) == ["Workout", "Strength log"])
+        #expect(rig.names(rig.store.folders.first?.folder.members) == ["Strength training", "Workout"])
         #expect(rig.app.toasts.toasts.isEmpty)
     }
 
@@ -317,7 +317,7 @@ import UIKit
         let before = rig.store.checkins?.checkins.checkins ?? [], evening = try #require(before.first { $0.name == "Evening" })
         let id = try #require(evening.id), times = rig.app.device.settings(for: id).times
         #expect(model.state.isTracked(try rig.idea("Water")))
-        try rig.pick("Gardening", "Coffee")
+        try rig.pick("Guitar practice", "Coffee")
         model.finish(opening: model.first)
         await model.ending?.value
         #expect(rig.store.trackers.count == had + 2)
@@ -325,7 +325,7 @@ import UIKit
         #expect(after.map(\.id) == before.map(\.id))
         let asked = after.first { $0.id == id }?.trackers
         #expect(Array((asked ?? []).prefix(evening.trackers?.count ?? 0)) == evening.trackers)
-        #expect(rig.names(Array((asked ?? []).dropFirst(evening.trackers?.count ?? 0))) == ["Gardening", "Coffee"])
+        #expect(rig.names(Array((asked ?? []).dropFirst(evening.trackers?.count ?? 0))) == ["Guitar practice", "Coffee"])
         #expect(rig.app.device.settings(for: id).times == times)
     }
 

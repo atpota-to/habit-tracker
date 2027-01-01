@@ -406,14 +406,14 @@ import Testing
     /// `s2.mjs`'s ideas: from two characters, the workout templates left out.
     @Test func ideas() {
         let runs = IdeaSearch("run", presets: OnboardingPresets.searchPresets)
-        #expect(runs.isShown && runs.heading == "Ideas" && runs.said == "3 ideas")
-        #expect(runs.ideas.first?.name == "Run 100 km this month")
+        #expect(runs.isShown && runs.heading == "Ideas" && runs.said == "4 ideas")
+        #expect(runs.ideas.map(\.name) == ["Running", "Distance run", "Work log", "Garden log"])
         let one = IdeaSearch("r", presets: OnboardingPresets.searchPresets)
         #expect(!one.isShown && one.said.isEmpty)
-        let none = IdeaSearch("bike", presets: OnboardingPresets.searchPresets)
+        let none = IdeaSearch("xylophone", presets: OnboardingPresets.searchPresets)
         #expect(none.isShown && none.heading == "No ideas match. Pick a kind below." && none.said == "No ideas match")
         var s = Self.fresh()
         s.pick(TrackerForm.draftFromIdea(runs.ideas[0], now: F.nowM, viewer: F.metric, cal: F.cal) ?? .empty)
-        #expect(s.step == .details && s.draft.name == "Run 100 km this month")
+        #expect(s.step == .details && s.draft.name == "Running")
     }
 }

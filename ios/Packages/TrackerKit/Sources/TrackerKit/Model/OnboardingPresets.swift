@@ -1,13 +1,14 @@
-// The preset catalogue (docs/ios/port/05-utils-trackers.md §2.33, §3.3;
-// `src/constants/onboardingPresets.js`): 77 ready trackers, the 15 personas
-// first run and New tracker group them by, and the starter five. Read from
+// The ideas catalogue (docs/ios/port/05-utils-trackers.md §2.33, §3.3;
+// `src/constants/onboardingPresets.js`; D-60): 159 ready trackers, the 23
+// groups first run and New area offer them by, and the starter five. Read from
 // `Resources/onboarding-presets.json`, which
 // `ios/Tools/export-trackerkit-data.mjs` writes from the web's module with
 // each preset's id and label colour already in.
 //
-// A preset's figures are REAL numbers in its own unit ("Run 100 km"), never
-// stored integers; `Drafts.draftFromPreset` scales them. The web's
-// `buildPresetFields` is not ported: `Drafts.presetFields` is the one builder.
+// A preset's figures are REAL numbers in its own unit (a goal's "500 km a
+// year", "7 to 9 hrs"), never stored integers; `Drafts.draftFromPreset` scales
+// them (`Drafts.presetGoal`). The web's `buildPresetFields` is not ported:
+// `Drafts.presetFields` is the one builder.
 
 import Foundation
 
@@ -37,37 +38,45 @@ public struct OnboardingPreset: Sendable, Hashable, Identifiable {
     public var inputMethod: InputMethod? { raw["inputMethod"]?.stringValue.flatMap(InputMethod.init(rawValue:)) }
     /// The line under its name where presets are offered.
     public var blurb: String? { raw["blurb"]?.stringValue }
+    /// The check-in it joins when both are on: the morning's for what is read
+    /// on waking (sleep, a weight), else the evening's.
+    public var slot: IdeaSlot { Units.isString(raw["slot"], "morning") ? .morning : .evening }
 }
 
-/// A kind of person and the presets that suit them, in the order offered.
+/// A group of the catalogue (Fitness, Health and body, …) and its presets, in
+/// the order offered. The type keeps the web's name for it.
 public struct Persona: Sendable, Hashable, Identifiable {
     public let id: String
     public let label: String
     public let emoji: String
     public let blurb: String
+    /// How many of `presetIds`, from the first, its area template ticks to
+    /// begin with (D-60); nil for all of them.
+    public let starter: Int?
     public let presetIds: [String]
 
-    public init(id: String, label: String, emoji: String, blurb: String, presetIds: [String]) {
+    public init(id: String, label: String, emoji: String, blurb: String, starter: Int? = nil, presetIds: [String]) {
         self.id = id
         self.label = label
         self.emoji = emoji
         self.blurb = blurb
+        self.starter = starter
         self.presetIds = presetIds
     }
 }
 
 public enum OnboardingPresets {
-    /// `PERSONAS`: 15, in order.
+    /// `PERSONAS`: the 23 groups, in order.
     public static let personas: [Persona] = data.personas
     /// `ESSENTIALS`: the simple starter set. Not one of `personas`.
     public static let essentials: Persona = data.essentials
     /// `PRESETS`, by id.
     public static let all: [String: OnboardingPreset] = data.presets
-    /// The catalogue's order: `PRESETS`' 77 ids.
+    /// The catalogue's order: `PRESETS`' 159 ids.
     public static let order: [String] = data.order
-    /// `SEARCH_PRESETS`: the 70 a typed idea searches, in the catalogue's
-    /// order. The workouts and Bike maintenance are found through A workout
-    /// and the area templates instead.
+    /// `SEARCH_PRESETS`: the 152 a typed idea searches, in the catalogue's
+    /// order. The workout templates and Bike maintenance are found through A
+    /// workout and the area templates instead.
     public static let searchPresets: [OnboardingPreset] = data.searchOrder.compactMap { data.presets[$0] }
 
     /// `getPreset(id)`.
@@ -119,7 +128,7 @@ public enum OnboardingPresets {
         func strings(_ v: JSONValue?) -> [String] { (v?.arrayValue ?? []).compactMap(\.stringValue) }
         func persona(_ o: JSONObject) -> Persona {
             Persona(id: o["id"]?.stringValue ?? "", label: o["label"]?.stringValue ?? "", emoji: o["emoji"]?.stringValue ?? "",
-                    blurb: o["blurb"]?.stringValue ?? "", presetIds: strings(o["presetIds"]))
+                    blurb: o["blurb"]?.stringValue ?? "", starter: o["starter"]?.intValue, presetIds: strings(o["presetIds"]))
         }
         return Catalogue(
             personas: (json["personas"]?.arrayValue ?? []).compactMap(\.objectValue).map(persona),
