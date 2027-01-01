@@ -183,7 +183,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 319 rulings (§7, C-1 to C-319). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-320, and a new question I-151.
+   free number, C-320, and a new question I-152.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2183,7 +2183,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 150 (I-1 to I-150), each with its options, the
+`00-conventions.md` §8 lists 151 (I-1 to I-151), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2208,6 +2208,13 @@ stands on its default until you answer. These matter most:
   over Trackers. Not carried: each is a view's drawing, to be built and
   seen on a Mac. What it changed in rules and words is carried, in the
   package.
+- **I-151 This year in a goal's Counts** (web plan P9.4, D-30's 14,
+  2027-01-01): on the web a goal's Counts reads `Everything` · `This year` ·
+  `From a date`, and This year is a yearly goal with no date to pick, from
+  1 January to reach by 31 December; Books' and Films' Reach starts on it.
+  Not carried: the app's Counts is the two, and a year's goal there is From
+  a date with its two dates picked. Left so until three segments can be
+  built and seen on a Mac.
 - **I-146 The Support card, the sheet's pitch and a badge that is a mark**
   (web plan P18.8, D-47, 2027-01-01): on the web someone who isn't a
   supporter has a Support card on You and Settings, the sheet shows what is
@@ -3759,3 +3766,16 @@ What the research could not confirm without Xcode, and what the build found:
     counter that adds 250 (`+250`), and the board's group heading once a check-in is done.
   - `export-trackerkit-data.mjs` and `export-tokens.mjs` were run (`limits.json`, `custom-colours.json`,
     `NeutralTokens.swift` written). The next free numbers: C-320 and I-151.
+- 2027-01-01 (Linux cloud session, no Xcode), This year in a goal's Counts on the web (web plan P9.4, D-30's 14):
+  - The owner, from a phone shot of the web's New tracker for Films, its goal step showing two date pickers on
+    1 January: a yearly goal should be easy to set without picking dates. On the web Counts now reads `Everything` ·
+    `This year` · `From a date`; This year counts from 1 January to reach by 31 December with no date shown, and
+    Books' and Films' Reach starts on it, at 12.
+  - Not carried: the app's Counts is `Everything` · `From a date`, and a goal the web made with This year should read
+    there as From a date with its two dates (by 12 §10.6; not run). `00-conventions.md`'s front matter says what
+    changed in `goalForm.js`, `GoalPlanFields.jsx` and `GoalFields.jsx`, 04 §2.9 and 12 §10.6 and §13 say it where
+    they quote the web, and I-151 is the owner's question (default: left so, until three segments can be built and
+    seen on a Mac).
+  - `export-trackerkit-data.mjs` was run and wrote nothing (135 files; again over the merge with `main`, 140 files).
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers, with what `main` had taken meanwhile (I-150, the consistency pass): C-320 and I-152.
