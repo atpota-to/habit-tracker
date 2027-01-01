@@ -19,7 +19,7 @@ import { streak as checkinStreak } from './checkin.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { goalFigure } from './figureHelpers.js'
 import { fieldOnBroadcast } from './fieldPrivacy.js'
-import { goalRowWords, workoutWeek } from './trackerPage.js'
+import { goalRowWords, visibilityOf, workoutWeek } from './trackerPage.js'
 import { isWorkout, sportOf } from './workout.js'
 import { emojiFor } from './trackerGlyph.js'
 
@@ -113,6 +113,40 @@ export function bestStreak(showStreak, config, records = [], now = new Date()) {
     if (st && st.length > 0 && (!best || st.length > best.length)) best = { length: st.length, unit: st.unit }
   }
   return best
+}
+
+/* ==========================================================================
+   Your own profile (You)
+   ========================================================================== */
+
+/**
+ * Your trackers as your profile shows them to others, from the store:
+ * `{ rows, offProfile, inSpaces }`. `rows` are discovery rows
+ * (`{ uri, kind, name, unit, description, record }`) of the public trackers
+ * outside any space, newest first, the archived ones left out, as the
+ * AppView's view of someone else's leaves them (`sql/014`). The two counts are
+ * the live trackers it doesn't show, and why.
+ */
+export function ownPublicTrackers(trackers = []) {
+  const rows = []
+  let offProfile = 0
+  let inSpaces = 0
+  for (const t of trackers || []) {
+    if (!t?.uri || t.value?.archivedAt) continue
+    const { kind } = visibilityOf(t)
+    if (kind === 'space') inSpaces += 1
+    else if (kind === 'off-profile') offProfile += 1
+    else rows.push({ uri: t.uri, kind: t.substrate, name: t.value?.name || '', unit: t.value?.unit || '', description: t.value?.description || '', record: t.value || {} })
+  }
+  const at = (r) => Date.parse(r.record.createdAt || '') || 0
+  rows.sort((a, b) => at(b) - at(a))
+  return { rows, offProfile, inSpaces }
+}
+
+/** "Not shown here: 2 off your profile and 1 in a private space.", or '' when everything is. */
+export function notShownWords({ offProfile = 0, inSpaces = 0 } = {}) {
+  const parts = [offProfile ? `${offProfile} off your profile` : '', inSpaces ? `${inSpaces} in a private space` : ''].filter(Boolean)
+  return parts.length ? `Not shown here: ${parts.join(' and ')}.` : ''
 }
 
 /* ==========================================================================

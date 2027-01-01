@@ -233,7 +233,7 @@ if (esbuild) {
 
 await group('the sources', () => {
   const rows = code('src/screens/settings/SettingsRows.jsx')
-  ok(/full && supportPlaces\.admin \? \{ id: 'access'[^}]*href: ACCESS_PATH \}/.test(rows), 'the row is an admin’s, and Settings’ alone')
+  ok(/supportPlaces\.admin \? \{ id: 'access'[^}]*href: ACCESS_PATH \}/.test(rows) && !/SettingsRows|ACCESS_PATH/.test(code('src/screens/you/You.jsx')), 'the row is an admin’s, and Settings’ alone')
   ok(/path: 'settings\/access', element: page\(S\.Access\)/.test(read('src/app/routes.jsx')), 'its page')
   for (const f of ['src/hooks/useFullAccess.js', 'src/services/accessService.js', 'src/screens/settings/Access.jsx']) ok(!/localStorage|sessionStorage|indexedDB|enqueue|console\./.test(code(f)), `${f} keeps nothing on the device, queues nothing and logs nothing`)
   const info = code('src/hooks/useSupportInfo.js')
