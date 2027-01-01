@@ -2351,9 +2351,15 @@ with the legacy CSS.
   minute of a reload it made (sessionStorage `tracker-update-reload`), and it
   is sealed once the app is drawn. A download that outlasts the budget draws
   the old build and `deferNextUpdate()` makes that update wait like a busy
-  one. Workbox precaches one file at a time and a deploy changes about 100 of
-  the 175 entries (every chunk imports the entry chunk by its hashed name), so
-  the hold is about a round trip per file. The hold starts when the new
+  one. Workbox precaches one file at a time, so the hold is about a round
+  trip per file a deploy changed. Two output options keep those few
+  (`vite.config.js`): the entry is always `/app.js`, so a change to it
+  renames nothing that imports it, and exports keep their own names, so a new
+  one doesn't rename the rest. The entry sits at the root, outside `assets/`,
+  because vite-plugin-pwa gives no revision to a file there and an update
+  would never be seen. An edit to one screen is then three files of the 224
+  (the page, the entry and the screen; 130 before), which
+  `scripts/check-build.mjs` holds. The hold starts when the new
   worker appears (`updatefound`), not when `update()` answers: the browser's
   own check on navigation is often running already, and `update()` queues
   behind it until that install is done. Once a hold has lasted 1.5s

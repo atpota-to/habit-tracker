@@ -6,7 +6,12 @@
 //
 //   vite.config.js    builds into a temp folder, never into dist/: the same
 //                     code with another commit and time is the same files but
-//                     index.html (and sw.js, which lists them)
+//                     index.html (and sw.js, which lists them); an edit to
+//                     one screen, one that takes something new from the
+//                     entry, changes that screen's file and the entry and no
+//                     other; and every file the service worker takes as fixed
+//                     has its hash in its name, so a change always reaches
+//                     the people who have the app
 //   versionService.js getVersionInfo reads the commit and the time out of the
 //                     page that build wrote
 //   skip-build.sh     through vercel.json's ignoreCommand as Vercel runs it,
@@ -161,10 +166,17 @@ async function make(name, { commit, plugins = [] }) {
     const full = path.join(f.parentPath, f.name)
     files.set(path.relative(dir, full), hash(readFileSync(full)))
   }
-  return { dir, files, modules, page: readFileSync(path.join(dir, 'index.html'), 'utf8') }
+  // The precache as the worker has it: address -> revision, null for a file it takes as fixed.
+  const sw = readFileSync(path.join(dir, 'sw.js'), 'utf8')
+  const precache = new Map([...sw.matchAll(/\{url:"([^"]+)",revision:(null|"[^"]+")\}/g)].map((m) => [m[1], JSON.parse(m[2])]))
+  return { dir, files, modules, precache, page: readFileSync(path.join(dir, 'index.html'), 'utf8') }
 }
-/** The files of `b` a device that has `a` doesn't hold. */
+/** The files of `b` a device that has `a` fetches, by the worker's own rule. */
+const fetched = (a, b) => [...b.precache].filter(([url, rev]) => a.precache.get(url) !== rev || !a.precache.has(url)).map(([url]) => url).sort()
+/** The files of `b` that are new or not what they were in `a`. */
 const changed = (a, b) => [...b.files].filter(([f, h]) => a.files.get(f) !== h).map(([f]) => f).sort()
+/** Those among them no device would ever be told of. */
+const unseen = (a, b) => changed(a, b).filter((f) => b.precache.has(f) && !fetched(a, b).includes(f))
 
 const one = await make('one', { commit: '1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' })
 
@@ -173,6 +185,12 @@ await group('a build', () => {
   ok(!existsSync(path.join(ROOT, 'dist')) || !one.dir.startsWith(path.join(ROOT, 'dist')), 'is not in dist/')
   const stray = [...one.modules].filter((f) => LEFT_OUT.includes(f.split(path.sep)[0]))
   ok(one.modules.size > 300 && !stray.length, `reads nothing from a folder skip-build.sh leaves out (${one.modules.size} modules): ${stray}`)
+  const fixed = [...one.precache].filter(([, rev]) => rev === null).map(([url]) => url)
+  const unhashed = fixed.filter((url) => !/^assets\/[^/]+-[\w-]{8}\.\w+$/.test(url))
+  ok(fixed.length > 100 && !unhashed.length, `every file the worker takes as fixed has its hash in its name: ${unhashed}`)
+  ok(/^[0-9a-f]{32}$/.test(one.precache.get('app.js') || ''), `app.js has a revision of its own: ${one.precache.get('app.js')}`)
+  const asked = [...one.page.matchAll(/(?:src|href)="\/([^"]+\.(?:js|css|svg|png))"/g)].map((m) => m[1]).filter((f) => f !== 'registerSW.js')
+  ok(asked.includes('app.js') && asked.every((f) => one.precache.has(f)), `what the page asks for is in the precache: ${asked}`)
 })
 
 const two = await make('two', { commit: '2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' })
@@ -181,6 +199,24 @@ await group('the same code with another commit and time', async () => {
   ok(one.page !== two.page, 'is another page')
   const diff = changed(one, two)
   ok(diff.join() === 'index.html,sw.js' && one.files.size === two.files.size, `is the same files but index.html and sw.js: ${diff.length} changed, ${diff.slice(0, 4)}`)
+  ok(fetched(one, two).join() === 'index.html', `one file to fetch: ${fetched(one, two).slice(0, 4)}`)
+})
+
+// One screen edited, as its chunk sees it: a line that uses something the
+// entry had not handed to any screen before.
+const SCREEN = 'src/screens/achievements/Achievements.jsx'
+const edit = {
+  name: 'check-build-edit',
+  enforce: 'pre',
+  transform: (code, id) => (path.relative(ROOT, id) === SCREEN ? `${code}\nimport { reloadForUpdate as edited } from '../../utils/versionService.js'\nglobalThis.edited = edited\n` : undefined),
+}
+const three = await make('three', { commit: '1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', plugins: [edit] })
+
+await group('an edit to one screen', () => {
+  const diff = fetched(one, three)
+  const rest = diff.filter((f) => !['app.js', 'index.html'].includes(f) && !/^assets\/Achievements-[\w-]{8}\.js$/.test(f))
+  ok(three.files.size === one.files.size && diff.length === 3 && !rest.length, `is three files to fetch of ${three.precache.size}, the page, the entry and the screen: ${diff.length}, ${(rest.length ? rest : diff).slice(0, 4)}`)
+  ok(!unseen(one, three).length && !unseen(one, two).length, `and the worker is told of each: ${unseen(one, three)}`)
 })
 
 await group('getVersionInfo', async () => {

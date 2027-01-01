@@ -49,9 +49,10 @@ export const UPDATE_GATE_TIMINGS = {
   // update() can resolve a beat before `updatefound` fires.
   FOUND_GRACE_MS: 300,
   // The new worker precaching the build. Workbox fetches the changed files
-  // one at a time, and a deploy changes most of them (every chunk names the
-  // entry chunk's hash), so this is about a round trip per file; past it the
-  // old build is drawn and the update applies later.
+  // one at a time, so this is about a round trip per file, and the entry,
+  // the largest, is nearly always one of them; the rest are the screens the
+  // deploy touched (vite.config.js keeps a change from renaming the others).
+  // Past it the old build is drawn and the update applies later.
   INSTALL_MS: 10000,
   // Activating and claiming the page, once installed.
   FINISH_MS: 5000,

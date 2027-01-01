@@ -50,6 +50,23 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // What one changed file costs everyone who has the app: they fetch
+        // every renamed file again, one after another, behind the boot screen
+        // (utils/updateGate.js). Nearly every chunk imports the entry, so the
+        // entry keeps one name, or any change renames them all. At the root,
+        // never under assets/: vite-plugin-pwa takes a name there for a
+        // hashed one and would give it no revision, and updates would stop
+        // reaching anyone. And exports keep their own names, since Rollup's
+        // short ones (a, b, c…) are dealt out again when one is added.
+        // scripts/check-build.mjs holds all three.
+        entryFileNames: 'app.js',
+        minifyInternalExports: false,
+      },
+    },
+  },
   plugins: [
     react(),
     appWords(),
