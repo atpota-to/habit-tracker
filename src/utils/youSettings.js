@@ -161,7 +161,7 @@ export function unitsChoices() {
 }
 
 /**
- * Time format (D-61): 12-hour until the account picks, synced (`timeFormat`).
+ * Time format (D-62): 12-hour until the account picks, synced (`timeFormat`).
  * Each choice shows one time of day, written its way.
  */
 export const timeFormatOf = (preferences) => (TIME_FORMATS.includes(preferences?.timeFormat) ? preferences.timeFormat : DEFAULT_TIME_FORMAT)

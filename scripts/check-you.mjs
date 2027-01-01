@@ -35,7 +35,7 @@ import { fileURLToPath } from 'node:url'
 import { setTimeFormatViewer } from '../src/utils/timeOfDay.js'
 
 // The times below are written as the artboards write them (20:30); how each reads
-// by default, 8:30 PM, is check-time-format's (D-61).
+// by default, 8:30 PM, is check-time-format's (D-62).
 setTimeFormatViewer('24h')
 
 if (process.env.CHECK_YOU_CHILD !== '1') {
@@ -1599,7 +1599,7 @@ export const useToasts = () => T`,
           eq(put('preferences', 'self')?.units, 'imperial', 'it reaches the PDS through the outbox')
         })
 
-        await step('setTimeFormat writes timeFormat, only a format it knows, and every time then reads so (D-61)', async () => {
+        await step('setTimeFormat writes timeFormat, only a format it knows, and every time then reads so (D-62)', async () => {
           eq(store.clockTime('16:47'), '4:47\u00a0PM', '12-hour until the account picks')
           await store.setTimeFormat('military')
           eq(store.getTrackerState().settings?.value?.timeFormat, undefined, 'an unknown format writes nothing')

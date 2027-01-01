@@ -26,7 +26,7 @@ import { findSessionConflicts } from '../src/utils/analytics.js'
 import { setTimeFormatViewer } from '../src/utils/timeOfDay.js'
 
 // The times below are written as the artboards write them (20:30); how each reads
-// by default, 8:30 PM, is check-time-format's (D-61).
+// by default, 8:30 PM, is check-time-format's (D-62).
 setTimeFormatViewer('24h')
 
 let failures = 0

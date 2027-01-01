@@ -615,7 +615,7 @@ group('a reader’s figures are in the reader’s signs on every screen, and a p
 // The units change under an open screen (the Units setting, set on another
 // device) and every record stays the object it was: a memo that puts figures
 // into words names who reads them, or it goes on in the old units. So with the
-// Time format setting (D-61) and a memo that prints a time.
+// Time format setting (D-62) and a memo that prints a time.
 group('a memo that words figures or times is keyed on who reads them', () => {
   const WORDS = new Set(['checkinGroups', 'checkinRow', 'goalPlanSections', 'historyItems', 'homeCheckins', 'importCandidates', 'latestRoute', 'metricLines', 'metricTiles', 'newWeekReadings', 'nextCheckinSummary', 'rowReading', 'soFarToday', 'tileModel', 'todayTrackers', 'validateDraft', 'weekLedger'])
   const { parseSync, traverse } = createRequire(createRequire(import.meta.url).resolve('@vitejs/plugin-react'))('@babel/core')

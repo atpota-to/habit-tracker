@@ -2852,7 +2852,7 @@ Just you).
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
 - Units after values ("5.9 km"); durations as "1h 06m"; figures, times and
   dates follow the user's locale: "5,9 km" in German. A time of day goes by
-  the Time format setting instead (D-61, §10.71): "4:47 PM" until the account
+  the Time format setting instead (D-62, §10.72): "4:47 PM" until the account
   picks 24-hour, in the device's time zone (the artboards show 24-hour en-GB).
   The figures of a post (a log's, a check-in's, a shared
   chart's), written once for others, are in American English; a pace and a
@@ -3444,7 +3444,7 @@ accessibility, product and privacy, a first-time user) led to:
     folders (an area, or the name of a group you made) and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
 15. **You's rows beyond D16.** You adds rows D16 doesn't draw: Private spaces
-    (where spaces work), Theme, Units, Time format (§10.71), Keyboard
+    (where spaces work), Theme, Units, Time format (§10.72), Keyboard
     shortcuts (§10.8),
     Notifications, Support the app (a supporter's row; for everyone else it
     is the Support card over the rows, §10.52),
@@ -4937,7 +4937,7 @@ accessibility, product and privacy, a first-time user) led to:
       target.
     - **In the iOS app** the same (iOS spec 00, C-324): written on Linux,
       its core tested there, its screens only parsed.
-71. **Times of day, 12-hour or 24-hour** (D-61, the owner, 2027-01-01, with a
+72. **Times of day, 12-hour or 24-hour** (D-62, the owner, 2027-01-01, with a
     phone shot of Notifications). Every artboard draws 24-hour times, and
     every screen did. Now:
     - **"4:47 PM" until the account picks**, and "16:47" after. AM and PM are
@@ -4957,4 +4957,4 @@ accessibility, product and privacy, a first-time user) led to:
       read differently from the words beside them.
     - **The chosen format isn't known before the account is**: signed out, the
       public pages read 12-hour for everyone.
-    - **The iOS app** prints 24-hour still (iOS spec 00, I-161).
+    - **The iOS app** prints 24-hour still (iOS spec 00, I-162).

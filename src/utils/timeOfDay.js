@@ -1,4 +1,4 @@
-// A time of day in words (D-61): "4:47 PM" or "16:47", as the reader picked.
+// A time of day in words (D-62): "4:47 PM" or "16:47", as the reader picked.
 //
 // Twelve hours until the account says otherwise, wherever the device is: the
 // Time format setting (`timeFormat`, kept with the other settings nobody else

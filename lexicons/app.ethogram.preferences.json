@@ -30,7 +30,7 @@
           "timeFormat": {
             "type": "string",
             "knownValues": ["12h", "24h"],
-            "description": "How a time of day is written for the account (decision D-61): '12h' (4:47 PM) or '24h' (16:47). Absent = 12h. Never changes what is stored, and the time is always the one on the clock of the device in hand. Kept in app.ethogram.privateSettings instead where the account can (D-50)."
+            "description": "How a time of day is written for the account (decision D-62): '12h' (4:47 PM) or '24h' (16:47). Absent = 12h. Never changes what is stored, and the time is always the one on the clock of the device in hand. Kept in app.ethogram.privateSettings instead where the account can (D-50)."
           },
           "scheme": {
             "type": "string",

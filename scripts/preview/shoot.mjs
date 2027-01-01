@@ -416,7 +416,7 @@ Flags
                        preferences.units; signed out the device's language instead) |
                        device:metric | device:imperial (only the device's language, en-GB or en-US,
                        leaving the account's unset). The file name says -units-<s>
-  --time-format <f>    how times of day are written: 12h | 24h (the account's timeFormat, D-61;
+  --time-format <f>    how times of day are written: 12h | 24h (the account's timeFormat, D-62;
                        without it 12-hour, the app's default). The file name says -<f>
   --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter | appstore
                        | appstore-ending (cancelled, not over yet) | patreon | ended (ten days ago)

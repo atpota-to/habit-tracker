@@ -69,7 +69,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-57 | A challenge counts nearly everything a tracker can, with the trackers you have | Start something together, joining, a challenge's More, groups' boards, `sql/036` | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-58 | How a tracker's tile on the board is drawn is its owner's to pick | Trackers' board, New tracker's preview, the six tracker lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-59 | A friend's card is one sitting, with a line for each log | Friends, profiles, a check-in's page, clearing a day, the MCP server, the iOS app | **decided** 2027-01-01 (the owner: "build all four"); built; the numbered details are defaults |
-| D-61 | Times read 12-hour, and the account can pick 24-hour | every time of day on the web, Settings, You, the preferences and private settings lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-62 | Times read 12-hour, and the account can pick 24-hour | every time of day on the web, Settings, You, the preferences and private settings lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -1950,7 +1950,7 @@ what you skip. The times you set aren’t public."), and everything on the list 
 1. **The times set for a check-in** (D-1's clock times and random windows) go to
    the personal space, so every browser the account signs in on has them. Later,
    Let go and whether a device reminds you stay on the device.
-2. **Settings nobody else needs** go with them: the theme (and, since D-61,
+2. **Settings nobody else needs** go with them: the theme (and, since D-62,
    the time format), haptics, what new trackers start as, who can like and
    reply, and Post to Bluesky as you log
    (`utils/privateSettings.js#PRIVATE_KEYS`), in one new record,
@@ -2599,7 +2599,7 @@ Built as P34.1 to P34.4; spec §6 "Ideas", §10.70.
 
 ---
 
-## D-61 · Times read 12-hour, and the account can pick 24-hour
+## D-62 · Times read 12-hour, and the account can pick 24-hour
 
 Every time of day the app printed was 24-hour, as the artboards draw it
 ("New · 16:47"), whoever read it and wherever they were.
@@ -2633,5 +2633,5 @@ is a setting, in Settings and on You under Units.
 7. **A CSV export keeps 24-hour times**, and so does everything stored: a
    spreadsheet sorts them, and another reader can't ask who picked what.
 
-Web only: the iOS app prints 24-hour still (iOS spec 00, I-161). Spec §10.71
+Web only: the iOS app prints 24-hour still (iOS spec 00, I-162). Spec §10.72
 has what it leaves open.

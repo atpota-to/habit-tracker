@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-61, all
+- `docs/design/decisions.md`: product decisions D-1 to D-62, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's and D-61's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's and D-62's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -560,7 +560,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--spaces` is a new account with no space yet, whose last step offers A
   private space and whose Finish makes it),
   `--units metric|imperial` (the account's system; `device:<s>` for the device
-  alone), `--time-format 12h|24h` (the account's pick; without it 12-hour, D-61),
+  alone), `--time-format 12h|24h` (the account's pick; without it 12-hour, D-62),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
   visitor: `public-<name>` shots, any write a failure; Sign in, a handle,
   Enter and Continue at bsky.social as steps make the round trip), `--accounts`
@@ -832,10 +832,10 @@ cover number, time, list and dataset, not game or project.
   A figure or a day is put into words through `utils/format.js` (`formatNum`,
   `dateInWords`), which keeps its formatters: `toLocaleString` and
   `toLocaleDateString` build one a call, which a long list feels.
-- **Times of day** go through `utils/timeOfDay.js` (D-61, architecture rule 25):
+- **Times of day** go through `utils/timeOfDay.js` (D-62, architecture rule 26):
   `clockTime(x)`, and `clockSpan(a, b)` for two said together. "4:47 PM" until the
   account picks 24-hour (`timeFormat`), always the device's own clock; what is stored,
-  typed or exported stays `'HH:MM'` or ISO. Web only (iOS spec 00's I-161).
+  typed or exported stays `'HH:MM'` or ISO. Web only (iOS spec 00's I-162).
 - **Entries.** `number` entries upsert one datapoint/day via the deterministic per-day
   rkey (`utils/tid.js#deterministicEntryRkey`). **`time`, `list`, `dataset` and
   `game` are the exception:** they append with fresh TID rkeys (many per day). A
@@ -1233,7 +1233,7 @@ the MCP server and in the iOS app's core.
 Phase 34 is the ideas (P34.1 to P34.4, D-60): a bigger catalogue, goals for
 the year and a chip that says what it is, in both apps, the iOS one written
 on Linux: "The ideas", below.
-Phase 35 is times of day, 12-hour until the account picks 24-hour (P35.1, D-61), on
+Phase 36 is times of day, 12-hour until the account picks 24-hour (P36.1, D-62), on
 the web only: Conventions, "Times of day", and the Time format row in Settings.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
