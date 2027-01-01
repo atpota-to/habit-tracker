@@ -34,6 +34,9 @@
 import { mayWrite } from './deletionStore.js'
 import { getOps } from './outbox.js'
 
+// After a build from before the rows has been put back, the next one takes
+// another name and deletes this: what is in it was neither kept up nor cleared
+// meanwhile (data-map §2.1, "The snapshot").
 const DB_NAME = 'tracker-snapshot-v1'
 const STORE = 'rows'
 const VERSION = 1

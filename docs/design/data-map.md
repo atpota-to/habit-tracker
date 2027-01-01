@@ -487,6 +487,13 @@ than the one last stored are written, all in one transaction.
   before the rows wrote it, or this one in their stead. The first save stored in
   rows, and read back, replaces it. Where there is no IndexedDB it is the
   snapshot, written whole at every change.
+- **If a build from before the rows is ever put back**, it neither reads nor
+  clears them: an account signed out of meanwhile leaves its rows on the device,
+  and one whose snapshot is too long for the old value (about 5 MB) is painted
+  from rows older than what was logged since, where a tap at once builds on an
+  old figure. So the build that goes out after it must take another `DB_NAME`
+  and delete this database (`utils/accountDeletion.js#DEVICE_KEYS` names it
+  too). The old value, where there is one, is then the snapshot, else the host.
 - None, or none that could be read, is `loading` ("not loaded yet"), never an
   empty account. A sign-out empties the old value at once and the rows a moment
   later (`forgetCopy`, `copiesGone`), at the next launch if the page closed
