@@ -81,7 +81,7 @@ export const LIST_PATH = '/trackers'
  */
 export const TRACKERS_PATH = BOARD_PATH
 /**
- * Trackers, Insights: the place's third view (D-49), what changed and how
+ * Trackers, Insights: the place's third view (D-50), what changed and how
  * your trackers sit beside each other. Only ever your own.
  */
 export const INSIGHTS_PATH = '/trackers/insights'

@@ -177,7 +177,7 @@ const DAYS_PAGE = 1000
 
 /**
  * The days some of a public challenge's people logged inside its window, for
- * its lines (D-49, "How it's going"): the tracker each of `dids` counts it
+ * its lines (D-50, "How it's going"): the tracker each of `dids` counts it
  * with (their newest participant record, as the board's view picks it), then
  * those trackers' entries from `start` to `end` (day keys), oldest first:
  * `rows` `[{ did, entry_date, value }]`, stored integers as the board sums

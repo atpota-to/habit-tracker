@@ -5,7 +5,7 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
 
 /**
  * SeriesChart: one series over time with an axis, as bars (what adds up) or
- * a line (readings), and a pick the reader moves (D-49, P24; no artboard:
+ * a line (readings), and a pick the reader moves (D-50, P25; no artboard:
  * spec §6 "Trends and Insights"). The geometry and every word are the
  * caller's (utils/trend.js#trendModel): plain numbers in, colours from the
  * nearest data-label.

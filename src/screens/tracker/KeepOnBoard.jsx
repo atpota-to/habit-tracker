@@ -1,4 +1,4 @@
-// Keep on a board (P24.2, D-49): the trend you are looking at, kept as a
+// Keep on a board (P25.2, D-50): the trend you are looking at, kept as a
 // chart on one of your boards. A trend is worked out and never stored; a
 // board's chart is a record (`…dashboard.widget`), so this is the one step
 // from Trends that writes. With one board it goes there; with several a

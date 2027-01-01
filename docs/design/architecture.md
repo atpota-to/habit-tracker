@@ -106,7 +106,7 @@ src/
                         iOS clips fixed layers there (utils/keyboardFill.js)
     charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...;
                         RouteLine, a workout's route as a line with no map,
-                        P8.6; the charts with an axis, D-49: SeriesChart,
+                        P8.6; the charts with an axis, D-50: SeriesChart,
                         LinesChart, MonthHeat, WeekdayBars, SparkPair,
                         WeekGrid)
     shell/              TabBar, Sidebar, FocusBar, navIcons.jsx
@@ -138,14 +138,14 @@ src/
                         as tiles, or rows in the inspector, P8.2),
                         Trends.jsx (its trends, yours or someone else's,
                         and By day of the week) with KeepOnBoard.jsx (the
-                        trend kept as a board's chart; D-49) and
+                        trend kept as a board's chart; D-50) and
                         settings/ (its rows; MetricsSection.jsx and
                         MetricsEditor.jsx, the Metrics section)
     trackers/           the place's three views under one header
                         (TrackersTop.jsx, ViewSwitch.jsx): Trackers.jsx (the
-                        list), Board.jsx, Insights.jsx (D-49)
+                        list), Board.jsx, Insights.jsx (D-50)
     challenge/          also HowItsGoing.jsx: a challenge's lines against
-                        the pace, and a group's week together (D-49)
+                        the pace, and a group's week together (D-50)
     shared/             pieces several areas draw: MissingRecord, LoadNotice,
                         TrackerGlyph, RouteFigure (a stored route decoded and
                         projected for RouteLine, in the tracker's colour),
@@ -168,7 +168,7 @@ src/
                         useAppSuggestions (the trackers the account's other
                         apps suggest, read once and kept in memory, D-45);
                         useChallengeLines (whose days a challenge's lines
-                        draw and where each was read from, D-49)
+                        draw and where each was read from, D-50)
   utils/                kept logic plus new pure models (checkin.js,
                         homeModel.js, trackerGlyph.js, trackerPage.js,
                         ownRecords.js, ...); units.js, figures.js,
@@ -190,7 +190,7 @@ src/
                         P10, rule 16); trend.js (one tracker over time),
                         insights.js (everything at once) and
                         challengeLines.js (a challenge's people), the
-                        models every chart with an axis draws (D-49, rule
+                        models every chart with an axis draws (D-50, rule
                         20);
                         metricForm.js is the Metrics
                         editor's model over trackerMetrics.js (and, like
@@ -529,7 +529,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `createDashboard` and an `{ ok: false }` from `toggleArchive`, and offers
     `app/overlays.js#openSupport`. Archiving, deleting, exporting and joining
     someone else's challenge are never refused.
-20. **A trend is worked out for its reader, and never stored** (D-49). What a
+21. **A trend is worked out for its reader, and never stored** (D-50). What a
     chart with an axis draws comes from `utils/trend.js`, `insights.js` or
     `challengeLines.js` (pure; `check-insights`), never from a sum a screen
     makes itself. Whatever draws someone else's figures passes `viewer: true`
@@ -590,7 +590,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   started, and `initialize()` takes the session only with it, so a link
   carrying `?session=&did=` alone signs nobody in. Legacy paths
   (`/feed`, `/challenges`, `/insights` (to Insights, `/trackers/insights`,
-  D-49), `/log`, …) redirect (`routes.jsx` `REDIRECTS`); any other unknown
+  D-50), `/log`, …) redirect (`routes.jsx` `REDIRECTS`); any other unknown
   path is Not found.
 - `app/nav.js` exports the paths and the `open*` movers, which navigate
   through the `navigate()` that `app/effects/RouterBridge.jsx` registers in

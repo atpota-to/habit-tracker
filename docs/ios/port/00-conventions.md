@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-147; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-148; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -25,7 +25,7 @@ that the app doesn't carry, I-141 the widgets', I-142 that of the web's
 splash, I-143 that of a private space in the web's first run, I-144 that
 of the badge beside your name, I-145 that of the web's pages under You
 going back to where they were opened, I-146 that of the web's Support
-card, priced sheet and supporter badge and I-147 that of the web's Trends
+card, priced sheet and supporter badge and I-148 that of the web's Trends
 and Insights (all six 2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
@@ -481,15 +481,15 @@ Apple's prices on the plan buttons (24 §8), and the chip. No exporter reads
 `export-trackerkit-data.mjs` was run and wrote nothing (135 files). No Swift
 changed: the session was on Linux and compiled nothing.
 
-**Trends and Insights (2027-01-01; web D-49, plan Phase 24).** Not carried
-(I-147). On the web a tracker's page has a Trends section under its head
+**Trends and Insights (2027-01-01; web D-50, plan Phase 25).** Not carried
+(I-148). On the web a tracker's page has a Trends section under its head
 (the figures for a range, a chart with an axis, the picked bar in words), a
 month shaded by how much each day held, and the days of the week against
 each other, on someone else's tracker too (public values only); Trackers
 has a third view, Insights, at `/trackers/insights` (a period, a scope,
 three figures, What changed, Your week); and a challenge's
 page says How it’s going before its standings, whose rows say where they
-stand against the pace (web spec §6 "Trends and Insights", §10.53). Nothing
+stand against the pace (web spec §6 "Trends and Insights", §10.54). Nothing
 is stored and nothing on the server changed. The app's screens are as they
 were. What the specs quote that changed: (1) `/insights` and `/insights/*`
 redirect to `/trackers/insights`, where they went to the board (11's route
@@ -3619,7 +3619,7 @@ under "You" at the end.
 **Raised by the web's Support card, priced sheet and supporter badge
 (2027-01-01): I-146**, under "Support the app" at the end.
 
-**Raised by the web's Trends and Insights (2027-01-01): I-147**, under
+**Raised by the web's Trends and Insights (2027-01-01): I-148**, under
 "Trends and Insights" at the end.
 
 **Copy, identity, accounts**
@@ -4765,9 +4765,9 @@ under "You" at the end.
   with the pitch round it; once it can, (b), the badge first, so a
   supporter reads the same in both apps. Touches 13, 24.
 
-**Trends and Insights** (web D-49, plan Phase 24, 2027-01-01)
+**Trends and Insights** (web D-50, plan Phase 25, 2027-01-01)
 
-- **I-147 Trends on a tracker, Insights, and a challenge's lines.** On the
+- **I-148 Trends on a tracker, Insights, and a challenge's lines.** On the
   web since 2027-01-01 (the owner asked for it there, from a mock-up): a
   chart with an axis and ranges on every tracker's page, a month shaded by
   amount, the days of the week, Insights as a third view in Trackers, and

@@ -1,5 +1,5 @@
 // useChallengeLines(challenge, board, { myDid, joined, tracker, now }): the
-// members a challenge's lines draw (D-49, "How it's going"), with each
+// members a challenge's lines draw (D-50, "How it's going"), with each
 // one's days, for utils/challengeLines.js:
 //
 //   - a group's challenge: the board's own rows, whose days came with the

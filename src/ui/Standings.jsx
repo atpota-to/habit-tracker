@@ -14,7 +14,7 @@ import s from './Standings.module.css'
  *   rows      [{ id, rank, name, initials?, value: "47.6", fraction: 0..1,
  *             you?: true, href?, note? }]; `note` is a short line under
  *             the value ("3.1 km ahead": where the row stands against a
- *             pace, D-49); fraction is the bar's length (the
+ *             pace, D-50); fraction is the bar's length (the
  *             leader is 1), null for no bar (a figure that couldn't be
  *             read, its value ''). A row with href is a link to that person: its
  *             hit area is the whole row (44px or more) and the focus ring is

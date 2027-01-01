@@ -482,7 +482,7 @@ space:Rowan/"Crew km"        a group member's own record in the group space (wit
                              /spaces/read: space-rowan-tracker-crew-km
 board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashboards)
 "/trackers/insights?scope=private&period=week"
-                             Insights (D-49): ?scope= is area:<rkey>, checkin:<id> or private
+                             Insights (D-50): ?scope= is area:<rkey>, checkin:<id> or private
                              (with --spaces), ?period= week, month or year, ?at= a period gone by
                              (its first day)
 challenge:"Easy rides"       the challenge Ride stopped counting for (with --variant private-fields:
@@ -501,7 +501,7 @@ other: `tracker-ride-metrics`, and so are the challenge private-fields adds,
 `tracker-pool-swims-workouts`). A name is found whole, so `detail:Run` is
 always Run, never Running.
 
-Trends and Insights (D-49) need no flag of their own. A tracker's trends are
+Trends and Insights (D-50) need no flag of their own. A tracker's trends are
 on its page (`detail:Run` bars against a weekly goal, `detail:Mood` a
 rating's line, `detail:Reading` time; `--click "4 weeks"` changes the range),
 someone else's with `--social` (`detail:Mira/Run`), and a challenge's How

@@ -1,4 +1,4 @@
-// A challenge's lines (D-49; spec §6 "Trends and Insights", "How it's
+// A challenge's lines (D-50; spec §6 "Trends and Insights", "How it's
 // going"): everyone's running total since the first day, day by day, with
 // the even pace to its target, and a group's week together. Pure: the
 // members' days come in (this device's entries for you, a group's space or

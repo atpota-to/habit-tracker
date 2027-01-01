@@ -244,7 +244,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   // The viewer's unit for a measured challenge ("km", "mi", D-25), else the template's words; none for time.
   const unit = countsDays(v, board) ? '' : challengeUnit(v)
   const upcoming = phaseOf(v, now) === 'upcoming'
-  // Where each row stands against the even pace to the target (D-49), under its figure.
+  // Where each row stands against the even pace to the target (D-50), under its figure.
   const paceNotes = measure === 'total' && board.ranked.length ? paceStandings(v, board.ranked, { now, measure }) : null
   const rows = boardRows(board.ranked, v, { days, hrefFor: (did) => profilePath(did), notes: paceNotes })
   // Ink with the alert icon and Try again online; offline, that it needs a connection.
@@ -582,7 +582,7 @@ function Page({ challenge }) {
   const phase = phaseOf(v, now)
   const color = challengeColor(challenge, colorTrackerFor(challenge, tracker, trackers, spaceOf))
   const board = useChallengeBoard(challenge, { myDid, joined, tracker, now })
-  // How it's going (D-49): everyone's running total against the pace. A
+  // How it's going (D-50): everyone's running total against the pace. A
   // tracker that stopped counting or is gone has no line of yours to draw.
   const lines = useChallengeLines(challenge, board, { myDid, joined, tracker, now })
   const showLines = hasLines(lines)

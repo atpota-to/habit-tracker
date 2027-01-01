@@ -1,4 +1,4 @@
-// Trackers, Insights (plan P24.3, D-49; spec §6 "Trends and Insights"; no
+// Trackers, Insights (plan P25.3, D-50; spec §6 "Trends and Insights"; no
 // artboard): the place's third view beside the list and the board. Where a
 // tracker's page charts one tracker, this looks across them: three figures
 // for the period, what changed against the period before, and how the week

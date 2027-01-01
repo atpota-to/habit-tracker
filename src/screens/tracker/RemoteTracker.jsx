@@ -45,7 +45,7 @@
 // and out (MetricTiles over utils/trackerPage.js#metricTiles), worked out
 // from its entries read off the owner's PDS, or through the space for one in
 // a space (hooks/useRemoteEntries). Only a record carrying metrics, or one
-// with days to chart (its trends, D-49), reads its entries, and only once
+// with days to chart (its trends, D-50), reads its entries, and only once
 // the block read has answered with no block. Each
 // figure is in the viewer's units: the owner's pinned unit applies only to
 // the owner (the tracker keeps its own uri), never signed out. While the
@@ -57,7 +57,7 @@
 // tiles are all its metrics (a new one's four defaults); its copy keeps its
 // entryMode and sport.
 //
-// Its trends (P24.2, D-49) follow the tiles, signed in and out: the chart,
+// Its trends (P25.2, D-50) follow the tiles, signed in and out: the chart,
 // the shaded month and the days of the week (Trends.jsx, TrackerBody's
 // MonthSection), read only and from the same entries, so every tracker with
 // days to chart now reads them, metrics or not. Only what another reader may
@@ -187,7 +187,7 @@ export default function RemoteTracker({ uri }) {
   // Only metrics it may show count: none reading a private column.
   const probe = useMemo(() => ({ uri, substrate, space, value: record?.value }), [uri, substrate, space, record])
   const wantsTiles = !!substrate && !!record?.value && metricsOf(probe).some((m) => metricShownToOthers(probe, m))
-  // Its trends (D-49) read them too: every tracker with days to chart, from
+  // Its trends (D-50) read them too: every tracker with days to chart, from
   // what another reader may see (a trend over a private column counts rows).
   const wantsTrends = !!substrate && !!record?.value && !!trendBasis(probe, { viewer: true })
   const wants = wantsTiles || wantsTrends
