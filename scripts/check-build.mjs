@@ -104,7 +104,25 @@ await group('skip-build.sh', () => {
   ok(after(() => git('rm', '-q', 'src/app/App.jsx')).builds, 'a file taken away builds')
   ok(after(() => (mkdirSync(path.join(repo, 'docs/moved')), git('mv', 'src/app/App.jsx', 'docs/moved/App.jsx'))).builds, 'one moved out of src into docs builds')
   ok(after(() => git('mv', 'docs/inside/file.txt', 'src/file.txt')).builds, 'and one moved in')
-  ok(after(() => (put('src/app/App.jsx', 'changed'), commit(), put('src/app/App.jsx', 'first src/app/App.jsx'))).skips, 'a change taken back again leaves what is deployed as it is')
+  // The change may still be building, and would stay live with nothing after it.
+  const back = after(() => (put('src/app/App.jsx', 'changed'), commit(), put('src/app/App.jsx', 'first src/app/App.jsx')))
+  ok(back.builds && /put back/.test(back.said), `a change taken back again builds (${back.said})`)
+  ok(after(() => (put('src/app/App.jsx', 'changed'), commit(), put('src/app/App.jsx', 'first src/app/App.jsx'), commit(), put('docs/a.md'))).builds, 'with docs on top of it too')
+  const merged = (change) => {
+    git('checkout', '-q', '-B', 'case', first)
+    git('checkout', '-q', '-B', 'side')
+    change()
+    git('checkout', '-q', 'case')
+    put('docs/meanwhile.md')
+    commit()
+    git('merge', '-q', '--no-ff', '-m', 'x', 'side')
+  }
+  merged(() => (put('src/app/App.jsx', 'tried'), commit(), put('src/app/App.jsx', 'first src/app/App.jsx'), put('ios/b.swift'), commit()))
+  ok(run(first).skips, 'a merge counts as what it brought, not as what its branch tried on the way')
+  merged(() => (put('src/app/App.jsx', 'changed'), commit()))
+  ok(run(first).builds, 'and builds for what it did bring')
+  git('revert', '--no-edit', '-m', '1', 'HEAD')
+  ok(run(first).builds, 'and when the merge is taken back')
 
   // Any doubt builds, with a docs change on top that would skip otherwise.
   ok(after(() => put('docs/a.md')).skips, 'the docs change the doubts are tried on')

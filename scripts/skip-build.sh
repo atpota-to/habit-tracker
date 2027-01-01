@@ -14,7 +14,10 @@
 #
 # It compares with the last commit that was deployed, not with the parent, so
 # a push of several commits is seen whole, and so is a change whose own build
-# failed or was skipped. scripts/check-build.mjs runs every branch of it.
+# failed or was skipped. What was changed and put back counts as changed:
+# pushes build side by side, so the change may be building now, and would go
+# live with nothing after it to take it back. scripts/check-build.mjs runs
+# every branch of it.
 # The backend is its own project with its own vercel.json.
 
 build() {
@@ -29,7 +32,8 @@ was=$(git rev-parse --quiet --verify "$prev^{commit}" 2>/dev/null) || build "the
 now=$(git rev-parse --quiet --verify 'HEAD^{commit}') || build 'there is no commit here'
 [ "$was" != "$now" ] || build 'this commit is the one already deployed'
 
-git diff --quiet "$was" "$now" -- . \
+# What the web app is built from: everything but these.
+set -- . \
   ':(exclude).github' \
   ':(exclude)backend' \
   ':(exclude)brand' \
@@ -41,8 +45,16 @@ git diff --quiet "$was" "$now" -- . \
   ':(exclude)mcp' \
   ':(exclude)sql' \
   ':(exclude,glob)*.md'
+
+git diff --quiet "$was" "$now" -- "$@"
 case $? in
-  0) echo "Skipping: nothing the web app is built from has changed since $was."; exit 0 ;;
+  0) ;;
   1) build "the web app's files have changed since $was" ;;
   *) build 'the two commits could not be compared' ;;
 esac
+# Each state of the branch between the two; a merge counts as what it brought.
+between=$(git log --first-parent -m --format= --name-only "$was..$now" -- "$@") || build 'the commits between the two could not be read'
+[ -z "$between" ] || build "the web app's files have changed since $was, and been put back"
+
+echo "Skipping: nothing the web app is built from has changed since $was."
+exit 0
