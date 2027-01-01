@@ -1,0 +1,65 @@
+name: Lexicons
+
+# Checks lexicons/*.json on every branch that touches them, and on main publishes what changed as
+# com.atproto.lexicon.schema records in the ethogram.app account, where hosts and other apps look
+# an app.ethogram.* name up. scripts/publish-lexicons.mjs does the work: it writes only what
+# differs, reads everything back, and fails if something isn't as the files say. It never deletes.
+#
+# It signs in with the ETHO_GRAM_PASSWORD secret, an app password of that account. Without it a run
+# with something to write fails, so what isn't published is never quiet. docs/SETUP.md §7 has the
+# rest. Pull requests from forks don't run this.
+#
+# "Run workflow" (Actions tab, on main) publishes by hand: after setting the secret, say.
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'lexicons/**'
+      - 'scripts/publish-lexicons.mjs'
+      - 'scripts/validate-lexicons.js'
+      - '.github/workflows/lexicons.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Neither script needs a package installed.
+      - run: node scripts/validate-lexicons.js
+
+  publish:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One at a time, never cancelled halfway. A run dropped from the queue loses nothing: each one
+    # publishes main as it is then.
+    concurrency:
+      group: lexicons-publish
+      cancel-in-progress: false
+    steps:
+      # main's latest, not the commit that started the run: running an old one again must never put
+      # an older schema back.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/validate-lexicons.js
+      - name: Publish what changed
+        env:
+          ETHO_GRAM_PASSWORD: ${{ secrets.ETHO_GRAM_PASSWORD }}
+        run: node scripts/publish-lexicons.mjs --publish

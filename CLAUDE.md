@@ -57,7 +57,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   truth), plus the two `"type": "space"` declarations (`…personal`, `…group`) for
   atproto Spaces, and `…entryPart`, the private part of a public form row, and
   `…folderPart`, an area's private part, and `…privateSettings` (D-50), all kept
-  only in the personal space (P8.3, P8.4).
+  only in the personal space (P8.3, P8.4). A push to `main` that changes one
+  publishes it (`.github/workflows/lexicons.yml`; `docs/SETUP.md` §7).
 - `src/`: the React app (the full layout and its rules: `docs/design/architecture.md`).
   - `main.jsx`: boot (`?ref=` capture, the theme, the data router).
   - `app/`: the shell and app-wide behaviour. `AppRoot.jsx` (the global effects,
@@ -708,8 +709,8 @@ cover number, time, list and dataset, not game or project.
   refuses the whole request, so the client metadata also declares every
   `repo:<nsid>` and `api/oauth/login.js` asks again with them spelled out. Hosts
   keep a set for up to a day: a new record lexicon goes into `APP_COLLECTIONS`
-  and `lexicons/app.ethogram.authFull.json`, published
-  (`scripts/publish-lexicons.mjs`), a day before the app writes it. Never a
+  and `lexicons/app.ethogram.authFull.json`, merged to `main`, which publishes
+  them (`.github/workflows/lexicons.yml`), a day before the app writes it. Never a
   `repo:` grant for `…entryPart` or `…folderPart` (`SPACE_ONLY_COLLECTIONS`):
   they are written only into the personal space, under the `space:` grants. No
   `transition:generic`. Reading any repo needs no scope, so "From another app"
@@ -2550,7 +2551,8 @@ TID, a space several people share: a private group on its creator's account, or
 an Atmosphere Group's tracker space, below); `constants/spaces.js` mirrors them
 and holds `SPACE_COPY` and the policies: `personalspace` for the personal space,
 `memberspace` (a member list, published into the space) for a private group. A
-change to either declaration is published with `scripts/publish-lexicons.mjs`:
+change to either declaration is published from `main`
+(`.github/workflows/lexicons.yml`, over `scripts/publish-lexicons.mjs`):
 a host looks both up at sign-in, and refuses the sign-in when it can't.
 `src/utils/spaceUri.js` owns the
 `at:space/{authority}/{type}/{skey}[/{did}/{coll}/{rkey}]` form (no `at://` form
