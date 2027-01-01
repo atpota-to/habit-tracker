@@ -170,13 +170,14 @@ export async function initGroups(oauthClient, myDid) {
   agent = oauthClient.agent
   did = myDid
   // The capabilities can arrive after a boot from the cached profile, so a
-  // change in them starts again. A launch that didn't wait for the session's
-  // answer hears of one as it comes.
+  // change in them starts again.
   const key = `${did}|${svc.groupsCapable(client)}|${svc.groupGrantHeld(client)}`
   if (loadedFor === key) return
   loadedFor = key
   const g = gen
-  client.settled?.()?.then(() => g === gen && initGroups(oauthClient, myDid))
+  // A launch that didn't wait for the session's answer goes by the saved ones
+  // until it comes, and then by its own. Nothing is read before it.
+  const answer = client.settled?.()?.then(() => g === gen && initGroups(oauthClient, myDid))
   if (!svc.groupsCapable(client)) {
     set({ ...blank(), status: 'off', reason: 'backend' })
     return
@@ -190,6 +191,7 @@ export async function initGroups(oauthClient, myDid) {
     set({ mine: cached.mine || [], groups, asked: cached.asked || {}, events: Array.isArray(cached.events) ? cached.events : [], declined: cached.declined || {} })
   }
   set({ status: 'waiting', grant: svc.groupGrantHeld(client) })
+  await answer
   if (!spacesSettled()) {
     await new Promise((resolve) => {
       const off = subscribeSpaces(() => {
@@ -200,7 +202,8 @@ export async function initGroups(oauthClient, myDid) {
       })
     })
   }
-  if (g !== gen || state.status === 'off') return
+  // Begun again meanwhile, by an answer that said more: that one goes on alone.
+  if (g !== gen || loadedFor !== key || state.status === 'off') return
   if (!getSpaceState().supported) {
     set({ status: 'off', reason: 'pds' })
     return
