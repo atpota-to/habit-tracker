@@ -1473,7 +1473,7 @@ const _syncing = new Map()
 // same tracker was reading: that sync may have begun before a book was saved,
 // so the count is made when it ends, from the newest records given. One from a
 // read begun before that sync's is not: what the sync reads is newer.
-const _countNext = new Map() // tracker URI -> { conn, history, records, capped, was, began }
+const _countNext = new Map() // tracker URI -> { conn, history, records, capped, was, began, saved }
 // Tracker URIs told to count another way, not counted again yet. Kept on the
 // device (persistHere): the next page counts them when this one goes before
 // it could.
@@ -1501,8 +1501,11 @@ export async function syncConnectedTracker(tracker, { history = false, from = nu
   if (_syncing.has(cur.uri)) {
     const next = _countNext.get(cur.uri)
     if (Array.isArray(given) && (was || began >= _syncing.get(cur.uri))) {
-      // Over a count already waiting, a save's has that one's changes to make too.
-      _countNext.set(cur.uri, { conn: cur.value.connection, history, records: given, capped: givenCapped, was: was && next ? next.was : was, began })
+      // Over a count already waiting, a save's has that one's changes to make
+      // too: an earlier save's (its `was`), and a page's read, under this one's
+      // records, whose time it keeps (a save alone is never a read). `saved`:
+      // when what it wrote was on the host.
+      _countNext.set(cur.uri, { conn: cur.value.connection, history, records: given, capped: givenCapped, was: was && (next?.was || was), began: was ? (next?.began ?? -Infinity) : began, saved: was ? Date.now() : null })
     }
     return { ok: false }
   }
@@ -1531,17 +1534,21 @@ function toCount(tracker) {
 }
 
 // A tracker's sync is over, and what was turned away while it was out runs now:
-// the count from records given meanwhile, of what the tracker still counts and
-// from a read no older than this one's (a source's own read may have begun
-// after it was given, syncSource), or the sync asked for because what the
-// tracker counts was changed.
+// the count from records given meanwhile, of what the tracker still counts:
+// whole where their read is no older than this one's, else (a source's own
+// read may have begun after it was given, syncSource) only the days a save
+// changed, and not those of one that read has already: a day another app added
+// to meanwhile would pass for one still to count, and be counted twice. Or the
+// sync asked for because what the tracker counts was changed.
 function syncOver(cur) {
   const began = _syncing.get(cur.uri)
   const next = _countNext.get(cur.uri)
   _syncing.delete(cur.uri)
   _countNext.delete(cur.uri)
   const live = currentTracker(cur.uri)?.value?.connection
-  if (next && sameConnection(live, next.conn) && (next.was || next.began >= began)) syncConnectedTracker(cur, next).catch(() => {})
+  const whole = next?.began >= began
+  const saves = next?.was && next.saved >= began
+  if (next && sameConnection(live, next.conn) && (whole || saves)) syncConnectedTracker(cur, whole ? { ...next, was: null } : next).catch(() => {})
   else if (live?.collection && !sameConnection(live, cur.value.connection)) syncConnectedTracker(cur).catch(() => {})
 }
 
@@ -1702,9 +1709,9 @@ async function syncSource(collection, list) {
   const [via, who, gen] = [agent, did, sessionGen]
   const gone = () => gen !== sessionGen || !mayWriteHere(who)
   const due = list.map(toCount).filter((t) => t?.value.connection.collection === collection && !_syncing.has(t.uri))
-  const reading = () => due.forEach((t) => _syncing.set(t.uri, Date.now()))
+  const since = (began) => due.forEach((t) => _syncing.set(t.uri, began))
   if (!via || !due.length) return
-  reading()
+  since(Date.now())
   let note = null
   try {
     const last = sources.noteOf(who, collection)
@@ -1712,14 +1719,19 @@ async function syncSource(collection, list) {
     if (gone()) return
     if (sources.noteStands(last, before) && (await nothingToCount(due, last.days))) return
     if (gone()) return
-    reading()
+    const began = Date.now()
     const read = await connSvc.listForeignRecords(via, who, collection)
     if (gone()) return
+    // Newer than what a page gave before it began, now that it is here: one
+    // that fails leaves that to be counted.
+    since(began)
     // Asked before anything is written, which would move the repo on.
     const long = sources.isLong(read.pages)
     const where = long ? connSvc.sourceMark(via, collection) : null
     const days = {}
     for (const t of due) {
+      // Disconnected meanwhile: the days it has are the owner's now.
+      if (!hasConnection(currentTracker(t.uri))) continue
       const zone = sources.zoneHere()
       let wanted = null
       let res = null

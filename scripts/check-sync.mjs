@@ -1407,6 +1407,261 @@ check('…unless it counts something else by then', async () => {
   d.close()
 })
 
+// A long source's own read is asked for after the host has said whether it
+// stands (its proofs): what a page gives while those are out is older than that
+// read, and not what it is counted from in the end.
+async function whileProving(fn) {
+  const src = await longSource()
+  const { w, d, calm, launch } = src
+  await launch()
+  await calm('to begin with')
+  const rows = () => w.host.all(PLAY).map(({ rkey, value }) => ({ uri: `at://${w.did}/${PLAY}/${rkey}`, value }))
+  const on = (day, k = 'x') => ({ uri: `at://${w.did}/${PLAY}/${k}`, value: { $type: PLAY, playedTime: `${day}T09:00:00.000Z`, artist: 'New' } })
+  let answer
+  const answered = new Promise((r) => (answer = r))
+  let ask
+  const asked = new Promise((r) => (ask = r))
+  w.host.proving = () => {
+    ask()
+    return answered
+  }
+  const load = d.store.load()
+  await asked
+  await fn({
+    ...src,
+    rows,
+    on,
+    give: (records, opts = {}) => d.store.syncLibraryCount(d.tracker(src.uri), records, opts),
+    answer: () => {
+      w.host.proving = null
+      answer()
+    },
+    done: async () => {
+      await load
+      await d.settle()
+      await wait(20)
+      await d.settle()
+    },
+  })
+  d.close()
+}
+
+check('a page’s read given while its source is asked whether it stands doesn’t count over the source’s own', async () => {
+  await whileProving(async ({ w, d, uri, rows, give, answer, done }) => {
+    give(rows(), { began: Date.now() })
+    await wait(5)
+    plays(w.host, ['2026-10-18'], 1)
+    answer()
+    await done()
+    eq([d.days(uri), hostDays(w.host, uri)], [{ ...full, '2026-10-18': 31 }, { ...full, '2026-10-18': 31 }])
+  })
+})
+
+check('…nor with a save made as that one is read: only the save’s days are counted from it', async () => {
+  await whileProving(async ({ w, d, uri, rows, on, give, answer, done }) => {
+    const held = rows()
+    give(held, { began: Date.now() })
+    await wait(5)
+    plays(w.host, ['2026-10-18'], 1)
+    const h = hold(w.host, PLAY, 'listed')
+    answer()
+    await h.reached
+    give([on('2026-10-17'), ...held], { was: held })
+    h.release()
+    await done()
+    const then = { ...full, '2026-10-17': 31, '2026-10-18': 31 }
+    eq([d.days(uri), hostDays(w.host, uri)], [then, then])
+  })
+})
+
+check('…but counts where the source’s own didn’t come back, a save before it with it', async () => {
+  await whileProving(async ({ w, d, uri, rows, on, give, answer, done }) => {
+    const held = rows()
+    give([on('2026-10-17', 'saved'), ...held], { was: held })
+    plays(w.host, ['2026-10-17', '2026-10-18'], 1) // the save, and one the other app made
+    give(rows(), { began: Date.now() })
+    await wait(5)
+    w.host.reads = async (c) => {
+      if (c === PLAY) throw xrpc(502, 'down')
+    }
+    answer()
+    await done()
+    w.host.reads = null
+    const then = { ...full, '2026-10-17': 31, '2026-10-18': 31 }
+    eq([d.days(uri), hostDays(w.host, uri)], [then, then])
+  })
+})
+
+check('a save made while its source is asked or read is counted, whether the source is read again or left', async () => {
+  for (const [when, changed] of [['asked', false], ['asked', true], ['read', true]]) {
+    await whileProving(async ({ w, d, uri, artists, rows, on, give, answer, reads, done, load }) => {
+      const held = rows()
+      if (changed) plays(w.host, ['2026-10-18'], 1)
+      const h = when === 'read' ? hold(w.host, PLAY, 'listed') : null
+      if (h) {
+        answer()
+        await h.reached
+      }
+      reads()
+      // On the host before the source is read, else only after what it answered.
+      const saved = on('2026-10-14', 'p90000000')
+      const lands = () => w.host.put(PLAY, 'p90000000', saved.value)
+      const before = changed && !h
+      if (before) lands()
+      give([saved, ...held], { was: held })
+      if (h) h.release()
+      else answer()
+      await done()
+      eq(reads(), { asked: changed ? 3 : 0, read: 2 }[when], `${when}, ${changed}: pages`)
+      if (!before) lands()
+      const what = `${when}, ${changed ? 'changed' : 'as it was'}`
+      const then = { ...full, '2026-10-14': 31, ...(changed ? { '2026-10-18': 31 } : {}) }
+      eq([d.days(uri), hostDays(w.host, uri)], [then, then], what)
+      // The one beside it, whose page wasn't open, has the save's by the next load.
+      await load()
+      eq([d.days(uri), hostDays(w.host, uri), d.days(artists)['2026-10-14'], hostDays(w.host, artists)['2026-10-14']], [then, then, 6, 6], `${what}: both, at the next load`)
+    })
+  }
+})
+
+check('…and not over a read that has it already, though the other app changed the same day', async () => {
+  for (const page of [false, true])
+    await whileProving(async ({ w, d, uri, rows, give, answer, done }) => {
+      // The other app added one on the 17th that the shelf doesn't know of, and
+      // one of that day is taken out here: 30 before both, and after both.
+      const held = rows()
+      if (page) give(held, { began: Date.now() })
+      plays(w.host, ['2026-10-17'], 1)
+      const gone = held.find((r) => r.value.playedTime.startsWith('2026-10-17'))
+      w.host.remove(PLAY, gone.uri.split('/').pop())
+      give(held.filter((r) => r !== gone), { was: held })
+      await wait(5)
+      answer()
+      await done()
+      eq([d.days(uri), hostDays(w.host, uri)], [full, full], `a page’s read first: ${page}`)
+    })
+})
+
+check('what the owner does to a tracker while its source is asked or read stands, and the one beside it is counted', async () => {
+  const conn = (d, uri) => d.tracker(uri).value.connection
+  const neqA = { filters: [{ path: 'artist', op: 'neq', equals: 'A' }] }
+  const fives = { ...Object.fromEntries(range('2026-10-10', '2026-10-17').map((x) => [x, 5])), '2026-10-18': 6 }
+  const news = Object.fromEntries(range('2026-10-10', '2026-10-18').map((x, i) => [x, i % 8 ? 5 : 6]))
+  const changes = {
+    'told to count another way': { act: (d, uri) => d.store.connectTracker(d.tracker(uri), { ...conn(d, uri), ...neqA }), want: fives },
+    disconnected: { act: (d, uri) => d.store.disconnectTracker(d.tracker(uri)), want: full },
+    archived: { act: (d, uri) => d.store.toggleArchive(d.tracker(uri)), want: full },
+    deleted: { act: (d, uri) => d.store.deleteTracker(d.tracker(uri)), want: {} },
+    'logged by hand, disconnected': {
+      act: async (d, uri) => {
+        await d.store.disconnectTracker(d.tracker(uri))
+        await d.store.logNumber(d.tracker(uri), 7, { date: '2026-10-18' })
+      },
+      want: { ...full, '2026-10-18': 7 },
+    },
+  }
+  for (const when of ['asked', 'read'])
+    for (const [what, { act, want }] of Object.entries(changes)) {
+      await whileProving(async ({ w, d, uri, artists, answer, done }) => {
+        plays(w.host, ['2026-10-18'], 1, () => 'Later')
+        const h = when === 'read' ? hold(w.host, PLAY, 'listed') : null
+        if (h) {
+          answer()
+          await h.reached
+        }
+        await act(d, uri)
+        if (h) h.release()
+        else answer()
+        await done()
+        const got = d.days(uri)
+        eq(hostDays(w.host, uri), got, `${what}, ${when}: on the host as on screen`)
+        eq(got, want, `${what}, ${when}`)
+        eq([d.days(artists), hostDays(w.host, artists)], [news, news], `${what}, ${when}: the one beside it`)
+      })
+    }
+})
+
+check('…and one disconnected by then gets nothing more, nor a day cleared since back', async () => {
+  for (const when of ['asked', 'read', 'queued'])
+    for (const which of ['listens', 'artists']) {
+      await whileProving(async ({ w, d, uri, artists, answer, done }) => {
+        const [one, other] = which === 'listens' ? [uri, artists] : [artists, uri]
+        plays(w.host, ['2026-10-18'], 1, () => 'Later')
+        const was = d.days(one)
+        const disconnect = () => d.store.disconnectTracker(d.tracker(one))
+        const clear = () => d.store.clearDay(d.tracker(one), '2026-10-17')
+        const h = when === 'read' ? hold(w.host, PLAY, 'listed') : null
+        if (h) {
+          answer()
+          await h.reached
+        }
+        // Its own count just kept in the queue, and the source's note to come.
+        let off = null
+        if (when === 'queued')
+          d.idb.done = (name) => {
+            if (name !== COPY && !off && show(d.days(one)) !== show(was)) off = disconnect()
+          }
+        else await disconnect().then(clear)
+        if (h) h.release()
+        else answer()
+        await done()
+        if (when === 'queued') {
+          d.idb.done = null
+          await off.then(clear)
+          await d.settle()
+        }
+        const { '2026-10-17': _gone, ...left } = was
+        if (when === 'queued') left['2026-10-18']++
+        eq([d.days(one), hostDays(w.host, one)], [left, left], `${which}, ${when}`)
+        const then = other === uri ? 31 : 6
+        eq([d.days(other)['2026-10-18'], hostDays(w.host, other)['2026-10-18']], [then, then], `${which}, ${when}: the one beside it`)
+      })
+    }
+})
+
+check('a sign-out while a source is asked or read writes nothing after it, and keeps no note', async () => {
+  for (const when of ['asked', 'read']) {
+    await whileProving(async ({ w, d, rows, give, answer, done }) => {
+      plays(w.host, ['2026-10-18'], 1)
+      const held = rows()
+      const h = when === 'read' ? hold(w.host, PLAY, 'listed') : null
+      if (h) {
+        answer()
+        await h.reached
+      }
+      give(held.slice(40), { was: held })
+      d.store.resetTrackers({ forgetSnapshot: true })
+      w.host.writes = []
+      if (h) h.release()
+      else answer()
+      await done()
+      eq([w.host.writes, d.state.trackers.length, d.local.has(`tracker-counted-${w.did}`)], [[], 0, false], when)
+    })
+  }
+})
+
+check('a source read as the device moves to another time zone is counted in the days there, and read again at home', async () => {
+  await whileProving(async ({ w, d, uri, answer, done, reads, load }) => {
+    // Late in the evening here, and the next day there.
+    w.host.put(PLAY, 'p90000000', { $type: PLAY, playedTime: '2026-10-16T21:30:00.000Z', artist: 'A' })
+    const h = hold(w.host, PLAY, 'listed')
+    answer()
+    await h.reached
+    process.env.TZ = 'Pacific/Auckland'
+    try {
+      h.release()
+      await done()
+      eq([d.days(uri)['2026-10-17'] > 30, hostDays(w.host, uri)], [true, d.days(uri)], 'there')
+    } finally {
+      process.env.TZ = 'Europe/London'
+    }
+    reads()
+    await load()
+    const then = { ...full, '2026-10-16': 31 }
+    eq([reads(), d.days(uri), hostDays(w.host, uri)], [3, then, then], 'home again')
+  })
+})
+
 check('an archived tracker isn’t synced, and catches up once it is back', async () => {
   const w = world({ records: { [TC.number]: { listens: connected({ connectedAt: '2026-10-15T08:00:00.000Z' }) } } })
   const uri = w.uri('number', 'listens')
@@ -4124,6 +4379,36 @@ check('…nor for an account the page has left by then', async () => {
     await wait(300)
     eq([g.w.host.asked, g.w.host.writes, g.d.queued()], [[], [], queue])
     eq([store.getTrackerState().trackers.length, store.getTrackerState().settledAt ?? null], [0, null], 'nothing is put back')
+  }
+})
+
+check('…nor is a source another app writes asked about until it is answered, and one left alone isn’t read then', async () => {
+  for (const [stands, changed] of [[true, false], [true, true], [false, true]]) {
+    const { w, d, uri, artists, launch, calm, reads, proofs } = await longSource()
+    await launch()
+    await calm('to begin with')
+    d.close()
+    if (changed) plays(w.host, ['2026-10-18'], 1, () => 'New')
+    let answer
+    d.checkOut = new Promise((yes) => (answer = (v) => ((d.checkOut = null), yes(v))))
+    Object.assign(w.host, { asked: [], writes: [] })
+    await d.open({ settle: false })
+    for (let n = 0; d.state.status !== 'ready' && n < 400; n++) await wait(5)
+    await d.store.logNumber(d.tracker(w.uri('number', 'water')), 3)
+    d.store.load()
+    await wait(300)
+    const what = `${stands}, ${changed}`
+    eq([w.host.asked, w.host.writes, d.days(uri)], [[], [], full], what)
+    reads()
+    proofs()
+    answer(stands)
+    await wait(100)
+    await d.settle()
+    await wait(100)
+    await d.settle()
+    const then = stands && changed ? { ...full, '2026-10-18': 31 } : full
+    eq([d.days(uri), hostDays(w.host, uri), d.days(artists)['2026-10-18'], reads() > 0, proofs() > 0], [then, then, stands && changed ? 6 : 5, stands && changed, stands], what)
+    d.close()
   }
 })
 
