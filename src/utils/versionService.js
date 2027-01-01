@@ -29,12 +29,10 @@ const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '
 // How often to actively poll for a newly-deployed service worker.
 const CHECK_INTERVAL_MS = 10 * 60 * 1000
 
-// A new worker that has installed asks once, as it starts, to take over at
-// once (skipWaiting). Chromium lets it in only when the old one has nothing in
-// hand, and when that moment passes, as it can while the launch is still
-// reading, it can leave it waiting for good. So one still waiting is asked to
-// ask again (`public/sw-push.js`), this often and this many times.
-export const LET_IN_TIMINGS = { EVERY_MS: 500, TIMES: 20 }
+// Letting in a new worker that is left waiting (letIn): looked at this often,
+// asked after this many looks in a row with no request come back, and after
+// this many whatever the page does.
+export const LET_IN_TIMINGS = { LOOK_MS: 50, QUIET: 5, LOOKS: 60 }
 
 let _started = false
 let _registration = null
@@ -138,41 +136,60 @@ function onNewWorkerActive() {
   }
 }
 
-// One at a time: asking again while asking is the same asking.
+// A new worker asks to take over as it starts (skipWaiting), and Chromium lets
+// it in once it has stopped the old one. When a request comes in that moment it
+// starts the old one again instead, and the new one waits until the old has had
+// 30 seconds with nothing to do: the launch has drawn the old build long before.
+// A launch is when the app asks for most, and a small deploy is installed in the
+// middle of it. So one still waiting is asked to ask again (public/sw-push.js).
+// Chromium tries again only once for each worker, so it is asked when the
+// requests have stopped for a moment.
 let _letting = null
-
 function letIn(worker) {
   if (!worker || _letting === worker) return
   _letting = worker
-  let left = LET_IN_TIMINGS.TIMES
-  const ask = () => {
-    if (_letting !== worker) return
-    if (worker.state !== 'installed' || left-- <= 0) {
-      _letting = null
+  let came = false
+  let quiet = 0
+  let looks = 0
+  let requests = null
+  try {
+    requests = new PerformanceObserver(() => (came = true))
+    requests.observe({ type: 'resource' })
+  } catch {
+    /* then the first quiet is taken for one */
+  }
+  // Looks are counted, not time: a page too busy to look is not a quiet one.
+  const look = () => {
+    quiet = came ? 0 : quiet + 1
+    came = false
+    looks += 1
+    const waits = worker.state === 'installed'
+    if (waits && quiet < LET_IN_TIMINGS.QUIET && looks < LET_IN_TIMINGS.LOOKS) {
+      setTimeout(look, LET_IN_TIMINGS.LOOK_MS)
       return
     }
+    requests?.disconnect()
+    if (!waits) return
     try {
       worker.postMessage({ type: 'SKIP_WAITING' })
     } catch {
       /* it went while we asked */
     }
-    setTimeout(ask, LET_IN_TIMINGS.EVERY_MS)
   }
-  setTimeout(ask, LET_IN_TIMINGS.EVERY_MS)
+  setTimeout(look, LET_IN_TIMINGS.LOOK_MS)
 }
 
-// Every new worker from here on, and the one already on its way.
+// The one waiting or on its way now, and every one from here on.
 function watchIncoming(reg) {
   const track = () => {
-    if (reg.waiting) letIn(reg.waiting)
     const w = reg.installing
-    if (!w) return
-    w.addEventListener('statechange', () => {
+    w?.addEventListener('statechange', () => {
       if (w.state === 'installed') letIn(w)
     })
   }
   reg.addEventListener('updatefound', track)
   track()
+  letIn(reg.waiting)
 }
 
 // Ask the browser to re-fetch the service worker script. If a new deploy exists it
@@ -183,7 +200,6 @@ function watchIncoming(reg) {
 // non-true answers are falsy. Safe to call anytime.
 export async function checkForUpdates() {
   if (!_registration) return null
-  letIn(_registration.waiting)
   try {
     await _registration.update()
     return !!(_registration.installing || _registration.waiting)

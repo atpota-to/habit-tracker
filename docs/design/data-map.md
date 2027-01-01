@@ -2484,16 +2484,20 @@ with the legacy CSS.
   could keep that one's file (or the HTML that answers a missing one) as its
   own and draw a blank page, so the precache entry carries the file's hash
   (`integrity`, `entryAsBuilt`): any other file fails the install, and the
-  device stays on the build it has until the next check. An edit to one screen is then three files of the 224
-  (the page, the entry and the screen; 130 before), which
-  `scripts/check-build.mjs` holds. The hold starts when the new
-  worker appears (`updatefound`), not when `update()` answers: the browser's
-  own check on navigation is often running already, and `update()` queues
-  behind it until that install is done. Chromium can leave a worker that has
-  installed waiting for good (`skipWaiting` is taken up only when the old
-  worker has nothing in hand, and the launch is still reading), so the page asks one still waiting to ask again, twice a second for ten seconds
-  (`versionService.js#letIn`; `public/sw-push.js` hears it). Once a hold has lasted 1.5s
-  (`ANNOUNCE_MS`, through the reload too, which waits about a second on the
+  device stays on the build it has until the next check. An edit to one
+  screen is then three files of the 224 (the page, the entry and the screen;
+  130 before), which `scripts/check-build.mjs` holds. The hold starts when
+  the new worker appears (`updatefound`), not when `update()` answers: the
+  browser's own check on navigation is often running already, and `update()`
+  queues behind it until that install is done. A small deploy is installed
+  while the launch is still reading, and there Chromium often leaves the new
+  worker waiting: a request that comes as it stops the old one starts that
+  again, and the new one is let in once the old has had 30 seconds with
+  nothing to do, after the old build is drawn. So the page asks one still
+  waiting to ask again when no request has come back for a quarter of a
+  second, or after 3 seconds, once, as Chromium takes no second ask
+  (`versionService.js#letIn`; `public/sw-push.js` hears it). Once a hold
+  has lasted 1.5s (`ANNOUNCE_MS`, through the reload too, which waits about a second on the
   worker activating) `isUpdateAnnounced()` is true: the sync words read
   "Updating the app" (`app/syncWords.js`, `SyncStatus`, signed out too) and
   BootScreen's status label says it. Signed out, a held boot is the splash
