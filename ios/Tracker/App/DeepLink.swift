@@ -226,8 +226,9 @@ nonisolated struct DeepLink: Sendable, Equatable {
         FormURLEncoding.decodeForm(query).first { $0.0 == name }.flatMap { $0.1.isEmpty ? nil : $0.1 }
     }
 
+    /// By area unless the link says `?group=checkin` (web D-53, C-320).
     private static func grouping(_ query: String) -> TrackersViewState.Grouping {
-        value("group", query) == "folder" ? .folder : .checkin
+        TrackersViewState.Grouping(address: value("group", query))
     }
 
     /// New tracker's step; an unknown one starts at the first.

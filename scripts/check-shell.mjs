@@ -145,6 +145,7 @@ async function group(name, fn) {
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 const nav = await load('src/app/nav.js')
+const groups = await load('src/utils/boardGroups.js')
 const gate = await load('src/app/gate.js')
 const overlays = await load('src/app/overlays.js')
 const keyboard = await load('src/app/keyboard.js')
@@ -219,6 +220,11 @@ await group('nav · paths', () => {
   ok(nav.challengePath('x') === '/friends/groups', 'a bad challenge uri falls back to Groups')
   ok(nav.AREAS_PATH === '/trackers?group=folder', 'AREAS_PATH is Trackers grouped by area')
   ok(nav.AREAS_PATH.startsWith(`${nav.LIST_PATH}?`), 'which is the list: only it makes areas and links their pages')
+  // D-53: by area is the grouping a plain address gets, and AREAS_PATH still says it.
+  const groupOf = (p) => groups.groupFrom(new URL(p, 'https://x.test').searchParams.get('group'))
+  ok(groupOf(nav.AREAS_PATH) === 'folder', 'AREAS_PATH reads as by area')
+  ok([nav.TRACKERS_PATH, nav.LIST_PATH, nav.BOARD_PATH].every((p) => groupOf(p) === 'folder' && groups.DEFAULT_GROUP === 'folder'), 'Trackers, its list and its board open grouped by area (D-53)')
+  ok(groupOf(`${nav.LIST_PATH}?${groups.groupQuery('checkin')}`) === 'checkin', 'by check-in is a word on the address')
 })
 
 await group('nav · openArea (an area’s page, P8.4)', () => {

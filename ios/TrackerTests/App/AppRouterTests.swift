@@ -76,7 +76,9 @@ import UIKit
         for isRead in [true, false] {
             let linked = router(nil)
             if isRead { linked.putBack(board) }
-            linked.open(address: "/trackers")
+            // The link's grouping too: the board kept was by area, which a
+            // plain address also is (web D-53), so this one says the other.
+            linked.open(address: "/trackers?group=checkin")
             linked.trackersView.query = "run"
             linked.gate(.ready)
             if !isRead { linked.putBack(board) }

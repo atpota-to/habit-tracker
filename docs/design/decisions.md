@@ -62,6 +62,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-49 | Search and commands, and a fuller set of keys | the shell, the sidebar, a tracker's page, Settings' Keyboard shortcuts | decided by the owner's ask 2027-01-01; the numbered details are defaults |
 | D-51 | Insights: trends on every tracker, a third view in Trackers, and a challenge's lines | a tracker's page, Trackers, a challenge's page, Home, an area | **decided** 2027-01-01, from a mock-up; built on the web; the numbered details are defaults |
 | D-52 | Counting visits with Vercel Web Analytics | the web app's boot, the privacy policy | **decided** 2027-01-01 (the owner: add it, and change the policy's no-analytics line); built on the web; the numbered details are defaults |
+| D-53 | Trackers is grouped by area until you choose | Trackers' list and board, the Group by select, the iOS app | **decided** 2027-01-01; built; the numbered details are defaults |
 | D-54 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
@@ -98,6 +99,8 @@ it refuses, and the five a day, are defaults chosen while building.
 D-49 (Search and commands, and the keys) is the owner's ask of 2027-01-01, in
 one message and with no mock-up; every numbered detail is a default chosen
 while building, none yet reviewed.
+D-53 (Trackers grouped by area) is the owner's of 2027-01-01, in one sentence;
+its numbered details are defaults chosen while building.
 D-54 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
 server, the person not told in this first pass, the controls on the web and in
 the iOS app. Its numbered details are defaults chosen while building.
@@ -2083,6 +2086,51 @@ published description. The policy's words have had no legal review.
 
 Built on the web as P27.1; on for the `habit-tracker` project on Vercel
 since 2027-01-01.
+
+---
+
+## D-53 · Trackers is grouped by area until you choose
+
+Trackers' list and board group their trackers one of two ways: by the
+check-in that asks for each, or by area (D-13, D-27). Both opened by
+check-in, as D4, D5 and DD3 draw them, and by area was a press on the Group
+by select, or `?group=folder` on the address, at every visit.
+
+**Decision (2027-01-01, the owner: "the trackers page should be grouped by
+area by default, or like it shouldn't be grouped by check-in by default"):
+Trackers is grouped by area until you choose by check-in.**
+
+- **Both views**: the board, where the place opens (D-39), and the list.
+- **By area** is each area with its trackers in the area's order, then "In no
+  area". Someone with no areas gets one plain list with no heading, which is
+  the second half of the owner's sentence: not by check-in either way.
+- **By check-in is one choice away**, as it was drawn: the Group by select
+  ("Area | Check-in", the default first) and `?group=checkin` on the
+  address, which the List | Board | Insights switch carries.
+- **Addresses made before still say what they said** where they named a
+  grouping: `/trackers?group=folder` is by area, which `AREAS_PATH` still
+  writes, so an area's Back and Open on Trackers land on areas whatever the
+  default is. A plain `/trackers` or `/trackers/board` now opens by area
+  where it opened by check-in: the one thing an older link shows differently.
+- **Home is untouched.** Its week is by check-in because check-ins are what
+  Home is about. Insights has scopes, not groups.
+- **The iOS app follows** (iOS spec 00, C-320): a new scene, another account
+  and a plain address are by area there too.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **The choice isn't kept on the web.** It is a word on the address, so
+   each arrival from the tab bar or the sidebar is by area again, as each
+   was by check-in before. The iOS app keeps the grouping its scene last
+   showed. Keeping the last choice on the device would be a small addition.
+2. **With no areas, no heading.** The list is plain rather than everything
+   under "In no area", and New area is in view on the list without choosing
+   a grouping first.
+3. **A finished check-in's fold** (D4's "Morning check-in · Done 07:12 · 2")
+   is seen only when grouped by check-in.
+4. **`?group=` takes one word.** Only `checkin` groups by check-in; no
+   value, `folder` or anything else is by area
+   (`utils/boardGroups.js#groupFrom`).
 
 ---
 

@@ -1,5 +1,7 @@
 // How the list and the board group (docs/ios/port/12-screens-trackers.md §2.2,
-// §4.2; `Trackers.jsx#GroupSelect`): by the check-in that asks, or by area.
+// §4.2; `Trackers.jsx#GroupSelect`): by area, which is what you get without
+// asking (web D-53, C-320), or by the check-in that asks. The choices, their
+// order and their words are TrackerKit's (`TrackersViewState.Grouping`).
 
 import SwiftUI
 import TrackerKit
@@ -13,16 +15,13 @@ struct GroupSelect: View {
         if layout == .phone {
             SelectMenu(
                 label: "Group trackers", look: .bare, size: .sm,
-                options: [
-                    SelectItem(value: TrackersViewState.Grouping.checkin, title: "Grouped by check-in"),
-                    SelectItem(value: .folder, title: "Grouped by area"),
-                ], selection: $router.trackersView.grouping)
+                options: TrackersViewState.Grouping.choices.map { SelectItem(value: $0, title: $0.phrase) },
+                selection: $router.trackersView.grouping)
         } else {
             SelectMenu(
                 label: "Group by", lead: "Group by", look: .outline,
-                options: [
-                    SelectItem(value: TrackersViewState.Grouping.checkin, title: "Check-in"), SelectItem(value: .folder, title: "Area"),
-                ], selection: $router.trackersView.grouping)
+                options: TrackersViewState.Grouping.choices.map { SelectItem(value: $0, title: $0.label) },
+                selection: $router.trackersView.grouping)
         }
     }
 }

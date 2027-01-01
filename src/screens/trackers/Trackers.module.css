@@ -23,7 +23,8 @@
   flex-direction: column;
 }
 
-/* "10 trackers · Grouped by check-in" (D4: 6px under the switch, 22px in). */
+/* "10 trackers · Grouped by area" (D4: 6px under the switch, 22px in; D4 drew
+   "Grouped by check-in", the default before D-53). */
 .tools {
   margin: 6px -4px 0 6px;
   min-height: var(--target);
