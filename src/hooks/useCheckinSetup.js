@@ -24,7 +24,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createCheckin, deleteCheckin, setTrackerPrompt, trackerByUri, updateCheckin, useCheckinConfig, useCheckinsKnown, useTrackers } from '../state/trackerStore.js'
 import { deviceSettingsFor, setCheckinDevice, useCheckinDevice } from '../state/checkinDevice.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import {
   MAX_CHECKINS,
   deviceFromDraft,
@@ -50,7 +50,7 @@ export function useCheckinSetup(id) {
   knownRef.current = known // read after an await, when a confirm may have landed
   const checkinsKnownNow = () => knownRef.current
   const { trackers, settledAt } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const deviceSnap = useCheckinDevice()
   const list = useMemo(() => (config?.value?.checkins || []).filter((c) => c && typeof c.id === 'string'), [config])
   const checkin = isNew ? null : list.find((c) => c.id === id) || null

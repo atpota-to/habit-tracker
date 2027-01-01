@@ -18,10 +18,8 @@ import * as G from '../src/utils/trackerGlyph.js'
 import { fmtFor, rankRows } from '../src/utils/groups.js'
 import * as K from '../src/utils/kept.js'
 import * as R from '../src/utils/readings.js'
-import { goalClause } from '../src/utils/goalText.js'
-import { goalPhrase } from '../src/utils/friendsProfile.js'
 import * as U from '../src/utils/units.js'
-import { weekWindow } from '../src/utils/dates.js'
+import { dayKey, weekWindow } from '../src/utils/dates.js'
 import * as BT from '../src/utils/boardTiles.js'
 import * as W from '../src/utils/workout.js'
 import { figureSpec } from '../src/utils/trackerPage.js'
@@ -1231,29 +1229,42 @@ check('the rail’s own figure: nothing to read is no figure, not a 0', () => {
 })
 
 check('a thousand reads as a thousand where "." groups', () => {
-  const real = Number.prototype.toLocaleString
-  // This device in German: a figure asked for in "its" locale groups with ".".
-  Number.prototype.toLocaleString = function (locale, o) {
-    return real.call(this, locale ?? 'de-DE', o)
-  }
-  try {
-    eq([R.fmtShort(1000), R.fmtShort(20, 1), R.fmtShort(1000, 1)], ['1.000', '20', '1000'])
+  // In a process of its own, started in German: the device's language is asked for once a second, and its formatters are kept.
+  const code = `
+    const [H, K, R, { goalClause }, { goalPhrase }, { weekWindow }] = await Promise.all(['homeModel', 'kept', 'readings', 'goalText', 'friendsProfile', 'dates'].map((f) => import('./src/utils/' + f + '.js')))
     const steps = (goal, scale = 0) => ({ uri: 'at://me/app.ethogram.number/s', substrate: 'number', value: { name: 'Steps', inputMethod: 'value', unit: 'steps', scale, goal } })
     const weekly = { type: 'reach', aggregation: 'sum', targetValue: 1000, period: 'week', cadence: { frequency: 'weekly' } }
-    eq(goalClause(steps(weekly)), 'goal 1.000 steps a week')
     const e = (date, value) => ({ value: { date, value } })
     const list = [e('2026-10-13', 1250), e('2026-10-19', 500)]
     const monday = new Date('2026-10-19T08:00')
-    eq(H.newWeekReadings({ trackers: [steps(weekly)], entriesByTracker: { [steps(weekly).uri]: list }, now: monday }).map((x) => x.value), ['500 of 1.000 steps · last week 1.250'])
-    eq(K.weekSummary(steps(weekly), [e('2026-10-13', 1250)], { window: weekWindow(new Date('2026-10-14T12:00'), new Date('2026-10-14T12:00')), now: new Date('2026-10-14T12:00') }), '1.250 of 1.000 steps')
     // A link preview's goal (pagePreview.js): its target groups as the locale does.
     const row = (goal, scale = 0) => ({ uri: 'at://them/app.ethogram.number/s', record: { name: 'Run', unit: 'km', scale, goal } })
-    eq(goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 1000 })), '1.000 km a day')
-    eq(goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 100000 }, 1)), '10.000 km a day')
-    eq(goalPhrase(row({ type: 'reach', basis: 'count', aggregation: 'latest', targetValue: 2000 })), '2.000 entries a day')
-  } finally {
-    Number.prototype.toLocaleString = real
-  }
+    console.log(JSON.stringify([
+      [R.fmtShort(1000), R.fmtShort(20, 1), R.fmtShort(1000, 1)],
+      goalClause(steps(weekly)),
+      H.newWeekReadings({ trackers: [steps(weekly)], entriesByTracker: { [steps(weekly).uri]: list }, now: monday }).map((x) => x.value),
+      K.weekSummary(steps(weekly), [e('2026-10-13', 1250)], { window: weekWindow(new Date('2026-10-14T12:00'), new Date('2026-10-14T12:00')), now: new Date('2026-10-14T12:00') }),
+      goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 1000 })),
+      goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 100000 }, 1)),
+      goalPhrase(row({ type: 'reach', basis: 'count', aggregation: 'latest', targetValue: 2000 })),
+    ]))
+  `
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, LC_ALL: 'de_DE.UTF-8' }, timeout: 20000, encoding: 'utf8' })
+  eq(r.stdout.trim(), JSON.stringify([['1.000', '20', '1000'], 'goal 1.000 steps a week', ['500 of 1.000 steps · last week 1.250'], '1.250 of 1.000 steps', '1.000 km a day', '10.000 km a day', '2.000 entries a day']), r.stderr)
+})
+
+check('a daily run of years counts each day by its own entries', () => {
+  const now = new Date(2026, 9, 18, 20, 20)
+  const day = (i) => dayKey(new Date(2026, 9, 18 - i, 12))
+  const on = (n, per = 1, skip = null) => Array.from({ length: n }, (_, i) => n - 1 - i).filter((i) => i !== skip).flatMap((i) => Array.from({ length: per }, (_, k) => ({ rkey: `${i}-${k}`, value: { date: day(i), value: 1 } })))
+  const t = (substrate, times) => ({ uri: 'at://me/t', substrate, value: { name: 'Stretch', inputMethod: 'toggle', goal: { type: 'streak', cadence: { frequency: 'daily', timesPerPeriod: times } } } })
+  const read = (tracker, entries) => K.weekSummary(tracker, entries, { window: weekWindow(now, now), now })
+  eq(read(t('number', 1), on(1095)), '1095-day streak')
+  eq(read(t('number', 1), on(1095, 1, 400)), '400-day streak', 'to the day missed')
+  eq(read(t('number', 1), on(1095, 1, 0)), '1094-day streak', 'today still open')
+  eq(read(t('number', 1), [...on(500), { value: { date: day(0), value: 0 } }]), '499-day streak', 'the last entry of a day wins')
+  eq(read(t('list', 2), on(300, 2)), '300-day streak', 'two notes a day')
+  eq(read(t('list', 2), on(300, 1)), '7 notes', 'one a day is none of them')
 })
 
 check('a daily run walks past a day the calendar skipped (Samoa, 30 December 2011)', () => {
@@ -1274,6 +1285,61 @@ check('a daily run walks past a day the calendar skipped (Samoa, 30 December 201
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, TZ: 'Pacific/Apia' }, timeout: 20000, encoding: 'utf8' })
   ok(!r.error, `it ends (${r.error?.code})`)
   eq(r.stdout.trim(), JSON.stringify([[8, '8-day streak'], [6, '6-day streak']]), r.stderr)
+})
+
+const { watchMinute } = await import('../src/hooks/useMinute.js')
+check('the minute is read again as the page is seen after a sleep, or in another time zone', () => {
+  const real = { Date: globalThis.Date, setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, document: globalThis.document, TZ: process.env.TZ }
+  // A clock that is set, timers that are kept and run only when asked, and a page that is shown.
+  let at = 0
+  const timers = new Map()
+  const shown = new Set()
+  const hold = (fn, ms) => timers.set(timers.size + 1, { fn, ms }) && timers.size
+  const drop = (id) => timers.has(id) && timers.set(id, null)
+  const live = () => [...timers.values()].filter(Boolean)
+  const show = (state = 'visible') => {
+    globalThis.document.visibilityState = state
+    for (const l of shown) l()
+  }
+  try {
+    process.env.TZ = 'Europe/London'
+    at = new real.Date(2026, 9, 16, 20, 20, 10).getTime()
+    globalThis.Date = class extends real.Date {
+      constructor(...a) {
+        super(...(a.length ? a : [at]))
+      }
+    }
+    Object.assign(globalThis, { setInterval: hold, setTimeout: hold, clearInterval: drop, clearTimeout: drop })
+    globalThis.document = { visibilityState: 'visible', addEventListener: (_, l) => shown.add(l), removeEventListener: (_, l) => shown.delete(l) }
+    const said = []
+    const end = watchMinute((d) => said.push(`${dayKey(d)} ${d.getHours()}:${d.getMinutes()}`))
+    const midnight = () => live().find((t) => t.ms !== 60_000)?.ms
+    at += 20_000
+    show()
+    eq(said, [], 'looked away from for a moment')
+    at += 11 * 3600_000
+    show('hidden')
+    eq(said, [], 'not while it is hidden')
+    show()
+    eq(said, ['2026-10-17 7:20'], 'eleven hours asleep')
+    eq([live().length, midnight()], [2, (16 * 60 + 40) * 60_000 - 30_000], 'one interval, and one timer to the midnight to come')
+    process.env.TZ = 'Pacific/Kiritimati'
+    show()
+    eq(said.slice(1), ['2026-10-17 20:20'], 'the same moment, in another time zone')
+    show()
+    eq(said.length, 2, 'read once')
+    at += 60_000
+    live().find((t) => t.ms === 60_000).fn()
+    show()
+    eq(said.slice(2), ['2026-10-17 20:21'], 'the minute had just been read')
+    end()
+    eq([live().length, shown.size], [0, 0], 'nothing left running')
+  } finally {
+    Object.assign(globalThis, { Date: real.Date, setInterval: real.setInterval, clearInterval: real.clearInterval, setTimeout: real.setTimeout, clearTimeout: real.clearTimeout, document: real.document })
+    if (real.document === undefined) delete globalThis.document
+    if (real.TZ === undefined) delete process.env.TZ
+    else process.env.TZ = real.TZ
+  }
 })
 
 console.log(`check-home: ${passed} passed, ${failed} failed`)

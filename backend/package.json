@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vercel dev",
     "keys": "node scripts/generate-oauth-keys.js",
-    "check": "node scripts/check-hosts.mjs && node scripts/check-push.mjs && node scripts/check-native-auth.mjs && node scripts/check-appstore.mjs && node scripts/check-account-delete.mjs && node scripts/check-account-sql.mjs && node scripts/check-account-terms.mjs && node scripts/check-spaces.mjs && node scripts/check-groups.mjs",
+    "check": "node scripts/check-hosts.mjs && node scripts/check-push.mjs && node scripts/check-native-auth.mjs && node scripts/check-refresh-lock.mjs && node scripts/check-session.mjs && node scripts/check-skip-build.mjs && node scripts/check-appstore.mjs && node scripts/check-account-delete.mjs && node scripts/check-account-sql.mjs && node scripts/check-account-terms.mjs && node scripts/check-spaces.mjs && node scripts/check-groups.mjs",
     "check:appstore": "node scripts/check-appstore.mjs",
     "vapid": "node scripts/generate-vapid-keys.js"
   },
@@ -24,7 +24,8 @@
     "@atproto-labs/handle-resolver": "^0.3.3",
     "@atproto/api": "^0.18.0",
     "@atproto/jwk-jose": "^0.1.0",
-    "@atproto/oauth-client-node": "^0.3.16",
+    "@atproto/oauth-client": "0.6.1",
+    "@atproto/oauth-client-node": "0.3.17",
     "@supabase/supabase-js": "^2.39.0",
     "jose": "^5.2.0",
     "stripe": "^18.4.0",

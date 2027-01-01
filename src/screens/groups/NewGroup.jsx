@@ -39,7 +39,7 @@ import { loadHost, useGroupStore } from '../../state/groupStore.js'
 import { GROUP_COPY } from '../../constants/groups.js'
 import NewAtGroupForm from './NewAtGroupForm.jsx'
 import { pushToast } from '../../state/toastStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
@@ -91,7 +91,7 @@ export default function NewGroup() {
   const { session } = useAuth()
   const myDid = session?.did || null
   const sp = useSpaces()
-  const { online } = useSync()
+  const online = useOnline()
   const cameFromApp = useRef(isPushed(location))
   const [draft, setDraft] = useState({ name: '', members: [] })
   // The draft and account as they are when an answer lands.

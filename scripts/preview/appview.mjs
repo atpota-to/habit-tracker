@@ -1,6 +1,6 @@
 // The fake AppView for `shoot.mjs --social`: what Supabase would hold once
 // the jetstream consumer had indexed every repo in the social fixture, and a
-// small PostgREST that answers the supabase-js client's queries against it.
+// small PostgREST that answers the app's client's queries against it.
 //
 // Indexing uses the consumer's OWN registry and row mapper
 // (jetstream-consumer/src/collections.js, mapper.js), so the tables have
@@ -67,7 +67,7 @@ export const APPVIEW_MODES = ['hold', 'error', 'empty']
 
 /** The same-origin path the harness points VITE_SUPABASE_URL at. */
 export const APPVIEW_PATH = '/__appview'
-/** What the supabase-js client is constructed with (any non-empty string works). */
+/** What the client is made with (any non-empty string works). */
 export const APPVIEW_ANON_KEY = 'preview-harness-anon-key'
 
 const BY_NSID = new Map(COLLECTIONS.map((d) => [d.nsid, d]))

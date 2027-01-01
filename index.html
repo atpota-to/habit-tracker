@@ -10,6 +10,8 @@
       D-14, kept there.
     -->
     <meta name="description" content="%APP_DESCRIPTION%" />
+    <!-- Which deploy this is: the commit and the build's time (src/utils/versionService.js). -->
+    <meta name="app-build" content="%APP_BUILD%" />
     <!--
       What a pasted link shows where nothing better is known: the app's own
       words and the home card (api/og.js). A profile, a tracker, a challenge,
@@ -53,6 +55,12 @@
       is self-hosted (src/ui/fonts.css), so nothing here waits on a network.
     -->
     <script>(function(){var c;try{c=localStorage.getItem("ui-theme")}catch(e){}if(c!=='light'&&c!=='dark'){c=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?'dark':'light'}var r=document.documentElement;r.setAttribute('data-theme',c);r.style.colorScheme=c;var p=c==='dark'?"rgb(19, 18, 24)":"rgb(255, 255, 255)";var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute('content',p)})();</script>
+    <!--
+      The build puts a line here that asks for the landing's own files early,
+      at / with nobody signed in (vite.config.js, landingAhead). Above the
+      stylesheet, which a script under it would wait for.
+    -->
+    <!--landing-ahead-->
 
     <!--
       The splash before the app's code is here: src/app/splash.js

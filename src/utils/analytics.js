@@ -3,6 +3,7 @@
 // everything here returns REAL (unscaled) numbers via utils/scale so the charts
 // draw human values. Day bucketing is LOCAL, matching utils/metrics + connection.
 
+import { dateInWords } from './format.js'
 import { fromStored } from './scale.js'
 
 export function localKey(d) {
@@ -133,9 +134,8 @@ function bucketStart(d, period) {
 }
 export function bucketLabel(d, period) {
   if (period === 'year') return String(d.getFullYear())
-  if (period === 'month') return d.toLocaleDateString(undefined, { month: 'short', year: '2-digit' })
-  if (period === 'week') return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  if (period === 'month') return dateInWords(d, { month: 'short', year: '2-digit' })
+  return dateInWords(d, { month: 'short', day: 'numeric' })
 }
 
 function reduce(vals, aggregation) {

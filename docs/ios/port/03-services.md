@@ -179,10 +179,11 @@ The agent (`_buildAgent`), every method resolves `{ data }`:
 
 ### 1.5 `src/utils/versionService.js` (PWA update applier)
 
-`APP_VERSION`/`COMMIT_SHORT`/`BUILD_TIMESTAMP` (build-time globals, defaults
-`'0.0.0'`/`'dev'`/`0`), `CHECK_INTERVAL_MS = 10 * 60 * 1000`, `onUpdate(fn)`,
-`getVersionInfo() => { version, commit, buildTime: Date|null }` (buildTime =
-`BUILD_TIMESTAMP * 1000` ms), `hasPendingReload()`, `reloadForUpdate()`,
+`APP_VERSION` (a build-time global, default `'0.0.0'`),
+`CHECK_INTERVAL_MS = 10 * 60 * 1000`, `onUpdate(fn)`,
+`getVersionInfo() => { version, commit, buildTime: Date|null }` (commit and
+buildTime from index.html's `<meta name="app-build">`, the commit and Unix
+seconds; defaults `'dev'` and null), `hasPendingReload()`, `reloadForUpdate()`,
 `applyPendingReload()`, `setBusy(busy)`, `deferNextUpdate()` (the launch gate
 gave up waiting, so the next worker to take control waits like a busy one),
 `checkForUpdates() => true|false|null`, `init()`. Everything except
@@ -1112,12 +1113,14 @@ Header `Authorization: Bearer <token>`. Only GET (else `405 { success:false, err
 | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', authenticated:false, code:'VALIDATION_TRANSIENT_ERROR' }` |
 | 401 | `{ success:false, error:'Invalid or expired session', authenticated:false, code:'FRONTEND_SESSION_INVALID' }` |
 | 401 | the same with `code:'DATA_DELETED'`: the account's data was deleted, from any device, up to a year ago. The app empties this device of it (`AuthSession.letGo(of:)`), at launch, at `revalidate`, at a switch and at `checkAccounts`; any 401 elsewhere is asked about once here |
-| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, issuer?: <the sign-in's host>, capabilities: { spaces: bool, accountDeletion: bool, groups: bool, groupHost: string \| null, groupGrant: bool, groupNotify: bool }, grants: { scope, generic, anyCollection, collections, missingAppCollections, images } \| null, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
+| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, issuer?: <the sign-in's host>, pds: <the https origin the account's writes go to> \| null, capabilities: { spaces: bool, accountDeletion: bool, groups: bool, groupHost: string \| null, groupGrant: bool, groupNotify: bool }, grants: { scope, generic, anyCollection, collections, missingAppCollections, images } \| null, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
 | 500 | `{ success:false, error, authenticated:false }` |
 
 An answer with no boolean `authenticated` (a page in front of the server) is no
 answer: nobody is signed out by it. `accountDeletion` is true once `sql/028` is
 applied, and Delete account asks for it afresh at its confirmation.
+`pds` is for the web, which reads the account's own public records there; the
+app doesn't read it (`SessionResponse` ignores a key it doesn't name).
 
 Of Atmosphere Groups (D-34): `groups` is whether this server has them on,
 `groupHost` the host New group starts groups on (null: none, joining only), and
@@ -1876,11 +1879,12 @@ of the DID including the web app (open question).
 missing → the AppView is "not configured" (`supabase === null`) and every
 service answers its dark value without a request. Schema `trackerapp`.
 
-**Request shape** (supabase-js 2.108.2, verified at source):
+**Request shape** (postgrest-js 2.108.2, verified at source):
 - URL `${SUPABASE_URL}/rest/v1/<table>?<query>`.
 - Headers on every request: `apikey: <anonKey>`, `Authorization: Bearer <anonKey>`
   (the same key, whatever its format), `Accept-Profile: trackerapp` (GET/HEAD).
-  (supabase-js also sends `X-Client-Info`; optional.)
+  Nothing else: the web made its client with supabase-js until 2027-01-01,
+  which also sent `X-Client-Info`.
 - `.select(cols)` → `select=<cols with whitespace removed outside double quotes>`.
 - `.select(cols, { count: 'exact', head: true })` → method `HEAD`, header
   `Prefer: count=exact`; the count is `parseInt` of the part after `/` in the

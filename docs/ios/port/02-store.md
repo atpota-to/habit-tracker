@@ -747,7 +747,7 @@ is sent like the rest (iOS: C-241).
 | `deleteOpIf` | `async (key, op)` | in one readwrite transaction: get; none → nothing; `same = (op?.id != null \|\| cur.id != null) ? cur.id === op?.id : cur.ts === op?.ts`; same → delete |
 | `getOps` | `async (did) → op[]` | all ops, filtered `o.did === did`, sorted `a.ts - b.ts` (stable over IndexedDB's key order, so ties are key-ascending) |
 | `getOp` | `async (key) → op \| undefined` | |
-| `countOps` | `async (did) → n` | `(await getOps(did)).length` |
+| `countOps` | `async (did) → n` | how many `getOps(did)` would give (the web asks the database for the number, and reads the queue only while this page holds something it wouldn't store) |
 
 **`syncStore.js`**: state `{ online: navigator.onLine (true when unknown), pending: 0, syncing: false, waited: false }`; `export const WAIT_MS = 3000`; `setSync(patch)` merges + notifies; `getSync()`; `useSync()`.
 
@@ -1398,6 +1398,11 @@ settle()
 if left > 0: scheduleFlush()
 ```
 
+The web also tries again by itself what a pass couldn't send (`retryLater`,
+since 2027-01-01; data-map §2.1 has its rules). Not carried here yet: this
+app's next pass is the next change's, the next foreground's or the next time
+it is back online.
+
 `decideRefused(op, gen)` (runs under the outbox lock; `op` is the refused
 public entry or folder op, or any other refused op, for which it only deletes):
 
@@ -1783,6 +1788,8 @@ entry:
        prev = list.find(isIt); if yields(prev): skip
        entries[tracker] = [...list without isIt, rec(prev)].sort(byEntryTime)
   delete: for every tracker list containing isIt: remove it; empty list → delete the key
+  (the web's row logged on this device has no uri yet: there a row that names no
+  space is taken to be in its tracker's. The app's rows have one from the start)
 LIST_SLICE collection:
   i = list.findIndex(isIt); if put && yields(list[i]): skip
   put: i >= 0 ? list[i] = rec(list[i]) : list.unshift(rec(null))
@@ -5068,7 +5075,7 @@ append stays synchronous for this reason too.
 
 | JS storage | Swift | Key / path |
 |---|---|---|
-| `localStorage['tracker-cache-v2-<did>']` (whole-state snapshot) | `SnapshotCache` JSON file | `<root>/snapshots/<percent-encoded did>.json` |
+| `localStorage['tracker-cache-v2-<did>']` (whole-state snapshot; since 2027-01-01 the web keeps it in IndexedDB rows, and an op leaves the queue only once they hold it: data-map §2.1 "The snapshot", not carried here) | `SnapshotCache` JSON file | `<root>/snapshots/<percent-encoded did>.json` |
 | IndexedDB `tracker-outbox-v2` | `OutboxLog` | `<root>/outbox/outbox.jsonl` |
 | `tracker-spaces-<did>`, `tracker-spaces-support-<did>` | KV | same keys |
 | `tracker-groups-<did>` | KV | same key, the web's shape (§1.17), read leniently |

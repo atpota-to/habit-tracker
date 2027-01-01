@@ -40,7 +40,7 @@ import { useCheckinReminder } from '../../hooks/useReminders.js'
 import { PRIVACY_LINE_REMINDING } from '../../utils/reminders.js'
 import RemindersSection from './Reminders.jsx'
 import { PROMPT_MAX } from '../../state/trackerStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { questionFor } from '../../utils/checkinFlow.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
@@ -643,7 +643,7 @@ export default function CheckinSetup() {
   // The record not read: said by its card (the app's toast stands aside
   // while it is up), whose Try again stays, busy, while it loads again.
   const again = useLoadRetry('setup', st.status === 'unloaded')
-  const { online } = useSync()
+  const online = useOnline()
   const back = useBack(CHECKINS_PATH, 'Check-ins')
   const titleId = useId()
   const title = st.isNew ? 'New check-in' : st.checkin ? `${checkinName(st.checkin)} check-in` : 'Check-in'

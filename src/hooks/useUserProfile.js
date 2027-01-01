@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useAvatarUrl } from './useAvatarUrl.js'
 import { useTrackers } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { getProfiles } from '../services/bskyService.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import {
@@ -122,7 +122,7 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
   }, [active, did, nonce])
   const retry = useCallback(() => setNonce((n) => n + 1), [])
   // Back online after a read that failed: read them again.
-  const { online } = useSync()
+  const online = useOnline()
   const anyFailed = Object.values(data.failed).some(Boolean)
   useEffect(() => {
     if (online !== false && anyFailed) retry()

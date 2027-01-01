@@ -44,6 +44,19 @@ apps have the fault, so mend both.
   9 with the region's comma and point (`numberingSystem: 'latn'`), and it
   changes what those readers have always seen for whole numbers (I-28).
 
+### Mended in the web, not yet in the iOS app
+
+- **AY. A private part made on another device while this one reads is
+  deleted.** A load reads the parts after the trackers and folders they name.
+  A form with a private column and its first row, or an area with a private
+  tracker, made elsewhere in between has its part read and not its tracker or
+  folder, and the load's sweep deletes the part as one whose tracker is gone:
+  the private value, or the area's private trackers and order, is lost. Run,
+  web; read, iOS: `TrackerStore+Load.swift`, `goneParts` and
+  `goneFolderParts`. In the web a part is now deleted only when a load begun
+  after the one that found it so finds it so again
+  (`src/state/trackerStore.js#stillGone`, `check-sync`).
+
 ### Left for good reasons
 
 - **B. A unit someone typed isn't made singular**: "1 books".

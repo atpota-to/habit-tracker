@@ -13,13 +13,13 @@
 // block ('block'), which may count Bluesky's lists too (D-36), so those must
 // have been read as well. `fresh`: this session, not another day's copy.
 import { blockedDids, getTrackerState, useTrackers } from '../state/trackerStore.js'
-import { getSync, useSync } from '../state/syncStore.js'
+import { getSync, useOnline } from '../state/syncStore.js'
 import { ownRecordsState } from '../utils/ownRecords.js'
 import { graphSettings, graphState } from '../utils/bskyGraph.js'
 
 export function useOwnRecords() {
   const store = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   return ownRecordsState(store, online)
 }
 
@@ -33,7 +33,7 @@ const graphOfStore = (store, online, kind, fresh) =>
 
 export function useOwnGraph(kind = 'follow', { fresh = false } = {}) {
   const store = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   return graphOfStore(store, online, kind, fresh)
 }
 

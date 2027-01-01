@@ -517,6 +517,13 @@ function secondsOf(col, stored) {
   return fromStored(stored, col?.scale || 0) * movingUnitSeconds(col)
 }
 
+// What a row's figures come from: { distance (metres), moving (seconds) },
+// null for one it doesn't carry. `movingCol` is the moving time's column.
+function numbersIn(fields, movingCol) {
+  const d = storedOf(fields, 'distance')
+  return { distance: d == null ? null : fromStored(d, 3), moving: secondsOf(movingCol, storedOf(fields, 'moving')) }
+}
+
 function plainText(col, stored) {
   const real = fromStored(stored, col?.scale || 0)
   return `${formatNum(round2(real))}${col?.unit ? ` ${col.unit}` : ''}`
@@ -542,8 +549,7 @@ export function rowReading(t, row, opts = {}) {
   if (SYSTEMS.includes(opts.system)) vo.system = opts.system
   if (typeof opts.owner === 'boolean') vo.owner = opts.owner
   const dStored = storedOf(fields, 'distance')
-  const distance = dStored == null ? null : fromStored(dStored, 3)
-  const moving = secondsOf(columnIn(h, 'moving'), storedOf(fields, 'moving'))
+  const { distance, moving } = numbersIn(fields, columnIn(h, 'moving'))
   const distanceText = dStored == null ? '' : measuredFigureStored(h, dStored, { field: 'distance', ...vo }) || ''
   const movingTxt = moving == null ? '' : clockText(moving)
   let figure = null
@@ -585,23 +591,29 @@ export function rowFigure(t, row, opts = {}) {
  * the best pace (both distance and time, the most metres a second): {
  * figure ('pace' | 'speed', the sport's), text, date, entry }. null for a
  * tracker that isn't a workout. opts: { system, owner }.
+ *
+ * The rows are compared by their numbers, and only the two that win are put
+ * into words: the first of equal rows, as the rows come.
  */
 export function workoutBests(t, entries, opts = {}) {
   if (!isWorkout(t)) return null
+  const movingCol = columnIn(holderOf(t), 'moving')
   let longest = null
   let fastest = null
   for (const e of entries || []) {
-    const r = rowReading(t, e, opts)
-    if (!r) continue
-    const date = e?.value?.date || null
-    if (r.distance != null && r.distance > 0 && (!longest || r.distance > longest.metres)) longest = { metres: r.distance, text: r.distanceText, date, entry: e }
-    if (r.figure) {
-      const mps = r.distance / r.moving
-      if (!fastest || mps > fastest.mps) fastest = { figure: r.figure, text: r.figureText, date, entry: e, mps }
-    }
+    const { distance, moving } = numbersIn(fieldsOfRow(e), movingCol)
+    if (!(distance > 0)) continue
+    if (!longest || distance > longest.metres) longest = { metres: distance, entry: e }
+    if (moving > 0 && (!fastest || distance / moving > fastest.mps)) fastest = { mps: distance / moving, entry: e }
   }
-  if (fastest) delete fastest.mps
-  return { longest, fastest }
+  const dateOf = (e) => e?.value?.date || null
+  const read = (best) => best && rowReading(t, best.entry, opts)
+  const far = read(longest)
+  const fast = read(fastest)
+  return {
+    longest: far && { metres: far.distance, text: far.distanceText, date: dateOf(longest.entry), entry: longest.entry },
+    fastest: fast && { figure: fast.figure, text: fast.figureText, date: dateOf(fastest.entry), entry: fastest.entry },
+  }
 }
 
 // ---- metrics and goals ------------------------------------------------------------------

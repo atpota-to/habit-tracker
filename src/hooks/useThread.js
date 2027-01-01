@@ -8,7 +8,7 @@ import {
 } from '../state/trackerStore.js'
 import { loadEngagement, loadRelationship, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 import { pushToast } from '../state/toastStore.js'
-import { getSync, useSync } from '../state/syncStore.js'
+import { getSync, useOnline } from '../state/syncStore.js'
 import { ownBlockRead, useOwnGraph, useOwnRecords } from './useOwnRecords.js'
 import { unlike, useUnliked } from './useUnliked.js'
 import { canEngage, needsOwnerEdge, needsViewerEdge, engagementBlockedReason, likeCountWithLocal, FOLLOWS_UNKNOWN } from '../utils/engagement.js'
@@ -128,7 +128,7 @@ export function useThread(uri, item) {
   }, [uri, viewerDid, live, inSpace, nonce])
   const retry = useCallback(() => setNonce((n) => n + 1), [])
   // Back online after a read that failed: read it again.
-  const { online: nowOnline } = useSync()
+  const nowOnline = useOnline()
   const failedRead = eng.uri === uri && eng.loaded && eng.failed
   useEffect(() => {
     if (nowOnline !== false && failedRead) retry()

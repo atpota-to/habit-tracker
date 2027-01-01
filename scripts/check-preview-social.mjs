@@ -2,9 +2,9 @@
 /**
  * check-preview-social — the harness's --social fakes (scripts/preview/):
  * the social fixture's artboard figures (D1, D11, DD5, D12, D13, D15), the
- * fake AppView's PostgREST answers through the real supabase-js query
- * builder (@supabase/postgrest-js, the client src/services/supabase.js
- * wraps), the SQL views it works out (levels, the challenge board,
+ * fake AppView's PostgREST answers through the real query builder
+ * (@supabase/postgrest-js, the client src/services/supabase.js makes) and
+ * what that client asks with, the SQL views it works out (levels, the challenge board,
  * discovery, referrals), its strictness about columns, the other hosts
  * (Bluesky AppView, PLC, PDS), the target shortcuts, the run-wide flags
  * (--first-load, --cold and --preload's lazy screens among them; --pds, the
@@ -108,7 +108,7 @@ const { fromStored } = await import('../src/utils/scale.js')
 const U = await import('../src/utils/units.js')
 const { occurrenceIndex } = await import('../src/utils/friendsFeed.js')
 const { checkinIds, occurrenceCursor, pageFor } = await import('../src/utils/friendsOccurrences.js')
-const { existsSync, readFileSync, statSync } = await import('node:fs')
+const { existsSync, readFileSync, readdirSync, statSync } = await import('node:fs')
 const nodeCrypto = await import('node:crypto')
 
 let failed = 0
@@ -196,7 +196,8 @@ globalThis.fetch = async (u, init = {}) => {
   const body = res.status === 204 || (init.method || 'GET') === 'HEAD' ? null : res.body
   return new Response(body, { status: res.status, headers: { 'content-type': res.contentType, ...res.headers } })
 }
-async function bundled(rel) {
+const APPVIEW_ENV = { VITE_SUPABASE_URL: `${SERVICE_ORIGIN}${A.APPVIEW_PATH}`, VITE_SUPABASE_ANON_KEY: A.APPVIEW_ANON_KEY }
+async function bundled(rel, env = APPVIEW_ENV) {
   const { build } = await import('esbuild')
   const out = await build({
     entryPoints: [fileURLToPath(new URL(`../${rel}`, import.meta.url))],
@@ -207,7 +208,7 @@ async function bundled(rel) {
     jsx: 'automatic',
     logLevel: 'silent',
     define: {
-      'import.meta.env': JSON.stringify({ VITE_SUPABASE_URL: `${SERVICE_ORIGIN}${A.APPVIEW_PATH}`, VITE_SUPABASE_ANON_KEY: A.APPVIEW_ANON_KEY }),
+      'import.meta.env': JSON.stringify(env),
       'process.env.NODE_ENV': '"production"',
     },
   })
@@ -215,6 +216,35 @@ async function bundled(rel) {
 }
 const feed = await bundled('src/services/feedService.js')
 const notifications = await bundled('src/services/notificationService.js')
+
+await check('the client (src/services/supabase.js): where it asks, with the key, in the trackerapp schema; null where it is not configured', async () => {
+  const sent = async (env) => {
+    const { supabase } = await bundled('src/services/supabase.js', env)
+    if (!supabase) return supabase
+    const was = globalThis.fetch
+    const asked = []
+    globalThis.fetch = async (url, init) => {
+      asked.push([init.method, String(url), Object.fromEntries(new Headers(init.headers))])
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    try {
+      await supabase.from('trackerapp_levels').select('did')
+      await supabase.rpc('trackerapp_accounts_here', { dids: [] })
+    } finally {
+      globalThis.fetch = was
+    }
+    return asked
+  }
+  const key = { apikey: 'a.key', authorization: 'Bearer a.key' }
+  // The address as Supabase gives it, and as people paste it.
+  for (const url of ['https://index.test', 'https://index.test/', ' https://index.test ']) {
+    eq(await sent({ VITE_SUPABASE_URL: url, VITE_SUPABASE_ANON_KEY: 'a.key' }), [
+      ['GET', 'https://index.test/rest/v1/trackerapp_levels?select=did', { 'accept-profile': 'trackerapp', ...key }],
+      ['POST', 'https://index.test/rest/v1/rpc/trackerapp_accounts_here', { ...key, 'content-profile': 'trackerapp', 'content-type': 'application/json' }],
+    ], `"${url}"`)
+  }
+  for (const env of [{}, { VITE_SUPABASE_URL: 'https://index.test' }, { VITE_SUPABASE_ANON_KEY: 'a.key' }, { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' }]) eq(await sent(env), null, JSON.stringify(env))
+})
 
 // ------------------------------------------------------------- the fixture
 
@@ -2292,7 +2322,7 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   const root = fileURLToPath(new URL('..', import.meta.url))
   const urls = F.lazyModuleUrls(root)
   const loaders = (readFileSync(`${root}/src/app/screens.jsx`, 'utf8').match(/import\('\.\.\/screens\//g) || []).length
-  ok(loaders > 20 && urls.length === loaders + 8, `every LOADERS screen and the eight other lazies (${urls.length} of ${loaders} + 8)`)
+  ok(loaders > 20 && urls.length === loaders + 7, `every LOADERS screen and the seven other lazies (${urls.length} of ${loaders} + 7)`)
   ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/shared/WhoCanSeeSheet.jsx', '/src/screens/settings/SupportSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), who can see a copy (D-35), supporting the app (D-43), the landing')
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })
@@ -2480,6 +2510,35 @@ addEventListener('popstate', async () => {
           scripts.stop()
           await page.close()
         }
+      })
+      await check('a run with steps holds the other screens’ code off (holdPreloading): a toast a click raises is still up once the step settles; only the preloading asks for idle time', async () => {
+        const page = await browser.newPage()
+        await page.addInitScript(F.holdPreloading)
+        await page.goto(`${origin}/`)
+        const scripts = F.watchScripts(page, origin)
+        try {
+          await page.evaluate(() => {
+            window.requestIdleCallback(() => import('/slow-screen.js'), { timeout: 100 })
+            document.getElementById('stay').addEventListener('click', () => {
+              const toast = document.createElement('p')
+              toast.id = 'toast'
+              document.body.append(toast)
+              setTimeout(() => toast.remove(), 1200)
+            })
+          })
+          await page.waitForTimeout(150)
+          await page.click('#stay')
+          const r = await F.settleScreen(page, scripts)
+          eq([r.settled, r.screen], [true, 'home'], 'settled')
+          ok(await page.evaluate(() => !!document.getElementById('toast')), 'the toast is still there')
+        } finally {
+          scripts.stop()
+          await page.close()
+        }
+        const root = fileURLToPath(new URL('..', import.meta.url))
+        const files = readdirSync(`${root}/src`, { recursive: true }).filter((f) => /\.jsx?$/.test(f))
+        eq(files.filter((f) => readFileSync(`${root}/src/${f}`, 'utf8').includes('requestIdleCallback(')), ['app/screens.jsx'], 'who asks for idle time')
+        ok(/if \(opts\.steps\.length && !opts\.motion\) await context\.addInitScript\(holdPreloading\)/.test(readFileSync(`${root}/scripts/preview/shoot.mjs`, 'utf8')), 'shoot.mjs holds it for steps')
       })
       // --focus-walk (a11y.mjs#focusWalk) on a page with every kind of ring
       // and none: an outline, no ring at all, a box-shadow, a background

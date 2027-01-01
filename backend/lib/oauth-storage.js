@@ -706,6 +706,8 @@ class MemoryLock {
  * session critical section (keyed `@atproto-oauth-client-<did>`), so wrapping
  * that with this lock means only one instance refreshes a given user's tokens
  * at a time; the rest wait and then read the winner's freshly-rotated tokens.
+ * Left to itself the library takes it for every read of the tokens too;
+ * lib/refresh-lock.js keeps it to refreshes and sign-outs.
  *
  * Fail-open by design: if Supabase is unavailable, the RPC errors, or we can't
  * acquire within maxWaitMs, we still run fn(). A transient false positive is far

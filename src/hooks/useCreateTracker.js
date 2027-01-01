@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { createFolder, privatePartSpace, useDefaultVisibility, toggleCheckinTracker, toggleFolderMember, useCheckinConfig, useTrackers } from '../state/trackerStore.js'
 import { ensurePersonalSpace, useSpaces } from '../state/spaceStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { useCheckinDevice } from '../state/checkinDevice.js'
 import { useTrackerDraft } from './useTrackerDraft.js'
@@ -66,7 +66,7 @@ export function useCreateTracker(initial) {
   const config = useCheckinConfig()
   const device = useCheckinDevice()
   const sp = useSpaces()
-  const { online } = useSync()
+  const online = useOnline()
   const { session } = useAuth()
   const checkins = useMemo(() => (config?.value?.checkins || []).filter((c) => c && typeof c.id === 'string'), [config])
   const [checkinIds, setCheckinIds] = useState([])

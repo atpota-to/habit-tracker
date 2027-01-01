@@ -87,6 +87,36 @@ export function signedOutView(pathname) {
   return 'sign-in'
 }
 
+// The ways in, the landing and the legal pages: a link away from every page a
+// visitor sees.
+const FOR_A_VISITOR = ['SignIn', 'CreateAccount', 'Landing', 'Privacy', 'Terms', 'Contact']
+// What a shared page leads to besides.
+const FROM_A_PUBLIC_PAGE = ['Profile', 'Tracker', 'Challenge', 'Activity']
+// The places, then what is opened from them most.
+const FOR_AN_ACCOUNT = ['Home', 'Board', 'Friends', 'You', 'Tracker', 'Checkin', 'Trackers', 'CheckinDone', 'NewTracker', 'Notifications', 'Settings', 'TrackerSettings', 'Groups', 'Profile']
+
+/**
+ * The screens to load ahead once the one drawn has its own code (names in
+ * screens.jsx, nearest first), so a move to one draws it and not its loading
+ * frame: `{ names, rest }`, `rest` for every other screen of the app after
+ * them. A visitor gets only what can be pressed to from the address they are
+ * at; the app's own screens are behind the sign-in, which loads the page
+ * again. First run comes right after the terms for a new account.
+ */
+export function screensAhead(phase, pathname) {
+  if (phase !== 'signed-out') return { names: phase === 'terms' ? ['FirstRun', ...FOR_AN_ACCOUNT] : FOR_AN_ACCOUNT, rest: true }
+  const page = publicPageOf(pathname)
+  return { names: page && page !== 'legal' ? [...FOR_A_VISITOR, ...FROM_A_PUBLIC_PAGE] : FOR_A_VISITOR, rest: false }
+}
+
+/**
+ * The screen (a name in screens.jsx) the gate itself draws at a signed-out
+ * address, or null for a public page, which the route table draws.
+ */
+export function signedOutScreen(pathname) {
+  return { landing: 'Landing', 'create-account': 'CreateAccount', 'sign-in': 'SignIn' }[signedOutView(pathname)] || null
+}
+
 /**
  * How a flow's address (nav.js#flowOf: a check-in from its reminder, New
  * tracker) boots: 'flow', as the flow in FocusLayout, once someone may be
@@ -116,9 +146,10 @@ export function flowBootShape({ auth, isFlow, offline, hadSession }) {
  *   the session resolving   'shell' for a device that had one (its snapshot
  *                           paints the app next); 'side' when a sign-in has
  *                           just come back (`signingIn`); else 'bare'
- *   signed in, the store    the same two, by what the session's wait drew
- *   not started yet         (one render, before useBoot starts it): 'shell'
- *                           with a session before, else 'side'
+ *   signed in, the store    the same two, by what the session's wait drew,
+ *   not started yet         until this device's copy of the account has been
+ *                           read (trackerStore#initTrackers): 'shell' with a
+ *                           session before, else 'side'
  *   signed in, booting      'shell' once the store holds a preferences record
  *                           with `onboardedAt` (the load publishes it the
  *                           moment its read lands, before the rest), since

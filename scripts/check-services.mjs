@@ -41,6 +41,13 @@
  *     the end of a double press signs nobody else out. A trip to another site,
  *     or closing the tab, asks first while a change is kept nowhere else
  *     (state/outbox.js#losesUntold)
+ *   services/ownRepo.js, oauth-client-backend.js   your own public records come
+ *     straight from the host this session's answer names, and only its page,
+ *     its record or its "no such record" is believed: anything else is asked
+ *     again through the backend. A long list is read in ranges, and walked
+ *     where a host's cursors aren't its keys: every row once, whatever it
+ *     says. A load asks beside that whether the session
+ *     still stands; the same answer again draws nothing
  *   utils/images.js   no picked file goes up as it is: every one is drawn
  *     again, in the format that keeps it, under the cap
  *
@@ -329,6 +336,7 @@ await check('a 404 that doesn’t say is settled by the host’s own list, with 
 
 /* ------------------------------------------- a write the host didn't refuse */
 
+const NS = 'app.ethogram'
 const PERSONAL = `at:space/${ME}/app.ethogram.personal/self`
 
 await check('a write turned back by a server in front of the host isn’t named as the host’s refusal', async () => {
@@ -386,6 +394,94 @@ await check('your own records in a space: a page in place of an answer is a fail
   eq((await list(() => json({ records: [{ rkey: 'a', cid: 'c', value: { name: 'Run' } }] }))).map((r) => r.value.name), ['Run'])
   const out = await svc.loadSpaceBundle(agentThrough(CHECKIN_PAGE), ME, PERSONAL)
   ok(out.failed.includes('app.ethogram.number') && out.failed.includes('app.ethogram.entryPart'), 'the store is told which reads failed, and keeps what it has')
+})
+
+await check('a space is read in one listing; where a page of it fails, a collection at a time, and what didn’t read is named', async () => {
+  const col = (c) => `${NS}.${c}`
+  const row = (c, n, value = {}) => ({ collection: col(c), rkey: `${c}${n}`, cid: `c${n}`, value })
+  const many = (c, n, value) => Array.from({ length: n }, (_, i) => row(c, i, value?.(i)))
+  const mine = [
+    ...many('entry', 450, (i) => ({ tracker: 't', date: '2026-10-01', createdAt: '2026-10-01', n: i })),
+    row('entryPart', 0, { tracker: 'x' }),
+    row('folderPart', 0),
+    row('number', 0, { name: 'Pulse' }),
+    row('comment', 0),
+  ]
+  const asked = []
+  /** That host: a page of everything, or of the collection named. */
+  const from = (rows, over = {}) => (nsid, q, n) => {
+    const of = rows.filter((r) => !q.collection || r.collection === q.collection)
+    const at = Number(q.cursor) || 0
+    const end = at + Math.min(Number(q.limit), 1000)
+    return json({ records: of.slice(at, end), ...(end < of.length ? { cursor: String(end) } : {}), ...over })
+  }
+  const bundle = async (host, { space = PERSONAL, svc, held } = {}) => {
+    svc ||= await load('src/services/spaceService.js')
+    asked.length = 0
+    const agent = agentThrough((...a) => {
+      const q = Object.fromEntries(new URL(a[0]).searchParams)
+      asked.push(q)
+      return host(new URL(a[0]).pathname.split('/').pop(), q, asked.length)
+    })
+    return { svc, ...(await svc.loadSpaceBundle(agent, ME, space, held ? { held } : {})) }
+  }
+  const sizes = (b) => [b.trackers.length, b.entriesByTracker.t?.length, b.parts.length, b.folderParts.length, b.folders.length, b.challenges.length, b.failed]
+  const WHOLE = [1, 450, 1, 1, 0, 0, []]
+  const good = await bundle(from(mine))
+  eq([sizes(good), asked.map((q) => [q.collection, q.limit, q.cursor])], [WHOLE, [[undefined, '400', undefined], [undefined, '400', '400']]], 'two pages, and only what the type declares')
+  eq(good.trackers[0].uri, `${PERSONAL}/${ME}/${col('number')}/number0`)
+  eq(sizes(await bundle(from([...mine, row('challenge', 0)]))), WHOLE, 'what a personal space doesn’t declare is left')
+  eq([sizes(await bundle(from([...mine, row('challenge', 0)]), { space: GROUP })), asked.length], [[1, 450, 0, 0, 0, 1, []], 2], 'a group: its challenges, never a part')
+  eq([sizes(await bundle(from([]))), asked.length], [[0, undefined, 0, 0, 0, 0, []], 1], 'an empty space')
+  // Anything odd on a page of everything: nothing of it is kept, and the same
+  // space comes whole by its collections, now and for the session.
+  const odd = {
+    'HTML': CHECKIN_PAGE,
+    'a collection it wants named': () => json({ error: 'InvalidRequest', message: 'Params must have the property "collection"' }, 400),
+    'a space it says it doesn’t have': () => json({ error: 'SpaceNotFound', message: 'Could not find space' }, 400),
+    'too many requests': () => json({ error: 'RateLimitExceeded' }, 429),
+    'an error': () => json({ error: 'InternalServerError' }, 500),
+    'no answer': () => Promise.reject(new TypeError('fetch failed')),
+    'no list in it': () => json({}),
+    'a row that doesn’t say its collection': () => json({ records: [{ rkey: 'a', cid: 'c', value: {} }] }),
+    'the same cursor again': (nsid, q) => json({ records: mine.slice(0, 400), cursor: '400' }),
+  }
+  for (const [what, page] of Object.entries(odd)) {
+    for (const nth of what === 'the same cursor again' ? [2] : [1, 2]) {
+      const host = (nsid, q) => (!q.collection && (q.cursor ? 2 : 1) === nth ? page(nsid, q) : from(mine)(nsid, q))
+      const b = await bundle(host)
+      eq(sizes(b), WHOLE, `${what}, page ${nth}`)
+      const again = await bundle(host, { svc: b.svc })
+      eq([sizes(again), asked.filter((q) => !q.collection).length], [WHOLE, 0], `${what}: not asked for everything again`)
+    }
+  }
+  // The backend never heard of a page of it: the line, not the host.
+  for (const nth of [1, 2]) {
+    const one = await load('src/services/spaceService.js')
+    let pages = 0
+    const agent = agentThrough((...a) => from(mine)('', Object.fromEntries(new URL(a[0]).searchParams)))
+    const { listRecords } = agent.com.atproto.space
+    agent.com.atproto.space.listRecords = async (q) => (!q.collection && ++pages === nth ? Promise.reject(new TypeError('Failed to fetch')) : listRecords(q))
+    eq(sizes(await one.loadSpaceBundle(agent, ME, PERSONAL)), WHOLE, `a line lost at page ${nth}`)
+    pages = 2
+    eq([sizes(await one.loadSpaceBundle(agent, ME, PERSONAL)), pages], [WHOLE, 4], 'and the next load asks for everything again')
+  }
+  // One collection fails however it is asked: it alone is named.
+  const without = (c) => (nsid, q) => (!q.collection || q.collection === col(c) ? json({ error: 'InternalServerError' }, 500) : from(mine)(nsid, q))
+  for (const c of ['entry', 'entryPart', 'number', 'folder']) eq((await bundle(without(c))).failed, [col(c)], c)
+  eq((await bundle(() => json({ error: 'InternalServerError' }, 500))).failed.length, 12, 'the host is away')
+  // None of something the store holds is asked about before it is believed.
+  const held = new Set([col('entry'), col('number')])
+  const quiet = (nsid, q) => (q.collection ? from(mine)(nsid, q) : json({ records: mine.filter((r) => r.collection === col('number')) }))
+  eq([sizes(await bundle(quiet, { held })).slice(0, 2), asked.map((q) => q.collection)], [[1, 450], [undefined, ...Array(5).fill(col('entry'))]])
+  eq((await bundle((nsid, q) => (q.collection ? json({}, 500) : json({ records: [] })), { held })).failed.sort(), [...held].sort())
+  eq([(await bundle(from([]), { held })).failed, asked.length], [[], 3], 'none, and it is so')
+  // Two loads at once, one of them failing: each has its own rows.
+  const svc = await load('src/services/spaceService.js')
+  let n = 0
+  const flaky = (nsid, q) => (!q.collection && ++n === 2 ? json({}, 500) : from(mine)(nsid, q))
+  const two = await Promise.all([bundle(flaky, { svc }), bundle(flaky, { svc })])
+  eq(two.map(sizes), [WHOLE, WHOLE])
 })
 
 await check('a write answered with a page was not saved: it waits in the queue', async () => {
@@ -1350,6 +1446,412 @@ await check('Edit profile: a Bluesky profile that wasn’t read is not “none�
     Store.resetTrackers()
     delete globalThis.localStorage
   }
+})
+
+/* --------------------------- your own records, straight from your host */
+
+const own = (collection, rkey, value = {}) => ({ uri: `at://${ME}/${NS}.${collection}/${rkey}`, cid: BLOCK, value })
+/**
+ * An account's host and our backend, each answering `(nsid, query)` with a
+ * Response (the backend's as the proxy words it), and who was asked for what.
+ */
+async function straight({ host, backend = () => null, session = {} }, fn) {
+  const saved = { fetch: globalThis.fetch, window: globalThis.window }
+  device({ 'tracker-backend-did': ME, [`tracker-backend-session-${ME}`]: 't1' })
+  globalThis.window = { location: { origin: 'https://app.test', pathname: '/', search: '', href: 'https://app.test/' }, history: { replaceState() {} } }
+  const w = { asked: [], sent: [], session: { authenticated: true, user: { did: ME, handle: 'me.test' }, pds: HOST, ...session }, host, backend }
+  globalThis.fetch = async (url, init = {}) => {
+    const u = new URL(url)
+    const q = Object.fromEntries(u.searchParams)
+    if (u.pathname === '/oauth/session') {
+      w.asked.push('session')
+      const a = typeof w.session === 'function' ? await w.session(init) : w.session
+      return a instanceof Response ? a : json(a)
+    }
+    const direct = u.pathname.startsWith('/xrpc/')
+    const nsid = direct ? u.pathname.slice('/xrpc/'.length) : init.headers['X-XRPC-Method']
+    w.asked.push([direct ? 'host' : 'backend', nsid.split('.').pop(), q.collection.slice(NS.length + 1), q.cursor].filter(Boolean).join(' '))
+    w.sent.push({ direct, init, q })
+    if (direct) return w.host(nsid.split('.').pop(), q, init)
+    const res = w.backend(nsid.split('.').pop(), q)
+    const body = await res.json()
+    return res.ok ? json({ success: true, data: body }) : json({ success: false, error: body.message, code: body.error }, res.status)
+  }
+  try {
+    const M = await load({ Client: 'oauth-client-backend.js', T: 'src/services/trackerService.js', C: 'src/services/connectionService.js', L: 'src/services/libraryService.js', Own: 'src/services/ownRepo.js' })
+    const client = new M.Client.BackendOAuthClient()
+    client.backendUrl = 'https://backend.test'
+    await client.initialize()
+    w.asked.length = 0
+    return await fn({ ...M, client, agent: client.agent, w, since: () => w.asked.splice(0) })
+  } finally {
+    Object.assign(globalThis, saved)
+    delete globalThis.localStorage
+  }
+}
+/** Rows as a PDS pages them: newest first, the cursor after every page with one in it. */
+const paged = (rows, size = 100) => (nsid, q) => {
+  const key = (r) => r.uri.split('/').pop()
+  const at = `at://${ME}/${q.collection}/`
+  const all = rows.filter((r) => r.uri.startsWith(at)).sort((a, b) => (key(a) < key(b) ? 1 : -1))
+  if (nsid === 'getRecord') {
+    const r = all.find((x) => key(x) === q.rkey)
+    return r ? json(r) : json({ error: 'RecordNotFound', message: `Could not locate record: ${at}${q.rkey}` }, 400)
+  }
+  const page = all.filter((r) => !q.cursor || key(r) < q.cursor).slice(0, size)
+  return json({ records: page, ...(page.length ? { cursor: key(page.at(-1)) } : {}) })
+}
+const never = (who) => () => {
+  throw new Error(`${who} was asked`)
+}
+
+await check('your own records are read off your own host: a plain question, nothing kept, and the record as you wrote it', async () => {
+  const long = { name: 'a\nb', note: 'x'.repeat(9000) }
+  const rows = [own('number', 'aaa', long), own('folder', 'bbb', { name: 'Body' }), own('preferences', 'self', { theme: 'dark' }), own('time', 'ccc', {})]
+  await straight({ host: paged(rows) }, async ({ agent, T, C, L, w, since }) => {
+    eq((await T.loadTrackersOfKind(agent, ME, 'number'))[0].value, long, 'whole: it is written back')
+    eq(since(), ['host listRecords number', 'host listRecords number aaa'])
+    eq([(await T.loadPreferences(agent, ME)).value, await T.loadRunningTimer(agent, ME)], [{ theme: 'dark' }, null], 'a record, and the host’s word that there is none')
+    eq(since(), ['host getRecord preferences', 'host getRecord timer'])
+    eq((await C.listForeignRecords(agent, ME, `${NS}.folder`)).records, [{ name: 'Body' }])
+    eq((await C.fetchSampleFields(agent, ME, `${NS}.folder`)).count, 1)
+    eq((await L.listCollections(agent, ME, [`${NS}.time`]))[`${NS}.time`].records.length, 1)
+    ok(since().every((a) => a.startsWith('host ')), 'another app’s records in your repo too')
+    for (const { init } of w.sent) eq([init.method, init.headers, init.credentials, init.cache], [undefined, undefined, undefined, 'no-store'])
+    w.backend = paged([])
+    await thrown(() => agent.ownReads().com.atproto.repo.listRecords({ repo: MIRA, collection: `${NS}.number`, limit: 1 }))
+    eq(since(), ['backend listRecords number'], 'only your own repo')
+    eq([typeof agent.ownReads().com.atproto.repo.putRecord, agent.ownReads().com.atproto.space], ['undefined', undefined], 'it writes nothing, and a space isn’t there')
+  })
+})
+
+// What a host says that is neither the page nor "there is no such record".
+const NOT_THE_PAGE = {
+  'a page of HTML': () => page('<html>'),
+  'a server away': () => page('<h1>503</h1>', 503),
+  'a repo it doesn’t have': () => json({ error: 'InvalidRequest', message: `Could not find repo: ${ME}` }, 400),
+  'too many requests': () => json({ error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' }, 429),
+  'a server error': () => json({ error: 'InternalServerError' }, 500),
+  'an answer with no records in it': () => json({}),
+  'null for its records': () => json({ records: null }),
+  'a record it doesn’t have, of a list': () => json({ error: 'RecordNotFound', message: 'Could not locate record' }, 400),
+  'another repo’s': () => json({ records: [{ uri: `at://${MIRA}/${NS}.number/zzz`, cid: BLOCK, value: { name: 'Hers' } }] }),
+  'another collection’s': () => json({ records: [own('numberx', 'zzz')] }),
+  'a row with nothing in it': () => json({ records: [{ uri: `at://${ME}/${NS}.number/zzz`, cid: BLOCK }] }),
+  'a cursor that isn’t one': () => json({ records: [], cursor: 7 }),
+  'no answer': () => Promise.reject(new TypeError('Failed to fetch')),
+  'one that never comes': (nsid, q, { signal }) =>
+    new Promise((_, no) => {
+      const gone = () => no(new DOMException('aborted', 'AbortError'))
+      signal.aborted ? gone() : signal.addEventListener('abort', gone)
+    }),
+}
+/** The ten seconds a host gets to begin, and the thirty for the rest, in five milliseconds and a hundred. */
+async function hurried(fn) {
+  const real = globalThis.setTimeout
+  globalThis.setTimeout = (f, ms, ...a) => real(f, { 10000: 5, 30000: 100 }[ms] ?? ms, ...a)
+  try {
+    return await fn()
+  } finally {
+    globalThis.setTimeout = real
+  }
+}
+await check('anything else it says is asked again through the backend, and so is the rest of that load', async () => {
+  const rows = [own('number', 'aaa', { name: 'Run' }), own('number', 'bbb', { name: 'Swim' }), own('folder', 'ccc')]
+  for (const [what, answer] of Object.entries(NOT_THE_PAGE)) {
+    await hurried(() => straight({ host: answer, backend: paged(rows) }, async ({ agent, T, Own, w, since }) => {
+      const reads = Own.ownReads(agent)
+      eq((await ends(T.loadTrackersOfKind(reads, ME, 'number'), what)).length, 2, `${what}: read whole`)
+      eq((await T.loadFolders(reads, ME)).length, 1)
+      eq(since(), ['host listRecords number', 'backend listRecords number', 'backend listRecords number aaa', 'backend listRecords folder', 'backend listRecords folder ccc'], `${what}: asked once`)
+      w.backend = () => json({ error: 'InternalServerError', message: 'no' }, 500)
+      ok(await thrown(() => T.loadFolders(agent, ME)), `${what}, and no answer from the backend either: a failed read, never none`)
+      eq(since(), ['host listRecords folder', 'backend listRecords folder'], 'the next load asks the host again')
+      // Half way through a list, from where it was.
+      w.backend = paged(rows, 1)
+      w.host = (nsid, q, init) => (q.cursor ? answer(nsid, q, init) : paged(rows, 1)(nsid, q))
+      eq((await ends(T.loadTrackersOfKind(agent, ME, 'number'), what)).map((t) => t.rkey), ['bbb', 'aaa'], `${what}, after the first page`)
+      eq(since().filter((a) => a.startsWith('host')).length, 2)
+    }))
+  }
+  for (const [what, answer] of Object.entries({ ...NO_ANSWER, 'another record': () => json(own('preferences', 'other', { theme: 'dark' })), 'one with no value': () => json({ uri: `at://${ME}/${NS}.preferences/self` }) })) {
+    await straight({ host: answer, backend: paged([own('preferences', 'self', { theme: 'light' })]) }, async ({ agent, T, since }) => {
+      eq((await T.loadPreferences(agent, ME)).value, { theme: 'light' }, `a singleton: ${what}`)
+      eq(since(), ['host getRecord preferences', 'backend getRecord preferences'])
+    })
+  }
+})
+
+await check('a page on its way down a slow line is waited for; one that stops half way isn’t, for ever', async () => {
+  const rows = [own('number', 'aaa'), own('number', 'bbb')]
+  // An answer that begins at once: half of it, and the rest `later`.
+  const arriving = (later) => async (nsid, q, { signal }) => {
+    const text = await paged(rows)(nsid, q).text()
+    const bytes = new TextEncoder().encode(text)
+    const body = new ReadableStream({
+      async start(line) {
+        signal.addEventListener('abort', () => line.error(new DOMException('aborted', 'AbortError')))
+        line.enqueue(bytes.slice(0, 20))
+        await later
+        if (signal.aborted) return
+        line.enqueue(bytes.slice(20))
+        line.close()
+      },
+    })
+    return new Response(body, { headers: { 'content-type': 'application/json' } })
+  }
+  for (const [what, host, asked] of [
+    ['slow', (...a) => arriving(tick(30))(...a), ['host listRecords number', 'host listRecords number aaa']],
+    ['stopped', arriving(new Promise(() => {})), ['host listRecords number', 'backend listRecords number', 'backend listRecords number aaa']],
+  ]) {
+    await hurried(() => straight({ host, backend: paged(rows) }, async ({ agent, T, since }) => {
+      eq((await ends(T.loadTrackersOfKind(agent, ME, 'number'), what)).length, 2, `${what}: read whole`)
+      eq(since(), asked, what)
+    }))
+  }
+})
+
+await check('a short page isn’t the end of a list, and one whose cursors go round fails it', async () => {
+  const rows = Array.from({ length: 7 }, (_, i) => own('number', `k${i}`))
+  await straight({ host: paged(rows, 3), backend: never('the backend') }, async ({ agent, T, w, since }) => {
+    eq((await T.loadTrackersOfKind(agent, ME, 'number')).length, 7)
+    eq(since().length, 4, 'up to the page with nothing after it')
+    w.host = () => json({ records: [own('number', 'k1')], cursor: 'k1' })
+    ok(/circle/.test((await thrown(() => ends(T.loadTrackersOfKind(agent, ME, 'number'), 'the circle')))?.message), 'never a list read short')
+  })
+})
+
+// A repo of entries: number days (a hash), and sessions and notes (TIDs) over
+// two years, one of them keyed by the very letter a range starts at.
+function manyEntries() {
+  const ABC = '234567abcdefghijklmnopqrstuvwxyz'
+  let seed = 7
+  const next = () => (seed = (seed * 48271) % 2147483647)
+  const word = (n) => Array.from({ length: n }, () => ABC[next() % 32]).join('')
+  const entry = (rkey, n) => own('entry', rkey, { tracker: `at://${ME}/${NS}.number/water`, date: '2026-10-01', createdAt: '2026-10-01T10:00:00.000Z', n })
+  const tid = (days) => {
+    let n = BigInt(Math.round((Date.now() - days * 86400000) * 1000)) << 10n
+    let s = ''
+    for (let i = 0; i < 13; i++, n >>= 5n) s = ABC[Number(n & 31n)] + s
+    return s
+  }
+  const keys = new Set(['v', 'j', 'f', '5'])
+  for (let i = 0; i < 1100; i++) keys.add(word(13))
+  for (let i = 0; i < 700; i++) keys.add(tid(i * 1.1))
+  return [...keys].map(entry)
+}
+const MANY = manyEntries()
+const inOrder = [...MANY].sort((a, b) => (a.uri < b.uri ? 1 : -1)).map((r) => r.value.n)
+/** The entries a load gets, and how many questions were out at once. */
+async function entriesOff(host, { backend = never('the backend'), session, cuts } = {}) {
+  let out = 0
+  let most = 0
+  const waiting = async (...a) => {
+    most = Math.max(most, ++out)
+    await tick(1)
+    try {
+      return await host(...a)
+    } finally {
+      out--
+    }
+  }
+  return straight({ host: waiting, backend, session }, async ({ agent, T, since, client }) => {
+    cuts?.(client)
+    const e = await thrown(async () => {
+      const by = await ends(T.loadEntriesByTracker(agent, ME), 'the entries', 20_000)
+      // All of one day and one stamp, so the order is the one they came in.
+      since.got = by[`at://${ME}/${NS}.number/water`].map((r) => r.value.n)
+    })
+    const asked = since()
+    return { got: since.got, e, most, host: asked.filter((a) => a.startsWith('host')).length, backend: asked.filter((a) => a.startsWith('backend')).length }
+  })
+}
+
+await check('a long list of entries is read in ranges side by side: every one, once, in the order a walk gives', async () => {
+  const plain = Math.ceil(MANY.length / 100) + 1
+  const r = await entriesOff(paged(MANY))
+  ok(JSON.stringify(r.got) === JSON.stringify(inOrder), 'the same rows in the same order')
+  ok(r.most > 5 && r.host <= plain + 12, `${r.most} at once, ${r.host} questions for ${plain}`)
+  // A page that ends short, with a cursor: the rest is still there.
+  const short = await entriesOff(paged(MANY, 37))
+  eq([short.got.length, short.most], [inOrder.length, 1], 'a first page that isn’t full is no proof: walked')
+  let n = 0
+  const later = await entriesOff((...a) => paged(MANY, n++ ? 37 : 100)(...a))
+  ok(later.most > 5 && JSON.stringify(later.got) === JSON.stringify(inOrder), 'short pages after the first')
+  // A page or less asks for nothing more than it did.
+  const few = await entriesOff(paged(MANY.slice(0, 60)))
+  eq([few.got.length, few.host, few.most], [60, 2, 1])
+  // Through the backend it is one page after another.
+  const through = await entriesOff(never('the host'), { backend: paged(MANY), session: { pds: null } })
+  eq([through.got.length, through.host, through.backend], [inOrder.length, 0, plain])
+})
+
+await check('…and where a host’s cursors aren’t its keys, or any page is in doubt, the list is walked, never read short', async () => {
+  const key = (r) => r.uri.split('/').pop()
+  const real = paged(MANY)
+  const known = new Set(MANY.map(key))
+  // Newest made first, as some hosts list; a cursor names a row or a time.
+  const made = MANY.map((r, i) => ({ r, at: (i * 7919) % MANY.length })).sort((a, b) => b.at - a.at).map((x) => x.r)
+  const byTime = (cursorOf, from) => (nsid, q) => {
+    const at = q.cursor ? from(q.cursor) : 0
+    const records = made.slice(at, at + 100)
+    return json({ records, ...(records.length ? { cursor: cursorOf(at + records.length) } : {}) })
+  }
+  const changed = (nth, change) => {
+    let n = 0
+    return (nsid, q) => (++n === nth ? change(real(nsid, q), q) : real(nsid, q))
+  }
+  const hosts = {
+    'a place in the list for a cursor': byTime((i) => `n${i}`, (c) => Number(c.slice(1))),
+    'made first, its last key for a cursor': byTime((i) => key(made[i - 1]), (c) => made.findIndex((r) => key(r) === c) + 1),
+    'keys, and nothing below one it doesn’t hold': (nsid, q) => (q.cursor && !known.has(q.cursor) ? json({ records: [] }) : real(nsid, q)),
+    'keys, and the top of the list for one it doesn’t hold': (nsid, q) => real(nsid, q.cursor && !known.has(q.cursor) ? { ...q, cursor: undefined } : q),
+    'keys, and the next row but one for one it doesn’t hold': (nsid, q) => (q.cursor && !known.has(q.cursor) ? paged(MANY.filter((r) => r !== MANY.filter((x) => key(x) < q.cursor).sort((a, b) => (a.uri < b.uri ? 1 : -1))[0]))(nsid, q) : real(nsid, q)),
+    'a page out of order': changed(16, async (res) => {
+      const d = await res.json()
+      return json({ ...d, records: [d.records[1], d.records[0], ...d.records.slice(2)] })
+    }),
+    'the top of the list again, part way down': changed(16, (_, q) => real('listRecords', { ...q, cursor: undefined })),
+    'a cursor that isn’t its last row': changed(15, async (res) => json({ ...(await res.json()), cursor: 'zzz' })),
+  }
+  const all = JSON.stringify([...inOrder].sort((a, b) => a - b))
+  for (const [what, host] of Object.entries(hosts)) {
+    const r = await entriesOff(host)
+    ok(!r.e, `${what}: ${r.e?.message}`)
+    const got = JSON.stringify([...r.got].sort((a, b) => a - b))
+    ok(got === all, `${what}: ${r.got.length} of ${MANY.length}, each once`)
+  }
+  // The host stops answering part way: the backend is asked, from the start.
+  for (const what of ['a page of HTML', 'too many requests', 'a repo it doesn’t have', 'no answer', 'one that never comes']) {
+    let n = 0
+    const r = await hurried(() => entriesOff((...a) => (++n > 5 ? NOT_THE_PAGE[what](...a) : real(...a)), { backend: real }))
+    ok(!r.e && JSON.stringify(r.got) === JSON.stringify(inOrder), what)
+    eq(r.backend, Math.ceil(MANY.length / 100) + 1, `${what}: a whole walk of its own`)
+    const neither = await hurried(() => entriesOff((...a) => (++n > 5 ? NOT_THE_PAGE[what](...a) : real(...a)), { backend: () => json({ error: 'InternalServerError' }, 500) }))
+    ok(neither.e && !neither.got, `${what}, nor the backend: a failed read`)
+  }
+  // Signed out with the ranges out.
+  let client
+  let n = 0
+  const r = await entriesOff((...a) => (++n === 5 ? ((client.userDid = null), real(...a)) : real(...a)), { cuts: (c) => (client = c) })
+  ok(/Not authenticated/.test(r.e?.message) && !r.got && n < 15, `signed out: ${r.e?.message}, ${n}`)
+})
+
+await check('…and check-ins the same way, cut by each check-in and its age; without the setup they are walked', async () => {
+  const day = (back) => new Date(Date.now() - back * 86400000).toISOString().slice(0, 10)
+  const rows = ['evening', 'morning', 'mood-sample', 'gone'].flatMap((id) => Array.from({ length: 420 }, (_, i) => own('checkin', `${id}-${day(i)}-1`, { date: day(i), startedAt: `${day(i)}T08:00:00.000Z` })))
+  const setup = { value: { checkins: [{ id: 'evening' }, { id: 'morning' }, { id: 'mood-sample' }, {}, null] } }
+  const host = paged(rows)
+  for (const [what, given, ranged] of [['the setup', async () => setup, true], ['no setup', () => undefined, false], ['none made', async () => null, false], ['one that didn’t read', () => Promise.reject(new Error('down')), false]]) {
+    let out = 0
+    let most = 0
+    await straight({ host: async (...a) => ((most = Math.max(most, ++out)), await tick(1), out--, host(...a)), backend: never('the backend') }, async ({ agent, T }) => {
+      const list = await ends(T.loadCheckinRecords(agent, ME, { setup: given() }), what, 20_000)
+      eq([list.length, new Set(list.map((r) => r.rkey)).size, list[0].value.date, list.at(-1).value.date, most > 1], [rows.length, rows.length, day(419), day(0), ranged], what)
+    })
+  }
+})
+
+await check('the address of your host is this session’s answer’s, and only ever that', async () => {
+  const at = (session) => straight({ host: paged([]), backend: paged([]), session }, async ({ client, agent, T, since }) => {
+    await T.loadFolders(agent, ME)
+    ok(!/pds\.test|"pds"/.test(localStorage.getItem(`tracker-backend-profile-${ME}`)), 'never kept on the device')
+    return [client.pds, since()[0].split(' ')[0]]
+  })
+  eq(await at({}), [HOST, 'host'])
+  eq(await at({ pds: `${HOST}/` }), [HOST, 'host'])
+  eq(await at({ pds: 'http://127.0.0.1:2583' }), ['http://127.0.0.1:2583', 'host'], 'one on this machine')
+  for (const pds of [undefined, null, '', 'pds.test', 'http://pds.test', 'javascript:alert(1)', 7, { url: HOST }]) eq(await at({ pds }), [null, 'backend'], `${JSON.stringify(pds)}: through the backend`)
+  eq(await at({ oauthSessionMissing: true }), [null, 'backend'], 'the sign-in behind it is gone')
+  // Launched with no answer, the saved session stands and its host isn't known.
+  await straight({ host: paged([]), backend: paged([]), session: {} }, async ({ Client, w, since }) => {
+    w.session = () => json({ error: 'down' }, 503)
+    const c = new Client.BackendOAuthClient()
+    c.backendUrl = 'https://backend.test'
+    await c.initialize()
+    eq([c.offline, c.pds, c.agent.ownReads() === c.agent], [true, null, true])
+    since()
+    w.session = { authenticated: true, user: { did: ME }, pds: HOST }
+    await c.agent.com.atproto.repo.listRecords({ repo: ME, collection: `${NS}.folder` })
+    await tick()
+    eq([c.offline, c.pds, since()], [false, HOST, ['backend listRecords folder', 'session']], 'a call that goes through still ends that, and the answer names it')
+  })
+})
+
+await check('the sign-in behind a session missing for a moment: once a call goes through, its host and what it may do are asked for again', async () => {
+  const good = { authenticated: true, user: { did: ME, handle: 'me.test' }, pds: HOST, capabilities: { groups: true, groupGrant: true } }
+  await straight({ host: paged([]), backend: paged([]), session: good }, async ({ client, agent, T, w, since }) => {
+    w.session = { ...good, oauthSessionMissing: true, pds: null, capabilities: { groups: true, groupGrant: false } }
+    eq([await agent.ownReads().sessionStands(), client.signInReason, client.pds], [false, 'reauth', null])
+    w.session = good
+    since()
+    await T.loadFolders(agent, ME)
+    await tick()
+    eq([client.signInReason, client.pds, client.capabilities.groupGrant, since()], [null, HOST, true, ['backend listRecords folder', 'session']])
+    await T.loadFolders(agent, ME)
+    eq(since(), ['host listRecords folder'])
+  })
+})
+
+await check('a load asks whether the session stands: refused, moved or replaced by a sign-in at another host, it doesn’t; no answer isn’t a refusal', async () => {
+  const good = { authenticated: true, user: { did: ME, handle: 'me.test' }, pds: HOST }
+  const refusal = (code) => () => json({ success: false, authenticated: false, error: 'no', code }, 401)
+  const asked = (session, before = () => {}) => straight({ host: paged([]), backend: paged([]) }, async ({ client, agent, w, since }) => {
+    const reads = agent.ownReads()
+    w.session = session
+    before(client, w)
+    const stands = await ends(reads.sessionStands(), 'the question')
+    ok(client.signInReason ? !client.pds && agent.ownReads() === agent : stands === (client.pds === HOST || w.session.pds === null), 'refused, its host goes with it')
+    return [stands, since().length, client.signInReason]
+  })
+  eq(await asked(good), [true, 1, null], 'asked once')
+  eq(await asked({ ...good, pds: null }), [true, 1, null], 'an answer that doesn’t name the host says nothing against it')
+  eq(await asked({ ...good, pds: 'https://moved.test' }), [false, 1, null], 'the account’s records are somewhere else now')
+  eq(await asked({ ...good, oauthSessionMissing: true }), [false, 1, 'reauth'])
+  eq(await asked(refusal('FRONTEND_SESSION_INVALID')), [false, 1, 'expired'])
+  for (const [what, answer] of Object.entries({ 'a server error': () => json({}, 500), 'too many': () => json({ authenticated: false }, 429), 'a page': () => page('<html>'), 'no network': () => Promise.reject(new TypeError('Failed to fetch')) })) eq(await asked(answer), [true, 1, null], what)
+  // Another tab signed in to this account again: the new session is asked about.
+  const newer = (next) => asked((init) => (init.headers.Authorization === 'Bearer t1' ? refusal('FRONTEND_SESSION_INVALID')() : next()), () => localStorage.setItem(`tracker-backend-session-${ME}`, 't2'))
+  eq(await newer(() => json(good)), [true, 2, null])
+  eq(await newer(() => json({ ...good, pds: 'https://moved.test' })), [false, 2, null])
+  eq(await newer(() => json({ ...good, pds: null })), [false, 2, null])
+  eq(await newer(() => json({}, 500)), [false, 2, null], 'not heard of: what was read isn’t known to be its')
+  // Deleted elsewhere: the handler has cleared the device before the load hears.
+  const told = []
+  eq(await asked(refusal('DATA_DELETED'), (client) => client.onDataDeleted(async (did) => (told.push(did), client.eraseAccount(did)))), [false, 1, null])
+  eq(told, [ME])
+})
+
+await check('the same answer again draws nothing; a grant that is short stays said; one that comes after a sign-out puts nothing back', async () => {
+  await straight({ host: paged([]), backend: paged([]) }, async ({ client, agent, w }) => {
+    let told = 0
+    client.onChange(() => told++)
+    client.onAccountsChange(() => told++)
+    const { session } = client
+    eq([await agent.ownReads().sessionStands(), told, client.session === session], [true, 0, true])
+    w.session = { ...w.session, user: { did: ME, handle: 'new.test' } }
+    await agent.ownReads().sessionStands()
+    eq([told > 0, client.session.handle, client.accounts()[0].handle], [true, 'new.test', 'new.test'], 'a new name does')
+    // A write was refused for a collection the sign-in came before.
+    w.session = { ...w.session, grants: { collections: [], missingAppCollections: [`${NS}.checkin`] } }
+    client._setSignIn('scope')
+    eq([await agent.ownReads().sessionStands(), client.signInReason], [true, 'scope'])
+    w.session = { ...w.session, grants: { collections: [], missingAppCollections: [] } }
+    eq([await agent.ownReads().sessionStands(), client.signInReason], [true, null], 'given since')
+  })
+  await straight({ host: paged([]), backend: paged([]) }, async ({ client, agent, w }) => {
+    let answer
+    const reads = agent.ownReads()
+    const good = w.session
+    w.session = () => new Promise((yes) => (answer = () => yes(json(good))))
+    const asking = reads.sessionStands()
+    await tick()
+    client.eraseAccount(ME)
+    answer()
+    eq(await asking, false)
+    eq([client.session, client.pds, localStorage.getItem(`tracker-backend-profile-${ME}`), client.accounts()], [null, null, null, []])
+    ok(/Not authenticated/.test((await thrown(() => reads.com.atproto.repo.listRecords({ repo: ME, collection: `${NS}.folder` })))?.message), 'and a list half read isn’t read on')
+  })
 })
 
 /* ------------------------------- leaving with a change only the page has */

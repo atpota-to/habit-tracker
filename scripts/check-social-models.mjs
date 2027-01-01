@@ -20,7 +20,7 @@
  *     C-240), and each read that passes it;
  *   - the import rules (data-map §7): the pure modules reach only src/utils
  *     and src/constants (and services/trackerService.js, the collections'
- *     home, as a leaf), and nothing salvaged reaches src/ui or src/app;
+ *     home, as a leaf with the ownRepo.js it reads through), and nothing salvaged reaches src/ui or src/app;
  *   - a server render of every salvaged hook against a stubbed store, which
  *     pins what each one returns for the stubbed state (the build only proves
  *     they bundle), and of useThread with no viewer (signed out: nothing
@@ -1300,9 +1300,10 @@ if (esbuild) {
       if (PURE.includes(rel)) {
         // services/trackerService.js is the collections' home (TRACKER_COLLECTIONS,
         // buildAtUri), which utils/fieldPrivacy.js (P8.3) names; it is a leaf
-        // here: everything it imports must itself be in src/utils or
-        // src/constants, which this same filter checks.
-        const leaf = (p) => p === 'src/services/trackerService.js'
+        // here with services/ownRepo.js, which it reads through: everything
+        // the two import must itself be in src/utils or src/constants, which
+        // this same filter checks.
+        const leaf = (p) => p === 'src/services/trackerService.js' || p === 'src/services/ownRepo.js'
         const impure = inputs.filter((p) => !p.startsWith('src/utils/') && !p.startsWith('src/constants/') && !leaf(p))
         ok(impure.length === 0, `${rel} is pure: only src/utils and src/constants${impure.length ? ` (${impure.join(', ')})` : ''}`)
       }

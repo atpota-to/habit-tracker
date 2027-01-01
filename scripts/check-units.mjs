@@ -12,6 +12,7 @@ process.env.TZ = 'Europe/London'
 
 import { spawnSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import * as U from '../src/utils/units.js'
 import * as F from '../src/utils/figures.js'
@@ -414,8 +415,77 @@ group('every number field goes through utils/scale.js#typedNumber', () => {
     ok(places.test(readFileSync(new URL(f, root), 'utf8')), `${f}: what is typed is read at the places its field was filled with`)
 })
 
+group('the formatters format.js keeps write what toLocaleString does, and follow a device whose language or time zone changes', () => {
+  // Each in a process of its own, in its language. `bad` is what differs.
+  const code = `
+    const F = await import('./src/utils/format.js')
+    const D = await import('./src/utils/dates.js')
+    const random = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+    const next = random(41)
+    const bad = []
+    let n = 0
+    const same = (got, want, what) => { n++; if (got !== want && bad.length < 8) bad.push(what + ': ' + got + ' for ' + want) }
+    const figures = [0, -0, 1, -1, 0.0004, 999.9995, 1e21, NaN, Infinity]
+    for (let i = 0; i < 1500; i++) figures.push((next() < 0.3 ? -1 : 1) * next() * 10 ** Math.floor(next() * 9))
+    for (const v of figures) {
+      same(F.formatNum(v), Number.isNaN(v) ? '0' : v.toLocaleString(undefined, { maximumFractionDigits: 3 }), 'formatNum ' + v)
+      same(F.forOthers(() => F.formatNum(v)), Number.isNaN(v) ? '0' : v.toLocaleString('en-US', { maximumFractionDigits: 3 }), 'for others ' + v)
+      for (const places of [0, 1, 2, 3]) for (const trim of [false, true]) for (const grouped of [false, true]) {
+        const shown = Math.abs(v) < 0.5 / 10 ** places ? 0 : v
+        const o = { minimumFractionDigits: trim ? 0 : places, maximumFractionDigits: places, useGrouping: grouped }
+        same(F.formatPlaces(v, places, { trim, grouped }), shown.toLocaleString(undefined, o), 'places ' + v)
+        same(F.forOthers(() => F.formatPlaces(v, places, { trim, grouped })), shown.toLocaleString('en-US', o), 'places for others ' + v)
+      }
+    }
+    // A day in every zone, the device moving from one to the next: a day the clocks skip midnight, one the calendar skipped, and the years before zones were in whole minutes.
+    const forms = [{ month: 'short', day: 'numeric' }, { month: 'short', year: '2-digit' }, { month: 'long', year: 'numeric' }, { weekday: 'long', day: 'numeric', month: 'long' }, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }]
+    const days = ['2026-12-31', '2027-01-01', '2026-03-29', '2011-12-30', '2011-12-31', '1937-06-30', '1899-12-31', '0099-02-01', 'not a day']
+    for (let i = 0; i < 120; i++) days.push(D.dayKey(new Date(1900 + Math.floor(next() * 200), Math.floor(next() * 12), 1 + Math.floor(next() * 28), 12)))
+    for (const zone of ['Europe/London', 'Pacific/Apia', 'America/Sao_Paulo', 'Asia/Tehran', 'Europe/Amsterdam', 'America/Los_Angeles', 'Asia/Kolkata', 'Pacific/Kiritimati', 'Europe/London']) {
+      process.env.TZ = zone
+      for (const day of days) for (const at of ['00:00:00', '23:59:59']) {
+        const d = new Date(day + 'T' + at)
+        for (const o of forms) same(F.dateInWords(d, o), d.toLocaleDateString(undefined, o), zone + ' ' + day + ' ' + at)
+        same(F.dateInWords(d, forms[0], 'en-GB'), d.toLocaleDateString('en-GB', forms[0]), zone + ' in English ' + day)
+      }
+    }
+    // The language changes under the app: a second later every figure and day is in the new one, typed ones too.
+    const { NumberFormat, DateTimeFormat } = Intl
+    const clock = Date.now
+    const own = F.viewerLocale()
+    let device = 'fr-FR'
+    Intl.NumberFormat = function (l, o) { return new NumberFormat(l ?? device, o) }
+    Intl.DateTimeFormat = function (l, o) { return new DateTimeFormat(l ?? device, o) }
+    const day = new Date(2026, 9, 20)
+    // Within that second a form of day never written before is already in the new language; it must not be what the old one reads once the device goes back.
+    const at = clock() + 1500
+    Date.now = () => at
+    device = own
+    F.formatNum(1)
+    device = 'fr-FR'
+    const unseen = { month: 'long' }
+    F.dateInWords(day, unseen)
+    device = own
+    Date.now = () => at + 1500
+    same(F.dateInWords(day, unseen), day.toLocaleDateString(own, unseen), 'a day after the language went back')
+    device = 'fr-FR'
+    Date.now = () => at + 3000
+    same(F.viewerLocale(), 'fr-FR', 'the locale')
+    same(F.formatNum(1234.5), (1234.5).toLocaleString('fr-FR'), 'a figure in the new language')
+    same(F.formatFixed(1234.5, 1), '1234,5', 'a fixed figure in the new language')
+    same(F.dateInWords(day, forms[3]), day.toLocaleDateString('fr-FR', forms[3]), 'a day in the new language')
+    console.log(JSON.stringify({ n, bad }))
+  `
+  for (const l of ['en_US', 'de_DE', 'ar_EG', 'fa_IR', 'ja_JP']) {
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, LC_ALL: `${l}.UTF-8` }, encoding: 'utf8', timeout: 60000 })
+    ok(r.status === 0, `${l}: ${r.stderr || r.error}`)
+    const { n, bad } = JSON.parse(r.stdout)
+    ok(n > 30000 && !bad.length, `${l}: ${bad.length} or more of ${n} differ: ${bad.join('; ')}`)
+  }
+})
+
 group('a reader’s figures are in the reader’s signs on every screen, and a post, a shared chart and a CSV read the same from everywhere', () => {
-  // Each in a process of its own: the device's language is read once.
+  // Each in a process of its own: a device's language is fixed when it starts.
   const code = `
     const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./scripts/preview/fixture.mjs')
     const [B, P, H, G, L, S, X, U, F, R, D, T, O, J, A] = await Promise.all(['boardTiles', 'trackerPage', 'homeModel', 'goalText', 'shareLog', 'shareBoard', 'exportData', 'units', 'format', 'figureHelpers', 'readings', 'goals', 'oneTap', 'groups', 'goalPace'].map((f) => import('./src/utils/' + f + '.js')))
@@ -479,6 +549,39 @@ group('a reader’s figures are in the reader’s signs on every screen, and a p
     const strays = x.others.filter((text, i) => text !== en.others[i])
     ok(x.others.length === en.others.length && !strays.length, `written for others, from ${from}: ${strays.slice(0, 5).join('; ')}`)
   }
+})
+
+// The units change under an open screen (the Units setting, set on another
+// device) and every record stays the object it was: a memo that puts figures
+// into words names who reads them, or it goes on in the old units.
+group('a memo that words figures is keyed on who reads them', () => {
+  const WORDS = new Set(['goalPlanSections', 'historyItems', 'importCandidates', 'latestRoute', 'metricLines', 'metricTiles', 'rowReading', 'soFarToday', 'tileModel', 'todayTrackers', 'weekLedger'])
+  const { parseSync, traverse } = createRequire(createRequire(import.meta.url).resolve('@vitejs/plugin-react'))('@babel/core')
+  const memos = (code) => {
+    const out = []
+    traverse(parseSync(code, { sourceType: 'module', configFile: false, babelrc: false, parserOpts: { plugins: ['jsx'] } }), {
+      CallExpression(at) {
+        if (!at.get('callee').isIdentifier({ name: 'useMemo' })) return
+        const called = []
+        at.get('arguments.0').traverse({
+          CallExpression(c) {
+            if (WORDS.has(c.node.callee.name)) called.push(c.node.callee.name)
+          },
+        })
+        if (called.length) out.push({ line: at.node.loc.start.line, called, keyed: (at.node.arguments[1]?.elements || []).some((d) => d.name === 'reader' || d.name === 'units') })
+      },
+    })
+    return out
+  }
+  ok(memos('const a = useMemo(() => metricTiles(t, e), [t, e])').some((m) => !m.keyed) && memos('const a = useMemo(() => metricTiles(t, e), [t, e, reader])').every((m) => m.keyed), 'one without is seen')
+  const src = new URL('../src/', import.meta.url)
+  const files = ['hooks/', 'screens/', 'app/'].flatMap((d) => readdirSync(new URL(d, src), { recursive: true }).filter((f) => /\.jsx?$/.test(f)).map((f) => d + f))
+  const found = files.flatMap((f) => {
+    const code = readFileSync(new URL(f, src), 'utf8')
+    return /useMemo/.test(code) ? memos(code).map((m) => ({ ...m, f })) : []
+  })
+  ok(found.length >= 8, `${found.length} memos word figures`)
+  for (const m of found) ok(m.keyed, `src/${m.f}:${m.line} (${m.called.join(', ')}) is keyed on the reader (hooks/useReader.js) or the units`)
 })
 
 // The parity copies (CLAUDE.md Conventions): the MCP server's conversion

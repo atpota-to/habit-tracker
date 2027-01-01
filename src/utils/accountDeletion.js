@@ -106,6 +106,7 @@ export const DEVICE_KEYS = [
   { key: 'tracker-last-clock', store: 'local', per: 'entry' },
   { key: 'report-draft:', store: 'session', per: 'prefix' },
   { key: 'tracker-outbox-v2', store: 'indexed', per: 'database' },
+  { key: 'tracker-snapshot-v1', store: 'indexed', per: 'database' },
   { key: 'tracker-backend-profile-', store: 'local', per: 'account', last: 1 },
   { key: 'tracker-backend-session-', store: 'local', per: 'account', last: 1 },
   { key: 'tracker-backend-did', store: 'local', per: 'entry', last: 1 },

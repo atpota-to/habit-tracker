@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { findOverlay, setOverlayBusy } from '../app/overlays.js'
 import { trackerPath } from '../app/nav.js'
 import { useTrackers } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { saveLibrary, useLibrary } from '../state/libraryStore.js'
 import { writeWords } from '../services/libraryService.js'
@@ -48,7 +48,7 @@ export function useLibrarySheet(trackerUri, { uri = null, onClose, dirty = false
   const id = libraryOf(tracker)
   const lib = LIBRARIES[id] || null
   const entry = useLibrary(id)
-  const { online } = useSync()
+  const online = useOnline()
   const access = useWriteAccess(lib ? lib.collections : null, { returnPath: tracker ? trackerPath(tracker.uri) : undefined })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')

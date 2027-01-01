@@ -336,7 +336,7 @@ group('the privacy policy says what is read', () => {
   for (const line of [
     '**Suggestions from your other apps:** a tracker can count records another app keeps in your account',
     'the app looks at which kinds of records your account holds and reads the most recent of a few of them, so it can suggest trackers.',
-    'The request goes through our server to your account host, and we keep none of what comes back.',
+    'The app asks your account host for them, in part through our server, and we keep none of what comes back.',
     'Nothing is made until you pick a suggestion.',
   ])
     ok(privacy.includes(line), `the policy lost “${line.slice(0, 60)}…”`)

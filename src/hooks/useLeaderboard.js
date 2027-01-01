@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from './useAuth.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { loadLeaderboard } from '../services/levelingService.js'
 import { getProfiles } from '../services/bskyService.js'
 import { supabase } from '../services/supabase.js'
@@ -58,7 +58,7 @@ export function useLeaderboard({ limit = 50, pageSize = 20 } = {}) {
   }, [refresh])
 
   // Back online after a read that failed: read it again.
-  const { online } = useSync()
+  const online = useOnline()
   useEffect(() => {
     if (online !== false && failed) refresh()
     // Only the change back to online asks again.
