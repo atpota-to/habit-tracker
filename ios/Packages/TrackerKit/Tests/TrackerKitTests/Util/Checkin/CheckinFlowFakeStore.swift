@@ -36,6 +36,8 @@ import Foundation
     /// carries.
     var done: (rkey: String?, last: CarriedUndo?)?
     private var made = 0
+    /// Another app's records of a day this one has written over since.
+    private var behind: [String: [EntryRef]] = [:]
 
     static let did = "did:plc:me"
     static func entryUri(_ rkey: String) -> String { "at://\(did)/app.ethogram.entry/\(rkey)" }
@@ -109,11 +111,22 @@ import Foundation
         return OkResult(ok: true, rkey: rkey)
     }
 
+    /// The rkey this app keeps a number's day under.
+    private static func dayRkey(_ t: TrackerRef, _ date: String) -> String { "d-\(t.rkey)-\(date)" }
+
     private func number(_ t: TrackerRef, _ date: String, _ value: Int, _ note: String?) -> OkResult {
-        if let entry = entries(t.uri).first(where: { $0.value["date"] == .string(date) }) {
-            return edited(t, entry.rkey, ["value": .int(value), "note": note.map(JSONValue.string)])
+        let rkey = Self.dayRkey(t, date), day = entries(t.uri).filter { $0.value["date"] == .string(date) }
+        if var entry = day.first {
+            // Another app's record of the day goes behind this one (D-59).
+            for other in day where other.rkey != rkey {
+                dropEntry(t.uri, other.rkey)
+                behind["\(t.uri)|\(date)", default: []].append(other)
+            }
+            entry.rkey = rkey
+            entry.uri = Self.entryUri(rkey)
+            putEntry(t.uri, entry)
+            return edited(t, rkey, ["value": .int(value), "note": note.map(JSONValue.string)])
         }
-        let rkey = "d-\(t.rkey)-\(date)"
         var record: JSONObject = ["tracker": .string(t.uri), "date": .string(date), "value": .int(value), "createdAt": stamp]
         if let note, !note.isEmpty { record["note"] = .string(note) }
         putEntry(t.uri, EntryRef(uri: Self.entryUri(rkey), rkey: rkey, collection: "app.ethogram.entry", value: record))
@@ -221,10 +234,14 @@ import Foundation
         case let .editDay(t, date, value, note):
             log("editDay", s(t.uri), s(date), .int(value), s(note))
             return refused() ? Self.no : number(t, date, value, note)
-        case let .clearDay(t, date):
-            log("clearDay", s(t.uri), s(date))
-            if !refused(), let entry = entries(t.uri).first(where: { $0.value["date"] == .string(date) }) { dropEntry(t.uri, entry.rkey) }
-            return ok
+        case let .clearDay(t, date, own):
+            log("clearDay", s(t.uri), s(date), own ? .bool(true) : nil)
+            if refused() { return ok }
+            let day = entries(t.uri).filter { $0.value["date"] == .string(date) } + (behind.removeValue(forKey: "\(t.uri)|\(date)") ?? [])
+            let gone = day.filter { !own || $0.rkey == Self.dayRkey(t, date) }
+            for entry in day { dropEntry(t.uri, entry.rkey) }
+            for entry in day where !gone.contains(entry) { putEntry(t.uri, entry) }
+            return OkResult(ok: true, removed: gone)
         case let .restoreEntry(t, e):
             log("restoreEntry", s(t.uri), s(e.rkey), .object(e.value))
             if !refused() { putEntry(t.uri, e) }
