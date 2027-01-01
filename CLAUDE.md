@@ -92,7 +92,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     TabBar, Sidebar and FocusBar; `ScrollFoot` and
     `scrollEdges.js`, the scroll edges: a bar's fade and a flow's arrow, a
     box's faded edges, spec §5; `Presence`, a list's row arriving and
-    leaving in view, spec §3.5; `charts/`, with
+    leaving in view, spec §3.5; `DashedOutline` and `dashes.js`, the outline
+    of something still to come, never a CSS `dashed` border, §10.60; `charts/`, with
     `RouteLine`, a workout's route as a line, P8.6, and the charts with an
     axis, D-51: `SeriesChart`, `LinesChart`, `MonthHeat`, `WeekdayBars`,
     `SparkPair`, `WeekGrid`; `gallery/`
@@ -2158,7 +2159,7 @@ challenge at `/challenge/:did/:rkey` (`screens/challenge/`: `JoinSheet`,
 `InviteSheet`, `Notes`; the owner's edit and its locks in `utils/challengeEdit.js`).
 
 **More kinds, and Count it with** (P29, D-54; web only, iOS spec 00's I-155; no
-artboard, spec §10.60). A challenge says what is counted and each person says
+artboard, spec §10.61). A challenge says what is counted and each person says
 which of their trackers counts it; nothing is converted or moved. Something new
 offers every kind but a game (the lexicon's `substrate` is a closed list
 without one): the first five with their one field, the other seven

@@ -388,7 +388,9 @@ the mustard tint use `#A87508`. Dark values the spec didn't give were chosen
 in the tokens file (`--checkin-raised`, `--checkin-strip`, `--raised`,
 `--line-strong`, `--line-dash`, the label `--l-ink-deep`, `--l-mark`,
 `--l-soft`, `--l-mid` roles). The dashed "still to come" outline
-(`--line-dash`) is decorative and carries hidden text.
+(`--line-dash`) is decorative and carries hidden text. Every one of them is
+drawn by `ui/DashedOutline`: 1.5px, in short dashes counted to fit the box,
+never CSS's `dashed` border, whose dash each browser picks (§10.60).
 
 ## 4. Layout
 
@@ -564,7 +566,10 @@ artboard.
   workout, the last note for a list, a trend line for a measurement. D5, DD3.
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
   A tracker's own tile leads its name with the tracker's emoji (`mark`; the
-  artboards drew none), and its meta gives way before the name wraps.
+  artboards drew none), and its meta gives way before the name wraps. A name
+  of two lines is set 17px apart, so it reads as one name (§10.60). A yes or
+  no's streak reads "5 day streak" (week or month by its goal), not DD3's
+  "days running".
   Someone else's tracker's tile (Discover, a profile's Trackers) is laid out
   the same every time: the tracker's emoji on a 40px surface chip with the
   More menu level with it, its dots on the content's edge; the name as the
@@ -2028,7 +2033,7 @@ Just you).
     together lists it under One of my trackers, where it is kept as its line
     ("Kept in Bookhive"), and the challenge's own button keeps its words
     ("Add a book", never "Add a book: Books"). Whoever joins with a new
-    tracker gets one that fills itself in the same way (D-54, §10.60).
+    tracker gets one that fills itself in the same way (D-54, §10.61).
   - **Adding a book.** "Add a book" opens a sheet, a SearchField ("Find a
     book", "Title, author or ISBN") over Bookhive's own catalogue, results
     as rows (the cover, "Susanna Clarke · 2020 · 272 pages", and "On your
@@ -2161,7 +2166,7 @@ Just you).
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
   Start something together is three steps, and its kinds, what it is raced
-  on and Count it with are §10.60; New group is one page, and a
+  on and Count it with are §10.61; New group is one page, and a
   group left half made offers Finish it. A new group made from Start
   something together says what is missing under its name, and Create goes on
   with that group before it makes the challenge.
@@ -4425,7 +4430,36 @@ accessibility, product and privacy, a first-time user) led to:
     - **Not in the iOS app** (iOS spec 00, I-154): its feed drops the rows
       of a tracker that is gone or off your profile, not a deleted entry's,
       and a check-in taken off by itself keeps its card there.
-60. **A challenge of nearly any kind, counted with the trackers you have**
+60. **Today on a board tile, its words and a name of two lines** (the owner,
+    2027-01-01, with a phone shot of the board holding two yes or no
+    trackers, "Leave home without phone" and "Walk", both at "0 days
+    running"). Three things, each against DD3 or what was built from it:
+    - **"Day streak", not "days running".** DD3's words read as a tracker
+      for running, beside Walk most of all. The tile now says what the
+      list's row, Home and the summary already said: "5 day streak", big
+      figure first, and "0 day streak" with none. It goes by the goal's
+      cadence (`boardTiles.js#streakPeriod`): a weekly goal's tile said
+      "days" over a count of weeks, and its row said "day" for a monthly
+      one. New tracker's preview and the app's own link card say it too. A
+      challenge's figure keeps "2 days in a row".
+    - **A name's two lines are 17px apart**, from 20 (15px type). The head's
+      padding gives back what one line loses, so a tile whose name fits on
+      one line didn't move.
+    - **Today, still to come, is drawn in fine dashes.** It was `2px dashed`,
+      which leaves the dash to the browser: about 6px each, so a day box 18
+      by 13 came out as four brackets. `ui/DashedOutline` draws the line
+      itself, 1.5px, a dash of about 2.7px and a gap of 1.9, and counts them
+      to the box (`ui/dashes.js`) so the last meets the first. Every mark of
+      a day still to come has it: the day box, tonight's bar, a rating not
+      given yet, the week ledger's cells. A supporter's open tracker slots
+      and a dart score's marks are other things and keep theirs.
+    What it leaves open:
+    - **Not seen in Safari**, where the old dashes were worst: only Chromium
+      was here to look with. The line is an SVG's, with its dashes as
+      numbers, which every browser draws the same way.
+    - **The brand kit's banners** (`scripts/brand/banners.mjs`) still say
+      "days running": pictures already in use elsewhere, left for the owner.
+61. **A challenge of nearly any kind, counted with the trackers you have**
     (D-54, the owner, 2027-01-01, with two phone shots: New tracker's kinds
     beside the five of Something new). Not drawn; built from New tracker's
     tiles and editors and the Join sheet's cards (D14).

@@ -341,7 +341,7 @@ export function entriesFromRows(rows = [], schemaOf = () => null) {
 const SAMPLE_TILES = [
   { color: 'brick', emoji: '🏃', title: 'Run', value: '14.1', unit: 'of 20 km', chart: { kind: 'bars', values: [null, null, null, 8, null, 6.1, null], labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], today: 6, pending: true } },
   { color: 'slate', emoji: '💧', title: 'Water', value: '5', unit: 'of 8 glasses', chart: { kind: 'ring', value: 5, max: 8 } },
-  { color: 'moss', emoji: '🤸', title: 'Stretch', value: '5', unit: 'days running', chart: { kind: 'boxes', days: ['missed', 'done', 'done', 'done', 'done', 'done', 'pending'] } },
+  { color: 'moss', emoji: '🤸', title: 'Stretch', value: '5', unit: 'day streak', chart: { kind: 'boxes', days: ['missed', 'done', 'done', 'done', 'done', 'done', 'pending'] } },
   { color: 'plum', emoji: '🙂', title: 'Mood', value: '3.3', unit: 'average', chart: { kind: 'line', values: [3, 4, 2, 3, 4, 4, null], min: 1, max: 5, today: 6 } },
 ]
 
