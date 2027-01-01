@@ -1879,11 +1879,12 @@ of the DID including the web app (open question).
 missing → the AppView is "not configured" (`supabase === null`) and every
 service answers its dark value without a request. Schema `trackerapp`.
 
-**Request shape** (supabase-js 2.108.2, verified at source):
+**Request shape** (postgrest-js 2.108.2, verified at source):
 - URL `${SUPABASE_URL}/rest/v1/<table>?<query>`.
 - Headers on every request: `apikey: <anonKey>`, `Authorization: Bearer <anonKey>`
   (the same key, whatever its format), `Accept-Profile: trackerapp` (GET/HEAD).
-  (supabase-js also sends `X-Client-Info`; optional.)
+  Nothing else: the web made its client with supabase-js until 2027-01-01,
+  which also sent `X-Client-Info`.
 - `.select(cols)` → `select=<cols with whitespace removed outside double quotes>`.
 - `.select(cols, { count: 'exact', head: true })` → method `HEAD`, header
   `Prefer: count=exact`; the count is `parseInt` of the part after `/` in the

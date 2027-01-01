@@ -2,9 +2,9 @@
 /**
  * check-preview-social — the harness's --social fakes (scripts/preview/):
  * the social fixture's artboard figures (D1, D11, DD5, D12, D13, D15), the
- * fake AppView's PostgREST answers through the real supabase-js query
- * builder (@supabase/postgrest-js, the client src/services/supabase.js
- * wraps), the SQL views it works out (levels, the challenge board,
+ * fake AppView's PostgREST answers through the real query builder
+ * (@supabase/postgrest-js, the client src/services/supabase.js makes) and
+ * what that client asks with, the SQL views it works out (levels, the challenge board,
  * discovery, referrals), its strictness about columns, the other hosts
  * (Bluesky AppView, PLC, PDS), the target shortcuts, the run-wide flags
  * (--first-load, --cold and --preload's lazy screens among them; --pds, the
@@ -196,7 +196,8 @@ globalThis.fetch = async (u, init = {}) => {
   const body = res.status === 204 || (init.method || 'GET') === 'HEAD' ? null : res.body
   return new Response(body, { status: res.status, headers: { 'content-type': res.contentType, ...res.headers } })
 }
-async function bundled(rel) {
+const APPVIEW_ENV = { VITE_SUPABASE_URL: `${SERVICE_ORIGIN}${A.APPVIEW_PATH}`, VITE_SUPABASE_ANON_KEY: A.APPVIEW_ANON_KEY }
+async function bundled(rel, env = APPVIEW_ENV) {
   const { build } = await import('esbuild')
   const out = await build({
     entryPoints: [fileURLToPath(new URL(`../${rel}`, import.meta.url))],
@@ -207,7 +208,7 @@ async function bundled(rel) {
     jsx: 'automatic',
     logLevel: 'silent',
     define: {
-      'import.meta.env': JSON.stringify({ VITE_SUPABASE_URL: `${SERVICE_ORIGIN}${A.APPVIEW_PATH}`, VITE_SUPABASE_ANON_KEY: A.APPVIEW_ANON_KEY }),
+      'import.meta.env': JSON.stringify(env),
       'process.env.NODE_ENV': '"production"',
     },
   })
@@ -215,6 +216,35 @@ async function bundled(rel) {
 }
 const feed = await bundled('src/services/feedService.js')
 const notifications = await bundled('src/services/notificationService.js')
+
+await check('the client (src/services/supabase.js): where it asks, with the key, in the trackerapp schema; null where it is not configured', async () => {
+  const sent = async (env) => {
+    const { supabase } = await bundled('src/services/supabase.js', env)
+    if (!supabase) return supabase
+    const was = globalThis.fetch
+    const asked = []
+    globalThis.fetch = async (url, init) => {
+      asked.push([init.method, String(url), Object.fromEntries(new Headers(init.headers))])
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    try {
+      await supabase.from('trackerapp_levels').select('did')
+      await supabase.rpc('trackerapp_accounts_here', { dids: [] })
+    } finally {
+      globalThis.fetch = was
+    }
+    return asked
+  }
+  const key = { apikey: 'a.key', authorization: 'Bearer a.key' }
+  // The address as Supabase gives it, and as people paste it.
+  for (const url of ['https://index.test', 'https://index.test/', ' https://index.test ']) {
+    eq(await sent({ VITE_SUPABASE_URL: url, VITE_SUPABASE_ANON_KEY: 'a.key' }), [
+      ['GET', 'https://index.test/rest/v1/trackerapp_levels?select=did', { 'accept-profile': 'trackerapp', ...key }],
+      ['POST', 'https://index.test/rest/v1/rpc/trackerapp_accounts_here', { ...key, 'content-profile': 'trackerapp', 'content-type': 'application/json' }],
+    ], `"${url}"`)
+  }
+  for (const env of [{}, { VITE_SUPABASE_URL: 'https://index.test' }, { VITE_SUPABASE_ANON_KEY: 'a.key' }, { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' }]) eq(await sent(env), null, JSON.stringify(env))
+})
 
 // ------------------------------------------------------------- the fixture
 

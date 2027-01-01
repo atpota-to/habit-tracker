@@ -941,7 +941,7 @@ real state until the consumer deploys. `--social` lights it up:
   `save_count` from the copies' `source_uri`) and `trackerapp_referrals`.
   Someone else's row the consumer wouldn't have indexed by `now` (its time
   plus the few seconds' lag) isn't there; Alex's own rows are indexed as the
-  store holds them. It reads what supabase-js sends: `select` (columns,
+  store holds them. It reads what the client sends: `select` (columns,
   `alias:col`, casts, json arrows; an embedded resource answers null), `eq neq
   gt gte lt lte like ilike match imatch is in cs cd ov` with `not.`,
   `or=(…)`/`and=(…)` trees, `order` (several keys, nulls first/last),
