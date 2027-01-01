@@ -7,11 +7,18 @@
  *   200 { success, authenticated, stripeConfigured, appStoreConfigured,
  *         supporter: { active, tier, source, sources, endedAt } | null,
  *         limits: { trackers, boards } | null,
+ *         prices: { monthly, yearly } | null,
  *         billing: [{ provider, renews, until }] }
  * `stripeConfigured` is whether someone can pay here and have it count.
  * `limits` is what the app allows without supporting it (lib/limits.js), the
  * same for everyone: the app lifts it for a supporter, and for 30 days after
  * `endedAt`, when support that has ended did.
+ * `prices` is what the plans cost at Stripe now (lib/stripe.js#planPrices): the
+ * plans that have a price id here, each `{ amount, currency, interval, count,
+ * taxIncluded }`, or null for one Stripe didn't answer for or that can't be
+ * said in a few words; the whole null where Stripe can't take a payment. Never
+ * a price id. The Support sheet words it; with none it says that Checkout
+ * shows the price. Reading it never fails or holds up this answer for long.
  * `source` and `tier` are the most recently updated active entitlement's (or,
  * with none active, the latest one's); `sources` lists every provider that is
  * active now ('apple', 'patreon', 'stripe'), empty when none is.
@@ -26,7 +33,7 @@
  */
 
 const { frontendSessionStore } = require('../../lib/oauth-storage');
-const { getSupporter, isStripeReady, SUPPORTER_READ_FAILED } = require('../../lib/stripe');
+const { getSupporter, isStripeReady, planPrices, SUPPORTER_READ_FAILED } = require('../../lib/stripe');
 const { isAppStoreConfigured } = require('../../lib/appstore');
 const { freeLimits } = require('../../lib/limits');
 
@@ -56,6 +63,8 @@ module.exports = async (req, res) => {
       return res.status(code).json({ success: false, authenticated: false });
     }
 
+    // Asked beside the rows, and never the reason this fails.
+    const pricesRead = planPrices().catch(() => null);
     let row;
     try {
       row = await getSupporter(validation.userDid);
@@ -76,6 +85,7 @@ module.exports = async (req, res) => {
       appStoreConfigured: isAppStoreConfigured(),
       supporter,
       limits: freeLimits(),
+      prices: await pricesRead,
       billing: row ? row.billing || [] : [],
     });
   } catch (error) {

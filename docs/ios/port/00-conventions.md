@@ -24,8 +24,9 @@ I-134 those of 26, I-135 that of emoji and any colour (web D-37,
 that the app doesn't carry, I-141 the widgets', I-142 that of the web's
 splash, I-143 that of a private space in the web's first run, I-144 that
 of the badge beside your name, I-145 that of the web's pages under You
-going back to where they were opened and I-147 that of what the web's
-private space keeps (all five 2027-01-01). The build
+going back to where they were opened, I-146 that of the web's Support
+card, priced sheet and supporter badge and I-147 that of what the web's
+private space keeps (all six 2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
@@ -445,6 +446,45 @@ quote that the web no longer says: `SPACE_PHOTOS` (04, 11, 12; gone from
 public record …` (I-143; a private pick now makes its check-in private); and that a
 space tracker is never in a check-in, on a board or on a synced clock (now a
 group's only).
+
+**Support the app on the web: a card, the price, and a badge that is a mark
+(2027-01-01; web plan P18.8, D-47, web spec §10.52).** Not carried (I-146).
+The owner sent a phone shot of the web's Support sheet: the way to it was
+buried in Settings, it named no price, and it was one paragraph and two
+buttons; then, of the first build, that the badge should be a badge with no
+word in it, with a sheet behind it, and that `No ads` up front read as
+something support buys. On the web now: (1) someone who isn't a supporter
+has a **Support card** on You (after the badges) and at the top of Settings,
+and from 1000px a `Support the app` link over the sidebar's account; the
+`support` row of 13 §11.2 is drawn only for a supporter (its `Shown` was
+`Stripe on, a Patreon URL, or you are a supporter`). (2) `/api/stripe/status`
+answers **`prices`**, `{ monthly?, yearly? }`, each `{ amount, currency,
+interval, count, taxIncluded }` or null, read from Stripe by the backend
+(`backend/lib/stripe.js#planPrices`), and the web's sheet is a pitch: its
+first words (`Ethogram is paid for by the people who use it, not by ads or
+by selling your data.`), what is free as the trackers in use, what support
+gives as ticked lines with a preview of your name wearing the badge, the two
+plans as a radio group with their prices (`$5 a month`, `$50 a year`, `2
+months free`), one line about stopping and tax, and one button (`Support for
+$5 a month`). The rules and words are the new `src/utils/supportPitch.js`
+(pure; `scripts/check-support.mjs`); `utils/limits.js#supportWords` and
+`withoutSupportWords` answer as they did, so `Fixtures/limits.json` holds,
+but the web's sheet no longer prints them (24 §8.3 quotes them as the web's,
+verbatim: they are now only the app's). (3) The web's **supporter badge** is
+a mark with no word (`ui/icons.jsx`'s `supporter`: a seal with a heart cut
+out, in ink), after the name in running text and in You's and a profile's
+heading (a profile's `Supporter` chip among its chips is gone); it is a
+button named `Supporter`, and a press opens a sheet saying whose it is
+(`Priya Nair supports Ethogram.`, `…, as you do.`, `You support Ethogram.
+Thank you.`) with `Support the app`, `Your support` or `Done`
+(`supportPitch.js#supporterSheetWords`, `app/overlays.js#openSupporter`,
+`screens/you/SupporterSheet.jsx`); in a leaderboard row, which is a link,
+it is the mark alone. 13 §10.4 and 24 §5.1 describe the chip the web had.
+The app is as it was: its row in the Support group, its StoreKit sheet with
+Apple's prices on the plan buttons (24 §8), and the chip. No exporter reads
+`supportPitch.js`, `useSupportInfo.js`, `SupporterBadge.jsx` or the shell;
+`export-trackerkit-data.mjs` was run and wrote nothing (135 files). No Swift
+changed: the session was on Linux and compiled nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3551,6 +3591,9 @@ under "You" at the end.
 **Raised by the web's pages under You going back to where they were opened
 (2027-01-01): I-145**, under "Pages under You" at the end.
 
+**Raised by the web's Support card, priced sheet and supporter badge
+(2027-01-01): I-146**, under "Support the app" at the end.
+
 **Raised by the web's D-48 (2027-01-01): I-147**, under "The private space"
 at the end.
 
@@ -4666,6 +4709,37 @@ at the end.
   here; once it can, (b), so a press on the bell comes back to where it
   was made in both apps. Touches 11, 13.
 
+**Support the app** (the web's plan P18.8 and D-47, 2027-01-01)
+
+- **I-146 The Support card, the sheet's pitch and a badge that is a mark.**
+  The owner found the web's way to support buried in Settings and its sheet
+  plain and without a price, and asked for the badge to be a badge with no
+  word, which says what it is when pressed. On the web since 2027-01-01
+  (web spec §6 "Free limits and Support the app", §10.52) someone who isn't
+  a supporter has a card on You and Settings and a link in the sidebar, the
+  sheet shows what is free, what support gives and the two prices, and the
+  supporter badge is a seal-shaped mark after the name that opens a short
+  sheet. Here the way in is the `Support the app` row (24 §8.1), the sheet
+  is the reading and two plan buttons priced by StoreKit (24 §8.2), and the
+  badge is the heart chip with its word (13 §10.4). Options: (a) left so;
+  (b) the port, in three parts that can be taken apart: the mark and its
+  sheet (`SupporterBadge` drawn from the web's path, a button where it is
+  not inside a row that is itself a link, `supporterSheetWords` to
+  TrackerKit with a fixture; in a list row VoiceOver keeps `Mira Okafor ·
+  Supporter`); the card on You and Settings with the slots
+  (`supportPitch.js`'s `usageOf`, `usageWords`, `supportCard`,
+  `supportPlaces` to TrackerKit with fixtures, the card's price from
+  StoreKit's products, not the server's `prices`, which are Stripe's); and
+  the sheet's pitch over 24 §8.2's actions (the first words, the Free and
+  With support card, the plans as a choice with the saving worked out from
+  the two StoreKit prices). An iPad's sidebar would take the link.
+  **Default: (a)**, until it can be built and seen on a Mac: the badge is
+  in every feed row, reply, profile and You, none of which a parse can
+  show, and what App Review expects of a purchase sheet (the price, the
+  period and the renewal sentence beside the button) has to be looked at
+  with the pitch round it; once it can, (b), the badge first, so a
+  supporter reads the same in both apps. Touches 13, 24.
+
 **The private space** (web D-48, 2027-01-01)
 
 - **I-147 What else the private space keeps.** On the web since 2027-01-01 the
@@ -4702,6 +4776,14 @@ was brought in line with the lexicons, 04 and 11 with the words under a check-in
 times. The exporters were run and wrote nothing. The package was built and its
 whole suite run on Linux. The next free numbers are 312 for a ruling and 148 for an
 owner question.
+
+**Support the app on the web (2027-01-01; web plan P18.8, D-47).** The front
+matter says what the web changed and that none of it is carried. §8: I-146
+new. 13 §10.4 and §11.2 and 24 §5.1 and §8.3 say it where they quote the
+web. `export-trackerkit-data.mjs` was run and wrote nothing (none of its
+sources is `supportPitch.js`, `useSupportInfo.js` or `SupporterBadge.jsx`,
+and `limits.js` answers as it did), and no Swift changed or was compiled.
+The next free numbers are 311 for a ruling and 147 for an owner question.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

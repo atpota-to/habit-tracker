@@ -1873,7 +1873,9 @@ Just you).
   column and the level and badges sit in a 340px rail; from 1000 to about
   1260px the level card and badges sit side by side above Settings. The
   badge you wear ends the name's line of text: it follows the name's last
-  word and wraps with it, so it never has a line to itself (§10.49). Every
+  word and wraps with it, so it never has a line to itself (§10.49), and a
+  supporter's mark (§6 "Free limits and Support the app") follows it in the
+  same run, held to it. Every
   settings row, here and on Settings, is one line: its title and its value,
   nothing under them (§10.49). Its rows
   beyond D16's are §10.15. The Settings page adds Post to Bluesky as you
@@ -2132,11 +2134,13 @@ Just you).
   There is no field to type an address in: it is the account's, from its
   host.
 
-- **Free limits and Support the app** (D-43; not drawn; every word is
-  `utils/limits.js`'s, with the numbers the server sends). Nothing is said
-  while there is room. The sentence comes where the limit is met, always with
-  Support the app beside it (secondary, never the page's primary), and no
-  colour, lock or badge marks it.
+- **Free limits and Support the app** (D-43, D-47; not drawn; a limit's words
+  are `utils/limits.js`'s, the card's and the sheet's
+  `utils/supportPitch.js`'s, with the numbers and the prices the server
+  sends). Away from You and Settings nothing is said while there is room. The
+  sentence comes where the limit is met, always with Support the app beside
+  it (secondary, never the page's primary), and no colour, lock or badge
+  marks it.
   - **Little room left** (3 or fewer): New tracker's first step says "You can
     add 2 more trackers without supporting the app."
   - **No room:** New tracker is its title, "You can keep 10 active trackers
@@ -2154,10 +2158,63 @@ Just you).
   - **A custom board past the limit** reads "View only." with the same button,
     and has no Add, Arrange or Edit. New board's sheet says there is no room in
     place of the form.
-  - **The Support sheet** says what support gives and what there is without it
-    ("Without it you can keep 10 active trackers and 2 custom boards."), then
-    Monthly, Yearly and On Patreon, each where it is set up. For 30 days after
-    support ends it gives the day the limits apply from.
+  - **The Support card** (D-47) is how someone who isn't a supporter gets to
+    the sheet: a card in the level card's shape, under the level and the
+    badges on You (in the rail on desktop) and first on Settings. Its top row
+    is the heart on an ink disc, "Support the app" in the display face, the
+    lower price ("$5 a month", "From $5 a month" when a year costs less a
+    month) and a chevron; under it, where trackers are limited, a slot for
+    each free tracker, the ones in use filled with that tracker's emoji on
+    its colour's tint and the rest dashed (a bar past 24), then one line:
+    "10 of 12 active trackers · 0 of 2 custom boards", past a limit "13
+    active trackers, 3 read only", with no limits "Paid for by the people who
+    use it, not by ads.", and in the 30 days after support ends "From
+    20 January the limits apply again." The whole card is one button. It is
+    drawn once the account's status is known (from the server, or from what
+    this device kept), so it never flashes for a supporter.
+  - **The sidebar's link** (desktop): "Support the app" with the heart, a
+    quiet 44px link over the account, on every page, for the same people as
+    the card. A phone has no such link: the tab bar keeps its four places.
+  - **A supporter** has neither. Their way in is the Support the app row in
+    Settings' Support group and on You ("Supporter", or nothing where the
+    head already wears the badge), which opens the sheet's thanks and Manage.
+  - **The supporter badge** (D-47) is a mark, not a word: a seal with a
+    heart cut out of it, in ink, after a supporter's name wherever it is
+    printed (feed cards, replies, the leaderboard, You's head, a profile's
+    head), 16px in a line of text and 22px beside a head's name. It is a
+    button named "Supporter" (a pointer resting on it reads the word), and a
+    press opens a sheet titled Supporter: the mark, large, beside "Priya
+    Nair supports Ethogram." and the Support sheet's first words, then
+    Support the app for someone signed in who isn't a supporter, where
+    support is set up. To a supporter it reads "…, as you do." with Done; on
+    your own badge "You support Ethogram. Thank you." with Your support,
+    which opens the Support sheet; signed out, Done alone. Where the name
+    sits inside a link (a leaderboard row) the mark is not a button.
+  - **The Support sheet** (D-47) opens on how the app is paid for, for
+    everyone: "Ethogram is paid for by the people who use it, not by ads or
+    by selling your data." Never "No ads" up front or among what support
+    gives, which reads as something support buys. Then one sunken card in
+    two parts. **Free**: the same slots and line as the card. **With
+    support**: what support gives as ticked lines ("As many active trackers
+    and custom boards as you like", only where something is limited; "A
+    supporter badge beside your name"), and under them a row across the
+    card with your own picture, your name with the badge after it and your
+    handle, as a feed card prints you (decoration: the line over it says it).
+    Then the plans as a radio group
+    of choice cards, each the price in words ("$5 a month", "$50 a year")
+    with what a year saves as its badge ("2 months free" where it is whole
+    months, else "Save 14%"), Monthly chosen; one line under them ("Stop any
+    time in Settings.", with "Tax may be added at checkout." unless the
+    price holds its tax); and one ink button naming what it does, "Support
+    for $5 a month". There is no Not now: the X closes it. An amount wears
+    its currency's plain symbol ("$5", never "US$5"), in the reader's own
+    digits and order, with cents only where there are some. Where the prices
+    couldn't be read the plans say Monthly and Yearly, the button "Support
+    monthly", and the line "Checkout shows the price before you pay, and you
+    can stop any time." Patreon, where it is set up beside Stripe, is a text
+    link under the plans ("Or support on Patreon"); alone, it is the button.
+    For 30 days after support ends the sheet gives the day the limits apply
+    from, over the card. Offline the button is off and a line says why.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -2806,7 +2863,8 @@ accessibility, product and privacy, a first-time user) led to:
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
 15. **You's rows beyond D16.** You adds rows D16 doesn't draw: Private spaces
     (where spaces work), Theme, Units, Keyboard shortcuts (§10.8),
-    Notifications, Support the app (where it is set up, or you support it),
+    Notifications, Support the app (a supporter's row; for everyone else it
+    is the Support card over the rows, §10.52),
     You were invited (while an invite waits), Invite friends and Sign out,
     then an All settings link. Pause check-ins and Show my streak come with
     the first check-in. **Units** (D-24, P8.1; not drawn) sits under Theme
@@ -3339,11 +3397,11 @@ accessibility, product and privacy, a first-time user) led to:
     - **Which trackers stay usable** is by age alone, so using a newer one
       means archiving older ones. Nothing lets you pick, which would take a
       record of its own.
-    - **The price isn't on the sheet.** Checkout shows it before anyone pays.
     - **No notice when a limit starts to apply** to an account already past
-      it: its trackers say so where they are, and nothing else does.
-    - **The end of support** is said on the Support sheet alone in those 30
-      days.
+      it: its trackers say so where they are, and the Support card on You
+      and Settings counts them (§10.52); nothing else does.
+    - **The end of support** is said on the Support sheet and the Support
+      card in those 30 days, nowhere else.
     - **Group size** (D-43, "Open").
 44. **Link previews** (§6; D-44). No artboard: the owner picked the Board
     from three drawn options, and the cards are made of the board's tiles.
@@ -3564,6 +3622,48 @@ accessibility, product and privacy, a first-time user) led to:
       `nav.js#useBack`, as before.
     - **Not in the iOS app** (iOS spec 00, I-145): its bell still opens
       Notifications on the You tab, and Back there still shows You.
+52. **Support the app: the card, the link and the sheet** (§6 "Free limits
+    and Support the app"; D-47; the owner, 2027-01-01, from a phone shot of
+    the old sheet: the link was buried under Settings, and the sheet had no
+    price and little to look at). No artboard draws any of it. D16 has no
+    card under the badges and DD1, DD3 and DD5 no link over the sidebar's
+    account; both are additions. What it leaves open:
+    - **The words** (`utils/supportPitch.js`) are a first draft. The owner
+      read the first words once and had them changed (they opened on "No
+      ads", which read as a perk); "not by ads or by selling your data"
+      stands on the privacy policy ("We don’t sell your data, show ads"), and
+      `check-support` fails if that line leaves the policy. "Paid for by the
+      people who use it" says how the app means to pay its way, before
+      anyone has paid.
+    - **The price is Stripe's own**, the amount and currency of the two
+      prices the backend is set to, read at most every ten minutes. Where
+      Stripe's Checkout shows a local currency (Adaptive Pricing) or adds
+      tax, the amount paid can differ from the one on the button; the line
+      under the plans says tax may be added, and nothing says a currency may
+      change. A price the sheet can't say in a few words (tiered, metered,
+      pay what you want, archived) is left to Checkout, as before.
+    - **Monthly is chosen first**, the smaller ask. Nothing remembers a pick.
+    - **No link on a phone outside You and Settings.** The tab bar has four
+      places and Home says nothing about support (D-43: nothing while there
+      is room), so on a phone the card on You is the way in.
+    - **The card shows to everyone who isn't a supporter**, with room or
+      without, every time You opens. Nothing dismisses it.
+    - **With no free limits** (the server sends none) the card has no slots
+      and the sheet's card only the badge: there is less to show.
+    - **The badge is a mark** where the build had D15-sized chip with the
+      heart and the word (the owner, 2027-01-01: "more like a badge", with a
+      sheet behind it). No artboard draws a supporter badge at all. On a
+      profile it moved from the chip row to after the name.
+    - **Hovering says the word, a press opens the sheet.** The owner asked
+      for the sheet on a hover or a tap; a dialog that opens on hover would
+      open each time the pointer crosses a feed, so on hover it is the
+      browser's own tooltip, which waits a moment and doesn't show on touch.
+    - **A leaderboard row's mark isn't pressable**, since the row is a link:
+      the sheet is a press away on the profile.
+    - **Seen only in the harness**, with sample prices (`--prices`), never
+      against a real Stripe account.
+    - **Not in the iOS app** (iOS spec 00, I-146), whose sheet has StoreKit's
+      prices, whose row stays where it was and whose badge is still the chip.
 53. **What the private space keeps** (D-48, the owner, 2027-01-01). Not drawn.
     What each surface says and does:
     - **A check-in's setup** (D12) has Who can see it after the name, only
