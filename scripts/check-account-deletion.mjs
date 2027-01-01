@@ -757,13 +757,16 @@ async function lists(app) {
   await check('every key the app hands to storage is in the device’s table', () => {
     const lost = []
     for (const [p, t] of texts) {
-      const calls = [...t.matchAll(/\??\.(?:getItem|setItem|removeItem)\(\s*(`[^`]*`|'[^']*'|"[^"]*"|\$\{|[\w$.]+)/g), ...t.matchAll(/indexedDB\.open\(\s*([\w$.]+|'[^']*')/g)]
+      const calls = [...t.matchAll(/\??\.(?:getItem|setItem|removeItem)\(\s*(`[^`]*`|'[^']*'|"[^"]*"|\$\{(?:JSON\.stringify\(\s*[\w$]+)?|[\w$.]+)/g), ...t.matchAll(/indexedDB\.open\(\s*([\w$.]+|'[^']*')/g)]
       for (const [, arg] of calls) {
         if (/^['"`]/.test(arg)) {
           literals(`${arg}`).forEach((k) => used.add(k))
           continue
         }
-        const root = arg === '${' ? 'THEME_KEY' : arg.split('.')[0]
+        // A key written into a script's own text (index.html's pre-paint
+        // scripts, app/theme.js and app/splash.js): the name it is given by.
+        const written = /^\$\{(?:JSON\.stringify\(\s*([\w$]+))?$/.exec(arg)
+        const root = written ? written[1] || 'THEME_KEY' : arg.split('.')[0]
         const names = HANDED_ON[`${p} ${root}`] || [root]
         for (const name of names) {
           const keys = literals(given(p, name))

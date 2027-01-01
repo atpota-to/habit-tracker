@@ -733,7 +733,8 @@ while a deletion waits, and the done page.
 The fake BFF holds `/oauth/session` open until the shot is taken, so the gate
 stays on `data-app="booting"`: for a returning user (the session hint is
 seeded) that is the shell's chrome around the loading screen
-(`data-screen="booting"`).
+(`data-screen="booting"`). It doesn't go with `--logged-out`; the splash a
+visitor's loading screen is, is shot with `--updating --logged-out`, below.
 
 ```
 node scripts/preview/shoot.mjs / --booting --size both --theme both
@@ -747,8 +748,9 @@ gate (`src/utils/updateGate.js`) holds the boot screen; the shot waits until
 it says "Updating the app" (after 1.5s; the gate's install budget, 10s, is
 the window). The gate's loop guard is cleared per document, so every target
 holds. Signed in, the shell's chrome around the page's loading shape, the
-words where its sync words go; with `--logged-out`, the plain page with the
-words centred. It doesn't go with `--all`.
+words where its sync words go; with `--logged-out`, the splash (the mark,
+the app's name, the words under it; still, since a run without `--motion`
+is under reduced motion). It doesn't go with `--all`.
 
 `--updating reload` goes on from there: once the words show, the fake
 worker's new build takes control (`controllerchange`), the gate reloads
@@ -765,6 +767,14 @@ says so). With `--motion`, the frames are timed from the reveal's start
 `--motion-rate` and shoot one job at a time so the frames land where they
 say. Without `--motion` the run shoots under reduced motion, as every run
 does, so there is no reveal and the app is drawn at once.
+
+With `--logged-out` the boot screen is the splash, and the harness can't
+show all of its hand-off: it runs the dev server, where the styles arrive
+with the app's code, so the splash `index.html` carries isn't drawn before
+that code as it is in a build (whose stylesheet is a `<link>`). The carried
+splash of the reloaded page and the splash before the app's code were
+checked against `vite build` served by `vite preview` (the plan's log for
+2027-01-01 says how).
 
 ```
 node scripts/preview/shoot.mjs / /profile detail:Run --updating --size both --theme both
