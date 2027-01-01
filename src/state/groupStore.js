@@ -407,15 +407,19 @@ function overtaken(part, ask) {
   return false
 }
 
-// Who confirmed, with what `out` says of these people (null: of everyone).
-function takeConfirmations(groupDid, out, dids, ask, patch = {}) {
+// Who is in this roster and wasn't in the one before it.
+const since = (roster, before) => (roster?.members || []).map((m) => m.did).filter((d) => !memberOf(before, d))
+
+// Who confirmed, with what `out` says of these people (null: of everyone, but
+// for the `missed`, let in after it was asked).
+function takeConfirmations(groupDid, out, dids, ask, patch = {}, missed = []) {
   const e = { ...state.groups[groupDid], ...patch }
-  const known = withConfirmations(e.confirmations, out, dids)
+  const known = withNewcomers(withConfirmations(e.confirmations, out, dids), missed)
   // Your own word is what your repo says when it is asked by name. Everyone's
   // is asked of those the group's host has heard from, and it may not have
   // heard from you yet.
   const mine = confirmedOf(e.confirmations, did)
-  if (confirmedAt.get(groupDid) > ask || (!dids && mine !== null && !(did in known.said))) known.said[did] = mine
+  if (confirmedAt.get(groupDid) > ask || (!dids && mine !== null && known.said[did] == null)) known.said[did] = mine
   const roster = withConfirmed(e.roster, known)
   patchGroup(groupDid, { ...patch, confirmations: known, roster, lastCount: memberCount({ roster, confirmations: known, lastCount: e.lastCount }) })
   if (state.mine.includes(groupDid)) writeCache()
@@ -442,8 +446,7 @@ export async function loadRoster(groupDid) {
     const roster = buildRoster(out?.records, groupDid)
     if (landed.get(`${groupDid} members`) < ask) {
       const e = state.groups[groupDid]
-      const since = roster.members.map((m) => m.did).filter((d) => !memberOf(e.roster, d))
-      patchGroup(groupDid, { confirmations: withNewcomers(e.confirmations, since) })
+      patchGroup(groupDid, { confirmations: withNewcomers(e.confirmations, since(roster, e.roster)) })
     }
     takeConfirmations(groupDid, out, [did], ask, { roster, rosterState: 'ready', trackerSpace: trackerSpaceOf(roster) })
     // You were let in since its page asked for the members.
@@ -461,11 +464,13 @@ export async function loadMembers(groupDid) {
   if (!client || !groupDid) return
   const g = gen
   const ask = ++asks
+  const before = state.groups[groupDid]?.roster
   patchGroup(groupDid, { membersState: membersRead(state.groups[groupDid]) ? 'ready' : 'loading' })
   try {
     const out = await svc.loadConfirmations(client, groupDid)
     if (g !== gen || overtaken(`${groupDid} members`, ask)) return
-    takeConfirmations(groupDid, out, null, ask, { membersState: 'ready', partial: !!out?.partial })
+    const missed = landed.get(`${groupDid} roster`) > ask ? since(state.groups[groupDid].roster, before) : []
+    takeConfirmations(groupDid, out, null, ask, { membersState: 'ready', partial: !!out?.partial }, missed)
   } catch (e) {
     if (g === gen) patchGroup(groupDid, { membersState: closedTo(e) ? 'closed' : 'error' })
   }

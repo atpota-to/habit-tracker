@@ -666,6 +666,17 @@ else {
     eq([said()[3], A.memberCount(d.of(G))], [['jonas', true], 3])
     await d.S.admit(G, 'did:plc:new')
     eq(said()[4], ['new', false], 'let in from here')
+    // Let in while everyone was being asked, and seen by then.
+    let go
+    w.hold = () => new Promise((r) => (go = r))
+    const all = d.S.loadMembers(G)
+    w.hold = null
+    w.groups[G].members['did:plc:quick'] = ['member']
+    w.groups[G].confirmed.push('did:plc:quick')
+    await d.S.loadRoster(G)
+    go()
+    await all
+    eq([said().at(-1), said()[2]], [['quick', null], ['late', false]])
   })
 
   await check('of two reads, the one asked last stands, whichever lands last', async () => {
