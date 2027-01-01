@@ -213,6 +213,18 @@ and a day cleared of every record of it. Built on the web and in the MCP server
 (P33.1) and in the iOS app's core (P33.2), which a Mac has still to build and
 show (P33.3). What it leaves open is spec §10.67.
 
+**Phase 34** (2027-01-01) is D-60, the owner's ask: a Feedback board, as
+Anisota has, where people send bugs and suggestions, vote and reply, and the
+owner and the moderators set a status, pin, hide and close replies. It is in
+userinput.app's `app.userinput.*` records, each in its author's repo; nothing
+of ours keeps a copy. Built on the web and in the backend's scopes (P34.1 to
+P34.3). **Two steps are the owner's before anyone can use it** (P34.4,
+`docs/FEEDBACK.md`): the backend has to be deployed so its client metadata
+declares the new scopes, and the app's own account has to open Feedback once
+and press Set up feedback. No real record has been written yet (P34.5); what
+it leaves open is spec §10.68. Not in the iOS app (P34.6, iOS spec 00's
+I-161).
+
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -1531,6 +1543,56 @@ Nothing is stored and nothing server side changed.
   already.
 - [ ] **P33.3** On a Mac: build the app, and look at Friends and a profile
   with two sessions of one timer in a sitting.
+
+## Phase 34 · Feedback (D-60)
+
+No artboard (spec §6 "Feedback", §10.68). No lexicon, SQL or consumer change:
+the records are userinput.app's, and the only server change is the list of
+scopes the backend declares.
+
+- [x] **P34.1** The model, the service and the store. `constants/feedback.js`
+  (the nine collections, the board's owner and fixed key, who writes what,
+  the two public services), `utils/feedback.js` (pure: the records, the
+  statuses, who moderates and what counts, the board's and a thread's views,
+  the form's blockers, every word), `services/feedbackService.js` (the reads
+  from the owner's, the moderators' and your own host, the link index and the
+  record cache; the writes, over the network) and `state/feedbackStore.js`
+  (in memory, one entry an account; votes shown at once and put back on a
+  failure; a moderator's and the owner's writes refused for anyone else).
+  Architecture rule 25.
+- [x] **P34.2** The screens (`screens/feedback/`): the board at `/feedback`
+  (Top, New, Yours; Kind and Show; the vote; a moderator's status select on
+  each row with Undo), one piece of feedback at `/feedback/:did/:rkey` (its
+  status, the vote, the replies, More), Send feedback and Edit feedback as
+  an app overlay (`openFeedbackForm`), Set status and the owner's Moderators
+  sheets, the Allow sheet before a first write. Settings' Feedback row,
+  Search and commands' "Feedback" and "Send feedback".
+- [x] **P34.3** Around it. `backend/lib/scopes.js`: `INTEGRATIONS.userinput`,
+  the nine collections declared and asked for by step-up, never at sign-in
+  (`check-oauth-scopes`). The privacy policy: a Feedback line, a sentence
+  under access to other apps' data, Microcosm under the services relied on;
+  `POLICY_DATE` and `TERMS_VERSION` as they were. Delete account's page says
+  feedback stays (`accountDeletion.js#staysLines`, the contract's §3.3 and
+  §13.1). `scripts/check-feedback.mjs` (the model, every record against the
+  lexicons copied into `scripts/fixtures/userinput/`, the store over fake
+  hosts) and the harness's `--feedback [mode]` (`scripts/preview/feedback.mjs`).
+- [ ] **P34.4** The owner's, before anyone can use it (`docs/FEEDBACK.md`):
+  (1) the backend deployed with this change (a push that changes
+  `backend/lib/` builds it), so the client metadata declares the nine
+  `repo:app.userinput.*` scopes; a host keeps the metadata about ten
+  minutes, so a first Allow right after may be refused once; (2) signed in
+  as `ethogram.app`, open Settings → Feedback and press Set up feedback;
+  (3) from that board's More → Moderators, add the accounts that should
+  moderate (your own).
+- [ ] **P34.5** Seen against the real services: a piece of feedback sent,
+  voted for and replied to from two accounts, a status set, the same board
+  opened in userinput.app. Nothing has met Constellation, Slingshot or a
+  real host's step-up for these collections yet.
+- [ ] **P34.6** iOS (iOS spec 00's I-161; default: not carried).
+- [ ] **P34.7** Left out, each a decision first (D-60's 12): pictures on
+  feedback, banning, what a duplicate is a duplicate of, a notification when
+  your feedback gets a status or a reply (nothing of ours indexes these
+  records), a way in from a phone's Home or You.
 
 ## Session log
 
