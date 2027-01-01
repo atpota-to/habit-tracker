@@ -166,7 +166,7 @@ function Progress({ leveling, earned, wear, wearing }) {
       />
       <ListRow
         as="div"
-        variant="card"
+        variant="filled"
         className={s.badgesRow}
         title={<span className={s.badgesTitle}>{badgesWord(earned.length)}</span>}
         leading={earned.length ? <BadgeStack ids={stackOrder(wear, wearing)} /> : <BadgeIcon id="firstSteps" locked />}
