@@ -4487,7 +4487,9 @@ accessibility, product and privacy, a first-time user) led to:
       narrow Next): its top row is a flow's, the segmented progress with "1
       of 3" as New tracker's, then Skip; the sync words are on their own
       line under it; the foot is one full-width button on every step, with
-      what is picked on the line over it. New group, one step, keeps its
+      what is picked on the line over it. Under 380px the name beside the
+      mark gives way (the mark and the Beta tag stay), so the bar keeps its
+      room. New group, one step, keeps its
       title alone: a bar with one segment says nothing.
     - **A profile's Share** (D15 drew a 48px round button beside a 52px
       Following with an 18px radius) is 52px with the same radius.
