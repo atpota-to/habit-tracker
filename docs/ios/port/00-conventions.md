@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-162 and I-166; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-162, I-166 and I-167; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -37,9 +37,9 @@ access, I-157 that of the web's Friends and Bluesky follows, I-158
 that of the web's challenges of nearly any kind, I-159 that of picking
 how a tile is drawn there, I-160 that of the consistency pass's Low
 findings, I-161 that of the web's feedback board, I-162 that of the
-web's New artists and New albums and I-166 that of the web's You as your
-profile (all twenty-two
-2027-01-01).
+web's sheet of what a friend logged, I-166 that of the web's You as your
+profile and I-167 that of the web's New artists and New albums (all
+twenty-three 2027-01-01).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -693,6 +693,14 @@ harness gained the variant `sittings`, so `export-trackerkit-data.mjs` wrote
 was edited on Linux: the package's suite ran there, no view changed, and the
 app was only parsed (`swiftc -frontend -parse`), not built, run or seen.
 
+**What a friend logged, as a sheet (2027-01-01; web D-62, plan P36.1, web spec
+§6 "What a friend logged", §10.72).** Not carried (I-162). On the web a press
+on a chip of a friend's card, on its note or on its route opens that log as a
+sheet: what was logged, About this tracker, the card's like and replies, and
+Track this too. 13's friend card draws its chips and notes as text. A feed
+item on the web carries its tracker's record for it (`trackerRecord`), which
+the app's `FeedItem` does not. No exporter reads any of it.
+
 **Who can see a check-in, on first run's last step (2027-01-01; web spec §6
 "First run, who can see a check-in", §10.48).** Carried but for the
 check-in's own row (C-321, I-153). The owner sent a phone shot of the web's
@@ -968,7 +976,7 @@ on Bluesky matches “x”."). The policy has a line for it, under January 3, th
 day's other changes had given it (`Terms.policyDate`, `terms.json`).
 
 **New artists and New albums, from the plays (2027-01-01; web D-45's 11, web
-plan P20.7).** Not carried (I-162). The web's catalogue of suggestions (05
+plan P20.7).** Not carried (I-167). The web's catalogue of suggestions (05
 §2.28a, C-314) has two more entries after Articles published: New artists and
 New albums, over the three collections Songs played reads, each a number
 tracker whose connection counts new values (`metric` `distinct`) of a name:
@@ -4174,11 +4182,14 @@ I-160**, under "The consistency pass's Low findings" at the end.
 **Raised by the web's feedback board (2027-01-01): I-161**, under
 "Feedback" at the end.
 
-**Raised by the web's New artists and New albums (2027-01-01): I-162**,
-under "New artists and New albums" at the end.
+**Raised by the web's sheet of what a friend logged (2027-01-01): I-162**,
+under "What a friend logged, as a sheet" at the end.
 
 **Raised by the web's You as your profile (2027-01-01): I-166**, under "You is
 your profile" at the end.
+
+**Raised by the web's New artists and New albums (2027-01-01): I-167**,
+under "New artists and New albums" at the end.
 
 **Copy, identity, accounts**
 
@@ -5675,23 +5686,15 @@ your profile" at the end.
   App review: a place to report what other people wrote is already the
   app's own report sheet. Touches 02, 06, 12.
 
-**New artists and New albums** (web D-45's 11, web plan P20.7, 2027-01-01)
+**What a friend logged, as a sheet** (web plan P36.1, D-62, web spec §6 and
+§10.72, 2027-01-01)
 
-- **I-162 The web suggests New artists and New albums, and the app
-  doesn't.** Two more rows under From your other apps on the web, in first
-  run and in New tracker, for an account with recent teal.fm plays or
-  Rocksky scrobbles: each makes a number tracker counting the names in those
-  plays the first time each shows up (the front matter has the fields).
-  Options: (a) carry it: two entries in `AppSuggestions.catalogue`, a
-  metric on `Entry` and a field on `Source`, two more cases of
-  `AppSuggestion.Key` (and every `switch` over it), a reading that counts
-  different names through `Connections`' own counting, `tracked` by the way
-  of counting and the field, the web's `sameIdea` where `FirstRunState`
-  filters More ideas, and, in `export-trackerkit-data.mjs`'s first-run
-  scenarios, plays that name artists and albums, so `Fixtures/first-run.json`
-  holds the web's answers for them; (b) leave the app with six. **Default:
-  (a)** when a session next carries the web's changes, built and seen on a
-  Mac; (b) until then. Touches 05, 11, 12.
+- **I-162 A press on what a friend logged.** On the web it opens a sheet with
+  the log in full, the tracker's details, the like and replies, and Track this
+  too. In the app a friend's card answers only its name, the like, Replies and
+  More. Options: (a) left so; (b) the same sheet, over the app's own friend
+  card and its Discover sheet, built and seen on a Mac. **Default: (a)**, until
+  it can be. Touches 06, 13.
 
 **You is your profile** (web D-63, web spec §10.73, 2027-01-01)
 
@@ -5709,6 +5712,24 @@ your profile" at the end.
   owner asked of the web. Touches 13 §5, §13.2, §13.3, 22. I-162 to I-165
   were left to the web's branches open that day.
 
+**New artists and New albums** (web D-45's 11, web plan P20.7, 2027-01-01)
+
+- **I-167 The web suggests New artists and New albums, and the app
+  doesn't.** Two more rows under From your other apps on the web, in first
+  run and in New tracker, for an account with recent teal.fm plays or
+  Rocksky scrobbles: each makes a number tracker counting the names in those
+  plays the first time each shows up (the front matter has the fields).
+  Options: (a) carry it: two entries in `AppSuggestions.catalogue`, a
+  metric on `Entry` and a field on `Source`, two more cases of
+  `AppSuggestion.Key` (and every `switch` over it), a reading that counts
+  different names through `Connections`' own counting, `tracked` by the way
+  of counting and the field, the web's `sameIdea` where `FirstRunState`
+  filters More ideas, and, in `export-trackerkit-data.mjs`'s first-run
+  scenarios, plays that name artists and albums, so `Fixtures/first-run.json`
+  holds the web's answers for them; (b) leave the app with six. **Default:
+  (a)** when a session next carries the web's changes, built and seen on a
+  Mac; (b) until then. Touches 05, 11, 12.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5723,13 +5744,14 @@ your profile" at the end.
 
 **New artists and New albums (2027-01-01; web D-45's 11, web plan P20.7).**
 The front matter says what the web changed and that none of it is carried.
-§8: I-162 new (written as I-161, which `main` gave to the feedback board).
+§8: I-167 new (written as I-161, then I-162: `main` gave them to the feedback
+board and to what a friend logged).
 No spec is edited: 05 §2.28a describes what the app does,
 which is the web before this. `export-trackerkit-data.mjs` was run and wrote
 nothing (143 files: the first-run oracle's plays name no artist or album),
 and no Swift changed or was compiled. The next free numbers are 325 for a
-ruling (`main` took C-323 and C-324 meanwhile) and 167 for an owner
-question (163 to 165 are the open branches' to take).
+ruling (`main` took C-323 and C-324 meanwhile) and 168 for an owner
+question.
 
 **You is your profile (2027-01-01; web D-63, web plan P37.1).** The front
 matter says what the web changed and that none of it is carried. §8: I-166

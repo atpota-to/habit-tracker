@@ -95,7 +95,7 @@ export { default as Ledger } from './Ledger.jsx'
 export { default as TrackerRow } from './TrackerRow.jsx'
 
 // Friends and You
-export { default as FeedCard, FeedReplies } from './FeedCard.jsx'
+export { default as FeedCard, FeedLike, FeedReplies } from './FeedCard.jsx'
 export { default as Standings } from './Standings.jsx'
 export { default as LevelCard } from './LevelCard.jsx'
 
