@@ -132,7 +132,7 @@ elsewhere · 12 owner questions · verification log.
 | `src/services/supporterService.js` | `startCheckout`, `openBillingPortal`, `fetchSupportInfo` (`ok:false` = unknown), `readSupporterSet` (strict) |
 | `src/hooks/useSupportInfo.js`, `useSupportReturn.js`, `useSupporters.js` | one shared reading, 3 s re-read, 3/8/15 s re-check after checkout; the return toast; the batched badge cache (5 min TTL) |
 | `src/screens/settings/SettingsRows.jsx` | the `Support the app` row and sheet: `You’re a supporter. Thank you.` / the pitch; `Monthly`, `Yearly`, `On Patreon`; `Manage your support` or `Manage on Patreon`; `Checkout shows the price before you pay, and you can stop any time.`; `You’re offline. Supporting needs a connection.`; the foot `Done` for a supporter, else `Not now` (never `Close`: the sheet's × has that name); the row, like every row that opens a sheet, says it opens a dialog (`aria-haspopup="dialog"`) |
-| `src/screens/you/SupporterBadge.jsx` | the heart chip, `.sm` 28 pt and `.xs` 22 pt, never coloured; its name is its word, `Supporter`, and beside a name (`.xs`) a hidden ` · ` makes the heading or row that holds it read `Mira Okafor · Supporter` |
+| `src/screens/you/SupporterBadge.jsx` | the heart chip, `.sm` 28 pt and `.xs` 22 pt, never coloured; its name is its word, `Supporter`, and beside a name (`.xs`) a hidden ` · ` makes the heading or row that holds it read `Mira Okafor · Supporter`; since 2027-01-01 the web's is a mark with no word that opens a sheet (web D-47), which the app doesn't carry (00's I-146) |
 
 No migration after 016 touches the supporters table.
 
@@ -3711,6 +3711,14 @@ payment, cancel at least a day before it renews.` Offline line = `You’re
 offline. Supporting needs a connection.` (web, verbatim), shown, with every
 action disabled, whenever the state has an action or the link row (never on
 a state with nothing to press, as the web).
+
+Since 2027-01-01 the web's sheet no longer prints the pitch or the `Without
+it` sentence: it opens on `Ethogram is paid for by the people who use it,
+not by ads or by selling your data.`, shows what is free and what support
+gives as a card, and puts Stripe's price on each plan and on its one button
+(web D-47, `src/utils/supportPitch.js`). `limits.js#supportWords` and
+`withoutSupportWords` still answer the sentences quoted above, so the
+fixture holds and the app's sheet says what it said (00's I-146).
 
 Copy check (§6.8 `copyRules`): sentence case, no exclamation marks, no em or
 en dashes, "private" and "encrypted" never appear (no space is involved),

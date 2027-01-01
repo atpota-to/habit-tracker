@@ -4,6 +4,7 @@
 // off checkout/portal via form POST and reads status via the session token.
 
 import { supabase } from './supabase.js'
+import { cleanPrices } from '../utils/supportPitch.js'
 
 const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL || '').replace(/\/+$/, '')
 const SUPPORTER_TABLE = 'trackerapp_supporters'
@@ -74,10 +75,14 @@ export async function openBillingPortal(oauthClient) {
 // null when it couldn't be read or the backend is too old to say.
 // `limits` is what the app allows without supporting it (D-43), and
 // `supporter.endedAt` when support that is over ended (utils/limits.js).
+// `prices` is what the plans cost at Stripe now, `{ monthly, yearly }` as
+// utils/supportPitch.js#cleanPrices reads them, or null when the backend sent
+// none (an older one, Stripe not set up, a failed read): the Support sheet
+// then says that Checkout shows the price.
 export async function fetchSupportInfo(oauthClient) {
   await oauthClient?.settled?.() // a launch may still be asking about the session
   const token = oauthClient?.sessionToken
-  const unknown = { ok: false, supporter: null, stripeConfigured: null, billing: null, limits: null }
+  const unknown = { ok: false, supporter: null, stripeConfigured: null, billing: null, limits: null, prices: null }
   if (!BACKEND_URL || !token) return unknown
   try {
     const res = await fetch(`${BACKEND_URL}/api/stripe/status`, {
@@ -92,6 +97,7 @@ export async function fetchSupportInfo(oauthClient) {
       stripeConfigured: typeof data.stripeConfigured === 'boolean' ? data.stripeConfigured : null,
       billing: Array.isArray(data.billing) ? data.billing : null,
       limits: data.limits || null,
+      prices: cleanPrices(data.prices),
     }
   } catch {
     return unknown

@@ -1706,9 +1706,15 @@ queues, sends or reads anything of an account.
 heard its session stands; rejects signed out or with the session over),
 `openBillingPortal(oauthClient)` (the same, of the session token alone),
 `fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources, endedAt } | null,
-stripeConfigured: bool | null, limits: { trackers, boards } | null }` (never throws; `ok: false` with both unknown
+stripeConfigured: bool | null, limits: { trackers, boards } | null, prices: { monthly?, yearly? } | null }`
+(never throws; `ok: false` with both unknown
 when it couldn't ask; `hooks/useSupportInfo.js`, whose two trips to Stripe go
-on `useAuth().mayLeave()`: §2.1). `supporter` is the union of
+on `useAuth().mayLeave()`: §2.1). `prices` (D-47) is what the two plans cost,
+read from Stripe by the backend and kept there ten minutes: only the plans
+that have a price id are keys, each `{ amount (minor units), currency,
+interval, count, taxIncluded }`, or null for one Stripe didn't answer for or
+that can't be said in a few words; the whole is null where Stripe can't take
+a payment. A failed read keeps the prices last heard. `supporter` is the union of
 every provider (`sql/027`, `docs/SUPPORTERS.md`): `source` the newest that
 counts (`stripe`, `apple` or `patreon`), `sources` all that count now.
 Show Stripe when `stripeEnabled && stripeConfigured !== false`. What the
@@ -1736,6 +1742,23 @@ more can be made (null for no limit) and `past` how many trackers are over.
 `utils/limits.js` has the rules and the words, `screens/shared/LimitNote.jsx`
 draws one with Support the app beside it, and `app/overlays.js#openSupport`
 opens the sheet (`screens/settings/SupportSheet.jsx`).
+Where support is offered and what its pitch says (D-47) is
+`utils/supportPitch.js` (pure; `check-support`): `plansOffered`, `firstPlan`,
+`amountWords` ("$5"), `priceWords`, `planChoices`, `supportButtonWords`,
+`checkoutNote`, `usageOf` and `usageWords` (the trackers and boards in use
+against the limits), `supportPoints`, `supportCard`, `supportPlaces` (`{
+supporter, card, row }`: who is shown the card and the sidebar's link, who
+the row) and `supporterSheetWords` (the sheet behind a supporter badge).
+`hooks/useSupportInfo.js#useSupportReading()` is the shared reading with no
+read of its own, for what is drawn on every page; `hooks/useSupportPitch.js`
+has `useSupportPlaces()` over it (the shell's link, the settings rows, the
+badge's sheet: no request, nothing from the tracker store) and
+`useSupportPitch()` (the card and the sheet: the reading, the kept limits,
+the usage and the prices). `screens/you/SupportCard.jsx` is the card on You
+and Settings, `screens/shared/TrackerSlots.jsx` its row of slots, and
+`app/overlays.js#openSupporter({ name, own })` opens
+`screens/you/SupporterSheet.jsx` from a press on the supporter mark
+(`screens/you/SupporterBadge.jsx`), signed out too.
 `readSupporterSet(dids)` → `Set<did>` \| null (from the public
 `trackerapp_supporters` view, `did` and `status` only; null: couldn't ask; the badge
 beside names reads it through `hooks/useSupporters.js`;
@@ -2502,6 +2525,8 @@ Drawn by the shell rather than mounted at the root:
 | `app/useFocusClear.js` (`useFocusClear(boxes, on)`, `inFixed(el)`; in RunningClock and the Toaster) | while `on`, a control that takes keyboard focus (`:focus-visible`) under one of `boxes()` (the clock strip; the toasts that stay) is scrolled clear of it with a 24px gap, whatever scroll padding its page set (WCAG 2.4.11). A box in the top half of the window leaves the control below it, one in the bottom half above it; a control inside something fixed or sticky (the tab bar, a sticky foot, a sheet) is left alone (`inFixed`) |
 | `app/SyncStatus.jsx` over `app/syncWords.js` | "Offline" / "Offline · 3 changes to sync", "Can’t reach the server" (`useAuth().offline`; with the same count), "Syncing" / "Syncing 3 changes", "3 changes to sync", nothing when synced; under the account in the sidebar; on a phone its own line under a tab page's title (in the back row on a sub-page), and under a flow's bar at both sizes. Those in-page placements draw offline and unreachable at once and the online words only once `waited`, so a write that lands never moves the page (spec §10.5). Signed out it draws nothing, wherever a screen places it: its words are about your changes |
 | the notifications badge | `unreadCount` on the You tab (Shell; `ui/shell/navIcons.jsx#badgeText` caps it at `99+`; the link's name adds ", 5 new notifications", read with a space before the comma: spec §10.25), and on the Notifications row in settings |
+| the lit tab | `app/nav.js#placeOf(location, me)` (Shell; `viewTransitions.js` hands it to `pageTransition.js#transitionFor` as `place`): the place a page is shown in, its address's (`tabForPath`) except a page under You that Home's own page opened, which stays in Home until you go back (spec §10.51). `nav.js#openerOf(location)` is the page that opened it, a `YOU_PARENTS` key (`home`, `you`, `settings`: each an address and a word), from the link's `state.from` while the app pushed the page (`isPushed`) |
+| `hooks/useYouBack.js` (`useYouBack(fallback)`, `backParent(location, fallback)` → `{ parent, pushed, named }`, `FromHomeLink`, `FromYouLink`, `FromSettingsLink`, `BACK_WORD`) | the way back of a page under You (Notifications, Check-ins, Achievements, Blocked accounts, Private spaces, Invite friends, Delete account): `nav.js#useBack` to the parent, worded by where the page was opened. Pushed from a parent the link named: its word ("Home", "You", "Settings"), and Back pops. Pushed from anywhere else: "Back" (`plain`), and Back pops. Not pushed: the fallback parent's word, and that parent takes the page's place. The links that open these pages say where they are (`linkAs={FromHomeLink}` on Home's bell and its paused check-ins row, `FromYouLink` and `FromSettingsLink` on the rows); code asks `nav.js#fromHere()` (`openNotifications`, `openAchievements`, `openCheckins`, `openSpaces`, `openInvites`, `openBlockedAccounts`) |
 | `hooks/useSupportReturn.js` | the Stripe return, mounted by `screens/settings/Settings.jsx` (§3.11) |
 
 ### 5.4 Theme (D-5)
@@ -2717,7 +2742,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/profile/:actor`, `/profile/:actor/:tab` | someone's profile (`:actor` is a DID or a handle; tabs in `utils/friendsProfile.js#PROFILE_TABS`, with `followers` and `following`) | Shell |
 | `/profile/:actor/:nsid/:rkey/*` and `/space/:authority/:type/:skey/:did/:nsid/:rkey/*` | `app/RecordRoute.jsx` by `app/nav.js#recordTarget`: a tracker's page (`/history` its history, `/log` the page with the log sheet open, `/edit[/:section]` its settings), a challenge, an entry (the activity page), a folder (its area's page, `screens/area/Area.jsx`, D-27; someone else's opens their profile, and a folder with a suffix or in the `/space/…` form is not found), else not found; someone else's tracker read-only through `getRecordFromPds` | Shell |
 | `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/settings/delete-account` | Settings and its pages | Shell |
-| `/notifications`, `/achievements`, `/leaderboard` | the pages under You | Shell |
+| `/notifications`, `/achievements`, `/leaderboard` | the pages under You (shown in Home while Home's page opened them: `nav.js#placeOf`, spec §10.51) | Shell |
 | `/sign-in`, `/create-account` | signed in, redirect to `/` (OAuth lands on the address sign-in started from) | |
 | anything else | NotFound | Shell |
 
@@ -3252,7 +3277,7 @@ before.
 | Capability | Calls | Mode |
 |---|---|---|
 | Profile head, edit profile (picture, name, About you, import from Bluesky) | `effectiveProfile`, `saveProfile`, `uploadBlobImage` (NET), `importBskyProfile` (NET); `hooks/useProfileDraft.js` (`you/EditProfile.jsx`) | OFF, NET |
-| Your own supporter badge beside your name | `hooks/useSupporters.js#useIsSupporter`, `useSupportInfo` | AV, BFF |
+| Your own supporter badge beside your name (a mark; a press opens what it means, `openSupporter`) | `hooks/useSupporters.js#useIsSupporter`, `useSupportInfo` | AV, BFF |
 | Level card with your check-in streak, badges (on desktop in a rail beside Settings) | `useLeveling`, `hooks/useYouStreak.js`, `hooks/useYouRail.js`; `utils/youSettings.js#levelCardProps`, `badgeGallery`, `streakNote` | OFF |
 | The check-in summary: what it earned ("36 XP", "140 to level 8"), under the streak; nothing when it earned nothing (D-46) | `CheckinDone.jsx`: `leveling.js#checkinXp`, `youSettings.js#earnedWords`, `useLeveling` |
 | Achievements: level, XP to next, badges, equip, how XP was earned | `useLeveling`, `youSettings.js` (`levelCardProps`, `badgeGallery(earnedIds, equipped, stats)`, `xpRows`, `reachedCut`, `xpDifferenceWords`), `equipBadge`, `BADGES`; someone else's level words `levelText.js#levelWords` | OFF |
@@ -3271,7 +3296,7 @@ before.
 | Bluesky follows and blocks (Settings only, once the AppView can count them; D-36) | `settings/BskyGraphSheet.jsx`, `shared/BskyGraphChoice.jsx`, `hooks/useBskyGraph.js` (§3.18a), `setBskyGraph` (§2.15), `bskyGraph.js#graphWord` | PDS, AV, OFF |
 | Private spaces and groups (`/settings/spaces`: which gate failed, check again, your personal space and its trackers, and the forms whose private columns it keeps, each opening its tracker (Ride, "Heart rate"; P8.3), or a workout's private routes (Cycling, "Routes"; P8.6), counted in the head "2 trackers and 3 columns", "Routes of 1 workout", your groups) | §2.20; `settings/Spaces.jsx`, `hooks/useSpaceSettings.js`, `utils/spacesView.js` (`personalWords({ exists, count, columns, routes })`, `formsWithPrivateColumns`, `namesWords`, from `format.js`) | NET |
 | Auto-share switch for every tracker | `setAutoShareEnabled` | OFF |
-| Supporters: monthly or yearly checkout, manage, Patreon, status, return toast (P6.15) | §3.11; `hooks/useSupportInfo.js`, `useSupportReturn` | BFF |
+| Supporters: monthly or yearly checkout, manage, Patreon, status, return toast (P6.15); the Support card on You and Settings, the sidebar's link and the sheet's pitch with Stripe's prices (P18.8, D-47) | §3.11; `hooks/useSupportInfo.js`, `useSupportPitch.js`, `useSupportReturn`; `utils/supportPitch.js` | BFF |
 | Invites (`/settings/invites`): share or copy your link, post the invite, how many joined, the ladder; accept or decline an invite (P6.15) | `settings/Invites.jsx`: `hooks/useReferralStats.js` (`readReferralCount`), `utils/referrals.js#invitesModel`, `shareText#referralInvitePayload`, `openBskyCompose`, `screens/friends/share.js`; the invite prompt `hooks/useReferralInvite.js` (`settings/ReferralSheet.jsx`, first run's profile step): `acceptReferral`, `declineReferral`, `followUser` | AV, NET, OFF |
 | Download my data (P6.17) | `exportAllJson(state)` over `exportDocument` (every record kind; each entry its public record, the private parts in `entryParts`, P8.3), `downloadFile` | |
 | Agent access, a row on the Settings page opening `screens/settings/AgentSheet.jsx`: copy the instructions, download `SKILL.md`, how many trackers they name (never one in a space; the note says how many are left out); a form's private columns are named, with "leave them out" (P8.3) | `buildAgentInstructions`, `buildSkillFile` through `downloadFile`, `loggableTrackers`, `spaceTrackersLeftOut` with `utils/youSettings.js#agentSpaceWords`; `resolvePdsEndpoint` best effort, capped at 4 s (without it the file says how to resolve the PDS); `agentInstructions.js#privateColumns(t)` over `fieldPrivacy.js#privateFieldKeys` | PDS |
@@ -3397,7 +3422,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useUserProfile(did)`, `useProfiles(dids)` | the seven parallel reads, older paging, the count rules, the custom profile | `UserProfileBody.jsx` |
 | `useProfileDraft()` | avatar draft (`File`, `'remove'`, unchanged), preview URL lifecycle, upload on save, then `saveProfile` with null clears; whether there is a Bluesky profile to import, or that it wasn't read (Edit profile then says so, with Try again) | `EditProfileSheet.jsx`, `onboarding/ProfileStep.jsx` |
 | `useImageDrafts()` | `image/*` filter, cap 4 with a toast, object URLs created and revoked, alt text, online and agent gate | `LogComposerSheet.jsx`, `FormComposerSheet.jsx` |
-| `useSupportReturn()`, `useSupportInfo()` | `?support=` toast and strip; status with a 3 s re-check | `SupporterSection.jsx` |
+| `useSupportReturn()`, `useSupportInfo()` | `?support=` toast and strip; status with a 3 s re-check (`useSupportReading()`: the same reading, no read) | `SupporterSection.jsx` |
 | `useRemoteRecord(did, nsid, rkey)` | someone else's record, idle/loading/ready/missing/offline/failed with `retry` and `busy` (§6.6), never for spaces (`useSpaceRecord(uri)` has `retry` and `busy` too) | `RecordView.jsx` |
 | `useChallengeRecord(uri)` | local or `getRecordFromPds` | `ChallengeDetailSheet.jsx`, `ChallengesView.jsx` |
 | `useLeaderboard()` | `loadLeaderboard` and `getProfiles`; returns `failed` and `settled` | `LeaderboardView.jsx` |
