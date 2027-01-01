@@ -448,11 +448,16 @@ extension TrackerPage {
                          note: paced.flatMap { $0.isEmpty ? nil : $0 } ?? note)
     }
 
+    /// What a streak goal counts: "day", "week", "month".
+    static func streakPeriod(_ goal: Goal?) -> String {
+        let cadence = goal?.raw["cadence"]?.objectValue?["frequency"]
+        return Analytics.truthyString(cadence).flatMap { Metrics.periodLabel[$0] } ?? "day"
+    }
+
     private static func streakHero(_ entries: [EntryRef], _ amount: PageAmount, today: Double?, _ input: String) -> HeroModel {
         let t = amount.tracker, page = amount.reader
         let n = page.goals.deriveGoalStatus(t, entries: entries, now: page.now).current ?? 0
-        let cadence = t.goal?.raw["cadence"]?.objectValue?["frequency"]
-        let word = Analytics.truthyString(cadence).flatMap { Metrics.periodLabel[$0] } ?? "day"
+        let word = streakPeriod(t.goal)
         let note = if input == "toggle" { (today ?? 0) >= 1 ? "Done today." : "Not done yet today." }
             else if let today { "\(amount.measured(today) ?? amount.withUnit(amount.full(today), of: today)) today." }
             else { "Nothing yet today." }

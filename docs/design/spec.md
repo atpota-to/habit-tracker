@@ -388,7 +388,9 @@ the mustard tint use `#A87508`. Dark values the spec didn't give were chosen
 in the tokens file (`--checkin-raised`, `--checkin-strip`, `--raised`,
 `--line-strong`, `--line-dash`, the label `--l-ink-deep`, `--l-mark`,
 `--l-soft`, `--l-mid` roles). The dashed "still to come" outline
-(`--line-dash`) is decorative and carries hidden text.
+(`--line-dash`) is decorative and carries hidden text. Every one of them is
+drawn by `ui/DashedOutline`: 1.5px, in short dashes counted to fit the box,
+never CSS's `dashed` border, whose dash each browser picks (§10.60).
 
 ## 4. Layout
 
@@ -564,7 +566,10 @@ artboard.
   workout, the last note for a list, a trend line for a measurement. D5, DD3.
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
   A tracker's own tile leads its name with the tracker's emoji (`mark`; the
-  artboards drew none), and its meta gives way before the name wraps.
+  artboards drew none), and its meta gives way before the name wraps. A name
+  of two lines is set 17px apart, so it reads as one name (§10.60). A yes or
+  no's streak reads "5 day streak" (week or month by its goal), not DD3's
+  "days running".
   Someone else's tracker's tile (Discover, a profile's Trackers) is laid out
   the same every time: the tracker's emoji on a 40px surface chip with the
   More menu level with it, its dots on the content's edge; the name as the
@@ -573,7 +578,9 @@ artboard.
 - `ProgressBar`: a bar toward a target. The label's solid on its tint (D6's
   head, DD3's inspector), ink (the level), white on a solid hero, and the
   tint tone for a bar on a tile: the label's mark on its soft track, no ring
-  (a metric's target, P8.2). D6, DD3, D16.
+  (a metric's target, P8.2). D6, DD3, D16. A `partial` is what is under way
+  and not yet counted, a lighter stretch after the fill (the books in
+  progress toward a goal that counts finished ones, P10.4; not drawn).
 - `Ledger`: the week as a real `<table>`, one row per tracker grouped by
   check-in, days across, a "This week" summary column. Cells are 32px: the
   value on the tint, a check, a note icon, an empty outline (nothing), or a
@@ -1136,7 +1143,16 @@ Just you).
     free-text Unit and How precise, as before. A dimension replaces both
     with a Unit select of that dimension's units (Distance: km, mi, m, yd),
     a field-look select in the free-text Unit's place with your system's
-    unit picked; the unit sets the places, so there is no How precise.
+    unit picked, and How precise beside it (D-54), as a typed unit has:
+    the unit's own places until you choose (5.2 for fl oz, 5.25 for km, 5
+    for ml), offering 5, 5.2 and 5.25, never finer than what is stored (ml,
+    g, mm and °F stop at 5.2). It is for reading and typing alone: no
+    figure already logged changes, so it carries no "fixed once you log".
+    Whole figures are typed on the number pad. Fewer places round the goal,
+    its checkpoints, a metric's target and the quick picks there and then,
+    in view before Save; a pick that rounds to 0 or to another pick goes.
+    It is kept when the unit changes, and is for the unit it was chosen in:
+    someone reading your fl oz in ml sees ml's own places.
     While a dimension is chosen and the tracker (or column) is not yet
     logged, the label reads "Measures · fixed once you log", as How precise
     does for a typed unit. A unit typed under Something else that the app
@@ -1148,12 +1164,13 @@ Just you).
   - **Locks.** What an amount measures is fixed once you log: How you log
     it shows "How it's logged" and "Measures · Distance" as two read rows
     over the one lock line ("Fixed once you log: 12 entries already use it.
-    Duplicate the tracker to start fresh."), then the open Unit select,
-    since the unit you read in never changes a stored figure. A free-text
+    Duplicate the tracker to start fresh."), then the open Unit select and
+    How precise, since neither changes a stored figure. A free-text
     amount with entries shows no Measures: it can't become measured.
-  - **Form columns.** A number column has the same Measures and Unit pair.
-    Once it holds data, Type and Measures are read rows over one lock line,
-    "Type and what it measures are fixed once you log", and its Unit stays
+  - **Form columns.** A number column has the same Measures, Unit and How
+    precise (a workout's columns don't: they are fixed). Once it holds data,
+    Type and Measures are read rows over one lock line, "Type and what it
+    measures are fixed once you log", and its Unit and How precise stay
     open. A total's dimension is worked out from its sum, never chosen: one
     measured column times columns or numbers that measure nothing (reps ×
     weight is a weight); anything else measures nothing. A duration column
@@ -2004,11 +2021,19 @@ Just you).
     whatever this tracker says.
   - **The page.** The head with no goal reads the year: "This year", "5",
     "books", "1 this month." ("Nothing finished yet.", "None finished this
-    month."; Films' "watched"); a goal's head is a number tracker's. The
+    month."; Films' "watched"); a goal's head is a number tracker's. On
+    your own Books page, once the shelf is read, the head also shows the
+    books in progress (P10.4): the figure stays the books finished ("0",
+    "of 24 books"), the bar carries what is read of the others as a
+    lighter stretch after its fill (ProgressBar's `partial`; a book 35%
+    read is 0.35 of a book, one with no place adds nothing, never past
+    the goal), and the note adds "1 in progress, 35% read." for one book
+    with a place, else "1 in progress." or "3 in progress.", with no goal
+    too ("Nothing finished yet. 1 in progress, 35% read."). The
     foot is "Add a book" or "Log a film". Under it, read from the app's
     records each time the page opens (never the outbox or the snapshot):
-    Books' shelf, Reading now (each row with "Page 120 of 272" and a bar, or
-    "Started 15 Oct"), Want to read, Finished ("Finished 7 Oct · 3½ stars"),
+    Books' shelf, Reading now (each row with "Page 120 of 272" or "35%
+    read" and a bar, or "Started 15 Oct"), Want to read, Finished ("Finished 7 Oct · 3½ stars"),
     Didn’t finish, then any other shelf as On your shelf, each heading with
     its count but Reading now; Films' Want to watch, then the diary by month
     ("16 Oct · Reviewed", "Seen before", the year and the director), its
@@ -2030,7 +2055,12 @@ Just you).
     cover, title and authors) over: Shelf (chip radios Reading, Want to
     read, Finished, Didn’t finish), Started and Finished (date fields,
     today at most, each shown by the shelf; moving a book to Finished fills
-    Finished with today), On page and Pages while reading, Your stars
+    Finished with today), while reading "Keep your place by" (chip radios
+    Percent and Page, P10.4: Percent is a Stepper, "Percent read", 0 to
+    100 in steps of 5, a typed figure kept as typed; Page is On page and
+    Pages; a new book and one with no page open by Percent, one with a
+    page by Page, and going to Percent with none fills it from the page),
+    Your stars
     (StarRating, with Clear), Review, "I own a copy", "Open in Bookhive",
     and the privacy sentence. The foot is Back and "Add to your shelf"; an
     open book's is Remove (asking "Remove Piranesi from your shelf?", "It
@@ -2038,8 +2068,11 @@ Just you).
     and Save. A book already on your shelf opens as yours, never a second
     record. Toasts: "Piranesi is on your shelf.", "Saved.", "Removed from
     your shelf." What stops a save is one line above the foot ("Choose a
-    shelf for it.", "The page is past the last one, 272.", "It finishes
-    before it starts.").
+    shelf for it.", "The page is past the last one, 272.", "The percent is
+    a whole number from 0 to 100.", "It finishes before it starts."). A
+    percent is saved as Bookhive's own `percent`; the book's pages stay,
+    and its page number goes only when its place moves from Page to
+    Percent.
   - **Logging a film.** "Log a film" opens the search ("Find a film", "A
     film’s title") over Wikidata's films with a TMDB id, rows "2016 · Denis
     Villeneuve" with "In your diary" or "On your watchlist". A film's form:
@@ -2798,6 +2831,15 @@ Just you).
   round its hit area: round the name alone it would cut into the meta line).
 - Text colours no lighter than `--faint` (5.1:1). `--icon-dim` is for icons only.
   Control boundaries at least 3:1 (§10.1).
+- A field's text is 16px or more on a phone. iOS Safari zooms the page in
+  when a field under 16px takes focus and leaves it zoomed, cut off at both
+  sides; the viewport tag is left alone, so pinch zoom stays. Fields are
+  `--fs-row` (16px) or larger as drawn. The three that aren't are 16px where
+  the main pointer is a finger (`@media (pointer: coarse)`), and as drawn
+  with a mouse: a feed card's reply field (15px), the small SearchField
+  (15px), and the amount a long figure shrinks to fit, which stops at 16px
+  everywhere. `scripts/design/check-field-zoom.mjs` reads every field's
+  size; not yet seen on an iPhone.
 - One `h1` per screen; a `main` landmark; labelled `nav`s; lists are lists;
   tabular data is a `table`; `aria-current` for the current page, step and row
   (in the tab bar and the sidebar `"page"` on a place's own page, `"true"` on
@@ -4418,3 +4460,51 @@ accessibility, product and privacy, a first-time user) led to:
     - **Not in the iOS app** (iOS spec 00, I-154): its feed drops the rows
       of a tracker that is gone or off your profile, not a deleted entry's,
       and a check-in taken off by itself keeps its card there.
+60. **Today on a board tile, its words and a name of two lines** (the owner,
+    2027-01-01, with a phone shot of the board holding two yes or no
+    trackers, "Leave home without phone" and "Walk", both at "0 days
+    running"). Three things, each against DD3 or what was built from it:
+    - **"Day streak", not "days running".** DD3's words read as a tracker
+      for running, beside Walk most of all. The tile now says what the
+      list's row, Home and the summary already said: "5 day streak", big
+      figure first, and "0 day streak" with none. It goes by the goal's
+      cadence (`boardTiles.js#streakPeriod`): a weekly goal's tile said
+      "days" over a count of weeks, and its row said "day" for a monthly
+      one. New tracker's preview and the app's own link card say it too. A
+      challenge's figure keeps "2 days in a row".
+    - **A name's two lines are 17px apart**, from 20 (15px type). The head's
+      padding gives back what one line loses, so a tile whose name fits on
+      one line didn't move.
+    - **Today, still to come, is drawn in fine dashes.** It was `2px dashed`,
+      which leaves the dash to the browser: about 6px each, so a day box 18
+      by 13 came out as four brackets. `ui/DashedOutline` draws the line
+      itself, 1.5px, a dash of about 2.7px and a gap of 1.9, and counts them
+      to the box (`ui/dashes.js`) so the last meets the first. Every mark of
+      a day still to come has it: the day box, tonight's bar, a rating not
+      given yet, the week ledger's cells. A supporter's open tracker slots
+      and a dart score's marks are other things and keep theirs.
+    What it leaves open:
+    - **Not seen in Safari**, where the old dashes were worst: only Chromium
+      was here to look with. The line is an SVG's, with its dashes as
+      numbers, which every browser draws the same way.
+    - **The brand kit's banners** (`scripts/brand/banners.mjs`) still say
+      "days running": pictures already in use elsewhere, left for the owner.
+61. **How precise a measured tracker is** (D-54, the owner, 2027-01-01).
+    Water in fl oz read "0.0" and took a tenth, with no way to say whole
+    ones, since the unit set the places (§6 "Units"). How precise now sits
+    beside Unit wherever a unit of a dimension is picked. What it leaves
+    open:
+    - **A total and a workout's columns have none.** A form's total keeps
+      its unit's own places ("82.5 kg" under a column in whole kg), and a
+      workout reads as its sport does (§6 "Workouts").
+    - **Worked-out figures follow it**, as they follow a typed unit's: an
+      average of whole kg reads "72 kg". A rate keeps a tenth ("0.4 kg a
+      week", To get there), since it is never logged, and so does what is
+      left where whole figures would print it as 0.
+    - **A chart's axis is its own**: its ticks may fall between whole
+      figures ("71.5").
+    - **Only 5, 5.2 and 5.25.** Steps of 5 or of 8 oz aren't offered; the
+      quick picks are for that.
+    - **Logged figures keep what they were**, so a day's 12.4 and 12.4 read
+      "12" each and "25" together.
+    - **Not in the iOS app** (iOS spec 00, I-155).

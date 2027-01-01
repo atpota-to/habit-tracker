@@ -1433,7 +1433,7 @@ from `boardTiles.js#tileModel`):
   of {target} {unit} today`; else `bars`, value today's (`{n}`) with note
   `Today. {total} {unit} this week`.
 - number · toggle: `boxes`; with a streak goal value `{n}` unit `day
-  running` / `days running`; else value `{kept}` unit `of {n} day(s)`.
+  streak` (`week streak`, `month streak` by its cadence); else value `{kept}` unit `of {n} day(s)`.
 - number · rating: `line`, meta `Average {3.3} · not rated today` (first
   letter capitalised), metaShort `Average {3.3}`, baseline at the mean,
   pending dot today when not rated.
@@ -5593,7 +5593,7 @@ The iPad rail (and the settings rail): heading `How it will look`.
   3. **The board tile**: in settings the real `tileModel`; from another app
      `autoPreviewTile` (value today, note `Today. {12 posts} in the last 7
      days` or `Today, its first day`, bars); else placeholders: yes/no `0`
-     `days in a row` (empty day boxes); count `0` `{glasses} today` (a ring
+     `day streak` (empty day boxes); count `0` `{glasses} today` (a ring
      against the day's target, else bars); amount `0` at its precision
      (`0`, `0.0`, …) + `{km} this week`;
      from another app before a preview `Fills in once it’s made`; Books

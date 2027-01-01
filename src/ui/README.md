@@ -250,7 +250,7 @@ Then read the PNGs and compare them with `docs/design/artboards/png/`.
 | `12-Fields` | Field, TextArea, SearchField and their states |
 | `13-Lists` | Avatar, Chip (editable, with the focus hand-off), ListRow (and a long handle in a 300px rail), Section, PageHeader (a cold shared link's `back.link` among the sub-page headers), SolidHero and SolidPanel (and the same link on the band), BackLink, Empty, Skeleton |
 | `14-Overlays` | Toast, Sheet (D4b built from DayPicker, AmountInput and PrivacyNote), Dialog, ResponsiveSheet, Menu (live and inline) |
-| `20-Data` | MiniBars, MiniLine, DayBoxes, Ring, TrendLine, MonthGrid, HBar, RouteLine (on a tile, on a page, small in a History row), ProgressBar (its tint tone on a tile and on each label, and a mark on a solid and on a panel), metric tiles on a Board (and loading) |
+| `20-Data` | MiniBars, MiniLine, DayBoxes, Ring, TrendLine, MonthGrid, HBar, RouteLine (on a tile, on a page, small in a History row), ProgressBar (its tint tone on a tile and on each label, a mark on a solid and on a panel, and a partial on both), metric tiles on a Board (and loading) |
 | `21-Tiles` | Tile on a Board (phone and desktop, with Select tools and the Inspector), someone else's tracker's tile (emoji, More, byline) with its action held and busy, Ledger in a Card, TrackerRow (and with its metrics), Disclosure |
 | `22-Checkin` | Progress, CheckinHero (every state), CheckinCatchUp, CheckinCard with each input, the DD2 desktop check-in with CheckinQueue and CheckinPanel, the inputs on a page, UndoStrip |
 | `23-Social` | FeedCard (with a Menu, with a public route as its `media`, and read only as a visitor sees it: the likes as a figure with Replies on a phone, both figures over a read-only thread on desktop), FeedReplies, Standings, LevelCard (link and button), Card |
@@ -473,7 +473,7 @@ A Field for more than a line. Spec 10.3 (the note card), D4b.
 #### SearchField (`SearchField.jsx`)
 A search box with its icon and an optional key hint. Artboards: D7, DD3, DD5.
 - Props: `forwardRef({ label = 'Search', size = 'md', kbd, onClear, value, className, placeholder, ...input })`; `size`: `'md'` 52 · `'sm'` 44
-- States: the `kbd` hint hides on focus, with a value (controlled or not) and on touch; with `onClear` and a value, a 44px Clear search button appears.
+- States: the `kbd` hint hides on focus, with a value (controlled or not) and on touch; with `onClear` and a value, a 44px Clear search button appears. `'sm'` is typed at 15px with a mouse and 16px on touch, so a phone doesn't zoom the page when it takes focus (spec §8).
 - Accessibility: `type="search"`, named by `label` (never the placeholder); Clear keeps focus in the field. The `/` shortcut belongs to the screen's keyboard layer.
 
 ### Lists, headers and states
@@ -518,7 +518,7 @@ The top of a page and its one `h1`. Artboards: D1, D4, D11, D12, D15, D16, DD3, 
 #### SolidHero, SolidPanel (`SolidHero.jsx`)
 The top of a tracker's or a challenge's page, in its colour. Artboards: D6, D13.
 - Props: `SolidHero({ color, back, backActions, eyebrow, eyebrowIcon, icon, title, headingLevel = 1, titleId, description, figureLabel, value, unit, aside, progress: { value, max, mark? }, note, className })`; `SolidPanel({ as = 'div', className, children, ...rest })`; `back` is PageHeader's (`{ label, href, onClick, linkAs, state, plain, link }` or a node): `back.link` is a text link in the on-solid colour, its words on the title's edge at both sizes
-- States: the band is the label's solid with on-solid words (`data-surface="solid"`): the back row and buttons, an eyebrow (D13 "Public challenge · 6 people"), a 44px wash circle with the icon (D6), the title (28/32; 30/36 from 1000px), the figure (56px; 62 from 1000px) with its unit or `aside` words, an on-solid ProgressBar (decorative; `progress.mark` draws its mark, D-30) and a note. The SolidPanel is a `--page` panel with a 32px top radius that rises over the band; from 1000px the band is a rounded card and the panel does not overlap.
+- States: the band is the label's solid with on-solid words (`data-surface="solid"`): the back row and buttons, an eyebrow (D13 "Public challenge · 6 people"), a 44px wash circle with the icon (D6), the title (28/32; 30/36 from 1000px), the figure (56px; 62 from 1000px) with its unit or `aside` words, an on-solid ProgressBar (decorative; `progress.mark` draws its mark, D-30, and `progress.partial` its partial, P10.4) and a note. The SolidPanel is a `--page` panel with a 32px top radius that rises over the band; from 1000px the band is a rounded card and the panel does not overlap.
 - Accessibility: the title is the page's heading; BackLink names itself "Back to Trackers".
 
 #### BackLink (`BackLink.jsx`)
@@ -579,20 +579,26 @@ Plain numbers in; colours from the nearest `data-label`. Every chart is
 `role="img"` with a text alternative: pass `label`, or one is composed from the
 data.
 
+#### DashedOutline (`DashedOutline.jsx`)
+The outline of something still to come: today's day box, tonight's bar, a rating not given yet, a ledger cell. Used by MiniBars, MiniLine, DayBoxes and Ledger; import it from the file (it is not in the barrel).
+- Props: `{ radius = 0 }`, the parent's corner in px (a circle's: half its side or more). It fills its parent, which is positioned, has no border of its own and sets the line's colour as `--dashes`.
+  - An SVG rect, 1.5px, its dashes counted to a whole number round the box (`dashes.js#dashesFor`, pure; `scripts/check-trackers.mjs`), so they are the same in every browser. Never a CSS `dashed` border for this: the browser picks its dash, about 6px at 2px wide, which is four of them round a day box. One `ResizeObserver` sizes them all.
+- Accessibility: `aria-hidden`; the chart or the cell says "not yet" in words.
+
 #### MiniBars (`charts/MiniBars.jsx`)
 A week of amounts as bars. Artboards: D5, DD3 "Run".
 - Props: `{ values: (number|null)[], labels, longLabels, todayIndex, pending = false, max, height = 56, fill = false, tone = 'tint', label, format = (v) => String(v), className }`
-  - `tone`: `'tint'` (a tile) · `'solid'` (a card) · `'dark'` (the check-in). An empty day is a 4px soft stub. `pending` draws today's dashed bar when today has no value: a number is the amount still to come, `true` is half height.
+  - `tone`: `'tint'` (a tile) · `'solid'` (a card) · `'dark'` (the check-in). An empty day is a 4px soft stub. `pending` draws today's dashed bar (DashedOutline) when today has no value: a number is the amount still to come, `true` is half height.
 
 #### MiniLine (`charts/MiniLine.jsx`)
 Ratings or scores as a line with dots. Artboards: D2 context, D5 and DD3 "Mood", DD2 side panel.
 - Props: `{ values: (number|null)[], labels, longLabels, todayIndex, min = 1, max = 5, pending = false, baseline, height = 64, tone = 'tint', label, format = (v) => String(v), className }`
-  - A `null` breaks the line; `pending` draws today's dashed hollow point; `baseline` a dashed reference line. SVG line with a non-scaling stroke; HTML dots stay round at any width.
+  - A `null` breaks the line; `pending` draws today's dashed hollow point (DashedOutline); `baseline` a dashed reference line. SVG line with a non-scaling stroke; HTML dots stay round at any width.
 
 #### DayBoxes (`charts/DayBoxes.jsx`)
 A yes/no streak as day boxes. Artboards: D5 "Meditate", DD3 "Stretch".
 - Props: `{ days: ('done'|'missed'|'pending'|'future'|'todo')[], columns = 7, size = 'md', tone = 'tint', label, noun, className }`; the composed text says "5 of 6 days done", or "steps" when any box is `todo` (`noun` overrides)
-  - Done is filled with `--l-mark`; missed is a 2px outline mixed from the mark (D5's weight, visible in dark); pending is dashed; future is a faint outline; `todo` is a soft filled box for project steps (D5 "Kitchen reno"). 14 days wrap to two rows; `size`: `'sm'` 13px · `'md'` 16px.
+  - Done is filled with `--l-mark`; missed is a 2px outline mixed from the mark (D5's weight, visible in dark); pending is dashed (DashedOutline); future is a faint outline; `todo` is a soft filled box for project steps (D5 "Kitchen reno"). 14 days wrap to two rows; `size`: `'sm'` 13px · `'md'` 16px.
 
 #### Ring (`charts/Ring.jsx`)
 A daily count against its target, "5/8". Artboards: D5, DD3 "Water".
@@ -666,7 +672,8 @@ Several running totals over the same days, one of them yours, against a dashed g
 
 #### ProgressBar (`ProgressBar.jsx`)
 A linear bar toward a goal. Artboards: D6 hero, DD3 inspector, D16 level; the tint tone has none (P8.2).
-- Props: `{ value = 0, max = 1, tone = 'label', size = 'md', label, valueText, mark, className }`
+- Props: `{ value = 0, max = 1, tone = 'label', size = 'md', label, valueText, mark, partial, className }`
+  - `partial`: an amount in the bar's own units that is under way and not yet counted, drawn under and past the fill as a lighter stretch (45% of the bar's colour over its track, in every tone), at least 6px past the fill and never past the end: what is read of the books in progress toward a goal that counts finished ones (P10.4, a Books tracker's head and the inspector's figure). Decorative: the note beside the bar says it, and `aria-valuenow` stays `value`.
   - `mark`: a share of the bar (0 to 1) where a 2px tick stands, reaching 4px past both edges and ringed in the surface it sits on, so it reads over the fill and the track: where the pace line toward a goal's date is today (D-30, a tracker's head and the inspector's figure). Decorative: the note beside the bar says the pace.
   - `tone`: `'label'` (the solid on its tint, with the ring) · `'ink'` (the level bar) · `'on-solid'` (white on a solid hero) · `'tint'` (a bar on a Tile, whose background is the tint the `'label'` track would vanish into: `--l-mark` on `--l-soft`, no ring; a metric's target on a tracker's page); `size`: `'md'` 10px · `'sm'` 8px.
 - Accessibility: with `label` it is `role="progressbar"` with `aria-valuenow` and `valueText`; without, `aria-hidden` (when the figures are printed beside it).
@@ -677,6 +684,7 @@ A linear bar toward a goal. Artboards: D6 hero, DD3 inspector, D16 level; the ti
 A board tile on the label's tint, drawn to fit what it tracks. Artboards: D5, DD3, D15.
 - Props: `Tile({ as = 'div', color, icon, mark, control, title, titleSize = 'md', offProfile = false, offProfileText = ', off your profile', meta, value, unit, valueSize = 'md', note, children, caption, byline, action, href, linkAs, onSelect, linkLabel, pressed, selected = false, size = 'md', span = 1, layout = 'column', className, ...rest })`; `TileSession({ when, rows })` (the last workout); `TileQuote({ text, when })` (the last note)
   - `children` is the one chart (MiniBars, Ring, DayBoxes, MiniLine, TrendLine, HBar, RouteLine on `tone="tint"`, TileSession, TileQuote); `action` is `{ label, icon?, text?, onClick, pressed?, disabled?, busy? }`, one 44px round button; `valueSize`: `'xl'` 44 (D5's wide Run) · `'lg'` 38 (D5's streak) · `'md'` 34 · `'sm'` 28; `size`: `'md'` (150 under 1000px as D5, 140 from 1000px as DD3) · `'lg'` 164 · `'auto'`; `span = 2` takes two grid columns (use a Board); `layout = 'row'` is a wide tile (D5 "Run"). Under 1000px tiles take D5's 26px radius and a half tile's 14px 16px padding. The unit is `--l-ink-deep` ("/ 20 km").
+- A name at `titleSize="md"` is 15px on 17px lines, closer than a row's 20, so one of two lines reads as one name; the head's padding gives the difference back, so a name of one line sits where a row's would.
 - `mark` is the tracker's emoji leading its name on the board's own tiles (a node, since `ui/` can't draw a tracker: `<TrackerGlyph size={14} />`), held to the name's first line; the meta takes what the name leaves, so its words wrap before the name's do. With `icon` it is left out.
 - Someone else's tracker (Discover, a profile's Trackers; `screens/profile/PublicTiles.jsx`): `icon` is the tracker's emoji on a 40px `--surface` chip at the head, the title under it; `control` is one control in the top right corner (a More menu), level with the chip, or with the title's first line when there is no `icon`, its 44px target reaching 14px into the tile's padding so the dots, not the button's box, sit on the content's edge (never put a control in `meta`, which is baseline-aligned text); `titleSize = 'lg'` is the name as the tile's heading (19px display, two lines at most; `'md'` is the 15px label over a figure); `byline` is whose it is, held at the foot above the action, so it and the action are level across a row whatever the words above run to.
 - States: static, linked or selectable (hover), `selected` (a 2px canvas gap and a 4px ink ring: the tile in the inspector). With `onSelect` and `pressed` (true or false) the tile is a toggle: its button carries `aria-pressed` and keeps one name (`linkLabel`), as the landing's Run and Stretch do; left out, the button is a plain one. Without `href`, `onSelect` or `action` a tile is static, a figure to read with no control in it: a tracker's metric tiles (P8.2, `screens/tracker/MetricTiles.jsx`), each its name, figure, note and, toward an at-least target, a `tone="tint"` ProgressBar as its child. The action: pressed (the solid), held (`disabled`: its words in `--dim`, as Button's secondary) and `busy` (Button's spinner over its words, which keep the button's size).
@@ -703,7 +711,7 @@ A friend's check-in in the feed. Artboards: D11, DD5.
   - `layout`: `'phone'` (an outlined card) · `'desktop'` (a surface, 44px avatar, the thread inline).
   - States: the actions row draws only when it holds something; a read-only figure has the button's look at rest in the same 44px row, with no hover, so a card keeps its shape; `children` that render nothing draw no rule above them.
   - `badge` (and a reply's `badge`): a node after the name, in the heading but outside the link: the supporter badge (`screens/you/SupporterBadge`).
-- Accessibility: an `article` labelled by the name heading. With `nameHref` the name is a link, with only `onName` a button; its hit area covers the avatar and the words (44px or more), and its focus ring is drawn round that area (round the name alone it cut into the meta line). Logged items are a list of tint chips; each note is attached to its tracker ("On Run", ended by a real space, so a reader hears "On Run Canal loop", not "RunCanal"). Like is `aria-pressed` and named "Like, 3 likes" (a brick heart when pressed); a read-only figure is text, not a target, read by its hidden words ("4 likes"); replies is named "Replies, 1" with `aria-expanded` and `aria-controls` when the thread is inline, and is a link when it opens the thread's own page. No scores on people. `FeedReplies` is a form with a labelled field ("Reply to Mira") and the one privacy sentence.
+- Accessibility: an `article` labelled by the name heading. With `nameHref` the name is a link, with only `onName` a button; its hit area covers the avatar and the words (44px or more), and its focus ring is drawn round that area (round the name alone it cut into the meta line). Logged items are a list of tint chips; each note is attached to its tracker ("On Run", ended by a real space, so a reader hears "On Run Canal loop", not "RunCanal"). Like is `aria-pressed` and named "Like, 3 likes" (a brick heart when pressed); a read-only figure is text, not a target, read by its hidden words ("4 likes"); replies is named "Replies, 1" with `aria-expanded` and `aria-controls` when the thread is inline, and is a link when it opens the thread's own page. No scores on people. `FeedReplies` is a form with a labelled field ("Reply to Mira") and the one privacy sentence; the field is 15px with a mouse and 16px on touch, so a phone doesn't zoom the page when it takes focus (spec §8).
 
 #### Standings (`Standings.jsx`)
 A challenge's ranking. Artboards: D13; compact in the DD1 rail.
@@ -749,7 +757,7 @@ One big value you drag or type, with nudges and quick picks. Artboards: D2b (car
 - Props: `forwardRef({ value, onChange(n), step = 1, decimals, min = 0, max, unit, label, picks = [], picksLabel = 'Quick picks', onLog, logLabel, showLog = true, hint, hintId, lessLabel, moreLabel, surface = 'card', color, format, dragPx = 8, className })`
   - `decimals` (default: the step's own places) is how many places the value keeps and reads at, in the default `format` and when a typed or nudged value is rounded. Given, a typed, nudged or picked value is never snapped to the step: a measured km amount steps by 0.1 but keeps 2 places, so 5.23 stays 5.23 and a 5.87 km "reaches" pick stays 5.87. The nudges' names keep the step's places ("0.1 km less"); `aria-valuenow`, min and max are display numbers.
   - `picks` feed a `PickGroup` (one can read "reaches 20"); the Log button defaults to "Log 5.9 km" (white on a card, the solid on a page); `showLog = false` leaves it to a sheet's foot (D4b); `color` paints the picks and Log on a page (a card gives its own).
-- Accessibility: the number is a `role="slider"` with `aria-valuenow` and `aria-valuetext` ("5.9 km"). Drag sideways (one step per `dragPx`), arrows (one step), Page Up and Down (ten), Home and End. A tap, Enter or a digit swaps in a real `input type="text" inputMode="decimal"` (focused inside the tap so a phone opens its keyboard; it carries `data-tap-focus`, so `utils/mobileAutofocus.js` leaves it focused on a touch device). A tap or Enter selects the current value, so typing replaces it; a digit starts the new value with that digit and the caret after it ("5", ".9" is 5.9). Enter or blur commits, rounded to the step, or to `decimals` when that is given (never to the step then: a cm amount steps by 0.5 and keeps a typed 82.3); Esc reverts and returns focus to the slider. Nudges are 56px on a card, 52 on a page; at a limit they keep focus and say `aria-disabled`. The ref is the slider, or the field while it is open.
+- Accessibility: the number is a `role="slider"` with `aria-valuenow` and `aria-valuetext` ("5.9 km"). Drag sideways (one step per `dragPx`), arrows (one step), Page Up and Down (ten), Home and End. A tap, Enter or a digit swaps in a real `input type="text"` with `inputMode="decimal"`, or `"numeric"` where the value keeps no places (focused inside the tap so a phone opens its keyboard; it carries `data-tap-focus`, so `utils/mobileAutofocus.js` leaves it focused on a touch device). A tap or Enter selects the current value, so typing replaces it; a digit starts the new value with that digit and the caret after it ("5", ".9" is 5.9). Enter or blur commits, rounded to the step, or to `decimals` when that is given (never to the step then: a cm amount steps by 0.5 and keeps a typed 82.3); Esc reverts and returns focus to the slider. Nudges are 56px on a card, 52 on a page; at a limit they keep focus and say `aria-disabled`. The ref is the slider, or the field while it is open.
 
 #### RepeatForm (`RepeatForm.jsx`)
 The fast path for a workout card: "Same as Thursday?". Artboard: D2c.
@@ -875,9 +883,6 @@ The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers
   ClockFace are pixel values in module CSS (sizes, not colours).
 - **The unchecked radio ring** uses `--faint`, the nearest token to the
   artboards' grey; a dedicated control-ring token would be cleaner.
-- **Dashed marks** (MiniBars' pending bar, MiniLine's pending dot) use a CSS
-  dashed border, not the artboards' SVG dasharray, so the dash spacing differs
-  slightly.
 - **Sheet** has no drag-to-dismiss; the grabber is decorative. The scroll lock
   sets `overflow: hidden` on `<html>` without scrollbar-gutter compensation,
   so a desktop page with a visible scrollbar can shift slightly while a dialog

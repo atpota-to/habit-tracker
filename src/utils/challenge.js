@@ -144,8 +144,9 @@ export function rankParticipants(rows) {
  * `template.icon` when the challenge has no icon of its own.
  *
  * A measured one (D-24) names its `dimension`, with the base `unit` and
- * `scale`, and never a pin (`unitOverride`): everyone reads it in their own
- * units (D-25), on the template and on its columns and totals alike.
+ * `scale`, and never a pin (`unitOverride`) or how precise its owner reads
+ * it (`precision`, D-54): everyone reads it in their own units (D-25), at
+ * those units' places, on the template and on its columns and totals alike.
  *
  * `metrics` is deliberately not a key (D-26, P8.2): a tracker's metrics are
  * its owner's own figures, so a challenge's cloneable template never carries
@@ -169,10 +170,13 @@ export const TEMPLATE_KEYS = ['inputMethod', 'unit', 'scale', 'dimension', 'rati
  */
 export const CHALLENGE_SUBSTRATES = SUBSTRATE_ORDER.filter((s) => s !== 'game' && isChallengeEligible({ substrate: s }))
 
-// A column or total without its owner's pin.
-const unpinned = (x) => {
-  if (!x || typeof x !== 'object' || x.unitOverride === undefined) return x
-  const { unitOverride: _pin, ...rest } = x
+const OWN_READING = ['unitOverride', 'precision']
+const isPinned = (x) => !!x && typeof x === 'object' && OWN_READING.some((k) => x[k] !== undefined)
+
+/** A column or total without its owner's pin and precision; the same object when it has neither. */
+export const unpinned = (x) => {
+  if (!isPinned(x)) return x
+  const { unitOverride: _pin, precision: _places, ...rest } = x
   return rest
 }
 
@@ -185,7 +189,7 @@ function pickTemplate(v) {
   // app's records); the pins stay the owner's (unitOverride is not a key).
   if (tpl.dimension !== undefined && !(isDimension(tpl.dimension) && isMeasured(v))) delete tpl.dimension
   for (const k of ['fields', 'rollups']) {
-    if (Array.isArray(tpl[k]) && tpl[k].some((x) => x?.unitOverride !== undefined)) tpl[k] = tpl[k].map(unpinned)
+    if (Array.isArray(tpl[k]) && tpl[k].some(isPinned)) tpl[k] = tpl[k].map(unpinned)
   }
   // A column's visibility is its owner's (P8.3); the challenge's #field has none.
   if (Array.isArray(tpl.fields)) tpl.fields = stripForTemplate(tpl.fields)

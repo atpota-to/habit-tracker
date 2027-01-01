@@ -34,7 +34,10 @@
 //     hidden, while it measures. `buildFields` (and `dataset.serializeFields`
 //     for a column) is the only place a pick becomes record fields
 //     (`units.measureFields`); quick picks are typed in the pick and stored in
-//     the base unit. A free-text draft never gains a key.
+//     the base unit. A free-text draft never gains a key. How precise a
+//     measured one is read (D-54) is `precision` ({ unit, places }) beside
+//     them, only once its owner chose other places than the unit's own, and
+//     is written as the record keeps it.
 //   - Metrics (D-26, P8.2): a settings draft holds the tracker's `metrics`
 //     (trackerForm.draftFromTracker; edited through utils/metricForm.js).
 //     `buildFields` writes them for a number (any input method, so a
@@ -113,7 +116,7 @@ export const EMPTY_DRAFT = {
   goal: null,
 }
 
-const clamp6 = (n) => Math.max(0, Math.min(6, Number(n) || 0))
+const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 
 /* ---- quick picks (number presets) ------------------------------------------ */
 
@@ -288,7 +291,7 @@ function draftMeasure(draft, system = U.viewerSystem()) {
   const dim = c.dimension
   const pinned = U.isUnitOf(c.unitPick, dim) ? c.unitPick : null
   const pick = pinned || U.DIMENSIONS[dim][system === 'imperial' ? 'imperial' : 'metric']
-  return { dim, pinned, pick, measure: U.measureOfSpec({ dimension: dim }) }
+  return { dim, pinned, pick, measure: U.measureOfSpec({ dimension: dim, precision: c.precision }) }
 }
 
 /**
@@ -340,6 +343,7 @@ export function buildFields(draft, { now = new Date(), system = U.viewerSystem()
       if (m) {
         // Measured: the dimension, the base unit and scale, the owner's pin.
         Object.assign(base, U.measureFields(m.dim, m.pinned, system))
+        if (m.measure.precision) base.precision = m.measure.precision
         const presets = serializePresets(config.presets, U.DIMENSIONS[m.dim].scale, { measure: m.measure, unit: m.pick })
         if (presets) base.presets = presets
       } else {
@@ -555,7 +559,7 @@ export function withConnection(d) {
   const out = { ...base, connection: d.connection || { metric: 'count', dateField: 'createdAt' } }
   const c = base.config
   if (c && ('dimension' in c || 'unitPick' in c)) {
-    const { dimension, unitPick, ...rest } = c
+    const { dimension, unitPick, precision, ...rest } = c
     out.config = rest
     if (U.isDimension(dimension)) {
       const pick = U.isUnitOf(unitPick, dimension) ? unitPick : U.pickedUnit({ dimension }, U.viewerSystem())
@@ -659,7 +663,7 @@ export function specReadBack(d) {
   const measured = m ? { measure: m.measure, unit: m.pick } : null
   const presets = serializePresets(d.config?.presets, scale, measured)
   if (presets) {
-    const fig = (p) => (m ? U.formatNumberIn(pickFromStored(p.value, p.op, scale, measured), m.pick, { trim: true }) : formatNum(fromStored(p.value, scale)))
+    const fig = (p) => (m ? U.formatNumberIn(pickFromStored(p.value, p.op, scale, measured), m.pick, { trim: true, places: U.decimalsOf(m.measure, m.pick) }) : formatNum(fromStored(p.value, scale)))
     out.push(['quick picks', presets.map(fig).join(' · ')])
   }
   if ((d.config?.categories || []).length) out.push(['categories', d.config.categories.join(' · ')])
@@ -903,7 +907,7 @@ function measuredGoal(draft, system = U.viewerSystem()) {
       if (measure) return { measure, unit: U.displayUnit(measure, { owner: true, system }), scale: measure.scale }
     }
     const unit = U.isUnitOf(row.unitPick, row.dimension) ? row.unitPick : U.DIMENSIONS[row.dimension][system === 'imperial' ? 'imperial' : 'metric']
-    return { measure: U.measureOfSpec({ dimension: row.dimension }), unit, scale: U.DIMENSIONS[row.dimension].scale }
+    return { measure: U.measureOfSpec(row), unit, scale: U.DIMENSIONS[row.dimension].scale }
   }
   if (g.basis === 'rollup') {
     const r = (draft.config?.rollups || []).find((x) => x && (String(x.key || '').trim() || slugOf(x.label)) === g.key)

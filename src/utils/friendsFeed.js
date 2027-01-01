@@ -765,6 +765,7 @@ export function decorateOwnItem(item, tracker, defaultEngagement = null) {
   if (!v.connection) {
     if (!out.dimension && v.dimension) out.dimension = v.dimension
     if (!out.unitOverride && v.unitOverride) out.unitOverride = v.unitOverride
+    if (!out.precision && v.precision) out.precision = v.precision
   }
   return out
 }

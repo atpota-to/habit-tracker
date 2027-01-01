@@ -25,7 +25,7 @@ import { dailyDurationTotals, dailyItemCounts, findSessionConflicts, gameSession
 import { cricketState, deriveCricketResult } from '../utils/cricket.js'
 import { formatDuration } from '../utils/duration.js'
 import { normalizeQuickLog, applyMode as qlApplyMode, modeFor as qlModeFor } from '../utils/quicklog.js'
-import { fromStored, toStored } from '../utils/scale.js'
+import { fromStored, numberFault, numberFaultWords, toStored } from '../utils/scale.js'
 import { formatNum } from '../utils/format.js'
 import { DIMENSIONS, SYSTEMS, isDimension, setUnitsViewer, systemFromPreference } from '../utils/units.js'
 import { cleanMeasure } from '../utils/measureRecord.js'
@@ -40,7 +40,7 @@ import { logShareFigure } from '../utils/shareLog.js'
 import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, buildSpaceUri, isSpaceUri, rkeyOfUri } from '../utils/spaceUri.js'
 import { cleanFieldPrivacy, goalOnBroadcast, hasPrivateColumns, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, refusesEntryRoute, resplitRow, routeVisibility, splitRow, stripForTemplate, unjoinRow, writesParts } from '../utils/fieldPrivacy.js'
-import { challengeProgressFor } from '../utils/challenge.js'
+import { challengeProgressFor, unpinned } from '../utils/challenge.js'
 import { SPORT_IDS, cleanRoutes, defaultMetrics, isWorkout, orderedColumns } from '../utils/workout.js'
 import { isBrokenMetric } from '../utils/trackerMetrics.js'
 import { importTimes, isRouteShape } from '../utils/route.js'
@@ -1727,6 +1727,7 @@ function toWrite(cur, { records, capped }, { history = false, from = null, was =
       if (manualDates.has(date)) continue
       const prev = autoByDate.get(date)
       if (isLeft(date, value, prev) || (wasByDate && !isSaved(date))) continue
+      if (numberFault(value)) continue // a day too large for a record: left as it is, or each load would try it again
       if (!prev || Number(prev.value?.value) !== Number(value)) {
         puts.push({ date, value, backfill: date < connectedDate })
       }
@@ -3018,8 +3019,10 @@ function enqueue(op) {
   return enqueueOps([op])
 }
 // One write's ops: journaled, queued, and a flush on its way.
-async function enqueueOps(ops) {
-  if (!mayWriteHere(ops[0]?.did)) return
+async function enqueueOps(given) {
+  if (!mayWriteHere(given[0]?.did)) return
+  const ops = withoutFaults(given)
+  if (!ops.length) return
   // What the index may still answer with, for the surfaces that read it
   // beside the store (state/deletedHere.js): before the first await, so it
   // is known in the render that shows the store's own change.
@@ -3039,6 +3042,29 @@ async function enqueueOps(ops) {
   if (!isOnline()) sayUnstored()
   await bumpPending()
   scheduleFlush()
+}
+// Nothing with a number atproto can't hold is queued (utils/scale.js#numberFault):
+// a host refuses a fraction, and the same write again each time it is made; one
+// that answers anything but a 4xx to it would hold up the whole queue; and NaN
+// reaches it as null, which it keeps. Whatever shares its record key goes with
+// it: a row or an area and its private part, a record moved to the private
+// space and the delete of its public one. The writers that take a figure ask
+// first (refuseFigures), so that nothing is on screen that isn't saved; this is
+// the backstop behind the others, and the next load puts back what they drew.
+function withoutFaults(ops) {
+  const faults = ops.map((op) => (op.type === 'put' ? numberFault(op.record) : null))
+  const fault = faults.find(Boolean)
+  if (!fault) return ops
+  pushToast(numberFaultWords(fault), 'error')
+  const dropped = new Set(ops.filter((_, i) => faults[i]).map((op) => op.rkey))
+  return ops.filter((op) => !dropped.has(op.rkey))
+}
+// The same, asked by a writer BEFORE it changes state, of every record it is
+// about to put: true when it mustn't, and the toast has said why.
+function refuseFigures(...records) {
+  const fault = records.map((r) => numberFault(r)).find(Boolean)
+  if (fault) pushToast(numberFaultWords(fault), 'error')
+  return !!fault
 }
 let _asked = false // the person was asked about what isn't stored (flush)
 let _saidUnstored = false // said since the last write queued or sent: not by each try again
@@ -3861,6 +3887,7 @@ export async function logNumber(tracker, value, opts = {}) {
     // would lose its XP (leveling.js#LATE_DAYS).
     createdAt: (date !== svc.todayLocalDate() && existing?.value?.createdAt) || nowIso(),
   }
+  if (refuseFigures(record)) return { ok: false }
   const note = opts.note || existing?.value?.note || opts.presetNote
   if (note) record.note = note
   // A brand-new day entry (not a re-log / +add on an existing day) is what
@@ -3945,6 +3972,7 @@ export async function editDay(tracker, date, value, opts = {}) {
     visibility: existing?.value?.visibility || tracker.value?.visibility || 'unlisted',
     createdAt: existing?.value?.createdAt || nowIso(),
   }
+  if (refuseFigures(record)) return { ok: false }
   const note = opts.note !== undefined ? String(opts.note).trim() : existing?.value?.note
   if (note) record.note = note
   // An edited entry becomes a manual log (auto is dropped on purpose — the user
@@ -4025,7 +4053,6 @@ export function stepCounter(tracker, delta = 1, opts = {}) {
     pushToast('It logs itself from another app, so there’s nothing to log by hand.')
     return Promise.resolve({ ok: false })
   }
-  haptic('light')
   const date = opts.date || svc.todayLocalDate()
   const key = `${tracker.uri}::${date}`
   const prior = _counterState.get(key)
@@ -4036,6 +4063,8 @@ export function stepCounter(tracker, delta = 1, opts = {}) {
     ? prior.value
     : Number((state.entriesByTracker[tracker.uri] || []).find((x) => x.value?.date === date)?.value?.value) || 0
   const next = Math.max(0, base + delta)
+  if (refuseFigures({ value: next })) return Promise.resolve({ ok: false })
+  haptic('light')
   const chainStart = prior?.chain || Promise.resolve()
   const entry = { value: next, chain: null }
   _counterState.set(key, entry)
@@ -4086,6 +4115,7 @@ export async function addTimeEntry(tracker, { startedAt, endedAt, category, note
     visibility: tracker.value?.visibility || 'unlisted',
     createdAt: nowIso(),
   }
+  if (refuseFigures(record)) return { ok: false }
   const pick = String(category || '').trim()
   if (pick) record.choice = pick
   const body = String(note || '').trim()
@@ -4580,7 +4610,7 @@ export async function addRow(tracker, { fields, date, note, images } = {}) {
   if (noAccount()) return { ok: false }
   if (refuseReadOnly(tracker)) return { ok: false }
   const rows = Array.isArray(fields) ? fields.filter((f) => f && f.key != null) : []
-  if (!rows.length) return { ok: false }
+  if (!rows.length || refuseFigures(rows)) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = generateRkey()
   const cur = currentTracker(tracker.uri) || tracker
@@ -4631,7 +4661,7 @@ export async function addRow(tracker, { fields, date, note, images } = {}) {
 // whole this session) every private value stays exactly where it was.
 export async function editRow(tracker, entry, { fields, note } = {}) {
   if (noAccount()) return { ok: false }
-  if (!entry?.rkey) return { ok: false }
+  if (!entry?.rkey || refuseFigures(fields)) return { ok: false }
   const collection = svc.TRACKER_COLLECTIONS.entry
   const cur = currentTracker(tracker.uri) || tracker
   const stored = (state.entriesByTracker[tracker.uri] || []).find((e) => e.rkey === entry.rkey)
@@ -5091,7 +5121,9 @@ export async function addGameRound(tracker, session, round) {
   if (!cur) return { ok: false }
   const rounds = [...(cur.value.rounds || [])]
   rounds.push({ index: rounds.length, ...normalizeRound(round) })
-  await putGameSession(tracker, session.rkey, withRounds(tracker, cur, rounds))
+  const record = withRounds(tracker, cur, rounds)
+  if (refuseFigures(record)) return { ok: false }
+  await putGameSession(tracker, session.rkey, record)
   return { ok: true }
 }
 
@@ -5100,7 +5132,9 @@ export async function editGameRound(tracker, session, index, round) {
   const cur = currentSession(tracker.uri, session.rkey)
   if (!cur) return { ok: false }
   const rounds = (cur.value.rounds || []).map((r, i) => (i === index ? { index: i, ...normalizeRound(round) } : r))
-  await putGameSession(tracker, session.rkey, withRounds(tracker, cur, rounds))
+  const record = withRounds(tracker, cur, rounds)
+  if (refuseFigures(record)) return { ok: false }
+  await putGameSession(tracker, session.rkey, record)
   return { ok: true }
 }
 
@@ -5183,6 +5217,7 @@ export async function logGameSession(tracker, { rounds, opponent, result, date }
   const opp = String(opponent || '').trim()
   if (opp) base.opponent = opp
   const record = stampResult(tracker, withGameTotal(tracker, base), result)
+  if (refuseFigures(record)) return { ok: false }
   await putGameSession(tracker, rkey, record)
   maybeAutoShare(tracker, { isNew: true, rkey }).catch(() => {})
   return { ok: true, rkey }
@@ -5562,6 +5597,7 @@ export async function createTracker(substrate, fields, opts = {}) {
     const def = state.settings?.value?.defaultEngagement
     if (def && def !== 'everyone') record.engagement = def
   }
+  if (refuseFigures(record)) return null
   const tracker = {
     substrate,
     uri: space ? buildSpaceRecordUri(space, did, collection, rkey) : svc.buildAtUri(did, collection, rkey),
@@ -5638,6 +5674,7 @@ export async function copyTracker(substrate, record, source, opts = {}) {
   return createTracker(substrate, fields, { space: opts.space })
 }
 
+// `false` when it was refused (refuseFigures), and nothing was changed.
 export async function updateTracker(tracker, fields) {
   if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS[substrateOf(tracker)]
@@ -5664,6 +5701,7 @@ export async function updateTracker(tracker, fields) {
   // The leak rule, as in createTracker.
   if (record.source?.uri && !canReference(space, record.source.uri)) delete record.source
   if ('milestones' in fields && Array.isArray(record.milestones)) record.milestones = stripLinkedDone(keepReachableLinks(record.milestones, space))
+  if (refuseFigures(record)) return false
   set({ trackers: state.trackers.map((t) => (t.uri === tracker.uri ? { ...t, value: record } : t)) })
   persist()
   await enqueuePut(collection, tracker.rkey, record, space)
@@ -6235,6 +6273,7 @@ export async function createChallenge(fields = {}, opts = {}) {
   // A challenge inside a space can't reach the feed or the AppView at all, so
   // 'public' would describe a reach it doesn't have.
   if (space) record.visibility = 'unlisted'
+  if (refuseFigures(record)) return null
   const challenge = {
     uri: space ? buildSpaceRecordUri(space, did, collection, rkey) : svc.buildAtUri(did, collection, rkey),
     cid: null,
@@ -6248,11 +6287,13 @@ export async function createChallenge(fields = {}, opts = {}) {
   return challenge
 }
 
+// `false` when it was refused, as updateTracker.
 export async function updateChallenge(challenge, fields = {}) {
   if (noAccount()) return
   const collection = svc.TRACKER_COLLECTIONS.challenge
   const cur = state.challenges.find((c) => c.uri === challenge.uri) || challenge
   const record = reachableTemplate({ ...cur.value, ...fields, $type: collection, updatedAt: nowIso() }, spaceOf(cur))
+  if (refuseFigures(record)) return false
   set({ challenges: state.challenges.map((c) => (c.uri === challenge.uri ? { ...c, value: record } : c)) })
   persist()
   await enqueuePut(collection, challenge.rkey, record, spaceOf(cur))
@@ -6351,18 +6392,13 @@ export async function joinChallengeByClone(challenge, displayName) {
   if (record.fields !== undefined) record.fields = stripForTemplate(record.fields)
   // Units (D-24, D-25): a measured template's tracker stores the dimension's
   // base unit at its scale (the goal's target is already in it), and never
-  // carries a pin: each joiner reads their own system.
+  // carries a pin or how precise it is read (D-54): each joiner reads their
+  // own system, at its units' places.
   if (substrate === 'number' && record.inputMethod === 'value' && isDimension(tpl.dimension)) {
     record.unit = DIMENSIONS[tpl.dimension].base
     record.scale = DIMENSIONS[tpl.dimension].scale
   } else delete record.dimension
-  if (Array.isArray(record.fields) && record.fields.some((f) => f && f.unitOverride !== undefined)) {
-    record.fields = record.fields.map((f) => {
-      if (!f || f.unitOverride === undefined) return f
-      const { unitOverride, ...keep } = f
-      return keep
-    })
-  }
+  if (Array.isArray(record.fields)) record.fields = record.fields.map(unpinned)
   if (substrate === 'project') {
     // A cloned project starts fresh — manual milestones reset to not-done.
     record.milestones = (tpl.milestones || []).map(({ done, doneAt, ...m }) => ({ ...m, done: false }))
