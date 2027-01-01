@@ -18,8 +18,6 @@ import * as G from '../src/utils/trackerGlyph.js'
 import { fmtFor, rankRows } from '../src/utils/groups.js'
 import * as K from '../src/utils/kept.js'
 import * as R from '../src/utils/readings.js'
-import { goalClause } from '../src/utils/goalText.js'
-import { goalPhrase } from '../src/utils/friendsProfile.js'
 import * as U from '../src/utils/units.js'
 import { weekWindow } from '../src/utils/dates.js'
 import * as BT from '../src/utils/boardTiles.js'
@@ -1231,29 +1229,28 @@ check('the rail’s own figure: nothing to read is no figure, not a 0', () => {
 })
 
 check('a thousand reads as a thousand where "." groups', () => {
-  const real = Number.prototype.toLocaleString
-  // This device in German: a figure asked for in "its" locale groups with ".".
-  Number.prototype.toLocaleString = function (locale, o) {
-    return real.call(this, locale ?? 'de-DE', o)
-  }
-  try {
-    eq([R.fmtShort(1000), R.fmtShort(20, 1), R.fmtShort(1000, 1)], ['1.000', '20', '1000'])
+  // In a process of its own, started in German: the device's language is asked for once a second, and its formatters are kept.
+  const code = `
+    const [H, K, R, { goalClause }, { goalPhrase }, { weekWindow }] = await Promise.all(['homeModel', 'kept', 'readings', 'goalText', 'friendsProfile', 'dates'].map((f) => import('./src/utils/' + f + '.js')))
     const steps = (goal, scale = 0) => ({ uri: 'at://me/app.ethogram.number/s', substrate: 'number', value: { name: 'Steps', inputMethod: 'value', unit: 'steps', scale, goal } })
     const weekly = { type: 'reach', aggregation: 'sum', targetValue: 1000, period: 'week', cadence: { frequency: 'weekly' } }
-    eq(goalClause(steps(weekly)), 'goal 1.000 steps a week')
     const e = (date, value) => ({ value: { date, value } })
     const list = [e('2026-10-13', 1250), e('2026-10-19', 500)]
     const monday = new Date('2026-10-19T08:00')
-    eq(H.newWeekReadings({ trackers: [steps(weekly)], entriesByTracker: { [steps(weekly).uri]: list }, now: monday }).map((x) => x.value), ['500 of 1.000 steps · last week 1.250'])
-    eq(K.weekSummary(steps(weekly), [e('2026-10-13', 1250)], { window: weekWindow(new Date('2026-10-14T12:00'), new Date('2026-10-14T12:00')), now: new Date('2026-10-14T12:00') }), '1.250 of 1.000 steps')
     // A link preview's goal (pagePreview.js): its target groups as the locale does.
     const row = (goal, scale = 0) => ({ uri: 'at://them/app.ethogram.number/s', record: { name: 'Run', unit: 'km', scale, goal } })
-    eq(goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 1000 })), '1.000 km a day')
-    eq(goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 100000 }, 1)), '10.000 km a day')
-    eq(goalPhrase(row({ type: 'reach', basis: 'count', aggregation: 'latest', targetValue: 2000 })), '2.000 entries a day')
-  } finally {
-    Number.prototype.toLocaleString = real
-  }
+    console.log(JSON.stringify([
+      [R.fmtShort(1000), R.fmtShort(20, 1), R.fmtShort(1000, 1)],
+      goalClause(steps(weekly)),
+      H.newWeekReadings({ trackers: [steps(weekly)], entriesByTracker: { [steps(weekly).uri]: list }, now: monday }).map((x) => x.value),
+      K.weekSummary(steps(weekly), [e('2026-10-13', 1250)], { window: weekWindow(new Date('2026-10-14T12:00'), new Date('2026-10-14T12:00')), now: new Date('2026-10-14T12:00') }),
+      goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 1000 })),
+      goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 100000 }, 1)),
+      goalPhrase(row({ type: 'reach', basis: 'count', aggregation: 'latest', targetValue: 2000 })),
+    ]))
+  `
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, LC_ALL: 'de_DE.UTF-8' }, timeout: 20000, encoding: 'utf8' })
+  eq(r.stdout.trim(), JSON.stringify([['1.000', '20', '1000'], 'goal 1.000 steps a week', ['500 of 1.000 steps · last week 1.250'], '1.250 of 1.000 steps', '1.000 km a day', '10.000 km a day', '2.000 entries a day']), r.stderr)
 })
 
 check('a daily run walks past a day the calendar skipped (Samoa, 30 December 2011)', () => {

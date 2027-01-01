@@ -8,6 +8,7 @@
 // word" list) and up to four `images` ([{ image: blobRef, alt? }]).
 
 import { dayKey, hhmm, parseDayKey } from './dates.js'
+import { dateInWords } from './format.js'
 
 /** The lexicon's limits for what a journal entry holds (`app.ethogram.entry`). */
 export const JOURNAL_LIMITS = Object.freeze({
@@ -49,7 +50,7 @@ export function dayHeading(date, now = new Date(), locale) {
   const d = parseDayKey(date)
   const opts = { weekday: 'long', day: 'numeric', month: 'long' }
   if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric'
-  return d.toLocaleDateString(locale, opts)
+  return dateInWords(d, opts, locale)
 }
 
 /** The photos an entry carries, as stored (only ones with a blob). */
