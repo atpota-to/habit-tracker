@@ -5,7 +5,7 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
 
 /**
  * LinesChart: several running totals over the same days, one of them
- * yours, against a dashed guide (D-47, P23; no artboard: spec §6 "Trends
+ * yours, against a dashed guide (D-49, P24; no artboard: spec §6 "Trends
  * and Insights", a challenge's "How it's going"). Emphasis, not a colour a
  * person: your line wears the nearest data-label's colour, everyone else's
  * a quiet grey, told apart by the order the caller's readout lists them in

@@ -1,4 +1,4 @@
-// A tracker's trends on its page (P23.2, D-47; no artboard: spec §6 "Trends
+// A tracker's trends on its page (P24.2, D-49; no artboard: spec §6 "Trends
 // and Insights"): one chart of the whole history the reader can range over
 // (4 weeks by day, 3 months by week, a year by month, all of it), three
 // figures beside it, and the days of the week against each other. The month

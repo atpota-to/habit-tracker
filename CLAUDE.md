@@ -39,8 +39,8 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-47, all
-  decided but D-43's group size (D-36's, D-43's, D-45's and D-47's numbered
+- `docs/design/decisions.md`: product decisions D-1 to D-49, all
+  decided but D-43's group size (D-36's, D-43's, D-45's and D-49's numbered
   details are defaults). Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -83,7 +83,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `scrollEdges.js`, the scroll edges: a bar's fade and a flow's arrow, a
     box's faded edges, spec §5; `charts/`, with
     `RouteLine`, a workout's route as a line, P8.6, and the charts with an
-    axis, D-47: `SeriesChart`, `LinesChart`, `MonthHeat`, `WeekdayBars`,
+    axis, D-49: `SeriesChart`, `LinesChart`, `MonthHeat`, `WeekdayBars`,
     `SparkPair`, `WeekGrid`; `gallery/`
     behind `ui-gallery.html`). Nothing in `ui/` imports from state, services or app
     (the dev-only gallery may import `app/theme.js`).
@@ -974,8 +974,8 @@ server and the web, not in the iOS app:
 previews (P19.1, D-44): "Link previews", below. Phase 21 is levels
 (P21.1 to P21.4, D-46): "Leveling", below. Phase 22 is speed
 (P22.1 to P22.5): `docs/performance.md` has what was measured, what was done
-and what is left, in order; read it before any work on speed. Phase 23 is
-Trends and Insights (P23.1 to P23.5, D-47), on the web only: "Trends and
+and what is left, in order; read it before any work on speed. Phase 24 is
+Trends and Insights (P24.1 to P24.5, D-49), on the web only: "Trends and
 Insights", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -1021,7 +1021,7 @@ else's opens their profile);
 `/achievements`, `/leaderboard`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
 `/friends/groups/new`, `/friends/groups/new-group`; `/sign-in` and
 `/create-account`, which go to `/` once signed in. The legacy paths redirect
-(`/feed`, `/insights` (to Insights since D-47), `/challenges`, `/folder/*`, `/log`, `/quick-log`, `/record`).
+(`/feed`, `/insights` (to Insights since D-49), `/challenges`, `/folder/*`, `/log`, `/quick-log`, `/record`).
 Signed out (`app/gate.js#signedOutView`) a profile and its tabs, a tracker and its
 `/history`, a challenge and a check-in are public pages (`app/nav.js#publicPageOf`):
 the route renders as signed in and `Shell` draws it in `app/PublicLayout.jsx`, no
@@ -1800,9 +1800,9 @@ board, Rename, Delete, Add a chart, Arrange, a chart's sheet (`screens/boards/`)
 drawn with `ui/Tile` and `ui/charts` (`TrendLine`, `MiniBars`, `HBar`, the
 calendar), with Share to Bluesky in a board's More and a chart's sheet.
 
-**Trends and Insights** (P23.1 to P23.5, D-47; no artboard, a mock-up the
-owner picked from: spec §6 "Trends and Insights", §10.49; web only, iOS spec
-00's I-144). Three places say how it has been going, all **derived on the
+**Trends and Insights** (P24.1 to P24.5, D-49; no artboard, a mock-up the
+owner picked from: spec §6 "Trends and Insights", §10.53; web only, iOS spec
+00's I-147). Three places say how it has been going, all **derived on the
 device and never stored**: no lexicon, collection, SQL, consumer or backend
 change, and nothing new is sent anywhere. Three pure modules hold every rule
 and word (`check-insights`; architecture rule 20). `utils/trend.js` is one

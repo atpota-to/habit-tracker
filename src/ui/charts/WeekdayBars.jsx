@@ -1,7 +1,7 @@
 import s from './WeekdayBars.module.css'
 
 /**
- * WeekdayBars: the seven days of the week against each other (D-47, P23;
+ * WeekdayBars: the seven days of the week against each other (D-49, P24;
  * no artboard: spec §6 "Trends and Insights"). Each bar carries its own
  * figure, so nothing is read off an axis; the day or two that lead are
  * drawn in the label's mark, the rest a step quieter.

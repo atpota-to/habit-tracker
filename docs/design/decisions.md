@@ -57,7 +57,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-44 | What a pasted link shows | P19.1 to P19.3, `docs/OG.md` | decided |
 | D-45 | Trackers suggested from the other apps an account already uses | first run's ideas step, New tracker's From another app | decided, from a mock-up; the numbered details are defaults |
 | D-46 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
-| D-47 | Insights: trends on every tracker, a third view in Trackers, and a challenge's lines | a tracker's page, Trackers, a challenge's page, Home, an area | **decided** 2027-01-01, from a mock-up; built on the web; the numbered details are defaults |
+| D-49 | Insights: trends on every tracker, a third view in Trackers, and a challenge's lines | a tracker's page, Trackers, a challenge's page, Home, an area | **decided** 2027-01-01, from a mock-up; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -1658,7 +1658,7 @@ say. Goals reached needed no change to the consumer after all, only the view.
 
 ---
 
-## D-47 · Insights: trends on every tracker, a third view in Trackers, and a challenge's lines
+## D-49 · Insights: trends on every tracker, a third view in Trackers, and a challenge's lines
 
 **Question.** The owner asked what the app had for insights and analytics
 (2027-01-01). The answer was little: board tiles with a week's small chart,
@@ -1728,8 +1728,8 @@ on someone else's tracker page is good, and seen together is good.").**
   weeks to go by, and only where the grid shades the two differently.
 
 **Not decided here.** The iOS app doesn't carry any of this yet (iOS spec 00,
-I-144). Insights for someone else's whole profile, and a group's own page of
+I-147). Insights for someone else's whole profile, and a group's own page of
 charts beyond its challenges, were not asked for and are not built.
 
-Built on the web as P23.1 to P23.5; spec §6 "Trends and Insights", §10.49.
+Built on the web as P24.1 to P24.5; spec §6 "Trends and Insights", §10.53.
 

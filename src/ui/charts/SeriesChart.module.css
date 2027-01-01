@@ -1,4 +1,4 @@
-/* SeriesChart (D-47; spec §6 "Trends and Insights"): a y axis, a plot, an x
+/* SeriesChart (D-49; spec §6 "Trends and Insights"): a y axis, a plot, an x
    axis. Sits on a page, a surface or a panel; colours from the nearest
    data-label. */
 .root {

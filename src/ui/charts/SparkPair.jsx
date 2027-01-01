@@ -4,7 +4,7 @@ const PAD = 12
 
 /**
  * SparkPair: one period's running line over the period before's, on one
- * scale (D-47; spec §6 "Trends and Insights": Insights' What changed).
+ * scale (D-49; spec §6 "Trends and Insights": Insights' What changed).
  *
  * - `now` / `before`: plain numbers, oldest first; a null is a day with no
  *   reading yet and is skipped. Both run along the longer one's days, so a

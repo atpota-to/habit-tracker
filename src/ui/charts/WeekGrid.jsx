@@ -6,7 +6,7 @@ const NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday
 
 /**
  * WeekGrid: trackers down, the days of the week across, each square shaded
- * by how often that day held something (D-47; spec §6 "Trends and
+ * by how often that day held something (D-49; spec §6 "Trends and
  * Insights": Insights' Your week).
  *
  * - `rows`: [{ key, name, head?, color, cells: [{ step, text }] }], seven

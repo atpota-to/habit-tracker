@@ -463,7 +463,7 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
     [tracker, entries, now, liveSeconds, liveCategory, partsHold, reader],
   )
   const yields = metricYields(tracker, tiles)
-  // The trends (D-47): the page's, never the inspector's. Books and Films read another app's records.
+  // The trends (D-49): the page's, never the inspector's. Books and Films read another app's records.
   const trends = useTrends(tracker, entries, { now, hold: partsHold, off: compact || library || substrate === 'project' })
   return (
     <div className={[s.mainCol, compact && s.compact].filter(Boolean).join(' ')} data-sections={compact ? 'quiet' : undefined}>

@@ -604,7 +604,7 @@ A workout's route as one line in its label's colour, with no map under it (D-28 
 - Accessibility: `role="img"` named by the caller's `label` ("Route of the run on Saturday, 10.2 km", `utils/workout.js#routeLabel`); the SVG is `aria-hidden`. It draws only the line it is given: which route a viewer may see is the caller's (`utils/fieldPrivacy.js`).
 
 #### SeriesChart (`charts/SeriesChart.jsx`)
-One series over time with an axis: bars for what adds up, a line for readings (D-47, P23; no artboard: spec 6 "Trends and Insights"). The chart on a tracker's page.
+One series over time with an axis: bars for what adds up, a line for readings (D-49, P24; no artboard: spec 6 "Trends and Insights"). The chart on a tracker's page.
 - Props: `{ kind = 'bars', points: [{ key, value, tick?, before? }], axis: { min, max, ticks: [{ value, label }] }, reference, picked = 0, onPick, valueText, label, height = 200, drawKey = '', className }`
   - The geometry and every word are the caller's (`utils/trend.js#trendModel`). `value` is the number the axis draws, null for nothing (no bar, a gap in the line, never a zero); `before` marks a bucket from before the series began; `tick` is the label under the axis where one fits.
   - `reference` is `{ value, label }`, one dashed line across the plot named at its right end ("Goal 20 km", "Limit 3", "Average"): never a second axis.
@@ -613,32 +613,32 @@ One series over time with an axis: bars for what adds up, a line for readings (D
 - Accessibility: the plot is one tab stop, `role="slider"` over its points (`aria-valuetext` from `valueText(index)`): Left and Right move the pick, Home and End go to the ends, the pointer picks the column under it and a touch drags across. The screen prints the picked point beside the chart, so no value is behind a hover. Text wears text tokens, never the series colour.
 
 #### MonthHeat (`charts/MonthHeat.jsx`)
-A month as a calendar whose days are shaded by how much each held (D-47; no artboard). MonthGrid says which days have an entry; this says how big each was.
+A month as a calendar whose days are shaded by how much each held (D-49; no artboard). MonthGrid says which days have an entry; this says how big each was.
 - Props: `{ days = 30, startWeekday = 0, shades: number[], steps = 4, today = null, weekdays, picked = null, onPick, dayLabel, label, drawKey = '', className }`
   - `shades[d - 1]` is 0 for a day with nothing, 1 (the faintest) to `steps` (the label's solid; 4 or 5), from `utils/trend.js#monthShades`. One hue, light to dark. The day's number sits over its block, never on it, so it reads at any shade in both themes; today has the ink ring, days to come are outlined.
   - `onPick(day | null)`: the pointer picks the day under it and lets go as it leaves; a tap picks and a second tap lets go. The screen says the picked day in words beside the calendar.
 - Accessibility: `role="grid"` with one tab stop (the picked day, else today, else the 1st); arrows move a day or a week, Home and End to the ends of the week; each cell is named by `dayLabel(day)` ("Sunday 11 October: 7.8 km"). The cells fade in once, and again when `drawKey` changes.
 
 #### WeekdayBars (`charts/WeekdayBars.jsx`)
-The seven days of the week against each other (D-47; no artboard).
+The seven days of the week against each other (D-49; no artboard).
 - Props: `{ days: [{ letter, name, value, text, best }], max, label, height = 96, drawKey = '', className }`
   - Each bar carries its own figure over it, so nothing is read off an axis; the day or two that lead (`best`) are drawn in `--l-mark` with their letter in ink, the rest in `--l-mid`. From `utils/trend.js#weekdayModel`, which also gives the caption ("Most on Saturdays · km, the last 3 months").
 - Accessibility: `role="img"` named by `label`, every day with its figure. The bars rise once; nothing under reduced motion.
 
 #### SparkPair (`charts/SparkPair.jsx`)
-One period's running line over the period before's, on one scale (D-47; no artboard): a row of Insights' What changed.
+One period's running line over the period before's, on one scale (D-49; no artboard): a row of Insights' What changed.
 - Props: `{ now: (number|null)[], before: (number|null)[], lo, hi, height = 28, label, drawKey, className }`
   - Both run along the longer one's days, so a period still under way stops part of the way across, over or under where the last one stood that day. `before` is a 1.5px grey line; `now` is 2px in `--l-mark` and ends in a dot ringed in `--under`.
 - Accessibility: with `label` it is `role="img"`; without, decorative (`aria-hidden`), for a row whose words already say the change.
 
 #### WeekGrid (`charts/WeekGrid.jsx`)
-Rows down, the days of the week across, each square shaded by a step (D-47; no artboard): Insights' Your week, and a group's week on a challenge.
+Rows down, the days of the week across, each square shaded by a step (D-49; no artboard): Insights' Your week, and a group's week on a challenge.
 - Props: `{ rows: [{ key, name, head?, color, cells: [{ step, text }] }], weekdays, weekdayNames, legend, label, drawKey, className }`
   - `step` is 0 (never) to 4 (nearly always), or null for a day that hasn't come (an outline, no fill). Each row is shaded in its own `color` (a label id or a hex), one hue, light to dark; `legend` names the two ends (`['Rarely', 'Always']`) on a neutral ramp under the grid. `head` is what a row's heading draws (a glyph and the name).
 - Accessibility: a real `<table>` with a hidden caption (`label`), the weekday letters as column headers with their names, each row's heading a row header; a cell's words (`text`, "9 of 12 weeks") are hidden text and the square's title.
 
 #### LinesChart (`charts/LinesChart.jsx`)
-Several running totals over the same days, one of them yours, against a dashed guide (D-47; no artboard): a challenge's "How it’s going".
+Several running totals over the same days, one of them yours, against a dashed guide (D-49; no artboard): a challenge's "How it’s going".
 - Props: `{ lines: [{ id, you?, values }], slots = 1, count, axis: { max, ticks }, xTicks: [{ slot, label }], guide, picked = 0, onPick, valueText, label, height = 220, drawKey = '', className }`
   - From `utils/challengeLines.js#challengeLines`. `values[i]` is the total after day `i`, drawn at the end of that day's slot; every line starts from nothing at the left edge; `slots` is the whole window and `count` the days drawn so far, so a challenge under way stops part of the way across. `guide` is `{ to }`, a dashed line from nothing to `to` at the right edge (the even pace to a target).
   - Emphasis, not a colour a person: your line is 2.5px in `--l-mark`, everyone else's 1.5px in `--faint`, each ending the picked day in a dot ringed in `--under` (yours 12px, the others 8px). Who is who is said by the caller's readout under the chart, which lists the picked day's figures highest first, the order the dots sit in.
@@ -686,7 +686,7 @@ A friend's check-in in the feed. Artboards: D11, DD5.
 #### Standings (`Standings.jsx`)
 A challenge's ranking. Artboards: D13; compact in the DD1 rail.
 - Props: `{ rows: [{ id, rank, name, initials?, value, fraction, you?, href?, note? }], color, youLabel = 'You', unit, compact = false, linkAs, ariaLabel, className }`
-  - `fraction` (0 to 1) is the bar's length (the leader is 1); `color` is the challenge's label id; `compact` drops avatars and bars (40px rows; 44 for a row with a link). `note` is a short line under a row's figure, where it stands against the pace ("3.1 km ahead", "7.2 km behind"; D-47, `utils/challengeLines.js#paceStandings`): 12px in `--dim`, `--l-ink` on your row, read after the value; a list without notes is as before.
+  - `fraction` (0 to 1) is the bar's length (the leader is 1); `color` is the challenge's label id; `compact` drops avatars and bars (40px rows; 44 for a row with a link). `note` is a short line under a row's figure, where it stands against the pace ("3.1 km ahead", "7.2 km behind"; D-49, `utils/challengeLines.js#paceStandings`): 12px in `--dim`, `--l-ink` on your row, read after the value; a list without notes is as before.
 - Accessibility: an `ol` of 56px rows with hidden "Rank"; neutral avatars; your row is on the tint with an ink "You" avatar, the solid bar and `aria-current="true"`; `unit` is read after each value. A row with `href` is a link whose hit area is the whole row, and its focus ring is drawn round the row (the name's ellipsis never clips it). Copy around it names ranks, not people.
 
 #### LevelCard (`LevelCard.jsx`)

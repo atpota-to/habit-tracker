@@ -17,7 +17,7 @@
 //   - Edit, the page's own mode (as a project's Edit steps): Move up and
 //     Move down, Remove with Undo, then Add trackers and challenges (the
 //     picker); More: Edit details, Open on Trackers, See insights (the
-//     Insights view narrowed to this area, D-47), Delete area (Undo)
+//     Insights view narrowed to this area, D-49), Delete area (Undo)
 //   - on a phone the sync words on their own line under the head (the back
 //     row holds Back, Edit and More), as a tab page draws them
 //
@@ -295,7 +295,7 @@ function AreaPage({ uri, did, back }) {
         { label: 'Edit details', icon: <Icons.edit size={18} />, onSelect: () => setSheet('details') },
         // Trackers grouped by area, with this area's group brought to view (its heading focused).
         { label: 'Open on Trackers', icon: <Icons.arrowRight size={18} />, onSelect: () => go(AREAS_PATH, { state: { area: folder.uri } }) },
-        // Insights narrowed to this area's trackers (D-47).
+        // Insights narrowed to this area's trackers (D-49).
         { label: 'See insights', icon: <Icons.trend size={18} />, onSelect: () => go(insightsPath({ scope: `area:${rkeyOfUri(folder.uri)}` })) },
         { label: 'Delete area', icon: <Icons.close size={18} />, onSelect: () => setSheet('delete'), separated: true },
       ]}

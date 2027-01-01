@@ -1,4 +1,4 @@
-/* MonthHeat (D-47; spec §6 "Trends and Insights"): seven columns; each day
+/* MonthHeat (D-49; spec §6 "Trends and Insights"): seven columns; each day
    is its number over a block, and the block's shade is the day's step. The
    ramp runs from the label's tint toward its solid, so it grows stronger in
    both themes; the numbers are on the page, never on a shade. */
