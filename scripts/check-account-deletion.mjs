@@ -1362,6 +1362,62 @@ async function device(app) {
     same((await t.w.of(q, q.app.auth.signOutEverywhere())).ok, true, 'and a cache that doesn’t answer holds nobody in')
   })
 
+  // The other tab's launch waits for its session answer, or has opened ahead of it, and the
+  // answer lands at any moment of this one's: before, in the instant the other is told and goes, after.
+  for (const [what, first, act] of [
+    ['signed out of', A, (s, q) => s.w.of(q, q.app.auth.signOutEverywhere())],
+    ['forgotten', B, async (s, q) => (await s.w.of(q, q.app.auth.signOutAccount(A)), await s.w.of(q, q.app.auth.forgetAccount(A)))],
+  ])
+    await check(`${what} in another tab while a launch has its session asked about: the answer puts nothing of it back, and the launch goes on without it`, async () => {
+      for (const ahead of [true, false])
+        for (const late of [10, 30, 50, 70, 90, 3000]) {
+          const s = setting(app)
+          s.w.rule = null
+          const at = `${ahead ? 'opened ahead' : 'waiting'}, the answer after ${late} ms`
+          await slowSession(s)
+          const { map } = s.d.local
+          for (const [k, v] of [...map]) if (k.includes(A) && v === '{}') map.delete(k) // what the app itself keeps, and no more
+          const profile = `tracker-backend-profile-${A}`
+          if (!ahead) map.set(profile, JSON.stringify({ ...JSON.parse(map.get(profile)), terms: null }))
+          s.w.slow = null
+          map.set('tracker-backend-did', first)
+          const q = await open(s)
+          await loaded(s, q)
+          map.set('tracker-backend-did', A)
+          const asked = s.w.calls.length
+          s.w.slow = (call) => (call.path === '/oauth/session' ? late : 0)
+          let p = null
+          open(s, '/').then((x) => (p = x))
+          ok(await s.w.until(() => s.w.calls.slice(asked).some((c) => c.path === '/oauth/session')), `${at}: it asks`)
+          s.w.slow = null
+          await act(s, q)
+          await s.w.pass(HOUR)
+          same([cleared(s, A), !!p.dead || inUse(p) !== A], [[], true], at)
+          same((JSON.parse(map.get('tracker-accounts')).find((e) => e.did === A) || { signedOut: true }).signedOut, true, `${at}: and it isn’t listed as signed in`)
+        }
+    })
+  await check('the other accounts asked about at launch, and a switch, with one signed out of or forgotten in another tab before the answer: it stays so', async () => {
+    for (const how of ['the look at the others', 'the switch']) {
+      const s = setting(app)
+      s.w.rule = null
+      const q = await open(s)
+      await loaded(s, q)
+      const p = await open(s)
+      await loaded(s, p)
+      s.w.slow = (call) => (call.path === '/oauth/session' ? 3000 : 0)
+      const asked = s.w.calls.length
+      const c = p.app.auth.getOAuthClient()
+      let answer = null
+      ;(how === 'the switch' ? c.switchTo(B) : c.checkAccounts()).then((x) => (answer = x))
+      ok(await s.w.until(() => s.w.calls.length > asked), `${how}: it asks`)
+      await s.w.of(q, q.app.auth.signOutAccount(B))
+      same(await s.w.of(q, q.app.auth.forgetAccount(B)), true, `${how}: forgotten`)
+      await s.w.until(() => answer)
+      same([cleared(s, B), s.d.local.map.get('tracker-accounts').includes(B), s.d.local.map.get('tracker-backend-did')], [[], false, A], how)
+      if (how === 'the switch') same(answer, { ok: false, reason: 'signed-out' }, how)
+    }
+  })
+
   /* Forget */
   await check('Forget: everything an account left here, and nothing of another’s', async () => {
     const s = setting(app)
