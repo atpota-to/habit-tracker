@@ -113,7 +113,8 @@ nonisolated final class TrackerPageTests: XCTestCase {
     /// The same page beside the board: its foot logs, and it leads to the page.
     @MainActor func testThePanelLogsAndOpensThePage() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "A phone's tile opens its page")
-        let app = open("/trackers/board")
+        // By check-in, as this was written: the board opens by area (web D-53).
+        let app = open("/trackers/board?group=checkin")
         let tile = app.buttons["Run. Show in the panel"]
         XCTAssertTrue(tile.waitForExistence(timeout: 60))
         tile.tap()

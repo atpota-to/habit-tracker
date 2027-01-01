@@ -1,0 +1,23 @@
+{
+  "generator": "ios/Tools/export-trackerkit-data.mjs",
+  "source": "src/utils/boardGroups.js#DEFAULT_GROUP, GROUP_CHOICES, groupFrom, groupQuery",
+  "default": "folder",
+  "choices": [
+    {"value":"folder","label":"Area","phrase":"Grouped by area"},
+    {"value":"checkin","label":"Check-in","phrase":"Grouped by check-in"}
+  ],
+  "from": [
+    {"value":null,"group":"folder"},
+    {"value":"","group":"folder"},
+    {"value":"folder","group":"folder"},
+    {"value":"checkin","group":"checkin"},
+    {"value":"Checkin","group":"folder"},
+    {"value":"CHECKIN","group":"folder"},
+    {"value":"checkin ","group":"folder"},
+    {"value":"check-in","group":"folder"},
+    {"value":"area","group":"folder"},
+    {"value":"x","group":"folder"},
+    {"value":"folder,checkin","group":"folder"}
+  ],
+  "query": [{"group":"folder","query":""},{"group":"checkin","query":"group=checkin"}]
+}

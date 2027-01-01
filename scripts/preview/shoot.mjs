@@ -1702,6 +1702,9 @@ function allJobs(fixture, spaceFixture, social) {
     job('/check-ins/new', 'checkin-setup'),
     job('/trackers', 'trackers'),
     job('/trackers/board', 'trackers-board'),
+    // Both open grouped by area (D-53); by check-in is a word on the address.
+    job('/trackers?group=checkin', 'trackers'),
+    job('/trackers/board?group=checkin', 'trackers-board'),
     job('/trackers/insights', 'trackers-insights'),
     job('/friends', 'friends'),
     job('/friends/groups', 'groups'),

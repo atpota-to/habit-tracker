@@ -39,9 +39,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-52, all
+- `docs/design/decisions.md`: product decisions D-1 to D-53, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's and D-52's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's and D-53's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -1119,6 +1119,8 @@ the web and the server, its lexicons published on 2027-01-01, no real host met y
 Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
 "Trends and Insights", below. Phase 27 is visits counted with Vercel Web
 Analytics (P27.1, D-52), on the web only: Privacy, "Visits are counted".
+Phase 28 is Trackers grouped by area until you choose (P28.1, P28.2, D-53),
+in both apps, the iOS one written on Linux.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1206,10 +1208,15 @@ the backend has its VAPID keys, `CRON_SECRET` and Supabase;
 it from 1000px, and the custom boards (see Boards). The switch is List ·
 Board · Insights; the third, `/trackers/insights`, is Trends and Insights',
 below. The list `/trackers`
-(`Trackers.jsx`), one press on the switch away, groups every
-tracker by the check-in that asks for it, or by area (`?group=folder`, D-13,
-D-27: each area's heading links to its page);
-each row reads its figure and takes its one-tap action; search covers name and
+(`Trackers.jsx`), one press on the switch away, and the board group every
+tracker by area (D-13, D-27: each area's heading links to its page) until you
+choose by the check-in that asks for it (D-53): the Group by select, Area
+first, and `?group=checkin` on the address, which the switch carries and
+nothing else keeps. `utils/boardGroups.js#groupFrom` and `groupQuery` are the
+one place that says which grouping an address names: only `checkin` is by
+check-in, so a plain address and the older `?group=folder` (`AREAS_PATH`)
+are by area. With no areas it is one group with no heading. Each row reads
+its figure and takes its one-tap action; search covers name and
 description; archived trackers wait, folded, at the foot, and only there, so
 a link to them names the list (`LIST_PATH`). A tracker's page is its
 public permalink (`screens/tracker/Tracker.jsx`, `TrackerBody.jsx`, `TrackerFoot.jsx`;
@@ -2898,7 +2905,8 @@ web's `349a8a6d` with D-38 carried in: the package, `TrackerTests` and
 "Status", has the counts). An unsigned release archive passes
 `ios/Tools/check-release.mjs`; nothing has been signed or uploaded. What came on
 1 January 2027 (C-311 to C-317: the terms step, the splash, suggestions, first
-run's private space, the Apple Intelligence extras) was written on Linux: its
+run's private space, the Apple Intelligence extras; C-320: Trackers grouped by
+area, D-53) was written on Linux: its
 core is tested there, and its screens have never been built. It has
 been seen only in simulators, never on a device; nobody has signed in to a
 real account with it, nothing has been bought, and its spaces and groups have

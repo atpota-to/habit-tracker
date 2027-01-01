@@ -619,6 +619,30 @@ web made with This year is one the app already reads and paces; by 12
 Node 22 and wrote nothing. No Swift changed: the session was on Linux and
 compiled nothing.
 
+**Trackers is grouped by area until you choose (2027-01-01; web D-53, plan
+Phase 28).** The web's list and board, which share one grouping, were by
+check-in unless the address said `?group=folder`; they are now by area
+unless it says `?group=checkin`, and a plain address, `?group=folder` and
+any other value are all by area (`utils/boardGroups.js#DEFAULT_GROUP`,
+`groupFrom`, `groupQuery`; `GROUP_CHOICES` is the select's order and words,
+Area first). Carried the same day (C-320, 12 §1.2 and §1.3):
+`TrackersViewState.Grouping` has `start` (`.folder`), `init(address:)`,
+`query`, `choices`, `label` and `phrase`, and everything that began by
+check-in begins there (a new scene's state, a stored word it doesn't know,
+`openList()`, `openBoard(key:)`); `DeepLink` reads an address's grouping
+through `init(address:)`; `GroupSelect` draws `choices`. A scene still keeps
+the grouping it last showed. `export-trackerkit-data.mjs` reads
+`boardGroups.js` since, and writes `Fixtures/trackers-grouping.json`, which
+`TrackersViewStateTests` holds the Swift to; it and the fixtures' README are
+all the exporters wrote. The Swift was edited on Linux: the package's suite
+ran there, and the app's files and its tests (`DeepLink.swift`,
+`GroupSelect.swift`, `PreviewJourney.swift`; `DeepLinkTests`,
+`AppRouterTests`, `TrackersViewModelTests`; the UI tests `TrackersTests`,
+`TrackerPageTests`, `ShellTests`) were only parsed (`swiftc -frontend
+-parse`), not built, run or seen. The UI tests that were written against
+the check-in grouping now open `?group=checkin`, so each keeps the screen it
+was written against; `testAreas` opens a plain `/trackers`.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·
@@ -3649,6 +3673,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-317 | The outbox sends again by itself (02 §2.3, "Trying again"): the web's timer runs while the tab is visible and online | `TrackerStore.retryLater` over `StoreTimers`, which the app's clock drives and a test's is moved by hand: three seconds doubling to two minutes, or as long as a 429 asks, a quarter over at random. On screen is the scene's (`setOnScreen`, `AppEffects`); coming back into view sends at once. Never after a refusal that only signing in again mends. Owner 02. (`RetryTests`) | the web's rule, on a clock a test can hold |
 | C-318 | The web's Search and commands and its fuller keys (web D-49, 2027-01-01; I-147): the web's key layer takes `⌘K` or `Ctrl K`, `G` then a letter, `L`, `?`, and `E` and `H` on a tracker's page, and its Keyboard shortcuts choices name them | **The app's keys are the ones it had** (11's `ShortcutLayer`: Space on Home, `N`, `/`, the check-in's, Esc), and `YouSettings.shortcutChoices()` keeps the words 13 §12.6 quotes (`Space starts a check-in on Home, N makes a tracker, / searches, and a check-in answers to 1 to 5, N and L.`; `No single-key shortcuts. Tab and Enter still reach everything.`), since the web's new words would name keys the app doesn't answer to. No palette, no list of keys, no `See every shortcut`. `KeyboardRules` is unchanged: what the web added is a chord and a sequence, and a single key is gated as it was. If I-147 is answered (b) or (c), the choices' words are written for the keys the app then has, not copied from the web |
 | C-319 | Once the web has moved the five settings nobody else needs into the private space (D-50), the public preferences say `inPrivateSpace: true` and hold none of them | **The app reads that as "not known here", never as the defaults**: nothing is posted to Bluesky by itself (`PreferencesValue.effectiveAutoShareEnabled`), and a new tracker starts Off your profile (`HealthData.startsAs`), until the account sets either one here, which writes the public field again and the web then moves. A chart is kept where its board is (`LeakRule.inferSpace` goes by `dashboard`), so one of a private tracker on a public board is refused, never sent to the space | The web's own rule for a device that can't read them (`trackerStore.settingsSettled`). The rest is I-148. |
+| C-320 | Which grouping Trackers opens in (web D-53, 2027-01-01): on the web the list and the board are by area unless the address says `?group=checkin`, and the choice is a word on the address that nothing else keeps | `TrackersViewState.Grouping.start` is **by area** (`.folder`): a new scene, another account, a stored word the app doesn't know, `openList()`, `openBoard(key:)` and an address that names no grouping. `Grouping(address:)` and `query` are the web's `groupFrom` and `groupQuery`: only `checkin` is by check-in, `?group=folder` and any other value are by area, and the default writes nothing. Group by lists `Grouping.choices`, Area first, in the web's words (`Area`, `Check-in`; in the toolbar `Grouped by area`, `Grouped by check-in`). **A scene still keeps the grouping it last showed** (`trackers.group`, 12 §1.3), as it keeps its view (C-307): the select is state here and not an address, so someone who picks By check-in keeps it, and an address still goes over what was kept. Owner 12 (§1.2, §1.3). (`TrackersViewStateTests` over `Fixtures/trackers-grouping.json`; `DeepLinkTests`, `AppRouterTests`, `TrackersViewModelTests`, which were only parsed) | the same first sight on both apps; a native scene keeps its state |
 
 ---
 
@@ -5047,6 +5072,17 @@ under "A yearly goal" at the end.
 ---
 
 ## Review notes
+
+**Trackers grouped by area (2027-01-01; web D-53).** The front matter says
+what the web changed and what was carried. §7: C-320 new; no owner question
+(what the web leaves open, that it doesn't keep the choice, the app doesn't
+share: its scene keeps it). 12 was brought in line (§1.2, §1.3, §2.2).
+`export-trackerkit-data.mjs` was run and wrote `trackers-grouping.json`
+(new) and the fixtures' README; `export-tokens.mjs` and
+`export-collation.mjs` read nothing that changed. The package's suite was
+run on Linux; the app's files and tests were only parsed. The next free
+numbers are 321 for a ruling and 152 for an owner question (I-151 is the
+web's This year).
 
 **This year in a goal's Counts (2027-01-01; web plan P9.4).** The front
 matter says what the web changed and that none of it is carried. §8: I-151
