@@ -1174,8 +1174,8 @@ Phase 29 is the people you follow on Bluesky, from Friends, and a profile
 that isn't here yet (P29.1 to P29.3, D-56), on the web only: "Bluesky
 follows from Friends", below.
 Phase 30 is full access without paying (P30.1 to P30.3, D-55), for a list admins
-keep and for Anisota's members: under "Supporters", below; `sql/037` waits for
-the owner.
+keep and for Anisota's members: under "Supporters", below; live since
+2027-01-01.
 Phase 32 is how a tracker's tile on the board is drawn (P32.1, P32.2, D-58), on the
 web only: Trackers, below.
 The iOS app is built too: "The iOS app", below.
@@ -3113,8 +3113,8 @@ theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
 through `sql/035` is applied, 034 and 035 on 2026-12-31, and `sql/036` is not;
 the lexicons are published
-from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` and the first admin
-are the owner's to do, `docs/SETUP.md`'s status; `ENABLE_EMAIL` is on in
+from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
+admin made, the same day; `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,
