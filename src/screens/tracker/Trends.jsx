@@ -26,11 +26,9 @@
 // arrow keys (ui/charts/SeriesChart is one tab stop), and rests on the
 // newest bar with something in it, so a value is never behind a hover.
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Button, Icons, Loading, Section, Segmented, SeriesChart, Skeleton, Tick, WeekdayBars } from '../../ui'
+import { Loading, Section, Segmented, SeriesChart, Skeleton, Tick, WeekdayBars } from '../../ui'
 import { useReader } from '../../hooks/useReader.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
-import { insightsPath } from '../../app/nav.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { trendBasis, trendModel, trendReadsPrivate, weekdayModel } from '../../utils/trend.js'
 import KeepOnBoard from './KeepOnBoard.jsx'
@@ -88,9 +86,8 @@ function Stat({ stat }) {
 
 /**
  * The Trends section: the figures, the range, the chart, the picked bar in
- * words, and for your own tracker the ways on (Keep on a board, Compare in
- * Insights). Nothing for a tracker with no trend yet (fewer than two days
- * logged, or a project).
+ * words, and for your own tracker the way on (Keep on a board). Nothing for
+ * a tracker with no trend yet (fewer than two days logged, or a project).
  */
 export function TrendsSection({ trends, tracker, headingLevel = 2, editable = false }) {
   const { model, waiting, setRange } = trends
@@ -153,12 +150,9 @@ export function TrendsSection({ trends, tracker, headingLevel = 2, editable = fa
         </p>
         {anySaid && <p className={s.said}>{p.said}</p>}
       </div>
-      {editable && (
+      {editable && !tracker.space && (
         <div className={s.links}>
-          {!tracker.space && <KeepOnBoard tracker={tracker} model={model} basis={trends.basis} />}
-          <Button variant="text" size="sm" href={insightsPath({ a: tracker.rkey })} linkAs={Link} iconEnd={<Icons.chevronRight size={16} />}>
-            Compare in Insights
-          </Button>
+          <KeepOnBoard tracker={tracker} model={model} basis={trends.basis} />
         </div>
       )}
     </Section>

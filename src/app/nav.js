@@ -86,16 +86,13 @@ export const TRACKERS_PATH = BOARD_PATH
  */
 export const INSIGHTS_PATH = '/trackers/insights'
 /**
- * Insights narrowed or opened on something: `scope` ('area:<rkey>',
- * 'checkin:<id>', 'private'), `period` ('week' | 'month' | 'year'), `a` and
- * `b` the two trackers Seen together compares (their rkeys).
+ * Insights narrowed: `scope` ('area:<rkey>', 'checkin:<id>', 'private'),
+ * `period` ('week' | 'month' | 'year').
  */
-export function insightsPath({ scope, period, a, b } = {}) {
+export function insightsPath({ scope, period } = {}) {
   const q = new URLSearchParams()
   if (scope) q.set('scope', scope)
   if (period) q.set('period', period)
-  if (a) q.set('a', a)
-  if (b) q.set('b', b)
   const qs = q.toString()
   return qs ? `${INSIGHTS_PATH}?${qs}` : INSIGHTS_PATH
 }

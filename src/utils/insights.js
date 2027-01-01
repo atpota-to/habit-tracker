@@ -1,13 +1,12 @@
 // Insights, the Trackers place's third view (pure; plan P24.3, D-49; spec §6
-// "Trends and Insights"): what changed against the period before, how the
-// week usually goes, and two trackers seen together.
+// "Trends and Insights"): what changed against the period before, and how
+// the week usually goes.
 //
 //   insightPeriod(kind, at, now)            the week, month or year looked at, and the one before
 //   insightScopes({ areas, checkins, … })   what the view can be narrowed to
 //   daysLoggedTile / goalsTile / checkinsTile   the three figures at the top
 //   whatChanged(trackers, entries, period)  a row per tracker: this period against the last
 //   weekGrid(trackers, entries, { now })    tracker by weekday: how often each day holds something
-//   seenTogether(a, b, entriesA, entriesB)  one tracker on the days with another, and without
 //
 // Only ever the owner's own view: it reads whole rows (private parts
 // joined), private-space trackers included, and nothing it works out is
@@ -589,160 +588,6 @@ export function weekGrid(trackers, entriesByTracker, { now = new Date(), weeks =
         : `${WEEKDAY_PLURALS[best]} are your fullest day. ${WEEKDAY_PLURALS[worst]} are the thinnest.`
   const since = daysBetween(start, earliest) <= 0 ? `The last ${weeks} weeks` : `Since ${dayMonth(earliest, now)}`
   return { rows, since, sentence, label: `How often each day of the week held something, ${since[0].toLowerCase()}${since.slice(1)}` }
-}
-
-/* ==========================================================================
-   Seen together
-   ========================================================================== */
-
-/** How many days each side needs before two trackers are compared. */
-export const TOGETHER_MIN_DAYS = 5
-
-/**
- * The two trackers Seen together opens on when none are picked: the first
- * a rating (a mood) where there is one, else another reading (a weight),
- * else the tracker with the most days; the second the other tracker the
- * first differs most with, days with it against days without, weighed by
- * how many days the smaller side has (else the one whose days split most
- * evenly, while no pair has enough days yet). `[a, b]` (either may be null
- * with fewer than two trackers that have days).
- */
-export function togetherDefaults(trackers, entriesByTracker, { now = new Date(), basisOf = (t) => trendBasis(t), waits = () => false } = {}) {
-  const today = dayKey(now)
-  const list = []
-  for (const t of trackers || []) {
-    const basis = basisOf(t)
-    if (!basis || waits(t)) continue
-    const days = dayTotals(t, entriesByTracker?.[t.uri] || [], basis)
-    if (days.size >= TOGETHER_MIN_DAYS) list.push({ t, basis, days, first: firstDayOf(days) })
-  }
-  if (list.length < 2) return [list[0]?.t || null, null]
-  const a = list.find((x) => x.basis.rating) || list.find((x) => x.basis.mode === 'mean') || [...list].sort((x, y) => y.days.size - x.days.size)[0]
-  let b = null
-  let score = -1
-  let even = null
-  let evenScore = -1
-  for (const x of list) {
-    if (x === a) continue
-    const from = x.first > a.first ? x.first : a.first
-    const span = daysBetween(parseDayKey(from), parseDayKey(today)) + 1
-    let withB = 0
-    for (const k of x.days.keys()) if (k >= from && k <= today) withB += 1
-    const split = Math.min(withB, span - withB)
-    if (split > evenScore) {
-      evenScore = split
-      even = x
-    }
-    const sides = togetherSides(a.days, x.days, a.basis, from, today)
-    if (sides[0].n < TOGETHER_MIN_DAYS || sides[1].n < TOGETHER_MIN_DAYS) continue
-    const m1 = sides[0].total / sides[0].n
-    const m2 = sides[1].total / sides[1].n
-    const rel = Math.abs(m1 - m2) / Math.max(Math.abs(m1), Math.abs(m2), 1e-9)
-    const sc = rel * Math.sqrt(Math.min(sides[0].n, sides[1].n))
-    if (sc > score) {
-      score = sc
-      b = x
-    }
-  }
-  return [a.t, (b || even)?.t || null]
-}
-
-// A's days split by whether B's days hold them: [with, without], each
-// `{ n, total }`. A reading counts only the days it was taken; what adds up
-// counts every day, one without it as none.
-function togetherSides(daysA, daysB, basisA, from, to) {
-  const mean = basisA.mode === 'mean'
-  const sides = [
-    { n: 0, total: 0 },
-    { n: 0, total: 0 },
-  ]
-  for (let d = parseDayKey(from); dayKey(d) <= to; d = addDays(d, 1)) {
-    const k = dayKey(d)
-    const side = sides[daysB.has(k) ? 0 : 1]
-    const day = daysA.get(k)
-    if (mean) {
-      if (!day) continue
-      side.n += 1
-      side.total += dayValue(day, basisA)
-    } else {
-      side.n += 1
-      if (day) side.total += dayValue(day, basisA)
-    }
-  }
-  return sides
-}
-
-/**
- * One tracker on the days with another, and on the days without:
- *
- *   { ready, headline, rows: [{ label, value, text }], max, note, label }
- *
- * `a` is what is read, `b` what splits the days. A reading (a mood) is
- * averaged over the days it was taken; what adds up (kilometres, minutes,
- * entries) is averaged over every day, a day without it counting as none; a
- * yes/no reads as how often it was done. Counted since both trackers had
- * begun. Two sides within 5% of each other (5 points for how often, a
- * twentieth of a rating's scale) read as about the same. With fewer than TOGETHER_MIN_DAYS days on either side it isn't
- * `ready` and `headline` says what it needs. `note` always ends by saying
- * what this can't show: that one causes the other. null when either tracker
- * has nothing to read, or they are the same one.
- */
-export function seenTogether(a, b, entriesA, entriesB, { now = new Date(), basisA = trendBasis(a), basisB = trendBasis(b) } = {}) {
-  if (!a || !b || a.uri === b.uri || !basisA || !basisB) return null
-  const daysA = dayTotals(a, entriesA, basisA)
-  const daysB = dayTotals(b, entriesB, basisB)
-  if (!daysA.size || !daysB.size) return null
-  const first = [firstDayOf(daysA), firstDayOf(daysB)].sort()[1]
-  const today = dayKey(now)
-  const mean = basisA.mode === 'mean'
-  const done = basisA.kind === 'done'
-  const [withB, without] = togetherSides(daysA, daysB, basisA, first, today)
-  const A = nameOf(a)
-  const B = nameOf(b)
-  const since = dayMonth(parseDayKey(first), now)
-  if (withB.n < TOGETHER_MIN_DAYS || without.n < TOGETHER_MIN_DAYS) {
-    const need = `It takes ${TOGETHER_MIN_DAYS} days with ${B} and ${TOGETHER_MIN_DAYS} without`
-    return {
-      ready: false,
-      headline: 'Not enough days yet to compare.',
-      rows: [],
-      max: 0,
-      note: mean ? `${need}, each with ${A} logged. So far: ${formatNum(withB.n)} and ${formatNum(without.n)}.` : `${need}. So far: ${formatNum(withB.n)} and ${formatNum(without.n)}.`,
-      label: '',
-    }
-  }
-  const fig = trendFigure(a, basisA)
-  const m1 = tidy(withB.total / withB.n)
-  const m2 = tidy(without.total / without.n)
-  const pct = (x) => `${formatNum(Math.round(x * 100))}%`
-  const text = (x) => (done ? pct(x) : fig.text(x, { mean: true }))
-  const t1 = text(m1)
-  const t2 = text(m2)
-  // Close enough to call the same: within 5 points for how often, a
-  // twentieth of a rating's scale, 5% otherwise.
-  const r = a.value?.rating
-  const scale = basisA.rating && Number(r?.max) > Number(r?.min) ? Number(r.max) - Number(r.min) : null
-  const gap = Math.abs(m1 - m2)
-  const close = done ? gap < 0.05 : scale ? gap < 0.05 * scale : gap <= 0.05 * Math.max(Math.abs(m1), Math.abs(m2))
-  let headline
-  if (t1 === t2 || close) headline = done ? `${A} is done about as often with ${B} as without.` : `${A} is about the same with ${B} as without.`
-  else if (done) headline = `${A} is done ${m1 > m2 ? 'more' : 'less'} often on days with ${B}.`
-  else headline = `${A} is ${m1 > m2 ? 'higher' : 'lower'} on days with ${B}.`
-  const what = done ? `How often ${A} was done` : mean ? `Average ${A}` : `${A} a day`
-  const v1 = done ? m1 * 100 : fig.axis(m1)
-  const v2 = done ? m2 * 100 : fig.axis(m2)
-  const rows = [
-    { label: `Days with ${B}`, value: v1, text: t1 },
-    { label: 'Other days', value: v2, text: t2 },
-  ]
-  return {
-    ready: true,
-    headline,
-    rows,
-    max: Math.max(v1, v2),
-    note: `${what} over ${formatNum(withB.n)} days with ${B} and ${formatNum(without.n)} others, since ${since}. It shows they move together, not that one causes the other.`,
-    label: `${what}: ${t1} on days with ${B}, ${t2} on other days.`,
-  }
 }
 
 /** The line at the foot of the page: who sees it and where it is worked out. */

@@ -9,7 +9,7 @@
  *                                 line, the days of the week, the shaded month
  *   src/utils/insights.js         the period and the one before it, the
  *                                 scopes, the three figures, what changed,
- *                                 the week grid, two trackers seen together
+ *                                 the week grid
  *   src/utils/challengeLines.js   what a challenge's lines add up, a
  *                                 member's days, the index's rows, the
  *                                 chart, each row against the pace, a
@@ -239,7 +239,7 @@ group('insights · what changed', () => {
   eq(I.whatChanged([SECRET], { [SECRET.uri]: [entry(day(10, 2), 58), entry(day(10, 3), 57)] }, month, {})[0].mark, 'space', 'in a private space')
 })
 
-group('insights · your week and seen together', () => {
+group('insights · your week', () => {
   const grid = I.weekGrid([MOOD, STRETCH], BY, { now: NOW })
   eq(grid.rows.map((r) => r.name).sort(), ['Mood', 'Stretch'], 'a row a tracker')
   eq(grid.rows[0].cells.length, 7, 'seven cells, Monday first')
@@ -269,14 +269,6 @@ group('insights · your week and seen together', () => {
   const five = I.weekGrid([HABIT], { [HABIT.uri]: eightWeeks([day(8, 27), day(9, 3), day(9, 10), day(9, 17), day(9, 24)]) }, { now: NOW })
   eq(five.rows[0].cells[3].step, 2, 'Thursday: 3 of 8 weeks, the second step')
   eq(five.sentence, 'Mondays are your fullest day. Thursdays are the thinnest.', 'named where the grid shows it')
-  const t = I.seenTogether(MOOD, RUN, moodEntries, runEntries, { now: NOW })
-  eq(t.ready, true, 'eighteen days of mood, nine with a run')
-  eq(t.headline, 'Mood is higher on days with Run.', 'the headline')
-  eq(t.rows.map((r) => [r.label, r.text]), [['Days with Run', '4'], ['Other days', '2']], 'the two averages')
-  ok(t.note.endsWith('It shows they move together, not that one causes the other.'), 'never a cause')
-  eq(I.togetherDefaults([RUN, MOOD, STRETCH], BY, { now: NOW }).map((x) => x?.value.name), ['Mood', 'Run'], 'it opens on a rating and the tracker it differs most with')
-  const thin = I.seenTogether(MOOD, RUN, moodEntries.slice(0, 3), runEntries, { now: NOW })
-  eq([thin.ready, thin.headline], [false, 'Not enough days yet to compare.'], 'too few days')
   eq([INSIGHTS_PATH, insightsPath({ scope: 'area:body' })], ['/trackers/insights', '/trackers/insights?scope=area%3Abody'], 'the address')
 })
 

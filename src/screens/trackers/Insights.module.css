@@ -1,7 +1,7 @@
 /* Trackers, Insights (D-49; spec §6 "Trends and Insights"). Cards on the
-   page: three figures, What changed, Your week, Seen together. One column
-   on a phone; from 1000px the figures run across and, where there is room,
-   What changed sits beside the other two. */
+   page: three figures, What changed, Your week. One column on a phone; from
+   1000px the figures run across and, where there is room, What changed sits
+   beside Your week. */
 
 .page {
   display: flex;
@@ -297,32 +297,6 @@
   font-weight: var(--fw-semibold);
 }
 
-/* Seen together. */
-.pair {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  margin-bottom: var(--s-4);
-}
-
-.together {
-  display: grid;
-  gap: var(--s-3);
-}
-
-.headline {
-  font-family: var(--font-display);
-  font-size: var(--fs-section);
-  line-height: var(--lh-section);
-  font-weight: var(--fw-heavy);
-}
-
-.note {
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
-  color: var(--dim);
-}
-
 .foot {
   margin: var(--s-2) 6px 0;
   max-width: 64ch;
@@ -403,7 +377,7 @@
   }
 }
 
-/* Room for two columns: What changed beside the week and the pair. */
+/* Room for two columns: What changed beside the week. */
 @media (min-width: 1240px) {
   .columns {
     display: grid;

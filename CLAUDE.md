@@ -385,8 +385,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   axis and goal line, the picked bar's words, the weekdays, the shaded
   month; Insights' period against the one before up to the same day, the
   scopes, the three figures, What changed and its words, Your week and no
-  fullest day from under three weeks, Seen together and its five days a
-  side; a challenge's lines, a member's days from the device and from the
+  fullest day from under three weeks; a challenge's lines, a member's days
+  from the device and from the
   index, the pace notes agreeing with the head's pace, a group's week
   together);
   link previews `check-link-previews` (`utils/pagePreview.js`, `og/` and the
@@ -1901,10 +1901,10 @@ picked bar's words), `weekdayModel` and `monthShades`. `utils/insights.js` is
 everything at once: `insightPeriod` (a week, month or year held against the
 one before up to the same day), `insightScopes` (Everything, an area, a
 check-in, Just you: the personal space's trackers), the three figures
-(`daysLoggedTile`, `goalsTile`, `checkinsTile`), `whatChanged`, `weekGrid`
-and `seenTogether` (one tracker on days with and without another: never
-before 5 days a side, and always saying they move together, not that one
-causes the other). `utils/challengeLines.js` is a challenge's people:
+(`daysLoggedTile`, `goalsTile`, `checkinsTile`), `whatChanged` and
+`weekGrid`. (Seen together, one tracker on days with and without another,
+was built and taken out at the owner's word, "for now": plan P24.8 says how
+it comes back.) `utils/challengeLines.js` is a challenge's people:
 `challengeLines` (running totals over its window against the even pace to a
 target), `paceStandings` (each row against that pace, held where the pace
 stood when today began, the rule the head's own line uses) and
@@ -1926,17 +1926,17 @@ UI: on a tracker's page (`screens/tracker/Trends.jsx`, under the head and the
 metric tiles) the range's figures, the range switch, the chart and the picked
 bar in words, with Keep on a board (`KeepOnBoard.jsx`: the trend as a chart
 on one of your boards, the one step that writes; never for a tracker in a
-space) and Compare in Insights; the month shaded by how much each day held
+space); the month shaded by how much each day held
 (`TrackerBody.jsx#MonthSection`; a yes or no and the inspector keep the
 ticked month); By day of the week. Someone else's tracker and the signed-out
 page have the same three (`RemoteTracker.jsx`, which reads the entries of
 any tracker with days to chart). Insights (`screens/trackers/Insights.jsx`,
-`app/nav.js#INSIGHTS_PATH`, `insightsPath`; `?scope=`, `?period=`, `?at=`,
-`?a=`, `?b=`): Show, Week | Month | Year with arrows, the three figures,
-What changed (a row a tracker with two running lines, `ui/charts/SparkPair`),
-Your week (`WeekGrid`) and Seen together; reached from the switch, Home's
-This week card ("Insights"), an area's More ("See insights") and a tracker's
-Compare in Insights. A challenge (`screens/challenge/HowItsGoing.jsx`,
+`app/nav.js#INSIGHTS_PATH`, `insightsPath`; `?scope=`, `?period=`,
+`?at=`): Show, Week | Month | Year with arrows, the three figures,
+What changed (a row a tracker with two running lines, `ui/charts/SparkPair`)
+and Your week (`WeekGrid`); reached from the switch, Home's
+This week card ("Insights") and an area's More ("See insights"). A
+challenge (`screens/challenge/HowItsGoing.jsx`,
 `hooks/useChallengeLines.js`): How it’s going above the standings, each
 standings row's pace note (`ui/Standings`' `note`, `groups.js#boardRows`'
 `notes`), and Together on a group's. The charts are `ui/charts/SeriesChart`

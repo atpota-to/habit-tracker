@@ -610,7 +610,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
 | Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
-| Trackers, insights | not drawn (§10.53) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-49): a period and a scope, three figures, What changed, Your week, Seen together ("Trends and Insights" below). Only you see it |
+| Trackers, insights | not drawn (§10.53) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-49): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-49), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
@@ -1757,11 +1757,11 @@ Just you).
     ("14.1 km · Week of 12 Oct · 5.9 km to go"; "Goal met", "5.9 km short
     of the goal", "Within the limit", "2 over the limit", else what made
     it, "3 runs"), and on your own tracker a day's note under it.
-  - **The ways on** (your own tracker): **Keep on a board**, which makes
+  - **The way on** (your own tracker): **Keep on a board**, which makes
     the trend a chart on one of your boards (the one step here that
     writes; with several boards a sheet asks which, with none it makes a
     board called Charts; never for a tracker in a space, whose chart would
-    name it in a public record), and **Compare in Insights**.
+    name it in a public record).
   - **The month** under it is shaded by how much each day held, where the
     tracker has amounts: four steps from faint to the tracker's colour
     against its own busy day (five for a rating, by its own steps), the
@@ -1785,7 +1785,7 @@ Just you).
     column waits for the private parts (a loading block), and where they
     can't be read on this device it charts what it can.
   - **Insights** is Trackers' third view, List · Board · Insights, at
-    `/trackers/insights` (`?scope=`, `?period=`, `?at=`, `?a=`, `?b=`). Its
+    `/trackers/insights` (`?scope=`, `?period=`, `?at=`). Its
     tools: **Show**, a Select of Everything, each area and each check-in
     that holds a tracker, and Just you (the trackers in your private
     space, where there are any); the period, **Week | Month | Year**, with
@@ -1816,29 +1816,19 @@ Just you).
     thinnest.", or "Your days are about even across the week." A day is
     named only where some row shades the two differently, so the sentence
     never says more than the grid shows.
-  - **Seen together**: "Compare Mood on days with Reading", two Selects.
-    It opens on a rating where there is one and the tracker it differs most
-    with. The headline says which way ("Mood is lower on days with
-    Reading.", "Stretch is done more often on days with Run.", "… is about
-    the same with … as without."), two bars give the two averages ("Days
-    with Reading 3.2", "Other days 3.8"), and the line under them always
-    ends "It shows they move together, not that one causes the other."
-    Until each side has 5 days: "Not enough days yet to compare.", with how
-    many there are. Hidden with fewer than two trackers that have days.
   - **The foot** says who sees it: "Only you see this page. It is worked
     out on this device from what you’ve logged, and none of it is saved or
     sent anywhere." With private trackers in what is shown it adds
     "private trackers included" and the not-encrypted sentence.
   - **Empty and loading.** With no trackers, Trackers' own empty card. With
     trackers and nothing logged: "Nothing to show yet", "Insights fill in
-    as you log: what changed since last month, how your week goes, and how
-    two trackers move together." A tracker whose private parts are still
+    as you log: what changed since last month, and how your week goes." A
+    tracker whose private parts are still
     loading is a row that waits, and is left out of the figures until it
     is read. A failed load says so with Try again (rule 9).
   - **The ways in.** The switch on Trackers; Home's This week card
     ("Insights", on this week); an area's More ("See insights", on that
-    area); a tracker's Compare in Insights (that tracker picked in Seen
-    together); the old `/insights` address.
+    area); the old `/insights` address.
   - **A challenge: How it’s going**, above the standings, once it has
     started. Everyone's running total since its first day across the whole
     window, so a challenge under way stops part of the way across: yours
@@ -3876,9 +3866,14 @@ accessibility, product and privacy, a first-time user) led to:
       consumer has indexed.
     - **A challenge's lines cost one more read**, at most 4,000 entry rows
       for eight people; past that nothing is drawn but yours.
-    - **Seen together compares days**, with no lag (last night's sleep
-      against today's mood is the same day only when both are logged on
-      it) and no measure of how sure it is beyond the five days a side.
+    - **Seen together is out for now** (the owner, 2027-01-01, before
+      this went in). It set one tracker's days against the days with and
+      without another, two Selects and two bars, always saying that they
+      move together, not that one causes the other, and nothing before 5
+      days a side; a tracker's Compare in Insights opened it. It was built
+      and checked, then taken out in one commit (plan P24.8 names it), so
+      Insights is three figures, What changed and Your week, and a
+      tracker's Trends has one way on.
     - **A unit typed as a word** reads as typed ("1 films"), as the rest of
       the app prints it; only a change of exactly one drops it ("1 more").
     - **Nothing for a project**, whose steps aren't days, and no lines for

@@ -196,7 +196,6 @@ await group('nav · paths', () => {
   ok(nav.INSIGHTS_PATH === '/trackers/insights', 'Insights is /trackers/insights')
   ok(nav.insightsPath() === nav.INSIGHTS_PATH, 'with nothing picked, the bare address')
   ok(nav.insightsPath({ scope: 'area:3kb', period: 'week' }) === '/trackers/insights?scope=area%3A3kb&period=week', 'narrowed to an area, over a week')
-  ok(nav.insightsPath({ a: 'run1', b: 'mood1' }) === '/trackers/insights?a=run1&b=mood1', 'opened on two trackers to compare')
   ok(nav.boardPath('3kb') === '/trackers/board?board=3kb' && nav.boardPath() === nav.BOARD_PATH, 'one custom board')
   // ui/ imports nothing from app/, so the place's link is a copy.
   const tab = /id: 'trackers'[^}]*href: '([^']+)'/.exec(readFileSync(path.join(ROOT, 'src/ui/shell/navIcons.jsx'), 'utf8'))?.[1]

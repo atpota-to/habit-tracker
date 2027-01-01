@@ -1817,12 +1817,14 @@ on someone else's tracker page is good, and seen together is good.").**
    before it) and a scope (Everything, an area, a check-in, or Just you: the
    trackers in your private space). Three figures (days you logged, goals on
    pace, check-ins done), **What changed** (each tracker against the period
-   before, up to the same day, with the two running lines), **Your week**
-   (how often each weekday held something, the last 12 weeks) and **Seen
-   together**.
-5. **Seen together** sets one tracker's days against days with and without
-   another. It always says that they move together, never that one causes
-   the other, and says nothing until each side has 5 days.
+   before, up to the same day, with the two running lines) and **Your
+   week** (how often each weekday held something, the last 12 weeks).
+5. **Seen together is out for now** (the owner, 2027-01-01, once it was
+   built: "lets remove seen together for now"). It set one tracker's days
+   against days with and without another, always saying that they move
+   together, never that one causes the other, and nothing until each side
+   had 5 days. Insights doesn't have it and nothing links to it; bringing
+   it back is plan P24.8.
 6. **A challenge says how it's going.** Everyone's running total since its
    first day, yours in its colour and the others in grey, against the even
    pace to the target. The standings say where each row stands against that
@@ -1844,9 +1846,10 @@ on someone else's tracker page is good, and seen together is good.").**
 - Home's This week card links to Insights on this week, where it said All
   trackers (the tab bar already goes there).
 - An area's insights are in its More menu, See insights.
-- A tracker's Trends has two ways on, for your own tracker: **Keep on a
-  board** (the one step that writes: the trend as a chart on a board, D-4)
-  and **Compare in Insights**.
+- A tracker's Trends has one way on, for your own tracker: **Keep on a
+  board** (the one step that writes: the trend as a chart on a board, D-4).
+  Compare in Insights, which opened Seen together on that tracker, went
+  with it.
 - A public challenge draws you and its seven leaders, and says how many more
   are in the standings. Lines are drawn for a total and for days logged; a
   group draws them for a total. An average, a limit, a range, a group's

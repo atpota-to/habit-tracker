@@ -484,7 +484,7 @@ board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashbo
 "/trackers/insights?scope=private&period=week"
                              Insights (D-49): ?scope= is area:<rkey>, checkin:<id> or private
                              (with --spaces), ?period= week, month or year, ?at= a period gone by
-                             (its first day), ?a= and ?b= Seen together's two trackers by rkey
+                             (its first day)
 challenge:"Easy rides"       the challenge Ride stopped counting for (with --variant private-fields:
                              challenge-easy-rides-private-fields-with-spaces)
 detail:Running  "detail:Pool swims"  log:Running  settings:Running/input

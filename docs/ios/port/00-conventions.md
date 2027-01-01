@@ -487,7 +487,7 @@ changed: the session was on Linux and compiled nothing.
 month shaded by how much each day held, and the days of the week against
 each other, on someone else's tracker too (public values only); Trackers
 has a third view, Insights, at `/trackers/insights` (a period, a scope,
-three figures, What changed, Your week, Seen together); and a challenge's
+three figures, What changed, Your week); and a challenge's
 page says How it’s going before its standings, whose rows say where they
 stand against the pace (web spec §6 "Trends and Insights", §10.53). Nothing
 is stored and nothing on the server changed. The app's screens are as they

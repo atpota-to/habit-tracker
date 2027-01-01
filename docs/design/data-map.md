@@ -2396,7 +2396,6 @@ stored. They import the frozen utils and never change them.
 | The three figures | `daysLoggedTile(trackers, entriesByTracker, period, now)`; `goalsTile(trackers, entriesByTracker, { now, waits })` over `goalStanding` (`deriveGoalStatus` and `goalPace.js`); `checkinsTile(config, records, period, { deviceFor, now })` over `checkin.js` |
 | What changed | `whatChanged(trackers, entriesByTracker, period, { basisOf, waits })` → rows `{ uri, name, figure, change, label, now[], before[], max, waiting }`, the biggest change first |
 | Your week | `weekGrid(trackers, entriesByTracker, { now, weeks, basisOf, waits })` → `{ rows: [{ cells: [{ step, share, text }] }], since, sentence, label }`; `WEEK_GRID_WEEKS` (12), `WEEK_GRID_MIN_DAYS` (21: no fullest day from less, and none where no row shades the two days differently) |
-| Seen together | `togetherDefaults(…)` (a rating first, and what it differs most with), `seenTogether(a, b, entriesA, entriesB, { now, basisA, basisB })` → `{ ready, headline, rows, max, note, label }`; `TOGETHER_MIN_DAYS` (5 a side) |
 | The foot | `insightsFootLine({ anyPrivate })`; `nameList(names)` |
 
 `utils/challengeLines.js`, a challenge's people over its window:
@@ -3134,13 +3133,12 @@ view, under the same header, search and switch as the list and the board
 
 | Capability | Calls | Mode |
 |---|---|---|
-| The address: `?scope=` (`area:<rkey>`, `checkin:<id>`, `private`), `?period=` (`week`, `month`, `year`), `?at=` (a period gone by, its first day), `?a=`, `?b=` (Seen together's two, by rkey) | `useSearchParams`; `app/nav.js#INSIGHTS_PATH`, `insightsPath({ scope, period, a, b })` | |
+| The address: `?scope=` (`area:<rkey>`, `checkin:<id>`, `private`), `?period=` (`week`, `month`, `year`), `?at=` (a period gone by, its first day) | `useSearchParams`; `app/nav.js#INSIGHTS_PATH`, `insightsPath({ scope, period })` | |
 | Show: Everything, each area, each check-in, Just you | `insights.js#insightScopes` over `useTrackers()`, `areaFolders`, `areaMembersOf` (the areas' private parts joined, `useAreaPartsState`), `useCheckinConfig()`; a personal-space tracker by `parseSpaceUri` and `SPACE_TYPES.personal` | OFF |
 | Week, Month, Year, and the arrows | `insightPeriod`, `shiftPeriod`; `useMinute()` | |
 | Days you logged, Goals on pace, Check-ins done | `daysLoggedTile`, `goalsTile`, `checkinsTile` over `useCheckinOccurrences()` and this device's times (`useCheckinDevice`, `deviceSettingsFor`) | OFF |
 | What changed, a row a tracker, opening it | `whatChanged`; `ui/charts/SparkPair`; `trackerPath`; `TrackerGlyph`, `colorIdOf` | OFF |
 | Your week | `weekGrid`; `ui/charts/WeekGrid` | OFF |
-| Seen together | `togetherDefaults`, `seenTogether`; `ui/HBar` | OFF |
 | A tracker that reads a private column (P8.3): it waits while your private parts load, and is charted from what this device can read where they can't be | `usePartsState()`, `fieldPrivacy.js#privatePartsHold`, `trend.js#trendReadsPrivate`, `trendBasis(t, { viewer: true })`; `goalHeld` | |
 | The foot line, with `SPACE_COPY.notEncrypted` once where private trackers are shown | `insightsFootLine({ anyPrivate })` | |
 | The header's search narrows the trackers | `useTrackersView()`; `scopedTrackers(…, query)` | |
@@ -3194,9 +3192,8 @@ call is §2.6's.
 | The month shaded by how much each day held, the heading's total giving way to the picked day; a yes or no and the inspector keep the ticked month | `TrackerBody.jsx#MonthSection` over `trend.js#monthShades`, `dayInWords`; `ui/charts/MonthHeat` | OFF |
 | By day of the week | `Trends.jsx#WeekdaysSection` over `trend.js#weekdayModel`; `ui/charts/WeekdayBars` | OFF |
 | Keep on a board (the one write): the trend as a chart on a board of yours, a sheet asking which when there are several, a board called Charts made when there is none; never for a tracker in a space | `screens/tracker/KeepOnBoard.jsx`: `trend.js#trendChartDraft`, `dashboard.js#defaultDraft`, `draftFields`, `liveBoards`, `boardCharts`, `BOARD_MAX_CHARTS`; `createDashboard`, `createWidget` (§2.21; the free limits may refuse a board); `boardPath(rkey)` | OFF |
-| Compare in Insights | `insightsPath({ a: tracker.rkey })` | |
 | A trend reading a private column (P8.3): a block while your private parts load; where they can't be read here, what this device can read | `usePrivateInputLocks.js#usePrivatePartsHold`; `trend.js#trendReadsPrivate` | |
-| Someone else's trends, signed out too: the same three from their public values (`viewer: true`: no private column, no off-profile value, no notes, no ways on); a failed or short read says so with Try again, never an empty chart | `RemoteTracker.jsx` over `hooks/useRemoteEntries.js` (now read for any tracker with a trend, not only one with metrics); `MetricTiles.jsx#FiguresHold` | PDS |
+| Someone else's trends, signed out too: the same three from their public values (`viewer: true`: no private column, no off-profile value, no notes, no way on); a failed or short read says so with Try again, never an empty chart | `RemoteTracker.jsx` over `hooks/useRemoteEntries.js` (now read for any tracker with a trend, not only one with metrics); `MetricTiles.jsx#FiguresHold` | PDS |
 | Keep awake on a live match | `useWakeLock` (`game/GameParts.jsx`); focus mode dropped | |
 
 ### 6.6a A workout (P8.5 and P8.7, D-28)

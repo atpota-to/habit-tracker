@@ -1,8 +1,8 @@
 // Trackers, Insights (plan P24.3, D-49; spec §6 "Trends and Insights"; no
 // artboard): the place's third view beside the list and the board. Where a
 // tracker's page charts one tracker, this looks across them: three figures
-// for the period, what changed against the period before, how the week
-// usually goes, and two trackers seen together.
+// for the period, what changed against the period before, and how the week
+// usually goes.
 //
 // Only ever your own. It reads the store's whole rows (private parts
 // joined), trackers in your private spaces included, and everything on it is
@@ -13,12 +13,11 @@
 //
 // The address holds what is looked at, so a link can open it narrowed:
 // `?scope=` (an area, a check-in, or the trackers kept just for you),
-// `?period=` (week, month, year), `?at=` (a day inside the period) and
-// `?a=&b=` (the two trackers Seen together compares, by rkey):
+// `?period=` (week, month, year) and `?at=` (a day inside the period):
 // app/nav.js#insightsPath. The header's search narrows the trackers listed.
 import { useCallback, useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Card, Empty, HBar, IconButton, Icons, PageBody, RowIcon, Segmented, Select, Skeleton, SparkPair, Swap, Tick, WeekGrid } from '../../ui'
+import { Card, Empty, IconButton, Icons, PageBody, RowIcon, Segmented, Select, Skeleton, SparkPair, Tick, WeekGrid } from '../../ui'
 import { Screen } from '../../app/Screen.jsx'
 import { trackerPath } from '../../app/nav.js'
 import { areaMembersOf, goalHeld, useAreaPartsState, useCheckinConfig, useCheckinOccurrences, usePartsState, useTrackers } from '../../state/trackerStore.js'
@@ -44,9 +43,7 @@ import {
   insightTrackers,
   insightsFootLine,
   scopedTrackers,
-  seenTogether,
   shiftPeriod,
-  togetherDefaults,
   weekGrid,
   whatChanged,
 } from '../../utils/insights.js'
@@ -87,8 +84,6 @@ function useInsightsParams() {
     scope: params.get('scope') || '',
     period: params.get('period') || 'month',
     at: params.get('at') || '',
-    a: params.get('a') || '',
-    b: params.get('b') || '',
     set,
   }
 }
@@ -217,55 +212,6 @@ function YourWeek({ grid, drawKey }) {
   )
 }
 
-function SeenTogether({ options, a, b, setPair, result }) {
-  const pickA = useId()
-  if (options.length < 2) return null
-  const color = a ? colorIdOf(a) : undefined
-  return (
-    <Card title="Seen together" headingLevel={2} className={i.card} data-part="together">
-      <div className={i.pair}>
-        <Select
-          id={pickA}
-          look="sunken"
-          label="Compare"
-          lead="Compare"
-          value={a?.uri || ''}
-          placeholder="Choose"
-          onChange={(uri) => setPair(uri, b?.uri === uri ? a?.uri : b?.uri)}
-          options={options}
-        />
-        <Select
-          look="sunken"
-          label="On days with"
-          lead="on days with"
-          value={b?.uri || ''}
-          placeholder="Choose"
-          onChange={(uri) => setPair(a?.uri === uri ? b?.uri : a?.uri, uri)}
-          options={options}
-        />
-      </div>
-      {result ? (
-        <Swap view={`${a?.uri}|${b?.uri}`} className={i.together}>
-          <p className={i.headline}>{result.headline}</p>
-          {result.ready && (
-            <div data-label={color}>
-              <HBar
-                layout="rows"
-                tone="surface"
-                label={result.label}
-                segments={result.rows.map((r) => ({ label: r.label, value: r.value, display: r.text }))}
-              />
-            </div>
-          )}
-          <p className={i.note}>{result.note}</p>
-        </Swap>
-      ) : (
-        <p className={i.note}>Pick two trackers with entries to see one on the days with the other, and on the days without.</p>
-      )}
-    </Card>
-  )
-}
-
 /* ==========================================================================
    The screen
    ========================================================================== */
@@ -369,29 +315,6 @@ export default function Insights() {
     [shown, entriesByTracker, day, basisOf, waits],
   )
 
-  // Seen together: the two named in the address, else the pair it opens on.
-  const byRkey = useMemo(() => new Map(live.map((t) => [rkeyOfUri(t.uri), t])), [live])
-  const defaults = useMemo(
-    () => togetherDefaults(inScope, entriesByTracker, { now, basisOf, waits }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [inScope, entriesByTracker, day, basisOf, waits],
-  )
-  const pickedA = byRkey.get(q.a) || null
-  const pickedB = byRkey.get(q.b) || null
-  const a = pickedA || (pickedB && defaults[0]?.uri === pickedB.uri ? defaults[1] : defaults[0]) || null
-  const b = pickedB || (a && defaults[1]?.uri === a.uri ? defaults[0] : defaults[1]) || null
-  const pairOptions = useMemo(() => {
-    const list = [...inScope]
-    for (const t of [a, b]) if (t && !list.some((x) => x.uri === t.uri)) list.push(t)
-    return list.filter((t) => (entriesByTracker?.[t.uri] || []).length > 0 && !waits(t)).map((t) => ({ value: t.uri, label: t.value?.name || 'Untitled' }))
-  }, [inScope, a, b, entriesByTracker, waits])
-  const together = useMemo(
-    () => (a && b && !waits(a) && !waits(b) ? seenTogether(a, b, entriesByTracker?.[a.uri] || [], entriesByTracker?.[b.uri] || [], { now, basisA: basisOf(a), basisB: basisOf(b) }) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [a, b, entriesByTracker, day, basisOf, waits, reader],
-  )
-  const setPair = (ua, ub) => q.set({ a: ua ? rkeyOfUri(ua) : '', b: ub ? rkeyOfUri(ub) : '' })
-
   const drawKey = `${period.kind}:${period.key}:${scope.value}`
   const earlier = shiftPeriod(period, -1, now)
   // The period after: the one running now is the address with no `at`.
@@ -411,14 +334,14 @@ export default function Insights() {
         label="Show"
         lead={phone ? undefined : 'Show'}
         value={scope.value}
-        onChange={(v) => q.set({ scope: v, a: '', b: '' })}
+        onChange={(v) => q.set({ scope: v })}
         options={scopes.map((x) => ({ value: x.value, label: phone && x.kind === 'all' ? 'Everything' : x.label }))}
       />
     ) : null
 
   const content = nothingYet ? (
     <Empty className={s.empty} title="Nothing to show yet">
-      Insights fill in as you log: what changed since last month, how your week goes, and how two trackers move together.
+      Insights fill in as you log: what changed since last month, and how your week goes.
     </Empty>
   ) : (
     <div className={i.page}>
@@ -449,7 +372,6 @@ export default function Insights() {
         <WhatChanged rows={rows} period={period} drawKey={drawKey} query={view.query.trim()} onClear={() => view.setQuery('')} />
         <div className={i.side}>
           <YourWeek grid={grid} drawKey={drawKey} />
-          <SeenTogether options={pairOptions} a={a} b={b} setPair={setPair} result={together} />
         </div>
       </div>
       <p className={i.foot}>
