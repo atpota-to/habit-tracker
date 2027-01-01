@@ -3,8 +3,9 @@
 // Salvaged from the legacy `components/LogEntryActions.jsx` (the correct
 // copy: every substrate, Undo after every delete but one with photos) and
 // `LogDetailSheet.jsx` (the live-entry lookup and the reading). A number
-// tracker holds one entry a day, found and cleared by DATE; every other
-// substrate appends entries with TID rkeys, found and deleted by RKEY.
+// tracker holds one entry a day, found and cleared by DATE, with any second
+// record another app wrote for that day (D-59); every other substrate appends
+// entries with TID rkeys, found and deleted by RKEY.
 
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { fromStored } from './scale.js'
@@ -66,17 +67,19 @@ export function photoCount(entry) {
 }
 
 /**
- * The toast after a delete: "Entry deleted", or with photos (which have no
- * Undo) "Entry and its 2 photos deleted", so a delete nobody asked about
- * still says what went.
+ * The toast after a delete: "Entry deleted", "2 entries deleted" (a number's
+ * day another app had written too), or with photos (which have no Undo)
+ * "Entry and its 2 photos deleted", so a delete nobody asked about still says
+ * what went.
  */
-export function deletedWords(photos = 0) {
-  if (!(photos > 0)) return 'Entry deleted'
+export function deletedWords(photos = 0, entries = 1) {
+  if (!(photos > 0)) return entries > 1 ? `${entries} entries deleted` : 'Entry deleted'
   return photos === 1 ? 'Entry and its photo deleted' : `Entry and its ${photos} photos deleted`
 }
 
 /**
- * Delete one logged thing and offer Undo, which puts the exact record back.
+ * Delete one logged thing and offer Undo, which puts the exact record back
+ * (every record `clearDay` says it deleted, where a day held more than one).
  * A project step is un-ticked instead (no Undo: ticking it again is the undo).
  * An entry with photos has no Undo (photoCount), so it is deleted only after
  * `confirm` asks first: it gets `{ photos }` and resolves true to go ahead.
@@ -102,11 +105,17 @@ export async function deleteEntry(tracker, entry, { actions, toast = null, miles
   if (!name || typeof actions[name] !== 'function') return false
   const photos = photoCount(entry)
   if (photos && (typeof confirm !== 'function' || !(await confirm({ photos })))) return false
-  if (name === 'clearDay') await actions.clearDay(tracker, entry.value?.date || null)
-  else await actions[name](tracker, entry)
+  let gone = [entry]
+  if (name === 'clearDay') {
+    const day = await actions.clearDay(tracker, entry.value?.date || null)
+    gone = [entry, ...(Array.isArray(day) ? day.filter((e) => e?.rkey !== entry.rkey) : [])]
+  } else await actions[name](tracker, entry)
+  const undo = async () => {
+    for (const e of gone) await actions.restoreEntry(tracker, e)
+  }
   if (toast) {
     if (photos) toast(deletedWords(photos), 'info')
-    else toast(deletedWords(0), 'info', 6000, { label: 'Undo', onAction: () => actions.restoreEntry(tracker, entry) })
+    else toast(deletedWords(0, gone.length), 'info', 6000, { label: 'Undo', onAction: undo })
   }
   return true
 }

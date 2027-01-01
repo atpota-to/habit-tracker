@@ -622,14 +622,14 @@ way (D-2). "No run today" on an amount is a skip on the occurrence, never a 0.
 | Call | Does |
 |---|---|
 | `editDay(t, date, valueScaled, { note? })` async → `{ ok }` | number: rewrite a day (or write one that doesn't exist yet); keeps `createdAt`, `visibility`, `backfill`; drops `auto`; `note: ''` clears, `undefined` keeps; refuses a connected tracker (toast) and a guardrail breach (toast); no archived check; no auto-share |
-| `clearDay(t, date = today)` async | number: delete the day (silent no-op when connected; no archived check) |
+| `clearDay(t, date = today, { own? })` async → the entries deleted | number: delete every record of the day, whichever app wrote it, one this app has logged over since the load included (D-59; `[]` and nothing done when connected; no archived check). `own: true` deletes only this app's record of the day and leaves another app's in view: a check-in's Undo |
 | `editTimeEntry(t, entry, { startedAt?, endedAt?, category?, note? })` async | recomputes value and date when the times change; `''` clears category or note |
 | `deleteTimeEntry(t, entry)` async | |
 | `editListEntry(t, entry, { text?, title?, choice?, images? })` async | needs text or choice after the edit; `images` undefined keeps the photos, `[]` removes them all, an array replaces them (the kept ones plus new uploads, already blob refs, capped at four; `utils/journal.js#imagesForEdit` builds it). A removed photo's blob goes from the PDS with the edit |
 | `deleteListEntry(t, entry)` async | |
 | `editRow(t, entry, { fields?, note? })`, `deleteRow(t, entry)` async | |
 | `deleteGameSession(t, session)` async (alias `cancelGameSession`) | |
-| `restoreEntry(t, entry)` async | Undo for any delete (an rkey-addressed re-put); also undoes a number `clearDay`. Sorts by `createdAt` or rkey, so a restored past entry can sit out of order until the next load. Not for an entry with photos: the PDS drops a deleted record's unreferenced blobs, so the re-put is refused. `entryActions.deleteEntry` offers no Undo for one (`photoCount`; its toast names the photos) and deletes it only after its `confirm` resolves true (the journal, History and a friend card ask with `journal/DeletePhotosSheet.jsx`); without a `confirm` it refuses (false, nothing written) |
+| `restoreEntry(t, entry)` async | Undo for any delete (an rkey-addressed re-put); also undoes a number `clearDay`, once for each entry it gave back. Sorts by `createdAt` or rkey, so a restored past entry can sit out of order until the next load. Not for an entry with photos: the PDS drops a deleted record's unreferenced blobs, so the re-put is refused. `entryActions.deleteEntry` offers no Undo for one (`photoCount`; its toast names the photos) and deletes it only after its `confirm` resolves true (the journal, History and a friend card ask with `journal/DeletePhotosSheet.jsx`); without a `confirm` it refuses (false, nothing written) |
 | `setEntryVisibility(t, entry, 'public' \| 'unlisted')` async → `{ ok }` | per-entry discoverability; 'public' shows only while its tracker is public too (D-38), so offer it only then |
 
 One dispatch by substrate lives in `utils/entryActions.js`:
@@ -640,7 +640,7 @@ photos, see `restoreEntry` above), `liveEntryFor`, `readingOf`, `photoCount`,
 
 | Substrate | Edit | Delete | Undo |
 |---|---|---|---|
-| number | `editDay(t, date, v)` | `clearDay(t, date)` | `restoreEntry(t, entry)` |
+| number | `editDay(t, date, v)` | `clearDay(t, date)` | `restoreEntry(t, entry)` for each it deleted |
 | time | `editTimeEntry` | `deleteTimeEntry` | `restoreEntry` |
 | list | `editListEntry` | `deleteListEntry` | `restoreEntry` |
 | dataset | `editRow` | `deleteRow` | `restoreEntry` |
@@ -1937,7 +1937,9 @@ check-in occurrences are consumer-ignored (D-2), so the AppView knows nothing
 about them. Cards group by check-in: yours from the store's occurrence
 records, anyone else's read off their PDS (`hooks/useFriendsOccurrences.js`,
 `utils/friendsOccurrences.js`); until those land, or for someone with no
-check-ins, by time ("Run · 20:12"). An automatic figure's `createdAt` is its
+check-ins, by sitting ("Run · 20:12"): one day's entries, each at most 15
+minutes after the one before (`SESSION_GAP_MIN`, D-59). A yes or no said twice,
+same day and note, is one item (`foldRepeats`). An automatic figure's `createdAt` is its
 day's noon in UTC, not a time (`dates.js#isDayOnly`): a card prints its newest
 item that has one, else its day ("Songs · Today"), and Home's rows print none.
 `utils/friendsFeed.js` builds the cards
@@ -3389,7 +3391,7 @@ before.
 | Capability | Calls | Mode |
 |---|---|---|
 | Following, All, Discover (the scope remembered on this device) | `hooks/useFriendsFeed.js` over `useFeed` (`loadFollowingFeed`, `loadGlobalFeed`); `hooks/useFriendsDiscover.js` (`loadDiscoverTrackers`, caught) | AV |
-| Card: who, check-in and time, logged items on their tints, notes on their tracker | `FeedItem`; `utils/friendsFeed.js` (`clusterItems`, `cardWords`); grouped by check-in (§3.15) | AV, PDS |
+| Card: who, check-in and time, logged items on their tints, notes on their tracker | `FeedItem`; `utils/friendsFeed.js` (`clusterItems`, `cardWords`); grouped by check-in, else by sitting, a line for each log of a tracker logged twice in one (§3.15) | AV, PDS |
 | A form's row on a card prints only its public columns (P8.3): an off-your-profile or a private column is absent, whatever value the row holds | others' items through `feedService.js` (`feedItem.js#broadcastItemFields` over the tracker's `#field[]`); your own through `feedItem.js#myFeedItems` (`broadcastValue`); `friendsFeed.js#rowWords` (`fieldOnBroadcast`) | AV, OFF |
 | Like and unlike with your tap counted at once | `likeSubject`, `unlikeSubject`, `likeCountWithLocal` | OFF |
 | Replies (inline on desktop): read, post, keep yours until indexed | `readEngagement`, `postComment`; `hooks/useThread.js` | AV, OFF |

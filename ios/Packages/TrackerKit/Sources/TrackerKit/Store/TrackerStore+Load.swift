@@ -206,6 +206,7 @@ private extension TrackerStore {
         let now = clock.now()
         known.formUnion(reads.confirmed)
         trackerReads = reads.trackersRead
+        dayRest = [:]
         spaceTrackerReads = merged.trackersRead
         spaceEntryReads = merged.entriesRead
         if merged.partsRead {

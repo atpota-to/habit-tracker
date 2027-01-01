@@ -3959,3 +3959,16 @@ What the research could not confirm without Xcode, and what the build found:
     card leaving the feed; I-155, how precise a measured tracker is; C-320, Trackers grouped by area; C-322 and I-156,
     full access without paying; I-157, Friends and Bluesky follows; I-158, challenges of nearly any kind; I-159, how a
     tile is drawn): C-323 and I-161.
+- 2027-01-01 (Linux cloud session, no Xcode), a friend's card is one sitting (web D-59, web plan P33.2):
+  - The owner, from a phone shot of a friend's profile on the web: one line of reading had become two. The friend's repo
+    held two records of one yes, the second another app's. The app had the same rules, so the same card.
+  - Carried, as `00-conventions.md`'s front matter says: cards close after 15 quiet minutes, a line with its time for each
+    log of a tracker logged more than once, the same yes once, and `clearDay` taking every record of a day, with Undo for
+    each.
+  - Checked: the package's whole suite on Linux (6,269 tests). The four `TypedNumberTests` checks fail there, as they
+    always do, and so do four lexicon tests (`item11EveryKeyThroughItsLens`, `item13EnumsEqualTheirLists`,
+    `requiredListsAsDocumented`, `item14EveryLexiconExample`), which are `main`'s since #245 and #249: the web's lexicons
+    have `precision` (D-54, I-155) and `tile` (D-58, I-159), and the model knows neither. Nothing else fails. No view
+    changed; the app, its widgets and its tests were only parsed (`swiftc -frontend -parse`): not built, not run, not
+    seen. To look at on a Mac: Friends and a profile with two sessions of one timer a few minutes apart.
+  - The next free numbers are still C-323 and I-161.

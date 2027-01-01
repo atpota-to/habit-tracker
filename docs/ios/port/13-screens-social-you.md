@@ -839,7 +839,8 @@ challenge page opens its join sheet once).
   words).
 - **Grouping into cards**: `FriendsFeed.clusterItems(items, occurrenceOf:,
   leads:)`: one card per person per check-in occurrence, else per person per
-  stretch of entries within 60 minutes on one day. `occurrenceOf`: your own
+  sitting, each entry within 15 minutes of the one before on one day (web
+  D-59; 06 §2.3). `occurrenceOf`: your own
   from `occurrenceIndex(store.checkinRecords, store.checkins)`; anyone
   else's from their PDS (`AuthorOccurrences`, port of
   `useFriendsOccurrences`: for up to 30 authors, `resolvePdsEndpoint`, list

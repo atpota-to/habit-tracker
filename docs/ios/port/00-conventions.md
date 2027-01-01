@@ -673,6 +673,23 @@ ran there, and the app's files and its tests (`DeepLink.swift`,
 the check-in grouping now open `?group=checkin`, so each keeps the screen it
 was written against; `testAreas` opens a plain `/trackers`.
 
+**A friend's card is one sitting (2027-01-01; web D-59, plan Phase 33, web
+spec §10.67).** Carried the same day, with no ruling of its own: the app does
+what the web does. A card of what no check-in asked for closes after 15 quiet
+minutes, measured from its earliest entry, where it was an hour from its
+newest (`FriendsFeed.sessionGapMin`, 06 §1.9 and §2.3); a tracker logged more
+than once on a card has a line for each log with its time, and its chip the
+total or the bare name (`cardWords`); a yes or no said twice, same day and
+note, is one item (`foldRepeats`); and `clearDay` deletes every record of a
+day, whichever app wrote it, and gives them back for Undo (02 §2.11, 05's
+`deleteEntry`), or only this app's with `own: true`, which a check-in's Undo
+asks (11, `CheckinFlowEngine`). `ActivityPage` keeps the card it was opened
+from whole (`gapMin: .infinity`). The exporters read nothing of it; the
+harness gained the variant `sittings`, so `export-trackerkit-data.mjs` wrote
+`fixture-sittings.json` and named it in the two lists. The Swift
+was edited on Linux: the package's suite ran there, no view changed, and the
+app was only parsed (`swiftc -frontend -parse`), not built, run or seen.
+
 **Who can see a check-in, on first run's last step (2027-01-01; web spec §6
 "First run, who can see a check-in", §10.48).** Carried but for the
 check-in's own row (C-321, I-153). The owner sent a phone shot of the web's

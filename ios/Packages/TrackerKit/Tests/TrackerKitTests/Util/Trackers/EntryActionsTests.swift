@@ -20,7 +20,12 @@ import Testing
             calls.append("\(name) \(t.rkey) \(e.rkey)")
             given.append(e)
         }
-        func clearDay(_ t: TrackerRef, date: String?) async { calls.append("clearDay \(t.rkey) \(date ?? "nil")") }
+        /// What a cleared day says it took besides the entry asked about.
+        var alsoCleared: [EntryRef] = []
+        func clearDay(_ t: TrackerRef, date: String?) async -> [EntryRef] {
+            calls.append("clearDay \(t.rkey) \(date ?? "nil")")
+            return alsoCleared
+        }
         func deleteTimeEntry(_ t: TrackerRef, _ e: EntryRef) async { note("deleteTimeEntry", t, e) }
         func deleteListEntry(_ t: TrackerRef, _ e: EntryRef) async { note("deleteListEntry", t, e) }
         func deleteRow(_ t: TrackerRef, _ e: EntryRef) async { note("deleteRow", t, e) }
@@ -88,6 +93,22 @@ import Testing
 
         #expect(await EntryActions.deleteEntry(t("reading"), e("reading"), actions: actions, toast: toasts.show))
         #expect(actions.calls.last == "deleteTimeEntry reading \(e("reading").rkey)")
+    }
+
+    /// A number's day another app had written too: all of it goes, and Undo
+    /// puts all of it back (D-59).
+    @Test func aDayTwoAppsWrote() async throws {
+        let actions = Actions(), toasts = Toasts()
+        let run = t("run"), entry = e("run", 2)
+        var theirs = entry
+        theirs.rkey = "3kother"
+        actions.alsoCleared = [theirs, entry]
+        #expect(await EntryActions.deleteEntry(run, entry, actions: actions, toast: toasts.show))
+        let toast = try #require(toasts.shown.first)
+        #expect(toast.message == "2 entries deleted")
+        toast.action?.perform()
+        for _ in 0..<200 where actions.given.count < 2 { await Task.yield() }
+        #expect(actions.given == [entry, theirs])
     }
 
     @Test func aStepIsUnticked() async {
