@@ -1,7 +1,7 @@
 // useChallengeStandings(challenge): a public challenge's cross-user standings
 // from the AppView (AV), for D13. The consumer indexes every participant
-// record and entry, and `trackerapp_challenge_leaderboard` (sql/020) sums
-// each participant's entries inside the window and counts the days logged.
+// record and entry, and `trackerapp_challenge_leaderboard` (sql/036) works out
+// each participant's figure inside the window and counts the days logged.
 // The read is services/challengeService.js#loadChallengeStandings, which
 // owns the dark state, and which a challenge's page begins with its record
 // (`beginChallengeReads`); names come from Bluesky.
@@ -22,11 +22,13 @@
 //           the board is loading, and has failed when that read has
 //
 // It reads only where the view measures what this app scores you by
-// (utils/groups.js#boardMeasure): a reach that adds up (number, list) as the
-// window's total, a streak as the days logged. A mean, a limit, a range,
-// time, datasets and projects would set your figure beside a different one
-// for everyone else, so they read nothing and the screen shows your own
-// figure with an honest note. `blocked` (a Set of DIDs) drops their rows.
+// (utils/groups.js#boardMeasure): a reach that adds up as the window's total,
+// an average as one, a project's steps done, a streak as the days logged. A
+// latest reading, a limit, a range and a form's worked-out total would set
+// your figure beside a different one for everyone else, so they read nothing
+// and the screen shows your own figure with an honest note. So does a form, a
+// project or an average where the index has no sql/036 yet
+// (`newerBoard`). `blocked` (a Set of DIDs) drops their rows.
 //
 // Until the consumer is deployed every table is empty, so `rows` is []. A
 // challenge in a space never reaches the AppView (it is off the firehose):
@@ -34,26 +36,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { challengeReadsConfigured, loadChallengeStandings, standingsKey } from '../services/challengeService.js'
 import { getProfiles } from '../services/bskyService.js'
-import { fromStored } from '../utils/scale.js'
-import { recordScale } from '../utils/figures.js'
 import { pickUp } from '../utils/headStart.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
-import { boardMeasure, rankOrder } from '../utils/groups.js'
+import { boardFigure, boardMeasure, newerBoard, rankOrder } from '../utils/groups.js'
 import { useOnline } from '../state/syncStore.js'
 import { markAppViewLive } from './useFriendsAppView.js'
 
 const NONE = { rows: [], of: 0, place: null }
-
-/** One leaderboard row → a real-valued figure, by the board's measure. */
-export function standingValue(row, v) {
-  if (!row) return null
-  const measure = boardMeasure(v)
-  if (measure === 'days') return Number(row.days_logged) || 0
-  const total = Number(row.total) || 0
-  // A record number (the base unit when the template measures, D-24): the figures convert where they print.
-  if (v?.substrate === 'number') return fromStored(total, recordScale(v?.template || {}))
-  return total
-}
 
 export function useChallengeStandings(challenge, { enabled = true, blocks = null, myDid = null } = {}) {
   const uri = challenge?.uri || null
@@ -79,7 +68,7 @@ export function useChallengeStandings(challenge, { enabled = true, blocks = null
     let alive = true
     setState((s) => ({ ...s, loading: true }))
     ;(async () => {
-      const how = { viewerDid: myDid, least: rankOrder(v) === 'asc' }
+      const how = { viewerDid: myDid, least: rankOrder(v) === 'asc', newer: newerBoard(v) }
       const read = () => loadChallengeStandings(uri, how)
       const res = await (nonce ? read() : pickUp(standingsKey(uri, how), read))
       if (!alive) return
@@ -94,7 +83,7 @@ export function useChallengeStandings(challenge, { enabled = true, blocks = null
         const rows = res.rows.map((r) => {
           const p = profiles.get(r.participant_did) || {}
           const handle = p.handle || r.participant_handle || ''
-          return { did: r.participant_did, handle, name: p.displayName || handle || 'Someone', current: standingValue(r, v) }
+          return { did: r.participant_did, handle, name: p.displayName || handle || 'Someone', current: boardFigure(r, v) }
         })
         setState({ rows, of: res.of, place: res.place, loading: false, answered: true, failed: false })
       } catch {

@@ -834,17 +834,36 @@ await check('a listing of several pages is read to its end, and another app’s 
   eq((await Co.listForeignRecords(agent, ME, 'a.b.c', { maxPages: 5 })).capped, false, 'nothing left past the cap')
 })
 
-await check('Bluesky follows stop with what came', async () => {
+await check('whether an account is here is its own host’s word, and no answer is never a no (D-56)', async () => {
   const saved = globalThis.fetch
-  let asked = 0
-  let cursor = null
-  globalThis.fetch = async () => (++asked > 50 ? page('stop', 500) : json({ follows: [{ handle: 'nobody.test' }], cursor }))
+  const HER = 'did:plc:her'
+  let repo = { collections: [] }
+  let status = 200
+  const asked = []
+  globalThis.fetch = async (url) => {
+    const u = String(url?.url || url)
+    asked.push(u)
+    if (u.includes('describeRepo')) return status === 200 ? json(repo) : json({ error: 'InternalServerError' }, status)
+    // The directory: where her records are.
+    return json({ id: HER, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: 'https://pds.test' }] })
+  }
   try {
     const F = await load('src/services/friendsService.js', { 'services/supabase.js': 'export const supabase = null', './supabase.js': 'export const supabase = null' })
-    for (cursor of ['a', { after: 3 }]) {
-      asked = 0
-      eq([await ends(F.loadBskyFollows(ME), 'the follows'), asked], [{ follows: [], answered: true }, 2], 'a page naming nobody with a DID, its cursor its own')
-    }
+    repo = { collections: ['app.bsky.feed.post', 'app.bsky.graph.follow'] }
+    eq(await ends(F.loadAccountHere(HER), 'the ask'), false, 'a repo with nothing of ours')
+    eq(asked.some((u) => u === 'https://pds.test/xrpc/com.atproto.repo.describeRepo?repo=did%3Aplc%3Aher'), true, 'asked of her own host, with no sign-in')
+    repo = { collections: ['app.bsky.feed.post', 'app.ethogram.preferences'] }
+    eq(await F.loadAccountHere(HER), true, 'one collection of ours')
+    repo = { collections: ['to.atpota.tracker.number'] }
+    eq(await F.loadAccountHere(HER), true, 'records from before the rename: she has used it')
+    repo = { collections: ['app.ethogramish.thing', 'xapp.ethogram.entry', 7, null] }
+    eq(await F.loadAccountHere(HER), false, 'a name that only looks like ours')
+    repo = { did: HER }
+    eq(await F.loadAccountHere(HER), null, 'an answer with no list says nothing')
+    status = 502
+    eq(await F.loadAccountHere(HER), null, 'a host that is down says nothing')
+    const before = asked.length
+    eq([await F.loadAccountHere(''), await F.loadAccountHere('her.test'), await F.loadAccountHere(null), asked.length], [null, null, null, before], 'no DID: nothing asked')
   } finally {
     globalThis.fetch = saved
   }
@@ -1660,7 +1679,7 @@ const PEOPLE_LISTS = {
   'the leaderboard': { hook: (M) => M.Leaders.useLeaderboard(), drawn: (r) => r.rows.map((x) => x.did), loading: (r) => !r.settled, failed: (r) => r.failed, again: (r) => r.refresh() },
   Discover: { hook: (M) => M.Discover.useFriendsDiscover(true), drawn: (r) => r.items.map((x) => x.did), loading: (r) => r.status === 'loading', failed: (r) => r.status === 'error', again: (r) => r.retry() },
   'Starting soon': { hook: (M) => M.Soon.useChallengeDiscovery({ viewerDid: ME }), drawn: (r) => r.items.map((x) => x.did), failed: (r) => r.failed },
-  'You follow them on Bluesky': { hook: (M) => M.Sky.useFriendsBluesky(), drawn: (r) => r.people.map((x) => x.did), loading: () => true, failed: () => true },
+  'You follow them on Bluesky': { hook: (M) => M.Sky.useFriendsBluesky(), drawn: (r) => [...new Set([...(r.offer?.dids || []), ...r.people.map((x) => x.did)])], loading: (r) => !r.offer, failed: (r) => !r.offer },
 }
 
 await check('a list of people from the index names nobody until it is known who blocked you, and nobody when that couldn’t be read', async () => {
@@ -1685,9 +1704,10 @@ await check('a list of people from the index names nobody until it is known who 
         ...HOOKED,
         'state/trackerStore.js': `${HOOKED['state/trackerStore.js']}\nexport const spaceOf = () => null\nexport const entriesFor = () => []\nexport const challengeSelfProgress = () => null`,
         './useGroups.js': 'export const useGroupBoard = () => ({ ranked: [] })',
-        'bskyService.js': 'export const getProfiles = async () => new Map()',
-        'friendsService.js': `export const loadBskyFollows = async () => ({ follows: [{ did: '${MIRA}', handle: 'mira.test' }, { did: '${SAM}', handle: 'sam.test' }], answered: true })
-          export const loadPublicTrackerNames = async () => ({ byDid: new Map([['${MIRA}', ['Run']], ['${SAM}', ['Run']]]), answered: true })`,
+        'bskyService.js': `export const getProfiles = async (dids) => new Map(dids.map((did) => [did, { did, handle: 'x.test', displayName: 'X' }]))`,
+        'useBskyGraph.js': `const read = { follows: ['${MIRA}', '${SAM}'], blocks: [], here: ['${MIRA}', '${SAM}'] }
+          export const useBskyGraph = () => ({ status: 'found', read })`,
+        'friendsService.js': `export const loadPublicTrackerNames = async () => ({ byDid: new Map([['${MIRA}', ['Run']], ['${SAM}', ['Run']]]), answered: true })`,
       },
     )
     const open = () => {
@@ -1735,7 +1755,7 @@ await check('someone’s profile: each part lands as it is answered, and nothing
   world.record = () => held('record', { value: { displayName: 'Mira Okafor' } })
   const M = await load(
     { P: 'src/hooks/useUserProfile.js', Feed: 'src/services/feedService.js', React: 'react' },
-    { ...HOOKED, 'bskyService.js': 'export const getProfiles = () => globalThis.__world.profiles()', 'didResolver.js': 'export const getRecordFromPds = () => globalThis.__world.record()\nexport const resolvePdsEndpoint = async () => ({ pdsEndpoint: null })', 'useAvatarUrl.js': 'export const useAvatarUrl = () => null' },
+    { ...HOOKED, 'bskyService.js': 'export const getProfiles = () => globalThis.__world.profiles()', 'friendsService.js': 'export const loadAccountHere = async () => null', 'didResolver.js': 'export const getRecordFromPds = () => globalThis.__world.record()\nexport const resolvePdsEndpoint = async () => ({ pdsEndpoint: null })', 'useAvatarUrl.js': 'export const useAvatarUrl = () => null' },
   )
   await M.Feed.loadBlockExclusion(ME, [], { localOutgoing: true })
   let opts = { actor: { handle: 'mira.test' }, open: false, show: 'trackers' }
@@ -1972,7 +1992,7 @@ await check('a book’s or a film’s form replaces the version it was made from
       ...DRAWN,
       react: `${DRAWN.react}\nexport const useId = () => 'id'\n`,
       'react/jsx-runtime': `${DRAWN['react/jsx-runtime']}; export const Fragment = 'fragment'`,
-      ui: ['Button', 'Checkbox', 'ChipRadioGroup', 'DayPicker', 'Field', 'FieldLabel', 'PrivacyNote', 'ResponsiveSheet', 'StarRating', 'TextArea'].map((c) => `export const ${c} = '${c}'`).join('\n'),
+      ui: ['Button', 'Checkbox', 'ChipRadioGroup', 'DayPicker', 'Field', 'FieldLabel', 'PrivacyNote', 'ResponsiveSheet', 'StarRating', 'Stepper', 'TextArea'].map((c) => `export const ${c} = '${c}'`).join('\n'),
       'Cover.jsx': "export default 'Cover'; export const didOfUri = () => ''",
       'LibrarySheet.jsx': "export const AccessButton = 'AccessButton', AccessLine = 'AccessLine', CatalogSearch = 'CatalogSearch'",
       'useCatalogSearch.js': 'export const useCatalogSearch = () => ({ results: [] })',

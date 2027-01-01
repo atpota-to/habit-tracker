@@ -49,7 +49,10 @@ import Testing
         let archived = SocialBench.with(SocialBench.run, ["archivedAt": "2026-10-01"])
         let connected = SocialBench.with(SocialBench.run, ["connection": ["collection": "x"]])
         let game = SocialBench.T("game", "g", "{}")
-        #expect(G.sourceTrackers([archived, connected, game, SocialBench.shed]).map(\.rkey) == ["shed"])
+        // One that fills itself in starts a challenge as it joins one (D-31).
+        #expect(G.sourceTrackers([archived, connected, game, SocialBench.shed]).map(\.rkey) == [connected.rkey, "shed"])
+        #expect(G.sourceNote(connected) == "Anyone who joins with a new tracker logs it by hand.")
+        #expect(G.sourceNote(SocialBench.run) == "" && G.sourceNote(nil) == "")
     }
 
     @Test func metrics() throws {
@@ -259,6 +262,12 @@ import Testing
         #expect(words(personal, own).description == "Resting pulse is in a private space, so a new one set up the same way counts for you in the group.")
         #expect(words(run, own).description == "Run isn’t in the group, so a new one set up the same way counts for you there.")
         #expect(!binds(nil, open) && words(nil, open) == TakePart(label: copy))
+        // The copy of one that fills itself in doesn't.
+        func connected(_ t: TrackerRef) -> TrackerRef { SocialBench.with(t, ["connection": ["collection": "x"]]) }
+        #expect(words(connected(run), open) == TakePart(label: "Take part, counting Run"))
+        #expect(words(connected(mood), open).description == "Mood is off your profile, so a new public one you log by hand counts for you.")
+        #expect(words(connected(run), own).description == "Run isn’t in the group, so a new one you log by hand counts for you there.")
+        #expect(words(connected(personal), open).description == "Resting pulse is in a private space, so a new one you log by hand counts for you.")
         #expect(!binds(SocialBench.with(run, [:], without: ["visibility"]), open))
 
         func leaves(_ t: TrackerRef?, _ d: ChallengeDraft) -> Bool { G.setupLeaves(t, d, spaceOf: \.space) }

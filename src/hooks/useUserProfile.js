@@ -13,6 +13,7 @@ import {
   loadPublicTrackers,
   loadSupporterSet,
 } from '../services/feedService.js'
+import { loadAccountHere } from '../services/friendsService.js'
 import { supabase } from '../services/supabase.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { effectiveProfile } from '../utils/profile.js'
@@ -27,6 +28,9 @@ export const PROFILE_FEED_PAGE = 30
  * their host is slow, before it goes by Bluesky's alone.
  */
 export const OWN_PROFILE_MS = 1000
+
+/** How long a page waits for their host to say whether they are here. */
+const HERE_WAIT_MS = 2500
 
 const NO_COUNTS = { followers: 0, following: 0, any: false, supporter: false }
 const NO_FEED = { items: [], more: false }
@@ -107,13 +111,20 @@ function usePart(did, { on, ask = '', nonce, always = false, none }, read) {
  *   not known (`countsKnown`), except your own following count, so a screen
  *   shows "not available yet" rather than a false 0. `anyone` says whether
  *   anybody follows or is followed at all.
+ * - Whether they have ever kept anything of this app's (D-56) is their own
+ *   host's word (`friendsService.loadAccountHere`): `here` is true, false,
+ *   or null while it hasn't said and when it couldn't (never read as not
+ *   here). `hereAsked` turns true with the answer, or after 2.5 s without
+ *   one, so a page holds an empty state no longer than that for it; a late
+ *   answer still counts. You are always here. `askHere: false` leaves it
+ *   unasked (a list of their followers never says it).
  *
  * Returns `{ isMe, blocked, waiting, profile, customProfile, effective, name,
  * handle, avatarUrl, followerCount, followingCount, countsKnown, anyone,
  * supporter, feed, feedMore, loadOlder, olderFailed, publicTrackers,
- * followerDids, followingDids, failed, retry }`.
+ * followerDids, followingDids, failed, retry, here, hereAsked }`.
  */
-export function useUserProfile(did, { actor = null, open = true, show = 'trackers' } = {}) {
+export function useUserProfile(did, { actor = null, open = true, show = 'trackers', askHere = true } = {}) {
   const { session } = useAuth()
   const { graph, profile: myProfile } = useTrackers()
   const viewerDid = session?.did || null
@@ -172,6 +183,23 @@ export function useUserProfile(did, { actor = null, open = true, show = 'tracker
   const headIn = bluesky.landed && (isMe || own.landed || slowHost === did)
   // Yours is in the store, so it paints at once.
   const custom = isMe ? myProfile?.value || null : own.value
+
+  // Whether they are here, from their own host (D-56). A retry asks again.
+  const [here, setHere] = useState({ did: null, is: null })
+  useEffect(() => {
+    if (!open || !did || isMe || !askHere) return undefined
+    let alive = true
+    const giveUp = setTimeout(() => alive && setHere((h) => (h.did === did ? h : { did, is: null })), HERE_WAIT_MS)
+    loadAccountHere(did).then((is) => {
+      clearTimeout(giveUp)
+      // A retry that got no answer keeps the one it had.
+      if (alive) setHere((h) => (is === null && h.did === did ? h : { did, is }))
+    })
+    return () => {
+      alive = false
+      clearTimeout(giveUp)
+    }
+  }, [open, did, isMe, askHere, nonce])
 
   const changeFeed = feed.change
   const loadOlder = useCallback(async () => {
@@ -238,5 +266,7 @@ export function useUserProfile(did, { actor = null, open = true, show = 'tracker
     followingDids: list.value.following,
     failed,
     retry,
+    here: isMe ? true : here.did === did ? here.is : null,
+    hereAsked: isMe || here.did === did,
   }
 }

@@ -43,7 +43,7 @@ import { countFromDay, deriveGoalStatus } from './goals.js'
 import { countNouns, goalClause } from './goalText.js'
 import { fmtReal, fmtShort, figureFor, weekNumberFigures } from './readings.js'
 import { countsRecords, hasConnection, knownSource, unitFor } from './connection.js'
-import { LIBRARY_WORDS, libraryHero, libraryOf } from './library.js'
+import { LIBRARY_WORDS, libraryHero, libraryOf, underWayWords } from './library.js'
 import { isSpaceUri } from './spaceUri.js'
 import { goalPartsHold, resolveMilestones, stepsInOrder } from './project.js'
 import { bestByName, bestPerField, lastSession, namingField, fieldDisplay } from './dataset.js'
@@ -524,7 +524,9 @@ function workoutSpec(tracker, entries, where, now, ctx) {
 
 /**
  * The head of a tracker's page (D6): `{ label, value, unit, progress, note }`,
- * strings except `progress` (`{ value, max }` for the on-solid bar, or null).
+ * strings except `progress` (`{ value, max }` for the on-solid bar, or null;
+ * `mark` where the pace stands, D-30; `partial`, in the bar's own units, what
+ * is read of the books in progress, P10.4, from `ctx.underWay`).
  * `value` is null when there is nothing to print yet (never a false 0 for an
  * open tracker with no data; a goal's 0 is a real figure).
  *
@@ -626,7 +628,7 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
   const todayReal = byDate[today] == null ? null : fromStored(Number(byDate[today]) || 0, scale)
   const auto = hasConnection(tracker)
   // Books and Films (D-31) with no goal: this year's count, this month's in the note.
-  if (!g && libraryOf(tracker)) return libraryHero(tracker, entries, now)
+  if (!g && libraryOf(tracker)) return libraryHero(tracker, entries, now, { underWay: ctx?.underWay })
 
   if (g?.type === 'reach' && g.targetValue != null) {
     const target = fromStored(Number(g.targetValue) || 0, scale)
@@ -661,12 +663,18 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     const plan = hasPlan(tracker, g) ? goalPlan(tracker, entries || [], { now }) : null
     const paced = plan ? paceNote(plan, goalFigureWords(tracker, g), note.replace(/\.$/, ''), now) : null
     const mark = plan ? paceMark(plan) : null
+    // Books being read (P10.4; `ctx.underWay`, library.js#booksUnderWay, the
+    // owner's shelf once it is read): the figure stays the books finished,
+    // the bar carries what is read of the others as a lighter stretch after
+    // its fill, never past the goal, and the note says it in words.
+    const under = !down && !latest && libraryOf(tracker) === 'books' ? ctx?.underWay || null : null
+    const partial = under && target > 0 ? Math.max(0, Math.min(Number(under.share) || 0, target - Math.min(current, target))) : 0
     return {
       label,
       value: measuredFigure(tracker, current, { bare: true }) ?? fmtReal(current, scale),
       unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unitFor(tracker, target)),
-      progress: target > 0 && !down ? { value: Math.min(current, target), max: target, ...(mark != null ? { mark } : {}) } : null,
-      note: paced || note,
+      progress: target > 0 && !down ? { value: Math.min(current, target), max: target, ...(mark != null ? { mark } : {}), ...(partial > 0 ? { partial } : {}) } : null,
+      note: [paced || note, underWayWords(under)].filter(Boolean).join(' '),
     }
   }
 

@@ -225,6 +225,9 @@ src/
                         challengeLines.js (a challenge's people), the
                         models every chart with an axis draws (D-51, rule
                         22);
+                        challengeMake.js (the kinds New challenge sets up
+                        with New tracker's own editors, apart from groups.js,
+                        which Home loads; D-57);
                         metricForm.js is the Metrics
                         editor's model over trackerMetrics.js (and, like
                         trackerForm.js, reads fieldPrivacy.js), and

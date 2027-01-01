@@ -18,7 +18,11 @@ public extension TrackerStore {
         case .status(let info): (supporter, limits) = (info.supporter, info.limits)
         case .supporter(let info): (supporter, limits) = (info, (did == self.did ? support : heldSupport(of: did))?.limits)
         }
-        keep(SupportReading(limits: limits, active: supporter?.active ?? false, endedAt: supporter?.endedAt), for: did)
+        keep(
+            SupportReading(
+                limits: limits, active: supporter?.active ?? false, endedAt: supporter?.endedAt,
+                via: supporter?.source.flatMap(SupportReading.Via.init(rawValue:))),
+            for: did)
     }
 
     private func keep(_ reading: SupportReading, for did: String) {
