@@ -2421,6 +2421,12 @@ async function main() {
             await page.waitForTimeout(400)
           }
           if (opts.safeArea) await setSafeArea(page, opts.safeArea)
+          // The app goes on loading the other screens' code, a few at a time,
+          // once the first is drawn (src/app/screens.jsx#preloadScreens). Let
+          // that end before the steps: settleScreen waits for every script,
+          // so the first step would wait for all of it, and what that step
+          // showed for a few seconds (a toast) would be gone by the next.
+          if (opts.steps.length) await settleScreen(page, scripts)
           // Where the steps start: a sign-in round trip must come back here.
           const startedAt = opts.steps.length ? await page.evaluate(() => location.pathname + location.search) : null
           if (opts.motion && opts.motionRate !== 1) await slowMotion(page, opts.motionRate)

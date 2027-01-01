@@ -150,7 +150,11 @@ Gabarito and Rethink Sans with no font cache to fetch.
    `/notifications` gets another second (and quiet again), because it marks
    itself read 800 ms after its read; the reads `--first-load hold` holds
    don't count either. Then `--preload`, `--offline`, the steps, `--wait`,
-   the checks and the shot. A step that leaves the document (a sign-in
+   the checks and the shot. Steps start once the app has loaded the other
+   screens' code, which it does a few at a time after the first is drawn
+   (`src/app/screens.jsx#preloadScreens`): a step waits for every script in
+   flight, so the first would wait for all of that, and a toast it raised
+   would be gone by the next. A step that leaves the document (a sign-in
    through the fake `/oauth/login`, a reload) waits for all of this again on
    the new page, for `ready` when it came back signed in. Every step but
    `--absent` and `--type` then lets its screen settle
