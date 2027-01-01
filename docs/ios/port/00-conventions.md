@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-154; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-161; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -30,9 +30,9 @@ and commands, I-148 that of what the web's private space keeps,
 I-149 that of the web's Trends and Insights, I-150 that of the web's
 consistency pass, I-151 that of a yearly goal on the web, I-152 that of
 the web's Home with trackers and none to log day by day, I-153 that
-of the web's first run asking who can see a check-in and I-154 that of
-a card leaving the web's feed (all thirteen
-2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
+of the web's first run asking who can see a check-in, I-154 that of
+a card leaving the web's feed and I-161 that of the web's feedback board
+(all fourteen 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
@@ -717,6 +717,27 @@ card leaving and arriving; a card re-keyed by losing its first entry stays
 the card on the page. `myFeedItems`, `entryOnProfile`, `mergeOwnItems` and
 `clusterItems` are as they were, so `FriendsFeed`, `FeedItem` and their
 fixtures hold. `scripts/check-friends.mjs` asserts the new rules.
+`export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
+Swift changed: the session was on Linux and compiled nothing.
+
+**Feedback (2027-01-01; web plan P34, web D-60, web spec §10.68).** Not
+carried (I-161). The web has a public feedback board at `/feedback`: bugs,
+suggestions and questions that people send, vote for and reply to, kept in
+userinput.app's `app.userinput.*` records in each sender's own repo, with
+the board's owner and moderators setting a status, pinning, hiding and
+closing replies. What the specs quote that changed: (1) Settings' rows gain
+`Feedback` in the group that holds `Support the app` (12's settings rows),
+opening the board; (2) Delete account's "This stays" list gains `Feedback
+you sent, and your votes and replies there` (`utils/accountDeletion.js#staysLines`,
+web contract §13.1; the app's own list is its own and is unchanged);
+(3) the privacy policy has a Feedback line, a sentence under access to
+other apps' data and Microcosm under the services relied on, with
+`POLICY_DATE` and `TERMS_VERSION` as they were; (4) the backend declares
+nine more collections (`backend/lib/scopes.js`' `INTEGRATIONS.userinput`),
+asked for by the web's step-up and never at sign-in, so the app's sign-in
+is unchanged. Everything else is new files (`utils/feedback.js`,
+`services/feedbackService.js`, `state/feedbackStore.js`,
+`screens/feedback/`). `scripts/check-feedback.mjs` asserts it.
 `export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
 Swift changed: the session was on Linux and compiled nothing.
 
@@ -3872,6 +3893,9 @@ under "A yearly goal" at the end.
 **Raised by a card leaving the web's feed (2027-01-01): I-154**, under "A
 card that leaves the feed" at the end.
 
+**Raised by the web's feedback board (2027-01-01): I-161**, under
+"Feedback" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -5224,6 +5248,29 @@ card that leaves the feed" at the end.
   until it can be built and seen on a Mac; then (b), so a delete reads the
   same in both apps. The rule alone could be ported and tested on Linux,
   and was left with the drawing so the two arrive together. Touches 06, 13.
+
+**Feedback** (web plan P34, web D-60, web spec §10.68, 2027-01-01)
+
+- **I-161 The feedback board.** On the web since 2027-01-01 (the owner: "a
+  user feedback and bug reporting area and suggestions box … similar to
+  what we have in Anisota"): Settings' `Feedback` row opens a public board
+  where people send a bug, a suggestion or a question, vote and reply, in
+  userinput.app's records in their own repos, and the owner and the
+  moderators set a status, pin, hide and close replies. The app has no
+  such row and no such screen; someone using only the app can write to the
+  contact address on the legal pages. Options: (a) left so; (b) a
+  `Feedback` row in Settings that opens the web's board in the browser
+  (`https://ethogram.app/feedback`, which asks for a sign-in there); (c)
+  the port: `Feedback` as a util held to `utils/feedback.js` by fixtures
+  from `scripts/check-feedback.mjs`'s cases (the records, who moderates,
+  the board's views, a thread, the words), a service over the same two
+  public hosts and the BFF's proxy, the step-up for the nine collections
+  (the native sign-in would have to run it: 02 has no step-up today), and
+  three screens. **Default: (a)**, since (b) sends someone out of the app
+  to sign in a second time, and (c) wants the web's to have met real use
+  first: every detail of D-60 is a default the owner hasn't reviewed.
+  App review: a place to report what other people wrote is already the
+  app's own report sheet. Touches 02, 06, 12.
 
 **Numbers that name no question**
 

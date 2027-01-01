@@ -1512,6 +1512,31 @@ place.
 
 ---
 
+### 2.25 Feedback (`state/feedbackStore.js`; D-60, P34)
+
+The feedback board's records are userinput.app's (`app.userinput.*`,
+`constants/feedback.js#USERINPUT`), read and written here over the network,
+never the outbox, the snapshot or any storage on the device (rule 25). One
+entry per account, in memory, let go at a switch of account; every read and
+write asks `deletionStore.js#mayWrite` and `trackerStore.js#networkAccount`.
+
+| Job | Through |
+|---|---|
+| The board | `loadFeedback({ force })` → the entry: `status` (`idle`, `loading`, `ready`, `error`, `offline`), `space` (null once its owner's host says there is none; undefined while not known), `mod` (members, moderators, statuses, pins, hides, locks), `own` (your discussions, replies, votes), `indexed` (other people's discussions), `counts`, `overlay` (a count this device just moved, two minutes), `cursor`, `partial`, `loadedAt`. One read at a time, shared while it runs; a board already read is answered from memory until `force` |
+| More of it, one piece by its address, a thread | `loadMoreFeedback()`, `loadFeedbackItem(did, rkey)` (`extra[uri]`: `ready` or `missing`), `loadThread(uri)` (`threads[uri]`: `records`, `partial`, `capped`) |
+| What the screens draw | `hooks/useFeedback.js`: `useFeedback()` (the entry joined by `utils/feedback.js#boardOf`: `items`, `kinds`, `role`, `isOwner`, `isModerator`, `moderation`, `members`; it loads on mount and on coming back online, and reads again behind what it shows when that is over a minute old) and `useFeedbackItem(did, rkey)` (`item`, `replies` by `threadOf`, the thread's status) |
+| Send, edit, delete | `sendFeedback(draft)` (the discussion, then your own vote at the same key), `saveFeedback(uri, draft)` (over your own record, keeping what this app doesn't show), `deleteFeedback(uri)` (and your vote) |
+| Vote | `toggleVote(uri)`: shown at once, put back on a failure, a second press while one is out ignored; the vote's key is the discussion's |
+| Reply | `sendReply(uri, body)`, `deleteReply(uri)` → `{ record }`, `restoreReply(record)` (Undo: the same record at the same key) |
+| A moderator's | `setStatus(uri, state, note)` → `{ uri }`, `takeBackStatus(statusUri)` (Undo), `setMark('pin' \| 'hide' \| 'lock', uri, on)`: each refuses with `NOT_MODERATOR` for anyone else, before anything is sent |
+| The owner's | `setUpBoard()` (the board's record at `FEEDBACK_SPACE_RKEY`), `addModerator(did)`, `removeModerator(did)`: `NOT_OWNER` for anyone else |
+| Everything resolves | `{ ok: true, … }` or `{ ok: false, error }` (`error.code`: `OFFLINE`, `OAUTH_SESSION_MISSING`, `SCOPE_MISSING`, `NOT_MODERATOR`, `NOT_OWNER`); nothing is queued for later |
+
+Permission to write is not part of sign-in (`backend/lib/scopes.js`'
+`INTEGRATIONS.userinput`): `screens/feedback/parts.jsx#useAllowGate(role)`
+asks `useWriteAccess(FEEDBACK_WRITES[…])` and opens the Allow sheet before
+the first write.
+
 ## 3. Services screens call directly
 
 Own-repo data never comes from a service in a screen (rule 1). Screens call
@@ -1990,6 +2015,27 @@ hooks call them.
 
 ---
 
+### 3.20 Feedback: `services/feedbackService.js` (NET; D-60)
+
+Every read and write of the board's records. A read throws or says what it
+couldn't read (`missed`, `partial`); only a host's own "no such record" is
+an absence (rule 9).
+
+| Call | Reads or writes |
+|---|---|
+| `readSpace()` | the board's record from its owner's host (`FEEDBACK_OWNER_DID`, `FEEDBACK_SPACE_RKEY`); null when that host says there is none |
+| `readModeration({ agent, me, spaceUri })` | the owner's member records, then each moderator's statuses, pins, hides and locks from their own repos (your own from your own host); `partial` when a moderator's host didn't answer |
+| `readOwn(agent, did)` | your discussions, replies and votes, from your own host (`ownRepo.js#ownReads`) |
+| `readBoardPage(spaceUri, { cursor, skip })` | the discussions that name the board, from the link index (`FEEDBACK_INDEX_URL`, Microcosm's Constellation), each record from the cache (`FEEDBACK_RECORDS_URL`, Slingshot); `{ records, cursor, total, missed }`, `skip` your own DID |
+| `readCounts(uris)` | each discussion's votes and replies from the index, counted by distinct account; `{ counts, missed }` |
+| `readReplies(uri, { skip })` | a discussion's replies, the same two steps; `{ records, missed, capped }` |
+| `readDiscussion(did, rkey)` | one discussion from its author's host; null when it isn't there |
+| `writeRecord(agent, did, { collection, rkey, record })`, `removeRecord(agent, did, uri)` | `putRecord` and `deleteRecord` through the backend, which answers `SCOPE_MISSING` until the account allowed it |
+
+The index and the cache are asked with plain GETs, nothing of the session,
+eight at once and twelve seconds each. Another person's record is held to
+what a record can say before anything reads it (`utils/foreign.js`).
+
 ## 4. Pure utils
 
 ### 4.1 KEEP (import as is)
@@ -2429,6 +2475,23 @@ stored. They import the frozen utils and never change them.
 | Against the pace | `paceStandings(v, members, { now, measure })` → a Map of id to words, by `goalPace.js#paceAlong` held where the pace stood when today began (the head's rule, `challengeView.js#paceLine`); into `groups.js#boardRows(…, { notes })` |
 | A group's week | `togetherModel(v, members, { now, measure })` → `{ total, since, rows, sentence, label }` |
 
+### 4.13 Feedback: the board's model (P34, D-60)
+
+`utils/feedback.js` (pure; it imports `constants/feedback.js` alone;
+`scripts/check-feedback.mjs`), the only place a feedback record is built
+(rule 25) and where every word of the screens is.
+
+| Job | Through |
+|---|---|
+| The records | `spaceRecord`, `discussionRecord(draft, { space, kinds })`, `editedDiscussion(held, draft)` (keeps the first date, the pictures and any tag that isn't a kind), `replyRecord`, `voteRecord`, `statusRecord`, `memberRecord`, `markRecord('pin' \| 'hide')`, `lockRecord`; each names what it is about by address and version |
+| The statuses | `FEEDBACK_STATES` (the lexicon's nine: `value`, `label`, `said`, `resolved`), `stateLabel`, `isResolved`, `DEFAULT_STATE` |
+| Who moderates, and what they decided | `moderatorsOf(ownerDid, members, spaceUri)`, `memberRows`, `roleOf`; `moderationOf(raw, { spaceUri, moderators })` → `{ status, pins, hides, locks }` keyed by subject, only moderators' records counted, the newest status by its own date; `lockedAtOf`, `markChoice` (`add`, `remove`, `theirs`) |
+| The board | `feedbackItems({ space, indexed, own, me, counts, overlay, voted, moderation })` (each once, your own from your own repo), `boardView(items, { tab, kind, show, isModerator })`, `BOARD_TABS`, `kindOptions`, `showOptions`, `heldChoice`, `canSee`, `shownCounts`, `COUNT_GRACE_MS` |
+| A thread | `threadView({ subjectUri, indexed, own, me, moderation, moderators, isModerator })`: oldest first, nothing written after replies closed, a hidden reply only for its author and the moderators |
+| The store's entry as the screens read it | `boardOf(entry, { me, ownerDid })`, `threadOf(entry, board, uri, { me })` |
+| The form | `draftProblem`, `sendWords`, `replyProblem`, `noteProblem`, `tooLong` (the lexicon's characters and bytes), `draftOf` |
+| The words | `FEEDBACK_COPY`, `voteWords`, `replyWords`, `voteLabel`, `authorWords`, `statusWords`, `writeWords` |
+
 ## 5. Bootstrap, global effects, routes
 
 ### 5.1 Boot order
@@ -2814,6 +2877,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/settings/delete-account` | Settings and its pages | Shell |
 | `/notifications`, `/achievements`, `/leaderboard` | the pages under You (shown in Home while Home's page opened them: `nav.js#placeOf`, spec §10.51) | Shell |
 | `/sign-in`, `/create-account` | signed in, redirect to `/` (OAuth lands on the address sign-in started from) | |
+| `/feedback`, `/feedback/:did/:rkey` (D-60) | Feedback, FeedbackItem | Shell; in the place it was opened from (`tabForPath` → You), signed out the sign-in |
 | anything else | NotFound | Shell |
 
 Signed out, `app/nav.js#publicPageOf(pathname)` names the screen a visitor
@@ -3403,6 +3467,7 @@ before.
 | Auto-share switch for every tracker | `setAutoShareEnabled` | OFF |
 | Supporters: monthly or yearly checkout, manage, Patreon, status, return toast (P6.15); the Support card on You and Settings, the sidebar's link and the sheet's pitch with Stripe's prices (P18.8, D-47) | §3.11; `hooks/useSupportInfo.js`, `useSupportPitch.js`, `useSupportReturn`; `utils/supportPitch.js` | BFF |
 | Invites (`/settings/invites`): share or copy your link, post the invite, how many joined, the ladder; accept or decline an invite (P6.15) | `settings/Invites.jsx`: `hooks/useReferralStats.js` (`readReferralCount`), `utils/referrals.js#invitesModel`, `shareText#referralInvitePayload`, `openBskyCompose`, `screens/friends/share.js`; the invite prompt `hooks/useReferralInvite.js` (`settings/ReferralSheet.jsx`, first run's profile step): `acceptReferral`, `declineReferral`, `followUser` | AV, NET, OFF |
+| Feedback (P34, D-60): the board, one piece of feedback, Send feedback; a moderator's status, pin, hide and close replies; the owner's Set up feedback and Moderators | §2.25, §3.20, §4.13; `screens/feedback/` (`Feedback.jsx`, `FeedbackItem.jsx`, `FeedbackSheet.jsx` through `openFeedbackForm({ uri })`, `ModeratorSheets.jsx`, `parts.jsx`); people's names through `useProfiles`; Report through `reportItem` | NET |
 | Download my data (P6.17) | `exportAllJson(state)` over `exportDocument` (every record kind; each entry its public record, the private parts in `entryParts`, P8.3), `downloadFile` | |
 | Agent access, a row on the Settings page opening `screens/settings/AgentSheet.jsx`: copy the instructions, download `SKILL.md`, how many trackers they name (never one in a space; the note says how many are left out); a form's private columns are named, with "leave them out" (P8.3) | `buildAgentInstructions`, `buildSkillFile` through `downloadFile`, `loggableTrackers`, `spaceTrackersLeftOut` with `utils/youSettings.js#agentSpaceWords`; `resolvePdsEndpoint` best effort, capped at 4 s (without it the file says how to resolve the PDS); `agentInstructions.js#privateColumns(t)` over `fieldPrivacy.js#privateFieldKeys` | PDS |
 | About: that the app is in beta, version, updated, check for a new version | `APP_STAGE_LINE` (`constants/app.js`), `getVersionInfo`, `relativeTime`, `checkForUpdates` | |

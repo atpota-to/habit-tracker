@@ -563,11 +563,16 @@ export function goesLines({ counts = {}, spaces = {}, madeChallenge = false, bil
   return out
 }
 
-/** What stays: the list's rows. `paid`: any support is or was theirs, or it couldn't be read. */
+/**
+ * What stays: the list's rows. `paid`: any support is or was theirs, or it
+ * couldn't be read. Feedback (D-60) is another app's records in the account,
+ * as a Bluesky post is, and each piece can be deleted from its own page.
+ */
 export function staysLines({ library = false, paid = false } = {}) {
   return [
     'Posts you shared to Bluesky',
     ...(library ? ['Books in Bookhive and films in Popfeed'] : []),
+    'Feedback you sent, and your votes and replies there',
     'Copies others already made',
     'What others wrote to you, and reports others sent about you, so they can be looked into',
     ...(paid ? ['A record of past payments, without your account, so a late notice from Stripe or Apple can’t bring your support back'] : []),

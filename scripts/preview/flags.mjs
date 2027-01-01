@@ -603,7 +603,8 @@ export function parseLimits(spec) {
  * What a run-wide flag appends to a file name, so shots with and without it
  * never overwrite each other: -accounts, -social, -appview-<mode>, -pds-<mode>[-<who>],
  * -unread, -referral, -referrals-<n>, -stripe-<mode>,
- * -limits-<trackers>-<boards> (`no` for no limit), -prices-<set>, -bsky-profile,
+ * -limits-<trackers>-<boards> (`no` for no limit), -prices-<set>, -terms-<mode>,
+ * -email-<mode>, -feedback[-<mode>] (bare for `open`), -bsky-profile,
  * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
  * --no-cold), -fail-writes-<kind>[-<collection>], -report-<mode> (any but
  * the default, sent), -share-<tracker>[-<trigger>], and last
@@ -631,6 +632,7 @@ export function flagSuffix(sc = {}) {
     sc.limits && `limits-${sc.limits.trackers ?? 'no'}-${sc.limits.boards ?? 'no'}`,
     sc.prices && `prices-${sc.prices}`,
     sc.terms && `terms-${sc.terms}`,
+    sc.feedback && (sc.feedback === 'open' ? 'feedback' : `feedback-${sc.feedback}`),
     sc.email && `email-${sc.email}`,
     sc.bskyProfile && 'bsky-profile',
     sc.pictures && 'pictures',
@@ -1237,12 +1239,14 @@ export async function serverEnv(origin) {
  * exactly when --social is on (without it, that origin's requests would go
  * to Vite unanswered). `env` null (unreadable) gives no reasons.
  */
-export function serverEnvProblems(env, { origin, bffPath, appviewPath, social }) {
+export function serverEnvProblems(env, { origin, bffPath, appviewPath, social, feedbackOwner = '' }) {
   if (!env) return []
   const out = []
   if (env.VITE_BACKEND_URL !== `${origin}${bffPath}`) out.push(`VITE_BACKEND_URL is ${JSON.stringify(env.VITE_BACKEND_URL || '')}, want ${origin}${bffPath}`)
   const lit = env.VITE_SUPABASE_URL === `${origin}${appviewPath}`
   if (social && (!lit || !env.VITE_SUPABASE_ANON_KEY)) out.push(`--social needs VITE_SUPABASE_URL=${origin}${appviewPath} and a VITE_SUPABASE_ANON_KEY (it has ${JSON.stringify(env.VITE_SUPABASE_URL || '')})`)
   if (!social && lit) out.push(`VITE_SUPABASE_URL points at the fake AppView (${appviewPath}) but --social is off: add --social, or restart the server without it`)
+  // --feedback owner | setup: the build names the sample account as the board's owner, and no other run's does.
+  if ((env.VITE_FEEDBACK_OWNER_DID || '') !== feedbackOwner) out.push(feedbackOwner ? `--feedback owner and setup need VITE_FEEDBACK_OWNER_DID=${feedbackOwner} (it has ${JSON.stringify(env.VITE_FEEDBACK_OWNER_DID || '')})` : `VITE_FEEDBACK_OWNER_DID is set (${env.VITE_FEEDBACK_OWNER_DID}) but this run doesn't own the feedback board: restart the server without it`)
   return out
 }

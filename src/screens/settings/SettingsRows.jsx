@@ -56,7 +56,7 @@
 // app is a beta and its version.
 import { useId, useMemo, useRef, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
-import { CHECKINS_PATH, DELETE_ACCOUNT_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
+import { CHECKINS_PATH, DELETE_ACCOUNT_PATH, FEEDBACK_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
 import { APP_STAGE_LINE } from '../../constants/app.js'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -225,6 +225,8 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
       : null,
     pendingReferrer?.did ? { id: 'referral', group: 'support', title: 'You were invited', value: referrerName, ...opens('referral') } : null,
     { id: 'invite', group: 'support', title: 'Invite friends', href: INVITES_PATH },
+    // The feedback board (D-60): bugs, suggestions and questions, and what became of them.
+    { id: 'feedback', group: 'support', title: 'Feedback', href: FEEDBACK_PATH },
     full ? { id: 'replay', group: 'about', title: 'Replay first run', onClick: () => openOnboarding() } : null,
     // The legal pages (constants/legal.js), also public and linked from the landing.
     full ? { id: 'privacy', group: 'about', title: 'Privacy policy', href: PRIVACY_PATH } : null,

@@ -1,0 +1,414 @@
+/*
+ * Feedback (D-60; spec §6 "Feedback", no artboard): the board's rows, one
+ * piece of feedback with its replies, and the sheets. Built from the
+ * primitives; what is drawn here is the vote button, a row's own layout and
+ * a reply, which nothing in ui/ has. Status is words, never a colour.
+ */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+/* ---- the board's head: Send feedback, the tabs, the two filters ---- */
+
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-4);
+  row-gap: var(--s-1);
+  min-width: 0;
+}
+
+.filterEnd {
+  margin-left: auto;
+}
+
+/* ---- a row: the vote, the words, a moderator's status ---- */
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .panel {
+    padding: var(--s-2) var(--s-5);
+    border-radius: var(--r-card-lg);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
+  }
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'vote words'
+    'vote tools';
+  column-gap: var(--s-3);
+  align-items: start;
+  padding: var(--s-3) 0;
+  min-width: 0;
+}
+
+.row + .row {
+  box-shadow: inset 0 1px 0 var(--rule);
+}
+
+@media (min-width: 1000px) {
+  .row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'vote words tools';
+    align-items: center;
+  }
+}
+
+.rowVote {
+  grid-area: vote;
+}
+
+.rowWords {
+  grid-area: words;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: var(--target);
+  justify-content: center;
+  padding: var(--s-1) var(--s-1);
+  margin: 0 calc(-1 * var(--s-1));
+  border-radius: var(--r-segment);
+  color: inherit;
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .rowWords:hover {
+    background: var(--fill);
+  }
+}
+
+.rowTitle {
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.rowMeta {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+/* A part ("· 2 replies") never breaks inside: the line wraps between parts. */
+.rowPart {
+  white-space: nowrap;
+}
+
+.rowMeta strong {
+  font-weight: var(--fw-heavy);
+  color: var(--ink-2);
+}
+
+.rowTools {
+  grid-area: tools;
+  min-width: 0;
+}
+
+/* ---- the vote button: an arrow over the count; pressed is a ring and
+   weight, never colour alone ---- */
+
+.vote {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-width: 48px;
+  min-height: 52px;
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-chip);
+  background: var(--fill);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.voteWide {
+  flex-direction: row;
+  gap: var(--s-2);
+  min-height: var(--target);
+  padding: 0 var(--s-4) 0 var(--s-3);
+}
+
+.voteArrow {
+  display: inline-flex;
+  transform: rotate(180deg);
+}
+
+.vote[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--ink);
+  background: var(--fill-on);
+  color: var(--ink);
+  font-weight: var(--fw-heavy);
+}
+
+.vote[aria-disabled='true'] {
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .vote:not([aria-disabled='true']):hover {
+    background: var(--fill-2);
+  }
+
+  .vote[aria-pressed='true']:not([aria-disabled='true']):hover {
+    background: var(--fill-on);
+  }
+}
+
+/* ---- one piece of feedback ---- */
+
+.meta {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.body p,
+.replyBody {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* What the moderators decided: the status in words, who said it and when,
+   and their note. */
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-field);
+  background: var(--sunken);
+  box-shadow: var(--sunken-ring);
+}
+
+.statusLine {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.statusLine strong {
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+.statusNote {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A line that says a state in ink with an icon (hidden, replies closed). */
+.flag {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--ink-2);
+}
+
+.flag svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+/* ---- replies ---- */
+
+.replies {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.reply {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.replyMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 6px;
+}
+
+.replyHead {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.replyHead strong {
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+.team {
+  display: inline-block;
+  margin: 0 var(--s-1);
+  padding: 0 6px;
+  border-radius: var(--r-kbd);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-heavy);
+  color: var(--ink-2);
+}
+
+/* A reply's More button (44px), centred on the avatar, its ring clear of the edge. */
+.replyMore {
+  flex: none;
+  margin-top: -6px;
+  margin-right: -6px;
+}
+
+.compose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.composeFoot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.skeleton {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---- sheets ---- */
+
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.sheetNote {
+  margin: 0;
+  padding: 0 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.sheetAlert {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--ink);
+}
+
+.sheetAlert svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.addRow {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.addRow > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.footer {
+  display: flex;
+  gap: var(--s-2);
+  min-width: 0;
+}
