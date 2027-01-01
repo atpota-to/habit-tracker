@@ -4083,7 +4083,7 @@ What the research could not confirm without Xcode, and what the build found:
   - Carried, as `00-conventions.md`'s front matter says (C-246 amended, no new ruling): such an entry is when the index
     last heard of it, within its own day (`Dates.countedAt`, `dayEnd`), in Friends, on a profile and on Home; what was
     counted for someone in a day is a card of its own, its lead the same entry whichever was counted last.
-  - Checked: the package's whole suite on Linux (6,277 tests, before `main`'s ideas were merged in). Only the four
+  - Checked: the package's whole suite on Linux (6,291 tests, over `main` at `1089a8e5`). Only the four
     `TypedNumberTests` checks and the four lexicon tests named in the entries above fail, as they do on `main`. No view
     changed and no exporter reads any of it. The app was not built, run or seen. To look at on a Mac: Friends, where
     someone's songs or posts counted today should have a time and sit among today's cards.
