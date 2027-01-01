@@ -14,7 +14,7 @@
 // for a measurement, steps for a project, time this week for a time tracker.
 // Where that would be the week's days and the goal adds up over longer than a
 // week (24 films by December, 100 km this month), this week's seven days say
-// little about it, so the tile draws the goal's progress instead (D-56).
+// little about it, so the tile draws the goal's progress instead (D-57).
 // That is the tile a tracker starts with; its owner may pick another picture
 // for it on the board (utils/tileViews.js, which builds on baseTile).
 // The screen maps `kind` to the chart primitive and spreads `chart` into it.
@@ -163,7 +163,7 @@ export const EMPTY_TILE = Object.freeze({ kind: 'text', value: '', unit: '', met
 /**
  * Does the goal add up over longer than a week: a total for the month, one
  * with a date, one counted in all, a monthly limit? Then the tile that would
- * draw the week's days draws its progress (D-56).
+ * draw the week's days draws its progress (D-57).
  */
 export function outlastsWeek(goal) {
   if (goal?.type === 'limit') return goal.cadence?.frequency === 'monthly'
@@ -530,7 +530,7 @@ export function changeText(tracker, from, to, when) {
 }
 
 /* ==========================================================================
-   The goal's progress (D-56)
+   The goal's progress (D-57)
    ========================================================================== */
 
 // The day a limit or a reach is for, as scopeWords knows it.

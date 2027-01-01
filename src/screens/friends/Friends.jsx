@@ -25,9 +25,14 @@
 // "/" focuses Find people (spec §8): the header's field on desktop, and on
 // a phone it opens the search row under the title.
 //
-// "You follow them on Bluesky" (DD5's last rail card, BlueskyCard.jsx):
+// "You follow them on Bluesky" (D-56; DD5's last rail card, BlueskyCard.jsx):
 // people you follow on Bluesky who use the app and whom you don't follow
-// here yet, each with Follow; hidden while the AppView can't say who uses it.
+// here yet, each with Follow, and Follow all, which counts your Bluesky
+// follows here (D-36). The rail's card on desktop, one row over the Following
+// feed on a phone, each opening the sheet of all of them; in a Following
+// feed with nobody in it, a line when none of them is here so far. Hidden
+// while the AppView can't say who uses it. hooks/useFriendsBluesky is called
+// once, here.
 //
 // Every card names the check-in it was answered in ("Evening check-in ·
 // 20:12"): yours from the store, anyone else's off their PDS
@@ -42,6 +47,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useFriendsFeed } from '../../hooks/useFriendsFeed.js'
+import { useFriendsBluesky } from '../../hooks/useFriendsBluesky.js'
 import { useFriendsGroups } from '../../hooks/useFriendsGroups.js'
 import { THRESHOLD, useFriendsPull } from '../../hooks/useFriendsPull.js'
 import { useModeration } from '../profile/Moderation.jsx'
@@ -52,7 +58,7 @@ import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import { useOlder } from './useOlder.js'
 import PeopleSearch from './PeopleSearch.jsx'
 import FindPeople from './FindPeople.jsx'
-import BlueskyCard from './BlueskyCard.jsx'
+import { BlueskyCard, BlueskyNone, BlueskyRow } from './BlueskyCard.jsx'
 import Discover, { DISCOVER_DEFAULTS } from './Discover.jsx'
 import { FeaturedChallenge, GroupsCard, GroupsCarousel } from './GroupsStrip.jsx'
 import { canShare, copyLink, inviteLink, shareLink } from './share.js'
@@ -94,7 +100,7 @@ function InviteMenu({ variant = 'fill' }) {
 const people = (n) => `${n} ${n === 1 ? 'person' : 'people'}`
 
 /** What an empty feed says, honestly (data-map §3.1): dark, offline, nobody followed, or quiet. */
-function FeedEmpty({ scope, feed, onFind, wrap = (fn) => fn }) {
+function FeedEmpty({ scope, feed, bluesky, onFind, wrap = (fn) => fn }) {
   const find = (
     <Button variant="secondary" size="sm" icon={<Icons.search size={16} />} onClick={onFind}>
       Find people
@@ -134,6 +140,7 @@ function FeedEmpty({ scope, feed, onFind, wrap = (fn) => fn }) {
             ? `You follow ${people(feed.followingCount)}. Their public check-ins will show here once the social feed is switched on.`
             : 'Find people to follow now. Their public check-ins will show here once the social feed is switched on.'}
         </Empty>
+        {nobody && <BlueskyNone bluesky={bluesky} />}
         {nobody && <FindPeople />}
       </>
     )
@@ -144,6 +151,7 @@ function FeedEmpty({ scope, feed, onFind, wrap = (fn) => fn }) {
         <Empty icon={<Icons.people size={22} />} title="You don’t follow anyone yet">
           Find people by name or handle, or see everyone’s check-ins in All.
         </Empty>
+        <BlueskyNone bluesky={bluesky} />
         <FindPeople />
       </>
     )
@@ -189,7 +197,7 @@ function PullStrip({ pull }) {
 const cardKey = (c) => c.id
 const cardParts = (c) => c.items.map((i) => i.uri || i.id)
 
-function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
+function Feed({ scope, now, desktop, viewerDid, mod, bluesky, onFind }) {
   const feed = useFriendsFeed(scope, { now })
   const pull = useFriendsPull({ onRefresh: feed.refresh })
   // A Try again that brings the cards back takes the empty state's button away.
@@ -246,7 +254,7 @@ function Feed({ scope, now, desktop, viewerDid, mod, onFind }) {
           ))}
         </ul>
       ) : (
-        <FeedEmpty scope={scope} feed={feed} onFind={onFind} wrap={wrap} />
+        <FeedEmpty scope={scope} feed={feed} bluesky={bluesky} onFind={onFind} wrap={wrap} />
       )}
       {feed.hasMore && cards.length > 0 && (
         <div className={s.more}>
@@ -293,6 +301,8 @@ export default function Friends() {
     writeScope(v)
   }
   const groups = useFriendsGroups(now)
+  // The people you follow on Bluesky: read once, for the card, the row and the empty feed.
+  const bluesky = useFriendsBluesky()
   const mod = useModeration()
   // Discover's search and narrowing, kept across a switch of scope.
   const [discover, setDiscover] = useState(DISCOVER_DEFAULTS)
@@ -345,7 +355,7 @@ export default function Friends() {
         <Discover mod={mod} filters={discover} onFilters={setDiscover} />
       ) : (
         // One feed per scope: a switch starts from its own first read.
-        <Feed key={scope} scope={scope} now={now} desktop={desktop} viewerDid={viewerDid} mod={mod} onFind={onFind} />
+        <Feed key={scope} scope={scope} now={now} desktop={desktop} viewerDid={viewerDid} mod={mod} bluesky={bluesky} onFind={onFind} />
       )}
     </Swap>
   )
@@ -372,7 +382,7 @@ export default function Friends() {
             <Rail label="Groups, challenges and people" className={s.rail}>
               <GroupsCard entries={groups.entries} groups={groups.groups} own={groups.own} />
               <FeaturedChallenge entry={groups.featured} />
-              <BlueskyCard />
+              <BlueskyCard bluesky={bluesky} />
             </Rail>
           </PageColumns>
         </ScreenBody>
@@ -413,6 +423,7 @@ export default function Friends() {
       <ScreenBody className={s.body}>
         {filter}
         <GroupsCarousel entries={groups.entries} groups={groups.groups} own={groups.own} />
+        {scope === 'following' && <BlueskyRow bluesky={bluesky} />}
         {body}
       </ScreenBody>
       {mod.dialogs}

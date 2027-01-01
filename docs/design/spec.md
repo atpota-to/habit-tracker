@@ -564,9 +564,9 @@ artboard.
   fit what it tracks: bars for a weekly amount, a ring for a daily count, day
   boxes for a yes/no streak, a line for a rating, the last session for a
   workout, the last note for a list, a trend line for a measurement, and the
-  goal's progress for a total that runs longer than a week (D-56). D5, DD3.
+  goal's progress for a total that runs longer than a week (D-57). D5, DD3.
   Its owner may pick another picture for it ("Trackers, board" in §6).
-  `badge` is a small ink disc over its top right corner (§10.63).
+  `badge` is a small ink disc over its top right corner (§10.64).
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
   A tracker's own tile leads its name with the tracker's emoji (`mark`; the
   artboards drew none), and its meta gives way before the name wraps. A name
@@ -689,7 +689,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by area (what you get without asking, D-53, where D4 draws check-ins; someone with no areas gets one plain list), or by check-in (`?group=checkin`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4); Edit, then a tile, to pick how it is drawn (D-56, not drawn: §10.63) |
+| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4); Edit, then a tile, to pick how it is drawn (D-57, not drawn: §10.64) |
 | Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.56); its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
@@ -2174,8 +2174,32 @@ Just you).
   description, its kind, its goal and how it is set up, the way to its
   owner's profile, and Track this too (§10.46). A tile on a profile's
   Trackers opens the same sheet, without the way to the profile it is on.
-  DD5's "You follow them on Bluesky" card hides while there is nobody to
-  show (the AppView dark, or none of them here yet).
+  DD5's "You follow them on Bluesky" (D-56, §10.63) lists the people you
+  follow on Bluesky who are here and whom you don't follow here yet, out of
+  your whole list: on desktop the rail card, three of them with what they
+  track and Follow, See all once there are more, and Follow all at its
+  foot; on a phone one row over the Following feed, the card's title over
+  the first two by name and how many more ("Priya Nair, Tomas Kral and 2
+  more"), which opens the sheet. The sheet lists them all (100 at most, then
+  "And 23 more."), says what Follow all does that its label can't ("Follow
+  all follows everyone you follow on Bluesky who is here, and the rest as
+  they join. A change there shows here too.") and ends with Follow all.
+  Follow all is the setting of §10.38 as a button: pressed it reads
+  Following all, and a toast says what it did. In a Following feed with
+  nobody in it, when none of them is here, one line says so ("None of the 42
+  accounts you follow on Bluesky are here yet.") beside Follow them as they
+  join. All of it hides while there is nothing to say (the AppView dark or
+  unable to say who is here, your lists unread, nobody left to follow).
+- **Someone who isn't here yet** (D-56, §10.63; not drawn). A profile of an
+  account whose own host lists nothing of this app's in its repo, and of
+  whom nothing was found anywhere else, keeps its head (the face, name,
+  handle and bio, Follow, Share, More) without the level, the streak or the
+  counts, and in place of the tabs says it once: "Greta isn’t on Ethogram
+  yet", "Follow them now, and their check-ins show in Following once they
+  start.", and Invite them, which shares your invite link. Signed out it
+  says "What they track in public shows here once they start." and has no
+  button. A host that didn't answer says nothing, and the page is as it is
+  for anyone.
 - **Groups and challenges.** On desktop (D12 draws the phone) the rail puts
   Start something together above Starting soon, so Starting soon arriving
   never moves the primary; Starting soon hides while the AppView has none.
@@ -3819,8 +3843,9 @@ accessibility, product and privacy, a first-time user) led to:
     list who you unfollow or unblock only here. Undoing one Bluesky still has
     says so in its toast ("Unfollowed Priya Nair here. You still follow them
     on Bluesky."). Blocked accounts lists those who are here and counts the
-    rest in one line. Friends' "You follow them on Bluesky" card is gone
-    while follows are on: they are in Following. Left open: whether both
+    rest in one line. Friends' "You follow them on Bluesky" card has nobody
+    left to offer while follows are on: they are in Following (its Follow
+    all is this setting's follows, D-56, §10.63). Left open: whether both
     should start on.
 
 39. **Emoji and any colour** (D-37; §3.3, §6 "Emoji and colour"). No artboard
@@ -4546,7 +4571,35 @@ accessibility, product and privacy, a first-time user) led to:
       says nothing of Anisota, and Anisota's own lists of its members are public.
     - **Moderators are another list** where a branch has them (the backend's
       own setting), not a role here.
-63. **How a tile is drawn is yours to pick** (D-56, the owner, 2027-01-01,
+63. **The people you follow on Bluesky, from Friends, and a profile that
+    isn't here yet** (§6 "Friends", "Someone who isn't here yet"; D-56, the
+    owner's ask of 2027-01-01). No artboard draws the phone's row, the
+    sheet, Follow all, the line in an empty Following feed or the profile's
+    state; DD5 draws only the rail card, and D15 a profile of someone who is
+    here. They are built from the primitives: `Card` and `ListRow` with
+    `FollowButton`, a `ListRow` card with an `AvatarStack` of faces (which
+    takes their pictures since, `srcs`), `ResponsiveSheet` with a note and a
+    footer, `Button`, and `Empty` with one action.
+    - **Follow all is a switch drawn as a button**, as Follow is: its label
+      is its state (Follow all, Following all), its name begins with its
+      label and says the rest ("Following all the people you follow on
+      Bluesky. Stop"), and it is primary only in the sheet's foot while off.
+      Its toast says the part a label can't ("…and the rest as they join.").
+    - **Nothing moves under a press**: whoever was offered this visit stays
+      listed, their button turned to Following, through a Follow, a Follow
+      all and its undoing, and the card and the row stay with them.
+    - **A profile is "not here" only on its own host's word** (the list of
+      collections in its repo, asked with no sign-in), never on the index
+      having nothing: an index that is dark, behind or empty proves nothing
+      (§10.56's rule for counts). The tabs hold their loading shapes up to
+      2.5 s for that word, so "No public trackers yet" is not said and then
+      taken back.
+    - What it leaves open: the row and the card can't be dismissed; the
+      sheet has no search; Find people and the followers lists don't mark
+      who is here; nothing tells you when someone you follow on Bluesky
+      joins; whether an account not here should show followers it has here
+      (it shows no counts); the iOS app has none of it (iOS spec 00, I-157).
+64. **How a tile is drawn is yours to pick** (D-57, the owner, 2027-01-01,
     with a phone shot of the board holding Films and Books, "0 of 24 films",
     each over seven empty bars). No artboard: built from D5's and DD3's
     tiles.
@@ -4584,4 +4637,4 @@ accessibility, product and privacy, a first-time user) led to:
     - **Nothing for a tile's size or place.** Edit picks a picture; the
       order is the area's or the check-in's.
     - **At 320px a half tile's twelve letters nearly touch.**
-    - **Not in the iOS app** (iOS spec 00, I-157).
+    - **Not in the iOS app** (iOS spec 00, I-158).

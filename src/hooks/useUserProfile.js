@@ -13,6 +13,7 @@ import {
   loadPublicTrackers,
   loadSupporterSet,
 } from '../services/feedService.js'
+import { loadAccountHere } from '../services/friendsService.js'
 import { supabase } from '../services/supabase.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { effectiveProfile } from '../utils/profile.js'
@@ -20,6 +21,9 @@ import { ownBlockRead } from './useOwnRecords.js'
 
 /** Activity items per page on a profile. */
 export const PROFILE_FEED_PAGE = 30
+
+/** How long a page waits for their host to say whether they are here. */
+const HERE_WAIT_MS = 2500
 
 const EMPTY = {
   profile: null,
@@ -56,14 +60,21 @@ const EMPTY = {
  *   larger of the count and the list. While the AppView is dark a count is
  *   not known (`countsKnown`), except your own following count, so a screen
  *   shows "not available yet" rather than a false 0.
+ * - Whether they have ever kept anything of this app's (D-56) is their own
+ *   host's word (`friendsService.loadAccountHere`): `here` is true, false,
+ *   or null while it hasn't said and when it couldn't (never read as not
+ *   here). `hereAsked` turns true with the answer, or after 2.5 s without
+ *   one, so a page holds an empty state no longer than that for it; a late
+ *   answer still counts. You are always here. `askHere: false` leaves it
+ *   unasked (a list of their followers never says it).
  *
  * `active: false` holds the reads (a page not yet shown). Returns `{ isMe,
  * blocked, loading, profile, customProfile, effective, name, handle,
  * avatarUrl, followerCount, followingCount, countsKnown, supporter, feed,
  * feedMore, loadOlder, olderFailed, publicTrackers, followerDids,
- * followingDids, failed, retry }`.
+ * followingDids, failed, retry, here, hereAsked }`.
  */
-export function useUserProfile(did, { actor = null, active = true } = {}) {
+export function useUserProfile(did, { actor = null, active = true, askHere = true } = {}) {
   const { session } = useAuth()
   const { graph, profile: myProfile } = useTrackers()
   const viewerDid = session?.did || null
@@ -145,6 +156,23 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
   }, [active, did, isMe])
   const custom = isMe ? myProfile?.value || null : customProfile
 
+  // Whether they are here, from their own host (D-56). A retry asks again.
+  const [here, setHere] = useState({ did: null, is: null })
+  useEffect(() => {
+    if (!active || !did || isMe || !askHere) return undefined
+    let alive = true
+    const giveUp = setTimeout(() => alive && setHere((h) => (h.did === did ? h : { did, is: null })), HERE_WAIT_MS)
+    loadAccountHere(did).then((is) => {
+      clearTimeout(giveUp)
+      // A retry that got no answer keeps the one it had.
+      if (alive) setHere((h) => (is === null && h.did === did ? h : { did, is }))
+    })
+    return () => {
+      alive = false
+      clearTimeout(giveUp)
+    }
+  }, [active, did, isMe, askHere, nonce])
+
   const loadOlder = useCallback(async () => {
     const cursor = data.feed[data.feed.length - 1]?.indexedAt
     if (!cursor || !did) return
@@ -212,5 +240,7 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
     followingDids: data.followingDids,
     failed: data.failed,
     retry,
+    here: isMe ? true : here.did === did ? here.is : null,
+    hereAsked: isMe || here.did === did,
   }
 }

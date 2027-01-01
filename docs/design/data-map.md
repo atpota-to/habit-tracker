@@ -265,7 +265,7 @@ saved: the dropped-write toast then counts it out (§2.1).
 the goal with `goalOf(t)`.
 
 Common `value` fields: `$type`, `name`, `description?`, `color?` (label id
-`brick slate mustard moss plum kraft`; absent means grey), `icon?` (an emoji), `tile?` (how its tile on the board is drawn: `progress week calendar year figure`, D-56),
+`brick slate mustard moss plum kraft`; absent means grey), `icon?` (an emoji), `tile?` (how its tile on the board is drawn: `progress week calendar year figure`, D-57),
 `prompt?` (the check-in question, at most 120 graphemes; `setTrackerPrompt(t,
 text)` trims, clamps and clears), `visibility: 'public' | 'unlisted'`,
 `engagement?: 'everyone' | 'followers' | 'following' | 'mutuals' | 'nobody'`
@@ -1247,7 +1247,7 @@ rather than offer a control that is refused.
 | `importBskyProfile()` → `{ ok, refused } \| { ok: false, empty: true }` | NET read, then saves; re-references the blob CIDs (no upload) |
 | `saveProgress(fields)`, `equipBadge(id \| '')`, `markLevelClaimed(level)` | |
 | `recordReached(uri, reached)` | writes a tracker's `reached` list whole (D-46), leaving `updatedAt` alone: reaching a goal isn't an edit. Only `GoalWatcher.jsx` calls it |
-| `setTileView(uri, view)` | how the tracker's tile on the board is drawn (`tile`, D-56); `''` takes the field away, so it is drawn to fit again. Leaves `updatedAt` alone, as `recordReached` does, works on a tracker past the free limit, and writes nothing when it is that already. `copyTracker` drops it from someone else's. Only `TileSheet.jsx` calls it |
+| `setTileView(uri, view)` | how the tracker's tile on the board is drawn (`tile`, D-57); `''` takes the field away, so it is drawn to fit again. Leaves `updatedAt` alone, as `recordReached` does, works on a tracker past the free limit, and writes nothing when it is that already. `copyTracker` drops it from someone else's. Only `TileSheet.jsx` calls it |
 | display | `utils/profile.js#effectiveProfile(profileValue, session)` → `{ hasCustom, handle, displayName, description, avatarBlob, bannerBlob, bskyAvatarUrl }`; `DISPLAY_NAME_MAX` 64, `BIO_MAX` 256 |
 
 A failed singleton read keeps the value the store held (the loaders throw on
@@ -1987,15 +1987,25 @@ already shows, through `hooks/useChallengeLines.js`.
 
 ### 3.18 `services/friendsService.js` (PDS and AV; never throws)
 
-The "You follow them on Bluesky" card on Friends (DD5):
-`loadBskyFollows(did, { max = 200 })` → `{ follows: [{ did, handle,
-displayName, avatar }], answered }` (who you follow on Bluesky, newest first,
-from the public Bluesky AppView) and `loadPublicTrackerNames(dids)` → `{
-byDid: Map<did, [{ name, createdAt }]>, answered }` (which of them have public
-trackers here, from the app's AppView). `answered` false keeps the card
-hidden rather than claim nobody you follow is here. Through
-`hooks/useFriendsBluesky.js` over `utils/friendsBluesky.js#blueskySuggestions`.
-Off while your Bluesky follows count here (D-36): they are in Following.
+Two reads (D-56). `loadPublicTrackerNames(dids)` → `{ byDid: Map<did,
+[{ name, createdAt }]>, answered }`: what the people Friends lists track
+("Tracks climbing, sleep"), from the app's AppView; `answered` false is
+asked again on the next visit. `loadAccountHere(did)` → `true | false |
+null`: whether an account has ever kept anything of this app's, from its own
+host's list of the collections in its repo (`com.atproto.repo.describeRepo`,
+no sign-in, through `didResolver.js#fromTheirHost`); records from before the
+rename count; null is no answer and is never read as not here (rule 9).
+
+"You follow them on Bluesky" on Friends is `hooks/useFriendsBluesky.js`
+→ `{ offer, people, read }`: your whole Bluesky follow list and who of them
+is here through `hooks/useBskyGraph.js` (§3.18a; once in half an hour here,
+or the store's own lists while they count here), `utils/friendsBluesky.js`
+(`blueskyHere` → `{ total, here, dids, on }`, `blueskySuggestions`, the
+words), their names through `useProfiles`. Follow all is
+`screens/friends/followAll.js#followAll(on, read)` → `setBskyGraph({ follows,
+blocks }, read)` (D-36's setting; it writes `…preferences` and nothing
+else). A profile's `here` is `hooks/useUserProfile.js` (`here`, `hereAsked`)
+over `loadAccountHere`, read by `friendsBluesky.js#notHere`.
 
 ### 3.18a `services/bskyGraphService.js` (PDS and AV; D-36)
 
@@ -2142,7 +2152,7 @@ through a hook of the same area.
 | The check-in, its summary, setup | `checkin.js`, `checkinFlow.js` (`hooks/useCheckinFlow.js`), `checkinFlowMerge.js`, `checkinSetup.js` (`hooks/useCheckinSetup.js`), `reminders.js` |
 | A tracker's page, History, the log sheet | `trackerPage.js` (`heroModel`, `mainAction`, `missingState`, `askedIn`, `weekStats`, `monthModel` (`withoutTotal`), `rowWords`, `goalRowWords`, `historyItems`, `dayWords`, `foreignCopy`; P8.2's `figureSpec`, `repeatsFigure`, `metricTiles`, `metricNothingWords`, `metricYields`; P8.5's `workoutWeek`, `workoutRowWords`, `workoutBestRows`), `trackerPageLog.js` (`amountPlan`, `numberWrite`, `presetWrite`, `refusalFor`, `logKindOf`), `entryActions.js` |
 | New tracker and its settings | `trackerForm.js` (`createBlocker`, `settingsBlocker`, `stepForPath`, `keepRowIds`, `draftFromTracker`, `settingsPatch`, `removedParts`), `trackerDraft.js` (`buildFields`, `draftFromPreset`, `NOTE_PRESET`), `trackerSettings.js` (`lockNote`, `goalEquals`, `goalPeriods`), `goalForm.js`, `goalText.js`, `connectionForm.js`, `metricForm.js` (the Metrics editor: `metricsSectionOffered`, `addMetric`, `moveMetric`, `removeMetric`, `restoreMetric`, `labelFollows`, `editMetric`, `targetOf`, `setMetricTarget`, `startTarget`, `metricProblemWords`, `metricRowMeta`, `metricsOnInputSwitch`); a workout's (P8.5) `trackerForm.js#pickSport`, `setSport`, `workoutColumnChoices`, `setWorkoutColumn` |
-| Trackers and boards | `boardGroups.js` (`checkinGroups`, `folderGroups` by area, `DEFAULT_GROUP`, `GROUP_CHOICES`, `groupFrom` and `groupQuery`: by area unless the address says `?group=checkin`, D-53; `filterGroups`, and the old folder sheet's `folderPickList`, `folderMembersToSave` and `moveMember`, which only `check-trackers` calls since the area page took the editing; `hooks/useTrackerGroups.js`), `boardTiles.js` (`rowReading`, `tileModel`, `goalTile`, `outlastsWeek`, `boardWeek`, `metricLines`, and `workoutRowWords` re-exported from `trackerPage.js`), `tileViews.js` (`TILE_VIEWS`, `tileViewOf`, `drawnTile`, `tileViewOptions`, `pickedView`: the picture its owner picked, D-56), `trackers.js` (`matchesQuery`, `archivedTracks`, `isSpaceDescriptor`), `dashboard.js`, `charts.js` |
+| Trackers and boards | `boardGroups.js` (`checkinGroups`, `folderGroups` by area, `DEFAULT_GROUP`, `GROUP_CHOICES`, `groupFrom` and `groupQuery`: by area unless the address says `?group=checkin`, D-53; `filterGroups`, and the old folder sheet's `folderPickList`, `folderMembersToSave` and `moveMember`, which only `check-trackers` calls since the area page took the editing; `hooks/useTrackerGroups.js`), `boardTiles.js` (`rowReading`, `tileModel`, `goalTile`, `outlastsWeek`, `boardWeek`, `metricLines`, and `workoutRowWords` re-exported from `trackerPage.js`), `tileViews.js` (`TILE_VIEWS`, `tileViewOf`, `drawnTile`, `tileViewOptions`, `pickedView`: the picture its owner picked, D-57), `trackers.js` (`matchesQuery`, `archivedTracks`, `isSpaceDescriptor`), `dashboard.js`, `charts.js` |
 | Trends and Insights (P26, D-51) | `trend.js`, `insights.js`, `challengeLines.js` (§4.12; `scripts/check-insights.mjs`) |
 | A tracker's metrics (P8.2, D-26) | `trackerMetrics.js`, frozen with `units.js` and `figures.js` (`scripts/check-metrics.mjs`): `metricsOf`, `offersMetrics`, `deriveMetric`, `deriveMetrics`, `metricProblem`, `isBrokenMetric`, `metricKind`, `metricWindow`, the targets (`metricTargetScale`, `metricTargetSpec`, `metricTargetToDisplay`, `metricTargetToStored`, `metricTargetText`, `parsePace`), the editor's vocabulary (`metricOptions`, `metricCategories`, `withMetricOption`, `suggestedLabel`, `newMetric`, `PERIOD_OPTIONS`, `AGGREGATION_OPTIONS`, `MAX_METRICS`) and `cleanMetrics` (what a save writes) |
 | The substrates | `journal.js` (list), `dataset.js` (a workout's moving time too: `movingError`), `workout.js` (a form's workout mode, §4.9), `game.js` and `gameScorecard.js`, `project.js` and `projectSteps.js`, `timeTracking.js` and `timeEntry.js` (time) |
@@ -3181,8 +3191,8 @@ viewer makes too, with no viewer DID.
 | Its metrics under the row (P8.2, D-26 B): up to three read-only lines (name, figure, target), then "and 2 more"; none that repeats the row's figure, is broken, or sits on an archived tracker, and none while the entries aren't loaded; on a form with a private column, none reading it until your private parts are read (P8.3, `wait`) | `utils/boardTiles.js#metricLines(t, entries, { now, running, liveSeconds, wait })` → `{ lines: [{ key, label, text, target }], more }` or null, over `trackerMetrics#deriveMetrics` and `trackerPage.js#figureSpec` (`where: 'row'`), `repeatsFigure`, `metricNothingWords`; drawn as `ui/TrackerRow`'s `details` (`screens/trackers/TrackerListRow.jsx`) | OFF |
 | Search name and description, empty-search state | `utils/trackers.js#matchesQuery` | |
 | Archived trackers reachable (collapsed) | `utils/trackers.js#archivedTracks` | |
-| Board tiles and inspector (desktop): each tracker drawn to fit, its goal's progress where the goal runs longer than a week, or as its owner picked (D-56) | `utils/tileViews.js#drawnTile` over `utils/boardTiles.js#tileModel`, `goalTile`, `boardWeek`; `analytics.*`, `deriveGoalStatus`, `charts.js`, `trend.js` (a picture's days); drawn by `shared/TilePicture.jsx` | OFF |
-| Edit on the board: every tile a button that opens its pictures, each the tracker's own tile; a pick applies at once (D-56) | `tileViews.js#tileViewOptions`, `pickedView`; `trackers/TileSheet.jsx`; `setTileView` | OFF |
+| Board tiles and inspector (desktop): each tracker drawn to fit, its goal's progress where the goal runs longer than a week, or as its owner picked (D-57) | `utils/tileViews.js#drawnTile` over `utils/boardTiles.js#tileModel`, `goalTile`, `boardWeek`; `analytics.*`, `deriveGoalStatus`, `charts.js`, `trend.js` (a picture's days); drawn by `shared/TilePicture.jsx` | OFF |
+| Edit on the board: every tile a button that opens its pictures, each the tracker's own tile; a pick applies at once (D-57) | `tileViews.js#tileViewOptions`, `pickedView`; `trackers/TileSheet.jsx`; `setTileView` | OFF |
 | Custom dashboards as extra boards (D-4); add, edit, reorder, delete charts. A linked board (`?board=<rkey>`) falls back to the default only after a whole load came back without it | §2.21; `utils/dashboard.js#widgetTile` over `charts.js#widgetModel`, `CHARTABLE`; `hooks/useDashboardBoard()` → `{ boards, dashboard, boardUri, setBoard, pending }`, `pending` the reason it isn't shown yet (`wait`, `offline`, `failed`) or null | OFF |
 | Share a board or a chart to Bluesky (P6.14): a board from its ⋯ (the public charts' figures, landing on your profile; offered while one may be posted), a chart from its sheet (under the picture; waits while the sheet holds changes) | `openBskyCompose` with `utils/shareBoard.js#boardSharePayload`, `chartSharePayload`; `utils/og.js` | NET |
 | A board's or a chart's post leaves out a chart whose figure reads a column (or a total, or a goal) that isn't public, or a row's private part (P8.3); a board's post names its tracker among those left out. The figure posted is worked out from the rows' public values | `shareBoard.js#chartHeldBack(widget, t, entries)`, `broadcastRows`; the OG card is built from the payload | NET |
@@ -3379,7 +3389,7 @@ before.
 | Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS; a form's row its public columns only, P8.3: `feedItemFromRecords` through `broadcastItemFields`) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` beside the first; the page asks for the thread's likes and replies beside it too (`hooks/useHeadStart.js`, `beginEngagement`), drawn only under the card | PDS, AV |
 | Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is Ethogram?"). The tab: "<h1> · Ethogram" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
 | Dark state copy ("Not switched on yet") | `useFriendsAppView()` (§3.1): an empty answer is a fact only once the AppView is proven live | |
-| "You follow them on Bluesky" card (DD5); none while your Bluesky follows count here (D-36) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` | PDS, AV |
+| "You follow them on Bluesky" (DD5, D-56): the rail card, a phone's row, their sheet, Follow all, and the line in a Following feed with nobody in it; nobody left to offer while your Bluesky follows count here (D-36) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` (`BlueskyCard`, `BlueskyRow`, `BlueskyNone`), `friends/followAll.js` → `setBskyGraph` | PDS, AV, OFF |
 | Groups and challenges strip, and the featured challenge ("214 people in, including Jonas") | `hooks/useFriendsGroups.js` (`useHomeChallenges`, `useFeaturedChallenge`, `utils/friendsGroups.js#challengeEntries`, `featuredFromDiscovery`); `friends/GroupsStrip.jsx` on `useChallengeBoard` | OFF, AV |
 | A failed read says so, with Try again | `screens/friends/ReadFailed.jsx` (the feed, an older page, people search, a thread, notes, notifications, a challenge's board, a group's standings, challenges and members), `useRetryFocus` | AV |
 
@@ -3395,6 +3405,7 @@ before.
 | Their form rows on the Check-ins tab and the tiles: public columns only (P8.3) | `loadUserFeed` items through `feedItem.js#broadcastItemFields`, `entriesFromItems` | AV |
 | Their public trackers, Track this too; a press on a tile opens Discover's sheet of what it tracks (§6.9), without Whose it is | `loadPublicTrackers`; `screens/profile/PublicTiles.jsx` over `screens/friends/trackToo.js#trackThisToo` (§3.4); `screens/friends/DiscoverSheet.jsx` (`showOwner={false}`) over `friendsProfile.js#discoverDetails` | AV, OFF |
 | Invite to a challenge | the challenge create flow with the invitee | |
+| Someone who isn't here yet (D-56): the head without level or counts, and one state in place of the tabs, with Invite them | `useUserProfile`'s `here` (`friendsService.loadAccountHere`, their own host's `describeRepo`; null says nothing), `utils/friendsBluesky.js#notHere`, `notHereWords`; `friends/share.js#inviteLink` | PDS |
 | Report, block, unblock; blocked state hides everything. Someone who blocked you: "This profile isn't available", and their week, streak and level aren't read; a block read that failed holds every part on its failed state, with Try again | `openReport`, `blockUser`, `unblockUser`, `blocks`; `useBlockedBy(viewerDid, owner)` (§3.2) | OFF, BFF, AV |
 | Open on Bluesky (the More menu) | `https://bsky.app/profile/<handle>` | |
 | Load all of it in one place | `hooks/useUserProfile.js` (adds `failed: { counts, feed, trackers, people }`, `retry()`, `olderFailed`), `hooks/useProfiles.js` | |
@@ -3575,7 +3586,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useThread(uri, item)` | `readEngagement`, the owner edge when needed, the gate, optimistic replies, like reconciliation | `FeedInspector.jsx` |
 | `useHeadStart(key, begin)` | the reads a page's address allows, begun while its record is read and let go of when the page goes (`utils/headStart.js`) | none |
 | `useActivityItem(did, rkey)` | own entry from the store (offline) or the cold PDS read | `ActivityDetailSheet.jsx` |
-| `useUserProfile(did)`, `useProfiles(dids)` | the seven parallel reads, older paging, the count rules, the custom profile | `UserProfileBody.jsx` |
+| `useUserProfile(did)`, `useProfiles(dids)` | the seven parallel reads, older paging, the count rules, the custom profile, whether they are here (D-56) | `UserProfileBody.jsx` |
 | `useProfileDraft()` | avatar draft (`File`, `'remove'`, unchanged), preview URL lifecycle, upload on save, then `saveProfile` with null clears; whether there is a Bluesky profile to import, or that it wasn't read (Edit profile then says so, with Try again) | `EditProfileSheet.jsx`, `onboarding/ProfileStep.jsx` |
 | `useImageDrafts()` | `image/*` filter, cap 4 with a toast, object URLs created and revoked, alt text, online and agent gate | `LogComposerSheet.jsx`, `FormComposerSheet.jsx` |
 | `useSupportReturn()`, `useSupportInfo()` | `?support=` toast and strip; status with a 3 s re-check (`useSupportReading()`: the same reading, no read) | `SupporterSection.jsx` |

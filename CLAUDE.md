@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-56, all
+- `docs/design/decisions.md`: product decisions D-1 to D-57, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's and D-56's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's and D-57's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -494,7 +494,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   its screen key (with a `--variant` that adds records, every row with it;
   `first-run`, `no-trackers` and `no-checkins` are refused). Shortcuts look
   records up (`detail:Run`, `detail:Ride`, `settings:Run/goal`,
-  `checkin:evening`, `person:Mira`, `board:<title>`,
+  `checkin:evening`, `person:Mira`, `person:Greta` (on Bluesky, never here:
+  D-56), `board:<title>`,
   `space:Rowan/Crew km`, `challenge:Easy rides`, `detail:Mira/Swim`,
   `area:<Name>` an area's page, as `area:Body`); steps run in order (`--click`,
   which presses a choice card such as `A workout` or `Run` by its own name
@@ -514,7 +515,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `double-stop`, `journal`, `dashboards`, `connected`,
   `measured`, `metrics`, `colours` (seven trackers in colours of their own,
   a near-white and a near-black among them, and one with no emoji; D-37),
-  `tiles` (each picture of D-56 on a tracker that doesn't start with it; with
+  `tiles` (each picture of D-57 on a tracker that doesn't start with it; with
   `pace`, Books, Films and Sketchbook too),
   `private-fields` (brings metrics; needs `--spaces` or
   `--spaces off`), `areas` (with `--spaces`, Body's private part also lists
@@ -532,6 +533,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `detail:Films`; not with `pace`, whose Books and Films share the names),
   `bluesky` (with `--social`: the account counts its Bluesky follows and
   blocks here; with `first-run`, the profile step offers them),
+  `no-follows` (with `--social`: it follows nobody here, and on Bluesky only
+  someone who isn't here: Friends' empty Following feed says so, D-56),
   `other-apps` (teal.fm plays, a Bookhive shelf, a Popfeed diary and Semble
   cards in the repo with no tracker counting them: with `first-run`, From
   your other apps; `/trackers/new/details?kind=auto`), …; `first-run` with
@@ -1162,10 +1165,13 @@ Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
 Analytics (P27.1, D-52), on the web only: Privacy, "Visits are counted".
 Phase 28 is Trackers grouped by area until you choose (P28.1, P28.2, D-53),
 in both apps, the iOS one written on Linux.
+Phase 29 is the people you follow on Bluesky, from Friends, and a profile
+that isn't here yet (P29.1 to P29.3, D-56), on the web only: "Bluesky
+follows from Friends", below.
 Phase 30 is full access without paying (P30.1 to P30.3, D-55), for a list admins
 keep and for Anisota's members: under "Supporters", below; `sql/037` waits for
 the owner.
-Phase 31 is how a tracker's tile on the board is drawn (P31.1, P31.2, D-56), on the
+Phase 31 is how a tracker's tile on the board is drawn (P31.1, P31.2, D-57), on the
 web only: Trackers, below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -1266,7 +1272,7 @@ nothing else keeps. `utils/boardGroups.js#groupFrom` and `groupQuery` are the
 one place that says which grouping an address names: only `checkin` is by
 check-in, so a plain address and the older `?group=folder` (`AREAS_PATH`)
 are by area. With no areas it is one group with no heading. **A tile's
-picture** (D-56, spec §10.63; web only, iOS spec 00's I-157) is drawn to fit
+picture** (D-57, spec §10.64; web only, iOS spec 00's I-158) is drawn to fit
 (`utils/boardTiles.js#tileModel`), and a goal that adds up over longer than a
 week (`outlastsWeek`) starts as its progress (`goalTile`), not the week's
 bars. Its owner can pick another: Edit on the board (`Board.jsx`; not on a
@@ -2148,7 +2154,8 @@ public entries only, `backfill` excluded, blocks dropped both ways. UI: Friends 
 `/friends` (`screens/friends/`): Following | All | Discover, one card per person
 per check-in session with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
-people, Invite, the groups strip and "You follow them on Bluesky" (`BlueskyCard`).
+people, Invite, the groups strip and "You follow them on Bluesky" (Bluesky
+follows from Friends, below).
 All also carries your own public check-ins from the store (never a space
 tracker's), and the index's rows of your own entries yield to the store
 (`utils/feedItem.js#ownRowGone`): one this page deleted this session
@@ -2184,6 +2191,38 @@ run's profile step and Settings' Bluesky follows and blocks
 `hooks/useBskyGraph.js`), spec §10.38. Mutes and moderation lists aren't
 read. iOS has the same (`docs/ios/port/27-bluesky-graph.md`). Preview:
 `--social --variant bluesky`.
+
+**Bluesky follows from Friends, and a profile that isn't here yet** (P29,
+D-56; web only, iOS spec 00's I-157; spec §6 "Friends", "Someone who isn't
+here yet", §10.63). Friends' "You follow them on Bluesky" lists the people
+you follow on Bluesky who are here and whom you don't follow here yet, out
+of your whole list (`hooks/useFriendsBluesky.js` over `useBskyGraph`, so the
+list is your own repo's and who is here is `accountsHere`'s word; a public
+tracker isn't needed, and nobody is listed on a guess): the rail card on
+desktop (three, See all, Follow all), one row over the Following feed on a
+phone, and the sheet both open (`screens/friends/BlueskyCard.jsx`:
+`BlueskyCard`, `BlueskyRow`, `BlueskyNone`). **Follow all is D-36's
+setting**, turned on for follows in one press
+(`screens/friends/followAll.js` → `setBskyGraph`, blocks as they were): it
+writes `…preferences` and never a follow, here or on Bluesky, so it stays
+live. It is a switch drawn as a button (Following all). Whoever was offered
+stays listed for the visit, buttons turned, so nothing moves under a press.
+In a Following feed with nobody in it, `BlueskyNone` says when none of the
+accounts you follow there is here, with Follow them as they join.
+`utils/friendsBluesky.js` holds the rules and every word (pure;
+`check-friends`): `blueskyHere`, `blueskySuggestions`, `followAllWords`,
+`notHere`, `notHereWords`. Counts were already only of people here (D-36).
+**A profile that isn't here yet**: an account is not here only on its own
+host's word, `services/friendsService.js#loadAccountHere(did)` (the
+collections `com.atproto.repo.describeRepo` lists, with no sign-in; records
+from before the rename count; null is no answer and says nothing, rule 9),
+never on the index having nothing. `useUserProfile` carries it (`here`,
+`hereAsked`), and `Profile.jsx` then drops the tabs, the level and the
+counts for one state, "Greta isn’t on Ethogram yet", with Invite them (your
+invite link); signed out, the sentence alone. Not seen over a real
+account's follows or a real host. Preview: `--social --variant connected
+/friends`, `--social --variant no-follows /friends`, `--social
+person:Greta`.
 
 **Challenges and groups.** `…challenge` + `…challengeParticipant` are
 **goal-driven and all-substrate** (`isChallengeEligible`: all six): a challenge
@@ -2233,7 +2272,9 @@ invite to a challenge, open on Bluesky), then Trackers | Check-ins | Badges
 (`utils/friendsProfile.js`). Everything shown is public: from the AppView
 (`feedService.loadUserFeed`, `loadPublicTrackers`, the follow lists from
 `trackerapp_follow_records` resolved through `getProfiles`) or straight off their
-PDS, and each part says it is coming online while the AppView is dark. The
+PDS, and each part says it is coming online while the AppView is dark. An
+account with nothing of this app's in its repo says it isn't here yet in
+place of the tabs (D-56: Bluesky follows from Friends, above). The
 **supporter badge** reads the public `trackerapp_supporters` view (`did` and
 `status` only, `sql/027`; `feedService.loadSupporterSet`, `hooks/useSupporters.js`) and shows after names
 on feed cards, replies, the leaderboard, You and the profile head

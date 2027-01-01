@@ -84,7 +84,7 @@ import { THEME_KEY } from '../../src/app/theme.js'
 // --social and the other run-wide flags (README.md): the fake AppView, the
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
-import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
+import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath, ELSEWHERE } from './socialFixture.mjs'
 import { OWN_BSKY_PDS, OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
 import { addPictures, coverOf, faceOf, makePictures } from './pictures.mjs'
 import { GROUP_PEOPLE, LONGRUN, WALKERS, addGroupDeclarations, addGroupFixture, makeGroupHost } from './groups.mjs'
@@ -288,7 +288,10 @@ Flags
                        detail:Films; --writes shows a save; not with pace), bluesky (the
                        account counts its Bluesky follows and blocks here, D-36, with
                        --social; with first-run, the profile step offers them),
-                       tiles (the board's tiles as the account has picked them, D-56: every
+                       no-follows (with --social: the account follows nobody here, and
+                       on Bluesky only someone who isn't here, D-56: Friends' empty
+                       Following feed says so),
+                       tiles (the board's tiles as the account has picked them, D-57: every
                        picture on a tracker that doesn't start with it; with pace, its Books,
                        Films and Sketchbook too),
                        only:<names> (the account keeps only the trackers named, joined
@@ -1435,6 +1438,8 @@ const who = (actor) => {
     lower(SPACE_MEMBERS.find(is)?.displayName) ||
     // The two accounts Alex blocked: profile-blocked-one, as the target names them.
     BLOCKED.find(is)?.handle.split('.')[0] ||
+    // Someone on Bluesky who isn't here (D-56): profile-greta.
+    (is(ELSEWHERE) ? ELSEWHERE.key : '') ||
     actor
   )
 }

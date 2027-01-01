@@ -141,7 +141,7 @@ function TileChart({ tile }) {
 }
 
 // The tile a new tracker starts with where its goal adds up over longer than a
-// week (D-56): the goal's progress, as the board will draw it on its first day.
+// week (D-57): the goal's progress, as the board will draw it on its first day.
 // Null for anything else, and for one that logs itself, which has nothing to
 // count until it is made.
 function firstTile(draft, now) {
