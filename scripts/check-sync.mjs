@@ -2315,6 +2315,35 @@ check('a tab slow to send the queue sends none of it over what the other has sen
   eq(Object.values(hostDays(w.host, water)), [2], 'not taken back')
   eq(w.host.writes.slice(before).map(([, , , v]) => [v.tracker, v.value]), [[tea, 1], [rice, 2]], 'what the slow one sent')
   eq(tab.queued(), [])
+  // One tapped over while it is on its way, the newer sent by the other tab
+  // meanwhile, lands last: the newer goes again.
+  for (const answer of ['lands', 'is lost']) {
+    d.online = false
+    let land
+    const way = new Promise((r) => (land = r))
+    let sent = 0
+    w.host.before = () => (sent++ ? undefined : way)
+    w.host.after = () => {
+      if (answer === 'is lost' && sent === 2) throw xrpc(502, 'down')
+    }
+    const was = Object.values(hostDays(w.host, water))[0]
+    await d.store.stepCounter(d.tracker(water), 1)
+    d.online = true
+    const slow = d.store.flush()
+    await wait(30)
+    await d.store.stepCounter(d.tracker(water), 1)
+    w.host.before = null
+    await tab.store.flush()
+    eq(Object.values(hostDays(w.host, water)), [was + 2], 'sent by the other')
+    sent = 2
+    land()
+    await slow
+    w.host.after = null
+    eq(Object.values(hostDays(w.host, water)), [was + 1], `it ${answer}`)
+    await d.store.flush()
+    await d.settle()
+    eq(Object.values(hostDays(w.host, water)), [was + 2], `it ${answer}, and the newer goes again`)
+  }
   tab.close()
   d.close()
 })

@@ -917,8 +917,10 @@ splits:
   op on its public entry and on the tracker it names (an area's part after
   its folder's), whatever their stamps, and never while that write keeps
   failing. An op another tab has sent, or queued over, since the pass read the
-  queue isn't sent from here, where it would land on top of the later one. An
-  entry (or folder) write refused for good decides that rkey's
+  queue isn't sent from here, where it would land on top of the later one;
+  one queued over in this tab is, and the later one, which another tab may have
+  sent by then, goes again after it (`newerGoesAgain`). An entry (or folder)
+  write refused for good decides that rkey's
   live part op before the refused op leaves the outbox (`partDecision`):
   the versions tagged at or after its `since` (or with a write this tab
   saw refused) go, but when the refused op may have landed (this page

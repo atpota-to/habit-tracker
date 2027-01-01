@@ -2275,6 +2275,22 @@ async function leaveQueue(op) {
   await outbox.deleteOpIf(op.key, op)
   return true
 }
+// `op` has gone, or may have, and this page has queued over it since. Another
+// tab may have sent the newer one before this landed on top of it: under an id
+// no tab has taken, it is sent again.
+async function newerGoesAgain(op) {
+  const { op: newer, stored } = journal.get(op.key) || {}
+  if (!stored || newer.id === op.id || replacedHere(op)) return
+  const gen = sessionGen
+  await underOutboxLock(async () => {
+    const cur = await outbox.getOp(op.key)
+    if (gen !== sessionGen || !mayWriteHere(op.did) || (cur && cur.id !== newer.id)) return
+    const again = { ...newer, id: newOpId() }
+    if (cur && _queuedHere.has(newer.id)) _queuedHere.add(again.id)
+    await outbox.addOp(again)
+    journalWrite(again, true)
+  })
+}
 
 async function _drainOutbox() {
   if (!isOnline()) {
@@ -2434,6 +2450,7 @@ async function _drainOutbox() {
         _landedOps.add(op.id)
         held.add(op.id)
       }
+      await newerGoesAgain(op)
       journalFlushed(op)
       if (op.type === 'put') clearRefused(op)
       if (occurrence) occurrenceFlushed(op, record)
@@ -2457,6 +2474,10 @@ async function _drainOutbox() {
       // it would hold every op queued behind it, so it is dropped like a 4xx.
       // The names come as the host gave them: no SDK reads a space's answer.
       const never = op.space && (notImplemented(e) || errorName(e) === 'XRPCNotSupported')
+      if (!never && retryable(e)) {
+        await newerGoesAgain(op).catch(() => {})
+        if (gen !== sessionGen) return
+      }
       // No clear answer (isUnclear): the host may be away, or only this write
       // turned back on its way there. It waits, with the parts that follow
       // it, and the rest goes on; a few such answers in a row and the pass
