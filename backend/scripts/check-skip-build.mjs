@@ -9,8 +9,9 @@
  *   → exits 0 when every check passes
  *
  * What it holds to: exit 0, which skips, only when nothing that runs in
- * backend/ has changed since the last deployment, however many commits ago;
- * exit 1, which builds, for any other case and for whatever it can't tell.
+ * backend/ has changed since the last deployment, however many commits ago,
+ * not even to be put back; exit 1, which builds, for any other case and for
+ * whatever it can't tell.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -118,8 +119,27 @@ try {
     commit({ 'backend/api/a.js': '4' });
     commit({ 'src/app.js': '5' });
     builds(run(deployed), /backend\/api\/a\.js/, 'an endpoint, then the app, in one push');
+    // The first push may still be building, and would be what stays live.
     commit({ 'backend/api/a.js': '3' });
-    skips(run(deployed), 'and put back as it was');
+    builds(run(deployed), /and put back:\nbackend\/api\/a\.js/, 'and put back as it was, in another');
+  });
+
+  group('a merge counts as what it brought, not as how it got there', () => {
+    const deployed = commit({ 'src/app.js': '6' });
+    git(REPO, 'checkout', '-q', '-b', 'side');
+    for (let i = 0; i < 12; i++) commit({ 'src/side.js': `${i}`, 'backend/lib/b.js': i < 11 ? `side ${i}` : '2' });
+    git(REPO, 'checkout', '-q', 'main');
+    commit({ 'docs/a.md': '6' });
+    git(REPO, 'merge', '-q', '--no-ff', '-m', 'x', 'side');
+    skips(run(deployed), 'a long branch that leaves backend/ as it was');
+    const before = git(REPO, 'rev-parse', 'HEAD');
+    git(REPO, 'checkout', '-q', 'side');
+    commit({ 'backend/lib/b.js': 'merged' });
+    git(REPO, 'checkout', '-q', 'main');
+    git(REPO, 'merge', '-q', '--no-ff', '-m', 'x', 'side');
+    builds(run(before), /changed since/, 'one that changes it');
+    commit({ 'backend/lib/b.js': '2' });
+    builds(run(before), /and put back/, 'and the merge undone');
   });
 
   group('whatever it can\'t tell: built', () => {

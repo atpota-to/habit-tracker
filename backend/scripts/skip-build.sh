@@ -8,7 +8,9 @@
 #
 # It skips only when nothing that runs here has changed since the commit that
 # was last deployed (not since the commit before, since one push can bring
-# many), and builds whenever it can't tell.
+# many), and builds whenever it can't tell. What was changed and put back counts
+# as changed: pushes build side by side, so the change may be building now, and
+# would go live with nothing after it to take it back.
 # scripts/check-skip-build.mjs goes through each way out.
 
 build() {
@@ -28,9 +30,14 @@ git cat-file -e "$before^{commit}" 2>/dev/null || build "$before isn't in this c
 
 # backend/ is all there is to look at: nothing in api/ or lib/ reads a file
 # outside it, nor anything in scripts/.
-changed=$(git diff --name-only "$before" "$now" -- . ':(exclude)*.md' ':(exclude)scripts') || build "git couldn't compare $before with $now"
+runs=(. ':(exclude)*.md' ':(exclude)scripts')
+changed=$(git diff --name-only "$before" "$now" -- "${runs[@]}") || build "git couldn't compare $before with $now"
 [ -z "$changed" ] || build "changed since $before:
 $changed"
+# Each state of main between the two (a merge counts as what it brought).
+between=$(git log --first-parent -m --format= --name-only "$before..$now" -- "${runs[@]}") || build "git couldn't read what came after $before"
+[ -z "$between" ] || build "changed since $before, and put back:
+$between"
 
 echo "Skipped: nothing that runs in backend/ has changed since $before"
 exit 0
