@@ -27,7 +27,7 @@ import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { useJoinedChallenge } from '../../hooks/useJoinedChallenge.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { challengeSelfProgress, spaceOf, trackerByUri } from '../../state/trackerStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
 import { paceLine, readingFormat } from '../../utils/challengeView.js'
 import { boardRows, challengeColor, challengeMeasured, challengeUnit, fmtFor, phaseOf } from '../../utils/groups.js'
@@ -54,7 +54,7 @@ export function useRailChallenge(now) {
  * fails again (spec §8).
  */
 export default function HomeChallenge(props) {
-  const { online } = useSync()
+  const online = useOnline()
   const [epoch, setEpoch] = useState({ n: 0, retried: false })
   return (
     <RailChallenge

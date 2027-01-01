@@ -26,7 +26,7 @@ import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.j
 import { useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
 import { useSpaces } from '../../state/spaceStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { splitAtUri } from '../../utils/permalinks.js'
@@ -117,7 +117,7 @@ function Settings({ tracker, entries, section }) {
   const store = useTrackers()
   const { preferences, trackers } = store
   const spaces = useSpaces()
-  const { online } = useSync()
+  const online = useOnline()
   // Only a refresh that failed: a failed first load is the app's toast.
   const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'These settings may be out of date.' }) : null
   const checkins = (config?.value?.checkins || []).filter((c) => c && typeof c.id === 'string')
@@ -357,7 +357,7 @@ function Settings({ tracker, entries, section }) {
 
 export default function TrackerSettings({ uri, section }) {
   const { trackers, entriesByTracker, status, loadedAt, settledAt, refused: refusedUris } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const { session } = useAuth()
   const name = useTrackerName(uri)
   const tracker = uri ? trackers.find((t) => t.uri === uri) : null

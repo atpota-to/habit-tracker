@@ -45,7 +45,7 @@ import {
   useTrackers,
 } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { LIST_PATH, NEW_TRACKER_PATH, trackerPath } from '../../app/nav.js'
 import { useImageDrafts } from '../../hooks/useImageDrafts.js'
 import { useJournalPhotos } from '../../hooks/useJournalPhotos.js'
@@ -233,7 +233,7 @@ function amountInSystem(tracker, amount, oldPlan, from, to) {
 export default function LogSheet({ open, onClose, trackerUri = null, date: initialDate = null, rkey = null, edit = false }) {
   const store = useTrackers()
   const checkinsKnown = useCheckinsKnown()
-  const { online } = useSync()
+  const online = useOnline()
   const now = useMinute()
   const [uri, setUri] = useState(trackerUri)
   const tracker = uri ? store.trackers.find((t) => t.uri === uri) || null : null

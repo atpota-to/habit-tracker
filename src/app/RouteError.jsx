@@ -32,7 +32,7 @@ import { useEffect, useId, useState } from 'react'
 import { useRouteError } from 'react-router-dom'
 import { hadSession, useAuth } from '../hooks/useAuth.js'
 import { letGo } from '../state/outbox.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { pendingWords } from '../utils/accounts.js'
 import { hasPendingReload, reloadForUpdate } from '../utils/versionService.js'
 import { Button, Empty, Icons } from '../ui'
@@ -84,7 +84,7 @@ function reloadOnce() {
 function useScreenError() {
   const error = useRouteError()
   const chunk = isChunkError(error)
-  const { online } = useSync()
+  const online = useOnline()
   useEffect(() => {
     if (error) console.warn('[screen error]', error)
   }, [error])

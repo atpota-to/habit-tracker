@@ -78,7 +78,7 @@ import {
 } from '../../state/trackerStore.js'
 import { closeOnboarding, openOnboarding } from '../../state/onboardingStore.js'
 import { deviceSettingsFor, getCheckinDevice, setCheckinDevice } from '../../state/checkinDevice.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import {
   alreadyTracking,
@@ -123,7 +123,7 @@ export default function FirstRun() {
   const [topRef, syncBelow] = useSyncFit(isMobile)
   const { session, oauthClient } = useAuth()
   const store = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const draft = useProfileDraft()
   useDocumentTitle(`Welcome · ${APP_NAME}`)
 

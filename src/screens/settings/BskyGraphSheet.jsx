@@ -5,7 +5,7 @@
 // server error) one that is on can still be turned off.
 import { Button, Loading, PrivacyNote, ResponsiveSheet, SkeletonRow } from '../../ui'
 import { useBskyGraph } from '../../hooks/useBskyGraph.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { setBskyGraph, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { GRAPH_PUBLIC, GRAPH_ROW, graphSettings } from '../../utils/bskyGraph.js'
@@ -14,7 +14,7 @@ import s from './Settings.module.css'
 
 export default function BskyGraphSheet({ open, onClose }) {
   const { preferences, bsky } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const { status, read, retry } = useBskyGraph(open)
   const settings = graphSettings(preferences?.value)
   const on = settings.follows || settings.blocks

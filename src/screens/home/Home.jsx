@@ -46,7 +46,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { titleFor, useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useElementWidth } from '../../hooks/useElementWidth.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { unreadCount, useNotifications } from '../../state/notificationStore.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { dateLine, greetingFor, listWords, partOfDay } from '../../utils/homeModel.js'
@@ -228,7 +228,7 @@ export default function Home() {
   const home = useHomeModel()
   const isMobile = useIsMobile()
   const desktop = !isMobile
-  const { online } = useSync()
+  const online = useOnline()
   const { items: notes, lastSeen } = useNotifications()
   const { keyboardShortcuts } = useCheckinDevice()
   const { now, checkins, status, did, counts } = home

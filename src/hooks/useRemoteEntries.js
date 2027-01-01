@@ -28,7 +28,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { listRecordsFromPds, resolvePdsEndpoint } from '../utils/didResolver.js'
 import { TRACKER_COLLECTIONS, byEntryTime } from '../services/trackerService.js'
 import { readAcrossMembers } from '../services/spaceService.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { useAuth } from './useAuth.js'
 import { useSignedOut } from './useSignedOut.js'
 
@@ -64,7 +64,7 @@ async function readSpace(oauthClient, space, did, trackerUri) {
 }
 
 export function useRemoteEntries(did, trackerUri, { space = null, enabled = true } = {}) {
-  const { online } = useSync()
+  const online = useOnline()
   const { oauthClient } = useAuth()
   const signedOut = useSignedOut()
   // Only a space read goes through the session; a public one never re-reads for it.

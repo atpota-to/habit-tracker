@@ -16,7 +16,7 @@ import { forwardRef, useEffect, useId, useState } from 'react'
 import { Avatar, SearchField } from '../../ui'
 import { openProfile } from '../../app/nav.js'
 import { useActorSearch } from '../../hooks/useActorSearch.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import s from './Friends.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
@@ -29,7 +29,7 @@ const PeopleSearch = forwardRef(function PeopleSearch({ float = false, size = 'm
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
-  const { online } = useSync()
+  const online = useOnline()
   const { results, loading, settled, failed } = useActorSearch(q, { limit: 8, minLength: MIN })
   const typed = q.trim().replace(/^@/, '')
   const expanded = open && typed.length >= MIN

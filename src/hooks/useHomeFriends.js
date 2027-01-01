@@ -18,12 +18,12 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFeed } from './useFeed.js'
 import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'
 import { useTrackers } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { friendsToday } from '../utils/homeModel.js'
 
 export function useHomeFriends(now, did) {
   const { graph } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const following = graph.follows.length
   const { configured, live } = useFriendsAppView()
   const feed = useFeed(configured && following ? 'following' : 'none')

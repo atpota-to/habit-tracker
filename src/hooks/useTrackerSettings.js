@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createFolder, privatePartSpace, toggleCheckinTracker, toggleFolderMember, trackerByUri, updateTracker, useTrackers } from '../state/trackerStore.js'
 import { ensurePersonalSpace, getSpaceState, useSpaces } from '../state/spaceStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { goalEquals } from '../utils/trackerSettings.js'
 import {
@@ -147,7 +147,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
   const [saving, setSaving] = useState(false)
   const { folders: allFolders, folderParts, entriesByTracker } = useTrackers()
   const spaces = useSpaces()
-  const { online } = useSync()
+  const online = useOnline()
   const openedFor = useRef(tracker ? uri : null)
   // The stored tracker the form was last loaded from, and the goal form's mount.
   const loadedFrom = useRef(tracker || null)

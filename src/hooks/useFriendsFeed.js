@@ -48,7 +48,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useFeed } from './useFeed.js'
 import { getDefaultEngagement, isFollowing, spaceOf, useTrackers } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { supabase } from '../services/supabase.js'
 import { loadRelationship } from '../services/feedService.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../services/trackerService.js'
@@ -111,7 +111,7 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
   const { session } = useAuth()
   const viewer = session?.did || null
   const { checkins, checkinRecords, graph } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const configured = !!supabase
   const all = scope === 'all'
   const active = scope === 'all' || scope === 'following'

@@ -117,7 +117,7 @@ import {
 } from '../../state/trackerStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { dismissToast, pushToast } from '../../state/toastStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -548,7 +548,7 @@ function Page({ challenge }) {
   const location = useLocation()
   const { session } = useAuth()
   const myDid = session?.did || null
-  const { online } = useSync()
+  const online = useOnline()
   const store = useTrackers()
   const { participations, trackers } = store
   const { running } = useClock()
@@ -980,7 +980,7 @@ function State({ title, children, back, loading = false }) {
  * `home` (the landing, or null where the back slot already is that link).
  */
 function Unavailable({ uri, back, missing, members = false, retry, home = null }) {
-  const { online } = useSync()
+  const online = useOnline()
   const signedOut = useSignedOut()
   const { participations } = useTrackers()
   const leavePage = useGoBack(GROUPS_PATH)

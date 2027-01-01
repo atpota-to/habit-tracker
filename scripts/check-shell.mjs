@@ -971,6 +971,9 @@ await group('syncStore · waited', async () => {
   ok(syncStore.getSync().waited === true, 'still waiting after the wait (a flush, offline between): waited')
   syncStore.setSync({ online: true, pending: 0, syncing: false })
   ok(syncStore.getSync().waited === false, 'synced: cleared')
+  const was = syncStore.getSync()
+  syncStore.setSync({ online: true, pending: 0, syncing: false })
+  ok(syncStore.getSync() === was, 'said again with nothing moved: the same state, so nobody redraws')
 })
 
 await group('syncStore · the online flag follows the browser, signed in or out', async () => {

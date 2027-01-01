@@ -55,7 +55,7 @@ import { hadSession, signingIn, useAuth } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { useAppReminders } from '../hooks/useReminders.js'
 import { useForegroundResync, useTrackers } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { useOnboarding } from '../state/onboardingStore.js'
 import { flaggedDids, takeSaid, useClearingDid, useDeletedNote, useDeletionFlag } from '../state/deletionStore.js'
 import { pushToast } from '../state/toastStore.js'
@@ -97,7 +97,7 @@ function screenCode(phase, pathname) {
   return whenScreenReady(gates ? S[gates] : screenAtPath(pathname))
 }
 
-function Gate({ phase, auth, store, sync, deletion }) {
+function Gate({ phase, auth, store, online, deletion }) {
   const { pathname } = useLocation()
   if (phase === 'booting') {
     // Signed out and still booting: only the launch update gate holds that
@@ -121,7 +121,7 @@ function Gate({ phase, auth, store, sync, deletion }) {
     // may be signed in: with no session known on this device and none on
     // its way back the sign-in may well be next, so the page stays plain
     // until the session says.
-    const offline = auth.isReady && sync.online === false
+    const offline = auth.isReady && online === false
     const known = hadSession()
     const flow = flowBootShape({ auth, isFlow: !!flowOf(pathname), offline, hadSession: known || signingIn() })
     if (flow === 'neutral') return <BootScreen shape="neutral" />
@@ -176,7 +176,7 @@ function Gate({ phase, auth, store, sync, deletion }) {
 export default function AppRoot() {
   const auth = useAuth()
   const store = useTrackers()
-  const sync = useSync()
+  const online = useOnline()
   const { open: onboardingOpen } = useOnboarding()
   const overlays = useOverlays()
   const { pathname } = useLocation()
@@ -186,7 +186,7 @@ export default function AppRoot() {
     clearing: useClearingDid(),
     flag: useDeletionFlag(auth.isAuthenticated ? auth.session?.did : null),
   }
-  const gate = updateHeld ? 'booting' : gatePhase({ auth, store, sync, onboardingOpen, deletion })
+  const gate = updateHeld ? 'booting' : gatePhase({ auth, store, sync: { online }, onboardingOpen, deletion })
   // Whatever is drawn, from the first render that knows: nothing starts on an
   // account that is on its way out.
   const held = !!(deletion.note || deletion.clearing || deletion.flag)
@@ -250,7 +250,7 @@ export default function AppRoot() {
           <LimitsWatcher />
         </>
       )}
-      <Gate phase={phase} auth={auth} store={store} sync={sync} deletion={deletion} />
+      <Gate phase={phase} auth={auth} store={store} online={online} deletion={deletion} />
     </>
   )
 }

@@ -14,7 +14,7 @@ import { Screen } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { LIST_PATH, trackerSettingsPath, trackerPath } from '../../app/nav.js'
 import { usePartsState, useTrackers } from '../../state/trackerStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -91,7 +91,7 @@ export default function Board() {
   const [weekOffset, setWeekOffset] = useState(0)
   const [selected, setSelected] = useState(null)
   const store = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const groups = useTrackerGroups(view.group)
   const now = useMinute()
   const inspectorTitleId = useId()

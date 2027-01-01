@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { challengeReadsConfigured, countChallengePeople } from '../services/challengeService.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { markAppViewLive } from './useFriendsAppView.js'
 
 export function useChallengePeople(challenge, { enabled = true } = {}) {
@@ -30,7 +30,7 @@ export function useChallengePeople(challenge, { enabled = true } = {}) {
   const retry = useCallback(() => setNonce((n) => n + 1), [])
   const held = on && state.uri === uri
   // Back online after a read that failed: read it again.
-  const { online } = useSync()
+  const online = useOnline()
   useEffect(() => {
     if (online !== false && held && state.failed) retry()
     // Only the change back to online asks again.

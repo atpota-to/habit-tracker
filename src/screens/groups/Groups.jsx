@@ -31,7 +31,7 @@ import { Button, Card, Empty, Icons, List, ListRow, MainColumn, PageColumns, Pri
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { FRIENDS_PATH, GROUPS_PATH, NEW_CHALLENGE_PATH, NEW_GROUP_PATH, challengePath, groupPagePath, useBack } from '../../app/nav.js'
 import { entriesFor, spaceOf, useTrackers } from '../../state/trackerStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
@@ -259,7 +259,7 @@ function GroupsList() {
   const now = useMinute()
   const { session } = useAuth()
   const myDid = session?.did || null
-  const { online } = useSync()
+  const online = useOnline()
   useTrackers()
   const { items } = useChallengeList(now)
   const groupState = useGroupRows(now)

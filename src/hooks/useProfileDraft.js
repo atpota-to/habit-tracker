@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useAvatarUrl } from './useAvatarUrl.js'
 import { useTrackers, saveProfile, importBskyProfile, getBskyProfileRecord } from '../state/trackerStore.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { uploadBlobImage } from '../utils/images.js'
 import { effectiveProfile } from '../utils/profile.js'
@@ -77,7 +77,7 @@ export async function blobForDraft(oauthClient, draft) {
 export function useProfileDraft() {
   const { session, oauthClient } = useAuth()
   const { profile, status } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const did = session?.did || null
   const effective = useMemo(() => effectiveProfile(profile?.value, session), [profile, session])
 

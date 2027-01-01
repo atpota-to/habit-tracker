@@ -17,7 +17,7 @@ import { Screen } from '../../app/Screen.jsx'
 import { NEW_TRACKER_PATH } from '../../app/nav.js'
 import { usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { openOnboarding } from '../../state/onboardingStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -232,7 +232,7 @@ export default function Trackers() {
   const location = useLocation()
   const [searchOpen, setSearchOpen] = useState(false)
   const store = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const groups = useTrackerGroups(view.group, { withEmpty: true })
   const now = useMinute()
 

@@ -78,7 +78,7 @@ import { useRemoteRecord } from '../../hooks/useRemoteRecord.js'
 import { useRemoteEntries } from '../../hooks/useRemoteEntries.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useSpaceRecord } from '../../hooks/useSpaceRecord.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
@@ -143,7 +143,7 @@ export default function RemoteTracker({ uri }) {
   // blocks (the store's, or the AppView's until it has them) and, once the
   // AppView can say, theirs of you.
   const by = useBlockedBy(session?.did || null, p?.did || null)
-  const { online } = useSync()
+  const online = useOnline()
   const mine = !!session?.did && p?.did === session.did
   const substrate = substrateForNsid(p?.collection)
   // A group's name, read once (spaceStore caches it), for "Who can see it".

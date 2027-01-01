@@ -199,6 +199,7 @@ saved: the dropped-write toast then counts it out (§2.1).
 | `useTimerConflicts()` (trackerStore) | `timerConflicts` | |
 | `useForegroundResync()` (trackerStore) | | mounted once in `app/AppRoot.jsx`: `refresh()` when the page becomes visible or comes back from the back-forward cache, at most every 30 s counting every other resync (`startForegroundResync` is the plain form) |
 | `useSync()` (`state/syncStore.js`) | `{ online, pending, syncing, waited }` | `online` follows the browser's `online` and `offline` events from load, signed in or out (syncStore's own listeners, §5.7); the rest is written by trackerStore. Feeds the sync status slot (spec §10.5). `waited`: changes have waited 3 s without a break (the store's own timer) |
+| `useOnline()` (`state/syncStore.js`) | bool | `online` alone, for everything that prints no count: `pending` and `syncing` move several times on each log, and `useSync()` redraws for each |
 | `useSignedOut()` (`hooks/useSignedOut.js`) | bool | the session has resolved and nobody is signed in (`isReady && !isAuthenticated`): the one flag a public page drops what writes on (§5.7); false while the session resolves. Never infer it from the store being `idle` or `useOwnRecords()` saying `wait`: signed out both hold for good |
 | `useHeadingTitle()`, `useDocumentTitle(title)` (`hooks/useDocumentTitle.js`) | | the browser tab's name (WCAG 2.4.2). `useHeadingTitle`, run by the three layouts (`AppShell`, `FocusLayout`, `PublicLayout`), keeps it "<the screen's h1> · Ethogram" ("Settings · Ethogram", "History, Run · Ethogram"), following the h1 in `<main id="main">` as a reader hears it (its aria-label, else its words without aria-hidden parts, `headingWords(el)`); no h1 yet, the app's name alone. `useDocumentTitle` names the tab while mounted and wins over the h1 ("Mira Okafor · Ethogram"); when it goes the newest claim left wins, else the h1 again, and with no layout following the h1 the title it found comes back. A falsy title claims nothing, so a public page passes null signed in and its tab follows its h1. The public pages signed out, sign-in and Create an account (`AuthFrame`), the landing, first run ("Welcome"), Home ("Home"), the check-in and its summary use it; `titleFor(words)` → "<words> · Ethogram" (the app's name alone for none) builds Home's, the check-in's and its summary's. check-shell asserts `headingWords` and `titleFor` |
 | `useLeveling()` (`hooks/useLeveling.js`) | `{ stats, xp, sources, level, progress, title, earnedIds, earnedBadges, publicXp, publicLevel, privateXp, source: 'appview'\|'local', status, referrals, referralPerks, equippedBadge, claimedLevel, levelSaid, hasProgressRecord }` | local `deriveLeveling` through `ownLeveling`: this device's count, so a log counts at once, with the AppView's figure (AV) only where it is the higher of the two public totals (asked again after 5 s then: a deleted record it hasn't heard of), and what private spaces earned on top. `publicLevel` is what other people see |
@@ -1697,7 +1698,7 @@ picture through the backend. AppView: `loadDeclaredGroups()` (Supabase,
 `uploadEntryImages(oauthClient, [{ file, alt }])`, `uploadBlobImage(oauthClient, file)`,
 `resolveImageUrl(did, img)` (async; PDS cached per DID), `imageCid(img)`,
 `prepareImage(file)` (§2.9), `MAX_ENTRY_IMAGES`. Online and
-signed in only; gate on `useSync().online` and `oauthClient.agent?.uploadBlob`.
+signed in only; gate on `useOnline()` and `oauthClient.agent?.uploadBlob`.
 
 ### 3.15 Shapes services return
 
@@ -2668,7 +2669,7 @@ viewer DID. What makes it work:
     page would show a write that never happened. `check-shell` calls each
     one with no account: no state change, no outbox op, no toast.
   - `state/syncStore.js` listens to the browser's `online` and `offline`
-    events itself from load, so `useSync().online` is live signed out
+    events itself from load, so `useOnline()` is live signed out
     (before, only `initTrackers` attached the listeners); the tracker
     store's own `online` listener only resyncs, and only with an agent and a
     DID.

@@ -37,7 +37,7 @@ import SyncStatus from '../../app/SyncStatus.jsx'
 import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openImportSheet, openLogSheet } from '../../app/overlays.js'
 import { useClock, usePartsState, useTrackers } from '../../state/trackerStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
@@ -166,7 +166,7 @@ function Unresolved({ name, back, status, retry, signedOut = false, home = true 
 function HistoryPage({ tracker }) {
   const titleId = useId()
   const store = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const now = useMinute()
   const name = tracker.value?.name || 'Tracker'
   const back = useBack(trackerPath(tracker.uri), name)
@@ -254,7 +254,7 @@ function Page({ tracker }) {
   const phone = useIsMobile()
   const store = useTrackers()
   const partsState = usePartsState()
-  const { online } = useSync()
+  const online = useOnline()
   const now = useMinute()
   const { running } = useClock()
   const liveSeconds = useLiveSeconds(tracker.uri)
@@ -359,7 +359,7 @@ export default function Tracker(props) {
 function AppTracker({ uri, suffix }) {
   const { session } = useAuth()
   const { trackers, status, loadedAt, settledAt, refused: refusedUris } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const navigate = useNavigate()
   const back = useBack(TRACKERS_PATH, 'Trackers')
   const tracker = uri ? trackers.find((t) => t.uri === uri) : undefined

@@ -46,7 +46,7 @@ import { Screen } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { CHECKINS_PATH, HOME_PATH, challengePath, checkinPath } from '../../app/nav.js'
 import { useShortcuts } from '../../app/keyboard.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useTrackers, challengeSelfProgress, useCheckinsKnown, usePartsState } from '../../state/trackerStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -113,7 +113,7 @@ export default function CheckinDone() {
   const checkinsKnown = useCheckinsKnown()
   const device = useCheckinDevice()
   const now = useMinute()
-  const { online } = useSync()
+  const online = useOnline()
   const today = dayKey(now)
   const titleId = useId()
 
