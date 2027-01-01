@@ -88,6 +88,11 @@ processor where it took 250, and a deploy that changes one screen is three files
 for an installed app where it was 130 (P22.1 to P22.5). No screen changed. Not
 tried in Safari, on a phone or with a real account (P22.6). The next steps are
 P22.7's list.
+**Phase 23** (2027-01-01) is D-47: the private space also keeps the times set for
+check-ins, the settings nobody else needs, private check-ins, a private tracker's
+running clock, boards, and photos on private entries (P23.1 to P23.6; spec §10.52).
+None of it shows or moves until the lexicons are published (P23.7, the owner's), and
+nothing has met a real host (P23.8).
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -124,6 +129,10 @@ the plan can schedule:
    spec §10.27).
 
 **Known gaps** (none blocks a user; each is noted where it lives):
+- D-47's: a tab still open on a build from before it reads the public preferences
+  without the settings that moved, and takes their absence for the defaults until it
+  is reloaded; a device that hasn't loaded since a time was set elsewhere reminds at
+  the old one.
 - P6.18's: the harness can't end a session, fail one page or one
   collection, hold the store's own retry, push another device's edit or hold
   a Bluesky post, so those states were checked by reading the code; after a
@@ -951,6 +960,28 @@ What was measured, how, and the whole list: `docs/performance.md`.
 - [ ] **P22.7** What is left, in `docs/performance.md`'s order: the app before the
   session check, the iOS app's launch, saving a book, pictures, connected trackers.
   The database items there need the owner's word first.
+
+## Phase 23 · What else the private space keeps (D-47)
+
+- [x] **P23.1** The words under a check-in's times, in both apps and the policy.
+- [x] **P23.2** Set times and the settings nobody else needs in
+  `app.ethogram.privateSettings` (`utils/privateSettings.js`), with the public
+  record's `inPrivateSpace`. `check-private-space`, `check-sync`.
+- [x] **P23.3** Private check-ins (`utils/privateCheckins.js`), first run's too, and
+  their reminders (`backend/lib/push.js`). `check-private-space`,
+  `check-checkin-setup`, backend `check-push`.
+- [x] **P23.4** The running clock and boards of private trackers.
+  `check-private-space`.
+- [x] **P23.5** Photos on private entries: `GET /spaces/blob`
+  (`backend/lib/space-blob.js`), `services/privatePhotos.js`. Backend `check-spaces`.
+- [x] **P23.6** The Swift core knows the new collections; the app holds back where the
+  settings are kept privately.
+- [ ] **P23.7** Publish the lexicons (`docs/SETUP.md`'s status). Until then none of
+  P23.2 to P23.5 shows or moves anything (the owner's).
+- [ ] **P23.8** Look at it on a real account: that a token refresh brings the new
+  collections, a settings move, a private check-in on two devices, its reminder, a
+  photo (the owner's).
+- [ ] **P23.9** The iOS app: read and write all of it (iOS spec 00, I-146).
 
 ## Session log
 

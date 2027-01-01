@@ -427,7 +427,8 @@ flag's `spaces`, the spaces cache or the snapshot names.
    `deleteSpaceRecord`, entries first. There is no call to leave a space: they
    stay a member until its owner removes them.
 2. **Groups they made**, for everyone in them, then **the personal space**
-   (trackers, entries, areas, `entryPart`, `folderPart`):
+   (trackers, entries, areas, check-ins, boards, a clock, `entryPart`, `folderPart`,
+   `privateSettings`):
    `spaceService.deleteSpace(agent, space)`. The host deletes the records with
    it.
 3. `refreshSpaces({ force: true })` again. Done when it lists none of theirs;

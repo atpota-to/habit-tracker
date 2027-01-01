@@ -469,7 +469,7 @@ await check('a space is read in one listing; where a page of it fails, a collect
   // One collection fails however it is asked: it alone is named.
   const without = (c) => (nsid, q) => (!q.collection || q.collection === col(c) ? json({ error: 'InternalServerError' }, 500) : from(mine)(nsid, q))
   for (const c of ['entry', 'entryPart', 'number', 'folder']) eq((await bundle(without(c))).failed, [col(c)], c)
-  eq((await bundle(() => json({ error: 'InternalServerError' }, 500))).failed.length, 12, 'the host is away')
+  eq((await bundle(() => json({ error: 'InternalServerError' }, 500))).failed.length, 18, 'the host is away')
   // None of something the store holds is asked about before it is believed.
   const held = new Set([col('entry'), col('number')])
   const quiet = (nsid, q) => (q.collection ? from(mine)(nsid, q) : json({ records: mine.filter((r) => r.collection === col('number')) }))

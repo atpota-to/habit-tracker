@@ -1,6 +1,6 @@
 # iOS port spec 01: the model (lexicons, records, keys, addressing)
 
-Scope of this file: every `lexicons/*.json` (25 record lexicons and the 2 space
+Scope of this file: every `lexicons/*.json` (26 record lexicons and the 2 space
 declarations; as of web `42a9fe7`, main at its merge into this branch, the
 one lexicon change since `ddecb23` is #177's: the five tracker lexicons'
 `#goal` gained `startDate`, `countFrom` and `checkpoints`, and a
@@ -55,7 +55,7 @@ section 6); 480 in 45 since S0.8 and K2.1 to K2.1c (2026-12-17); 487 in
    `app.ethogram`; keys `number time list dataset game project entry
    entryPart folder folderPart challenge challengeParticipant comment follow
    like block dashboard dashboardWidget(=dashboard.widget) preferences progress
-   referral profile timer checkins checkin` (25). `checkins` (setup singleton)
+   referral profile timer checkins checkin privateSettings` (26). `checkins` (setup singleton)
    and `checkin` (one occurrence) differ by one letter; always go through the
    enum. `entryPart` and `folderPart` are **space-only**: written only into the
    owner's personal space, never the public repo (and never a `repo:` OAuth
@@ -131,7 +131,7 @@ section 6); 480 in 45 since S0.8 and K2.1 to K2.1c (2026-12-17); 487 in
 
 ## 1. Inventory
 
-### 1.1 Lexicon files (28: 25 records, 2 spaces, 1 permission set)
+### 1.1 Lexicon files (29: 26 records, 2 spaces, 1 permission set)
 
 | File (NSID) | Type | Key | Required | Purpose |
 |---|---|---|---|---|
@@ -237,7 +237,7 @@ One superset `FieldDef` / `RollupDef` reads them all.
 | Name | Signature | Purpose |
 |---|---|---|
 | `NS` | `'app.ethogram'` | Namespace, the only place to rename. |
-| `TRACKER_COLLECTIONS` | `{ key: nsid }` | Registry (section 3.1): 25 keys, `entryPart` and `folderPart` added at `ddecb23`. |
+| `TRACKER_COLLECTIONS` | `{ key: nsid }` | Registry (section 3.1): 26 keys, `entryPart` and `folderPart` added at `ddecb23`, `privateSettings` with D-47. |
 | `TRACKER_SUBSTRATES` | `['number','time','list','dataset','game','project']` | Substrates with their own collection. |
 | `TRACKER_KINDS` | `= TRACKER_SUBSTRATES` | Deprecated alias. |
 | `nowIso` (private) | `() => new Date().toISOString()` | Timestamp stamp. |
@@ -895,7 +895,7 @@ declared on time, game and project only; `trigger` nowhere;
    the trackers' less `startDate`, `countFrom` and `checkpoints` (#177), each
    other property byte-identical (6.14 item 2).
 8. The build spec lists 4 substrates and 15 lexicons; the tree has 6
-   substrates (time, game added) and 28 files (25 records, 2 spaces and,
+   substrates (time, game added) and 29 files (26 records, 2 spaces and,
    since #184, a permission set). The tree wins.
 9. The group descriptor folder (`spaceService.writeSpaceDescriptor`) cuts
    `description` to 3000 UTF-16 code units, more than the folder lexicon's
@@ -970,7 +970,8 @@ export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 
   (`mcp/src/rkey.js`) and SQL. In Swift it is one constant (`trackerNS`), and
   every NSID is derived from it (section 4.8). Never write an NSID literal
   elsewhere.
-- 25 keys, in this order (the Swift enum's case order, 4.8). Run with node at
+- 26 keys: 25 in this order (the Swift enum's case order, 4.8), then
+  `privateSettings` (D-47). Run with node at
   `ddecb23`: `Object.keys(TRACKER_COLLECTIONS)` = `number, time, list,
   dataset, game, project, entry, entryPart, folder, folderPart, challenge,
   challengeParticipant, comment, follow, like, block, dashboard,
@@ -1007,7 +1008,7 @@ export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 
   decoded into the app's own record types: no lens in 4, raw `JSONObject`
   values (14's `LibraryRecord.value`), their shapes in 14. Their NSIDs
   are 14's constants (`Library.bookhiveBook`, `Library.Popfeed`), outside
-  `TrackerCollection` (still the 25 above), and their write grant is 03's
+  `TrackerCollection` (still the ones above), and their write grant is 03's
   step-up over `backend/lib/scopes.js`' `INTEGRATIONS` (`bookhive`,
   `popfeed`), never `APP_COLLECTIONS`, which is still 23.
 
@@ -1776,7 +1777,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Model/Lens/LexiconObject.swift` | `LexiconObject`, `LexiconRecord`, `get`/`set`/`has`/`remove`, `merged(with:)`. |
 | `Model/Lens/RecordPatch.swift` | `RecordPatch` (JS `fields` object with explicit removal). |
 | `Model/RepoRecord.swift` | `RepoRecord` (00 §3.3; replaces `RecordRef<V>` and `TrackerRef`), the 19 `*Ref` typealiases, `JoinedPart`, `CodingUserInfoKey.trackerDid` (4.4). |
-| `Model/Collections.swift` | `trackerNS`, `singletonRkey`, `TrackerCollection` (25 cases; `nsid`, `isSingleton`, `isSpaceOnly`, `substrate`, `appCollections`), `Substrate` extensions. |
+| `Model/Collections.swift` | `trackerNS`, `singletonRkey`, `TrackerCollection` (26 cases; `nsid`, `isSingleton`, `isSpaceOnly`, `substrate`, `appCollections`), `Substrate` extensions. |
 | `Model/Enums.swift` | Every string enum (section 4.5; ten added at `ddecb23`, `MeasureUnit` among them; `GoalCountFrom` at `42a9fe7`). |
 | `Model/Defs/Goal.swift` | `Goal`, `Checkpoint` (`#checkpoint`, `42a9fe7`), `ReachedMark` (`#reached`, web D-46), `Cadence`. |
 | `Model/Defs/TrackerDefs.swift` | `TrackerSource`, `ShareConfig`, `Reminder`, `RatingDef`, `Preset`, `EntryConfig`, `EntryOption`, `RouteSettings` (`#routeSettings`, `ddecb23`). |
@@ -2709,6 +2710,7 @@ public enum TrackerCollection: String, CaseIterable, Sendable, Codable {   // or
     case preferences, progress, referral, profile, timer
     case checkins       // setup singleton (rkey "self")
     case checkin        // one occurrence
+    case privateSettings // D-47: singleton, personal space only
     public var nsid: String { "\(trackerNS).\(rawValue)" }
     public init?(nsid: String)                // strips "\(trackerNS)." then init(rawValue:)
     public var isSingleton: Bool { [.preferences, .progress, .referral, .profile, .timer, .checkins].contains(self) }
@@ -3991,7 +3993,7 @@ checks.
 
 The script's checks:
 
-1. **Every file:** 28 files; each `lexicon == 1`; id prefix
+1. **Every file:** 29 files; each `lexicon == 1`; id prefix
    `app.ethogram.`; filename `== id + ".json"`; `defs.main.type` is
    `record`, `space` or, since #184, `permission-set`
    (`app.ethogram.authFull`, what a sign-in asks for, web D-33: a `title`, a
@@ -4967,3 +4969,13 @@ Web D-46, P21.3. §1.2, §2.2, §4.5 and §4.6: `#reached`, on the six tracker l
 `ReachedMark` and `ReachedKind`; `TrackerValue.reached`; `reached` is one of
 `Kinds.allowedKeys`' shared keys. Suites: `LexiconFixtureTests`, `LensRoundTripTests`,
 `KindsTests`.
+
+## Update log (2027-01-01: what else the private space keeps)
+
+Web D-47. §1.1, §3.1, §4.8: `app.ethogram.privateSettings` is
+`TrackerCollection.privateSettings` (a singleton, space only), `PrivateSettingsValue` and
+`CheckinTimes`; the personal space's `collections` are 16 (`checkins`, `checkin`, `timer`,
+`dashboard`, `dashboard.widget` and `privateSettings` are new); `CheckinsValue.order`;
+`PreferencesValue.inPrivateSpace` (00, C-311). The app reads and writes none of the private
+ones yet (00, I-146). Suites: `CollectionsTests`, `SpacesTests`, `LexiconFixtureTests`,
+`LensRoundTripTests`, `LeakRuleTests`.

@@ -3564,3 +3564,34 @@ accessibility, product and privacy, a first-time user) led to:
       `nav.js#useBack`, as before.
     - **Not in the iOS app** (iOS spec 00, I-145): its bell still opens
       Notifications on the You tab, and Back there still shows You.
+52. **What the private space keeps** (D-47, the owner, 2027-01-01). Not drawn.
+    What each surface says and does:
+    - **A check-in's setup** (D12) has Who can see it after the name, only
+      where this sign-in can keep one: Public ("Anyone can see when you check
+      in and what you skip. The times you set aren’t public.") and A private
+      space ("Only you." then the not-encrypted sentence). Where it isn't
+      offered, Public's sentence stands at the foot of When it asks, as before.
+      Changing it on one that exists says what follows, in one line: "Mood
+      leaves this check-in." and "Past check-ins stay public."
+    - **Ask about** lists your private space's trackers; in a public check-in
+      one is off, "Private, so only a private check-in can ask about it".
+    - **A private check-in** reads "· private space" on Check-ins. A private
+      tracker's card wears the lock and "Private space", and the summary says
+      whose answers are kept there, with the not-encrypted sentence. It offers
+      no share, and counts in your streak and badges.
+    - **Your times and settings sync without a word.** Nothing on screen says
+      where a setting is kept: Settings is as it was.
+    - **Boards.** Add a chart lists private trackers; picking one for a public
+      board says "This moves the board to your private space." Share on a board
+      there leaves the private trackers out, as it always left out what isn't
+      public.
+    - **The running clock** on a private tracker no longer says "Only on this
+      device", except a group's.
+    - **Photos** are offered on an entry of a tracker in your private space as on
+      any other. Shown, they need a connection.
+    - **Private spaces** lists the check-ins and boards kept there after the
+      trackers.
+    What it leaves open: the words have had no owner review; the check-in's
+    times still have no line saying they sync; nothing tells an account when
+    the private choice becomes available; nothing here has met a real host; and
+    the iOS app has none of it (iOS spec 00, I-146).

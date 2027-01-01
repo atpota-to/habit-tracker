@@ -154,6 +154,7 @@ that says today or this week has to be keyed on the day too.
 | `likes` | `Record[]` | `value.subject` = AT-URI |
 | `dashboards`, `widgets` | `Record[]` | widgets are flat; resolve with `widgetsForDashboard(uri)` |
 | `preferences`, `progress`, `referral`, `profile`, `checkins` | `Singleton \| null` | rkey `self`; `null` means absent or not read yet on this device: a failed read keeps what the store held (§2.16) |
+| `checkinSetup`, `privateCheckins`, `privateSettings` | `Singleton \| null` | the public check-ins record as stored, and the two private singletons (D-47), read from the personal space and persisted on this device. Screens read the joins: `checkins` (public and private check-ins, a private one marked `private: true`) and `settings` (the preferences with the private settings over them) |
 | `runningTimer` | `{ trackerUri, startedAt, category, note } \| null` | the one global clock |
 | `timerConflicts` | `[{ trackerUri, startedAt, sessions: [{ rkey, endedAt, seconds }] }]` | sessions stopped on two devices |
 | `pendingReferrer` | `{ did, ref } \| null` | resolved `?ref=` inviter awaiting accept or decline |

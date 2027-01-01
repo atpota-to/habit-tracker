@@ -20,6 +20,7 @@ hosts.publicFetch = (input, init) => answer(input, init)
 hosts.ownHostFetch = hosts.publicFetch
 globalThis.fetch = async (input) => { throw new Error(`a fetch that hosts.js doesn't guard: ${input}`) }
 const spaces = require('../lib/spaces.js')
+const blobs = require('../lib/space-blob.js')
 
 let passed = 0
 let failed = 0
@@ -166,7 +167,21 @@ answer = async (input, init = {}) => {
     if (!rows) return json({ error: 'RepoNotFound' }, 404)
     return json({ records: rows.map((r) => ({ collection: url.searchParams.get('collection'), rkey: r.rkey, cid: `bafy${r.rkey}`, value: r.value })) })
   }
+  if (nsid === 'com.atproto.space.getBlob') {
+    if (audience !== url.searchParams.get('repo')) return json({ error: 'BadSpaceAudience' }, 401)
+    return photo(url)
+  }
   return json({ error: 'MethodNotImplemented' }, 501)
+}
+
+const CIDS = { jpeg: `bafk${'a'.repeat(30)}`, html: `bafk${'b'.repeat(30)}`, big: `bafk${'c'.repeat(30)}` }
+function photo(url) {
+  const cid = url.searchParams.get('cid')
+  const is = (type, size) => new Response(Buffer.alloc(size, 7), { headers: { 'content-type': type } })
+  if (cid === CIDS.jpeg) return is('image/jpeg', 12)
+  if (cid === CIDS.html) return is('text/html; charset=utf-8', 12)
+  if (cid === CIDS.big) return is('image/png', blobs.MAX_BLOB_BYTES + 1)
+  return json({ error: 'BlobNotFound', message: 'no such blob' }, 400)
 }
 
 let slow = false
@@ -240,6 +255,21 @@ await check('a host that never answers costs that one writer, and only the time 
   eq(out.partial, true)
   eq(out.failures.map((f) => f.did), [DAN])
   ok(out.records.some((r) => r.did === ALICE), 'the others are read')
+})
+
+await check('a photo on an entry in a space: your own through your session, a member’s with the credential; images only, no bigger than the most', async () => {
+  const asked = []
+  const own = { fetchHandler: async (path, init) => (path.includes('getBlob') ? (asked.push(path), photo(new URL(path, 'https://own.test'))) : session.fetchHandler(path, init)) }
+  const read = (repo, cid, space = SPACE) => blobs.readSpaceImage(own, 'did:plc:reader', { space, repo, cid })
+  const no = async (p) => p.then(() => 'read', (e) => e.status)
+  const calls = () => seen.calls.filter((c) => c === 'com.atproto.space.getBlob').length
+  const mine = await read('did:plc:reader', CIDS.jpeg)
+  eq([mine.type, mine.bytes.length, asked.length, calls()], ['image/jpeg', 12, 1, 0], 'yours: your own host, no credential')
+  const theirs = await read(ALICE, CIDS.jpeg)
+  eq([theirs.type, asked.length, calls(), seen.badSigs], ['image/jpeg', 1, 1, 0], 'theirs: their host, signed')
+  for (const repo of ['did:plc:reader', ALICE]) eq([await no(read(repo, CIDS.html)), await no(read(repo, CIDS.big)), await no(read(repo, `bafk${'d'.repeat(30)}`))], [415, 413, 400], repo)
+  eq([await no(read('alice.test', CIDS.jpeg)), await no(read(ALICE, '../x')), await no(read(ALICE, CIDS.jpeg, 'at://did:plc:a/b/c'))], [400, 400, 400], 'nothing is asked for what isn’t one')
+  eq([asked.length, calls()], [4, 4], 'and nothing was')
 })
 
 await check('labels only count from the authority', () => {

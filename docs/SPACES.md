@@ -131,9 +131,9 @@ step (your own space only, never Books or Films;
 first time one is used, over the network (`spaceStore.ensurePersonalSpace`):
 New tracker's Create and first run's Finish call it before anything is
 written, say so offline, and never write the tracker to the public repo
-instead. A pick first run keeps in the space joins no check-in (a check-in
-and its setup are public records, so `utils/checkin.js#queueFor` never asks
-about a space tracker), its past days from another app are written into
+instead. A pick first run keeps in the space makes its check-in private where that
+can be kept (D-47), and joins none where it can't (a public one never asks about a
+space tracker, `utils/checkin.js#queueFor`); its past days from another app are written into
 the space with it, and its area lists it in the area's private part (Areas).
 
 ### Reading your own repo vs. reading the space
