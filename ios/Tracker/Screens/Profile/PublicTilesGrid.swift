@@ -4,9 +4,8 @@
 // on its tracker's colour and leads with its emoji and its name, then what
 // anyone could read of it (on Discover only what kind it is), and one action:
 // "Track this too", or, once you have your copy, "Tracking it", the way to it.
-// Signed out there is no action. Discover's tile is a button too: a press
-// opens the rest of what it is in a sheet (`DiscoverSheet`); a profile's
-// opens nothing.
+// Signed out there is no action. The tile is a button too: a press opens the
+// rest of what it is in a sheet (`DiscoverSheet`), signed out as well.
 
 import SwiftUI
 import TrackerKit
@@ -23,8 +22,8 @@ struct PublicTile: Identifiable {
     var caption: String?
     /// Whose it is, at the tile's foot: Discover's "@jonas.bsky.social".
     var byline: String?
-    /// Where a press on the tile leads (Discover's sheet), and what that button
-    /// is called.
+    /// Where a press on the tile leads (its sheet), and what that button is
+    /// called.
     var target: ActionTarget?
     var linkLabel: String?
 

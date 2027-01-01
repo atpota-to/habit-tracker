@@ -158,9 +158,7 @@ check('no em dashes and no exclamation marks in any copy', () => {
     ...Y.streakChoices().flatMap((c) => [c.title, c.description]),
     ...Y.pauseChoices(now, L).flatMap((c) => [c.title, c.description]),
     ...BADGES.flatMap((b) => [Y.badgeLook(b.id).name, Y.badgeLook(b.id).how]),
-    Y.STREAK_HONESTY,
     Y.STREAK_HONESTY_FULL,
-    Y.ENGAGEMENT_SCOPE,
     Y.ENGAGEMENT_SHEET_WORDS,
     Y.signOutWarning(1),
     Y.signOutWarning(3),
@@ -326,32 +324,49 @@ check('your streak turns over at the minute yesterday closes, not at the hour', 
   ok(/\[config, records, device, now\]/.test(hook), 'hooks/useYouStreak.js is keyed on the minute')
 })
 
-check('the streak note is the streak alone: who sees it is the row\'s (one privacy sentence)', () => {
+check('the streak note is the streak alone: who sees it is the setting\'s (one privacy sentence)', () => {
   eq(Y.streakNote({ length: 23, unit: 'day' }), '23 days checked in')
   eq(Y.streakNote({ length: 1, unit: 'day' }), '1 day checked in')
   eq(Y.streakNote({ length: 6, unit: 'week' }), '6 weeks checked in', 'a weekly count says weeks (spec §10.11)')
   eq(Y.streakNote(null), '')
   eq(Y.streakNote({ length: 0, unit: 'day' }), '')
   ok(!/profile|only you/i.test(Y.streakNote({ length: 3, unit: 'day' })), 'no visibility words in the note')
-  ok(Y.STREAK_HONESTY.length <= 32, 'the row line fits one line at phone width')
-  ok(/public/.test(Y.STREAK_HONESTY) && /public/.test(Y.STREAK_HONESTY_FULL), 'both forms say the records are public (D-10)')
+  ok(/public/.test(Y.STREAK_HONESTY_FULL), 'the setting\'s sheet says the records are public (D-10)')
+})
+
+check('a settings row is one line: its title and its value, nothing under them', () => {
+  // Owner, 2027-01-01: what a choice reaches, or leaves public, is said in the sheet the row opens.
+  const rows = readFileSync(new URL('../src/screens/settings/SettingsRows.jsx', import.meta.url), 'utf8')
+  ok(!/\bsubtitle\s*[=:]/.test(rows), 'SettingsRows.jsx gives no row a subtitle')
+  ok(!('STREAK_HONESTY' in Y) && !('ENGAGEMENT_SCOPE' in Y), 'the two lines that sat under a row are gone')
+  ok(/description=\{ENGAGEMENT_SHEET_WORDS\}/.test(rows), 'Who can like and reply\'s sheet says what the default reaches')
+  ok(/note=\{STREAK_HONESTY_FULL\}/.test(rows), 'Show my streak\'s sheet says the records stay public')
 })
 
 check('who can like and reply says it reaches new trackers only (docs/MODERATION.md §2)', () => {
-  ok(/new trackers/i.test(Y.ENGAGEMENT_SCOPE), 'the row names its scope')
-  ok(Y.ENGAGEMENT_SCOPE.length <= 32, 'the row line fits one line at phone width')
   ok(/^New trackers start with this\./.test(Y.ENGAGEMENT_SHEET_WORDS) && /its own settings/.test(Y.ENGAGEMENT_SHEET_WORDS), 'the sheet says what the default reaches and where each tracker changes it')
-  ok(!/\b(all|every) (your )?trackers\b/i.test(Y.ENGAGEMENT_SCOPE + Y.ENGAGEMENT_SHEET_WORDS), 'neither claims to reach every tracker')
+  ok(!/\b(all|every) (your )?trackers\b/i.test(Y.ENGAGEMENT_SHEET_WORDS), 'it never claims to reach every tracker')
 })
 
-check('a page under You names where its way back goes (hooks/useYouBack)', () => {
+check('a page under You goes back to where it was opened, and says where that is (hooks/useYouBack)', () => {
   const at = (from, key = 'k1') => B.backParent({ key, state: from ? { from } : null }, 'settings')
-  eq(at('you'), { parent: { href: '/profile', label: 'You' }, pushed: true }, 'opened from You: back to You, by history')
-  eq(at('settings'), { parent: { href: '/settings', label: 'Settings' }, pushed: true }, 'opened from Settings: back to Settings')
-  eq(at(null), { parent: { href: '/settings', label: 'Settings' }, pushed: false }, 'opened from anywhere else: a plain link up to its parent')
-  eq(at('you', 'default'), { parent: { href: '/profile', label: 'You' }, pushed: false }, 'a reload keeps the words but links up instead of popping')
-  eq(B.backParent({ key: 'k', state: { from: 'toString' } }, 'you').parent.label, 'You', 'only the known parents count')
-  eq(B.backParent({ key: 'k', state: { from: 'friends' } }, 'you'), { parent: { href: '/profile', label: 'You' }, pushed: false }, 'Achievements from a toast elsewhere reads You and goes there')
+  eq(at('you'), { parent: { href: '/profile', label: 'You' }, pushed: true, named: true }, 'opened from You: back to You, by history')
+  eq(at('settings'), { parent: { href: '/settings', label: 'Settings' }, pushed: true, named: true }, 'opened from Settings: back to Settings')
+  eq(at('home'), { parent: { href: '/', label: 'Home' }, pushed: true, named: true }, 'opened from Home (the bell): back to Home, by history')
+  eq(at(null), { parent: { href: '/settings', label: 'Settings' }, pushed: true, named: false }, 'pushed from a page it can’t name: it still goes back, and says only Back')
+  eq(at(null, 'default'), { parent: { href: '/settings', label: 'Settings' }, pushed: false, named: true }, 'opened cold: its parent’s words, and the parent in its place')
+  eq(at('you', 'default'), { parent: { href: '/profile', label: 'You' }, pushed: false, named: true }, 'a reload of a visit’s first page keeps the words but goes up instead of popping')
+  eq(B.backParent({ key: 'k', state: { from: 'toString' } }, 'you'), { parent: { href: '/profile', label: 'You' }, pushed: true, named: false }, 'only the known parents count')
+  eq(B.backParent({ key: 'k', state: { from: 'friends' } }, 'you'), { parent: { href: '/profile', label: 'You' }, pushed: true, named: false }, 'Achievements from a toast on Friends goes back to Friends, never to You')
+  eq(B.backParent({ key: 'k', state: { from: 'home', firstOfVisit: true } }, 'you').pushed, false, 'the parent a cold Back put in place is not pushed')
+  eq(B.BACK_WORD, 'Back')
+  // Notifications' three ways in each say where they are: Home's bell, You's row, Settings' row.
+  const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')
+  ok(/href=\{NOTIFICATIONS_PATH\}\s+linkAs=\{FromHomeLink\}/.test(src('screens/home/Home.jsx')), 'Home’s bell opens Notifications from Home')
+  ok(/href=\{CHECKINS_PATH\}\s+linkAs=\{FromHomeLink\}/.test(src('screens/home/HomeCheckins.jsx')), 'Home’s paused check-ins row opens Check-ins from Home')
+  ok(/const rowLink = layout === 'sections' \? FromSettingsLink : FromYouLink/.test(src('screens/settings/SettingsRows.jsx')), 'the rows say You or Settings')
+  for (const f of ['notifications/Notifications.jsx', 'achievements/Achievements.jsx', 'checkins/Checkins.jsx'])
+    ok(/useYouBack\('you'\)/.test(src(`screens/${f}`)), `${f} asks the hook`)
 })
 
 // ---------------------------------------------------------------- badges

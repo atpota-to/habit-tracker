@@ -234,6 +234,12 @@ the web paths they serve:
   `FromYouLink` and `FromSettingsLink` have no port. (The web now routes
   Notifications through `useYouBack('you')` as well, which fixed the p618
   finding that it printed "‹ You" when opened from Settings; §19.1 item 9.)
+  Since 2027-01-01 the web's hook goes further: Home is a parent these
+  pages can name (`FromHomeLink`, on Home's bell), a page pushed from one
+  it can't name reads `Back` and pops there, and a page Home opened stays
+  in Home, its tab lit (`nav.js#placeOf`, web spec §10.51). The stack gives
+  the app none of that by itself, since the mover puts such a page on You's
+  stack whatever opened it: not carried (00, I-145).
 - **Record permalinks with a handle** (`/profile/:handle/…challenge/…`,
   `…entry/…`): 11's record route resolves the handle (port of
   `hooks/useRecordUri.js#useRecordUriState` over
@@ -1396,12 +1402,13 @@ hidden status says nothing then).
    on it but its dots and its action opens its sheet, below. Its name is
    `DiscoverPage.opens(name)`, "Run by @jonasberg.bsky.social. See what it
    tracks", and its value the tile's words, "An amount,
-   @jonasberg.bsky.social" (C-306). A profile's tile (§5.6) is no button.
+   @jonasberg.bsky.social" (C-306). A profile's tile (§5.6) opens the same
+   sheet.
 4. `hasMore`: centred `Show more` (secondary sm), busy `Loading more
    trackers`.
 
 **A tile's sheet** (`DiscoverSheet`; `DiscoverSheet.jsx`; web spec §10.46,
-the owner on 2026-12-31): what Track this too would copy, said before you
+the owner on 2026-12-31, and for a profile's tiles on 2027-01-01): what Track this too would copy, said before you
 copy it, from `FriendsProfile.discoverDetails(row, now:, cal:, locale:,
 viewer:)` (06 §2.5). A `SheetScaffold` (as tall as what is in it on iPhone,
 a centred form on iPad), top to bottom:
@@ -1414,20 +1421,24 @@ a centred form on iPad), top to bottom:
    `Steps`); a row with the names under its label (`subtitle`) for a wide
    one (`Columns`, `Categories`, `Choices`); last `Whose it is`, its value
    the tile's byline (`See their profile` for a row with no handle), which
-   opens the owner's profile.
+   opens the owner's profile. On that profile the row is left out
+   (`showsOwner: false`).
 4. `RemoteTrackerWords.copyNote`: `Track this too makes your own copy: the
    same setup, none of their entries.`, or why it holds; none once you have
-   your copy.
-5. Foot, by `ProfilePage.tileAction(copied:, own:, signedOut: false)`:
+   your copy, and none signed out.
+5. Foot, by `ProfilePage.tileAction(copied:, own:, signedOut:)`; none signed
+   out, when the scaffold is given no footer at all (it keeps room for an
+   empty one):
    `Track this too` (primary, full, a plus); held as on a tracker's page
    while your trackers aren't read (busy `Loading your trackers` while they
    load, else `waits`, and a press toasts why: the sheet stays); or `Tracking
    it` (secondary, full, a tick; named `Tracking it. Open your copy of
    {title}`), the way to your copy.
 
-What a press in it leads to is done once the sheet has closed (C-306): the
-section keeps what was asked (`DiscoverSheet.Then`: `.track`, `.openCopy`,
-`.profile`) and does it in the sheet's `onDismiss`: `trackThisToo.copy(row)`
+What a press in it leads to is done once the sheet has closed (C-306):
+`View.discoverSheet(_:showsOwner:)`, which both screens present it with, keeps
+what was asked (`DiscoverSheet.Then`: `.track`, `.openCopy`, `.profile`) and
+does it in the sheet's `onDismiss`: `trackThisToo.copy(row)`
 (§2.12: its toast, and the sheet that asks who can see a health tracker),
 `router.openTracker`, `router.openProfile`. Nothing in it is the owner's
 entries; a private column is named (06 §2.5).
@@ -1646,8 +1657,11 @@ web.
 
 `/notifications` (You tab). Reached from the `Notifications` settings row on
 You and Settings (its value `{n} new`), a notification-count badge on the
-You tab (file 11 §2.3). Native back names the screen underneath (You or
-Settings).
+You tab (file 11 §2.3), and Home's bell (11 §3). Native back names the
+screen underneath (You or Settings). From Home's bell the app changes to the
+You tab and pushes the page there, so its back button shows You; the web,
+since 2027-01-01, keeps it in Home and goes back to Home (web spec §10.51;
+00, I-145).
 
 ### 4.2 Data (`NotificationStore`, port of `state/notificationStore.js`)
 
@@ -1994,7 +2008,9 @@ runs again) → the page's retry, focus to the title when it brings content
   becomes "lately" (so "average this week" → "average lately"). Each
   tile's More menu `More: report {name}` with `Report this
   tracker` (none signed out, nor where reporting doesn't apply); names via
-  `tileNames` ("Run (2)").
+  `tileNames` ("Run (2)"). A press on a tile opens its sheet (§2.10), without
+  Whose it is; its name is `DiscoverPage.opens(name)`, "Run. See what it
+  tracks", and its value the tile's words, "32.1 km, this week" (C-306).
 
 **Check-ins** (their public check-ins, drawn as the feed draws them):
 
@@ -2081,8 +2097,8 @@ Accessibility: each tile one container labelled `tileLabel(tile)` ("Run,
 emoji is not read.
 
 `PublicTile` may carry a `target` and a `linkLabel`, handed to `Tile`: where a
-press on the tile leads and what that button is called. Discover's opens its
-sheet (§2.10); a profile's has none, so its tile is no button.
+press on the tile leads and what that button is called. Discover's and a
+profile's both open the tile's sheet (§2.10), signed out too.
 
 ### 5.7 `FollowButton` (`FollowButton.jsx`)
 
@@ -4089,36 +4105,39 @@ session_id=…` or `?support=cancelled`; §12.8). Native back: `You`.
 
 One model for both surfaces: You's one list (`layout: .list`) and the
 Settings page (`layout: .sections`, `full: true`). Each row `{ id, group,
-title, subtitle?, value?, destination | action }`. Before the account's
-first load (`store.status != .ready`), account rows print **no value**
-(never defaults that may not be yours).
+title, value?, destination | action }`: one line, its title and its value,
+never a line under them (web spec §10.49, 2027-01-01; until then
+`engagement` read `For new trackers` under its title and `streak`
+`Check-in records stay public.`, which their sheets say, §12.4 and §12.5).
+Before the account's first load (`store.status != .ready`), account rows
+print **no value** (never defaults that may not be yours).
 
-| id | Group | Title | Subtitle | Value | Opens | Shown |
-|---|---|---|---|---|---|---|
-| `checkins` | When you’re asked | `Check-ins` | | `CheckinsWord`: the count, `None`, or nothing while unknown | `.checkins` (file 11 §6) | always |
-| `pause` | When you’re asked | `Pause check-ins` | | `Off`, `Until tomorrow`, `Until {Mon 26 Oct}` | pause sheet (§12.2) | with a check-in, or while paused |
-| `visibility` | Sharing | `New trackers start as` | | `Public` / `Off your profile` | choice sheet | always |
-| `engagement` | Sharing | `Who can like and reply` | `For new trackers` | `Everyone`, `Followers`, `People you follow`, `Mutuals`, `No one` | choice sheet | always |
-| `streak` | Sharing | `Show my streak on my profile` | `Check-in records stay public.` | `On` / `Off` | choice sheet | check-ins unknown or 1+ |
-| `spaces` | Sharing | `Private spaces` | | `SpacesView.spacesRowValue`: nothing (checking or no answer), `Not available`, `Just you`, `{2} groups`, as many as its page lists (the web counts Atmosphere Groups' spaces too) | `.spaces` (§16) | Settings always; You only where spaces work |
-| `autoShare` | Sharing | `Post to Bluesky as you log` | | `On` / `Paused` | choice sheet | Settings only |
-| `theme` | Appearance and keys | `Theme` | | `System`, `Light`, `Dark` | choice sheet | always |
-| `units` (`ddecb23`, D-24) | Appearance and keys | `Units` | | `YouSettings.unitsWord(unitsOf(preferences))`: `Metric` / `Imperial`, the device's region until the account chooses (nothing before the first load) | units sheet (§12.6) | always (You and Settings) |
-| `keys` | Appearance and keys | `Keyboard shortcuts` | | `On` / `Off` | choice sheet | iOS: only when a hardware keyboard is attached (`GCKeyboard.coalesced`) or on iPad |
-| `haptics` | Appearance and keys | `Vibrate on a tap` | | `On` / `Off` | choice sheet | Settings only, and only on a device with a haptic engine (`CHHapticEngine.capabilitiesForHardware().supportsHaptics`: iPhone yes, iPad no) |
-| `accounts` (`2ac5180`, P9.1) | Your account | `Accounts` | | `accountsRowValue(n)` (`utils/accounts.js`, 03 §1.24), `n` the accounts signed in here (03 §2.2a's `accounts`, `signedIn`): `{2} signed in` once `n > 1`, else nothing; read from this device's list, so not held for the first load | the Accounts sheet: 11's `openAccounts()`, the `.accounts` overlay (11 §2.8), drawn by 11 §11.3 | always (You and Settings) |
-| `notifications` | Your account | `Notifications` | | `{2} new` or nothing | `.notifications` | always |
-| `blocked` | Your account | `Blocked accounts` | | the count; `None` only once `ownRecordsState == .known` (else nothing while there are none) | `.blockedAccounts` | always |
-| `data` | Your account | `Your data` | | `Download` (nothing before the first load) | data sheet | always |
-| `agent` | Your account | `Agent access` | | | agent sheet (§12.11) | Settings only |
-| `deleteAccount` | Your account, last | `Delete account` | | | `.deleteAccount`, a page (§12.12) | Settings only, for a sample account too |
-| `support` | Support | `Support the app` | | `Supporter` (not on You, whose head wears the badge) | support sheet | web: Stripe on, a Patreon URL, or you are a supporter; iOS: 24 §8.1's `SupportSheetModel.rowShown` (§12.7) |
-| `referral` | Support | `You were invited` | | the inviter's name | referral sheet (§14.4) | while a `?ref=` invite is unanswered |
-| `invite` | Support | `Invite friends` | | | `.invites` | always |
-| `replay` | About | `Replay first run` | | | `OnboardingStore.open()` | Settings only |
-| `privacy` (`ddecb23`, #168) | About | `Privacy policy` | | | 11's `openLegal(.privacy)` (the Safari sheet, C-194) | Settings only; left out when `LegalPage.privacy.url(config)` is nil (no `AppConfig.privacyPolicyURL`, a Debug build) |
-| `terms` (`ddecb23`) | About | `Terms of use` | | | `openLegal(.terms)` | Settings only |
-| `contact` (`ddecb23`) | About | `Contact` | | | `openLegal(.contact)` | Settings only; left out when its URL is nil (no `webAppURL`) |
+| id | Group | Title | Value | Opens | Shown |
+|---|---|---|---|---|---|
+| `checkins` | When you’re asked | `Check-ins` | `CheckinsWord`: the count, `None`, or nothing while unknown | `.checkins` (file 11 §6) | always |
+| `pause` | When you’re asked | `Pause check-ins` | `Off`, `Until tomorrow`, `Until {Mon 26 Oct}` | pause sheet (§12.2) | with a check-in, or while paused |
+| `visibility` | Sharing | `New trackers start as` | `Public` / `Off your profile` | choice sheet | always |
+| `engagement` | Sharing | `Who can like and reply` | `Everyone`, `Followers`, `People you follow`, `Mutuals`, `No one` | choice sheet | always |
+| `streak` | Sharing | `Show my streak on my profile` | `On` / `Off` | choice sheet | check-ins unknown or 1+ |
+| `spaces` | Sharing | `Private spaces` | `SpacesView.spacesRowValue`: nothing (checking or no answer), `Not available`, `Just you`, `{2} groups`, as many as its page lists (the web counts Atmosphere Groups' spaces too) | `.spaces` (§16) | Settings always; You only where spaces work |
+| `autoShare` | Sharing | `Post to Bluesky as you log` | `On` / `Paused` | choice sheet | Settings only |
+| `theme` | Appearance and keys | `Theme` | `System`, `Light`, `Dark` | choice sheet | always |
+| `units` (`ddecb23`, D-24) | Appearance and keys | `Units` | `YouSettings.unitsWord(unitsOf(preferences))`: `Metric` / `Imperial`, the device's region until the account chooses (nothing before the first load) | units sheet (§12.6) | always (You and Settings) |
+| `keys` | Appearance and keys | `Keyboard shortcuts` | `On` / `Off` | choice sheet | iOS: only when a hardware keyboard is attached (`GCKeyboard.coalesced`) or on iPad |
+| `haptics` | Appearance and keys | `Vibrate on a tap` | `On` / `Off` | choice sheet | Settings only, and only on a device with a haptic engine (`CHHapticEngine.capabilitiesForHardware().supportsHaptics`: iPhone yes, iPad no) |
+| `accounts` (`2ac5180`, P9.1) | Your account | `Accounts` | `accountsRowValue(n)` (`utils/accounts.js`, 03 §1.24), `n` the accounts signed in here (03 §2.2a's `accounts`, `signedIn`): `{2} signed in` once `n > 1`, else nothing; read from this device's list, so not held for the first load | the Accounts sheet: 11's `openAccounts()`, the `.accounts` overlay (11 §2.8), drawn by 11 §11.3 | always (You and Settings) |
+| `notifications` | Your account | `Notifications` | `{2} new` or nothing | `.notifications` | always |
+| `blocked` | Your account | `Blocked accounts` | the count; `None` only once `ownRecordsState == .known` (else nothing while there are none) | `.blockedAccounts` | always |
+| `data` | Your account | `Your data` | `Download` (nothing before the first load) | data sheet | always |
+| `agent` | Your account | `Agent access` | | agent sheet (§12.11) | Settings only |
+| `deleteAccount` | Your account, last | `Delete account` | | `.deleteAccount`, a page (§12.12) | Settings only, for a sample account too |
+| `support` | Support | `Support the app` | `Supporter` (not on You, whose head wears the badge) | support sheet | web: Stripe on, a Patreon URL, or you are a supporter; iOS: 24 §8.1's `SupportSheetModel.rowShown` (§12.7) |
+| `referral` | Support | `You were invited` | the inviter's name | referral sheet (§14.4) | while a `?ref=` invite is unanswered |
+| `invite` | Support | `Invite friends` | | `.invites` | always |
+| `replay` | About | `Replay first run` | | `OnboardingStore.open()` | Settings only |
+| `privacy` (`ddecb23`, #168) | About | `Privacy policy` | | 11's `openLegal(.privacy)` (the Safari sheet, C-194) | Settings only; left out when `LegalPage.privacy.url(config)` is nil (no `AppConfig.privacyPolicyURL`, a Debug build) |
+| `terms` (`ddecb23`) | About | `Terms of use` | | `openLegal(.terms)` | Settings only |
+| `contact` (`ddecb23`) | About | `Contact` | | `openLegal(.contact)` | Settings only; left out when its URL is nil (no `webAppURL`) |
 
 Groups (Settings page headings, in order): `When you’re asked`, `Sharing`,
 `Appearance and keys`, `Your account`, `Support`, `About`.
@@ -4136,11 +4155,10 @@ build always has both URLs: 00 §1.3 edit 8's two Release checks,
 
 ### 11.3 Row look
 
-D16's row: 50 pt, the title 16/700 (stays 700 with a subtitle), the value
-15/600 `dim`, a chevron in `iconDim`; separators are rules. A row with a
+D16's row: 50 pt, the title 16/700, the value 15/600 `dim`, a chevron in
+`iconDim`; separators are rules. No row has a subtitle (§11.2). A row with a
 destination is a `NavigationLink(value:)`; an action row a `Button`. The row
-is one element: "{title}, {value}" with the subtitle as the hint; a
-pressed-state highlight. Every row that opens a sheet (pause, visibility,
+is one element: "{title}, {value}"; a pressed-state highlight. Every row that opens a sheet (pause, visibility,
 engagement, streak, autoShare, theme, units, keys, haptics, data, agent, support,
 referral) is marked as opening one on the web (`aria-haspopup="dialog"`; since
 `2ac5180` `accounts` too, whose sheet is 11's overlay):
@@ -4537,7 +4555,11 @@ badge (file 11 §2.3).
    (26/30 display 800, tight): `YouSettings.youName(profile, session)`:
    your app profile's display name, else Bluesky's, else `@handle` (then the
    handle line is left out), else `You`; beside it the badge you wear
-   (`BadgeIcon(24)`, accessible `Wearing {On fire}`); under it `@{handle}`
+   (`BadgeIcon(24)`, accessible `Wearing {On fire}`; on the web since
+   2027-01-01 it ends the name's last line as text, held to the last word,
+   so a name that fills its lines never leaves it a line of its own, web
+   spec §10.49; the app's is a `FlowLayout` item after the name, which can
+   still wrap alone under a long name: 00's I-144); under it `@{handle}`
    (secondary 500 `dim`, one line). `Edit` (secondary sm pill, accessible
    `Edit your profile`) on the right → Edit profile (§15). Under the
    avatar's row (after Edit in reading order, so focus follows the rows) a
@@ -5168,7 +5190,7 @@ groups and friends checks in `check-tracker-models`).
 | `NotificationStore` (items, `lastSeen` per device, `refresh`, `markAllRead`, `unreadCount`; an account change reads `lastSeen` for the new DID and drops `items`, §1.3) | `state/notificationStore.js` | You badge, settings row, notifications |
 | `Moderation` (`REPORT_TYPES`, `whoWords`, `personWords`, `blockWords`, `ownerWords`, `snippet`, `canReportTarget`, `reportSubject`, `reportTitle`, `reportDetail`, `reportFailure`, `FAILURE_WORDS`, `reportDraftKey`) and `ReportService` (`REPORT_REASONS`, `REPORT_DETAILS_MAX`, `submit`) | `utils/moderation.js`, `services/reportService.js` | report sheet, menus, block |
 | `Leveling` (`XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `BADGES` with tests, `deriveStats` (`groupNames` since `ddecb23`), `computeXp` (the `Areas` and `Groups you named` sources), `levelingFromXp`, `deriveLeveling`) and `LevelText.levelWords` | `utils/leveling.js`, `utils/levelText.js` | You, Achievements, profile, leaderboard, level-up effect |
-| `YouSettings` (`checkinsWord`, `defaultVisibilityOf`, `visibilityWord`, `visibilityChoices`, `engagementOf`, `engagementWord`, `engagementChoices`, `ENGAGEMENT_SCOPE`, `ENGAGEMENT_SHEET_WORDS`, `engagementAppliedWords`, `showStreakOf`, `onOffWord`, `STREAK_HONESTY`, `STREAK_HONESTY_FULL`, `streakChoices`, `THEME_WORDS`, `themeWord`, `themeChoices`, `unitsOf`, `unitsWord`, `unitsChoices` (since `ddecb23`), `shortcutChoices`, `autoShareChoices`, `notificationsWord`, `blockedWord`, `dayAfterKey`, `startOfDayKey`, `longDay`, `shortDay`, `pauseOf`, `pauseWord`, `pauseChoices`, `pauseEnd`, `yourStreak`, `streakNote`, `levelCardProps`, `nextTitle`, `levelNote`, `badgeLook`, `badgeGallery`, `stackOrder`, `badgesWord`, `xpRows`, `xpRowsTotal`, `xpDifferenceWords`, `signOutWarning`, `hasDeviceCheckinSettings`, `SIGN_OUT_DEVICE_LINE`, `signOutMessage` (its third argument `next` since `2ac5180`, over 03 §1.24's `carryOnWords`), `youName`, `shortDid`, `blockedAccountWords`, `YOUR_DATA_WORDS`, `AGENT_ACCESS_WORDS`, `agentTrackersWords`, `agentSpaceWords`, `updateCheckWords`, `engagementTargets`) (owner 05, 00 §4.1) | `utils/youSettings.js` | You, Settings, Achievements, Blocked, Agent access |
+| `YouSettings` (`checkinsWord`, `defaultVisibilityOf`, `visibilityWord`, `visibilityChoices`, `engagementOf`, `engagementWord`, `engagementChoices`, `ENGAGEMENT_SHEET_WORDS`, `engagementAppliedWords`, `showStreakOf`, `onOffWord`, `STREAK_HONESTY_FULL`, `streakChoices`, `THEME_WORDS`, `themeWord`, `themeChoices`, `unitsOf`, `unitsWord`, `unitsChoices` (since `ddecb23`), `shortcutChoices`, `autoShareChoices`, `notificationsWord`, `blockedWord`, `dayAfterKey`, `startOfDayKey`, `longDay`, `shortDay`, `pauseOf`, `pauseWord`, `pauseChoices`, `pauseEnd`, `yourStreak`, `streakNote`, `levelCardProps`, `nextTitle`, `levelNote`, `badgeLook`, `badgeGallery`, `stackOrder`, `badgesWord`, `xpRows`, `xpRowsTotal`, `xpDifferenceWords`, `signOutWarning`, `hasDeviceCheckinSettings`, `SIGN_OUT_DEVICE_LINE`, `signOutMessage` (its third argument `next` since `2ac5180`, over 03 §1.24's `carryOnWords`), `youName`, `shortDid`, `blockedAccountWords`, `YOUR_DATA_WORDS`, `AGENT_ACCESS_WORDS`, `agentTrackersWords`, `agentSpaceWords`, `updateCheckWords`, `engagementTargets`) (owner 05, 00 §4.1) | `utils/youSettings.js` | You, Settings, Achievements, Blocked, Agent access |
 | `AgentInstructions` (`loggableTrackers`, `spaceTrackersLeftOut`, `build`, `skillFile`, `AgentContext`; owner 05) | `utils/agentInstructions.js` | Agent access |
 | `OwnRecords.ownRecordsState(_:online:)` (owner 05) and the store helper `ownBlockRead() -> (blockedDids, localOutgoing)` (owner 02) | `utils/ownRecords.js`, `hooks/useOwnRecords.js` | every wait in §1.3 |
 | `SettingsRowsModel.rows(...)` (the row table of §11.2 as data, with the shown conditions; `units`, `privacy`, `terms`, `contact` since `ddecb23`, the legal rows given the `LegalPage` URLs so a nil one is left out; `accounts` since `2ac5180`, given the count signed in here, its value not held for the first load) | `settings/SettingsRows.jsx#useRows` | You, Settings |
@@ -6306,3 +6328,15 @@ copy); the model's are 06's.
 Web D-46, P21.3 and P21.4. §10.3: the choice has the furthest badge of each family, Still
 to earn the next one with how far along it is, and the XP rows for what was reached.
 §10.4: the looks are 05's table. `LevelingModel.earned(by:locale:)` gives 11 §5 its line.
+
+## Update log (2027-01-01: a profile's tile opens the sheet)
+
+The owner's word (web spec §10.46): a tile on a profile's Trackers opens the
+sheet a Discover tile does. §2.10, §5.5 and §5.6 have it. In the app the
+presenting and what follows a press moved out of `DiscoverSection` into
+`View.discoverSheet(_:showsOwner:)` (`DiscoverSheet.swift`), which
+`ProfileTrackersTab` uses too, with Whose it is left out. Signed out the sheet
+opens with no foot and no line about a copy. C-306 covers both screens; no new
+ruling. Tests: `ProfileTests.testATilesSheet` and a step in
+`PublicPagesUITests.testAProfile`. Written on Linux: the Swift was parsed, not
+built or run.

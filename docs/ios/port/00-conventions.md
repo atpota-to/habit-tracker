@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-143; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-145; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -22,8 +22,10 @@ raised (2026-12-25; I-110, deleting an account, is settled), I-130 to
 I-134 those of 26, I-135 that of emoji and any colour (web D-37,
 2026-12-28), I-136 to I-140 those of the web's changes of 2026-12-31
 that the app doesn't carry, I-141 the widgets', I-142 that of the web's
-splash and I-143 that of a private space in the web's first run (both
-2027-01-01). The build proceeds on each open one's RECOMMENDED default
+splash, I-143 that of a private space in the web's first run, I-144 that
+of the badge beside your name and I-145 that of the web's pages under You
+going back to where they were opened (all four 2027-01-01). The build
+proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
 
@@ -329,6 +331,14 @@ step out that the tabs already took. It needed no ruling: the two apps do
 the same. The two Swift files were edited on Linux and only parsed
 (`swiftc -frontend -parse`), not built, run or seen.
 
+**A profile's tile opens its sheet (2027-01-01; web spec §10.46).** The owner:
+a tile on a profile's Trackers should open the sheet a Discover tile does.
+Carried the same day (13 §2.10, §5.5 and §5.6): `ProfileTrackersTab` presents
+`DiscoverSheet` through `View.discoverSheet(_:showsOwner:)`, which
+`DiscoverSection` now uses too, without Whose it is; signed out it opens with
+no Track this too. It needed no ruling: C-306 covers it. Edited on Linux and
+only parsed, not built, run or seen.
+
 **A private space in the web's first run (2027-01-01).** Not carried
 (I-143). On the web, where spaces work on the device, each pick on first
 run's last step can be kept in the account's private space: the menu under
@@ -358,6 +368,66 @@ Called as the app's ports are (no `inSpace`, no `space`, only the two
 words), each answers what it did, so the fixtures hold:
 `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed:
 the session was on Linux and compiled nothing.
+
+**One-line settings rows, a choice card with a title alone, and the badge
+beside your name (2027-01-01; web spec §10.49, §10.50).** Three changes the
+owner asked for from phone shots of the web. (1) A settings row is one
+line, its title and its value: `Who can like and reply` no longer reads
+`For new trackers` under its title, nor `Show my streak on my profile`
+`Check-in records stay public.`; `youSettings.js`'s `ENGAGEMENT_SCOPE` and
+`STREAK_HONESTY` are gone, and each sheet says it (`ENGAGEMENT_SHEET_WORDS`
+as the description, `STREAK_HONESTY_FULL` as the note, both as they were).
+Carried the same day (05's table and checks, 13 §11.2 and §11.3):
+`SettingsRows.Row` has no `subtitle`, `YouSettings.engagementScope` and
+`streakHonesty` are gone, and `SettingsRowsView` draws the title and the
+value. (2) A choice card in a row with a title and no description is 50 pt
+(`--row-h-min`) with its radio, title and badge centred, where it was 62 pt
+with 28 pt of nothing under the title (`ui/ChoiceCard.module.css`'s
+`.titleOnly`; New group's Who can join, a game's Who won, a sheet of bare
+words). Carried the same day (10's row layout): `ChoiceFace` takes
+`Size.rowHMin` and centres where `description == nil`. Neither needed a
+ruling: the two apps do the same. (3) On You, the badge you wear ends the
+name's last line as text, a no-break space and the badge held to the name's
+last word (`You.module.css`'s `.nameLine`, `.wornHold`), where it was a
+wrapping flex item that took a line of its own under a name that filled its
+lines. Not carried (I-144): `YouHead` still lays the name and the badge out
+in a `FlowLayout`. `export-trackerkit-data.mjs` was run and wrote nothing
+(no fixture holds the two lines). The Swift was edited on Linux: the
+package's `SettingsRowsTests` and `YouSettingsTests` pass there (48 tests),
+and the two app files (`ChoiceCard.swift`, `SettingsRowsView.swift`) were
+only parsed (`swiftc -frontend -parse`), not built, run or seen.
+
+**A page under You goes back to where it was opened (2027-01-01; web plan
+P7.9, web spec §10.51).** Not carried (I-145). The owner sent a recording of
+the web on a phone: Home's bell opened Notifications, the You tab lit up,
+and the page's `‹ You` then went to You, not back to Home. On the web a page
+under You (Notifications, Check-ins, Achievements, Blocked accounts, Private
+spaces, Invite friends, Delete account) now goes back to the page it was
+opened from and names it, and one that Home's own page opened stays in Home,
+the Home tab lit, until that Back. The app is as it was: a mover sets the
+tab `tabForPath` names and appends to that tab's stack (11 §1.2), so the
+bell still shows Notifications on the You tab and its back button shows You.
+What the specs quote that changed: (1) `hooks/useYouBack.js` (11 §1.2, §6;
+13 §1.2, §4.1): `backParent(location, fallback)` answers `{ parent, pushed,
+named }`; pushed from a parent the link named it is that parent's word and
+Back pops (`Home` is one now, beside `You` and `Settings`:
+`nav.js#YOU_PARENTS`, and `FromHomeLink` on Home's bell and its `Check-ins
+are paused` row); pushed from anywhere else its word is `Back` alone and it
+pops, where it read `‹ You` and was a link to You; not pushed, the
+fallback's word, and the parent replaces the page (`useBack`; it was a link
+that pushed). (2) New in `nav.js`: `openerOf(location)`, the page that
+opened this one; `placeOf(location, me)`, the place a page is shown in, its
+address's but for a page under You that Home's page opened; `fromHere()`,
+the `state` the movers `openNotifications`, `openAchievements`,
+`openCheckins`, `openSpaces`, `openInvites` and `openBlockedAccounts` now
+carry; and the paths `NOTIFICATIONS_PATH` and `ACHIEVEMENTS_PATH`. (3) The
+web's shell lights `placeOf`'s place where it lit `tabForPath`'s, and
+`pageTransition.js#transitionFor` takes `place`, the place the page being
+left is shown in, in its options. `tabForPath` answers as it did for every
+address, and `transitionFor` as it did for every call without `place`, so
+`RouteParser.tabForPath`'s and `PageTransition.kind`'s vectors hold. No
+exporter reads `nav.js`, `pageTransition.js` or `useYouBack.js`, so none was
+run, and no Swift changed: the session was on Linux and compiled nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3373,7 +3443,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-303 | The web's landing has a second section of words under How your data works, `Coming soon to iPhone and iPad` (an h2, a lede and three cards: Apple Health, Shortcuts and Siri, Widgets; `screens/landing/IosSoon.jsx`, 2026-12-31) | The app's landing doesn't draw it: after `How your data works` come the legal links, as before. Owner 11 (§10). | it tells a visitor on the web that the app is coming; someone reading it in the app has it |
 | C-304 | The free limits (web D-43, plan Phase 18): without supporting the app, so many active trackers and custom boards are in use at once, the oldest first, and the rest are read only. What the web says beside each is a button that opens its Support sheet, with Stripe's prices | **The web's rules and words**, in `Util/Limits/Limits.swift` and `LimitsWords.swift`, held to `src/utils/limits.js` by `Fixtures/limits.json`. The store marks what is past a limit (`RepoRecord.overLimit`, never in the record) and refuses (`StoreRefusal.readOnly`, `.trackersFull`, `.boardReadOnly`, `.boardsFull`); a screen asks `isReadOnly` where it means "takes no log" and `isArchived` only where it means archived. The numbers and the end of support come with the status answer and are kept on the device (`tracker-support-<did>`), read at sign-in and again on coming back after ten minutes (`LimitsWatcher`). Siri, Shortcuts, the widgets, the Control Center controls and Apple Health go by the same mark: Health waits as it does for an archived tracker (`HoldReason.pastLimit`, "Paused while read only") and carries on when the limit goes. **Different here**: the button opens the App Store's sheet (24 §8), and isn't drawn where nothing can be bought or managed from this device, the sentence staying; no price and no other way to pay is named (C-91); a subscription this phone holds for the account lifts the limits at once, before the server has heard (`keepSupportHere`). `LimitNote` and `SupportButton` (`Screens/Shared/LimitNote.swift`) open the sheet from where they stand, so one works inside another sheet. | one account is under one limit on both apps, and what was paid for never waits |
 | C-305 | What a tracker reached (web D-46, P21.3) is written into its record, which is public for a public tracker, by the watcher that celebrates (`GoalWatcher.jsx`) | `ReachedRecorder` (02 §2.24) is a class of its own in TrackerKit, followed by the app container for as long as the app runs, and it reads the stored entries only (`entriesByTracker`), never the ones Apple Health adds to a page (`effectiveEntriesByTracker`). Owner 02. | the app's own watcher runs only while there is a window, and a log made by Siri or a widget can reach a goal with none. A figure that stays on this device must not be told by saying that a goal over it was reached; a figure copied into the account is a stored entry and counts |
-| C-306 | A Discover tile's sheet (web spec §10.46; 13 §2.10): on the web the tile's button is named with its kind ("Run by @jonasberg.bsky.social, An amount. See what it tracks"), since a name there replaces the words under it, and a press in the sheet closes it and acts at once | The tile's button is named "Run by @jonasberg.bsky.social. See what it tracks" and its kind and whose it is are its value ("An amount, @jonasberg.bsky.social"), as every tile's words are (10 §9.9). What a press in the sheet leads to (your copy made, the copy you have, its owner's profile) is done once the sheet has closed: the copy's toast belongs on the page, the sheet that asks who can see a health tracker can't come up while this one is going, and a page can't open under a sheet. A held Track this too toasts at once and the sheet stays, as on the web. |
+| C-306 | The sheet of someone else's tracker's tile, on Discover and on a profile (web spec §10.46; 13 §2.10): on the web the tile's button is named with its kind ("Run by @jonasberg.bsky.social, An amount. See what it tracks"), since a name there replaces the words under it, and a press in the sheet closes it and acts at once | The tile's button is named "Run by @jonasberg.bsky.social. See what it tracks" and its kind and whose it is are its value ("An amount, @jonasberg.bsky.social"), as every tile's words are (10 §9.9). What a press in the sheet leads to (your copy made, the copy you have, its owner's profile) is done once the sheet has closed: the copy's toast belongs on the page, the sheet that asks who can see a health tracker can't come up while this one is going, and a page can't open under a sheet. A held Track this too toasts at once and the sheet stays, as on the web. |
 | C-307 | Which view Trackers opens on (web D-39, 2026-12-31; I-137): on the web the tab and every plain way to Trackers is a link to `/trackers/board`, so a press of the tab always shows the board | `TrackersViewState()` starts on **the board**, at a new scene and after an account change, and `Paths.trackersPath` is `Paths.boardPath` (the list is `Paths.listPath`, `/trackers`), so what falls back to Trackers (a record with no address, a flow left, `openTrackers()`: All trackers on Home, Your trackers, a tracker deleted) lands on the board as the web's does. **The tab still shows the view its scene last showed** (12 §1.3): the switch is state here and not an address, so someone who prefers the list keeps it. What only the list does names it: a link to `/trackers`, search (Spotlight, the intent), See archived trackers (`openArchivedTrackers`), an area that can't be opened (`openAreas`), `/folder/*`. Owner 12 (§1.3). (`TrackersViewStateTests`, `PathsTests`, `PageTransitionTests`, `AppRouterTests`) | the same first sight on both apps; a native tab keeps its state |
 | C-308 | The boot screen's chrome (web P16.1, 2026-12-31; I-138): the web's `bootChrome` answers `'side'`, the sidebar from 1000px and no tab bar under it, for someone signed in before first run is known to be done, and for a sign-in that has just come back (`signingIn`, read from the address at page load) | `GatePhase.bootChrome(authReady:storeIdle:onboardedAt:offline:hadSession:signingIn:)` is the web's rule with its three answers. **`.side`** draws `BootingShell(hasTabs: false)`: where the layout has a sidebar, the sidebar beside the page's shapes; on a phone the shapes alone, as `.bare`, since a phone's only chrome is its tab bar. `hadSession` is `AuthSession.hadSessionAtLaunch`, read once in `init`, as the web reads it once at page load (it was read live, which a sign-in would have changed under the boot screen). **Nothing passes `signingIn`**: the app's sign-in comes back into the running app, whose session check is over, so there is no page load to draw a boot for. Owner 11 (§2.1). (`GatePhaseTests`, the web's `check-shell.mjs` vectors) | the page's shapes are the app's already, and would move by the sidebar's width when it landed |
 | C-309 | A tracker's own widget and the Log widget (the app's own, 2026-12-31; nothing of the web's to follow) | **What a tracker's widget says is its page's head**, 12's `TrackerPage.heroModel` and nothing worked out anew (`GlanceFigure(hero)`): the label, the figure, the unit, the note and the goal's bar with its plan's mark (D-30). The app works it out when it writes the snapshot, for now and for the start of each of the next 7 days, of next month and of next year (`GlanceFigure.turns`), keeping only the ones that differ, so a widget not opened for days still says "0 of 8 glasses" on the morning and never yesterday's figure; past the last one it says what it last knew. **No figure** for a tracker whose figures show only in the app (C-85): its widget says "Its figures show in the app." **Private columns**: the head is the owner's, read whole on the owner's device, as the page is; while the parts aren't read the head is the page's waiting one. **The last seven days** on a medium widget, beside the words: which have something logged (`WidgetSnapshot.loggedDays`; for a yes or no a yes), a filled round or a ring, never a colour alone; none for a project or a tracker whose figures show only in the app, none on a small widget, and none at text sizes above `xxLarge`. **A tap**: the widget has one button, the board tile's round one (12 §1.3). A yes or no is ticked where it stands (`MarkHabitDoneIntent`); anything else has a plus that opens its log sheet (`OpenLogSheetIntent`, a foreground intent, not in Shortcuts). The actions are buttons with an intent, never a `Link`, which a small widget ignores. A press anywhere else opens the tracker's log sheet (`…/log`), or its page when the widget is set up to Open its page; a project, a connected or an archived tracker has no log sheet, no button, and opens its page. A note is drawn whole or not at all, never cut short. **The Log widget** shows the trackers chosen, in the order chosen, or with none chosen every tracker logged by hand, the ones not done today first (4 on a small widget, 8 on a medium, fewer at larger text). A widget set up with a tracker that is archived, deleted or another account's says "This tracker is archived or gone. Edit the widget to choose another." and opens the list. While the phone is locked the name, the emoji and every figure are hidden (`privacySensitive`), as on the other widgets. No metric (I-92) and no route. Owner 21 (§10.4, §10.5). (`GlanceFigureTests`, `WidgetSnapshotTests`, `WidgetGlanceTests`) | one fact, one place: the widget and the page can never disagree |
@@ -3456,6 +3526,12 @@ screen" at the end.
 
 **Raised by a private space in the web's first run (2027-01-01): I-143**,
 under "First run and From another app" at the end.
+
+**Raised by the badge beside your name on the web (2027-01-01): I-144**,
+under "You" at the end.
+
+**Raised by the web's pages under You going back to where they were opened
+(2027-01-01): I-145**, under "Pages under You" at the end.
 
 **Copy, identity, accounts**
 
@@ -4522,6 +4598,53 @@ under "First run and From another app" at the end.
   Mac: the app's launch is short (no code to fetch), so the wait it would
   fill is the session check alone. Touches 10, 11.
 
+**You** (the badge beside your name, web spec §10.49, 2027-01-01)
+
+- **I-144 The badge you wear, under a name that fills its lines.** On the
+  web the badge sat beside the name as a wrapping flex item, so under a name
+  that filled the column (two lines on a phone) it took a line of its own
+  between the name and the handle; since 2027-01-01 it is text with the
+  name, a no-break space and the badge kept with the name's last word, so
+  it ends the last line and wearing one moves nothing else. The app's
+  `YouHead` lays the name and the badge out in a `FlowLayout` (13 §13.2),
+  which has the same fault: a name as wide as its column leaves the badge
+  alone on the next line. Options: (a) left so; (b) the port: the badge
+  inside the name's text (an attachment after a no-break space in one
+  `Text`, drawn from `BadgeIcon` at the name's size, with the name still
+  the heading and the badge still read as `Wearing {On fire}`), or a layout
+  that places the badge after the name's last line's end; then the head
+  looked at with a one-line name, a two-line one and the largest text
+  sizes. **Default: (a)**, until it can be built and seen on a Mac: either
+  way of doing it changes how the head's first line is measured, which a
+  parse can't show; once it is, (b), so both heads hold the badge to the
+  name. Touches 13.
+
+**Pages under You** (the web's plan P7.9, 2027-01-01)
+
+- **I-145 Notifications from Home's bell goes back to Home.** The owner
+  found the web's Notifications weird to check: the bell on Home opened it
+  as a page of the You tab, and Back went to You. On the web since
+  2027-01-01 a page under You goes back to where it was opened, and one
+  opened from Home's own page stays in Home with the Home tab lit (web spec
+  §10.51). Here `openNotifications()` is `go(.notifications)`, whose place
+  is `tabForPath`'s, You: the tab changes to You, the page goes on You's
+  stack, and the system's back button shows You; the Home tab then shows
+  Home as it was left. The same holds for Check-ins from Home's `Check-ins
+  are paused` row and for Achievements from the level toast. Options: (a)
+  left so; (b) the port: a page under You opened while Home's own page
+  shows (Home selected, its stack empty, no flow up) is pushed on Home's
+  stack and Home stays selected, so the system's back button returns to
+  Home by itself; `go` and `stacks(goingTo:)` take the place to push in,
+  `AppRoute.place(me:)` stays the address's for a link, a restored scene
+  and the sidebar, and every lookup that asks which place holds a route
+  goes by the stacks; a test for each of the three ways in, and a UI test
+  of the bell and back. Nothing of `useYouBack`'s words ports: the system's
+  back title names the page underneath. **Default: (a)**, until it can be
+  built and run on a Mac: the router's stacks, the kept scene and the
+  leave-guards all ask a route's place, and none of that can be compiled
+  here; once it can, (b), so a press on the bell comes back to where it
+  was made in both apps. Touches 11, 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -4533,6 +4656,21 @@ under "First run and From another app" at the end.
 ---
 
 ## Review notes
+
+**A page under You goes back to where it was opened (2027-01-01; web plan
+P7.9).** The front matter says what the web changed and that none of it is
+carried. §8: I-145 new. No exporter was run (none reads `nav.js`,
+`pageTransition.js` or `useYouBack.js`) and no Swift changed or was
+compiled. The next free numbers are 311 for a ruling and 146 for an owner
+question.
+
+**One-line settings rows, a choice card with a title alone, and the badge
+beside your name (2027-01-01).** The front matter says what the web changed,
+what was carried (the rows and the card) and what wasn't (the badge). §8:
+I-144 new. 05, 10 and 13 were brought in line. `export-trackerkit-data.mjs`
+was run and wrote nothing. The package's two suites for the rows pass on
+Linux; the two app files were only parsed. The next free numbers are 311 for
+a ruling and 145 for an owner question.
 
 **A private space in the web's first run (2027-01-01).** The front matter
 says what the web changed and that none of it is carried. §8: I-143 new.

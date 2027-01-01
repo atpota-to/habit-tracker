@@ -219,9 +219,8 @@ public enum YouSettings {
     }
 
     /// The account's default for who can like and reply is only what a NEW
-    /// tracker is stamped with (docs/MODERATION.md §2), so the row says its
-    /// scope and the sheet what it reaches; neither reads as account-wide.
-    public static let engagementScope = "For new trackers"
+    /// tracker is stamped with (docs/MODERATION.md §2). The row is one line,
+    /// so its sheet says what the choice reaches, first, before the options.
     public static let engagementSheetWords =
         "New trackers start with this. Each tracker can change it in its own settings."
 
@@ -249,9 +248,8 @@ public enum YouSettings {
 
     public static func onOffWord(_ on: Bool) -> String { on ? "On" : "Off" }
 
-    /// D-10's line beside the streak setting: the records stay public either
-    /// way. The row carries the short one, its sheet the whole of it.
-    public static let streakHonesty = "Check-in records stay public."
+    /// D-10's line with the streak setting: the records stay public either
+    /// way. The row is one line, so its sheet says it, under the choice.
     public static let streakHonestyFull = "Check-in records are public, so anyone can still work out your streak."
 
     /// Show my streak on my profile, each choice with what it does here.

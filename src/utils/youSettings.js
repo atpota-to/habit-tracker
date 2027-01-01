@@ -68,10 +68,9 @@ export function engagementChoices() {
  * The account default for who can like and reply is only what a NEW tracker
  * is stamped with (docs/MODERATION.md §2): a viewer reads each tracker's own
  * mode, never this preference, and "Use it for all" stamps every tracker
- * explicitly. So the row carries its scope under D16's words, and the sheet
- * says what it reaches; neither reads as account-wide.
+ * explicitly. The row is D16's one line, so its sheet says what the choice
+ * reaches, first, before the options.
  */
-export const ENGAGEMENT_SCOPE = 'For new trackers'
 export const ENGAGEMENT_SHEET_WORDS = 'New trackers start with this. Each tracker can change it in its own settings.'
 
 /**
@@ -98,11 +97,9 @@ export const showStreakOf = (preferences) => preferences?.showStreak === true
 export const onOffWord = (on) => (on ? 'On' : 'Off')
 
 /**
- * D-10's one line beside the streak setting: the records stay public either
- * way. The row carries the short form (one line at phone width, so the row
- * stays in D16's list); its sheet says the whole of it.
+ * D-10's one line with the streak setting: the records stay public either
+ * way. The row is D16's one line, so its sheet says it, under the choice.
  */
-export const STREAK_HONESTY = 'Check-in records stay public.'
 export const STREAK_HONESTY_FULL = 'Check-in records are public, so anyone can still work out your streak.'
 
 /**
