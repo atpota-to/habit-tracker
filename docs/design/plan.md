@@ -1152,6 +1152,12 @@ stored; nothing server side changed.
   what the consumer indexed (`loadChallengeDays` has only met the harness's
   fake), Insights on an account with a year of logs, and the owner's read of
   the words.
+- [x] **P26.9** Insights in Search and commands (the owner, 2027-01-01,
+  once both had merged): a Go to row, "Insights", found by a search for its
+  name or for trends, charts, stats or analytics, with the mark an area's
+  See insights wears; no key and not in the list before a search, as
+  Trackers as a list and Areas (`utils/palette.js`' `PLACES`,
+  `nav.js#PLACE_PATHS.insights`). `check-palette`.
 - [ ] **P26.8** Seen together, when the owner asks for it again (D-51's
   decision 5: out "for now", 2027-01-01). It was whole and checked in the
   commit before the one that removed it, so bringing it back is reverting

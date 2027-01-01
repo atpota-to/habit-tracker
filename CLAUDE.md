@@ -1974,7 +1974,9 @@ any tracker with days to chart). Insights (`screens/trackers/Insights.jsx`,
 `?at=`): Show, Week | Month | Year with arrows, the three figures,
 What changed (a row a tracker with two running lines, `ui/charts/SparkPair`)
 and Your week (`WeekGrid`); reached from the switch, Home's
-This week card ("Insights") and an area's More ("See insights"). A
+This week card ("Insights"), an area's More ("See insights") and Search and
+commands (a Go to row a search finds: `palette.js`' `PLACES`,
+`nav.js#PLACE_PATHS.insights`). A
 challenge (`screens/challenge/HowItsGoing.jsx`,
 `hooks/useChallengeLines.js`): How it’s going above the standings, each
 standings row's pace note (`ui/Standings`' `note`, `groups.js#boardRows`'

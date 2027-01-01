@@ -1836,7 +1836,8 @@ Just you).
     is read. A failed load says so with Try again (rule 9).
   - **The ways in.** The switch on Trackers; Home's This week card
     ("Insights", on this week); an area's More ("See insights", on that
-    area); the old `/insights` address.
+    area); Search and commands, where a search for it answers "Insights"
+    under Go to; the old `/insights` address.
   - **A challenge: How it’s going**, above the standings, once it has
     started. Everyone's running total since its first day across the whole
     window, so a challenge under way stops part of the way across: yours
@@ -2521,7 +2522,8 @@ Just you).
     the verb ("edit run"). An archived tracker is found, marked
     "Archived". Make something also answers with each kind ("New tracker:
     A count", straight to its details), Go to with the pages that have no
-    key (Trackers as a list, Areas, Achievements, Leaderboard, Edit
+    key (Trackers as a list, Areas, Insights, which "trends", "charts",
+    "stats" and "analytics" also find, Achievements, Leaderboard, Edit
     profile, Invite friends, Private spaces, Blocked accounts, the legal
     pages, Delete account, as a page to go to), Actions with the theme
     ("Use the dark theme"), Keyboard shortcuts and Switch account. Words
