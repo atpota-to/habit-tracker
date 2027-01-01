@@ -1,0 +1,232 @@
+/* A tracker's Trends (D-47; spec §6 "Trends and Insights"): the figures and
+   the range, the chart, the picked bar in words, the ways on. On the page,
+   under the coloured head; colours from the section's data-label. */
+
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding: 0 6px;
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3) var(--s-6);
+  margin: 0;
+  min-width: 0;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.statLabel {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.statValue {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 5px;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+  color: var(--ink);
+}
+
+.statUnit {
+  font-family: var(--font-text);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+.range {
+  min-width: 0;
+}
+
+.chart {
+  margin-top: var(--s-5);
+  padding: 0 6px;
+}
+
+/* ---- the picked bar in words ------------------------------------------- */
+
+.readout {
+  margin-top: var(--s-3);
+  padding: 10px 14px;
+  border-radius: var(--r-field);
+  background: var(--l-tint);
+}
+
+.readLine {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+  min-height: 22px;
+  font-size: var(--fs-secondary);
+  line-height: 22px;
+  font-weight: var(--fw-semibold);
+  color: var(--l-ink);
+}
+
+.swatch {
+  align-self: center;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--l-mark);
+}
+
+.readValue {
+  font-size: var(--fs-row);
+  font-weight: var(--fw-heavy);
+  color: var(--ink);
+}
+
+.readWhen {
+  color: var(--ink-2);
+}
+
+.readNote {
+  color: var(--l-ink-deep);
+}
+
+/* A day's own note: one line, always its height, so the page holds still as the pick moves. */
+.said {
+  margin: 2px 0 0;
+  min-height: 20px;
+  font-size: var(--fs-secondary);
+  line-height: 20px;
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--s-4);
+  margin-top: var(--s-1);
+}
+
+/* ---- the days of the week ---------------------------------------------- */
+
+.weekdays {
+  padding: 0 6px;
+}
+
+.caption {
+  margin: var(--s-2) 0 0;
+  padding: 0 6px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* ---- the month, shaded (TrackerBody's MonthSection) -------------------- */
+
+.legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: var(--s-3);
+  padding: 0 6px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+.ramp {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.ramp > span {
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.ramp[data-steps='4'] > span:nth-child(1) {
+  background: color-mix(in srgb, var(--l-solid) 26%, var(--l-tint));
+}
+
+.ramp[data-steps='4'] > span:nth-child(2) {
+  background: color-mix(in srgb, var(--l-solid) 52%, var(--l-tint));
+}
+
+.ramp[data-steps='4'] > span:nth-child(3) {
+  background: color-mix(in srgb, var(--l-solid) 76%, var(--l-tint));
+}
+
+.ramp[data-steps='5'] > span:nth-child(1) {
+  background: color-mix(in srgb, var(--l-solid) 20%, var(--l-tint));
+}
+
+.ramp[data-steps='5'] > span:nth-child(2) {
+  background: color-mix(in srgb, var(--l-solid) 40%, var(--l-tint));
+}
+
+.ramp[data-steps='5'] > span:nth-child(3) {
+  background: color-mix(in srgb, var(--l-solid) 60%, var(--l-tint));
+}
+
+.ramp[data-steps='5'] > span:nth-child(4) {
+  background: color-mix(in srgb, var(--l-solid) 80%, var(--l-tint));
+}
+
+.ramp > span:last-child {
+  background: var(--l-solid);
+  box-shadow: var(--l-ring-shadow);
+}
+
+@media (min-width: 1000px) {
+  /* A wide column would stretch each day into a bar: the month keeps a calendar's measure. */
+  .heat {
+    max-width: 560px;
+  }
+
+  .top {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--s-5);
+  }
+
+  .stats {
+    gap: var(--s-3) var(--s-8);
+  }
+
+  .statValue {
+    font-size: 26px;
+    line-height: 32px;
+  }
+
+  .range {
+    flex: none;
+  }
+}

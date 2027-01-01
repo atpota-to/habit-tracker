@@ -1,0 +1,82 @@
+/* WeekdayBars (D-47): seven columns, each its figure, its bar and its day. */
+.root {
+  min-width: 0;
+}
+
+.cols {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  text-align: center;
+  font-size: var(--fs-micro);
+  line-height: 14px;
+  font-weight: var(--fw-bold);
+}
+
+.col {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.value {
+  flex: none;
+  max-width: 100%;
+  min-height: 14px;
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.col[data-best] .value {
+  color: var(--ink);
+}
+
+/* The figure rides on its bar: the bar's height is a share of the box under the figure's line. */
+.track {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: calc(var(--h) + 18px);
+}
+
+.bar {
+  display: block;
+  width: 100%;
+  max-width: 24px;
+  flex: none;
+  height: max(3px, calc(var(--h) * var(--share)));
+  border-radius: 4px 4px 0 0;
+  background: var(--l-mid);
+  transform-origin: 50% 100%;
+  animation: barUp var(--dur-chart) var(--ease-out) both;
+  animation-delay: calc(var(--i) * var(--chart-stagger) * 2 * var(--motion-slide));
+}
+
+.bar[data-empty] {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--l-soft);
+}
+
+.col[data-best] .bar {
+  background: var(--l-mark);
+}
+
+@keyframes barUp {
+  from {
+    transform: scaleY(calc(1 - var(--motion-slide)));
+    opacity: calc(1 - var(--motion-slide) * 0.6);
+  }
+}
+
+.letter {
+  color: var(--dim);
+}
+
+.col[data-best] .letter {
+  color: var(--ink);
+}
