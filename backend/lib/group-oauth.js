@@ -39,6 +39,7 @@ const { JoseKey } = require('@atproto/jwk-jose');
 const config = require('./config');
 const { publicFetch } = require('./hosts');
 const { sessionStore, stateStore, requestLock, REPLAY_TTL_MS, REPLAY_WAIT_MS, REPLAY_POLL_MS } = require('./oauth-storage');
+const { afterAnyRefresh, lockOnlyToRefresh } = require('./refresh-lock');
 const { TtlCache } = require('./ttl-cache');
 
 const OWNER_PREFIX = 'group-owner:';
@@ -111,7 +112,9 @@ async function clientFor(personDid) {
   // The handle resolver the main client uses (DNS, then an HTTP fallback),
   // without importing the wrapper's instance (and its initialization).
   const main = require('./oauth-client');
-  const client = new NodeOAuthClient({
+  // The library names its lock by the group, so everyone who runs the group
+  // waits in one queue for it: only to refresh, then.
+  const client = lockOnlyToRefresh(new NodeOAuthClient({
     clientMetadata: config.clientMetadata,
     keyset: await keyset(),
     stateStore: ownerNotingStateStore(personDid),
@@ -119,7 +122,7 @@ async function clientFor(personDid) {
     requestLock,
     handleResolver: main.createHandleResolverWithFallback(),
     fetch: memberReadingFetch,
-  });
+  }));
   clients.set(personDid, client);
   return client;
 }
@@ -197,9 +200,10 @@ async function finishGroupSignIn(params) {
   const ctx = {};
   let done;
   try {
-    // Only a sign-in may make a session's row (oauth-storage.js#whileSigningIn).
-    done = await sessionStore.whileSigningIn(() =>
-      tokenContext.run(ctx, () => client.callback(params, { redirect_uri: config.groupRedirectUri })));
+    // Only a sign-in may make a session's row (oauth-storage.js#whileSigningIn),
+    // and it waits for a refresh of the one before, as the main client's does.
+    done = await afterAnyRefresh(() => sessionStore.whileSigningIn(() =>
+      tokenContext.run(ctx, () => client.callback(params, { redirect_uri: config.groupRedirectUri }))));
   } catch (error) {
     // The library puts our state on its error once it has read (and spent) the
     // state's row. Only that and the message go on: its error holds the
@@ -215,7 +219,7 @@ async function finishGroupSignIn(params) {
   // been anyone, so that session isn't kept either.
   if (ctx.member !== owner.personDid) {
     await noteReturn(stateKey, null);
-    await session.signOut().catch(() => {});
+    await afterAnyRefresh(() => session.signOut()).catch(() => {});
     await sessionStore.forceDelete(sessionKey(owner.personDid, session.did)).catch(() => {});
     throw Object.assign(
       new Error(ctx.member
@@ -252,8 +256,10 @@ async function groupSessionInfo(personDid, groupDid) {
 
 /** Give the group session back (the group's admins see it gone from its apps) and forget it. */
 async function forgetGroupSession(personDid, groupDid) {
-  const session = await restoreGroupSession(personDid, groupDid);
-  if (session) await session.signOut().catch(() => {});
+  await afterAnyRefresh(async () => {
+    const session = await restoreGroupSession(personDid, groupDid);
+    if (session) await session.signOut().catch(() => {});
+  });
   await sessionStore.forceDelete(sessionKey(personDid, groupDid));
 }
 
@@ -268,11 +274,11 @@ async function forgetAllGroupSessions(personDid, { timeoutMs = 5000 } = {}) {
   if (!keys.length) return 0;
   let timer;
   const late = new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs); });
-  const giveBack = async (key) => {
+  const giveBack = (key) => afterAnyRefresh(async () => {
     const client = await clientFor(personDid);
     const session = await client.restore(key.slice(prefix.length), false);
     await session.signOut();
-  };
+  });
   await Promise.race([Promise.all(keys.map((key) => giveBack(key).catch(() => {}))), late]);
   clearTimeout(timer);
   await Promise.all(keys.map((key) => sessionStore.forceDelete(key)));

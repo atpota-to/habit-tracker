@@ -7,13 +7,13 @@
 //   status: 'idle' (too short to send) | 'searching' | 'done' | 'error' | 'offline'
 import { useEffect, useState } from 'react'
 import { MIN_QUERY, searchBooks, searchFilms } from '../services/catalogService.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 
 const PAUSE_MS = 350
 const IDLE = { status: 'idle', results: [], query: '' }
 
 export function useCatalogSearch(kind, query) {
-  const { online } = useSync()
+  const online = useOnline()
   const [state, setState] = useState(IDLE)
   const q = String(query || '').trim()
   useEffect(() => {

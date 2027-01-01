@@ -3,12 +3,14 @@
 // Salvaged from the legacy timeline engine (`utils/timeline.js`) and the solo
 // view models (`soloView.js`, `soloBodyView.js`) plus the date helpers the
 // create flows carried inline, so the engine can be deleted without losing
-// them. No imports.
+// them. Its one import is format.js, for a day in the reader's locale.
 //
 // LOCAL DAYS. Every key is a LOCAL civil day 'YYYY-MM-DD', the same day
 // `services/trackerService#todayLocalDate`, `analytics.localKey` and the
 // per-day entry rkey use. Never `new Date('YYYY-MM-DD')` (that is UTC
 // midnight): read a key back with `parseDayKey`.
+
+import { dateInWords } from './format.js'
 
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const DAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -206,7 +208,7 @@ export function shortDate(iso) {
   if (!iso) return ''
   const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? parseDayKey(iso) : new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return dateInWords(d, { month: 'short', day: 'numeric' })
 }
 
 /** 'Wednesday': a day key's weekday in full (English, like `dayName`). */

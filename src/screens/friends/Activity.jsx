@@ -53,7 +53,7 @@ import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useActivityItem } from '../../hooks/useActivityItem.js'
 import { useFriendsCounts } from '../../hooks/useFriendsCounts.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { getDefaultEngagement, isFollowing, spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { unblockAccountHere, useBlockedBy } from '../../hooks/useChallengeBlocks.js'
 import { useOwnGraph } from '../../hooks/useOwnRecords.js'
@@ -75,7 +75,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const location = useLocation()
   const { session } = useAuth()
   const signedOut = useSignedOut()
-  const { online } = useSync()
+  const online = useOnline()
   const { trackers, entriesByTracker, checkins, checkinRecords, profile, graph } = useTrackers()
   const desktop = !useIsMobile()
   const now = useMinute()

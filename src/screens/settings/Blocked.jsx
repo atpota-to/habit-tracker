@@ -24,7 +24,7 @@ import { unblockAccount } from '../../hooks/useChallengeBlocks.js'
 import { useOwnGraph } from '../../hooks/useOwnRecords.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { blockUser, blueskyHas, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { blockedAccountWords } from '../../utils/youSettings.js'
@@ -37,7 +37,7 @@ export default function Blocked() {
   const listId = useId()
   const { session } = useAuth()
   const { graph } = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const own = useOwnGraph('block')
   const dids = graph.blocks
   const elsewhere = blockedElsewhere(graph)

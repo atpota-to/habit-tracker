@@ -32,7 +32,7 @@ import { useRemindersLive } from '../../hooks/useRemindersLive.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useClock, entriesFor, trackerByUri, usePartsState } from '../../state/trackerStore.js'
 import { deviceSettingsFor, useCheckinDevice } from '../../state/checkinDevice.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { holdCelebrations } from '../../state/celebrationStore.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { measuredFigure } from '../../utils/figures.js'
@@ -168,7 +168,7 @@ function NotAsking({ id, name, flow, titleId, onRetry, retryRef, again }) {
   // A reminder is mentioned only when this device has one on and it can
   // reach it (spec §10.10; the setup row's conditions).
   const remindersLive = useRemindersLive(deviceSettingsFor(id).remind === true)
-  const { online } = useSync()
+  const online = useOnline()
   if (flow.phase === 'loading' || flow.phase === 'ready') {
     return (
       <>

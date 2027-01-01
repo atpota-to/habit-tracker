@@ -10,14 +10,17 @@ const config = require('./config');
 const { ownHostFetch, publicFetch } = require('./hosts');
 // Supabase-based storage for OAuth sessions, state, and the cross-instance lock.
 const { sessionStore, stateStore, requestLock } = require('./oauth-storage');
+const { afterAnyRefresh, lockOnlyToRefresh } = require('./refresh-lock');
 const { TtlCache } = require('./ttl-cache');
 
-// Per-instance cache of DID -> restored OAuthSession. Reusing a still-valid
-// session on a warm instance lets callers skip client.restore(), which is what
-// reads oauth_sessions AND takes the cross-instance refresh lock — so the lock
-// now fires only on real refreshes (cache miss / { fresh: true }).
-// Self-healing: a stale cached token surfaces as "Invalid token" on the XRPC
-// call, and callers re-restore with { fresh: true }. Short, env-tunable TTL.
+// Per-instance cache of DID -> restored OAuthSession, which saves a warm
+// instance client.restore(): a read of oauth_sessions and of the metadata of
+// the account's server. It holds the account's key and its server, never its
+// tokens: those the library asks the store for at every call it makes to the
+// host, with no lock unless they need refreshing (lib/refresh-lock.js).
+// Self-healing: a session from before a new sign-in has the wrong key, which
+// surfaces as "Invalid token" on the XRPC call, and callers re-restore with
+// { fresh: true }. Short, env-tunable TTL.
 const OAUTH_SESSION_CACHE_TTL_MS = parseInt(process.env.OAUTH_SESSION_CACHE_TTL_MS, 10) || 60000;
 const oauthSessionCache = new TtlCache({ ttlMs: OAUTH_SESSION_CACHE_TTL_MS, max: 2000 });
 // Per-instance cache of DID -> the scope its OAuth session was granted. A grant
@@ -25,8 +28,6 @@ const oauthSessionCache = new TtlCache({ ttlMs: OAUTH_SESSION_CACHE_TTL_MS, max:
 // instances catch up within the TTL, and a stale "allowed" only lets a write
 // reach the PDS, which checks the real token anyway.
 const grantedScopeCache = new TtlCache({ ttlMs: OAUTH_SESSION_CACHE_TTL_MS, max: 2000 });
-// The same, for the server that issued the token (/oauth/session's `issuer`).
-const issuerCache = new TtlCache({ ttlMs: OAUTH_SESSION_CACHE_TTL_MS, max: 2000 });
 
 // Private JWK parameters that must NEVER appear in a published (public) JWKS.
 // Covers EC/RSA private components and the symmetric secret. See getJWKS().
@@ -47,6 +48,16 @@ function sanitizeJwks(jwks) {
     return pub;
   });
   return { keys };
+}
+
+/** A host's address as a browser can ask it, from a token's `aud`: an https origin, or null. */
+function webOrigin(address) {
+  try {
+    const url = new URL(address);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.origin : null;
+  } catch {
+    return null;
+  }
 }
 
 class OAuthClientWrapper {
@@ -92,7 +103,7 @@ class OAuthClientWrapper {
 
       // Initialize the NodeOAuthClient with custom handle resolver
       console.log('🏗️ [OAuth Client] Creating NodeOAuthClient...');
-      this.client = new NodeOAuthClient({
+      this.client = lockOnlyToRefresh(new NodeOAuthClient({
         clientMetadata: metadata,
         keyset,
         stateStore,
@@ -101,7 +112,7 @@ class OAuthClientWrapper {
         handleResolver,
         // The account's host, and the server it names to sign in at.
         fetch: ownHostFetch,
-      });
+      }));
 
       // Listen for session events
       this.setupEventListeners();
@@ -283,7 +294,9 @@ class OAuthClientWrapper {
 
     try {
       // The one place that may make an account's OAuth row (lib/oauth-storage.js).
-      const { session, state } = await sessionStore.whileSigningIn(() => client.callback(params));
+      // The library gives back the sign-in before this one on its way: once any
+      // refresh of it has ended, or that would be stored over this one.
+      const { session, state } = await afterAnyRefresh(() => sessionStore.whileSigningIn(() => client.callback(params)));
 
       // The session held from the sign-in before has another key: the host
       // would refuse every call made with it.
@@ -343,7 +356,6 @@ class OAuthClientWrapper {
   evictSession(userDID) {
     oauthSessionCache.delete(userDID);
     grantedScopeCache.delete(userDID);
-    issuerCache.delete(userDID);
   }
 
   /**
@@ -352,47 +364,40 @@ class OAuthClientWrapper {
    * caller already restored it.
    */
   async grantedScope(userDID, session = null) {
-    const cached = grantedScopeCache.get(userDID);
-    if (cached) return cached;
-    try {
-      const s = session || (await this.restoreSession(userDID));
-      if (!s || typeof s.getTokenInfo !== 'function') return null;
-      const info = await s.getTokenInfo(false);
-      const scope = typeof info?.scope === 'string' ? info.scope : null;
-      if (scope) grantedScopeCache.set(userDID, scope);
-      if (typeof info?.iss === 'string') issuerCache.set(userDID, info.iss);
-      return scope;
-    } catch (error) {
-      console.warn(`⚠️ [OAuth Client] Can't read the granted scope for ${userDID}:`, error.message);
-      return null;
-    }
+    return grantedScopeCache.get(userDID) || (await this.signInOf(userDID, session)).scope;
   }
 
   /**
-   * The server that issued a DID's tokens (the token set's `iss`, no refresh),
-   * or null: the host whose page deletes the whole account
-   * (docs/design/account-deletion.md §12).
+   * What a DID's stored tokens say of its sign-in (no refresh), for
+   * /oauth/session: `scope`, what was granted; `issuer`, the server that
+   * issued them, whose page deletes the whole account
+   * (docs/design/account-deletion.md §12); `pds`, the address every write goes
+   * to (their `aud`). Each is null when it can't be read, or for `pds` when a
+   * browser couldn't ask it. Never the tokens.
+   *
+   * Read from the store at every call, never kept: the app reads the account's
+   * records at `pds`, and the address from before it moved would answer with
+   * an old copy of them.
    */
-  async issuerOf(userDID, session = null) {
-    const cached = issuerCache.get(userDID);
-    if (cached) return cached;
+  async signInOf(userDID, session = null) {
+    let info = null;
     try {
       const s = session || (await this.restoreSession(userDID));
-      if (!s || typeof s.getTokenInfo !== 'function') return null;
-      const info = await s.getTokenInfo(false);
-      const iss = typeof info?.iss === 'string' ? info.iss : null;
-      if (iss) issuerCache.set(userDID, iss);
-      return iss;
+      if (s && typeof s.getTokenInfo === 'function') info = await s.getTokenInfo(false);
     } catch (error) {
-      console.warn(`⚠️ [OAuth Client] Can't read the issuer for ${userDID}:`, error.message);
-      return null;
+      console.warn(`⚠️ [OAuth Client] Can't read the stored sign-in of ${userDID}:`, error.message);
     }
+    if (typeof info?.scope === 'string' && info.scope) grantedScopeCache.set(userDID, info.scope);
+    return {
+      scope: grantedScopeCache.get(userDID) || null,
+      issuer: typeof info?.iss === 'string' ? info.iss : null,
+      pds: webOrigin(info?.aud),
+    };
   }
 
   /** Forget a DID's cached grant (a new sign-in replaced it). */
   forgetGrant(userDID) {
     grantedScopeCache.delete(userDID);
-    issuerCache.delete(userDID);
   }
 
   /**
@@ -421,25 +426,28 @@ class OAuthClientWrapper {
     this.evictSession(userDID);
 
     try {
-      // First, try to restore the session so we can call signOut on it
-      // signOut() sends a token revocation request to the PDS
-      const session = await client.restore(userDID);
+      // What is given back is what is there once any refresh has ended.
+      await afterAnyRefresh(async () => {
+        // First, try to restore the session so we can call signOut on it
+        // signOut() sends a token revocation request to the PDS
+        const session = await client.restore(userDID);
 
-      if (session) {
-        try {
-          // This sends the revocation request to the PDS
-          await session.signOut();
-          console.log(`✅ [OAuth] Session signed out (tokens revoked with PDS) for: ${userDID}`);
-        } catch (signOutError) {
-          console.warn(`⚠️ [OAuth] signOut failed, trying client.revoke:`, signOutError.message);
-          // Fall back to client.revoke if signOut fails
+        if (session) {
+          try {
+            // This sends the revocation request to the PDS
+            await session.signOut();
+            console.log(`✅ [OAuth] Session signed out (tokens revoked with PDS) for: ${userDID}`);
+          } catch (signOutError) {
+            console.warn(`⚠️ [OAuth] signOut failed, trying client.revoke:`, signOutError.message);
+            // Fall back to client.revoke if signOut fails
+            await client.revoke(userDID);
+          }
+        } else {
+          // No session to restore, just try to revoke
+          console.log(`⚠️ [OAuth] No session to restore for ${userDID}, calling client.revoke`);
           await client.revoke(userDID);
         }
-      } else {
-        // No session to restore, just try to revoke
-        console.log(`⚠️ [OAuth] No session to restore for ${userDID}, calling client.revoke`);
-        await client.revoke(userDID);
-      }
+      });
 
       console.log(`🗑️ Session revoked for user: ${userDID}`);
       return true;
@@ -451,7 +459,8 @@ class OAuthClientWrapper {
 
   /**
    * Revoke an account's tokens at its host with what is stored, no refresh
-   * (one could put a new token out just before the row goes). Best effort, and
+   * (one could put a new token out just before the row goes), but after one
+   * that is already under way (lib/refresh-lock.js). Best effort, and
    * nobody is told whether it worked: the library swallows the host's answer.
    * Never throws, and never takes longer than `timeoutMs`; the row itself is
    * the caller's to delete (sql/028).
@@ -460,11 +469,11 @@ class OAuthClientWrapper {
     this.evictSession(userDID);
     let timer;
     const late = new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs); });
-    const revoke = (async () => {
+    const revoke = afterAnyRefresh(async () => {
       const client = await this.ensureInitialized();
       const session = await client.restore(userDID, false);
       await session.signOut();
-    })().catch((error) => {
+    }).catch((error) => {
       console.warn('⚠️ [OAuth] Tokens not revoked at the host:', error && error.message);
     });
     await Promise.race([revoke, late]);

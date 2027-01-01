@@ -1907,7 +1907,9 @@ subject → `.activity(uri:)`; anything else → the record's permalink route
      follow them is unknown). Singular `1 follower`; `following` never
      changes.
 4. **Actions** (not `hidden`, signed in only; 8 pt below; full width, iPad
-   max 420): `FollowButton(full, size: .md)` and a 44 pt `Share profile`
+   max 420; on a phone the row starts at the tabs' 16 pt inset, 6 pt out
+   from Who's 22, since it is a row of boxes: web spec §10.47):
+   `FollowButton(full, size: .md)` and a 44 pt `Share profile`
    icon button (share glyph) → share sheet with `profileLink` (title the
    display name, else `@handle`, else `A profile`; copy fallback `Profile
    link`).

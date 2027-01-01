@@ -19,7 +19,7 @@ import { Link } from 'react-router-dom'
 import { Avatar, Button, Empty, Icons, List, ListRow, Loading, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { YOU_PATH, profilePath, useBack } from '../../app/nav.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useLeaderboard } from '../../hooks/useLeaderboard.js'
 import { useLeveling } from '../../hooks/useLeveling.js'
@@ -46,7 +46,7 @@ export default function Leaderboard() {
   // The way in is Achievements (its Leaderboard row), so Back names it.
   const back = useBack('/achievements', 'Achievements')
   const { session } = useAuth()
-  const { online } = useSync()
+  const online = useOnline()
   const raw = useLeaderboard()
   const blocked = useChallengeBlocks(session?.did || null)
   const board = { ...raw, rows: raw.rows.filter((r) => !blocked.has(r.did)).map((r, i) => ({ ...r, rank: i + 1 })) }

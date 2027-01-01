@@ -296,7 +296,8 @@ app is dormant.) The client code already targets the schema (see §3 / the
 - `SUPABASE_URL` = `https://zdzjtziydmwkxbzlkwxv.supabase.co`
 - **anon key** (public) → frontend `VITE_SUPABASE_ANON_KEY`. Safe to expose; it's
   embedded in the frontend bundle. Only needed once the AppView/consumer is live
-  (social phase) — the frontend reads personal data through the BFF, not Supabase.
+  (social phase) — the frontend reads personal data from the account's own host
+  (its private spaces through the BFF), not Supabase.
 - **`service_role` key** (secret) → backend `SUPABASE_SERVICE_KEY`. Copy it from
   the dashboard; the backend uses it to read/write the session + lock tables
   (it bypasses RLS). **Never commit it or expose it client-side.**
@@ -367,6 +368,22 @@ import the same repo twice.
 > can't parse a `space:` scope may refuse sign-in altogether, which is why both
 > are off by default.
 
+> **A push that changes nothing here is skipped.** `backend/vercel.json`'s
+> `ignoreCommand` runs `backend/scripts/skip-build.sh` before each build, in the
+> Root Directory; exit 0 cancels the build, 1 goes on ([Vercel's
+> docs](https://vercel.com/docs/project-configuration/project-settings#ignored-build-step)).
+> It cancels only when nothing under `backend/` but its `.md` files and
+> `scripts/` has changed since the commit last deployed, not even to be put back
+> (the change may still be building), and builds whenever it can't tell: a
+> branch's first deployment, a commit older than the ten Vercel clones, any
+> error of git's. A skipped push is *Canceled* in the project's list, and the
+> deployment before it stays. Two things follow. **A changed environment
+> variable no longer goes live with the next push to `main`**: press
+> Redeploy on the deployment that is *Current* (the same commit again always
+> builds), not on a canceled one. And the project has to let builds see the
+> system environment variables (Settings, Environment Variables), for
+> `VERCEL_GIT_PREVIOUS_SHA`; without them every push is built, as before.
+
 **Frontend** (Vercel project, Root Directory = repo root). Env:
 
 | Var | Value |
@@ -375,6 +392,14 @@ import the same repo twice.
 | `VITE_BACKEND_URL` | `https://<backend-domain>` |
 | `VITE_SUPABASE_URL` | `https://zdzjtziydmwkxbzlkwxv.supabase.co` (optional until social) |
 | `VITE_SUPABASE_ANON_KEY` | anon key (optional until social) |
+
+> A merge that touches nothing the web app is built from (docs, `ios/`, the
+> servers) makes no frontend deployment: Vercel shows it as Canceled, by the
+> *Ignored Build Step* (`vercel.json`'s `ignoreCommand`,
+> `scripts/skip-build.sh`; its line in the build log says why it built or
+> skipped). These variables are compiled into the build, so after changing one,
+> redeploy from the dashboard with **Use project's Ignore Build Step**
+> unticked: a change of variable is not a change of file.
 
 **Order (resolves the chicken-and-egg):**
 

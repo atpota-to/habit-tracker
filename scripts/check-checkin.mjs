@@ -271,6 +271,17 @@ group('records', () => {
   for (const bad of [null, undefined, 42, 'x', {}, { value: null }, { value: { checkin: 'evening' } }, { value: { checkin: 'Evening', date: TODAY, n: 1 } }, { value: { checkin: 'evening', date: TODAY, n: 0 } }]) {
     ok(readOccurrence(bad) === null, `readOccurrence refuses ${JSON.stringify(bad)}`)
   }
+
+  // Each record is read once and each list sorted once, by the object itself.
+  ok(readOccurrence(rec) === o && Object.isFrozen(o) && Object.isFrozen(o.answered) && Object.isFrozen(o.entries), 'a record read again is the same answer, which no one can change')
+  const empty = { value: {} }
+  ok(readOccurrence(empty) === null && readOccurrence(empty) === null, 'nothing read stays nothing')
+  const redone = { ...rec, value: { ...rec.value, answered: [], finishedAt: undefined } }
+  ok(!readOccurrence(redone).finished && readOccurrence(redone).answered.length === 0 && readOccurrence(rec).finished, 'the record that replaces it is read for itself')
+  const list = [occ('review', TODAY, 2), rec, occ('evening', back(1), 1), occ('review', TODAY, 1)]
+  ok(nextOccurrenceN(list, 'review', TODAY) === 3 && nextOccurrenceN(list, 'evening', TODAY) === 2 && nextOccurrenceN(list, 'review', TODAY) === 3, 'one list, asked about two check-ins')
+  ok(nextOccurrenceN([...list, occ('review', TODAY, 3)], 'review', TODAY) === 4 && nextOccurrenceN(list, 'review', TODAY) === 3, 'the list that replaces it too')
+  ok(list[0].rkey === `review-${TODAY}-2` && list.length === 4, 'the records keep their own order')
 })
 
 group('local days', () => {
@@ -745,6 +756,20 @@ group('streak · daily, one rest day a week (D3)', () => {
   const everyDay = streak({ ...work, schedule: { kind: 'times' } }, workRecs, TODAY)
   ok(everyDay.length === 5 && everyDay.rested === 1 && everyDay.longest === 5, 'every day: Saturday is the rest day, last weekend breaks it')
 
+  // Three years of weekdays: every weekend ends a run that the next week carries on.
+  const years = Array.from({ length: 1095 }, (_, i) => back(1094 - i)).filter((d) => isoWeekday(d) <= 5)
+  const yearsOf = years.map((d) => occ('work', d, 1))
+  const long = streak(work, yearsOf, TODAY)
+  ok(long.length === years.length && long.longest === years.length && long.rested === 0, `three years of weekdays are one run of ${years.length}`)
+  // Away from 1 June to 1 September in the second of them, recorded: neutral, and the run goes on.
+  const away = [{ start: iso('2025-06-01', '08:00'), end: iso('2025-09-01', '08:00') }]
+  const there = yearsOf.filter((r) => r.value.date < '2025-06-02' || r.value.date > '2025-09-01')
+  const through = streak({ ...work, pauses: away }, there, TODAY)
+  ok(through.length === there.length && through.longest === there.length && through.rested === 0, 'a recorded pause in the middle is neither a break nor a rest day')
+  const broken = streak(work, there, TODAY)
+  const since = there.filter((r) => r.value.date > '2025-09-01').length
+  ok(broken.length === since && broken.longest === there.length - since, 'with no pause recorded the same gap ends the run')
+
   // How a day is judged.
   const multi = [occ('lunch', TODAY, 1), occ('lunch', TODAY, 2), occ('lunch', back(1), 1)]
   ok(streak({ id: 'lunch', schedule: { kind: 'times', count: 2 } }, multi, TODAY).length === 2, 'times: a day counts once, however many finished')
@@ -773,7 +798,7 @@ group('streak · daily, one rest day a week (D3)', () => {
   let seed = 11
   const chance = (p) => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648 < p
   const off = []
-  for (const schedule of [{ kind: 'times' }, { kind: 'times', days: [1, 2, 4, 5, 7] }, { kind: 'random', count: 2 }, { kind: 'count', count: 2 }, { kind: 'count', count: 3, per: 'week' }, { kind: 'anytime' }]) {
+  for (const schedule of [{ kind: 'times' }, { kind: 'times', days: [1, 2, 4, 5, 7] }, { kind: 'random', count: 2 }, { kind: 'count', count: 2 }, { kind: 'count', count: 3, period: 'week' }, { kind: 'anytime' }]) {
     for (let run = 0; run < 12; run++) {
       const c = { id: 'any', schedule, ...(run % 3 ? {} : { pauses: [{ start: iso(back(31), '08:00'), end: iso(back(24), '08:00') }] }) }
       const recs = Array.from({ length: 60 }, (_, i) => i).flatMap((i) => [1, 2].filter((n) => chance(n === 1 ? 0.8 : 0.6)).map((n) => occ('any', back(i), n)))

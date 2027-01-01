@@ -23,7 +23,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useProfileDraft } from '../../hooks/useProfileDraft.js'
 import LoadNotice from '../shared/LoadNotice.jsx'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { BIO_MAX, DISPLAY_NAME_MAX } from '../../utils/profile.js'
 import s from './EditProfile.module.css'
@@ -141,7 +141,7 @@ export default function EditProfile() {
   const leave = useGoBack(YOU_PATH)
   const phone = useIsMobile()
   const { session } = useAuth()
-  const { online } = useSync()
+  const online = useOnline()
   const d = useProfileDraft()
   const [importing, setImporting] = useState(false)
   const reveal = useRevealField()

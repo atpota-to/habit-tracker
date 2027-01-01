@@ -3,10 +3,12 @@
 // it to the chart primitive). On a phone the tile opens the tracker's page;
 // on desktop it selects the tracker for the inspector beside the board. The
 // link is named by the tracker ("Run", "Run. Show in the panel"): the
-// figures are the tile's own words and its chart's text, read once.
+// figures are the tile's own words and its chart's text, read once. While the
+// clock is on this tracker the tile ticks by itself, and no other tile with it.
 import { Link } from 'react-router-dom'
 import { DayBoxes, HBar, Icons, MiniBars, MiniLine, Ring, Tile, TileQuote, TileSession, TrendLine } from '../../ui'
 import { stepCounter } from '../../state/trackerStore.js'
+import { useLiveSeconds } from '../../hooks/useTrackerClock.js'
 import { trackerPath } from '../../app/nav.js'
 import { tileModel } from '../../utils/boardTiles.js'
 import { toStored } from '../../utils/scale.js'
@@ -46,8 +48,9 @@ function Chart({ model, phone, wide }) {
   }
 }
 
-export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, liveSeconds = 0, phone, selected = false, onSelect }) {
+export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, phone, selected = false, onSelect }) {
   const name = tracker.value?.name || 'Untitled'
+  const liveSeconds = useLiveSeconds(tracker.uri)
   const model = tileModel(tracker, entries, { now, weekOffset, ctx, liveSeconds })
   // A phone gives a weekly amount and a rating the whole width (D5 "Run", "Mood").
   const wide = phone && (model.kind === 'bars' || model.kind === 'line')

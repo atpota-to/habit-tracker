@@ -22,6 +22,11 @@
 //     until the shot (held(), which shoot.mjs waits on before asking
 //     handle())
 //
+// And, whatever the flags, the signed-in account's own host (OWN_PDS,
+// ownHostAnswer below): what the session's answer names, where the app reads
+// its own public records straight from (src/services/ownRepo.js). A host of
+// its own, so that --pds never reaches the account's own reads.
+//
 // Anything else returns null and falls through to shoot.mjs#stubExternal
 // (images there stay a 1x1 GIF). Every answer carries
 // Access-Control-Allow-Origin, as the real hosts do.
@@ -41,6 +46,45 @@ const answer = (body, status = 200) => ({
   body: JSON.stringify(body),
 })
 const lower = (s) => String(s || '').trim().toLowerCase().replace(/^@/, '')
+
+/** The account's own host, as /oauth/session names it (`pds`). */
+export const OWN_PDS = 'https://home.preview.test'
+
+// getRecord and listRecords (newest first) over `rows(collection)`, as a PDS
+// answers them. `afterAll`: the cursor comes after every page with a record
+// in it, the last one too, as the reference PDS gives it.
+function repoAnswer(method, q, { did, rows, afterAll = false }) {
+  const key = (r) => r.uri.split('/').pop()
+  const collection = q.get('collection')
+  if (method === 'com.atproto.repo.getRecord') {
+    const rkey = q.get('rkey')
+    const row = rows(collection).find((r) => key(r) === rkey)
+    return row ? answer({ uri: row.uri, cid: row.cid, value: row.value }) : answer({ error: 'RecordNotFound', message: `Could not locate record: at://${did}/${collection}/${rkey}` }, 400)
+  }
+  if (method !== 'com.atproto.repo.listRecords') return null
+  const limit = Math.max(1, Math.min(100, Number(q.get('limit')) || 50))
+  const reverse = q.get('reverse') === 'true'
+  const sorted = [...rows(collection)].sort((a, b) => (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0))
+  if (reverse) sorted.reverse()
+  const cursor = q.get('cursor')
+  const from = cursor ? sorted.filter((r) => (reverse ? key(r) > cursor : key(r) < cursor)) : sorted
+  const page = from.slice(0, limit)
+  return answer({ records: page.map((r) => ({ uri: r.uri, cid: r.cid, value: r.value })), ...(from.length > limit || (afterAll && page.length) ? { cursor: key(page[page.length - 1]) } : {}) })
+}
+
+/**
+ * What the account's own host answers to `url`, or null when it isn't asked.
+ * `repoOf(did)`: that account's in-memory repo (makeRepo in shoot.mjs), null
+ * for one it doesn't hold.
+ */
+export function ownHostAnswer(url, repoOf) {
+  if (url.origin !== OWN_PDS) return null
+  const did = url.searchParams.get('repo')
+  const repo = repoOf(did)
+  if (!repo) return answer({ error: 'InvalidRequest', message: `Could not find repo: ${did}` }, 400)
+  const method = url.pathname.startsWith('/xrpc/') ? url.pathname.slice('/xrpc/'.length) : ''
+  return repoAnswer(method, url.searchParams, { did, rows: (c) => repo.list(c), afterAll: true }) || answer({ error: 'MethodNotImplemented', message: 'Method Not Implemented' }, 501)
+}
 
 /**
  * `directory`: Map did -> person (socialFixture.mjs#buildDirectory).
@@ -150,28 +194,8 @@ export function makeSocialNet({ directory, repos = null, liveRepo = null, did = 
     if (fails(q.get('repo'), method) && failing.mode === 'error') return answer({ error: 'InternalServerError', message: 'The PDS did not answer (preview --pds error)' }, 502)
     const p = find(q.get('repo') || '')
     if (!p) return answer({ error: 'InvalidRequest', message: `Could not find repo: ${q.get('repo')}` }, 400)
-    switch (method) {
-      case 'com.atproto.repo.getRecord': {
-        const rkey = q.get('rkey')
-        const row = rowsOf(p.did, q.get('collection')).find((r) => r.uri.split('/').pop() === rkey)
-        return row ? answer({ uri: row.uri, cid: row.cid, value: row.value }) : answer({ error: 'RecordNotFound', message: `Could not locate record: at://${p.did}/${q.get('collection')}/${rkey}` }, 400)
-      }
-      case 'com.atproto.repo.listRecords': {
-        const limit = Math.max(1, Math.min(100, Number(q.get('limit')) || 50))
-        const reverse = q.get('reverse') === 'true'
-        const key = (r) => r.uri.split('/').pop()
-        const sorted = [...rowsOf(p.did, q.get('collection'))].sort((a, b) => (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0))
-        if (reverse) sorted.reverse()
-        const cursor = q.get('cursor')
-        const from = cursor ? sorted.filter((r) => (reverse ? key(r) > cursor : key(r) < cursor)) : sorted
-        const page = from.slice(0, limit)
-        return answer({ records: page.map((r) => ({ uri: r.uri, cid: r.cid, value: r.value })), ...(from.length > limit ? { cursor: key(page[page.length - 1]) } : {}) })
-      }
-      case 'com.atproto.repo.describeRepo':
-        return answer({ did: p.did, handle: p.handle, didDoc: didDoc(p), collections: collectionsOf(p.did), handleIsCorrect: true })
-      default:
-        return null
-    }
+    if (method === 'com.atproto.repo.describeRepo') return answer({ did: p.did, handle: p.handle, didDoc: didDoc(p), collections: collectionsOf(p.did), handleIsCorrect: true })
+    return repoAnswer(method, q, { did: p.did, rows: (c) => rowsOf(p.did, c) })
   }
 
   const didDoc = (p) => ({

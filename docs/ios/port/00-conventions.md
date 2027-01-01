@@ -318,6 +318,16 @@ apps' loading screens are as they were. No exporter reads the new files
 (`brandMark.js`, which `export-mark.mjs` reads, is unchanged), so none was
 run, and no Swift changed: the session was on Linux and compiled nothing.
 
+**A profile's Follow row (2027-01-01; web spec §10.47).** On a phone the
+web's Follow and Share row starts at the 16 pt gutter the tabs and tiles
+keep, where it started 22 pt in with the head's words
+(`screens/profile/Profile.module.css`'s `.actions`), and the page's loading
+shape follows (`app/BootPlaces.module.css`). Carried the same day (13 §5.3
+item 4): `ProfileHeader`'s actions and `ProfileBoot`'s take the leading
+step out that the tabs already took. It needed no ruling: the two apps do
+the same. The two Swift files were edited on Linux and only parsed
+(`swiftc -frontend -parse`), not built, run or seen.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·

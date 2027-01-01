@@ -45,6 +45,9 @@ export function useTrackerSettingsPreview(tracker, draft, changes, entries) {
   const units = preferences?.value?.units
   const partsHold = usePrivatePartsHold(tracker, entries)
   const partsState = usePartsState()
+  // The figures say today, this week, this month: a load that brings the same
+  // records leaves the rest of this as it was.
+  const day = new Date().toDateString()
   return useMemo(() => {
     if (!tracker || !draft) return null
     const t = previewTracker(tracker, draft, changes?.fields, changes ? { goal: changes.goal, opened: changes.opened } : {})
@@ -61,7 +64,7 @@ export function useTrackerSettingsPreview(tracker, draft, changes, entries) {
     }
     // `units`: the figures read the viewer's system, which the store sets.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tracker, draft, changes, entries, trackers, entriesByTracker, units, partsHold, partsState])
+  }, [tracker, draft, changes, entries, trackers, entriesByTracker, units, partsHold, partsState, day])
 }
 
 export default useTrackerSettingsPreview

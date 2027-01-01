@@ -24,7 +24,7 @@ import { spaceOf, updateChallenge } from '../../state/trackerStore.js'
 import { addMember } from '../../state/spaceStore.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { isTouchDevice } from '../../utils/device.js'
@@ -38,7 +38,7 @@ export default function InviteSheet({ open, onClose, challenge, session, mine = 
   // Invite only, and not yours to add to: a mention can't put them on the board.
   const closed = !space && !mine && allow.length > 0
   const [touch] = useState(() => isTouchDevice())
-  const { online } = useSync()
+  const online = useOnline()
   const [people, setPeople] = useState([])
   const [busy, setBusy] = useState(false)
   const searchRef = useRef(null)

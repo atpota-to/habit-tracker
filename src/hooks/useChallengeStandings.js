@@ -32,7 +32,7 @@ import { fromStored } from '../utils/scale.js'
 import { recordScale } from '../utils/figures.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
 import { boardMeasure } from '../utils/groups.js'
-import { useSync } from '../state/syncStore.js'
+import { useOnline } from '../state/syncStore.js'
 import { markAppViewLive } from './useFriendsAppView.js'
 
 /** One leaderboard row → a real-valued figure, by the board's measure. */
@@ -55,7 +55,7 @@ export function useChallengeStandings(challenge, { enabled = true, blocked = nul
   const [nonce, setNonce] = useState(0)
   const retry = useCallback(() => setNonce((n) => n + 1), [])
   // Back online after a read that failed: read it again.
-  const { online } = useSync()
+  const online = useOnline()
   useEffect(() => {
     if (online !== false && state.failed) retry()
     // Only the change back to online asks again.

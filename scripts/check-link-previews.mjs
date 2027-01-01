@@ -625,7 +625,7 @@ await check('api/page.js: the shell with the page’s tags, never kept at the ed
 await check('vercel.json: link readers, and only they, get api/page.js, on the pages that have a card', () => {
   const { rewrites } = JSON.parse(repo('../vercel.json'))
   eq(rewrites[0], { source: '/s', destination: '/api/share' }, 'the share page first')
-  eq(rewrites[rewrites.length - 1], { source: '/(.*)', destination: '/index.html' }, 'the app last')
+  eq(rewrites[rewrites.length - 1].destination, '/index.html', 'the app last')
   const paged = rewrites.filter((r) => r.destination.startsWith('/api/page'))
   eq(paged.map((r) => r.source), ['/profile/:tail*', '/challenge/:tail*', '/activity/:tail*', '/friends/groups'])
   for (const r of paged) {
@@ -668,6 +668,24 @@ await check('vercel.json: link readers, and only they, get api/page.js, on the p
   ]
   for (const ua of readers) ok(rule.test(ua), `a link reader: ${ua.slice(0, 60)}`)
   for (const ua of people) ok(!rule.test(ua), `a person’s browser: ${ua.slice(-50)}`)
+})
+
+await check('vercel.json: every address is the app’s but a file of the build’s, which is there or a 404', () => {
+  const { rewrites, headers } = JSON.parse(repo('../vercel.json'))
+  // Both sources are plain patterns (no :name), matched whole, as Vercel compiles them.
+  const whole = (source) => new RegExp(`^${source}$`)
+  const app = whole(rewrites[rewrites.length - 1].source)
+  for (const a of ['/', '/trackers/board', '/check-in/evening', '/sign-in', '/privacy', '/assets', '/assetsabc', `/profile/alex.sample.org/${NS}.number/3abc/history`, '/profile/alex.sample.org/assets/x', '/some/page.js', '/api/nope']) ok(app.test(a), `${a} is the app’s`)
+  for (const a of ['/assets/Home-Cwy5oINi.js', '/assets/index-DalZbzLc.css', '/assets/']) ok(!app.test(a), `${a} is not`)
+  eq(headers.map((h) => [h.source, h.headers.map((x) => x.key)]), [['/assets/(.*)', ['Cache-Control']]], 'one header')
+  // Vercel sends it with a 404 too, and a device that kept one can't install a
+  // build that has the file until it runs out: long enough for the worker to
+  // take what the page has just fetched, and no longer.
+  const [, seconds] = /^public, max-age=(\d+)$/.exec(headers[0].headers[0].value) || []
+  ok(seconds >= 300 && seconds <= 600, `kept for some minutes, a 404 with them: ${headers[0].headers[0].value}`)
+  const kept = whole(headers[0].source)
+  ok(kept.test('/assets/Home-Cwy5oINi.js'), 'that of a file of the build’s')
+  for (const a of ['/', '/index.html', '/app.js', '/sw.js', '/registerSW.js', '/sw-push.js', '/manifest.webmanifest', '/favicon.svg', '/pwa-192.png']) ok(!kept.test(a), `${a} is checked every time`)
 })
 
 await check('index.html: the default tags, and the service worker leaves the functions alone', () => {

@@ -25,7 +25,7 @@ import { useSignInHost } from '../../hooks/useSignInHost.js'
 import { useSupportInfo } from '../../hooks/useSupportInfo.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
 import { loadMembers, loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { usePartsState, useTrackers } from '../../state/trackerStore.js'
 import {
@@ -85,7 +85,7 @@ export default function DeleteAccount() {
   const { session, oauthClient } = useAuth()
   const did = session?.did || null
   const store = useTrackers()
-  const { online } = useSync()
+  const online = useOnline()
   const offline = online === false
   const support = useSupportInfo()
   const billing = support.billing

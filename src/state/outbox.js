@@ -95,6 +95,9 @@ export function isStored() {
   return ![...held.values()].some((h) => h.op)
 }
 
+/** Is this op kept by this page alone? */
+export const onlyHere = (op) => !!held.get(op.key)?.op && idOf(held.get(op.key).op) === idOf(op)
+
 /** How many changes of `did` only this page has: they go with it. */
 export function countUnstored(did) {
   return [...held.values()].filter((h) => h.op?.did === did).length
@@ -237,7 +240,22 @@ export async function getOp(key) {
   return h && (!stored || liesOver(h, stored)) ? h.op || undefined : stored
 }
 
+// Every key of one account: they begin with its DID (opKey).
+const keysOf = (did) => IDBKeyRange.bound(`${did}::`, `${did}::\uffff`)
+
+/**
+ * How many ops of `did` are queued. Asked after every op a pass sends, so the
+ * database counts its own keys: reading the queue for its length made a pass
+ * of n ops read n squared over 2 of them. With something only this page holds,
+ * or a database that can't be asked, the queue is read as getOps reads it.
+ */
 export async function countOps(did) {
+  if (!held.size) {
+    try {
+      const n = await withStore('readonly', (s) => s.count(keysOf(did)))
+      if (!held.size) return n
+    } catch {}
+  }
   return (await getOps(did)).length
 }
 

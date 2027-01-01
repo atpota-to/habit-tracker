@@ -6,14 +6,14 @@ import { useRef } from 'react'
 import { Button, ResponsiveSheet } from '../../ui'
 import { supportSheetChoice, useSupportInfo } from '../../hooks/useSupportInfo.js'
 import { useLimitsState } from '../../state/limitsStore.js'
-import { useSync } from '../../state/syncStore.js'
+import { useOnline } from '../../state/syncStore.js'
 import { withoutSupportWords, supportWords } from '../../utils/limits.js'
 import s from './Settings.module.css'
 
 export default function SupportSheet({ open, onClose }) {
   const support = useSupportInfo()
   const { reading } = useLimitsState()
-  const { online } = useSync()
+  const online = useOnline()
   const first = useRef(null)
   // Patreon's own page, the Apple Account line, or Stripe's portal (a Stripe
   // plan that counts keeps Manage your support while Stripe is offered).
