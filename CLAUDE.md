@@ -39,9 +39,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-53, all
+- `docs/design/decisions.md`: product decisions D-1 to D-54, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's and D-53's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's and D-54's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -353,7 +353,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and on a tracker's page, what a search finds and in which order, people
   only when asked, nothing destructive, every key listed once and each
   place's key going to a path), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas, an emoji for every idea, a pick kept in a private space, who can see each check-in it makes and Books’ reason); units `check-units`
-  (units, figures, and their MCP, consumer and SQL copies); metrics
+  (units, figures, how precise a measured one is, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
   column's visibility, the split into an entry and its private part, the
@@ -1103,7 +1103,8 @@ its Low ones are P7.11, not started), and a card that leaves Friends' feed
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
-and routes with GPX and FIT import (P8.6). Phase 9 is P9.1 (D-29): the
+routes with GPX and FIT import (P8.6), and how precise a measured tracker is
+(P8.8, D-54; web only, iOS spec 00's I-155). Phase 9 is P9.1 (D-29): the
 sign-in and several accounts on one device, anisota's pattern; and P9.2
 (D-30) and P9.3, its follow-up: pace toward a goal, a date to reach it by,
 checkpoints, counting from a date and Start again; and P9.4, This year, a
@@ -1478,21 +1479,24 @@ elevation, length, mass, volume, temperature, speed: `utils/units.js`). Its
 record then stores the base unit at a fixed scale (`unit`/`scale`: metres at 3
 for a distance, grams at 1 for a mass…), so any reader gets a true figure, and
 the owner may pin a display unit (`unitOverride`, display only, never a stored
-figure). Computation (goals, sums, streaks, series, guardrails, standings) runs
-on the stored numbers; only printing and typing convert, through
-`utils/figures.js` and `utils/figureHelpers.js`, and a free-text tracker takes
-its old path untouched (`measuredFigure(...) ?? <the old code>`). Each viewer
+figure). How precise it is read and typed is the owner's too (`precision: { unit,
+places }`, D-54: whole fl oz; absent, the unit's own places), for whoever reads that
+unit: print and step by `units.js#decimalsOf` and `stepOf`, never `decimalsFor`
+alone, and round what is typed by `figureHelpers.js#typedPlaces`. Computation (goals,
+sums, streaks, series, guardrails, standings) runs on the stored numbers; only printing
+and typing convert, through `utils/figures.js` and `utils/figureHelpers.js`, and a
+free-text tracker takes its old path untouched (`measuredFigure(...) ?? <the old code>`). Each viewer
 reads their own system (`preferences.units`, else the device's region); the
 store keeps the units viewer current (`setUnitsViewer` inside `set()`), and an
 owner's pin reads only for the owner. Written text is never rewritten; text
 composed once (posts, OG cards, invites) is in the composer's units. Every
 create and update passes `utils/measureRecord.js#cleanMeasure`, so connecting a
 tracker drops its measure. UI: the Units row (`trackerStore.setUnits`,
-`utils/youSettings.js#unitsOf`); Measures and Unit in How you log it and New
-tracker (`utils/trackerForm.js#draftMeasure`/`setMeasure`/`setColumnMeasure`,
-"Measure as …" from `units.recogniseUnit`, never applied silently), locked
-once logged (`locksFor`'s `dimension`; the pin stays open); a form column's
-pair, a total's dimension inferred (`utils/dataset.js#inferRollupDimension`).
+`utils/youSettings.js#unitsOf`); Measures, Unit and How precise in How you log it
+and New tracker (`utils/trackerForm.js#draftMeasure`/`setMeasure`/`setColumnMeasure`/
+`setPlaces`, which rounds the goal, targets and picks with it; "Measure as …" from
+`units.recogniseUnit`, never applied silently), what it measures locked once logged
+(`locksFor`'s `dimension`; the pin and how precise stay open); a form column's three, a total's dimension inferred (`utils/dataset.js#inferRollupDimension`).
 Challenges match on the template's `dimension`, never a pin
 (`utils/challenge.js#compatibleTrackers`, `joinChallengeByClone`); the AppView
 carries `dimension`/`unit_override` and the leaderboard scores only matching
