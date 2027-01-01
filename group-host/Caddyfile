@@ -2,7 +2,7 @@
 # cut this way; group-host's own docs/deploying.md is where the shape comes from.
 #
 # Caddy runs on the droplet's own network (docker-compose.override.yml), so it sees each
-# caller's real address and reaches the two containers on the loopback ports they publish.
+# caller's real address and reaches the three containers on the loopback ports they publish.
 {
 	# Who the certificate authorities write to. With it set, Caddy can fall back to ZeroSSL
 	# when Let's Encrypt has given out its 50 new certificates a week for ethogram.app.
@@ -16,6 +16,18 @@
 	}
 }
 
+# The calls that give a group an address or a name go to the gate, which reads them and passes
+# on what it allows (README.md, "Names nobody may take"). The list is names.cjs's, and
+# scripts/check-group-names.mjs fails when the two differ. They answer at a group's address as
+# they do at the host's own, so both sites below import it.
+(gate) {
+	@gate path /xrpc/org.atgrp.internal.createGroup /xrpc/org.atgrp.internal.provisionGroup /xrpc/org.atgrp.internal.importAccount /xrpc/org.atgrp.internal.startAccountMove /xrpc/org.atgrp.internal.migrateReceive /xrpc/org.atgrp.internal.checkAddress /xrpc/com.atproto.space.createRecord /xrpc/com.atproto.space.putRecord /xrpc/com.atproto.space.applyWrites
+	reverse_proxy @gate 127.0.0.1:2602 {
+		lb_try_duration 20s
+		lb_try_interval 250ms
+	}
+}
+
 # The host's own address: the console's pages, and the paths that are the host's.
 {$GROUP_HOST_DOMAIN} {
 	# Above the host's 50 MiB upload limit. The firehose is left out: Caddy can't upgrade a
@@ -24,6 +36,8 @@
 	request_body @notfirehose {
 		max_size 60MB
 	}
+
+	import gate
 
 	# lb_try_duration holds a request through the second or two the host is down in a restart.
 	@host path /xrpc/* /oauth/* /.well-known/* /img/*
@@ -43,5 +57,6 @@ https:// {
 	tls {
 		on_demand
 	}
+	import gate
 	reverse_proxy 127.0.0.1:2600
 }

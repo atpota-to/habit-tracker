@@ -133,8 +133,8 @@ public struct NewAtGroupState: Sendable, Hashable {
         case nothing
         /// The toast, and on to its page.
         case made(did: String, handle: String, toast: String)
-        /// The foot says why. `focusAddress`: the address is what has to change.
-        case refused(focusAddress: Bool)
+        /// The foot says why, and the field that has to change, if it is one.
+        case refused(Field?)
     }
 
     public mutating func landed(_ answer: Answer) -> Landing {
@@ -147,7 +147,11 @@ public struct NewAtGroupState: Sendable, Hashable {
             return .made(did: did, handle: sent?.handle ?? "", toast: "\(sent?.name ?? "") is made.")
         case .refused(let words, let code):
             refusal = words.isEmpty ? "Couldn’t start the group." : words
-            return .refused(focusAddress: code == "HandleTaken" || code == "InvalidHandle")
+            switch code {
+            case "HandleTaken", "InvalidHandle": return .refused(.address)
+            case "NameNotAllowed": return .refused(.name)
+            default: return .refused(nil)
+            }
         }
     }
 

@@ -103,6 +103,7 @@ import { PROFILE_TABS, countWords, isPeopleTab, levelChip, profileTab, streakWor
 import DiscoverSheet from '../friends/DiscoverSheet.jsx'
 import FriendCard from '../friends/FriendCard.jsx'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
+import SupporterBadge from '../you/SupporterBadge.jsx'
 import FeedSkeleton from '../friends/FeedSkeleton.jsx'
 import { useOlder } from '../friends/useOlder.js'
 import { profileLink, shareLink } from '../friends/share.js'
@@ -454,7 +455,11 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
               <Skeleton width={180} height={28} />
             </>
           ) : (
-            name
+            <>
+              {name}
+              {/* The supporter badge (D-47): a mark after the name, which a press explains. */}
+              {p.supporter && !hidden && <SupporterBadge name={name} inline />}
+            </>
           )}
         </h1>
         {/* The handle comes with the profile read: until it lands its place waits, never the DID. */}
@@ -471,7 +476,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
           // Two groups that wrap whole (the chips, then the counts), so a
           // phone never leaves "180 following" alone on a line.
           <div className={s.meta}>
-            {(chip || levelLoading || streakText || p.supporter) && (
+            {(chip || levelLoading || streakText) && (
               <span className={s.chips}>
                 {/* The level's place while it reads, a "Level 14 · Dedicated" wide, so the counts barely move when it lands. */}
                 {levelLoading && <Skeleton width={128} height={28} radius={14} />}
@@ -483,11 +488,6 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
                 {streakText && (
                   <Chip tone="neutral" size="sm" className={s.levelChip}>
                     {streakText}
-                  </Chip>
-                )}
-                {p.supporter && (
-                  <Chip tone="neutral" size="sm" icon={<Icons.heart size={14} />} className={s.levelChip}>
-                    Supporter
                   </Chip>
                 )}
               </span>

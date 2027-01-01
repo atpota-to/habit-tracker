@@ -190,6 +190,9 @@ await check('words: a group’s row, the join policy, the address New group asks
   eq(A.addressProblem('morning-crew'), null)
   eq(A.suggestAddress('Morning Run Crew! (Café)'), 'morning-run-crew-cafe')
   eq(A.groupErrorWords({ code: 'HandleTaken' }), 'That address is taken. Try another.')
+  eq(A.groupErrorWords({ code: 'InvalidHandle' }), 'That address can’t be used here. Try another.')
+  eq(A.groupErrorWords({ code: 'NameNotAllowed' }), 'That name can’t be used here. Try another.')
+  eq(A.groupErrorWords({ code: 'RateLimitExceeded' }), 'That’s too many for now. Try again later.')
   eq(A.groupErrorWords({ code: 'Whatever' }, 'Couldn’t.'), 'Couldn’t.')
 })
 

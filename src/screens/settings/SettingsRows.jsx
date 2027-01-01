@@ -65,7 +65,7 @@ import { useGraphOffered } from '../../hooks/useBskyGraph.js'
 import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { FromSettingsLink, FromYouLink } from '../../hooks/useYouBack.js'
 import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
-import { useSupportInfo } from '../../hooks/useSupportInfo.js'
+import { useSupportPlaces } from '../../hooks/useSupportPitch.js'
 import { useEmailChoices } from '../../hooks/useEmailChoices.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useModerator } from '../../hooks/useModerator.js'
@@ -163,7 +163,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
   const { keyboardShortcuts } = useCheckinDevice()
   const spaces = useSpaces()
   const { items, lastSeen } = useNotifications()
-  const support = useSupportInfo()
+  const supportPlaces = useSupportPlaces()
   const now = useMinute()
   const own = useOwnGraph('block')
   const { accounts } = useAuth()
@@ -215,13 +215,15 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
     { id: 'data', group: 'account', title: 'Your data', value: when('Download'), ...opens('data') },
     full ? { id: 'agent', group: 'account', title: 'Agent access', ...opens('agent') } : null,
     full ? { id: 'deleteAccount', group: 'account', title: DELETE_WORDS.row, href: DELETE_ACCOUNT_PATH } : null,
-    support.showStripe || support.patreonUrl || support.isSupporter
+    // A supporter's row, where support is changed. Anyone else is offered it
+    // by the Support card above the rows (D-47; screens/you/SupportCard.jsx).
+    supportPlaces.row
       ? {
           id: 'support',
           group: 'support',
           title: 'Support the app',
           // Where the head already wears the Supporter badge (You), the row doesn't say it again.
-          value: support.isSupporter && !supporterInHead ? 'Supporter' : '',
+          value: !supporterInHead ? 'Supporter' : '',
           onClick: () => openSupport(),
           dialog: true,
         }

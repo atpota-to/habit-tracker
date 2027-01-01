@@ -12,6 +12,10 @@ honest. Tell the user what a control does and, just as important, what it does
 firehose; our surfaces control **discoverability and response**, never access.
 There is one deliberate exception (reports), called out below.
 
+A group on our own host is the other thing we do control: its address is under
+`ethogram.app`, and what it may not be called is `docs/GROUPS.md`, "Names under
+our domain".
+
 ## 1. Reports (private, to the app's moderators)
 
 **Reports are the one sensitive artifact that is NOT a PDS record.** A PDS record

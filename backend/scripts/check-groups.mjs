@@ -441,6 +441,51 @@ await checkAsync('signing in as a group: nothing that only looks like a native a
   }
 })
 
+/** POSTs `body` to an endpoint of a fresh load, as ME. */
+async function postAs(handler, action, body) {
+  const res = { statusCode: 200, setHeader() {} }
+  res.status = (code) => Object.assign(res, { statusCode: code })
+  res.json = (said) => Object.assign(res, { body: said })
+  await handler({ method: 'POST', url: `/groups/${action}`, query: { action }, headers: { authorization: `Bearer ${TOKEN}` }, body }, res)
+  return [res.statusCode, res.body.code ?? res.body.data]
+}
+
+await checkAsync('names under our domain: refused before the host or the person’s server is asked, with a code for which', async () => {
+  const h = loadGroups(NATIVE)
+  const asked = []
+  require('../lib/oauth-client.js').restoreSession = async () => (asked.push('person'), null)
+  const handler = require('../api/groups/[action].js')
+  const config = require('../lib/config.js')
+  config.groupHostUrl = HOST
+  const create = (handle, displayName) => postAs(handler, 'rpc', { method: 'org.atgrp.internal.createGroup', input: { handle, displayName } })
+  eq(await create('paypal-login.groups.test', 'Crew'), [400, 'InvalidHandle'])
+  eq(await create('crew.groups.test', 'Ethogram Support'), [400, 'NameNotAllowed'])
+  eq([asked, h.host.asked.length], [[], 0], 'nobody asked')
+  await create('crew.groups.test', 'Crew')
+  ok(asked.length || h.host.asked.length, 'one the rules allow goes on')
+})
+
+await checkAsync('names under our domain: a group on our host is named again by the same rules, one elsewhere by its own host’s', async () => {
+  loadGroups(NATIVE)
+  const sent = []
+  const session = (issuer) => ({ serverMetadata: { issuer }, fetchHandler: async (path) => (sent.push(path), new Response('{"uri":"x"}', { headers: { 'content-type': 'application/json' } })) })
+  let at = HOST
+  require('../lib/group-oauth.js').restoreGroupSession = async () => session(at)
+  const handler = require('../api/groups/[action].js')
+  require('../lib/config.js').groupHostUrl = HOST
+  const name = (displayName) =>
+    postAs(handler, 'act', {
+      group: WALKERS,
+      method: 'com.atproto.space.putRecord',
+      input: { space: `at:space/${WALKERS}/org.atgrp.meta/self`, collection: 'org.atgrp.about', rkey: 'self', record: { displayName } },
+    })
+  eq(await name('Support Team'), [400, 'NameNotAllowed'])
+  eq(sent, [], 'the host isn’t asked')
+  eq(await name('Walkers'), [200, { uri: 'x' }])
+  at = 'https://canopy.example'
+  eq(await name('Support Team'), [200, { uri: 'x' }])
+})
+
 await checkAsync('signing in as a group: without a session of this app nothing is started', async () => {
   const h = loadGroups(NATIVE)
   for (const token of [null, 'someone-elses']) {
