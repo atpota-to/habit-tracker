@@ -25,7 +25,7 @@ web, iOS and the server (D-32): on in the web app since 2026-12-27, tried on
 no real account yet. What is left of its deployment, P11.4, is the owner's.
 **Phase 12** (2026-12-27) is D-35: new trackers start Public, and a health one
 asks who can see it. Built in both apps, the iOS app built and tested on a Mac the
-same day; the preferences lexicon has to be published again (P12.3).
+same day; the preferences lexicon was published again on 2027-01-01 (P12.3).
 **Phase 13** (2026-12-27) is Bluesky's follows and blocks counted here (D-36):
 built in both apps, and offered to nobody until `sql/032` and the consumer are
 deployed (P13.3).
@@ -56,7 +56,8 @@ them). It changes nothing until
 Stripe is set up and the numbers are in the backend's environment (P18.7);
 group size (P18.6) waits for the owner. Support the app is a card on You and
 first on Settings and a link in the desktop sidebar, and its sheet says the
-prices Stripe holds (P18.8, D-47, 2027-01-01, web only; spec §10.52).
+prices Stripe holds, a button for each plan (P18.8 and P18.9, D-47,
+2027-01-01, web only; spec §10.52).
 **Phase 20** is D-45: trackers suggested from the other apps an account
 already uses (teal.fm, Rocksky, Bookhive, Popfeed, Semble, standard.site), in
 first run's first step and in New tracker's From another app. Built 2026-12-31
@@ -79,8 +80,8 @@ service (P19.2, `docs/OG.md`, "What only a deployment can show").
 mended (P21.1), the new scoring (P21.2), XP for goals, checkpoints and finished
 projects (P21.3) and badges in families (P21.4), on the web, in SQL and in
 TrackerKit. `sql/035` is applied (2026-12-31), and the web app went out by merging
-the same day. Still to do: publish the lexicons, since a tracker gained
-`reached` (the owner's, `docs/SETUP.md`), and open the iOS app's screens for it:
+the same day; the lexicons, with a tracker's `reached`, were published on
+2027-01-01. Still to do: open the iOS app's screens for it:
 written on Linux, they compile and `TrackerTests` passes over them on a Mac since
 that day's merge of `claude/discover-tiles`, and nobody has looked at them.
 **Phase 22** (2027-01-01) is speed (`docs/performance.md`: what was measured, what
@@ -111,16 +112,29 @@ C-311 and I-147).
 **Phase 25** (2027-01-01) is D-50: the private space also keeps the times set for
 check-ins, the settings nobody else needs, private check-ins, a private tracker's
 running clock, boards, and photos on private entries (P25.1 to P25.6; spec §10.54).
-None of it shows or moves until the lexicons are published (P25.7, the owner's), and
-nothing has met a real host (P25.8).
+The lexicons are published since that day (P25.7); each account gains it at a
+token refresh within about a day, and nothing has been seen on a real host (P25.8).
+
+**Phase 26** (2027-01-01) is D-51, Trends and Insights: a chart with an axis
+and ranges on every tracker's page, yours and someone else's, with the month
+shaded by amount and the days of the week; Insights, a third view in Trackers
+(`/trackers/insights`: a period, a scope, three figures, What changed, Your
+week); and a challenge's How it’s going, everyone's running
+total against the pace. Built on the web (P26.1 to P26.5; what it leaves open
+is spec §10.55). Seen together, one tracker on days with and without
+another, was built and taken out before it went in, at the owner's word
+("for now": P26.8). All of it is worked out on the device: no lexicon, SQL,
+consumer or backend change, so nothing is to be deployed but the web app. Not
+in the iOS app (P26.6), and a public challenge's lines have met no real index
+rows (P26.7).
 
 **The consistency pass** (2027-01-01, P7.10) is an audit of every screen in
 both themes and sizes and its 3 High and 16 Medium findings mended on the web
-(spec §10.55 lists them and what each departs from). Its 22 Low findings are
+(spec §10.56 lists them and what each departs from). Its 22 Low findings are
 not done (P7.11). Three of its changes are the owner's to confirm: the
 not-encrypted sentence folded where a space is only shown, titles sized by
 how far in a page is, and one label per button size. Most of it is web only
-(iOS spec 00, I-149).
+(iOS spec 00, I-150).
 
 Besides Phase 8, what is left is not code
 the plan can schedule:
@@ -575,7 +589,7 @@ straight from the primitives if it's just rows. Note which in the PR.
 - [x] **P7.10** (#226) The owner asked for a design and UX audit of the app across
   its screens with sample data (inconsistencies, misalignments, contrast,
   scroll hints), then for its High and Medium findings to be mended. All 19
-  are (spec §10.55): scroll hints (a tracker's and a challenge's page show
+  are (spec §10.56): scroll hints (a tracker's and a challenge's page show
   the arrow, now a tab on the bar's edge; the log sheet's privacy sentence
   stays over its buttons), contrast (a sunken card's hairline on the canvas
   and in dark; a custom colour too near the page), layout (Trackers' one
@@ -585,7 +599,7 @@ straight from the primitives if it's just rows. Note which in the PR.
   size, the minus and plus, a pick's geometry, filled and outlined cards),
   the running clock's strip on a page with its own foot, someone else's
   tracker's head, the folded space note, and read only past the free limit.
-  Web, with three changes carried into the iOS core (I-149 has the rest).
+  Web, with three changes carried into the iOS core (I-150 has the rest).
 - [ ] **P7.11** The audit's 22 Low findings (the report the owner has; none
   is in the repo). Not started. Ask the owner which are wanted before doing
   any: several are taste (a label's case, an icon's weight).
@@ -741,9 +755,8 @@ The contract is `docs/design/account-deletion.md`.
 - [x] **P12.2** iOS: the same (`Util/Health/HealthData.swift`,
   `WhoCanSeeAsk.swift`, `Screens/Shared/WhoCanSeeSheet.swift`; 00's C-282).
   Built and tested on a Mac on 2026-12-27 (`docs/ios/README.md`, the session log).
-- [ ] **P12.3** Left for the owner: publish the preferences lexicon again
-  (`scripts/publish-lexicons.mjs`: only its `default` and description changed);
-  read the policy's two sentences (`constants/legal.js`); and have someone
+- [ ] **P12.3** The preferences lexicon is published again (2027-01-01). Left for
+  the owner: read the policy's two sentences (`constants/legal.js`); and have someone
   qualified look at a Public default against data protection law (D-35).
 
 ## Phase 14 · Emoji and any colour (D-37)
@@ -888,12 +901,19 @@ each item can merge on its own.
   card on You and first on Settings, the sidebar's link, the row kept for
   supporters; the sheet as a pitch (the free slots filled with your own
   trackers, what support gives, the badge beside your name, the plans with
-  their prices, one priced button). `utils/supportPitch.js` (pure) has the
+  their prices; their buttons are P18.9's). `utils/supportPitch.js` (pure) has the
   rules and the words, `check-support` asserts them, and the harness takes
   `--prices`. The supporter badge is a mark with no word (`Icons.supporter`),
   and a press opens what it means (`openSupporter`,
   `screens/you/SupporterSheet.jsx`). Not in the iOS app (I-146). The owner's: look at it against the
   real Stripe prices once it is deployed, and read the words.
+- [x] **P18.9** The Support sheet's plans are two buttons (D-47's 7 and 8;
+  web). The sheet's foot, which is always in view, holds a button for each
+  plan that says what pressing it costs, the monthly one the primary and the
+  yearly one with what a year saves, then the line about stopping and tax
+  (`supportPitch.js#planButtons`, `checkoutNote(prices)`; `planChoices` and
+  `firstPlan` are gone). Before, the plans were a radio group in the part
+  that scrolls, and on the owner's phone the yearly one was under the fold.
 
 ## Phase 19 · Link previews (D-44)
 
@@ -1112,12 +1132,68 @@ Spec §6 "Search and commands", §8 "Keys", §10.53; architecture rule 20.
   (`backend/lib/space-blob.js`), `services/privatePhotos.js`. Backend `check-spaces`.
 - [x] **P25.6** The Swift core knows the new collections; the app holds back where the
   settings are kept privately.
-- [ ] **P25.7** Publish the lexicons (`docs/SETUP.md`'s status). Until then none of
-  P25.2 to P25.5 shows or moves anything (the owner's).
+- [x] **P25.7** Publish the lexicons. `.github/workflows/lexicons.yml` does it from
+  `main` since 2027-01-01 (`docs/SETUP.md` §7): its first run wrote 14, and all 29
+  live schemas match `lexicons/`.
 - [ ] **P25.8** Look at it on a real account: that a token refresh brings the new
   collections, a settings move, a private check-in on two devices, its reminder, a
   photo (the owner's).
 - [ ] **P25.9** The iOS app: read and write all of it (iOS spec 00, I-148).
+
+## Phase 26 · Trends and Insights (D-51)
+
+No artboard: a mock-up of seven boards the owner picked from (spec §6 "Trends
+and Insights", §10.55). Everything is derived on the device and nothing is
+stored; nothing server side changed.
+
+- [x] **P26.1** The models and the charts. `utils/trend.js` (what a trend
+  counts, a day's figure, the ranges, the chart's buckets and axis, the goal
+  line, the weekdays, the shaded month), and six primitives under
+  `ui/charts/`: `SeriesChart`, `MonthHeat`, `WeekdayBars`, `SparkPair`,
+  `WeekGrid`, `LinesChart`, with the motion tokens `--dur-chart` and
+  `--chart-stagger` (still under reduced motion). The gallery's `25-Trends`
+  draws them from the real models. `check-insights`, `check-tokens`,
+  `check-controls`.
+- [x] **P26.2** A tracker's page: Trends under the head and the metric tiles
+  (`screens/tracker/Trends.jsx`), the month shaded by amount
+  (`TrackerBody.jsx#MonthSection`), By day of the week and Keep on a board
+  (`KeepOnBoard.jsx`, the one write). Someone else's
+  tracker and the signed-out page have the same three from public values
+  (`RemoteTracker.jsx`, which now reads the entries of any tracker with days
+  to chart). A trend over a private column waits for the private parts.
+- [x] **P26.3** Insights, Trackers' third view (`screens/trackers/Insights.jsx`
+  over `utils/insights.js`; `app/nav.js#INSIGHTS_PATH`, `insightsPath`): the
+  switch List · Board · Insights, `/insights` redirecting there, the boot
+  screen's shape, Home's This week card and an area's More leading to it.
+  Three figures, What changed and Your week; Seen together was built with
+  them and taken out (P26.8). `check-shell`.
+- [x] **P26.4** A challenge's How it’s going (`screens/challenge/HowItsGoing.jsx`
+  over `utils/challengeLines.js`, `hooks/useChallengeLines.js`,
+  `challengeService.loadChallengeDays`): the lines against the pace, each
+  standings row's note (`ui/Standings`' `note`, `groups.js#boardRows`), and
+  a private group's Together. `check-groups`.
+- [x] **P26.5** The audit and the docs: `scripts/check-insights.mjs` (132
+  checks, worked by hand, in three locales), axe and the focus walk on the
+  three screens, both themes and sizes read against the mock-up, what the
+  audit mended (the session log), D-51, the spec, the data map and iOS spec
+  00's I-149.
+- [ ] **P26.6** The iOS app (iOS spec 00, I-149): the three models to
+  TrackerKit with fixtures from an exporter, the charts in Swift Charts, a
+  third segment in Trackers' switch. Needs a Mac.
+- [ ] **P26.7** Look at it over real data: a public challenge's lines over
+  what the consumer indexed (`loadChallengeDays` has only met the harness's
+  fake), Insights on an account with a year of logs, and the owner's read of
+  the words.
+- [ ] **P26.8** Seen together, when the owner asks for it again (D-51's
+  decision 5: out "for now", 2027-01-01). It was whole and checked in the
+  commit before the one that removed it, so bringing it back is reverting
+  that one commit (the log names it: "Seen together taken out of
+  Insights"): `utils/insights.js#seenTogether` and `togetherDefaults`, the
+  card and its two Selects in `Insights.jsx`, `?a=` and `?b=` on
+  `insightsPath`, a tracker's Compare in Insights, six checks in
+  `check-insights` and one in `check-shell`. What it left open then: it
+  compared days with no lag (last night's sleep against today's mood), and
+  said how sure it was only by asking for 5 days a side.
 
 ## Session log
 
@@ -1126,7 +1202,10 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-01 | #226, claude/adoring-hopper-8p2qbe | P7.10: the consistency pass, its High and Medium findings (web; iOS core in part) | **The owner asked for a design and UX audit across the screens with sample data, then: fix the high and medium issues first, fully.** The audit shot every route with the harness (`--all`, both themes and sizes, with `--social`, `--spaces` and the variants) and read the PNGs; its report is with the owner, not in the repo. **Mended, all 19** (spec §10.55 has each and what it departs from): S1 to S3 scroll hints (`ui/ScrollFoot`'s arrow is a tab on the bar's edge, `--hint-w`, `--hint-h`, and a tracker's and a challenge's foot take `hint`; `ui/Sheet`'s `note`); C1, C2 contrast (`--sunken-edge`, `--sunken-ring`; `customColor.js`'s rule 6 with its sweep in `check-tokens`, carried to `CustomColor.swift`); L1 to L3 layout (`TrackersTop.jsx`'s one header, `ui/SubColumn` and `--sub-max`, titles by level); K1 to K3 and K7 rows (`TrackerRow.module.css`'s toggle, `screens/shared/rowAction.jsx` over `oneTap.js#sheetWord`, `emoji` on `CheckinHero`, `Ledger` and `CheckinQueue`, `Tile`'s `mark`, one group heading); K4 to K6 primitives (`Button.module.css`, the 48px nudges, `Pick.module.css`, `ListRow`'s `filled`); K8 the clock's strip (`app/usePageFoot.js`: a page's own foot grows by `--clock-h` and the strip lies over it); U1 someone else's tracker's head (`friendsProfile.js#trackerHead` over `usePeopleWeek`); U2 `PrivacyNote`'s `fold` at three callers; U3 read only (`limits.js#pastLimitWords`, `TrackersTop.jsx#PastLimitNote`, a half tile's caption). **Three are judgement calls the owner should look at**: U2 loosens "always followed by" where a space is only shown (spec §10.55 says how to take it back); the title ladder departs from D7, DD4, D13 and D16; one label per button size departs from the artboards' 18/700 secondary. The audit asked for a lock or a quieter fill on a read-only tile; the limits' rule (no colour, lock or badge) stands, so it is words. **Checked**: every check script that covers what changed (shell, home, checkin-flow, checkin-setup, welcome, you, limits, glyphs, friends, spaces, social-models, link-previews, library, tracker-form, trackers, tracker-models, names, groups, areas, goal-pace, workouts and the rest of the model checks), `check-tokens` (520 pairs and the sweep), `check-selectors`, `check-controls` (322), each change shot in both themes and sizes, focus walks on the pages whose bars moved. **iOS**: rule 6, "Done 07:12", Home's button word and `LimitsWords.pastLimit` are in TrackerKit, whose whole suite passes on Linux but the four `TypedNumberTests` checks that fail there only; three new sizes and `--sunken-edge` were ported after `DesignMetricsTests` and `ContrastTests` caught them missing; the app's three touched files were only parsed, and twelve drawings are not carried (iOS spec 00, I-149). **Merged with main the same day** (#220's Support card, #222's group names): both had taken the next numbers, so the pass moved on a number in the spec and in the iOS questions; Settings keeps the Support card inside `SubColumn`, and the Support card and the sheet's panel, sunken cards with no edge, take `--sunken-ring` as their neighbours do. Every route was shot again over the merge. Merged again that day over #228's second round of speed (one conflict, this log): nothing of the pass changed, and the checks, the build and every route's shot passed again over it. And a third time over #225's Search and commands, which had taken spec §10.53 and I-147 (`ui/Sheet`'s stylesheet keeps both its new rules; `check-preview-social` counted eight lazy sheets where #225 had made them twelve, and failed on `main` until it was told), and a fourth over #224's private space, which had taken §10.54, C-312 and I-148 (the running clock's paragraph in the spec keeps this pass's place for the strip and #224's "a clock in a group's space"): **the pass is spec §10.55 and iOS question I-149**. **Not done**: the 22 Low findings (P7.11); a known wrinkle, that on a page with its own foot the clock's strip comes after the foot's buttons in the tab order though it is drawn above them. |
+| 2027-01-01 | #226, claude/adoring-hopper-8p2qbe | P7.10: the consistency pass, its High and Medium findings (web; iOS core in part) | **The owner asked for a design and UX audit across the screens with sample data, then: fix the high and medium issues first, fully.** The audit shot every route with the harness (`--all`, both themes and sizes, with `--social`, `--spaces` and the variants) and read the PNGs; its report is with the owner, not in the repo. **Mended, all 19** (spec §10.56 has each and what it departs from): S1 to S3 scroll hints (`ui/ScrollFoot`'s arrow is a tab on the bar's edge, `--hint-w`, `--hint-h`, and a tracker's and a challenge's foot take `hint`; `ui/Sheet`'s `note`); C1, C2 contrast (`--sunken-edge`, `--sunken-ring`; `customColor.js`'s rule 6 with its sweep in `check-tokens`, carried to `CustomColor.swift`); L1 to L3 layout (`TrackersTop.jsx`'s one header, `ui/SubColumn` and `--sub-max`, titles by level); K1 to K3 and K7 rows (`TrackerRow.module.css`'s toggle, `screens/shared/rowAction.jsx` over `oneTap.js#sheetWord`, `emoji` on `CheckinHero`, `Ledger` and `CheckinQueue`, `Tile`'s `mark`, one group heading); K4 to K6 primitives (`Button.module.css`, the 48px nudges, `Pick.module.css`, `ListRow`'s `filled`); K8 the clock's strip (`app/usePageFoot.js`: a page's own foot grows by `--clock-h` and the strip lies over it); U1 someone else's tracker's head (`friendsProfile.js#trackerHead` over `usePeopleWeek`); U2 `PrivacyNote`'s `fold` at three callers; U3 read only (`limits.js#pastLimitWords`, `TrackersTop.jsx#PastLimitNote`, a half tile's caption). **Three are judgement calls the owner should look at**: U2 loosens "always followed by" where a space is only shown (spec §10.56 says how to take it back); the title ladder departs from D7, DD4, D13 and D16; one label per button size departs from the artboards' 18/700 secondary. The audit asked for a lock or a quieter fill on a read-only tile; the limits' rule (no colour, lock or badge) stands, so it is words. **Checked**: every check script that covers what changed (shell, home, checkin-flow, checkin-setup, welcome, you, limits, glyphs, friends, spaces, social-models, link-previews, library, tracker-form, trackers, tracker-models, names, groups, areas, goal-pace, workouts and the rest of the model checks), `check-tokens` (520 pairs and the sweep), `check-selectors`, `check-controls` (322), each change shot in both themes and sizes, focus walks on the pages whose bars moved. **iOS**: rule 6, "Done 07:12", Home's button word and `LimitsWords.pastLimit` are in TrackerKit, whose whole suite passes on Linux but the four `TypedNumberTests` checks that fail there only; three new sizes and `--sunken-edge` were ported after `DesignMetricsTests` and `ContrastTests` caught them missing; the app's three touched files were only parsed, and twelve drawings are not carried (iOS spec 00, I-150). **Merged with main the same day** (#220's Support card, #222's group names): both had taken the next numbers, so the pass moved on a number in the spec and in the iOS questions; Settings keeps the Support card inside `SubColumn`, and the Support card and the sheet's panel, sunken cards with no edge, take `--sunken-ring` as their neighbours do. Every route was shot again over the merge. Merged again that day over #228's second round of speed (one conflict, this log): nothing of the pass changed, and the checks, the build and every route's shot passed again over it. And a third time over #225's Search and commands, which had taken spec §10.53 and I-147 (`ui/Sheet`'s stylesheet keeps both its new rules; `check-preview-social` counted eight lazy sheets where #225 had made them twelve, and failed on `main` until it was told), and a fourth over #224's private space, which had taken §10.54, C-312 and I-148 (the running clock's paragraph in the spec keeps this pass's place for the strip and #224's "a clock in a group's space"): and a fifth over #221's Trends and Insights, which had taken §10.55 and I-149 (two comments at the head of `RemoteTracker.jsx` and `TrackersTop.jsx` keep both accounts; the spec's route table keeps #221's Insights row and this pass's words on someone else's tracker): **the pass is spec §10.56 and iOS question I-150**. **Not done**: the 22 Low findings (P7.11); a known wrinkle, that on a page with its own foot the clock's strip comes after the foot's buttons in the tab order though it is drawn above them. |
+| 2027-01-01 | #230, claude/quirky-hamilton-fkmi0p | P18.9: the Support sheet's plans are two buttons (D-47's 7 and 8; web) | **The owner, from a phone shot of the deployed sheet (Safari, its bar at the foot): "i didn't see there was another price cause of scroll", and asked for two support buttons, monthly and yearly with their costs, or something else.** The shot showed one choice card ("$2.99 a month", Stripe's own price, so the read works in production, with the free limits in use: "2 of 10 active trackers") over a button naming the same plan; the yearly card was under the fold of the part that scrolls. **What changed.** The plans are the sheet's foot, which is always in view: a button for each that says what pressing it costs, "Support for $5 a month" the ink primary and "Support for $50 a year" the secondary under it with what a year saves as its second line (`Button`'s `sub`), then the line about stopping and tax, centred. A press goes straight to Checkout; the pressed button is busy and the other waits. No radio group, and nothing to pick before a button (`supportPitch.js#planButtons`, `checkoutNote(prices)` over every plan offered; `planChoices` and `firstPlan` removed). Stacked, not side by side: "Support for $29.99 a year" doesn't fit half a phone. **Checks.** `check-support` rewritten for it (a button each, one primary whatever is offered, the buttons and the line in the foot and never in the part that scrolls, no choice cards); run with check-names, check-tokens, check-selectors, check-limits, check-referrals, check-you, check-shell, check-preview-social, check-build and `npm run build`. Shot at 390×844, 440×720 and 375×600 and on desktop, both themes, with `--prices usd|cents|jpy|monthly|failed|none` and offline; each button pressed with `--verbose` (the harness was asked for `plan=monthly` and `plan=yearly`); axe and the Tab walk clean on You and Settings with the sheet open at three sizes in both themes (12 shots). **Not verified.** Not seen deployed or on a real phone; the yearly price and Checkout were not seen at all. **iOS**: nothing carried and no new question (I-146 stands); 00's front matter and 24 §8.3's note say it. Docs: spec §6 and §10.52, D-47's 7 and 8, data-map §3.11, `docs/SUPPORTERS.md`, the preview README, CLAUDE.md, the iOS README's log. |
+| 2027-01-01 | #229, claude/wizardly-wright-3jdux2 | P25.7: the lexicons publish themselves | **The owner: merge #224, then check that the lexicons are published, “cause we should auto publish them”.** They weren't, and nothing did it: read from the `ethogram.app` account, 13 schemas were older than the files and `app.ethogram.privateSettings` was missing. `.github/workflows/lexicons.yml` now publishes from `main` whenever `lexicons/` changes, always `main`'s latest, so running an old run again puts nothing back; with something to write and no secret it fails rather than pass quietly. `scripts/publish-lexicons.mjs` was run against a fake host holding what is live (no password, a wrong one, the right one, a second time); with the owner's `ETHO_GRAM_PASSWORD` set, the merge's own run wrote those 14, and all 29 live schemas, read back from outside, match the files. **Next:** P25.8. |
+| 2027-01-01 | #221, claude/serene-lovelace-xgo1bd | P26.1 to P26.5 | **Trends and Insights** (D-51). The owner asked what the app had for insights and charts; the answer was board tiles, five chart types on custom boards and a month of ticks. A mock-up of seven boards followed, and the owner picked from it: a third view in Trackers rather than a fifth tab, Trends on someone else's tracker too, and Seen together. **Built** (spec §6 "Trends and Insights", §10.55): on every tracker's page a chart with an axis over 4 weeks, 3 months, 1 year or All against the goal, the picked bar in words, the month shaded by how much each day held, and the days of the week; `/trackers/insights` with a period, a scope (Everything, an area, a check-in, Just you), three figures, What changed against the period before up to the same day and Your week; on a challenge, everyone's running total against the even pace, each standings row saying where it stands, and for a private group what the totals come to and who logged each day. Derived on the device from records already read: no lexicon, SQL, consumer or backend change. Others read public values only; a failed read is said, never drawn as zero. **Taken out before the merge**, at the owner's word ("lets remove seen together for now"): Seen together (one tracker on days with and without another, built and checked), and with it a tracker's Compare in Insights, which only opened it, and `?a=` and `?b=` on Insights' address; the commit "Seen together taken out of Insights" is the one to revert to bring it back (P26.8). **The audit mended**: a month's day numbers sat on their squares and failed contrast in the darker steps (now over them); the range switch pushed the third figure under the others on desktop (now beside the heading); a tap on a picked day on a phone couldn't let go; What changed's rows had a name unlike their words (axe's `label-content-name-mismatch`, now one run of hidden text); "1 glasses more" (one of a worded unit now drops it); a fullest day named from four days of logs (none under three weeks), and one named over seven squares of the same shade (a day is named only where the grid shows it); Standings' pace notes and the head's pace line could disagree on the day's pace (both now hold a total to where the pace stood when today began); the gallery's sample of a colour of one's own was written as a hex, which `check-tokens` refuses (now made by `hsvToHex`). **Checked**: `check-insights` (132 without Seen together's six, also under en-GB and ja-JP), the checks of everything touched, `check-build`, `check-sync`, `check-tokens`, `check-selectors`, `check-controls`, `check-names`; axe with 0 violations and a 40-stop focus walk with no problem on the three screens; shots read in both themes and sizes, with a target, in a private group, with the index failing, signed out, with no trackers and with private trackers; `shoot.mjs --all`. **Not checked**: anything over real index rows or a real host (P26.7); Safari or a phone. **iOS**: not carried (I-149, P26.6); the three exporters were run and wrote nothing, and no Swift changed. Spec §10.55 has what is open. |
 | 2027-01-01 | #224, claude/wizardly-wright-3jdux2 | P25.1 to P25.6: what else the private space keeps (web, server; iOS in part) | **The owner, with a phone shot of New check-in: is “Anyone can look up when you checked in and what you said no to, but the times stay on this device” true, and what else should private spaces hold? Then: fix the words, and do all of it.** Built as D-50 (spec §10.54, `docs/SPACES.md`): the sentence is two short ones in both apps; set times and five settings in `app.ethogram.privateSettings`; private check-ins; a private tracker's clock; boards; photos through `GET /spaces/blob`. Found on the way: a host lists a space type's collections in the grant when it issues or refreshes a token, so nothing is written before the grant names its collection (`spaceStore.personalKeeps`), and nobody has to sign in again; and a device that can't read moved settings must not take their absence for the defaults, so the public record says `inPrivateSpace`. New board’s line says where the board goes, and a tab signed out of in another one takes back the check-in times a load brought. All 52 web checks, the backend's, the design checks and axe on the changed screens pass; the Swift package was built and tested on Linux (four known `TypedNumberTests` checks fail there), nothing in Xcode. Checked against fakes only. **Next:** publish the lexicons (P25.7, the owner's), then P25.8. |
 | 2027-01-01 | #228, claude/intelligent-meitner-f6u25w | P22.8 to P22.12 | **Speed, the second round** (owner: merge, then start the next fixes). Five areas built side by side, each read by a second reviewer who tried to break it, put on one tree, and the whole attacked by five more (the launch, logged values, privacy, screens, the network), whose mends a fresh reviewer checked in turn. `docs/performance.md` has the figures. Opening the app again 0.86 to 0.34 s, and 8.7 to 0.8 s where the server never answers; the launch after an ordinary merge 7.5 to 4.0 s; saving a book 0.97 to 0.42 s; a shared tracker on slow 4G 5.2 to 3.8 s. **What the reviewers found and mended**, all before it shipped: a saved book could take off a day another device had counted, or write over a change made in Bookhive; a save under a read that came back stale, or never, was counted wrong or not at all; another tab's sign-out could be followed by the account's profile, spaces or groups written back to the device (`_leftHere`, `takeBack`); Support's forms sent the token before the session check; a picture that stopped half way held up a new build, and one that never ended filled memory; a shared link could stay on "Loading the tracker"; members said not to have confirmed who had; a picture imported from Bluesky was initials where Bluesky's picture host failed; a group's own member offered Join until the member list was in (`countsAsMember`). **Words**: after a session has ended, a page's line is "These may be out of date." alone, since the server did answer; the privacy policy says a browser keeps public pictures for up to 30 days and that small covers and profile pictures come from Bluesky's picture host (`POLICY_DATE` January 2, 2027; no legal review). **Checked**: every check script (51), the backend's, the iOS exporter writing nothing, the main timings again on the final tree, 274 screens shot before and after (phone in light, desktop in dark), the same but for the privacy page's date, and about 450 random stories of use, whose failures are the same on the build before (two tabs saving one record at once, #223). **Not checked**: Safari, a phone, a real account or host. Next: P22.7, the iOS app's launch first. |
 | 2027-01-01 | #225, claude/modest-johnson-ajvy4j | P24.1 to P24.4: Search and commands, and the keys (web) | **The owner asked for a command palette that opens easily on desktop, works with keyboard shortcuts, searches things and jumps into making them, and for a much richer keyboard experience.** No mock-up and nothing more specified, so D-49's numbered details are all defaults for them to change. **Built** (spec §6 "Search and commands", §8 "Keys", §10.53; architecture rule 20; no artboard): Search and commands, one field over one list (`screens/palette/Palette.jsx`, an app overlay; a dialog pinned near the top from 1000px, a bottom sheet under it), opened by `⌘K` on Apple's keyboards and `Ctrl K` elsewhere, by the sidebar's new Search button, and by `/` where the page has no search of its own. Before a search it lists what this page offers (on your own tracker: log it, its clock, its history, its settings), what is suggested now (the check-in that is due, the running clock, Log something), what can be made, then the places; a search finds trackers (each also as "Log …"), check-ins, areas, boards, challenges, groups, each kind of tracker to make ("New tracker: A count", straight to its details), pages with no key, and the theme, the keys and Switch account. Nothing it lists deletes, archives or signs out. People on Bluesky are looked for only when asked (a search that begins with `@`, or the row "Find “mira” on Bluesky"), so what is typed to find a tracker never leaves the device and the privacy policy is as it was. **The keys**: the key layer takes a chord and a sequence beside single keys (`app/keyboard.js`); `G` then a letter goes to a place, `L` logs, `?` opens Keyboard shortcuts (`ShortcutsSheet.jsx`, every key by where it works, with "Turn them on" when single keys are off), and your own tracker's page answers to `L`, `E` and `H`. All single keys follow D-17's setting; the chord stays on, and the palette reaches everything the keys do. `utils/shortcuts.js` is the one list the bindings, the palette's hints and the sheet read. **Also**: New area and New board open from anywhere as app overlays; New tracker takes `?kind=` for every kind; a sheet's body that scrolls with nothing in it to Tab to is a Tab stop (`ui/Sheet`; axe's scrollable-region rule failed on both new sheets until it was); `ui/Kbd`'s `always`, four line icons. **Merged with `main` on the way** (#218, #219): a key or the palette opening a page under You tells it where it was opened from, as #219's movers do (`nav.js#goPlace`), so `G` then `N` on Home shows "‹ Home" and keeps Home lit. Then #220 (Support the app) merged minutes after this went up, and was merged in too: the sidebar has both Search and the Support link, and both sets of overlays. Together they made the gallery's 600px sidebar frame scroll, and `check-controls` failed there (the account's focus ring cut off at the scrolled column's edge): the sidebar's column now keeps room for a ring where it scrolls (`scroll-padding-block`), which a short window needed whichever was drawn, and the gallery's frame is 700px so the fullest column draws whole (spec §10.53). Then #222 (group names) merged as well and was merged in: docs only, main's first and this after. Then #228 (speed, the second round) merged and was merged in: docs only again, and the launch it changed asks nothing of the palette, which reads no answer of the session's itself; `check-build` and every route were run again on the merged tree. The numbers were picked to skip what the two changes open that day held, and both landed as expected: #220 as D-47, spec §10.52 and I-146, #222 as D-48 and Phase 23. **Checked**: `check-palette` 262 (new), `check-shell` 1,250 (59 of them these: chords, sequences, the overlays, the places and their way back), `check-names` 1,322, `check-you` 79, `check-tracker-form` 1,549, `check-trackers` 915, `check-welcome` 669, `check-account-deletion` 146, `check-tokens` 520, `check-selectors`, `check-controls` 322, `check-build` 88, `npm run build`; the iOS data exporter wrote nothing. In the harness (Chromium, so `Ctrl K`): the palette on Home, on a tracker's page and searching, in both themes at desktop, phone and 800px; every kind of row run (a page, Log Water's sheet, New tracker on a kind and on a workout, New area, New board, the theme, a people search with `--social`); `G` then `T`, `S` and `N`; `L`, `E`, `H` on Run's page; `/` on Home and on Trackers; Keyboard shortcuts from `?` and from Settings with single keys off; neither sheet in a flow or signed out; `--axe` on both sheets at both sizes and themes with no violation, a Tab walk on each and on Home's sidebar; and every route (80, desktop and phone) landing on its screen before and after the merge. `/app.js` is 8 kB larger (1,253 kB; the palette's own chunk is 19 kB, loaded when it opens). **Not checked**: a Mac (`⌘` is asserted, not seen), Safari, Firefox, a screen reader, a real account. **Open**: no way in on a phone (P24.5, the owner's), the iOS app (P24.6), P24.7 and P24.8. |

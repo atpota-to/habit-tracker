@@ -2143,7 +2143,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 149 (I-1 to I-149), each with its options, the
+`00-conventions.md` §8 lists 150 (I-1 to I-150), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2152,7 +2152,7 @@ Trackers tab opens on the board, as the web's, C-307) and I-138 (an iPad's
 loading screen keeps its sidebar, C-308) by asking for both. Everything else
 stands on its default until you answer. These matter most:
 
-- **I-149 What the web's consistency pass changed in how things are drawn**
+- **I-150 What the web's consistency pass changed in how things are drawn**
   (web plan P7.10, 2027-01-01): an audit of the web's screens, and twelve
   drawings changed there that the app doesn't have: a yes/no's row button,
   the tracker's emoji in Home's chips, the week's rows, the iPad check-in's
@@ -3673,7 +3673,13 @@ What the research could not confirm without Xcode, and what the build found:
   - Checked on Linux: `swift test --filter 'AtGroup|PreviewGroup'`, 350 tests in 29 suites, all passing. No file of
     the app itself changed. Nothing was built with Xcode, run or seen.
   - `export-trackerkit-data.mjs` was run and wrote nothing (135 files). The next free numbers: C-311 and I-147.
-- 2027-01-01 (Linux cloud session, no Xcode), the web's consistency pass (web plan P7.10, web spec §10.55):
+- 2027-01-01 (Linux cloud session, no Xcode), the web's Support sheet has a button for each plan (web plan P18.9, D-47's 7 and 8):
+  - On the owner's phone the yearly plan sat under the fold of the web's sheet, so its plans are now two buttons in
+    the sheet's foot, each saying its price, where there was a radio group over one button. Not carried, and no new
+    question: the app's sheet is StoreKit's, and I-146 stands as it was. `00-conventions.md`'s front matter and 24
+    §8.3's note say it where they quote the web.
+  - No exporter reads `utils/supportPitch.js`, so none was run. No Swift changed, and nothing was compiled or run.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's consistency pass (web plan P7.10, web spec §10.56):
   - The owner asked for a design audit of the web across its screens, then for its High and Medium findings to be
     mended. 19 were, on the web.
   - Carried, in TrackerKit: a custom colour too near the page is drawn a shade off it in that theme
@@ -3685,7 +3691,7 @@ What the research could not confirm without Xcode, and what the build found:
   - Ported as numbers alone, after `ContrastTests` and `DesignMetricsTests` caught them missing from the tables:
     `NeutralTokens.sunkenEdge` (`--sunken-edge`), `DesignMetrics.Space.subMax` (`--sub-max`) and
     `DesignMetrics.hintW`, `hintH` (`--hint-w`, `--hint-h`). No view reads them.
-  - Not carried: twelve drawings, listed in I-149 (default: left as they are until they can be built and seen on a
+  - Not carried: twelve drawings, listed in I-150 (default: left as they are until they can be built and seen on a
     Mac). 11 §2.7 says the web's strip no longer goes to the top on a page with its own foot; 10 has the three
     tokens' rows.
   - Checked on Linux: `swift test --package-path ios/Packages/TrackerKit`, the whole suite, passing but the four
@@ -3694,4 +3700,4 @@ What the research could not confirm without Xcode, and what the build found:
     Mac: Home's rows for a rating and a notes tracker (the button says Rate, Note, and is named "Rate Mood"), a
     counter that adds 250 (`+250`), and the board's group heading once a check-in is done.
   - `export-trackerkit-data.mjs` and `export-tokens.mjs` were run (`limits.json`, `custom-colours.json`,
-    `NeutralTokens.swift` written). The next free numbers: C-313 and I-150.
+    `NeutralTokens.swift` written). The next free numbers: C-313 and I-151.

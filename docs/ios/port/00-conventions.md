@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-149; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-150; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -26,8 +26,9 @@ splash, I-143 that of a private space in the web's first run, I-144 that
 of the badge beside your name, I-145 that of the web's pages under You
 going back to where they were opened, I-146 that of the web's Support
 card, priced sheet and supporter badge, I-147 that of the web's Search
-and commands, I-148 that of what the web's private space keeps and
-I-149 that of the web's consistency pass (all eight 2027-01-01). The build
+and commands, I-148 that of what the web's private space keeps,
+I-149 that of the web's Trends and Insights and I-150 that of the web's
+consistency pass (all nine 2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
@@ -475,10 +476,11 @@ interval, count, taxIncluded }` or null, read from Stripe by the backend
 (`backend/lib/stripe.js#planPrices`), and the web's sheet is a pitch: its
 first words (`Ethogram is paid for by the people who use it, not by ads or
 by selling your data.`), what is free as the trackers in use, what support
-gives as ticked lines with a preview of your name wearing the badge, the two
-plans as a radio group with their prices (`$5 a month`, `$50 a year`, `2
-months free`), one line about stopping and tax, and one button (`Support for
-$5 a month`). The rules and words are the new `src/utils/supportPitch.js`
+gives as ticked lines with a preview of your name wearing the badge, and in
+the sheet's foot a button for each plan that says what pressing it costs
+(`Support for $5 a month`, the primary; `Support for $50 a year` over `2
+months free`; two buttons since the web's P18.9, 2027-01-01, a radio group
+over one button before it), then one line about stopping and tax. The rules and words are the new `src/utils/supportPitch.js`
 (pure; `scripts/check-support.mjs`); `utils/limits.js#supportWords` and
 `withoutSupportWords` answer as they did, so `Fixtures/limits.json` holds,
 but the web's sheet no longer prints them (24 §8.3 quotes them as the web's,
@@ -528,7 +530,38 @@ keyboard matter with no counterpart in 10. `utils/palette.js` and
 `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed:
 the session was on Linux and compiled nothing.
 
-**The web's consistency pass (2027-01-01; web spec §10.55).** An audit of
+**Trends and Insights (2027-01-01; web D-51, plan Phase 26).** Not carried
+(I-149). On the web a tracker's page has a Trends section under its head
+(the figures for a range, a chart with an axis, the picked bar in words), a
+month shaded by how much each day held, and the days of the week against
+each other, on someone else's tracker too (public values only); Trackers
+has a third view, Insights, at `/trackers/insights` (a period, a scope,
+three figures, What changed, Your week); and a challenge's
+page says How it’s going before its standings, whose rows say where they
+stand against the pace (web spec §6 "Trends and Insights", §10.55). Nothing
+is stored and nothing on the server changed. The app's screens are as they
+were. What the specs quote that changed: (1) `/insights` and `/insights/*`
+redirect to `/trackers/insights`, where they went to the board (11's route
+table, 12 §1's); (2) the Trackers switch reads `List | Board | Insights`
+and the three are each other's view (`pageTransition.js`'s `swap`; 11, 12
+§1.3); (3) Home's `This week` card's action is `Insights`, to Insights on
+this week, where it read `All trackers` (11 §10's card; 12 §1.2's list of
+`TRACKERS_PATH` links); (4) an area's More has `See insights` before `Open
+on Trackers` (12's area page); (5) a tracker's month is a shaded calendar
+where the tracker has amounts (`ui/charts/MonthHeat`), a yes or no and the
+inspector keeping the ticked one; (6) `groups.js#boardRows` takes `notes`
+in its options and puts `note` on a row, and `ui/Standings` draws it under
+the figure; `groups.js` also exports `readsAsTime`, `countsWhole` and
+`targetNumber`; (7) new pure modules `utils/trend.js`, `utils/insights.js`
+and `utils/challengeLines.js` (asserted by `scripts/check-insights.mjs`),
+`app/nav.js#INSIGHTS_PATH` and `insightsPath`, and the tokens
+`--dur-chart` and `--chart-stagger`. Called as the app's ports are (no
+`notes`), `boardRows` answers what it did: `export-trackerkit-data.mjs`,
+`export-tokens.mjs` and `export-collation.mjs` were run with Node 22 and
+wrote nothing. No Swift changed: the session was on Linux and compiled
+nothing.
+
+**The web's consistency pass (2027-01-01; web spec §10.56).** An audit of
 every web screen in both themes and sizes, and its 3 High and 16 Medium
 findings mended. Three things are carried, each in TrackerKit and tested on
 Linux. (1) A custom colour too near the page is drawn a shade off it in
@@ -546,7 +579,7 @@ yet. Three tokens are new in `tokens.css` and ported as numbers alone:
 `--sunken-edge` (`NeutralTokens.sunkenEdge`), `--sub-max`
 (`DesignMetrics.Space.subMax`) and `--hint-w`, `--hint-h`
 (`DesignMetrics.hintW`, `hintH`). The rest of the pass is how the web
-draws things and is not carried (I-149, which lists it).
+draws things and is not carried (I-150, which lists it).
 `export-trackerkit-data.mjs` and `export-tokens.mjs` were run and their
 output committed (`limits.json`, `custom-colours.json`,
 `NeutralTokens.swift`). The Swift was edited on Linux: the package's whole
@@ -3670,7 +3703,10 @@ under "You" at the end.
 **Raised by the web's D-50 (2027-01-01): I-148**, under "The private space"
 at the end.
 
-**Raised by the web's consistency pass (2027-01-01): I-149**, under "The
+**Raised by the web's Trends and Insights (2027-01-01): I-149**, under
+"Trends and Insights" at the end.
+
+**Raised by the web's consistency pass (2027-01-01): I-150**, under "The
 consistency pass" at the end.
 
 **Copy, identity, accounts**
@@ -4854,9 +4890,32 @@ consistency pass" at the end.
   the store's load, the outbox's moves and three screens change together.
   Until then (a). Touches 01, 02, 03, 04, 11, 12, 13.
 
-**The consistency pass** (web spec §10.55, 2027-01-01)
+**Trends and Insights** (web D-51, plan Phase 26, 2027-01-01)
 
-- **I-149 What the web's consistency pass changed in how things are
+- **I-149 Trends on a tracker, Insights, and a challenge's lines.** On the
+  web since 2027-01-01 (the owner asked for it there, from a mock-up): a
+  chart with an axis and ranges on every tracker's page, a month shaded by
+  amount, the days of the week, Insights as a third view in Trackers, and
+  everyone's running totals against the pace on a challenge. The app has
+  the board's tiles, a tracker's ticked month and the standings, as the web
+  had. Options: (a) left so; (b) the port: `trend.js`, `insights.js` and
+  `challengeLines.js` to TrackerKit with fixtures from an exporter (the
+  cases of `scripts/check-insights.mjs`), then the charts in Swift Charts
+  (a bar or line mark with a rule mark for the goal, a selection the
+  readout follows; the shaded month and the week grid as grids of
+  rectangles), a third segment in Trackers' switch with its scene state
+  (C-307), the Trends sections on `TrackerScreen` and the remote tracker,
+  and the lines on `ChallengeScreen`; the widgets unchanged. **Default:
+  (a)**, until it can be built and seen on a Mac; once it is, (b), so a
+  tracker's page says the same in both apps. Until then `/insights` goes
+  to the board in the app, as it did on the web (`Paths.redirect`), and
+  what the app opens for `/trackers/insights`, an address it has no view
+  for, has not been run: it is under Trackers by `tabForPath`, and should
+  open the board. Touches 05, 10, 11, 12, 13.
+
+**The consistency pass** (web spec §10.56, 2027-01-01)
+
+- **I-150 What the web's consistency pass changed in how things are
   drawn.** The web was audited screen by screen and mended where two
   screens drew the same thing two ways. What follows is the web's since
   2027-01-01 and not the app's; each is a drawing, none changes a record,
@@ -4900,7 +4959,7 @@ consistency pass" at the end.
   the app. Recommended order once it can: (10) and (12), which say
   something the app doesn't; (1) and (2), which a person meets on every
   screen; (8); then the rest. (11) is the owner's to confirm on the web
-  first (web spec §10.55 says how to take it back). Touches 10, 11, 12, 13.
+  first (web spec §10.56 says how to take it back). Touches 10, 11, 12, 13.
 
 **Numbers that name no question**
 
@@ -4914,15 +4973,15 @@ consistency pass" at the end.
 
 ## Review notes
 
-**The web's consistency pass (2027-01-01; web spec §10.55).** The front
-matter says what the web changed and the three things carried. §8: I-149
+**The web's consistency pass (2027-01-01; web spec §10.56).** The front
+matter says what the web changed and the three things carried. §8: I-150
 new, with the twelve drawings not carried (written as I-146, then I-147,
-then I-148: `main` gave each away while this was built, to the Support
-card, to Search and commands and to what the private space keeps, so it was
-renumbered at each merge). `export-trackerkit-data.mjs` and
-`export-tokens.mjs` were run. The package's suite was run on Linux; the
-app's three touched files were only parsed. The next free numbers are 313
-for a ruling and 150 for an owner question.
+I-148 and I-149: `main` gave each away while this was built, to the Support
+card, to Search and commands, to what the private space keeps and to Trends
+and Insights, so it was renumbered at each merge).
+`export-trackerkit-data.mjs` and `export-tokens.mjs` were run. The package's
+suite was run on Linux; the app's three touched files were only parsed. The
+next free numbers are 313 for a ruling and 151 for an owner question.
 
 **What else the private space keeps (2027-01-01; web D-50).** The front matter
 says what the web changed and what was carried. §7: C-312 new; §8: I-148 new. 01

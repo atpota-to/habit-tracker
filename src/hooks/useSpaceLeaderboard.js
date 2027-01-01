@@ -3,6 +3,7 @@ import { useAuth } from './useAuth.js'
 import { useMinute } from './useMinute.js'
 import { loadSpaceFieldShared } from './useSpaceField.js'
 import { challengeProgressFor, rankParticipants } from '../utils/challenge.js'
+import { linesMeasure, memberDays } from '../utils/challengeLines.js'
 import { dayKey } from '../utils/dates.js'
 import { substrateOf } from '../constants/kinds.js'
 import { deriveGoalStatus } from '../utils/goals.js'
@@ -112,6 +113,9 @@ export function useSpaceLeaderboard(challenge) {
     if (!space || !uri || !challenge?.value) return []
     const score = (tracker, entries) =>
       tracker ? challengeProgressFor(challenge.value, { ...tracker, substrate }, entries || [], { substrateOf, deriveGoalStatus }) : null
+    // Each member's days, for the challenge's lines (D-51); null where they can't be read.
+    const measure = linesMeasure(challenge.value, { space: true })
+    const daysOf = (tracker, entries) => (tracker && measure ? memberDays(challenge.value, { ...tracker, substrate }, entries || [], measure) : null)
     const byUri = new Map((field?.trackers || []).map((t) => [t.uri, t]))
     // Once the store has loaded, it is the word on your own place: the field
     // may not have caught up with a join, a leave or a log on this device.
@@ -125,6 +129,7 @@ export function useSpaceLeaderboard(challenge) {
           displayName: p.value?.displayName || null,
           trackerUri: p.value?.tracker || null,
           status: tracker ? score(tracker, field.entriesByTracker[tracker.uri]) : null,
+          days: tracker ? daysOf(tracker, field.entriesByTracker[tracker.uri]) : null,
         }
       })
     if (local && mine && field) {
@@ -133,6 +138,7 @@ export function useSpaceLeaderboard(challenge) {
         displayName: mine.value?.displayName || null,
         trackerUri: mine.value?.tracker || null,
         status: score(myTracker, myEntries),
+        days: daysOf(myTracker, myEntries),
       })
     }
     return rankParticipants(out)

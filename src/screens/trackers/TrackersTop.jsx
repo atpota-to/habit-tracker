@@ -1,9 +1,11 @@
-// The top of both Trackers screens (D4, D5, DD3): the title with Search and
-// New on a phone (the search field opens under the title), or the search
-// field and the List | Board switch beside the title on desktop (New is the
-// sidebar's). The phone's switch sits under the title, across the width.
-// PastLimitNote is what both say once, over their trackers, while some are
-// read only past the free limit (D-43): how many, why, and Support the app.
+// The top of the Trackers screens (D4, D5, DD3; Insights, D-51): the title
+// with Search and New on a phone (the search field opens under the title),
+// or the search field and the List | Board | Insights switch beside the
+// title on desktop (New is the sidebar's). The phone's switch sits under
+// the title, across the width.
+// PastLimitNote is what the list and the board say once, over their
+// trackers, while some are read only past the free limit (D-43): how many,
+// why, and Support the app.
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, IconButton, Icons, SearchField } from '../../ui'

@@ -60,6 +60,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-47 | Support the app: where it is, its price and what its sheet says | You, Settings, the sidebar, the Support sheet, the backend's status | asked for by the owner; the numbered details are defaults |
 | D-48 | What a group may not be called under our domain | New group, a group's edit, `group-host/`, the backend | asked for 2027-01-01; the rules and numbers are defaults |
 | D-49 | Search and commands, and a fuller set of keys | the shell, the sidebar, a tracker's page, Settings' Keyboard shortcuts | decided by the owner's ask 2027-01-01; the numbered details are defaults |
+| D-51 | Insights: trends on every tracker, a third view in Trackers, and a challenge's lines | a tracker's page, Trackers, a challenge's page, Home, an area | **decided** 2027-01-01, from a mock-up; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -1719,10 +1720,15 @@ you hover or tap on a badge it brings up a sheet with the details".
    supporting removed ads; nobody is shown one, so ads are never up front and
    never among what support gives. The promise is the privacy policy's, and a
    check holds the two together.
-7. **Monthly is chosen first**, and a year says what it saves ("2 months
-   free", "Save 14%") only where it does.
-8. **One button that names its price**, "Support for $5 a month", and no Not
-   now: the sheet closes by its X, as every sheet does.
+7. **A button for each plan, each naming its price**, in the sheet's foot:
+   "Support for $5 a month", the primary, and under it "Support for $50 a
+   year", which says what a year saves ("2 months free", "Save 14%") only
+   where it does. A press goes straight to Checkout. The first build had the
+   plans as a radio group over one button; on the owner's phone the yearly
+   plan sat under the fold of the sheet and was never seen, and the owner
+   asked for two buttons instead (2027-01-01).
+8. **Monthly is the primary**, the smaller ask, and there is no Not now: the
+   sheet closes by its X, as every sheet does.
 9. **The plain symbol for every reader** ("$5" in the UK too), since the plans
    have one price in one currency and Checkout names it before anyone pays.
 10. **The badge's mark** is a seal with a heart cut out of it, in ink (people
@@ -1918,3 +1924,83 @@ what you skip. The times you set aren’t public."), and everything on the list 
 (iOS spec 00, I-148). The words have had no owner review. A group's trackers still
 have no check-in, clock or board. No XP comes from a private check-in, which never
 earned any, nor from private trackers on the board others see (D-46).
+
+---
+
+## D-51 · Insights: trends on every tracker, a third view in Trackers, and a challenge's lines
+
+**Question.** The owner asked what the app had for insights and analytics
+(2027-01-01). The answer was little: board tiles with a week's small chart,
+custom boards of five chart types, a tracker's month of ticks, and `/insights`
+redirecting to the board. No chart had an axis, nothing compared one period
+with another, and nothing read across trackers. Where should richer charts
+live, and how are they reached, given that they must hold for public
+trackers, private ones, groups, challenges and spaces?
+
+A mock-up drew three places (the tracker's own page, a view of everything,
+and a challenge or group) on seven boards, and the owner picked from it.
+
+**Decided (2027-01-01, the owner: "go with the third view in trackers. Trends
+on someone else's tracker page is good, and seen together is good.").**
+
+1. **Trends on every tracker's page.** Under the head: the figures for a
+   range (4 weeks, 3 months, 1 year, All, each offered once it shows more
+   than the one before), one chart with an axis (bars for what adds up, a
+   line for readings) against the goal, a limit or the average as one dashed
+   line, and the picked bar or point in words. The month's calendar is
+   shaded by how much each day held, and the days of the week are set
+   against each other. A project has steps, not days, and draws none.
+2. **On someone else's tracker too**, from what that person made public:
+   never a private column, never a value kept off their profile.
+3. **Insights is a third view in Trackers**, List · Board · Insights, at
+   `/trackers/insights`. Not a fifth place: the tab bar stays four. The old
+   `/insights` address, which went to the board, goes there.
+4. **What Insights holds.** A period (week, month or year, and the ones
+   before it) and a scope (Everything, an area, a check-in, or Just you: the
+   trackers in your private space). Three figures (days you logged, goals on
+   pace, check-ins done), **What changed** (each tracker against the period
+   before, up to the same day, with the two running lines) and **Your
+   week** (how often each weekday held something, the last 12 weeks).
+5. **Seen together is out for now** (the owner, 2027-01-01, once it was
+   built: "lets remove seen together for now"). It set one tracker's days
+   against days with and without another, always saying that they move
+   together, never that one causes the other, and nothing until each side
+   had 5 days. Insights doesn't have it and nothing links to it; bringing
+   it back is plan P26.8.
+6. **A challenge says how it's going.** Everyone's running total since its
+   first day, yours in its colour and the others in grey, against the even
+   pace to the target. The standings say where each row stands against that
+   pace. A private group's challenge also says what the totals come to and
+   who logged on each day this week.
+7. **Nothing is stored and nothing new is sent.** Every figure is worked out
+   on the device from records it already reads: no lexicon, no collection,
+   no SQL, no consumer change. Only you see Insights. Your private trackers
+   and private columns count there, marked with the lock. Someone else's
+   trend and a public challenge's lines read public values only; a group's
+   lines are its members'. A read that failed is never drawn as a zero or a
+   flat line. Wherever a space is mentioned, the not-encrypted sentence
+   (D-8) is there once.
+
+**Details that are defaults** (built this way; say if one should change):
+
+- The scope is a Select on both sizes (the mock-up drew chips on desktop),
+  since areas and check-ins can be many.
+- Home's This week card links to Insights on this week, where it said All
+  trackers (the tab bar already goes there).
+- An area's insights are in its More menu, See insights.
+- A tracker's Trends has one way on, for your own tracker: **Keep on a
+  board** (the one step that writes: the trend as a chart on a board, D-4).
+  Compare in Insights, which opened Seen together on that tracker, went
+  with it.
+- A public challenge draws you and its seven leaders, and says how many more
+  are in the standings. Lines are drawn for a total and for days logged; a
+  group draws them for a total. An average, a limit, a range, a group's
+  streak and a project draw none.
+- A weekday is named the fullest or the thinnest only once there are three
+  weeks to go by, and only where the grid shades the two differently.
+
+**Not decided here.** The iOS app doesn't carry any of this yet (iOS spec 00,
+I-149). Insights for someone else's whole profile, and a group's own page of
+charts beyond its challenges, were not asked for and are not built.
+
+Built on the web as P26.1 to P26.5; spec §6 "Trends and Insights", §10.55.

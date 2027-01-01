@@ -276,8 +276,8 @@ for the chart lexicon) and, in that account's repo, a
 writes those and every other lexicon: run it with no flag to see what would
 change, and with `--publish` and the account's app password in
 `ETHO_GRAM_PASSWORD` to write. They were published on 2026-12-27, to
-`did:plc:t6nrcpfchakxdkz7zzeahgkd`. Run it again after any change to
-`lexicons/`.
+`did:plc:t6nrcpfchakxdkz7zzeahgkd`. A change to `lexicons/` is published from
+`main` by `.github/workflows/lexicons.yml` (`docs/SETUP.md` §7).
 
 After turning the flag on, start a sign-in at a real host (pds.atpota.to and
 bsky.social) before telling anyone: a host that refuses the words says so at
@@ -991,9 +991,10 @@ person, with their own session (`backend/lib/push.js#readPrivateRecord`). One th
 public setup doesn't list and the private one can't say isn't reminded about that
 time, and its schedule stays.
 
-**Deploy.** Publish the lexicons (`docs/SETUP.md`): the `app.ethogram.personal`
-declaration, `app.ethogram.privateSettings`, and the changed `preferences` and
-`checkins`. Nothing in Supabase, and the consumer sees none of it.
+**Deploy.** Done on 2027-01-01: the lexicons are published (`docs/SETUP.md`), the
+`app.ethogram.personal` declaration, `app.ethogram.privateSettings`, and the
+changed `preferences` and `checkins`. Nothing in Supabase, and the consumer sees
+none of it.
 
 **Not met yet.** No real host: everything above was checked against fakes.
 

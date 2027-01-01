@@ -41,11 +41,11 @@ import useIsoLayoutEffect from '../ui/useIsoLayoutEffect.js'
 import { useSync } from '../state/syncStore.js'
 import { isPeopleTab, profileTab } from '../utils/friendsProfile.js'
 import { isUpdateAnnounced, subscribeUpdateGate } from '../utils/updateGate.js'
-import { BOARD_PATH, FRIENDS_PATH, GROUPS_PATH, HOME_PATH, LIST_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, YOU_PATH, flowOf, publicPageOf, recordKind, useGoBack } from './nav.js'
+import { BOARD_PATH, FRIENDS_PATH, GROUPS_PATH, HOME_PATH, INSIGHTS_PATH, LIST_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, YOU_PATH, flowOf, publicPageOf, recordKind, useGoBack } from './nav.js'
 import { FocusScreen } from './FocusLayout.jsx'
 import { useShortcuts } from './keyboard.js'
 import { Screen, ScreenHeader } from './Screen.jsx'
-import { AreaBoot, BoardBoot, FriendsBoot, HomeBoot, ProfileBoot, RecordBoot, SubBoot, TrackersBoot, YouBoot } from './BootPlaces.jsx'
+import { AreaBoot, BoardBoot, FriendsBoot, HomeBoot, InsightsBoot, ProfileBoot, RecordBoot, SubBoot, TrackersBoot, YouBoot } from './BootPlaces.jsx'
 import { holdSplash, setSplashWords } from './splash.js'
 import { UPDATING_WORDS } from './syncWords.js'
 import s from './BootScreen.module.css'
@@ -55,8 +55,8 @@ const OFFLINE = {
   text: 'Your trackers load as soon as you’re back online.',
 }
 
-// The four places (Trackers' board and its list), each its own shape.
-const PLACES = { [HOME_PATH]: HomeBoot, [BOARD_PATH]: BoardBoot, [LIST_PATH]: TrackersBoot, [FRIENDS_PATH]: FriendsBoot, [YOU_PATH]: YouBoot }
+// The four places (Trackers' board, its list and Insights), each its own shape.
+const PLACES = { [HOME_PATH]: HomeBoot, [BOARD_PATH]: BoardBoot, [LIST_PATH]: TrackersBoot, [INSIGHTS_PATH]: InsightsBoot, [FRIENDS_PATH]: FriendsBoot, [YOU_PATH]: YouBoot }
 
 /**
  * The address's shape: a flow's ('checkin', 'summary', 'form'), or the page

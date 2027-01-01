@@ -1,0 +1,387 @@
+/* Trackers, Insights (D-51; spec §6 "Trends and Insights"). Cards on the
+   page: three figures, What changed, Your week. One column on a phone; from
+   1000px the figures run across and, where there is room, What changed sits
+   beside Your week. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+/* ---- the tools: what is shown, which period, how long a period ---------- */
+
+.tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s-2);
+  row-gap: var(--s-2);
+  margin: 6px -4px 0 6px;
+  min-height: var(--target);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 2px;
+}
+
+.stepper [aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.periodLabel {
+  min-width: 84px;
+  text-align: center;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-heavy);
+  white-space: nowrap;
+}
+
+.kinds {
+  grid-column: 1 / -1;
+}
+
+/* ---- the three figures -------------------------------------------------- */
+
+.tiles {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s-3);
+  padding: 14px var(--s-4);
+  border-radius: var(--r-card);
+  background: var(--sunken);
+  animation: rise var(--dur-card) var(--ease-out) both;
+  animation-delay: calc(var(--i) * 40ms * var(--motion-slide));
+}
+
+.tileLabel {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+}
+
+.tileValue {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 30px;
+  font-weight: var(--fw-heavy);
+  white-space: nowrap;
+}
+
+.tileNote {
+  grid-column: 1;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--dim);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(calc(6px * var(--motion-slide)));
+  }
+}
+
+/* ---- the cards ---------------------------------------------------------- */
+
+.columns,
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.card {
+  min-width: 0;
+  animation: rise var(--dur-card) var(--ease-out) both;
+  animation-delay: calc(120ms * var(--motion-slide));
+}
+
+.side .card {
+  animation-delay: calc(180ms * var(--motion-slide));
+}
+
+/* What changed: the key to the two lines. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--s-4);
+  row-gap: 2px;
+  margin: 2px 6px var(--s-2);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendLine {
+  width: 16px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+
+.legendLine[data-which='before'] {
+  height: 1.5px;
+  background: var(--faint);
+  opacity: 0.55;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.row + .row {
+  box-shadow: 0 -1px 0 var(--rule);
+}
+
+.rowLink {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 64px minmax(52px, auto);
+  grid-template-areas:
+    'icon name spark figure'
+    'icon change change change';
+  align-items: center;
+  column-gap: var(--s-3);
+  min-height: 64px;
+  margin: 0 -8px;
+  padding: 8px;
+  border-radius: 16px;
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--dur-quick) linear;
+}
+
+@media (hover: hover) {
+  .rowLink:hover {
+    background: var(--sunken);
+  }
+}
+
+/* On a phone the change's words run under the name, the line and the
+   figure, so they keep to one line; from 1000px they sit under the name. */
+.rowLink > :first-child {
+  grid-area: icon;
+}
+
+.rowText {
+  display: contents;
+}
+
+.rowName {
+  grid-area: name;
+  align-self: end;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-bold);
+}
+
+.rowNameWords {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mark {
+  flex: none;
+  color: var(--faint);
+}
+
+.rowChange,
+.rowText > :not(.rowName) {
+  grid-area: change;
+  align-self: start;
+}
+
+.rowChange {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--dim);
+}
+
+.rowSpark {
+  grid-area: spark;
+  align-self: end;
+  width: 100%;
+}
+
+.rowFigure {
+  grid-area: figure;
+  align-self: end;
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 4px;
+  justify-items: end;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rowValue {
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-heavy);
+}
+
+.rowUnit {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.quiet {
+  margin: var(--s-2) 6px var(--s-4);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  color: var(--dim);
+}
+
+.inlineAction {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Your week: a row's heading, its mark and its name. */
+.gridHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gridName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sentence {
+  margin: var(--s-3) 0 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+}
+
+.foot {
+  margin: var(--s-2) 6px 0;
+  max-width: 64ch;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--faint);
+}
+
+@media (min-width: 1000px) {
+  .page {
+    gap: var(--s-5);
+  }
+
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+    margin: 0;
+  }
+
+  .stepper {
+    margin-left: auto;
+  }
+
+  .kinds {
+    flex: none;
+  }
+
+  .tiles {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--s-4);
+  }
+
+  .tile {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    row-gap: 2px;
+    padding: var(--s-5);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--fill-2);
+  }
+
+  .tileLabel {
+    color: var(--dim);
+  }
+
+  .tileValue {
+    grid-row: auto;
+    grid-column: 1;
+    margin: 2px 0;
+    font-size: 34px;
+    line-height: 38px;
+  }
+
+  .rowLink {
+    grid-template-columns: auto minmax(0, 1fr) 112px minmax(64px, auto);
+    grid-template-areas:
+      'icon name spark figure'
+      'icon change spark figure';
+    column-gap: var(--s-4);
+  }
+
+  .rowSpark {
+    align-self: center;
+  }
+
+  .rowFigure {
+    align-self: center;
+    display: grid;
+    justify-items: end;
+    gap: 0;
+  }
+
+  .columns,
+  .side {
+    gap: var(--s-5);
+  }
+}
+
+/* Room for two columns: What changed beside the week. */
+@media (min-width: 1240px) {
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}

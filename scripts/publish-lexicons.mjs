@@ -6,10 +6,11 @@
 //   node scripts/publish-lexicons.mjs            what would change; no sign-in
 //   node scripts/publish-lexicons.mjs --publish  write it, then read it back
 //
-// --publish signs in with an app password from ETHO_GRAM_PASSWORD, which is
-// never printed. A schema already published word for word is left alone, and
-// one published here that has no file any more is named, never deleted. Behind
-// a proxy, run it with NODE_USE_ENV_PROXY=1.
+// .github/workflows/lexicons.yml runs the second on every push to main that
+// changes one. --publish signs in with an app password from
+// ETHO_GRAM_PASSWORD, which is never printed. A schema already published word
+// for word is left alone, and one published here that has no file any more is
+// named, never deleted. Behind a proxy, run it with NODE_USE_ENV_PROXY=1.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -72,9 +73,9 @@ for (const id of before.keys()) if (!records.some((r) => r.id === id)) console.l
 console.log(`${records.length} files, ${todo.length} to write`)
 
 if (publish && todo.length) {
-  const password = process.env.ETHO_GRAM_PASSWORD
+  const password = process.env.ETHO_GRAM_PASSWORD?.trim()
   if (!password) {
-    console.error('ETHO_GRAM_PASSWORD is not set here, so nothing was written.')
+    console.error('ETHO_GRAM_PASSWORD is not set here, so nothing was written (docs/SETUP.md §7).')
     process.exit(1)
   }
   const session = await call(xrpc('com.atproto.server.createSession'), {

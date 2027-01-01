@@ -49,11 +49,14 @@ below.
 - **The sheet**: "Ethogram is paid for by the people who use it, not by ads
   or by selling your data.", what is free (the same slots and line), what
   support gives as ticked lines with a preview of your name wearing the
-  badge, the plans as a radio group with their prices (Monthly chosen first;
-  Yearly says how many months it saves when it saves one or more), a line
-  about stopping and tax, and one button, "Support for $5 a month". Patreon
-  is a quiet link under it. A supporter's sheet is as it was: thanks, and
-  Manage.
+  badge, and in the sheet's foot, always in view, a button for each plan
+  that says what pressing it costs: "Support for $5 a month", the primary,
+  and "Support for $50 a year", which says how many months a year saves
+  when it saves one or more; then a line about stopping and tax. A press
+  goes straight to Checkout. (The plans were first a radio group over one
+  button; on a phone the yearly one sat under the fold and wasn't seen.)
+  Patreon is a quiet link under the card. A supporter's sheet is as it was:
+  thanks, and Manage.
 - **The prices are Stripe's own.** `/api/stripe/status` answers `prices: {
   monthly?, yearly? }`, each `{ amount, currency, interval, count,
   taxIncluded }`, read from the two configured prices

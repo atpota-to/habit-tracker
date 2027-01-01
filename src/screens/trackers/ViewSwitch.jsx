@@ -1,4 +1,4 @@
-// The List | Board switch at the top of Trackers (spec §5 Segmented, the nav
+// The List | Board | Insights switch at the top of Trackers (spec §5 Segmented, the nav
 // kind: links with aria-current). Across the width under the title on a phone
 // (D4, D5), sized to its words in the header on desktop (DD3).
 //
@@ -10,7 +10,7 @@
 import { forwardRef, useEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Segmented } from '../../ui'
-import { BOARD_PATH, LIST_PATH } from '../../app/nav.js'
+import { BOARD_PATH, INSIGHTS_PATH, LIST_PATH } from '../../app/nav.js'
 
 const ARMED_MS = 5000
 let armedAt = 0
@@ -61,6 +61,7 @@ export default function ViewSwitch({ value, stretch = false, search = '', classN
         items={[
           { value: 'list', label: 'List', href: `${LIST_PATH}${q}` },
           { value: 'board', label: 'Board', href: `${BOARD_PATH}${q}` },
+          { value: 'insights', label: 'Insights', href: `${INSIGHTS_PATH}${q}` },
         ]}
       />
     </div>
