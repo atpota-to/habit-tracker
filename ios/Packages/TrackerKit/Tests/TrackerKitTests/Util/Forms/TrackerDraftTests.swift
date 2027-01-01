@@ -314,7 +314,7 @@ import Testing
     /// Every preset in the catalogue, on both systems (section 2.33.4).
     @Test func everyPresetWritesWhatTheWebWrites() throws {
         let (now, order, presets) = try Self.presetFixture()
-        #expect(order.count == 77)
+        #expect(order.count == 159)
         for id in order {
             let preset = try #require(OnboardingPresets.preset(id))
             let want = try #require(presets[id]?.objectValue)
@@ -325,29 +325,45 @@ import Testing
         }
     }
 
-    /// A target set for a year from now is a plan from today (section 5.13.7):
-    /// its start and its finish are the local day's, at noon UTC.
+    /// A goal for the year is a plan from today to 31 December (D-60; section
+    /// 5.13.7): the share of the year's figure the rest of the year asks for,
+    /// its start and its finish the local day's, at noon UTC. In December it
+    /// is the whole figure by the end of next year.
     @Test(arguments: UnitSystem.allCases) func aPresetsPlanStartsToday(_ system: UnitSystem) throws {
         func goal(_ id: String, _ now: String) throws -> JSONObject? {
             let at = FormsFixture.at(now)
             let fields = Drafts.presetFields(OnboardingPresets.preset(id), now: at, system: system, cal: Self.cal)
             return fields?["goal"]?.objectValue
         }
-        func plan(_ target: Int, _ start: String, _ finish: String) -> JSONObject {
-            ["type": "reach", "basis": "value", "aggregation": "sum", "direction": "increase", "targetValue": .int(target),
-             "startDate": .string("\(start)T12:00:00.000Z"), "deadline": .string("\(finish)T12:00:00.000Z")]
+        func plan(_ target: Int, _ start: String, _ finish: String, fromStart: Bool = false) -> JSONObject {
+            var out: JSONObject = [
+                "type": "reach", "basis": "value", "aggregation": "sum", "direction": "increase", "targetValue": .int(target),
+                "startDate": .string("\(start)T12:00:00.000Z"), "deadline": .string("\(finish)T12:00:00.000Z"),
+            ]
+            // One that counts another app's records counts from its start.
+            if fromStart { out["countFrom"] = "start" }
+            return out
         }
-        let targets = ["parent-outings": 12, "student-books": 30, "cook-recipes": 24, "reader-books": 24, "film-count": 52]
-        #expect(Set(OnboardingPresets.order.filter { OnboardingPresets.preset($0)?.raw["goal"]?.objectValue?["dueInDays"] == 365 }) == Set(targets.keys))
-        for (id, target) in targets {
+        let yearly = OnboardingPresets.order.filter { OnboardingPresets.preset($0)?.raw["goal"]?.objectValue?["perYear"] != nil }
+        #expect(yearly.count == 35 && !OnboardingPresets.order.contains { OnboardingPresets.preset($0)?.raw["goal"]?.objectValue?["dueInDays"] != nil })
+        let targets = ["parent-outings": (12, false), "reader-books": (24, true), "film-count": (52, true)]
+        for (id, (target, fromStart)) in targets {
+            #expect(yearly.contains(id))
             let made = try #require(try goal(id, "2026-12-17T12:00:00Z"))
-            #expect(made == plan(target, "2026-12-17", "2027-12-17"), "\(id)")
+            #expect(made == plan(target, "2026-12-17", "2027-12-31", fromStart: fromStart), "\(id)")
             let t = FormsFixture.tracker(.number, id, ["inputMethod": "counter", "goal": .object(made)])
             #expect(GoalPace.hasPlan(t, cal: Self.cal))
         }
-        #expect(try goal("reader-books", "2026-12-17T23:30:00Z") == plan(24, "2026-12-17", "2027-12-17"))
-        // 00:30 on 1 July in London.
-        #expect(try goal("reader-books", "2026-06-30T23:30:00Z") == plan(24, "2026-07-01", "2027-07-01"))
+        #expect(try goal("reader-books", "2026-12-17T23:30:00Z") == plan(24, "2026-12-17", "2027-12-31", fromStart: true))
+        // 00:30 on 1 July in London: 184 of the year's 365 days are left.
+        #expect(try goal("reader-books", "2026-06-30T23:30:00Z") == plan(12, "2026-07-01", "2026-12-31", fromStart: true))
+        #expect(try goal("cook-recipes", "2026-06-30T23:30:00Z") == plan(12, "2026-07-01", "2026-12-31"))
+        // A distance is a round figure in the maker's own unit: 250 km, or 160 mi.
+        let run = try #require(try goal("fit-run", "2026-06-30T23:30:00Z"))
+        #expect(run["basis"] == "field" && run["key"] == "distance" && run["deadline"] == "2026-12-31T12:00:00.000Z")
+        #expect(run["targetValue"] == (system == .metric ? 250_000_000 : 257_495_040))
+        // 00:30 on New Year's Day: the whole of it, 500 km or 310 mi.
+        #expect(try goal("fit-run", "2027-01-01T00:30:00Z")?["targetValue"] == (system == .metric ? 500_000_000 : 498_896_640))
         let month = try #require(try goal("athlete-run", "2026-12-17T12:00:00Z"))
         #expect(month == ["type": "reach", "basis": "value", "aggregation": "sum", "direction": "increase", "targetValue": 100_000_000,
                           "period": "month", "scope": "current"])
@@ -381,13 +397,14 @@ import Testing
         plain.config.sport = "run"
         #expect(Self.built(plain)["sport"] == nil)
 
-        // The weight measures mass, so its total does too, and 10,000 kg is grams.
+        // The weight measures mass, so its total does too; it starts as three
+        // sessions a week, with no target on the total.
         for system in UnitSystem.allCases {
             let strength = Self.built(try draft("athlete-strength", system), system)
             let weight: JSONValue = ["key": "weight", "label": "Weight", "type": "number", "dimension": "mass", "unit": "g", "scale": 1]
             #expect(strength["fields"]?.arrayValue?.contains(weight) == true)
-            #expect(strength["rollups"] == [["key": "volume", "expr": "reps * weight", "label": "Volume", "dimension": "mass", "unit": "g"]])
-            #expect(strength["goal"]?.objectValue?["targetValue"] == 10_000_000)
+            #expect(strength["rollups"] == [["key": "volume", "expr": "sets * reps * weight", "label": "Volume", "dimension": "mass", "unit": "g"]])
+            #expect(strength["goal"] == ["type": "streak", "cadence": ["frequency": "weekly", "timesPerPeriod": 3]])
             #expect(strength["entryMode"] == nil && strength["sport"] == nil)
 
             let run = try draft("athlete-run", system)
@@ -434,12 +451,15 @@ import Testing
         #expect(fields["inputMethod"] == "composer")
     }
 
-    /// Running's own picks: the names stay as written, the figures read in
-    /// the owner's unit and store in metres.
+    /// Quick picks on a measured amount (none in the catalogue now: the Running
+    /// idea is a workout, D-60): the names stay as written, the figures read
+    /// in the owner's unit and store in metres.
     @Test func anIdeasPicks() throws {
-        let idea = try #require(FirstRunIdeas.ideas.first { $0.id == "idea:running" })
+        let raw = FormsFixture.object(#"{"id":"x-km","substrate":"number","inputMethod":"value","name":"Running","dimension":"distance","unit":"km","presets":[{"id":"easy","label":"5 km","value":5,"op":"set"},{"id":"long","label":"10 km","value":10,"op":"set"}]}"#)
+        let preset = try #require(OnboardingPreset(raw: raw))
+        #expect(!OnboardingPresets.order.contains { OnboardingPresets.preset($0)?.raw["presets"] != nil })
         for system in UnitSystem.allCases {
-            let d = try #require(Drafts.draftFromPreset(idea.preset, now: Self.t0, system: system, cal: Self.cal))
+            let d = try #require(Drafts.draftFromPreset(preset, now: Self.t0, system: system, cal: Self.cal))
             #expect(d.config.presets?.map(\.label) == ["5 km", "10 km"])
             if system == .metric {
                 #expect(d.config.presets?.map(\.value) == ["5", "10"])

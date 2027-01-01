@@ -154,7 +154,7 @@ Bookhive (`buzz.bookhive.book`) and films in Popfeed (`social.popfeed.feed.*`)
 are the person's own records in other apps, and stay as they do when such a
 tracker is deleted (D-31).
 
-So does feedback (D-60): what the person sent to the app's feedback board, and
+So does feedback (D-61): what the person sent to the app's feedback board, and
 their votes and replies there, are records in userinput.app's collections
 (`app.userinput.*`) in their repo, public and shown by any app that reads
 them. A piece of feedback or a reply is deleted from its own page, and the
@@ -1437,7 +1437,7 @@ rounded up; over 31,500, "about 2 days" (÷ 31,500).
 
 - "Posts you shared to Bluesky"
 - "Books in Bookhive and films in Popfeed" (with a tracker of either)
-- Web: "Feedback you sent, and your votes and replies there" (D-60: the
+- Web: "Feedback you sent, and your votes and replies there" (D-61: the
   feedback board's records are userinput.app's, `app.userinput.*`, in the
   account; each piece is deleted from its own page. The iOS app has no
   feedback board, 00 I-161)

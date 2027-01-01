@@ -422,7 +422,7 @@ Flags
   --access <mode>      this account keeps the list of people with full access (D-55; brings --stripe
                        granted unless it is given): list | alone (the only admin) | denied | fail.
                        With --social the people have faces and names: /settings/access
-  --feedback [mode]    the feedback board (D-60) over fake hosts: its records in the owner's, the
+  --feedback [mode]    the feedback board (D-61) over fake hosts: its records in the owner's, the
                        moderators' and the people's repos, the link index and the record cache
                        (feedback.mjs). Modes: open (the bare flag: a board with nine pieces of
                        feedback, the account one of the people), moderator, owner and setup (the
@@ -1800,7 +1800,7 @@ function allJobs(fixture, spaceFixture, social, feedback) {
     job('/notifications', 'notifications'),
     job('/achievements', 'achievements'),
     job('/leaderboard', 'leaderboard'),
-    // the feedback board and one piece of feedback (D-60; --all lights its fakes)
+    // the feedback board and one piece of feedback (D-61; --all lights its fakes)
     job('/feedback', 'feedback'),
     job(feedbackPath(feedback, 'clock'), 'feedback-item', { name: 'feedback-clock' }),
     // the flows (FocusLayout)

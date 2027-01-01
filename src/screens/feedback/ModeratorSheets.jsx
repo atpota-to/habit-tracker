@@ -1,4 +1,4 @@
-// The board's moderation sheets (D-60): a status with a note, for its owner
+// The board's moderation sheets (D-61): a status with a note, for its owner
 // and moderators, and who moderates, for its owner alone.
 //
 //   StatusSheet      the nine states as one select, and an optional note

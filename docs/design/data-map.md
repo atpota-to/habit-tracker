@@ -1319,7 +1319,12 @@ Then the Morning and Evening `times` check-ins with `createCheckin` (or
 `updateCheckin` on a replay) and this device's times with
 `setCheckinDevice` (`utils/firstRun.js#checkinWrites`, `deviceTimesWrite`),
 then `completeOnboarding()`. Ideas: `utils/firstRunIdeas.js` (`IDEAS`,
-`ideaGroups`, over `constants/onboardingPresets.js#PERSONAS` and `PRESETS`).
+`ideaGroups`, over `constants/onboardingPresets.js#PERSONAS` and `PRESETS`;
+D-60: each of `IDEAS` is a catalogue preset, `presetId`, and says what it is
+in a chip's second line, `utils/presetNotes.js#presetNote`; a goal for the
+year is `utils/presetGoal.js#presetGoal` over `utils/yearGoal.js`, built when
+the tracker is, in `trackerDraft.js#presetFields`; the setup step's line
+under each pick is `trackerForm.js#ideaLine`).
 Profile: `utils/firstRunProfile.js` (`probeBskyProfile`, `profileWrite`) with
 `hooks/useProfileDraft.js#commitOnboardingProfile`. The gate's predicates:
 `utils/onboarding.js#needsOnboarding(state, sync)`, `looksFirstRun(state)`.
@@ -1565,7 +1570,7 @@ place.
 
 ---
 
-### 2.25 Feedback (`state/feedbackStore.js`; D-60, P34)
+### 2.25 Feedback (`state/feedbackStore.js`; D-61, P35)
 
 The feedback board's records are userinput.app's (`app.userinput.*`,
 `constants/feedback.js#USERINPUT`), read and written here over the network,
@@ -2120,7 +2125,7 @@ hooks call them.
 
 ---
 
-### 3.20 Feedback: `services/feedbackService.js` (NET; D-60)
+### 3.20 Feedback: `services/feedbackService.js` (NET; D-61)
 
 Every read and write of the board's records. A read throws or says what it
 couldn't read (`missed`, `partial`); only a host's own "no such record" is
@@ -2189,7 +2194,7 @@ what a record can say before anything reads it (`utils/foreign.js`).
 | `utils/landingSample.js`, `utils/landingModel.js` | `buildLandingWeek(now)`, `landingMoment(now)`, `LANDING_WEEK_DID`, `LANDING_TIME`; `landingModel(now)` (`LANDING_TILES`, `LANDING_CHALLENGE`) | `dayKey` comes from `dates.js` |
 | `utils/landingPlay.js` | the landing's board, pressed (pure): `startPlay(nowMs)`, `playRoom(model)`, `pressPlay(play, key, room, nowMs)`, `clockSeconds(play, nowMs)`, `playedLanding(model, play, nowMs)` → `{ tiles: [{ tracker, model, press, clock }], challenge }`, `pressLanding(model, play, key, nowMs)` → `{ play, said }`, `playedChallenge(play, room)`, `PLAY_KEYS`, `CLOCK_HEAD_START` | over `landingModel.js` and `boardTiles.js#tileModel`; `landingModel.js` and `landingSample.js` are untouched by it (the iOS fixtures read those two) |
 | `constants/kinds.js` | `SUBSTRATES` (`NUMBER` … `PROJECT`), `SUBSTRATE_ORDER` (six, game included), `SUBSTRATE_META`, `INPUT_METHODS`, `INPUT_METHOD_META`, `GOAL_TYPES`, `GOALS_FOR_INPUT`, `REACH_AGG_FOR_INPUT`, `PRESET_CATALOG`, `substrateOf`, `inputMethodOf`, `goalOf`, `hasActiveGoal`, `usesDayRkey`, `usesTidRkey`, `isConnectable`, `isChallengeEligible`, `canAttachImages`, `goalsForInput` | `PRESET_CATALOG` has no list-note preset (it is `utils/trackerDraft.js#NOTE_PRESET`); `isChallengeEligible` admits `game`, which the challenge lexicons don't (§2.14); `goalsForInput('project')` is `[]`, and an unknown pair is `['none']` |
-| `constants/onboardingPresets.js` | `PERSONAS`, `ESSENTIALS`, `PRESETS`, `SEARCH_PRESETS` (New tracker's typed ideas: every preset but the workout templates and `cycling-maintenance`), `getPersona(id)`, `getPreset(id)`, `buildPresetFields(preset)` | `PERSONAS` and `PRESETS` feed `utils/firstRunIdeas.js`; `buildPresetFields` is superseded by `trackerDraft.js#draftFromPreset` and no longer called by the app (§2.17); check-tracker-models keeps it as the parity reference, units included |
+| `constants/onboardingPresets.js` | `PERSONAS` (23 groups, each with the `starter` few an area template ticks, D-60), `ESSENTIALS`, `PRESETS` (159; a goal may be `{ perYear }`, a goal for the year), `SEARCH_PRESETS` (New tracker's ideas: every preset but the workout templates and `cycling-maintenance`), `getPersona(id)`, `getPreset(id)`, `buildPresetFields(preset)` | `PERSONAS` and `PRESETS` feed `utils/firstRunIdeas.js`; `buildPresetFields` is superseded by `trackerDraft.js#draftFromPreset` and no longer called by the app (§2.17); check-tracker-models keeps it as the parity reference, units included |
 | `constants/app.js` | `APP_NAME` (`'Ethogram'`, D-14), `APP_SHORT_NAME`, `APP_TAGLINE`, `APP_DESCRIPTION`, `APP_ORIGIN` (where the app is served, for the default `og:image`; a build's `VITE_APP_URL` wins) | no imports, plain values: the manifest (`vite.config.js`), `index.html`'s title, description, default link-preview tags and `apple-mobile-web-app-title` (the `appWords` plugin fills `%APP_NAME%`, `%APP_DESCRIPTION%` and `%APP_ORIGIN%`), `og/board.js`, `og/tags.js`, `utils/pagePreview.js` and `api/share.js` import it; `app/Shell.jsx` passes it to the sidebar; screens read the name through `screens/auth/Brand.jsx`, and `screens/auth/authWords.js` (for `app/nav.js`) and `utils/shareText.js` re-export it. Naming the app is an edit here |
 | `constants/spaces.js` | `SPACE_TYPES`, `PERSONAL_SKEY`, `SPACE_COLLECTIONS`, `spaceAcceptsCollection`, `POLICY`, `APP_ACCESS`, `policyLabel`, `DESTINATION`, `SPACE_COPY` | must match the two space lexicons byte for byte |
 | `constants/gamePresets.js` | `GAME_TEMPLATES`, `toDraftRoundFields` | emits the legacy field-builder draft row (`dataset.js#newField` keeps that shape); New tracker and `settings/GameEditor.jsx` start from it |
@@ -2583,7 +2588,7 @@ stored. They import the frozen utils and never change them.
 | Against the pace | `paceStandings(v, members, { now, measure })` → a Map of id to words, by `goalPace.js#paceAlong` held where the pace stood when today began (the head's rule, `challengeView.js#paceLine`); into `groups.js#boardRows(…, { notes })` |
 | A group's week | `togetherModel(v, members, { now, measure })` → `{ total, since, rows, sentence, label }` |
 
-### 4.13 Feedback: the board's model (P34, D-60)
+### 4.13 Feedback: the board's model (P35, D-61)
 
 `utils/feedback.js` (pure; it imports `constants/feedback.js` alone;
 `scripts/check-feedback.mjs`), the only place a feedback record is built
@@ -3015,7 +3020,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/settings`, `/settings/blocked`, `/settings/spaces`, `/settings/invites`, `/settings/access`, `/settings/delete-account` | Settings and its pages | Shell |
 | `/notifications`, `/achievements`, `/leaderboard` | the pages under You (shown in Home while Home's page opened them: `nav.js#placeOf`, spec §10.51) | Shell |
 | `/sign-in`, `/create-account` | signed in, redirect to `/` (OAuth lands on the address sign-in started from) | |
-| `/feedback`, `/feedback/:did/:rkey` (D-60) | Feedback, FeedbackItem | Shell; in the place it was opened from (`tabForPath` → You), signed out the sign-in |
+| `/feedback`, `/feedback/:did/:rkey` (D-61) | Feedback, FeedbackItem | Shell; in the place it was opened from (`tabForPath` → You), signed out the sign-in |
 | anything else | NotFound | Shell |
 
 Signed out, `app/nav.js#publicPageOf(pathname)` names the screen a visitor
@@ -3502,7 +3507,7 @@ before.
 
 | Capability | Calls | Mode |
 |---|---|---|
-| Pick what it tracks (count, amount, yes or no, rating, timer, notes, pick a word, rows, a workout and its sport (§6.6a), scores, steps, from another app) | `utils/trackerForm.js` (`KINDS`, `kindOf`, `pickKind`, `searchIdeas`, `draftFromIdea`) over `PRESET_CATALOG` and `trackerDraft.js#NOTE_PRESET`; the typed ideas are `searchIdeas` over `constants/onboardingPresets.js#SEARCH_PRESETS` (every preset but the workout templates and `cycling-maintenance`) | |
+| Pick what it tracks (count, amount, yes or no, rating, timer, notes, pick a word, rows, a workout and its sport (§6.6a), scores, steps, from another app) | `utils/trackerForm.js` (`KINDS`, `kindOf`, `pickKind`, `searchIdeas`, `draftFromIdea`) over `PRESET_CATALOG` and `trackerDraft.js#NOTE_PRESET`; the typed ideas are `searchIdeas` over `constants/onboardingPresets.js#SEARCH_PRESETS` (every preset but the workout templates and `cycling-maintenance`); under the kind picked, that kind's ideas (D-60: `ideasForKind`, `kindIdeasTitle`, the first `IDEAS_SHOWN`, then `moreIdeasWords`), each row's line `ideaLine(preset, { now, kind: false })` | |
 | Name with a placeholder per kind | `trackerDraft.js#namePlaceholder` (`connectionForm.js#namePlaceholderFor` for another app) | |
 | From another app's details: From your other apps (D-45), a radio group above Where it counts from; a press fills the source, its condition, and the name, unit and emoji where untouched; Books and Films turn the draft into that kind | `settings/ConnectionFields.jsx#SuggestedSources` over `hooks/useAppSuggestions.js`; `appSuggestions.js#draftWithSuggestion(draft, s, before)`, `draftMatchesSuggestion`, `shownSuggestions`; `trackerForm.js#pickKind` | PDS |
 | Build or break a habit (seeds the default goal) | `trackerForm.js#setPolarity`, `trackerDraft.js#withDefaultGoal` | |
@@ -3612,7 +3617,7 @@ before.
 | Auto-share switch for every tracker | `setAutoShareEnabled` | OFF |
 | Supporters: monthly or yearly checkout, manage, Patreon, status, return toast (P6.15); the Support card on You and Settings, the sidebar's link and the sheet's pitch with Stripe's prices (P18.8, D-47) | §3.11; `hooks/useSupportInfo.js`, `useSupportPitch.js`, `useSupportReturn`; `utils/supportPitch.js` | BFF |
 | Invites (`/settings/invites`): share or copy your link, post the invite, how many joined, the ladder; accept or decline an invite (P6.15) | `settings/Invites.jsx`: `hooks/useReferralStats.js` (`readReferralCount`), `utils/referrals.js#invitesModel`, `shareText#referralInvitePayload`, `openBskyCompose`, `screens/friends/share.js`; the invite prompt `hooks/useReferralInvite.js` (`settings/ReferralSheet.jsx`, first run's profile step): `acceptReferral`, `declineReferral`, `followUser` | AV, NET, OFF |
-| Feedback (P34, D-60): the board, one piece of feedback, Send feedback; a moderator's status, pin, hide and close replies; the owner's Set up feedback and Moderators | §2.25, §3.20, §4.13; `screens/feedback/` (`Feedback.jsx`, `FeedbackItem.jsx`, `FeedbackSheet.jsx` through `openFeedbackForm({ uri })`, `ModeratorSheets.jsx`, `parts.jsx`); people's names through `useProfiles`; Report through `reportItem` | NET |
+| Feedback (P35, D-61): the board, one piece of feedback, Send feedback; a moderator's status, pin, hide and close replies; the owner's Set up feedback and Moderators | §2.25, §3.20, §4.13; `screens/feedback/` (`Feedback.jsx`, `FeedbackItem.jsx`, `FeedbackSheet.jsx` through `openFeedbackForm({ uri })`, `ModeratorSheets.jsx`, `parts.jsx`); people's names through `useProfiles`; Report through `reportItem` | NET |
 | Download my data (P6.17) | `exportAllJson(state)` over `exportDocument` (every record kind; each entry its public record, the private parts in `entryParts`, P8.3), `downloadFile` | |
 | Agent access, a row on the Settings page opening `screens/settings/AgentSheet.jsx`: copy the instructions, download `SKILL.md`, how many trackers they name (never one in a space; the note says how many are left out); a form's private columns are named, with "leave them out" (P8.3) | `buildAgentInstructions`, `buildSkillFile` through `downloadFile`, `loggableTrackers`, `spaceTrackersLeftOut` with `utils/youSettings.js#agentSpaceWords`; `resolvePdsEndpoint` best effort, capped at 4 s (without it the file says how to resolve the PDS); `agentInstructions.js#privateColumns(t)` over `fieldPrivacy.js#privateFieldKeys` | PDS |
 | About: that the app is in beta, version, updated, check for a new version | `APP_STAGE_LINE` (`constants/app.js`), `getVersionInfo`, `relativeTime`, `checkForUpdates` | |
@@ -3628,7 +3633,7 @@ never lose an answer):
 
 | Capability | Calls | Mode |
 |---|---|---|
-| 1. Ideas (D0a): what to keep track of, from the ideas or typed | `onboarding/IdeasStep.jsx` over `utils/firstRunIdeas.js` (`IDEAS`, `ideaGroups`); a typed one `customIdea`, `findIdea` | |
+| 1. Ideas (D0a): what to keep track of, from the ideas or typed. Each chip has a second line (D-60); More ideas is the groups as chips, one open at a time, each saying how many of its ideas are picked | `onboarding/IdeasStep.jsx` over `utils/firstRunIdeas.js` (`IDEAS`, `ideaGroups`, an idea's `note`); a typed one `customIdea`, `findIdea` | |
 | The same step: From your other apps (D-45), the trackers the account's other apps suggest, none ticked, three rows then Show n more; above the ideas, or under the typed field when picking had begun; nothing while the read is out, failed or offline | `hooks/useAppSuggestions.js` (`readOtherApps`, kept in memory 5 minutes per account) → `utils/appSuggestions.js`: `suggestionsFrom(reads, { now })`, `trackedSuggestion`, `shownSuggestions`, `SUGGESTIONS_TITLE`, `SUGGESTIONS_NOTE`, `moreSuggestionsWords`; `firstRunIdeas.js#ideaIndex(custom, suggested)`; `firstRun.js#alreadyTracking` | PDS |
 | 2. You: how friends see you (use Bluesky, import and edit, or start fresh), and a pending invite (accept, with an optional follow, or decline); left out on a replay that already has a profile and no invite | `onboarding/ProfileStep.jsx` with `hooks/useReferralInvite.js` (`pendingReferrer`, `acceptReferral`, `declineReferral`, `getProfiles`); `FirstRun.jsx` reads `firstRunProfile.js#probeBskyProfile` (NET) and holds the draft (`useProfileDraft`) | OFF, NET |
 | The same step: your Bluesky follows and blocks, when there are any and the AppView can count them (D-36); Finish writes the choice with `setBskyGraph`, Skip writes nothing | `hooks/useBskyGraph.js` (§3.18a), `shared/BskyGraphChoice.jsx` | PDS, AV |

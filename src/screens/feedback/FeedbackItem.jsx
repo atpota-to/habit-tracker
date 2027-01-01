@@ -1,4 +1,4 @@
-// One piece of feedback (/feedback/:did/:rkey; D-60, spec §6 "Feedback"):
+// One piece of feedback (/feedback/:did/:rkey; D-61, spec §6 "Feedback"):
 // what was said, its votes, what the moderators decided, and its replies.
 //
 //   - The title is the page's h1. Under it: its kind, who sent it and when;

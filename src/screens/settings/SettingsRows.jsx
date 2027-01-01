@@ -230,7 +230,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
       : null,
     pendingReferrer?.did ? { id: 'referral', group: 'support', title: 'You were invited', value: referrerName, ...opens('referral') } : null,
     { id: 'invite', group: 'support', title: 'Invite friends', href: INVITES_PATH },
-    // The feedback board (D-60): bugs, suggestions and questions, and what became of them.
+    // The feedback board (D-61): bugs, suggestions and questions, and what became of them.
     { id: 'feedback', group: 'support', title: 'Feedback', href: FEEDBACK_PATH },
     // For the app's admins alone (D-55): the status says so, and the server asks again.
     full && supportPlaces.admin ? { id: 'access', group: 'support', title: ACCESS_ROW, href: ACCESS_PATH } : null,

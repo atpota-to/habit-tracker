@@ -879,9 +879,9 @@ await group('overlays · the import sheet (P8.6)', async () => {
   ok(!overlays.overlaysBusy(), 'and lets it go')
   ok(
     eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'feedback', 'import', 'library', 'log', 'newArea', 'newBoard', 'palette', 'report', 'support', 'who']),
-    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, Search and commands and what it makes, and the feedback form (D-60) too',
+    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, Search and commands and what it makes, and the feedback form (D-61) too',
   )
-  // The feedback form (D-60): an overlay, so an app update waits for a draft.
+  // The feedback form (D-61): an overlay, so an app update waits for a draft.
   const fbk = overlays.openFeedbackForm()
   ok(overlays.findOverlay('feedback', (p) => p.uri === null) === fbk, 'Send feedback opens as an overlay, with nothing to edit')
   overlays.setOverlayBusy(fbk, true)

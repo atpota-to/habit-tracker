@@ -156,7 +156,7 @@ export function openShortcuts() {
 
 /**
  * Send feedback, or edit a piece of your own (`uri`): the form of the
- * feedback board (D-60), from anywhere. Drawn by
+ * feedback board (D-61), from anywhere. Drawn by
  * screens/feedback/FeedbackSheet.jsx.
  */
 export function openFeedbackForm({ uri = null } = {}) {

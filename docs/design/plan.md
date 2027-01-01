@@ -184,6 +184,18 @@ private group too. Built on the web (P31.1 to P31.3), and `sql/036`,
 the public board for every kind, is applied (P31.4). Left: nobody has used it
 with a real account (P31.5); and it isn't in the iOS app (P31.6).
 
+**Phase 34** (2027-01-01) is D-60, the ideas: a catalogue of 159 tracker
+ideas in 23 groups that uses every kind of tracker, 35 of them starting with
+a goal for the year (a total to reach by 31 December, planned from the day
+the tracker is made); first run's chips each one of the catalogue's, with a
+second line saying what it is, More ideas as the groups, and under each pick
+on the last step what will be made; and New tracker listing the ideas of the
+kind picked. Built on the web (P34.1 to P34.3; what it leaves open is spec
+§10.70) and in the iOS app (P34.4: its core tested on Linux, its screens only
+parsed). Every detail is a default the owner hasn't reviewed (D-60), the
+lists of ideas and their figures first. Nothing server side changed: no
+lexicon, SQL, consumer or backend change.
+
 **The consistency pass** (2027-01-01, P7.10) is an audit of every screen in
 both themes and sizes and its 3 High and 16 Medium findings mended on the web
 (spec §10.56 lists them and what each departs from). Its 22 Low findings
@@ -224,17 +236,17 @@ and a day cleared of every record of it. Built on the web and in the MCP server
 (P33.1) and in the iOS app's core (P33.2), which a Mac has still to build and
 show (P33.3). What it leaves open is spec §10.67.
 
-**Phase 34** (2027-01-01) is D-60, the owner's ask: a Feedback board, as
+**Phase 35** (2027-01-01) is D-61, the owner's ask: a Feedback board, as
 Anisota has, where people send bugs and suggestions, vote and reply, and the
 owner and the moderators set a status, pin, hide and close replies. It is in
 userinput.app's `app.userinput.*` records, each in its author's repo; nothing
-of ours keeps a copy. Built on the web and in the backend's scopes (P34.1 to
-P34.3). **Two steps are the owner's before anyone can use it** (P34.4,
+of ours keeps a copy. Built on the web and in the backend's scopes (P35.1 to
+P35.3). **Two steps are the owner's before anyone can use it** (P35.4,
 `docs/FEEDBACK.md`): the backend has to be deployed so its client metadata
 declares the new scopes, and the app's own account has to open Feedback once
 and press Set up feedback. Its reads were run against the real index and
-cache; no real record has been written yet (P34.5). What it leaves open is
-spec §10.70. Not in the iOS app (P34.6, iOS spec 00's
+cache; no real record has been written yet (P35.5). What it leaves open is
+spec §10.71. Not in the iOS app (P35.6, iOS spec 00's
 I-161).
 
 Besides Phase 8, what is left is not code
@@ -1600,13 +1612,53 @@ Nothing is stored and nothing server side changed.
 - [ ] **P33.3** On a Mac: build the app, and look at Friends and a profile
   with two sessions of one timer in a sitting.
 
-## Phase 34 · Feedback (D-60)
+## Phase 34 · The ideas (D-60)
 
-No artboard (spec §6 "Feedback", §10.70). No lexicon, SQL or consumer change:
+First run's chips are D0a; the rest has no artboard (spec §6 "Ideas",
+§10.70). Nothing server side changed.
+
+- [x] **P34.1** The catalogue and a goal for the year.
+  `constants/onboardingPresets.js` (159 presets, 23 groups, each group's
+  `starter`), `utils/yearGoal.js` (the plan from today to 31 December, a
+  figure's share of the year, `roundFigure`), `utils/presetGoal.js` (a
+  preset's goal as the tracker holds it, in the maker's units, counting from
+  the start where it reads another app), built in
+  `trackerDraft.js#presetFields`; `utils/presetNotes.js` (a chip's second
+  line); three more health words (`utils/healthData.js`). `check-presets`
+  (new), `check-tracker-models`, `check-health-data`, `check-goal-pace`.
+- [x] **P34.2** First run. The fifteen chips are catalogue presets
+  (`utils/firstRunIdeas.js`' `presetId`), each with its second line
+  (`ui/ChipToggle`'s `sub`); More ideas is the groups as chips
+  (`onboarding/IdeasStep.jsx`); the last step says what each pick will be
+  (`SetupStep.jsx` over `trackerForm.js#ideaLine`); a chip counts toward an
+  area as its preset does (`areas.js#presetIdOfIdea`). `check-welcome`,
+  `check-areas`, `check-controls`; shot in both themes and sizes with axe
+  and a Tab walk.
+- [x] **P34.3** New tracker and New area. The ideas of the kind picked under
+  the kinds (`create/Steps.jsx` over `trackerForm.js#ideasForKind`,
+  `kindIdeasTitle`, `IDEAS_SHOWN`, `moreIdeasWords`), the kinds' new
+  examples, and an area template ticking its starter few
+  (`constants/areaTemplates.js`, `areas.js#templateDraft`).
+  `check-tracker-form`, `check-areas`.
+- [x] **P34.4** iOS, written on Linux (iOS spec 00, C-324): the core ported
+  (`YearGoal`, `PresetGoal`, `PresetNotes`, the catalogue, the kinds'
+  ideas, the templates' starters) and held to the web by `ideas.json`, which
+  the web's code writes; the screens (the chip's second line, More ideas,
+  the last step's line, New tracker's ideas) only parsed. The app's two
+  web-writes fixtures were pressed through the web's harness again.
+- [ ] **P34.5** The owner: read the lists (which ideas, which groups, which
+  figures) and D-60's open questions, and say what to change.
+- [ ] **P34.6** On a Mac: build the iOS app and run `FirstRunViewModelTests`,
+  `NewTrackerViewModelTests`, `ChoosingTests`, `SuggestionTests` and the
+  first-run UI tests, then look at first run and New tracker in a simulator.
+
+## Phase 35 · Feedback (D-61)
+
+No artboard (spec §6 "Feedback", §10.71). No lexicon, SQL or consumer change:
 the records are userinput.app's, and the only server change is the list of
 scopes the backend declares.
 
-- [x] **P34.1** The model, the service and the store. `constants/feedback.js`
+- [x] **P35.1** The model, the service and the store. `constants/feedback.js`
   (the nine collections, the board's owner and fixed key, who writes what,
   the two public services), `utils/feedback.js` (pure: the records, the
   statuses, who moderates and what counts, the board's and a thread's views,
@@ -1616,14 +1668,14 @@ scopes the backend declares.
   (in memory, one entry an account; votes shown at once and put back on a
   failure; a moderator's and the owner's writes refused for anyone else).
   Architecture rule 25.
-- [x] **P34.2** The screens (`screens/feedback/`): the board at `/feedback`
+- [x] **P35.2** The screens (`screens/feedback/`): the board at `/feedback`
   (Top, New, Yours; Kind and Show; the vote; a moderator's status select on
   each row with Undo), one piece of feedback at `/feedback/:did/:rkey` (its
   status, the vote, the replies, More), Send feedback and Edit feedback as
   an app overlay (`openFeedbackForm`), Set status and the owner's Moderators
   sheets, the Allow sheet before a first write. Settings' Feedback row,
   Search and commands' "Feedback" and "Send feedback".
-- [x] **P34.3** Around it. `backend/lib/scopes.js`: `INTEGRATIONS.userinput`,
+- [x] **P35.3** Around it. `backend/lib/scopes.js`: `INTEGRATIONS.userinput`,
   the nine collections declared and asked for by step-up, never at sign-in
   (`check-oauth-scopes`). The privacy policy: a Feedback line, a sentence
   under access to other apps' data, Microcosm under the services relied on;
@@ -1632,7 +1684,7 @@ scopes the backend declares.
   §13.1). `scripts/check-feedback.mjs` (the model, every record against the
   lexicons copied into `scripts/fixtures/userinput/`, the store over fake
   hosts) and the harness's `--feedback [mode]` (`scripts/preview/feedback.mjs`).
-- [ ] **P34.4** The owner's, before anyone can use it (`docs/FEEDBACK.md`):
+- [ ] **P35.4** The owner's, before anyone can use it (`docs/FEEDBACK.md`):
   (1) the backend deployed with this change (a push that changes
   `backend/lib/` builds it), so the client metadata declares the nine
   `repo:app.userinput.*` scopes; a host keeps the metadata about ten
@@ -1640,7 +1692,7 @@ scopes the backend declares.
   as `ethogram.app`, open Settings → Feedback and press Set up feedback;
   (3) from that board's More → Moderators, add the accounts that should
   moderate (your own).
-- [ ] **P34.5** Seen whole against the real services: a piece of feedback
+- [ ] **P35.5** Seen whole against the real services: a piece of feedback
   sent, voted for and replied to from two accounts, a status set, the same
   board opened in userinput.app. So far only the reads have met them: the
   app's `readBoardPage`, `readCounts` and `readReplies` were run against the
@@ -1648,11 +1700,12 @@ scopes the backend declares.
   a page of 40, their counts, a thread of 2, the next page), and both answer
   a browser at `https://ethogram.app`. No write, and no real host's step-up
   for these collections.
-- [ ] **P34.6** iOS (iOS spec 00's I-161; default: not carried).
-- [ ] **P34.7** Left out, each a decision first (D-60's 12): pictures on
+- [ ] **P35.6** iOS (iOS spec 00's I-161; default: not carried).
+- [ ] **P35.7** Left out, each a decision first (D-61's 12): pictures on
   feedback, banning, what a duplicate is a duplicate of, a notification when
   your feedback gets a status or a reply (nothing of ours indexes these
   records), a way in from a phone's Home or You.
+
 
 ## Session log
 
@@ -1661,7 +1714,8 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-01 | #260, claude/adoring-thompson-tmofhr | P34.1 to P34.3 (D-60; web) | **A feedback board** (the owner: “I'd like to add a user feedback and bug reporting area and suggestions box … similar to what we have in Anisota, in that you can use those lexicons to submit feedback and bugs and such, and upvote on issues or leave comments, and I can go in and flag them and change the status of them really easily”, then “get this one merged”). `/feedback` from Settings' new Feedback row and Search and commands: send a bug, a suggestion or a question, vote, reply; the owner and the moderators the owner names set a status from the board's own rows (one tap, Undo), or with a note, and pin, hide and close replies. **The records are userinput.app's** (`app.userinput.*`, as Anisota uses them), each in its author's repo and the board in `ethogram.app`'s: no lexicon, table or server of ours, nothing kept on the device. Read through Microcosm's Constellation and Slingshot, your own from your own host, the moderators' from theirs (never an index, so a stranger's status counts for nothing). **Sign-in doesn't ask for it**: the nine collections are an integration, asked for by step-up at the first write. The privacy policy has three new lines (`POLICY_DATE` and `TERMS_VERSION` as they were) and Delete account's page says feedback stays. Architecture rule 25; `docs/FEEDBACK.md`. **Checked**: `check-feedback` (new, 181: the model, every record against the nine lexicons, the store over fake hosts), `check-oauth-scopes` (174), `check-shell` (1346), `check-palette` (270), `check-preview-social` (103), `check-account-deletion`, `check-you`, `check-visits`, `check-terms`, `check-moderation`, `check-names`, `check-tokens`, `check-selectors`, `check-build`, `check-link-previews`, `check-welcome`, the backend's `npm run check`; the harness's new `--feedback [mode]` on the board, an item, the form, the moderator's and owner's sheets, the Allow sheet and every state, read in both sizes and themes; `--all` (87 shots, no problems, its three new rows on their screens); the production build (`/app.js` 1.5 kB larger, the feature in its own chunks). **Against the real services**: the app's own reads (`readBoardPage`, `readCounts`, `readReplies`) run from Node over Anisota's public board on the real Constellation and Slingshot (a page of 40 pieces of feedback, their counts, a thread of 2, the next page), a missing record read as missing, and both services allowing a browser at `https://ethogram.app`. **Not checked**: no real record has been written, and no real host has been asked to allow these collections (P34.5). **The owner's, before anyone can use it** (P34.4): the backend deployed, then `ethogram.app` signed in once to press Set up feedback and add moderators. **Numbers**: `main` gave D-54 to D-59, Phases 29 to 33, rules 23 and 24, spec §10.60 to §10.69 and I-155 to I-160 to other work while this was open (it was merged with `main` three times), so it is D-60, Phase 34, rule 25, §10.70 and I-161. **Open** (spec §10.70): no notification when your feedback gets a status or a reply, no way in from a phone's Home, hidden means hidden in this app only, and every numbered detail of D-60 is a default. Not in the iOS app (I-161). |
+| 2027-01-01 | #260, claude/adoring-thompson-tmofhr | P35.1 to P35.3 (D-61; web) | **A feedback board** (the owner: “I'd like to add a user feedback and bug reporting area and suggestions box … similar to what we have in Anisota, in that you can use those lexicons to submit feedback and bugs and such, and upvote on issues or leave comments, and I can go in and flag them and change the status of them really easily”, then “get this one merged”). `/feedback` from Settings' new Feedback row and Search and commands: send a bug, a suggestion or a question, vote, reply; the owner and the moderators the owner names set a status from the board's own rows (one tap, Undo), or with a note, and pin, hide and close replies. **The records are userinput.app's** (`app.userinput.*`, as Anisota uses them), each in its author's repo and the board in `ethogram.app`'s: no lexicon, table or server of ours, nothing kept on the device. Read through Microcosm's Constellation and Slingshot, your own from your own host, the moderators' from theirs (never an index, so a stranger's status counts for nothing). **Sign-in doesn't ask for it**: the nine collections are an integration, asked for by step-up at the first write. The privacy policy has three new lines (`POLICY_DATE` and `TERMS_VERSION` as they were) and Delete account's page says feedback stays. Architecture rule 25; `docs/FEEDBACK.md`. **Checked**: `check-feedback` (new, 181: the model, every record against the nine lexicons, the store over fake hosts), `check-oauth-scopes` (174), `check-shell` (1346), `check-palette` (270), `check-preview-social` (103), `check-account-deletion`, `check-you`, `check-visits`, `check-terms`, `check-moderation`, `check-names`, `check-tokens`, `check-selectors`, `check-build`, `check-link-previews`, `check-welcome`, the backend's `npm run check`; the harness's new `--feedback [mode]` on the board, an item, the form, the moderator's and owner's sheets, the Allow sheet and every state, read in both sizes and themes; `--all` (87 shots, no problems, its three new rows on their screens); the production build (`/app.js` 1.5 kB larger, the feature in its own chunks). **Against the real services**: the app's own reads (`readBoardPage`, `readCounts`, `readReplies`) run from Node over Anisota's public board on the real Constellation and Slingshot (a page of 40 pieces of feedback, their counts, a thread of 2, the next page), a missing record read as missing, and both services allowing a browser at `https://ethogram.app`. **Not checked**: no real record has been written, and no real host has been asked to allow these collections (P35.5). **The owner's, before anyone can use it** (P35.4): the backend deployed, then `ethogram.app` signed in once to press Set up feedback and add moderators. **Numbers**: `main` gave D-54 to D-60, Phases 29 to 34, rules 23 and 24, spec §10.60 to §10.70 and I-155 to I-160 to other work while this was open (it was merged with `main` four times, twice renumbered), so it is D-61, Phase 35, rule 25, §10.71 and I-161. **Open** (spec §10.71): no notification when your feedback gets a status or a reply, no way in from a phone's Home, hidden means hidden in this app only, and every numbered detail of D-61 is a default. Not in the iOS app (I-161). |
+| 2027-01-01 | #256, claude/great-archimedes-ggb1vg | P34.1 to P34.4: the ideas (D-60; web and iOS) | **The owner: update the tracker ideas on first run and under each kind in New tracker so they show what the app does, are richer, come in more groups, and many default to a goal for the year; maybe a chip shows a second line, or a tap previews it.** No details were given, so everything is a default recorded as D-60 for the owner to change. **The catalogue** (`constants/onboardingPresets.js`) went from 77 presets in 15 groups to 159 in 23, using every kind of tracker; no name carries a target. **A goal for the year** (35 presets) is D-30's pace goal, built on the day the tracker is made: a total by 31 December, planned from today, its target the share of the year's figure the rest of the year asks for, rounded in the maker's own unit; in December it runs to the end of next year (`utils/yearGoal.js`, `utils/presetGoal.js`, new). **First run**: the fifteen chips are catalogue presets, each with a second line (`ui/ChipToggle`'s `sub`, `utils/presetNotes.js`); More ideas is the groups as chips; the last step says under each pick what will be made. **New tracker** lists the ideas of the kind picked, five then Show n more. An area template ticks a starter few; therapy, vitamins and smoking words ask who can see them (D-35). **Checked**: `check-presets` (new, 2236), every other check script, `check-build`, `check-sync`, `check-tokens`, `check-selectors`, `check-controls`; first run and New tracker shot in both themes and sizes, axe and a Tab walk clean. **iOS** (C-324): the core ported and held to the web by `ideas.json`, its suite passing on Linux but for the four known `TypedNumberTests` issues; the screens written and only parsed, never built or seen (P34.6). `main` moved 170 commits meanwhile, in four stretches, and took D-52 to D-59 and Phases 27 to 33, so this was renumbered three times (from D-52, then D-58, then D-59) and merged over it each time; every web check was run again over the first three merges and passed (`check-build` failing once beside two other builds and passing alone), and over the fourth the ones nearest this change and `check-build`; the backend's `npm run check` was not run; the Swift suite was run over the first two merges and has 30 issues that are `main`'s own, the lexicons' `precision` from D-54 and `tile` from D-58 having no Swift lens yet (iOS I-155 and I-159), and was not run over the last two. **Left**: the owner's read of the lists and figures (P34.5); a small yearly figure made late in the year reads "1 outings in all" (D-60). |
 | 2027-01-01 | #257, claude/dazzling-tesla-qecnng | P7.17, P28.4 | **The owner, with three phone shots of Trackers grouped by check-in**: the board with Walk, Films and Books under one big "Not in a check-in" flush on the tiles ("there's not enough padding or like gap between the trackers and that header. But I don't even know if we need a header for not in a check-in"), and "Something went wrong. This page didn't load" ("when I click refresh, it still isn't loading. But then if I go to home and then back to trackers, it appears, but then if I refresh, it sometimes goes away again"). **Both shots are one fault, made again here**: against a production build of the `main` that was live, with the Trackers stylesheet (`assets/NewArea-….css`, which only the Board and Insights chunks ask for) failing, a cold `/trackers/board` is that error page, and Home first, then Trackers, is the board drawn with none of its own styles, the heading on the tiles and the two selects packed left, as in the shot. Why: Vite's loader in `/app.js` asks for a chunk's stylesheets beside its module and never asks twice for a file on one page, and `preloadScreens` swallows a failure, so the screen's own import later resolved with the module alone. And a 404 under `/assets/` carries `max-age=600` (`vercel.json`; Vercel sends a 404 with the file's header), which Chromium was seen to keep and reuse across reloads, so Reload couldn't clear it. **Not known: why the phone's stylesheet failed.** Four deployments went out in the 45 minutes before the shots, #238 among them (it edited a comment in `Trackers.module.css`, which renamed that stylesheet), so a phone between builds keeping a 404 fits, but nothing on the phone was read. **The repair** (`utils/chunkFiles.js#loadChunk`, through which every screen, every app-wide sheet and the warmed report sheet now load): a stylesheet that failed is fetched with `cache: 'reload'`, which replaces what the browser kept, linked again beside the failed link (which stays: Vite's promise on a removed link would never settle), at `?again=1` where that fails too, and the import made once more; a module the failure names the same way; and no chunk is taken while a stylesheet the page asked for is missing (each tried again first, at most every 5 s), so nothing is drawn unstyled. A link that got a 404 has an EMPTY `sheet` in Chromium, so "loaded" is a sheet with rules. **The heading** (P28.4, spec §10.68; iOS C-323): with the stylesheet it has its 10px gap, and it is left out where it is the only group (check-ins that ask no live tracker), as it was with no check-ins. **Checked**: `check-shell` (a page with Vite's loader imitated: 10 groups; six deliberate breaks each failed it), `check-build` (the built loader's words; one deliberate break failed it), `check-trackers`; a production build in Chromium behind the new `scripts/preview/serve-built.mjs` (a 404 the browser kept: the board, styled, no reload, cold and after loading ahead; a file the server lacks: the error page after one reload, never an unstyled screen); the heading shot in both themes and sizes, alone and under check-in groups; the iOS package's suite on Linux (with `main` merged in it has 30 more issues, in `LexiconFixtureTests` and `LensRoundTripTests`, which fail without this change too, as #255's session found: the lexicons' new keys, `precision` and `tile` among them, have no place in the Swift lenses yet; `docs/ios/README.md`'s log). The harness has `--ahead` (a run with steps holds the other screens' code off, which is why no harness run had met this). **Not checked**: Safari (no WebKit here; its cache and its `sheet` after a 404 are unknown), a real phone, the deployed site. **Left** (P7.18): Safari's module failure names no file; the worker's install still fails on a kept 404 for its ten minutes; a sheet that failed to open stays failed until a reload. |
 | 2027-01-01 | #261, claude/intelligent-meitner-f6u25w | P22.14 | **Speed, the third round, part two: the small waits** (owner: the same). Built by one, read by another and then by a third, on the day's `main`. Deleting a tracker with years of logs was a request an entry, four minutes with the app open for a thousand of them, and is now 200 to a request and under 3 s; a picture goes up as it is, a quarter less to send; a press in a long import, an emoji search, a custom board and a shelf of a thousand books each redraw what changed or is in reach. **Found and mended before it shipped**: a request of many writes didn't take each record's turn as #223 has every single one do, so days cleared in one tab and logged again in another were lost from the account (`tabTurn.js#takeTurns`, a case in `check-sync` that fails without it); and the tracker's delete and its entries' were queued in two writes, so a page closed between them left entries nothing deletes, on `main` too. **Checked**: every check script, the backend's, about 1,100 made-up stories of use with faults and two tabs (the one that ended wrong does on `main` as well, Known gaps), and the changed screens before and after in both themes and sizes. **Not checked**: Safari, a phone, a real host taking 200 writes at once, and Vercel handing over a picture's bytes (if it doesn't, the app sends it the old way). **iOS**: nothing breaks; `deleteTracker` there still queues in two writes (`docs/performance.md`, What is left). |
 | 2027-01-01 | #259, claude/intelligent-meitner-f6u25w | P22.13 | **Speed, the third round, a part at a time: what a page shows of other people** (owner: once the reviewers finish, merge it and start the next fixes). Built, read by one reviewer and then another, and brought onto the day's `main` twice, whose new challenge boards, Bluesky follows and "isn't here yet" meet it in four files that decide blocks. Someone's profile has its tiles in 0.25 s where it took 0.61, Home's friends are there with the page on coming back to it (7 reads to 2), Friends opens with 11 reads rather than 19, someone else's tracker with ten years of entries reads in 1.6 s rather than 6 and their next one at once, and Groups asks for nothing twice. **Found and mended, and on `main` before this**: a public challenge's board, the leaderboard, Discover, Starting soon and "You follow them on Bluesky" named people before it was known who had blocked you, and went on naming them when that read failed. Now nobody is named until it has answered, and a list whose block read failed says it didn't load (`hooks/useChallengeBlocks.js`). **To know**: someone who blocks you while you are in the app can still be shown to you for up to two minutes (docs/MODERATION.md). **Checked**: every check script, the screens before and after in both themes and sizes, and the new queries' columns against the real index, asked for no rows. **Not checked**: Safari, a phone, a real second account blocking you. |

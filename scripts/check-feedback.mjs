@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The feedback board (D-60): its pure model (src/utils/feedback.js), every
+ * The feedback board (D-61): its pure model (src/utils/feedback.js), every
  * record it writes against userinput.app's lexicons (copies in
  * scripts/fixtures/userinput/), and the store and the service end to end
  * over the preview harness's fake hosts (scripts/preview/feedback.mjs: the

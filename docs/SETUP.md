@@ -30,7 +30,7 @@ on a server of its own) — plus **Supabase**.
   the app then finds no script and sends nothing. Not yet seen counting on
   the deployed site (plan P27.2).
 - ▢ **Verify** login + a write reaching your PDS (§5).
-- ▢ **The feedback board** (D-60, `docs/FEEDBACK.md`): once the backend with
+- ▢ **The feedback board** (D-61, `docs/FEEDBACK.md`): once the backend with
   `INTEGRATIONS.userinput` is deployed, sign in to the app as `ethogram.app`,
   open Settings → Feedback and press **Set up feedback**, then add the
   moderators from that board's More → Moderators. Until then the page says

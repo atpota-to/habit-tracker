@@ -228,14 +228,22 @@ group('ideas search', () => {
   ok(F.ideaWords(PRESETS['gen-water']) === 'A count · glasses', 'its row says what it is')
   ok(d.visibility === undefined, 'an idea leaves visibility to the account default')
   // New tracker's typed ideas search SEARCH_PRESETS: no workout template and
-  // no Cycling area's own, so a typed word finds what it found before P8.5.
+  // no Cycling area's own. The catalogue's own workouts (Running, Cycling:
+  // D-60's fit- ideas, each with a goal) are found as any idea is.
   ok(Object.isFrozen(SEARCH_PRESETS) && !SEARCH_PRESETS.some((p) => p.id.startsWith('workout-') || p.id === 'cycling-maintenance'), 'SEARCH_PRESETS: frozen, no workout and no bike maintenance')
   ok(SEARCH_PRESETS.length === Object.keys(PRESETS).length - 7, `…and every other preset (${SEARCH_PRESETS.length} of ${Object.keys(PRESETS).length})`)
   const typed = (q) => F.searchIdeas(q, SEARCH_PRESETS).map((p) => p.name).join(', ')
-  ok(typed('li') === 'Morning livestock check, Plant 50 seedlings, Strength log, Workout timer, Read 20 minutes, Spring planting', `"li" (${typed('li')})`)
-  ok(typed('fo') === 'Focus hours, Focus timer, Water, Games played, Practice timer, Race training plan', `"fo" (${typed('fo')})`)
-  ok(typed('ev') === 'Write every day, Bookshelf, Writing log, Films watched, Read 20 minutes, Run 100 km this month', `"ev" (${typed('ev')})`)
-  ok(typed('pa') === 'Pages per day, Term paper, Plan a birthday party, Writing log, Words per day, Fill a sketchbook', `"pa" (${typed('pa')})`)
+  // Best first: a name that starts with the letters (shortest first), then a
+  // word of it that does, then a name that holds them, then its other words.
+  // "li": three names start with it; Cycling, Replies and Job applications hold it.
+  ok(typed('li') === 'Likes given, Links shared, Livestock check, Cycling, Replies, Job applications', `"li" (${typed('li')})`)
+  // "fo": two names start with it, two have a word that does, and Eggs' and Sweets' lines say "for".
+  ok(typed('fo') === 'Focus time, Focus hours, New follows, New foods tried, Eggs, Sweets', `"fo" (${typed('fo')})`)
+  // "ev": no name starts with it; "evening" is a word of one, and the rest hold the letters in their line ("every", "seven", "whatever").
+  ok(typed('ev') === 'Phone-free evening, Books, Films, Floss, Sleep, Journal', `"ev" (${typed('ev')})`)
+  // "pa": Pages read starts with it, "paper" and "party" are words, and Golf's "par" and the others' lines hold it.
+  ok(typed('pa') === 'Pages read, Term paper, Birthday party, Golf, Journal, Running', `"pa" (${typed('pa')})`)
+  ok(F.searchIdeas('running', SEARCH_PRESETS)[0]?.id === 'fit-run' && F.searchIdeas('cycling', SEARCH_PRESETS)[0]?.entryMode === 'workout', 'a typed sport finds its workout idea')
 })
 
 group('the preview', () => {
@@ -1839,7 +1847,11 @@ wgroup('workouts: the preview, the goal and the ideas read the sport', () => {
   // tracker's own search leaves it out: SEARCH_PRESETS, above).
   ok(F.ideaWords(PRESETS['workout-run']) === 'A workout', `a workout idea's row (${F.ideaWords(PRESETS['workout-run'])})`)
   const ideas = F.searchIdeas('run', PRESETS)
-  ok(ideas.filter((p) => p.name === 'Running').length === 1 && ideas.find((p) => p.name === 'Running').id === 'workout-run', `"run" lists Running once, the workout (${ideas.map((p) => p.name).join(', ')})`)
+  // Two presets are named Running, both workouts: the idea (fit-run, with a
+  // goal for the year and no heart rate column) comes first in the catalogue
+  // and a name is listed once, so the template never shows beside it.
+  ok(ideas.filter((p) => p.name === 'Running').length === 1 && ideas.find((p) => p.name === 'Running').id === 'fit-run' && PRESETS['fit-run'].entryMode === 'workout', `"run" lists Running once, a workout (${ideas.map((p) => p.name).join(', ')})`)
+  ok(F.ideaWords(PRESETS['fit-run']) === 'A workout' && !PRESETS['fit-run'].fields.some((f) => f.key === 'hr' || f.key === 'hrMax') && PRESETS['workout-run'].fields.some((f) => f.key === 'hr'), 'the idea asks for no heart rate; the template keeps its sport’s columns')
   const idea = F.draftFromIdea(PRESETS['workout-run'])
   ok(F.kindOf(idea) === 'workout' && idea.config.sport === 'run' && same(keysOf(idea.config.fields), W.SPORTS[0].defaultColumns) && same(idea.metrics, W.defaultMetrics('run')), 'picking it carries its sport, columns and metrics')
   ok(F.stepBlocker('kind', idea) === '' && F.reachableStep('details', idea) === 'details', 'so it goes straight to Details')

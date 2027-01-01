@@ -1,4 +1,4 @@
-// The feedback board's fakes (shoot.mjs --feedback [mode]; D-60): the
+// The feedback board's fakes (shoot.mjs --feedback [mode]; D-61): the
 // records a board is made of, in the repos they would be in, and the three
 // outside hosts the app reads them from.
 //

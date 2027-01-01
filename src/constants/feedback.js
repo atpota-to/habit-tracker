@@ -1,4 +1,4 @@
-// Feedback (D-60): where the app's feedback board lives and the names of the
+// Feedback (D-61): where the app's feedback board lives and the names of the
 // records it is made of.
 //
 // The records are userinput.app's shared lexicons (`app.userinput.*`), not

@@ -1,4 +1,4 @@
-// What the board and a piece of feedback both draw and do (D-60): the vote
+// What the board and a piece of feedback both draw and do (D-61): the vote
 // button, the sheet that asks the account's server for permission, and the
 // gate every write goes through.
 import { useCallback, useState } from 'react'

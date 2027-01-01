@@ -401,7 +401,7 @@ export const ACHIEVEMENTS_PATH = '/achievements'
 export const LEADERBOARD_PATH = '/leaderboard'
 export const EDIT_PROFILE_PATH = '/profile/edit'
 export const BLOCKED_PATH = '/settings/blocked'
-/** Feedback (D-60): the board, and one piece of feedback by its author and record key. */
+/** Feedback (D-61): the board, and one piece of feedback by its author and record key. */
 export const FEEDBACK_PATH = '/feedback'
 export const feedbackItemPath = (did, rkey) => `${FEEDBACK_PATH}/${enc(did)}/${enc(rkey)}`
 

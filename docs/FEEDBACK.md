@@ -1,7 +1,7 @@
 # Feedback
 
-The app has a public feedback board (D-60, plan Phase 34, spec §6 "Feedback"
-and §10.70): people send a bug, a suggestion or a question, vote for what
+The app has a public feedback board (D-61, plan Phase 35, spec §6 "Feedback"
+and §10.71): people send a bug, a suggestion or a question, vote for what
 others sent and reply, and the board's owner and moderators say what became
 of each. This page says how it is made of records, how to set it up, how to
 moderate it, and what to change when something about it changes.
@@ -126,7 +126,7 @@ same for any owner.
   `setup`, `closed`, `empty`, `ask`, `partial`, `error`. `feedback:clock`
   is one piece of feedback.
 
-Only the reads have met the real services (plan P34.5): the app's
+Only the reads have met the real services (plan P35.5): the app's
 `readBoardPage`, `readCounts` and `readReplies` were run against the real
 Constellation and Slingshot over Anisota's public board, and both allow a
 browser at `https://ethogram.app`. No real record has been written yet.

@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-60, all
+- `docs/design/decisions.md`: product decisions D-1 to D-61, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's and D-60's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's and D-61's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -70,7 +70,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `Shell.jsx`,
     `FocusLayout.jsx` and `PublicLayout.jsx` (a public page signed out),
     `Screen.jsx` (`<main>`, the header), `RecordRoute.jsx` (the record
-    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49; `openFeedbackForm`, Send feedback, D-60),
+    permalinks: a tracker, a challenge, an entry or an area), `overlays.js` + `OverlayHost.jsx` (app-wide sheets; `openImportSheet`, a workout's import, P8.6; `openAccounts`, the Accounts sheet, P9.1; `openSupporter`, the sheet behind a supporter badge, D-47; `openPalette` and `openShortcuts`, Search and commands and its list of keys, `openNewArea` and `openNewBoard`, D-49; `openFeedbackForm`, Send feedback, D-61),
     `commands.js` (what a row of Search and commands or a tracker page's key
     does; imported only by lazy chunks, never the shell),
     `Composer.jsx` (the Bluesky composer), `BootScreen.jsx` + `BootPlaces.jsx` (the
@@ -105,7 +105,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10; `palette/`
     Search and commands and the Keyboard shortcuts sheet, P24; `feedback/` the
-    feedback board, P34), and `shared/` for what several draw
+    feedback board, P35), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `TilePicture`, `OrderList`, a
     list while its order is changed, `rowAction`, a tracker's row button built
     once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
@@ -115,7 +115,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
     `libraryService.js`, Bookhive's and Wikidata's search and another app's
     records, P10; `feedbackService.js`, the feedback board's records,
-    userinput.app's, P34), `utils/` (pure models,
+    userinput.app's, P35), `utils/` (pure models,
     most asserted by a check script; `keptPictures.js`, the page's side of the worker's
     picture cache; `chunkFiles.js`, a lazy chunk's file asked for again when it
     didn't come; `bskyPictures.js`,
@@ -253,7 +253,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `books-and-films.md` the study behind Books and films (D-31, built as
   P10: writing Bookhive's and Popfeed's records from a tracker);
   `FEEDBACK.md` the feedback board: its records, setting it up, moderating
-  it (D-60).
+  it (D-61).
 - `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6), built (Status,
   "The iOS app"). `project.yml` is the source of `Tracker.xcodeproj` (`cd ios
   && xcodegen generate`, then commit what it writes). `Packages/TrackerKit`
@@ -354,7 +354,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-account-deletion` (Delete account: every collection, storage key and
   space type in the lists a deletion goes by, its words, and whole runs
   against a fake host stopped at every step), `check-health-data` (which
-  trackers are about health, D-35),
+  trackers are about health, D-35), `check-presets` (the ideas, D-60: a goal
+  for the year on a run of days, `utils/yearGoal.js` and `presetGoal.js`,
+  every preset built on two days in both unit systems, a chip's second line,
+  `utils/presetNotes.js`, the line under a pick and a kind's ideas,
+  `trackerForm.js#ideaLine` and `ideasForKind`, each group's `starter`),
   `check-social-models`, `check-leveling` (levels and XP: every kind of
   streak and the longest there has been, your total against the server's,
   private spaces, the level toast, what was reached, the badges, what a
@@ -587,7 +591,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (faces and covers as flat colours; an address the real servers wouldn't
   answer fails the run),
   `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]`
-  (the feedback board over fake hosts, D-60; `/feedback`, `feedback:clock`),
+  (the feedback board over fake hosts, D-61; `/feedback`, `feedback:clock`),
   `--report`, `--terms accepted|due|fail` (the step that asks
   an account to accept the terms; without it nobody is asked), `--email
   kept|news|unconfirmed|none|fail` (a backend that keeps addresses:
@@ -1232,7 +1236,10 @@ Phase 32 is how a tracker's tile on the board is drawn (P32.1, P32.2, D-58), on 
 web only: Trackers, below.
 Phase 33 is a friend's card as one sitting (P33.1, P33.2, D-59), on the web, in
 the MCP server and in the iOS app's core.
-Phase 34 is the feedback board (P34.1 to P34.3, D-60), on the web only:
+Phase 34 is the ideas (P34.1 to P34.4, D-60): a bigger catalogue, goals for
+the year and a chip that says what it is, in both apps, the iOS one written
+on Linux: "The ideas", below.
+Phase 35 is the feedback board (P35.1 to P35.3, D-61), on the web only:
 "Feedback", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -1372,6 +1379,39 @@ are **Areas** in the UI and have a page of their own (see Areas): New area is
 made on the list grouped by area (`FolderTools.jsx`, `NewArea.jsx`), a
 folder's permalink is its area's page, and a tracker's settings and New tracker
 choose its areas.
+
+**The ideas** (P34.1 to P34.4, D-60; first run's chips are D0a, the rest has
+no artboard: spec §6 "Ideas", §10.70; in the iOS app too, iOS spec 00's
+C-324, its screens only parsed). The tracker ideas first run and New tracker
+offer are one catalogue, `constants/onboardingPresets.js`: 159 presets in 23
+groups (`PERSONAS`, Fitness to Cutting back, each with the `starter` few an
+area template ticks) and Essentials, each a whole tracker, using every kind
+there is (workouts, forms, clocks, journals, projects, games, connected
+trackers, Books and Films). A name never carries its target. **A goal for the
+year** is a preset goal `{ perYear }` (35 of them), built when the tracker is
+(`trackerDraft.js#presetFields` over `utils/presetGoal.js#presetGoal` and
+`utils/yearGoal.js`, both pure; `check-presets`) into D-30's pace goal: a
+total to reach by 31 December, planned from today, its target the year's
+figure times the share of the year left, as a round figure in the maker's own
+unit (`roundFigure`); the whole figure on 1 January; in December, the whole
+figure by 31 December of next year; counting from the start day where the
+preset reads another app's records (`fromStart`: Books, Films). So a preset's
+built goal depends on the day and the unit system: a check or a fixture that
+builds one passes `now` and a system. First run's fifteen chips each stand
+for a catalogue preset (`utils/firstRunIdeas.js`' `presetId`,
+`utils/areas.js#IDEA_PRESETS`, held by `check-areas`), so a chip and the same
+idea under More ideas make the same tracker and count toward the same area.
+A chip says what it is on a second line (`ui/ChipToggle`'s `sub`, from
+`utils/presetNotes.js#presetNote`: "500 km a year", "8 a day", "counts
+itself"; the year's rate, all year), More ideas is the groups as chips, one
+open at a time (`onboarding/IdeasStep.jsx`), and the last step says under
+each pick what will be made today (`trackerForm.js#ideaLine`: "A workout ·
+250 km in all by 31 Dec"). New tracker lists the ideas of the kind picked
+under the kinds (`ideasForKind`, `kindIdeasTitle`, five then "Show n more";
+none for a workout, Books or Films: `KINDS_WITHOUT_IDEAS`), and its search
+covers `SEARCH_PRESETS` (152). Every detail is a default the owner hasn't
+reviewed, the lists and their figures first. Preview: `--variant first-run`,
+`/trackers/new`.
 
 **Emoji and any colour** (P14.1 to P14.3, D-37; no artboard, spec §3.3 "A
 colour of your own", §6 "Emoji and colour", §10.39). A tracker's mark is its
@@ -1861,7 +1901,8 @@ refused one decides it as a row's: `partDecision`), and enqueue refuses a folder
 personal space. XP counts folders, never a part. Nothing server side: the
 consumer, SQL, AppView and MCP only ever see the folder. Templates:
 `constants/areaTemplates.js` (`AREA_TEMPLATES`, one per first-run persona but
-Essentials, named for what it holds, Training to Games, then its `EXTRA`
+Essentials, 23 since D-60, named for what it holds, Training to Cutting back,
+its checklist opening with the group's `starter` ticked, then its `EXTRA`
 list, `persona: null`, so first run never makes them: Running, the Running
 workout with Resting heart rate, Sleep and Race training plan, and Cycling,
 the Cycling workout with Resting heart rate, Sleep and Bike maintenance, a
@@ -2526,7 +2567,8 @@ never shows it); `utils/onboarding.js#needsOnboarding` opens it only after a
 complete online load this session (`state.loadedAt`) of an empty account, never
 from the snapshot; `state/onboardingStore.js#openOnboarding` replays it (Settings,
 the empty Trackers list). The preset catalogue is `constants/onboardingPresets.js`
-(`PERSONAS`, `PRESETS`, `buildPresetFields`, shared with New tracker); seeding is
+(`PERSONAS`, `PRESETS`, `buildPresetFields`, shared with New tracker: The
+ideas, above); seeding is
 `trackerStore.seedOnboarding`. UI: the gate draws `screens/onboarding/FirstRun.jsx`
 in `FocusLayout` (not a route): ideas (D0a's chips, typed ideas, More ideas:
 `utils/firstRunIdeas.js`; From your other apps, D-45, above), you (`ProfileStep`: Use Bluesky, Import and edit or
@@ -2911,8 +2953,8 @@ the owner hasn't reviewed; not seen on a Mac, in Safari or Firefox, or with
 a screen reader. Preview: `--press Control+k`, then `--type` and
 `--press Enter`; `--press ?`.
 
-**Feedback** (P34, D-60; `docs/FEEDBACK.md`, read it first; web only, iOS
-spec 00's I-161; no artboard, spec §6 "Feedback", §10.70). A public board at
+**Feedback** (P35, D-61; `docs/FEEDBACK.md`, read it first; web only, iOS
+spec 00's I-161; no artboard, spec §6 "Feedback", §10.71). A public board at
 `/feedback` where people send a bug, a suggestion or a question, vote for
 what others sent and reply, and the board's owner and moderators set a
 status, pin, hide and close replies. Every record is one of userinput.app's
@@ -2961,11 +3003,11 @@ Hide, Close replies), `FeedbackSheet.jsx` the form as an app overlay
 (`openFeedbackForm({ uri })`), `ModeratorSheets.jsx` (Set status, the
 owner's Moderators), over `hooks/useFeedback.js` (`useFeedback`,
 `useFeedbackItem`, joined by `boardOf` and `threadOf`). Signed out it is the
-sign-in. **Before anyone can use it** (plan P34.4): the backend deployed
+sign-in. **Before anyone can use it** (plan P35.4): the backend deployed
 with the new scopes, then `ethogram.app` signed in once to press Set up
 feedback and name moderators. Its reads were run against the real index
 and cache over Anisota's board; no real record has been written yet, and
-every detail of D-60 is a default the owner hasn't reviewed. Preview:
+every detail of D-61 is a default the owner hasn't reviewed. Preview:
 `--feedback [mode]`; `check-feedback`.
 
 **Moderation** (`sql/021`, `docs/MODERATION.md`), three parts. **(1) Private

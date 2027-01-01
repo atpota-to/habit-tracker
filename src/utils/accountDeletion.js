@@ -565,7 +565,7 @@ export function goesLines({ counts = {}, spaces = {}, madeChallenge = false, bil
 
 /**
  * What stays: the list's rows. `paid`: any support is or was theirs, or it
- * couldn't be read. Feedback (D-60) is another app's records in the account,
+ * couldn't be read. Feedback (D-61) is another app's records in the account,
  * as a Bluesky post is, and each piece can be deleted from its own page.
  */
 export function staysLines({ library = false, paid = false } = {}) {

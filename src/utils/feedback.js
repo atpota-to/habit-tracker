@@ -1,4 +1,4 @@
-// Feedback (D-60), the pure model: the records a person's feedback, replies
+// Feedback (D-61), the pure model: the records a person's feedback, replies
 // and votes are written as, who may moderate, what the board and a thread
 // show once everything read is joined, and every word the screens say.
 //

@@ -138,7 +138,7 @@ src/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ accounts/ landing/ notfound/
     library/ palette/ feedback/
-    feedback/           the feedback board (P34, D-60; rule 25): Feedback.jsx
+    feedback/           the feedback board (P35, D-61; rule 25): Feedback.jsx
                         (the board), FeedbackItem.jsx (one piece of feedback
                         and its replies), FeedbackSheet.jsx (Send feedback, an
                         app overlay), ModeratorSheets.jsx (Set status, the
@@ -653,7 +653,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     the sheet doesn't offer it. The landing keeps `tileModel`, so its chunk
     carries none of this.
 25. **Feedback is userinput.app's records, built in one place and never
-    queued** (D-60; rule 16 for a second app). An `app.userinput.*` record
+    queued** (D-61; rule 16 for a second app). An `app.userinput.*` record
     is built only by `utils/feedback.js` and written only through
     `services/feedbackService.js`, over the network, through the store's
     `act`: never the outbox, and nothing of the board is kept on the
@@ -830,7 +830,7 @@ Search and commands (`openPalette`, `screens/palette/Palette.jsx`), its
 Keyboard shortcuts (`openShortcuts`, `ShortcutsSheet.jsx`), New area and New
 board opened from anywhere (`openNewArea`, `openNewBoard`: the sheets
 Trackers and the board draw themselves, D-49), the feedback form
-(`openFeedbackForm({ uri })`, `screens/feedback/FeedbackSheet.jsx`, D-60)
+(`openFeedbackForm({ uri })`, `screens/feedback/FeedbackSheet.jsx`, D-61)
 and the Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
 `state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
 check-in or over another overlay is held until nothing holds it

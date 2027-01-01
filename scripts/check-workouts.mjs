@@ -436,7 +436,42 @@ group('the Running and Cycling areas: their members', () => {
   eq(cycling.presetIds.map((id) => PRESETS[id].name), ['Cycling', 'Resting heart rate', 'Sleep', 'Bike maintenance'], 'Cycling: the workout, resting heart rate, sleep, bike maintenance')
   eq([running.persona, cycling.persona], [null, null], 'from no persona')
   eq(AREA_TEMPLATES.slice(-2).map((t) => t.id), ['running', 'cycling'], 'after the persona templates')
-  eq(PERSONAS.find((p) => p.id === 'athlete').presetIds, ['athlete-workout', 'athlete-timer', 'athlete-run', 'athlete-strength', 'athlete-rhr', 'gen-sleep', 'athlete-race'], 'first run’s Athlete is unchanged')
+  eq(PERSONAS.find((p) => p.id === 'athlete').presetIds, ['fit-run', 'athlete-strength', 'athlete-timer', 'gen-steps', 'fit-ride', 'fit-swim', 'fit-walk', 'athlete-workout', 'fit-stretch', 'athlete-race'], 'first run’s Fitness: its four sports are workouts (D-60), never the templates')
+})
+
+// D-60: the ideas first run and New tracker offer for a sport are workouts
+// too, each with a goal, and with no heart rate column: first run has no
+// place to ask who sees one (D-35), and settings turn it on.
+group('the workout ideas: a sport, a goal, no heart rate (D-60)', () => {
+  const IDEAS = { 'fit-run': 'run', 'fit-ride': 'ride', 'fit-swim': 'swim', 'fit-walk': 'walk', 'fit-hike': 'hike', 'pets-walk': 'walk' }
+  eq(Object.values(PRESETS).filter((p) => p.entryMode === 'workout' && !p.id.startsWith('workout-')).map((p) => p.id), Object.keys(IDEAS), 'six of them: five sports, and the dog’s walks')
+  const now = new Date(2026, 9, 18, 20, 20)
+  for (const [id, sport] of Object.entries(IDEAS)) {
+    const p = PRESETS[id]
+    ok(p.substrate === 'dataset' && p.sport === sport && p.name === (id === 'pets-walk' ? 'Dog walks' : W.getSport(sport).name) && p.icon, `${id}: ${p.name}, a ${sport} workout`)
+    eq(p.metrics, W.defaultMetrics(sport), `${id}: its sport’s default metrics`)
+    ok(!p.fields.some((f) => f.key === 'hr' || f.key === 'hrMax'), `${id}: no heart rate column`)
+    ok(p.fields.some((f) => f.key === 'distance') && p.fields.some((f) => f.key === 'moving'), `${id}: distance and moving time, which its metrics read`)
+    ok(p.goal && !p.rollups && !p.prompt, `${id}: a goal, no totals, and the sport’s own question`)
+    for (const system of U.SYSTEMS) {
+      const f = buildPresetFields(p, { system, now })
+      const keys = p.fields.map((c) => c.key)
+      eq(f.fields, W.workoutColumns(sport, keys), `${id} on ${system}: its columns are the sport’s own, as the record writes them`)
+      const t = { uri: `at://${ME}/app.ethogram.dataset/3kp`, substrate: 'dataset', value: f }
+      ok(f.metrics.every((m) => !X.isBrokenMetric(t, m)), `${id} on ${system}: every metric computes`)
+      eq(presetFields(p, { system, now }), f, `${id} on ${system}: New tracker writes the same`)
+    }
+  }
+  // The goals, on 18 October (75 of 365 days left): 500 km a year is
+  // 102.7, so 100 km; in miles 310.7 × 75/365 = 63.8, so 64 mi
+  // (102,998.016 m). 2,000 km is 411, so 410 km; 1,242.7 mi is 255.4, so
+  // 260 mi (418,429.44 m). Twelve hikes a year is 2.5, so 2.
+  const goal = (id, system) => buildPresetFields(PRESETS[id], { system, now }).goal
+  const dates = { startDate: '2026-10-18T12:00:00.000Z', deadline: '2026-12-31T12:00:00.000Z' }
+  eq(goal('fit-run', 'metric'), { type: 'reach', basis: 'field', aggregation: 'sum', direction: 'increase', key: 'distance', targetValue: 100000000, ...dates }, 'Running: 100 km by 31 December, on its distance')
+  eq([goal('fit-run', 'imperial').targetValue, goal('fit-ride', 'metric').targetValue, goal('fit-ride', 'imperial').targetValue], [102998016, 410000000, 418429440], 'a round figure where its owner reads it: 64 mi, 410 km, 260 mi')
+  eq(goal('fit-hike', 'metric'), { type: 'reach', basis: 'count', aggregation: 'sum', direction: 'increase', targetValue: 2, ...dates }, 'Hiking: a count of hikes')
+  eq([goal('fit-swim', 'metric'), goal('fit-walk', 'imperial'), goal('pets-walk', 'metric')], [{ type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 2 } }, { type: 'streak', cadence: { frequency: 'daily' } }, { type: 'streak', cadence: { frequency: 'daily' } }], 'Swimming twice a week, Walking and Dog walks every day')
 })
 
 // ---- nothing else moves ----------------------------------------------------------------------

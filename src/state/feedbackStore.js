@@ -1,4 +1,4 @@
-// The feedback board (D-60), as this session has read it. Network only and
+// The feedback board (D-61), as this session has read it. Network only and
 // in memory: nothing of it is kept on the device (the records are in people's
 // own repos, and a page reads them when it opens). Keyed by the account, so a
 // switch reads its own votes, and another account's read is let go.

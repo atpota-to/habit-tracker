@@ -32,7 +32,7 @@ PNG.
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`), and the other way round: a column the consumer writes that no migration adds is reported (`missingColumns`: production's upserts would fail), and without `sql/026_routes.sql`'s `route` on `trackerapp_entry_records` (a public route's polyline, null on every other entry) it refuses to start (`assertRouteColumn`). `mode` is `--appview`'s. |
 | `pictures.mjs` | The picture servers: the catalogue's covers, and with `--pictures` Bluesky's picture host and each host's `getBlob`. A flat colour at every address the real one knows, and a problem at any other |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS (`getRecord`, `listRecords` paged on its cursor and limit, `describeRepo`; Alex's repo the live one), answered from the same fixture; under `--pds` that PDS fails or holds its reads, every read or one method. On every run, the account's own host (`OWN_PDS`, `ownHostAnswer`). |
-| `feedback.mjs` | `--feedback` (D-60): `buildFeedbackFixture(base, now, mode)` → the board's records in its owner's, the moderators' and five people's repos, and the account's own (each built by `src/utils/feedback.js`, as the app writes them); `makeFeedbackNet({ fb, liveRepo, did, under })` answers the link index, the record cache, those people's PDS and identity, and hands anything else to the social net; `feedbackGrants` is what the fake sign-in may write. `scripts/check-feedback.mjs` runs the app's own store over the same fakes. |
+| `feedback.mjs` | `--feedback` (D-61): `buildFeedbackFixture(base, now, mode)` → the board's records in its owner's, the moderators' and five people's repos, and the account's own (each built by `src/utils/feedback.js`, as the app writes them); `makeFeedbackNet({ fb, liveRepo, did, under })` answers the link index, the record cache, those people's PDS and identity, and hands anything else to the social net; `feedbackGrants` is what the fake sign-in may write. `scripts/check-feedback.mjs` runs the app's own store over the same fakes. |
 | `fixtures/` | The sample workout files for `--upload` (P8.6), built by `fixtures/build.mjs` (`node scripts/preview/fixtures/build.mjs` writes them; `--check` exits 1 if a committed one differs; deterministic): `run-morning.gpx` (one run, about 36 hours before the moment: no backfill), `run-archive.gpx` (two runs, three and four weeks before: backfill), `rides.fit` (one FIT activity, two sessions: a ride, then a run) and `broken.gpx` (cut off inside a point). Every track is synthetic (`routeLoop`, from the same made-up door); the GPX by `fixture.mjs#gpxText`, the FIT bytes by `routeParse.js#encodeFitForTest`. Their times are UTC, built for the artboards' moment read as UTC (2026-10-18T20:20Z, the default here), so they read as recent only at that moment: `--upload fixture:<name>` builds them for the run's own `--now` and `--tz` instead. |
 | `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
@@ -399,7 +399,7 @@ accessibility tree).
                      admin) or anisota-ended (a membership over ten days ago)
 --access <mode>      an admin's list of people with full access (D-55): list, alone (the only
                      admin, and nobody through Anisota), denied or fail; brings --stripe granted
---feedback [mode]    the feedback board over fake hosts (D-60, below): open (the bare flag) |
+--feedback [mode]    the feedback board over fake hosts (D-61, below): open (the bare flag) |
                      moderator | owner | setup | closed | empty | ask | partial | error
 --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers
                      and custom boards (5/1, 5, -/1); brings --stripe configured
@@ -1369,7 +1369,7 @@ node scripts/preview/shoot.mjs --social --access list /settings/access --click "
 node scripts/preview/shoot.mjs --social --access alone /settings/access --click "re:Alex Rivera" --tag last-admin
 ```
 
-## `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]` (D-60)
+## `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]` (D-61)
 
 The feedback board, over fakes of everything it reads: the board's record
 and the moderators' in the owner's repo, five people's feedback, replies and

@@ -1,5 +1,5 @@
 /*
- * Feedback (D-60; spec §6 "Feedback", no artboard): the board's rows, one
+ * Feedback (D-61; spec §6 "Feedback", no artboard): the board's rows, one
  * piece of feedback with its replies, and the sheets. Built from the
  * primitives; what is drawn here is the vote button, a row's own layout and
  * a reply, which nothing in ui/ has. Status is words, never a colour.

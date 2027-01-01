@@ -159,7 +159,7 @@ await group('items · nothing destructive', () => {
   ok(eq([...kinds].sort(), ['clock', 'go', 'overlay', 'theme']), 'the runs are a page, a sheet, a clock or the theme')
   const overlays = new Set(items.filter((it) => it.run.overlay).map((it) => it.run.overlay))
   ok(eq([...overlays].sort(), ['accounts', 'feedback', 'library', 'log', 'newArea', 'newBoard', 'shortcuts']), 'the sheets it opens')
-  ok(byId(items, 'go:feedback').run.go === '/feedback' && byId(items, 'do:feedback').title === 'Send feedback', 'Feedback is a page, and Send feedback opens its form (D-60)')
+  ok(byId(items, 'go:feedback').run.go === '/feedback' && byId(items, 'do:feedback').title === 'Send feedback', 'Feedback is a page, and Send feedback opens its form (D-61)')
 })
 
 await group('items · trackers', () => {

@@ -16,7 +16,7 @@
  *      lib/account-email.js), as an extra token like the `space:` grants.
  *   2. INTEGRATIONS: another app's collections the app knows it writes
  *      (Bluesky posts; Bookhive's books and Popfeed's diary, reviews and
- *      lists, D-31; the feedback board's records, D-60). Always declared in
+ *      lists, D-31; the feedback board's records, D-61). Always declared in
  *      the client metadata, never registered. A session from before they
  *      were in the base gets them with a step-up, and so does everyone for
  *      the feedback board's, which sign-in never asks for.
@@ -131,7 +131,7 @@ const INTEGRATIONS = Object.freeze({
       'social.popfeed.feed.list',
     ]),
   }),
-  // Feedback (D-60): the app's feedback board is made of userinput.app's
+  // Feedback (D-61): the app's feedback board is made of userinput.app's
   // shared records in people's own repos. Not in SIGN_IN_COLLECTIONS: most
   // people never send feedback, so the first vote, reply or piece of feedback
   // asks with a step-up (src/constants/feedback.js#FEEDBACK_WRITES: the last

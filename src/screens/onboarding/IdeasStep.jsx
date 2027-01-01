@@ -1,9 +1,17 @@
 // First run, step 1 (D0a): "What would you like to keep track of?" The
-// artboard's ideas as chips you can press (several), anything else typed
-// under them, and "More ideas" grouped by interest from the preset catalogue
-// (constants/onboardingPresets.js through utils/firstRunIdeas.js). On a
-// replay, what the account already tracks shows pressed-off with "tracking"
-// beside it and can't be picked again.
+// ideas as chips you can press (several), anything else typed under them,
+// and "More ideas": the catalogue's groups (constants/onboardingPresets.js
+// through utils/firstRunIdeas.js) as a row of chips, one chosen at a time,
+// whose ideas show under it (D-60). Each idea's chip says under its name
+// what it will be ("8 a day", "24 a year", "a clock", "counts itself":
+// utils/presetNotes.js), and a group's chip how many of its ideas are
+// picked. On a replay, what the account already tracks shows pressed-off
+// with "tracking" under it and can't be picked again.
+//
+// The groups' row scrolls sideways under 1000px, its edges fading while
+// more is hidden (ui/scrollEdges.js), so the ideas it opens stay directly
+// under the chip that opened them; from 1000px it wraps. No group is chosen
+// to begin with, so the step opens as short as it was.
 //
 // The typed words live in FirstRun (`typed`), so Next adds what is still in
 // the field and Back finds it again. Words that name an idea already on the
@@ -16,11 +24,12 @@
 // ticked for you: a pick makes a tracker. It sits above the ideas, or under
 // them when it arrived after picking had begun (`suggestionsAt`), so nothing
 // moves under a finger. An account with nothing recent elsewhere sees the
-// page as it always was. A catalogue idea with a suggestion's name ("Songs
-// played") is left out of More ideas while the suggestion is offered.
+// page as it always was. An idea with a suggestion's name ("Songs played",
+// "Books") is left out while the suggestion is offered.
 import { useId, useState } from 'react'
-import { Button, ChipToggle, ChoiceCard, ChoiceGroup, Disclosure, Field, Icons, RowIcon } from '../../ui'
-import { IDEAS, ideaGroups } from '../../utils/firstRunIdeas.js'
+import { Button, ChipRadio, ChipToggle, ChoiceCard, ChoiceGroup, Emoji, Field, Icons, RowIcon } from '../../ui'
+import { useScrollEdges } from '../../ui/scrollEdges.js'
+import { IDEAS, ideaGroups, pickedCount } from '../../utils/firstRunIdeas.js'
 import { SUGGESTIONS_NOTE, SUGGESTIONS_TITLE, moreSuggestionsWords, sameLabel, shownSuggestions } from '../../utils/appSuggestions.js'
 import TrackerGlyph from '../shared/TrackerGlyph.jsx'
 import s from './FirstRun.module.css'
@@ -86,7 +95,7 @@ function Chips({ ideas, picked, onToggle, have, labelledBy, label }) {
           <ChipToggle
             key={i.id}
             pressed={picked.includes(i.id)}
-            note={tracking ? 'tracking' : i.note}
+            sub={tracking ? 'tracking' : i.note}
             disabled={tracking}
             onChange={(on) => onToggle(i, on)}
           >
@@ -98,14 +107,64 @@ function Chips({ ideas, picked, onToggle, have, labelledBy, label }) {
   )
 }
 
+/**
+ * "More ideas": the groups as chips, one chosen at a time, and the chosen
+ * one's ideas under them. A group's chip counts its picks ("Fitness 2"), so
+ * what was picked in a group no longer open is still in view.
+ */
+function MoreIdeas({ groups, picked, onToggle, have }) {
+  const headId = useId()
+  const name = useId()
+  const [open, setOpen] = useState(null)
+  const row = useScrollEdges('x')
+  const group = groups.find((g) => g.id === open) || null
+  return (
+    <section aria-labelledby={headId} className={s.more}>
+      <h2 id={headId} className={s.h2}>
+        More ideas
+      </h2>
+      <fieldset className={s.groupSet}>
+        <legend className="sr">Kind of idea</legend>
+        <div ref={row} className={s.groupRow}>
+          {groups.map((g) => {
+            const n = pickedCount(g, picked)
+            return (
+              <ChipRadio
+                key={g.id}
+                name={name}
+                value={g.id}
+                checked={g.id === open}
+                onChange={() => setOpen(g.id)}
+                className={s.groupChip}
+                label={
+                  <>
+                    <Emoji size={16}>{g.emoji}</Emoji>
+                    {g.label}
+                    {n > 0 && (
+                      <span className={s.groupCount}>
+                        <span aria-hidden="true">{n}</span>
+                        <span className="sr">{n} picked</span>
+                      </span>
+                    )}
+                  </>
+                }
+              />
+            )
+          })}
+        </div>
+      </fieldset>
+      {group && <Chips ideas={group.ideas} picked={picked} onToggle={onToggle} have={have} label={`${group.label} ideas`} />}
+    </section>
+  )
+}
+
 export default function IdeasStep({ titleId, titleRef, picked, onToggle, custom, typed, onTyped, onAdd, notice, have, suggestions = [], suggestionsAt = 'top' }) {
-  const moreId = useId()
   const noticeId = useId()
   const apps = suggestions.length ? <AppSuggestions suggestions={suggestions} picked={picked} onToggle={onToggle} /> : null
   // "Songs played" is offered once: by the app that has the plays.
-  const groups = suggestions.length
-    ? GROUPS.map((g) => ({ ...g, ideas: g.ideas.filter((i) => !suggestions.some((x) => sameLabel(x, i))) })).filter((g) => g.ideas.length)
-    : GROUPS
+  const offered = (i) => !suggestions.some((x) => sameLabel(x, i))
+  const top = suggestions.length ? IDEAS.filter(offered) : IDEAS
+  const groups = suggestions.length ? GROUPS.map((g) => ({ ...g, ideas: g.ideas.filter(offered) })).filter((g) => g.ideas.length) : GROUPS
   return (
     <>
       <div className={s.head}>
@@ -115,7 +174,7 @@ export default function IdeasStep({ titleId, titleRef, picked, onToggle, custom,
         <p className={s.lede}>Pick a few to start. You can change any of it later.</p>
       </div>
       {suggestionsAt === 'top' && apps}
-      <Chips ideas={[...IDEAS, ...custom]} picked={picked} onToggle={onToggle} have={have} labelledBy={titleId} />
+      <Chips ideas={[...top, ...custom]} picked={picked} onToggle={onToggle} have={have} labelledBy={titleId} />
       <form
         className={s.other}
         onSubmit={(e) => {
@@ -147,18 +206,7 @@ export default function IdeasStep({ titleId, titleRef, picked, onToggle, custom,
         </p>
       </form>
       {suggestionsAt !== 'top' && apps}
-      <Disclosure title="More ideas" meta="by interest" headingLevel={2} className={s.more}>
-        <div className={s.groups}>
-          {groups.map((g) => (
-            <div key={g.id} className={s.group}>
-              <h3 id={`${moreId}-${g.id}`} className={s.groupTitle}>
-                {g.label}
-              </h3>
-              <Chips ideas={g.ideas} picked={picked} onToggle={onToggle} have={have} labelledBy={`${moreId}-${g.id}`} />
-            </div>
-          ))}
-        </div>
-      </Disclosure>
+      <MoreIdeas groups={groups} picked={picked} onToggle={onToggle} have={have} />
     </>
   )
 }

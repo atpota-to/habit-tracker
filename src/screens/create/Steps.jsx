@@ -14,11 +14,36 @@
 // as the kinds are) asks its sport in step 1, under the kinds (`SportGrid`:
 // the six as tiles, words only), so there are still four steps; choosing
 // one seeds the sport's template (trackerForm.pickSport).
+//
+// Ideas (D-60): the catalogue's ready-made trackers
+// (constants/onboardingPresets.js). A typed word finds any of them, and the
+// kind picked lists its own under the kinds (`KindIdeas`: five, then the
+// rest behind a button; none for a workout, Books or Films, which ask their
+// own question). Each row says the goal it starts with, or with none what it
+// is for, and a press carries on from it at step 2.
 import { useEffect, useId, useMemo, useState } from 'react'
-import { ChoiceCard, ChoiceGroup, Icons, List, ListRow, RowIcon, SearchField } from '../../ui'
+import { Button, ChoiceCard, ChoiceGroup, Icons, List, ListRow, RowIcon, SearchField } from '../../ui'
 import { focusSearch, useShortcuts } from '../../app/keyboard.js'
 import { SEARCH_PRESETS } from '../../constants/onboardingPresets.js'
-import { AUTO_KIND, KINDS, columnsFollowWords, columnsFollowingTracker, draftFromIdea, ideaWords, kindById, kindOf, pickKind, pickSport, searchIdeas } from '../../utils/trackerForm.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { useReader } from '../../hooks/useReader.js'
+import {
+  AUTO_KIND,
+  IDEAS_SHOWN,
+  KINDS,
+  columnsFollowWords,
+  columnsFollowingTracker,
+  draftFromIdea,
+  ideaLine,
+  ideasForKind,
+  kindById,
+  kindIdeasTitle,
+  kindOf,
+  moreIdeasWords,
+  pickKind,
+  pickSport,
+  searchIdeas,
+} from '../../utils/trackerForm.js'
 import { SPORTS } from '../../utils/workout.js'
 import { LIBRARY_IDS } from '../../utils/library.js'
 import LibraryDraftFields from '../library/LibraryDraftFields.jsx'
@@ -85,11 +110,60 @@ export function SportGrid({ c, legend = 'Sport', ...rest }) {
   )
 }
 
+// An idea as a row: the tracker it makes, and what it starts as.
+function IdeaRow({ preset, line, now, onIdea }) {
+  const d = draftFromIdea(preset, { now })
+  return (
+    <ListRow
+      title={preset.name}
+      subtitle={line}
+      leading={<RowIcon color={colorIdOf(preset.color)} icon={<TrackerGlyph tracker={draftAsTracker(d)} size={20} />} size={40} />}
+      onClick={() => onIdea(d)}
+    />
+  )
+}
+
+/**
+ * The ideas of the kind picked (D-60), under the kinds: each with the goal
+ * it starts with, or with none what it is for. The first few, then the rest
+ * behind one button; another kind starts from the first few again.
+ */
+function KindIdeas({ kind, onIdea }) {
+  const headId = useId()
+  const now = useMinute()
+  const reader = useReader()
+  const [all, setAll] = useState(null)
+  const ideas = useMemo(() => ideasForKind(kind, SEARCH_PRESETS), [kind])
+  const open = all === kind
+  const shown = open ? ideas : ideas.slice(0, IDEAS_SHOWN)
+  const lines = useMemo(() => new Map(shown.map((p) => [p.id, ideaLine(p, { now, kind: false }) || p.blurb || ''])), [shown, now, reader])
+  if (!ideas.length) return null
+  return (
+    <section className={s.ideas} aria-labelledby={headId}>
+      <h2 id={headId} className={s.ideasTitle}>
+        {kindIdeasTitle(kind)}
+      </h2>
+      <List label={kindIdeasTitle(kind)}>
+        {shown.map((p) => (
+          <IdeaRow key={p.id} preset={p} line={lines.get(p.id)} now={now} onIdea={onIdea} />
+        ))}
+      </List>
+      {!open && ideas.length > shown.length && (
+        <Button variant="text" size="sm" className={s.ideasMore} onClick={() => setAll(kind)}>
+          {moreIdeasWords(ideas.length - shown.length)}
+        </Button>
+      )}
+    </section>
+  )
+}
+
 /** Step 1 (D7): what to track, in plain words, or an idea to start from. */
 export function KindStep({ c, onIdea, kindProps, sportProps }) {
   const [query, setQuery] = useState('')
   const ideasId = useId()
+  const now = useMinute()
   const ideas = useMemo(() => searchIdeas(query, SEARCH_PRESETS, 6), [query])
+  const kind = kindOf(c.draft)
   // Spec §8: "/" focuses search (a character key, so it follows the
   // shortcuts setting and never fires while typing).
   useShortcuts({ '/': focusSearch })
@@ -106,7 +180,7 @@ export function KindStep({ c, onIdea, kindProps, sportProps }) {
           // Enter in the search starts the first idea, never submits the step.
           if (e.key === 'Enter') {
             e.preventDefault()
-            if (ideas[0]) onIdea(draftFromIdea(ideas[0]))
+            if (ideas[0]) onIdea(draftFromIdea(ideas[0], { now }))
           }
         }}
       />
@@ -120,24 +194,16 @@ export function KindStep({ c, onIdea, kindProps, sportProps }) {
           </h2>
           {ideas.length > 0 && (
             <List label="Ideas">
-              {ideas.map((p) => {
-                const d = draftFromIdea(p)
-                return (
-                  <ListRow
-                    key={p.id}
-                    title={p.name}
-                    subtitle={ideaWords(p)}
-                    leading={<RowIcon color={colorIdOf(p.color)} icon={<TrackerGlyph tracker={draftAsTracker(d)} size={20} />} size={40} />}
-                    onClick={() => onIdea(d)}
-                  />
-                )
-              })}
+              {ideas.map((p) => (
+                <IdeaRow key={p.id} preset={p} line={ideaLine(p, { now })} now={now} onIdea={onIdea} />
+              ))}
             </List>
           )}
         </section>
       )}
       <KindGrid c={c} {...kindProps} />
-      {kindOf(c.draft) === 'workout' && <SportGrid c={c} {...sportProps} />}
+      {kind === 'workout' && <SportGrid c={c} {...sportProps} />}
+      {kind && <KindIdeas kind={kind} onIdea={onIdea} />}
     </>
   )
 }

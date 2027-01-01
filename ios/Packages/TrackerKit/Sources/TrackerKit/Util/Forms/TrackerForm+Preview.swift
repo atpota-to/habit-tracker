@@ -213,6 +213,82 @@ extension TrackerForm {
         return unit.isEmpty ? kind : "\(kind) · \(unit)"
     }
 
+    /// `ideaLine(preset, { now, kind })`: what an idea will be, in a line
+    /// (D-60): its kind and its goal, "A count · 8 times a day", "A workout ·
+    /// 120 km in all by 31 Dec", "Kept in Bookhive · 24 books from 1 Jan to
+    /// 31 Dec" (Books and Films say where they are kept: their records are
+    /// public there whatever else is picked). With no goal it is `ideaWords`
+    /// ("An amount · kg", "Notes"). `kind: false` leaves the kind out, under a
+    /// heading that names it: "8 times a day", and "" with no goal, where the
+    /// row says what the idea is for instead (its `blurb`). `now` dates a goal
+    /// for the year.
+    public static func ideaLine(_ p: OnboardingPreset?, now: Date, kind: Bool = true, viewer: UnitsViewer, cal: JSCalendar,
+                                locale: Locale) -> String {
+        guard let p, let d = Drafts.draftFromPreset(p, now: now, system: viewer.system, cal: cal) else { return "" }
+        let goal = d.goal.map {
+            goalLine(for: $0, shape: shapeOf(d, system: viewer.system), viewer: viewer, now: now, cal: cal, locale: locale)
+        } ?? ""
+        if goal.isEmpty { return kind ? ideaWords(p, viewer: viewer) : "" }
+        guard kind else { return goal }
+        let def = kindOf(d).flatMap(Self.kind)
+        let lead = def.map { $0.library == nil ? $0.title : $0.sub } ?? ""
+        return lead.isEmpty ? goal : "\(lead) · \(goal)"
+    }
+
+    /// Which of New tracker's kinds a catalogue preset is, without building it.
+    private static func presetKind(_ p: OnboardingPreset) -> KindID? {
+        let input = p.raw["inputMethod"]?.stringValue
+        switch p.substrate {
+        case .number:
+            if let connection = p.raw["connection"], jsTruthy(connection) {
+                return Library.libraryOf(substrate: "number", connection: connection).flatMap { KindID(rawValue: $0.rawValue) } ?? .auto
+            }
+            return input == "toggle" ? .yesno : input == "counter" ? .count : input == "rating" ? .rating : .amount
+        case .time: return .time
+        case .list: return .notes
+        case .dataset: return Units.isString(p.raw["entryMode"], "workout") ? .workout : .form
+        case .project: return .project
+        case .game: return .game
+        }
+    }
+
+    /// `IDEAS_SHOWN`: how many of a kind's ideas New tracker lists before
+    /// "Show n more".
+    public static let ideasShown = 5
+
+    /// `ideasForKind(kindId, presets)`: the catalogue's ideas of a kind
+    /// (D-60), for New tracker to list under the kind picked: `presets`
+    /// (`OnboardingPresets.searchPresets`) of that kind, in the catalogue's
+    /// order, each name once. None for a kind that lists none: a workout asks
+    /// its sport, and Books and Films are one tracker each.
+    public static func ideasForKind(_ kind: KindID?, _ presets: [OnboardingPreset]) -> [OnboardingPreset] {
+        guard let kind, kind != .workout, kind != .books, kind != .films else { return [] }
+        var seen: Set<[UInt16]> = []
+        return presets.filter { p in
+            guard !p.name.isEmpty, presetKind(p) == kind else { return false }
+            return seen.insert(norm(p.name)).inserted
+        }
+    }
+
+    /// `kindIdeasTitle(kindId)`: "Ideas for a count": the heading over a
+    /// kind's ideas.
+    public static func kindIdeasTitle(_ kind: KindID?) -> String {
+        guard let kind, let def = Self.kind(kind) else { return "Ideas" }
+        if kind == .auto { return "Ideas that log themselves" }
+        // The title's first word in lower case, where it is an article or
+        // the whole of a name ("A count", "Yes or no", "Time spent", "Notes").
+        let title = def.title
+        for word in ["An", "A", "Yes", "Time", "Notes"] where title.hasPrefix(word) {
+            let rest = title.dropFirst(word.count)
+            if rest.isEmpty || rest.hasPrefix(" ") { return "Ideas for \(word.lowercased())\(rest)" }
+        }
+        return "Ideas for \(title)"
+    }
+
+    /// `moreIdeasWords(n)`: "Show 12 more": the button under a kind's first
+    /// ideas.
+    public static func moreIdeasWords(_ n: Int) -> String { "Show \(n) more" }
+
     // MARK: - The shape and the question (2.3.9)
 
     /// `shapeOf(draft)`. A connection's stamp and a project's days aren't part

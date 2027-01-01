@@ -1,4 +1,4 @@
-// The feedback board and one of its discussions, for the screens (D-60):
+// The feedback board and one of its discussions, for the screens (D-61):
 // the store's reads joined by the pure model (utils/feedback.js).
 //
 //   useFeedback()               the board: its state, the items, who you are to it

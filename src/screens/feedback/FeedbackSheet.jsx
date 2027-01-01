@@ -1,4 +1,4 @@
-// The feedback form (D-60, spec §6 "Feedback"): send a bug, a suggestion or
+// The feedback form (D-61, spec §6 "Feedback"): send a bug, a suggestion or
 // a question, or edit one of your own (`uri`). An app overlay
 // (app/overlays.js#openFeedbackForm), so it opens from the board, from a
 // piece of feedback's page and from Search and commands, and an app update

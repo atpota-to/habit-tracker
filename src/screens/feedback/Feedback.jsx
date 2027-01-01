@@ -1,4 +1,4 @@
-// Feedback (/feedback; D-60, spec §6 "Feedback"): the app's feedback board.
+// Feedback (/feedback; D-61, spec §6 "Feedback"): the app's feedback board.
 // Bugs, suggestions and questions that people sent, each with its votes, its
 // replies and what became of it. Opened from the Feedback row on You and in
 // Settings, and from Search and commands; its way back names which

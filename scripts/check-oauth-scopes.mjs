@@ -108,7 +108,7 @@ await group('declared scope: base, integrations, registered', () => {
     ok(declared.includes(`repo:${n}`), `${n} declared`)
     ok(S.baseScopeTokens().includes(`repo:${n}`) && S.baseScopeTokens({ plain: true }).includes(`repo:${n}`), `${n} asked for at sign-in`)
   }
-  // Feedback (D-60): the board's records are declared so a step-up can ask
+  // Feedback (D-61): the board's records are declared so a step-up can ask
   // for them, and never asked for at sign-in, whose every wording would then
   // change for everyone (and gain nine lines on the host's page).
   const feedback = Object.values(USERINPUT)

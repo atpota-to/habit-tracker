@@ -540,7 +540,11 @@ artboard.
   the hue is a native range.
 - `Emoji` (D-37): an emoji at a size, in the platform's own emoji face
   (`--font-emoji`), `aria-hidden` unless it is the only name a control has.
-- `ChipToggle`: multi-select idea chips with `aria-pressed`. D0a.
+- `ChipToggle`: multi-select idea chips with `aria-pressed`. D0a. With `sub`
+  it has a second line under its name, smaller and dimmer, saying what the
+  idea is ("500 km a year", "counts itself"); the chip is then 48px high
+  (44px on one line), and one beside it with no second line is as tall
+  (D-60, §10.70).
 
 **Fields**
 - `Field`: label above (13px, 700, `--dim`), 52px input, 16px radius. Focused
@@ -737,9 +741,9 @@ the comment at the head of its file names any artboard it borrows from.
 | Accounts | not drawn | sheet over the current route | `screens/accounts/AccountsSheet.jsx`: switch, add, sign out of or forget an account on this device |
 | Search and commands | not drawn (§10.53) | sheet over the current route | `screens/palette/Palette.jsx` (D-49): `⌘K` or `Ctrl K`, the sidebar's Search, `/` where the page has no search. Your trackers and logging each, areas, boards, check-ins, challenges, groups, the places, what can be made; people on Bluesky when asked |
 | Keyboard shortcuts | not drawn (§10.53) | sheet over the current route | `screens/palette/ShortcutsSheet.jsx`: every key, by where it works; `?`, Search and commands, Settings' Keyboard shortcuts |
-| Feedback | not drawn (§10.70) | `/feedback` | `screens/feedback/Feedback.jsx` (D-60): the public board of bugs and suggestions, from Settings' Feedback row and Search and commands. Signed out it is the sign-in |
-| A piece of feedback | not drawn (§10.70) | `/feedback/:did/:rkey` | `screens/feedback/FeedbackItem.jsx`: its status, its words, the vote, the replies |
-| Send feedback, Edit feedback | not drawn (§10.70) | sheet over the current route | `screens/feedback/FeedbackSheet.jsx`: a kind, a title, details. An app overlay, so Search and commands opens it from anywhere |
+| Feedback | not drawn (§10.71) | `/feedback` | `screens/feedback/Feedback.jsx` (D-61): the public board of bugs and suggestions, from Settings' Feedback row and Search and commands. Signed out it is the sign-in |
+| A piece of feedback | not drawn (§10.71) | `/feedback/:did/:rkey` | `screens/feedback/FeedbackItem.jsx`: its status, its words, the vote, the replies |
+| Send feedback, Edit feedback | not drawn (§10.71) | sheet over the current route | `screens/feedback/FeedbackSheet.jsx`: a kind, a title, details. An app overlay, so Search and commands opens it from anywhere |
 | Not found | not drawn | any other address | |
 
 Signed out (`app/gate.js#signedOutView`), `/` is the landing and
@@ -2125,6 +2129,42 @@ Just you).
     "Kept in · Bookhive", "Counts · Books you finish", and Count the books
     you’ve already finished while it hasn't been done. The kind, the app
     and what it counts never change.
+- **Ideas** (D-60, P34; first run's chips are D0a, the rest not drawn). The
+  catalogue is `constants/onboardingPresets.js`: 159 ideas in 23 groups, each
+  a whole tracker (its kind, unit, question, emoji and goal).
+  - **A goal for the year.** An idea whose goal is "so much a year" is made
+    as a total to reach by 31 December, planned from today (§6 "Pace toward
+    a goal"): the year's figure times the share of the year left, as a round
+    figure in the maker's own unit; the whole figure on 1 January; in
+    December, the whole figure by the end of next year. Nothing on screen
+    says "a year" once it is made: the tracker says its own target and date.
+  - **First run's chips.** Fifteen, each one of the catalogue's. A chip is
+    its emoji, its name and, under the name, what it is in a few words: the
+    year's rate ("500 km a year", "24 a year"), a daily or weekly rate ("8 a
+    day", "3 a week", "every day"), a scale ("1 to 5"), a range ("7 to 9
+    hrs"), a unit ("kg"), or "counts itself" for one that reads another
+    app's records. A journal has no second line. One the account already
+    tracks says "tracking" there and can't be pressed.
+  - **More ideas.** A heading, then the groups as a row of chips (a radio
+    group: one open, none to begin with), each with its emoji and, once any
+    of its ideas are picked, how many ("Fitness 2", spoken "Fitness, 2
+    picked"). On a phone the row scrolls sideways under the scroll edges
+    (§5); from 1000px it wraps. The open group's ideas are chips under it,
+    whole, in the catalogue's order. A chip that is also one of the fifteen
+    is the same chip: picked in either, it is picked in both.
+  - **First run's last step.** Under each pick's name, what will be made
+    today: its kind and its goal, "A workout · 250 km in all by 31 Dec",
+    "Kept in Bookhive · 12 books from 1 Jul to 31 Dec", "Notes".
+  - **New tracker's first step.** Once a kind is picked, its ideas are
+    listed under the kinds, headed "Ideas for a count" ("Ideas that log
+    themselves" for From another app): five rows, each the idea's emoji,
+    name and goal, then the text button "Show 6 more". Pressing one fills
+    the draft and goes on to Details, as a searched idea does. A workout,
+    Books and Films list none. The search's rows say the kind too ("A count
+    · 8 times a day").
+  - **New area.** A template's checklist opens with its first few ticked
+    (the group's `starter`), and any you already have; the rest are there to
+    tick.
 - **From your other apps** (D-45, P20.1 to P20.3; not drawn). An account's
   repo holds every app's records, so first run and New tracker look at what
   is already there and offer trackers that count it. The rules are
@@ -2785,7 +2825,7 @@ Just you).
     While single-key shortcuts are off on this device it says so, with
     "Turn them on", and the keys that are off read as secondary text.
   - What it leaves open is §10.53.
-- **Feedback** (D-60, P34; not drawn; every word is `utils/feedback.js`'s
+- **Feedback** (D-61, P35; not drawn; every word is `utils/feedback.js`'s
   `FEEDBACK_COPY`). A public board where people send bugs, suggestions and
   questions, vote for them and reply, kept in userinput.app's records: each
   piece of feedback, vote and reply in the repo of whoever made it, the
@@ -2858,7 +2898,7 @@ Just you).
     yet" with Contact while the board hasn't been made, which its owner
     sees as "Set up the feedback board" with the button that makes it;
     "This feedback isn’t here" for an address that names none.
-  - What it leaves open is §10.70.
+  - What it leaves open is §10.71.
 
 ## 7. Copy
 
@@ -4949,10 +4989,32 @@ accessibility, product and privacy, a first-time user) led to:
       come name no file, so there the error page's reload is all there is.
     - **One missing stylesheet holds every screen not yet loaded**, each
       costing a reload, since the page can't tell whose it is.
-70. **Feedback** (§6; D-60, the owner, 2027-01-01). No artboard: built from
+70. **The ideas** (§6 "Ideas"; D-60, every detail a default the owner hasn't
+    reviewed). D0a draws first run's chips on one line and More ideas as one
+    fold holding every group; New tracker's first step is not drawn with
+    ideas at all.
+    - **A chip is two lines** where it has something to say, 48px high in
+      place of 44px, its second line at 12px.
+      It is the loose idea the owner raised ("a sub chip element", "it could
+      preview them"); the preview proper is the line under each pick on the
+      last step.
+    - **More ideas is a row of group chips**, since 23 groups of up to ten
+      ideas in one fold was a page of its own. Only one group is open, so a
+      pick in a closed group shows as the count on its chip.
+    - **New tracker lists a kind's ideas** under the kinds, so the step is
+      longer once a kind is picked.
+    - **The words are in the viewer's units and locale**, so a chip reads
+      "310 mi a year" to someone on miles. The chip says the year's rate
+      all year; only the last step says today's real target.
+    - What it leaves open is D-60's own list: which ideas and figures, a
+      goal of "1 outings", and whether a chip should say the rate or the
+      target.
+    - **In the iOS app** the same (iOS spec 00, C-324): written on Linux,
+      its core tested there, its screens only parsed.
+71. **Feedback** (§6; D-61, the owner, 2027-01-01). No artboard: built from
     §6's patterns for a page under You (a sub-column of rows, a sheet for
     the form, the thread as Friends draws replies). Every numbered detail
-    of D-60 is a default the owner hasn't reviewed. What it leaves open:
+    of D-61 is a default the owner hasn't reviewed. What it leaves open:
     - **The board has to be made once.** Until the app's own account has
       opened Feedback and pressed "Set up feedback", everyone sees
       "Feedback isn’t open yet". Moderators are then named from the

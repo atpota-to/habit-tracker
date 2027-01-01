@@ -69,7 +69,8 @@ Status key: `open` · `decided` · `deferred`.
 | D-57 | A challenge counts nearly everything a tracker can, with the trackers you have | Start something together, joining, a challenge's More, groups' boards, `sql/036` | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-58 | How a tracker's tile on the board is drawn is its owner's to pick | Trackers' board, New tracker's preview, the six tracker lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-59 | A friend's card is one sitting, with a line for each log | Friends, profiles, a check-in's page, clearing a day, the MCP server, the iOS app | **decided** 2027-01-01 (the owner: "build all four"); built; the numbered details are defaults |
-| D-60 | Feedback: a public board for bugs and suggestions, in userinput.app's records | Settings' Feedback row, `/feedback`, the backend's scopes, the privacy policy | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-60 | The ideas: a bigger catalogue, goals for the year, and a chip that says what it is | first run's ideas step, New tracker | built as defaults 2027-01-01, for the owner to change |
+| D-61 | Feedback: a public board for bugs and suggestions, in userinput.app's records | Settings' Feedback row, `/feedback`, the backend's scopes, the privacy policy | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -2490,7 +2491,113 @@ Not every log a card of its own: three glasses of water would be three cards.
 
 Spec §10.67 has what it leaves open.
 
-## D-60 · Feedback: a public board for bugs and suggestions
+---
+
+## D-60 · The ideas: a bigger catalogue, goals for the year, and a chip that says what it is
+
+**Question.** The owner asked (2027-01-01) for the tracker ideas to be
+reworked: the chips on first run and the ideas New tracker offers under each
+kind. They should show what the app can do, be richer and make more sense,
+come in more groups, and many should start with a goal for the year. The
+owner also wondered, loosely, whether a chip could show a second line or a
+preview of what picking it makes.
+
+What there was: 77 presets in 15 groups written before workouts, forms with
+metrics, pace goals, Books and Films and connected trackers existed. Most
+were yes or no trackers or plain amounts, a few carried a target in their
+name ("Run 100 km this month", "Plant 50 seedlings"), and five had a goal a
+year from the day they were made. New tracker only found them by search.
+
+**Status: built as defaults (2027-01-01), for the owner to change.** The
+owner gave the direction above and no details; every numbered line below is
+what was built so that there was something to look at. None has been
+confirmed.
+
+1. **The catalogue is 159 ideas in 23 groups** (`constants/onboardingPresets.js`):
+   Fitness, Health and body, Mind, Reading, Film and TV, Listening, Writing,
+   Art and making, Playing music, Learning, Work and focus, Money, Home,
+   Family and friends, Garden, Farm and land, Kitchen, Food and drink,
+   Outdoors, Pets, Games, Online and Cutting back, with Essentials over
+   them. Between them they use every kind of tracker: 12 workouts, 18
+   forms, 11 clocks, 16 journals and lists, 12 projects, 4 games, and 10
+   that count another app's records, Books and Films as the Bookhive and
+   Popfeed trackers (D-31) among them.
+2. **A name never carries its target.** "Run 100 km this month" is "Distance
+   run" with that goal; the figure is in the goal, where it can be changed.
+3. **A goal for the year** (35 ideas: kilometres run, books, films, words
+   written, hours of practice, savings, nights under canvas). It is D-30's
+   pace goal, so the tracker says whether it is on pace from its first day:
+   a total to reach by 31 December, planned from the day it is made
+   (`utils/yearGoal.js`, `utils/presetGoal.js`).
+   - The target is the year's figure times the share of the year that is
+     left, today included, as a figure someone would set: whole, and from
+     100 up two significant figures (`roundFigure`). Made on 1 July, "500 km
+     a year" is 250 km by 31 December; on 1 January it is the whole 500.
+   - In December the year is nearly over, so the plan runs to 31 December of
+     next year for the whole figure.
+   - A measured figure is rounded in the maker's own unit: 250 km, or 160 mi.
+   - One that counts another app's records (Books, Films) counts from its
+     start day, so last year's books aren't in this year's 24.
+4. **The rest keep the goal that suits them**: 39 streaks (every day, or so
+   many times a week), nine other totals and averages (8,000 steps a day,
+   100 km a month), a range for sleep (7 to 9 hours), five limits (Cutting
+   back), and 70 with no goal at all, since a journal or a weight has none.
+5. **First run's fifteen chips each stand for a catalogue idea**, so what a
+   chip makes and what More ideas makes are the same tracker: Running,
+   Water, Mood, Books, Sleep, Meditation, Strength training, Steps, Weight,
+   Journal, Reading, Films, Guitar practice, Coffee, Bluesky posts. Running
+   is a workout (D-28) and Strength training a form.
+6. **A chip has a second line** saying what it is in a few words
+   (`utils/presetNotes.js`): "500 km a year", "8 a day", "1 to 5", "7 to 9
+   hrs", "every day", "3 a week", "counts itself". It says the year's rate;
+   the setup step, one step on, says under each pick what will really be
+   made today ("A workout · 250 km in all by 31 Dec").
+7. **More ideas is the groups as chips**, one open at a time, each showing
+   its ideas whole and saying how many of them are picked. It replaces the
+   fold that held every group at once.
+8. **New tracker lists ideas under the kind picked**: five, then "Show n
+   more", each with its line; picking one fills the draft. A workout asks
+   its sport and Books and Films are one tracker each, so those list none.
+   The search still covers them all (152; the workout templates and Bike
+   maintenance stay out, as before).
+9. **An area template ticks a few to begin with** (`starter`), not all of a
+   group that may now hold ten. There is one template per group (23), and
+   Running and Cycling.
+10. **First run makes an area for chips too**: two picks from one group make
+    its area whether they were chips or from More ideas
+    (`utils/areas.js#presetIdOfIdea`).
+11. **Three more health words** (D-35): a tracker whose name says therapy,
+    vitamins or smoking asks who can see it before it is made, since the
+    catalogue now offers all three.
+
+**What this doesn't settle.**
+
+- Which ideas, which groups and which figures. The lists are the part most
+  worth the owner's eye; changing one is an edit to one line of
+  `onboardingPresets.js`, and `check-presets` says at once if it no longer
+  builds.
+- A small yearly figure made late in the year comes to very little: 12
+  outings a year, made on 20 November, is "1 outings in all by 31 Dec". The
+  figure is right and never below 1; the unit is the tracker's own word,
+  which the app never makes singular, for any goal of one. Starting such a
+  goal on 1 January instead was considered and not done, since a tracker
+  made today with a goal that begins in six weeks reads as broken.
+- Whether a chip's second line should say the year's rate or today's real
+  target. It says the rate so that the chips read the same all year.
+- The artboard D0a draws one-line chips and a single More ideas fold; the
+  spec's §10.70 records the departure.
+
+**What was checked.** The web: `check-presets` (new: the year plan, the
+rounding, every idea built on two days in both unit systems, the notes, the
+lines, the kinds' ideas), the other check scripts, the build, and first run
+and New tracker shot in both themes and sizes with axe and a Tab walk. The
+iOS app carries it (iOS spec 00, C-324): its core is held to the web by a
+fixture the web's code writes and passes its tests on Linux; its screens
+were written on Linux and only parsed, never built or seen.
+
+Built as P34.1 to P34.4; spec §6 "Ideas", §10.70.
+
+## D-61 · Feedback: a public board for bugs and suggestions
 
 There was no way to tell us something from inside the app but the contact
 address on the legal pages, and no place to see what others had asked for.
