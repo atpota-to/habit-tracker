@@ -18,6 +18,9 @@
  *   api/oauth/proxy.js   an AppView of the account's own that doesn't answer
  *     falls back to Bluesky's, and the app gets a status that is one, from
  *     api/oauth/upload-blob.js too
+ *   api/oauth/upload-blob.js, oauth-client-backend.js   a picture goes as
+ *     itself, in base64 in JSON where the backend is from before, and the
+ *     backend takes both
  *   utils/eachCursor.js   a listing whose cursors go in a circle fails, in
  *     every reader of one; Bluesky follows stop with what came; a member's
  *     host that never finishes is a member who couldn't be read
@@ -79,6 +82,7 @@ import Module, { createRequire } from 'node:module'
 import http from 'node:http'
 import net from 'node:net'
 import path from 'node:path'
+import { PassThrough, Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { MINI_REACT } from './mini-react.mjs'
 
@@ -824,6 +828,112 @@ await check('a picture whose host doesn’t answer is sent again, and never sign
     eq(await put(() => json({ error: 'InvalidToken', message: 'Token has expired' }, 401), stored), [401, false, 'SESSION_EXPIRED', 1], 'a session that is over is')
   } finally {
     globalThis.setTimeout = wait
+  }
+})
+
+await check('a picture goes up as itself, and as base64 in JSON where the backend is from before', async () => {
+  // The client and the backend's function, over this machine's own loopback.
+  const PICTURE = Uint8Array.from({ length: 300_000 }, (_, i) => (i * 7) % 256)
+  const REF = { $type: 'blob', ref: { $link: BLOCK }, mimeType: 'image/jpeg', size: PICTURE.length }
+  let given = []
+  let granted = 'atproto blob:image/*'
+  let host = () => json({ blob: REF })
+  const session = { did: ME, fetchHandler: async (url, init) => (given.push([new Headers(init.headers).get('content-type'), Buffer.from(await new Response(init.body).arrayBuffer())]), host()) }
+  const upload = loadBackend('backend/api/oauth/upload-blob.js', {
+    '../../lib/oauth-client': { restoreSession: async () => session, grantedScope: async () => granted },
+    '../../lib/oauth-storage': { frontendSessionStore: { validate: async (t) => (t === 't' ? ME : null) } },
+  })
+  // From before: it reads JSON alone, as the runtime parses it.
+  const before = async (req, res) => {
+    try {
+      const { blob, encoding } = req.body
+      given.push([encoding, Buffer.from(blob, 'base64')])
+      res.json({ success: true, data: { blob: REF } })
+    } catch (e) {
+      res.status(500).json({ success: false, error: e.message })
+    }
+  }
+  let backend = upload
+  let asked = []
+  const server = http.createServer(async (req, res) => {
+    const type = req.headers['content-type'] || ''
+    asked.push({ type, bytes: Number(req.headers['content-length']) })
+    if (type === 'application/json') {
+      const parts = []
+      for await (const p of req) parts.push(p)
+      req.body = JSON.parse(Buffer.concat(parts))
+    }
+    res.status = (c) => ((res.statusCode = c), res)
+    res.json = (b) => (res.setHeader('content-type', 'application/json'), res.end(JSON.stringify(b)))
+    await quietly(() => backend(req, res))
+  })
+  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  const at = `http://127.0.0.1:${server.address().port}`
+  device()
+  try {
+    const { BackendOAuthClient } = await load('oauth-client-backend.js')
+    const open = (token = 't') => Object.assign(new BackendOAuthClient(), { backendUrl: at, sessionToken: token, session: { did: ME } })
+    const send = async (c, what = PICTURE, encoding = 'image/jpeg') => {
+      given = []
+      asked = []
+      const r = await c._buildAgent().uploadBlob(what, { encoding }).then((v) => v.data.blob, (e) => [e.status, e.code, e.message])
+      return [r, asked.map((x) => [x.type, x.bytes]), given.map(([type, b]) => [type, b.equals(Buffer.from(PICTURE))])]
+    }
+    const c = open()
+    const whole = [REF, [['image/jpeg', PICTURE.length]], [['image/jpeg', true]]]
+    eq(await send(c), whole, 'bytes')
+    eq(await send(c, new Blob([PICTURE], { type: 'image/jpeg' })), whole, 'a Blob')
+    eq(await send(c, PICTURE.buffer), whole, 'a buffer')
+    // The same answers as the JSON form's: the grant, the size, the host's.
+    granted = 'atproto repo:app.ethogram.number'
+    eq(await send(c), [[403, 'SCOPE_MISSING', 'This sign-in can\'t upload image/jpeg files.'], [['image/jpeg', PICTURE.length]], []], 'the grant is asked')
+    granted = 'atproto blob:image/*'
+    eq((await send(open('gone')))[0].slice(0, 1), [401])
+    eq(asked.length, 1, 'a session that is over is not asked twice')
+    host = () => json({ error: 'InvalidRequest', message: 'No room' }, 400)
+    eq(await send(c), [[400, undefined, 'No room'], [['image/jpeg', PICTURE.length]], [['image/jpeg', true]]], 'the host’s no is the answer')
+    host = () => json({ blob: REF })
+    const big = await send(c, new Uint8Array(4_000_000))
+    eq([big[0], big[1].length, big[2]], [[413, undefined, 'The picture is too large'], 1, []], 'too large')
+    // One that doesn't say how long it is, is read no further than the limit.
+    given = []
+    let sent = 0
+    const endless = new ReadableStream({ pull: async (ctrl) => (await new Promise(setImmediate), ++sent > 1000 ? ctrl.close() : ctrl.enqueue(new Uint8Array(64 * 1024))) })
+    const r = await fetch(`${at}/oauth/upload-blob`, { method: 'POST', headers: { Authorization: 'Bearer t', 'Content-Type': 'image/png' }, body: endless, duplex: 'half' })
+    eq([r.status, given, sent < 1000], [413, [], true], 'too large, and not saying so')
+    // A backend from before, or one the picture doesn't reach: nothing is there, or the reading fails.
+    const reading = (body) => (req, res) => (req.headers['content-type'] === 'application/json' ? upload(req, res) : upload(Object.assign(body(), { method: 'POST', headers: { ...req.headers, 'content-length': undefined } }), res))
+    const gone = () => { const r = new Readable({ read() {} }); r.destroy(); return r }
+    for (const [what, b] of [['from before', before], ['nothing read', reading(() => Readable.from([]))], ['closed before it is read', reading(gone)], ['no way to read it', reading(() => ({}))]]) {
+      backend = b
+      const old = open()
+      const got = await send(old)
+      eq([got[0], got[1].map(([type]) => type), got[2]], [REF, ['image/jpeg', 'application/json'], [['image/jpeg', true]]], what)
+      const next = await send(old)
+      eq([next[0], next[1].map(([type]) => type), next[2]], [REF, ['application/json'], [['image/jpeg', true]]], `${what}, the next one`)
+    }
+    // @vercel/node's helpers, as its dev server has them (restoreBody): the request read first, and put back behind read() and on().
+    backend = async (req, res) => {
+      const body = []
+      for await (const p of req) body.push(p)
+      const again = new PassThrough()
+      const on = req.on.bind(req)
+      req.read = again.read.bind(again)
+      req.on = req.addListener = (name, f) => (name === 'data' || name === 'end' ? again.on(name, f) : on(name, f))
+      again.end(Buffer.concat(body))
+      return upload(req, res)
+    }
+    eq(await send(open()), whole, 'read by the runtime first')
+    // A page from before, and the iOS app, with the backend of now.
+    backend = upload
+    given = []
+    const json1 = await fetch(`${at}/oauth/upload-blob`, { method: 'POST', headers: { Authorization: 'Bearer t', 'Content-Type': 'application/json' }, body: JSON.stringify({ blob: Buffer.from(PICTURE).toString('base64'), encoding: 'image/jpeg' }) })
+    eq([json1.status, (await json1.json()).data.blob, given.map(([t, b]) => [t, b.equals(Buffer.from(PICTURE))])], [200, REF, [['image/jpeg', true]]])
+    eq((await send(c, PICTURE, 'application/pdf'))[1].map(([type]) => type), ['application/json'], 'anything but a picture goes as it did')
+  } finally {
+    server.closeAllConnections()
+    server.close()
+    delete globalThis.localStorage
   }
 })
 

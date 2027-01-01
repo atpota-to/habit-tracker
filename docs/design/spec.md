@@ -52,7 +52,7 @@ Four places, on every size:
 | **Home** | The next check-in, what's still to come, today and this week | D1, D1b, DD1 |
 | **Trackers** | Every tracker as a board (see), where the place opens (D-39), or a list (act), and each tracker's page | D4, D5, D6, DD3 |
 | **Friends** | Friends' check-ins, groups and challenges, profiles | D11–D15, DD5 |
-| **You** | Your profile, level, badges and settings | D16 |
+| **You** | Your profile as others see it: your trackers, your check-ins, your badges; settings a press away | D15, D16 |
 
 The check-in itself (D2, D2b, D2c, D3, DD2), first run (D0a, D0b), tracker
 creation (D7–D10, DD4) and logging outside a check-in (D4b) are flows that sit
@@ -540,7 +540,11 @@ artboard.
   the hue is a native range.
 - `Emoji` (D-37): an emoji at a size, in the platform's own emoji face
   (`--font-emoji`), `aria-hidden` unless it is the only name a control has.
-- `ChipToggle`: multi-select idea chips with `aria-pressed`. D0a.
+- `ChipToggle`: multi-select idea chips with `aria-pressed`. D0a. With `sub`
+  it has a second line under its name, smaller and dimmer, saying what the
+  idea is ("500 km a year", "counts itself"); the chip is then 48px high
+  (44px on one line), and one beside it with no second line is as tall
+  (D-60, §10.70).
 
 **Fields**
 - `Field`: label above (13px, 700, `--dim`), 52px input, 16px radius. Focused
@@ -668,14 +672,19 @@ artboard.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
   20:12" (what someone's trackers counted by themselves in a day is a card of
   its own, "Songs · 16:57", when it was last counted; one counted to its end
-  after its day was over says the day alone, "Songs · Yesterday", §10.68), the
+  after its day was over says the day alone, "Songs · Yesterday", §10.74), the
   logged items as chips on their tints (only what was logged, only
   what is public), each note attached to its tracker ("On Run · Canal loop"),
   like (`aria-pressed`) and reply counts. What no check-in asked for is a card
   per sitting, over after 15 quiet minutes; a tracker logged more than once in
   one has a line for each log, with its time ("On Guitar · 19:40 · 25m"), and
   the same yes or no said twice shows once (D-59, §10.67). On desktop the reply thread opens
-  inline with "Replies are public, like the check-in." D11, DD5.
+  inline with "Replies are public, like the check-in." D11, DD5. On a card
+  each chip is a button that opens what was logged (§6 "What a friend
+  logged", D-62): the 32px chip drawn in a 44px target, so a row of chips
+  sits where it did and a second row 12px under it. A press on a note or on a
+  route is a press on its tracker's chip, a bigger place to hit and never the
+  only one.
 - `Kbd`: a key hint. Always `aria-hidden`; hidden on
   `(hover: none) and (pointer: coarse)`.
 - `Toast`, empty, loading, error and offline states: not drawn (§10.5).
@@ -717,9 +726,9 @@ the comment at the head of its file names any artboard it borrows from.
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
 | New group | not drawn | `/friends/groups/new-group` (`?kind=own`: a group of its own) | A flow on one page; with a group host set, it asks which kind first |
 | Someone's profile | D15 | `/profile/:actor`, `/profile/:actor/:tab` (keep) | Track this too; tabs `check-ins` and `badges` (none is Trackers), lists `followers` and `following`; your own DID or handle opens You, except its two lists |
-| You | D16 | `/profile` (keep) | Level, badges, followers and following, settings rows (§10.15), All settings |
+| You | D15, D16's level card | `/profile` (keep) | Your profile (D-63, §10.73): tabs `?tab=check-ins` and `?tab=badges` (none is Trackers), Settings and Notifications beside the picture |
 | Edit profile | not drawn | `/profile/edit` | |
-| Settings | not drawn (D16's rows) | `/settings` (keep: Stripe's checkout returns here) | You's rows under headings, plus the few that live only here |
+| Settings | not drawn (D16's rows) | `/settings` (keep: Stripe's checkout returns here) | Every settings row, under headings; from the top of You |
 | Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
 | Terms and privacy | not drawn (§10.41) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-40) |
 | Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
@@ -738,6 +747,9 @@ the comment at the head of its file names any artboard it borrows from.
 | Accounts | not drawn | sheet over the current route | `screens/accounts/AccountsSheet.jsx`: switch, add, sign out of or forget an account on this device |
 | Search and commands | not drawn (§10.53) | sheet over the current route | `screens/palette/Palette.jsx` (D-49): `⌘K` or `Ctrl K`, the sidebar's Search, `/` where the page has no search. Your trackers and logging each, areas, boards, check-ins, challenges, groups, the places, what can be made; people on Bluesky when asked |
 | Keyboard shortcuts | not drawn (§10.53) | sheet over the current route | `screens/palette/ShortcutsSheet.jsx`: every key, by where it works; `?`, Search and commands, Settings' Keyboard shortcuts |
+| Feedback | not drawn (§10.71) | `/feedback` | `screens/feedback/Feedback.jsx` (D-61): the public board of bugs and suggestions, from Settings' Feedback row and Search and commands. Signed out it is the sign-in |
+| A piece of feedback | not drawn (§10.71) | `/feedback/:did/:rkey` | `screens/feedback/FeedbackItem.jsx`: its status, its words, the vote, the replies |
+| Send feedback, Edit feedback | not drawn (§10.71) | sheet over the current route | `screens/feedback/FeedbackSheet.jsx`: a kind, a title, details. An app overlay, so Search and commands opens it from anywhere |
 | Not found | not drawn | any other address | |
 
 Signed out (`app/gate.js#signedOutView`), `/` is the landing and
@@ -2123,6 +2135,42 @@ Just you).
     "Kept in · Bookhive", "Counts · Books you finish", and Count the books
     you’ve already finished while it hasn't been done. The kind, the app
     and what it counts never change.
+- **Ideas** (D-60, P34; first run's chips are D0a, the rest not drawn). The
+  catalogue is `constants/onboardingPresets.js`: 159 ideas in 23 groups, each
+  a whole tracker (its kind, unit, question, emoji and goal).
+  - **A goal for the year.** An idea whose goal is "so much a year" is made
+    as a total to reach by 31 December, planned from today (§6 "Pace toward
+    a goal"): the year's figure times the share of the year left, as a round
+    figure in the maker's own unit; the whole figure on 1 January; in
+    December, the whole figure by the end of next year. Nothing on screen
+    says "a year" once it is made: the tracker says its own target and date.
+  - **First run's chips.** Fifteen, each one of the catalogue's. A chip is
+    its emoji, its name and, under the name, what it is in a few words: the
+    year's rate ("500 km a year", "24 a year"), a daily or weekly rate ("8 a
+    day", "3 a week", "every day"), a scale ("1 to 5"), a range ("7 to 9
+    hrs"), a unit ("kg"), or "counts itself" for one that reads another
+    app's records. A journal has no second line. One the account already
+    tracks says "tracking" there and can't be pressed.
+  - **More ideas.** A heading, then the groups as a row of chips (a radio
+    group: one open, none to begin with), each with its emoji and, once any
+    of its ideas are picked, how many ("Fitness 2", spoken "Fitness, 2
+    picked"). On a phone the row scrolls sideways under the scroll edges
+    (§5); from 1000px it wraps. The open group's ideas are chips under it,
+    whole, in the catalogue's order. A chip that is also one of the fifteen
+    is the same chip: picked in either, it is picked in both.
+  - **First run's last step.** Under each pick's name, what will be made
+    today: its kind and its goal, "A workout · 250 km in all by 31 Dec",
+    "Kept in Bookhive · 12 books from 1 Jul to 31 Dec", "Notes".
+  - **New tracker's first step.** Once a kind is picked, its ideas are
+    listed under the kinds, headed "Ideas for a count" ("Ideas that log
+    themselves" for From another app): five rows, each the idea's emoji,
+    name and goal, then the text button "Show 6 more". Pressing one fills
+    the draft and goes on to Details, as a searched idea does. A workout,
+    Books and Films list none. The search's rows say the kind too ("A count
+    · 8 times a day").
+  - **New area.** A template's checklist opens with its first few ticked
+    (the group's `starter`), and any you already have; the rest are there to
+    tick.
 - **From your other apps** (D-45, P20.1 to P20.3; not drawn). An account's
   repo holds every app's records, so first run and New tracker look at what
   is already there and offer trackers that count it. The rules are
@@ -2192,6 +2240,22 @@ Just you).
   description, its kind, its goal and how it is set up, the way to its
   owner's profile, and Track this too (§10.46). A tile on a profile's
   Trackers opens the same sheet, without the way to the profile it is on.
+  **What a friend logged** (D-62, §10.72; no artboard): a press on a chip of a
+  friend's card, on its note or on its route opens that log as a sheet (a
+  dialog on desktop) over the feed it was pressed in. Its title is the
+  tracker's name beside its emoji; the line under it says who and when ("Mira
+  Okafor · Evening check-in · 20:12"). First what was logged: the figure,
+  large ("8.4 km", "Done" for a yes), then what was written, a line for each
+  log where there are several ("19:40 · 25m · Songs"), and the route. Then
+  About this tracker: its description, This week where the week adds up, its
+  kind, its goal and how it is set up in the words of Discover's sheet, Open
+  the tracker, and the line that says what a copy takes. Then Replies, with
+  the like beside the heading and the field at its foot; they are the card's
+  own, so where the card holds more than this tracker the heading reads
+  Replies to this check-in. Track this too stays in the sheet's foot, and reads
+  Tracking it once you have a copy. Your own has no About and nothing to copy:
+  its foot is the way to your tracker ("Open Water"). On a check-in's own page
+  the sheet leaves the replies to the page. Signed out it only reads.
   DD5's "You follow them on Bluesky" (D-56, §10.63) lists the people you
   follow on Bluesky who are here and whom you don't follow here yet, out of
   your whole list: on desktop the rail card, three of them with what they
@@ -2238,19 +2302,32 @@ Just you).
   group left half made offers Finish it. A new group made from Start
   something together says what is missing under its name, and Create goes on
   with that group before it makes the challenge.
-- **You.** On desktop the head runs across the top, Settings fills the main
-  column and the level and badges sit in a 340px rail; from 1000 to about
-  1260px the level card and badges sit side by side above Settings. The
-  badge you wear ends the name's line of text: it follows the name's last
-  word and wraps with it, so it never has a line to itself (§10.49), and a
-  supporter's mark (§6 "Free limits and Support the app") follows it in the
-  same run, held to it. Every
-  settings row, here and on Settings, is one line: its title and its value,
-  nothing under them (§10.49). Its rows
-  beyond D16's are §10.15. The Settings page adds Post to Bluesky as you
-  log, Vibrate on a tap (on a touch device that can), Bluesky follows and
-  blocks (§10.38), Agent access, Replay first run, that the app is in beta
-  (§7) and the version.
+- **You** is your profile, as others see it (D-63, §10.73), drawn with
+  D15's head, tabs, tiles and cards. There is no back row: a Settings button
+  and the bell (Notifications, with its dot) sit at the right, level with the
+  top of your picture. Under the head, where a follow would be, Edit profile
+  and Share. The badge you wear ends the name's line of text: it follows the
+  name's last word and wraps with it, so it never has a line to itself
+  (§10.49), and a supporter's mark (§6 "Free limits and Support the app")
+  follows it in the same run, held to it. The level is yours whole, private
+  spaces included; the streak is there only when you show it (D-10), since
+  this is what others see. Three tabs:
+  - **Trackers**: your public trackers as a profile's tiles (this week's
+    figure), newest first, each opening its page. Under them one line says
+    what isn't there: "Not shown here: 2 off your profile and 1 in a private
+    space."
+  - **Check-ins**: your public check-ins as Friends draws them, newest first,
+    with their likes and replies, and delete or Take it off your profile in
+    More. They are there at once and offline; Show older brings 40 more.
+  - **Badges**: D16's level card and the badges you have earned, both opening
+    Achievements, then The badge you wear.
+  The Support card (D-47) ends the page, under every tab.
+- **Settings** is every settings row under headings: When you’re asked,
+  Sharing, Appearance and keys, Your account, Support, About. Every row is
+  one line: its title and its value, nothing under them (§10.49). The rows
+  beyond D16's are §10.15, Post to Bluesky as you log, Vibrate on a tap (on a
+  touch device that can), Bluesky follows and blocks (§10.38), Agent access,
+  Replay first run, that the app is in beta (§7) and the version.
 - **Edit profile** uses first run's words: Picture, Choose a picture (and
   Banner, Choose a banner), About you, and offline "You're offline. A picture
   needs a connection to save. The rest saves now and syncs later." (first
@@ -2436,7 +2513,7 @@ Just you).
     leaving. It signs in by the DID, since a saved handle can be stale.
   Create an account stays under every step but Is this you?, and the privacy
   note only under the field. The **Accounts** sheet (`screens/accounts/`,
-  `app/overlays.js#openAccounts`), from the Accounts row in You and Settings
+  `app/overlays.js#openAccounts`), from the Accounts row in Settings
   ("2 signed in" once there is more than one), lists the account you're in
   (a tick), the others signed in on this device, each a press away (the page
   reloads as it, on Home), and under "Signed out" the rest, each signing back
@@ -2540,8 +2617,8 @@ Just you).
     and has no Add, Arrange or Edit. New board's sheet says there is no room in
     place of the form.
   - **The Support card** (D-47) is how someone who isn't a supporter gets to
-    the sheet: a card in the level card's shape, under the level and the
-    badges on You (in the rail on desktop) and first on Settings. Its top row
+    the sheet: a card in the level card's shape, at the foot of You and
+    first on Settings. Its top row
     is the heart on an ink disc, "Support the app" in the display face, the
     lower price ("$5 a month", "From $5 a month" when a year costs less a
     month) and a chevron; under it, where trackers are limited, a slot for
@@ -2557,8 +2634,8 @@ Just you).
     quiet 44px link over the account, on every page, for the same people as
     the card. A phone has no such link: the tab bar keeps its four places.
   - **A supporter** has neither. Their way in is the Support the app row in
-    Settings' Support group and on You ("Supporter", or nothing where the
-    head already wears the badge), which opens the sheet's thanks and Manage.
+    Settings' Support group ("Supporter"), which opens the sheet's thanks and
+    Manage.
   - **The supporter badge** (D-47) is a mark, not a word: a seal with a
     heart cut out of it, in ink, after a supporter's name wherever it is
     printed (feed cards, replies, the leaderboard, You's head, a profile's
@@ -2783,6 +2860,80 @@ Just you).
     While single-key shortcuts are off on this device it says so, with
     "Turn them on", and the keys that are off read as secondary text.
   - What it leaves open is §10.53.
+- **Feedback** (D-61, P35; not drawn; every word is `utils/feedback.js`'s
+  `FEEDBACK_COPY`). A public board where people send bugs, suggestions and
+  questions, vote for them and reply, kept in userinput.app's records: each
+  piece of feedback, vote and reply in the repo of whoever made it, the
+  board itself in the repo of the app's own account. Reached from the
+  Feedback row in Settings (beside Support the app) and from Search and
+  commands ("Feedback" under Go to, "Send feedback" under Actions). A page
+  under You, in `ui/SubColumn`, that goes back to where it was opened.
+  - **The board** (`/feedback`). "Send feedback" first, the primary
+    button. Then one row of controls: Top | New | Yours, and two bare
+    selects, Kind (Every kind, Bug, Suggestion, Question) and Show (Active,
+    each status that has feedback, then Everything). All three are words
+    on the address (`?tab=`, `?kind=`, `?show=`), so Back returns to the
+    same list. Each row is the vote button, then a link: the title, and
+    under it one line of parts that never break inside a part, "Pinned ·
+    Bug · **Planned** · Tove Lind · 3d · 2 replies" (a part is left out
+    when there is nothing to say; the status only once a moderator set
+    one). Top is by votes, New by date, pinned ones first in both; Active
+    leaves out what is Done, Declined, Duplicate or Closed; Yours is
+    everything you sent, whatever the filters say. "Show more" reads the
+    next fifty. Under the list, once, the public-record sentence:
+    "Feedback is public. It is saved in your account, and anyone can read
+    it, here and in other apps."
+  - **The vote button** is an up arrow over the count, 48 by 52px on
+    `--fill`, a toggle (`aria-pressed`) named for what a press does. Voted
+    is `--fill-on` with the ink ring and the heavy weight, never a colour.
+    It moves at once and goes back, with a toast, when the vote didn't
+    save.
+  - **A piece of feedback** (`/feedback/:did/:rkey`). The title is the
+    page's `h1`; under it "Bug · Kofi Mensah · 3d"; then, once a moderator
+    set one, the status in a box: "**Planned** · Ethogram · 2d" and the
+    moderator's note; the details; the vote button with its words
+    ("4 votes"); then Replies, oldest first, each with its author's face,
+    name, a **Team** badge on a moderator's, and when. The field under them
+    is "Add a reply" with a Reply button, or "Replies are closed." More
+    holds Edit and Delete on your own, Report on anyone else's. The
+    public-record sentence ends this page too.
+  - **Send feedback** is a sheet: Kind as three choice cards, Title,
+    Details (optional; for a bug the hint is "What happened, and what you
+    expected."), and one button whose words say what is missing ("Pick a
+    kind", "Add a title", then "Send"). It says the public-record sentence
+    above the button. Sending toasts "Sent. Thank you." with See it, and
+    the sender's own vote is cast with it. Edit feedback is the same sheet
+    over your own. A draft holds an app update back, as every editor does.
+  - **The first time** someone sends, votes or replies, a sheet says why
+    the account's server will ask ("Allow feedback": "Feedback is saved in
+    your account as public records, so your account’s server asks you
+    first. You come back here afterwards."), and Continue goes there
+    (D-33's step-up). Sign-in never asks for it.
+  - **Deleting**: a reply goes at once with Undo. Feedback asks first
+    ("Delete this feedback?", "Replies and votes stay in the accounts of
+    the people who left them, and stop showing here.").
+  - **Moderators** (the board's owner and whom the owner named) get, on
+    each row of the board, a bare select with the item's status: picking
+    one sets it at once, with Undo in the toast ("Marked planned."). On a
+    piece of feedback, More also has Set status (a sheet: the nine as
+    radios, a note shown under the status), Pin to the top, Hide and Close
+    replies, each of which reads as its undo once it is on (Unpin, Show
+    again, Open replies), or as "Pinned by another moderator", disabled,
+    when the mark is someone else's. A hidden item or reply is shown only
+    to its author and the moderators, marked so with the eye-off icon and
+    a sentence; a reply's own More has Hide. The owner's board has More →
+    Moderators: a handle to add, looked up before anything is written, and
+    Remove beside each ("A moderator can set a status, pin, hide and close
+    replies. Who moderates is public.").
+  - **States** (rule 9: a failed read is never an empty board). Loading is
+    a skeleton in the list's shape. "Feedback didn’t load" with Try again
+    when nothing could be read; "Some feedback didn’t load." with Try
+    again over a list that is short; "No feedback yet"; "Nothing matches"
+    under a filter; "You haven’t sent any" on Yours; "Feedback isn’t open
+    yet" with Contact while the board hasn't been made, which its owner
+    sees as "Set up the feedback board" with the button that makes it;
+    "This feedback isn’t here" for an address that names none.
+  - What it leaves open is §10.71.
 
 ## 7. Copy
 
@@ -3154,7 +3305,7 @@ accessibility, product and privacy, a first-time user) led to:
      still to sync, since its title already says offline. While a new build
      of the app installs behind the loading screen (the launch update gate)
      and has taken 1.5s, it reads "Updating the app" with the dot, in the
-     same places (the loading shapes draw it where their pages do: You under
+     same places (the loading shapes draw it where their pages do: You over
      its head, a profile in its back row, a tracker's hero beside the back),
      signed out too, on the splash (below) under the app's name, with no
      dot; the loading screen's
@@ -3173,7 +3324,7 @@ accessibility, product and privacy, a first-time user) led to:
      tone) and today's rows, on desktop the wide hero, the week's ledger card
      and the rail's card; Trackers its switch, count and rows with their
      buttons (the board its selects and tiles); Friends its switch, groups
-     and feed cards; You its head, level card, badges and settings rows;
+     and feed cards; You its head, Settings and the bell, tabs and tiles;
      someone's profile its head, Follow, tabs and tiles; an area its back
      row, title, count and Trackers' rows; any other page its back row, title
      and a panel of rows in the 680px column. A title that needs no data is
@@ -3334,7 +3485,9 @@ accessibility, product and privacy, a first-time user) led to:
      once when the connection returns. An app-wide sheet that can't open
      closes with a toast: "Couldn't open that. Try again." (offline, "That
      needs a connection the first time. Try again when you're back
-     online.").
+     online."). A file that only failed once is asked for again first, so
+     the page is shown for one the server really lacks, and no screen is
+     drawn without its stylesheet (§10.69).
    - **The check-in's own states** are drawn on its page in its colours (a
      primary is the white button, a secondary a chip): your trackers didn't
      load, your check-ins haven't loaded yet, couldn't be saved, isn't here,
@@ -3357,7 +3510,7 @@ accessibility, product and privacy, a first-time user) led to:
    OAuth client metadata's `client_name` (`backend/lib/config.js`), which an
    account's host may show when you sign in, is a copy of it.
 8. **Keyboard shortcuts setting.** D16 doesn't draw a "Keyboard shortcuts"
-   row; You and Settings carry one ("Keyboard shortcuts · On"), kept per
+   row; Settings carries one ("Keyboard shortcuts · On"), kept per
    device (D-17).
 9. **Check-ins row.** D16's "Check-in times · 07:00 · 20:30" becomes
    "Check-ins · 3", opening the check-in list (§6). Times are per device, so
@@ -3387,9 +3540,7 @@ accessibility, product and privacy, a first-time user) led to:
     list read with a pointer, and 44px would put 12px between rows.
     `src/ui/README.md` (Known gaps) and check-controls' `SMALL_OK` list it.
 13. **You's followers and following** use D15's counts style (D16 doesn't
-    draw them), on a row of their own under the avatar's, so their 44px
-    targets and focus rings stay clear of the handle: about 17px under it on
-    a phone, against D15's 10px.
+    draw them): since D-63 they are a profile's own, beside the level.
 14. **First run's three steps.** D0a and D0b draw two ("1 of 2"). First run
     has three: D0a's ideas, how friends see you (not drawn: Use Bluesky,
     Import and edit or Start fresh when there is a Bluesky profile; a
@@ -3400,14 +3551,15 @@ accessibility, product and privacy, a first-time user) led to:
     the middle step. It opens when a whole online load finds no trackers, no
     folders (an area, or the name of a group you made) and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
-15. **You's rows beyond D16.** You adds rows D16 doesn't draw: Private spaces
-    (where spaces work), Theme, Units, Keyboard shortcuts (§10.8),
+15. **Settings' rows beyond D16.** They were on You too until D-63 and are on
+    Settings alone since. Settings adds rows D16 doesn't draw: Private spaces,
+    Theme, Units, Keyboard shortcuts (§10.8),
     Notifications, Support the app (a supporter's row; for everyone else it
     is the Support card over the rows, §10.52),
-    You were invited (while an invite waits), Invite friends and Sign out,
-    then an All settings link. Pause check-ins and Show my streak come with
+    You were invited (while an invite waits), Invite friends and Sign out.
+    Pause check-ins and Show my streak come with
     the first check-in. **Units** (D-24, P8.1; not drawn) sits under Theme
-    on You and Settings and works as Theme does: "Units · Metric" (or
+    and works as Theme does: "Units · Metric" (or
     "Imperial") opens a sheet titled Units with Metric ("km, kg, °C") and
     Imperial ("mi, lb, °F"), and a choice applies at once. Until the account
     chooses, the device's region shows selected (imperial in the US and its
@@ -4160,7 +4312,10 @@ accessibility, product and privacy, a first-time user) led to:
     accounts, Private spaces, Invite friends, Delete account) are reached
     from more than one page, and their way back used to return only to You
     or Settings; from anywhere else it was a link up to You. Built instead
-    (`hooks/useYouBack.js`, `app/nav.js#YOU_PARENTS`, `openerOf`, `placeOf`):
+    (`hooks/useYouBack.js`, `app/nav.js#YOU_PARENTS`, `openerOf`, `placeOf`).
+    Since D-63 You opens Notifications (its bell) and Achievements (its
+    Badges), and Settings the rest, so Check-ins opened cold goes up to
+    Settings:
     - **Back goes back.** Whenever the app pushed the page, the way back
       pops to the page it was opened from. It names that page where the link
       that opened it said which: "Home", "You" or "Settings". From anywhere
@@ -4180,7 +4335,7 @@ accessibility, product and privacy, a first-time user) led to:
       code that opens one of these pages while Home shows (the level toast's
       See it: `nav.js#fromHere`).
     What it leaves open:
-    - **Notifications is still a page, and the bell is still only on Home.**
+    - **Notifications is still a page, and the bell is only on Home and You.**
       A sheet over the page you are on was weighed and not built: its lines
       lead to other pages, and Back from one should return to the list. A
       bell on Friends, or on every place, is the owner's to ask for.
@@ -4839,7 +4994,160 @@ accessibility, product and privacy, a first-time user) led to:
     - **A session's category** isn't on its line, as it wasn't on its chip.
     - **In the iOS app's core too**, written on Linux: its screens haven't
       been built with it.
-68. **When an automatic figure was** (the owner, 2027-01-01, with two phone
+68. **“Not in a check-in” alone has no heading** (the owner, 2027-01-01, a
+    phone's board grouped by check-in holding Walk, Films and Books under
+    that one heading: “I don’t even know if we need a header for not in a
+    check-in”). D4 and DD3 draw it under the check-ins' groups, where it
+    says which trackers no check-in asks. Where it is the only group (there
+    are check-ins and none of them asks a live tracker) it is a heading over
+    everything and is left out, on the list and the board, as by area with
+    no areas and on Home's list. Under another group it stays. The iOS app
+    has the same (iOS spec 00, C-323). The heading's gap in that shot was
+    not the design: the screen had been drawn without its stylesheet
+    (§10.69).
+69. **A screen whose stylesheet didn’t come** (the owner, 2027-01-01, the
+    same shots and one of "Something went wrong": “when I click refresh, it
+    still isn’t loading. But then if I go to home and then back to trackers,
+    it appears, but then if I refresh, it sometimes goes away again”). No
+    artboard draws either state, and neither was meant. A file of a screen
+    that fails once is asked for again past what the browser kept, so the
+    error page (§10's "A page that didn't load") is for a file the server
+    really lacks, and no screen is drawn without its styles (data-map §5.5).
+    What it leaves open:
+    - **Why the phone's stylesheet failed is not known.** Both states were
+      made again here from one cause, that file failing, against the build
+      that was live; four deployments went out in the 45 minutes before,
+      and a 404 under `/assets/` is kept ten minutes. Nothing on the phone
+      was read.
+    - **Safari.** The repair was run in Chromium, where a kept 404 and its
+      replacement by a fetch past the cache were both seen; Safari's cache
+      wasn't.
+    - **A module with no name.** Safari's words for a module that didn't
+      come name no file, so there the error page's reload is all there is.
+    - **One missing stylesheet holds every screen not yet loaded**, each
+      costing a reload, since the page can't tell whose it is.
+70. **The ideas** (§6 "Ideas"; D-60, every detail a default the owner hasn't
+    reviewed). D0a draws first run's chips on one line and More ideas as one
+    fold holding every group; New tracker's first step is not drawn with
+    ideas at all.
+    - **A chip is two lines** where it has something to say, 48px high in
+      place of 44px, its second line at 12px.
+      It is the loose idea the owner raised ("a sub chip element", "it could
+      preview them"); the preview proper is the line under each pick on the
+      last step.
+    - **More ideas is a row of group chips**, since 23 groups of up to ten
+      ideas in one fold was a page of its own. Only one group is open, so a
+      pick in a closed group shows as the count on its chip.
+    - **New tracker lists a kind's ideas** under the kinds, so the step is
+      longer once a kind is picked.
+    - **The words are in the viewer's units and locale**, so a chip reads
+      "310 mi a year" to someone on miles. The chip says the year's rate
+      all year; only the last step says today's real target.
+    - What it leaves open is D-60's own list: which ideas and figures, a
+      goal of "1 outings", and whether a chip should say the rate or the
+      target.
+    - **In the iOS app** the same (iOS spec 00, C-324): written on Linux,
+      its core tested there, its screens only parsed.
+71. **Feedback** (§6; D-61, the owner, 2027-01-01). No artboard: built from
+    §6's patterns for a page under You (a sub-column of rows, a sheet for
+    the form, the thread as Friends draws replies). Every numbered detail
+    of D-61 is a default the owner hasn't reviewed. What it leaves open:
+    - **The board is one record the app knows by its key.** The owner made
+      it at userinput.app (2027-01-01). Were that record gone, everyone
+      would see "Feedback isn’t open yet" until the app's own account
+      pressed "Set up feedback". Moderators are named there or from the
+      owner's board (`docs/FEEDBACK.md`).
+    - **It depends on a public index that isn't ours.** The list, the
+      counts and the replies are found through Microcosm's Constellation
+      and Slingshot. While they can't be reached the board says it didn't
+      load; your own feedback, read from your own host, still shows.
+    - **Counts lag.** A vote or a reply shows at once on the device that
+      made it, and for others once the index has seen it, which is
+      usually seconds.
+    - **Top is the top of what was read.** The board reads fifty pieces of
+      feedback at a time, newest first, and sorts those; "Show more" reads
+      further back. No search.
+    - **No notification** when your feedback gets a status or a reply:
+      nothing of ours indexes these records. Yours shows what became of
+      each.
+    - **Hidden is hidden here only.** The record stays public in its
+      author's repo, and another app may show it.
+    - **The same board in userinput.app** shows whatever that app chooses
+      to: its own statuses, bans and pictures aren't read here, and a
+      duplicate doesn't name what it duplicates.
+    - **Not on a phone's tab bar or Home**: Settings' row and Search and
+      commands are the ways in.
+    - **Signed out it is the sign-in**, though every record is public.
+    - **Not in the iOS app** (iOS spec 00, I-161).
+    - **Only its reads have met the real services.** The app's own read
+      code was run against the real index and cache over Anisota's public
+      board (a page of feedback, its counts, a thread, the next page), and
+      both allow a browser at the app's address. Everything else was
+      checked over fakes (`check-feedback`, the harness's `--feedback`): no
+      real record has been written, and no real host has been asked for
+      permission to write these yet.
+72. **What a friend logged opens as a sheet** (D-62, the owner, 2027-01-01).
+    A chip on a friend's card said what was logged and a press on it did
+    nothing; the way to the tracker was through the person's profile, and
+    Track this too was on Discover and the tracker's page alone. §6 "What a
+    friend logged" has the sheet. It is the same wherever a friend's card is
+    drawn: Friends, a profile's Check-ins and your own on You, a check-in's
+    page. What to know:
+    - **A card still has one like and one thread.** They belong to its first
+      entry, so a like in Run's sheet is the card's, and Water's shows it too.
+      The heading says so ("Replies to this check-in").
+    - **This week** is read from the index as the sheet opens, as a profile's
+      tiles are, and only where it says more than the log: a total, an
+      average, days or a count. An amount with no goal and a journal have no
+      such row, nor has a log from an earlier week or a tracker that is off
+      its owner's profile. A read that fails leaves the row out.
+    - **Pull to refresh** no longer hears a drag inside a sheet.
+    What it leaves open:
+    - **Photos** on an entry aren't in the sheet, as they aren't on the card.
+    - **Replies on a phone** still opens the check-in's page; only the sheet
+      has the replies over the feed.
+    - **Report** is in the card's More, not in the sheet.
+    - **Web only** (iOS spec 00's I-162).
+73. **You is your profile** (D-63, the owner, 2027-01-01: "currently when you
+    click the you tab, you don't get to see what your profile and feed looks
+    like, it's mostly settings"). D16 draws You as a head, a level card, the
+    badges and a list of settings. The list had grown to some twenty rows, and
+    nothing on the page showed your trackers or what you had logged, or that
+    there was a profile others see at all. Your own address sent you to this
+    page too, so there was nowhere to look at it. Built instead:
+    - **D15, pointed at yourself**, with its own pieces
+      (`screens/profile/ProfileHead.jsx`, `CheckinList.jsx`,
+      `PublicTiles.jsx`), so what you see is what a friend sees, drawn the
+      same. Track this too, Follow, Report and Block have no place on it.
+    - **Your name is D15's size** on desktop too (34/40, §3.4); it was 42px.
+    - **The tabs are a query** (`/profile?tab=badges`): `/profile/<word>` is
+      the profile of whoever that names. Your own DID or handle goes to the
+      same tab here.
+    - **It is made of what the device holds.** The tiles and the cards are the
+      store's, so they are there at once and offline, what you just logged
+      among them. The index adds the likes and replies, and a check-in logged
+      on another device; where it can't be reached the cards have no figures,
+      and one line says so with Try again.
+    - **Check-ins go by how many, not how long ago** (40, then 40 more), since
+      someone who logs once a month would otherwise find an empty page. A day
+      is never cut in two.
+    - **Settings is the button beside your picture**, with its word, because it
+      is the one thing on this page people will look for that isn't about
+      them. Every row it had here was on `/settings` already, in groups.
+    What it leaves open:
+    - **Settings is a press further away** than it was: two for the theme's
+      sheet, where it was one and a scroll.
+    - **Trackers is the first tab**, as on everyone's profile. The owner asked
+      for "profile and feed": opening on Check-ins instead is one word.
+    - **There is no "see it as a visitor" switch.** Three things on it are
+      yours alone: your level with its private part, the line of what isn't
+      shown, and the More menus.
+    - **A tracker opened from here** reads "Trackers" over it and goes back to
+      You, as one opened from Home does (§10.51).
+    - **The loading shapes are the Trackers tab's** whichever tab the address
+      names, as a profile's are.
+    - **Not in the iOS app** (iOS spec 00, I-166), which still draws D16.
+74. **When an automatic figure was** (the owner, 2027-01-01, with two phone
     shots of Friends: "some peoples' activity is coming in without a
     timestamp? and the order of items in the feed is off maybe?"). A tracker
     that counts itself keeps one entry a day, stamped with its day alone

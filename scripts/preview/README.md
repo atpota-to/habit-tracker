@@ -32,15 +32,19 @@ PNG.
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`), and the other way round: a column the consumer writes that no migration adds is reported (`missingColumns`: production's upserts would fail), and without `sql/026_routes.sql`'s `route` on `trackerapp_entry_records` (a public route's polyline, null on every other entry) it refuses to start (`assertRouteColumn`). `mode` is `--appview`'s. |
 | `pictures.mjs` | The picture servers: the catalogue's covers, and with `--pictures` Bluesky's picture host and each host's `getBlob`. A flat colour at every address the real one knows, and a problem at any other |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS (`getRecord`, `listRecords` paged on its cursor and limit, `describeRepo`; Alex's repo the live one), answered from the same fixture; under `--pds` that PDS fails or holds its reads, every read or one method. On every run, the account's own host (`OWN_PDS`, `ownHostAnswer`). |
+| `feedback.mjs` | `--feedback` (D-61): `buildFeedbackFixture(base, now, mode)` → the board's records in its owner's, the moderators' and five people's repos, and the account's own (each built by `src/utils/feedback.js`, as the app writes them); `makeFeedbackNet({ fb, liveRepo, did, under })` answers the link index, the record cache, those people's PDS and identity, and hands anything else to the social net; `feedbackGrants` is what the fake sign-in may write. `scripts/check-feedback.mjs` runs the app's own store over the same fakes. |
 | `fixtures/` | The sample workout files for `--upload` (P8.6), built by `fixtures/build.mjs` (`node scripts/preview/fixtures/build.mjs` writes them; `--check` exits 1 if a committed one differs; deterministic): `run-morning.gpx` (one run, about 36 hours before the moment: no backfill), `run-archive.gpx` (two runs, three and four weeks before: backfill), `rides.fit` (one FIT activity, two sessions: a ride, then a run) and `broken.gpx` (cut off inside a point). Every track is synthetic (`routeLoop`, from the same made-up door); the GPX by `fixture.mjs#gpxText`, the FIT bytes by `routeParse.js#encodeFitForTest`. Their times are UTC, built for the artboards' moment read as UTC (2026-10-18T20:20Z, the default here), so they read as recent only at that moment: `--upload fixture:<name>` builds them for the run's own `--now` and `--tz` instead. |
 | `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
 | `deletion.mjs` | Delete account's states for `--variant deleting:<state>` and `deleted:<left>`: what the device holds, what the fake host and backend answer, what the page is made to do, and the words each is there on; and the fake's own answers to `com.atproto.repo.applyWrites` and `POST /account/delete`. |
 | `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, `--spaces [off]` and `--variant private-fields`'s need for one of them, the `--verbose` write log (a route's length and trim among its key fields, `route=<n> chars/trimmed=<m>`) and `--writes`'s whole one, the `choose:`, `--absent`, `--goto` and `--upload` steps (`parseUpload`, `resolveUploads`, `uploadFiles`) and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce; and the refusal your own PDS gives for someone else's repo (`foreignRepo`). |
+| `serve-built.mjs` | A static server for a production build, answering as the hosting does, that can fail files under `/assets/` (gone for good, or a 404 the browser kept): for a run with `PREVIEW_URL` against what a deploy does to a page (How it works, 1). |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness
 works entirely from outside the app. It imports seven framework-free app
-modules. Four keep its seeding and checks in step with the app:
+modules (and, for `--feedback`, `src/constants/feedback.js` and
+`src/utils/feedback.js`, so the board's records are the ones the app
+builds). Four keep its seeding and checks in step with the app:
 `src/app/theme.js` for the theme key it seeds,
 `src/app/gate.js#signedOutView` and `src/app/nav.js#publicPageOf`, which say
 what a signed-out address draws, and
@@ -71,6 +75,28 @@ Gabarito and Rethink Sans with no font cache to fetch.
    (`/src/services/supabase.js`) and refuses a server that doesn't fit;
    without `--social`, a request that still reaches `/__appview` fails the
    run.
+   **A production build.** The dev server has no hashed chunks and loads no
+   stylesheet beside a screen's module, so what a deploy does to a page
+   can't be seen on it. `serve-built.mjs` serves a build as the hosting
+   does (a missing file under `/assets/` a 404 with the file's own
+   `max-age`, every other address the app's page) and can fail files:
+   `--fail <regex>` with `--mode gone` (the server no longer has it) or
+   `--mode kept` (it has it, and the browser kept a 404 for it until a
+   `fetch()` asks past that; the harness intercepts requests, which turns
+   the browser's own cache off, so the kept answer is played by the
+   server), `--times <n>` for only the first n. Build with the harness's
+   settings, then point the run at it; `GET /__fault` lists what was asked
+   for among the failing files. The VITE settings can't be read back off a
+   build, so the run notes that they weren't checked.
+
+   ```bash
+   VITE_USE_BACKEND_OAUTH=true VITE_BACKEND_URL=http://127.0.0.1:4317/__bff \
+     VITE_APP_URL=http://127.0.0.1:4317 npx vite build --outDir /tmp/built
+   node scripts/preview/serve-built.mjs /tmp/built --fail 'NewArea-.*\.css$' --mode kept &
+   PREVIEW_URL=http://127.0.0.1:4317 node scripts/preview/shoot.mjs /trackers/board   # the board, with its styles
+   PREVIEW_URL=http://127.0.0.1:4317 node scripts/preview/shoot.mjs / --ahead --clock live \
+     --press Shift --press Shift --press Shift --press Shift --click Trackers         # loaded ahead, then opened
+   ```
 2. **Fake BFF.** A Playwright route on `**/__bff/**`:
    - `/oauth/session` → `{authenticated: true, user: {did, handle, displayName}}`
      (under `--logged-out`, the real backend's 401 unless the request carries
@@ -373,6 +399,8 @@ accessibility tree).
                      admin) or anisota-ended (a membership over ten days ago)
 --access <mode>      an admin's list of people with full access (D-55): list, alone (the only
                      admin, and nobody through Anisota), denied or fail; brings --stripe granted
+--feedback [mode]    the feedback board over fake hosts (D-61, below): open (the bare flag) |
+                     moderator | owner | setup | closed | empty | ask | partial | error
 --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers
                      and custom boards (5/1, 5, -/1); brings --stripe configured
 --prices <set>       what the plans cost in that answer (D-47): usd ($5, $50; the default with
@@ -392,6 +420,10 @@ accessibility tree).
                      uses (src/app/screens.jsx, plus the log and report sheets and the landing),
                      as the PWA's precache has them in production; on with --offline
 --no-preload         don't (--offline then shows the route error for a screen not yet loaded)
+--ahead              with steps: the app loads its other screens ahead in the background, as a
+                     launch does (src/app/screens.jsx#preloadScreens). A run with steps holds
+                     that back, so a step waits only for what it opened; this is for what
+                     happens to a screen loaded ahead (a file of its that didn't come)
 --cold               a device with no store snapshot (tracker-cache-v2-<did> is seeded empty), so
                      the app waits for its first load (below)
 --first-load <mode>  the account's first load goes wrong (below): fail (each of its collections'
@@ -458,7 +490,7 @@ so it never takes the record's file.
 /trackers  /trackers/board  /trackers/insights  /trackers/new  /friends  /friends/groups
 /challenge/<did>/<rkey>  /activity/<did>/<rkey>  /profile  /profile/edit
 /profile/<actor>  /profile/<actor>/<tab>  /settings  /settings/blocked
-/notifications  /achievements  /leaderboard
+/notifications  /achievements  /leaderboard  /feedback  /feedback/<did>/<rkey>
 /profile/<did>/<nsid>/<rkey>[/history | /log | /edit[/<section>]]
 /space/<authority>/<type>/<skey>/<did>/<nsid>/<rkey>[/…]
 ```
@@ -486,6 +518,9 @@ space:Rowan/"Crew km"        a group member's own record in the group space (wit
                              Rowan or Imani), the page RemoteTracker reads through
                              /spaces/read: space-rowan-tracker-crew-km
 board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashboards)
+feedback:clock               one piece of feedback, /feedback/<did>/<rkey> (with --feedback): an id
+                             (sunday, clock, photo, zones, picture, watch, project, schedule,
+                             spam) or its title
 "/trackers/insights?scope=private&period=week"
                              Insights (D-51): ?scope= is area:<rkey>, checkin:<id> or private
                              (with --spaces), ?period= week, month or year, ?at= a period gone by
@@ -584,7 +619,7 @@ address it must end at:
 
 | What | Paths | Screen |
 |---|---|---|
-| the places and sub-pages | `/`, `/check-ins`, `/check-ins/evening`, `/check-ins/new`, `/trackers`, `/trackers/board` (both grouped by area, D-53), `/trackers?group=checkin` and `/trackers/board?group=checkin` (by check-in), `/trackers/insights`, `/friends`, `/friends/groups`, `/challenge/…`, `/activity/…`, `/profile`, `/profile/edit`, `/profile/<mira>`, `/profile/<mira>/people`, `/settings`, `/settings/blocked`, `/notifications`, `/achievements`, `/leaderboard` | their own keys |
+| the places and sub-pages | `/`, `/check-ins`, `/check-ins/evening`, `/check-ins/new`, `/trackers`, `/trackers/board` (both grouped by area, D-53), `/trackers?group=checkin` and `/trackers/board?group=checkin` (by check-in), `/trackers/insights`, `/friends`, `/friends/groups`, `/challenge/…`, `/activity/…`, `/profile`, `/profile?tab=check-ins` and `?tab=badges` (You's tabs), `/profile/edit`, `/profile/<mira>`, `/profile/<mira>/people`, `/settings`, `/settings/blocked`, `/notifications`, `/achievements`, `/leaderboard` | their own keys |
 | the flows (FocusLayout) | `/check-in/evening`, `/check-in/morning/done`, `/trackers/new`, `/friends/groups/new`, `/friends/groups/new-group` | `checkin`, `checkin-done`, `create`, `new-challenge`, `new-group` |
 | record permalinks | Run, `/log`, `/history`, `/edit`, `/edit/goal`, `/edit/metrics` (P8.2; Run carries none in the default fixture, `--variant metrics` gives it two); the challenge and entry permalinks; the folder permalink, Body's area page (P8.4), and again with `--variant areas` and the space fakes on (its private part lists Resting pulse: `folder-body-areas-with-spaces`); someone else's folder permalink (Mira's, `mira-folder`: her profile, at `/profile/<mira>`); the group space's descriptor folder at its `/space/…` permalink (`space-folder-group-descriptor`: never an area); an unknown suffix and an unknown nsid; Resting pulse and its `/edit` in the personal space (with the space fakes on) | `tracker`, `tracker-history`, `tracker-settings`, `challenge`, `activity`, `area`, `profile`, `not-found` |
 | legacy addresses | `/feed`, `/challenges`, `/challenges/new` (to `/friends/groups/new`), `/insights`, `/folder/new`, `/log`, `/quick-log`, `/record`, `/sign-in` and `/create-account` while signed in | the redirect targets |
@@ -1149,7 +1184,7 @@ builds it from `getFollows`), and Notifications, which names people
 | D16 | "12 badges" | "11 badges" | the badges this fixture earns (`BADGES` tested against the derived stats) |
 | D16 | "Check-in times · 07:00 · 20:30" | "Check-ins · 3" | `utils/youSettings.js`: the row counts the check-ins (spec §10.9) |
 | D16 | "Show my check-in streak · Only me" | "Show my streak on my profile · Off" | `utils/youSettings.js` (D-10's words; one line, as every settings row: spec §10.49) |
-| D16 | Settings ends at Your data | also Theme, Keyboard shortcuts, Notifications, All settings, Support the app, Invite friends, Sign out | `screens/you/You.jsx` (every settings row, data-map §6.12) |
+| D16 | You's settings list, ending at Your data | You is your profile (D15's shape), and every settings row is on Settings | `screens/you/You.jsx`, `screens/settings/SettingsRows.jsx` (D-63, spec §10.73) |
 
 `--social` combines with everything else (`--spaces`, `--variant`, `--all`).
 With `--variant measured` every person's km is measured too (their runs,
@@ -1332,6 +1367,45 @@ kept for the run, by the server's rules.
 node scripts/preview/shoot.mjs --social --access list /settings/access --click "Jonas Berg" --tag person
 node scripts/preview/shoot.mjs --social --access list /settings/access --click "Add people" --click "Who to add" --type row --press Enter --click "Add" --tag added
 node scripts/preview/shoot.mjs --social --access alone /settings/access --click "re:Alex Rivera" --tag last-admin
+```
+
+## `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]` (D-61)
+
+The feedback board, over fakes of everything it reads: the board's record
+and the moderators' in the owner's repo, five people's feedback, replies and
+votes in theirs (Tove, Kofi, Ines, Omar, and Lena, whom the owner named a
+moderator), Alex's own in the fake PDS, the link index
+(`constellation.microcosm.blue`) and the record cache
+(`slingshot.microcosm.blue`). Nine pieces of feedback: one pinned and
+planned, one under review with two replies, one of Alex's in progress, two
+with no status, one in the backlog, one closed with its replies closed, one
+declined, one hidden.
+
+| Mode | What it shows |
+|---|---|
+| `open` (the bare flag) | the board as one of the people: vote, reply, send |
+| `moderator` | Alex is named a moderator: a status select on each row, the tools in an item's More, the hidden one listed |
+| `owner` | Alex owns the board (the dev server is started with `VITE_FEEDBACK_OWNER_DID`): also More → Moderators |
+| `setup` | Alex owns it and it isn't made yet: "Set up the feedback board" |
+| `closed` | nobody has made it: "Feedback isn’t open yet" |
+| `empty` | made, with nothing sent |
+| `ask` | the sign-in may not write feedback yet: a vote, a reply or Send opens the Allow sheet, and a write before it is answered `SCOPE_MISSING` as the real backend does |
+| `partial` | the cache fails for one person's records: "Some feedback didn’t load." |
+| `error` | the owner's host doesn't answer: "Feedback didn’t load" |
+
+The file name ends `-feedback` or `-feedback-<mode>`. `--all` lights it
+(`open`) for its own rows: `/feedback`, one piece of feedback, and signed
+out the sign-in. A write lands in the fake PDS as any does (`--writes`
+shows each whole), and the fakes answer it back: a vote is counted, a new
+piece of feedback is on the board at the next read.
+
+```
+node scripts/preview/shoot.mjs /feedback feedback:clock --feedback --size both --theme both
+node scripts/preview/shoot.mjs /feedback --feedback moderator --click "sel:[aria-label^='Status: An Apple Watch app']"
+node scripts/preview/shoot.mjs /feedback --feedback --click "Send feedback" --click "Bug" --click "sel:[role=dialog] input[type=text]" --type "The week starts on the wrong day" --click "Send" --writes
+node scripts/preview/shoot.mjs feedback:clock --feedback ask --click "sel:main button[aria-pressed]" --tag allow
+node scripts/preview/shoot.mjs /feedback --feedback owner --click "More" --click "Moderators" --tag moderators
+node scripts/preview/shoot.mjs /feedback --feedback setup
 ```
 
 ## `--limits <trackers>[/<boards>]`

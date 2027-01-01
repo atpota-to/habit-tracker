@@ -384,6 +384,34 @@ function Ideas() {
   )
 }
 
+// First run's chips since D-60: what pressing one makes, under its name.
+const IDEA_LINES = [
+  ['running', 'Running', '500 km a year'],
+  ['water', 'Water', '8 a day'],
+  ['mood', 'Mood', '1 to 5'],
+  ['books', 'Books', '24 a year'],
+  ['sleep', 'Sleep', '7 to 9 hrs'],
+  ['journal', 'Journal', ''],
+  ['guitar', 'Guitar practice', '150 hours a year'],
+  ['bsky', 'Bluesky posts', 'counts itself'],
+]
+
+function IdeaLines() {
+  const id = useId()
+  const [picked, setPicked] = useState(['running', 'books'])
+  return (
+    <Stack>
+      <p id={id} className={s.question}>
+        What would you like to keep track of?
+      </p>
+      <ChipToggleGroup labelledBy={id} value={picked} onChange={setPicked} options={IDEA_LINES.map(([value, label, sub]) => ({ value, label, sub }))} />
+      <p role="status" className={s.status}>
+        {picked.length} picked
+      </p>
+    </Stack>
+  )
+}
+
 const VISIBILITY = [
   { value: 'public', label: 'Public' },
   { value: 'unlisted', label: 'Off your profile' },
@@ -542,6 +570,10 @@ export function Section() {
 
       <Demo title="Ideas" note="ChipToggle: several can be picked (D0a).">
         <Ideas />
+      </Demo>
+
+      <Demo title="Ideas with a second line" note="ChipToggle's sub: what the chip stands for, under its name (D-60). One with nothing to add stays one line, as tall as the rest.">
+        <IdeaLines />
       </Demo>
 
       <Demo title="Select" note="A value with a chevron: sunken rows (D0b), an outline header control (DD3), bare words (D4, D5).">

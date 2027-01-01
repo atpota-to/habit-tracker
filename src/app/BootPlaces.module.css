@@ -567,136 +567,32 @@
   flex-grow: 2000;
 }
 
-/* ---- You (screens/you/You.module.css) ---- */
+/* ---- You (screens/you; a profile, below, with a head of its own) ---- */
 
-.youColumn {
-  width: 100%;
-  min-width: 0;
-}
-
-/* You's sync row (screens/you: .syncRow), on a phone. */
+/* The sync row, on a phone: over the head here, so a word that comes doesn't
+   split the shapes. */
 .youSync {
   display: flex;
   padding: 0 var(--gutter) 0 var(--gutter-title);
 }
 
 .youSync:not(:empty) > :last-child {
-  margin-top: var(--s-3);
+  margin-top: calc(var(--safe-top) + var(--s-2));
 }
 
-.youHead {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 14px;
-  min-width: 0;
-  padding: calc(var(--safe-top) + var(--s-3)) var(--gutter) 0 var(--gutter-title);
-}
-
-.youWho {
+/* No back row: the picture starts the page, its tools level with its top. */
+.youFace {
+  align-self: stretch;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.youCounts {
-  grid-row: 2;
-  grid-column: 2 / 4;
-  margin: 15px 0;
-}
-
-.youLayout {
-  gap: var(--s-5);
-  padding: 18px var(--gutter) var(--s-10);
-}
-
-.progress {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-
-.levelCard {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px 20px;
-  border-radius: var(--r-card);
-  background: var(--sunken);
-}
-
-.badgesRow {
-  display: flex;
-  align-items: center;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: var(--s-3);
-  min-height: 60px;
-  padding: 0 14px;
-  border-radius: var(--r-button);
-  box-shadow: inset 0 0 0 1.5px var(--line);
 }
 
-.settings {
+.youTools {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.settingsHead {
-  padding-left: calc(var(--gutter-title) - var(--gutter));
-}
-
-@media (min-width: 1000px) {
-  .youColumn {
-    max-width: calc(var(--content-max) + 2 * var(--main-pad));
-    margin: 0 auto;
-    padding: var(--s-10) var(--main-pad) var(--s-10);
-  }
-
-  .youHead {
-    padding: 0;
-    column-gap: var(--s-5);
-  }
-
-  .youCounts {
-    margin: 19px 0 15px;
-  }
-
-  .youLayout {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: var(--s-8);
-    padding: var(--s-8) 0 0;
-  }
-
-  .settings {
-    flex: 999 1 560px;
-    padding: var(--s-3) var(--s-5) var(--s-5);
-    border-radius: var(--r-card-lg);
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--fill-2);
-  }
-
-  .settingsHead {
-    padding-left: 6px;
-  }
-
-  .progress {
-    flex: 1 1 var(--inspector-w);
-    max-width: var(--inspector-w);
-  }
-
-  .levelCard {
-    padding: 16px 18px;
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--fill-2);
-  }
-
-  .badgesRow {
-    background: var(--surface);
-  }
+  align-items: center;
+  gap: var(--s-2);
 }
 
 /* ---- Someone's profile (screens/profile/Profile.module.css) ---- */
@@ -726,6 +622,10 @@
   align-items: flex-start;
   gap: 10px;
   padding: var(--s-3) var(--gutter) var(--s-10) var(--gutter-title);
+}
+
+.youHead.youHead {
+  padding-top: calc(var(--safe-top) + var(--s-3));
 }
 
 .profileName {
@@ -771,6 +671,11 @@
   min-height: 212px;
 }
 
+/* Your own, on You: no action. */
+.profileTilesBare.profileTilesBare .tile {
+  min-height: 160px;
+}
+
 @media (min-width: 1000px) {
   .profilePage {
     width: 100%;
@@ -785,6 +690,10 @@
 
   .profileHead {
     padding: var(--s-3) 0 0;
+  }
+
+  .youHead.youHead {
+    padding-top: 0;
   }
 
   .profileActions {

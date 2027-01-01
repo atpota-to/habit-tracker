@@ -1,4 +1,4 @@
-// You and settings (spec §6 "You", artboard D16; plan P5.5, P6.13, P6.17):
+// You and settings (spec §6 "You" and "Settings", artboard D16; plan P5.5, P6.13, P6.17):
 // the words each settings row prints, the choices its sheet offers, the level
 // card's figures and note, the badges' look, and the XP breakdown.
 //

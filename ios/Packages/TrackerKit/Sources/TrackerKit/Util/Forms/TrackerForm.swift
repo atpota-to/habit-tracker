@@ -177,13 +177,13 @@ public enum TrackerForm {
     /// a sport, picked in step 1; Books and Films (D-31) are kept in another
     /// app.
     public static let kinds: [KindDef] = [
-        KindDef(id: .yesno, title: "Yes or no", sub: "Meditated, vitamins", icon: "yesNo", presetId: "yesno"),
-        KindDef(id: .count, title: "A count", sub: "Glasses of water, pages", icon: "count", presetId: "counter"),
-        KindDef(id: .amount, title: "An amount", sub: "Km run, kg, money", icon: "amount", presetId: "measurement"),
-        KindDef(id: .rating, title: "A rating", sub: "Mood, energy, pain", icon: "rating", presetId: "rating"),
-        KindDef(id: .time, title: "Time spent", sub: "Sleep, practice, a clock", icon: "time", presetId: "stopwatch"),
-        KindDef(id: .notes, title: "Notes", sub: "A garden log, a journal", icon: "notes", presetId: "note"),
-        KindDef(id: .form, title: "A form", sub: "Lifts, meals", icon: "form", presetId: "multifield"),
+        KindDef(id: .yesno, title: "Yes or no", sub: "Meditation, vitamins", icon: "yesNo", presetId: "yesno"),
+        KindDef(id: .count, title: "A count", sub: "Glasses of water, coffees", icon: "count", presetId: "counter"),
+        KindDef(id: .amount, title: "An amount", sub: "Weight, steps, savings", icon: "amount", presetId: "measurement"),
+        KindDef(id: .rating, title: "A rating", sub: "Mood, energy", icon: "rating", presetId: "rating"),
+        KindDef(id: .time, title: "Time spent", sub: "Reading, practice, focus", icon: "time", presetId: "stopwatch"),
+        KindDef(id: .notes, title: "Notes", sub: "A journal, a garden log", icon: "notes", presetId: "note"),
+        KindDef(id: .form, title: "A form", sub: "Lifts, wines, places", icon: "form", presetId: "multifield"),
         KindDef(id: .workout, title: "A workout", sub: "Runs, rides, swims", icon: "run", presetId: "workout"),
         KindDef(id: .project, title: "A project", sub: "Steps to a finish line", icon: "project", presetId: "project"),
         KindDef(id: .game, title: "A game", sub: "Darts, tennis, golf", icon: "trophy", presetId: "game"),

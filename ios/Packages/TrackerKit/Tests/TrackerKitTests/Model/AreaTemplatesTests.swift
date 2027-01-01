@@ -7,55 +7,59 @@ import Testing
 @testable import TrackerKit
 
 @Suite struct AreaTemplatesTests {
-    /// §2.5's table: id, name, blurb, persona, presets.
-    private static let table: [(String, String, String, String?, String)] = [
-        ("athlete", "Training", "Workouts, runs and recovery", "athlete",
-         "athlete-workout athlete-timer athlete-run athlete-strength athlete-rhr gen-sleep athlete-race"),
-        ("writer", "Writing", "Daily words and drafts", "writer", "writer-daily writer-log writer-wpd writer-words writer-draft"),
-        ("artist", "Art", "Practice and finished work", "artist",
-         "artist-sketch artist-hours artist-sketchbook artist-series gen-mood"),
-        ("engineer", "Engineering", "Shipping and deep work", "engineer",
-         "engineer-ship engineer-log engineer-focus-timer engineer-problems engineer-side"),
-        ("parent", "Family", "Bedtime stories, dinners and outings", "parent",
-         "parent-read parent-dinner parent-outings gen-sleep parent-party"),
-        ("student", "Study", "Sessions, books and a term paper", "student",
-         "student-study student-hours student-books student-paper gen-sleep"),
-        ("gardener", "Garden", "Beds, seedlings and harvest", "gardener",
-         "gardener-log gardener-water gardener-seedlings gardener-harvest gardener-beds"),
-        ("farmer", "Farm", "Land, animals and seasons", "farmer",
-         "farmer-chores farmer-harvest farmer-rain farmer-planting gen-water"),
-        ("cook", "Kitchen", "Home cooking and putting food up", "cook",
-         "cook-home cook-recipes cook-grocery cook-preserve gen-water"),
-        ("musician", "Music", "Practice and recording", "musician",
-         "musician-practice musician-timer musician-songs musician-ep"),
-        ("reader", "Reading", "Books, pages and progress", "reader",
-         "reader-daily reader-shelf reader-progress reader-books reader-timer reader-pages"),
-        ("cinephile", "Film and TV", "Watch logs, ratings and a yearly goal", "cinephile", "film-log film-count tv-log gen-mood"),
-        ("musiclover", "Listening", "Songs, new artists and albums", "musiclover",
-         "music-scrobbles music-artists music-albums gen-mood"),
-        ("taster", "Tasting", "Wine and coffee notes", "taster", "wine-journal coffee-cups coffee-log"),
-        ("gamer", "Games", "Play, scores and backlog", "gamer", "games-backlog games-score games-playtime"),
-        ("running", "Running", "Distance, recovery and race day", nil, "workout-run athlete-rhr gen-sleep athlete-race"),
-        ("cycling", "Cycling", "Rides, recovery and bike upkeep", nil, "workout-ride athlete-rhr gen-sleep cycling-maintenance"),
+    /// The names and what each holds, in the groups' order, then the two of
+    /// their own (`src/constants/areaTemplates.js`; the members, the starter
+    /// ticks and the rest are `ideas.json`'s, in `IdeasCatalogueTests`).
+    private static let table: [(String, String, String)] = [
+        ("athlete", "Training", "Runs, rides and strength work"),
+        ("health", "Health", "Sleep, water, weight and how you feel"),
+        ("mind", "Mind", "Mood, meditation and a journal"),
+        ("reader", "Reading", "Books, pages and time spent"),
+        ("cinephile", "Film and TV", "What you watch, and trips to the cinema"),
+        ("musiclover", "Listening", "Songs, new artists and albums"),
+        ("writer", "Writing", "Daily words, hours and drafts"),
+        ("artist", "Art", "Practice and finished work"),
+        ("musician", "Music", "Practice, songs and shows"),
+        ("student", "Study", "Sessions, languages and courses"),
+        ("engineer", "Work", "Focus time and what shipped"),
+        ("money", "Money", "Spending, saving and what renews"),
+        ("home", "Home", "Chores, plants and upkeep"),
+        ("parent", "Family", "Bedtime stories, dinners and keeping in touch"),
+        ("gardener", "Garden", "Beds, seedlings and harvest"),
+        ("farmer", "Farm", "Land, animals and seasons"),
+        ("cook", "Kitchen", "Home cooking and the food bill"),
+        ("taster", "Tasting", "Coffee, wine and eating out"),
+        ("outdoors", "Outdoors", "Hikes, nights under canvas and trips"),
+        ("pets", "Pets", "Walks, meals and the vet"),
+        ("gamer", "Games", "Scorecards, play time and a backlog"),
+        ("online", "Online", "Posts, likes and plays that count themselves"),
+        ("less", "Cutting back", "Limits, and days without"),
+        ("running", "Running", "Distance, recovery and race day"),
+        ("cycling", "Cycling", "Rides, recovery and bike upkeep"),
     ]
 
-    @Test func theSeventeen() {
-        let table = Self.table.map { id, name, blurb, persona, presets in
-            AreaTemplate(id: id, name: name, blurb: blurb, presetIds: presets.split(separator: " ").map(String.init), persona: persona)
-        }
-        #expect(AreaTemplates.all.count == 17)
-        #expect(AreaTemplates.all == table)
+    @Test func theTwentyFive() {
+        #expect(AreaTemplates.all.count == 25)
+        #expect(AreaTemplates.all.map { [$0.id, $0.name, $0.blurb] } == Self.table.map { [$0.0, $0.1, $0.2] })
     }
 
-    @Test func onePerPersona() {
-        let personas = AreaTemplates.all.prefix(OnboardingPresets.personas.count)
-        #expect(personas.map(\.id) == OnboardingPresets.personas.map(\.id) && personas.count == 15)
-        #expect(personas.allSatisfy { $0.persona == $0.id })
-        #expect(personas.map(\.presetIds) == OnboardingPresets.personas.map(\.presetIds))
-        #expect(AreaTemplates.areas.count == 15)
-        let own = AreaTemplates.all.dropFirst(15)
-        #expect(own.map(\.id) == ["running", "cycling"] && own.allSatisfy { $0.persona == nil })
+    @Test func onePerGroup() {
+        let groups = AreaTemplates.all.prefix(OnboardingPresets.personas.count)
+        #expect(groups.map(\.id) == OnboardingPresets.personas.map(\.id) && groups.count == 23)
+        #expect(groups.allSatisfy { $0.persona == $0.id })
+        #expect(groups.map(\.presetIds) == OnboardingPresets.personas.map(\.presetIds))
+        // A few ticked to begin with, the group's own count.
+        #expect(groups.map(\.starter) == OnboardingPresets.personas.map { $0.starter ?? 0 })
+        #expect(groups.allSatisfy { (2 ... 4).contains($0.starter) && $0.starter < $0.presetIds.count })
+        #expect(AreaTemplates.areas.count == 23)
+        let own = AreaTemplates.all.dropFirst(23)
+        #expect(own.map(\.id) == ["running", "cycling"] && own.allSatisfy { $0.persona == nil && $0.starter == $0.presetIds.count })
         #expect(!OnboardingPresets.personas.contains { $0.id == "running" || $0.id == "cycling" })
+    }
+
+    @Test func aStarterIsHeldToItsPresets() {
+        func starter(_ n: Int?) -> Int { AreaTemplate(id: "t", name: "T", blurb: "", presetIds: ["a", "b", "c"], starter: n, persona: nil).starter }
+        #expect([nil, 0, -1, 2, 3, 9].map(starter) == [3, 3, 3, 2, 3, 3])
     }
 
     @Test func byId() {
@@ -70,7 +74,7 @@ import Testing
     /// two alike.
     @Test func eachIsPlain() throws {
         func words(_ s: String) -> [Substring] { s.lowercased().split { !($0 >= "a" && $0 <= "z") } }
-        #expect(Set(AreaTemplates.all.map(\.name)).count == 17)
+        #expect(Set(AreaTemplates.all.map(\.name)).count == 25)
         for t in AreaTemplates.all {
             #expect(!t.blurb.isEmpty && !t.blurb.contains("&") && !t.blurb.contains("\u{2014}"), "\(t.id)")
             let blurb = Set(words(t.blurb))

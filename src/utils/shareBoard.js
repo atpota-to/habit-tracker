@@ -160,3 +160,16 @@ export function boardSharePayload({ dashboard, widgets = [], trackers = [], entr
     omitted: omitted.length ? omitted : undefined,
   }
 }
+
+/**
+ * Is there a chart on this board that may be posted? True exactly when
+ * `boardSharePayload` has a post (asserted by check-sharing), without
+ * composing one: it stops at the first.
+ */
+export function canShareBoard({ dashboard, widgets = [], trackers = [], entriesByTracker = {}, now = new Date() } = {}) {
+  if (!dashboard) return false
+  return boardCharts(dashboard, widgets).some((w) => {
+    const tracker = (trackers || []).find((t) => t.uri === w?.value?.tracker) || null
+    return chartShareable(w, tracker, (tracker && entriesByTracker?.[tracker.uri]) || [], now)
+  })
+}

@@ -33,6 +33,7 @@ import { DIMENSIONS, SYSTEMS, isDimension, setUnitsViewer, systemFromPreference 
 import { cleanMeasure } from '../utils/measureRecord.js'
 import { dismissToast, pushToast, toastShowing } from './toastStore.js'
 import * as outbox from './outbox.js'
+import { TOGETHER_MIN, hasRoom, plainRun, tookAll, writesOf } from './outboxBatch.js'
 import * as sources from './countedSources.js'
 import * as shareStore from './shareStore.js'
 import { openBskyCompose } from './uiStore.js'
@@ -64,7 +65,7 @@ import { joinCheckins, joinKept } from '../utils/privateCheckins.js'
 import { KEPT_PRIVATE, joinSettings, movedFieldsIn, reconcileTimes, splitSettings } from '../utils/privateSettings.js'
 import { isRecordMissing, isRecordNotFound } from '../utils/recordNotFound.js'
 import { isNameless } from '../utils/unclearAnswer.js'
-import { takeTurn } from '../utils/tabTurn.js'
+import { takeTurn, takeTurns } from '../utils/tabTurn.js'
 import * as deviceCopy from './deviceCopy.js'
 import { noteWrites, resetDeletedHere } from './deletedHere.js'
 import { mayWriteHere, needsQueueCheck, queueChecked } from './deletionStore.js'
@@ -755,8 +756,8 @@ function journalFlushed(op, dropped = false) {
 // before a load's reads begin, so they have seen it. Not one queued over what
 // this page has on its way now (_going), which may yet land on top of it
 // (newerGoesAgain).
-let _going = null // the key of the op this page's pass is sending, or sent last
-const waiting = () => [...journal.values()].filter((j) => j.stored && j.done === Infinity && j.op.key !== _going)
+let _going = null // the keys of the ops this page's pass is sending, or sent last
+const waiting = () => [...journal.values()].filter((j) => j.stored && j.done === Infinity && !_going?.has(j.op.key))
 async function letGoOfSent() {
   const mine = waiting()
   const queued = new Set((await outbox.getOps(did)).map((op) => op.id))
@@ -1792,7 +1793,7 @@ async function countIn(cur, wanted) {
     }
     if (backfill) record.backfill = true
     nextAuto.set(date, { rkey: rkeys.get(date), value: record })
-    items.push({ type: 'put', collection, rkey: rkeys.get(date), record })
+    items.push({ type: 'put', collection, rkey: rkeys.get(date), record, fresh: !autoByDate.has(date) })
   }
   const merged = [...manual, ...nextAuto.values()].sort(byEntryTime)
   set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: merged } })
@@ -2594,6 +2595,80 @@ async function newerGoesAgain(op) {
   })
 }
 
+// A long run of plain writes (outboxBatch.js says which) goes in one request,
+// where it can: sent from `i` on, → how many went, or 0 for one at a time.
+// Anything but a plain yes is 0: the host has all of them or none, nobody knows
+// which, and the pass goes on with each of them (`alone`) as if it had been
+// sent once before without an answer, so it ends where it always did. A 429 is
+// the one answer to go by: the next write gets it in place of another request
+// (`turnedAway`), and the pass stops for as long as it says.
+async function sendTogether(batch, i) {
+  const { gen, held } = batch
+  const run = batch.turnedAway ? [] : await togetherFrom(batch, i)
+  if (!run.length || gen !== sessionGen || !mayWriteHere(did)) return 0
+  for (const op of run) _tried.set(op.key, op.id)
+  _going = new Set(run.map((op) => op.key))
+  try {
+    const said = await agent.com.atproto.repo.applyWrites({ repo: did, writes: writesOf(run) })
+    if (!tookAll(said?.data, run)) throw new Error('Not an answer to each')
+    batch.limit = said.limit || null
+  } catch (e) {
+    if (gen !== sessionGen) return 0
+    for (const op of run) batch.alone.add(op.id)
+    if (!retryable(e)) return 0
+    for (const op of run) _ambiguous.add(op.id)
+    for (const op of run) await newerGoesAgain(op).catch(() => {})
+    if (e?.status === 429) batch.turnedAway = e
+    return 0
+  }
+  // From here as after one that went alone (_drainOutbox), for each.
+  if (gen === sessionGen) {
+    writeLanded()
+    for (const op of run) {
+      _landed.add(tagKey(op.key, sinceOf(op)))
+      if (!journal.has(op.key) || replacedHere(op)) journalWrite(op, true)
+    }
+  }
+  const stay = await leaveTogether(run)
+  if (gen !== sessionGen || (stay.length && !mayWriteHere(did))) return 0
+  for (const op of stay) {
+    _landedOps.add(op.id)
+    held.add(op.id)
+  }
+  for (const op of run) await newerGoesAgain(op).catch(() => {})
+  if (gen !== sessionGen) return 0
+  run.forEach((op) => journalFlushed(op))
+  await bumpPending()
+  return run.length
+}
+// The run of them that starts at `i`, none for fewer than are worth it. What is
+// queued now has the last word: none another tab has sent or anyone has queued
+// over, and none a private part follows. Asked once this tab has the turn on
+// each, which it keeps until the answer, as for one that goes alone (`turn`).
+async function togetherFrom({ ops, skip, alone, limit, turn }, i) {
+  const may = (op) => !skip.has(op) && !alone.has(op.id) && !_landedOps.has(op.id) && !_unclear.has(op.id) && !(op.type === 'put' && namesSpace(op.record))
+  let run = plainRun(ops, i, may)
+  if (run.length >= TOGETHER_MIN && hasRoom(limit, run)) {
+    turn.end = await takeTurns(run.map((op) => turnOn(op.key)))
+    const queued = await outbox.getOps(run[0].did).catch(() => [])
+    const live = new Map(queued.map((op) => [op.key, op.id]))
+    const followed = new Set(queued.flatMap(partFollows))
+    const not = run.filter((op) => live.get(op.key) !== op.id || followed.has(op.key))
+    for (const op of not) alone.add(op.id)
+    if (not.length) run = run.slice(0, run.indexOf(not[0]))
+    if (run.length >= TOGETHER_MIN) return run
+  }
+  for (const op of run) alone.add(op.id)
+  return []
+}
+// leaveQueue, for all of them at once. → those that stay queued
+async function leaveTogether(run) {
+  const goes = (await deviceCopy.copyHolds(run[0].did)) ? run : run.filter((op) => outbox.onlyHere(op) && mayWriteHere(op.did))
+  goes.forEach((op) => _landedOps.delete(op.id))
+  await outbox.deleteOpsIf(goes)
+  return run.filter((op) => !goes.includes(op))
+}
+
 // Does the host have what `op` wrote? True too where it doesn't say, and for
 // an occurrence, which is merged with what is there.
 async function mayBeOnHost(op) {
@@ -2611,6 +2686,7 @@ async function mayBeOnHost(op) {
 // look at what is queued for it to the answer, so that no other tab's newer
 // write of it overtakes the one on its way and is then written over by it.
 // `turn.end` ends it: at the next op, and at the end of the pass.
+const turnOn = (key) => `tracker-write::${key}`
 async function _drainOutbox(turn) {
   if (!isOnline()) {
     setSync({ online: false })
@@ -2657,11 +2733,20 @@ async function _drainOutbox(turn) {
   const held = new Set()
   let heldBy = null
   let unclear = 0 // answers in a row that said nothing (isUnclear)
+  const batch = { ops, skip, held, gen, turn, alone: new Set(), limit: null, turnedAway: null }
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i]
     turn.end()
     if (gen !== sessionGen || !mayWriteHere(did)) return
     if (skip.has(op)) continue
+    const together = await sendTogether(batch, i)
+    if (gen !== sessionGen || !mayWriteHere(did)) return
+    if (together) {
+      unclear = 0
+      i += together - 1
+      continue
+    }
+    turn.end() // the turns of some that go alone after all
     // The leak rule's backstop: every writer refuses to put a space URI in a
     // public record, but an op queued before one of them learned to (the
     // outbox outlives a deploy), or a writer that forgot, would publish the
@@ -2696,7 +2781,7 @@ async function _drainOutbox(turn) {
     // Another tab sends the same queue. What it has sent since this pass read
     // it, or queued over, doesn't go from here: it would land on top of the
     // later one. One this page queued over does: the next pass sends that.
-    turn.end = await takeTurn(`tracker-write::${op.key}`)
+    turn.end = await takeTurn(turnOn(op.key))
     if (gen !== sessionGen || !mayWriteHere(did)) return
     const live = await outbox.getOp(op.key).catch(() => op)
     if (gen !== sessionGen || !mayWriteHere(did)) return
@@ -2709,8 +2794,9 @@ async function _drainOutbox(turn) {
     // answer: it stays taken (_tried), so an edit over it starts its own
     // `since`, even after a pass stops before it is sent again.
     if (SENT_MARKED.has(op.collection)) _tried.set(op.key, op.id)
-    _going = op.key
+    _going = new Set([op.key])
     try {
+      if (batch.turnedAway) throw batch.turnedAway
       // An op carrying a `space` is a write into a permissioned repo (atproto
       // Spaces): same CRUD, a different namespace, and one extra `space` arg.
       // Everything else about the queue — coalescing, retry, the 4xx drop — is
@@ -3241,15 +3327,16 @@ const enqueueDelete = (collection, rkey, space = null) =>
 // out with it; each op is the shape enqueuePut and enqueueDelete queue; an
 // `after` op (a part, put or deleted) is stamped a millisecond later, so
 // the entries come first in the outbox's order too (the drain enforces it:
-// drainOrder); a part item's `base` is the part the host has (null for
-// none), its versions' start when no part op is queued for it.
+// drainOrder), and one that says `after: 2` after those; a part item's
+// `base` is the part the host has (null for none), its versions' start when
+// no part op is queued for it.
 async function enqueueBatch(items) {
   if (!did || !items?.length) return
   const t = Date.now()
   const ops = []
   const refused = new Set()
   for (const it of items) {
-    const ts = t + (it.after ? 1 : 0)
+    const ts = t + Number(it.after || 0)
     const parent = PARENT_OF_PART[it.collection]
     if (parent && refused.has(`${parent}::${it.rkey}`)) continue
     const extra = parent && it.base !== undefined ? { base: it.base } : {}
@@ -3263,7 +3350,7 @@ async function enqueueBatch(items) {
       refused.add(`${it.collection}::${it.rkey}`)
       continue
     }
-    ops.push({ key: outbox.opKey(did, it.collection, it.rkey, dest), id: newOpId(), did, type: 'put', collection: it.collection, rkey: it.rkey, record: it.record, space: dest, ts, ...extra })
+    ops.push({ key: outbox.opKey(did, it.collection, it.rkey, dest), id: newOpId(), did, type: 'put', collection: it.collection, rkey: it.rkey, record: it.record, space: dest, ts, ...(it.fresh ? { fresh: true } : {}), ...extra })
   }
   if (!ops.length) return
   await enqueueOps(ops)
@@ -5821,21 +5908,21 @@ export async function deleteTracker(tracker) {
   forgetRefused(tracker.uri)
   // A clock running on it has nowhere to commit: cancel it.
   if (state.runningTimer?.trackerUri === tracker.uri) await clearRunningTimer()
-  await enqueueDelete(collection, tracker.rkey, space)
   // Also delete the tracker's entry records — they're world-readable PDS records
   // that would otherwise orphan in the repo (and keep resurfacing on reload).
-  // One bulk transaction, the parts' deletes in it riding with their
-  // entries' (each part held its `base`): per-op enqueues would be O(N) IDB
-  // round-trips and widen the window where closing the app strands
-  // un-enqueued deletes.
+  // One bulk transaction, the tracker's own delete first in it and the parts'
+  // riding with their entries' (each part held its `base`): per-op enqueues
+  // would be O(N) IDB round-trips, and an app closed between two of them would
+  // leave entries whose tracker is gone, which nothing deletes.
   const heldPart = new Map()
   for (const p of ownParts) heldPart.set(`${spaceOf(p)}::${partRkey(p)}`, p.value)
   for (const e of entries) if (e?.part?.value) heldPart.set(`${spaceOf(e.part)}::${e.rkey}`, e.part.value)
-  const items = entries.map((e) => e?.rkey).filter(Boolean).map((rkey) => ({ type: 'delete', collection: svc.TRACKER_COLLECTIONS.entry, rkey, space }))
+  const items = [{ type: 'delete', collection, rkey: tracker.rkey, space }]
+  for (const e of entries) if (e?.rkey) items.push({ type: 'delete', collection: C_.entry, rkey: e.rkey, space, after: 1 })
   for (const [sp, rkeys] of parts) {
     for (const rkey of rkeys) {
       const base = heldPart.get(`${sp}::${rkey}`)
-      items.push({ type: 'delete', collection: C_.entryPart, rkey, space: sp, after: true, ...(base ? { base } : {}) })
+      items.push({ type: 'delete', collection: C_.entryPart, rkey, space: sp, after: 2, ...(base ? { base } : {}) })
     }
   }
   await enqueueBatch(items)

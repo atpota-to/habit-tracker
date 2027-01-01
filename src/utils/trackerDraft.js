@@ -78,7 +78,6 @@ import { cleanConnection } from './connection.js'
 import { toDraftRoundFields } from '../constants/gamePresets.js'
 import { generateRkey } from './tid.js'
 import { fromStored, toStored } from './scale.js'
-import { dayKey, dayStamp } from './dates.js'
 import { formatFixed, formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { labelName, labelOf } from './labels.js'
@@ -86,7 +85,8 @@ import { NUMERIC_FIELD_TYPES, serializeFields, serializeRollups, inferRollupDime
 import { goalLine } from './goalText.js'
 import { utf8Len } from './richtext.js'
 import * as U from './units.js'
-import { presetBaseStored, presetPickedUnit } from '../constants/onboardingPresets.js'
+import { presetBaseStored, presetHoursStored, presetOwnerFigures, presetPickedUnit } from '../constants/onboardingPresets.js'
+import { presetGoal } from './presetGoal.js'
 import { cleanMetrics, suggestedLabel } from './trackerMetrics.js'
 import { ROUTE_VISIBILITIES } from './workout.js'
 import { mapGoalFigures } from './goalPace.js'
@@ -680,52 +680,23 @@ export function specReadBack(d) {
 
 /* ---- onboarding presets (merged with onboardingPresets#buildPresetFields) --- */
 
-// A preset's goal descriptor (REAL figures: `{ type, frequency,
-// timesPerPeriod, rate, basis, key, aggregation, direction, targetValue,
-// period, scope, dueInDays }`) → the stored #goal, as `buildPresetFields`
-// builds it: the target scaled into the record's units (a count target
-// stays a whole number), a deadline `dueInDays` from `now` and the plan's
-// start today, as day stamps (noon UTC of the local day, D-30).
-// `storeTarget` turns a REAL target into the stored integer (a measuring
-// preset's converts its metric figure to the base unit first).
-function presetGoal(g, scale, now, storeTarget = (x) => toStored(x, scale)) {
-  if (!g || !g.type) return undefined
-  if (g.type === 'streak') {
-    const cadence = { frequency: g.frequency || 'daily' }
-    if (g.timesPerPeriod > 1) cadence.timesPerPeriod = g.timesPerPeriod
-    if (g.rate != null) cadence.rate = g.rate
-    return { type: 'streak', cadence }
-  }
-  if (g.type === 'reach') {
-    const basis = g.basis || 'value'
-    const goal = { type: 'reach', basis, aggregation: g.aggregation || 'sum', direction: g.direction || 'increase' }
-    if (g.key) goal.key = g.key
-    if (g.targetValue != null) goal.targetValue = basis === 'count' ? Math.round(g.targetValue) : storeTarget(g.targetValue)
-    if (g.period) goal.period = g.period
-    if (g.scope) goal.scope = g.scope
-    if (g.dueInDays) {
-      goal.deadline = dayStamp(dayKey(new Date(now.getTime() + g.dueInDays * 86400000)))
-      goal.startDate = dayStamp(dayKey(now))
-    }
-    return goal
-  }
-  return undefined
-}
-
 // A measuring preset's REAL figure in its metric `unit` → the same figure in
 // `pick`, at full precision (never through rounded display text).
 const presetInPick = (real, spec, pick) => U.toDisplay(U.toBase(real, U.isUnitOf(spec.unit, spec.dimension) ? spec.unit : U.DIMENSIONS[spec.dimension].metric), pick)
 
-// A measuring dataset goal's stored target: on a measured column its base
-// unit at the dimension's scale, on a measured rollup its base unit at scale
-// 0 (goals.js reads a rollup's target at 0), from the goal's metric `unit`.
-function datasetGoalStore(p, fields) {
+// How a measuring dataset goal's figures are stored (presetGoal's `store`
+// and `owner`): on a measured column its base unit at the dimension's scale,
+// read by its owner in their own unit; on a measured rollup its base unit at
+// scale 0 (goals.js reads a rollup's target at 0), from the goal's metric
+// `unit`. null for a goal on anything else.
+function datasetGoalStore(p, fields, system) {
   const g = p.goal
   if (!g || (g.basis !== 'field' && g.basis !== 'rollup')) return null
   let dim = null
   let scale = 0
+  let col = null
   if (g.basis === 'field') {
-    const col = (p.fields || []).find((f) => f && f.key === g.key)
+    col = (p.fields || []).find((f) => f && f.key === g.key)
     if (!col || (col.type && col.type !== 'number') || !U.isDimension(col.dimension)) return null
     dim = col.dimension
     scale = U.DIMENSIONS[dim].scale
@@ -734,8 +705,11 @@ function datasetGoalStore(p, fields) {
     dim = r ? inferRollupDimension(r.expr, fields) : null
     if (!dim) return null
   }
-  const unit = U.isUnitOf(g.unit, dim) ? g.unit : U.DIMENSIONS[dim].metric
-  return (x) => Math.round(U.toBase(x, unit) * 10 ** scale)
+  const unit = U.isUnitOf(g.unit, dim) ? g.unit : col ? presetPickedUnit(col, 'metric') : U.DIMENSIONS[dim].metric
+  return {
+    store: (x) => Math.round(U.toBase(x, unit) * 10 ** scale),
+    owner: col ? presetOwnerFigures(unit, presetPickedUnit({ ...col, unit }, system), scale) : null,
+  }
 }
 
 /**
@@ -759,7 +733,9 @@ export function draftFromPreset(p, { now = new Date(), system = U.viewerSystem()
   const scale = substrate === 'number' && p.inputMethod !== 'rating' && !measures ? clamp6(Math.trunc(Number(p.scale) || 0)) : 0
   const config = {}
   let inputMethod = p.inputMethod || null
-  let storeTarget
+  // How the goal's figures are stored (presetGoal): by the tracker's scale
+  // unless a branch below says otherwise.
+  let how = { store: (x) => toStored(x, scale) }
   if (measures) {
     const pick = presetPickedUnit(p, system)
     config.dimension = p.dimension
@@ -774,7 +750,8 @@ export function draftFromPreset(p, { now = new Date(), system = U.viewerSystem()
         note: q.note,
       }))
     }
-    storeTarget = (x) => presetBaseStored(x, p)
+    const metric = U.isUnitOf(p.unit, p.dimension) ? p.unit : U.DIMENSIONS[p.dimension].metric
+    how = { store: (x) => presetBaseStored(x, p), owner: presetOwnerFigures(metric, pick, U.DIMENSIONS[p.dimension].scale) }
   } else if (substrate === 'number') {
     if (p.unit) config.unit = p.unit
     if (scale) config.scale = scale
@@ -783,9 +760,12 @@ export function draftFromPreset(p, { now = new Date(), system = U.viewerSystem()
   } else if (substrate === 'time') {
     inputMethod = 'clock'
     config.categories = p.categories || []
+    // A time goal's figures are hours, stored as seconds.
+    how = { store: presetHoursStored }
   } else if (substrate === 'list') {
     inputMethod = p.inputMethod || 'composer'
     if (Array.isArray(p.vocabulary) && p.vocabulary.length) config.vocabulary = p.vocabulary
+    how = { count: true }
   } else if (substrate === 'dataset') {
     inputMethod = 'form'
     // A workout preset (D-28): its mode and sport ride the config, as a game's entryMode does.
@@ -800,7 +780,8 @@ export function draftFromPreset(p, { now = new Date(), system = U.viewerSystem()
       return { ...row, dimension: col.dimension, unitPick: pick, unit: '', scale: U.decimalsFor(pick) }
     })
     config.rollups = (p.rollups || []).map((r) => ({ id: generateRkey(), key: r.key || '', label: r.label || '', expr: r.expr || '' }))
-    storeTarget = datasetGoalStore(p, p.fields || []) || undefined
+    const goalScale = clamp6(Math.trunc(Number(p.goal?.scale) || 0))
+    how = datasetGoalStore(p, p.fields || [], system) || { store: (x) => toStored(x, goalScale) }
   } else if (substrate === 'game') {
     inputMethod = 'scorecard'
     config.format = p.format === 'solo' ? 'solo' : 'versus'
@@ -809,14 +790,13 @@ export function draftFromPreset(p, { now = new Date(), system = U.viewerSystem()
     config.rollups = (p.rollups || []).map((r) => ({ id: generateRkey(), key: r.key || '', label: r.label || '', expr: r.expr || '' }))
     if (p.scoring?.key) config.scoring = { ...p.scoring }
     config.resultMode = p.resultMode || 'derived'
+    how = { count: true }
   } else if (substrate === 'project') {
     inputMethod = null
     config.milestones = (p.milestones || []).map((title) => ({ id: generateRkey(), title }))
   }
 
-  const goalScale = substrate === 'number' ? scale : substrate === 'dataset' ? clamp6(Math.trunc(Number(p.goal?.scale) || 0)) : 0
-  let goal = substrate === 'project' ? undefined : presetGoal(p.goal, goalScale, now, storeTarget)
-  if (goal && goal.type === 'reach' && (substrate === 'list' || substrate === 'game')) goal = { ...goal, basis: 'count' }
+  const goal = substrate === 'project' ? undefined : presetGoal(p.goal, { now, ...how })
 
   return {
     ...EMPTY_DRAFT,

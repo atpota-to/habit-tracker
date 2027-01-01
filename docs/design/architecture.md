@@ -137,7 +137,15 @@ src/
     home/ checkin/ checkins/ trackers/ tracker/ area/ boards/ create/ log/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ accounts/ landing/ notfound/
-    library/ palette/
+    library/ palette/ feedback/
+    feedback/           the feedback board (P35, D-61; rule 25): Feedback.jsx
+                        (the board), FeedbackItem.jsx (one piece of feedback
+                        and its replies), FeedbackSheet.jsx (Send feedback, an
+                        app overlay), ModeratorSheets.jsx (Set status, the
+                        owner's Moderators) and parts.jsx (the vote button,
+                        the Allow sheet and its gate), over hooks/useFeedback.js,
+                        state/feedbackStore.js, services/feedbackService.js
+                        and the pure utils/feedback.js
     palette/            Search and commands (P24, D-49): Palette.jsx (the
                         field and its list, over hooks/usePalette.js) and
                         ShortcutsSheet.jsx (every key), both app overlays
@@ -193,7 +201,10 @@ src/
                         locked with their reason, P8.3); useArea (an area's
                         page: the join and its edits, P8.4); useLibrarySheet
                         and useCatalogSearch (Books and Films' sheet: its
-                        access, its saves, the search, P10);
+                        access, its saves, the search, P10); useSteps (a
+                        long list drawn as it comes into reach);
+                        useChartModels (a custom board's charts, each
+                        worked out once);
                         useAppSuggestions (the trackers the account's other
                         apps suggest, read once and kept in memory, D-45);
                         useChallengeLines (whose days a challenge's lines
@@ -641,6 +652,23 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     null where the tracker can't be drawn so: the default is drawn then, and
     the sheet doesn't offer it. The landing keeps `tileModel`, so its chunk
     carries none of this.
+25. **Feedback is userinput.app's records, built in one place and never
+    queued** (D-61; rule 16 for a second app). An `app.userinput.*` record
+    is built only by `utils/feedback.js` and written only through
+    `services/feedbackService.js`, over the network, through the store's
+    `act`: never the outbox, and nothing of the board is kept on the
+    device (no snapshot row, no storage key, so Delete account's lists
+    have nothing to name). A status, a pin, a hide, a lock and a member
+    record count only from the board's owner and the moderators the owner
+    named (`moderationOf`, `moderatorsOf`): never read one from an index,
+    where anyone's would be found, only from those repos. The store
+    refuses a moderator's write from anyone else before it is sent, and a
+    screen offers it only on `useFeedback().role`. Permission to write is
+    asked at the first write (`useAllowGate`), never at sign-in. The
+    shell imports none of it: the screens and the form are lazy, the
+    palette's rows are data, and `check-feedback` holds the list of files
+    that must not import the store, the service or the model. A failed
+    read is never an empty board (rule 9).
 
 ## Theme
 
@@ -801,7 +829,8 @@ the question before a trip to another site would lose a change (`leave`,
 Search and commands (`openPalette`, `screens/palette/Palette.jsx`), its
 Keyboard shortcuts (`openShortcuts`, `ShortcutsSheet.jsx`), New area and New
 board opened from anywhere (`openNewArea`, `openNewBoard`: the sheets
-Trackers and the board draw themselves, D-49)
+Trackers and the board draw themselves, D-49), the feedback form
+(`openFeedbackForm({ uri })`, `screens/feedback/FeedbackSheet.jsx`, D-61)
 and the Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
 `state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
 check-in or over another overlay is held until nothing holds it

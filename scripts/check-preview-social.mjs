@@ -2425,8 +2425,8 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   const root = fileURLToPath(new URL('..', import.meta.url))
   const urls = F.lazyModuleUrls(root)
   const loaders = (readFileSync(`${root}/src/app/screens.jsx`, 'utf8').match(/import\('\.\.\/screens\//g) || []).length
-  ok(loaders > 20 && urls.length === loaders + 12, `every LOADERS screen and the twelve other lazies (${urls.length} of ${loaders} + 12)`)
-  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/shared/WhoCanSeeSheet.jsx', '/src/screens/settings/SupportSheet.jsx', '/src/screens/you/SupporterSheet.jsx', '/src/screens/palette/Palette.jsx', '/src/screens/palette/ShortcutsSheet.jsx', '/src/screens/trackers/NewArea.jsx', '/src/screens/boards/BoardSheets.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), who can see a copy (D-35), supporting the app (D-43), a supporter badge’s sheet (D-47), the palette, the shortcuts sheet and the palette’s New area and New board (D-49), the landing')
+  ok(loaders > 20 && urls.length === loaders + 13, `every LOADERS screen and the thirteen other lazies (${urls.length} of ${loaders} + 13)`)
+  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/shared/WhoCanSeeSheet.jsx', '/src/screens/settings/SupportSheet.jsx', '/src/screens/you/SupporterSheet.jsx', '/src/screens/palette/Palette.jsx', '/src/screens/palette/ShortcutsSheet.jsx', '/src/screens/trackers/NewArea.jsx', '/src/screens/boards/BoardSheets.jsx', '/src/screens/feedback/FeedbackSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), who can see a copy (D-35), supporting the app (D-43), a supporter badge’s sheet (D-47), the palette, the shortcuts sheet and the palette’s New area and New board (D-49), the feedback form (D-61), the landing')
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })
 
@@ -2642,7 +2642,7 @@ addEventListener('popstate', async () => {
         const files = readdirSync(`${root}/src`, { recursive: true }).filter((f) => /\.jsx?$/.test(f))
         // app/visits.js asks too (D-52), only at the app's own address, which a harness run never is.
         eq(files.filter((f) => readFileSync(`${root}/src/${f}`, 'utf8').includes('requestIdleCallback(')).sort(), ['app/screens.jsx', 'app/visits.js'], 'who asks for idle time')
-        ok(/if \(opts\.steps\.length && !opts\.motion\) await context\.addInitScript\(holdPreloading\)/.test(readFileSync(`${root}/scripts/preview/shoot.mjs`, 'utf8')), 'shoot.mjs holds it for steps')
+        ok(/if \(opts\.steps\.length && !opts\.motion && !opts\.ahead\) await context\.addInitScript\(holdPreloading\)/.test(readFileSync(`${root}/scripts/preview/shoot.mjs`, 'utf8')), 'shoot.mjs holds it for steps, unless --ahead asks for the screens')
       })
       // --focus-walk (a11y.mjs#focusWalk) on a page with every kind of ring
       // and none: an outline, no ring at all, a box-shadow, a background

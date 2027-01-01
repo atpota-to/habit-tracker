@@ -10,6 +10,7 @@
 // says whether it is.
 import { Suspense, lazy } from 'react'
 import BootScreen from './BootScreen.jsx'
+import { loadChunk } from '../utils/chunkFiles.js'
 
 const LOADERS = {
   Home: () => import('../screens/home/Home.jsx'),
@@ -43,6 +44,8 @@ const LOADERS = {
   Notifications: () => import('../screens/notifications/Notifications.jsx'),
   Achievements: () => import('../screens/achievements/Achievements.jsx'),
   Leaderboard: () => import('../screens/leaderboard/Leaderboard.jsx'),
+  Feedback: () => import('../screens/feedback/Feedback.jsx'),
+  FeedbackItem: () => import('../screens/feedback/FeedbackItem.jsx'),
   FirstRun: () => import('../screens/onboarding/FirstRun.jsx'),
   AcceptTerms: () => import('../screens/terms/AcceptTerms.jsx'),
   SignIn: () => import('../screens/auth/SignIn.jsx'),
@@ -60,7 +63,7 @@ const LOADERS = {
 const modules = {}
 
 function loadScreen(name) {
-  return LOADERS[name]().then((m) => (modules[name] = m))
+  return loadChunk(LOADERS[name]).then((m) => (modules[name] = m))
 }
 
 export const S = Object.fromEntries(

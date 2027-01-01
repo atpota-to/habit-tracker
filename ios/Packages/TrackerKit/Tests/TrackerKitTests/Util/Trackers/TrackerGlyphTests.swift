@@ -233,26 +233,47 @@ import Testing
     /// check-glyphs' `PRESET_GLYPHS`: the tracker each preset makes, on
     /// either system, and its idea row.
     @Test func everyPresetWearsTheGlyphListedForIt() throws {
-        let listed = [
-            "water": "gen-water gardener-water idea:water", "sleep": "gen-sleep idea:sleep", "mood": "gen-mood idea:mood",
+        let listed: [String: String] = [
+            "water": "gen-water gardener-water idea:water",
+            "sleep": "gen-sleep mind-dreams idea:sleep",
+            "mood": "gen-mood idea:mood",
             "meditate": "gen-meditate idea:meditation",
-            "run": "gen-steps idea:steps athlete-run idea:running workout-run workout-ride workout-swim workout-walk workout-hike workout-row",
-            "yesNo": "farmer-chores writer-daily engineer-ship parent-dinner musician-practice cook-home",
-            "amount": "farmer-harvest farmer-rain writer-wpd artist-hours engineer-problems engineer-focus parent-outings athlete-rhr"
-                + " musician-minutes musician-songs cook-recipes cook-grocery reader-pages",
-            "garden": "farmer-planting gardener-log gardener-seedlings gardener-harvest idea:gardening",
-            "project": "gardener-beds artist-series engineer-log engineer-side parent-party student-paper musician-ep cook-preserve",
-            "notes": "writer-log writer-words artist-sketch artist-sketchbook idea:journal cycling-maintenance",
-            "book": "writer-draft parent-read student-study student-books reader-daily reader-books reader-shelf reader-progress reader-timer idea:reading",
-            "strength": "athlete-workout athlete-strength idea:workouts", "trophy": "athlete-race games-score",
-            "time": "student-hours games-playtime athlete-timer musician-timer engineer-focus-timer idea:guitar",
-            "form": "tv-log music-albums wine-journal coffee-log games-backlog", "film": "film-log film-count",
-            "plug": "music-scrobbles music-artists idea:bluesky", "count": "coffee-cups idea:coffee", "weight": "idea:weight", "stretch": "idea:stretching",
+            "run": "gen-steps idea:steps athlete-run fit-run fit-ride fit-swim fit-walk fit-hike pets-walk"
+                + " idea:running workout-run workout-ride workout-swim workout-walk workout-hike workout-row",
+            "yesNo": "health-medication health-vitamins health-floss mind-outside writer-daily artist-photo"
+                + " musician-practice learn-language engineer-ship work-inbox money-nospend home-tidy parent-dinner"
+                + " social-call farmer-chores cook-home cook-prep games-puzzle less-phone",
+            "amount": "athlete-rhr writer-wpd artist-pieces artist-sketchbook musician-songs musician-shows"
+                + " musician-minutes learn-words learn-courses engineer-problems student-hours engineer-focus"
+                + " money-spending money-savings money-worth home-declutter parent-outings social-letters"
+                + " farmer-rain farmer-harvest cook-recipes cook-grocery taste-new out-nights",
+            "rating": "health-energy",
+            "garden": "home-plants gardener-log gardener-harvest gardener-seedlings gardener-timer farmer-planting",
+            "project": "artist-series musician-ep student-paper engineer-log engineer-side home-upkeep home-room"
+                + " parent-party gardener-beds cook-preserve out-trip",
+            "notes": "mind-journal mind-gratitude mind-therapy writer-words writer-log artist-sketch artist-makes"
+                + " home-chores family-journal farmer-notes out-birds pets-vet cycling-maintenance idea:journal",
+            "book": "reader-books reader-timer reader-daily reader-pages reader-quotes reader-articles"
+                + " reader-progress reader-shelf writer-draft student-study parent-read idea:books idea:reading",
+            "strength": "athlete-workout athlete-strength pets-training idea:strength",
+            "trophy": "athlete-race games-score games-darts games-tennis games-golf games-chess",
+            "time": "athlete-timer writer-timer artist-timer musician-timer student-timer engineer-focus-timer"
+                + " games-playtime less-screen idea:guitar",
+            "form": "health-pressure health-symptoms tv-log music-albums music-gigs writer-submissions"
+                + " work-applications money-subscriptions cook-bakes coffee-log wine-journal taste-restaurants"
+                + " out-places games-backlog",
+            "film": "film-log film-count film-cinema tv-time idea:films",
+            "plug": "music-scrobbles music-artists online-posts online-photos online-links online-replies"
+                + " online-likes online-follows idea:bluesky",
+            "count": "music-podcasts farmer-eggs cook-veg coffee-cups pets-feed less-alcohol less-smoking"
+                + " less-takeaway less-sweets idea:coffee",
+            "weight": "health-weight idea:weight",
+            "stretch": "fit-stretch",
         ]
         var expect: [String: String] = [:]
         for (glyph, ids) in listed { for id in ids.split(separator: " ") { expect[String(id)] = glyph } }
         let presets = try TrackerJSON.decode(Fixtures.data("preset-fields-london-2026-10-18T2020.json")).objectValue?["presets"]?.objectValue ?? [:]
-        #expect(presets.count == 77)
+        #expect(presets.count == 159)
         for (id, fields) in presets {
             let preset = fields.objectValue ?? [:]
             #expect(preset["glyph"]?.stringValue == expect[id], "\(id)")

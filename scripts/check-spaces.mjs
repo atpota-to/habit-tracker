@@ -4382,15 +4382,19 @@ if (!storeSkipped) {
     check('quiet: left out without a word', () => eq([at(A.areaQuiet, F).record.members, A.areaQuiet.said], [[RUN], []]))
     check('a description, trimmed', () => eq([at(A.areaDescribed, F).record.description, ops(A.areaDescribed).length], ['Lengths', 1]))
     check('seedArea: the new trackers, then the area in the template’s order, the one you had joining', () => {
+      // Tasting lists five; its first three start ticked (D-60), and the
+      // Coffee you have joins in its place.
       eq(A.seedDraft, [
-        ['wine-journal', null],
         ['coffee-cups', A.seedCoffee],
         ['coffee-log', null],
+        ['wine-journal', null],
+        ['taste-restaurants', null],
+        ['taste-new', null],
       ])
       const made = A.seed.got.created.map((t) => t.uri)
-      eq(A.seed.got.created.map((t) => t.value.name), ['Wine journal', 'Coffee log'])
+      eq(A.seed.got.created.map((t) => t.value.name), ['Coffee log', 'Wine journal'])
       eq(ops(A.seed).map((o) => o[1]), [TC.dataset, TC.dataset, F])
-      eq(at(A.seed, F).record.members, [made[0], A.seedCoffee, made[1]])
+      eq(at(A.seed, F).record.members, [A.seedCoffee, made[0], made[1]])
       eq(A.seed.got.folder.value.name, 'Tasting')
     })
   })

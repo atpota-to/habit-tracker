@@ -5,7 +5,7 @@ import { useMinute } from './useMinute.js'
 import { yourStreak } from '../utils/youSettings.js'
 
 /**
- * Your current check-in streak for You's level card: the longest current
+ * Your current check-in streak for the level card on You’s Badges: the longest current
  * one across your check-ins (`utils/youSettings.js#yourStreak`, the same rule
  * a profile uses), `{ length, unit }` or null, re-read each minute so it
  * turns over at midnight, and when yesterday's occurrence closes, which this

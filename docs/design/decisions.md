@@ -69,6 +69,10 @@ Status key: `open` · `decided` · `deferred`.
 | D-57 | A challenge counts nearly everything a tracker can, with the trackers you have | Start something together, joining, a challenge's More, groups' boards, `sql/036` | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-58 | How a tracker's tile on the board is drawn is its owner's to pick | Trackers' board, New tracker's preview, the six tracker lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-59 | A friend's card is one sitting, with a line for each log | Friends, profiles, a check-in's page, clearing a day, the MCP server, the iOS app | **decided** 2027-01-01 (the owner: "build all four"); built; the numbered details are defaults |
+| D-60 | The ideas: a bigger catalogue, goals for the year, and a chip that says what it is | first run's ideas step, New tracker | built as defaults 2027-01-01, for the owner to change |
+| D-61 | Feedback: a public board for bugs and suggestions, in userinput.app's records | Settings' Feedback row, `/feedback`, the backend's scopes, the privacy policy | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
+| D-62 | A press on what a friend logged opens it as a sheet | Friends, profiles, a check-in's page | **decided** 2027-01-01 (the owner's ask); built on the web; the numbered details are defaults |
+| D-63 | You is your profile, with Settings a press away | You, Settings, someone's profile | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -118,6 +122,11 @@ another; which pictures there are, which goals start as their progress and
 the numbered details are defaults chosen while building.
 D-59 (a card per sitting) is the owner's of the same day, from a phone shot and
 four proposals they took whole; its numbered details are defaults.
+D-62 (what a friend logged opens as a sheet) is the owner's of the same day;
+they named what the sheet might hold, and its numbered details are defaults,
+none yet reviewed.
+D-63 (You is your profile) is the owner's of the same day, in one sentence; its
+numbered details are defaults chosen while building.
 
 ---
 
@@ -2488,3 +2497,257 @@ Not every log a card of its own: three glasses of water would be three cards.
    day first, and deletes nothing when it can't.
 
 Spec §10.67 has what it leaves open.
+
+---
+
+## D-60 · The ideas: a bigger catalogue, goals for the year, and a chip that says what it is
+
+**Question.** The owner asked (2027-01-01) for the tracker ideas to be
+reworked: the chips on first run and the ideas New tracker offers under each
+kind. They should show what the app can do, be richer and make more sense,
+come in more groups, and many should start with a goal for the year. The
+owner also wondered, loosely, whether a chip could show a second line or a
+preview of what picking it makes.
+
+What there was: 77 presets in 15 groups written before workouts, forms with
+metrics, pace goals, Books and Films and connected trackers existed. Most
+were yes or no trackers or plain amounts, a few carried a target in their
+name ("Run 100 km this month", "Plant 50 seedlings"), and five had a goal a
+year from the day they were made. New tracker only found them by search.
+
+**Status: built as defaults (2027-01-01), for the owner to change.** The
+owner gave the direction above and no details; every numbered line below is
+what was built so that there was something to look at. None has been
+confirmed.
+
+1. **The catalogue is 159 ideas in 23 groups** (`constants/onboardingPresets.js`):
+   Fitness, Health and body, Mind, Reading, Film and TV, Listening, Writing,
+   Art and making, Playing music, Learning, Work and focus, Money, Home,
+   Family and friends, Garden, Farm and land, Kitchen, Food and drink,
+   Outdoors, Pets, Games, Online and Cutting back, with Essentials over
+   them. Between them they use every kind of tracker: 12 workouts, 18
+   forms, 11 clocks, 16 journals and lists, 12 projects, 4 games, and 10
+   that count another app's records, Books and Films as the Bookhive and
+   Popfeed trackers (D-31) among them.
+2. **A name never carries its target.** "Run 100 km this month" is "Distance
+   run" with that goal; the figure is in the goal, where it can be changed.
+3. **A goal for the year** (35 ideas: kilometres run, books, films, words
+   written, hours of practice, savings, nights under canvas). It is D-30's
+   pace goal, so the tracker says whether it is on pace from its first day:
+   a total to reach by 31 December, planned from the day it is made
+   (`utils/yearGoal.js`, `utils/presetGoal.js`).
+   - The target is the year's figure times the share of the year that is
+     left, today included, as a figure someone would set: whole, and from
+     100 up two significant figures (`roundFigure`). Made on 1 July, "500 km
+     a year" is 250 km by 31 December; on 1 January it is the whole 500.
+   - In December the year is nearly over, so the plan runs to 31 December of
+     next year for the whole figure.
+   - A measured figure is rounded in the maker's own unit: 250 km, or 160 mi.
+   - One that counts another app's records (Books, Films) counts from its
+     start day, so last year's books aren't in this year's 24.
+4. **The rest keep the goal that suits them**: 39 streaks (every day, or so
+   many times a week), nine other totals and averages (8,000 steps a day,
+   100 km a month), a range for sleep (7 to 9 hours), five limits (Cutting
+   back), and 70 with no goal at all, since a journal or a weight has none.
+5. **First run's fifteen chips each stand for a catalogue idea**, so what a
+   chip makes and what More ideas makes are the same tracker: Running,
+   Water, Mood, Books, Sleep, Meditation, Strength training, Steps, Weight,
+   Journal, Reading, Films, Guitar practice, Coffee, Bluesky posts. Running
+   is a workout (D-28) and Strength training a form.
+6. **A chip has a second line** saying what it is in a few words
+   (`utils/presetNotes.js`): "500 km a year", "8 a day", "1 to 5", "7 to 9
+   hrs", "every day", "3 a week", "counts itself". It says the year's rate;
+   the setup step, one step on, says under each pick what will really be
+   made today ("A workout · 250 km in all by 31 Dec").
+7. **More ideas is the groups as chips**, one open at a time, each showing
+   its ideas whole and saying how many of them are picked. It replaces the
+   fold that held every group at once.
+8. **New tracker lists ideas under the kind picked**: five, then "Show n
+   more", each with its line; picking one fills the draft. A workout asks
+   its sport and Books and Films are one tracker each, so those list none.
+   The search still covers them all (152; the workout templates and Bike
+   maintenance stay out, as before).
+9. **An area template ticks a few to begin with** (`starter`), not all of a
+   group that may now hold ten. There is one template per group (23), and
+   Running and Cycling.
+10. **First run makes an area for chips too**: two picks from one group make
+    its area whether they were chips or from More ideas
+    (`utils/areas.js#presetIdOfIdea`).
+11. **Three more health words** (D-35): a tracker whose name says therapy,
+    vitamins or smoking asks who can see it before it is made, since the
+    catalogue now offers all three.
+
+**What this doesn't settle.**
+
+- Which ideas, which groups and which figures. The lists are the part most
+  worth the owner's eye; changing one is an edit to one line of
+  `onboardingPresets.js`, and `check-presets` says at once if it no longer
+  builds.
+- A small yearly figure made late in the year comes to very little: 12
+  outings a year, made on 20 November, is "1 outings in all by 31 Dec". The
+  figure is right and never below 1; the unit is the tracker's own word,
+  which the app never makes singular, for any goal of one. Starting such a
+  goal on 1 January instead was considered and not done, since a tracker
+  made today with a goal that begins in six weeks reads as broken.
+- Whether a chip's second line should say the year's rate or today's real
+  target. It says the rate so that the chips read the same all year.
+- The artboard D0a draws one-line chips and a single More ideas fold; the
+  spec's §10.70 records the departure.
+
+**What was checked.** The web: `check-presets` (new: the year plan, the
+rounding, every idea built on two days in both unit systems, the notes, the
+lines, the kinds' ideas), the other check scripts, the build, and first run
+and New tracker shot in both themes and sizes with axe and a Tab walk. The
+iOS app carries it (iOS spec 00, C-324): its core is held to the web by a
+fixture the web's code writes and passes its tests on Linux; its screens
+were written on Linux and only parsed, never built or seen.
+
+Built as P34.1 to P34.4; spec §6 "Ideas", §10.70.
+
+---
+
+## D-61 · Feedback: a public board for bugs and suggestions
+
+There was no way to tell us something from inside the app but the contact
+address on the legal pages, and no place to see what others had asked for.
+Anisota has one: a board where people send bugs and suggestions, vote and
+reply, kept in the `app.userinput.*` records of userinput.app.
+
+**Decision (2027-01-01, the owner: "a user feedback and bug reporting area
+and suggestions box … similar to what we have in Anisota, in that you can
+use those lexicons to submit feedback and bugs and such, and upvote on
+issues or leave comments, and I can go in and flag them and change the
+status of them really easily"): a Feedback board in the app, in
+userinput.app's records as they are.**
+
+- **The records are userinput.app's, unchanged.** A piece of feedback is an
+  `app.userinput.discussion`, a reply an `app.userinput.reply`, a vote an
+  `app.userinput.upvote`, each in the repo of whoever made it; the board
+  itself is one `app.userinput.space` in the repo of the app's own account,
+  `ethogram.app`. No lexicon of ours, no table, no server of ours in
+  between: what is sent here shows in userinput.app and any other app that
+  reads these records, and the other way round.
+- **It is public, and says so.** Feedback, votes and replies are public
+  records under the sender's own name. The board says it once, the form
+  says it, and the step that first asks the account's host says it.
+- **Sign-in doesn't ask for it.** Writing another app's records needs the
+  account's say, and most people will never send feedback, so the host is
+  asked the first time someone sends, votes or replies (D-33's step-up),
+  not at sign-in.
+- **The owner and the moderators the owner names run it.** A status, a
+  pin, a hidden item and closed replies are records in a moderator's own
+  repo, and count only when that moderator is the board's owner or named
+  by a member record in the owner's repo. Anyone can write such a record;
+  one from anyone else is ignored.
+- **Reached from Settings and from Search and commands.** A Feedback row
+  beside Support the app, a Go to row and a "Send feedback" action. Not a
+  fifth place, and not on a phone's tab bar.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Three kinds**: Bug, Suggestion, Question, which are the board's tags.
+   The app's Set up feedback writes them with the board; the board the owner
+   made at userinput.app (2027-01-01) has no tags, and the app then offers
+   these three all the same.
+2. **Votes are upvotes only**, one a person, and whoever sends a piece of
+   feedback votes for it.
+3. **Nine statuses, the lexicon's own**, under these words: Open, Under
+   review, Backlog, Planned, In progress, Done, Declined, Duplicate,
+   Closed. The newest status from a moderator stands. Done, Declined,
+   Duplicate and Closed are resolved, and the board opens on **Active**,
+   which leaves those out; Show has Everything and each status.
+4. **Top, New, Yours.** Top is by votes, New by date, pinned ones first in
+   both; Yours is everything you sent, whatever became of it.
+5. **A moderator changes a status in one tap** from the board's own rows (a
+   select on each), with Undo, or with a note from the item's More. Pin,
+   Hide and Close replies are in the same menu. A mark another moderator
+   made is theirs to take back.
+6. **Hidden means hidden here**: a hidden item or reply is shown only to
+   its author and the moderators, and stays a public record in its
+   author's repo. Replies written after replies were closed aren't shown.
+7. **Your own feedback can be edited and deleted**, a reply deleted with
+   Undo. Deleting feedback asks first: others' votes and replies stay in
+   their accounts and stop showing here.
+8. **Anything can be reported** through the app's own private report sheet
+   (`docs/MODERATION.md`), which goes to us and is not a record.
+9. **Nothing is kept on the device.** The board is read each visit from a
+   public index of the network (Microcosm's Constellation and Slingshot),
+   your own records from your own host, and the moderators' from theirs;
+   a count you just moved is shown as moved for two minutes while the
+   index catches up.
+10. **Signed out, `/feedback` is the sign-in**, not a public page.
+11. **Delete my Ethogram data leaves it**, as it leaves Bluesky posts and
+    Bookhive's books: the records are another app's, and the page that
+    lists what stays says so.
+12. **Left out for now**: pictures on feedback, banning someone from the
+    board, naming what a duplicate is a duplicate of, a notification when
+    your feedback gets a status or a reply, and the iOS app (iOS spec 00,
+    I-161).
+
+---
+
+## D-62 · A press on what a friend logged opens it as a sheet
+
+On a friend's card a chip says a tracker and its figure ("Run 8.4 km"), and a
+press on it did nothing. Only the name, the like and Replies could be pressed.
+
+**The owner, 2027-01-01:** "i think ideally when tapping on a tracker or log
+in the friends feeds it would open as a sheet maybe with the tracker's
+details? maybe also the comments and stuff and a track this too option?"
+
+**Decision:** it does. The sheet holds what was logged, the tracker's details,
+the like and the replies, and Track this too.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A sheet for each tracker on the card**, not one for the card: each chip
+   opens its own. A press on a note or on a route opens its tracker's.
+2. **What was logged first**, then About this tracker, then the replies. Track
+   this too is always in view, in the sheet's foot.
+3. **The like and the replies are the card's.** A card has one thread for
+   everything on it, so a sheet over a card of four trackers says "Replies to
+   this check-in".
+4. **This week's figure** is there only where it says more than the log.
+5. **The same on a profile's Check-ins, on You and on a check-in's page**;
+   on that last the replies stay on the page.
+6. **Your own card** opens one too, with the way to your tracker in place of
+   Track this too.
+7. **Replies still goes where it went**: inline on desktop, the check-in's
+   page on a phone.
+
+Spec §10.72 has what it leaves open.
+
+---
+
+## D-63 · You is your profile, with Settings a press away
+
+You was drawn as D16: your head, a level card, your badges, then every setting
+in one list. Settings grew to some twenty rows, so the page read as settings,
+and no page showed you your own profile.
+
+**The owner, 2027-01-01:** "currently when you click the you tab, you don't get
+to see what your profile and feed looks like, it's mostly settings... i think
+settings is accessible from there, but it should show your actual profile".
+
+**Decision.** You shows your profile as others see it: the head, then your
+public trackers, your check-ins and your badges, drawn with the pieces someone
+else's profile is drawn with. Settings is a button at the top of it, and the
+settings list is on `/settings` alone.
+
+Nothing is stored, and nothing server side changed: no lexicon, SQL, consumer or
+backend.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **Three tabs, Trackers first**, as on everyone's profile.
+2. **Only what is public is on it.** A line under the trackers counts what
+   isn't: off your profile, or in a private space.
+3. **Your check-ins come from the device**, so they are there at once and
+   offline; the index adds likes and replies. Forty at first, then forty more.
+4. **The level is yours whole**, private spaces included, where others see the
+   public one. The streak shows only when Show my streak is on.
+5. **Settings is a button with its word**, and the bell is beside it.
+6. **The Support card stays** (D-47), at the foot of the page for someone who
+   isn't a supporter.
+7. **Check-ins opened by its address** goes up to Settings, where its row is.
+8. **Only the web** (iOS spec 00, I-166).
