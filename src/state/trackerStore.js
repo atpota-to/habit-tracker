@@ -528,6 +528,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   _checkinsGone.clear()
   _leftBehind.clear()
   _counterState.clear()
+  _dayRest.clear()
   _syncing.clear()
   _countNext.clear()
   _recount.clear()
@@ -1104,6 +1105,7 @@ export async function load({ launch = false } = {}) {
     }
     _trackerReads = trackersRead
     _spaceTrackerReads = spaceReads
+    _dayRest.clear()
     if (partsRead) for (const k of [..._partsDecidedAway]) if (k.startsWith(C_.entryPart + '::')) _partsDecidedAway.delete(k)
     if (partsRead) _partsDropped.clear()
     if (folderPartsRead) for (const k of [..._partsDecidedAway]) if (k.startsWith(C_.folderPart + '::')) _partsDecidedAway.delete(k)
@@ -3524,10 +3526,22 @@ function unsavedPrivateKeys(tracker, edited, record, part, row) {
 
 // ---- helpers ----
 const byEntryTime = svc.byEntryTime
+// A number's day as this app holds it: one entry, in place of whatever the day
+// held. Another app can have written the day too, under an rkey of its own:
+// that record leaves the screen, not the host, so it is kept in mind for
+// clearing the day (`_dayRest`).
 function upsertEntryByDate(list, entry, date) {
+  const rest = (list || []).filter((x) => x.value?.date === date && x.rkey && x.rkey !== entry.rkey)
+  if (rest.length) {
+    const key = `${entry.value.tracker}::${date}`
+    _dayRest.set(key, [...(_dayRest.get(key) || []).filter((x) => !rest.some((r) => r.rkey === x.rkey)), ...rest])
+  }
   const others = (list || []).filter((x) => x.value?.date !== date)
   return [...others, entry].sort(byEntryTime)
 }
+// `${trackerUri}::${date}` → the records of that day this app's own stands in
+// front of since the last load, which brings them back into the list.
+const _dayRest = new Map()
 function currentTracker(uri) {
   return state.trackers.find((t) => t.uri === uri)
 }
@@ -3907,20 +3921,35 @@ export function applyPreset(tracker, preset, note) {
   return logNumber(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: String(note ?? '').trim(), presetNote: preset.note })
 }
 
-export async function clearDay(tracker, date) {
-  if (noAccount()) return
-  if (!usesDayRkey(tracker)) return
-  if (hasConnection(currentTracker(tracker.uri) || tracker)) return
+// Takes a day out: every record of it, whichever app wrote it (D-59), or the
+// next load would bring back what another app had put beside this one's.
+// Resolves to the entries it deleted, for an Undo (`restoreEntry` each).
+// `opts.own`: only the record this app keeps for the day, for taking back what
+// this app wrote and nothing else; what it stood in front of is back in view.
+export async function clearDay(tracker, date, { own = false } = {}) {
+  if (noAccount()) return []
+  if (!usesDayRkey(tracker)) return []
+  if (hasConnection(currentTracker(tracker.uri) || tracker)) return []
   const d = date || svc.todayLocalDate()
   const collection = svc.TRACKER_COLLECTIONS.entry
   const rkey = await deterministicEntryRkey(tracker.uri, d)
   // A serialized counter burst on this (tracker,date) has an accumulator seeded
   // from local state; clearing the day resets that base so a later ± tap doesn't
   // resurrect the pre-clear value.
-  _counterState.delete(`${tracker.uri}::${d}`)
-  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: (state.entriesByTracker[tracker.uri] || []).filter((x) => x.value?.date !== d) } })
+  const key = `${tracker.uri}::${d}`
+  _counterState.delete(key)
+  const list = state.entriesByTracker[tracker.uri] || []
+  const held = list.filter((x) => x.value?.date === d)
+  const day = [...held, ...(_dayRest.get(key) || []).filter((x) => !held.some((h) => h.rkey === x.rkey))]
+  _dayRest.delete(key)
+  const gone = own ? day.filter((x) => x.rkey === rkey) : day
+  const left = day.filter((x) => !gone.includes(x))
+  const others = list.filter((x) => x.value?.date !== d)
+  set({ entriesByTracker: { ...state.entriesByTracker, [tracker.uri]: left.length ? [...others, ...left].sort(byEntryTime) : others } })
   persist()
-  await enqueueDelete(collection, rkey, spaceOf(tracker))
+  // This app's own record goes whether or not one is held here.
+  await enqueueDeletes(collection, [...new Set([rkey, ...gone.map((x) => x.rkey).filter(Boolean)])], spaceOf(tracker))
+  return gone
 }
 
 // Edit an existing datapoint in place: overwrite the day's `value` (a scaled

@@ -18,7 +18,7 @@ import * as Y from '../src/utils/youSettings.js'
 import * as P from '../src/utils/privateSettings.js'
 import * as S from '../src/utils/checkinSetup.js'
 import * as H from '../src/utils/homeModel.js'
-import { whenWords } from '../src/utils/friendsFeed.js'
+import { cardWords, whenWords } from '../src/utils/friendsFeed.js'
 import { clockFor } from '../src/utils/notifications.js'
 import { notificationMeta } from '../src/utils/youNotifications.js'
 import { journalItem } from '../src/utils/journal.js'
@@ -169,6 +169,9 @@ group('Notifications and Friends', () => {
   eq(both(() => notificationMeta({ type: 'like' }, true)), ['New', 'New'], 'one with no time says none')
   const ms = new Date(2026, 9, 17, 20, 12).getTime()
   eq(both(() => whenWords(ms, NOW)), ['Yesterday 8:12 PM', 'Yesterday 20:12'], 'a card')
+  const sat = (id, h, m) => ({ id, uri: `at://x/app.ethogram.entry/${id}`, trackerUri: 'at://x/app.ethogram.time/r', substrate: 'time', name: 'Reading', value: 1500, date: '2026-10-18', createdAt: new Date(2026, 9, 18, h, m).toISOString() })
+  const two = { items: [sat('a', 14, 1), sat('b', 14, 26)] }
+  eq(both(() => cardWords(two, NOW).notes.map((n) => n.text)), [['2:01 PM · 25m', '2:26 PM · 25m'], ['14:01 · 25m', '14:26 · 25m']], 'a card’s lines, one for each log (D-59)')
 })
 
 group('a tracker’s page: sessions, entries and the clock', () => {

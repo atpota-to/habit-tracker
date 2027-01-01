@@ -412,7 +412,7 @@ group('charts: goal geometry', () => {
     const plainNote = note('q', 0, 21, 'Watered')
 
     ok(E.photoCount(withPhotos) === 2 && E.photoCount(plainNote) === 0 && E.photoCount({ value: { images: [{ alt: 'no blob' }] } }) === 0, 'photoCount counts blobs only')
-    ok(E.deletedWords(0) === 'Entry deleted' && E.deletedWords(1) === 'Entry and its photo deleted' && E.deletedWords(2) === 'Entry and its 2 photos deleted', 'deletedWords')
+    ok(E.deletedWords(0) === 'Entry deleted' && E.deletedWords(1) === 'Entry and its photo deleted' && E.deletedWords(2) === 'Entry and its 2 photos deleted' && E.deletedWords(0, 2) === '2 entries deleted', 'deletedWords')
 
     // Photos can't come back: with no confirm to ask, the delete is refused and nothing is written.
     const c0 = calls.length

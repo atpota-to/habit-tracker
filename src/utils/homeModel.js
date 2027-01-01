@@ -55,6 +55,7 @@ import { hasConnection, unitFor } from './connection.js'
 import { fromStored } from './scale.js'
 import { formatDurationPadded } from './duration.js'
 import { formatFixed, formatNum, formatReading } from './format.js'
+import { BRIEF_MS } from './briefMemory.js'
 import { weekWindow, dayName, isDayOnly, isDayStamp } from './dates.js'
 import { fmtMin } from './timeEntry.js'
 import { clockSpan, clockTime } from './timeOfDay.js'
@@ -1148,6 +1149,15 @@ export function friendsQuiet({ configured, following, loading, people, online = 
   if (!online) return 'Friends’ check-ins load when you’re online.'
   if (loading) return null
   return failed ? FRIENDS_FAILED : live ? 'No one you follow has checked in today.' : 'Friends’ check-ins are coming online.'
+}
+
+/**
+ * Whether a day on which nobody had checked in, as read at `at`, may be said
+ * again at `now` while it is being read again: for a few minutes, and never
+ * over midnight.
+ */
+export function quietStands(at, now) {
+  return at != null && Math.abs(now - at) < BRIEF_MS && dayKey(new Date(at)) === dayKey(now)
 }
 
 /** "3 people checked in today", "1 person checked in today". */

@@ -14,19 +14,24 @@
 // didn't come back; `retry` reads again. Someone you blocked is left out by
 // the store's own blocks, as Friends does: a read that fails keeps the last
 // one's people.
+//
+// Opened again while the last word on who blocked you still stands, it shows the
+// people the last read had today at once and reads again behind them (useFeed's
+// `strip`). That nobody had is believed for a few minutes of the same day. Else
+// it is loading, as the first time.
 import { useEffect, useMemo, useRef } from 'react'
 import { useFeed } from './useFeed.js'
 import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { useOnline } from '../state/syncStore.js'
-import { friendsToday } from '../utils/homeModel.js'
+import { friendsToday, quietStands } from '../utils/homeModel.js'
 
 export function useHomeFriends(now, did) {
   const { graph } = useTrackers()
   const online = useOnline()
   const following = graph.follows.length
   const { configured, live } = useFriendsAppView()
-  const feed = useFeed(configured && following ? 'following' : 'none')
+  const feed = useFeed(configured && following ? 'following' : 'none', { strip: true })
   const read = (feed.items || []).length > 0
   useEffect(() => {
     if (read) markAppViewLive()
@@ -43,7 +48,7 @@ export function useHomeFriends(now, did) {
     people: friendsToday(items, now, did),
     configured,
     following,
-    loading: feed.loading,
+    loading: feed.loading && !quietStands(feed.heldAt, now),
     online: online !== false,
     live,
     failed: !!feed.failed,
