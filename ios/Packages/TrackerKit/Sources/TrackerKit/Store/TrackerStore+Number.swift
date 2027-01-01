@@ -60,22 +60,41 @@ public extension TrackerStore {
                          presetNote: preset.note)
     }
 
-    /// Takes a day's entry out. `date` nil: today.
-    func clearDay(_ tracker: RepoRecord, date: String? = nil) {
-        guard did != nil, tracker.substrate?.usesDayRkey == true, !isConnected(tracker) else { return }
+    /// Takes a day out: every record of it, whichever app wrote it (D-59), or
+    /// the next load would bring back what another app had put beside this
+    /// one's.
+    ///
+    /// - Parameters:
+    ///   - date: nil: today.
+    ///   - own: only the record this app keeps for the day, for taking back
+    ///     what this app wrote and nothing else; what it stood in front of is
+    ///     back in view.
+    /// - Returns: the entries it deleted, for an Undo (`restoreEntry` each).
+    @discardableResult
+    func clearDay(_ tracker: RepoRecord, date: String? = nil, own: Bool = false) -> [RepoRecord] {
+        guard did != nil, tracker.substrate?.usesDayRkey == true, !isConnected(tracker) else { return [] }
         let date = entryDay(date)
         switch healthInput(tracker, on: date, isLogging: false) {
-        case .refused: return
+        case .refused: return []
         case .throughHealth(let linked):
             typeIntoHealth(linked, .nothing, on: date)
-            return
+            return []
         case .stored: break
         }
+        let rkey = deterministicEntryRkey(trackerUri: tracker.uri, date: date)
+        let held = entries(for: tracker.uri).filter { $0.value["date"]?.stringValue == date }
+        let behind = dayRest.removeValue(forKey: TrackerDay(tracker: tracker.uri, day: date)) ?? []
+        let day = held + behind.filter { rest in !held.contains { $0.rkey == rest.rkey } }
+        let gone = own ? day.filter { $0.rkey == rkey } : day
         dropEntries(of: tracker.uri) { $0.value["date"]?.stringValue == date }
+        let left = day.filter { !gone.contains($0) }
+        if !left.isEmpty { entriesByTracker[tracker.uri] = (entries(for: tracker.uri) + left).inEntryOrder() }
         persist()
-        enqueueDelete(.entry, deterministicEntryRkey(trackerUri: tracker.uri, date: date), space: tracker.spaceURI)
+        // This app's own record goes whether or not one is held here.
+        enqueueDeletes(.entry, [rkey] + gone.map(\.rkey).filter { $0 != rkey && !$0.isEmpty }, space: tracker.spaceURI)
         // What was saved of it to Apple Health would come back as the day's.
         if case .throughHealth(let linked) = healthInput(tracker, on: date, isLogging: false) { typeIntoHealth(linked, .nothing, on: date) }
+        return gone
     }
 
     /// Edits a day in place: its value, and its note when one is given (`nil`
@@ -166,6 +185,11 @@ public extension TrackerStore {
 }
 
 extension TrackerStore {
+    /// One day of one tracker.
+    struct TrackerDay: Hashable {
+        var tracker: String, day: String
+    }
+
     /// `a + b`, stopping at the ends of `Int`: a stored number can be any size.
     static func sum(_ a: Int, _ b: Int) -> Int { JSEpoch.sum(a, b) }
 
@@ -207,9 +231,17 @@ private extension TrackerStore {
         entry(on: date, of: trackerUri)?.entry.value ?? 0
     }
 
-    /// `upsertEntryByDate`, saved and queued: the day's one entry.
+    /// `upsertEntryByDate`, saved and queued: the day's one entry, in place of
+    /// whatever the day held. Another app can have written the day too, under
+    /// an rkey of its own: that record leaves the screen, not the host, so it
+    /// is kept in mind for clearing the day (`dayRest`).
     func putDay(_ tracker: RepoRecord, _ date: String, _ value: JSONObject) {
         let rkey = deterministicEntryRkey(trackerUri: tracker.uri, date: date)
+        let day = TrackerDay(tracker: tracker.uri, day: date)
+        let rest = entries(for: tracker.uri).filter { $0.value["date"]?.stringValue == date && $0.rkey != rkey && !$0.rkey.isEmpty }
+        if !rest.isEmpty {
+            dayRest[day] = (dayRest[day] ?? []).filter { kept in !rest.contains { $0.rkey == kept.rkey } } + rest
+        }
         let others = entries(for: tracker.uri).filter { $0.value["date"]?.stringValue != date }
         entriesByTracker[tracker.uri] = (others + [record(.entry, rkey, value, space: tracker.spaceURI)]).inEntryOrder()
         persist()
