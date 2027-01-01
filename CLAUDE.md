@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-61 and D-63, all
+- `docs/design/decisions.md`: product decisions D-1 to D-63, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's and D-61's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's and D-63's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -1241,6 +1241,8 @@ the year and a chip that says what it is, in both apps, the iOS one written
 on Linux: "The ideas", below.
 Phase 35 is the feedback board (P35.1 to P35.3, D-61), on the web only:
 "Feedback", below.
+Phase 36 is what a friend logged, opened as a sheet (P36.1, D-62), on the web
+only: Friends and the social graph, below.
 Phase 37 is You as your profile (P37.1, D-63), on the web only: "You", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -2272,7 +2274,13 @@ quiet minutes, D-59: a line with its time for each log of a tracker logged more
 than once in one, the same yes or no shown once; spec §10.67), with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
 people, Invite, the groups strip and "You follow them on Bluesky" (Bluesky
-follows from Friends, below).
+follows from Friends, below). **A press on a chip, its note or its route opens
+what was logged as a sheet** (D-62, spec §6 "What a friend logged", §10.72;
+web only, iOS spec 00's I-162), wherever a `FriendCard` is drawn: the log in
+full, the tracker, the like and replies, Track this too (`LoggedSheet.jsx` over
+`friendsFeed.js#cardLog`, which says no more than the card may; a feed item
+brings its tracker's record as `trackerRecord`). A card has one like and one
+thread, its lead's, so every sheet over it shows the same ones.
 All also carries your own public check-ins from the store (never a space
 tracker's), and the index's rows of your own entries yield to the store
 (`utils/feedItem.js#ownRowGone`): one this page deleted this session
