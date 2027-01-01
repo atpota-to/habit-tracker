@@ -29,11 +29,11 @@ Guidelines are quoted from the version of October 16, 2026.
    The lines of 31 December (accepting the terms, the account's email
    address, the newsletter and email notifications, Resend: D-40, D-41) are
    live since that day; the date reads December 31.
-   **Before a build goes to App Review or to outside testers**, add Email
-   Address to the answers below and to `PrivacyInfo.xcprivacy`: the app signs
-   in through the same backend, and `ENABLE_EMAIL` is on in production since
-   2026-12-31 (`docs/EMAIL.md`, `docs/SETUP.md`'s status), so its accounts'
-   addresses are kept too. That is plan P17.3, and needs a Mac.
+   **Email Address is in the answers below** and in `PrivacyInfo.xcprivacy`
+   since 2027-01-01 (P17.3): the app signs in through the same backend, and
+   `ENABLE_EMAIL` is on in production since 2026-12-31 (`docs/EMAIL.md`), so
+   its accounts' addresses are kept too. Give App Store Connect its two
+   purposes.
 3. **The app's name is in** (D-14, I-2): Ethogram, on every screen and on the
    Home Screen, so no "placeholder text" is left of it (2.1(a)). The bundle id
    is `app.ethogram`; it can't change once a build is uploaded.
@@ -101,7 +101,8 @@ The review screenshot for the products is the Support sheet with both prices
 
 The answers in App Store Connect are the app's `PrivacyInfo.xcprivacy` word
 for word, and `PrivacyManifestTests` holds the file to this table. Each type
-is used for **App Functionality** alone, and none for tracking.
+is used for **App Functionality** alone, but Email Address, which is also used
+for **Developer's Advertising or Marketing**, and none for tracking.
 
 | Type in App Store Connect | Linked | What it is in the app | Decided |
 |---|---|---|---|
@@ -110,6 +111,7 @@ is used for **App Functionality** alone, and none for tracking.
 | Purchases › Purchase History | yes | a supporter's plan, its state, its dates and Apple's transaction id | C-80, 24 §9.5 |
 | Identifiers › User ID | yes | the account's DID and handle | default, I-12 |
 | Contact Info › Name | yes | the profile's display name | default, I-12 |
+| Contact Info › Email Address | yes | the address the account's host gives our server at sign-in: notices about the account and the terms, and, for whoever turns them on, email notifications and the newsletter | D-41 |
 | User Content › Photos or Videos | yes | photos on an entry, the profile's picture and banner, and a group's picture | default, I-12 |
 | User Content › Other User Content | yes | trackers, entries, notes, replies, challenges, a group's words and what is said when asking to join one, a report's details | default, I-12 |
 | Contacts › Contacts | yes | follows, blocks and a challenge's invited people | **new**, below |
@@ -132,16 +134,8 @@ follows and blocks as well, for as long as it is on.
   analytics, crash reporting, advertising or third-party code in the app. The
   host's request logs (IP addresses, for a while) are kept to run and secure
   the service, as the policy says.
-- *Email Address*, *Payment Info*: the password and address someone signs up
-  with are typed on their host's own page, and Apple takes the payment.
-  **This is not true of Email Address while `ENABLE_EMAIL` is on** (D-41; it
-  is, in production, since 2026-12-31):
-  the server then keeps the address the account's host gives at sign-in,
-  linked to the account, for App Functionality (notices about the account and
-  the terms, and email notifications for someone who turned them on) and, for
-  someone who turned the newsletter on, Developer's Advertising or Marketing.
-  The table above and the manifest must gain the row before a build is
-  uploaded (`PrivacyManifestTests` holds one to the other).
+- *Payment Info*: Apple takes the payment. A password is typed on the
+  account's host's own page, never in the app.
 
 **Required-reason APIs.** The app and the widget call one category,
 `UserDefaults`: the App Group's values (`1C8F.1`), which fall back to the
@@ -286,7 +280,7 @@ dictionary from `ios/Tracker/Resources/PrivacyInfo.xcprivacy`, its name from
   the limit is with no way past it. The numbers in the notes above are the
   server's `FREE_TRACKERS` and `FREE_BOARDS`: change them together.
 - **Other people's content, 1.2.** Report, Block and Contact are in the app,
-  Report on an Atmosphere Group's page too (00 C-298; the web has none there).
+  Report on an Atmosphere Group's page too (00 C-298).
   Apple also asks for "a method for filtering objectionable material from
   being posted", and the app has none: posts are records in people's own
   accounts, and what we can filter is what our index shows.

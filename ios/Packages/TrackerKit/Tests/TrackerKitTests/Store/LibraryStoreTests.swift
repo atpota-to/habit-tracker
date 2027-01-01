@@ -45,6 +45,8 @@ import Testing
         ]
         /// What a count does before it returns.
         var counting: @MainActor () -> Void = {}
+        /// What a plan comes to.
+        var outcome = LibraryRunResult.ok(written: [])
         /// What happens while a plan runs.
         var running: @MainActor () -> Void = {}
         private(set) var counts: [Count] = []
@@ -62,8 +64,7 @@ import Testing
                 online: { [weak self] in self?.online ?? false },
                 list: { [weak self] _, collections in try await self?.list(collections) ?? [:] },
                 run: { [weak self] _, ops in
-                    await self?.run(ops)
-                    return .ok(written: [])
+                    await self?.run(ops) ?? .ok(written: [])
                 },
                 trackers: { [weak self] in self?.trackers ?? [] },
                 count: { [weak self] tracker, records, capped in
@@ -73,9 +74,10 @@ import Testing
                 now: { LibraryStoreTests.readAt }))
         }
 
-        private func run(_ ops: [LibraryOp]) {
+        private func run(_ ops: [LibraryOp]) -> LibraryRunResult {
             ran.append(ops)
             running()
+            return outcome
         }
 
         private func list(_ collections: [String]) async throws -> [String: LibraryList] {
@@ -213,6 +215,60 @@ import Testing
         await rig.answer(1, Self.shelf(Self.a))
         #expect(await save.value == .ok(written: []))
         #expect(rig.store.entry(.books).records == [Library.bookhiveBook: [Self.a]] && rig.counts.count == 2)
+    }
+
+    /// What a save wrote is on the shelf and counted whatever the read after it
+    /// comes to (`check-library`, "what a save wrote is on the shelf though the
+    /// read after it fails").
+    @Test func whatASaveWroteStays() async {
+        let rig = await Self.read()
+        let new = LibraryRecord(uri: Self.book("new").uri, cid: "c1", value: ["title": "Piranesi"])
+        func save(_ kind: LibraryOp.Kind, _ record: LibraryRecord, cid: String?, failing: Bool = false) async {
+            let op = LibraryOp(op: kind, collection: Library.bookhiveBook, rkey: record.rkey, record: kind == .delete ? nil : record.value)
+            let written = [LibraryWritten(op: op, uri: record.uri, cid: cid)]
+            rig.outcome = failing ? .failed(LibraryRunFailure(error: Self.boom, done: 1, written: written)) : .ok(written: written)
+            let save = Task { await rig.store.save(.books, as: "did:plc:a", ops: [op]) }
+            await rig.settle()
+            await rig.answer(rig.listed.count - 1, .failure(Self.net))
+            _ = await save.value
+        }
+        await save(.create, new, cid: "c1")
+        #expect(rig.store.entry(.books).records == [Library.bookhiveBook: [new, Self.a, Self.b]])
+        #expect(rig.store.entry(.books).status == .ready && rig.store.entry(.books).error == Self.net)
+        #expect(rig.counts.last?.records == [new, Self.a, Self.b].map(\.json) && rig.counts.count == 2)
+        // An edit that landed before a failure stays too.
+        let edited = LibraryRecord(uri: Self.a.uri, cid: "c2", value: ["title": "Edited"])
+        await save(.put, edited, cid: "c2", failing: true)
+        #expect(rig.store.entry(.books).records == [Library.bookhiveBook: [new, edited, Self.b]])
+        await save(.delete, new, cid: nil)
+        #expect(rig.store.entry(.books).records == [Library.bookhiveBook: [edited, Self.b]])
+    }
+
+    /// A shelf that was never read isn't said to hold one book.
+    @Test func aSaveOntoAShelfNeverRead() async {
+        let rig = Rig()
+        await rig.load(landing: .failure(Self.net))
+        let op = LibraryOp(op: .create, collection: Library.bookhiveBook, rkey: "new", record: [:])
+        rig.outcome = .ok(written: [LibraryWritten(op: op, uri: Self.book("new").uri, cid: "c1")])
+        let save = Task { await rig.store.save(.books, as: "did:plc:a", ops: [op]) }
+        await rig.settle()
+        await rig.answer(1, .failure(Self.net))
+        _ = await save.value
+        #expect(rig.store.entry(.books).records == nil && rig.store.entry(.books).status == .error && rig.counts.isEmpty)
+    }
+
+    /// A read begun before a save never lands on top of what it wrote.
+    @Test func anOlderReadLandsOnNothingASaveWrote() async {
+        let rig = await Self.read()
+        let older = await rig.begin(force: true)
+        let op = LibraryOp(op: .delete, collection: Library.bookhiveBook, rkey: "a")
+        rig.outcome = .ok(written: [LibraryWritten(op: op, uri: Self.a.uri, cid: nil)])
+        let save = Task { await rig.store.save(.books, as: "did:plc:a", ops: [op]) }
+        await rig.settle()
+        await rig.answer(1, Self.shelf(Self.a, Self.b))
+        await rig.answer(2, .failure(Self.net))
+        _ = await (save.value, older.value)
+        #expect(rig.store.entry(.books).records == [Library.bookhiveBook: [Self.b]])
     }
 
     /// A plan names its account's own records: whoever is signed in by the time

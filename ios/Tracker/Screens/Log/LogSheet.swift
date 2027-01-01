@@ -5,6 +5,7 @@
 // says and what a save writes; `LogSheetViewModel` writes it.
 
 import SwiftUI
+import TrackerIntelligence
 import TrackerKit
 
 struct LogSheet: View {
@@ -20,6 +21,7 @@ struct LogSheet: View {
     @Environment(SyncStatus.self) private var sync
     @Environment(ToastCenter.self) private var toasts
     @Environment(HealthDeviceStore.self) private var health: HealthDeviceStore?
+    @Environment(IntelligenceService.self) private var intelligence: IntelligenceService?
     @Environment(\.services) private var services
     @Environment(\.storeClock) private var clock
     @Environment(\.overlayHold) private var hold
@@ -34,14 +36,14 @@ struct LogSheet: View {
             model = hold.keep {
                 LogSheetViewModel(
                     .init(tracker: trackerUri, date: date, rkey: rkey, edit: edit), store: store, sync: sync, toasts: toasts,
-                    health: health, clock: clock, work: .live(services), close: close)
+                    health: health, clock: clock, work: .live(services), intelligence: intelligence, close: close)
             }
         }
     }
 }
 
-/// What the sheet shows: the picker, the tracker's own way to log, or why it
-/// can't be logged here.
+/// What the sheet shows: the picker, a note of the day to be read, the
+/// tracker's own way to log, or why it can't be logged here.
 struct LogSheetFace: View {
     let model: LogSheetViewModel
     let close: () -> Void
@@ -50,7 +52,12 @@ struct LogSheetFace: View {
     var body: some View {
         Group {
             switch model.state.face {
-            case .picker: LogTrackerPicker(model: model, close: close)
+            case .picker:
+                if let words = model.words {
+                    LogWordsView(model: words, back: model.closeWords, close: close)
+                } else {
+                    LogTrackerPicker(model: model, close: close)
+                }
             case .gone: gone
             case .refused: LogRefusal(model: model, close: close)
             case .input: LogInput(model: model, close: close)
@@ -58,6 +65,7 @@ struct LogSheetFace: View {
         }
         // The sheet became another one: VoiceOver starts again at its title.
         .onChange(of: model.state.face) { AccessibilityNotification.ScreenChanged().post() }
+        .onChange(of: model.words?.state.isRead) { AccessibilityNotification.ScreenChanged().post() }
         .onAppear { model.shown() }
         .onDisappear { model.gone() }
         .task { await model.keepUp() }

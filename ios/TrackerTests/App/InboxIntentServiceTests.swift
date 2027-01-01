@@ -194,6 +194,8 @@ import TrackerKit
             _ = try await service.logWorkout(trackerID: water.uri, distance: 5, distanceUnit: nil, moving: nil, elevation: nil, elevationUnit: nil,
                                              day: now)
         } == "Open the app to log this.")
+        #expect(await said { _ = try await service.logRow(trackerID: water.uri, values: "Reps=8", note: nil, day: now) }
+            == "Open the app to log this.")
         #expect(try widget.left().isEmpty && widget.requests == 0 && widget.clock == nil)
     }
 

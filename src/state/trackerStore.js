@@ -62,6 +62,7 @@ import { joinCheckins, joinKept } from '../utils/privateCheckins.js'
 import { KEPT_PRIVATE, joinSettings, movedFieldsIn, reconcileTimes, splitSettings } from '../utils/privateSettings.js'
 import { isRecordMissing, isRecordNotFound } from '../utils/recordNotFound.js'
 import { isNameless } from '../utils/unclearAnswer.js'
+import { takeTurn } from '../utils/tabTurn.js'
 import * as deviceCopy from './deviceCopy.js'
 import { mayWriteHere, needsQueueCheck, queueChecked } from './deletionStore.js'
 import { forgetSupportOnDevice, getLimitsState, initLimits, subscribeLimits } from './limitsStore.js'
@@ -2229,7 +2230,9 @@ export function flush({ asks = false } = {}) {
   }
   if (!agent || !did || !mayWriteHere(did)) return Promise.resolve()
   if (_flushP) return _flushP
-  const p = _drainOutbox().finally(() => {
+  const turn = { end: () => {} }
+  const p = _drainOutbox(turn).finally(() => {
+    turn.end()
     if (_flushP !== p) return
     _flushP = null
     _going = null
@@ -2597,7 +2600,11 @@ async function mayBeOnHost(op) {
   }
 }
 
-async function _drainOutbox() {
+// The turn on the record the drain is sending (utils/tabTurn.js): from the
+// look at what is queued for it to the answer, so that no other tab's newer
+// write of it overtakes the one on its way and is then written over by it.
+// `turn.end` ends it: at the next op, and at the end of the pass.
+async function _drainOutbox(turn) {
   if (!isOnline()) {
     setSync({ online: false })
     return
@@ -2645,6 +2652,7 @@ async function _drainOutbox() {
   let unclear = 0 // answers in a row that said nothing (isUnclear)
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i]
+    turn.end()
     if (gen !== sessionGen || !mayWriteHere(did)) return
     if (skip.has(op)) continue
     // The leak rule's backstop: every writer refuses to put a space URI in a
@@ -2681,6 +2689,8 @@ async function _drainOutbox() {
     // Another tab sends the same queue. What it has sent since this pass read
     // it, or queued over, doesn't go from here: it would land on top of the
     // later one. One this page queued over does: the next pass sends that.
+    turn.end = await takeTurn(`tracker-write::${op.key}`)
+    if (gen !== sessionGen || !mayWriteHere(did)) return
     const live = await outbox.getOp(op.key).catch(() => op)
     if (gen !== sessionGen || !mayWriteHere(did)) return
     if (live?.id !== op.id && !(live && journal.get(op.key)?.op.id === live.id)) {
@@ -2869,6 +2879,7 @@ async function _drainOutbox() {
       }
     }
   }
+  turn.end()
   // What went and couldn't be taken out: the next page would send it again,
   // over whatever was written since.
   await outbox.store()

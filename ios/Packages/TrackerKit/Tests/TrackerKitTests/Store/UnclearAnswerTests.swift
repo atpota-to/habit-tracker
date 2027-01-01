@@ -72,13 +72,13 @@ import Testing
         #expect(onHost(world.app, "water") && onHost(world.app, "tea"))
         #expect(world.at(rkey) == PartsWorld.At(entry: false, part: false, left: ["entry", "entryPart"]))
         #expect(world.app.messages.isEmpty && world.row(rkey) != nil)
-        // It is asked again when something else is, never over and over by itself.
+        // It is asked again by itself, and less and less often.
         world.app.timers.advance(ms: 60000) // the offline writes' own flush
         await world.app.settle()
         let asked = world.services.writes.count
         world.app.timers.advance(ms: 60000)
         await world.app.settle()
-        #expect(world.services.writes.count == asked)
+        #expect((1...2).contains(world.services.writes.count - asked))
         world.down.rkeys = [:]
         await world.drain()
         #expect(world.sent(rkey) == ["put entry", "put entryPart"] && world.app.queued.isEmpty)

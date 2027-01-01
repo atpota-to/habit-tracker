@@ -624,7 +624,7 @@ the comment at the head of its file names any artboard it borrows from.
 | A check-in and its replies | D11, DD5 (the thread) | `/activity/:did/:rkey` (keep), or the entry's permalink | The feed card with its thread open |
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
 | A group | not drawn | `/friends/groups?group=<space uri>` | A private group on your account: its challenges and standings, members, delete |
-| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, members and roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
+| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, members and roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. Whoever doesn't run it has More with Report the group, about its account. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
 | A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form. How it’s going, everyone's running total against the pace, above the standings (D-51) |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
@@ -681,8 +681,9 @@ Also keep the `/s` share route (`api/share.js`, which never forwards the
 OAuth trip's own params) and the `?ref=` capture in `main.jsx`. From the
 sign-in pages, OAuth returns to the address they were opened at, or the page
 that sent them (router state `from`), query included
-(`screens/auth/authWords.js#returnPathFor`), and a failure lands on
-`/?error=` (`backend/api/oauth/callback.js`). Signed in, `/sign-in` and
+(`screens/auth/authWords.js#returnPathFor`), and so does a failure, with
+`?error=` (the landing when where it began can't be told:
+`backend/api/oauth/callback.js`). Signed in, `/sign-in` and
 `/create-account` go to `/`.
 
 Built with no artboard, from the primitives (most in Phase 6): the landing,
@@ -3191,12 +3192,11 @@ accessibility, product and privacy, a first-time user) led to:
     has no leave call. A group of its own (an Atmosphere Group) has one, and
     its page offers Leave.
 24. **Signed-out public pages** (P6.19, §6). What they leave open:
-    - A sign-in started from a public page that fails or is cancelled at the
-      host comes back to the landing (`/?error=`), not to the page: the
-      backend sends every error to its configured frontend URL, the bare
-      origin, since on those paths it can't read the address the sign-in
-      gave it (`backend/api/oauth/callback.js`). The visitor opens the link
-      again.
+    - Settled on 2027-01-01: a sign-in started from a public page that fails or
+      is cancelled at the host comes back to that page, where a toast says what
+      happened (the landing and the sign-in say it themselves). One whose link
+      had expired or was used already still lands on the landing, since what
+      said where it began is gone (`backend/api/oauth/callback.js`).
     - The page the bar carries to `/sign-in` and `/create-account` is router
       state (`from`). A reload keeps it (the browser keeps history state),
       but the sign-in opened in a new tab or from a copied address has none
@@ -3667,7 +3667,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **What the host's page says** about the email permission, and whether
       a person can decline that one line there, has not been seen on a real
       host.
-    - **iOS** has neither (plan P17.3).
+    - **iOS** has both since 2027-01-01 (plan P17.3), not in a build yet.
     - **The words** on both, and the policy's lines, have had no legal
       review.
 42. **The app's mark** (§3.2a; D-42). The artboards draw the earlier mark, the
@@ -3727,7 +3727,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **No word on a failed read.** Offline, or when the account's host
       doesn't answer, the suggestions are simply absent, in first run and
       in New tracker alike.
-    - **Not in the iOS app** (iOS spec 00, I-140).
+    - **iOS** has them since 2027-01-01 (iOS spec 00, C-314), not in a build yet.
 46. **Someone else's tracker's tile** (Discover, a profile's Trackers; the
     owner's review of 2026-12-31). D15 draws the name at 15px over the
     figure, with no emoji and no menu; the More menu was then put in the
@@ -3833,7 +3833,7 @@ accessibility, product and privacy, a first-time user) led to:
       health pick still starts on "Choose": a space can't be left later, so
       it is always a press.
     - **Not on a real host.** Checked against the harness's fake host only.
-    - **Not in the iOS app** (iOS spec 00, I-143).
+    - **iOS** has it since 2027-01-01 (iOS spec 00, C-315), not in a build yet.
 49. **The badge beside your name, and one-line settings rows** (the owner's
     notes of 2027-01-01, with a phone shot of You). D16 draws no worn badge
     and no line under any row.

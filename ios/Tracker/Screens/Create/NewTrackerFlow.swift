@@ -42,6 +42,7 @@ struct NewTrackerFlow: View {
             openedFull = store.room.isFull
             let tools = TrackerSettingsTools(store: store, spaces: spaces, groups: groups, sync: sync, toasts: toasts, router: router, clock: clock)
             let made = NewTrackerViewModel(step: step, kind: kind, startIn: startIn, tools: tools, engine: engine, intelligence: intelligence)
+            if let idea = router.hints.takeIdea() { made.query = idea }
 #if DEBUG
             PreviewNewTracker.answer(made, opening: step)
 #endif

@@ -42,16 +42,27 @@ public struct LibraryRunFailure: Error, Sendable, Hashable {
     public var error: XRPCError
     /// How many edits and deletes landed before it, and stay.
     public var done: Int
+    /// Those, for the shelf to show.
+    public var written: [LibraryWritten]
 
-    public init(error: XRPCError, done: Int) {
+    public init(error: XRPCError, done: Int, written: [LibraryWritten] = []) {
         self.error = error
         self.done = done
+        self.written = written
     }
 }
 
 public enum LibraryRunResult: Sendable, Hashable {
     case ok(written: [LibraryWritten])
     case failed(LibraryRunFailure)
+
+    /// What is in the repo because of it, whether it went to its end or not.
+    public var written: [LibraryWritten] {
+        switch self {
+        case .ok(let written): written
+        case .failed(let failure): failure.written
+        }
+    }
 }
 
 /// `writeWords`: a write that failed, in words for the person.
@@ -141,7 +152,8 @@ public enum LibraryService {
                     let undo = LibraryOp(op: .delete, collection: made.op.collection, rkey: made.op.rkey)
                     _ = try? await write(agent, did: did, undo)
                 }
-                return .failed(LibraryRunFailure(error: XRPCError(error), done: written.count { $0.op.op != .create }))
+                let kept = written.filter { $0.op.op != .create }
+                return .failed(LibraryRunFailure(error: XRPCError(error), done: kept.count, written: kept))
             }
         }
         return .ok(written: written)

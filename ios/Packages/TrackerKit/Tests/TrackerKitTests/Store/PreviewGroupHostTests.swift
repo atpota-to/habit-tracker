@@ -259,6 +259,26 @@ struct PreviewGroupHostTests {
         #expect(try await capabilities(Rig()) == ["spaces": true, "accountDeletion": true, "groups": true, "groupHost": "groups.test", "groupGrant": true])
     }
 
+    /// `-terms` and `-email`, as `flags.mjs#contactAnswer` answers them.
+    @Test func whatTheBackendSaysOfTheTermsAndTheEmail() async throws {
+        func said(_ rig: Rig, _ key: String) async throws -> JSONValue? { try await rig.ask("/oauth/session").json().objectValue?[key] }
+        let plain = try Rig(PreviewArguments())
+        #expect(try await said(plain, "terms") == nil)
+        #expect(try await said(plain, "email") == nil)
+        #expect(try await Self.refusal(plain.ask("/account/terms", ["version": 1])) == "503 not_configured")
+        let rig = try Rig(PreviewArguments(terms: .due, email: .kept))
+        #expect(try await said(rig, "terms") == ["accepted": 0])
+        #expect(try await said(rig, "email") == ["held": true])
+        let answer = try await rig.ask("/account/terms", ["version": .int(Terms.version), "news": true]).json()
+        #expect(answer == ["success": true, "accepted": .int(Terms.version), "news": true])
+        #expect(try await said(rig, "terms") == ["accepted": .int(Terms.version)])
+        let kept = try #require(EmailChoices(json: try await rig.ask("/account/email").json().objectValue ?? [:]))
+        #expect(kept == EmailChoices(email: "alex@example.com", confirmed: true, news: true))
+        #expect(try await said(Rig(PreviewArguments(terms: .accepted)), "terms") == ["accepted": .int(Terms.version)])
+        #expect(try await Self.refusal(Rig(PreviewArguments(terms: .fail)).ask("/account/terms", ["version": 1])) == "503 not_configured")
+        #expect(try await EmailChoices(json: Rig(PreviewArguments(email: PreviewArguments.EmailMode.none)).ask("/account/email").json().objectValue ?? [:]) == EmailChoices())
+    }
+
     // MARK: Signing in as a group
 
     @Test func aSignInComesBackToTheApp() async throws {

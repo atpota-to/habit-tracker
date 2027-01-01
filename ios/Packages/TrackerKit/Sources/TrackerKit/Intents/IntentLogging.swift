@@ -36,6 +36,13 @@ public enum IntentLogRefusal: Error, Sendable, Hashable {
     case longTitle
     /// A category, or a choice, that isn't one of the tracker's.
     case notItsOwn(name: String, own: [String])
+    /// A form's line with nothing in it that reads as a column and its value.
+    case unreadRow(name: String, own: [String])
+    case noColumn(name: String, said: String, own: [String])
+    /// Columns that have to be filled in.
+    case unfilled([String], noun: String)
+    case needsNumber(name: String)
+    case yesOrNo(name: String)
 
     public var message: String {
         switch self {
@@ -55,6 +62,11 @@ public enum IntentLogRefusal: Error, Sendable, Hashable {
         case .longNote: "A note takes up to 3,000 characters."
         case .longTitle: "A title takes up to 200 characters."
         case .notItsOwn(let name, let own): "\(name) takes \(JSFormat.orWords(own))."
+        case .unreadRow(let name, let own): "Write each column and its value, like \(own.first ?? "Reps")=10. \(name) has \(SettingsWords.list(own))."
+        case .noColumn(let name, let said, let own): "\(name) has no column called \(said). It has \(SettingsWords.list(own))."
+        case .unfilled(let labels, let noun): "Fill in \(SettingsWords.list(labels)) to log this \(noun)."
+        case .needsNumber(let name): "\(name) needs a number, like 12 or 7.5."
+        case .yesOrNo(let name): "\(name) takes yes or no."
         }
     }
 }
@@ -202,7 +214,7 @@ public enum IntentLogging {
     /// `refuseOtherUnit`: a unit that isn't the tracker's own is never read as
     /// if it were. An intent says an id where the MCP server is told a word, so
     /// the tracker's own word for that unit ("litres", said as "L") is its own.
-    private static func otherUnit(_ said: String?, own: String?, name: String) -> IntentLogRefusal? {
+    static func otherUnit(_ said: String?, own: String?, name: String) -> IntentLogRefusal? {
         guard let said else { return nil }
         let mine = JSText.trim(own ?? "")
         if !mine.isEmpty, JSText.utf8Equal(mine.lowercased(), said.lowercased()) || Units.recogniseUnit(mine)?.unit.rawValue == said {
@@ -211,7 +223,7 @@ public enum IntentLogging {
         return .noUnits(name: name, own: mine.isEmpty ? nil : mine)
     }
 
-    private static func held(_ stored: Int?) -> Int? { stored.flatMap { $0.magnitude <= UInt(largest) ? $0 : nil } }
+    static func held(_ stored: Int?) -> Int? { stored.flatMap { $0.magnitude <= UInt(largest) ? $0 : nil } }
 
     private static func cell(_ key: WorkoutKey, _ stored: Int) -> FieldValue {
         FieldValue(raw: ["key": .string(key.rawValue), "value": .int(stored)])

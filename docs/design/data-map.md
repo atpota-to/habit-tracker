@@ -77,6 +77,7 @@ one.
 | `needsSignIn`, `signInReason` | bool, `'expired' \| 'reauth' \| null` | the session is over; writes keep queuing and `effects/SignInPrompt` asks you to sign in again |
 | `session` | `{ did, sub, handle, displayName, avatar } \| null` | Bluesky profile fetched by the BFF |
 | `authError` | string \| null | from `?error=` on the OAuth callback |
+| `signInFailed` | string \| null | the same error, only when this browser started the sign-in (its `?signin=` nonce); `AppRoot` says it in a toast where the page it came back to is a public one |
 | `oauthClient` | `BackendOAuthClient` singleton | `.agent`, `.capabilities.spaces`, `.readSpace()`, `.proxyCall()`, `.sessionToken` |
 | `login(handleOrHostUrl, { redirectPath? })` | full-page redirect | a handle, a DID, or a PDS/entryway URL for Create an account (`config/pdsHosts.js#PDS_HOSTS[i].host`). OAuth returns to `redirectPath` (a same-origin path) or to this page's path, with this sign-in's one-time nonce on it (`?signin=`, §5.7); the sign-in passes `screens/auth/authWords.js#returnPathFor(path)` (§5.2) |
 | `logout({ discardClock?, reload? })` → `{ ok, next }` | async | signs out, forgets this device's snapshot, check-in times and spaces cache (`resetTrackers({ forgetSnapshot: true })`, `resetSpaces({ forgetCache: true })`) and the kept pictures (`forgetPictures()`), drops the push subscription and reloads `/`. With another account signed in here (`next`), the reload carries on as it and the push subscription stays (it may be that account's reminders). A clock on a space tracker is committed first; when it can't be, the first call refuses with a toast and a second within a minute discards it. Queued writes stay in the outbox |
@@ -959,7 +960,10 @@ splits:
   queue isn't sent from here, where it would land on top of the later one;
   one queued over in this tab is, and the later one, which another tab may have
   sent by then, goes again after it, unless the host has something later still
-  (`newerGoesAgain`). An entry (or folder)
+  (`newerGoesAgain`). Only one tab sends a record's writes at a time: the drain
+  takes its turn (`utils/tabTurn.js#takeTurn`, `tracker-write::<op key>`, over the
+  Web Locks API) before that look at the queue and ends it with the answer; one
+  waited for 35 s is taken, since a frozen tab may never end its own. An entry (or folder)
   write refused for good decides that rkey's
   live part op before the refused op leaves the outbox (`partDecision`):
   the versions tagged at or after its `since` (or with a write this tab
@@ -1382,14 +1386,15 @@ As the person: `joinGroup(did, { message, invite })` →
 `leaveGroup`, `loadHost()`, `startGroup(draft)` → `{ did } | { error, code }`.
 As the group: `signInAsGroup(did, returnTo)` (leaves the page),
 `signOutOfGroup`, `saveGroupProfile(did, patch, file?)`, `setJoinPolicy`,
-`loadRequests`, `admit`, `deny`, `setRoles`, `removeFromGroup`,
+`loadRequests`, `admit`, `deny`, `setRoles(did, member, roles, before)`, `removeFromGroup`,
 `invitePeople(did, dids, { message })` → how many were sent, `setUpTracking`
 → the tracker space's URI. Running it (Run the group's sheets,
 `GroupAdminSheets.jsx`): `loadDetail` (group-host's `getGroup`: what you may
-give), `saveRole(did, draft, roleId?)`, `removeRole`, `saveRule(did, draft,
-rkey?)`, `removeRule`, `setRuleOrder(did, rkeys)` (one save, a put for each
+give), `saveRole(did, roleId, draft, opened?)`, `removeRole`, `saveRule(did, draft,
+rkey?, opened?)`, `removeRule`, `setRuleOrder(did, rkeys)` (one save, a read and a put for each
 rule whose `order` changes; stopped half way, the roster is read again),
-`loadPolicy(did, space, { quiet })`, `setProfilePublic`, `setTrackingRoles`, `loadDeclared` /
+`loadPolicy(did, space, { quiet })`, `setProfilePublic`,
+`setTrackingRoles(did, space, roles, before)`, `loadDeclared` /
 `setListed` (the declaration), `loadInvitesSent` / `revokeInviteSent`,
 `deleteWholeGroup`; as the person, `declineGroupInvite`. Failures toast in
 the host's words (`utils/atgroups.js#groupErrorWords`). Notifications:
@@ -1490,7 +1495,7 @@ here over the network, never the outbox or the snapshot (rule 16).
 |---|---|
 | `useLibrary(id, { load })` → `{ status: 'idle'\|'loading'\|'ready'\|'error'\|'offline', records: { [collection]: [{ uri, cid, value }] }, capped, error, loadedAt }`, `id` `'books'` or `'films'`; `load` reads them when the page or sheet opens, and again when the connection comes back | NET |
 | `loadLibrary(id, { force })`: every collection the library names, read whole (`libraryService.listAll`, at most `MAX_PAGES` pages each), one read in flight per account and library, shared but by `force`, whose read always starts its own, and only the newest read for the account signed in keeps what it read; then the count of every Books (or Films) tracker that isn't archived or in a space, from those records (`trackerStore#syncLibraryCount`) | NET |
-| `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`, or in one commit where all are creates; a failed write takes back the creates before it), then what landed laid over the records held, from the host's own answers (each record as sent, under the cid it gave), and the days that changes counted; `loadLibrary` force runs behind it and replaces that. Waited for instead where the plan failed, an answer carries no cid or no records were held; after a switch of account nothing is applied or read | NET |
+| `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`, or in one commit where all are creates; a failed write takes back the creates before it), then what landed laid over the records held (`utils/library.js#withWritten`), from the host's own answers (each record as sent, under the cid it gave), and the days that changes counted; `loadLibrary` force runs behind it and replaces that. Waited for as well where the plan failed (an edit that landed shows at once all the same), an answer carries no cid or no records were held; after a switch of account nothing is applied or read | NET |
 | `trackerStore#syncLibraryCount(tracker, records, { capped, began, was })`: the connected sync (`syncConnectedTracker`) over the records' values (never the rows), history when the tracker has `backfilledAt`. With `was`, the records as they were before a save, only the days the save changed are counted, and only where they still count what `was` makes of them. Asked for while a sync of that tracker is asking or reading, it is made when that one ends: the days a save changed, and a whole read unless it began (`began`) before that sync did; neither where that sync's own read began later and came back, which has both | OFF write |
 | `trackerStore#networkAccount()` → `{ agent, did }` or null | — |
 | `resetLibraries()` on sign-out (`useAuth#signOut`; a switch reloads) | — |
@@ -1812,7 +1817,8 @@ Called through `groupStore` (§2.20a); `docs/GROUPS.md`. As the person:
 `loadInvites`, `loadProfile` (meta space, the group's repo only),
 `loadRoster` (the members space: the group's repo and yours; a group's repo
 read in part is a failed read), `loadConfirmations` (the same space, every
-member's), `requestJoin`,
+member's), `loadOwnRoster` (the group's repo alone: what a write as the group
+goes over), `requestJoin`,
 `cancelJoinRequest`, `myJoinRequest` (group-host's own method; `undefined`
 when unknown), `confirmMembership` / `removeConfirmation`, `leaveGroup`,
 `createGroup` (group-host's `org.atgrp.internal.createGroup`). As the group
@@ -1914,11 +1920,15 @@ A public challenge's cross-user board and who is in it, read from the
 `trackerapp_challenge_leaderboard` view (`sql/022`) and the indexed challenge
 and participant rows. Each answers empty when the AppView is dark and says
 whether it answered, so a screen can tell "nobody yet" from "not on yet" and
-from "couldn't read it": `loadChallengeStandings(uri, { limit = 200 })` →
-`{ rows, answered, failed }`, `countChallengePeople(uri)` → `{ count,
-answered, failed }`, `beginChallengeReads(uri)` (those two, begun by the
-challenge's page while its record is read, §6.11; returns what lets go of them),
-`loadOpenChallenges({ exclude, blocked, viewerDid,
+from "couldn't read it": `loadChallengeStandings(uri, { viewerDid, least, limit =
+200 })` → `{ rows, of, place, answered, failed }` (the top of the board by the
+view's own score, `least` the lowest first; `of`, how many the whole of it
+ranks; and where `viewerDid` is on it past the ones read, their row last with
+`place`, its rank, both put to use by `utils/groups.js#rankPage`), `countChallengePeople(uri)` → `{ count,
+answered, failed }`, `beginChallengeReads(uri, viewerDid)` (those two, begun by
+the challenge's page while its record is read, §6.11, the board highest first:
+one that ranks the lowest first is asked for by the page itself; returns what
+lets go of them), `loadOpenChallenges({ exclude, blocked, viewerDid,
 limit = 6, page = 24, now })` → `{ items, answered, failed }` (the public
 challenges you could join), `firstFollowedIn(uri, dids)` → did \| null,
 `challengeReadsConfigured()` (`!!supabase`). A challenge in a space always
@@ -2412,7 +2422,7 @@ stored. They import the frozen utils and never change them.
 | Job | Through |
 |---|---|
 | What is drawn | `linesMeasure(v, { space })` → `'total'`, `'days'` or null (an average, a limit, a range, a project; a group's streak) |
-| A member's days | `memberDays(v, tracker, entries, measure)` (yours, on device), `indexDays(v, rows, measure)` (the index's rows), `linesMembers(ranked, { max })`, `LINES_MAX` (8) |
+| A member's days | `memberDays(v, tracker, entries, measure)` (yours, on device), `indexDays(v, rows, measure)` (the index's rows), `linesMembers(ranked, { max, of })` (`of`: the whole board, where only its top was read), `LINES_MAX` (8) |
 | The chart | `challengeLines(v, members, { now, measure })` → `{ ready, slots, count, lines, axis, axisWords, xTicks, guide, legend, readout(i), valueText(i), label }` (`count`: the days so far, so a challenge under way stops part of the way across) |
 | Against the pace | `paceStandings(v, members, { now, measure })` → a Map of id to words, by `goalPace.js#paceAlong` held where the pace stood when today began (the head's rule, `challengeView.js#paceLine`); into `groups.js#boardRows(…, { notes })` |
 | A group's week | `togetherModel(v, members, { now, measure })` → `{ total, since, rows, sentence, label }` |
