@@ -1,6 +1,6 @@
 # Ours, read by compose together with group-host's own docker-compose.yml, which setup.sh and
-# upgrade.sh fetch at the pinned version and never edit. It adds the proxy and lets it reach
-# the two containers.
+# upgrade.sh fetch at the pinned version and never edit. It adds the gate (gate.cjs) and the
+# proxy, and lets the proxy reach the three containers.
 
 services:
   # Published on the loopback address only: nothing outside the droplet reaches them but
@@ -18,6 +18,49 @@ services:
   console:
     ports:
       - "127.0.0.1:2601:2601"
+    # It asks the host from inside docker's network, never through Caddy, so what it asks goes
+    # through the gate here.
+    environment:
+      GROUP_HOST: http://gate:2602
+    depends_on:
+      - gate
+
+  # Reads the calls that give a group an address or a name, and refuses the ones names.cjs
+  # says to (README.md, "Names nobody may take"). Node runs it, from group-host's own image.
+  gate:
+    image: group-host:current
+    restart: always
+    command: ["node", "/gate/gate.cjs"]
+    environment:
+      GROUP_HOST: http://host:2600
+      PORT: "2602"
+      NEW_GROUPS_PER_DAY: ${GROUP_HOST_NEW_PER_DAY:-5}
+      OPERATORS: ${GROUP_HOST_ADMINS:-}
+    volumes:
+      # Read once, as it starts: after a change to either, docker compose restart gate.
+      - ./gate.cjs:/gate/gate.cjs:ro
+      - ./names.cjs:/gate/names.cjs:ro
+    ports:
+      - "127.0.0.1:2602:2602"
+    depends_on:
+      - host
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:2602/gate/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256m
+    logging:
+      driver: journald
+      options:
+        tag: "{{.Name}}"
 
   # On the droplet's own network, not docker's, so the address it passes on in
   # X-Forwarded-For is the caller's. The host counts its rate limits by that address; behind
@@ -37,6 +80,7 @@ services:
     depends_on:
       - host
       - console
+      - gate
     logging:
       driver: journald
       options:

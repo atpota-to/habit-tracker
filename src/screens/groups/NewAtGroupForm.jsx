@@ -65,6 +65,7 @@ export default function NewAtGroupForm({ titleId, kindPicker, host, online, phon
       else {
         setError(out.error || 'Couldn’t start the group.')
         if (out.code === 'HandleTaken' || out.code === 'InvalidHandle') addressRef.current?.focus()
+        if (out.code === 'NameNotAllowed') nameRef.current?.focus()
       }
     } finally {
       setBusy(false)
