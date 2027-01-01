@@ -30,6 +30,14 @@
             ],
             "description": "As app.ethogram.preferences#theme."
           },
+          "timeFormat": {
+            "type": "string",
+            "knownValues": [
+              "12h",
+              "24h"
+            ],
+            "description": "As app.ethogram.preferences#timeFormat."
+          },
           "haptics": {
             "type": "boolean",
             "description": "As app.ethogram.preferences#haptics."

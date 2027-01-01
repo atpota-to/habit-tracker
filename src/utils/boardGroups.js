@@ -2,7 +2,7 @@
 // P4.2; decision D-13; artboards D4, D5, DD3):
 //
 //   checkinGroups(input)   by check-in: each check-in a group with its time
-//                          and state ("20:30 · 6 to go", "Done 07:12"), then
+//                          and state ("8:30 PM · 6 to go", "Done 7:12 AM"), then
 //                          "Not in a check-in" (no heading when that is the
 //                          only group)
 //   folderGroups(...)      by area, a folder's UI name (D-27; group space
@@ -26,7 +26,8 @@
 // Pure: `now` is an argument and the device settings come in as functions
 // (scripts/check-trackers.mjs).
 
-import { nextOccurrence, slotProgress, progressFor, isPaused, hhmm, dayKey, addDays } from './checkin.js'
+import { nextOccurrence, slotProgress, progressFor, isPaused, dayKey, addDays } from './checkin.js'
+import { clockTime } from './timeOfDay.js'
 import { groupTracks, isSpaceDescriptor, matchesQuery } from './trackers.js'
 import { isSpaceUri } from './spaceUri.js'
 import { isChallengeUri } from './folders.js'
@@ -81,10 +82,10 @@ function scheduleWords(checkin) {
   return `${times} a day`
 }
 
-// The time words for an occurrence: "20:30" today, "Tomorrow 07:00", "Monday 07:00".
+// The time words for an occurrence: "8:30 PM" today, "Tomorrow 7:00 AM", "Monday 7:00 AM".
 function whenWords(next, today) {
   if (!next?.at) return ''
-  const t = hhmm(next.at)
+  const t = clockTime(next.at)
   if (!next.date || next.date === today) return t
   if (next.date === addDays(today, 1)) return `Tomorrow ${t}`
   return `${weekdayName(next.date)} ${t}`
@@ -98,8 +99,8 @@ function whenWords(next, today) {
  *   state   'active' (still asks today, or next asks), 'done' (every slot
  *           of today's, or this week's, done), 'paused', or 'none' for the
  *           trackers no check-in asks
- *   meta    the words beside the title: "20:30 · 6 to go", "Twice a week ·
- *           1 to go", "Paused", "Done 07:12 · 2" (a finished check-in, with
+ *   meta    the words beside the title: "8:30 PM · 6 to go", "Twice a week ·
+ *           1 to go", "Paused", "Done 7:12 AM · 2" (a finished check-in, with
  *           how many trackers it holds); '' for "Not in a check-in"
  *   doneAt  'HH:MM' a finished check-in finished at, else ''
  *
@@ -136,7 +137,7 @@ export function checkinGroups({ trackers, checkins, records = [], entriesByTrack
     let state = 'active'
     if (paused) state = 'paused'
     else if (prog.met && !busyToday) state = 'done'
-    return { checkin, i, dev, next, prog, state, doneAt: state === 'done' && lastFinish ? hhmm(new Date(lastFinish)) : '' }
+    return { checkin, i, dev, next, prog, state, doneAt: state === 'done' && lastFinish ? clockTime(new Date(lastFinish)) : '' }
   })
   const RANK = { active: 0, done: 1, paused: 2 }
   rated.sort((a, b) => RANK[a.state] - RANK[b.state] || (a.state === 'active' ? (a.next?.rank ?? 9) - (b.next?.rank ?? 9) || (a.next?.at?.getTime?.() ?? Infinity) - (b.next?.at?.getTime?.() ?? Infinity) : 0) || a.i - b.i)

@@ -2,7 +2,7 @@
 // the shell needs (the sidebar's "6 to go · Start" on pages other than Home,
 // and Home's Space shortcut), or null when there is nothing to start.
 //
-//   { checkin, next, name: 'Evening check-in', text: '6 to go' | 'Next at 20:30'
+//   { checkin, next, name: 'Evening check-in', text: '6 to go' | 'Next at 8:30 PM'
 //     | 'One is waiting', toGo, total, href: '/check-in/evening' }
 //
 // Ranking, states and the queue are utils/checkin.js (soonestCheckin,
@@ -16,10 +16,12 @@
 import { useMemo } from 'react'
 import { useCheckinConfig, useCheckinOccurrences, useTrackers } from '../state/trackerStore.js'
 import { deviceSettingsFor, laterFor, letGoSet, useCheckinDevice } from '../state/checkinDevice.js'
-import { hhmm, progressFor, soonestCheckin } from '../utils/checkin.js'
+import { progressFor, soonestCheckin } from '../utils/checkin.js'
+import { clockTime } from '../utils/timeOfDay.js'
 import { withLetGo } from '../utils/homeLetGo.js'
 import { dueSoon } from '../utils/homeModel.js'
 import { useMinute } from './useMinute.js'
+import { useReader } from './useReader.js'
 
 /** The words for the next check-in, pure: null when there is nothing to start. */
 export function nextCheckinSummary(config, devices, records, trackers, entriesByTracker, now, later = () => []) {
@@ -33,7 +35,7 @@ export function nextCheckinSummary(config, devices, records, trackers, entriesBy
   // (utils/homeModel.js#dueSoon): "6 to go" at 20:20 for 20:30.
   if (next.state === 'upcoming' && !dueSoon(checkin, next, now)) {
     const at = next.at instanceof Date && !Number.isNaN(next.at.getTime()) ? next.at : null
-    text = at ? `Next at ${hhmm(at)}` : 'Not yet'
+    text = at ? `Next at ${clockTime(at)}` : 'Not yet'
   } else if (next.state === 'waiting') text = 'One is waiting'
   return {
     checkin,
@@ -52,11 +54,12 @@ export function useNextCheckin() {
   const { trackers, entriesByTracker } = useTrackers()
   const device = useCheckinDevice()
   const now = useMinute()
+  const reader = useReader()
   return useMemo(
     () => nextCheckinSummary(config, (id) => deviceSettingsFor(id), withLetGo(records, letGoSet(device), now), trackers, entriesByTracker, now, laterFor),
     // `device` is the snapshot deviceSettingsFor and laterFor read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [config, records, trackers, entriesByTracker, device, now],
+    [config, records, trackers, entriesByTracker, device, now, reader],
   )
 }
 

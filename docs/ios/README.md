@@ -2192,7 +2192,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 164 (I-1 to I-162, I-166 and I-167), each with its options, the
+`00-conventions.md` §8 lists 165 (I-1 to I-163, I-166 and I-167), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;

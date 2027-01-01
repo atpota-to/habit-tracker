@@ -20,6 +20,7 @@ import { checkinSetupPath } from '../../app/nav.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
+import { useReader } from '../../hooks/useReader.js'
 import { MAX_CHECKINS, PRIVACY_LINE, checkinRow, dayAfter, listPrivacyLine, movedWords, pauseEndFor, pauseState, untilWords } from '../../utils/checkinSetup.js'
 import OrderList from '../shared/OrderList.jsx'
 import s from './Checkins.module.css'
@@ -121,11 +122,12 @@ export default function Checkins() {
   const listId = useId()
   const [wantOrdering, setOrdering] = useState(false)
 
+  const reader = useReader()
   const byUri = useMemo(() => new Map((trackers || []).map((t) => [t.uri, t])), [trackers])
   const rows = useMemo(
     () => (config?.value?.checkins || []).filter((c) => c && typeof c.id === 'string').map((c) => checkinRow(c, deviceSettingsFor(c.id), byUri)),
     // `deviceSnap` is the snapshot deviceSettingsFor reads.
-    [config, byUri, deviceSnap], // eslint-disable-line react-hooks/exhaustive-deps
+    [config, byUri, deviceSnap, reader], // eslint-disable-line react-hooks/exhaustive-deps
   )
   // Reordering needs two: if a sync leaves one (deleted on another device),
   // the list leaves the mode and New check-in comes back.

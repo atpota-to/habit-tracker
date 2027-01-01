@@ -10,12 +10,19 @@
 //                     entry, changes that screen's file and the entry and no
 //                     other; and every file the service worker takes as fixed
 //                     has its hash in its name, so a change always reaches
-//                     the people who have the app; and the entry, whose name
+//                     the people who have the app; no file has its name and
+//                     other bytes in another build, the page's stylesheet
+//                     changed or a screen; and the entry, whose name
 //                     is the same in every build, is listed with its hash
 //                     And the line it writes into index.html: the files of
 //                     the screen a visitor arrives at, the landing's at / with
 //                     nobody signed in, a public page's where the script above
 //                     it names one, and nowhere else
+//   keep-files.mjs    the files of earlier builds a deployment carries: the
+//                     ones the last builds had and this one hasn't, for two
+//                     days and as far as there is room, as they were; its own
+//                     never touched, no device told of them; and whatever is
+//                     wrong with the folder Vercel hands on, a whole build
 //   sw.js             the worker that build wrote, run over a pretend browser:
 //                     an update asks for its files six at a time and keeps
 //                     what a first install, one at a time, would have; any
@@ -321,6 +328,163 @@ await group('an edit to one screen', () => {
   const rest = diff.filter((f) => !['app.js', 'index.html'].includes(f) && !/^assets\/Achievements-[\w-]{8}\.js$/.test(f))
   ok(three.files.size === one.files.size && diff.length === 3 && !rest.length, `is three files to fetch of ${three.precache.size}, the page, the entry and the screen: ${diff.length}, ${(rest.length ? rest : diff).slice(0, 4)}`)
   ok(!unseen(one, three).length && !unseen(one, two).length, `and the worker is told of each: ${unseen(one, three)}`)
+})
+
+// The page's own stylesheet edited. Nothing but the page may name it: see
+// namesHold in vite.config.js.
+const sheet = {
+  name: 'check-build-sheet',
+  enforce: 'pre',
+  transform: (code, id) => (path.relative(ROOT, id) === 'src/ui/base.css' ? `${code}\n.check-build-edited { color: inherit; }\n` : undefined),
+}
+const four = await make('four', { commit: '1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', plugins: [sheet] })
+
+await group('an edit to the page’s stylesheet', () => {
+  const styles = (b) => [...b.page.matchAll(/<link rel="stylesheet"[^>]* href="\/([^"]+)"/g)].map((m) => m[1]).join()
+  const diff = fetched(one, four)
+  ok(/^assets\/index-[\w-]{8}\.css$/.test(styles(four)) && styles(one) !== styles(four), `is another stylesheet: ${styles(one)}, ${styles(four)}`)
+  ok(diff.join() === [styles(four), 'index.html'].join(), `and two files to fetch, it and the page: ${diff.slice(0, 5)}`)
+  ok(!unseen(one, four).length, `and the worker is told of each: ${unseen(one, four)}`)
+  const naming = [...four.files.keys()].filter((f) => /^assets\/.*\.js$/.test(f) && readFileSync(path.join(four.dir, f), 'utf8').includes(path.basename(styles(four))))
+  ok(!naming.length, `no chunk names it: ${naming}`)
+  const lazy = [...four.files.keys()].filter((f) => /^assets\/.*\.js$/.test(f) && readFileSync(path.join(four.dir, f), 'utf8').includes('__vite__mapDeps='))
+  ok(lazy.length > 0 && lazy.every((f) => readFileSync(path.join(four.dir, f), 'utf8').includes('"app.js"')), `though ${lazy} loads one of its own lazily, and says what that needs`)
+})
+
+await group('a file’s name says what is in it', () => {
+  const builds = { one, two, three, four }
+  for (const [a, b] of [['one', 'two'], ['one', 'three'], ['one', 'four'], ['three', 'four']]) {
+    const other = [...builds[a].files].filter(([f, h]) => f.startsWith('assets/') && builds[b].files.has(f) && builds[b].files.get(f) !== h).map(([f]) => f)
+    ok(!other.length, `under /assets/, in ${a} and ${b}: ${other}`)
+  }
+})
+
+/* ------------------------------------------- the files of earlier builds */
+
+// Three real builds deployed one after another, over copies, and then made up
+// ones for what a few builds can't show: two days, the room there is, and
+// every way the folder Vercel hands on can come back.
+await group('keep-files.mjs', async () => {
+  const { keepFiles, KEEP_MS, KEEP_BYTES } = await import(pathToFileURL(path.join(ROOT, 'scripts/keep-files.mjs')).href)
+  const DAY = 24 * 60 * 60 * 1000
+  const names = (dir) => readdirSync(dir).sort()
+  const deploy = (from, name) => {
+    const dir = path.join(TMP, `deployed-${name}`)
+    cpSync(from.dir, dir, { recursive: true })
+    return dir
+  }
+  const cache = path.join(TMP, 'handed-on')
+  const a = deploy(one, 'a')
+  ok(JSON.stringify(keepFiles({ dist: a, cache, now: 1 * DAY })) === '{"kept":0,"bytes":0,"dropped":0}' && names(path.join(a, 'assets')).join() === names(path.join(one.dir, 'assets')).join(), 'the first build carries nothing')
+  const b = deploy(three, 'b')
+  const gone = [...one.files.keys()].filter((f) => f.startsWith('assets/') && !three.files.has(f))
+  const did = keepFiles({ dist: b, cache, now: 1 * DAY + 1 })
+  ok(gone.length === 1 && did.kept === 1 && gone.every((f) => hash(readFileSync(path.join(b, f))) === one.files.get(f)), `the next one carries what it renamed, as it was: ${gone}`)
+  ok([...three.files].every(([f, h]) => hash(readFileSync(path.join(b, f))) === h), 'and every file of its own is as the build wrote it, the worker’s list and the page with them')
+  ok(!gone.some((f) => three.precache.has(f) || three.page.includes(f)), 'so no device is told of the others')
+  const c = deploy(one, 'c')
+  keepFiles({ dist: c, cache, now: 1 * DAY + 2 })
+  ok(names(path.join(c, 'assets')).length === names(path.join(one.dir, 'assets')).length + 1, 'and a build that is taken back to the one before carries the one between')
+  ok([...one.files].every(([f, h]) => hash(readFileSync(path.join(c, f))) === h), 'its own as they were')
+
+  /** One build of these files ({ name: text }), at this time: what is in its assets then. */
+  const made = (files, now, { into = cache2, more } = {}) => {
+    const dist = mkdtempSync(path.join(TMP, 'made-'))
+    mkdirSync(path.join(dist, 'assets'))
+    for (const [f, text] of Object.entries(files)) writeFileSync(path.join(dist, 'assets', f), text)
+    more?.(dist)
+    const said = keepFiles({ dist, cache: into, now })
+    return { said, dist, is: Object.fromEntries(names(path.join(dist, 'assets')).filter((f) => !f.startsWith('deep')).map((f) => [f, readFileSync(path.join(dist, 'assets', f), 'utf8')])) }
+  }
+  let cache2 = path.join(TMP, 'handed-on-2')
+  const fresh = () => (cache2 = mkdtempSync(path.join(TMP, 'handed-on-')))
+  made({ 'A-aaaaaaaa.js': 'a1', 'B-bbbbbbbb.css': 'b' }, 1)
+  const t = 10 * DAY
+  const second = made({ 'A-a2a2a2a2.js': 'a2', 'B-bbbbbbbb.css': 'b' }, t)
+  ok(second.is['A-aaaaaaaa.js'] === 'a1' && second.said.kept === 1 && second.said.bytes === 2, 'one that was in the last build is carried, however long that build was up')
+  ok(made({ 'A-a3a3a3a3.js': 'a3' }, t + KEEP_MS - 1).is['A-aaaaaaaa.js'] === 'a1', 'until two days after a build first came without it')
+  const later = made({ 'A-a3a3a3a3.js': 'a3' }, t + KEEP_MS)
+  ok(!later.is['A-aaaaaaaa.js'] && later.is['A-a2a2a2a2.js'] === 'a2' && later.is['B-bbbbbbbb.css'] === 'b' && later.said.dropped === 1, `and then not: ${Object.keys(later.is)}`)
+  ok(!existsSync(path.join(cache2, 'assets/A-aaaaaaaa.js')) && names(path.join(cache2, 'assets')).length === 3, 'nor handed on')
+  const back = made({ 'A-a2a2a2a2.js': 'a2' }, t + KEEP_MS + 1)
+  made({ 'A-a4a4a4a4.js': 'a4' }, t + 3 * KEEP_MS)
+  ok(back.is['A-a3a3a3a3.js'] === 'a3' && made({ 'A-a4a4a4a4.js': 'a4' }, t + 4 * KEEP_MS - 1).is['A-a2a2a2a2.js'] === 'a2', 'one a build has again begins its two days again')
+
+  // A name with other bytes in it, which no build of ours makes (above): the newest is the one handed on.
+  fresh()
+  made({ 'A-aaaaaaaa.js': 'old' }, 1)
+  const same = made({ 'A-aaaaaaaa.js': 'new' }, 2)
+  ok(same.is['A-aaaaaaaa.js'] === 'new' && made({ 'B-bbbbbbbb.js': 'b' }, 3).is['A-aaaaaaaa.js'] === 'new', 'a build’s own file is never written over, and is what is handed on')
+
+  fresh()
+  const big = 'x'.repeat(Math.floor(KEEP_BYTES / 4))
+  for (let i = 0; i < 6; i++) made({ [`N-${i}${i}${i}${i}${i}${i}${i}${i}.js`]: big + i }, DAY + i)
+  const full = made({ 'N-zzzzzzzz.js': 'z' }, DAY + 9)
+  ok(Object.keys(full.is).join() === 'N-33333333.js,N-44444444.js,N-55555555.js,N-zzzzzzzz.js' && full.said.bytes <= KEEP_BYTES, `with no more room, those gone last stay: ${Object.keys(full.is)}`)
+
+  fresh()
+  const odd = made({ 'A-aaaaaaaa.js': 'a', 'plain.js': 'p', 'registerSW.js': 'r' }, 1, { more: (d) => mkdirSync(path.join(d, 'assets/deep-aaaaaaaa.js')) })
+  ok(Object.keys(JSON.parse(readFileSync(path.join(cache2, 'list.json'), 'utf8'))).includes('A-aaaaaaaa.js') && odd.said.kept === 0 && names(path.join(cache2, 'assets')).join() === 'A-aaaaaaaa.js', 'only files with a hash in their name are handed on')
+
+  // What Vercel hands on is a folder that may be old, cut short or gone.
+  const list = () => path.join(cache2, 'list.json')
+  const spoil = (name, how) => {
+    fresh()
+    made({ 'A-aaaaaaaa.js': 'a1', 'B-bbbbbbbb.js': 'b1' }, 1)
+    how()
+    const r = made({ 'C-cccccccc.js': 'c' }, 2)
+    ok(r.is['C-cccccccc.js'] === 'c' && Object.keys(r.is).every((f) => NAMES.test(f)), `${name}: the build is whole: ${Object.keys(r.is)}`)
+    return Object.keys(r.is)
+      .filter((f) => !f.startsWith('C-'))
+      .join()
+  }
+  const NAMES = /^[ABC]-\w{8}\.js$/
+  ok(spoil('a list that isn’t one', () => writeFileSync(list(), '{"A-aaaa')) === '', 'and begins again')
+  ok(spoil('a list of something else', () => writeFileSync(list(), '{"A-aaaaaaaa.js":{"size":"2","gone":0},"B-bbbbbbbb.js":{"size":2,"gone":0}}')) === 'B-bbbbbbbb.js', 'only what it can have written is read')
+  fresh()
+  mkdirSync(path.join(cache2, 'assets'))
+  writeFileSync(path.join(cache2, 'up-aaaaaaaa.js'), 'u')
+  writeFileSync(list(), '{"../up-aaaaaaaa.js":{"size":1,"gone":0}}')
+  const up = made({ 'A-aaaaaaaa.js': 'a' }, 2)
+  ok(up.said.kept === 0 && !existsSync(path.join(up.dist, 'up-aaaaaaaa.js')), 'and a name that leads out of the folder is no name')
+  ok(spoil('no list', () => rmSync(list())) === '', 'and begins again')
+  ok(spoil('a file that is gone', () => rmSync(path.join(cache2, 'assets/A-aaaaaaaa.js'))) === 'B-bbbbbbbb.js', 'the other is carried')
+  ok(spoil('a file cut short', () => writeFileSync(path.join(cache2, 'assets/A-aaaaaaaa.js'), 'a')) === 'B-bbbbbbbb.js', 'and that one never is')
+  ok(spoil('a folder in a file’s place', () => (rmSync(path.join(cache2, 'assets/A-aaaaaaaa.js')), mkdirSync(path.join(cache2, 'assets/A-aaaaaaaa.js')))) === 'B-bbbbbbbb.js', 'the same')
+  ok(spoil('what a copy left half way', () => writeFileSync(path.join(cache2, 'assets/Z-zzzzzzzz.js.part'), 'z')) === 'A-aaaaaaaa.js,B-bbbbbbbb.js' && !names(path.join(cache2, 'assets')).some((f) => f.endsWith('.part')), 'and it is cleared away')
+
+  // As Vercel runs it: after the build, and never the reason one fails.
+  ok(JSON.parse(read('package.json')).scripts.build === 'vite build && node scripts/keep-files.mjs', 'npm run build runs it once the build, and so the worker’s list, is written')
+  const run = (args, env = {}) => spawnSync(process.execPath, [path.join(ROOT, 'scripts/keep-files.mjs'), ...args], { encoding: 'utf8', env: { PATH: process.env.PATH, ...env }, cwd: TMP })
+  const local = run([])
+  ok(local.status === 0 && !local.stdout && !local.stderr, `on anybody’s own computer it does nothing: ${local.stdout}${local.stderr}`)
+  fresh()
+  const by = run(['--dist', deploy(one, 'd'), '--cache', cache2])
+  ok(by.status === 0 && /^Files of earlier builds: 0 carried/.test(by.stdout) && existsSync(list()), `and there it says what it did: ${by.stdout.trim()}`)
+  for (const [what, args] of [
+    ['no build to add to', ['--dist', path.join(TMP, 'nowhere'), '--cache', cache2]],
+    ['a folder it can’t write in', ['--dist', deploy(one, 'e'), '--cache', path.join(TMP, 'deployed-e/index.html')]],
+  ]) {
+    const r = run(args)
+    ok(r.status === 0 && /none carried/.test(r.stderr), `${what} doesn’t fail the deployment: ${r.status}, ${r.stderr.trim().slice(0, 80)}`)
+  }
+  ok(names(path.join(TMP, 'deployed-e/assets')).join() === names(path.join(one.dir, 'assets')).join(), 'and leaves the build as it was')
+
+  // In a repository as Vercel has one: no arguments, its own dist, and the
+  // folder under node_modules, which is what is handed on (npm install leaves it).
+  const repo = path.join(TMP, 'on-vercel')
+  mkdirSync(path.join(repo, 'scripts'), { recursive: true })
+  cpSync(path.join(ROOT, 'scripts/keep-files.mjs'), path.join(repo, 'scripts/keep-files.mjs'))
+  const built = (from, env) => {
+    rmSync(path.join(repo, 'dist'), { recursive: true, force: true })
+    cpSync(from.dir, path.join(repo, 'dist'), { recursive: true })
+    return spawnSync(process.execPath, ['scripts/keep-files.mjs'], { encoding: 'utf8', env: { PATH: process.env.PATH, ...env }, cwd: repo })
+  }
+  built(one, {})
+  ok(!existsSync(path.join(repo, 'node_modules')), 'not on Vercel, nothing is kept')
+  const on = [built(one, { VERCEL: '1' }), built(three, { VERCEL: '1' })]
+  ok(/: 0 carried/.test(on[0].stdout) && /: 1 carried/.test(on[1].stdout) && gone.every((f) => existsSync(path.join(repo, 'dist', f))), `on Vercel, the second build has the first one’s: ${on[1].stdout.trim()}`)
+  ok(readdirSync(repo).sort().join() === 'dist,node_modules,scripts' && readdirSync(path.join(repo, 'node_modules')).join() === '.cache', 'all of it under node_modules/.cache')
 })
 
 /* -------------------------------------------------------------- the worker */

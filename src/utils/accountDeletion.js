@@ -14,6 +14,7 @@
 
 import { APP_NAME, CONTACT_EMAIL } from '../constants/app.js'
 import { formatNum } from './format.js'
+import { clockTime } from './timeOfDay.js'
 import { isNameless } from './unclearAnswer.js'
 import { isSpaceUri } from './spaceUri.js'
 
@@ -453,10 +454,10 @@ export function dayWords(iso, now = new Date()) {
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
 }
 
-/** "about 15:40", "tomorrow at about 09:10": when a wait ends. */
+/** "at about 3:40 PM", "tomorrow at about 9:10 AM": when a wait ends. */
 export function whenWords(ms, now = Date.now()) {
   const d = new Date(ms)
-  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  const time = clockTime(d)
   const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
   const days = Math.round((day(d) - day(new Date(now))) / 86400000)
   if (days <= 0) return `at about ${time}`

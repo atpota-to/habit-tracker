@@ -117,6 +117,52 @@ function screenAhead() {
   }
 }
 
+// A file's name has to say what is in it: the service worker and the browser
+// keep a file under /assets/ by its name alone, and never look again. Vite
+// breaks that for one kind. A chunk that loads another one lazily lists the
+// files that will need, and the list is written after the chunk has its name. A
+// name in it that changes renames the chunk too, by way of what it imports, but
+// not past the entry, whose name never changes (entryFileNames, below). So the
+// list could name the page's own stylesheet, and a change to that left the chunk
+// its name with other bytes in it: a device with the app kept the old ones, and
+// asked for a stylesheet that was gone from then on, at every launch.
+//
+// The entry's files are on any page that is running, so nothing has to ask for
+// them: wherever such a list names one, this writes the entry instead, which
+// the page has by then too. `augmentChunkHash` gave those chunks a new name
+// once (2027-01-01), for the devices that hold one of them as it was.
+// scripts/check-build.mjs builds twice, with the stylesheet changed.
+const FILES_LISTED = /(__vite__mapDeps=\(i,m=__vite__mapDeps,d=\(m\.f\|\|\(m\.f=)(\[[^\]]*\])/
+function namesHold() {
+  return {
+    name: 'names-hold',
+    apply: 'build',
+    augmentChunkHash: (chunk) => (!chunk.isEntry && chunk.dynamicImports.length ? 'the entry’s files unnamed' : undefined),
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const chunks = Object.values(bundle).filter((f) => f.type === 'chunk')
+        const entry = chunks.find((f) => f.isEntry)
+        const onThePage = new Set()
+        const visit = (chunk) => {
+          if (!chunk || onThePage.has(chunk.fileName)) return
+          onThePage.add(chunk.fileName)
+          for (const css of chunk.viteMetadata?.importedCss || []) onThePage.add(css)
+          for (const name of chunk.imports) visit(bundle[name])
+        }
+        visit(entry)
+        for (const chunk of chunks) {
+          if (chunk.isEntry || !chunk.dynamicImports.length) continue
+          if (chunk.code.includes('__VITE_PRELOAD__')) throw new Error(`names-hold: ${chunk.fileName} has no list yet`)
+          chunk.code = chunk.code.replace(FILES_LISTED, (all, before, list) => before + JSON.stringify(JSON.parse(list).map((f) => (onThePage.has(f) ? entry.fileName : f))))
+          const still = [...onThePage].filter((f) => f.endsWith('.css') && chunk.code.includes(f))
+          if (still.length) throw new Error(`names-hold: ${chunk.fileName} still names ${still}`)
+        }
+      },
+    },
+  }
+}
+
 // The splash (the animated mark, the name, a line of words: src/ui/splash.js)
 // is written into index.html where it says <!--BOOT_SPLASH-->, in dev and in
 // the build, so a slow first load paints it before any of the app's code is
@@ -208,6 +254,7 @@ export default defineConfig({
     react(),
     appWords(),
     screenAhead(),
+    namesHold(),
     bootSplash(),
     outDirOf(),
     VitePWA({

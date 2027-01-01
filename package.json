@@ -6,7 +6,7 @@
   "description": "Ethogram: a social habit, goal, and general-data tracker built on the AT Protocol.",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/keep-files.mjs",
     "preview": "vite preview",
     "build:emojis": "node scripts/build-emojis.js",
     "lint:lexicons": "node scripts/validate-lexicons.js"

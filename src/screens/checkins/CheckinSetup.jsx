@@ -47,6 +47,7 @@ import { SPACE_COPY } from '../../constants/spaces.js'
 import { useOnline } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { questionFor } from '../../utils/checkinFlow.js'
+import { clockTime } from '../../utils/timeOfDay.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import {
   ERROR_ORDER,
@@ -337,7 +338,7 @@ function TimesFields({ st, errorRef }) {
                 aria-describedby={ids(error && errorId, hint && hintId)}
                 onChange={(e) => setTime(i, e.target.value)}
               />
-              {d.times.length > 1 && <IconButton variant="bare" label={`Remove ${t || `time ${i + 1}`}`} icon={<Icons.close size={18} />} onClick={() => remove(i)} />}
+              {d.times.length > 1 && <IconButton variant="bare" label={`Remove ${clockTime(t) || `time ${i + 1}`}`} icon={<Icons.close size={18} />} onClick={() => remove(i)} />}
             </div>
           ))}
         </div>

@@ -1,6 +1,6 @@
 // useFriendsOccurrences(items, { viewerDid }): which check-in each of other
 // people's feed items was answered in, so their Friends cards read
-// "Evening check-in · 20:12" as yours do (D11, DD5; spec §5 FeedCard).
+// "Evening check-in · 8:12 PM" as yours do (D11, DD5; spec §5 FeedCard).
 //
 //   const occurrenceOf = useFriendsOccurrences(items, { viewerDid })
 //   occurrenceOf(item)  // { key, name, at, date } | null, for someone else's item
@@ -12,7 +12,7 @@
 // (utils/friendsOccurrences.js plans the reads; utils/friendsFeed.js
 // #occurrenceIndex matches an entry to its occurrence, as it does yours).
 // Someone with no check-ins, or whose host doesn't answer, simply keeps the
-// grouping by time ("Run · 20:12", or the time alone).
+// grouping by time ("Run · 8:12 PM", or the time alone).
 //
 // Cached for the session per author; read again when a card from a newer
 // day turns up. A failed read (offline, an unknown host) is asked again on

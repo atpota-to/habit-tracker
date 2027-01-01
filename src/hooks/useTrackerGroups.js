@@ -11,6 +11,7 @@ import { useAreaPartsState, useCheckinConfig, useCheckinOccurrences, useTrackers
 import { deviceSettingsFor, laterFor, useCheckinDevice } from '../state/checkinDevice.js'
 import { DEFAULT_GROUP, checkinGroups, folderGroups } from '../utils/boardGroups.js'
 import { useMinute } from './useMinute.js'
+import { useReader } from './useReader.js'
 
 /**
  * @param {'checkin' | 'folder'} by
@@ -25,6 +26,7 @@ export function useTrackerGroups(by = DEFAULT_GROUP, { withEmpty = false } = {})
   const records = useCheckinOccurrences()
   const device = useCheckinDevice()
   const now = useMinute()
+  const reader = useReader()
   // Private trackers an area holds that aren't here yet: still loading where
   // the parts can be read, else not available on this device.
   const privateRead = !!partsState?.privateRead
@@ -36,7 +38,7 @@ export function useTrackerGroups(by = DEFAULT_GROUP, { withEmpty = false } = {})
         : checkinGroups({ trackers, checkins: config, records, entriesByTracker, now, device: deviceSettingsFor, later: laterFor }),
     // `device` is the snapshot deviceSettingsFor and laterFor read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [by, withEmpty, trackers, entriesByTracker, folders, folderParts, privateRead, partsLoading, config, records, device, now],
+    [by, withEmpty, trackers, entriesByTracker, folders, folderParts, privateRead, partsLoading, config, records, device, now, reader],
   )
 }
 

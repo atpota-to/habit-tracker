@@ -1,5 +1,5 @@
 // Someone else's check-in occurrences, for their Friends cards (D11, DD5:
-// "Evening check-in · 20:12"; spec §5 FeedCard; data-map §3.15).
+// "Evening check-in · 8:12 PM"; spec §5 FeedCard; data-map §3.15).
 //
 // PURE. The AppView doesn't index check-in occurrences (D-2: the consumer
 // ignores them), so the card's check-in comes from the author's own PDS:

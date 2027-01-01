@@ -55,6 +55,11 @@ import { notificationTitle } from '../src/utils/youNotifications.js'
 import * as W from '../src/utils/workout.js'
 import * as R from '../src/utils/route.js'
 import { emojiFor } from '../src/utils/trackerGlyph.js'
+import { setTimeFormatViewer } from '../src/utils/timeOfDay.js'
+
+// The times below are written as the artboards write them (20:30); how each reads
+// by default, 8:30 PM, is check-time-format's (D-64).
+setTimeFormatViewer('24h')
 
 let passed = 0
 let failed = 0
