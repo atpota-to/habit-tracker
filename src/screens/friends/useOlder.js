@@ -13,6 +13,7 @@
 //
 // `count` is the cards shown, `loading` true while a page is on its way,
 // `load` asks for the next one. `said.n` makes the same words a new message.
+// A row still closing up behind a card that left (ui/Presence) is not one of them.
 import { useEffect, useRef, useState } from 'react'
 
 export function useOlder({ count, loading, load }) {
@@ -27,7 +28,7 @@ export function useOlder({ count, loading, load }) {
     if (n <= 0) return
     setSaid((x) => ({ text: `${n} older ${n === 1 ? 'check-in' : 'check-ins'}`, n: x.n + 1 }))
     const at = document.activeElement
-    if (!at || at === document.body || !at.isConnected) listRef.current?.children[from]?.querySelector('a[href], button')?.focus()
+    if (!at || at === document.body || !at.isConnected) [...(listRef.current?.children || [])].filter((el) => el.dataset.phase !== 'leaving')[from]?.querySelector('a[href], button')?.focus()
   }, [count, loading])
   return {
     listRef,
