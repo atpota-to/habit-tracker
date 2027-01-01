@@ -755,12 +755,20 @@ export function reviewFor(log, reviews) {
  * was seen before, and whether it has a written review.
  */
 export function filmDiary(logs, reviews = [], now = new Date()) {
+  // reviewFor, for a whole diary: each review by its address and by the log it
+  // names, the first of two in the list as there.
+  const byUri = new Map()
+  const byLog = new Map()
+  for (const r of reviews || []) {
+    if (!byUri.has(r.uri)) byUri.set(r.uri, r)
+    if (!byLog.has(r.value?.logUri)) byLog.set(r.value?.logUri, r)
+  }
   const rows = (logs || [])
     .filter((l) => isMovie(l) && isDay(l.value?.experiencedOn))
     .map((l) => {
       const v = l.value
       const film = filmFromRecord(v)
-      const review = reviewFor(l, reviews)
+      const review = (v.reviewUri && byUri.get(v.reviewUri)) || byLog.get(l.uri)
       return {
         uri: l.uri,
         rkey: rkeyOf(l.uri),

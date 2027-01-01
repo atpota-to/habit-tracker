@@ -20,7 +20,8 @@
 //
 // Who was offered this visit stays offered, their button turned to
 // Following, through a Follow, a Follow all and its undoing, so focus never
-// falls out from under you; blocks either way leave them out.
+// falls out from under you; blocks either way leave them out, and nobody
+// is offered until who blocked you is known.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useBskyGraph } from './useBskyGraph.js'
@@ -42,7 +43,7 @@ export function useFriendsBluesky({ enabled = true } = {}) {
   const { session } = useAuth()
   const viewer = session?.did || null
   const { graph, preferences, bsky } = useTrackers()
-  const blocked = useChallengeBlocks(enabled ? viewer : null)
+  const { blocked, known: blocksKnown } = useChallengeBlocks(enabled ? viewer : null)
   // "Whom you don't follow here yet" holds only once the store has read your follows.
   const own = useOwnRecords()
   const settings = graphSettings(preferences?.value)
@@ -58,7 +59,7 @@ export function useFriendsBluesky({ enabled = true } = {}) {
 
   const shown = useRef(new Set())
   const offer = useMemo(() => {
-    if (!ready) return null
+    if (!ready || !blocksKnown) return null
     const following = new Set(graph.allFollows)
     for (const d of shown.current) following.delete(d)
     const o = blueskyHere({ read, settings: { follows: counted }, following, blocked, viewerDid: viewer })
@@ -66,7 +67,7 @@ export function useFriendsBluesky({ enabled = true } = {}) {
     return o
     // `graph.key` moves when who you follow does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, read, counted, graph.key, blocked, viewer])
+  }, [ready, blocksKnown, read, counted, graph.key, blocked, viewer])
 
   // Their names and faces, and what they track, for as many as the sheet lists.
   const listed = useMemo(() => (offer ? offer.dids.slice(0, LIST_MAX) : []), [offer])

@@ -201,7 +201,10 @@ src/
                         locked with their reason, P8.3); useArea (an area's
                         page: the join and its edits, P8.4); useLibrarySheet
                         and useCatalogSearch (Books and Films' sheet: its
-                        access, its saves, the search, P10);
+                        access, its saves, the search, P10); useSteps (a
+                        long list drawn as it comes into reach);
+                        useChartModels (a custom board's charts, each
+                        worked out once);
                         useAppSuggestions (the trackers the account's other
                         apps suggest, read once and kept in memory, D-45);
                         useChallengeLines (whose days a challenge's lines
@@ -266,7 +269,8 @@ src/
   services/             the PDS, AppView and backend calls (data-map §3);
                         ownRepo.js (your own public records read straight
                         from your host, the backend asked for what it
-                        doesn't answer plainly);
+                        doesn't answer plainly); theirEntries.js (someone
+                        else's entries, whole, kept for their next tracker);
                         routeFiles.js (Import from a file's reader, P8.6)
                         and routeParse.worker.js, the app's one Web Worker,
                         here and not in utils/ since they touch File and
