@@ -662,7 +662,44 @@ export async function loadEngagement(subjectUri, viewerDid = null, blockedDids =
   }
 }
 
-// The same read for a page that opens one subject by its address, which begins
+// How many likes and public comments each of `uris` has, asked for together:
+// `Map(uri → { likeCount, likedByMe, commentCount })`, blocked accounts left out
+// as above. Null, and `onError` told, when any of it couldn't be read: a figure
+// is every one of them or it isn't said.
+const SUBJECTS_IN_URL = 50
+export async function loadEngagementCounts(uris, viewerDid = null, blockedDids = [], { localOutgoing = false, onError = null } = {}) {
+  const counts = new Map((uris || []).map((u) => [u, { likeCount: 0, likedByMe: false, commentCount: 0 }]))
+  if (!supabase || !counts.size) return counts
+  const asked = [...counts.keys()]
+  const groups = []
+  for (let i = 0; i < asked.length; i += SUBJECTS_IN_URL) groups.push(asked.slice(i, i + SUBJECTS_IN_URL))
+  const all = async (ask) => {
+    const pages = await Promise.all(groups.map(ask))
+    const error = pages.find((p) => p.error)?.error
+    if (error) throw error
+    return pages.flatMap((p) => p.data || [])
+  }
+  try {
+    const [out, likes, comments] = await Promise.all([
+      leftOut(viewerDid, blockedDids, { localOutgoing }).whole,
+      all((g) => supabase.from(LIKE_TABLE).select('subject,did').in('subject', g)),
+      all((g) => supabase.from(COMMENT_TABLE).select('subject,did').eq('visibility', 'public').in('subject', g)),
+    ])
+    for (const l of likes) {
+      const c = counts.get(l.subject)
+      if (!c || out.has(l.did)) continue
+      c.likeCount++
+      if (viewerDid && l.did === viewerDid) c.likedByMe = true
+    }
+    for (const r of comments) if (!out.has(r.did) && counts.has(r.subject)) counts.get(r.subject).commentCount++
+    return counts
+  } catch (e) {
+    onError?.(e)
+    return null
+  }
+}
+
+// loadEngagement for a page that opens one subject by its address, which begins
 // it while the record is still being read (utils/headStart.js). `blocks` is
 // who the viewer blocked, as hooks/useOwnRecords.js#ownBlockRead says. Whoever
 // is asking and everyone they have blocked are in the name, so an answer from

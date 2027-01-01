@@ -607,6 +607,32 @@ else {
     ok(!asked.some((x) => x.table === 'trackerapp_levels'), 'no levels')
   })
 
+  await check('a check-in’s page: the likes and replies of all its entries asked for together, and no figure when one read fails', async () => {
+    const uris = Array.from({ length: 8 }, (_, i) => `at://${ME}/e/${i}`)
+    const by = (did, i) => ({ did, subject: uris[i], visibility: 'public', indexed_at: '2026-12-01T00:00:00Z' })
+    const tables = { ...rest, trackerapp_block_edges: [{ did: RUDE, subject_did: ME }], trackerapp_like_records: [by(MIRA, 0), by(ME, 0), by(RUDE, 0), by(RUDE, 1), by(JO, 7), { ...by(JO, 0), subject: 'at://elsewhere' }], trackerapp_comment_records: [by(JO, 0), by(JO, 0), by(RUDE, 2), { ...by(JO, 3), visibility: 'hidden' }] }
+    const asked = []
+    const F = await feeds(tables, asked)
+    const got = await F.loadEngagementCounts(uris, ME, [], { localOutgoing: true })
+    eq(asked.length, 3)
+    eq([...got.keys()], uris)
+    eq(got.get(uris[0]), { likeCount: 2, likedByMe: true, commentCount: 2 })
+    for (const u of uris) {
+      const one = await F.loadEngagement(u, ME, [], { localOutgoing: true })
+      eq(got.get(u), { likeCount: one.likeCount, likedByMe: one.likedByMe, commentCount: one.comments.length }, 'as one by one')
+    }
+    asked.length = 0
+    const many = Array.from({ length: 120 }, (_, i) => `at://${ME}/e/${i}`)
+    eq((await F.loadEngagementCounts(many, ME, [], { localOutgoing: true })).size, 120)
+    ok(asked.length === 6 && asked.every((q) => q.in <= 50), 'in as many addresses as it takes')
+    for (const table of ['trackerapp_block_edges', 'trackerapp_like_records', 'trackerapp_comment_records']) {
+      const G = await feeds(tables, [], (q) => {
+        if (q.table === table) throw new Error('503')
+      })
+      eq(await G.loadEngagementCounts(uris, ME, [], { localOutgoing: true }), null, table)
+    }
+  })
+
   await check('a profile’s figures: followers and following less everyone either side of a block with you, however many they are', async () => {
     const crowd = Array.from({ length: 400 }, (_, i) => `did:plc:c${i}`)
     const edges = [...crowd.map((did) => ({ did, subject_did: MIRA })), ...crowd.slice(0, 10).map((subject_did) => ({ did: MIRA, subject_did }))]
