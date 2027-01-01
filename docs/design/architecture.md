@@ -677,6 +677,10 @@ to say when it is busy). Behind it the store refuses every mutation with no acco
   imports, no import of the deleted legacy UI from `app/`, `screens/` or
   `main.jsx`, every `var()` defined, and `index.html`'s pre-paint script and
   theme-color metas.
+- `node scripts/design/check-selectors.mjs`: no `:has()` rule whose last
+  part names nothing (a bare pseudo-class, `*`, a tag), which makes the
+  browser restyle the whole page at nearly every tap. Put the state on the
+  element as a class instead.
 - `node scripts/design/check-controls.mjs` and
   `scripts/design/shoot-gallery.mjs` for the primitives (`src/ui/README.md`,
   Checks).

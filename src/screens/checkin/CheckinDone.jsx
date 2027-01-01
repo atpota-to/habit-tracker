@@ -477,7 +477,7 @@ const AnswerRow = forwardRef(function AnswerRow({ item, checkin, occ, st, date, 
     <ListRow
       ref={ref}
       size="sm"
-      className={s.row}
+      className={route ? `${s.row} ${s.rowRoute}` : s.row}
       leading={<RowIcon size={32} color={colorIdOf(t)} icon={<TrackerGlyph tracker={t} kind={kind} size={18} />} />}
       title={nameOf(t)}
       value={value}

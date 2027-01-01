@@ -3817,7 +3817,8 @@ records are about health, a workout's heart rate, what a new tracker starts
 as, what a copy asks),
 and
 `scripts/design/check-tokens.mjs` (contrast of every token pair in both
-themes, no hex outside `tokens.css`, the pre-paint script in step) and
+themes, no hex outside `tokens.css`, the pre-paint script in step),
+`check-selectors.mjs` (no `:has()` rule that restyles the whole page) and
 `check-controls.mjs` (keyboard, focus and targets in the gallery). There is
 no npm script that runs them all; run the ones covering what you touched.
 

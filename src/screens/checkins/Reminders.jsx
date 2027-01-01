@@ -51,18 +51,21 @@ export default function RemindersSection({ reminder }) {
     setSaid(SAID[row.state] || row.description || '')
   }, [row.state, row.description])
 
+  const busy = row.state === 'turning-on' || row.state === 'turning-off'
+  const look = [s.inset, r.switch, row.disabled && r.unavailable, busy && r.busy].filter(Boolean).join(' ')
+
   return (
     <Section title="Reminders" className={s.panel}>
       <div className={s.tight}>
         <Checkbox
           id={id}
-          className={`${s.inset} ${r.switch}`}
+          className={look}
           role="switch"
           label={REMINDER_LABEL}
           description={description}
           checked={row.checked}
           aria-disabled={row.disabled || undefined}
-          aria-busy={row.state === 'turning-on' || row.state === 'turning-off' || undefined}
+          aria-busy={busy || undefined}
           data-state={row.state}
           onChange={(e) => toggle(e.target.checked)}
         />
