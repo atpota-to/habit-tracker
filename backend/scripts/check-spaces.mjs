@@ -365,6 +365,16 @@ await check('a host asked too often is left alone as long as it says, then asked
   eq(new Set(w.asked.filter((a) => a.at === BIG).map((a) => a.repo)).size, 40)
 })
 
+await check('…for a second at least, where it counts the one it is in as none', async () => {
+  const now = () => ({ 'retry-after': '0' })
+  const reset = () => ({ 'ratelimit-limit': '30', 'ratelimit-remaining': '0', 'ratelimit-reset': String(Math.floor(Date.now() / 1000)), date: new Date().toUTCString() })
+  for (const headers of [now, reset]) {
+    let first = 0
+    const w = await large({ [BIG]: 40 }, { host: (at, _, n) => (at === BIG && n >= 10 && Date.now() - (first ||= Date.now()) < 700 ? tooOften(headers()) : null) })
+    eq([w.read.partial, w.unread.length, w.read.records.length], [false, 0, 41], headers.name)
+  }
+})
+
 await check('a host that won’t have us back in time is given up on: who was read there stays read, the rest are named', async () => {
   const says = await large({ [BIG]: 40, [MID]: 20 }, { host: (at, _, n) => (at === BIG && n > 10 ? tooOften({ 'retry-after': '200' }) : null) })
   eq([says.read.partial, says.unread.length, says.unread.every((d) => says.on(BIG).includes(d)), says.read.records.length], [true, 30, true, 31])

@@ -71,7 +71,7 @@ const QUIET_MS = 1000;
 // than one host has, from the first time it says so, or when it only says it
 // again, RESTS times over.
 const RESTS = 2;
-const REST_MS = 1000; // where it doesn't say
+const REST_MS = 1000; // where it doesn't say, or says less
 
 // The rows of a list asked for at once, and what a host that won't give so many is asked for.
 const PAGE = 1000;
@@ -524,8 +524,12 @@ async function listMemberRecords(entry, spaceUri, { did, collection }, host, unt
   return out;
 }
 
-/** How long a host that answered 429 wants to be left alone. */
-const restOf = ({ headers }) => (headers?.['retry-after'] || headers?.['ratelimit-reset'] ? retryAfterOf(headers) * 1000 : REST_MS);
+/**
+ * How long a host that answered 429 is left alone: as long as it says, and
+ * REST_MS where it says nothing or less. It counts in whole seconds, so the
+ * one it is in reads as 0, and asking straight away uses the rests up.
+ */
+const restOf = ({ headers }) => Math.max(REST_MS, headers?.['retry-after'] || headers?.['ratelimit-reset'] ? retryAfterOf(headers) * 1000 : 0);
 
 /**
  * `read(job, host)` for every job ({ did, … }), many at once and few at any one
