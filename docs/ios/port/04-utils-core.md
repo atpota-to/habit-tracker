@@ -3681,8 +3681,10 @@ tracker never measures (07 `measureRecord.cleanMeasure`).
   `figureHelpers.itemTracker` builds a tracker shape from the feed item's
   `dimension`, `unit`, `scale`, `unitOverride` and `trackerUri`, so the
   owner's pin reads only for the owner: "3.79 mi" for the owner, "6.10 km"
-  for someone else on metric); else `formatReading(fromStored(value, scale),
-  unit, '')` (imported as `figureWithUnit`).
+  for someone else on metric); else `formatReading(real, unitFor(holder,
+  real), '')` (imported as `figureWithUnit`; `real = fromStored(value,
+  scale)`, `holder = itemTracker(item)`, so one of what a source counts is
+  `1 post`).
 
 #### 2.11.6 Out-of-scope `kept.js` contract used here
 

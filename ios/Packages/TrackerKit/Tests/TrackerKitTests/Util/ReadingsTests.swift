@@ -298,6 +298,11 @@ enum BenchFixtures {
         #expect(Self.r.figureFor(B.mood, entry: mood[1]) == "good · 4")
         #expect(Self.r.figureFor(B.run, entry: run[2]) == "8.0 km")
         #expect(Self.r.itemReading(nil) == "")
+        // One of what a source counts is singular; a unit its owner typed is theirs.
+        var posts = FeedItem(id: "p", substrate: "number", inputMethod: "value", unit: "posts", value: 1)
+        #expect(Self.r.itemReading(posts) == "1 posts")
+        posts.connection = ["collection": "app.bsky.feed.post", "metric": "count"]
+        #expect(Self.r.itemReading(posts) == "1 post")
     }
 
     // MARK: The head's figure

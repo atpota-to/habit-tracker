@@ -55,6 +55,7 @@ import { notificationTitle } from '../src/utils/youNotifications.js'
 import * as W from '../src/utils/workout.js'
 import * as R from '../src/utils/route.js'
 import { emojiFor } from '../src/utils/trackerGlyph.js'
+import { itemReading } from '../src/utils/readings.js'
 import { setTimeFormatViewer } from '../src/utils/timeOfDay.js'
 
 // The times below are written as the artboards write them (20:30); how each reads
@@ -367,6 +368,42 @@ check('what was counted in a day is one card, apart from what was logged by hand
   threads.add(`${early.id} ${early.lead.uri}`)
   eq(threads.size, 1, 'its likes and replies hang off the same entry, whichever was counted last')
   eq(F.clusterItems([auto(mira, 'Songs', '2026-10-18', '2026-10-18T00:10'), auto(mira, 'Songs', '2026-10-17', '2026-10-17T23:55')]).length, 2, 'a day each')
+})
+
+// As enrichEntries hands one on: the tracker's public record whole, its connection with it.
+check('one of what a source counts reads singular, wherever someone else’s is shown', () => {
+  const posts = { name: 'Bluesky posts', inputMethod: 'value', unit: 'posts', visibility: 'public', connection: { collection: 'app.bsky.feed.post', metric: 'count' } }
+  const item = (value, rec = posts) => ({
+    ...auto(mira, rec.name, '2026-10-18', '2026-10-18T16:57', { inputMethod: rec.inputMethod, unit: rec.unit, value }),
+    trackerRecord: rec,
+  })
+  const chip = (it) => F.cardWords(F.clusterItems([it])[0], NOW).chips[0].text
+  eq([chip(item(1)), chip(item(2)), chip(item(0))], ['Bluesky posts 1 post', 'Bluesky posts 2 posts', 'Bluesky posts 0 posts'])
+  const card = F.clusterItems([item(1)])[0]
+  eq(F.cardLog(card, F.cardWords(card, NOW).chips[0].id, NOW).figure, '1 post', 'the sheet its chip opens')
+  eq(feedEntryText(item(1)), '1 post')
+  eq(itemReading(item(1)), '1 post')
+  // Read cold off their host, and your own.
+  const did = mira.did
+  const uri = `at://${did}/${TRACKER_COLLECTIONS.number}/posts`
+  const entry = { uri: `at://${did}/${TRACKER_COLLECTIONS.entry}/p1`, rkey: 'p1', value: { tracker: uri, trackerKind: 'number', date: '2026-10-18', value: 1, auto: true, createdAt: '2026-10-18T12:00:00.000Z' } }
+  eq(F.itemReading(feedItemFromRecords(entry, { uri, value: posts }, null)), '1 post')
+  const own = myFeedItems([{ uri, substrate: 'number', value: posts }], { [uri]: [entry] }, { did, now: NOW })
+  eq(own.map((i) => F.itemReading(i)), ['1 post'])
+  // Their profile's tile, their tracker's head, and its goal on a link's card.
+  const tr = { uri, kind: 'number', name: posts.name, record: { ...posts, goal: { type: 'reach', aggregation: 'sum', targetValue: 1, period: 'day' } } }
+  const tile = P.trackerTile(tr, [entry], NOW)
+  eq([tile.value, tile.unit], ['1', 'post'])
+  eq(P.trackerHead(tr, [entry, { ...entry, rkey: 'p2', value: { ...entry.value, date: '2026-10-17' } }], NOW).unit, 'posts', 'two in the week')
+  const mean = { ...tr, record: { ...posts, goal: { type: 'reach', aggregation: 'mean', targetValue: 3 } } }
+  const days = [1, 1, 1, 2].map((value, i) => ({ rkey: `m${i}`, value: { ...entry.value, value, date: `2026-10-${15 + i}` } }))
+  eq([P.trackerTile(mean, days, NOW)].map((t) => `${t.value} ${t.unit}`), ['1 post'], 'an average of 1.25, as it prints')
+  eq(P.goalPhrase(tr), '1 post a day')
+  // A unit its owner typed is theirs, as on their own screens.
+  const { connection: _c, ...typed } = posts
+  eq(chip(item(1, typed)), 'Bluesky posts 1 posts')
+  eq(chip(item(1, { ...posts, unit: 'km' })), 'Bluesky posts 1 km')
+  eq(F.itemReading({ ...item(1), trackerRecord: null }), '1 posts', 'with no record to say what is counted')
 })
 
 check('Show older pulling an older entry into a card keeps its id and lead', () => {

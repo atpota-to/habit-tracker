@@ -244,6 +244,17 @@ import Testing
         #expect(people.map { "\($0.name) \($0.what) \($0.time)" } == ["mira Water, Songs 16:57", "sam Songs 13:29", "jo Water 07:05", "ann Posts "])
     }
 
+    /// One of what a friend's source counts is singular, as its card says it.
+    @Test func aFriendsOnePost() {
+        func what(_ value: Double) -> String? {
+            var posts = FeedItem(id: "p", trackerUri: "p", actorDid: "mira", actorName: "Mira", substrate: "number",
+                                 inputMethod: "value", name: "Posts", unit: "posts", createdAt: "2026-10-18T18:00", value: value)
+            posts.connection = ["collection": "app.bsky.feed.post"]
+            return Self.friends([posts]).first?.what
+        }
+        #expect(what(1) == "Posts 1 post" && what(2) == "Posts 2 posts")
+    }
+
     /// Someone else's measured run in your units, their pin as its counterpart.
     @Test func aFriendsMeasuredRun() {
         let mira = "did:plc:mirafriend"

@@ -289,6 +289,34 @@ import Testing
                               Self.counted(55, B.mira, "Songs", "2026-10-17", heard: "2026-10-17T23:55:00")]).count == 2, "a day each")
     }
 
+    /// One of what a source counts reads singular wherever someone else's is
+    /// shown; a unit its owner typed is theirs.
+    @Test func oneOfWhatASourceCounts() throws {
+        let posts: JSONObject = ["name": "Bluesky posts", "inputMethod": "value", "unit": "posts",
+                                 "connection": ["collection": "app.bsky.feed.post", "metric": "count"]]
+        func item(_ value: Double, _ record: JSONObject) -> FeedItem {
+            var item = Self.counted(56, B.mira, "Bluesky posts", "2026-10-18", heard: "2026-10-18T16:57:00")
+            (item.inputMethod, item.unit, item.value) = ("value", record["unit"]?.stringValue ?? "", value)
+            item.connection = record["connection"]?.objectValue
+            return item
+        }
+        func chip(_ value: Double, _ record: JSONObject) throws -> String? { try Self.words([item(value, record)]).chips.first?.text }
+        #expect(try [1, 2, 0].map { try chip($0, posts) } == ["Bluesky posts 1 post", "Bluesky posts 2 posts", "Bluesky posts 0 posts"])
+        #expect(FeedWords.entryText(item(1, posts), locale: B.us, viewer: B.metric) == "1 post")
+        var typed = posts, far = posts
+        typed["connection"] = nil
+        far["unit"] = "km"
+        #expect(try chip(1, typed) == "Bluesky posts 1 posts" && chip(1, far) == "Bluesky posts 1 km")
+        // Read cold off their host, kept as JSON and read back.
+        let uri = "at://\(B.mira.did)/\(B.NS).number/posts"
+        let entry = EntryValue(raw: ["tracker": .string(uri), "trackerKind": "number", "date": "2026-10-18", "value": 1,
+                                     "createdAt": "2026-10-18T12:00:00.000Z"])
+        let cold = try #require(FeedItem.fromRecords(entryURI: "at://\(B.mira.did)/\(B.NS).entry/p1", entry: entry,
+                                                     tracker: TrackerValue(raw: posts), profile: nil))
+        let kept = try JSONDecoder().decode(FeedItem.self, from: JSONEncoder().encode(cold))
+        #expect(kept == cold && Self.reading(cold) == "1 post" && Self.reading(kept) == "1 post")
+    }
+
     @Test func splits() throws {
         let late = [B.row(31, B.jonas, "Reading", substrate: "time", inputMethod: "clock", value: 600, at: "2026-10-17T23:50:00"),
                     B.row(32, B.jonas, "Water", inputMethod: "counter", value: 2, at: "2026-10-18T00:10:00")]

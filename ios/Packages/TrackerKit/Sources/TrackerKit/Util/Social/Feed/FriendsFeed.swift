@@ -310,7 +310,8 @@ public enum FriendsFeed {
     /// The words after a tracker's name on its chip ("8.4 km", "8 of 8",
     /// "Good"). "" when the name alone says it: a yes/no done, or an entry
     /// whose words are its note. nil when the item isn't shown at all: a
-    /// recorded miss on a yes/no. A measured amount reads in the viewer's units.
+    /// recorded miss on a yes/no. A measured amount reads in the viewer's
+    /// units, and one of what a source counts in the singular ("1 post").
     public static func itemReading(_ item: FeedItem?, locale: Locale, viewer: UnitsViewer) -> String? {
         guard let item else { return nil }
         if item.type == .milestone { return item.title.isEmpty ? "A step" : item.title }
@@ -340,8 +341,11 @@ public enum FriendsFeed {
             let done = amountText(value, scale: Double(item.scale), locale: locale)
             return "\(done) of \(JSFormat.formatNum(target, locale: locale))"
         }
-        return Figures.measuredFigureStored(FigureHelpers.itemTracker(item.figureFields), value, viewer: viewer)
-            ?? amountText(value, scale: Double(item.scale), unit: item.unit, locale: locale)
+        let holder = FigureHelpers.itemTracker(item.figureFields)
+        return Figures.measuredFigureStored(holder, value, viewer: viewer)
+            ?? amountText(value, scale: Double(item.scale),
+                          unit: Connections.unitFor(value: holder.value, fromStored(value, scale: item.scale)),
+                          locale: locale)
     }
 
     /// The note an item puts on its card: a list entry's title and text, a

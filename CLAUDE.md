@@ -2290,7 +2290,7 @@ per check-in, and per sitting for what no check-in asked for (over after 15
 quiet minutes, D-59: a line with its time for each log of a tracker logged more
 than once in one, the same yes or no shown once; spec §10.67); what their trackers counted
 by themselves in a day is a card of its own, at the time the index last heard of it
-(`dates.js#countedAt`, never an entry's noon UTC stamp; §10.74), with likes and replies (`FriendCard`, `FeedThread`, the
+(`dates.js#countedAt`, never an entry's noon UTC stamp; §10.75), with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
 people, Invite, the groups strip and "You follow them on Bluesky" (Bluesky
 follows from Friends, below). **A press on a chip, its note or its route opens

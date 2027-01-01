@@ -2001,7 +2001,10 @@ A measured item's `dimension`, `unitOverride` and `precision` come from the trac
 column, so the read keeps working before `sql/025` is applied (a connected
 tracker's are dropped). Read an item's figures through
 `utils/figureHelpers.js#itemTracker(item)` (§4.6), which carries the
-author's DID so their pin reads only for them.
+author's DID so their pin reads only for them, and what a tracker that counts
+itself counts (off `trackerRecord`), so its unit is
+`connection.js#unitFor(itemTracker(item), n)`: "1 post". Never print
+`item.unit` as it is.
 
 Spec §5 `FeedCard` groups items by check-in ("Evening check-in · 20:12"), but
 check-in occurrences are consumer-ignored (D-2), so the AppView knows nothing
@@ -2017,7 +2020,7 @@ words, its place in the feed and Home's rows. Past that day, a card says the day
 alone ("Songs · Yesterday") and comes at its end (`dayEnd`); with no `indexedAt`
 (your own not yet indexed, one read from its host) the day alone, at noon UTC.
 What was counted for someone in a day is one card, apart from what was logged by
-hand (spec §10.74).
+hand (spec §10.75).
 `utils/friendsFeed.js` builds the cards
 (`clusterItems`, `cardWords`, `cardGate`), and what a press on one opens
 (D-62): `chipIdOf(card, id)` and `routeChipOf(card, now)` say which chip a note

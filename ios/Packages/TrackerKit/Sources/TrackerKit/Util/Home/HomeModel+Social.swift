@@ -193,11 +193,12 @@ private extension HomeModel {
             return filled(far).map { "\(name) \($0)" } ?? name
         case "number" where filled(first.inputMethod) ?? "value" == "value" && first.value != nil:
             // A measured amount in your units, whatever theirs.
-            if let measured = last.value.flatMap({
-                Figures.measuredFigureStored(FigureHelpers.itemTracker(last.figureFields), $0, viewer: viewer)
-            }), !measured.isEmpty { return "\(name) \(measured)" }
+            let holder = FigureHelpers.itemTracker(last.figureFields)
+            if let measured = last.value.flatMap({ Figures.measuredFigureStored(holder, $0, viewer: viewer) }),
+               !measured.isEmpty { return "\(name) \(measured)" }
             let real = fromStored(last.value.flatMap { $0.isNaN ? nil : $0 } ?? 0, scale: last.scale)
-            return "\(name) \(figure(real, scale: Double(last.scale), locale))\(last.unit.isEmpty ? "" : " \(last.unit)")"
+            let unit = Connections.unitFor(value: holder.value, real)
+            return "\(name) \(figure(real, scale: Double(last.scale), locale))\(unit.isEmpty ? "" : " \(unit)")"
         default: return name
         }
     }

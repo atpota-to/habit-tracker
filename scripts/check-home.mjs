@@ -221,6 +221,9 @@ check('a figure stamped with only its day has no clock', () => {
   const sam = { ...it('Water', new Date('2026-06-18T15:00').toISOString()), actorDid: 'sam' }
   eq(H.friendsToday([sam, heard('2026-06-18T16:57'), heard('2026-06-18T13:29', 'jo'), { ...it('Songs', noon), actorDid: 'ann' }], new Date('2026-06-18T18:00'), 'me').map((p) => p.did), ['mira', 'sam', 'jo', 'ann'], 'in the order they came in')
   eq(H.friendsToday([{ ...heard('2026-06-18T08:02'), date: '2026-06-17', createdAt: '2026-06-17T12:00:00+00:00' }], new Date('2026-06-18T18:00'), 'me'), [], 'yesterday counted to its end this morning is yesterday’s')
+  // One of what a source counts is singular, as its card says it.
+  const posts = (value) => ({ ...heard('2026-06-18T16:57'), name: 'Posts', inputMethod: 'value', unit: 'posts', value, trackerRecord: { unit: 'posts', connection: { collection: 'app.bsky.feed.post' } } })
+  eq([1, 2].map((n) => H.friendsToday([posts(n)], new Date('2026-06-18T18:00'), 'me')[0].what), ['Posts 1 post', 'Posts 2 posts'])
   // Started then, on the day it was for whoever reads it.
   const read = new Date(Date.parse(noon) + 60000)
   eq(H.friendsToday([it('Run', noon, { startedAt: noon })], read, 'me')[0].time, clock(noon))

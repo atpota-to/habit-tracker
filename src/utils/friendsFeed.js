@@ -15,7 +15,7 @@
 //   just the time.
 //
 // What a person's trackers counted by themselves in a day is a card of its own
-// too ("Songs · 16:57"), at the time the index last heard of a count. Such an
+// too ("Songs · 4:57 PM"), at the time the index last heard of a count. Such an
 // entry is stamped with its day alone (dates.js#isDayOnly) and written again at
 // every new count, so it never joins what was logged by hand: it would move
 // that card, or split it, and take its thread along.
@@ -80,6 +80,7 @@ import { broadcastFields, fieldOnBroadcast } from './fieldPrivacy.js'
 import { isWorkout, routeLabel, rowFigure, rowReading } from './workout.js'
 import { countedAt, dayEnd, isDayOnly, routeDayWords } from './dates.js'
 import { clockTime } from './timeOfDay.js'
+import { unitFor } from './connection.js'
 import { canEngage, engagementBlockedReason, FOLLOWS_UNKNOWN, likeCountWithLocal, needsOwnerEdge, needsViewerEdge } from './engagement.js'
 
 /** A sitting ends once a person has logged nothing for this long (minutes). */
@@ -200,8 +201,10 @@ export function itemReading(item) {
     return `${amountText(v, item.scale, '')} of ${target.toLocaleString()}`
   }
   // A measured amount reads in the reader's units: someone's 5.23 km run is
-  // "3.25 mi" to a reader on imperial (D-25).
-  return measuredFigureStored(itemTracker(item), v) ?? amountText(v, item.scale, item.unit)
+  // "3.25 mi" to a reader on imperial (D-25). One of what a source counts is
+  // singular: "1 post".
+  const holder = itemTracker(item)
+  return measuredFigureStored(holder, v) ?? amountText(v, item.scale, unitFor(holder, fromStored(v, item.scale || 0)))
 }
 
 /**

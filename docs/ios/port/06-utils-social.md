@@ -933,7 +933,9 @@ Gotchas:
 - (new) `dimension` and `unitOverride` ride on an entry item only when truthy
   and the tracker is not connected (a connected tracker never measures, 07
   `measureOf`), so `FigureHelpers.itemTracker` can convert the item for each
-  reader. Every other item is byte for byte as before.
+  reader. Every other item is byte for byte as before. A connected one carries
+  its `connection` instead (the web's whole `trackerRecord`, or the store's
+  `tracker`), for its unit beside one (05 `unitFor`).
 
 ### 2.2 `feedItem.js`
 
@@ -985,7 +987,7 @@ public; `''` when no public column reads).
 | `substrate === 'project'` | `words(title || 'A step', 24)` |
 | `inputMethod === 'toggle'` | `(value || 0) >= 1 ? 'Done' : 'Not done'` |
 | (new) `m = measuredFigureStored(itemTracker(item), value || 0)` non-nil | `m` (07: the reader's units, `"3.25 mi"`; the owner's pin only for the owner) |
-| otherwise (number) | `real = Math.round(fromStored(value || 0, scale || 0) * 1000) / 1000`; `formatReading(real, unit)` |
+| otherwise (number) | `real = Math.round(fromStored(value || 0, scale || 0) * 1000) / 1000`; `formatReading(real, unitFor(itemTracker(item), real))` (05: `1 post`) |
 
 **`whoOf(item, myDid)`**: `myDid && item.actorDid === myDid` → `'you'`;
 `actorHandle` → `"@" + handle`; `actorName`; `actorDid` →
@@ -1173,7 +1175,8 @@ inputMethod === 'rating':
     else → amountText(v, scale, '')
 target = Number(item.target)
 inputMethod === 'counter' && isFinite(target) && target > 0 → `${amountText(v, scale, '')} of ${target.toLocaleString()}`
-else → measuredFigureStored(itemTracker(item), v) ?? amountText(v, scale, unit)     // new: the reader's units
+else → measuredFigureStored(itemTracker(item), v)                                    // new: the reader's units
+       ?? amountText(v, scale, unitFor(itemTracker(item), fromStored(v, scale || 0)))   // 05: "1 post"
 ```
 
 (new) The last branch reads a measured amount in the reader's units through
@@ -1543,10 +1546,11 @@ number:  method = v.inputMethod || (Array.isArray(v.categories) ? 'clock' : null
          agg = goal.type === 'reach' ? goal.aggregation || 'latest' : null
          t = { uri: row.uri, value: v }; measured = isMeasured(t)                              // new (07)
          show(real) = measured ? measuredFigure(t, real, { bare: true }) : fmt(real, scale)  // new
-         unit = measured ? figureUnit(t) : v.unit || row.unit || ''                          // changed
-         agg 'sum'  → show(Σ vals), unit, 'this week'
-         agg 'mean' → show(mean), unit, 'average this week'
-         else       → latest = latestEntry(week); value show(fromStored(Number(latest.value.value) || 0, scale))
+         unit(n) = measured ? figureUnit(t) : unitFor({ value: { ...v, unit: v.unit || row.unit || '' } }, n)
+                   over the figure as it prints (n rounded to min(scale, 2) places): "1 post"   // 05 2.21.2
+         agg 'sum'  → show(Σ vals), unit(that), 'this week'
+         agg 'mean' → show(mean), unit(that), 'average this week'
+         else       → latest = latestEntry(week); value show(fromStored(Number(latest.value.value) || 0, scale)), unit(that)
                       note latest.value.date === wk.to ? 'today' : 'last logged'
 
 workoutTile(row, v, entries, week, now, base):                                               // new
@@ -3807,6 +3811,7 @@ public struct FeedItem: Sendable, Hashable, Codable, Identifiable {
     public var unitOverride: String?         // the owner's pin, raw; read only for the owner (07)
     public var entryMode: String?            // "workout" only (a cricket game's never rides)
     public var sport: String?                // raw as stored (untrimmed); only with entryMode "workout"
+    public var connection: JSONObject?       // what a connected tracker counts, for its unit beside one (05 unitFor)
     public var route: String?                // a PUBLIC route's polyline only (fact 18); nil = no `route` key
     // entry
     public var date: String?
@@ -3837,7 +3842,7 @@ public struct FeedItem: Sendable, Hashable, Codable, Identifiable {
 
     /// The figures holder's input (07 FigureItemFields, C-160): tracker, trackerUri, uri,
     /// inputMethod, unit, scale, dimension, unitOverride, fieldSchema (raw: `fieldSchema?.map(\.json)`),
-    /// entryMode, sport. `FigureHelpers.itemTracker(item.figureFields)` is the JS `itemTracker(item)`.
+    /// entryMode, sport, connection. `FigureHelpers.itemTracker(item.figureFields)` is the JS `itemTracker(item)`.
     public var figureFields: FigureItemFields { get }
     /// The same holder as 08's TrackerRef (3.4): `tracker`, else a RepoRecord with uri, rkey "", collection "".
     public var holderRecord: TrackerRef { get }
@@ -5453,7 +5458,8 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - Automatic figures (C-246; stamped `2026-10-18T12:00:00.000Z`): Mira's Songs heard at 16:57 over her Coffee logged at 16:39,
   Jonas's Posts heard at 13:29 over his Water logged at 07:23 → `Songs · 16:57`, `Coffee · 16:39`, `Posts · 13:29`,
   `Water · 07:23`; the 17th's heard at 21:10 → `Songs · Yesterday 21:10`, heard on the 18th at 08:02 → `Songs · Yesterday`, over
-  what was logged at 22:00 on the 17th; with no `indexedAt`, `Songs · Today`. Songs (15:47 or 16:20) and Posts (11:02) beside
+  what was logged at 22:00 on the 17th; with no `indexedAt`, `Songs · Today`. One of an amount in `posts` connected to
+  `app.bsky.feed.post` → `Bluesky posts 1 post`, 2 → `2 posts`; with no `connection`, `1 posts`. Songs (15:47 or 16:20) and Posts (11:02) beside
   Reading (15:36) and Journal (15:48) → 2 cards; the counts' lead and id don't change with the count.
 - Leads: `page1 = clusterItems(miraEvening[2...])`; `clusterItems(miraEvening, leads: Set(page1.map { $0.lead.uri }))` →
   same `id` and lead as `page1[0]`, 4 items; a fresh `clusterItems(miraEvening)` leads with `miraEvening[0]`.

@@ -1098,10 +1098,12 @@ export function friendsToday(items, now, myDid = null) {
         if (first.substrate === 'number' && (first.inputMethod || 'value') === 'value' && first.value != null) {
           const last = its[its.length - 1]
           // A measured amount in your units, whatever theirs (D-25).
-          const m = measuredFigureStored(itemTracker(last), last.value)
+          const holder = itemTracker(last)
+          const m = measuredFigureStored(holder, last.value)
           if (m) return `${name} ${m}`
           const real = fromStored(Number(last.value) || 0, last.scale || 0)
-          return `${name} ${figure(real, last.scale || 0)}${last.unit ? ` ${last.unit}` : ''}`
+          const unit = unitFor(holder, real)
+          return `${name} ${figure(real, last.scale || 0)}${unit ? ` ${unit}` : ''}`
         }
         return name
       })

@@ -5188,9 +5188,16 @@ accessibility, product and privacy, a first-time user) led to:
       never joins what was logged by hand, whose card it would move or split.
       Its like and replies hang off the same entry whichever tracker was
       counted last.
+    - **One is singular** (the owner, the same day: "yes"): someone else's
+      "Bluesky posts 1 posts" reads "1 post", as your own already did, on a
+      card, in the sheet its chip opens, on Home, on their profile and their
+      tracker, and on a link's card. Only what the app counts for a tracker and
+      knows the word of (`connection.js#unitFor`, every tracker the app suggests
+      or has an idea for: articles, links, episodes and replies had no singular
+      anywhere until then): a unit its owner typed stays as they typed it.
     What it leaves open:
     - **Counted isn't happened.** A count is made when the person's app is
-      opened, so songs played at noon can say 16:57. Nothing in the record
+      opened, so songs played at noon can say 4:57 PM. Nothing in the record
       says when they were played.
     - **Where the index has no word of it** (your own count not yet indexed,
       or an entry read straight from its host) a card says its day alone, and
