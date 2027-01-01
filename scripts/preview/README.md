@@ -559,7 +559,8 @@ it has a new address. `--all --list` prints the rows without shooting them.
 space fakes on (`-with-spaces`), or said off (`-spaces-off`); a row of the
 space's own (Resting pulse and its `/edit`, the group's descriptor, Body's
 area with its part) keeps them on either way, the first-run row stays as it
-is (the space fixture's trackers would make the new account not empty), and
+is (its first step draws the same with them on; `--variant first-run
+--spaces` with steps, below, shows its last step's A private space), and
 the signed-out rows keep their names (spaces need a session). So `--all --variant routes --spaces`
 checks every route with Cycling's private routes read from the personal
 space, and `--all --variant routes --spaces off` every route where they
@@ -900,6 +901,18 @@ it is, the route on `part`) only with `--spaces`. With `--spaces off`, or
 without either flag, the rides are imports with no route anywhere (where
 spaces don't work a private route is never written, public or private).
 
+**`--variant first-run --spaces`** is a new account on a host that serves
+spaces: the gates answer, and the account has no space yet (none of the
+sample's spaces, members or space trackers, which would make it not empty
+and first run would never open). So first run's last step offers A private
+space under Who can see each one, and Finish makes the personal space
+(`createSpace`) before the tracker that goes in it; `--writes` shows that
+tracker with `public: false` and the check-ins naming only the public ones.
+With `--offline` the step says why it can't and writes nothing.
+`--fail-writes` doesn't reach `createSpace`, so a space that can't be made
+isn't shot. The emptying is the run's own (`shoot.mjs`), not
+`buildSpaceFixture`'s, whose answer per variant `ios/Tools` reads too.
+
 **`--spaces off`** serves no spaces, exactly as a run without the flag does
 (`capabilities: {spaces:false}`, no space XRPC), and says so: it is the only
 way to shoot `--variant private-fields` where spaces don't work (another
@@ -918,6 +931,7 @@ node scripts/preview/shoot.mjs --spaces --variant private-fields detail:Ride set
 node scripts/preview/shoot.mjs --spaces off --variant private-fields detail:Ride log:Ride                          # where spaces don't work
 node scripts/preview/shoot.mjs area:Body --spaces --variant areas --size both --theme both --out <dir>                # Body's page, Resting pulse through its part
 node scripts/preview/shoot.mjs area:Body --spaces off --variant areas                                               # the part held, not readable here
+node scripts/preview/shoot.mjs / --spaces --variant first-run --click Mood --click Running --click Next --click Next --click "choose:Mood: who can see it=A private space" --click "Not now" --writes   # first run: Mood into the personal space, made at Finish
 ```
 
 ## `--social` (the AppView lit up)

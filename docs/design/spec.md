@@ -949,6 +949,30 @@ Just you).
     and a health one on "Choose". Done, First check-in and Not now wait: "Pick
     who can see Mood to go on.", "… Sleep and Mood …", or past two "Pick who
     can see each one to go on." Skip still leaves without making anything.
+  - **First run, A private space** (the owner, 2027-01-01; no artboard,
+    §10.47). Where spaces work on this device, each pick's menu has the
+    third word, A private space: the account's own space, Just you. Books
+    and Films never have it (their records are public in their app). A
+    Select's options can't carry the not-encrypted sentence (§10.28), so
+    while any menu offers a space one lock line stands under
+    `VISIBILITY_MEANS`, whatever is chosen: "A private space keeps it to
+    only you, and it can’t be moved out later." then the not-encrypted
+    sentence (`firstRun.js#SPACE_MEANS`). A pick kept there joins no
+    check-in, since a check-in is a public record: the sentence under the
+    times ends "Mood stays on Trackers: a check-in is a public record, so it
+    can’t ask about a tracker in a private space." ("Mood and Sleep stay …",
+    "Five of them stay …" past three; after "You can move it later.", never
+    after "No check-in for now…", which already says where each one is
+    logged), and when every pick is kept there the button is Done. Finish
+    makes the space first, over the network, before anything is written:
+    offline it says "You're offline. A private space is made the first time
+    you use one, so try again when you're back." and the step stays with
+    nothing made, as it does when the space can't be made. A pick whose
+    space was chosen and is no longer offered asks again ("Pick who can see
+    Mood to go on."): nothing chosen for a space is ever made Public
+    instead. Its area keeps it in the area's private part (Areas, above),
+    and a suggestion from another app brings its past days into the space
+    with it.
   - **New area.** The same menus, under Its trackers, for the ticked new ones
     that ask, a workout's heart rate as one of its own.
   - **Track this too and Duplicate** open a sheet, "Who can see Sleep?", with
@@ -1783,7 +1807,8 @@ Just you).
     line about it. More ideas leaves out an idea a suggestion names ("Songs
     played").
   - **First run's last step.** A suggestion is listed under Who can see each
-    one like any pick, and no check-in asks about it. Under that list one
+    one like any pick (A private space too, but for Books and Films), and no
+    check-in asks about it. Under that list one
     line says how far back the picked ones start: "Books starts with
     everything already there, Songs played and Links saved with your last 30
     days." ("Songs played starts with your last 30 days."). When nothing
@@ -3406,3 +3431,22 @@ accessibility, product and privacy, a first-time user) led to:
       a game's scorecard or a project's steps by name, and it has no Report
       (the tile's dots have it).
     - **A profile's tile is not a link**: its figures are already on it.
+47. **A private space in first run** (§6 "Health trackers ask"; the owner,
+    2027-01-01: first run's last step offered only Public and Off your
+    profile). D0b draws two words in each menu; where spaces work there are
+    now three. Nothing draws the lock line under the step's words. What it
+    leaves open:
+    - **The words** (`firstRun.js#SPACE_MEANS`, and the sentence about
+      check-ins) have had no owner review. The not-encrypted sentence is
+      D-8's.
+    - **One line for every menu**, shown whether or not a space is chosen,
+      because it must stand beside every offer of a space and a Select's
+      options can't carry it (§10.28). With it the step is a lock line
+      taller.
+    - **Only your own space.** A group's space isn't offered: first run
+      makes trackers for one person.
+    - **No pick starts in a space**, whatever the account's setting, and a
+      health pick still starts on "Choose": a space can't be left later, so
+      it is always a press.
+    - **Not on a real host.** Checked against the harness's fake host only.
+    - **Not in the iOS app** (iOS spec 00, I-143).

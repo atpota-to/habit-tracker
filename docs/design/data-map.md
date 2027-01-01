@@ -1109,13 +1109,18 @@ Still, don't write a singleton in reaction to a load that may have failed.
 ### 2.17 Onboarding
 
 `completeOnboarding()` (sets `preferences.onboardedAt`);
-`seedOnboarding(items: [{ id, substrate, fields }], groups: [{ name, ids }])`
+`seedOnboarding(items: [{ id, substrate, fields, space?, past? }], groups: [{ name, ids }])`
 async → created trackers (dedupes ids, makes each group an area quietly
-through `createArea`, no icon or description, starts connection sync).
+through `createArea`, no icon or description, starts connection sync; an
+item's `space` is passed to `createTracker` as its destination, so the
+tracker and whatever its past import writes go into that space).
 First run (`screens/onboarding/FirstRun.jsx`) passes no groups: its items
-come from `utils/firstRun.js#seedItemsFor(ideas, visibility)` (the New
-tracker producer, `trackerDraft.js#draftFromPreset` and `buildFields`, with
-the question as `prompt` and the visibility chosen). Then it makes the areas
+come from `utils/firstRun.js#seedItemsFor(ideas, visibility, { now, skip, space })`
+(the New tracker producer, `trackerDraft.js#draftFromPreset` and
+`buildFields`, with the question as `prompt` and the visibility chosen; a
+pick for A private space gets `space`, the personal space first run made
+first with `spaceStore.js#ensurePersonalSpace`, and is left out, never made
+public, when there is none). Then it makes the areas
 (D-27): `utils/areas.js#firstRunAreas(ideas)` gives one per area template two
 of the kept ideas come from through its own presets (not a shared `gen-`
 one, which joins every area made whose template lists it; a typed idea, an
@@ -2988,11 +2993,13 @@ never lose an answer):
 | The same step: From your other apps (D-45), the trackers the account's other apps suggest, none ticked, three rows then Show n more; above the ideas, or under the typed field when picking had begun; nothing while the read is out, failed or offline | `hooks/useAppSuggestions.js` (`readOtherApps`, kept in memory 5 minutes per account) → `utils/appSuggestions.js`: `suggestionsFrom(reads, { now })`, `trackedSuggestion`, `shownSuggestions`, `SUGGESTIONS_TITLE`, `SUGGESTIONS_NOTE`, `moreSuggestionsWords`; `firstRunIdeas.js#ideaIndex(custom, suggested)`; `firstRun.js#alreadyTracking` | PDS |
 | 2. You: how friends see you (use Bluesky, import and edit, or start fresh), and a pending invite (accept, with an optional follow, or decline); left out on a replay that already has a profile and no invite | `onboarding/ProfileStep.jsx` with `hooks/useReferralInvite.js` (`pendingReferrer`, `acceptReferral`, `declineReferral`, `getProfiles`); `FirstRun.jsx` reads `firstRunProfile.js#probeBskyProfile` (NET) and holds the draft (`useProfileDraft`) | OFF, NET |
 | The same step: your Bluesky follows and blocks, when there are any and the AppView can count them (D-36); Finish writes the choice with `setBskyGraph`, Skip writes nothing | `hooks/useBskyGraph.js` (§3.18a), `shared/BskyGraphChoice.jsx` | PDS, AV |
-| 3. Setup (D0b): when to check in, and who sees each one; when the picks make areas, one line under the times ("They go in two areas: Training and Reading.") | `onboarding/SetupStep.jsx` (`firstRun.js#CHECKIN_TIMES`, `checkinSetup.js#PRIVACY_LINE`, `reminders.js#deviceReminds`, `areaLine`); `FirstRun.jsx`'s `firstRun.js#planCheckins`, `startTimes`, `startVisibility`, `areas.js#firstRunAreas`, `firstRunAreasLine` | |
+| 3. Setup (D0b): when to check in, and who sees each one; when the picks make areas, one line under the times ("They go in two areas: Training and Reading.") | `onboarding/SetupStep.jsx` (`firstRun.js#CHECKIN_TIMES`, `checkinSetup.js#PRIVACY_LINE`, `reminders.js#deviceReminds`, `areaLine`); `FirstRun.jsx`'s `firstRun.js#planCheckins(ideas, times, { inSpace })`, `startTimes`, `visibilityFor` (over `startVisibility`), `stillToPick`, `areas.js#firstRunAreas`, `firstRunAreasLine` | |
+| The same step, where spaces work: A private space as each pick's third choice (never Books or Films), one lock line with the not-encrypted sentence under the step's words, and the picks kept there left out of the check-ins, said last in the sentence under the times | `spaceStore.js#useSpaces().supported` → `firstRun.js#whoChoices(idea, { spaces })`, `spaceOffered`, `SPACE_MEANS`; `ui/PrivacyNote` (`kind="space"`, `SPACE_COPY.notEncrypted`); `planCheckins`' `apart`, `joinSentence(plan)` | |
 | The same step: how far back the picked suggestions start, one line under Who can see each one; with nothing a check-in can ask, the sentence that they stay on Trackers | `appSuggestions.js#pastLine(ideas)`, `firstRun.js#joinSentence(plan)` | |
 | Finish ("First check-in", "Not now", or "Done" with no check-in): the profile, the trackers, the areas, the Morning and Evening `times` check-ins with this device's times, then done | `commitOnboardingProfile` with `profileWrite`; `seedOnboarding([item], [])` for each of `seedItemsFor(…)`, one at a time, skipping ideas already tracked or seeded by an earlier try; each area once (`firstRun.js#areaWrites`: `createArea(…, { quiet: true })`, or a replay's area of the same name extended by `setAreaMembers`, §2.17); `createCheckin` (or `updateCheckin` on a replay), `setCheckinDevice` (`checkinWrites`, `deviceTimesWrite`); `completeOnboarding()`; it opens the check-in, Home, or the shared link first run opened on | OFF |
+| Finish, with a pick for a private space: the personal space first, over the network, before anything is written (offline, or when it can't be made, the step stays and nothing is made); then that tracker into the space, its past days with it, its area's private part holding it, and no check-in naming it | `spaceStore.js#getSpaceState().personal`, else `ensurePersonalSpace()` (`PRIVATE_SPACE_OFFLINE` from `hooks/useTrackerSettings.js`); `seedItemsFor(ideas, visibility, { now, skip, space })` (an item's `space`; a pick for a space with none to write to is left out, never made public) → `seedOnboarding` → `createTracker(substrate, fields, { space })`; `areaWrites` (§2.17's split); `checkinWrites` (only `at://` URIs) | NET, then OFF |
 | Finish, for a suggestion: the tracker, then its past, quietly: everything for Books and Films, the last 30 days for the others | `firstRun.js#seedItemsFor` (each item's `past`, from `appSuggestions.js#pastFor`) → `seedOnboarding`: `backfillConnectedTracker` or `importPastFrom`, else `refreshConnection` | OFF write, then NET |
-| Who sees what: D0b's "Who can see each one", no more (no "How your data works" disclosure); the three visibility words with the not-encrypted sentence are the landing's alone (`screens/landing/DataLevels.jsx`) | copy | |
+| Who sees what: D0b's "Who can see each one", no more (no "How your data works" disclosure: that is the landing's, `screens/landing/DataLevels.jsx`); the not-encrypted sentence only where a menu offers a space | copy | |
 | Stays open while trackers seed | latch with `openOnboarding()` on mount; `closeOnboarding()` at the end | |
 
 ### 6.14 Landing, sign-in and accounts (P2.10, P6.1, P9.1)

@@ -123,6 +123,19 @@ Two guards fall out of that design:
 A tracker's destination is fixed at create. Moving one would rewrite its own
 at:// URI and every URI pointing at it, so the app doesn't offer it.
 
+Where a person makes a tracker they choose it, only where spaces work and
+always beside the not-encrypted sentence: in New tracker's Who can see it
+and, on the web since 2027-01-01, in each pick's menu on first run's last
+step (your own space only, never Books or Films;
+`utils/firstRun.js#whoChoices`). The personal space is made the
+first time one is used, over the network (`spaceStore.ensurePersonalSpace`):
+New tracker's Create and first run's Finish call it before anything is
+written, say so offline, and never write the tracker to the public repo
+instead. A pick first run keeps in the space joins no check-in (a check-in
+and its setup are public records, so `utils/checkin.js#queueFor` never asks
+about a space tracker), its past days from another app are written into
+the space with it, and its area lists it in the area's private part (Areas).
+
 ### Reading your own repo vs. reading the space
 
 Reading **your own** repo in a space needs only the OAuth grant, so it goes

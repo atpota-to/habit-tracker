@@ -884,6 +884,30 @@ check('…and one with no past asked for is counted from today, as before', asyn
   d.close()
 })
 
+check('…one first run makes for a private space is written there, its past days with it, never in the public repo', async () => {
+  const w = world()
+  plays(w.host, range('2026-08-01', '2026-10-18'), 2)
+  const space = `at:space/${w.did}/app.ethogram.personal/self`
+  globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: space, groups: [] }
+  const d = await w.device().open()
+  const made = await d.store.seedOnboarding([
+    { id: 'app:music', substrate: 'number', fields: { ...suggested(), visibility: 'unlisted' }, past: '2026-09-18', space },
+    { id: 'idea:water', substrate: 'number', fields: { name: 'Water', inputMethod: 'counter' } },
+  ])
+  const inSpace = (collection) => [...w.host.spaces].filter(([k]) => k.startsWith(`${space}|${collection}/`)).map(([, v]) => v)
+  await until(() => inSpace(TC.entry).length >= 31)
+  await d.settle()
+  const [t, water] = made
+  ok(t.space === space && t.uri.startsWith(`${space}/${w.did}/${TC.number}/`), `its address is in the space (${t.uri})`)
+  ok(!water.space && water.uri.startsWith('at://'), 'the other one is where every tracker goes')
+  eq([inSpace(TC.number).map((v) => [v.name, v.visibility]), inSpace(TC.entry).length], [[['Songs played', 'unlisted']], 31], 'the tracker and its 31 days, in the space')
+  ok(inSpace(TC.entry).every((v) => v.tracker === t.uri), 'each day names it there')
+  eq([w.host.all(TC.number).map((x) => x.value.name), w.host.all(TC.entry).length], [['Water'], 0], 'the public repo holds the other tracker and none of its days')
+  ok(!JSON.stringify([...w.host.repo]).includes('at:space/') && !JSON.stringify([...w.host.repo]).includes('Songs played'), 'and no public record names the space or what is in it')
+  eq(d.said(), [], 'quietly')
+  d.close()
+})
+
 check('what an account’s other apps hold is read a few pages deep, and a failed read is never none', async () => {
   const w = world()
   plays(w.host, range('2026-10-01', '2026-10-18'), 30)

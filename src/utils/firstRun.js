@@ -4,11 +4,18 @@
 //   alreadyTracking(idea, trackers)   the tracker a replay already has for an idea
 //   startVisibility(idea, def)        'public' | 'unlisted' an idea starts on, or
 //                                     null: a health one is picked (D-35)
+//   spaceOffered(idea)                may it be kept in a private space? (never
+//                                     Books or Films, D-31)
+//   visibilityFor(idea, choice, def, { spaces })
+//                                     who sees it: what was chosen ('public',
+//                                     'unlisted' or 'space'), else its start
+//   whoChoices(idea, { spaces })      the menu's values, in order
 //   stillToPick(ideas, visOf, have)   the picks nobody has said who can see
-//   planCheckins(ideas, times)        which check-in asks which idea (D-11: the
+//   planCheckins(ideas, times, opts)  which check-in asks which idea (D-11: the
 //                                     Morning and Evening `times` check-ins)
 //   joinSentence(plan)                D0b's line under the times
-//   seedItemsFor(ideas, vis, opts)    seedOnboarding's items (createTracker fields)
+//   seedItemsFor(ideas, vis, opts)    seedOnboarding's items (createTracker
+//                                     fields, and the space one goes to)
 //   checkinWrites(plan, uris, cfg)    create or extend each check-in, never twice
 //   firstCheckin(plan, now)           what "First check-in" opens, and its words
 //   pickedWords(n)                    "4 picked"
@@ -31,6 +38,8 @@ import { areaFolders, canJoinArea } from './areas.js'
 import { isHealthRecord } from './healthData.js'
 import { isAtUri } from './spaceUri.js'
 import { pastFor, trackedSuggestion } from './appSuggestions.js'
+import { libraryOfConnection } from './library.js'
+import { isPersonalSpaceUri } from './fieldPrivacy.js'
 
 export const CHECKIN_TIMES = {
   evening: { id: 'evening', name: 'Evening', label: 'Evenings', time: '20:30' },
@@ -75,6 +84,45 @@ export function startVisibility(idea, accountDefault) {
 }
 
 /**
+ * May an idea be kept in a private space? Anything but Books and Films
+ * (D-31): their records are Bookhive's and Popfeed's, public there whatever
+ * the tracker says, and a space tracker could never name them.
+ */
+export function spaceOffered(idea) {
+  return !!idea && !libraryOfConnection(idea.preset?.connection)
+}
+
+/**
+ * What the third choice means, said once over the list beside
+ * trackerForm.js#VISIBILITY_MEANS, which says the first two. The step adds
+ * SPACE_COPY.notEncrypted after it, so this never says "encrypted". Here a
+ * private space is always your own (New tracker's card says "Only you. It
+ * can't be moved out later." of the same one).
+ */
+export const SPACE_MEANS = 'A private space keeps it to only you, and it can’t be moved out later.'
+
+/**
+ * The values of an idea's Who can see it, in order: 'public', 'unlisted',
+ * and 'space' where spaces work here (`spaces`) and it may go in one.
+ */
+export function whoChoices(idea, { spaces = false } = {}) {
+  return spaces && spaceOffered(idea) ? ['public', 'unlisted', 'space'] : ['public', 'unlisted']
+}
+
+/**
+ * Who sees an idea: what was chosen on D0b (`choice`), else where it starts
+ * (startVisibility; null for a health one nobody has answered). A private
+ * space chosen where it isn't offered any more (spaces stopped working
+ * between the press and Finish) is null too, for any idea: it is asked
+ * again, never made Public because that is where it would have started.
+ */
+export function visibilityFor(idea, choice, accountDefault, { spaces = false } = {}) {
+  if (choice === 'space') return whoChoices(idea, { spaces }).includes('space') ? 'space' : null
+  if (choice === 'public' || choice === 'unlisted') return choice
+  return startVisibility(idea, accountDefault)
+}
+
+/**
  * The ideas first run can't finish without an answer for, in pick order:
  * `visibilityOf(idea)` is null. One a replay already tracks (`have`) makes
  * nothing, so it isn't asked.
@@ -89,15 +137,19 @@ export function stillToPick(ideas, visibilityOf, have = () => false) {
  * (Sleep, Meditation, Weight in the morning), and if that leaves one empty
  * everything goes to the other; with one on, it asks everything; with none,
  * nothing (D-15: Trackers logs every one directly). Ideas no check-in can ask
- * (it counts itself, a project) are `left`.
+ * (it counts itself, a project) are `left`, and the ones kept in a private
+ * space (`inSpace(idea)`) are `apart`: a check-in is a public record, so it
+ * never asks about a tracker in a space.
  *
- * Returns { checkins: [{ id, name, time, ideas }], left, askable } with the
- * evening first.
+ * Returns { checkins: [{ id, name, time, ideas }], left, askable, apart }
+ * with the evening first.
  */
-export function planCheckins(ideas, times = {}) {
+export function planCheckins(ideas, times = {}, { inSpace = () => false } = {}) {
   const list = (ideas || []).filter(Boolean)
-  const askable = list.filter((i) => i.asked !== false)
-  const left = list.filter((i) => i.asked === false)
+  const apart = list.filter((i) => inSpace(i))
+  const open = list.filter((i) => !apart.includes(i))
+  const askable = open.filter((i) => i.asked !== false)
+  const left = open.filter((i) => i.asked === false)
   const on = ['evening', 'morning'].filter((k) => times[k]?.on)
   const groups = { evening: [], morning: [] }
   if (on.length === 2) {
@@ -110,7 +162,7 @@ export function planCheckins(ideas, times = {}) {
   const checkins = on
     .map((k) => ({ id: CHECKIN_TIMES[k].id, name: CHECKIN_TIMES[k].name, time: times[k]?.time || CHECKIN_TIMES[k].time, ideas: groups[k] }))
     .filter((c) => c.ideas.length)
-  return { checkins, left, askable }
+  return { checkins, left, askable, apart }
 }
 
 // "Sleep and Weight", or "Four" past three names.
@@ -121,11 +173,15 @@ const joins = (n) => (n === 1 ? 'joins' : 'join')
  * D0b's line under the times: who joins which check-in, then what stays on
  * Trackers. "All four join the evening check-in. You can move any of them
  * later." With only what no check-in can ask: "Songs played and Books stay
- * on Trackers, with nothing for a check-in to ask." '' with nothing picked.
+ * on Trackers, with nothing for a check-in to ask." One kept in a private
+ * space is said last, with its reason: "Mood stays on Trackers: a check-in
+ * is a public record, so it can’t ask about a tracker in a private space."
+ * '' with nothing picked.
  */
 export function joinSentence(plan) {
   const cs = plan?.checkins || []
   const left = plan?.left || []
+  const apart = plan?.apart || []
   const parts = []
   if (cs.length === 1) {
     const [c] = cs
@@ -150,20 +206,35 @@ export function joinSentence(plan) {
   }
   if (left.length && cs.length) parts.push(`${who(left)} ${left.length === 1 ? 'stays' : 'stay'} on Trackers.`)
   if (cs.length) parts.push(cs.reduce((n, c) => n + c.ideas.length, 0) === 1 ? 'You can move it later.' : 'You can move any of them later.')
+  // Last, after "You can move it later": that is about the check-ins, and
+  // one in a private space can't be moved out of it. Not after "No check-in
+  // for now", which already says each one is logged from Trackers.
+  if (apart.length && (cs.length || !(plan?.askable || []).length)) {
+    const n = apart.length
+    parts.push(`${n <= 3 ? who(apart) : `${cap(numberWord(n))} of them`} ${n === 1 ? 'stays' : 'stay'} on Trackers: a check-in is a public record, so it can’t ask about a tracker in a private space.`)
+  }
   return parts.join(' ')
 }
 
 /**
- * seedOnboarding's items, in pick order: `[{ id, substrate, fields, past? }]`. The
- * fields come from the same producer as New tracker (trackerDraft
- * draftFromPreset + buildFields), each with an emoji (the idea's own, else
- * the one its name points at), with the check-in question as `prompt` and
- * the visibility chosen on D0b (`visibility`: a Map or object of idea id to
- * 'public' | 'unlisted'). `skip` (a Set of idea ids) leaves out what a replay
- * already has. `now` dates goal deadlines and connections. `past` is how far
- * back one suggested from another app starts (appSuggestions.js#pastFor).
+ * seedOnboarding's items, in pick order: `[{ id, substrate, fields, past?,
+ * space? }]`. The fields come from the same producer as New tracker
+ * (trackerDraft draftFromPreset + buildFields), each with an emoji (the
+ * idea's own, else the one its name points at), with the check-in question
+ * as `prompt` and the visibility chosen on D0b (`visibility`: a Map or object
+ * of idea id to 'public' | 'unlisted' | 'space'). `skip` (a Set of idea ids)
+ * leaves out what a replay already has. `now` dates goal deadlines and
+ * connections. `past` is how far back one suggested from another app starts
+ * (appSuggestions.js#pastFor).
+ *
+ * One chosen for a private space is made in `space` (the account's personal
+ * space, its URI), which its item carries; its fields are built as New
+ * tracker builds them for a space. With no `space` to go to, or for an idea
+ * that can't be in one, it is left out: chosen private, it is never made in
+ * the public repo. The screen makes the space first and doesn't get here
+ * without it.
  */
-export function seedItemsFor(ideas, visibility = {}, { now = new Date(), skip = new Set() } = {}) {
+export function seedItemsFor(ideas, visibility = {}, { now = new Date(), skip = new Set(), space = null } = {}) {
   const visOf = (id) => (visibility instanceof Map ? visibility.get(id) : visibility?.[id])
   const out = []
   for (const idea of ideas || []) {
@@ -173,13 +244,22 @@ export function seedItemsFor(ideas, visibility = {}, { now = new Date(), skip = 
     draft.name = idea.label
     if (idea.prompt) draft.prompt = idea.prompt
     const v = visOf(idea.id)
+    const apart = v === 'space'
+    if (apart && (!isPersonalSpaceUri(space) || !spaceOffered(idea))) continue
     if (v === 'public' || v === 'unlisted') draft.visibility = v
+    if (apart) {
+      draft.space = space
+      // createTracker says this of anything in a space; said here too, so
+      // fields that lost their space on the way are never stamped Public.
+      draft.visibility = 'unlisted'
+    }
     const fields = buildFields(draft, { now })
     // Every tracker starts with an emoji (D-37). Nobody picks one here, so an
     // idea without its own takes the one its words point at ("Guitar" is the
     // guitar), else its kind's.
     if (!fields.icon) fields.icon = emojiForWords(idea.label) || emojiFor({ substrate: draft.substrate, value: fields })
     const item = { id: idea.id, substrate: draft.substrate, fields }
+    if (apart) item.space = space
     // One suggested from another app starts with some of its past (D-45).
     const past = pastFor(idea, now)
     if (past && fields.connection) item.past = past

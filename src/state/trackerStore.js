@@ -6873,10 +6873,12 @@ export async function completeOnboarding() {
 }
 
 // Seed a batch of starter trackers (and optional persona areas) chosen in the
-// onboarding wizard. `items` is [{ id, substrate, fields, past? }] where `fields` is
+// onboarding wizard. `items` is [{ id, substrate, fields, past?, space? }] where `fields` is
 // already shaped for createTracker (`past`: how far back a tracker counting
 // another app's records starts, 'all' or a local day; utils/appSuggestions.js
-// #pastFor); `groups` is [{ name, ids }] where `ids`
+// #pastFor; `space`: the private space one chosen for it is made in, as
+// createTracker's `opts.space`: the screen makes the space first, over the
+// network, and the store never does); `groups` is [{ name, ids }] where `ids`
 // reference item ids to gather into an area (createArea; an `icon` is no
 // longer written). Duplicate ids are created once, so
 // presets shared by several personas collapse into a single tracker that can sit
@@ -6889,7 +6891,7 @@ export async function seedOnboarding(items = [], groups = []) {
   const created = []
   for (const it of items) {
     if (!it || !it.substrate || (it.id && uriById.has(it.id))) continue
-    const t = await createTracker(it.substrate, it.fields)
+    const t = await createTracker(it.substrate, it.fields, it.space ? { space: it.space } : {})
     if (!t) break // no room for the rest (D-43)
     if (it.id) uriById.set(it.id, t.uri)
     created.push(t)

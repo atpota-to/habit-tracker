@@ -2143,7 +2143,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 142 (I-1 to I-142), each with its options, the
+`00-conventions.md` §8 lists 143 (I-1 to I-143), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2152,6 +2152,11 @@ Trackers tab opens on the board, as the web's, C-307) and I-138 (an iPad's
 loading screen keeps its sidebar, C-308) by asking for both. Everything else
 stands on its default until you answer. These matter most:
 
+- **I-143 A private space on first run's last step** (web, 2027-01-01):
+  where spaces work, each pick can be kept in the account's private space
+  as it is made. Not carried: the app's first run offers Public and Off your
+  profile, and a tracker for the private space is made from New tracker. The
+  other choice is the port, once it can be built and seen on a Mac.
 - **I-142 The web's splash** (web P7.8, 2027-01-01): the mark, moving, as a
   visitor's loading screen. Not carried: the app's is `BootView` with no
   chrome, as it was. The other choice is a splash view at that point, with
@@ -3546,3 +3551,12 @@ What the research could not confirm without Xcode, and what the build found:
   - No Swift changed, nothing was compiled or run, and no exporter was run (none reads the new files; the mark's
     drawing, `brandMark.js`, is unchanged).
   - The next free numbers: C-311 and I-143.
+- 2027-01-01 (Linux cloud session, no Xcode), a private space in the web's first run:
+  - On the web, first run's last step offers A private space for each pick where spaces work (web spec §6
+    "Health trackers ask", §10.47). Not carried: `00-conventions.md`'s front matter says what changed in
+    `firstRun.js` (`planCheckins`' `inSpace` and `apart`, `joinSentence`'s last sentence, `seedItemsFor`'s
+    `space`, and four new exports), and I-143 is the owner's question (default: left as it is).
+  - `export-trackerkit-data.mjs` was run and wrote nothing (135 files): called as the app's ports are, the web's
+    functions answer as they did, so no fixture changed.
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers: C-311 and I-144.
