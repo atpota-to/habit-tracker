@@ -56,7 +56,7 @@ function PhoneBoard() {
       <Tile
         as="li"
         color="brick"
-        title="Run"
+        mark={<Emoji size={14}>🏃</Emoji>} title="Run"
         span={2}
         layout="row"
         valueSize="xl"
@@ -72,18 +72,18 @@ function PhoneBoard() {
       <Tile
         as="li"
         color="slate"
-        title="Water"
+        mark={<Emoji size={14}>💧</Emoji>} title="Water"
         action={{ label: 'Add a glass of water', icon: <Icon.plus />, onClick: () => setWater((w) => Math.min(8, w + 1)) }}
       >
         <Ring value={water} max={8} size={80} label={`${water} of 8 glasses today`} />
       </Tile>
-      <Tile as="li" color="moss" title="Meditate" value="13" valueSize="lg" unit="days">
+      <Tile as="li" color="moss" mark={<Emoji size={14}>🧘</Emoji>} title="Meditate" value="13" valueSize="lg" unit="days">
         <DayBoxes size="sm" days={['missed', ...Array(13).fill('done')]} label="13 days running" />
       </Tile>
-      <Tile as="li" color="plum" title="Mood" span={2} size="auto" meta="Average 3.3 · not rated today">
+      <Tile as="li" color="plum" mark={<Emoji size={14}>🙂</Emoji>} title="Mood" span={2} size="auto" meta="Average 3.3 · not rated today">
         <MiniLine values={MOOD} baseline={3.3} pending labels={DAYS} height={56} label="Mood this week: 3, 4, 2, 3, 4, 4. Not rated today." />
       </Tile>
-      <Tile as="li" color="mustard" title="Reading" value="4h 10m" valueSize="sm" caption="Fiction 58%, then non-fiction">
+      <Tile as="li" color="mustard" mark={<Emoji size={14}>📖</Emoji>} title="Reading" value="4h 10m" valueSize="sm" caption="Fiction 58%, then non-fiction">
         <HBar
           segments={[
             { label: 'Fiction', value: 145 },
@@ -93,7 +93,7 @@ function PhoneBoard() {
           label="Reading, 4 hours 10 minutes this week: fiction 2 hours 25, non-fiction 1 hour 8, articles 37 minutes"
         />
       </Tile>
-      <Tile as="li" color="kraft" title="Kitchen reno" value="5 of 9" valueSize="sm" caption="Next: splashback">
+      <Tile as="li" color="kraft" mark={<Emoji size={14}>🔨</Emoji>} title="Kitchen reno" value="5 of 9" valueSize="sm" caption="Next: splashback">
         <DayBoxes size="sm" columns={9} days={[...Array(5).fill('done'), ...Array(4).fill('todo')]} />
       </Tile>
     </Board>
@@ -512,7 +512,7 @@ function ActionStates() {
 export function Section() {
   return (
     <>
-      <Group title="Tile on a Board, phone" note="D5. Two columns; wide tiles span both. The water tile's plus is its one action. Under 1000px tiles take D5's 26px radius and 150px height.">
+      <Group title="Tile on a Board, phone" note="D5. Two columns; wide tiles span both. Each name leads with its tracker’s emoji (`mark`, D-37). The water tile's plus is its one action. Under 1000px tiles take D5's 26px radius and 150px height.">
         <PhoneBoard />
       </Group>
       <Group title="Someone else’s tracker, and its action held and busy" note="Discover and D15. The emoji on a surface chip, the More menu level with it and its dots on the content's edge; the name at the section size, two lines at most; whose it is and the action at the foot, level across a row. Without an emoji the menu sits on the title's row. A worded action wraps rather than overflow. Held (disabled): aria-disabled, still focusable, the words dim, a press still reaches the screen so it can say why. Busy: aria-busy and Button's spinner; presses are ignored.">

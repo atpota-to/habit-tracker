@@ -105,6 +105,10 @@ import Testing
             let room = LimitsRoom(limits: FreeLimits(trackers: r["n"]?.intValue, boards: 1), trackers: 0, past: try #require(r["past"]?.intValue))
             #expect(LimitsWords.trackersFull(room) == r["words"]?.stringValue)
         }
+        for r in try Self.words("pastLimit") {
+            let room = LimitsRoom(limits: FreeLimits(trackers: r["n"]?.intValue, boards: 1), trackers: 0, past: try #require(r["past"]?.intValue))
+            #expect(LimitsWords.pastLimit(room) == r["words"]?.stringValue)
+        }
         for r in try Self.words("room") { #expect(LimitsWords.room(try #require(r["n"]?.intValue)) == r["words"]?.stringValue) }
         for r in try Self.words("roomNote") { #expect(LimitsWords.roomNote(r["n"]?.intValue) == r["words"]?.stringValue) }
         for r in try Self.words("tooMany") {

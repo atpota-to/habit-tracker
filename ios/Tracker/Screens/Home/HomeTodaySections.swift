@@ -53,7 +53,7 @@ private struct HomeTodayRowView: View {
             color: TrackerLabels.colorIdOf(row.tracker), emoji: TrackerGlyph.emoji(for: row.tracker), name: row.name,
             subtitle: row.subtitle, target: .perform { router.openTracker(row.tracker.uri) },
             action: row.action.map { tap in
-                TrackerRowAction(tap) {
+                TrackerRowAction(tap, word: tap.kind == .sheet ? OneTap.sheetWord(for: row.tracker) : nil) {
                     onPress()
                     oneTap.press(tap, on: row.tracker)
                 }

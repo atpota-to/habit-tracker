@@ -29,7 +29,7 @@
 // Settings, its way back names which (hooks/useYouBack).
 import { useId } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Section, SkeletonRow } from '../../ui'
+import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Section, SkeletonRow, SubColumn } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { BOARD_PATH, NEW_GROUP_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, checkinSetupPath, groupPagePath, trackerPath } from '../../app/nav.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -239,7 +239,7 @@ export default function Spaces() {
   const m = useSpaceSettings()
   return (
     <Screen name="spaces" labelledBy={titleId}>
-      <div className={s.column}>
+      <SubColumn>
         <ScreenHeader title="Private spaces" back={back} titleId={titleId} />
         {/* What a re-check found, read out; mounted for the page's life. */}
         <p className="sr" role="status">
@@ -257,7 +257,7 @@ export default function Spaces() {
             <Off m={m} />
           )}
         </ScreenBody>
-      </div>
+      </SubColumn>
     </Screen>
   )
 }

@@ -8,10 +8,14 @@ import s from './ScrollFoot.module.css'
  * a sticky Save, a tracker's "5 km · Log a run") and says when the page runs
  * on under it (spec §5 "Scroll edges"). While content is hidden under it, a
  * fade rises from its top edge in its own background, so the content
- * dissolves into the bar instead of being cut by it. With `hint`, a round
- * arrow also rises above it when a lot is hidden and the page hasn't been
- * scrolled: it bobs twice, goes at the first scroll, and a press scrolls
- * the page on.
+ * dissolves into the bar instead of being cut by it. With `hint`, an arrow
+ * also grows out of the bar's top edge when a lot is hidden and the page
+ * hasn't been scrolled: a tab in the bar's own background, inside the band
+ * the fade takes, so it never covers a control further up. It bobs twice,
+ * goes at the first scroll, and a press scrolls the page on. A fade alone
+ * says nothing when the fold lands in a gap between two sections, so a page
+ * whose own bar hides most of it (a tracker's, a challenge's) asks for the
+ * arrow too.
  *
  *   <ScrollFoot className={s.foot} hint={step}>
  *     <Button full>Next</Button>
@@ -20,7 +24,8 @@ import s from './ScrollFoot.module.css'
  * Props
  *   as         'div' (default), or any element
  *   hint       false (default); true, or a key that starts it afresh when it
- *              changes (a flow's step): the arrow shows again on each step
+ *              changes (a flow's step, a page's record): the arrow shows
+ *              again on each
  *   className  the screen's own bar: it places the bar (sticky, bottom 0)
  *              and paints its background, which the fade takes
  *   ...rest    on the bar (data-*, aria-*)

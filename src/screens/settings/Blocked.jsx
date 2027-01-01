@@ -15,7 +15,7 @@
 // again online, and the app's toast stands aside.
 import { useEffect, useId, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Avatar, Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, SkeletonRow } from '../../ui'
+import { Avatar, Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, SkeletonRow, SubColumn } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { profilePath } from '../../app/nav.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -163,10 +163,10 @@ export default function Blocked() {
 
   return (
     <Screen name="blocked" labelledBy={titleId}>
-      <div className={s.column}>
+      <SubColumn>
         <ScreenHeader title="Blocked accounts" back={back} titleId={titleId} />
         <ScreenBody>{body}</ScreenBody>
-      </div>
+      </SubColumn>
     </Screen>
   )
 }

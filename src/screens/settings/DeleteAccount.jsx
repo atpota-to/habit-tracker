@@ -14,7 +14,7 @@
 // have worked, nothing has been deleted and the sheet says so.
 import { useEffect, useId, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertIcon, Button, Icons, ResponsiveSheet, Section } from '../../ui'
+import { AlertIcon, Button, Icons, ResponsiveSheet, Section, SubColumn } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { PRIVACY_PATH } from '../../constants/legal.js'
 import { closeAllOverlays } from '../../app/overlays.js'
@@ -123,7 +123,7 @@ export default function DeleteAccount() {
 
   return (
     <Screen name="delete-account" labelledBy={titleId}>
-      <div className={settings.column}>
+      <SubColumn>
         <ScreenHeader title={DELETE_WORDS.title} back={back} titleId={titleId} />
         <ScreenBody>
           <div className={settings.sections}>
@@ -198,7 +198,7 @@ export default function DeleteAccount() {
             </Section>
           </div>
         </ScreenBody>
-      </div>
+      </SubColumn>
 
       <ResponsiveSheet
         open={asking}

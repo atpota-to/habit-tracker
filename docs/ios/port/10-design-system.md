@@ -349,6 +349,7 @@ different token in each theme, so each is a full `ThemedColor` of its own.
 | `--canvas` | `canvas` | `#F7F6FA` | `#0E0D12` |
 | `--surface` | `surface` | `#FFFFFF` | `#1C1B22` |
 | `--sunken` | `sunken` | `#F4F3F8` | `#18171E` |
+| `--sunken-edge` | `sunkenEdge` | `clear` | `#3A3944` |
 | `--fill` | `fill` | `#F1F0F5` | `#26252E` |
 | `--fill-2` | `fill2` | `#ECEBF1` | `#2A2933` |
 | `--fill-3` | `fill3` | `#E6E5EC` | `#2E2D36` |
@@ -574,9 +575,21 @@ read. The rules, in the web's order:
    lifted toward white until they show there, in both themes at once.
 5. A solid that doesn't show against the page gets an inner ring: a darker
    shade in light (as mustard has), a stronger white in dark.
+6. (2027-01-01.) A solid too near the page to be a fill on it at all (near
+   white in light, near black in dark) is drawn a shade off the page in
+   that theme, and rules 2 to 5 are then worked from that shade. A solid
+   stands off a ground by lightness (`SOLID_SHOWS`: 1.25 in light, 1.5 in
+   dark) or by hue (`SOLID_HUE`: a channel 48 of 255 away), and is held off
+   the page, the surface and the canvas alike; its words on the tint are as
+   strong as the grey label's own (`HELD_WORDS`, 7.6:1). So `solid`,
+   `on-solid`, `on-solid-dim`, `on-solid-line`, `glass`, `dot` and `bright`
+   may now differ between the themes for a hex. `customRoles(hex).held`
+   says which themes hold it (`CustomColorRoles.heldLight`, `heldDark`);
+   the top-level `solid` stays rule 1's.
 
 `scripts/design/check-tokens.mjs` holds every pair it asserts for a label
-over a sweep of 7,102 hex colours through `customRoles`.
+over a sweep of 7,102 hex colours through `customRoles`, and that each
+swept solid stands off the three grounds.
 
 Swift: TrackerKit's `DesignTokens/CustomColor.swift` is the port (04
 §2.13.1; `CustomColorTests` reads it against the web's answers for every
@@ -1125,6 +1138,10 @@ pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
   of the detail column's width.
 - `contentMax` 1120: the iPad main column's maximum width
   (`.frame(maxWidth: 1120)` centred).
+- `subMax` 680 (`--sub-max`, 2027-01-01): the web's column for a sub-page
+  of rows (Settings, Check-ins, Notifications), at the main column's
+  leading edge. In `DesignMetrics.Space`; no screen of the app reads it yet
+  (00 §8, I-150).
 
 ### 5.3 Sizes (`Size.`)
 
@@ -1151,6 +1168,7 @@ pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
 | `--dialog-max` | 520 | iPad dialog width |
 | `--fade-edge` | 24 | a box that scrolls itself fades this far in at an edge hiding more (`.scrollEdges`, §6.5); the web's tab bar fade, which iOS leaves to the system (§6.5) |
 | `--fade-foot` | 32 | the fade rising from a bar the page runs on under (`ScrollFoot`, §6.5) |
+| `--hint-w` / `--hint-h` | 56 / 26 | the web's scroll arrow, a tab on a bar's top edge since 2027-01-01 (`DesignMetrics.hintW`, `hintH`); the app draws no arrow (00 §8, I-150) |
 | `--safe-top` / `--safe-bottom` | env insets | SwiftUI safe areas (do not add them by hand) |
 
 Literal sizes worth naming: Start button 60; check-in card foot buttons 44;

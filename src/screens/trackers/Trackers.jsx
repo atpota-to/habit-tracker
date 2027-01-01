@@ -27,7 +27,7 @@ import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
 import { archivedTracks, matchesQuery } from '../../utils/trackers.js'
 import { areaPath } from '../../utils/areas.js'
 import { prefersReducedMotion } from '../../utils/geom.js'
-import { TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
+import { PastLimitNote, TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
 import TrackerListRow from './TrackerListRow.jsx'
 import { NewFolderButton } from './FolderTools.jsx'
 import { useTrackersView } from './useTrackersView.js'
@@ -317,6 +317,7 @@ export default function Trackers() {
               </div>
             ) : (
               <>
+                {!searching && <PastLimitNote />}
                 <div className={s.tools}>
                   <span className={s.count} role="status">
                     {searching ? plural(countTrackers(shown) + archived.length, 'match', 'matches') : plural(total, 'tracker', 'trackers')}

@@ -13,6 +13,7 @@
   padding: var(--s-8) var(--s-6);
   border-radius: var(--r-card);
   background: var(--sunken);
+  box-shadow: var(--sunken-ring);
 }
 
 .plain {

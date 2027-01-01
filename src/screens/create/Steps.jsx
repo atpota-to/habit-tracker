@@ -50,7 +50,6 @@ export function KindGrid({ c, legend = 'Kind of tracker', ...rest }) {
       ))}
       <ChoiceCard
         layout="wide"
-        outline
         value={AUTO_KIND.id}
         title={AUTO_KIND.title}
         description={AUTO_KIND.sub}

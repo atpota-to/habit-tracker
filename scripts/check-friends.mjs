@@ -589,6 +589,24 @@ check('a week that may not reach Monday says "lately", never "this week"', () =>
   eq(stretch.note, 'lately')
 })
 
+check("someone else's tracker's page leads with what its tile says, or with nothing", () => {
+  const head = (name, entries, opts) => P.trackerHead(rowOf(byName(name)), entries ?? S.entriesByTracker[byName(name).uri], NOW, opts)
+  // The tile's note as the figure's heading, its value and unit unchanged.
+  eq(head('Run'), { label: 'This week', value: '14.1', unit: 'km', quote: null })
+  eq(head('Run', undefined, { partial: true }).label, 'Lately')
+  eq([head('Weight').label, head('Weight').value, head('Weight').unit], ['Today', '71.4', 'kg'])
+  eq([head('Reading').label, head('Reading').value], ['This week', '4h 31m'])
+  // A project needs no entries, and its unit says what the figure is.
+  eq(head('Kitchen reno', []), { label: '', value: '5', unit: 'of 9 steps', quote: null })
+  // A notes tracker quotes its latest note and has no figure.
+  const garden = head('Garden log')
+  ok(garden.value === null && /Garlic in/.test(garden.quote.text) && garden.quote.date)
+  // Nothing public to read (off their profile, a space, an AppView that is
+  // dark): no head at all, never the description standing in for a figure.
+  eq(head('Run', []), null)
+  eq(head('Garden log', []), null)
+})
+
 check('Discover: what kind of tracker it is, in plain words, and its kind filter', () => {
   const kind = (name) => P.discoverTile(rowOf(byName(name))).note
   eq(kind('Run'), 'An amount')

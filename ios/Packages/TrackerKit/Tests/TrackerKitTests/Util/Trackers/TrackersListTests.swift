@@ -133,7 +133,7 @@ import Testing
         let board = board(groups)
         #expect(board.content == .groups(groups) && !board.onlyPicksBoards && board.notice == nil)
         #expect(board.tiles.map { $0.split(separator: "/").last ?? "" } == ["Water", "Run", "Meditate", "Weight", "Reading"])
-        #expect(groups.map(TrackersBoard.meta) == ["20:30 · 2 to go", "Done at 07:12", ""])
+        #expect(groups.map(TrackersBoard.meta) == ["20:30 · 2 to go", "Done 07:12", ""])
         #expect(TrackersBoard.meta(group("Noon", .done, ["Run"])) == "Done")
         #expect(self.board(groups, query: "run").tiles.count == 1)
         #expect(self.board(groups, query: "tuba").content == .noMatch(.noMatch("tuba")))

@@ -25,7 +25,9 @@
 //   href, linkAs (gets `to={href}`), onClick
 //   size        'auto' (64 with a subtitle, else 50) | 'sm' 50 | 'md' 56 | 'lg' 64
 //   current     marks the row aria-current (the tracker in the inspector)
-//   variant     'plain' (default) | 'card' (outlined, 20px radius, D1 and D16)
+//   variant     'plain' (default) | 'card' (outlined, 20px radius, D1 and
+//               D16: a way to somewhere else) | 'filled' (the same card on
+//               --sunken: a reading of your own that opens, spec §5 "Cards")
 //   density     'default' | 'tracker': drawn to TrackerRow's measure (58px,
 //               7px 6px, its name's weight), for a row among TrackerRows (an
 //               area's challenges); lead it with a 36px RowIcon
@@ -137,7 +139,7 @@ const ListRow = forwardRef(function ListRow(
   }
 
   return (
-    <Wrapper className={cx(s.row, variant === 'card' && s.card, density === 'tracker' && s.trackerDensity, interactive && s.interactive, subtitle && s.hasSub, className)}>
+    <Wrapper className={cx(s.row, (variant === 'card' || variant === 'filled') && s.card, variant === 'filled' && s.filled, density === 'tracker' && s.trackerDensity, interactive && s.interactive, subtitle && s.hasSub, className)}>
       {main}
       {trailing && <span className={s.trailing}>{trailing}</span>}
     </Wrapper>

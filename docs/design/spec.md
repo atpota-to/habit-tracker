@@ -102,7 +102,7 @@ dark. Values come from the artboards. Never hardcode a hex in a component.
 |---|---|---|---|
 | `--paper` | `#FFFFFF` | Phone page; cards and panels on desktop | |
 | `--canvas` | `#F7F6FA` | Desktop page background | |
-| `--sunken` | `#F4F3F8` | Radio cards, reply input, bar tracks | |
+| `--sunken` | `#F4F3F8` | Radio cards, reply input, bar tracks | A card of it wears a 1px `--line` hairline (`--sunken-edge`) on the desktop canvas and in dark, where its fill alone is 1.03:1 and 1.05:1 off its ground |
 | `--fill` | `#F1F0F5` | Secondary buttons, icon buttons, segmented track (phone) | |
 | `--fill-2` | `#ECEBF1` | Segmented track (desktop) | |
 | `--fill-on` | `#E9E8EF` | Active tab pill, active sidebar item, done step dot | |
@@ -193,6 +193,15 @@ label, in both themes.
 - Words and marks on the tint are the solid pulled toward ink (light) or
   white (dark) until they read.
 - A solid that doesn't show against the page wears a ring, as mustard does.
+- A solid too near the page to be a fill on it at all (near white in light,
+  near black in dark) is drawn a shade off the page in that theme, and its
+  other roles follow from that shade: otherwise its page's head is the page,
+  its button an outline and a logged day paler than an empty one. A solid
+  stands off the page, the surface and the canvas by lightness (1.25:1 in
+  light, 1.5:1 in dark) or by hue (a channel 48 of 255 away, so a pale
+  yellow is left alone). Such a colour has next to no hue, so its words on
+  the tint are as strong as the grey label's own (7.6:1): at 4.6:1 they were
+  the grey of a button switched off. The other theme draws it as picked.
 
 `scripts/design/check-tokens.mjs` runs every pair it asserts for a label over
 a sweep of the whole colour space (7,102 colours), in both themes. A legacy
@@ -266,9 +275,10 @@ the solid alone to be found.
 | Hero number (desktop) | 60–64 / 60–62 | 800, −0.02 to −0.03em | DD1 "6 to go", D13 "3rd" |
 | Hero number (phone), card question (desktop) | 48 / 50–52 | 800, −0.02em | D1, DD2 |
 | Card question (phone) | 40 / 44 | 800, −0.02em | D2 |
-| Page title (desktop) | 40–44 / 46–50 | 800, −0.02em | DD1, DD3, DD5 |
-| Page title (phone) | 34 / 40 | 800, −0.02em | D11 |
-| Sub-page title | 28–30 / 32–36 | 800 | D12, D15 |
+| Page title (desktop) | 40–44 / 46–50 | 800, −0.02em | DD1, DD3, DD5; a flow's step |
+| Page title (phone) | 34 / 40 | 800, −0.02em | D11; a flow's step |
+| Sub-page title (desktop) | 34 / 40 | 800 | a page further in: a sub-page, a tracker's and a challenge's head |
+| Sub-page title (phone) | 28 / 32 | 800 | D12, D15; the same pages, a profile's name and You's |
 | Sheet title | 26 / 30 | 800 | D14 |
 | Section heading | 18–20 | 800 (display) | "This week", "Standings" |
 | Primary button | 18–20 | 800 (display) | |
@@ -277,6 +287,13 @@ the solid alone to be found.
 | Secondary | 14 | 500–700 | |
 | Caption, meta | 13 / 18 | 500–700 | |
 | Tab label, `kbd`, ledger header | 12 | 700–800 | |
+
+A title's size says how far in the page is, not which screen it is (§10.56).
+A place (Home, Trackers, Friends, You's sub-pages' parents) and a flow's step
+(New tracker, Start something together, first run: a page with nothing above
+it) take the page title. A page further in takes the sub-page title: a
+sub-page, a record's page (a tracker's and a challenge's head), a profile's
+name and your own on You. Only a sheet takes the sheet title.
 
 ### 3.5 Shape, space and depth
 
@@ -404,6 +421,13 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
   (`N`) · on pages other than Home, the next check-in as a dark "6 to go ·
   Start" button · your account at the bottom.
 - **Main**, centred, max 1120px. Page title 40–44px with tools on the right.
+- **A sub-page of rows** (Settings and its pages, Check-ins and a check-in's
+  setup, Notifications, Edit profile) keeps one 680px column at the page's
+  left edge (`SubColumn`, `--sub-max`), so its title starts where the
+  place's did and never moves sideways on the way in (§10.56).
+- **Trackers' header** is the page's measure in both views, so the search
+  and the List | Board switch hold still when the switch is pressed; the
+  list under it keeps its 760px, and Group by leads the tools row in both.
 - **Two columns** where a page has context: main `flex: 999 1 560px`, rail
   `flex: 1 1 300–340px`. The rail wraps below the main column when narrow.
 - **Inspector** on Trackers: a 340px white panel for the selected tracker,
@@ -443,10 +467,16 @@ artboard.
   (a sheet's body, the inspector's, the Friends groups row, the ledger, a
   scorecard) fades at whichever edge hides more (`useScrollEdges`, a mask).
   A flow's foot (New tracker, first run, Start something together) adds the
-  arrow: a 44px round button on the surface, centred above the bar, that
-  rises in half a second after a step opens with more than a sliver hidden
-  and the page still, bobs twice, goes at the first scroll (until the next
-  step), and scrolls the page on when pressed. Nothing is guessed: each is
+  arrow, and so does a page's own bar that hides most of the page (a
+  tracker's, a challenge's: there the fold can land in the gap between two
+  sections, where a fade has nothing to dissolve and the page looks
+  finished). The arrow is a tab on the bar's top edge in the bar's own
+  background (56 by 26px, inside the band the fade takes, so it never sits
+  over a control further up the page; its target reaches 44px through the
+  bar's top padding). It grows out of the bar half a second after a step or
+  a page opens with more than a sliver hidden and the page still, bobs
+  twice, goes at the first scroll (until the next step or page), and
+  scrolls the page on when pressed. Nothing is guessed: each is
   measured, and a page at its end shows none. Neither the fades nor the
   arrow show while keyboard focus is on the page (§8).
 
@@ -456,10 +486,19 @@ artboard.
   A tracker's main action reads "Log" and its name as typed ("Log Run",
   "Log Water"), not the artboards' verb phrase: a free-text name doesn't
   make one (owner, 2026-10-20).
-  Heights 56 / 52 / 44.
+  Heights 56 / 52 / 44. A size has one label whatever the variant (display
+  20 at 800 at 56px, 18 at 52px, the text face's 15 at 44px): the fill alone
+  says which is primary, so Cancel beside Save is the same size on a
+  quieter fill (§10.56).
 - `IconButton`: 44px round, `--fill` or bare. Always has an `aria-label`.
 - `Pick`: a quick-pick button (`5 km`, `5.9 km reaches 20`); on a card it is a
-  translucent dark chip. D2b, D8.
+  translucent dark chip. D2b, D8. It takes the height and the radius of the
+  control it sits with: a field's 52px and 16px among a sheet's fields, the
+  card's button's 60px and 20px on a check-in card, the button's 56px and
+  20px in a page's foot.
+- **Minus and plus** (`AmountInput`, `CountInput`) are 48px off a check-in
+  card, filled (an outline only inside a filled card, where a fill wouldn't
+  show), and 56px on the card.
 
 **Choosing**
 - `Segmented`: a track with a raised white selected segment. Three roles,
@@ -495,15 +534,30 @@ artboard.
 **Lists and data**
 - `ListRow`: 50–64px; title, optional subtitle, value right in `--dim`,
   chevron in `--icon-dim`; separators are rules. D12, D16.
+- **Cards: filled says what a card is, not whether it opens** (§10.56). A
+  reading of your own (the level card, your badges) or a choice (a kind in
+  New tracker, a radio card) is filled (`--sunken`, with its hairline where
+  the ground is as pale: §3.1). An outlined card row is a way to somewhere
+  else (`ListRow`'s `card`). An outline inside a filled card is the nested
+  case (a form column's Who can see it). Two cards side by side that are the
+  same kind of thing are never one filled and one outlined.
 - `TrackerRow`: a tracker with its one-tap action (64×44) on the right, and
   up to three metric lines under it (P8.2). D4. Its tile is the label's tint
   with the tracker's emoji on it (D-37; the artboards drew a solid tile with
-  a white line glyph).
+  a white line glyph). Every action is the tracker's tint with its ink. A
+  yes/no not done is that pill with its check; done, it fills with the
+  tracker's solid, as a board tile's pressed action does, so a done toggle
+  never looks like an action still to take (§10.56). The button is built
+  once for Home and Trackers (`screens/shared/rowAction.jsx` over
+  `utils/oneTap.js#sheetWord`): Rate, Note, Log, Open, a counter's plus, or
+  "+250" where a press adds more than one.
 - `Tile`: a board tile on the label tint, 24px radius, 140–164px tall, drawn to
   fit what it tracks: bars for a weekly amount, a ring for a daily count, day
   boxes for a yes/no streak, a line for a rating, the last session for a
   workout, the last note for a list, a trend line for a measurement. D5, DD3.
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
+  A tracker's own tile leads its name with the tracker's emoji (`mark`; the
+  artboards drew none), and its meta gives way before the name wraps.
   Someone else's tracker's tile (Discover, a profile's Trackers) is laid out
   the same every time: the tracker's emoji on a 40px surface chip with the
   More menu level with it, its dots on the content's edge; the name as the
@@ -517,7 +571,8 @@ artboard.
   check-in, days across, a "This week" summary column. Cells are 32px: the
   value on the tint, a check, a note icon, an empty outline (nothing), or a
   dashed outline (still to come tonight). Visually empty cells carry hidden
-  text ("Nothing", "Done", "Still to come tonight"). DD1.
+  text ("Nothing", "Done", "Still to come tonight"). DD1. A row leads with
+  its tracker's emoji (DD1 drew a colour dot).
 - `Standings`: rank, avatar, name, a bar (tint; yours in the solid), value;
   your row on the tint with `aria-current`. A row may carry a `note` under
   its value ("2.8 km behind", D-51). D13, DD1.
@@ -542,7 +597,9 @@ artboard.
 
 **The check-in**
 - `CheckinHero`: label, streak link, "N to go", the time line, the queue as
-  chips in the order it will ask, Start. Dark. D1, D1b, DD1. Not drawn but
+  chips in the order it will ask (each leading with its tracker's emoji, as
+  the desktop check-in's queue does; D1 and DD2 drew a colour dot), Start.
+  Dark. D1, D1b, DD1. Not drawn but
   needed for the other schedule kinds: "2 of 3 today" for `random` and
   `count`, "One is waiting" when a random moment has passed, and the next time
   when nothing is due. With several check-ins, the one due soonest gets the
@@ -580,9 +637,11 @@ artboard.
   `aria-modal`, labelled by its title, focus moves in on open and back on
   close (to `<main>` when its opener has gone), Esc closes, the page behind
   is `inert`. D4b, D14. A `toolbar` sits between the title and the scrolling
-  body and never scrolls (the emoji sheet's search and groups). A form
-  submitted inside a sheet never submits a form on the page it was opened
-  from.
+  body and never scrolls (the emoji sheet's search and groups); a `note`
+  stays put between the body and the actions (the log sheet's privacy
+  sentence, which a long form used to push out of sight under the
+  buttons). A form submitted inside a sheet never submits a form on the
+  page it was opened from.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
   20:12" (a card of automatic figures alone says its day, "Songs · Today":
   they are stamped with the day and no time, and nowhere else is one printed
@@ -614,7 +673,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
 | Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
 | Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
-| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
+| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.56); its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
@@ -753,6 +812,9 @@ Just you).
   arrows on the row: an area's Edit and a board's Arrange, whose rows are
   names; a tracker's metrics, whose fields open under the row; and the
   trackers in a check-in, each with its question under it.
+- **Trackers' group headings** are one heading in both views: the title,
+  then its meta beside it ("20:30 · 4 to go"); a finished check-in reads
+  "Done 07:12" in both (the list's fold adds its count, "Done 07:12 · 2").
 - **Trackers.** With no trackers the empty card offers Show me ideas on a
   phone, which replays first run (the header's New makes one), and New
   tracker beside it on desktop. With every tracker archived the list says so
@@ -800,9 +862,13 @@ Just you).
     typed idea's from its words, else its kind's.
 - **The running clock.** One clock runs at a time: starting one stops and
   logs the one running, and says so (a check-in's clock card warns first:
-  "Starting it stops Reading at 42m."). Its strip sits above the tab bar on
-  a phone, at the top on a page with its own bottom bar, and sticky at the
-  top of the content column on desktop; it hides on its own tracker's page.
+  "Starting it stops Reading at 42m."). Its strip sits at the bottom on a
+  phone, on the bottom bar, whichever that is: the tab bar, or a page's own
+  foot (a tracker's, a challenge's), which grows by the strip's height so
+  the strip lies over that room; it is sticky at the top of the content
+  column on desktop; it hides on its own tracker's page. (It was at the top
+  on a page with its own foot until 2027-01-01, which moved Stop from one
+  end of the screen to the other between Trackers and a tracker's page.)
   A clock in a group's space stays on this device ("Only on this device"). Stop
   says what it logged ("Logged 42m of Reading").
 - **A time tracker.** Under the head, the clock running here (Discard, with
@@ -2328,7 +2394,15 @@ Just you).
     button, with why over it ("Read only. You can keep 10 active trackers
     without supporting the app, the oldest first. Archive older ones to use
     this one."). Its figures, history, settings and More stay. No check-in
-    asks about it, and a connected one stops counting.
+    asks about it, and a connected one stops counting. Every tile says it: a
+    phone's half tile, which draws no meta, says "Read only" under its
+    figure (it said nothing until 2027-01-01).
+  - **Trackers says why once**, over the trackers of either view, while any
+    are past the limit: "3 trackers are read only. You can keep 10 active
+    trackers without supporting the app, the oldest first. Archive older
+    ones to use them." with Support the app (`limits.js#pastLimitWords`;
+    beside the words from 1000px). Not while searching, and not on a custom
+    board, which says its own.
   - **A custom board past the limit** reads "View only." with the same button,
     and has no Add, Arrange or Edit. New board's sheet says there is no room in
     place of the form.
@@ -2424,7 +2498,8 @@ Just you).
   - **A tracker** is someone else's tracker's page for every tracker, the
     owner's own included, and `/history` draws the same page. The eyebrow is
     "Mira Okafor’s tracker" (the handle when there is no name, "Tracker"
-    until the profile answers); no Track this too or its note, no More.
+    until the profile answers); no Track this too or its note, no More. Its
+    head says the figure its link's card says (§10.56).
   - **A challenge** shows its hero, Standings, the people it invites (and
     "This challenge is invite only…", the one line a visitor's choice turns
     on) and its notes, with no Share (it posts), More, foot, Invite, note
@@ -2574,7 +2649,13 @@ Just you).
   - **Off your profile** (`visibility: unlisted`): kept off feeds and your
     public profile. Say honestly that the record can still be looked up.
   - **A private space**: only members can ask for it; always followed by the
-    not-encrypted sentence (wording: decision D-8).
+    not-encrypted sentence (wording: decision D-8). Where a space is chosen,
+    made or written to, the sentence follows the words in view. Where a
+    screen only shows something from a space and offers none (Friends'
+    groups strip, Home's challenge card, the list of private groups), the
+    note is one line with the lock, and a press on it opens the sentence
+    under it (`PrivacyNote`'s `fold`, §10.56): five lines above Friends'
+    first card said nothing the page could act on.
 - One privacy sentence per screen at most, where the decision is made or the
   data is shown ("Mood is off your profile. The rest is public.").
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
@@ -3565,8 +3646,10 @@ accessibility, product and privacy, a first-time user) led to:
       a stale sheet is refused by `swapRecord` and says to try again.
 35. **Scroll edges** (§5 "Scroll edges"; not drawn). The artboards draw
     every screen at its top with nothing cut, so where a page runs on
-    under a bar, or a box scrolls, the fades and the flow's arrow are this
-    spec's. The arrow is a pointer's shortcut: it is `aria-hidden` and out
+    under a bar, or a box scrolls, the fades and the arrow are this
+    spec's. The arrow was a 44px round button floating above the bar until
+    2027-01-01; it sat on whatever was there (a colour swatch, a field), so
+    it is a tab on the bar's edge now. The arrow is a pointer's shortcut: it is `aria-hidden` and out
     of the tab order, since a keyboard scrolls with focus and a screen
     reader reads on, and it never takes focus when pressed. The sidebar
     and the popups that drop over the page (a search's results, the
@@ -4061,3 +4144,70 @@ accessibility, product and privacy, a first-time user) led to:
       boards' (D-4), reached through Keep on a board.
     - **The words** have had no owner review beyond the mock-up's.
     - **Not in the iOS app** (iOS spec 00, I-149).
+56. **The consistency pass of 2027-01-01** (an audit of every screen in both
+    themes and sizes with the harness's sample accounts; its 3 High and 16
+    Medium findings, mended in one branch). None of it is drawn. Where it
+    departs from an artboard the build wins until the owner says otherwise.
+    - **Scroll hints** (§5 "Scroll edges"): a page's own bar that hides most
+      of the page shows the arrow too (a tracker's, a challenge's); the
+      arrow is a tab on the bar's edge, no longer a round button floating
+      over the page; the log sheet's privacy sentence stays over its
+      buttons.
+    - **Contrast** (§3.1, §3.3): a `--sunken` card wears a hairline where
+      its fill is within a hair of its ground (the desktop canvas, dark); a
+      custom colour too near the page is drawn a shade off it in that theme.
+      The Support card and the Support sheet's panel (§10.52), built the
+      same day on another branch, take the hairline too.
+    - **Layout** (§4.2, §3.4): Trackers' header is one measure in both
+      views; desktop sub-pages of rows share one column at the page's left
+      edge (they were centred, 136px to the right of the place they were
+      opened from); titles go by how far in a page is. Against the
+      artboards: D7 and DD4 drew a flow's step at 32 and 36 (it is the page
+      title, 34 and 42), D13 a challenge's title at a place's 34 on a phone
+      (it is a tracker's 28), D16 your name at the sheet's 26 (28).
+    - **A tracker's row** (§5 `TrackerRow`): the undone yes/no is the tint
+      pill with its check and done fills with the solid (D4 drew undone as
+      a white outlined pill and done as the tint, so done looked like an
+      action still to take); Home and Trackers word the button alike; the
+      tracker's emoji leads Home's hero chips, the week's ledger rows, the
+      check-in's queue, first run's picks and a board tile's name (dots,
+      squares or nothing before); one group heading in both Trackers views.
+    - **Primitives** (§5 "Actions", "Cards"): one label per button size
+      (the artboards drew a secondary's at 18/700 beside a primary's
+      20/800); the minus and plus at 48px off a card and 56px on it (they
+      were 48 outlined, 52 filled and 56); a pick's height and radius from
+      the control beside it; the filled and outlined card rule, under which
+      You's badges row and New tracker's From another app are filled.
+    - **The running clock's strip** (§5) is at the bottom on a phone on a
+      page with its own foot too.
+    - **Someone else's tracker's head** says what its tile on their profile
+      and its link preview's card say, from the same place: their public
+      entries this week in the index (`friendsProfile.js#trackerHead`,
+      `hooks/usePeopleWeek.js`): "This week" over "32.1 km", "Average this
+      week" over "7h 20m", a project's "5 of 9 steps" from its record; a
+      notes tracker quotes its latest note at the head of the panel. Only a
+      Public tracker reads them, so one off their profile or in a space
+      says how it is set up and nothing else, as before. The figure's place
+      is held while they load, four seconds at most; an index that is dark
+      or has nothing leaves the head as it was. No pace (§10.33), no
+      history, no route (§10.31). What it leaves open: the figure is this
+      week's alone, so a tracker logged last month has none (its tile says
+      "last logged" only inside the week the index answers with); a month
+      or a chart of someone else's entries would mean reading their whole
+      repo, which the page does only for a tracker with metrics.
+    - **The folded space note** (§7): on a screen that only shows something
+      from a space the not-encrypted sentence is a press away, under the
+      words that say it is a space. This is the one place the pass loosens
+      a rule the owner set ("always followed by"), so it is the first to
+      take back if the owner reads it otherwise: drop `fold` at its three
+      callers (`friends/GroupsStrip.jsx`, `home/HomeChallenge.jsx`,
+      `groups/Groups.jsx`). Nothing that offers, makes or writes to a space
+      folds it.
+    - **Read only past the limit** (§6 "Free limits"): every tile says it,
+      and Trackers says why once. The audit asked for a lock or a quieter
+      fill on the tile; the limits' own rule ("no colour, lock or badge
+      marks it") stands, so it is words.
+    - **In the iOS app**: the near-page custom colour, "Done 07:12" and
+      Home's button word are carried, and the new sentence over Trackers is
+      in its core with nothing drawing it yet; the rest is web only (iOS
+      spec 00, I-150).

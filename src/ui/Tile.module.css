@@ -119,6 +119,15 @@
   min-width: 0;
 }
 
+/* The tracker's emoji leading its name: held to the name's first line. */
+.mark {
+  flex: none;
+  align-self: flex-start;
+  height: var(--title-lh);
+  display: inline-flex;
+  align-items: center;
+}
+
 .title,
 .titleLink {
   font-size: var(--fs-row-sm);
@@ -173,8 +182,10 @@
   color: var(--l-ink);
 }
 
+/* The meta takes what the name leaves (never less than its longest word), so
+   beside a name too long for the row its words wrap before the name's do. */
 .meta {
-  flex: none;
+  flex: 1 1 0%;
   max-width: 60%;
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);

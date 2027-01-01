@@ -175,7 +175,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 319 rulings (§7, C-1 to C-319). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-320, and a new question I-150.
+   free number, C-320, and a new question I-151.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2164,7 +2164,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 146 (I-1 to I-146), each with its options, the
+`00-conventions.md` §8 lists 150 (I-1 to I-150), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2176,6 +2176,19 @@ run's private space) and I-17, I-18, I-20 and I-96 (the Apple Intelligence extra
 C-311 to C-316, the same way. Everything else
 stands on its default until you answer. These matter most:
 
+- **I-150 What the web's consistency pass changed in how things are drawn**
+  (web plan P7.10, 2027-01-01): an audit of the web's screens, and twelve
+  drawings changed there that the app doesn't have: a yes/no's row button,
+  the tracker's emoji in Home's chips, the week's rows, the iPad check-in's
+  queue, first run's picks and board tiles, titles sized by how far in a
+  page is, a sunken card's hairline, one label per button size, the minus
+  and plus and the quick picks, filled and outlined cards, the running
+  clock's strip on a page with its own foot, the scroll arrow, someone
+  else's tracker's head, the not-encrypted sentence a press away where a
+  space is only shown, and Read only on a board's tiles with one sentence
+  over Trackers. Not carried: each is a view's drawing, to be built and
+  seen on a Mac. What it changed in rules and words is carried, in the
+  package.
 - **I-146 The Support card, the sheet's pitch and a badge that is a mark**
   (web plan P18.8, D-47, 2027-01-01): on the web someone who isn't a
   supporter has a Support card on You and Settings, the sheet shows what is
@@ -3705,3 +3718,25 @@ What the research could not confirm without Xcode, and what the build found:
   - Not in this: the badge beside your name (I-144) and Notifications from Home's bell (I-145), which are still the
     owner's to ask for.
   - The next free numbers, with what `main` had taken meanwhile: C-320 and I-150.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's consistency pass (web plan P7.10, web spec §10.56):
+  - The owner asked for a design audit of the web across its screens, then for its High and Medium findings to be
+    mended. 19 were, on the web.
+  - Carried, in TrackerKit: a custom colour too near the page is drawn a shade off it in that theme
+    (`CustomColor.swift`, rule 6, with `heldLight` and `heldDark`; `custom-colours.json`); a finished check-in's
+    group on Trackers reads `Done 07:12` in the board as in the list (`TrackersBoard`); Home's row button takes
+    `OneTap.sheetWord`'s word, as Trackers' does (`HomeTodaySections.swift`, `OneTapButton.swift`); and
+    `LimitsWords.pastLimit(_:)`, the sentence the web says over Trackers past the free limit, held by a new
+    `pastLimit` row of `limits.json`. Nothing in the app draws that sentence yet.
+  - Ported as numbers alone, after `ContrastTests` and `DesignMetricsTests` caught them missing from the tables:
+    `NeutralTokens.sunkenEdge` (`--sunken-edge`), `DesignMetrics.Space.subMax` (`--sub-max`) and
+    `DesignMetrics.hintW`, `hintH` (`--hint-w`, `--hint-h`). No view reads them.
+  - Not carried: twelve drawings, listed in I-150 (default: left as they are until they can be built and seen on a
+    Mac). 11 §2.7 says the web's strip no longer goes to the top on a page with its own foot; 10 has the three
+    tokens' rows.
+  - Checked on Linux: `swift test --package-path ios/Packages/TrackerKit`, the whole suite, passing but the four
+    `TypedNumberTests` checks that fail on Linux only. `OneTapButton.swift`, `HomeTodaySections.swift` and
+    `GalleryTiles.swift` were only parsed (`swiftc -frontend -parse`): not built, not run, not seen. To look at on a
+    Mac: Home's rows for a rating and a notes tracker (the button says Rate, Note, and is named "Rate Mood"), a
+    counter that adds 250 (`+250`), and the board's group heading once a check-in is done.
+  - `export-trackerkit-data.mjs` and `export-tokens.mjs` were run (`limits.json`, `custom-colours.json`,
+    `NeutralTokens.swift` written). The next free numbers: C-320 and I-151.

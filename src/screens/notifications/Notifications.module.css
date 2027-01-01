@@ -6,12 +6,6 @@
  * New in ink; no wash, so a run of new lines reads as one list. On desktop a
  * 680px column with each day a surface panel.
  */
-.column {
-  width: 100%;
-  max-width: calc(680px + 2 * var(--main-pad));
-  margin: 0 auto;
-}
-
 .days {
   display: flex;
   flex-direction: column;

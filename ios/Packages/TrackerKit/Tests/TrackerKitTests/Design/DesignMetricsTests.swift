@@ -34,6 +34,7 @@ struct DesignMetricsTests {
         "--s-5": M.Space.s5, "--s-6": M.Space.s6, "--s-7": M.Space.s7, "--s-8": M.Space.s8,
         "--s-10": M.Space.s10, "--s-12": M.Space.s12, "--s-14": M.Space.s14, "--s-16": M.Space.s16,
         "--gutter": M.Space.gutter, "--gutter-title": M.Space.gutterTitle, "--content-max": M.Space.contentMax,
+        "--sub-max": M.Space.subMax, "--hint-w": M.hintW, "--hint-h": M.hintH,
         "--target": M.Size.target, "--button-h": M.Size.buttonH, "--button-h-panel": M.Size.buttonHPanel,
         "--button-h-sm": M.Size.buttonHSmall, "--field-h": M.Size.fieldH, "--row-h-min": M.Size.rowHMin,
         "--row-h": M.Size.rowH, "--chip-h": M.Size.chipH, "--cell": M.Size.cell, "--swatch": M.Size.swatch,

@@ -11,7 +11,7 @@
 //
 //   normalizeHex(v)     '#RRGGBB', or null for anything that isn't a hex colour
 //   isCustomColor(v)    true for a hex
-//   customRoles(hex)    { hex, solid, nudged, onDark, light: { role: css }, dark: { role: css } }
+//   customRoles(hex)    { hex, solid, nudged, onDark, held, light: { role: css }, dark: { role: css } }
 //   customCss(hex)      the two rules that give [data-label="#RRGGBB"] its --l-* roles
 //   hexToHsv, hsvToHex  the colour sheet's field and hue slider
 //
@@ -37,6 +37,17 @@
 //    lifted toward white until they show there, in both themes at once.
 // 5. A solid that doesn't show against the page gets an inner ring: a darker
 //    shade in light (as mustard has), a stronger white in dark.
+// 6. A solid too near the page to be a fill on it at all (near white in
+//    light, near black in dark: a head that is the page, a button that is
+//    an outline, a logged day paler than an empty one) is drawn a shade off
+//    the page in that theme, and every role above is then worked out from
+//    that shade. A solid stands off a ground by lightness (SOLID_SHOWS) or
+//    by hue (a channel SOLID_HUE away: a pale yellow is no lighter than a
+//    cream, and shows), and is held off the page, the surface and the
+//    canvas alike. A held colour has next to no hue, so its words on the
+//    tint at 4.6:1 would be the grey of something switched off: they are
+//    as strong as the grey label's own (HELD_WORDS). The other theme draws
+//    the colour as picked.
 //
 // Pure: no imports, no DOM. The numbers below are copies of tokens (named
 // beside each), since a pure module can't read CSS; check-tokens.mjs fails
@@ -104,6 +115,16 @@ const UI = 3
 // under the faintest label's (mustard's in light, slate's in dark;
 // scripts/design/check-tokens.mjs holds every swept colour to these).
 export const TINT_SHOWS = { light: 1.12, dark: 1.25 }
+// How far a solid stands off the page, the surface and the canvas, so a
+// fill of it is a fill (rule 6). More in dark, where a near-black step is
+// harder to see.
+export const SOLID_SHOWS = { light: 1.25, dark: 1.5 }
+// Or how far its furthest channel is from the ground's, of 255: a colour
+// that far off is told from the page by its hue.
+export const SOLID_HUE = 48
+// The words on the tint of a colour held off the page: a hair under the grey
+// label's own on its tint (--grey-ink on --grey-tint, 7.65:1 in light).
+export const HELD_WORDS = 7.6
 
 /* -------------------------------------------------------------- colour maths */
 
@@ -177,7 +198,19 @@ function solidOf(picked) {
   return shift(lighter, picked) < shift(darker, picked) ? { solid: lighter, on: INK, nudged: true } : { solid: darker, on: WHITE, nudged: true }
 }
 
-// The roles that are the same in both themes.
+// Rule 6: the solid a theme draws. One too near that theme's page moves
+// away from it (darker in light, lighter in dark) until it shows, and the
+// words on it are read again for the shade it lands on.
+function shownSolid(picked, on, theme) {
+  const t = THEMES[theme]
+  const shows = (c) => [t.page, t.surface, t.canvas].every((bg) => contrast(c, bg) >= SOLID_SHOWS[theme] || shift(c, bg) >= SOLID_HUE)
+  if (shows(picked)) return { solid: picked, on, held: false }
+  const moved = solidOf(toward(picked, theme === 'light' ? INK : WHITE, shows, { start: 0.01, step: 0.01 }))
+  return { solid: moved.solid, on: moved.on, held: true }
+}
+
+// The roles worked out from the solid alone (the same in both themes for a
+// colour both draw as picked).
 function shared(solid, on) {
   const dark = on === WHITE // white words: a dark solid
   // A hint on the solid: the words, a touch toward the solid.
@@ -204,13 +237,13 @@ function shared(solid, on) {
   }
 }
 
-function lightRoles(solid) {
+function lightRoles(solid, held = false) {
   const t = THEMES.light
   const readsOn = (bg) => (c) => contrast(c, bg) >= TEXT
   const pale = toward(solid, t.page, (c) => [t.ink, t.ink2, t.dim].every((x) => contrast(x, c) >= TEXT), { start: 0.84 })
   // A near-white colour's tint would be the page itself: a shade darker, so its tile shows.
   const tint = contrast(pale, t.page) >= TINT_SHOWS.light ? pale : toward(pale, INK, (c) => contrast(c, t.page) >= TINT_SHOWS.light, { start: 0.01, step: 0.01 })
-  const ink = toward(solid, INK, (c) => contrast(c, tint) >= LABEL_TEXT)
+  const ink = toward(solid, INK, (c) => contrast(c, tint) >= (held ? HELD_WORDS : LABEL_TEXT))
   const mark = toward(solid, INK, (c) => [tint, t.page, t.surface, t.canvas].every((bg) => contrast(c, bg) >= UI))
   const shows = [t.page, t.surface, t.canvas].every((bg) => contrast(solid, bg) >= UI)
   // A pale solid: a darker ring of its own hue (the mustard outline). A
@@ -232,12 +265,12 @@ function lightRoles(solid) {
   }
 }
 
-function darkRoles(solid) {
+function darkRoles(solid, held = false) {
   const t = THEMES.dark
   const deep = toward(solid, t.page, (c) => [t.ink, t.ink2, t.dim].every((x) => contrast(x, c) >= TEXT), { start: 0.8 })
   // A near-black colour's tint would be the page itself: a shade lighter, so its tile shows.
   const tint = contrast(deep, t.page) >= TINT_SHOWS.dark ? deep : toward(deep, WHITE, (c) => contrast(c, t.page) >= TINT_SHOWS.dark, { start: 0.01, step: 0.01 })
-  const ink = toward(solid, WHITE, (c) => contrast(c, tint) >= LABEL_TEXT, { start: 0.5 })
+  const ink = toward(solid, WHITE, (c) => contrast(c, tint) >= (held ? HELD_WORDS : LABEL_TEXT), { start: 0.5 })
   const mark = toward(solid, WHITE, (c) => [tint, t.page, t.surface, t.canvas].every((bg) => contrast(c, bg) >= UI))
   // Every solid wears the white inner ring in dark; one that still doesn't
   // show against the page wears it stronger.
@@ -263,10 +296,14 @@ const CACHE_MAX = 400
  *
  * @param {string} color  a hex colour (any form normalizeHex takes)
  * @returns {{ hex: string, solid: string, nudged: boolean, onDark: boolean,
+ *   held: { light: boolean, dark: boolean },
  *   light: Record<string, string>, dark: Record<string, string> } | null}
- *   `hex` the colour as picked, `solid` as drawn, `nudged` when the two
- *   differ, `onDark` when its words are white; `light` and `dark` each hold
- *   every role in ROLE_NAMES as a CSS colour. null for anything but a hex.
+ *   `hex` the colour as picked, `solid` as drawn where it shows, `nudged`
+ *   when the two differ, `onDark` when its words are white, `held` the
+ *   themes that draw it a shade off their page (rule 6: there
+ *   `light.solid` or `dark.solid` is that shade); `light` and `dark` each
+ *   hold every role in ROLE_NAMES as a CSS colour. null for anything but a
+ *   hex.
  */
 export function customRoles(color) {
   const hex = normalizeHex(color)
@@ -274,16 +311,18 @@ export function customRoles(color) {
   const hit = cache.get(hex)
   if (hit) return hit
   const { solid, on, nudged } = solidOf(parse(hex))
-  const both = shared(solid, on)
-  const light = lightRoles(solid)
-  const dark = darkRoles(solid)
+  const inLight = shownSolid(solid, on, 'light')
+  const inDark = shownSolid(solid, on, 'dark')
+  const light = lightRoles(inLight.solid, inLight.held)
+  const dark = darkRoles(inDark.solid, inDark.held)
   const out = {
     hex,
-    solid: both.solid,
+    solid: toHex(solid),
     nudged,
     onDark: on === WHITE,
-    light: { ...both, ...light },
-    dark: { ...both, 'on-white': light['on-white'], ...dark },
+    held: { light: inLight.held, dark: inDark.held },
+    light: { ...shared(inLight.solid, inLight.on), ...light },
+    dark: { ...shared(inDark.solid, inDark.on), 'on-white': light['on-white'], ...dark },
   }
   // A drag across the colour sheet's field asks for hundreds of colours, and
   // the share card takes any from a URL: keep the last few hundred, not all.

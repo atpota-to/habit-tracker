@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import useLayoutEffect from './useIsoLayoutEffect.js'
+import Emoji from './Emoji.jsx'
 import LinkOrButton from './LinkOrButton.jsx'
 import PrivacyNote from './PrivacyNote.jsx'
 import { Icons } from './icons.jsx'
@@ -99,7 +100,9 @@ function Cell({ cell, words }) {
  *   groups       [{ id, title, rows: [row] }]: one tbody each, with a
  *                group header row ("Evening check-in", a th with
  *                scope="rowgroup": it heads the rows of its tbody)
- *   row          { id, name, color, offProfile?, href?, cells, summary };
+ *   row          { id, name, color, emoji?, offProfile?, href?, cells, summary }
+ *                (the tracker's emoji leads its name, D-37; its label's dot
+ *                where none is given);
  *                with href the name is a link whose hit area fills the
  *                row pitch (37px: see README, Known gaps)
  *   cells        one per day, each a string (the value on the tint) or
@@ -192,7 +195,7 @@ export default function Ledger({
               {g.rows.map((r) => {
                 const name = (
                   <>
-                    <span className={s.dot} aria-hidden="true" />
+                    {r.emoji ? <Emoji size={15} className={s.emoji}>{r.emoji}</Emoji> : <span className={s.dot} aria-hidden="true" />}
                     <span className={s.nameText}>
                       <Spoken text={r.name} more={r.offProfile ? words.offProfile : null} />
                     </span>

@@ -232,6 +232,12 @@
   background: var(--l-dot);
 }
 
+/* The tracker's emoji in the dot's place: its box is wider than the dot, so
+   it sits 2px further out to keep the chip's words where they were. */
+.chipEmoji {
+  margin-left: -2px;
+}
+
 .start {
   position: relative;
   isolation: isolate;
