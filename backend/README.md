@@ -25,7 +25,7 @@ All under the deployment origin (rewrites in `vercel.json`):
 | `/oauth/login?handle=<h>&redirect_uri=<frontend>` | GET | Start the flow; redirects to the PDS authorize URL (or answers `{ authUrl }` for `Accept: application/json`). Round-trips `redirect_uri` via `state`. |
 | `/oauth/callback` | GET | PDS redirects here; exchanges the code, stores the session, mints a frontend token, redirects to the frontend (or the native app) with `?session=<token>&did=<did>`. |
 | `/oauth/step-up` | POST (`Authorization: Bearer`) | `{ collections, redirect_uri }` → `{ authUrl }`: sign in again with write access to more collections. |
-| `/oauth/session` | GET (`Authorization: Bearer <token>`) | `{ success, authenticated, oauthSessionMissing, user:{ did, handle, ... } }`. |
+| `/oauth/session` | GET (`Authorization: Bearer <token>`) | `{ success, authenticated, oauthSessionMissing, capabilities, grants, issuer, pds, user:{ did, handle, ... } }`. `issuer` is the server the account signed in at; `pds` the https address its writes go to, where its own public records can be read with no sign-in. Either is `null` when it can't be read. |
 | `/oauth/proxy` | POST (`Authorization: Bearer`, `X-XRPC-Method: <nsid>`, optional `X-Atproto-Proxy`) | Executes the XRPC method against the user's PDS; `{ success, data }`. |
 | `/oauth/upload-blob` | POST (`Authorization: Bearer`) | `{ blob:<base64>, encoding }` → uploads, returns the blob ref. |
 | `/oauth/logout` | POST (`Authorization: Bearer`) | Revokes tokens with the PDS and deletes the session(s). |

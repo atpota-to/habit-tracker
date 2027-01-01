@@ -1112,12 +1112,14 @@ Header `Authorization: Bearer <token>`. Only GET (else `405 { success:false, err
 | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', authenticated:false, code:'VALIDATION_TRANSIENT_ERROR' }` |
 | 401 | `{ success:false, error:'Invalid or expired session', authenticated:false, code:'FRONTEND_SESSION_INVALID' }` |
 | 401 | the same with `code:'DATA_DELETED'`: the account's data was deleted, from any device, up to a year ago. The app empties this device of it (`AuthSession.letGo(of:)`), at launch, at `revalidate`, at a switch and at `checkAccounts`; any 401 elsewhere is asked about once here |
-| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, issuer?: <the sign-in's host>, capabilities: { spaces: bool, accountDeletion: bool, groups: bool, groupHost: string \| null, groupGrant: bool, groupNotify: bool }, grants: { scope, generic, anyCollection, collections, missingAppCollections, images } \| null, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
+| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, issuer?: <the sign-in's host>, pds: <the https origin the account's writes go to> \| null, capabilities: { spaces: bool, accountDeletion: bool, groups: bool, groupHost: string \| null, groupGrant: bool, groupNotify: bool }, grants: { scope, generic, anyCollection, collections, missingAppCollections, images } \| null, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
 | 500 | `{ success:false, error, authenticated:false }` |
 
 An answer with no boolean `authenticated` (a page in front of the server) is no
 answer: nobody is signed out by it. `accountDeletion` is true once `sql/028` is
 applied, and Delete account asks for it afresh at its confirmation.
+`pds` is for the web, which reads the account's own public records there; the
+app doesn't read it (`SessionResponse` ignores a key it doesn't name).
 
 Of Atmosphere Groups (D-34): `groups` is whether this server has them on,
 `groupHost` the host New group starts groups on (null: none, joining only), and

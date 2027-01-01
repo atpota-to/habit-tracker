@@ -680,7 +680,7 @@ token.
 
 | Endpoint | Gains |
 |---|---|
-| `/oauth/session` | `capabilities.accountDeletion`: `true` once 028 has been run (the session's row has its column), `false` before: an app would delete every record, and then our part would fail for good; `issuer` (the token's `iss`; §12); 401 `DATA_DELETED` with `authenticated: false` for a marked session (an older app reads it as one that ran out) |
+| `/oauth/session` | `capabilities.accountDeletion`: `true` once 028 has been run (the session's row has its column), `false` before: an app would delete every record, and then our part would fail for good; `issuer` (the token's `iss`; §12), beside which it says `pds` (the token's `aud`, where the account's records are; nothing here reads it); 401 `DATA_DELETED` with `authenticated: false` for a marked session (an older app reads it as one that ran out) |
 | `/oauth/proxy` | on every repo or space write, beside `data` or `error`: `"limit": { "limit": 5000, "remaining": 612, "resetIn": 1840 }`, from the host's `RateLimit-*` headers. `resetIn` is seconds, `RateLimit-Reset` less the same answer's `Date`, so no clock is trusted. A 429 also has `retryAfter` (seconds, from `Retry-After`, else `resetIn`, else 60) |
 | `/api/stripe/status` | `billing`: every row not over, **in any environment** (a reviewer's Sandbox purchase too), `[{ "provider": "stripe" \| "apple" \| "patreon", "renews": true \| false \| null, "until": "2027-03-03T…" \| null }]`. Not over: `active`, `grace` or `billing_retry`, and no more than 60 days past its date |
 | `/api/appstore/verify` | takes `claim: true`; answers `unclaimed: true` (§9.6) |

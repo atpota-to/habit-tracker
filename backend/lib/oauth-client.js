@@ -28,8 +28,6 @@ const oauthSessionCache = new TtlCache({ ttlMs: OAUTH_SESSION_CACHE_TTL_MS, max:
 // instances catch up within the TTL, and a stale "allowed" only lets a write
 // reach the PDS, which checks the real token anyway.
 const grantedScopeCache = new TtlCache({ ttlMs: OAUTH_SESSION_CACHE_TTL_MS, max: 2000 });
-// The same, for the server that issued the token (/oauth/session's `issuer`).
-const issuerCache = new TtlCache({ ttlMs: OAUTH_SESSION_CACHE_TTL_MS, max: 2000 });
 
 // Private JWK parameters that must NEVER appear in a published (public) JWKS.
 // Covers EC/RSA private components and the symmetric secret. See getJWKS().
@@ -50,6 +48,16 @@ function sanitizeJwks(jwks) {
     return pub;
   });
   return { keys };
+}
+
+/** A host's address as a browser can ask it, from a token's `aud`: an https origin, or null. */
+function webOrigin(address) {
+  try {
+    const url = new URL(address);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.origin : null;
+  } catch {
+    return null;
+  }
 }
 
 class OAuthClientWrapper {
@@ -346,7 +354,6 @@ class OAuthClientWrapper {
   evictSession(userDID) {
     oauthSessionCache.delete(userDID);
     grantedScopeCache.delete(userDID);
-    issuerCache.delete(userDID);
   }
 
   /**
@@ -355,47 +362,40 @@ class OAuthClientWrapper {
    * caller already restored it.
    */
   async grantedScope(userDID, session = null) {
-    const cached = grantedScopeCache.get(userDID);
-    if (cached) return cached;
-    try {
-      const s = session || (await this.restoreSession(userDID));
-      if (!s || typeof s.getTokenInfo !== 'function') return null;
-      const info = await s.getTokenInfo(false);
-      const scope = typeof info?.scope === 'string' ? info.scope : null;
-      if (scope) grantedScopeCache.set(userDID, scope);
-      if (typeof info?.iss === 'string') issuerCache.set(userDID, info.iss);
-      return scope;
-    } catch (error) {
-      console.warn(`⚠️ [OAuth Client] Can't read the granted scope for ${userDID}:`, error.message);
-      return null;
-    }
+    return grantedScopeCache.get(userDID) || (await this.signInOf(userDID, session)).scope;
   }
 
   /**
-   * The server that issued a DID's tokens (the token set's `iss`, no refresh),
-   * or null: the host whose page deletes the whole account
-   * (docs/design/account-deletion.md §12).
+   * What a DID's stored tokens say of its sign-in (no refresh), for
+   * /oauth/session: `scope`, what was granted; `issuer`, the server that
+   * issued them, whose page deletes the whole account
+   * (docs/design/account-deletion.md §12); `pds`, the address every write goes
+   * to (their `aud`). Each is null when it can't be read, or for `pds` when a
+   * browser couldn't ask it. Never the tokens.
+   *
+   * Read from the store at every call, never kept: the app reads the account's
+   * records at `pds`, and the address from before it moved would answer with
+   * an old copy of them.
    */
-  async issuerOf(userDID, session = null) {
-    const cached = issuerCache.get(userDID);
-    if (cached) return cached;
+  async signInOf(userDID, session = null) {
+    let info = null;
     try {
       const s = session || (await this.restoreSession(userDID));
-      if (!s || typeof s.getTokenInfo !== 'function') return null;
-      const info = await s.getTokenInfo(false);
-      const iss = typeof info?.iss === 'string' ? info.iss : null;
-      if (iss) issuerCache.set(userDID, iss);
-      return iss;
+      if (s && typeof s.getTokenInfo === 'function') info = await s.getTokenInfo(false);
     } catch (error) {
-      console.warn(`⚠️ [OAuth Client] Can't read the issuer for ${userDID}:`, error.message);
-      return null;
+      console.warn(`⚠️ [OAuth Client] Can't read the stored sign-in of ${userDID}:`, error.message);
     }
+    if (typeof info?.scope === 'string' && info.scope) grantedScopeCache.set(userDID, info.scope);
+    return {
+      scope: grantedScopeCache.get(userDID) || null,
+      issuer: typeof info?.iss === 'string' ? info.iss : null,
+      pds: webOrigin(info?.aud),
+    };
   }
 
   /** Forget a DID's cached grant (a new sign-in replaced it). */
   forgetGrant(userDID) {
     grantedScopeCache.delete(userDID);
-    issuerCache.delete(userDID);
   }
 
   /**

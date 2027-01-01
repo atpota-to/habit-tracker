@@ -13,8 +13,9 @@
  * itself; tokens near their end, past it or refused by the host are refreshed
  * once and every read is answered; no refresh token is ever spent twice; a
  * sign-out and a deletion wait for a refresh under way and give back what it
- * got; a group's sessions go by the same rules; and the library is the
- * version this was written against, or the server doesn't start.
+ * got; a group's sessions go by the same rules; /oauth/session says where the
+ * account's writes go as the row has it now; and the library is the version
+ * this was written against, or the server doesn't start.
  */
 
 import Module, { createRequire } from 'node:module';
@@ -151,18 +152,19 @@ function copy(w, more = {}) {
     return Object.hasOwn(stubs, name) ? stubs[name] : original.call(this, request, ...rest);
   };
   try {
-    return { proxy: require('../api/oauth/proxy.js'), client: require('../lib/oauth-client.js'), groups: require('../lib/group-oauth.js') };
+    return { proxy: require('../api/oauth/proxy.js'), session: require('../api/oauth/session.js'), client: require('../lib/oauth-client.js'), groups: require('../lib/group-oauth.js') };
   } finally {
     Module._load = original;
   }
 }
 
-/** A read through the proxy, as the app makes it; its status. */
-async function read(server, did = ANN) {
+async function get(handler, did, { headers = {}, query = {} } = {}) {
   const res = { statusCode: 200, setHeader: () => res, status: (c) => { res.statusCode = c; return res; }, json: (b) => { res.body = b; return res; }, end: () => res };
-  await server.proxy({ method: 'GET', headers: { authorization: `Bearer ${did}`, 'x-xrpc-method': 'com.atproto.repo.listRecords' }, query: { repo: did, collection: 'app.ethogram.entry' } }, res);
+  await handler({ method: 'GET', headers: { authorization: `Bearer ${did}`, ...headers }, query }, res);
   return res;
 }
+/** A read through the proxy, as the app makes it. */
+const read = (server, did = ANN) => get(server.proxy, did, { headers: { 'x-xrpc-method': 'com.atproto.repo.listRecords' }, query: { repo: did, collection: 'app.ethogram.entry' } });
 const COPIES = 3;
 const READS = 12;
 const copies = (w) => Array.from({ length: COPIES }, () => copy(w));
@@ -192,6 +194,36 @@ await group('a session held here does nothing once its row is gone', async () =>
   // A row that is someone else's, or that can't be read: the library's own refusal.
   const odd = world({ [ANN]: { sub: BEN, left: 50 * MINUTE } });
   ok((await thrown(async () => (await copy(odd).client.ensureInitialized()).sessionGetter.getSession(ANN))) instanceof Error && odd.asked === 0, 'tokens that name another account are refused');
+});
+
+await group('/oauth/session: the address of the account\'s host, as its row has it now', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response('{}', { status: 502 }); // no profile
+  try {
+    const w = world({ [ANN]: { sub: ANN, left: 50 * MINUTE } });
+    const server = copy(w);
+    const { tokenSet } = w.rows.get(ANN);
+    const pds = async () => {
+      const { statusCode, body } = await get(server.session, ANN);
+      ok(statusCode === 200 && body.authenticated === true && body.oauthSessionMissing === false && Object.hasOwn(body, 'pds'), 'signed in, and it says');
+      ok(!/(at|rt)\/did/.test(JSON.stringify(body)), 'and never a token');
+      return body.pds;
+    };
+    ok(await pds() === HOST, 'an https origin with no slash at the end, to put a path after');
+    // The session is held here now. They sign in again elsewhere, at a new host.
+    for (const [aud, says] of [
+      ['https://new.example/', 'https://new.example'], ['https://home.example:8443/', 'https://home.example:8443'], ['http://localhost:2583/', null],
+      ['https://a:b@new.example/', null], ['did:web:new.example', null], ['', null], [undefined, null],
+    ]) {
+      w.rows.get(ANN).tokenSet = { ...tokenSet, aud };
+      const said = await pds();
+      ok(said === says, `${aud}: ${said}`);
+    }
+    w.rows.delete(ANN);
+    ok((await get(server.session, ANN)).body.pds === null, 'no row: null');
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 /* ── Refreshing ──────────────────────────────────────────────────────────── */

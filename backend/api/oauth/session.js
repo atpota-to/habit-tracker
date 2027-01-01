@@ -152,14 +152,11 @@ module.exports = async (req, res) => {
     }
 
     // What this session may write, read from its token (no refresh), so the
-    // frontend can ask for more before a write fails rather than after.
-    let grants = null;
-    let issuer = null;
-    if (oauthSession) {
-      const granted = await oauthClient.grantedScope(userDid, oauthSession);
-      if (granted) grants = { scope: granted, ...scopes.describeGrant(granted) };
-      issuer = await oauthClient.issuerOf(userDid, oauthSession);
-    } else {
+    // frontend can ask for more before a write fails rather than after; the
+    // server that issued it; and the address of the account's host.
+    const signIn = oauthSession ? await oauthClient.signInOf(userDid, oauthSession) : null;
+    const grants = signIn?.scope ? { scope: signIn.scope, ...scopes.describeGrant(signIn.scope) } : null;
+    if (!oauthSession) {
       console.warn(`⚠️ [Session] No OAuth session available for ${userDid} - returning basic session info`);
     }
 
@@ -219,7 +216,12 @@ module.exports = async (req, res) => {
       // unknown).
       grants,
       // The server that issued the sign-in, or null when it couldn't be read.
-      issuer,
+      issuer: signIn?.issuer ?? null,
+      // Where the account's writes go (an https origin, no slash at the end),
+      // read from the sign-in at every call. The app may read the account's own
+      // public records there with no sign-in; null, when it can't be read or
+      // isn't https, leaves it /oauth/proxy.
+      pds: signIn?.pds ?? null,
       user: {
         did: userDid,
         ...profile

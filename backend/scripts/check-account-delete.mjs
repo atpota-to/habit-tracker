@@ -599,7 +599,7 @@ await group('the OAuth client: the callback, the issuer, and ending the tokens',
   const { sessionStore } = require('../lib/oauth-storage.js');
   const did = ANN;
   const calls = [];
-  const session = { did, sub: did, getTokenInfo: async (refresh) => { calls.push(`info ${refresh}`); return { scope: 'atproto', iss: 'https://bsky.social' }; }, signOut: async () => { calls.push('signOut'); } };
+  const session = { did, sub: did, getTokenInfo: async (refresh) => { calls.push(`info ${refresh}`); return { scope: 'atproto', iss: 'https://bsky.social', aud: 'https://pds.example/' }; }, signOut: async () => { calls.push('signOut'); } };
   await wrapper.ensureInitialized().catch(() => {}); // it builds the real one first
   wrapper.client = {
     callback: async () => { await sessionStore.set(did, { tokenSet: {} }); return { session, state: null }; },
@@ -616,9 +616,9 @@ await group('the OAuth client: the callback, the issuer, and ending the tokens',
   wrapper.client.restore = restore;
   ok(await wrapper.restoreSession(did) === session, 'and let go of when they sign in again: it has another key');
   calls.length = 0;
-  ok(await wrapper.issuerOf(did, session) === 'https://bsky.social' && calls.includes('info false') && !calls.includes('info auto'), 'the issuer is the token\'s iss, read with no refresh');
+  const signIn = await wrapper.signInOf(did, session);
+  ok(signIn.issuer === 'https://bsky.social' && calls.includes('info false') && !calls.includes('info auto'), 'the issuer is the token\'s iss, read with no refresh');
   calls.length = 0;
-  ok(await wrapper.issuerOf(did, session) === 'https://bsky.social' && !calls.length, 'and kept');
   await wrapper.endTokens(did);
   same(calls, [`restore ${did} false`, 'signOut'], 'ending the tokens: what is stored, no refresh, then signOut');
   calls.length = 0;
@@ -630,7 +630,7 @@ await group('the OAuth client: the callback, the issuer, and ending the tokens',
   ok(Date.now() - at < 1000, 'a host that never answers is given up on');
   session.getTokenInfo = async () => { throw new Error('x'); };
   wrapper.forgetGrant(did);
-  ok(await wrapper.issuerOf(did, session) === null, 'an issuer that can\'t be read is null');
+  same(await wrapper.signInOf(did, session), { scope: null, issuer: null, pds: null }, 'a sign-in that can\'t be read is null, each part of it');
 });
 
 await group('a session as a group: kept by its sign-in alone, and given back on the way out', async () => {
@@ -684,7 +684,7 @@ await group('/oauth/session: a marked session, the capability and the issuer', a
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response('{}', { status: 502 });
   try {
-    const client = { restoreSession: async () => ({}), grantedScope: async () => 'atproto', issuerOf: async () => 'https://bsky.social' };
+    const client = { restoreSession: async () => ({}), signInOf: async () => ({ scope: 'atproto', issuer: 'https://bsky.social', pds: 'https://pds.example' }) };
     const handler = load('api/oauth/session.js', { './supabase': supabase(db), './oauth-client': client });
     const get = (token) => call(handler, { method: 'GET', headers: { authorization: `Bearer ${token}` } });
     let r = await get('ann');
