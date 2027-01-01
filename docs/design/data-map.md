@@ -143,7 +143,8 @@ com.atproto.space.{createRecord, putRecord, deleteRecord, getRecord, listRecords
                    createSpace, updateSpace, deleteSpace, getSpace}
 com.atproto.memberspace.{putMembers, removeMembers, listMembers}
 app.bsky.actor.getProfile          (unused)
-uploadBlob(bytes, { encoding })    POST /oauth/upload-blob, NET
+uploadBlob(bytes, { encoding })    POST /oauth/upload-blob, NET: a picture as the body itself,
+                                   in base64 in JSON where the backend can't read that
 ownReads()                         what one load reads your own public repo with (§3.1);
                                    through `services/ownRepo.js#ownReads(agent)`, never a screen
 ```
@@ -496,6 +497,19 @@ waiting sends them at once, as one back online does. A sign-in that ended
 (`FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING`) or that doesn't cover the
 app's own records (`SCOPE_MISSING`, `base`) sets none, and a sign-out, a switch
 of account and a deletion clear it.
+
+A long run of plain writes goes in one `applyWrites`, at most 200 of them and
+100 KB (`state/outboxBatch.js`, `trackerStore#sendTogether`): the entries of a
+deleted tracker, and the days an import brought in that it had seen nothing of
+(`fresh` on the op). Only ten or more in a row, public entries all, each still
+queued as the pass read it and none with a private part behind it; anything else
+goes one at a time. Anything but a plain yes from the host (refused, lost, not an
+answer to each) and the pass goes on with each of them alone, as if it had been
+sent once before without an answer, so it ends as it would have. It takes every
+record's turn first (`utils/tabTurn.js#takeTurns`), as each would alone, and looks
+at the queue after that. A 429 ends the pass as it always does. With less than a
+tenth of the host's limit left (half, for an import: a create counts for three
+where a put counts for two) the rest of the pass goes one at a time.
 
 **The snapshot** (`state/deviceCopy.js`) is what the app paints at launch and
 all it has offline: the store's own slices, private parts included, on this
@@ -981,7 +995,8 @@ splits:
   (`newerGoesAgain`). Only one tab sends a record's writes at a time: the drain
   takes its turn (`utils/tabTurn.js#takeTurn`, `tracker-write::<op key>`, over the
   Web Locks API) before that look at the queue and ends it with the answer; one
-  waited for 35 s is taken, since a frozen tab may never end its own. An entry (or folder)
+  waited for 35 s is taken, with every other its tab kept, since a frozen tab may
+  never end its own. An entry (or folder)
   write refused for good decides that rkey's
   live part op before the refused op leaves the outbox (`partDecision`):
   the versions tagged at or after its `since` (or with a write this tab
@@ -1461,7 +1476,8 @@ can (D-50); a public one moves there whole when a private tracker is put on it
 `utils/charts.js`; the boards, their charts and the chart sheet's draft:
 `utils/dashboard.js` (`widgetTile`, `goalRate`, `boardOptions`,
 `draftFields`; `widgetTile` prints a workout's moving time as a duration,
-through `workout.js#isMovingField` and `#movingUnitSeconds`);
+through `workout.js#isMovingField` and `#movingUnitSeconds`), worked out
+once a chart for the board by `hooks/useChartModels.js`;
 which board a link names: `hooks/useDashboardBoard.js` (§6.5).
 Chartable substrates:
 number, time, list, dataset; not in a space.
@@ -1539,7 +1555,8 @@ here over the network, never the outbox or the snapshot (rule 16).
 The sheet runs through `hooks/useLibrarySheet.js` (the tracker, its record,
 `useWriteAccess` over the library's collections, `run(plan, toast)`, the
 overlay held busy while it saves) and `hooks/useCatalogSearch.js` (350 ms
-debounce, aborted when the words change). Screens: `screens/library/`
+debounce, aborted when the words change; it runs on under the form, so Back
+has its results). Screens: `screens/library/`
 (rule 16); the overlay `library` (`app/overlays.js#openLibrarySheet(trackerUri,
 { uri, film })`); the page's `LibraryParts` in `TrackerBody.jsx`; the
 foot's and a row's Add or Log (`trackerPage.js#mainAction`'s `library`,
@@ -3240,7 +3257,7 @@ viewer makes too, with no viewer DID.
 | Board tiles and inspector (desktop): each tracker drawn to fit, its goal's progress where the goal runs longer than a week, or as its owner picked (D-58) | `utils/tileViews.js#drawnTile` over `utils/boardTiles.js#tileModel`, `goalTile`, `boardWeek`; `analytics.*`, `deriveGoalStatus`, `charts.js`, `trend.js` (a picture's days); drawn by `shared/TilePicture.jsx` | OFF |
 | Edit on the board: every tile a button that opens its pictures, each the tracker's own tile; a pick applies at once (D-58) | `tileViews.js#tileViewOptions`, `pickedView`; `trackers/TileSheet.jsx`; `setTileView` | OFF |
 | Custom dashboards as extra boards (D-4); add, edit, reorder, delete charts. A linked board (`?board=<rkey>`) falls back to the default only after a whole load came back without it | §2.21; `utils/dashboard.js#widgetTile` over `charts.js#widgetModel`, `CHARTABLE`; `hooks/useDashboardBoard()` → `{ boards, dashboard, boardUri, setBoard, pending }`, `pending` the reason it isn't shown yet (`wait`, `offline`, `failed`) or null | OFF |
-| Share a board or a chart to Bluesky (P6.14): a board from its ⋯ (the public charts' figures, landing on your profile; offered while one may be posted), a chart from its sheet (under the picture; waits while the sheet holds changes) | `openBskyCompose` with `utils/shareBoard.js#boardSharePayload`, `chartSharePayload`; `utils/og.js` | NET |
+| Share a board or a chart to Bluesky (P6.14): a board from its ⋯ (the public charts' figures, landing on your profile; offered while one may be posted), a chart from its sheet (under the picture; waits while the sheet holds changes) | `openBskyCompose` with `utils/shareBoard.js#boardSharePayload` (composed on the press; `canShareBoard` says whether it is offered), `chartSharePayload`; `utils/og.js` | NET |
 | A board's or a chart's post leaves out a chart whose figure reads a column (or a total, or a goal) that isn't public, or a row's private part (P8.3); a board's post names its tracker among those left out. The figure posted is worked out from the rows' public values | `shareBoard.js#chartHeldBack(widget, t, entries)`, `broadcastRows`; the OG card is built from the payload | NET |
 | New area on the list grouped by area (`FolderTools.jsx#NewFolderButton`, the sheet `NewArea.jsx`): Start empty (a name) or a template, its trackers as a checklist, all ticked, one you already have joining instead ("You have Water: it joins the area."); Make the area, then its page, no toast. Renaming, the members and Delete are on the area's page (§6.5a) | §2.6; `constants/areaTemplates.js#AREA_TEMPLATES`, `utils/areas.js#templateDraft`; `createArea` or `seedArea`; `app/nav.js#openArea` | OFF |
 | Pull to refresh | `refresh()` | NET |

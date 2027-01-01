@@ -69,7 +69,8 @@ export default function BookSheet({ open, onClose, trackerUri, uri = null }) {
   const fieldRef = useRef(null)
   const problemId = useId()
   const starsId = useId()
-  const search = useCatalogSearch('books', book || pickedUri ? '' : query)
+  // Goes on under the form, so Back has the results it was opened from. An edit has no query.
+  const search = useCatalogSearch('books', query)
   const sheet = useLibrarySheet(trackerUri, { uri, onClose, dirty: !!form })
   const { entry, online, access, needsAccess, saving, error, run, tracker } = sheet
   const records = entry.records?.[BOOKHIVE_BOOK] || null
