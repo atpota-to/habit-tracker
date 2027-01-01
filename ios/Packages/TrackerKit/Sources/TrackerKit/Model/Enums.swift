@@ -50,6 +50,9 @@ public enum GoalScope: String, LexEnum { case current, overall }
 public enum GoalCountFrom: String, LexEnum { case all, start }
 /// `#reached.kind` (web D-46; knownValues, open): an unknown one counts nowhere.
 public enum ReachedKind: String, LexEnum { case goal, checkpoint, project }
+/// A tracker's `tile` (knownValues, web D-58): how its owner has it drawn on
+/// their board. The app keeps it and doesn't act on it yet (00 §8, I-159).
+public enum TilePicture: String, LexEnum { case progress, week, calendar, year, figure }
 public enum CadenceFrequency: String, LexEnum { case daily, weekly, monthly, yearly }
 public enum PresetOp: String, LexEnum { case set, add }
 

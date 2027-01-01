@@ -796,6 +796,7 @@ is as 05 and 12 say, and `tileModel`'s callers on the landing and
 `previewModel` are untouched. `export-trackerkit-data.mjs` was run with Node
 22 and wrote only the harness's new `tiles` variant (`fixture-tiles.json`, its
 name in `fixture-default.json`, its row in `preview-worlds-london.json`).
+The model reads the field (`TilePicture`, 01 §2.3) and nothing acts on it.
 
 **How precise a measured tracker is (2027-01-01; web D-54, plan P8.8).** Not
 carried (I-155). On the web a measured amount, and a form's measured column,
@@ -820,7 +821,10 @@ code (not run): it reads at the unit's own places; a save in settings keeps a
 tracker's, since it writes only the keys that changed; but a save that changes
 a form's columns writes them whole from rows that don't hold it, so a
 column's is lost. `export-trackerkit-data.mjs` was run with Node 22 and wrote
-nothing. No Swift changed: the session was on Linux and compiled nothing.
+nothing. No Swift changed: the session was on Linux and compiled nothing. The
+model has read the key since later that day (`PrecisionDef`, on a number
+tracker and a form's column: 01 §1.2, §2.2), since the suites over the
+lexicons fail on a key no lens reads; nothing else of it is carried.
 
 **No number atproto can't hold (2027-01-01; web plan P7.15, architecture rule
 23).** Nothing to carry was found by reading, and none was run: the app's

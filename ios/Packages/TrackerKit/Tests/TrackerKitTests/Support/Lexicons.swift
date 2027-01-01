@@ -270,6 +270,7 @@ enum LensTables {
             "share": LensProp(\TrackerValue.share),
             "engagement": LensProp(\TrackerValue.engagement),
             "visibility": LensProp(\TrackerValue.visibility),
+            "tile": LensProp(\TrackerValue.tile),
             "archivedAt": LensProp(\TrackerValue.archivedAt),
             "createdAt": LensProp(\TrackerValue.createdAt),
             "updatedAt": LensProp(\TrackerValue.updatedAt),
@@ -283,6 +284,7 @@ enum LensTables {
             "connection": LensProp(\TrackerValue.connection),
             "dimension": LensProp(\TrackerValue.dimension),
             "unitOverride": LensProp(\TrackerValue.unitOverride),
+            "precision": LensProp(\TrackerValue.precision),
             "metrics": LensProp(\TrackerValue.metrics),
             "categories": LensProp(\TrackerValue.categories),
             "vocabulary": LensProp(\TrackerValue.vocabulary),
@@ -528,6 +530,7 @@ enum LensTables {
                 "key": LensProp(\FieldDef.key), "label": LensProp(\FieldDef.label), "type": LensProp(\FieldDef.type),
                 "unit": LensProp(\FieldDef.unit), "scale": LensProp(\FieldDef.scale),
                 "dimension": LensProp(\FieldDef.dimension), "unitOverride": LensProp(\FieldDef.unitOverride),
+                "precision": LensProp(\FieldDef.precision),
                 "min": LensProp(\FieldDef.min), "max": LensProp(\FieldDef.max), "labels": LensProp(\FieldDef.labels),
                 "vocabulary": LensProp(\FieldDef.vocabulary), "required": LensProp(\FieldDef.required),
                 "visibility": LensProp(\FieldDef.visibility),
@@ -539,6 +542,9 @@ enum LensTables {
             ]),
             "routeSettings": .of(RouteSettings.self, [
                 "visibility": LensProp(\RouteSettings.visibility),
+            ]),
+            "precision": .of(PrecisionDef.self, [
+                "unit": LensProp(\PrecisionDef.unit), "places": LensProp(\PrecisionDef.places),
             ]),
             "scoring": .of(ScoringRule.self, [
                 "key": LensProp(\ScoringRule.key), "aggregation": LensProp(\ScoringRule.aggregation),

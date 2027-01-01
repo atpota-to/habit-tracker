@@ -165,8 +165,8 @@ public extension Kinds {
     /// writes keys a substrate's lexicon doesn't declare, such as `share` on
     /// a number tracker).
     static let allowedKeys: [Substrate: Set<String>] = [
-        .number: sharedKeys.union(["inputMethod", "unit", "scale", "dimension", "unitOverride", "rating", "presets",
-                                   "entry", "reminders", "goal", "metrics", "connection"]),
+        .number: sharedKeys.union(["inputMethod", "unit", "scale", "dimension", "unitOverride", "precision", "rating",
+                                   "presets", "entry", "reminders", "goal", "metrics", "connection"]),
         .time: sharedKeys.union(["inputMethod", "categories", "goal", "metrics", "reminders", "share"]),
         .list: sharedKeys.union(["inputMethod", "vocabulary", "goal"]),
         .dataset: sharedKeys.union(["inputMethod", "entryMode", "sport", "routes", "fields", "rollups", "goal",
@@ -177,8 +177,8 @@ public extension Kinds {
     ]
 
     private static let sharedKeys: Set<String> = ["$type", "name", "description", "prompt", "color", "icon",
-                                                  "reached", "source", "engagement", "visibility", "archivedAt", "createdAt",
-                                                  "updatedAt"]
+                                                  "tile", "reached", "source", "engagement", "visibility", "archivedAt",
+                                                  "createdAt", "updatedAt"]
 }
 
 // MARK: - Predicates (kinds.js `usesDayRkey` … `canAttachImages`)
