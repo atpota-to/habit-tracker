@@ -340,7 +340,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
                       ? // Nothing counts before the first day, whoever is in.
                         'The standings start when the challenge does.'
                       : live && board.measure
-                        ? // Its own read answered and the AppView is known to be live: its board (sql/022) only has people who logged inside the window.
+                        ? // Its own read answered and the AppView is known to be live: its board (sql/036) only has people who logged inside the window.
                           joined && mine
                           ? 'Nobody else has logged anything for it yet.'
                           : 'Nobody has logged anything for it yet.'

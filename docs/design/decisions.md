@@ -63,6 +63,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-51 | Insights: trends on every tracker, a third view in Trackers, and a challenge's lines | a tracker's page, Trackers, a challenge's page, Home, an area | **decided** 2027-01-01, from a mock-up; built on the web; the numbered details are defaults |
 | D-52 | Counting visits with Vercel Web Analytics | the web app's boot, the privacy policy | **decided** 2027-01-01 (the owner: add it, and change the policy's no-analytics line); built on the web; the numbered details are defaults |
 | D-53 | Trackers is grouped by area until you choose | Trackers' list and board, the Group by select, the iOS app | **decided** 2027-01-01; built; the numbered details are defaults |
+| D-54 | A challenge counts nearly everything a tracker can, with the trackers you have | Start something together, joining, a challenge's More, groups' boards, `sql/036` | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -100,6 +101,9 @@ one message and with no mock-up; every numbered detail is a default chosen
 while building, none yet reviewed.
 D-53 (Trackers grouped by area) is the owner's of 2027-01-01, in one sentence;
 its numbered details are defaults chosen while building.
+D-54 (more kinds of challenge, counted with the trackers you have) is the
+owner's ask of the same day; how it works was left to the build, so every
+numbered detail is a default, none yet reviewed.
 
 ---
 
@@ -2136,3 +2140,64 @@ Trackers is grouped by area until you choose by check-in.**
 4. **`?group=` takes one word.** Only `checkin` groups by check-in; no
    value, `folder` or anything else is by area
    (`utils/boardGroups.js#groupFrom`).
+
+---
+
+## D-54 · A challenge counts nearly everything a tracker can
+
+New tracker had grown to a dozen kinds while Start something together still
+offered five from scratch (an amount, a count, yes or no, time, entries), and
+a challenge built from Books or Films made everyone else a plain amount to log
+by hand.
+
+**Asked for (2027-01-01, the owner: "when you go to make a group tracker or
+… challenge … you should be able to do that with more, I think, tracker types
+… so that you can have, you can connect it … to existing trackers you have. Or
+configure that maybe. I don't know how we need to handle that UX so that it
+makes sense").** The design was left open.
+
+**Built: a challenge says what is counted, and each person says which of their
+trackers counts it.** The challenge never becomes a tracker and your tracker
+never becomes the group's: nothing is converted, moved or copied unless you
+ask for a new one.
+
+- **Every kind but a game.** Something new offers twelve: the first five, then
+  a rating, a workout, a form, a project, Books, Films and From another app,
+  each set up in place with New tracker's own editors.
+- **Filling itself in.** A challenge on Books, Films or another app says what
+  it counts in its template (`#template.connection`), so a new tracker made by
+  joining counts your own Bookhive shelf, not a number you type.
+- **Count it with.** As you start one, as you join, and later from the
+  challenge's More, you pick which tracker counts: any of yours that fits, or
+  a new one.
+- **The public board scores them all** (`sql/036`), by the app's own rules.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A game is left out.** The challenge lexicon's `substrate` is a closed
+   list with no game, and a template has no scorecard; adding one is a change
+   to the lexicon every reader has to know.
+2. **A group takes your public trackers.** In a private group you can count
+   with a tracker in the group or with one in your public repo. The record
+   that says so is in the group's space and names the public tracker, never
+   the reverse, so nothing outside says the group is there. The card says
+   "It stays public, not only the group’s." A tracker in your own private
+   space can't count for a group: its members couldn't read it.
+3. **One off your profile is offered, never picked for you**, since a board
+   shows what it adds up to.
+4. **What is picked for you**: what the challenge is built from where it can
+   count as it is, else a tracker of yours that counts the same records, else
+   a new one. Joining picks the first of yours that fits, as before (D-3).
+5. **Books and Films are never kept in a group's space** (D-31.6). A new one
+   made for a group's challenge is yours, off your profile.
+6. **A form or a workout says what it is raced on**: its rows ("Most runs"),
+   or one column added up ("Most km"). A column its owner keeps private can't
+   be (D-26), and a total worked out from several columns isn't offered.
+7. **Heart rate is never on for everyone by itself** (D-35): picking a sport
+   for a challenge leaves that column off until it is ticked.
+8. **Switching keeps your place.** Counting it with another tracker rewrites
+   the one record with the day you joined; what the other logged stays in it
+   and no longer counts. It asks nothing and can be switched back.
+9. **A project is the same steps for everyone.** The board counts the ones
+   ticked by hand; a step another tracker ticks can't be worked out by it.
+10. **Not in the iOS app** (iOS spec 00, I-155).

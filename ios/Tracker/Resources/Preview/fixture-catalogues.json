@@ -61,7 +61,16 @@
     ],
     "trackerapp_bsky_block_records": ["did","indexed_at","seen_at","subject_did","uri"],
     "trackerapp_bsky_follow_records": ["did","indexed_at","seen_at","subject_did","uri"],
-    "trackerapp_challenge_leaderboard": ["challenge_uri","days_logged","participant_did","participant_handle","rank_by","score","total"],
+    "trackerapp_challenge_leaderboard": [
+      "challenge_uri",
+      "days_logged",
+      "measure",
+      "participant_did",
+      "participant_handle",
+      "rank_by",
+      "score",
+      "total"
+    ],
     "trackerapp_challenge_participant_records": [
       "challenge_uri",
       "cid",
