@@ -5,14 +5,15 @@
 // session. Keyed by the account, so a switch reads its own.
 //
 //   useLibrary(id)            { status, records, capped, error, loadedAt, refreshing } for 'books' or 'films'
+//   useBooksUnderWay(tracker) the books being read, for a Books tracker's head (P10.4)
 //   loadLibrary(id, opts)     read it (again with { force: true }); counts every tracker of it after
 //   saveLibrary(id, ops)      run a plan (utils/library.js), show what it wrote and count,
 //                             then read again behind it
 //
 // A failed read is never read as none (architecture rule 9): `status` is
 // 'error' (or 'offline') with no records, and the page says so with Try again.
-import { useEffect, useSyncExternalStore } from 'react'
-import { LIBRARIES, libraryOf, withWritten } from '../utils/library.js'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { BOOKHIVE_BOOK, LIBRARIES, booksUnderWay, libraryOf, withWritten } from '../utils/library.js'
 import { listCollections, runOps } from '../services/libraryService.js'
 import { useOnline } from './syncStore.js'
 import { getTrackerState, networkAccount, syncLibraryCount } from './trackerStore.js'
@@ -159,6 +160,21 @@ export function useLibrary(id, { load = true } = {}) {
     if (load && id) loadLibrary(id)
   }, [id, load, online])
   return entry
+}
+
+/**
+ * The books being read, for the head of a Books tracker (P10.4;
+ * utils/library.js#booksUnderWay, handed to heroModel as `ctx.underWay`):
+ * null for any other tracker, while the shelf isn't read, and when nothing
+ * is being read. The shelf is your own, so only your own tracker's page asks.
+ * `load: false` reads nothing: it answers only from a shelf already read
+ * this session (the inspector, which draws no shelf).
+ */
+export function useBooksUnderWay(tracker, { load = true } = {}) {
+  const books = libraryOf(tracker) === 'books'
+  const entry = useLibrary(books ? 'books' : null, { load })
+  const records = books && entry.status === 'ready' ? entry.records?.[BOOKHIVE_BOOK] : null
+  return useMemo(() => (records ? booksUnderWay(records) : null), [records])
 }
 
 /** Forget every library read (the store's sign-out, and the harness). */
