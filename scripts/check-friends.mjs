@@ -32,7 +32,7 @@ import { buildFixture, PREVIEW_DID, FRIENDS } from './preview/fixture.mjs'
 import * as F from '../src/utils/friendsFeed.js'
 import * as P from '../src/utils/friendsProfile.js'
 import * as G from '../src/utils/friendsGroups.js'
-import { entryOnProfile, myFeedItems, feedEntryText, feedDetailText, feedItemFor, feedItemFromRecords, broadcastItemFields, entriesFromItems } from '../src/utils/feedItem.js'
+import { entryOnProfile, myFeedItems, feedEntryText, feedItemFor, feedItemFromRecords, broadcastItemFields, entriesFromItems } from '../src/utils/feedItem.js'
 import { joinPart, partRecordUri, publicValueOf } from '../src/utils/fieldPrivacy.js'
 import { buildSpaceUri } from '../src/utils/spaceUri.js'
 import { SPACE_TYPES, PERSONAL_SKEY } from '../src/constants/spaces.js'
@@ -46,6 +46,7 @@ import { PROFILE_TABS as ROUTED_TABS, parseRecordRoute } from '../src/utils/perm
 import { notificationTitle } from '../src/utils/youNotifications.js'
 import * as W from '../src/utils/workout.js'
 import * as R from '../src/utils/route.js'
+import { emojiFor } from '../src/utils/trackerGlyph.js'
 
 let passed = 0
 let failed = 0
@@ -588,15 +589,30 @@ check('a week that may not reach Monday says "lately", never "this week"', () =>
   eq(stretch.note, 'lately')
 })
 
-check('Discover: what a tracker tracks, in plain words, and its kind filter', () => {
-  eq(P.discoverLine(rowOf(byName('Run'))), 'An amount · 20 km a week')
-  eq(P.discoverLine(rowOf(byName('Water'))), 'A count · 8 glasses a day')
-  eq(P.discoverLine(rowOf(byName('Meditate'))), 'Yes or no · every day')
-  eq(P.discoverLine(rowOf(byName('Mood'))), 'A rating')
-  eq(P.discoverLine(rowOf(byName('Reading'))), 'Time spent')
-  eq(P.discoverLine(rowOf(byName('Garden log'))), 'Notes')
-  eq(P.discoverLine(rowOf(byName('Kitchen reno'))), 'A project · 9 steps')
-  ok(/^A form/.test(P.discoverLine(rowOf(byName('Strength')))))
+check('Discover: what kind of tracker it is, in plain words, and its kind filter', () => {
+  const kind = (name) => P.discoverTile(rowOf(byName(name))).note
+  eq(kind('Run'), 'An amount')
+  eq(kind('Water'), 'A count')
+  eq(kind('Meditate'), 'Yes or no')
+  eq(kind('Mood'), 'A rating')
+  eq(kind('Reading'), 'Time spent')
+  eq(kind('Garden log'), 'Notes')
+  eq(kind('Kitchen reno'), 'A project')
+  eq(kind('Strength'), 'A form')
+  // Only the kind: no goal, no description, no figure and no note quoted,
+  // whatever the record holds. It wears what a profile's tile wears.
+  for (const t of S.trackers) {
+    const tile = P.discoverTile(rowOf(t))
+    eq(tile.note, P.kindWords(rowOf(t)), t.value.name)
+    eq([tile.value, tile.unit, tile.quote], [null, '', null], t.value.name)
+    const worn = P.trackerTile(rowOf(t), [], NOW)
+    eq([tile.uri, tile.color, tile.emoji, tile.title], [worn.uri, worn.color, worn.emoji, worn.title], t.value.name)
+  }
+  const said = { ...rowOf(byName('Run')), description: 'Easy miles, most days' }
+  said.record = { ...said.record, description: 'Easy miles, most days' }
+  eq(P.trackerTile(said, [], NOW).note, 'Easy miles, most days', 'a profile’s tile with nothing to read says it')
+  eq(P.discoverTile(said).note, 'An amount', 'Discover’s never does')
+  ok(!JSON.stringify(P.discoverTile(rowOf(byName('Kitchen reno')))).includes('steps'), 'nor a project’s steps')
   eq(P.matchesKind(rowOf(byName('Water')), 'counter'), true)
   eq(P.matchesKind(rowOf(byName('Water')), 'value'), false)
   eq(P.matchesKind(rowOf(byName('Run')), 'value'), true)
@@ -605,11 +621,75 @@ check('Discover: what a tracker tracks, in plain words, and its kind filter', ()
   for (const k of P.DISCOVER_KINDS) ok(!/number|dataset|substrate|toggle|counter/i.test(k.label), `${k.label} is plain words`)
 })
 
+check('Discover: a tile’s sheet says what a copy would take, from the public record alone', () => {
+  const row = (kind, record, extra = {}) => ({ uri: `at://did:plc:mira/app.ethogram.${kind}/3k`, did: 'did:plc:mira', handle: 'mira.test', kind, name: record.name, record, ...extra })
+  const sheet = (r) => P.discoverDetails(r, { now: NOW })
+  const rows = (r) => sheet(r).rows.map((x) => [x.key, x.label, x.value, !!x.wide])
+  const weekly = { type: 'reach', targetValue: 200, aggregation: 'sum', cadence: { frequency: 'weekly' } }
+  // An amount: its kind as the tile says it, its goal as its page says it, its description trimmed.
+  const run = row('number', { name: 'Run', description: '  Easy miles, most days ', inputMethod: 'value', unit: 'km', scale: 1, goal: weekly })
+  eq(rows(run), [['kind', 'Kind', 'An amount', false], ['goal', 'Goal', '20 km a week', false]])
+  eq(sheet(run).description, 'Easy miles, most days')
+  eq([sheet(run).title, sheet(run).emoji, sheet(run).color], [P.discoverTile(run).title, P.discoverTile(run).emoji, P.discoverTile(run).color])
+  eq(rows(row('number', { name: 'Meditate', inputMethod: 'toggle', goal: { type: 'streak', cadence: { frequency: 'daily' } } }))[1], ['goal', 'Goal', 'Every day', false])
+  eq(rows(row('number', { name: 'Mood', inputMethod: 'rating' })), [['kind', 'Kind', 'A rating', false], ['goal', 'Goal', 'No goal', false]])
+  // A form's columns by name: a label as written and trimmed, else its key;
+  // one with neither, and what is no column, left out. A private column is
+  // named: its name is in the public record and comes with the copy.
+  const fields = [
+    { key: 'route', label: 'Route', type: 'text' },
+    { key: 'grade', label: ' Grade ', type: 'choice' },
+    { key: 'attempts', type: 'number' },
+    { key: 'sent', label: '', type: 'toggle' },
+    { label: '', key: '' },
+    'x',
+    { key: 'weight', label: 'Weight', type: 'number', visibility: 'private' },
+  ]
+  const form = row('dataset', { name: 'Climbing', description: 'Routes at the wall.', fields })
+  eq(rows(form), [['kind', 'Kind', 'A form', false], ['goal', 'Goal', 'No goal', false], ['columns', 'Columns', 'Route, Grade, attempts, sent, Weight', true]])
+  const workout = row('dataset', { name: 'Running', entryMode: 'workout', sport: 'run', fields: [{ key: 'distance', label: 'Distance', type: 'number' }, { key: 'moving', label: 'Moving time', type: 'duration' }] })
+  eq(rows(workout), [['kind', 'Kind', 'A workout', false], ['goal', 'Goal', 'No goal', false], ['columns', 'Columns', 'Distance, Moving time', true]])
+  // What a clock's time is filed under, and what a notes tracker picks from.
+  const clock = row('time', { name: 'Reading', inputMethod: 'clock', categories: ['Fiction', ' ', 'Non-fiction'], goal: { type: 'reach', targetValue: 1800, aggregation: 'sum', cadence: { frequency: 'daily' } } })
+  eq(rows(clock), [['kind', 'Kind', 'Time spent', false], ['goal', 'Goal', '30m a day', false], ['categories', 'Categories', 'Fiction, Non-fiction', true]])
+  eq(rows(row('list', { name: 'Weather', inputMethod: 'choice', vocabulary: ['Sun', 'Rain'] }))[2], ['choices', 'Choices', 'Sun, Rain', true])
+  // Plain notes have nothing to list; the AppView's description stands in for a record without one.
+  const notes = row('list', { name: 'Garden log', inputMethod: 'note' }, { description: 'Two beds and a lot of hope.' })
+  eq(rows(notes), [['kind', 'Kind', 'Notes', false], ['goal', 'Goal', 'No goal', false]])
+  eq(sheet(notes).description, 'Two beds and a lot of hope.')
+  // A project has steps, not a goal: how many, and no row with none.
+  const steps = [{ id: 'a', title: 'Strip' }, { id: 'b', title: 'Tile' }, { id: 'c', title: 'Paint' }]
+  eq(rows(row('project', { name: 'Kitchen reno', milestones: steps })), [['kind', 'Kind', 'A project', false], ['steps', 'Steps', '3', false]])
+  eq(rows(row('project', { name: 'Shed' })), [['kind', 'Kind', 'A project', false]])
+  eq(rows(row('game', { name: 'Darts', roundFields: [{ key: 'points', label: 'Points', type: 'number' }] })), [['kind', 'Kind', 'A game', false], ['goal', 'Goal', 'No goal', false]])
+  // Every fixture tracker's sheet starts with the kind its tile says, and says nothing of entries.
+  for (const t of S.trackers) {
+    const d = sheet(rowOf(t))
+    eq([d.rows[0].key, d.rows[0].value], ['kind', P.discoverTile(rowOf(t)).note], t.value.name)
+    eq([d.value, d.unit, d.quote], [null, '', null], t.value.name)
+  }
+})
+
 check('a tile with nothing public this week shows its description', () => {
   const t = { uri: 'at://x/number/y', kind: 'number', name: 'Steps', record: { name: 'Steps', description: 'Ten thousand a day.', inputMethod: 'counter', color: 'moss' } }
   const tile = P.trackerTile(t, [], NOW)
   eq([tile.value, tile.note, tile.color], [null, 'Ten thousand a day.', 'moss'])
   eq(P.tileLabel({ title: 'Run', value: '32.1', unit: 'km', note: 'this week' }), 'Run, 32.1 km this week')
+})
+
+check('a tile wears the emoji its tracker wears everywhere (D-37): its own, else its stand-in', () => {
+  const row = (record, extra = {}) => ({ uri: 'at://x/number/y', kind: 'number', name: record.name, record, ...extra })
+  // Its own, as picked (a skin tone and a ZWJ sequence kept whole).
+  eq(P.trackerTile(row({ name: 'Steps', icon: '🥾', inputMethod: 'counter' }), [], NOW).emoji, '🥾')
+  eq(P.trackerTile(row({ name: 'Morning', icon: '🏃🏽‍♀️', inputMethod: 'value' }), [], NOW).emoji, '🏃🏽‍♀️')
+  // None of its own: a word in its name, else how it is logged, else what it is.
+  eq(P.trackerTile(row({ name: 'Evening jog', inputMethod: 'value' }), [], NOW).emoji, '🏃')
+  eq(P.trackerTile(row({ name: 'Pages', inputMethod: 'counter' }), [], NOW).emoji, '🔢')
+  eq(P.trackerTile({ uri: 'at://x/list/y', kind: 'list', name: 'Ideas', record: { name: 'Ideas' } }, [], NOW).emoji, '📝')
+  // The discovery row's name stands in for a record without one.
+  eq(P.trackerTile({ uri: 'at://x/number/y', kind: 'number', name: 'Sleep', record: {} }, [], NOW).emoji, '😴')
+  // The same answer the owner's own screens give (utils/trackerGlyph.js#emojiFor).
+  for (const t of S.trackers) eq(P.trackerTile(rowOf(t), [], NOW).emoji, emojiFor(t), t.value.name)
 })
 
 /* ---- groups and challenges ---- */
@@ -879,12 +959,10 @@ check('units: a measured weight column on a card', () => {
   const lift = { ...row(mira, { name: 'Strength', color: 'slate', substrate: 'dataset', inputMethod: 'form', at: '2026-10-18T18:00:00', fields: LIFT_ROW, fieldSchema: LIFT }) }
   asViewer('metric', ME, () => {
     eq(F.itemNote(lift), 'Squat · 5 × 5 · 80.0 kg')
-    eq(feedDetailText(lift), 'Squat · 5 · 5 · 80.0 kg')
     eq(F.rowWords(LIFT, LIFT_ROW, { uri: lift.trackerUri, value: { fields: LIFT } }), 'Squat · 5 × 5 · 80.0 kg')
   })
   asViewer('imperial', ME, () => {
     eq(F.itemNote(lift), 'Squat · 5 × 5 · 176.4 lb')
-    eq(feedDetailText(lift), 'Squat · 5 · 5 · 176.4 lb')
   })
   // A pinned column reads pinned only for its owner.
   const pinnedLift = { ...lift, fieldSchema: LIFT.map((f) => (f.key === 'weight' ? { ...f, unitOverride: 'lb' } : f)) }
@@ -932,13 +1010,13 @@ const miraWeek = [
   { rkey: 'b', value: { date: '2026-10-16', value: 8870000 } },
 ]
 
-check('units: a measured public tile and its goal read in the viewer\'s system', () => {
+check('units: a measured public tile reads in the viewer\'s system', () => {
   asViewer('metric', ME, () => {
     const t = P.trackerTile(miraRow(), miraWeek, NOW)
     eq([t.value, t.unit, t.note], ['14.10', 'km', 'this week'])
     eq(P.tileLabel(t), 'Run, 14.10 km this week')
+    // The goal as a link preview says it (pagePreview.js), in the reader's units.
     eq(P.goalPhrase(miraRow()), '20 km a week')
-    eq(P.discoverLine(miraRow()), 'An amount · 20 km a week')
   })
   asViewer('imperial', ME, () => {
     const t = P.trackerTile(miraRow(), miraWeek, NOW)
@@ -965,8 +1043,6 @@ check('units: a measured public tile and its goal read in the viewer\'s system',
   asViewer('imperial', ME, () => {
     const run = P.trackerTile(rowOf(byName('Run')), S.entriesByTracker[byName('Run').uri], NOW)
     eq([run.value, run.unit], ['14.1', 'km'])
-    eq(P.discoverLine(rowOf(byName('Run'))), 'An amount · 20 km a week')
-    eq(P.discoverLine(rowOf(byName('Water'))), 'A count · 8 glasses a day')
   })
 })
 
@@ -1108,17 +1184,15 @@ check('rowWords, itemNote and cardWords skip every column that isn\'t public', (
   for (const it of own.filter((i) => i.substrate === 'dataset')) ok(F.itemNote(it), `${it.name}: the fixture's rows still read`)
 })
 
-check('feedEntryText and feedDetailText read only the schema\'s public columns', () => {
+check('feedEntryText reads only the schema\'s public columns', () => {
   const cols = [{ key: 'note', label: 'How it felt', type: 'text', visibility: 'unlisted' }, ...RIDE_COLS]
   const fields = [{ key: 'note', text: 'Rough legs' }, { key: 'route', text: 'Canal loop' }, { key: 'distance', value: 184 }, { key: 'hr', value: 152 }, { key: 'kcal', value: 612 }]
   const item = row(mira, { name: 'Ride', substrate: 'dataset', inputMethod: 'form', at: '2026-10-18T19:00:00', fields, fieldSchema: cols })
   eq(feedEntryText(item), 'Canal loop', 'the first public words')
-  eq(feedDetailText(item), 'Canal loop · 184', 'no unlisted or private value')
   const own = { substrate: 'dataset', fields, tracker: rideOf(cols) }
   eq(feedEntryText(own), 'Canal loop', 'your own item, read by its tracker')
-  eq(feedDetailText({ ...item, fieldSchema: null }), 'Rough legs · Canal loop · 184 · 152 · 612', 'no schema: as before (an item with no schema is printed as it came)')
-  const plain = { ...item, fieldSchema: LIFT, fields: LIFT_ROW }
-  asViewer('metric', ME, () => eq(feedDetailText(plain), 'Squat · 5 · 5 · 80.0 kg', 'no visibility: as before'))
+  eq(feedEntryText({ ...item, fieldSchema: null }), 'Rough legs', 'no schema: as before (an item with no schema is printed as it came)')
+  eq(feedEntryText({ ...item, fieldSchema: LIFT, fields: LIFT_ROW }), 'Squat', 'no visibility: as before')
 })
 
 check('the AppView\'s rows carry only the public columns (feedService#enrichEntries)', () => {
@@ -1185,9 +1259,7 @@ check('workouts: itemNote is the row in its sport’s words, from public columns
     eq(w.chips.map((c) => c.text), ['Running'], 'the chip stays the name')
     eq(w.notes.map((n) => n.text), ['10.2 km · 52:10 · 5:07 /km'])
     eq(feedEntryText(item(run)), '10.2 km · 52:10 · 5:07 /km')
-    eq(feedDetailText(item(run)), '10.2 km · 52:10 · 5:07 /km')
     eq(feedEntryText(item(workoutOf(mira.did, 'run', 'Running', { distance: 'private', moving: 'unlisted', hr: 'unlisted' }))), 'A run', 'nothing public: A run')
-    eq(feedDetailText(item(workoutOf(mira.did, 'run', 'Running', { distance: 'private', moving: 'unlisted', hr: 'unlisted' }))), 'A run')
     // Your own workout over a joined row (its private distance in its part): the public value only.
     const mine = workoutOf(ME, 'run', 'Running', { distance: 'private' })
     const pubFields = RUN_FIELDS.filter((f) => f.key !== 'distance')
@@ -1241,7 +1313,7 @@ check('workouts: a profile tile reads the week’s public distance, else its cou
   })
   asViewer('imperial', ME, () => eq(P.trackerTile(rowOfT(run), week, NOW).unit, 'mi'))
   eq(P.kindWords(rowOfT(run)), 'A workout')
-  eq(P.discoverLine(rowOfT(run)), 'A workout')
+  eq(P.discoverTile(rowOfT(run)).note, 'A workout')
   eq(P.kindWords({ kind: 'dataset', record: { fields: [] } }), 'A form', 'a form is still a form')
   eq(P.kindWords({ kind: 'dataset', record: { entryMode: 'generic' } }), 'A form')
   ok(!P.matchesKind(rowOfT(run), 'dataset'), 'A form leaves a workout out: it is its own kind')

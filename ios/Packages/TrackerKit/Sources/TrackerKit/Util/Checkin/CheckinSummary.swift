@@ -124,6 +124,14 @@ public struct CheckinSummary: Sendable {
     /// The trackers it answered, whose challenge the summary may name.
     public var answered: Set<String> { Set(rows.lazy.filter { $0.kind == .answered }.map(\.id)) }
 
+    /// Its answers, as levels count what they earned (D-46).
+    public var answers: Leveling.CheckinAnswers {
+        let mine = rows.filter { $0.kind == .answered }.map(\.item.tracker), o = reading.occurrence
+        let entries = mine.flatMap { flow.occurrenceEntries(o, tracker: $0, entries: reading.entriesByTracker[$0.uri] ?? []) }
+        return Leveling.CheckinAnswers(uris: answered, rkeys: Set(entries.map(\.rkey)), since: o.value["startedAt"]?.stringValue,
+                                       until: o.value["finishedAt"]?.stringValue)
+    }
+
     // MARK: - Its rows
 
     private static func row(_ item: SequenceItem, _ flow: CheckinFlow, _ r: Reading, _ date: String, _ today: String) -> Row {

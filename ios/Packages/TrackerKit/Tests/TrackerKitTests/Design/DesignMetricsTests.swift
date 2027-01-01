@@ -38,7 +38,7 @@ struct DesignMetricsTests {
         "--button-h-sm": M.Size.buttonHSmall, "--field-h": M.Size.fieldH, "--row-h-min": M.Size.rowHMin,
         "--row-h": M.Size.rowH, "--chip-h": M.Size.chipH, "--cell": M.Size.cell, "--swatch": M.Size.swatch,
         "--checkbox": M.Size.checkbox, "--avatar-size": M.Size.avatar, "--icon": M.Size.icon,
-        "--tabbar-h": M.Size.tabbarH, "--sidebar-w": M.Size.sidebarW, "--rail-w": M.Size.railW,
+        "--sidebar-w": M.Size.sidebarW, "--rail-w": M.Size.railW,
         "--inspector-w": M.Size.inspectorW, "--focus-col-w": M.Size.focusColW, "--dialog-max": M.Size.dialogMax,
         "--fade-edge": M.fadeEdge, "--fade-foot": M.fadeFoot,
     ]
@@ -59,6 +59,12 @@ struct DesignMetricsTests {
             let text = try #require(css[name], "\(name) is not in tokens.css")
             #expect(text == "\(jsNumberString(value))px", "\(name)")
         }
+        // The tab bar's height is a sum since the web's 616b1224: its row and
+        // what is under it, the home indicator's inset or 8.
+        #expect(css["--tabbar-inset"] == "max(8px, var(--safe-bottom))")
+        #expect(css["--tabbar-h"] == "calc(\(jsNumberString(M.Size.tabbarRow))px + var(--tabbar-inset))")
+        #expect(M.Size.tabbarInset(safeBottom: 0) == 8 && M.Size.tabbarInset(safeBottom: 34) == 34)
+        #expect(M.Size.tabbarH(safeBottom: 0) == 68 && M.Size.tabbarH(safeBottom: 24) == 84 && M.Size.tabbarH(safeBottom: 34) == 94)
         #expect(css["--r-full"] == "999px")
         #expect(DesignMetrics.Radius.full == .infinity)
         #expect(css["--main-pad"] == "clamp(16px, 4vw, 48px)")
@@ -79,7 +85,9 @@ struct DesignMetricsTests {
 
     /// A length, time or curve the web adds must be ported, or named here.
     @Test func nothingInTheFileIsLeftOut() throws {
-        let notPorted: Set<String> = ["--r-full", "--main-pad", "--safe-top", "--safe-bottom", "--dur-reveal"]
+        // `--tabbar-h` and `--tabbar-inset` are functions of the safe area
+        // (`everyLengthIsTheWebs`).
+        let notPorted: Set<String> = ["--r-full", "--main-pad", "--safe-top", "--safe-bottom", "--dur-reveal", "--tabbar-h", "--tabbar-inset"]
         let css = try #require(UnitsParityTests.read("src/ui/tokens.css"))
         var seen = 0
         for group in ["Radius", "Space", "Sizes", "Motion"] {

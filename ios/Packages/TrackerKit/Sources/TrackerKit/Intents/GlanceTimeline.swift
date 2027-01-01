@@ -66,6 +66,39 @@ public enum GlanceTimeline {
         }
     }
 
+    /// One tracker: now, at midnight, and whenever its figure turns into
+    /// another one with nothing more logged.
+    ///
+    /// - Parameter id: the tracker the widget was set up with; nil shows the
+    ///   account's first, so a widget just placed is never empty.
+    public static func tracker(_ snapshot: WidgetSnapshot?, id: String?, tap: TrackerGlance.Tap = .log, now: Date,
+                               cal: JSCalendar) -> [GlanceMoment<TrackerGlance>] {
+        func chosen(_ snapshot: WidgetSnapshot) -> TrackerSnapshot? {
+            guard let id else { return snapshot.trackers.first }
+            return snapshot.trackers.first { $0.id == id }
+        }
+        let turns = snapshot.flatMap { s in chosen(s).map { s.figureTurns(of: $0.id, after: now) } } ?? []
+        let dates = [now] + Set(turns + [nextDay(after: now, cal: cal)]).sorted()
+        return timeline(snapshot, at: dates) { snapshot, at in
+            guard let tracker = chosen(snapshot) else {
+                return id == nil
+                    ? .nothing("No trackers yet.", path: Paths.newTrackerPath)
+                    : .nothing("This tracker is archived or gone. Edit the widget to choose another.", path: Paths.listPath)
+            }
+            return .ready(TrackerGlance(tracker: tracker, figure: snapshot.figure(of: tracker.id, at: at),
+                                        isDone: snapshot.isDone(tracker.id, now: at, cal: cal),
+                                        week: snapshot.week(of: tracker.id, at: at, cal: cal), tap: tap))
+        }
+    }
+
+    /// The trackers to log, today and tomorrow with nothing done yet.
+    public static func quickLog(_ snapshot: WidgetSnapshot?, ids: [String] = [], now: Date, cal: JSCalendar) -> [GlanceMoment<QuickLogGlance>] {
+        timeline(snapshot, at: [now, nextDay(after: now, cal: cal)]) { snapshot, at in
+            let glance = QuickLogGlance(snapshot, ids: ids, now: at, cal: cal)
+            return glance.items.isEmpty ? .nothing("No trackers to log yet.", path: Paths.newTrackerPath) : .ready(glance)
+        }
+    }
+
     private static func timeline<Value>(_ snapshot: WidgetSnapshot?, at dates: [Date],
                                         _ reading: (WidgetSnapshot, Date) -> GlanceReading<Value>) -> [GlanceMoment<Value>] {
         guard let snapshot, snapshot.did != nil else {

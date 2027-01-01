@@ -4,7 +4,9 @@ import Tile, { TileQuote, TileSession } from '../../Tile.jsx'
 import Board from '../../Board.jsx'
 import Card from '../../Card.jsx'
 import Disclosure from '../../Disclosure.jsx'
+import Emoji from '../../Emoji.jsx'
 import Ledger from '../../Ledger.jsx'
+import Menu from '../../Menu.jsx'
 import TrackerRow from '../../TrackerRow.jsx'
 import Select from '../../Select.jsx'
 import Inspector from '../../Inspector.jsx'
@@ -441,35 +443,66 @@ function MetricRows() {
   )
 }
 
-// D15's "Track this too", ready, held (aria-disabled: a press still says
-// why) and busy (aria-busy and the spinner: presses are ignored).
+// Someone else's tracker (Discover, a profile's Trackers): its emoji on a
+// chip with the More menu level with it, its name as the tile's heading,
+// whose it is and "Track this too" at the foot. The action ready, held
+// (aria-disabled: a press still says why) and busy (aria-busy and the
+// spinner: presses are ignored). The last has no emoji: its menu sits on
+// the title's row instead.
 function ActionStates() {
   const plus = <Icons.plus size={14} strokeWidth={2.8} />
+  const more = (name) => <Menu label={`More: report ${name}`} items={[{ label: 'Report this tracker', icon: <Icons.flag size={18} />, onSelect: noop }]} />
   return (
     <div className={s.phoneBoard}>
-      <Board label="Tile actions">
-        <Tile as="li" color="brick" title="Run" value="31.0" unit="km" valueSize="sm" size="auto" note="By @jonasberg.bsky.social" action={{ label: 'Track this too: Run', icon: plus, text: 'Track this too', onClick: noop }} />
+      <Board label="Someone else’s trackers">
+        <Tile
+          as="li"
+          color="brick"
+          icon={<Emoji size={22}>🏃</Emoji>}
+          control={more('Run')}
+          title="Run"
+          titleSize="lg"
+          size="auto"
+          note="An amount"
+          byline="@jonasberg.bsky.social"
+          action={{ label: 'Track this too: Run', icon: plus, text: 'Track this too', onClick: noop }}
+        />
         <Tile
           as="li"
           color="slate"
+          icon={<Emoji size={22}>💧</Emoji>}
+          control={more('Water')}
           title="Water"
+          titleSize="lg"
           value="6"
           unit="glasses"
           valueSize="sm"
           size="auto"
-          note="By @mira.bsky.social"
+          note="today"
           action={{ label: 'Track this too: Water (your trackers couldn’t be loaded)', icon: plus, text: 'Track this too', onClick: noop, disabled: true }}
         />
         <Tile
           as="li"
           color="moss"
-          title="Stretch"
-          value="5"
-          unit="days running"
-          valueSize="sm"
+          icon={<Emoji size={22}>🤸</Emoji>}
+          control={more('Stretch')}
+          title="Stretch every morning before work"
+          titleSize="lg"
           size="auto"
-          note="By @sam.bsky.social"
+          note="Yes or no"
+          byline="@sam.bsky.social"
           action={{ label: 'Track this too: Stretch (your trackers are still loading)', icon: plus, text: 'Track this too', onClick: noop, busy: true }}
+        />
+        <Tile
+          as="li"
+          color="plum"
+          control={more('Mood')}
+          title="Mood"
+          titleSize="lg"
+          size="auto"
+          note="A rating"
+          byline="@mira.bsky.social"
+          action={{ label: 'Track this too: Mood', icon: plus, text: 'Track this too', onClick: noop }}
         />
       </Board>
     </div>
@@ -482,7 +515,7 @@ export function Section() {
       <Group title="Tile on a Board, phone" note="D5. Two columns; wide tiles span both. The water tile's plus is its one action. Under 1000px tiles take D5's 26px radius and 150px height.">
         <PhoneBoard />
       </Group>
-      <Group title="Tile actions: held and busy" note="D15. A worded action wraps rather than overflow. Held (disabled): aria-disabled, still focusable, the words dim, a press still reaches the screen so it can say why. Busy: aria-busy and Button's spinner; presses are ignored.">
+      <Group title="Someone else’s tracker, and its action held and busy" note="Discover and D15. The emoji on a surface chip, the More menu level with it and its dots on the content's edge; the name at the section size, two lines at most; whose it is and the action at the foot, level across a row. Without an emoji the menu sits on the title's row. A worded action wraps rather than overflow. Held (disabled): aria-disabled, still focusable, the words dim, a press still reaches the screen so it can say why. Busy: aria-busy and Button's spinner; presses are ignored.">
         <ActionStates />
       </Group>
       <Group title="Tile on a Board, desktop" note="DD3. Tiles open the Inspector; the selected one has an ink ring and aria-current. The header's controls are outline Selects. The Inspector shows Run, with its primary at the foot.">

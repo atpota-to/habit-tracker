@@ -64,7 +64,7 @@ const PINNED_AT = '2026-10-18T20:20'
 const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./preview/fixture.mjs')
 if (ARTBOARD_NOW !== PINNED_AT) throw new Error(`check-you pins the clock at ${PINNED_AT}, but the fixture's moment is ${ARTBOARD_NOW}: update PINNED_AT`)
 const Y = await import('../src/utils/youSettings.js')
-const { deriveLeveling, deriveStats, levelingFromXp, BADGES } = await import('../src/utils/leveling.js')
+const { deriveLeveling, deriveStats, levelingFromXp, BADGES, TITLES } = await import('../src/utils/leveling.js')
 const { accountExportNote, accountPartsHold, exportDocument, trackerCsv, trackerJsonDocument } = await import('../src/utils/exportData.js')
 const N = await import('../src/utils/youNotifications.js')
 const NT = await import('../src/utils/notifications.js')
@@ -219,12 +219,12 @@ check('the pause row reads Off, Until tomorrow, or a short day', () => {
 })
 
 // ---------------------------------------------------------------- level card
-check('D16 level card: Level 9 Committed, 340 XP to 10', () => {
-  eq(leveling.xp, 4160, 'the fixture derives 4160 XP')
+check('D16’s level card, under D-46’s scoring: Level 8 Committed, 280 XP to 9', () => {
+  eq(leveling.xp, 2870, 'the fixture derives 2870 XP')
   const p = Y.levelCardProps(leveling)
-  eq([p.level, p.title, p.xpToNext, p.nextLevel], [9, 'Committed', 340, 10], 'the XP is a number; the card prints it')
-  eq(Math.round(p.progress * 100), 62, 'D16 draws the bar at 62%')
-  eq(p.label, 'Level 9, Committed. 340 XP to 10.', 'the words the card prints, in order (WCAG 2.5.3)')
+  eq([p.level, p.title, p.xpToNext, p.nextLevel], [8, 'Committed', 280, 9], 'the XP is a number; the card prints it')
+  eq(Math.round(p.progress * 100), 51, 'the bar: 295 of level 8’s 575 XP')
+  eq(p.label, 'Level 8, Committed. 280 XP to 9.', 'the words the card prints, in order (WCAG 2.5.3)')
 })
 
 check('level card from XP alone, and at zero', () => {
@@ -272,7 +272,7 @@ check('level card from XP alone, and at zero', () => {
     const { render, renderBar, starText } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
     const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
     check('the level card prints the XP it is given, at 1,000 and more to go', () => {
-      const big = levelingFromXp(14160)
+      const big = levelingFromXp(21000)
       const p = Y.levelCardProps(big)
       ok(p.xpToNext >= 1000, `the row needs 1,000 XP or more to go, got ${p.xpToNext}`)
       const linked = render({ ...p, href: '/achievements', note: '24 days checked in' })
@@ -302,7 +302,7 @@ check('the next title and the achievements note', () => {
   eq(Y.nextTitle(9), { title: 'Dedicated', level: 10 })
   eq(Y.nextTitle(1), { title: 'Habitual', level: 3 })
   eq(Y.nextTitle(30), null, 'Legendary is the top')
-  eq(Y.levelNote(leveling), '4,160 XP in all · Dedicated at level 10')
+  eq(Y.levelNote(leveling), '2,870 XP in all · Dedicated at level 10')
   eq(Y.levelNote(levelingFromXp(999999)), '999,999 XP in all')
 })
 
@@ -356,16 +356,16 @@ check('every badge has a look: an icon, a label colour, a name and how to earn i
 })
 
 check('the gallery splits earned and locked, and wears only an earned badge', () => {
-  const g = Y.badgeGallery(leveling.earnedIds, 'onFire')
-  eq(g.earned.map((b) => b.id), ['firstSteps', 'onFire', 'centurion', 'collector', 'finisher', 'dedicated', 'competitor'])
-  eq(g.earned.length + g.locked.length, BADGES.length)
+  const g = Y.badgeGallery(leveling.earnedIds, 'onFire', leveling.stats)
+  eq(g.earned.map((b) => b.id), ['firstSteps', 'onFire', 'unstoppable', 'centurion', 'collector', 'finisher', 'days10', 'dedicated', 'journal10', 'hours10', 'competitor'])
+  eq(g.total, BADGES.length)
   eq(g.wearing?.id, 'onFire')
   eq(Y.badgeGallery(leveling.earnedIds, 'ambassador').wearing, null, 'a badge not earned is not worn')
   eq(Y.badgeGallery(leveling.earnedIds, 'ambassador').lost?.id, 'ambassador', 'but the record still names it: lost, so it can be taken off')
   eq(Y.badgeGallery(leveling.earnedIds, 'onFire').lost, null)
   eq(Y.badgeGallery([], '').wearing, null)
   eq(Y.badgeGallery([], '').lost, null)
-  eq(Y.stackOrder(g.earned, g.wearing).slice(0, 3), ['onFire', 'firstSteps', 'centurion'], 'the worn badge leads the stack')
+  eq(Y.stackOrder(g.earned, g.wearing).slice(0, 3), ['onFire', 'firstSteps', 'unstoppable'], 'the worn badge leads the stack')
   eq(Y.stackOrder(g.earned, null).slice(0, 2), ['firstSteps', 'onFire'])
   eq(Y.stackOrder(g.earned, Y.badgeLook('ambassador')).slice(0, 1), ['firstSteps'], 'a badge not held never jumps the stack')
   eq(Y.badgesWord(7), '7 badges')
@@ -373,21 +373,54 @@ check('the gallery splits earned and locked, and wears only an earned badge', ()
   eq(Y.badgesWord(0), 'No badges yet')
 })
 
+check('of a family, the furthest earned to wear and the next to earn, the nearest first', () => {
+  const of = (stats, equipped = '') => Y.badgeGallery(deriveLeveling({}).earnedIds.concat(BADGES.filter((b) => b.test(stats)).map((b) => b.id)), equipped, stats)
+  const g = of({ entries: 40, activeDays: 34, bestStreak: 31, streakNow: 5, trackers: 4, journalDays: 49, comebackDays: 6 })
+  eq(g.wear.map((b) => b.id), ['firstSteps', 'unstoppable', 'dedicated', 'journal10'])
+  eq(of({ entries: 40, bestStreak: 31 }, 'onFire').wear.map((b) => b.id), ['firstSteps', 'onFire', 'unstoppable'], 'the one worn stays there')
+  eq(g.locked.slice(0, 5).map((b) => [b.id, b.along?.words]), [['journal50', '49 of 50'], ['collector', '4 of 5'], ['centurion', '40 of 100'], ['days100', '34 of 100'], ['streak100', '5 of 100']])
+  eq(g.locked.find((b) => b.id === 'comeback').along, null, 'coming back has no count to show')
+  eq(g.locked.find((b) => b.id === 'goal1').along, null, 'nor one not begun')
+  eq(new Set(g.locked.map((b) => BADGES.find((x) => x.id === b.id).family || b.id)).size, g.locked.length, 'one of each')
+  eq(Y.badgeGallery(BADGES.map((b) => b.id)).locked, [], 'none left')
+  for (const f of new Set(BADGES.map((b) => b.family).filter(Boolean))) {
+    const steps = BADGES.filter((b) => b.family === f && f !== 'project')
+    ok(steps.every((b, i) => !i || (b.at > steps[i - 1].at && b.stat === steps[0].stat)), `${f} goes up`)
+  }
+  const names = BADGES.map((b) => Y.badgeLook(b.id).name)
+  eq(new Set(names).size, names.length, 'no two badges share a name')
+  eq(names.filter((n) => TITLES.some((t) => t.name === n)), [], 'nor with a level’s title')
+})
+
+check('what a check-in earned, in words', () => {
+  eq(Y.earnedWords(36, { level: 7, title: 'Sapling', progress: { into: 385, span: 525 } }), { value: '36 XP', rule: '140 to level 8' })
+  eq([Y.earnedWords(0, leveling), Y.earnedWords(undefined, leveling)], [null, null], 'nothing earned, nothing said')
+})
+
 // ---------------------------------------------------------------- XP
-check('streak badges are read at the moment given, not the real clock', () => {
-  ok(leveling.stats.bestStreak > 0, `the fixture has a streak at its moment (${leveling.stats.bestStreak})`)
+check('streak badges are for the longest streak there has been, so time takes none back', () => {
+  eq(leveling.stats.bestStreak, 42, 'the fixture’s longest: a weekly goal’s six weeks')
   const later = deriveLeveling({ ...state, now: new Date(2027, 2, 1, 12) })
-  eq(later.stats.bestStreak, 0, 'months later, with nothing logged since, no streak is current')
+  eq(later.stats.bestStreak, 42, 'months later, with nothing logged since')
+  eq(later.earnedIds, leveling.earnedIds)
   eq(later.xp, leveling.xp, 'XP never depends on the clock (streaks feed badges only)')
 })
 
 check('the XP breakdown adds up to the total, biggest first', () => {
   const rows = Y.xpRows(leveling.sources)
   eq(Y.xpRowsTotal(rows), leveling.xp)
-  eq(rows[0], { key: 'entry', title: 'Logging', detail: '282 logs × 12 XP', xp: 3384, xpText: '3,384 XP' })
+  eq(rows[0], { key: 'day', title: 'Logging', detail: '58 days, up to 40 XP each', xp: 2186, xpText: '2,186 XP' })
+  eq(rows.find((r) => r.key === 'week').detail, '8 weeks with 4 days logged × 30 XP')
+  eq(rows.find((r) => r.key === 'tracker').detail, 'The first 5 of 10 trackers × 20 XP', 'only the first five earn')
   eq(rows.find((r) => r.key === 'follow').detail, '3 people followed × 6 XP')
   ok(rows.every((r, i) => i === 0 || rows[i - 1].xp >= r.xp), 'sorted')
-  eq(Y.xpRows([{ key: 'like', label: 'Likes given', count: 1, xp: 2 }])[0].detail, '1 like given × 2 XP')
+  eq(Y.xpRows([{ key: 'like', label: 'Likes given', count: 1, xp: 2, each: 2 }])[0].detail, '1 like given × 2 XP')
+  eq(Y.xpRows([{ key: 'auto', count: 1, xp: 10 }])[0], { key: 'auto', title: 'From other apps', detail: '1 day logged for you, at half XP', xp: 10, xpText: '10 XP' })
+  eq(Y.xpRows([{ key: 'milestone', count: 3, of: 7, xp: 90, each: 30 }])[0].detail, '3 of 7 steps finished × 30 XP', 'a day’s first three, whichever they were')
+  eq(Y.xpRows([{ key: 'goal', count: 1, xp: 100, each: 100 }, { key: 'checkpoint', count: 2, of: 5, xp: 50, each: 25 }]).map((r) => [r.title, r.detail]), [['Goals reached', '1 goal × 100 XP'], ['Checkpoints reached', '2 of 5 checkpoints × 25 XP']])
+  eq([Y.reachedCut([{ key: 'goal', count: 1 }, { key: 'like', count: 1, of: 3 }]), Y.reachedCut([{ key: 'checkpoint', count: 2, of: 5 }])], [false, true])
+  eq(Y.XP_REACHED_NOTE, 'Goals, checkpoints and finished projects earn for one a month on each tracker, and 3 a month in all.')
+  eq(Y.XP_DAY_NOTE, 'The first tracker you log in a day earns 20 XP, and the next three 10, 6 and 4.')
   eq(Y.xpRows([]), [])
 })
 
@@ -397,7 +430,7 @@ check('the XP line for areas says area, never folder (D-27); the key stays folde
   const row = Y.xpRows(leveling.sources).find((r) => r.key === 'folder')
   eq(row, { key: 'folder', title: 'Areas', detail: '2 areas × 8 XP', xp: 16, xpText: '16 XP' })
   eq(leveling.sources.find((r) => r.key === 'folder').label, 'Areas', 'computeXp’s own label')
-  eq(Y.xpRows([{ key: 'folder', label: 'Areas', count: 1, xp: 8 }])[0].detail, '1 area × 8 XP')
+  eq(Y.xpRows([{ key: 'folder', label: 'Areas', count: 1, xp: 8, each: 8 }])[0].detail, '1 area × 8 XP')
   ok(!/folder/i.test(JSON.stringify(Y.xpRows(leveling.sources).map((r) => [r.title, r.detail]))), 'no XP line says folder')
 })
 
@@ -489,11 +522,10 @@ check('"Use it for all" says a sentence for every mode, never the label dropped 
   for (const m of ['everyone', 'followers', 'following', 'mutuals', 'nobody']) ok(!/\b(use|uses)\b/.test(Y.engagementAppliedWords(m, 2)), `no "now use ${m}": ${Y.engagementAppliedWords(m, 2)}`)
 })
 
-check('the XP note gives the reason that fits which total is higher', () => {
+check('the XP note speaks only when the server has seen more (check-leveling has the totals)', () => {
   eq(Y.xpDifferenceWords(4160, 4160), '', 'agreeing totals say nothing')
-  ok(/hasn’t counted your latest/.test(Y.xpDifferenceWords(4172, 4160)) && !/other people/.test(Y.xpDifferenceWords(4172, 4160)), 'the server behind: not counted yet')
-  ok(/other people’s records/.test(Y.xpDifferenceWords(4160, 4260)), 'the server ahead: what others add (invites)')
-  ok(Y.xpDifferenceWords(4172, 4160).startsWith('This device counts 4,172 XP. Your total, 4,160 XP,'), 'both figures, in the locale')
+  eq(Y.xpDifferenceWords(4172, 4160), '', 'a server that is behind isn’t counted')
+  eq(Y.xpDifferenceWords(4160, 4260), 'This device counts 4,160 XP. Your total, 4,260 XP, comes from the server, which also sees what other people’s records add.')
 })
 
 check('agent access names how many trackers the instructions cover', () => {

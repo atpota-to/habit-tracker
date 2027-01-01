@@ -1375,22 +1375,62 @@ hidden status says nothing then).
 | dark | globe | `Discover is coming online` | `Public trackers other people made will show here once the social feed is switched on, each one ready to track too.` | |
 | offline | offline | `You’re offline` (live) | `Discover loads when you’re back online.` | |
 | error | alert | `Couldn’t load Discover` (live) | `The list didn’t come back. It may be a moment’s hiccup.` | `Try again` → retry |
-| loading or searching, nothing held | | skeleton: four 150 pt tiles radius 24 in two columns, `Loading trackers to discover` | | |
+| loading or searching, nothing held | | skeleton: four tiles 202 pt high (206 on an iPad), as tall as a tile lands, radius 24 in two columns, `Loading trackers to discover` | | |
 | none, narrowed (search or kind) | search | `No trackers match` (live) | `Try another name, or any kind.` | |
 | none, live | globe | `Nothing to discover yet` | `When people make public trackers, they show here.` | |
 | none, not live | globe | `Nothing to show yet` | `Discover may still be coming online.` | |
 
-3. Items: `PublicTilesGrid` (§5.6) where each tile's note is three lines:
-   `discoverLine(row)` ("An amount · 20 km a week", "Yes or no · every day",
-   "A project · 9 steps", "Notes"; a measured goal in the viewer's units,
-   "An amount · 12.43 mi a week" on imperial; a workout "A workout · 3
-   entries a week", §20.2), the description when it has one, and
-   `@{handle}`; each tile's More menu `More: report {name}` with `Report
+3. Items: `PublicTilesGrid` (§5.6) where each tile is
+   `FriendsProfile.discoverTile(row)`: the tracker's emoji and name, and as
+   its note what kind of tracker it is ("An amount", "A count", "Yes or no",
+   "A rating", "Time spent", "Notes", "A form", "A workout", "A project",
+   "A game"), and nothing more: no goal, no description, no figure of its
+   owner's and no note quoted, whatever the record holds (web spec §10.46,
+   the owner on 2026-12-31). `@{handle}` is the tile's byline
+   (`DiscoverPage.byline(row)`), at its foot over Track this too (web
+   `e49254e4`). Every tile is the same height. Each tile's More menu `More: report {name}` with `Report
    this tracker` (target `{ type: tracker, uri, did, collection, handle,
    label: title }`). Names tell same-named tiles apart (`tileNames(rows,
    ownerOf: "@handle")`: "Run by @jonasberg.bsky.social", then "(2)").
+   The tile is a button too (`Tile`'s `target`, 10 §9.9): a press anywhere
+   on it but its dots and its action opens its sheet, below. Its name is
+   `DiscoverPage.opens(name)`, "Run by @jonasberg.bsky.social. See what it
+   tracks", and its value the tile's words, "An amount,
+   @jonasberg.bsky.social" (C-306). A profile's tile (§5.6) is no button.
 4. `hasMore`: centred `Show more` (secondary sm), busy `Loading more
    trackers`.
+
+**A tile's sheet** (`DiscoverSheet`; `DiscoverSheet.jsx`; web spec §10.46,
+the owner on 2026-12-31): what Track this too would copy, said before you
+copy it, from `FriendsProfile.discoverDetails(row, now:, cal:, locale:,
+viewer:)` (06 §2.5). A `SheetScaffold` (as tall as what is in it on iPhone,
+a centred form on iPad), top to bottom:
+
+1. Head: `RowIcon(emoji:, color:)` with the tracker's emoji on its colour's
+   tint, the tracker's name as the title, the ×.
+2. The tracker's description as written (`.body`), when it has one.
+3. `ConceptList` labelled `About this tracker`: a `ListRow(size: .md)` with
+   its value beside its label for `Kind` and `Goal` (and a project's
+   `Steps`); a row with the names under its label (`subtitle`) for a wide
+   one (`Columns`, `Categories`, `Choices`); last `Whose it is`, its value
+   the tile's byline (`See their profile` for a row with no handle), which
+   opens the owner's profile.
+4. `RemoteTrackerWords.copyNote`: `Track this too makes your own copy: the
+   same setup, none of their entries.`, or why it holds; none once you have
+   your copy.
+5. Foot, by `ProfilePage.tileAction(copied:, own:, signedOut: false)`:
+   `Track this too` (primary, full, a plus); held as on a tracker's page
+   while your trackers aren't read (busy `Loading your trackers` while they
+   load, else `waits`, and a press toasts why: the sheet stays); or `Tracking
+   it` (secondary, full, a tick; named `Tracking it. Open your copy of
+   {title}`), the way to your copy.
+
+What a press in it leads to is done once the sheet has closed (C-306): the
+section keeps what was asked (`DiscoverSheet.Then`: `.track`, `.openCopy`,
+`.profile`) and does it in the sheet's `onDismiss`: `trackThisToo.copy(row)`
+(§2.12: its toast, and the sheet that asks who can see a health tracker),
+`router.openTracker`, `router.openProfile`. Nothing in it is the owner's
+entries; a private column is named (06 §2.5).
 
 ### 2.11 "You follow them on Bluesky" (`BlueskyCard.jsx`, `useFriendsBluesky`; iPad rail only)
 
@@ -2009,10 +2049,14 @@ runs again) → the page's retry, focus to the title when it brings content
 ### 5.6 `PublicTilesGrid` (`PublicTiles.jsx`)
 
 A `Board` grid (min tile width 200, two columns on phone) of `Tile`s (file
-10 §9.9) on each tracker's colour, size auto, min height 150, value size
-`.sm`. Each tile: title, optional `meta` (a More menu), value and unit, the
-note (Discover's three lines, or a list's quote `“{text}”` clamped to three
-lines, or the tile's note), and **one action**:
+10 §9.9, "Someone else's tracker") on each tracker's colour, size auto,
+value size `.sm`. Each tile (web `e49254e4`, web spec §10.46): the tracker's
+emoji on its chip (`TrackerTile.emoji`, the tracker's own or its stand-in,
+`TrackerGlyph.emoji(for:)`: the same as on its owner's screens), the More
+menu, when there is one, level with it; the title at `.lg`; value and unit;
+the note (a list's quote `“{text}”` clamped to three lines, or the tile's
+note, which on Discover is the kind of tracker and nothing else, §2.10);
+Discover's byline; and **one action**:
 
 - not copied: `+ Track this too` (accessible `Track this too: {name}`) →
   `TrackThisToo.copy(row)` (§2.12);
@@ -2027,8 +2071,16 @@ lines, or the tile's note), and **one action**:
 - signed out (§1.5): no action at all (there is no account to copy it
   into).
 
+Loading: `PublicTilesSkeleton`, tiles as tall as one lands, 212 with its
+action and 160 signed out (216 and 164 on an iPad).
+
 Accessibility: each tile one container labelled `tileLabel(tile)` ("Run,
-32.1 km this week") with the action and the More menu as its children.
+32.1 km this week") with the action and the More menu as its children; the
+emoji is not read.
+
+`PublicTile` may carry a `target` and a `linkLabel`, handed to `Tile`: where a
+press on the tile leads and what that button is called. Discover's opens its
+sheet (§2.10); a profile's has none, so its tile is no button.
 
 ### 5.7 `FollowButton` (`FollowButton.jsx`)
 
@@ -3845,6 +3897,10 @@ Phone: sub-page, title `Leaderboard`, the list (padding top 16). iPad: a
 680 pt column, the board in a surface card (radius `--r-card-lg`, a 1 pt
 `fill2` ring).
 
+- Over the list, when `privateXp > 0` and there are rows:
+  `LeaderboardWords.privateXpNote`, `What you keep in private spaces doesn’t
+  count here.` (caption 500 `dim`). The board is the public total, so the
+  words under it and your own row are `publicXp` and `publicLevel`.
 - Not settled, no rows: `LoadingRegion` `Loading the leaderboard`, four
   skeleton rows in a list labelled `Leaderboard`.
 - Rows: a list labelled `Accounts by XP`; each `ListRow(size: .lg)`:
@@ -3887,24 +3943,27 @@ link builds `[.achievements]`.
 
 - Local: `Leveling.derive(trackers, entriesByTracker, folders, challenges,
   participations, follows, likes, dashboards, referrals)` (TrackerKit port
-  of `utils/leveling.js`; XP weights mirror `sql/017`/`018`/`022`: entry 12,
-  autoEntry 3, activeDay 4, milestone 30, tracker 20, folder 8,
-  challengeCreated 50, challengeJoined 30, follow 6, like 2, referral 100;
-  many-per-day substrates score per active day; backfill excluded; streaks
-  and dashboards feed badges only; every folder record scores 8 as before,
-  and since `ddecb23` the stats also count `groupNames`, the folders that
+  of `utils/leveling.js`; the score is web D-46's and mirrors `sql/035`, 04
+  §2.14: a day's first four trackers 20, 10, 6 and 4, a week with four days
+  30, the rest up to a cap each; backfill and logs over a week late excluded;
+  streaks and dashboards feed badges only; and since `ddecb23` the stats also count `groupNames`, the folders that
   are a group's descriptor, so the breakdown splits Areas from Groups you
   named, §10.3; the total is unchanged). The derivation takes `now` (the app's
   minute clock): streak badges are read at it, and it recomputes when the
-  day changes as well as when the records do. The curve `50·L·(L−1)`; titles
+  day changes as well as when the records do. The curve is 04 §2.14.2's; titles
   `Sprout` 1, `Habitual` 3, `Committed` 6, `Dedicated` 10, `Relentless` 15,
   `Unstoppable` 20, `Legendary` 30.
 - `referrals`: `referralService.loadReferralCount(did)` (AV, 0 dark),
   injected into the local derivation.
-- Authoritative XP: `levelingService.loadLevel(did)` (AV), re-read when the
-  local XP changes; when it answers, `levelingFromXp(remoteXp)` wins for
-  `xp`, `level`, `progress`, `title` (`source: appview`), else local.
+- The AppView's XP: `levelingService.loadLevel(did)` (AV), re-read when the
+  local public XP changes. It is always a moment behind a log just made and
+  never sees a private space, so it counts only where it is the higher of the
+  two public totals (`source: appview`), and is then asked once more after
+  5 s (a deleted record it hadn't heard of). What private spaces earned goes
+  on top (`Leveling.own`, 04 §2.14.5a). `publicLevel` is what other people see.
 - `equippedBadge` and `claimedLevel` from the store's `progress` record.
+- The input carries the store's check-ins and their occurrences (their streaks
+  earn badges) and how many of its challenges and participations are in a space.
 
 ### 10.3 Layout
 
@@ -3928,7 +3987,8 @@ main column and a rail.
   labelled `More about your level` with one row `Leaderboard`, subtitle
   `Everyone’s levels, ranked by XP` (configured) or `Comes online soon`, →
   `.leaderboard`.
-- **The badge you wear** (`Section`, meta `{3} of {13} earned`):
+- **The badge you wear** (`Section`, meta `{11} of {38} earned`, from the gallery's
+  `earned` and `total`):
   - none earned and none lost: `EmptyState` (star) `No badges yet` / `Log
     your first entry to earn one. The ones you earn can be worn beside your
     name.`
@@ -3942,38 +4002,46 @@ main column and a rail.
     public `progress` record; it describes the choice group, its
     `.accessibilityHint`). Shipped words; §19.1 item 12.
   - earned: `ChoiceGroup` (legend `Wear one beside your name`, hidden):
-    `None` / `Just your name.`, then each earned badge (`BadgeIcon(24)` as
+    `None` / `Just your name.`, then each of the gallery's `wear` (web P21.4:
+    of a family the furthest earned, and the one worn; `BadgeIcon(24)` as
     its icon, title its name, description how it is earned). Choosing →
     `equipBadge(id)` (OFF, writes the public `progress` record). With a lost
     badge, none is selected (so choosing None is a real change).
 - **Still to earn** (`Section`): a list labelled `Badges still to earn`,
-  rows (lg): leading `BadgeIcon(44, locked)`, title, subtitle how; or `You
-  have every badge there is.`
+  rows (lg): leading `BadgeIcon(44, locked)`, title, subtitle how, value how far
+  along it is (`24 of 30`) where the gallery has it; the first of them, if it has
+  one, also draws a small ink `ProgressBar` under its words, and reads `{how}, {24 of
+  30}` as its value. Only the next of each family is listed, the nearest first (web
+  P21.4). Or `You have every badge there is.`
 - **How you earned XP** (`Section` in the rail on iPad, last on phone):
   a list labelled `XP by where it came from` of `YouSettings.xpRows(sources)`
   (sources with `count > 0` only) as rows (lg): title (`Logging`, `From other
-  apps`, `Showing up`, `Projects`, `Trackers`, `Areas`, `Groups you named`,
+  apps`, `Full weeks`, `Project steps`, `Goals reached`, `Projects finished`,
+  `Checkpoints reached`, `Trackers`, `Areas`, `Groups you named`,
   `Challenges you started`, `Challenges you joined`, `Following`, `Likes`,
   `Invites`),
-  subtitle `{142} logs × 12 XP` (nouns: logs, days logged for you, active
-  days, steps finished, trackers, areas, groups named, challenges started,
+  subtitle `{142} days, up to 40 XP each` (nouns: days, days logged for you,
+  weeks with 4 days logged, steps finished, goals, projects, checkpoints, trackers, areas, groups named, challenges started,
   challenges joined, people followed, likes given, friends brought in;
-  singular for one; the `× {w} XP` part only when the key has a weight,
-  from `XP`, else the source's own `each`). Since `ddecb23` (P8.4) the old
+  singular for one; `× {w} XP` from the source's `each`; past a cap `The first
+  {5} of {10} trackers × 20 XP`, 05 §2.31.3). Since `ddecb23` (P8.4) the old
   `Folders` row is two: 04's `Leveling.computeXp` counts a group's
   descriptor folder apart from your areas, both at the folder weight 8,
   so `Areas` / `2 areas × 8 XP` and `Groups you named` / `1 group named ×
   8 XP` (the `groupFolder` source carries `each: 8`; a folder's private
   part never counts) (§20.2). Value
-  **`{1,704} XP`**; biggest first, ties by title. Under it: when the source
+  **`{1,704} XP`**; biggest first, ties by title. Under it, with any row,
+  `YouSettings.xpDayNote` (`The first tracker you log in a day earns 20 XP, and
+  the next three 10, 6 and 4.`, web D-46), and `YouSettings.xpReachedNote` where
+  `YouSettings.reachedCut(sources)` (a month held more goals, checkpoints and finished
+  projects than earn). Then: when the source
   is the AppView (`source == appview`, i.e. `loadLevel` answered with an
-  `xp`), `YouSettings.xpDifferenceWords(xpRowsTotal(rows), xp)`, the reason
-  fitting the direction: the device counts more → `This device counts {x}
-  XP. Your total, {y} XP, comes from the server, which hasn’t counted your
-  latest yet.` (most often right after logging); the server more → `This
-  device counts {x} XP. Your total, {y} XP, comes from the server, which
-  also sees what other people’s records add.`; equal → `""`, and then (and
+  `xp`), `YouSettings.xpDifferenceWords(xpRowsTotal(rows), xp)`: the server more
+  → `This device counts {x} XP. Your total, {y} XP, comes from the server,
+  which also sees what other people’s records add.`; else `""`, and then (and
   whenever the source is local) `Streaks and boards earn badges, not XP.`
+  Above either, when `privateXp > 0`, `YouSettings.privateXpNote`: `What you
+  keep in private spaces counts here, but not in the level other people see.`
   (§19.1 item 12: the shipped words are the proposal's; vectors in §20.1).
   No rows:
   `Nothing yet. Logging, showing up each day and joining challenges all earn
@@ -3982,19 +4050,9 @@ main column and a rail.
 ### 10.4 Badges on iOS (`BadgeIcon`, `utils/youSettings.js#badgeLook`)
 
 Each badge id has a look: an icon from the DesignSystem set on a label's
-tint, the icon in the label's ink: `firstSteps` garden/moss `First steps`
-(`Log your first entry.`); `onFire` run/brick `On fire` (`Keep a tracker’s
-streak for 7 days.`); `unstoppable` star/plum `Unstoppable` (`Keep a
-tracker’s streak for 30 days.`); `centurion` count/slate `Centurion` (`Log
-100 entries.`); `collector` form/kraft `Collector` (`Keep 5 trackers.`);
-`finisher` flag/mustard `Finisher` (`Finish a step of a project.`);
-`dedicated` calendar/slate `Dedicated` (`Log something on 30 different
-days.`); `competitor` trophy/mustard `Competitor` (`Join a challenge.`);
-`connected` people/moss `Connected` (`Follow 5 people.`); `analyst`
-amount/plum `Analyst` (`Make a board of your own.`); `recruiter`
-invite/brick `Recruiter` (`Bring one friend to the app.`); `evangelist`
-share/kraft `Evangelist` (`Bring 3 friends to the app.`); `ambassador`
-globe/plum `Ambassador` (`Bring 10 friends to the app.`). An unknown id
+tint, the icon in the label's ink, a sentence-case name and how it is earned: 05
+§2.31.3's table has all 38 (web P21.4; `unstoppable` is `A month straight` and
+`dedicated` `30 days in` since). An unknown id
 reads `star`/`grey`, its catalog name (else `A badge`) and `{desc}.`.
 Sizes 24 (beside a name, in a choice card), 34 (the default; You's stack,
 up to 3, each after the first overlapping the one before by 8 with a 2 pt
@@ -4520,7 +4578,7 @@ badge (file 11 §2.3).
      "only you see this" is dropped: the records are public, D-10); the
      card is a link → `.achievements`;
    - the badges row: a card-variant `ListRow` (60 pt): leading the stack of
-     up to three earned badges (the worn one first, `stackOrder`) or a
+     up to three of the gallery's `wear` (the worn one first, `stackOrder`) or a
      locked `firstSteps`; title `{12} badges` / `1 badge` / `No badges yet`
      (16/700) → `.achievements`.
 5. **Settings** (`Section` titled `Settings`, 20 pt below; its action `All
@@ -5030,12 +5088,12 @@ shipped words are in the section and the difference is said here.
     never sets): port the visible behaviour (`rest`).
 26. **Fixed on the web.** The group page's add toast names the person who
     went in (`spacesView.js#addedWords`).
-27. **Open, new in `ddecb23`.** Discover's line for a workout with a count
-    goal reads `A workout · 3 entries a week` (`friendsProfile.js`'
-    goal phrase counts a dataset's rows as entries), while the same
+27. **Gone on the web (2026-12-31).** Discover's line for a workout with a
+    count goal read `A workout · 3 entries a week` (`friendsProfile.js`'
+    goal phrase counted a dataset's rows as entries), while the same
     workout's profile tile reads `3 runs` and its challenge `Reach 12
-    runs` (node, scratch `v4.mjs`). The port follows the web until the
-    owner answers I-80 (§19.2 item 12).
+    runs` (node, scratch `v4.mjs`). A Discover tile now says only `A
+    workout` (§2.10), in both apps, so there is no line to differ.
 28. **Fixed on the web.** A Books or Films tracker (P10, D-31) can count a
     public number challenge whose template is an amount in `books` (or
     `films`) at scale 0. Its page's foot reads `Add a book: Books` (or `Log a
@@ -5073,11 +5131,10 @@ shipped words are in the section and the difference is said here.
     `AgentInstructions`, the pasteboard and a file export; nothing is sent,
     so no new privacy surface).
 12. **I-80: a workout's count goal in Discover** (§19.1 item 27).
-    Options: (a) keep the web's `A workout · 3 entries a week` (default:
-    the web's behaviour, and the port reads what the web reads); (b) the
-    sport's nouns, `A workout · 3 runs a week`, as the tile and the
-    challenge say, a change to 06's `FriendsProfile` and the web's
-    `friendsProfile.js` together.
+    **Closed on 2026-12-31**: the owner took the goal off Discover's tiles,
+    so neither wording is printed. It asked whether to keep the web's `A
+    workout · 3 entries a week` or say the sport's nouns, `A workout · 3
+    runs a week`.
 
 ---
 
@@ -5094,7 +5151,7 @@ groups and friends checks in `check-tracker-models`).
 | `FriendsOccurrences` (`localDay`, `dayAfter`, `occurrenceCursor`, `isOccurrenceOf`, `checkinIds`, `authorsToRead`, `pageFor`) + `AuthorOccurrences` cache | `utils/friendsOccurrences.js`, `hooks/useFriendsOccurrences.js` | feed, profile |
 | `FriendsGroups` (`ordinal`, `challengeEntries`, `ENDED_KEEP_DAYS`, `featuredChallenge`, `featuredFromDiscovery`, `featuredLine`, `firstName`, `featuredKicker`, `challengeFigure`, `figureText`, `membersText`, `rankOf`) | `utils/friendsGroups.js` | Friends strip, rail |
 | `FriendsBluesky` (`midSentence`, `tracksLine`, `blueskySuggestions`, `SUGGEST_MAX`) | `utils/friendsBluesky.js` | Bluesky card |
-| `FriendsProfile` (`PROFILE_TABS`, `PEOPLE_TABS`, `profileTab`, `isPeopleTab`, `countWords`, `levelChip`, `streakWords`, `bestStreak`, `latestEntry`, `trackerTile`, `kindWords`, `goalPhrase`, `discoverLine`, `DISCOVER_KINDS`, `matchesKind`, `tileLabel`, `tileNames`; since `ddecb23` the workout kind (`A workout`, `mode: workout`), the workout tile and measured amounts in the reader's units) | `utils/friendsProfile.js` | profile, Discover |
+| `FriendsProfile` (`PROFILE_TABS`, `PEOPLE_TABS`, `profileTab`, `isPeopleTab`, `countWords`, `levelChip`, `streakWords`, `bestStreak`, `latestEntry`, `trackerTile`, `kindWords`, `discoverTile`, `DISCOVER_KINDS`, `matchesKind`, `tileLabel`, `tileNames`; since `ddecb23` the workout kind (`A workout`, `mode: workout`), the workout tile and measured amounts in the reader's units) | `utils/friendsProfile.js` | profile, Discover |
 | `FeedItem` (`myFeedItems`, `feedItemFromRecords`, `entriesFromItems`, `runningItem`, `trackerFromRow`) | `utils/feedItem.js` | feed, activity, profile week |
 | `Engagement` (`ENGAGEMENT_MODES`, `ENGAGEMENT_OPTIONS`, `engagementLabel`, `effectiveEngagement`, `engagementToSave`, `engagementOptions`, `canEngage` (no viewer: false), `needsOwnerEdge`, `needsViewerEdge`, `followsUnknown` (web `FOLLOWS_UNKNOWN`), `followWaits` (web `FOLLOW_WAITS`), `engagementBlockedReason`, `likeCountWithLocal` (`known`, `unliked`)) | `utils/engagement.js` | cards, thread, Follow, settings |
 | `ThreadGate` (the reason rules and constants of `useThread`: no viewer, running, in a space, blocked, follows unknown, limited) | `hooks/useThread.js` | `ThreadModel` |
@@ -5152,8 +5209,7 @@ and `("weird", 3)` → `Anyone can like and reply on all 3 trackers now.`;
 `("nobody", 0)` → `No one can like or reply on any of your 0 trackers now.`
 
 `YouSettings.xpDifferenceWords(counted, xp)`: `(1140, 1140)` → `""`;
-`(1240, 1140)` → `This device counts 1,240 XP. Your total, 1,140 XP, comes
-from the server, which hasn’t counted your latest yet.`; `(1140, 1240)` →
+`(1240, 1140)` → `""`; `(1140, 1240)` →
 `This device counts 1,140 XP. Your total, 1,240 XP, comes from the server,
 which also sees what other people’s records add.`; `(0, 5)` → `This device
 counts 0 XP. Your total, 5 XP, comes from the server, which also sees what
@@ -5286,14 +5342,12 @@ direction: nil, label: "", indeterminate: true, stopped: { code:
 "private", key: "hr", label: "Heart rate" } }`; `Groups.standingFor` on it
 → nil.
 
-`Leveling.computeXp` with 3 logs, 2 active days, 2 trackers and 3 folders,
-one a group's descriptor (`groupNames: 1`) → sources `Logs` 3 / 36, `Active
-days` 2 / 8, `Trackers` 2 / 40, `Areas` 2 / 16, `Groups you named` 1 / 8
-(`each: 8`). `YouSettings.xpRows` of those, in order: `Trackers` / `2
-trackers × 20 XP` / `40 XP`; `Logging` / `3 logs × 12 XP` / `36 XP`;
-`Areas` / `2 areas × 8 XP` / `16 XP`; `Groups you named` / `1 group named ×
-8 XP` / `8 XP`; `Showing up` / `2 active days × 4 XP` / `8 XP` (the tie at
-8 by title).
+`Leveling.computeXp` with 3 days logged by hand (60 XP), 2 trackers and 3
+folders, one a group's descriptor (`groupNames: 1`) → sources `Days logged` 3 /
+60, `Trackers` 2 / 40, `Areas` 2 / 16, `Groups you named` 1 / 8 (`each: 8`).
+`YouSettings.xpRows` of those, in order: `Logging` / `3 days, up to 40 XP each`
+/ `60 XP`; `Trackers` / `2 trackers × 20 XP` / `40 XP`; `Areas` / `2 areas × 8
+XP` / `16 XP`; `Groups you named` / `1 group named × 8 XP` / `8 XP`.
 
 `YouSettings`: `unitsChoices()` → `Metric` / `km, kg, °C`, `Imperial` /
 `mi, lb, °F`; `unitsWord("metric")` → `Metric`, `("imperial")` →
@@ -5391,8 +5445,8 @@ records read by you (`did:plc:me`), so no pin applies:
 | no row this week says how far, 1 run | `1` `run` `this week` | the same |
 | a swim workout, 1500 m | `1,500` `m` | `1,640` `yd` |
 | a measured km amount, 5.23 + 10 km, sum goal | `15.23` `km` `this week` | `9.46` `mi` `this week` |
-| `discoverLine` measured amount, goal 20 km a week | `An amount · 20 km a week` | `An amount · 12.43 mi a week` |
-| `discoverLine` run workout, count goal 3 a week | `A workout · 3 entries a week` (§19.1 item 27) | the same |
+| `discoverTile(row).note` of that measured amount, goal 20 km a week | `An amount` | the same |
+| `discoverTile(row).note` of the run workout | `A workout` | the same |
 
 `kindWords` of a workout → `A workout`. `DISCOVER_KINDS` labels: `Any
 kind`, `Yes or no`, `A count`, `An amount`, `A rating`, `Time spent`,
@@ -6202,3 +6256,51 @@ were bare words; they are filled, as on the web. A member's `Roles` and `Remove`
 either kind of group, are in three dots on the row: as buttons they crowded a list of
 people, two to a row. Suites: `AtGroupsUITests`, `GroupsUITests`,
 `GroupPageTests`.
+
+## Update log (2026-12-31: someone else's tracker's tile)
+
+§2.10, §5.6, from the web's `e49254e4` (web spec §10.46). A tile on Discover and
+on a profile's Trackers leads with the tracker's emoji on a chip, the dots level
+with it and ending on the words' edge; the name is at a section's size; on
+Discover what it tracks breaks between its phrases, and whose it is stands at the
+foot over Track this too, so a row of tiles lines up. A tile is 30 taller with its
+action (212 on a phone) and 54 taller signed out (160). The loading tiles and the
+boot screen's profile take the new heights. Model: `TrackerTile.emoji`,
+`FriendsProfile.discoverParts`, `DiscoverPage.Words.phrases` (`FriendsProfileTests`,
+`DiscoverPageTests`). No ruling: the two apps draw the same.
+
+## Update log (2026-12-31: a Discover tile says only its kind)
+
+§2.10, §5.6, §19.1 item 27, §19.2 item 12 and §20's rows, from the web's change
+of the same day (web spec §10.46; the owner: Discover should show a tracker's
+type, not its description or the detail of how it is set up). A Discover tile
+is its emoji, its name, what kind of tracker it is, whose it is and Track this
+too: `FriendsProfile.discoverTile` (06 §2.5) in place of `trackerTile` with no
+entries, which said the description, and of `discoverLine`, which said the goal.
+Every tile is 202 high on a phone and 206 on an iPad, and so are the blocks that
+stand for them. `DiscoverPage.Words` is gone (`DiscoverPage.byline` gives the
+foot), with `PublicTile.notes` and 10 §9.9's `TileNote`, which only Discover
+used. A profile's tiles are as they were. The change tables and log rows above
+that name `discoverLine`, `discoverParts` or `Words.phrases` are the record of
+what was read then. I-80 is closed (00 §8). No ruling: the two apps draw the
+same. Suites: `FriendsProfileTests`, `DiscoverPageTests`, `TileTests`
+(`aDiscoverTileSaysItsKind`).
+
+## Update log (2026-12-31: a Discover tile's sheet)
+
+The owner's word the same day (web spec §10.46): a press on a Discover tile
+opens the rest of what it is in a sheet. §2.10 has it: the tile as a button
+(item 3) and "A tile's sheet". New in the app: `Screens/Friends/
+DiscoverSheet.swift`; `DiscoverSection` presents it and does what was pressed
+in it once it has closed; `PublicTile` takes a `target` and a `linkLabel`,
+which `PublicTilesGrid` hands to `Tile`. A profile's tile is as it was. C-306
+(00 §7) is where it differs from the web's. Tests: `FriendsUITests`'
+`testADiscoverTilesSheet` (the tile's name and value, the rows, Whose it is to
+their profile, Track this too from the sheet, then the sheet leading to the
+copy); the model's are 06's.
+
+## Update log (2026-12-31: badges in families)
+
+Web D-46, P21.3 and P21.4. §10.3: the choice has the furthest badge of each family, Still
+to earn the next one with how far along it is, and the XP rows for what was reached.
+§10.4: the looks are 05's table. `LevelingModel.earned(by:locale:)` gives 11 §5 its line.

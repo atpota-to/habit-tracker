@@ -22,9 +22,21 @@ final class GlanceMemory {
         var snapshot: TrackerSnapshot
     }
 
+    private struct Figured {
+        var tracker: TrackerRef
+        var entries: [EntryRef]
+        var device: HealthDeviceEntry?
+        var parts: PartsState
+        var viewer: UnitsViewer
+        var locale: Locale
+        var day: String
+        var moments: [GlanceFigureMoment]
+    }
+
     /// By tracker URI.
     private var days: [String: Days] = [:]
     private var named: [String: Named] = [:]
+    private var figured: [String: Figured] = [:]
 
     /// A tracker's last entry of each day from `since` on.
     func days(of uri: String, _ entries: [EntryRef]?, since: String) -> [String: EntryRef] {
@@ -48,11 +60,25 @@ final class GlanceMemory {
         return made
     }
 
+    /// A tracker's figure from each turn of `day` on (`GlanceFigure.turns`),
+    /// made again only when something it is read from is another.
+    func figures(of t: TrackerRef, _ entries: [EntryRef], device: HealthDeviceEntry?, parts: PartsState, viewer: UnitsViewer, locale: Locale,
+                 day: String, _ make: () -> [GlanceFigureMoment]) -> [GlanceFigureMoment] {
+        if let known = figured[t.uri], known.day == day, known.viewer == viewer, known.locale == locale, known.parts == parts,
+           known.device == device, known.tracker == t, known.entries == entries {
+            return known.moments
+        }
+        let made = make()
+        figured[t.uri] = Figured(tracker: t, entries: entries, device: device, parts: parts, viewer: viewer, locale: locale, day: day, moments: made)
+        return made
+    }
+
     /// Forgets what isn't of these trackers: one deleted, or an account left.
     func keep(_ trackers: [TrackerRef]) {
-        guard days.count > trackers.count || named.count > trackers.count || trackers.isEmpty else { return }
+        guard days.count > trackers.count || named.count > trackers.count || figured.count > trackers.count || trackers.isEmpty else { return }
         let uris = Set(trackers.map(\.uri))
         days = days.filter { uris.contains($0.key) }
         named = named.filter { uris.contains($0.key) }
+        figured = figured.filter { uris.contains($0.key) }
     }
 }

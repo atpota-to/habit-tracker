@@ -48,6 +48,16 @@ nonisolated final class TrackerIntentsTests: XCTestCase {
         XCTAssertEqual(try annotations.map { try $0.entity.name as String }, ["Water"])
     }
 
+    /// A widget's button for logging (21 §10.4, §10.5): the tracker's page
+    /// with its log sheet up, ready to take a figure.
+    @MainActor func testAWidgetsButtonOpensTheLogSheet() async throws {
+        let app = open("default")
+        let run = try await definitions.entities["TrackerEntity"].entities(matching: "Run")
+        XCTAssertEqual(run.count, 1)
+        try await definitions.intents["OpenLogSheetIntent"].makeIntent(tracker: run[0]).run()
+        XCTAssertTrue(app.descendants(matching: .any)["Run in km"].firstMatch.waitForExistence(timeout: 20), "the log sheet")
+    }
+
     @MainActor func testOpeningFromSiri() async throws {
         let app = open("default")
         try await definitions.intents["OpenFriendsIntent"].makeIntent().run()

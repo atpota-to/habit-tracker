@@ -1,9 +1,10 @@
 // The app's name and the sentences that say what it is, for every surface
 // that names the app outside a screen: the PWA manifest (vite.config.js),
-// index.html's <title>, apple-mobile-web-app-title and description (written
-// there as %APP_NAME% and %APP_DESCRIPTION%, which vite.config.js's appWords
-// plugin fills in for dev and build: index.html can't import), the OG card's
-// wordmark (api/og.js) and the share page (api/share.js). The screens read
+// index.html's <title>, apple-mobile-web-app-title, description and default
+// link-preview tags (written there as %APP_NAME%, %APP_DESCRIPTION% and
+// %APP_ORIGIN%, which vite.config.js's appWords plugin fills in for dev and
+// build: index.html can't import), the link cards' wordmark (og/board.js), a
+// page's tags (og/tags.js) and the share page (api/share.js). The screens read
 // the name through src/screens/auth/Brand.jsx's APP_NAME, which re-exports
 // this one.
 //
@@ -28,6 +29,11 @@ export const APP_SHORT_NAME = APP_NAME
 // default line wherever a share has no subtitle of its own.
 export const APP_TAGLINE = 'Track anything in your life, alone or with friends.'
 export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own account.`
+
+// The app's public address (D-14), for what has to name it in full with no
+// request to read it from: index.html's default og:image (vite.config.js's
+// appWords, where a build's VITE_APP_URL wins). No trailing slash.
+export const APP_ORIGIN = 'https://ethogram.app'
 
 // Where to write to us: the legal pages (constants/legal.js re-exports it)
 // and what Delete account says when it can't go on.

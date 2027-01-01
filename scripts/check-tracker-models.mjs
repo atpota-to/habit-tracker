@@ -2080,14 +2080,14 @@ if (esbuild) {
       fresh.render()
       fresh.result.setUnit('links')
       fresh.render()
-      fresh.result.pickSource('fm.teal.alpha.feed.play')
+      fresh.result.pickSource('fm.teal.feed.play')
       fresh.render()
       ok(fresh.result.unit === 'links', 'a typed unit stays')
       reset()
       ok((await fresh.result.save()) === true, 'it connects')
       const up = callsOf('updateTracker')[0]
       ok(same(G.calls.map((c) => c[0]), ['updateTracker', 'connectTracker']) && up[2].unit === 'links' && up[2].scale === 0, `the unit and whole numbers are written before the connection: ${JSON.stringify(up?.[2])}`)
-      ok(callsOf('connectTracker')[0][2].collection === 'fm.teal.alpha.feed.play' && callsOf('connectTracker')[0][2].dateField === 'playedTime', 'teal.fm plays by playedTime')
+      ok(callsOf('connectTracker')[0][2].collection === 'fm.teal.feed.play' && callsOf('connectTracker')[0][2].dateField === 'playedTime', 'teal.fm plays by playedTime')
       const logged = H.renderHook(() => H.useConnectionEditor(weight, { entryCount: 7 }))
       logged.render()
       ok(!logged.result.offer.can && logged.result.offer.why === 'logged', 'days logged: a new tracker instead')
@@ -2705,6 +2705,15 @@ export function subscribeSpaces() { return () => {} }
         ok(!('note' in day0(pick).value), 'a day cleared starts with no note')
         await store.logNumber(pick, 2, { date: day(-1) })
         ok(!('note' in day0(pick, day(-1)).value), 'nor does another day take one')
+        // When it was first written, which is what XP goes by (LATE_DAYS).
+        const firstWritten = '2020-01-01T08:00:00.000Z'
+        const past = () => day0(pick, day(-1)).value
+        const today = () => rowsOf(pick).find((e) => e.value.date !== day(-1)).value
+        for (const of of [past, today]) of().createdAt = firstWritten
+        await store.logNumber(pick, 3, { date: day(-1) })
+        await store.logNumber(pick, 3)
+        ok(past().createdAt === firstWritten && past().value === 3, 'a past day logged again keeps when it was first written')
+        ok(today().createdAt > firstWritten && today().value === 3, 'and today is written now')
 
         // ---- a step added goes after the last one drawn
         const drawn = (t) => project.stepsInOrder(S().trackers.find((x) => x.uri === t.uri).value.milestones).map((m) => m.title)
@@ -2736,6 +2745,22 @@ export function subscribeSpaces() { return () => {} }
         const before = dates.dayKey(new Date())
         const undated = await store.copyTracker('number', { ...since.value }, undefined)
         ok([before, dates.dayKey(new Date())].includes(undated.value.goal.startDate.slice(0, 10)), `with no clock given, today: ${undated.value.goal.startDate}`)
+
+        // ---- what a tracker reached (D-46): kept, not an edit, never copied
+        const got = [{ kind: 'goal', value: 24, at: '2031-03-05T10:00:00.000Z' }]
+        const held = () => S().trackers.find((x) => x.uri === copied.uri).value
+        const wasAt = held().updatedAt
+        await store.recordReached(copied.uri, got)
+        ok(same(held().reached, got) && held().updatedAt === wasAt && same(held().goal, copied.value.goal), 'what was reached is kept, and moves nothing else')
+        ok(same([...ops.values()].find((o) => o.rkey === copied.rkey && o.collection === C.number)?.record?.reached, got), 'and is on its way to the host')
+        await store.updateTracker(copied, { name: 'Books read' })
+        ok(same(held().reached, got), 'an edit from a page opened before it keeps it')
+        ok((await store.copyTracker('number', { ...held() }, undefined)).value.reached === undefined, 'a copy has reached nothing')
+        await store.recordReached(copied.uri, [])
+        ok(!('reached' in held()), 'taken back, the field goes')
+        const kept = S().trackers.length
+        await store.recordReached('at://did:plc:wkme/app.ethogram.number/none', got)
+        ok(S().trackers.length === kept, 'a tracker that is gone')
 
         // ---- an Undo puts an entry back in its day's place
         const list = async (substrate, over) => {

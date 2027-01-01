@@ -44,6 +44,19 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   The Friends feed's last fixes came after that run of `TrackerUITests`: `FriendsUITests`
   (9, one of them for a phone) passed again over them on both, as did the
   package's tests and `TrackerTests`.
+  Someone else's tracker's tile came on 31 December, from the web's `e49254e4`,
+  and the same day a Discover tile was cut to its kind and given a sheet. None
+  was followed by a whole run: after the last `TrackerTests` (1,032 in 117)
+  passed, and of `TrackerUITests` the five classes that draw the tile and the
+  gallery's tiles audit, on both (the session log has which).
+  The board first, the boot screen's sidebar and two widgets came that day too:
+  the package (6,076 in 500) and `TrackerTests` (1,036 in 117, on both) ran
+  whole over them, and fifteen classes of `TrackerUITests` (the session log has
+  which, and on what). That evening `main` was merged in twice and the branch
+  into `main`: after it the package (6,158 in 505) and `TrackerTests` (1,037 in
+  117 on both over the first merge, 1,037 in 117 on the iPhone over the second) ran
+  whole, with six classes of `TrackerUITests` on the iPhone and four on the iPad
+  (the session log's last entry).
   The app compiles without a warning. The tests don't: the ones in
   `SheetDetentsTests` and `SheetRoomTests` that are for one device ask
   `UIDevice` in their `.enabled(if:)`, and the compiler says so.
@@ -52,7 +65,9 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   widgets 19.4 MB; no warnings, and none of Debug's types, fixtures or paths).
   Nothing has been signed or uploaded.
 - **Since that run**, on 31 December, in cloud sessions with no Mac: the tagline and the cards' last
-  sentence, and the free limits (web D-43, C-304). The package builds on Linux with them and
+  sentence, the free limits (web D-43, C-304), `FeedWords.detailText` removed with the web's
+  `feedDetailText`, which nothing called, and a challenge's rule for a window inside one month
+  where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
 - **It follows the web at `349a8a6d`** (`main` on 30 December 2026): with
@@ -92,10 +107,12 @@ it yet.
 **The app's mark changed on 31 December 2026 (D-42)**, the web's and this
 app's at once: the icon, and the mark beside the name, are a tilted sheet on
 two sheets of paper where the white dot was (10 §3.6). The images and the
-Swift that draws them were written on Linux and never built. Before the
-first archive, build once and look at the icon on a home screen and at the
-mark in the sidebar, the sign-in, the landing, first run and a public page's
-bar, in light and dark.
+Swift that draws them were written on Linux. They were first built on a Mac
+the same day, when `claude/discover-tiles` was merged with `main`, and looked
+at on an iPad simulator in light: the mark in the sidebar and in the
+landing's bar, and the icon in the Dock, each as drawn. Still to look at
+before the first archive: the icon on an iPhone's home screen, the sign-in,
+first run and a public page's bar, and all of it in dark.
 
 The app took its name, Ethogram, on 27 December 2026, and Apple's identities
 followed the same day (D-14): nothing says
@@ -135,9 +152,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 304 rulings (§7, C-1 to C-304). §4 says where
+   concurrency rules (§6) and 309 rulings (§7, C-1 to C-309). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-305, and a new question 137.
+   free number, C-310, and a new question 142.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2126,12 +2143,21 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 135 (I-1 to I-135), each with its options, the
+`00-conventions.md` §8 lists 141 (I-1 to I-141), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
-you settled I-105 (how far back) on 2026-12-26. Everything else stands on its
-default until you answer. These matter most:
+you settled I-105 (how far back) on 2026-12-26, and on 2026-12-31 I-137 (the
+Trackers tab opens on the board, as the web's, C-307) and I-138 (an iPad's
+loading screen keeps its sidebar, C-308) by asking for both. Everything else
+stands on its default until you answer. These matter most:
+
+- **I-141 A count logged from a widget** without opening the app. Built on
+  the default: a yes or no is ticked on the widget, anything else opens its
+  log sheet. The other choice is a counter's +1 in place.
+- **I-136 (settled 2026-12-31 as (b)) The landing that takes presses** (web
+  P7.6). Built: six of the sample board's tiles log when pressed, nothing
+  saved (00, C-310; 11 §10.1a).
 
 - **I-110 (decided 2026-12-25) Deleting an account**: one Delete account page
   in both apps ([account-deletion.md](../design/account-deletion.md)). Built;
@@ -2187,8 +2213,9 @@ default until you answer. These matter most:
     after Phase 8 (I-87 to I-93), Foundation Models (I-94 to I-96), iOS's
     Measurement System setting (I-66), the share card (I-63) and the done
     check (I-73).
-  - Six are the web's questions too (I-54, I-64, I-68, I-71, I-80,
-    I-109), and two of the build's (I-119, I-127): an answer other
+  - Five are the web's questions too (I-54, I-64, I-68, I-71, I-109;
+    I-80 was a sixth, closed on 2026-12-31 when the owner took the goal off
+    Discover's tiles), and two of the build's (I-119, I-127): an answer other
     than the default changes both apps together.
   - Settled by the fixes of 25 and 26 December 2026, in both apps: I-38 (a
     challenge's days, in Groups' words everywhere), I-51 (one tagline), I-122
@@ -3101,6 +3128,100 @@ What the research could not confirm without Xcode, and what the build found:
   - Run: "Status", at the top, has the counts. Not done by anyone: a signed
     archive, an upload, a device, a real account, a real group host.
   - The next free numbers: C-303, I-136, and AW in web-faults.
+- 2026-12-31: **A Discover tile's sheet**, on `claude/discover-tiles`, with the
+  web's change of the same day (web spec §10.46), after the owner's word once a
+  tile said only its kind: let it open in a sheet, to see the details first.
+  - A press on a Discover tile opens its sheet (`Screens/Friends/
+    DiscoverSheet.swift`; 13 §2.10): the tracker's emoji and name, its
+    description, then Kind, Goal and how it is set up (a form's columns, a time
+    tracker's categories, a list's choices, a project's count of steps), Whose
+    it is, which opens their profile, what a copy takes, and Track this too, or
+    Tracking it once you have your copy. `FriendsProfile.discoverDetails` builds
+    it from the public record alone, as the web's `discoverDetails` does (06
+    §2.5); its goal is `TrackerPage.goalRowWords`, the Goal row of someone
+    else's tracker page. A private column is named: its name is public and
+    comes with the copy. A profile's tiles open nothing, as before.
+  - C-306 is new: the tile's button is named "Run by @jonasberg.bsky.social.
+    See what it tracks" with its kind and owner as its value, and what a press
+    in the sheet leads to is done once the sheet has closed. No question is new.
+    (It was written as C-303, then as C-304: `main` used each of those numbers
+    the same day, so it was renumbered each time `main` was merged in.)
+  - Run, on a Mac with Xcode 27.2. Of the package, `FriendsProfileTests`
+    and `DiscoverPageTests` (21 tests in 2 suites, two of them new); the whole
+    of it was run after `main` came in (the next entry up). `TrackerTests`:
+    1,032 in 117 on the iPad Air 11, and on the iPhone 17 all but one, a
+    keyboard test (`SheetUnderAKeyboardTests`' `aShortStepAfterALongOneIsDrawn`)
+    that failed while both simulators ran at once and passed when its suite was
+    run alone. Of `TrackerUITests`, on both: `FriendsUITests` with the new
+    `testADiscoverTilesSheet`, `PrimitivesTests`, `ProfileTests`,
+    `PublicPagesUITests`, `RemoteTrackerTests` and `GalleryAuditTests`'
+    `testTiles` (48: all passed on the iPhone, 46 on the iPad, where 2 are for
+    a phone). Looked at: the sheet on the iPhone in both themes and on the
+    iPad, Track this too from it, and Whose it is. Not done: the rest of
+    `TrackerUITests`, a device, VoiceOver heard.
+- 2026-12-31: **A Discover tile says only its kind**, on `claude/discover-tiles`,
+  with the web's change of the same day (web spec §10.46), after the owner's word
+  on Discover: a tile shouldn't show a tracker's description or the detail of how
+  it is set up, just its type.
+  - A tile on Discover is the tracker's emoji, its name, what kind of tracker it is
+    ("An amount", "A form", "Notes"), whose it is and Track this too. It said the
+    goal after the kind ("An amount · 20 km a week") and the description under it
+    (06 §2.5, 10 §9.9, 13 §2.10). `FriendsProfile.discoverTile` builds it, as the
+    web's `discoverTile` does; `DiscoverPage.byline` gives its foot. Every tile is
+    202 high on a phone and 206 on an iPad, and the loading blocks with them. A
+    profile's tiles are as they were.
+  - Gone, since nothing else used them: `FriendsProfile.goalPhrase`, `discoverLine`
+    and `discoverParts` (the web's too, but its `goalPhrase`, which `main`'s link
+    previews took up the same day: it came back at the merge), `DiscoverPage.Words`, `PublicTile.notes`,
+    and `TileNote` with `Tile`'s `notes` and the line broken between phrases that
+    came this morning.
+  - Owner question I-80 (a workout's count goal on Discover: "3 entries a week" or
+    "3 runs a week") is closed: neither is printed. No ruling and no question is
+    new; the next free numbers are as they were.
+  - Run, on a Mac with Xcode 27.2. The package: 6,062 tests in 499 suites, all
+    passing on macOS (five tests of what is gone, two new). `TrackerTests`: 1,032
+    in 117, none failed, on the iPhone 17 and on the iPad Air 11. Of
+    `TrackerUITests`, on both: `FriendsUITests`, `PrimitivesTests`, `ProfileTests`,
+    `PublicPagesUITests`, `RemoteTrackerTests` and `GalleryAuditTests`' `testTiles`
+    (47: all passed on the iPhone, 45 on the iPad, where 2 are for a phone). The
+    rest of `TrackerUITests` wasn't run. Looked at: Discover on the iPhone in both
+    themes and on the iPad in light. Not done: a device, VoiceOver heard.
+- 2026-12-31: **Someone else's tracker's tile**, on `claude/discover-tiles`, from
+  the web's `e49254e4` (web spec §10.46), after the owner's notes on Discover on a
+  phone: no emoji, a small name, the three dots out of line.
+  - A tile on Discover and on a profile's Trackers leads with the tracker's emoji
+    on a chip, the dots level with it and ending where the tile's words do; the
+    name is at a section's size; on Discover "An amount · 40 km a week" breaks
+    between its phrases where the tile is narrow, and whose it is stands at the
+    foot over Track this too, so a row of tiles lines up (10 §9.9, 13 §2.10 and
+    §5.6). `Tile` has `emoji`, `titleSize`, `byline` and a note's `phrases`;
+    `TrackerTile.emoji`, `FriendsProfile.discoverParts` and
+    `DiscoverPage.Words.phrases` are the web's.
+  - A tile is 30 taller with its action (212 on a phone) and 54 taller signed out
+    (160): the loading tiles take those heights, and the boot screen's profile
+    draws the chip, in both apps.
+  - No ruling and no question: the two apps draw the same. The next free numbers
+    are as they were.
+  - At the largest text a long name was cut at its two lines: it takes every line
+    it needs there now. The gallery's audit also calls the chip's 22-point emoji
+    clipped text, whatever stands round it and however the chip is marked (10's
+    update log has what was tried). It is drawn whole on both simulators, so
+    `GalleryAuditTests` passes over it with that reason beside it.
+  - Run, on a Mac with Xcode 27.2. The package: 6,065 tests in 499 suites, all
+    passing on macOS. `TrackerTests`: 1,032 in 117, none failed, on the iPhone 17
+    over the final code, and on the iPad Air 11 before the tile's last two changes,
+    with `TileTests` (15) again on both after them. Of `TrackerUITests`, over the
+    final code on both: `FriendsUITests`, `PrimitivesTests`, `ProfileTests`,
+    `PublicPagesUITests` and `RemoteTrackerTests` (46: all passed on the iPhone, 44
+    on the iPad, where 2 are for a phone) and `GalleryAuditTests`' `testTiles`.
+    `testFindingPeople` failed once on the iPad in an earlier run and passed alone
+    and in the last one (letters lost while typing: "If a UI test fails once",
+    above). The rest of `TrackerUITests` wasn't run. Looked at: Discover on the
+    iPhone in both themes and on the iPad in dark, a profile on both, signed out on
+    the iPhone, the boot screen's profile, and the gallery's tiles at the largest
+    text on both. The web after its boot shape: `check-tokens`, `check-shell`, the
+    build, and the booting profile's picture on a phone. Not done: a device,
+    VoiceOver heard.
 - 2026-12-31 (Linux cloud session, no Swift toolchain): **The tagline**, the owner's words on the web and here at once:
   `Track anything in your life, alone or with friends.` (`APP_TAGLINE`; 00, "The tagline").
   - `AppInfo.tagline`, so `AppInfo.description`, the landing's headline and every card that ends on the tagline; the
@@ -3165,3 +3286,251 @@ What the research could not confirm without Xcode, and what the build found:
     its tests, and look at each screen above with the limits on before the next archive. `-limits 5/1`
     sets them in a Debug build.
   - The next free numbers: C-305, I-140, and AW in web-faults.
+- 2026-12-31 (Linux cloud session, with Swift 6.4.1): **Levels, four faults mended with the web** (web plan P21.1).
+  - `Leveling.own` takes the higher of this device's public count and the AppView's, and adds what private spaces
+    earned; `LevelingModel` asks once more after 5 s when the server's is the higher. Streak badges count every kind of
+    tracker and check-ins, for the longest streak there has been (`Metrics.longestStreak`). `LevelClaim.step` and
+    `StoreSnapshot.levelSaid` keep the level said on this device apart from the public record's.
+  - Specs: 02 §2.7 and the snapshot, 04 §2.14.4 and §2.14.5a, 05's badges and XP note, 11 §2.11, 13 §10.2 to §10.4 and the
+    leaderboard.
+  - Run: the package's tests on Linux on the tree merged with `main`, 6,063 tests in 499 suites, 6 issues: the four
+    Linux-only ones in `TypedNumberTests`, and the two in `DesignMetricsTests` the entry above leaves as found. The
+    exporter wrote nothing new.
+  - The app's five Swift files that changed (`AppWatchers`, `LevelWatcher`, `AchievementsView`, `LeaderboardView`,
+    `AppEffectsTests`) parse. Not built and not run: the app and its two test targets.
+- 2026-12-31 (the same session): **The new scoring** (web D-46, plan P21.2).
+  - `Leveling.swift` has the web's new score and curve (04 §2.14): `XPWeights.day`, `.Cap`, `.weekDays`, `.lateDays`,
+    the levels' `rise` of 25, six new counts in `LevelStats` and `XPSource.of`. `YouSettings.xpRows` says the caps and
+    what a day earns, and Achievements prints `xpDayNote` under the rows. `TrackerStore.logNumber` keeps a past day's
+    `createdAt` when it is logged again, as the web's does now.
+  - The exporter wrote four files: the preview's people now stand at the XP their levels ask for under the new curve,
+    and Alex, the preview's own account, is Level 8 with 280 XP to go. `GroupsUITests` and `YouUITests` read that.
+    `PreviewAppView.levels` has the new rules too, written out again as the web's stand-in does.
+  - Run: the package's tests on Linux, 6,071 tests in 499 suites, 6 issues, the same six as the two entries above.
+  - Not built and not run: the app and its two test targets. `AchievementsView` and the two UI test files parse.
+- 2026-12-31 (the same session): **Goals, checkpoints and badges** (web D-46, plan P21.3 and P21.4).
+  - A tracker keeps what it reached (`reached`, `#reached` on the six tracker lexicons): `Reached` works out what is new
+    between two looks (04 §2.22), and `ReachedRecorder` writes it, a window or none, from the stored entries only, so an
+    Apple Health figure kept on the device never causes one (C-305). The model has `ReachedMark` and `ReachedKind`.
+  - `Leveling` has the XP for it, 38 badges in families and `checkinXp`; `YouSettings.badgeGallery` the furthest of each
+    family to wear and the next to earn, with how far along it is. On screen: Achievements, You's stack of badges, and
+    the check-in summary's "36 XP".
+  - Specs: 01 §2.2, 02 §2.24, 04 §2.14 and §2.22, 05 §2.31.3, 11 §5, 13 §10.3, 00 C-305.
+  - Run: the package's tests on Linux, on the tree merged with `main`'s free limits, 6,118 tests in 504 suites, 6
+    issues, the same six as the entries above. The
+    device's count was also held to the web's over 22 made-up people at two dates each, in a scratch suite that isn't
+    kept. The exporter wrote four files (the preview's pace and catalogue fixtures, and the two worlds' figures).
+  - Not built and not run: the app and its two test targets. `AppContainer`, `AchievementsView`, `CheckinSummaryView`,
+    `YouView` and `YouTests` parse. Look at Achievements and a check-in's summary the first time it is built: the bar
+    under the nearest badge and the summary's line have never been drawn.
+  - The next free numbers: C-306, I-141, and AW in web-faults.
+- 2026-12-31 (Linux cloud session; Swift 6.4.1 for the package in Docker, no Xcode): **teal.fm's plays in both
+  collections, and a path through a list** (web-faults AW), with the web in one change.
+  - teal.fm writes plays to `fm.teal.feed.play` now; the older `fm.teal.alpha.feed.play` stays known. Checked against
+    teal.fm's published lexicon and its repository before anything was changed (00, "teal.fm's plays, in both
+    collections"; `docs/design/plan.md`'s row of the same day has what was found and what was not). A play carries no
+    `createdAt`, so until now a count on the new collection counted nothing.
+  - `Connections.knownSources` has eight sources, both of teal.fm's dated by `playedTime`; `ConnectionForm.examples`,
+    `ConnectionWords.fieldExample` and the picker's play icon (`ConnectionFields.swift`, in the app) cover both. The two
+    Music lover ideas name the new collection (the exporter's `onboarding-presets.json`).
+  - `Connections.getByPath` reads through a list, as the web's does now (05 §2.21.2): a part that is not the list's own
+    is read from each object or list it holds, so `artists.artistName` is every artist of a play. The idea
+    "Discover 100 new artists" and the field's placeholder name that path.
+  - A tracker already saved with `artistName` as its field (the owner said to update those): `Connections.fieldPath`
+    reads that field as `artists.artistName` on either of teal.fm's collections. `deriveEntries` reads by it,
+    `cleanConnection` stores it, and `ConnectionForm.editableConnection` and `summaryRows` open and word a connection
+    by it, so the tracker counts on its next sync and its record takes the path when its connection is next saved.
+    No record is rewritten by itself. `ConnectedSyncTests.aPlaysOldField` runs it through the store.
+  - Specs first: 00's two Web-baseline paragraphs, 05 (§1.21, §2.21.1, §2.21.2, §2.22, the preset rows, §5.15's
+    vectors, §6 question 7, two update logs), 12 §10.9. No ruling was needed: the two apps do the same.
+  - `export-trackerkit-data.mjs` run with Node 22: four files written (`onboarding-presets.json`,
+    `preset-fields-london-2026-10-18T2020.json`, `tracker-marks.json`, `fixture-connected.json`, whose plays are now
+    shaped as real ones), none on a second run.
+  - Run: the package's tests on Linux, 6,062 tests in 499 suites, 6 issues, the same six as the entries above (four in
+    `TypedNumberTests`, two in `DesignMetricsTests`); with `--filter Connect`, 134 tests in 13 suites, all passing.
+    Eleven tests are new, and `AreasStoreTests.seedAreaCounts` puts its plays in the collection the idea counts now.
+  - Then merged with `main` (the free limits, levels, link previews, suggested trackers): 6,129 tests in 504 suites,
+    the same 6 issues, and the exporter writes nothing. The web's list of sources has ten now, the app's eight: the
+    two D-45 added are I-140's. `PreviewWorldTests.thereAreChecks` counted 91 worlds where `main`'s fixture has had 92
+    since D-45's `other-apps`, whose session ran no Swift: the count is corrected here, and that world passes
+    `PreviewWorldTests` and `PreviewStoreTests`, run for the first time.
+  - `ios/Tracker/Screens/TrackerSettings/ConnectionFields.swift` parses (`swiftc -frontend -parse`). Not built and not
+    run: the app and its two test targets. On a Mac, run `TrackerTests` and look at From another app with
+    `-fixture connected`.
+  - The next free numbers: C-306, I-141, and AX in web-faults.
+- 2026-12-31 (Linux cloud session, Swift 6.4.1 in Docker, no Mac): **A helper nothing called, removed.** The web's
+  `feedItem.js#feedDetailText` printed a form's number column that has a `scale` and no `dimension` as the integer it
+  is stored as (`Bench · 5 · 5 · 550` for 55 kg), and `FeedWords.detailText` did the same. Neither app called either
+  (the whole of `ios/` and the web's `src/`, `api/`, `mcp/` and `backend/` were searched), so both are gone:
+  [web-faults.md](web-faults.md) §2, 00's Web baseline, 06's last update log.
+  - `FeedItemTests` lost `detailText` and the rows that asked it. Two now ask `entryText`, as check-friends asks
+    `feedEntryText`: an item with no schema is printed as it came, and a schema with no visibility reads as before.
+  - `export-trackerkit-data.mjs` run: 133 files, 0 written.
+  - Run: the package's tests on Linux. Before `main` was merged in: 6,071 tests in 502 suites (one fewer, the test
+    removed), 6 issues, the same six as before. A first run, made while the web's build ran beside it, had two more:
+    `FriendsFeedTests`' `manyLikes` and `manyOccurrences` ran past their limit of 60 seconds. Alone they take half a
+    second, and a second whole run had the six.
+  - With `main` merged in, three times as it moved (link previews, suggested trackers and the levels; the link
+    previews' fixes; teal.fm's plays, the entry above): 6,128 tests in 504 suites on the last, one fewer than the
+    entry above counts, and the same six issues. The first of those merges had a seventh, which was `main`'s:
+    `PreviewWorldTests.thereAreChecks` asked for 91 checks where the fixtures hold 92. It was set to 92 here, and
+    the teal.fm session had made the same change on its own, so the two merged as one line.
+  - Not compiled: the app, its tests and the widgets. Nothing under them changed, and none of them names
+    `detailText`.
+  - The next free numbers are as they were.
+- 2026-12-31 (Linux cloud session; Swift 6.4.1 for the package, no Xcode): **A challenge's window inside one month**
+  (web-faults AX), a fault of the web's that the port had copied. `ruleLine` joined the start's bare day number to the
+  end's whole date, so en-US read "Reach 100 km between 1 and November 20"; en-GB, the artboards' locale and nearly
+  every test's, read as designed.
+  - The web: `groups.js#dayRange` (new) says the month once, on the side the reader's locale writes it ("between
+    November 1 and 30"), the short day cut from the whole date's own `formatToParts`. `check-groups.mjs` runs that
+    group again in processes started in en-US, ja-JP and fa-IR.
+  - Here: `Groups.dayRange`, over `DateWords.parts` and `DatePart` (new), which read the pieces from the localized
+    pattern, `DateFormatter` having no `formatToParts`. `Groups.ruleLine`'s signature is as it was, so no screen, intent
+    or widget changed. 04 §2.0.3 and §3.2, 06 §1.8, §2.8, §3.7 and §5.13, and 00's front matter have it.
+  - Five new tests (`GroupsTests`' three `oneMonthWindows…`, `JSFormatTests`' `dateWordsInTheirParts` and
+    `patternPieces`), their expected words printed by Node in each locale. Two expectations in `ChallengeSpokenTests`
+    had the fault written into them ("Reach 100 km between 1 and October 31", in en-US): they now ask for what the web
+    says, "between October 1 and 31".
+  - Run: the package's tests on Linux, 6,077 tests in 502 suites, 6 issues, the same six as before this (four
+    Linux-only in `TypedNumberTests`, two in `DesignMetricsTests`). `export-trackerkit-data.mjs`: 133 files, 0 written.
+  - **Not compiled**: the app and its two test targets. None of their files changed. On a Mac, `DateWords.parts` has
+    not run: Darwin's ICU may punctuate a pattern differently (00 §6.4 pitfall 12), which `parts` reads as it is
+    given, so run `JSFormatTests` and `GroupsTests` there before the next archive.
+  - Then merged with `main`, twice as it moved (levels, link previews, suggested trackers and teal.fm's plays; then
+    `feedDetailText` removed, the entry above): nine conflicts, all in logs and specs, both sides kept. `main` had
+    given AW to a path through a list the same day, so this fault is AX. On the last merged tree: 6,133 tests in
+    504 suites (6,134 before the second merge, which took a test away), the same 6 issues, and the exporter writes
+    nothing (134 files).
+  - The next free numbers: C-306 and I-141 as `main` left them, and AY in web-faults.
+- 2026-12-31: **The board first, the boot screen's sidebar, the tab bar's height,
+  and two widgets**, on `claude/discover-tiles` with `main` merged in (`2b1fc737`:
+  the board first, the tagline, the pressable landing, our group host), on a Mac
+  with Xcode 27.2. The owner asked for what the web's sessions left open for this
+  app to be carried, and for widgets of a single tracker and for logging.
+  - **I-137, settled as C-307.** The Trackers tab opens on the board:
+    `TrackersViewState()` starts there, `Paths.trackersPath` is `Paths.boardPath`
+    and the list is `Paths.listPath`, `PageTransition`'s places follow, and the
+    router's `openTrackers()` opens the board, `openList()` the list (12 §1.3).
+  - **I-138, settled as C-308.** The loading screen keeps as much of the shell as
+    is known: `GatePhase.bootChrome` is the web's `gate.js#bootChrome` (`shell`,
+    `side`, `bare`), `AuthSession.hadSessionAtLaunch` what the web reads from its
+    stored session, and `BootingShell` draws the sidebar without the tab bar for
+    `side` (11 §2.1).
+  - **The tab bar's height** is the web's token of `616b1224`:
+    `DesignMetrics.tabbarRow`, `tabbarInset(safeBottom:)` and
+    `tabbarH(safeBottom:)`, held to the stylesheet's words by `DesignMetricsTests`.
+  - **A tracker's own widget and the Log widget** (C-309, I-141; 21 §10.4 and
+    §10.5; kinds `app.ethogram.widget.tracker` and `.log`). One tracker, chosen
+    in the widget's setup, says what its page's head says (`GlanceFigure` over
+    `TrackerPage.heroModel`), for now and for each day, month and year that
+    turns in the coming week, so it is right on a morning the app wasn't opened.
+    Small and medium on the Home Screen, the Lock Screen's three. Its one button
+    is the board tile's round one: a yes or no is ticked where it stands,
+    anything else has a plus that opens its log sheet (`OpenLogSheetIntent`, a
+    foreground intent). A medium one draws the last seven days beside the words
+    (`WidgetSnapshot.loggedDays`, `GlanceDay`). The Log widget is a grid of
+    trackers, 4 on a small one and 8 on a medium, each a button: a tick, or the
+    log sheet. No figure for a tracker whose figures show only in the app (C-85).
+  - **Seen on the iPhone simulator's Home Screen**, the sample account's snapshot
+    written by a Debug build launched with `-glance`: both widgets in the
+    system's gallery, the setup card and its picker of ten trackers, a yes or no
+    ticked in the Log widget, a plus bringing the app forward on Run's log
+    sheet, light and dark. What was seen changed the drawing three times (21's
+    update log): a note is whole or absent, the action is a button and not a
+    `Link`, and the medium widget's empty half took the week. The tests changed
+    it once more: with the name given a line of its own, a small widget at the
+    largest text overflowed by up to 22 points, so what gives way is now chosen
+    for the whole widget at once (21 §10.4, "What gives way").
+  - The next free numbers are C-310 and I-142. (`main` took C-304, C-305,
+    I-139 and I-140 while this was built, so what is here was renumbered
+    before `main` was merged in again: these rulings were written as C-305 to
+    C-307 and the question as I-139.) I-136, the landing that takes presses,
+    is still open and not built.
+  - Run. The package: 6,076 tests in 500 suites, all passing on macOS (it was
+    6,064 in 499 after the merge, the first run over `main`'s Swift of that
+    day, which a session with no toolchain had edited).
+    `TrackerTests`: 1,036 in 117, none failed, on the iPhone 17 and on the iPad
+    Air 11, over the final code. Of `TrackerUITests`, on the iPhone over the
+    final code: `AreaUITests`, `AuthScreensTests`, `BoardsTests`,
+    `ChoosingTests`, `FirstRunTests`, `FriendsUITests`, `HomeUITests`,
+    `LaunchTests`, `NewTrackerTests`, `PhoneSideUITests`, `PublicPagesUITests`,
+    `ShellTests`, `TrackerIntentsTests`, `TrackerSettingsTests` and
+    `TrackersTests` (136: 132 passed, 4 are for an iPad). On the iPad the same
+    but `PhoneSideUITests` (134: 4 skipped), over a build with the board first
+    and the boot's sidebar in it and the widgets as first drawn: 129 passed, and
+    `testNewArea` failed once, at a typing step while a release archive was
+    compiling beside it, and passed alone over the final code ("If a UI test
+    fails once", above). `TrackerIntentsTests` (8, with the new
+    `testAWidgetsButtonOpensTheLogSheet`) ran again on the iPad over the final
+    code. An unsigned release archive with placeholder addresses passes
+    `check-release.mjs` (36.6 MB, the widgets 19.6 MB). Looked at: the Trackers
+    tab on the iPhone, the iPad's loading screen with its first load held, and
+    the widgets as above.
+    Not done: a device, where the App Group is a signed one; the Lock Screen's
+    families anywhere but the tests' drawing; a tinted or clear Home Screen;
+    VoiceOver heard; the rest of `TrackerUITests`.
+- 2026-12-31: **`main` merged in again, and this branch into `main`**, on `claude/discover-tiles`, on a Mac with
+  Xcode 27.2. The owner said to merge. `main` had moved 67 commits on since the morning's merge (the terms and
+  email, the free limits, link previews, suggested trackers, levels, the app's mark), and 17 more while that
+  was being checked (teal.fm's plays, link previews' first deploy, `feedDetailText`, a challenge's window).
+  - Renumbered before merging, since `main` had taken the same numbers that day: the Discover sheet's ruling is
+    C-306, the board first, the boot's sidebar and the widgets are C-307 to C-309, a count logged from a widget
+    is I-141, and someone else's tracker's tile is web spec §10.46. The next free numbers are C-310 and I-142.
+  - One conflict in code, `WidgetSnapshot.build`: `main`'s filter (nothing archived or past the free limit takes
+    a log, C-304) met the week of logged days, and both are in. So a tracker past the free limit isn't in the
+    widgets' snapshot, and a widget set to one says "This tracker is archived or gone. Edit the widget to choose
+    another." (21 §10.4). Those words were written before the limits and don't name them; whether they should
+    is the owner's, and has not been asked.
+  - A break no conflict showed: this branch had removed the web's `goalPhrase` when a Discover tile stopped
+    saying a goal, and `main`'s link previews (D-44) import it. It is back as `main` has it, with its checks.
+    TrackerKit still has none: this app draws no link preview (06's log).
+  - Two of `main`'s tests were stale on a Mac, where its sessions couldn't run them. `PreviewWorldTests` counted
+    91 worlds where the fixtures hold 92 since the `other-apps` account (`main` mended it the same hour).
+    `DeleteAccountTests`' list of what an account keeps on the device lacked `tracker-support-<did>`, the free
+    limits' copy of what the server last said: the deletion takes it, and `account-deletion.md` names it.
+  - **First built on a Mac**: `main`'s Swift of that day, written on Linux (the mark, the free limits' screens,
+    the levels' screens, the connection form's fields). It compiles as written. The mark was looked at on the
+    iPad simulator in light: the sidebar, the landing's bar and the icon in the Dock ("Next session", above, has
+    what is left). The limits' and the levels' screens were not opened.
+  - Run over the first merge (`main` at `4c841abb`): the web's 45 check scripts, `check-tokens`, the lexicons'
+    lint and `npm run build`; the exporters, which wrote nothing; the package, 6,143 tests in 505 suites;
+    `TrackerTests`, 1,037 in 117, whole on the iPad, and on the iPhone whole but for the stale list, then
+    `DeleteAccountTests` again (14). Of `TrackerUITests`, on the iPhone `TrackerIntentsTests`, `ShellTests`,
+    `LaunchTests`, `TrackersTests`, `FriendsUITests` and `HomeUITests` (55: 52 passed, 3 are for an iPad), and
+    on the iPad the first four of those (37: 36 passed, 1 is for a phone). Over the second (`main` at
+    `8ff67146`): the web's checks and build again, the exporters, the package (6,158 in 505) and `TrackerTests`
+    on the iPhone (1,037 in 117). The web's Discover page and a tile's sheet were shot from the merged
+    code, the page in both sizes and themes.
+  - Not run after the merges: the other classes of `TrackerUITests`, the release archive, and anything on a
+    device.
+- 2026-12-31 (a Mac, Xcode 27.2; branch `claude/laughing-cori-dea4b8`): **The landing takes presses** (web P7.6; I-136
+  settled as (b), C-310). Six of the sample week's tiles log when pressed and Reading's clock runs from the landing's
+  open; nothing is saved or sent.
+  - The core: `Util/Landing/LandingPlay.swift` (`LandingPlayRules`), the port of `src/utils/landingPlay.js`, held to it by
+    the new `Fixtures/landing-play-london.json` (the exporter's "landing play" part: how it opens at four moments, 28
+    presses in order with the board after each, an empty room, the standings at four runs). `LandingPlayTests`, 5 tests.
+  - The app: `Tile` takes `pressed` and `noteSpoken` (10 §9.9); `LandingSampleTile` and `LandingView` (11 §10.1a).
+    The sample line has the web's second sentence.
+  - Run: `swift test --package-path ios/Packages/TrackerKit`, 6089 tests in 503 suites, 2 issues, both in
+    `DesignMetricsTests` and neither from this work (the web's `tokens.css` has `--tabbar-inset` and a `calc()` for
+    `--tabbar-h` that `DesignMetrics` doesn't know). `TrackerTests` on iPhone 17 and on iPad Air 11-inch (M4): 1029
+    tests in 117 suites, 1 issue on each, `DeleteAccountTests.nothingOfItIsLeftHere`, not from this work either (the
+    free limits' `tracker-support-<did>`, C-304, is not in the test's list; that work had never run on a Mac).
+    `TrackerUITests/AuthScreensTests` on both: 7 tests, 0 failures, `testTheLandingsTilesTakeAPress` among them.
+    The exporter with Node 22, twice: 2 files written, then none.
+  - Looked at, signed out, on both simulators: light and dark as it opens, all six tiles pressed on the iPad in light,
+    and the largest text size in light (the phone scrolled through, Water pressed).
+  - Not done: the rest of `TrackerUITests` was not run; Reduce Motion was not looked at and VoiceOver was not listened
+    to (the accessibility tree was read on the phone); pressed tiles were not looked at in dark; no device.
+  - Left for another session: the two failures above (`DesignMetrics` and the tab bar's tokens; Delete account and
+    `tracker-support-<did>`).
+  - Merged with `main` (D-44 to D-46, 35 commits) the same day: three conflicts, all in logs and specs, both sides
+    kept. The ruling was written as C-308 and renumbered C-310 once `main` had given 308 to the boot screen's chrome.
+  - Merged with `main` again after `claude/discover-tiles` went in (`a03bb448`): four conflicts, three in logs and
+    specs (both sides kept) and `Tile.swift`, which keeps `main`'s `byline`, emoji and title size with this work's
+    `pressed` and `noteSpoken`. On the merged tree: the package, 6,163 tests in 506 suites, all passing (`main`
+    had mended the three failures above); `TrackerTests` on iPhone 17, 1,037 in 117 suites, all passing;
+    `AuthScreensTests` there, 7 tests, 0 failures; `export-trackerkit-data.mjs` and `export-tokens.mjs` write nothing
+    (135 files). Not run again after the merge: the iPad, and the looks in light, dark and the largest text.
+    The next free numbers: C-311 and I-142.

@@ -1246,6 +1246,7 @@ check('a thousand reads as a thousand where "." groups', () => {
     const monday = new Date('2026-10-19T08:00')
     eq(H.newWeekReadings({ trackers: [steps(weekly)], entriesByTracker: { [steps(weekly).uri]: list }, now: monday }).map((x) => x.value), ['500 of 1.000 steps · last week 1.250'])
     eq(K.weekSummary(steps(weekly), [e('2026-10-13', 1250)], { window: weekWindow(new Date('2026-10-14T12:00'), new Date('2026-10-14T12:00')), now: new Date('2026-10-14T12:00') }), '1.250 of 1.000 steps')
+    // A link preview's goal (pagePreview.js): its target groups as the locale does.
     const row = (goal, scale = 0) => ({ uri: 'at://them/app.ethogram.number/s', record: { name: 'Run', unit: 'km', scale, goal } })
     eq(goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 1000 })), '1.000 km a day')
     eq(goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 100000 }, 1)), '10.000 km a day')

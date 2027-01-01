@@ -123,7 +123,8 @@ private struct Gate: View {
     }
 
     /// The shell's chrome once someone is known to be in the app, a flow as the
-    /// flow, and otherwise the page alone: it may be first run that comes next.
+    /// flow, the sidebar without the tabs while it may be first run that comes
+    /// next, and otherwise the page alone.
     @ViewBuilder private var booting: some View {
         let auth = container.auth, path = container.router.gatePath
         let offline = auth.isReady && !container.sync.online
@@ -133,11 +134,14 @@ private struct Gate: View {
         case .neutral?: BootView(shape: .neutral)
         case .flow?: BootView(shape: shape)
         case nil:
-            let chrome = GatePhase.bootChrome(authReady: auth.isReady, onboardedAt: container.store.onboardingFacts.onboardedAt,
-                                              offline: offline, hadSession: auth.hadSession)
+            let chrome = GatePhase.bootChrome(authReady: auth.isReady, storeIdle: container.store.status == .idle,
+                                              onboardedAt: container.store.onboardingFacts.onboardedAt, offline: offline,
+                                              hadSession: auth.hadSessionAtLaunch)
             switch chrome {
             case .shell:
                 BootingShell(shape: shape)
+            case .side:
+                BootingShell(shape: shape, hasTabs: false)
             case .bare:
                 BootView(shape: shape, offline: offline)
             }

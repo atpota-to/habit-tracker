@@ -524,6 +524,7 @@ export function ProfileBoot({ name, label }) {
           <span className={s.profileTiles}>
             {range(desktop ? 6 : 4).map((i) => (
               <span key={i} className={s.tile}>
+                <Skeleton width={40} height={40} radius={12} />
                 <Skeleton width={pick(NAMES, i)} height={15} />
                 <Skeleton width={84} height={30} radius={10} className={s.tileFigure} />
                 <Skeleton width={72} height={12} />

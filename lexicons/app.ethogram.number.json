@@ -116,6 +116,12 @@
             },
             "description": "optional figures worked out from the entries (#metric, decision D-26): the week's total, the longest day, days logged. Derived, never stored; each may carry a reach target. The tracker's own `goal` stays its main goal. Ordered as the owner arranged them; at most 8."
           },
+          "reached": {
+            "type": "array",
+            "maxLength": 500,
+            "items": { "type": "ref", "ref": "#reached" },
+            "description": "what this tracker has reached, oldest first (#reached, decision D-46). Written down as it happens, so raising a target or starting again takes nothing back; one taken back the same day is removed. Read for the owner's level and badges. Never carried by a copy or a challenge's template."
+          },
           "source": {
             "type": "ref",
             "ref": "#source",
@@ -274,6 +280,23 @@
           ],
           "description": "reach(mean) scope: current=latest bucket/rolling window; overall=all-time mean."
         }
+      }
+    },
+    "reached": {
+      "type": "object",
+      "description": "Something reached, and when (D-46): a goal that builds over time, one of its checkpoints, or every step of a project. Never written for a goal that reads a value kept in the owner's private space: that it was reached would say something about the value.",
+      "required": ["kind", "at"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "maxLength": 32,
+          "knownValues": ["goal", "checkpoint", "project"],
+          "description": "goal = the tracker's goal; checkpoint = one of its goal's checkpoints; project = every step done"
+        },
+        "at": { "type": "string", "format": "datetime", "description": "when it was written down" },
+        "value": { "type": "integer", "description": "the figure reached, scaled as the goal's targetValue was (goal, checkpoint); how many steps the project had (project)" },
+        "startDate": { "type": "string", "format": "datetime", "description": "the goal's startDate at the time, if it had one: the same figure in a plan begun again is another goal" },
+        "name": { "type": "string", "maxLength": 300, "maxGraphemes": 60, "description": "the checkpoint's name, if it had one" }
       }
     },
     "checkpoint": {
@@ -563,7 +586,7 @@
     },
     "connection": {
       "type": "object",
-      "description": "Auto-tracking source. Instead of (or alongside) manual logs, derive this tracker's datapoints from another AT Protocol collection in the user's own repo, e.g. app.bsky.feed.post → posts per day, or fm.teal.alpha.feed.play → scrobbles. The app reads the collection with com.atproto.repo.listRecords, buckets each record into a local civil day by its timestamp, and maps each day to an entry value per `metric`. Auto-tracked trackers are read-only in the UI (manual logging is disabled). Pair `metric:distinct` with a sum-aggregation reach goal for goals like 'listen to 100 artists' (cumulative unique count).",
+      "description": "Auto-tracking source. Instead of (or alongside) manual logs, derive this tracker's datapoints from another AT Protocol collection in the user's own repo, e.g. app.bsky.feed.post → posts per day, or fm.teal.feed.play → scrobbles. The app reads the collection with com.atproto.repo.listRecords, buckets each record into a local civil day by its timestamp, and maps each day to an entry value per `metric`. Auto-tracked trackers are read-only in the UI (manual logging is disabled). Pair `metric:distinct` with a sum-aggregation reach goal for goals like 'listen to 100 artists' (cumulative unique count).",
       "required": [
         "collection"
       ],
@@ -571,7 +594,7 @@
         "collection": {
           "type": "string",
           "format": "nsid",
-          "description": "NSID of the source collection in the user's repo (e.g. app.bsky.feed.post, fm.teal.alpha.feed.play)"
+          "description": "NSID of the source collection in the user's repo (e.g. app.bsky.feed.post, fm.teal.feed.play)"
         },
         "metric": {
           "type": "string",
@@ -586,7 +609,7 @@
         "field": {
           "type": "string",
           "maxLength": 128,
-          "description": "dot-path into the record for distinct/sum (e.g. artistName, subject.uri). Ignored for count."
+          "description": "dot-path into the record for distinct/sum (e.g. subject.uri; a list on the way is read through, so artists.artistName is each artist's name). Ignored for count."
         },
         "dateField": {
           "type": "string",

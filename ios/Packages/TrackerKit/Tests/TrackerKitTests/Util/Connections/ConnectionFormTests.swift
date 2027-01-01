@@ -51,7 +51,49 @@ import Testing
         #expect(C.authorityOf("fm.teal.alpha.feed.play") == "feed.alpha.teal.fm" && C.authorityOf("a.b") == "" && C.authorityOf(nil) == "")
     }
 
-    /// The known ones in their own order (all seven of them), then the rest by NSID.
+    /// teal.fm's plays are in two collections (the one it writes now, and the
+    /// older alpha one): both by the same name, the newer first, and the
+    /// older one's line says which it is, since an account can hold both.
+    @Test func tealFmPlaysInBothCollections() {
+        let stable = C.sourceOf("fm.teal.feed.play")
+        #expect(stable == KnownSource(collection: "fm.teal.feed.play", name: "teal.fm plays", one: "play", many: "plays",
+                                      about: "Each song you play", dateField: "playedTime"))
+        #expect(stable.known)
+        let alpha = C.sourceOf("fm.teal.alpha.feed.play")
+        #expect(alpha.known && alpha.name == "teal.fm plays" && alpha.one == "play" && alpha.many == "plays"
+            && alpha.dateField == "playedTime")
+        #expect(alpha.about == "Each song you play, in the older collection" && alpha.about != stable.about)
+        let repo = ["app.ethogram.number", "app.ethogram.entry", "app.bsky.actor.profile", "xyz.statusphere.status",
+                    "app.bsky.feed.like", "app.bsky.feed.post", "fm.teal.alpha.feed.play", "chat.bsky.actor.declaration",
+                    "app.bsky.graph.follow", "app.bsky.feed.post", "not-an-nsid", "fm.teal.feed.play"]
+        let both = C.sourceChoices(repo)
+        #expect(both.map(\.value) == ["app.bsky.feed.post", "fm.teal.feed.play", "fm.teal.alpha.feed.play", "app.bsky.feed.like",
+                                      "app.bsky.graph.follow", "xyz.statusphere.status"])
+        #expect(both[1].title == "teal.fm plays" && both[2].title == "teal.fm plays" && both[1].description != both[2].description)
+        #expect(C.sourceChoices(repo, query: "teal").map(\.value) == ["fm.teal.feed.play", "fm.teal.alpha.feed.play"])
+        #expect(C.sourceChoices(repo, query: "older").map(\.value) == ["fm.teal.alpha.feed.play"])
+        #expect(C.namePlaceholderFor(Self.config(["collection": "fm.teal.feed.play"])) == "teal.fm plays")
+        #expect(C.recordsWords(1, stable, locale: Self.us) == "1 play" && C.recordsWords(3, stable, locale: Self.us) == "3 plays")
+        #expect(!C.isHiddenSource("fm.teal.feed.play") && C.typedError("fm.teal.feed.play") == "")
+        #expect(C.metricOptions(stable) == C.metricOptions(alpha))
+        #expect(C.metricTitle(Self.config(["collection": "fm.teal.feed.play", "metric": "count"])) == "How many plays")
+        #expect(C.editableConnection(Self.config(["collection": "fm.teal.feed.play", "metric": "count"])).dateField == "playedTime")
+        // From the newer collection to the older is another source: the date
+        // stays playedTime, the field and conditions start over.
+        var now = C.chooseSource(nil, "fm.teal.feed.play")
+        #expect(now.collection == "fm.teal.feed.play" && now.dateField == "playedTime")
+        now = C.chooseMetric(now, .distinct)
+        now.field = "artists.artistName"
+        now = C.addCondition(now)
+        now = C.updateCondition(now, id: now.filters[0].id, path: "trackName", op: .contains, equals: "Live")
+        let moved = C.chooseSource(now, "fm.teal.alpha.feed.play")
+        #expect(moved.collection == "fm.teal.alpha.feed.play" && moved.dateField == "playedTime" && moved.field == nil
+            && moved.filters == [])
+        #expect(C.refineMeta(Self.config(["collection": "fm.teal.feed.play", "dateField": "playedTime"])) == "None")
+        #expect(C.refineMeta(Self.config(["collection": "fm.teal.feed.play", "dateField": "createdAt"])) == "createdAt")
+    }
+
+    /// The known ones in their own order (all eight of them), then the rest by NSID.
     @Test func theOrderOfTheChoices() {
         #expect(C.sourceChoices(["zz.app.thing", "social.popfeed.feed.log", "app.bsky.feed.post", "buzz.bookhive.book", "app.bsky.graph.follow"])
             .map(\.value) == ["app.bsky.feed.post", "app.bsky.graph.follow", "buzz.bookhive.book", "social.popfeed.feed.log", "zz.app.thing"])
@@ -122,7 +164,6 @@ import Testing
 
     static let sample = [
         SamplePath(path: "$type", preview: "fm.teal.alpha.feed.play"),
-        SamplePath(path: "artistName", preview: "Nick Drake"),
         SamplePath(path: "artists", preview: "[1]", array: true),
         SamplePath(path: "artists.artistName", preview: "Nick Drake"),
         SamplePath(path: "duration", preview: "245"),
@@ -132,17 +173,43 @@ import Testing
         SamplePath(path: "empty", preview: ""),
     ]
 
+    /// A connection stored with a play's old field opens on the path it reads,
+    /// and opening it is no change (check-connection's "a play's old field is
+    /// the path it meant"; 05 §2.22, §5.15).
+    @Test func aPlaysOldFieldInTheForm() {
+        let new = "fm.teal.feed.play", older = "fm.teal.alpha.feed.play"
+        let raw: JSONObject = ["collection": .string(older), "metric": "distinct", "field": "artistName",
+                               "dateField": "playedTime", "connectedAt": "2026-10-06T09:00:00.000Z"]
+        let stored = Self.config(raw)
+        let elsewhere = Self.config(raw.merging(["collection": "app.bsky.feed.post"]) { $1 })
+        var draft = C.editableConnection(stored)
+        #expect(draft.field == "artists.artistName" && draft.collection == older && draft.connectedAt == "2026-10-06T09:00:00.000Z")
+        #expect(!C.definitionChanged(stored, draft))
+        draft.field = "trackName"
+        #expect(C.definitionChanged(stored, draft))
+        #expect(C.editableConnection(elsewhere).field == "artistName")
+        #expect(C.editableConnection(Self.config(["collection": .string(new), "metric": "count"])).field == nil)
+        // Typed by hand, it is the path too.
+        var typed = C.chooseSource(nil, new)
+        typed.field = "artistName"
+        #expect(C.chooseMetric(typed, .distinct).field == "artists.artistName")
+        // What the settings say it reads.
+        let row = C.summaryRows(stored, cal: Self.london, locale: Self.us)[2]
+        #expect(row == SummaryRow(id: "field", title: "Reads", value: "artists.artistName"))
+        #expect(C.summaryRows(elsewhere, cal: Self.london, locale: Self.us)[2].value == "artistName")
+    }
+
     @Test func fieldsASampleOffers() {
         #expect(C.fieldChoices(Self.sample, .sum) == [FieldChoice(value: "duration", label: "duration", sub: "245")])
         let distinct = C.fieldChoices(Self.sample, .distinct)
-        #expect(distinct.map(\.value) == ["artistName", "artists.artistName", "duration", "trackName"])
-        #expect(distinct[3].sub == "A very long track name …")
+        #expect(distinct.map(\.value) == ["artists.artistName", "duration", "trackName"])
+        #expect(distinct[2].sub == "A very long track name …")
         #expect(C.fieldChoices(Self.sample, .distinct, max: 2).count == 2)
         #expect(C.dateChoices(Self.sample) == [FieldChoice(value: "createdAt", label: "createdAt"), FieldChoice(value: "playedTime", label: "playedTime")])
         #expect(C.isDateLike("2026-10-18T19:02:00Z") && !C.isDateLike("2026-10-18") && !C.isDateLike("245") && !C.isDateLike(nil))
         // Node: a count's fields skip only the lists and the type tags; what is a number.
         #expect(C.fieldChoices(Self.sample, .count).map(\.value)
-            == ["artistName", "artists.artistName", "duration", "playedTime", "createdAt", "trackName", "empty"])
+            == ["artists.artistName", "duration", "playedTime", "createdAt", "trackName", "empty"])
         let numbers = ["-1", "2.50", "1.", ".5", "1e3", "+1", "- 1", "1.2.3", "٣", "007", "-"].map { SamplePath(path: "p\($0)", preview: $0) }
         #expect(C.fieldChoices(numbers, .sum).map(\.sub) == ["-1", "2.50", "007"])
         #expect(C.fieldChoices([SamplePath(path: "embed.$type", preview: "x"), SamplePath(path: "my$type", preview: "x")], .count).map(\.value) == ["my$type"])
@@ -186,7 +253,7 @@ import Testing
         var c = C.chooseSource(nil, "fm.teal.alpha.feed.play")
         #expect(c.collection == "fm.teal.alpha.feed.play" && c.dateField == "playedTime")
         c = C.chooseMetric(c, .distinct)
-        c.field = "artistName"
+        c.field = "artists.artistName"
         c = C.addCondition(c)
         c = C.updateCondition(c, id: c.filters[0].id, path: "trackName", op: .contains, equals: "Live")
         #expect(c.filters.count == 1 && c.filters[0].path == "trackName" && c.filters[0].op == .contains && c.filters[0].equals == "Live")
@@ -196,7 +263,7 @@ import Testing
         custom.dateField = "endedAt"
         #expect(C.chooseSource(custom, "app.bsky.feed.post").dateField == "endedAt")
         #expect(C.chooseSource(c, "fm.teal.alpha.feed.play") == c)
-        #expect(C.chooseMetric(c, .count).field == nil && C.chooseMetric(c, .sum).field == "artistName")
+        #expect(C.chooseMetric(c, .count).field == nil && C.chooseMetric(c, .sum).field == "artists.artistName")
         let nonsense = C.chooseMetric(c, ConnectionMetric(rawValue: "nonsense"))
         #expect(nonsense.metric == .count && nonsense.field == nil)
         let two = C.addCondition(c)
@@ -216,7 +283,7 @@ import Testing
         #expect(C.connectionBlocker(Self.posts) == "")
         #expect(C.connectionBlocker(Self.plays("distinct")) == "Choose the field it reads")
         #expect(C.connectionBlocker(Self.plays("sum", " ")) == "Choose the field it reads")
-        #expect(C.connectionBlocker(Self.plays("distinct", "artistName")) == "")
+        #expect(C.connectionBlocker(Self.plays("distinct", "artists.artistName")) == "")
         let when = { (f: JSONValue) in C.connectionBlocker(Self.config(["collection": "app.bsky.feed.post", "filters": [f]])) }
         #expect(when(["path": "", "op": "eq", "equals": ""]) == "")
         #expect(when(["path": "langs", "op": "eq", "equals": ""]) == "Finish or remove the condition")
@@ -265,6 +332,10 @@ import Testing
         #expect(d.name == "Bluesky posts" && d.connectionUnit == "posts" && d.connection?.collection == "app.bsky.feed.post")
         d = C.withSource(d, "fm.teal.alpha.feed.play")
         #expect(d.name == "teal.fm plays" && d.connectionUnit == "plays" && d.connection?.dateField == "playedTime")
+        // The collection teal.fm writes now fills in the same.
+        let newer = C.withSource(C.withSource(auto, "app.bsky.feed.post"), "fm.teal.feed.play")
+        #expect(newer.name == "teal.fm plays" && newer.connectionUnit == "plays"
+            && newer.connection?.collection == "fm.teal.feed.play" && newer.connection?.dateField == "playedTime")
         d.name = "Songs"
         d = C.withSource(d, "app.bsky.feed.like")
         #expect(d.name == "Songs" && d.connectionUnit == "likes")
@@ -341,9 +412,9 @@ import Testing
         #expect(nothing.past == "" && nothing.today == "Today: none yet.")
         #expect(Self.words({ $0.past = 1 }).past == "1 of those days is before today, so it comes in only if you bring in past history.")
         #expect(Self.words({ $0.capped = true; $0.records = 4000 }).capped == "It read your latest 4,000 posts. Older ones aren't counted.")
-        let artists = Self.words({ $0.total = 57 }, Self.plays("distinct", "artistName"), unit: "artists")
+        let artists = Self.words({ $0.total = 57 }, Self.plays("distinct", "artists.artistName"), unit: "artists")
         #expect(artists.headline == "57 different values over 5 days" && artists.today == "Today: 3 artists.")
-        #expect(Self.words({ $0.total = 1; $0.days = 1 }, Self.plays("distinct", "artistName")).headline == "1 different value over 1 day")
+        #expect(Self.words({ $0.total = 1; $0.days = 1 }, Self.plays("distinct", "artists.artistName")).headline == "1 different value over 1 day")
         #expect(Self.words({ $0.total = 1234.5 }, Self.plays("sum", "duration"), unit: "seconds").headline == "1,234.5 seconds in all, over 5 days")
         #expect(C.previewWords(nil, connection: Self.posts, cal: Self.london, locale: Self.us) == PreviewWords())
     }
@@ -395,12 +466,12 @@ import Testing
 
     @Test func theConnectedSummary() {
         let rows = { (c: JSONObject?) in C.summaryRows(c.map(Self.config), cal: Self.london, locale: Self.us) }
-        let songs = rows(["collection": "fm.teal.alpha.feed.play", "metric": "distinct", "field": "artistName", "dateField": "playedTime",
+        let songs = rows(["collection": "fm.teal.alpha.feed.play", "metric": "distinct", "field": "artists.artistName", "dateField": "playedTime",
                           "filters": [["path": "trackName", "op": "contains", "equals": "Live"]], "connectedAt": "2026-10-06T09:00:00.000Z"])
         #expect(songs == [
             SummaryRow(id: "source", title: "Counts", value: "teal.fm plays"),
             SummaryRow(id: "metric", title: "As", value: "How many new ones"),
-            SummaryRow(id: "field", title: "Reads", value: "artistName"),
+            SummaryRow(id: "field", title: "Reads", value: "artists.artistName"),
             SummaryRow(id: "filters", title: "Only when", value: "trackName contains Live"),
             SummaryRow(id: "since", title: "Since", value: "Oct 6"),
             SummaryRow(id: "past", title: "The days before", value: "Not brought in"),

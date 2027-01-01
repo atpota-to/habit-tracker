@@ -132,6 +132,72 @@ import Testing
         #expect(rule(nil) == "Track together")
     }
 
+    // MARK: A window inside one month, in the reader's locale (Node, in each locale)
+
+    static func words(_ id: String) -> DateWords { DateWords(locale: Locale(identifier: id), cal: B.cal) }
+    static func range(_ start: String, _ end: String, _ words: DateWords = B.words) -> [String] {
+        let said = G.dayRange(start, end, words: words, cal: B.cal)
+        return [said.from, said.to]
+    }
+    static func reach(_ start: String?, _ end: String?) -> ChallengeValue {
+        let days = [start.map { #""startDate":"\#($0)T12:00:00.000Z""# }, end.map { #""endDate":"\#($0)T12:00:00.000Z""# }]
+        let goal = #""substrate":"number","template":{"unit":"km","scale":3},"goal":{"type":"reach","aggregation":"sum","targetValue":100000}"#
+        return B.value("{" + ([goal] + days.compactMap { $0 }).joined(separator: ",") + "}")
+    }
+    static func streak(_ start: String, _ end: String) -> ChallengeValue {
+        B.value(#"{"goal":{"type":"streak"},"startDate":"\#(start)","endDate":"\#(end)"}"#)
+    }
+
+    @Test func oneMonthWindowsDayFirst() {
+        #expect(Self.range("2026-11-01", "2026-11-30") == ["1", "30 November"])
+        #expect(Self.range("2026-11-01", "2026-11-20") == ["1", "20 November"])
+        #expect(Self.range("2026-10-28", "2026-11-20") == ["28 October", "20 November"])
+        #expect(Self.range("2026-11-01", "2027-11-20") == ["1 November", "20 November"])   // not the same month
+        #expect(Self.range("2026-11-01", "") == ["1 November", ""])
+        #expect(Self.range("", "2026-11-30") == ["", "30 November"])
+        #expect(Self.range("", "") == ["", ""])
+        #expect(rule(Self.reach("2026-11-01", "2026-11-20")) == "Reach 100 km between 1 and 20 November")
+        #expect(rule(Self.streak("2026-10-03", "2026-10-17")) == "Every day between 3 and 17 October")
+        let spanish = Self.words("es_ES")
+        #expect(Self.range("2026-11-01", "2026-11-20", spanish) == ["1", "20 de noviembre"])
+        #expect(Self.range("2026-10-28", "2026-11-20", spanish) == ["28 de octubre", "20 de noviembre"])
+    }
+
+    @Test func oneMonthWindowsMonthFirst() {
+        let american = Self.words("en_US")
+        func line(_ v: ChallengeValue) -> String { G.ruleLine(v, words: american, cal: B.cal, viewer: B.metric) }
+        #expect(Self.range("2026-11-01", "2026-11-30", american) == ["November 1", "30"])
+        #expect(Self.range("2026-11-01", "2026-11-20", american) == ["November 1", "20"])
+        #expect(Self.range("2026-10-28", "2026-11-20", american) == ["October 28", "November 20"])
+        #expect(Self.range("2026-11-01", "2027-11-20", american) == ["November 1", "November 20"])
+        #expect(line(Self.reach("2026-11-01", "2026-11-30")) == "Reach 100 km between November 1 and 30")
+        #expect(line(Self.reach("2026-11-01", "2026-11-20")) == "Reach 100 km between November 1 and 20")   // never "between 1 and November 20"
+        #expect(line(Self.reach("2026-10-28", "2026-11-20")) == "Reach 100 km between October 28 and November 20")
+        #expect(line(Self.streak("2026-10-03", "2026-10-17")) == "Every day between October 3 and 17")
+        #expect(line(Self.streak("2026-10-03", "2026-11-17")) == "Every day between October 3 and November 17")
+        #expect(line(Self.reach(nil, "2026-11-30")) == "Reach 100 km until November 30")
+        #expect(G.ruleLine(november, words: american, cal: B.cal, viewer: B.metric) == "Reach 100 km between November 1 and 30")
+
+        // The short day keeps what the locale writes after it.
+        let japanese = Self.words("ja_JP")
+        #expect(Self.range("2026-11-01", "2026-11-20", japanese) == ["11月1日", "20日"])
+        #expect(Self.range("2026-10-28", "2026-11-20", japanese) == ["10月28日", "11月20日"])
+        #expect(G.ruleLine(Self.reach("2026-11-01", "2026-11-20"), words: japanese, cal: B.cal, viewer: B.metric)
+            == "Reach 100 km between 11月1日 and 20日")
+    }
+
+    /// fa-IR reads the Persian calendar: 1 to 20 November is 10 to 29 Aban, and
+    /// 1 to 30 November runs into Azar. The short day is the full date's own.
+    @Test func oneMonthWindowsInAnotherCalendar() {
+        let persian = Self.words("fa_IR")
+        func full(_ key: String) -> String { G.dayMonth(key, words: persian, cal: B.cal) }
+        let inside = Self.range("2026-11-01", "2026-11-20", persian)
+        #expect(inside[1] == full("2026-11-20"))
+        #expect(inside[0] != "1" && inside[0] != full("2026-11-01") && full("2026-11-01").hasPrefix(inside[0] + " "))
+        #expect(G.monthOf("2026-11-01", words: persian, cal: B.cal) != G.monthOf("2026-11-30", words: persian, cal: B.cal))
+        #expect(Self.range("2026-11-01", "2026-11-30", persian) == [full("2026-11-01"), full("2026-11-30")])
+    }
+
     @Test func whatWins() {
         func km(_ goal: String) -> String { what(B.value(#"{"substrate":"number","template":{"unit":"km","scale":1},"goal":\#(goal)}"#)) }
         #expect(km(#"{"type":"reach","aggregation":"sum","direction":"increase"}"#) == "Most km")

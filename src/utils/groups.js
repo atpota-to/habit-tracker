@@ -174,10 +174,38 @@ const fmtDay = (key, opts) => {
 }
 /** "Saturday 31 October" (the reader's locale). */
 export const longDay = (key) => fmtDay(key, { weekday: 'long', day: 'numeric', month: 'long' })
+const DAY_MONTH = { day: 'numeric', month: 'long' }
 /** "31 October". */
-export const dayMonth = (key) => fmtDay(key, { day: 'numeric', month: 'long' })
+export const dayMonth = (key) => fmtDay(key, DAY_MONTH)
 /** "October". */
 export const monthOf = (key) => fmtDay(key, { month: 'long' })
+
+/**
+ * Two days as a range reads them, `[from, to]`: "1" and "30 November". Inside
+ * one month the month is said once, on the side the reader's locale writes
+ * it, so where the month comes first it is "November 1" and "30". The short
+ * one is cut from `dayMonth`'s own parts (the day, and what the locale writes
+ * on its far side from the month: "30日"), so it is in the same digits and the
+ * same calendar. Both are whole across two months, where the locale's
+ * calendar names the two days' months differently, or where it writes a date
+ * some other way.
+ */
+export function dayRange(start, end) {
+  const whole = [dayMonth(start), dayMonth(end)]
+  if (!start || !end || start.slice(0, 7) !== end.slice(0, 7)) return whole
+  try {
+    const format = new Intl.DateTimeFormat(undefined, DAY_MONTH)
+    const [a, b] = [start, end].map((key) => format.formatToParts(parseDayKey(key)))
+    const at = (parts, type) => parts.findIndex((p) => p.type === type)
+    const day = at(a, 'day')
+    const month = at(a, 'month')
+    if (day < 0 || month < 0 || at(b, 'day') !== day || at(b, 'month') !== month || a[month].value !== b[month].value) return whole
+    const said = (parts) => parts.map((p) => p.value).join('')
+    return month < day ? [whole[0], said(b.slice(day))] : [said(a.slice(0, day + 1)), whole[1]]
+  } catch {
+    return whole
+  }
+}
 
 /** Does the window cover exactly one calendar month (1 October to 31 October)? */
 export function wholeMonth(v) {
@@ -376,8 +404,9 @@ export function whatWords(v) {
 
 /**
  * The rule with its window: "Most km in October", "Reach 100 km between 1 and
- * 30 November" (a target reads its bounds, as D14 draws it), "Every day from
- * 3 to 17 October", "Most km until 31 October".
+ * 30 November" (a target reads its bounds, as D14 draws it; "between November
+ * 1 and 30" where the reader's locale puts the month first, `dayRange`),
+ * "Every day between 3 and 17 October", "Most km until 31 October".
  */
 export function ruleLine(v) {
   const what = whatWords(v)
@@ -385,9 +414,8 @@ export function ruleLine(v) {
   const end = saidDay(v?.endDate)
   if (start && end) {
     if (wholeMonth(v) && !hasTarget(v)) return `${what} in ${monthOf(start)}`
-    const sameMonth = start.slice(0, 7) === end.slice(0, 7)
-    const from = sameMonth ? String(parseDayKey(start).getDate()) : dayMonth(start)
-    return `${what} between ${from} and ${dayMonth(end)}`
+    const [from, to] = dayRange(start, end)
+    return `${what} between ${from} and ${to}`
   }
   if (end) return `${what} until ${dayMonth(end)}`
   if (start) return `${what} from ${dayMonth(start)}`

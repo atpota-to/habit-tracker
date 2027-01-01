@@ -29,6 +29,43 @@ nonisolated final class AuthScreensTests: XCTestCase {
         XCTAssertTrue(app.textFields["Your handle"].waitForExistence(timeout: 10))
     }
 
+    /// The sample week takes a press (web P7.6; 00, I-136 as (b), C-310):
+    /// a glass of water is added, Stretch is ticked and Reading's clock,
+    /// running as the landing opens, stops. Nothing is saved, so the next
+    /// launch opens on the same week.
+    @MainActor func testTheLandingsTilesTakeAPress() {
+        let app = open()
+        let water = app.buttons["Water. Add 1"]
+        XCTAssertTrue(water.waitForExistence(timeout: 60))
+        let before = water.value as? String ?? ""
+        XCTAssertTrue(before.contains("5"), "five glasses as it opens: \(before)")
+        water.tap()
+        let after = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Water.' AND value CONTAINS '6'")).firstMatch
+        XCTAssertTrue(after.waitForExistence(timeout: 10), "the glass is counted")
+
+        // A tile that is on or off is a toggle to the tests, not a button.
+        let stretch = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Stretch done today'")).firstMatch
+        XCTAssertTrue(stretch.waitForExistence(timeout: 10))
+        XCTAssertFalse(stretch.isSelected)
+        stretch.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Stretch done today' AND selected == true")).firstMatch
+            .waitForExistence(timeout: 10), "Stretch is ticked")
+
+        // Reading starts under the bar at the foot of a phone, which would take the tap.
+        app.swipeUp()
+        let stop = app.buttons["Reading. Stop the clock"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 10), "the clock is running as it opens")
+        stop.tap()
+        XCTAssertTrue(app.buttons["Reading. Start the clock"].waitForExistence(timeout: 10), "the clock stopped")
+
+        app.terminate()
+        let again = open()
+        let fresh = again.buttons["Water. Add 1"]
+        XCTAssertTrue(fresh.waitForExistence(timeout: 60))
+        XCTAssertEqual(fresh.value as? String, before, "nothing was kept")
+        XCTAssertTrue(again.buttons["Reading. Stop the clock"].exists)
+    }
+
     @MainActor func testAHandleNobodyHasIsSaidUnderTheField() {
         let app = open("-route", "/sign-in", "-social")
         typeHandle("nobody.at.all.test\n", in: app)

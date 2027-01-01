@@ -158,9 +158,9 @@ import TrackerKit
         #expect(rig.app.router.flow == nil && rig.app.router.selectedTab == .trackers)
         #expect(rig.app.router.path(of: .trackers) == [.tracker(uri: made.uri, suffix: nil)])
         #expect(rig.toasts.last?.message == "Run far is ready.")
-        // Back is the list, never New tracker.
+        // Back is Trackers, never New tracker.
         rig.app.router.goBack()
-        #expect(rig.app.router.currentPath == "/trackers")
+        #expect(rig.app.router.currentPath == "/trackers/board")
         // Pressed again, there is only the one.
         await model.create()
         #expect(rig.store.trackers.count { $0.tracker.name == "Run far" } == 1)

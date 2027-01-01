@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-139; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-140; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -20,7 +20,7 @@ to I-108 the 2026-12-16 and 2026-12-17 updates' (web `ddecb23` and `2ac5180`),
 I-109 that of the update to web `7ad3c23`, I-110 to I-129 what the build
 raised (2026-12-25; I-110, deleting an account, is settled), I-130 to
 I-134 those of 26, I-135 that of emoji and any colour (web D-37,
-2026-12-28), and I-136 to I-139 those of the web's changes of 2026-12-31
+2026-12-28), and I-136 to I-140 those of the web's changes of 2026-12-31
 that the app doesn't carry. The build proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
@@ -78,10 +78,11 @@ or a check-in's card changes in place.
 on the web's signed-out board log when pressed, and Reading's clock runs
 from the page's open (`src/utils/landingPlay.js`, `src/hooks/useLandingPlay.js`;
 the web's sample line now ends "Press a tile to try it: nothing is saved.").
-Not carried: the iOS landing is as 11 says, nothing on a tile opening, its
-sample line the words it had (I-136). `landingModel.js` and `landingSample.js`
-are unchanged, so `LandingModel`, `LandingSample` and their fixtures hold and
-no exporter was run.
+Carried since 2026-12-31 (I-136 settled as (b), C-310; 05 §2.32.3, 10 §9.9,
+11 §10.1a): `LandingPlayRules` is the port of `landingPlay.js`, held to it by
+`Fixtures/landing-play-london.json`, which `export-trackerkit-data.mjs`
+writes. `landingModel.js` and `landingSample.js` are unchanged, so
+`LandingModel`, `LandingSample` and their fixtures hold.
 
 **The tagline (2026-12-31).** `APP_TAGLINE` is `Track anything in your life,
 alone or with friends.`, the owner's words, in place of `Check in once or twice a
@@ -100,18 +101,81 @@ compiled or run. The web's landing also gained a section, `Coming soon to iPhone
 and iPad` (`screens/landing/IosSoon.jsx`), which the app doesn't draw: C-303.
 
 **Trackers opens on the board, and the boot screen's sidebar (web D-39, P16.1;
-2026-12-31).** Two web changes, neither carried. (1) The web's Trackers place
-opens on the board: `app/nav.js#TRACKERS_PATH` is `BOARD_PATH`
-(`/trackers/board`) and the list is `LIST_PATH` (`/trackers`). No address
-changed what it opens, so `Paths`, `RouteParser` and `DeepLink` hold as they
-are; what differs is the view the tab starts on, which here is still the list
-(12 §1.3, I-137). (2) The web's `gate.js#bootChrome` has a third answer,
-`'side'`: the sidebar and no tab bar, for someone signed in, or just back from
-signing in, before first run is known to be done, where it answered `'bare'`;
-and the render between the session's answer and the store starting keeps what
-the wait drew. `GatePhase.bootChrome` still has the two answers of 11 §2.1
-(I-138). No exporter reads `gate.js`, `nav.js` or `pageTransition.js`, so none
-was run, and no Swift changed: the session was on Linux with no toolchain.
+2026-12-31).** Two web changes, both carried the same day, on a Mac (the web's
+own session was on Linux with no toolchain, and wrote them down as the
+questions I-137 and I-138). (1) The web's Trackers place opens on the board:
+`app/nav.js#TRACKERS_PATH` is `BOARD_PATH` (`/trackers/board`) and the list is
+`LIST_PATH` (`/trackers`). No address changed what it opens, so `RouteParser`
+and `DeepLink` hold as they are. `Paths.trackersPath` is `Paths.boardPath` and
+the list is `Paths.listPath`; `PageTransition.placePaths` and its two views of
+one screen follow the web's; `TrackersViewState()` starts on the board; and the
+router's `openTrackers()` opens the board, `openList()` the list (C-307, 12
+§1.3). (2) The web's `gate.js#bootChrome` has a third answer, `'side'`: the
+sidebar and no tab bar, for someone signed in, or just back from signing in,
+before first run is known to be done, where it answered `'bare'`; and the
+render between the session's answer and the store starting keeps what the wait
+drew. `GatePhase.bootChrome` has `.side` and takes `storeIdle`, and the session
+known at launch is read once (`AuthSession.hadSessionAtLaunch`), as the web
+reads it once at page load (C-308, 11 §2.1). No exporter reads `gate.js`,
+`nav.js` or `pageTransition.js`, so none was run: the expected values in
+`GatePhaseTests`, `PathsTests` and `PageTransitionTests` are `check-shell.mjs`'s
+own, and `gate.js` run in Node.
+
+**The tab bar's height (web `616b1224`, 2026-12-31).** `--tabbar-h` is
+`calc(60px + var(--tabbar-inset))` and `--tabbar-inset` is `max(8px,
+var(--safe-bottom))`, where the height was 84px. 10 §2's row had it already;
+the Swift now does: `DesignMetrics.Size.tabbarRow` (60) and
+`tabbarInset(safeBottom:)`, `tabbarH(safeBottom:)` in place of the constant
+(nothing in the app read it: the native tab bar sizes itself), with
+`DesignMetricsTests` holding both to the stylesheet's words.
+
+**A tracker's own widget and a Log widget (2026-12-31; the app's own, nothing
+of the web's).** Two widgets beside Today, Next check-in and Challenge: one
+tracker's figure, set up per widget, and a handful of trackers each one tap
+from logged (21 §10.4 and §10.5, C-309, I-141). The snapshot carries each
+tracker's page head for today and for each day, month and year that turns in
+the coming week (§3.17's `figures`), and which of its last seven days have
+something logged (`loggedDays`), which a medium widget draws.
+
+**From the web's polish of 2026-12-31 (`e49254e4`)** (someone else's
+tracker's tile, on Discover and a profile's Trackers; web spec §10.46),
+carried: the tracker's emoji on a surface chip at the tile's head with More
+level with it, the name at the section size (two lines at most), and whose it
+is held at the foot above Track this too (`trackerTile`'s `emoji`,
+`trackerGlyph.js#emojiFor`'s, is `TrackerTile.emoji`).
+10 §9.9 has the tile, 13 §2.10 and §5.6 the two screens. It needed no ruling:
+the two apps draw the same. No exporter reads `friendsProfile.js`, so no
+fixture moved.
+
+**From the web's change of 2026-12-31 to Discover** (the owner: a tile there
+should say the type of tracker, not its description or the detail of how it is
+set up; web spec §10.46), carried: a Discover tile says only what kind of
+tracker it is under its name (`friendsProfile.js#discoverTile` is
+`FriendsProfile.discoverTile`). It printed "An amount · 20 km a week" and the
+description: `discoverLine` and `discoverParts` are gone from both apps and
+`goalPhrase` from this one (06 §2.5; the web keeps `goalPhrase` for its link
+previews, D-44, which this app doesn't draw), with the tile's several unlike
+notes (10 §9.9's `TileNote`). 13 §2.10 has the screen. No ruling: the two apps draw the same.
+I-80 is closed by it (§8). No exporter reads `friendsProfile.js`. And, the
+same day (the owner: let a tile open in a sheet, to see the details first), a
+press on a Discover tile opens its sheet, what Track this too would copy:
+the description, the kind, the goal, how it is set up, whose it is and Track
+this too (`friendsProfile.js#discoverDetails` is
+`FriendsProfile.discoverDetails`, `DiscoverSheet.jsx` is `DiscoverSheet`; 06
+§2.5, 13 §2.10). C-306 is where the app's differs.
+
+**Levels (web D-46; 2026-12-31).** New scoring and a new curve, on the web
+(`utils/leveling.js`), in SQL (`sql/035`) and here (`Leveling.swift`), which
+change together. 04 §2.14 and its vectors, 05's XP rows and 13 §10 have the
+new rules and words. The older passes' notes in 04's and 25's logs quote the
+numbers of their day.
+
+**What was reached, and the badges (web D-46, P21.3 and P21.4; 2026-12-31).** A
+tracker keeps a list of the goals, checkpoints and projects it has reached
+(`reached`, on the six tracker lexicons), written as it happens: 04 §2.22
+(`Reached`), 02 §2.24 (`ReachedRecorder`), C-305. Goals and finished projects earn
+100 XP and checkpoints 25, and there are 38 badges in families (04 §2.14, 05 §2.31.3,
+13 §10.3). The check-in's summary says what it earned (11 §5).
 
 **The app's mark (web D-42; 2026-12-31).** The web's mark is a tilted sheet
 on two sheets of paper on the ink tile, in place of the white dot and its
@@ -142,6 +206,98 @@ second line, one section of words, three cards (I-139). `landingModel.js`
 and `landingSample.js` are unchanged and no exporter reads
 `landingFeatures.js`, so none was run, and no Swift changed: the session was
 on Linux and compiled nothing.
+
+**Trackers suggested from the account's other apps (web D-45, plan Phase 20;
+2026-12-31).** Not carried (I-140). The web's first run and its New tracker
+read the other apps' records already in the account's repo and offer
+trackers that count them (`src/utils/appSuggestions.js`,
+`hooks/useAppSuggestions.js`, `trackerStore#readOtherApps`); one made in
+first run starts with its last 30 days, or everything for Books and Films
+(`trackerStore#importPastFrom`, `seedOnboarding`'s `past`). Four things the
+specs quote changed with it, and the Swift is as it was: (1)
+`firstRun.js#joinSentence` has a sentence where it answered nothing, when
+every pick is one no check-in can ask about: `Bluesky posts stays on
+Trackers, with nothing for a check-in to ask.` (`FirstRun.joinSentence`
+still answers the empty string there; 05, 11); (2)
+`firstRunIdeas.js#ideaIndex(extra, lead)` takes the suggestions as a second
+list, and `firstRun.js#seedItemsFor` gives a suggestion's item a `past`
+(neither changes what the exporter reads, which passes no suggestions); (3)
+`connection.js#KNOWN_SOURCES` ends with two more sources, `app.rocksky.scrobble`
+(`Rocksky scrobbles`) and `network.cosmik.card` (`Semble cards`), which the
+app's list doesn't have (04, 05, 12); (4) `connectionForm.js#summaryRows`
+takes `{ pastFrom }` and its past row can read `From 1 Dec`, between `Not
+brought in` and `Brought in 31 Dec` (`pastFromOf`; 05, 12).
+`export-trackerkit-data.mjs` was run, since the harness has a new variant,
+`other-apps`: it wrote `fixture-other-apps.json`, the variant's name in
+`fixture-default.json` and its vector in `preview-worlds-london.json`, and
+nothing else. No Swift changed, and none was compiled or run: the session
+was on Linux and could not fetch a toolchain, so the new vector has not been
+through `PreviewWorldTests` or `PreviewStoreTests`.
+**A helper nothing called, removed (2026-12-31).**
+`utils/feedItem.js#feedDetailText` printed a form's number column that has a
+`scale` and no `dimension` as the integer it is stored as (`550` for 55 kg).
+Neither app called it, only the checks, so the web removed it and the app
+follows: `FeedWords.detailText` is gone with its tests (06 §1.2, §2.2, §3.3,
+§5.7 and its last update log; [web-faults.md](../web-faults.md) §2). It
+needed no ruling. No exporter reads `feedItem.js`;
+`export-trackerkit-data.mjs` was run and wrote nothing. The session was on
+Linux: TrackerKit's tests were run there, and nothing under `ios/Tracker`
+changed or was compiled.
+
+**teal.fm's plays, in both collections (2026-12-31).** The web's
+`KNOWN_SOURCES` names teal.fm's plays under two collections: `fm.teal.feed.play`,
+which its scrobblers write now, before the older `fm.teal.alpha.feed.play`,
+whose line in the picker now reads `Each song you play, in the older
+collection`. Both are dated by `playedTime`, the only date a play carries. The
+Music lover presets name the newer one (05 §1.21, §2.21.1, §2.22, the preset
+tables, §5.15; 12 §10.9). The app follows: `Connections.knownSources`,
+`ConnectionForm`'s examples, `ConnectionWords.fieldExample` and the picker's
+icon. It needed no ruling: the two apps do the same. A tracker stored on the
+older collection is unchanged in both. `export-trackerkit-data.mjs` was run
+(the presets, their built fields, the marks and the connected preview
+fixture, whose plays are now in the newer collection and carry no
+`createdAt`, as real ones don't). The session was on Linux: TrackerKit's
+tests were run there, and the app's Swift was parsed, not built.
+
+**A path through a list (2026-12-31, the same session).** The web's
+`getByPath` reads through a list: a part of a dot path that is not the list's
+own (an index, `length`) is read from each thing the list holds, so
+`artists.artistName` is every artist of a teal.fm play (05 §2.21.2, §5.15, §6
+question 7). It mended web-faults AW: the Music lover idea `music-artists` and
+the field's placeholder named `artistName`, which no play carries, and now name
+`artists.artistName` (12 §10.9). The app follows: `Connections.getByPath`
+(its private `member`) and `ConnectionWords.fieldExample`. It needed no
+ruling: the two apps do the same. `export-trackerkit-data.mjs` was run again
+(the same four files).
+
+**A play's old field (2026-12-31, the same session).** The owner's answer on
+the trackers already stored with `artistName`: on either of teal.fm's
+collections that field is read as `artists.artistName`. The web's
+`connection.js#fieldPath` is new; `deriveEntries` reads by it,
+`cleanConnection` stores it, and `connectionForm.js`' `editableConnection`
+and `summaryRows` open and word a connection by it (05 §2.21.2, §2.22,
+§5.15). The app follows: `Connections.fieldPath`, and the same four callers.
+So such a tracker counts at once, its settings show the path it reads, and
+its record takes that path the next time its connection is saved; no record
+is rewritten by itself. No ruling, and the exporter wrote nothing.
+
+Merged with `main` the same day, after D-45: the web's `KNOWN_SOURCES` has
+ten sources, these two of teal.fm's and D-45's two at the end, and the app's
+`knownSources` eight (I-140). 05's counts of eight are the app's list. D-45's
+`other-apps` world went through `PreviewWorldTests` and `PreviewStoreTests`
+then, for the first time, and passes; `thereAreChecks` now counts 92.
+
+**A challenge's window inside one month (2026-12-31).** A web fault, mended
+in both (`../web-faults.md` §2, AX): `groups.js#ruleLine` joined the start's
+bare day number to the end's whole date, so en-US read `between 1 and
+November 20`. `groups.js#dayRange` (new) says the month once on the side the
+reader's locale writes it (`between November 1 and 30`; en-GB as it was,
+`between 1 and 30 November`), cut from the whole date's own parts. The app
+follows: `Groups.dayRange` over the new `DateWords.parts`, which is
+`formatToParts` (04 §2.0.3, §3.2; 06 §2.8, §3.7, §5.13). It needed no ruling:
+the two apps say the same. `export-trackerkit-data.mjs` was run and wrote
+nothing, en-GB's words being as they were. TrackerKit was built and its tests
+run on Linux; the app's own files did not change.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -605,7 +761,7 @@ One table; "App" is `Tracker`, "Widget" is `TrackerWidgets`.
 | Push / APNs | none | — | A5 |
 | Notification category | `CHECKIN`, actions `Start` (foreground, opens `/check-in/{id}`) and `Later` (dismiss) | `ReminderCenter.registerCategories()` | 11 §7.4 |
 | Notification request id / thread | `checkin.{id}.{date}.{n}` / `checkin-{id}`; `userInfo["url"] = "/check-in/{id}"` | `ReminderCenter` | 03 §2.9, C-12 |
-| Widget kinds | `app.ethogram.widget.today`, `app.ethogram.widget.nextCheckin`, `app.ethogram.widget.challenge` | Widget | 21 §10, 11 §3.9, 13 §18 |
+| Widget kinds | `app.ethogram.widget.today`, `app.ethogram.widget.nextCheckin`, `app.ethogram.widget.challenge`, `app.ethogram.widget.tracker`, `app.ethogram.widget.log` | Widget | 21 §10, 11 §3.9, 13 §18 |
 | Control kinds | `app.ethogram.control.timer`, `app.ethogram.control.markDone`, `app.ethogram.control.startCheckin` | Widget; constants in `TrackerIntents/Shared/WidgetKinds.swift` | 21 §10.2, 11 §14 |
 | Spotlight index | `app.ethogram.trackers` | `TrackerIntents/Spotlight/TrackerSpotlight.swift` | 21 §6 |
 | Darwin notification | `app.ethogram.intent-inbox` (a non-app process appended to the intent inbox) | posted and observed by `TrackerIntents/Shared/InboxSignal.swift`; the app's observer drains `IntentInbox` | C-16 |
@@ -1472,6 +1628,14 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
     public var pausedUntil: Date?
     public var today: DayProgressSnapshot
     public var challenge: ChallengeStandingSnapshot?     // the one ending soonest (13 §18 widget)
+    public var figures: [String: [GlanceFigureMoment]]?  // by tracker URI: its page's head now and at each day, month and year
+                                                         // that turns in the coming week (21 §10.4, C-309); none for a tracker
+                                                         // whose figures show only in the app (C-85); nil in a file from before
+    public var loggedDays: [String: [String]]?           // by tracker URI: which of the seven days up to `day` have something
+                                                         // logged (a yes or no: a yes), day keys, oldest first; none for a
+                                                         // project or a C-85 tracker; nil in a file from before
+    public func figure(of id: String, at: Date) -> GlanceFigure?
+    public func week(of id: String, at: Date, cal: JSCalendar) -> [GlanceDay]?   // the week ending on `at`'s day, today last
     public init(…)
     public static func build(trackers: [TrackerRef], entriesByTracker: [String: [EntryRef]], folders: [FolderRef],
                              checkins: CheckinsRef?, device: [String: CheckinDevice],
@@ -1479,6 +1643,10 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
 }
 public struct NextCheckinSnapshot: Sendable, Hashable, Codable { public var id: String; public var name: String
     public var line: String; public var time: String?; public var toGo: Int; public var total: Int }  // owner 11
+// Intents/GlanceFigure.swift (TrackerKit, owner 21 §10.4): 12's `HeroModel` as a widget draws it
+public struct GlanceFigure: Sendable, Hashable, Codable { public var label: String; public var value: String?
+    public var unit: String; public var note: String; public var progress: Double?; public var mark: Double? }   // 0 to 1
+public struct GlanceFigureMoment: Sendable, Hashable, Codable { public var from: Date; public var figure: GlanceFigure }
 public struct WidgetSnapshotReader: Sendable {          // a plain reader; NOT a TrackerIntentService
     public init(url: URL?)                              // StoreFiles.widgetSnapshot (§2 "Store files")
     public func read() -> WidgetSnapshot?               // nil: missing, undecodable, or version ≠ currentVersion
@@ -1739,6 +1907,7 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Util/Goals/GoalPace.swift` | `GoalPace` (pace toward a goal: `maxCheckpoints`, `goalFigureKeys`; the structs `Plan`, `PlanEnd`, `PlanPoint`, `PaceAlong`, `PlanCheckpoint`, `CheckpointProbe`, `CheckpointIssue`, `PaceRow` and `CheckpointWords`, each with a public memberwise `init`, and the enums `PlanPace`, `PaceState` and `CheckpointState`; `goalPace.js`, P9.2, P9.3, D-30; a day key it can't read, C-237), `GoalFigureFormatter` (§3.16) (built, K2.2 wave 3) | 04 | added 2026-12-17 (web `7ad3c23`) |
 | `Util/Goals/GoalFormState.swift` | `GoalFormState` (useGoalForm reducer; + the plan's helpers `timeHours`, `planLook`, `currentFigure`, `checkpointNameExample`, 12 §10.6; + the Goal section's stepper helpers that 04 §2.9 leaves to 12, `fmt(_:)`, `nudges(step:unit:)`, `measuredStepper(_:)` (the three also read by the Metrics editor), `startGoal(_:_:)`, `startOn`, `readsAs` and `movingHours` (`MOVING_HOURS`), 12 §13) | 12 | 12 §13 |
 | `Util/Leveling/Leveling.swift`, `LevelText.swift` | leveling, `LevelWords` | 04 | |
+| `Util/Reached.swift` | `Reached` (`reached.js`, web P21.3) | 04 §2.22 | |
 | `Util/Time/ClockMemory.swift` | `ClockMemory`, `Clocks` (incl. `armedClockTracker`) | 04 | 12 `Time/Clock.swift`, `LastClockStore`, `ArmedClock` |
 | `Util/Time/TimeTracking.swift`, `TimeEntry.swift` | time tracking, time entry form | 04 | 12 `Time/TimeTracking.swift` |
 | `Util/Time/ClockWords.swift` | `ClockWords.stopped/startedOver` (clock toast words) | 12 | 12 §13 |
@@ -1858,6 +2027,7 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Store/AtGroupStore.swift`, `+Reads.swift`, `+Joining.swift`, `+Running.swift`, `AtGroupEntry.swift` | `AtGroupStore` (`@MainActor @Observable`; `groupStore.js`, C-292) and `AtGroupEntry`, a group as last read (02 §2.23a, §3.8) | |
 | `Store/LibraryStore.swift` | `LibraryStatus`, `LibraryEntry`, `LibraryAccount`, `LibraryStoreEnvironment`, `LibraryStore` (`@MainActor @Observable`, §3.16; `libraryStore.js`, read each time, never persisted; owner 14, 14 §3.9) | — |
 | `Store/LevelingModel.swift` | `LevelingModel` (port of `useLeveling`; read by 11's `LevelWatcher`, the You and Achievements screens) | 13 §10.2 (owner 13); 11 §2.11 "TrackerKit `LevelingModel`" |
+| `Store/ReachedRecorder.swift` | `ReachedRecorder` (`@MainActor`; what a tracker reached, written down for as long as the app runs, C-305) | 02 §2.24 |
 | `Store/Social/AppViewTrust.swift`, `SocialCaches.swift` | `@MainActor @Observable` social state | 13 §1.3 (owner 13) |
 | `Store/Social/AtGroupsListModel.swift`, `AtGroupPageModel.swift`, `GroupNames.swift` | `AtGroupsListModel`, `AtGroupPageModel` (`@MainActor @Observable`, owner 13); `SpaceStore.groupName`, `AtGroupStore.group(ofSpace:)` | 13 §6.10, §6.2 |
 | `Store/TrackerStore+BskyGraph.swift`, `Store/Social/BskyGraphModel.swift` | the lists read from Bluesky and kept (`tracker-bsky-graph-<did>`), the setting's writes; `BskyGraphModel` (`@MainActor @Observable`), the settings sheet's and first run's | 27 |
@@ -2101,8 +2271,8 @@ its own file.
 |---|---|---|
 | `Tests/TrackerKitTests/Model/` | `JSONValueTests`, `OrderedJSONTests` (with `negativeZeroReadsAsZero`, 01 §4.2, a pin added at K2.2 wave 3's fold), `LensRoundTripTests`, `CollectionsTests`, `KindsTests`, `SpacesTests`, `RecordOrderTests`, `RecordBuilderTests`, `LexiconFixtureTests` (C-51: from `URL(fileURLWithPath: #filePath).deletingLastPathComponent()` walk up until a directory holds both `lexicons/` and `ios/`, i.e. six levels, `<repo>/lexicons`; skips only when no ancestor contains `ios/` (outside a repo checkout); records an `Issue` when one contains `ios/` but no ancestor holds `lexicons/`), `AppInfoTests` (`AppInfo` equals `src/constants/app.js`, 01 §6.16), `SourceLintTests` (C-117: the `.none` grep over `Sources/`, found through C-51's walk-up and gated as `LexiconFixtureTests`); 08: `AreaTemplatesTests` | 01, 08 |
 | `Tests/TrackerKitTests/Util/Core/` | `JSCalendarTests`, `JSFormatTests` (04); `JSNumberTests`, `JSDateTests` (was `LocalDayTests`), `JSCoercionTests`, `JSCollationTests` (01); `JSTextTests`, `JSLocaleNumberTests`, `FormURLEncodingTests` (06; absorbs 03 `JSEncodingTests`); `TypedNumberTests` (04); `LogSinkTests` (00) | 04, 01, 06, 00 |
-| `Tests/TrackerKitTests/Util/` | 01: `ScaleTests`, `SHA256Tests`, `Base32Tests`, `TIDTests`, `RecordKeyTests`, `SpaceURITests`; 04: `DatesTests`, `DurationTests`, `NumMathTests`, `LabelsTests`, `MetricsTests`, `AnalyticsTests`, `RollupTests`, `GameAnalyticsTests` (built, K2.2 wave 1: 39, 42, 21 and 14 tests; the last three in `Util/Analytics/`), `GoalEngineTests`, `GoalFormTests`, `GoalTextTests`, `GoalPaceTests` (built, K2.2 wave 3: 25, 38, 31 and 32 tests, in `Util/Goals/`; `GoalPaceTests` holds 04 §5.20, `check-goal-pace`'s pace rows, and C-237's, `aTodayThatDoesNotParse` pinning `canStartAgain` false as well, a pin added at the fold), `ReadingsTests`, `LevelingTests`, `LevelTextTests`, `SchemesTests` (in `Util/`, though its source is `Model/Schemes.swift`), `PaceTests` (built, K2.2 wave 3: 7 tests), `TimeTrackingTests`, `TimeEntryTests`, `DatasetTests`, `ProjectTests`, `ProjectStepsTests`, `CompletionsTests`, `CricketTests`, `GameTests`, `GameScorecardTests`, `JournalTests`, `CheckinModelTests`, `CheckinStreakTests`, `CheckinFlowTests`, `CheckinFlowMergeTests`, `CheckinSetupTests`, `RemindersTests`, `PushScheduleParityTests`; 05: every suite of 05 §3.1 with `ChartsTests` → `ChartModelsTests` (including `OwnRecordsTests`, and `missingState`/`remoteReadFailure` in `TrackerPageTests`); 06: every suite of 06 §5; 11: `GatePhaseTests`, `SyncWordsTests`, `PathsTests`, `OverlayQueueTests`, `StateToastRuleTests`, `KeyboardRulesTests`, `ThemeTests`, `LevelClaimTests`, `NextCheckinTests`, `CheckinFlowEngineTests`, `CheckinSetupStateTests`, `AuthWordsTests`, `SignInIdentityTests`, `PageTransitionTests` (check-shell's `transitionFor` cases; `publicPageOf`, `signedOutView`, `bootChrome` and `bootShape` join `PathsTests` and `GatePhaseTests`); 03: `AccountListTests`; 07 (in `Util/Measure/`): `UnitsTests`, `UnitsParityTests`, `FiguresTests`, `FigureHelpersTests` (with `statusOptsOverGoalStatus`, K2.2 wave 3), `MeasureRecordTests`, `TrackerMetricsTests`, `MetricFormTests`; 08: `FieldPrivacyTests`, `RowLocksTests`, `PrivateInputsTests` (in `Util/Privacy/`), `AreasTests` (in `Util/Trackers/`); 09 (in `Util/Workouts/`): `WorkoutRouteTests`, `GpxReaderTests`, `FitDecoderTests`, `WorkoutFileTests`, `WorkoutTests`, `WorkoutImportTests`, `WorkoutImportStateTests`; 12: `TrackersViewStateTests`, `NewAreaDraftTests`, `AreaEditTests` (were `FolderSheetDraftTests`), `LineBreaksTests`, `SettingsWordsTests`, `ChartSheetStateTests`, `TrackerSettingsDraftTests`, `CreateTrackerStateTests`, `GoalFormStateTests`, `ConnectionEditorStateTests`, `ConnectionFormStateTests`, `ProjectStepsEditorTests`, `CategoryListEditorTests`, `GameMatchStateTests`, `CricketTurnTests`, `PhotoViewerStateTests`, `ClockWordsTests`, `LoadNoticeTests` (12 §1.5); 14 (in `Util/Trackers/`): `LibraryTests`, `CatalogSearchStateTests`, `LibrarySheetStateTests`; 13: `SettingsRowsTests`, `ThreadGateTests`, `BlockSetTests`, `ActorSearchTests`, `SupportStatusTests`, `ChallengeBoardsTests`; 24: `SupportSheetModelTests` (in `Util/Social/`, 24 §6.8); Atmosphere Groups' (in `Util/Social/AtGroups/`, 06 and 13): `AtGroupsTests`, `AtGroupRosterTests`, `AtGroupRecordsTests`, `AtGroupPolicyTests`, `AtGroupAbilitiesTests`, `AtGroupRolesTests`, `AtGroupJoiningTests`, `AtGroupNoticesTests`, `AtGroupWordsTests`, `AtGroupPageTests`, `AtGroupAdminTests`, `NewAtGroupStateTests`, over `AtGroupsBench.swift`; 27: `BskyGraphTests`; D-37's: `TrackerMarksTests`, `TrackerPickersTests` (05, 12) (each in the subfolder of its source file) | per owner |
-| `Tests/TrackerKitTests/Store/` | `OutboxTests`, `OutboxLogTests`, `RetryableTests` (absorbs 03 §5.3), `LoadJournalTests`, `LocalOverlayTests`, `ClockResolutionTests`, `LeakRuleTests`, `MilestoneOpsTests`, `CheckinSetupNormalizeTests`, `AutoEntryDiffTests`, `SnapshotTests`, `EntryWriterTests`, `RunningClockStoreTests`, `DrainLoadTests`, `SingletonTests`, `CheckinDeviceStoreTests`, `ComposeRequestsTests`, `SpaceStoreTests`, `NotificationStoreTests`, `AtGroupStoreTests`, `AtGroupActionsTests`, `AtGroupLeavingTests`, `AtGroupAccountsTests`, `AtGroupMeanwhileTests` (02 §5.13a; `AtGroupDeed.swift` lists what a group can be asked to do), `PreviewGroupHostTests`, `PreviewGroupClientTests`, `ReferralStoreTests`, `SharingStoreTests`, `SmallStoresTests`, `IntentInboxTests`, `HealthOverlayTests` (overlay entries never enqueued or persisted; 25 §9.5 step 3's merge: copied days never counted twice, a manual day wins, held days still show), `HealthPastPassTests`, `HealthPastPicksTests`, `HealthPastDrainTests`, `HealthPastKeptTests` (26 §6.2), `StoreSignOutTests`, `DrainOrderTests`, `PartVersionsTests`, `WriteLedgerTests`, `PartsStoreTests`, `PartsRefusalTests`, `AreasStoreTests`, `ImportStoreTests`, `TrackerWritesTests`, `UnitsViewerTests`, `AccountsStoreTests`, `ConnectedSyncTests` (02 §5.20: `syncConnectedTracker` over the store, and P10's `syncLibraryCount` rows; `AutoEntryDiffTests` keeps the pure diff); `EntryWriterTests` includes the case "an edit keeps `createdAt` and never writes `updatedAt`" (01 correction 10); 13: `AppViewTrustTests`, `SocialCachesTests`, `ChallengeListModelTests`, `ChallengeBoardModelTests`, `GroupRowsModelTests`, `AtGroupsListModelTests`, `AtGroupPageModelTests`, `AtGroupSpacesTests`, `AtGroupSheetModelsTests`, `AtGroupRolesModelTests`, `AtGroupRulesModelTests`, `AtGroupInvitesModelTests`, `NewAtGroupModelTests`, `LevelingModelTests`; 24: `SupportModelTests` (new, 24 §10.1); 25: `HealthDeviceStoreTests` (25 §9.6 D6: a failed read holds writes until `reload()`); 14: `LibraryStoreTests` (14 §5.4); 27: `BskyGraphStoreTests`, `BskyGraphModelTests`, `BskyBlocksInGroupsTests` | 02, 13, 14, 24, 25, 27 |
+| `Tests/TrackerKitTests/Util/` | 01: `ScaleTests`, `SHA256Tests`, `Base32Tests`, `TIDTests`, `RecordKeyTests`, `SpaceURITests`; 04: `DatesTests`, `DurationTests`, `NumMathTests`, `LabelsTests`, `MetricsTests`, `AnalyticsTests`, `RollupTests`, `GameAnalyticsTests` (built, K2.2 wave 1: 39, 42, 21 and 14 tests; the last three in `Util/Analytics/`), `GoalEngineTests`, `GoalFormTests`, `GoalTextTests`, `GoalPaceTests` (built, K2.2 wave 3: 25, 38, 31 and 32 tests, in `Util/Goals/`; `GoalPaceTests` holds 04 §5.20, `check-goal-pace`'s pace rows, and C-237's, `aTodayThatDoesNotParse` pinning `canStartAgain` false as well, a pin added at the fold), `ReadingsTests`, `LevelingTests`, `ReachedTests`, `LevelTextTests`, `SchemesTests` (in `Util/`, though its source is `Model/Schemes.swift`), `PaceTests` (built, K2.2 wave 3: 7 tests), `TimeTrackingTests`, `TimeEntryTests`, `DatasetTests`, `ProjectTests`, `ProjectStepsTests`, `CompletionsTests`, `CricketTests`, `GameTests`, `GameScorecardTests`, `JournalTests`, `CheckinModelTests`, `CheckinStreakTests`, `CheckinFlowTests`, `CheckinFlowMergeTests`, `CheckinSetupTests`, `RemindersTests`, `PushScheduleParityTests`; 05: every suite of 05 §3.1 with `ChartsTests` → `ChartModelsTests` (including `OwnRecordsTests`, and `missingState`/`remoteReadFailure` in `TrackerPageTests`); 06: every suite of 06 §5; 11: `GatePhaseTests`, `SyncWordsTests`, `PathsTests`, `OverlayQueueTests`, `StateToastRuleTests`, `KeyboardRulesTests`, `ThemeTests`, `LevelClaimTests`, `NextCheckinTests`, `CheckinFlowEngineTests`, `CheckinSetupStateTests`, `AuthWordsTests`, `SignInIdentityTests`, `PageTransitionTests` (check-shell's `transitionFor` cases; `publicPageOf`, `signedOutView`, `bootChrome` and `bootShape` join `PathsTests` and `GatePhaseTests`); 03: `AccountListTests`; 07 (in `Util/Measure/`): `UnitsTests`, `UnitsParityTests`, `FiguresTests`, `FigureHelpersTests` (with `statusOptsOverGoalStatus`, K2.2 wave 3), `MeasureRecordTests`, `TrackerMetricsTests`, `MetricFormTests`; 08: `FieldPrivacyTests`, `RowLocksTests`, `PrivateInputsTests` (in `Util/Privacy/`), `AreasTests` (in `Util/Trackers/`); 09 (in `Util/Workouts/`): `WorkoutRouteTests`, `GpxReaderTests`, `FitDecoderTests`, `WorkoutFileTests`, `WorkoutTests`, `WorkoutImportTests`, `WorkoutImportStateTests`; 12: `TrackersViewStateTests`, `NewAreaDraftTests`, `AreaEditTests` (were `FolderSheetDraftTests`), `LineBreaksTests`, `SettingsWordsTests`, `ChartSheetStateTests`, `TrackerSettingsDraftTests`, `CreateTrackerStateTests`, `GoalFormStateTests`, `ConnectionEditorStateTests`, `ConnectionFormStateTests`, `ProjectStepsEditorTests`, `CategoryListEditorTests`, `GameMatchStateTests`, `CricketTurnTests`, `PhotoViewerStateTests`, `ClockWordsTests`, `LoadNoticeTests` (12 §1.5); 14 (in `Util/Trackers/`): `LibraryTests`, `CatalogSearchStateTests`, `LibrarySheetStateTests`; 13: `SettingsRowsTests`, `ThreadGateTests`, `BlockSetTests`, `ActorSearchTests`, `SupportStatusTests`, `ChallengeBoardsTests`; 24: `SupportSheetModelTests` (in `Util/Social/`, 24 §6.8); Atmosphere Groups' (in `Util/Social/AtGroups/`, 06 and 13): `AtGroupsTests`, `AtGroupRosterTests`, `AtGroupRecordsTests`, `AtGroupPolicyTests`, `AtGroupAbilitiesTests`, `AtGroupRolesTests`, `AtGroupJoiningTests`, `AtGroupNoticesTests`, `AtGroupWordsTests`, `AtGroupPageTests`, `AtGroupAdminTests`, `NewAtGroupStateTests`, over `AtGroupsBench.swift`; 27: `BskyGraphTests`; D-37's: `TrackerMarksTests`, `TrackerPickersTests` (05, 12) (each in the subfolder of its source file) | per owner |
+| `Tests/TrackerKitTests/Store/` | `OutboxTests`, `OutboxLogTests`, `RetryableTests` (absorbs 03 §5.3), `LoadJournalTests`, `LocalOverlayTests`, `ClockResolutionTests`, `LeakRuleTests`, `MilestoneOpsTests`, `CheckinSetupNormalizeTests`, `AutoEntryDiffTests`, `SnapshotTests`, `EntryWriterTests`, `RunningClockStoreTests`, `DrainLoadTests`, `SingletonTests`, `CheckinDeviceStoreTests`, `ComposeRequestsTests`, `SpaceStoreTests`, `NotificationStoreTests`, `AtGroupStoreTests`, `AtGroupActionsTests`, `AtGroupLeavingTests`, `AtGroupAccountsTests`, `AtGroupMeanwhileTests` (02 §5.13a; `AtGroupDeed.swift` lists what a group can be asked to do), `PreviewGroupHostTests`, `PreviewGroupClientTests`, `ReferralStoreTests`, `ReachedRecorderTests`, `SharingStoreTests`, `SmallStoresTests`, `IntentInboxTests`, `HealthOverlayTests` (overlay entries never enqueued or persisted; 25 §9.5 step 3's merge: copied days never counted twice, a manual day wins, held days still show), `HealthPastPassTests`, `HealthPastPicksTests`, `HealthPastDrainTests`, `HealthPastKeptTests` (26 §6.2), `StoreSignOutTests`, `DrainOrderTests`, `PartVersionsTests`, `WriteLedgerTests`, `PartsStoreTests`, `PartsRefusalTests`, `AreasStoreTests`, `ImportStoreTests`, `TrackerWritesTests`, `UnitsViewerTests`, `AccountsStoreTests`, `ConnectedSyncTests` (02 §5.20: `syncConnectedTracker` over the store, and P10's `syncLibraryCount` rows; `AutoEntryDiffTests` keeps the pure diff); `EntryWriterTests` includes the case "an edit keeps `createdAt` and never writes `updatedAt`" (01 correction 10); 13: `AppViewTrustTests`, `SocialCachesTests`, `ChallengeListModelTests`, `ChallengeBoardModelTests`, `GroupRowsModelTests`, `AtGroupsListModelTests`, `AtGroupPageModelTests`, `AtGroupSpacesTests`, `AtGroupSheetModelsTests`, `AtGroupRolesModelTests`, `AtGroupRulesModelTests`, `AtGroupInvitesModelTests`, `NewAtGroupModelTests`, `LevelingModelTests`; 24: `SupportModelTests` (new, 24 §10.1); 25: `HealthDeviceStoreTests` (25 §9.6 D6: a failed read holds writes until `reload()`); 14: `LibraryStoreTests` (14 §5.4); 27: `BskyGraphStoreTests`, `BskyGraphModelTests`, `BskyBlocksInGroupsTests` | 02, 13, 14, 24, 25, 27 |
 | `Tests/TrackerKitTests/Net/` | `BFFClientTests`, `PostgRESTQueryTests`, `AppViewClientTests`, `IdentityTests`, `CallbackQueryTests` (03 §5.16), `WriteAccessTests` (03 §5.17), `BFFGroupsTests` (03 §5.6a) | 03 |
 | `Tests/TrackerKitTests/Services/` | `TrackerServiceTests` (absorbs 01 §6.15), `SpaceServiceTests`, `ConnectionServiceTests`, `PostServiceTests`, `BskyFriendsServiceTests`, `FeedServiceTests`, `ChallengeServiceTests`, `SocialServicesTests` (+ 24 §10.1's `SupporterService` cases: `appAccountToken`, `verifyAppStore`, `sources`), `ReminderPlannerTests` (was `ReminderMathTests`), `IdentityServiceTests` (03 §5.13a), `ImageServiceTests` (05), `WorkoutFileReaderTests` (09), `CatalogServiceTests`, `LibraryServiceTests` (14 §5.2, §5.3), `AtGroupServiceTests`, `AtGroupPicturesTests` (03 §5.6a), `BskyGraphServiceTests` (27) | 03, 05, 09, 14, 27 |
 | `Tests/TrackerKitTests/Design/` | `ContrastTests` (+ the iOS-only `l.mark` on `sunken`, C-191), `ChartGeometryTests`, `A11yTextTests`, `StepValueTests`, `ScrollEdgeStateTests` (10 §13), `CustomColorTests` (10 §3.3.1); `TokenOracle.swift` (generated by `ios/Tools/export-tokens.mjs`; not a suite) | 10 |
@@ -3142,6 +3312,12 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-302 | Delete account and Atmosphere Groups (D-32, D-34): the web says "You stay on the member list of groups you’re in until their owners remove you." to someone in one, who can leave it, and nothing of the group they started, which a deletion leaves standing (`account-deletion.md` §13.1) | That line is for someone else's **private** group alone. In an Atmosphere Group, or when their groups couldn't be read, **This stays** has one more: "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first." What is deleted is the same on both apps. Owner 13. (`AccountDeletionTests`, `DeleteAccountTests`) | what a deletion leaves is said before it, and the person can still do something about this one |
 | C-303 | The web's landing has a second section of words under How your data works, `Coming soon to iPhone and iPad` (an h2, a lede and three cards: Apple Health, Shortcuts and Siri, Widgets; `screens/landing/IosSoon.jsx`, 2026-12-31) | The app's landing doesn't draw it: after `How your data works` come the legal links, as before. Owner 11 (§10). | it tells a visitor on the web that the app is coming; someone reading it in the app has it |
 | C-304 | The free limits (web D-43, plan Phase 18): without supporting the app, so many active trackers and custom boards are in use at once, the oldest first, and the rest are read only. What the web says beside each is a button that opens its Support sheet, with Stripe's prices | **The web's rules and words**, in `Util/Limits/Limits.swift` and `LimitsWords.swift`, held to `src/utils/limits.js` by `Fixtures/limits.json`. The store marks what is past a limit (`RepoRecord.overLimit`, never in the record) and refuses (`StoreRefusal.readOnly`, `.trackersFull`, `.boardReadOnly`, `.boardsFull`); a screen asks `isReadOnly` where it means "takes no log" and `isArchived` only where it means archived. The numbers and the end of support come with the status answer and are kept on the device (`tracker-support-<did>`), read at sign-in and again on coming back after ten minutes (`LimitsWatcher`). Siri, Shortcuts, the widgets, the Control Center controls and Apple Health go by the same mark: Health waits as it does for an archived tracker (`HoldReason.pastLimit`, "Paused while read only") and carries on when the limit goes. **Different here**: the button opens the App Store's sheet (24 §8), and isn't drawn where nothing can be bought or managed from this device, the sentence staying; no price and no other way to pay is named (C-91); a subscription this phone holds for the account lifts the limits at once, before the server has heard (`keepSupportHere`). `LimitNote` and `SupportButton` (`Screens/Shared/LimitNote.swift`) open the sheet from where they stand, so one works inside another sheet. | one account is under one limit on both apps, and what was paid for never waits |
+| C-305 | What a tracker reached (web D-46, P21.3) is written into its record, which is public for a public tracker, by the watcher that celebrates (`GoalWatcher.jsx`) | `ReachedRecorder` (02 §2.24) is a class of its own in TrackerKit, followed by the app container for as long as the app runs, and it reads the stored entries only (`entriesByTracker`), never the ones Apple Health adds to a page (`effectiveEntriesByTracker`). Owner 02. | the app's own watcher runs only while there is a window, and a log made by Siri or a widget can reach a goal with none. A figure that stays on this device must not be told by saying that a goal over it was reached; a figure copied into the account is a stored entry and counts |
+| C-306 | A Discover tile's sheet (web spec §10.46; 13 §2.10): on the web the tile's button is named with its kind ("Run by @jonasberg.bsky.social, An amount. See what it tracks"), since a name there replaces the words under it, and a press in the sheet closes it and acts at once | The tile's button is named "Run by @jonasberg.bsky.social. See what it tracks" and its kind and whose it is are its value ("An amount, @jonasberg.bsky.social"), as every tile's words are (10 §9.9). What a press in the sheet leads to (your copy made, the copy you have, its owner's profile) is done once the sheet has closed: the copy's toast belongs on the page, the sheet that asks who can see a health tracker can't come up while this one is going, and a page can't open under a sheet. A held Track this too toasts at once and the sheet stays, as on the web. |
+| C-307 | Which view Trackers opens on (web D-39, 2026-12-31; I-137): on the web the tab and every plain way to Trackers is a link to `/trackers/board`, so a press of the tab always shows the board | `TrackersViewState()` starts on **the board**, at a new scene and after an account change, and `Paths.trackersPath` is `Paths.boardPath` (the list is `Paths.listPath`, `/trackers`), so what falls back to Trackers (a record with no address, a flow left, `openTrackers()`: All trackers on Home, Your trackers, a tracker deleted) lands on the board as the web's does. **The tab still shows the view its scene last showed** (12 §1.3): the switch is state here and not an address, so someone who prefers the list keeps it. What only the list does names it: a link to `/trackers`, search (Spotlight, the intent), See archived trackers (`openArchivedTrackers`), an area that can't be opened (`openAreas`), `/folder/*`. Owner 12 (§1.3). (`TrackersViewStateTests`, `PathsTests`, `PageTransitionTests`, `AppRouterTests`) | the same first sight on both apps; a native tab keeps its state |
+| C-308 | The boot screen's chrome (web P16.1, 2026-12-31; I-138): the web's `bootChrome` answers `'side'`, the sidebar from 1000px and no tab bar under it, for someone signed in before first run is known to be done, and for a sign-in that has just come back (`signingIn`, read from the address at page load) | `GatePhase.bootChrome(authReady:storeIdle:onboardedAt:offline:hadSession:signingIn:)` is the web's rule with its three answers. **`.side`** draws `BootingShell(hasTabs: false)`: where the layout has a sidebar, the sidebar beside the page's shapes; on a phone the shapes alone, as `.bare`, since a phone's only chrome is its tab bar. `hadSession` is `AuthSession.hadSessionAtLaunch`, read once in `init`, as the web reads it once at page load (it was read live, which a sign-in would have changed under the boot screen). **Nothing passes `signingIn`**: the app's sign-in comes back into the running app, whose session check is over, so there is no page load to draw a boot for. Owner 11 (§2.1). (`GatePhaseTests`, the web's `check-shell.mjs` vectors) | the page's shapes are the app's already, and would move by the sidebar's width when it landed |
+| C-309 | A tracker's own widget and the Log widget (the app's own, 2026-12-31; nothing of the web's to follow) | **What a tracker's widget says is its page's head**, 12's `TrackerPage.heroModel` and nothing worked out anew (`GlanceFigure(hero)`): the label, the figure, the unit, the note and the goal's bar with its plan's mark (D-30). The app works it out when it writes the snapshot, for now and for the start of each of the next 7 days, of next month and of next year (`GlanceFigure.turns`), keeping only the ones that differ, so a widget not opened for days still says "0 of 8 glasses" on the morning and never yesterday's figure; past the last one it says what it last knew. **No figure** for a tracker whose figures show only in the app (C-85): its widget says "Its figures show in the app." **Private columns**: the head is the owner's, read whole on the owner's device, as the page is; while the parts aren't read the head is the page's waiting one. **The last seven days** on a medium widget, beside the words: which have something logged (`WidgetSnapshot.loggedDays`; for a yes or no a yes), a filled round or a ring, never a colour alone; none for a project or a tracker whose figures show only in the app, none on a small widget, and none at text sizes above `xxLarge`. **A tap**: the widget has one button, the board tile's round one (12 §1.3). A yes or no is ticked where it stands (`MarkHabitDoneIntent`); anything else has a plus that opens its log sheet (`OpenLogSheetIntent`, a foreground intent, not in Shortcuts). The actions are buttons with an intent, never a `Link`, which a small widget ignores. A press anywhere else opens the tracker's log sheet (`…/log`), or its page when the widget is set up to Open its page; a project, a connected or an archived tracker has no log sheet, no button, and opens its page. A note is drawn whole or not at all, never cut short. **The Log widget** shows the trackers chosen, in the order chosen, or with none chosen every tracker logged by hand, the ones not done today first (4 on a small widget, 8 on a medium, fewer at larger text). A widget set up with a tracker that is archived, deleted or another account's says "This tracker is archived or gone. Edit the widget to choose another." and opens the list. While the phone is locked the name, the emoji and every figure are hidden (`privacySensitive`), as on the other widgets. No metric (I-92) and no route. Owner 21 (§10.4, §10.5). (`GlanceFigureTests`, `WidgetSnapshotTests`, `WidgetGlanceTests`) | one fact, one place: the widget and the page can never disagree |
+| C-310 | The web's landing takes presses (P7.6): `useLandingPlay.js` holds the presses, ticks once a second on the page's clock, and says what a press changed in a polite status; Water's tile has a plus that is the tile's own button | **The same rules and words** (`LandingPlayRules`, 05 §2.32.3), with four things the platform's way. (1) The reading clock reads the device's real clock (`Date()`, a `TimelineView`'s tick), never the store's clock or a Debug build's `-now`, which fix the sample's moment only. (2) What a press changed is posted as a VoiceOver announcement, since there is no live region. (3) The whole tile is the one button (10 §9.9), so Water's plus is a drawing beside the ring, not a second control. (4) Run and Stretch, on or off, are a toggle that is selected when on, where the web has `aria-pressed`; Reading's running note is read as `Running for …` and the tile says it updates often | I-136's option (b), the owner's. 11 §10.1a, 10 §9.9. |
 
 ---
 
@@ -3177,8 +3353,9 @@ withdrawn by 04's own verification, and I-65, I-67, I-69 and I-72 name no
 question (a log's "the next would be …"); they keep their numbers so every
 reference resolves. The rest are open, each with its default, under the
 headings below; the store's questions and the workout import's have
-headings of their own. Five are the web's questions too (I-54, I-64, I-68,
-I-71, I-80; I-78 was a sixth, answered by D-35): an answer other than the default changes both apps
+headings of their own. Four are the web's questions too (I-54, I-64, I-68,
+I-71; I-78 was a fifth, answered by D-35, and I-80 a sixth, closed on
+2026-12-31): an answer other than the default changes both apps
 together.
 
 **Raised by the 2026-12-17 update (web `7ad3c23`: #177's rest and #176):
@@ -3200,13 +3377,19 @@ the end. I-105, which 26 answers, is decided.
 colour" at the end.
 
 **Raised by the web's pressable landing (2026-12-31): I-136**, under "The
-landing" at the end.
+landing" at the end; settled the same day as (b), C-310.
 
 **Raised by the web's D-39 and its boot screen (2026-12-31): I-137 and I-138**,
-under "Trackers and the boot screen" at the end.
+under "Trackers and the boot screen" at the end; both settled the same day.
+
+**Raised by the tracker and Log widgets (2026-12-31): I-141**, under "Widgets"
+at the end.
 
 **Raised by the web's landing recut (2026-12-31): I-139**, under "The
 landing" at the end.
+
+**Raised by the web's D-45 (2026-12-31): I-140**, under "First run and From
+another app" at the end.
 
 **Copy, identity, accounts**
 
@@ -3900,13 +4083,13 @@ landing" at the end.
   `setWorkoutColumn`). Heart rate read from Apple Health is I-81's. Touches
   05, 12.
 - **I-80 A workout's count goal in Discover.** Discover's line for a
-  workout with a count goal reads `A workout · 3 entries a week` (the web's
-  goal phrase counts a dataset's rows as entries), while its profile tile
+  workout with a count goal read `A workout · 3 entries a week` (the web's
+  goal phrase counted a dataset's rows as entries), while its profile tile
   reads `3 runs` and its challenge `Reach 12 runs` (13 §19.1 item 27).
-  Options: (a) keep the web's line (the port reads what the web reads);
-  (b) the sport's nouns, `A workout · 3 runs a week`, a change to 06's
-  `FriendsProfile` and the web's `friendsProfile.js` together. **Default:
-  (a).** Touches 06, 13.
+  Options were: (a) keep the web's line; (b) the sport's nouns, `A workout ·
+  3 runs a week`. **Closed on 2026-12-31: the owner took the goal off
+  Discover's tiles**, which say only `A workout` now, on both platforms, so
+  neither wording is printed (06 §2.5's `discoverTile`). Touched 06, 13.
 - **I-109 What a goal's spec text keeps** (P9.2, D-30; 05 §2.8.4, §5.4).
   The web's `goalLine` (`goalText.js`, 04 §2.10.1) writes a reach's
   `overall` but never `current`, and none of `countFrom`, `startDate` or
@@ -4169,8 +4352,10 @@ landing" at the end.
   The iOS landing is the board as it was, read only. Options: (a) left so;
   (b) the same presses on iOS (`landingPlay.js` ported to TrackerKit with a
   fixture from an exporter, `Tile` pressable on the landing, a
-  `TimelineView` for the clock, VoiceOver names as the web's). **Default:
-  (a)**, until it can be built and seen on a Mac. Touches 05, 10, 11.
+  `TimelineView` for the clock, VoiceOver names as the web's). **SETTLED
+  2026-12-31: (b)**, built and seen on a Mac (both simulators, light and
+  dark, the largest text). The ruling is C-310; 05 §2.32.3, 10 §9.9, 11
+  §10.1a.
 - **I-139 The landing's second line and What else it does** (2026-12-31).
   On the web the headline has a second line (`You own the data. Other apps
   can use it too.`), a section follows the board (`What else it does`: trackers that
@@ -4187,27 +4372,55 @@ landing" at the end.
 
 **Trackers and the boot screen** (web D-39 and P16.1, 2026-12-31)
 
-- **I-137 Which view Trackers opens on.** On the web the Trackers tab and
-  every plain way to Trackers open the board since D-39; the list is one
-  press on the switch away, at the address it had. Here the switch is state
-  kept per scene (12 §1.3), so the tab shows the view the scene last showed,
-  and only a new scene, or the shell starting over after an account change,
-  starts on the list (`TrackersViewState(mode: .list)`). Options: (a) left
-  so; (b) start on the board (the default in `TrackersViewState`'s `init`,
-  its reset at an account change, 12's vectors and the tests that expect
-  `.list`; a deep link to `/trackers` still names the list). **Default:
-  (a)**, until it can be built and run on a Mac. Touches 12.
-- **I-138 The boot screen beside the sidebar.** On the web, someone signed
-  in whose first run isn't known to be done yet now sees the loading shapes
-  beside the sidebar from 1000px, with no tab bar under it, where the page
-  was bare at both sizes: bare, the shapes spanned the window and moved
-  aside when the app landed. `GatePhase.bootChrome` answers `.bare` there
-  still, so on an iPad wide enough for the sidebar the boot may move the
-  same way; nobody has looked for it in a simulator. Options: (a) left so;
-  (b) a third case, `.side` (`BootingShell` with its sidebar and no bar, on
-  the layouts that have a sidebar; the port of the web's rule, 11 §2.1's
-  vectors and `GatePhaseTests` with it). **Default: (a)**, until it can be
-  seen on a Mac whether the iPad's boot moves at all. Touches 11.
+- **I-137 Which view Trackers opens on. SETTLED (2026-12-31): (b), C-307.**
+  On the web the Trackers tab and every plain way to Trackers open the board
+  since D-39; the list is one press on the switch away, at the address it
+  had. Here the switch is state kept per scene (12 §1.3), so the tab shows
+  the view the scene last showed, and only a new scene, or the shell starting
+  over after an account change, starts fresh: on the board now, where it was
+  the list. The options were (a) left so and (b) start on the board; the
+  owner asked for the web's changes to be carried once a Mac could build and
+  run them. Touches 12.
+- **I-138 The boot screen beside the sidebar. SETTLED (2026-12-31): (b),
+  C-308.** On the web, someone signed in whose first run isn't known to be
+  done yet sees the loading shapes beside the sidebar from 1000px, with no
+  tab bar under it, where the page was bare at both sizes: bare, the shapes
+  spanned the window and moved aside when the app landed.
+  `GatePhase.bootChrome` answered `.bare` there, and answers `.side` now.
+  Nobody looked at whether the old boot moved on an iPad: the rule is the
+  web's, ported with its vectors. Touches 11.
+
+**First run and From another app** (web D-45, plan Phase 20, 2026-12-31)
+
+- **I-140 Trackers suggested from the account's other apps.** On the web,
+  first run's first step has a section, `From your other apps`, and New
+  tracker's From another app opens with the same rows: trackers that count
+  what teal.fm, Rocksky, Bookhive, Popfeed, Semble or standard.site already
+  keep in the account, each with a figure from the records' own dates, none
+  ticked. One made in first run starts with its last 30 days (everything for
+  Books and Films), and the setup step says so. The iOS app has none of it,
+  and its first run, connection form and settings rows read as before D-45
+  (the four differences are in the front matter). Options: (a) left so; (b)
+  the port: `appSuggestions.js` to TrackerKit with a fixture from an
+  exporter, `readOtherApps` and `importPastFrom` in the store,
+  `joinSentence`'s new sentence, the two known sources and `pastFromOf`,
+  then the section in `IdeasStep` and the rows in the connection form, with
+  09's and 14's rules for what a library tracker is. **Default: (a)**, until
+  it can be built and seen on a Mac; the owner asked for the web first.
+  Touches 02, 04, 05, 11, 12, 14.
+
+**Widgets** (the app's own, 2026-12-31)
+
+- **I-141 A count logged from a widget without opening the app.** A yes or
+  no is ticked where it stands on every widget (`MarkHabitDoneIntent`).
+  Anything else opens its log sheet: a counter's +1, a rating and an amount
+  need the app. Options: (a) left so; (b) a counter adds one in place, by an
+  intent of its own over `stepCounter` (a widget's button runs in the
+  extension's process, so it needs the facade's write path there, as
+  `MarkHabitDoneIntent` has); (c) (b) and the last amount again ("Same
+  again") for an amount. **Default: (a)**: a tap that writes should say what
+  it wrote, and a count's +1 on a small target is easy to press by mistake
+  with no Undo on a widget. Touches 21.
 
 **Numbers that name no question**
 
@@ -4220,6 +4433,18 @@ landing" at the end.
 ---
 
 ## Review notes
+
+**What was reached, and the badges (2026-12-31; web D-46, P21.3 and P21.4).** The
+front matter says what came. §4.1: `Util/Reached.swift` and
+`Store/ReachedRecorder.swift`. §7: C-305 new. The next free numbers are 306 for a
+ruling and 141 for an owner question.
+
+**Trackers suggested from the account's other apps (2026-12-31; web D-45,
+plan Phase 20).** The front matter says what the web changed and that none of
+it is carried. §8: I-140 new. `export-trackerkit-data.mjs` was run for the
+harness's new `other-apps` variant (three files written). No Swift changed
+and none was compiled or run. The next free numbers are 305 for a ruling and
+141 for an owner question.
 
 **The web's landing under its board, recut (2026-12-31).** The front matter
 says what the web changed and that none of it is carried. §8: I-139 new.
@@ -4694,3 +4919,43 @@ for an owner question (I-136 is the pressable landing's, from `main` the same da
 **The free limits (2026-12-31).** §7: C-304 new; §8: I-6 amended. TrackerKit was
 built and its tests run on Linux; the app's files were only parsed. The next free
 ruling is 305, the next owner question 140.
+
+**A challenge's window inside one month (2026-12-31).** The front matter has
+it. No ruling and no question is new; web-faults has AX (AW went to `main`'s
+path through a list the same day), and its next free letter is AY. With
+`main`'s C-305 and I-140, the next free ruling is 306 and the next owner
+question 141.
+
+**Someone else's tracker's tile (2026-12-31).** The web's `e49254e4`, carried
+(the front matter, "From the web's polish of 2026-12-31"; 10 §9.9, 13 §2.10 and
+§5.6). No ruling and no question is new.
+
+**A Discover tile says only its kind (2026-12-31).** The web's change of that
+day, carried (the front matter, "From the web's change of 2026-12-31 to
+Discover"; 06 §2.5, 10 §9.9, 13 §2.10). I-80 is closed. No ruling and no
+question is new.
+
+**A Discover tile's sheet (2026-12-31).** The web's change of the same day,
+carried (the front matter, "From the web's change of 2026-12-31 to Discover";
+06 §2.5, 13 §2.10): a press on a Discover tile opens what it is in a sheet.
+C-306 is new (the tile's name as a button, and what a press in the sheet leads
+to waiting for the sheet to close; it was written as C-303, then as C-304, and
+renumbered each time `main`, which had used that number the same day, was
+merged in).
+
+**The board first, the boot's sidebar, and two widgets (2026-12-31).** `main`
+merged in (the board first, the tagline, the pressable landing, our group
+host), and what its sessions left for a Mac carried: I-137 and I-138 settled
+as C-307 and C-308, and the tab bar's height (the front matter). The package
+ran over `main`'s Swift, edited on Linux, for the first time. §7: C-309, a
+tracker's own widget and the Log widget; §8: I-141; §2: their kinds; §3.17:
+`WidgetSnapshot.figures` and `loggedDays`. Both widgets were put on the
+iPhone simulator's Home Screen and corrected against what was seen there
+(21's update log). I-136, the landing that takes presses, is still open. The next free numbers are 310 for a ruling and 142 for a question (`main` took C-304, C-305, I-139 and I-140 while this was built, so what is here was renumbered before `main` was merged in again: the rulings were written as C-305 to C-307 and the question as I-139).
+
+**The landing takes presses (2026-12-31).** §8: I-136 SETTLED as (b). §7:
+C-310 new (it was written as C-308, which `main` then gave to the boot
+screen's chrome, and renumbered before it was merged). 05 §2.32.3 and
+§5.13.6, 10 §9.9 and 11 §10.1a have the rest. Built and run on a Mac (the
+README's log has the counts). The next free ruling is 311, the next owner
+question 142.

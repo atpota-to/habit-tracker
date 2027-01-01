@@ -17,7 +17,7 @@ struct GalleryTiles: View {
         }
         GalleryGroup(
             "Tile actions: held and busy",
-            note: "D15. A worded action wraps rather than overflow. Held: the words dim, and a press still reaches the screen, so it can say why. Busy: a spinner, and a press does nothing.",
+            note: "D15, and someone else’s tracker: its emoji on a chip with the dots level with it, the name at a section’s size, whose it is at the foot; with no emoji the dots end the name’s line. A worded action wraps rather than overflow. Held: the words dim, and a press still reaches the screen, so it can say why. Busy: a spinner, and a press does nothing.",
             on: .page
         ) {
             GalleryTileActions()
@@ -126,26 +126,36 @@ private struct GalleryTileActions: View {
     var body: some View {
         Board(label: "Tile actions") {
             Tile(
-                color: .brick, title: "Run", value: "31.0", unit: "km", valueSize: .sm, note: "By @jonasberg.bsky.social",
+                color: .brick, emoji: "🏃", title: "Run", titleSize: .lg, more: dots("Run"), note: "An amount",
+                byline: "@jonasberg.bsky.social",
                 action: TileAction(label: "Track this too: Run", icon: .plus, text: "Track this too") { pressed += 1 }, size: .auto)
             Tile(
-                color: .slate, title: "Water", value: "6", unit: "glasses", valueSize: .sm, note: "By @mira.bsky.social",
+                color: .slate, emoji: "💧", title: "Water", titleSize: .lg, more: dots("Water"), value: "6", unit: "glasses",
+                valueSize: .sm, note: "today",
                 action: TileAction(
                     label: "Track this too: Water (your trackers couldn’t be loaded)", icon: .plus, text: "Track this too",
                     held: true) { pressed += 1 },
                 size: .auto)
             Tile(
-                color: .moss, title: "Stretch", value: "5", unit: "days running", valueSize: .sm, note: "By @sam.bsky.social",
+                color: .moss, emoji: "🤸", title: "Stretch every morning before work", titleSize: .lg, more: dots("Stretch"),
+                note: "Yes or no", byline: "@sam.bsky.social",
                 action: TileAction(
                     label: "Track this too: Stretch (your trackers are still loading)", icon: .plus, text: "Track this too",
                     busy: true) { pressed += 1 },
                 size: .auto)
+            Tile(
+                color: .plum, title: "Mood", titleSize: .lg, more: dots("Mood"), note: "A rating", byline: "@mira.bsky.social",
+                action: TileAction(label: "Track this too: Mood", icon: .plus, text: "Track this too") { pressed += 1 }, size: .auto)
             Tile(
                 color: .moss, title: "Meditate", value: done ? "14" : "13", unit: "days running", valueSize: .sm,
                 action: TileAction(label: "Meditate done today", icon: .check, pressed: done) { done.toggle() }, size: .auto)
         }
         .environment(\.layoutMode, .phone)
         GalleryNote("Pressed: \(pressed)")
+    }
+
+    private func dots(_ name: String) -> MoreMenu {
+        MoreMenu(label: "More: report \(name)", items: [MenuItem(title: "Report this tracker", icon: .flag) {}])
     }
 }
 

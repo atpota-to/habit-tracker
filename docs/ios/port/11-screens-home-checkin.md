@@ -341,7 +341,8 @@ data-map §5.2 fix 1):
 | `.booting`, a flow's address (`RouteParser.flowOf(path) != nil`), `GatePhase.flowBootShape(…) == .flow` (the session resolved, or `hadSession()`, and not offline) | the flow's own boot inside `FocusScreen`, never inside the tabs: `BootView(shape: .checkin / .summary / .form)` |
 | `.booting`, a flow's address, `flowBootShape == .neutral` (nobody known yet: the sign-in may be next) | bare `BootView(shape: .neutral)` |
 | `.booting`, any other address, `GatePhase.bootChrome(…) == .shell` | the shell (`AppShell`) around `BootView()` in the address's shape (`GatePhase.bootShape(path:)`), tabs inert, no running clock, unread badge 0 |
-| `.booting`, `bootChrome == .bare` | bare `BootView(offline: auth.isReady && sync.online == false)` in the address's shape (bare, so the tabs never flash before first run) |
+| `.booting`, `bootChrome == .side` (someone signed in, first run not known to be done; 00 C-308) | `BootingShell(shape:, hasTabs: false)`: where the layout has a sidebar, the sidebar beside `BootView` in the address's shape, so the page doesn't move by the sidebar's width when the app lands; on a phone `BootView` alone, as `.bare`, so the tabs never flash before first run |
+| `.booting`, `bootChrome == .bare` | bare `BootView(offline: auth.isReady && sync.online == false)` in the address's shape: nobody is known to be signed in, or the device is offline with nothing to show |
 | `.signedOut` | by `GatePhase.signedOutView(path)` (§2.15): `.landing` → `LandingView`; `.createAccount` → `CreateAccountView`; `.publicPage` → `PublicLayout` around the route's own screen, read only; `.signIn` → `SignInView`, which opens on Welcome back when this device has accounts (§11.1) and returns to `path` after sign-in. All in one signed-out `NavigationStack` |
 | `.deleting`, `.deleted` | `DeletingAccountView` alone, for any address (13 §12.12; `docs/design/account-deletion.md` §3.3) |
 | `.onboarding` | `FirstRunView()` as the whole window (it is not a sheet; it replaces the shell); while it builds, `BootView(shape: .firstRun)` |
@@ -411,32 +412,39 @@ behind the Accounts row.
 of `gate.js`):
 
 ```swift
-public enum BootChrome: Sendable, Equatable { case shell, bare }
+public enum BootChrome: Sendable, Equatable { case shell, side, bare }
 public enum FlowBootShape: Sendable, Equatable { case flow, neutral }
 extension GatePhase {
-    /// gate.js#bootChrome: auth not ready → hadSession ? .shell : .bare;
-    /// offline → .bare; else .shell only when store.preferences?.value.onboardedAt != nil
+    /// gate.js#bootChrome: auth not ready → hadSession ? .shell : signingIn ? .side : .bare;
+    /// the store idle (the render between the session's answer and the load starting)
+    /// → hadSession ? .shell : .side; offline → .bare; else .shell only when
+    /// store.preferences?.value.onboardedAt != nil, .side until then
     /// (the load publishes the preferences record as soon as its read lands, 02).
-    public static func bootChrome(authReady: Bool, onboardedAt: String?, offline: Bool, hadSession: Bool) -> BootChrome
+    public static func bootChrome(authReady: Bool, storeIdle: Bool = false, onboardedAt: String?, offline: Bool,
+                                  hadSession: Bool, signingIn: Bool = false) -> BootChrome
     /// gate.js#flowBootShape: nil unless isFlow and not offline; .flow when authReady || hadSession, else .neutral.
     public static func flowBootShape(authReady: Bool, isFlow: Bool, offline: Bool, hadSession: Bool) -> FlowBootShape?
 }
 ```
 
-`offline` is `auth.isReady && sync.online == false`. Vectors (node, HEAD):
-`bootChrome`: resolving with a session before → `shell`; resolving without
-→ `bare`; ready, offline, onboarded → `bare`; ready, online, onboarded →
-`shell`; ready, online, no preferences record → `bare`; a preferences record
-without `onboardedAt` → `bare`. `flowBootShape`: a flow while resolving with
-no session before → `neutral`; with one → `flow`; ready → `flow`; offline →
-nil; not a flow → nil.
+`offline` is `auth.isReady && sync.online == false`; `storeIdle` is
+`store.status == .idle`; `hadSession` is `AuthSession.hadSessionAtLaunch`,
+the session hint read once when the session object is made, as the web reads
+it once at page load. Vectors (the web's `check-shell.mjs`, "gate ·
+bootChrome", and `gate.js` run in Node at `2b1fc737`): resolving, no session
+before → `bare`; with one → `shell`; resolving, a sign-in just back → `side`
+(with a session before too → `shell`); ready, the store idle → `side` (with a
+session before → `shell`; offline changes neither); ready, loading, no
+preferences record → `side`; `onboardedAt` empty → `side`; set up → `shell`;
+set up, offline → `bare`; no preferences record, offline → `bare`; no
+preferences record, a session before → `side`. `flowBootShape`: a flow while
+resolving with no session before → `neutral`; with one → `flow`; ready →
+`flow`; offline → nil; not a flow → nil.
 
-(Since 2026-12-31 the web's `bootChrome` has a third answer, `'side'`, the
-sidebar from 1000px and no tab bar, where the vectors above say `bare` for
-someone signed in: ready and online with no preferences record, or one
-without `onboardedAt`; and while the session of a sign-in that has just come
-back is checked. Its `flowBootShape` reads that return as a session known.
-Not carried: 00, I-138.)
+`.side` is the web's third answer (2026-12-31, P16.1): the sidebar from
+1000px and no tab bar under it. Nothing here passes `signingIn`, which on the
+web is a sign-in's return read from the address at page load: the app's
+sign-in comes back into the running app (00 C-308).
 
 `BootView` (port of `BootScreen.jsx` and `BootPlaces.jsx`): each page's own
 loading shape (#161), built from the same DesignSystem views the screen uses
@@ -1410,11 +1418,17 @@ started from `TrackerApp`) that:
   repeats.
 - **LevelWatcher**: when `useLeveling` (TrackerKit `LevelingModel`) is
   ready and the level holds for 1.5 s, and a load this session came back
-  complete (`loadedAt`): no `claimedLevel` → `markLevelClaimed(level)`
-  silently; `level > claimed` → toast `Level {n} · {title}` (info, 8 s;
-  title = `titleUnlockedBetween(claimed, level) ?? titleForLevel(level)`)
-  with `See it` → `openAchievements()`, then `markLevelClaimed(level)`.
-  Never lowers. Waits while celebrations are held (§4.1) unless adopting.
+  complete (`loadedAt`), it does what `LevelClaim.step` says
+  (`utils/levelClaim.js#claimStep`): a rise over the highest mark → toast
+  `Level {n} · {title}` (info, 8 s; title = `titleUnlockedBetween(from, level)
+  ?? titleForLevel(level)`) with `See it` → `openAchievements()`. Two marks,
+  neither ever lowered: the progress record's `claimedLevel`
+  (`markLevelClaimed`), which is public and so holds at most the level other
+  people see (`publicLevel`), and this device's `levelSaid` (`markLevelSaid`,
+  in the snapshot), your own level whole. The first level ever read is taken
+  without a word, and so is the first on a device with no mark where private
+  spaces make up part of it. Waits while celebrations are held (§4.1) unless
+  nothing was ever said.
 - **GoalWatcher**: on every store change while ready, read (and, while not
   held, say): diff
   `Completions.snapshot(trackers, entriesByTracker, now:, partsState:,
@@ -1457,7 +1471,8 @@ started from `TrackerApp`) that:
   refused and the store reverted, an edit that deletes the checkpoint),
   it calls `CelebrationCenter.retract(id)` and forgets them. The web
   passes the first event's `kind` with the celebration; nothing reads it,
-  so the port drops it.
+  so the port drops it. The web's watcher also writes down what was reached
+  (P21.3); here 02 §2.24's `ReachedRecorder` does, window or none (C-305).
   Vectors (`1113w/watcher.mjs`: `GoalWatcher.jsx`'s title and
   `completionUndone` run verbatim over check-timeprojgame's fixture, the
   groups `checkpoints: where each stands, by its figure and day
@@ -3169,6 +3184,12 @@ top padding, the foot at the column's bottom):
    count above 1) · `Weeks you checked in {once | twice | n times}.` (a
    weekly count) · `Days you checked in.` (anytime)); hidden when the streak
    is under 1; accessibility label `Check-in streak, 24 days`.
+   **What it earned** (web P21.4, D-46), 10 pt under it: one line on `--fill` with the
+   same radius, 12×20 padding, `36 XP` (body, heavy) and at the other end `140 to
+   level 8` (caption, `dim`), under each other where they don't fit; label `This
+   check-in earned 36 XP`, value `140 to level 8`. The words are
+   `LevelingModel.earned(by: summary, locale:)` (04 §2.14.5b, 05's `earnedWords`);
+   nothing is drawn when it earned nothing.
 5. **Race row** (card row → the challenge) when an answered tracker counts
    in an active challenge: title `Now 2nd in Autumn kilometres` (only when
    the board has someone else on it; else just the name, `A challenge` when
@@ -4113,15 +4134,14 @@ runs on under it:
      its name, the off-profile mark when not public, the figure and unit,
      the note or caption, and its chart (`MiniBars`, `Ring`, `DayBoxes`,
      `DayBoxes` of steps, `MiniLine`, `TrendLine`, `HBar`, `TileSession`,
-     `TileQuote` by `kind`). Nothing on a tile opens.
+     `TileQuote` by `kind`). Nothing on a tile opens; six of them take a
+     press (§10.1a).
    - The challenge card across both columns: title `Autumn kilometres`
      (heading level 3), meta `Public challenge · 13 days left`, `Standings`
      labelled `Autumn kilometres standings`, then the line `4.4 km to 2nd.
      Tonight’s run counts.`
 4. Under the board: the tag `Sample` and `Someone’s week, on a Sunday
-   evening.`
-   (Since 2026-12-31 the web's tiles take a press and its line goes on
-   "Press a tile to try it: nothing is saved." Not carried: 00, I-136.)
+   evening. Press a tile to try it: nothing is saved.` (web P7.6).
 5. `How your data works` (h2): `Your account lives on a host you choose:
    Bluesky runs one, so do others, and you can run your own. Every tracker
    and every entry is a record in that account, readable by any app in the
@@ -4155,6 +4175,63 @@ Sign in and Create an account push `SignInView` / `CreateAccountView`
 carrying `from`: the link a sign-in page sent the visitor here from (`What
 is Ethogram?`, §11.1, or a public page's brand, §2.15; `returnPathFor` of
 it, `/` with none), so OAuth still returns to that link.
+
+### 10.1a The tiles take a press (web P7.6; 00, I-136 settled as (b), C-310)
+
+Six of the sample week's tiles log when pressed: Run, Water, Stretch, Mood,
+Reading and Kitchen reno. Weight and Garden log take none. The rules are
+TrackerKit's `LandingPlayRules` (05 §2.32.3, the port of
+`utils/landingPlay.js`): a press is an entry in the sample as the store
+would write it, drawn again by the board's own tile model, so the figure,
+the note, the chart and the challenge's standings all move as the app's
+would. **Nothing is saved or sent**: the presses are `@State` of
+`LandingView` (`LandingPlay`), no store, no outbox, no defaults; leaving
+the app or signing in forgets them.
+
+| Tile | A press | Its name (`LandingPress.label`) |
+|---|---|---|
+| Run | tonight's run, the dashed bar, on or off; the standings count it (`Now 2nd. 4.8 km to 1st.`) | `Run, 5.9 km logged today`, a toggle |
+| Water | one more glass up to the day's goal, then back to where it was | `Water. Add 1`, then `Water. Back to 5 glasses` |
+| Stretch | today's box, on or off | `Stretch done today`, a toggle |
+| Mood | today's rating: the scale's top two, then none | `Mood. Rate today Good`, `Mood. Rate today Great`, `Mood. Clear today’s rating` |
+| Reading | the clock, running when the landing opens (12 minutes in, `clockHeadStart`): Stop logs the session, Start runs it again | `Reading. Stop the clock`, `Reading. Start the clock` |
+| Kitchen reno | the next step, until every step is done, then back | `Kitchen reno. Tick Splashback`, …, `Kitchen reno. Untick the last 4 steps` |
+
+- **The view.** `LandingView` holds `play = LandingPlayRules.start(Date())`
+  and draws the board inside a `TimelineView(.periodic)`, every second
+  while the clock runs and every minute while it is stopped, from
+  `LandingPlayRules.played(model, play, now: tick.date, …)`, which gives
+  `[LandingPlayedTile]` (`tracker`, `model`, `press`, `clock`) and the
+  challenge. A press calls `LandingPlayRules.pressed(model, play, key,
+  now: Date(), …)`, which answers the new `play` and what to say. The clock
+  reads the device's real clock, never the store's or `-now`'s (C-310): the
+  sample itself stays at its Sunday evening.
+- **The tile.** `LandingSampleTile(tile:, onPress:)` gives the board's
+  `Tile` a `target: .perform`, so the **whole tile** is the control and
+  lights whole while pressed (10 §9.9, `TilePlateStyle`); `linkLabel` is
+  the press's name, `pressed` its on or off for Run and Stretch. Water
+  draws a plus beside its ring (a 44 pt round of `Palette.surface`, the
+  label's ink plus; a drawing, not a second button, since the tile is the
+  button: C-310). Reading's note is the clock's line, `Running · 12:04`
+  in tabular figures while it runs and `1h 18m today` stopped (the day's sessions), its figure
+  the week's total with the running seconds in it.
+- **Motion.** The change is set inside `withAnimation(Motion.step)`: the
+  figure rolls (`.contentTransition(.numericText())`), the ring, the bars
+  and the boxes move, the challenge's rows change places and its line
+  crossfades. None under Reduce Motion (`Motion.step.unless(reduceMotion)`).
+- **VoiceOver.** Each pressable tile is one button named as the table
+  says, its value the tile's figures as 10 says. Run and Stretch carry
+  `.isToggle` and, on, `.isSelected`. Reading's running note is read as
+  `Running for 12 minutes 4 seconds` (`LandingClockLine.spoken`) and the
+  tile carries `.updatesFrequently`. After a press, what changed is posted
+  as an announcement (`said`: the tile's own sentence, the session a
+  stopped clock logged, where a run leaves you in the challenge), where
+  the web has a polite status (C-310).
+- **Tests.** `LandingPlayTests` (the fixture `landing-play-london.json`:
+  28 presses in order, the board after each) and
+  `AuthScreensTests.testTheLandingsTilesTakeAPress` (a glass added,
+  Stretch ticked, the clock stopped, and a second launch opening on the
+  same week).
 
 ### 10.2 `DataLevelsView` (the landing's)
 
@@ -5614,3 +5691,8 @@ in it the same day.
 §11.1, §11.3, §9.2. `Forget` and `Sign out` in Edit, and `Remove` beside a picked picture,
 were bare words; they are filled, as on the web. While editing, Welcome back shows an
 account's handle alone, so its row keeps its height.
+
+## Update log (2026-12-31: what a check-in earned)
+
+Web D-46, P21.4. §5: the summary's XP line, under the streak. §2.11: what was reached is
+written down by 02's `ReachedRecorder`, not by the watcher.

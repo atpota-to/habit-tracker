@@ -729,8 +729,9 @@
   margin: var(--s-3) calc(var(--gutter) - var(--gutter-title)) 0 calc(var(--gutter) - var(--gutter-title));
 }
 
+/* Someone else's tracker's tile: its chip, its name, a figure, its action. */
 .profileTiles .tile {
-  min-height: 180px;
+  min-height: 212px;
 }
 
 @media (min-width: 1000px) {

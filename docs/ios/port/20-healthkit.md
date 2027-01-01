@@ -1565,7 +1565,7 @@ workouts. Link flows offer the link only to a sport with no reader (25). When re
 another device show two, `HealthWorkouts.reader` picks the earliest `linkedAt`, then URI order,
 and the other reads nothing here.
 
-**Also.** A copied row is `auto`, so it scores `XP.autoEntry` per active day, and nothing when it's
+**Also.** A copied row is `auto`, so its day is worth half a hand-logged one's (web D-46), and nothing when it's
 `backfill` (spec §10.31, I-43's parity). It prints in each viewer's units, as any measured column
 does. Time in zone (§1) isn't stored. A workout tracker in a space copies into that space, with
 no route: routes aren't offered there (09 `Workout.cleanRoutes`).

@@ -8,7 +8,7 @@ import TrackerKit
 extension TrackerNavigator {
     convenience init(_ router: AppRouter) {
         self.init(open: { router.open(address: $0) }, search: { words in
-            router.open(address: Paths.trackersPath)
+            router.open(address: Paths.listPath)
             router.trackersView.query = words
         })
     }

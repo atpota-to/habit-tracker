@@ -25,13 +25,21 @@ struct AppShell: View {
 /// places wait, there is no clock and no count.
 struct BootingShell: View {
     let shape: BootShape
+    /// `false` while first run may be what comes next (`BootChrome.side`): the
+    /// sidebar where there is one, and no tab bar, so none shows before first
+    /// run replaces it. A phone then has the page alone, as it had.
+    var hasTabs = true
     @Environment(\.layoutMode) private var layout
 
     var body: some View {
-        ShellColumns(hasSidebar: layout == .desktop) {
-            AppSidebar(booting: true)
-        } detail: {
-            BootingPlaceTabs(shape: shape, hasBar: layout == .phone)
+        if layout == .phone, !hasTabs {
+            BootView(shape: shape)
+        } else {
+            ShellColumns(hasSidebar: layout == .desktop) {
+                AppSidebar(booting: true)
+            } detail: {
+                BootingPlaceTabs(shape: shape, hasBar: layout == .phone)
+            }
         }
     }
 }

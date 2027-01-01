@@ -118,9 +118,17 @@ public enum DesignMetrics {
         public static let checkbox = 22.0
         public static let avatar = 40.0
         public static let icon = 20.0
-        /// Includes the home indicator. The native `TabView` decides its own;
-        /// place a toast by the safe area instead.
-        public static let tabbarH = 84.0
+        /// The tab bar's row of tabs: `--tabbar-h` less what is under them.
+        public static let tabbarRow = 60.0
+        /// `--tabbar-inset`, `max(8px, var(--safe-bottom))`: under the tabs,
+        /// the home indicator's inset where there is one, else the 8 the bar
+        /// has above them.
+        public static func tabbarInset(safeBottom: Double) -> Double { Swift.max(8, safeBottom) }
+        /// `--tabbar-h`, `calc(60px + var(--tabbar-inset))`: it was 84, the
+        /// home indicator's 24 counted whether there was one or not. The
+        /// native `TabView` decides its own; place a toast by the safe area
+        /// instead.
+        public static func tabbarH(safeBottom: Double) -> Double { tabbarRow + tabbarInset(safeBottom: safeBottom) }
         public static let sidebarW = 232.0
         /// The sidebar column's range (00 §5).
         public static let sidebarWMin = 220.0

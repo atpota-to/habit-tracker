@@ -338,10 +338,24 @@ nonisolated private final class Moving: StoreClock {
         watcher.read(.init(level: 6, held: false))
         await waits.end()
         #expect(stage.words.count == 1)
+        // This device's own mark, too.
+        #expect(stage.store.levelSaid == 6)
         // The same title still: the level's own.
         watcher.read(.init(level: 7, held: false))
         await waits.end()
         #expect(stage.words.last == "Level 7 · Committed")
+    }
+
+    /// A level private spaces lifted is said, and kept on this device alone.
+    @Test func aRisePrivateSpacesLifted() async throws {
+        let stage = try await loaded(), waits = Waits()
+        try await claim(1, stage)
+        stage.store.markLevelSaid(12)
+        let watcher = watcher(stage, waits)
+        watcher.read(.init(level: 13, publicLevel: 1, held: false))
+        await waits.end()
+        #expect(stage.words == ["Level 13 · Dedicated"])
+        #expect(stage.store.levelSaid == 13 && stage.store.progress?.progress.claimedLevel == 1)
     }
 
     /// One that doesn't hold, one under a check-in's cards and one lower.
