@@ -3870,6 +3870,10 @@ What the research could not confirm without Xcode, and what the build found:
     `ChallengePageModelTests` (a taken-down challenge in each list, and the page's Remove with its Undo). Six
     older tests in `FeedServiceTests` and `ChallengeServiceTests` named the views a profile and a challenge
     read before sql/036; they name the new ones now, and `ModeratedViewsTests` holds the fall back to the old.
+  - Run again over the merges with `main` (its ranked challenge board, whose two reads go through the board's
+    view, `ChallengeService.standings`; its terms and email beside `moderator` in the session's capabilities;
+    its two email rows beside Moderation in Settings): **6,329 tests in 525 suites, the same 4 issues alone**.
+    The exporter wrote `preview-worlds-london.json` again, then nothing.
   - Parsed with `swiftc -frontend -parse`, 28 files, none with a word from the compiler: the 22 app files
     changed, the 4 added, and `TrackerTests/App/DeepLinkTests.swift` and `AppRouterTests.swift`, which learned
     the new route. A parse proves only that a file is Swift: names, types and calls are unchecked. No file name
