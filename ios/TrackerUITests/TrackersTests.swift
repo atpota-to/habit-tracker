@@ -7,8 +7,12 @@ import XCTest
 
 nonisolated final class TrackersTests: XCTestCase {
     private static let size = "-UIPreferredContentSizeCategoryName"
+    /// The list and the board by check-in, which most of these were written
+    /// against. A plain `/trackers` or `/trackers/board` is grouped by area
+    /// (web D-53, C-320): `testAreas` and the two sweeps at the end open that.
+    private static let list = "/trackers?group=checkin", board = "/trackers/board?group=checkin"
 
-    @MainActor private func open(_ route: String = "/trackers", _ arguments: String...) -> XCUIApplication {
+    @MainActor private func open(_ route: String = TrackersTests.list, _ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         let fixture = arguments.contains("-fixture") ? [] : ["-fixture", "default"]
@@ -111,8 +115,9 @@ nonisolated final class TrackersTests: XCTestCase {
         wait(starting(app, "Water, "), 10)
     }
 
+    /// A plain address: grouped by area without asking (web D-53).
     @MainActor func testAreas() {
-        let app = open("/trackers?group=folder", "-fixture", "areas", "-spaces")
+        let app = open("/trackers", "-fixture", "areas", "-spaces")
         let body = starting(app, "Body")
         wait(body)
         // Home the area, as a heading; Home the place is a button.
@@ -122,6 +127,7 @@ nonisolated final class TrackersTests: XCTestCase {
         XCTAssertTrue(starting(app, "Garden log, ").waitForNonExistence(timeout: 10))
     }
 
+    /// The address that names the grouping, as an area's Back does.
     @MainActor func testNewArea() {
         let app = open("/trackers?group=folder")
         let add = app.buttons["New area"]
@@ -145,7 +151,7 @@ nonisolated final class TrackersTests: XCTestCase {
     // MARK: The board
 
     @MainActor func testTheBoardsWeek() {
-        let app = open("/trackers/board")
+        let app = open(Self.board)
         wait(app.buttons["Add 1 to Water"])
         starting(app, "Show").tap()
         app.buttons["Last week"].tap()
@@ -157,7 +163,7 @@ nonisolated final class TrackersTests: XCTestCase {
         try XCTSkipUnless(isPad, "A phone's tile opens its page")
         let device = XCUIDevice.shared
         defer { device.orientation = .portrait }
-        let app = open("/trackers/board")
+        let app = open(Self.board)
         // Over the board's end upright, and beside it on its side.
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
             device.orientation = orientation
@@ -180,7 +186,7 @@ nonisolated final class TrackersTests: XCTestCase {
         let device = XCUIDevice.shared
         device.orientation = .portrait
         defer { device.orientation = .portrait }
-        let app = open("/trackers/board"), run = app.buttons["Run. Show in the panel"], edit = app.buttons["Edit Run"]
+        let app = open(Self.board), run = app.buttons["Run. Show in the panel"], edit = app.buttons["Edit Run"]
         for pressesTheBoard in [false, true] {
             wait(run, 60)
             run.tap()
@@ -205,7 +211,7 @@ nonisolated final class TrackersTests: XCTestCase {
 
     @MainActor func testATileOpensItsPageOnAPhone() throws {
         try XCTSkipIf(isPad, "Beside the panel a tile selects")
-        let app = open("/trackers/board")
+        let app = open(Self.board)
         let run = element(app, "Run")
         wait(run)
         // A week's amount takes the whole width; a streak half of it.
@@ -220,9 +226,9 @@ nonisolated final class TrackersTests: XCTestCase {
         // A row says its own words, then its button does.
         let grouping = isPad ? "Group by" : "Group trackers"
         for (route, fixture, names) in [
-            ("/trackers", "default", ["Trackers", "Search trackers", "12 trackers", grouping, "Evening check-in", "Water, 5 of 8", "Add 1 to Water"]),
-            ("/trackers?group=folder", "areas", [grouping, "Body", "Run, 14.1", "Log Run"]),
-            ("/trackers/board", "default", ["Board", grouping, "Water", "Add 1 to Water"]),
+            (Self.list, "default", ["Trackers", "Search trackers", "12 trackers", grouping, "Evening check-in", "Water, 5 of 8", "Add 1 to Water"]),
+            ("/trackers", "areas", [grouping, "Body", "Run, 14.1", "Log Run"]),
+            (Self.board, "default", ["Board", grouping, "Water", "Add 1 to Water"]),
         ] {
             let app = open(route, "-fixture", fixture, "-spaces")
             wait(app.buttons["Add 1 to Water"])
@@ -233,7 +239,7 @@ nonisolated final class TrackersTests: XCTestCase {
 
     /// At the largest text nothing runs past the page's side.
     @MainActor func testTheLargestTextFits() throws {
-        for (route, fixture) in [("/trackers", "default"), ("/trackers?group=folder", "areas"), ("/trackers/board", "default")] {
+        for (route, fixture) in [(Self.list, "default"), ("/trackers", "areas"), (Self.board, "default")] {
             let app = open(route, "-fixture", fixture, "-spaces", Self.size, "UICTContentSizeCategoryAccessibilityXXXL")
             wait(starting(app, "Trackers"))
             XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Garden log' OR label CONTAINS 'Water'")).firstMatch.waitForExistence(timeout: 60))
