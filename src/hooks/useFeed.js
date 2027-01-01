@@ -2,18 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { useOnline } from '../state/syncStore.js'
-import { blocks, keepFollowing, keptFollowing, loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
+import { blocks, keepFollowing, keptFollowing, loadGlobalFeed, loadFollowingFeed, loadUserFeed } from '../services/feedService.js'
 import { ownBlockRead } from './useOwnRecords.js'
 
 /** Items per AppView page. */
 export const FEED_PAGE = 40
 
 /**
- * The Global or Following feed from the AppView, paged. Salvaged from
+ * The Global or Following feed from the AppView, or your own, paged. Salvaged from
  * `FeedView` (data-map §7.2).
  *
- * - `scope` is 'global' or 'following'; any other scope (e.g. 'discover')
- *   loads nothing.
+ * - `scope` is 'global', 'following' or 'own' (your own public entries, for
+ *   You); any other scope (e.g. 'discover') loads nothing.
  * - It refetches when the scope, your DID, your blocks or (for Following)
  *   the people you follow change: your local follows and blocks are in the
  *   key, so a fresh follow or block counts at once.
@@ -50,7 +50,7 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE, strip = false 
   // Everyone you follow or block who uses this app (D-36).
   const { graph } = useTrackers()
   const followees = graph.follows
-  const active = scope === 'global' || scope === 'following'
+  const active = scope === 'global' || scope === 'following' || (scope === 'own' && !!did)
   const followKey = scope === 'following' ? followees.join(',') : ''
   const blockKey = graph.blocks.join(',')
 
@@ -84,6 +84,9 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE, strip = false 
       const { blockedDids: bl, localOutgoing } = ownBlockRead()
       if (scope === 'global') {
         return { page: await loadGlobalFeed({ viewerDid: did, blockedDids: bl, localOutgoing, limit: pageSize, before, again, onError }) }
+      }
+      if (scope === 'own') {
+        return { page: await loadUserFeed({ did, viewerDid: did, blockedDids: bl, localOutgoing, limit: pageSize, before, again, onError }) }
       }
       const { items: page, followingCount: n } = await loadFollowingFeed({
         did,

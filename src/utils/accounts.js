@@ -190,7 +190,7 @@ export function accountMeta(entry, now = Date.now()) {
   return [accountHandle(entry), lastHereWords(entry?.lastUsed, now)].filter(Boolean).join(' · ')
 }
 
-/** The Accounts row's value in You and Settings: how many are signed in here, once there is more than one. */
+/** The Accounts row's value in Settings: how many are signed in here, once there is more than one. */
 export function accountsRowValue(signedInCount) {
   const n = Math.max(0, Number(signedInCount) || 0)
   return n > 1 ? `${n} signed in` : ''

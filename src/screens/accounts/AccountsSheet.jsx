@@ -1,5 +1,5 @@
 // Accounts (P9.1, anisota's pattern): the accounts this device has signed in
-// with, opened from the Accounts row in You and Settings
+// with, opened from the Accounts row in Settings
 // (app/overlays.js#openAccounts, an app overlay that needs an account).
 //
 // Steps, one sheet:

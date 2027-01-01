@@ -220,6 +220,10 @@ await group('nav · paths', () => {
   ok(nav.profilePath('did:plc:mira') === '/profile/did%3Aplc%3Amira', 'a profile (encoded)')
   ok(nav.profilePath('mira.bsky.social', 'people') === '/profile/mira.bsky.social/people', 'a profile tab')
   ok(nav.profilePath(null) === '/profile', 'no actor is You')
+  // You is your profile (D-63), its tabs a query: /profile/<word> is somebody's.
+  ok(nav.youPath() === '/profile' && nav.youPath('trackers') === '/profile', 'You, and its first tab, have one address')
+  ok(nav.youPath('check-ins') === '/profile?tab=check-ins' && nav.youPath('badges') === '/profile?tab=badges', 'You on a tab')
+  ok(/<Navigate to=\{youPath\(tab\)\} replace \/>/.test(readFileSync(path.join(ROOT, 'src/screens/profile/Profile.jsx'), 'utf8')), 'your own DID or handle goes to You on the same tab')
   ok(nav.activityPath('did:plc:mira', 'e1') === '/activity/did%3Aplc%3Amira/e1', 'activity from did and rkey')
   ok(nav.activityPath(ENTRY) === '/activity/did%3Aplc%3Amira/e1', 'activity from the entry uri')
   ok(nav.activityPath(null) === '/friends', 'no entry falls back to Friends')

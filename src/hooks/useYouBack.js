@@ -2,9 +2,9 @@
 // Blocked accounts, Private spaces, Invite friends, Delete account): it goes
 // back to where the page was opened, and says where that is.
 //
-// These pages are reached from more than one place: You's rows and Settings'
-// both open them, Home's bell opens Notifications, and Achievements opens
-// from the level-up toast on any page. app/nav.js#useBack prints one parent
+// These pages are reached from more than one place: Settings' rows open most
+// of them, You's Badges opens Achievements, Home's bell and You's both open
+// Notifications, and Achievements opens from the level-up toast on any page. app/nav.js#useBack prints one parent
 // ("‹ Settings") whatever was behind the page, and a fixed word that pops
 // somewhere else says one place and goes to another.
 //
