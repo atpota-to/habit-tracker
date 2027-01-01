@@ -640,14 +640,30 @@ else {
     const F = await feeds({ ...rest, trackerapp_follow_edges: edges, trackerapp_block_edges: [] }, asked)
     eq(await F.loadFollowCounts(MIRA), { followers: 400, following: 10, any: true })
     eq(asked.length, 2)
-    eq(await F.loadFollowCounts(MIRA, { without: [...crowd.slice(5, 325), 'did:plc:stranger'] }), { followers: 80, following: 5, any: true })
-    ok(asked.every((q) => q.head && (q.in || 0) <= 150), 'figures alone, and no address too long to send')
+    asked.length = 0
+    eq(await F.loadFollowCounts(MIRA, { without: [...crowd.slice(5, 125), 'did:plc:stranger'] }), { followers: 280, following: 5, any: true })
+    ok(asked.length === 4 && asked.every((q) => q.head), 'figures alone')
+    // Thousands of blocks, as Bluesky's can be: who follows is read, not one request for every 150.
+    asked.length = 0
+    const many = Array.from({ length: 3000 }, (_, i) => `did:plc:b${i}`)
+    eq(await F.loadFollowCounts(MIRA, { without: [...many, ...crowd.slice(5, 325)] }), { followers: 80, following: 5, any: true })
+    eq(asked.length, 2)
+    // Someone with more followers than that is worth reading: by name, and no address too long to send.
+    const star = Array.from({ length: 4500 }, (_, i) => `did:plc:s${i}`)
+    const S = await feeds({ trackerapp_follow_edges: star.map((did) => ({ did, subject_did: MIRA })) }, asked)
+    for (const [n, want] of [[200, 5], [320, 7], [1200, 6]]) {
+      asked.length = 0
+      eq(await S.loadFollowCounts(MIRA, { without: [...star.slice(4490), ...many.slice(0, n)] }), { followers: 4490, following: 0, any: true })
+      ok(asked.length <= want && asked.every((q) => (q.in || 0) <= 150), `${n} blocks: ${asked.length} requests`)
+    }
     eq(await F.loadFollowCounts(MIRA, { without: crowd }), { followers: 0, following: 0, any: true }, 'nobody left to count, though there was somebody')
-    let failed = 0
-    const G = await feeds({ trackerapp_follow_edges: edges }, [], (q) => {
-      if (q.in) throw new Error('503')
-    })
-    eq([await G.loadFollowCounts(MIRA, { without: crowd, onError: () => failed++ }), failed], [{ followers: 0, following: 0, any: false }, 1], 'who to leave out didn’t answer: no figure')
+    for (const [without, wait] of [[crowd.slice(0, 100), (q) => q.in], [crowd, () => true]]) {
+      let failed = 0
+      const G = await feeds({ trackerapp_follow_edges: edges }, [], (q) => {
+        if (wait(q)) throw new Error('503')
+      })
+      eq([await G.loadFollowCounts(MIRA, { without, onError: () => failed++ }), failed], [{ followers: 0, following: 0, any: false }, 1], 'who to leave out didn’t answer: no figure')
+    }
   })
 
   await check('a profile’s tiles: this week’s entries in one light read, and none of someone’s either side of a block', async () => {

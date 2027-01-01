@@ -584,21 +584,35 @@ export async function loadPublicTrackers(did, limit = 30, { onError = null } = {
 // { followers, following } counts for a profile. Nobody in `without` (DIDs: the
 // accounts either side of a block with the viewer) is counted, as the list each
 // figure opens names none; `any` says whether there was anybody before that.
+// Those are counted by name. Someone who counts their Bluesky blocks here can
+// have thousands, a request for every 150, so past one address's worth who
+// follows is read instead, where that takes fewer.
 export async function loadFollowCounts(did, { without = [], onError = null } = {}) {
   if (!supabase || !did) return { followers: 0, following: 0, any: false }
   try {
     const groups = []
     for (let i = 0; i < without.length; i += IN_URL) groups.push(without.slice(i, i + IN_URL))
     const count = async (whose, who) => {
-      const ask = (names) =>
-        onEdges('follow', (from) => {
-          const q = from.select('*', { count: 'exact', head: true }).eq(whose, did)
-          return names ? q.in(who, names) : q
-        })
-      const [all, ...less] = await Promise.all([ask(null), ...groups.map(ask)])
-      const error = [all, ...less].find((r) => r.error)?.error
-      if (error) throw error
-      return { all: all.count || 0, left: Math.max(0, (all.count || 0) - less.reduce((n, r) => n + (r.count || 0), 0)) }
+      const ask = async (read) => {
+        const res = await onEdges('follow', read)
+        if (res.error) throw res.error
+        return res
+      }
+      const one = async (names) => {
+        const all = (from) => from.select('*', { count: 'exact', head: true }).eq(whose, did)
+        return (await ask(names ? (from) => all(from).in(who, names) : all)).count || 0
+      }
+      const named = async () => (await Promise.all(groups.map(one))).reduce((n, c) => n + c, 0)
+      const left = (all, less) => ({ all, left: Math.max(0, all - less) })
+      if (groups.length < 2) return left(...(await Promise.all([one(null), named()])))
+      const page = (n) => ask((from) => from.select(who, { count: 'exact' }).eq(whose, did).order(who).range(n * ROWS, (n + 1) * ROWS - 1))
+      const first = await page(0)
+      const all = first.count || 0
+      const more = Math.ceil(all / ROWS) - 1
+      if (more >= groups.length) return left(all, await named())
+      const pages = [first, ...(await Promise.all(Array.from({ length: more }, (_, n) => page(n + 1))))]
+      const out = new Set(without)
+      return left(all, pages.flatMap((p) => p.data || []).filter((r) => out.has(r[who])).length)
     }
     const [followers, following] = await Promise.all([count('subject_did', 'did'), count('did', 'subject_did')])
     return { followers: followers.left, following: following.left, any: followers.all + following.all > 0 }
