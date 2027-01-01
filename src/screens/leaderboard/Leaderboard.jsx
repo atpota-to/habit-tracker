@@ -11,7 +11,7 @@
 // connection) it is empty, so the page says so plainly and shows your own
 // level from this device, never a made-up list. A read that came back with
 // an error says it couldn't load, with Try again (not "comes online soon"). Accounts you blocked, or who
-// blocked you, are left out (hooks/useChallengeBlocks), and the ranks close up.
+// blocked you, are left out (hooks/useLeaderboard.js), and the ranks close up.
 // A supporter wears the supporter badge after their name (P6.15): one batched
 // read for the rows shown (hooks/useSupporters), never one per row.
 import { useId } from 'react'
@@ -23,7 +23,6 @@ import { useOnline } from '../../state/syncStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useLeaderboard } from '../../hooks/useLeaderboard.js'
 import { useLeveling } from '../../hooks/useLeveling.js'
-import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { useSupporterSet } from '../../hooks/useSupporters.js'
 import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import { formatNum } from '../../utils/format.js'
@@ -47,9 +46,7 @@ export default function Leaderboard() {
   const back = useBack('/achievements', 'Achievements')
   const { session } = useAuth()
   const online = useOnline()
-  const raw = useLeaderboard()
-  const blocked = useChallengeBlocks(session?.did || null)
-  const board = { ...raw, rows: raw.rows.filter((r) => !blocked.has(r.did)).map((r, i) => ({ ...r, rank: i + 1 })) }
+  const board = useLeaderboard()
   const me = useLeveling()
   const supporters = useSupporterSet(board.rows.map((r) => r.did))
   const myName = session?.displayName || session?.handle || 'You'
