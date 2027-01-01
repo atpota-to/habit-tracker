@@ -81,6 +81,13 @@ the same day. Still to do: publish the lexicons, since a tracker gained
 `reached` (the owner's, `docs/SETUP.md`), and open the iOS app's screens for it:
 written on Linux, they compile and `TrackerTests` passes over them on a Mac since
 that day's merge of `claude/discover-tiles`, and nobody has looked at them.
+**Phase 22** (2027-01-01) is speed (`docs/performance.md`: what was measured, what
+was done and what is left, in order). A first launch with a year of logs takes
+about 1.3 s where it took 8.6, a tap is answered in about 50 ms on a slowed
+processor where it took 250, and a deploy that changes one screen is three files
+for an installed app where it was 130 (P22.1 to P22.5). No screen changed. Not
+tried in Safari, on a phone or with a real account (P22.6). The next steps are
+P22.7's list.
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -128,14 +135,21 @@ the plan can schedule:
   link (the backend returns errors to `FRONTEND_URL`); the link rides router
   state, so reloading `/sign-in` loses it; a device with a stale session hint
   flashes the app's chrome before a public page.
-- The update gate's: a deploy changes about 100 of the 175 precached files
-  (every chunk imports the entry chunk by its hashed name) and Workbox fetches
-  them one at a time, so on a slow connection the hold runs out and the old
-  build is drawn (the update then waits for a calm moment). An unhashed entry
-  chunk would stop the cascade, but under `assets/` vite-plugin-pwa gives it
-  no revision and updates stop reaching anyone: it needs its own
-  `dontCacheBustURLsMatching` or a name outside `assets/`. Not yet checked on
-  an installed iPhone.
+- The update gate's: Workbox fetches a deploy's changed files one at a time.
+  Since 2027-01-01 an edit to one screen changes three of the 224 precached
+  files and an ordinary merge about 30 (130 before), so the hold is about 3.5 s
+  and 7 s at 100 ms and 9 Mbps, but at 150 ms and 1.6 Mbps an ordinary merge
+  still takes about the whole 10 s. Fetching six at a time would take 1.7 s off
+  at 50 ms and 2.5 s at 100 ms (`docs/performance.md`). Not yet checked on an
+  installed iPhone.
+- The snapshot's (data-map §2.1), with two tabs open: a page that ends within a
+  tenth of a second of a tap while another tab has sent that tap's op, or a load
+  that read the host before another tab logged and saves after it, leaves a
+  snapshot without that log until the next load. An account whose old
+  localStorage snapshot was already too long paints that old one once more, on
+  the first launch after the update.
+- The iOS app's drain doesn't try again by itself after a failed pass, as the
+  web's does since 2027-01-01 (`docs/ios/port/02-store.md`).
 - P7.3's (spec §10.25): axe's "needs review" items left are false positives
   (the ledger's `th-has-data-cells`, contrast it can't judge on a key hint or
   a ring); a few names contain their visible words without starting with
@@ -867,6 +881,39 @@ each item can merge on its own.
   nearest first; You and Achievements offer the furthest of each to wear. The
   check-in's summary says what it earned ("36 XP", "140 to level 8":
   `leveling.js#checkinXp`). `check-leveling`, `check-you`.
+
+## Phase 22 · Speed
+
+What was measured, how, and the whole list: `docs/performance.md`.
+
+- [x] **P22.1** The server: a token read takes the account's lock only to renew it
+  (`backend/lib/refresh-lock.js`), `/oauth/session` reads its parts together and
+  says `pds`, preflights are kept two hours, and a push that changes nothing the
+  backend runs isn't built. `check-refresh-lock`, `check-session`,
+  `check-skip-build`.
+- [x] **P22.2** The build and the launch: the commit and build time in `index.html`
+  alone, the entry always `/app.js`, internal exports keeping their names, a
+  missing `/assets/` file a 404, PostgREST's client alone for the index, the other
+  screens loaded after the first. `check-build`, `check-shell`.
+- [x] **P22.3** How the account is read: your own public records straight from your
+  host (`services/ownRepo.js`), long lists in ranges, a space in one listing, one
+  whole read a launch, and a load that brings nothing new changing nothing
+  (`utils/keepHeld.js`). `check-sync`.
+- [x] **P22.4** The device's snapshot in IndexedDB rows (`state/deviceCopy.js`), an op
+  leaving the outbox only once the snapshot holds it, and sending again by itself.
+  The old one stopped being saved past about 5 MB, and a tap on the out-of-date
+  screen it painted could write over a day's figure. `check-sync`,
+  `check-account-deletion`.
+- [x] **P22.5** What a redraw works out: formatters kept, history rows put into words
+  only when drawn, streaks and periods once a record, a clock's second redrawing
+  its own figure (`useLiveSeconds`), no page-wide `:has()`, `useOnline()`.
+  `check-selectors`, `check-tracker-models`, `check-checkin`, `check-goal-pace`.
+- [ ] **P22.6** Look at it where it runs: `docs/performance.md`, "After a deploy of
+  this work". An iPhone with the app installed, Safari, and an account with a real
+  host (the owner's).
+- [ ] **P22.7** What is left, in `docs/performance.md`'s order: the app before the
+  session check, the iOS app's launch, saving a book, pictures, connected trackers.
+  The database items there need the owner's word first.
 
 ## Session log
 
