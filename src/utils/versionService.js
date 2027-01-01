@@ -29,6 +29,13 @@ const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '
 // How often to actively poll for a newly-deployed service worker.
 const CHECK_INTERVAL_MS = 10 * 60 * 1000
 
+// A new worker that has installed asks once, as it starts, to take over at
+// once (skipWaiting). Chromium lets it in only when the old one has nothing in
+// hand, and when that moment passes, as it can while the launch is still
+// reading, it can leave it waiting for good. So one still waiting is asked to
+// ask again (`public/sw-push.js`), this often and this many times.
+export const LET_IN_TIMINGS = { EVERY_MS: 500, TIMES: 20 }
+
 let _started = false
 let _registration = null
 let _pendingReload = false
@@ -131,6 +138,43 @@ function onNewWorkerActive() {
   }
 }
 
+// One at a time: asking again while asking is the same asking.
+let _letting = null
+
+function letIn(worker) {
+  if (!worker || _letting === worker) return
+  _letting = worker
+  let left = LET_IN_TIMINGS.TIMES
+  const ask = () => {
+    if (_letting !== worker) return
+    if (worker.state !== 'installed' || left-- <= 0) {
+      _letting = null
+      return
+    }
+    try {
+      worker.postMessage({ type: 'SKIP_WAITING' })
+    } catch {
+      /* it went while we asked */
+    }
+    setTimeout(ask, LET_IN_TIMINGS.EVERY_MS)
+  }
+  setTimeout(ask, LET_IN_TIMINGS.EVERY_MS)
+}
+
+// Every new worker from here on, and the one already on its way.
+function watchIncoming(reg) {
+  const track = () => {
+    if (reg.waiting) letIn(reg.waiting)
+    const w = reg.installing
+    if (!w) return
+    w.addEventListener('statechange', () => {
+      if (w.state === 'installed') letIn(w)
+    })
+  }
+  reg.addEventListener('updatefound', track)
+  track()
+}
+
 // Ask the browser to re-fetch the service worker script. If a new deploy exists it
 // installs, activates (skipWaiting), and fires `controllerchange`. Resolves true
 // when an update was found, false when the check ran and found none, and null
@@ -139,6 +183,7 @@ function onNewWorkerActive() {
 // non-true answers are falsy. Safe to call anytime.
 export async function checkForUpdates() {
   if (!_registration) return null
+  letIn(_registration.waiting)
   try {
     await _registration.update()
     return !!(_registration.installing || _registration.waiting)
@@ -167,6 +212,7 @@ export function init() {
   navigator.serviceWorker.ready
     .then((reg) => {
       _registration = reg
+      watchIncoming(reg)
       // Poll periodically so long-lived sessions pick up new deploys on their own.
       setInterval(() => checkForUpdates(), CHECK_INTERVAL_MS)
     })

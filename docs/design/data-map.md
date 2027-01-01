@@ -2432,8 +2432,9 @@ with the legacy CSS.
 - The fonts are self-hosted (`ui/fonts.css`, `@fontsource`): the `.woff2`
   files are build assets in the precache, so the type works offline with no
   runtime caching.
-- `public/sw-push.js` (the reminders' push and notificationclick handlers) is
-  imported by the generated worker (`importScripts`).
+- `public/sw-push.js` (the reminders' push and notificationclick handlers, and
+  the message that lets a waiting build in) is imported by the generated worker
+  (`importScripts`).
 - The build's files under `/assets/` have their hash in their name.
   `vercel.json` keeps them out of the rule that answers every other address
   with `index.html`, so one that is gone is a 404: a page open since before a
@@ -2476,7 +2477,10 @@ with the legacy CSS.
   `scripts/check-build.mjs` holds. The hold starts when the new
   worker appears (`updatefound`), not when `update()` answers: the browser's
   own check on navigation is often running already, and `update()` queues
-  behind it until that install is done. Once a hold has lasted 1.5s
+  behind it until that install is done. Chromium can leave a worker that has
+  installed waiting for good (`skipWaiting` is taken up only when the old
+  worker has nothing in hand, and the launch is still reading), so the page asks one still waiting to ask again, twice a second for ten seconds
+  (`versionService.js#letIn`; `public/sw-push.js` hears it). Once a hold has lasted 1.5s
   (`ANNOUNCE_MS`, through the reload too, which waits about a second on the
   worker activating) `isUpdateAnnounced()` is true: the sync words read
   "Updating the app" (`app/syncWords.js`, `SyncStatus`, signed out too) and

@@ -89,8 +89,9 @@
 //                     hold in one task keeping it, the pre-paint hold, the
 //                     words, splashShowing)
 //   utils/versionService.js  deferNextUpdate: that update waits like a busy
-//                     one (pending, applied by applyPendingReload), over a
-//                     fake window and service worker
+//                     one (pending, applied by applyPendingReload), and a new
+//                     worker installed and left waiting is asked to take over
+//                     until it does, over a fake window and service worker
 //   state/trackerStore.js  signed out, every guarded mutation (the ones a
 //                     public page can reach and the rest: folders,
 //                     dashboards, widgets) refuses before any optimistic
@@ -2574,18 +2575,62 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
     }
   })
 
-  await group('versionService · an update the gate gave up on waits', async () => {
+  await group('versionService · a new worker left waiting is let in, and an update the gate gave up on waits', async () => {
     const version = await load('src/utils/versionService.js')
-    const names = ['window', 'document', 'navigator']
+    const names = ['window', 'document', 'navigator', 'setInterval']
     const saved = Object.fromEntries(names.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]))
     const sw = new Container()
     let reloads = 0
     const define = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
     try {
-      define('navigator', { serviceWorker: Object.assign(sw, { ready: new Promise(() => {}) }) })
+      define('navigator', { serviceWorker: Object.assign(sw, { ready: Promise.resolve(sw.reg) }) })
       define('document', new Target())
       define('window', Object.assign(new Target(), { location: { reload: () => reloads++ } }))
+      define('setInterval', () => 0)
+      const L = version.LET_IN_TIMINGS
+      const every = L.EVERY_MS
+      Object.assign(L, { EVERY_MS: 10 })
+      const asked = []
+      const worker = (state) => Object.assign(new Worker(state), { postMessage: (m) => asked.push(m.type) })
       version.init()
+      await wait(0)
+      // One that gets in by itself is asked nothing.
+      let w = sw.reg.arrive(worker())
+      w.to('installed')
+      w.to('activating')
+      await wait(40)
+      ok(asked.length === 0, 'a new worker that takes over by itself is asked nothing')
+      // Chromium can leave one waiting for good: it is asked until it goes.
+      w = sw.reg.arrive(worker())
+      await wait(40)
+      ok(asked.length === 0, 'nor one still installing')
+      w.to('installed')
+      await wait(45)
+      ok(asked.length >= 2 && asked.every((t) => t === 'SKIP_WAITING'), 'one installed and still waiting is asked to take over, and asked again')
+      w.to('activating')
+      const n = asked.length
+      await wait(40)
+      ok(asked.length === n, 'and no more once it does')
+      // One that never goes: a while, then at the next check.
+      w = worker('installed')
+      Object.assign(sw.reg, { installing: null, waiting: w })
+      await version.checkForUpdates()
+      await wait(10 * L.TIMES * 3)
+      const most = asked.length - n
+      ok(most > 2 && most <= L.TIMES, `one that never does is asked ${L.TIMES} times at most`)
+      await version.checkForUpdates()
+      await wait(40)
+      ok(asked.length > n + most, 'and again at the next check')
+      w.to('redundant')
+      sw.reg.waiting = null
+      L.EVERY_MS = every
+      const heard = {}
+      let skipped = 0
+      new Function('self', readFileSync(path.join(ROOT, 'public/sw-push.js'), 'utf8'))({ addEventListener: (t, fn) => (heard[t] = fn), skipWaiting: () => skipped++, location: { origin: 'https://x' } })
+      heard.message?.({ data: { type: 'SKIP_WAITING' } })
+      heard.message?.({ data: null })
+      heard.message?.({ data: { type: 'other' } })
+      ok(skipped === 1, 'the worker takes over when asked that, and at no other message')
       version.deferNextUpdate()
       sw.emit('controllerchange')
       ok(reloads === 0 && version.hasPendingReload(), 'the new build taking control waits, pending')
