@@ -88,4 +88,29 @@ import Testing
                      area("mind", V.uri("folder", "mind"), space: V.group)]
         #expect(Areas.partsOfGoneFolders(areas, folders: [V.row("folder", "body")], did: V.me) == [areas[1]])
     }
+
+    /// `stillGone`: a part found with no tracker is deleted only by a load
+    /// begun after one that found it so (web-faults AY).
+    @Test func stillGone() {
+        func part(_ rkey: String) -> RepoRecord {
+            V.row("entryPart", rkey, space: V.personal, ["entry": .string(V.uri("entry", rkey)), "fields": []])
+        }
+        let a = part("a"), b = part("b")
+        var seen: [String: Int] = [:]
+        // Load 1 finds it: nothing yet, and no later load has begun.
+        #expect(PartBackstop.stillGone(&seen, found: [a], seq: 1, newest: 1).isEmpty && seen == ["a": 1])
+        // Load 2 finds it too, and another: only the first goes.
+        #expect(PartBackstop.stillGone(&seen, found: [a, b], seq: 2, newest: 2) == [a] && seen == ["a": 1, "b": 2])
+        // Not found by load 3: forgotten, so load 4 begins again.
+        #expect(PartBackstop.stillGone(&seen, found: [b], seq: 3, newest: 3) == [b] && seen == ["b": 2])
+        #expect(PartBackstop.stillGone(&seen, found: [a], seq: 4, newest: 4).isEmpty && seen == ["a": 4])
+        // Two loads at once: the second had begun when the first found it, so
+        // its reads may be as old. The one after both decides.
+        seen = [:]
+        #expect(PartBackstop.stillGone(&seen, found: [a], seq: 5, newest: 6).isEmpty && seen == ["a": 6])
+        #expect(PartBackstop.stillGone(&seen, found: [a], seq: 6, newest: 6).isEmpty)
+        #expect(PartBackstop.stillGone(&seen, found: [a], seq: 7, newest: 7) == [a])
+        // Nothing found forgets everything.
+        #expect(PartBackstop.stillGone(&seen, found: [], seq: 8, newest: 8).isEmpty && seen.isEmpty)
+    }
 }

@@ -328,6 +328,20 @@ step out that the tabs already took. It needed no ruling: the two apps do
 the same. The two Swift files were edited on Linux and only parsed
 (`swiftc -frontend -parse`), not built, run or seen.
 
+**A private part made elsewhere during a load (2027-01-01; web #212,
+web-faults AY).** The web's load deletes a part whose tracker or folder is
+gone only when a load begun after the one that found it so finds it so again
+(`trackerStore.js#stillGone`): a load reads the parts a little after the
+trackers and folders they name, and one made with its tracker on another
+device in between looked like such a part, and was deleted with its private
+values. Carried the same day, on a Mac: `PartBackstop.stillGone`, and
+`TrackerStore`'s `strayParts` and `strayFolderParts` (02 §1.1, §2.5, §3.7).
+It needed no ruling: the two apps do the same. No exporter reads the store.
+The rest of #212, the web's speed work (your own records read straight from
+your host, this device's copy kept in IndexedDB rows, a pass tried again by
+itself), is the web's own and is not carried: 02 and 03 say where each
+stands.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·

@@ -194,6 +194,7 @@ at the end (2026-12-17: web 7ad3c23) lists what changed from `2ac5180`.
 | `noAccount` | `() => !did` | The no-account guard (§1.19) |
 | `_partsSwept` | `Set<opKey>` | Row parts of gone trackers this session already queued for deletion (`deleteParts`, once a session each) |
 | `_folderPartsSwept` | `Set<opKey>` | The same for area parts of gone folders (`deleteFolderParts`) |
+| `_strayParts`, `_strayFolderParts` | `Map<rkey, seq>` | The parts the last whole load found with no tracker, or no folder, each with the newest load begun (`loadSeq`) by the time it was first found so (`stillGone`, since 2027-01-01; web-faults AY). Cleared by `resetTrackers` |
 | `_areasDeletedHere` | `Set<rkey>` | Areas deleted this session: the load's area-part sweep never deletes their part (an Undo may still come) |
 | `_partsDecidedAway` | `Set<"partCollection::rkey">` | Parts whose live op a refusal dropped or rewrote: until a load reads the parts again, an edit that leaves that part as it is still queues it (§2.26) |
 | `_partsDropped` | `Set<rkey>` | Rows whose part op a refusal dropped, no part op queued since: a load that couldn't read the parts leaves the held part out (§2.5) |
@@ -426,6 +427,7 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `withHeldSpaceRecords(base)` | | base + every space record already in state (trackers re-sorted byNewest; entries for space-URI trackers copied over; `entryParts` and `folderParts` the held ones in a space) |
 | `heldInSpaces(list)` | | `list.filter(r => spaceOf(r))` |
 | `partsOfGoneTrackers(parts, trackers)` | `→ PartRow[]` | Well-formed parts of this account (08 `fieldPrivacy.isPartRow`) in its personal space whose `value.tracker` is `at://did/app.ethogram.dataset/<rkey>` and not among `trackers`' URIs. A part whose tracker stands but whose entry is gone is NOT one (kept) |
+| `stillGone(seen, found, seq)` | `→ PartRow[]` | Of the parts a whole load found with no tracker or folder (`found`), those to delete: `was = copy of seen; seen.clear(); for p of found: seen.set(partRkey(p), was.get(partRkey(p)) ?? loadSeq)`; returns the `found` whose `seq > seen.get(partRkey(p))`. So a part is deleted only when a load begun after the one that first found it so finds it so again, and one no longer found is forgotten. A load reads the parts a little after the trackers and folders they name, and one made with its tracker on another device in between is such a part for one load |
 | `deleteParts(parts)` | async | Row parts of gone trackers: grouped by space, each `opKey(did, entryPart, rkey, space)` once a session (`_partsSwept`), one `enqueueDeletes(entryPart, rkeys, space)` per space |
 | `deleteFolderParts(parts)` | async | Area parts of gone folders: each once a session (`_folderPartsSwept`), `enqueueDelete(folderPart, rkey, space)` one by one |
 | `partRkey(p)` | | `p?.rkey \|\| rkeyOfUri(p?.uri)` |
@@ -1636,16 +1638,21 @@ try:
   // a row part a refusal dropped stays out of a load that couldn't read the parts (R6)
   if !partsRead && _partsDropped.size: merged.entryParts = merged.entryParts.filter(p => !_partsDropped.has(partRkey(p)))
   slices = overlayLocalWrites({ ...merged, follows, likes, blocks, dashboards, widgets, ...singletons, checkinRecords }, local)
-  // parts of gone trackers: only after a load that read everything whole (the parts AND every tracker)
-  goneParts = partsRead && !partial ? partsOfGoneTrackers(slices.entryParts, [...slices.trackers, ...merged.trackers]) : []
-  if goneParts.length: slices.entryParts = slices.entryParts without goneParts
+  // parts of gone trackers: only after a load that read everything whole (the parts AND every tracker).
+  // Left out at once; deleted by the next such load that finds them so too (stillGone)
+  partsWhole = partsRead && !partial
+  strayParts = partsWhole ? partsOfGoneTrackers(slices.entryParts, [...slices.trackers, ...merged.trackers]) : []
+  goneParts = partsWhole ? stillGone(_strayParts, strayParts, seq) : []
+  if strayParts.length: slices.entryParts = slices.entryParts without strayParts
   // the join, AFTER the overlay (the overlay rebuilds a queued row from its public record alone)
   slices.entriesByTracker = joinEntryParts(slices.entriesByTracker, slices.entryParts, { did, trackers: slices.trackers })   // 08 fieldPrivacy
   // area parts of gone folders, the same way, never one this session deleted (its Undo may come)
-  goneFolderParts = folderPartsRead && !partial
+  folderPartsWhole = folderPartsRead && !partial
+  strayFolderParts = folderPartsWhole
       ? partsOfGoneFolders(slices.folderParts, [...slices.folders, ...merged.folders], { did }).filter(p => !_areasDeletedHere.has(partRkey(p)))   // 08 areas
       : []
-  if goneFolderParts.length: slices.folderParts = slices.folderParts without goneFolderParts
+  goneFolderParts = folderPartsWhole ? stillGone(_strayFolderParts, strayFolderParts, seq) : []
+  if strayFolderParts.length: slices.folderParts = slices.folderParts without strayFolderParts
   clock = resolveClock(timerRec, local.get(opKey(did, timer, 'self')), epoch0, slices.entriesByTracker)
   timerConflicts = findSessionConflicts(slices.entriesByTracker)
   known ∪= confirmed
@@ -1729,8 +1736,12 @@ Gotchas:
   `merged.folders`) as present, so a tracker or folder whose delete is only
   queued still counts as present: its parts are not swept by the load (the
   delete's own writer deletes them). Only a load with `partsRead` (the
-  personal space's part read came back whole) and no partial read sweeps;
-  each part is queued for deletion once a session. A part whose tracker
+  personal space's part read came back whole) and no partial read sweeps.
+  A part it finds so is left out of the slices at once and deleted by the
+  next such load that finds it so too (`stillGone`, since 2027-01-01,
+  web-faults AY: its tracker or folder may have been made with it on another
+  device between this load's reads); each part is queued for deletion once
+  a session. A part whose tracker
   stands but whose entry is gone is never swept, never joined and never
   deleted (another device's entry or Undo may still be on its way).
 - `partsAt`/`folderPartsAt` move only with a whole part read; a load that
@@ -5184,7 +5195,10 @@ What a sign-out of another account removes and keeps: §2.30.
   snapshot and `decideRefused` are synchronous `@MainActor` code with no
   `await` inside. The JS module state of §1.1 for parts becomes instance
   state of `TrackerStore`: `ledger: WriteLedger`, `partsDropped`,
-  `partsDecidedAway`, `partsSwept`, `folderPartsSwept`, `areasDeletedHere`
+  `partsDecidedAway`, `partsSwept`, `folderPartsSwept`, `strayParts` and
+  `strayFolderParts` (`[String: Int]`, §1.1's `_strayParts`; the rule is the
+  pure `PartBackstop.stillGone(_:found:seq:newest:)`, `newest` the store's
+  `loadSeq`), `areasDeletedHere`
   (§2.28: `deleteFolder` adds, the load's area-part sweep skips),
   `deletedRows` (an insertion-ordered list, at most 50, as the JS
   `Map`), `unsavedToast: Int?`, and the cached `PartsState`. `reset`

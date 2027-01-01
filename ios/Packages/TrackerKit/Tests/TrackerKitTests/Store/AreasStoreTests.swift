@@ -542,7 +542,7 @@ import Testing
     // MARK: The parts read
 
     /// A part whose folder is gone goes, once the folders and the parts have
-    /// both been read.
+    /// both been read by two loads in a row (web-faults AY).
     @Test func swept() async {
         let world = World()
         world.parts.put("folderPart", "old", World.part("old", [Self.resting]), space: V.personal)
@@ -555,6 +555,10 @@ import Testing
         #expect(world.app.services.writes.isEmpty && world.hostMembers("folderPart", "old") != nil)
         world.parts.down.parts = []
         await world.parts.signIn()
+        // Found so once: left out, and left alone.
+        #expect(world.app.services.writes.isEmpty && world.hostMembers("folderPart", "old") != nil)
+        #expect(world.store.folderParts.map(\.rkey) == ["body"])
+        await world.parts.read()
         #expect(world.parts.queued("old") == ["delete folderPart"])
         await world.parts.drain()
         #expect(world.parts.sent() == ["delete folderPart/old"] && world.store.folderParts.map(\.rkey) == ["body"])

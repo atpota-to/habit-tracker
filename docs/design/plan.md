@@ -158,9 +158,9 @@ the plan can schedule:
   rows, the build that follows must take another `DB_NAME` in
   `src/state/deviceCopy.js` and delete `tracker-snapshot-v1` (data-map §2.1).
 - The iOS app's: its drain doesn't try again by itself after a failed pass, as
-  the web's does since 2027-01-01 (`docs/ios/port/02-store.md`), and its sweep can
-  delete a private part another device made while it was reading
-  (`docs/ios/web-faults.md`, AY).
+  the web's does since 2027-01-01 (`docs/ios/port/02-store.md`). Its sweep no
+  longer deletes a private part another device made while it was reading:
+  mended the same day (`docs/ios/web-faults.md`, AY).
 - P7.3's (spec §10.25): axe's "needs review" items left are false positives
   (the ledger's `th-has-data-cells`, contrast it can't judge on a key hint or
   a ring); a few names contain their visible words without starting with

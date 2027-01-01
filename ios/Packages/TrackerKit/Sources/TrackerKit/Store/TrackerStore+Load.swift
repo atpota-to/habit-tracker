@@ -178,18 +178,23 @@ private extension TrackerStore {
 
         // The parts of trackers and folders that are gone, deleted where the
         // personal space couldn't be reached. Only after a load that read all
-        // of it: what wasn't read is not gone.
+        // of it: what wasn't read is not gone. Such a part is left out at
+        // once, and deleted by the next such load that finds it so too
+        // (`stillGone`): its tracker or folder may have been made with it on
+        // another device between this load's reads.
         var goneParts: [RepoRecord] = [], goneFolderParts: [RepoRecord] = []
         if merged.partsRead, !partial {
-            goneParts = PartBackstop.partsOfGoneTrackers(landed.entryParts,
+            let stray = PartBackstop.partsOfGoneTrackers(landed.entryParts,
                                                          trackers: landed.trackers + merged.slices.trackers, did: did)
-            landed.entryParts.remove(goneParts)
+            goneParts = PartBackstop.stillGone(&strayParts, found: stray, seq: seq, newest: loadSeq)
+            landed.entryParts.remove(stray)
         }
         if merged.folderPartsRead, !partial {
-            goneFolderParts = Areas
+            let stray = Areas
                 .partsOfGoneFolders(landed.folderParts, folders: landed.folders + merged.slices.folders, did: did)
                 .filter { !areasDeletedHere.contains(PartBackstop.rkey(of: $0) ?? "") }
-            landed.folderParts.remove(goneFolderParts)
+            goneFolderParts = PartBackstop.stillGone(&strayFolderParts, found: stray, seq: seq, newest: loadSeq)
+            landed.folderParts.remove(stray)
         }
         // After the overlay, which rebuilds a queued row from its public
         // record alone. A part whose entry is gone is kept, joined to nothing

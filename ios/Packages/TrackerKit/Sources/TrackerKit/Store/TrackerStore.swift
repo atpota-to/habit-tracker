@@ -234,6 +234,11 @@ import Observation
     /// Parts of gone trackers and folders already deleted once this session.
     @ObservationIgnored var partsSwept: Set<String> = []
     @ObservationIgnored var folderPartsSwept: Set<String> = []
+    /// `_strayParts`, `_strayFolderParts`: the parts the last whole load found
+    /// with no tracker, or no folder, by rkey, each with the newest load begun
+    /// by the time it was first found so (`PartBackstop.stillGone`).
+    @ObservationIgnored var strayParts: [String: Int] = [:]
+    @ObservationIgnored var strayFolderParts: [String: Int] = [:]
     /// Areas deleted this session: an Undo may still want their parts.
     @ObservationIgnored var areasDeletedHere: Set<String> = []
     /// `_areaPartsTaken`: the parts this device deleted with an area's last

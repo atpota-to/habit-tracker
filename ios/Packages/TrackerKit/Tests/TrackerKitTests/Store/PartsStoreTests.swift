@@ -285,11 +285,22 @@ import Testing
         return world
     }
 
-    /// A tracker that is gone takes its parts, once a load read all of it.
+    /// A tracker that is gone takes its parts, once a load that read all of
+    /// it found them so and the next one did too (web-faults AY).
     @Test func partsOfATrackerThatIsGone() async {
-        #expect(await worldQ(trackersFail: true).queued().isEmpty)
-        #expect(await worldQ(unread: true).queued().isEmpty)
+        // A load that couldn't read the trackers, or the parts, finds nothing
+        // so, however many there are.
+        let unsure = [await worldQ(trackersFail: true), await worldQ(unread: true)]
+        for world in unsure {
+            await world.reload()
+            await world.reload()
+            #expect(world.queued().isEmpty && world.hostPart("g1") != nil)
+        }
         let world = await worldQ()
+        // Found so once: left out, and left alone.
+        #expect(world.queued().isEmpty && world.hostPart("g1") != nil)
+        #expect(Set(world.store.entryParts.map(\.rkey)) == ["r1", "r2", "r9"])
+        await world.read()
         #expect(world.queued() == ["delete entryPart/g1"] && world.app.queued[0].space == V.personal)
         #expect(Set(world.store.entryParts.map(\.rkey)) == ["r1", "r2", "r9"])
         await world.drain()
@@ -300,7 +311,8 @@ import Testing
     }
 
     /// The parts held through a read that failed are never swept, whatever
-    /// became of their tracker: that load didn't see them. The next one does.
+    /// became of their tracker: that load didn't see them. The next one does
+    /// and leaves them out, and the one after it deletes them.
     @Test func partsNobodyCouldRead() async {
         let world = await World.signedIn()
         world.host.remove(did: V.me, collection: TrackerCollection.dataset.nsid, rkey: "ride")
@@ -309,6 +321,8 @@ import Testing
         #expect(world.store.trackers.isEmpty && world.app.queued.isEmpty)
         #expect(Set(world.store.entryParts.map(\.rkey)) == ["r1", "r2"] && world.hostPart("r1") != nil)
         world.down.parts = []
+        await world.reload()
+        #expect(world.store.entryParts.isEmpty && world.hostPart("r1") != nil && world.hostPart("r2") != nil)
         await world.reload()
         #expect(world.store.entryParts.isEmpty && world.hostPart("r1") == nil && world.hostPart("r2") == nil)
     }

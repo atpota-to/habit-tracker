@@ -4,8 +4,9 @@ Faults in the web app, its backend, its tools and its preview harness that
 turned up while the iOS app was built, from 18 December 2026 on. Most were
 mended on both sides in three rounds, on 25 and 26 December, and each mend was
 read and tried again by someone else; two in the backend followed with the
-groups, on 28 December, and three on the 31st: one in a connection's paths, one
-in a challenge's rule, and one that went with the helper it was in. First what
+groups, on 28 December, three on the 31st: one in a connection's paths, one
+in a challenge's rule, and one that went with the helper it was in, and one on
+1 January 2027, in a load's sweep of private parts. First what
 is still a fault, with why it
 is left; then what was mended. A letter or a number keeps its meaning, so a
 reference to one still finds it.
@@ -43,19 +44,6 @@ apps have the fault, so mend both.
   units. Run. iOS: the same. *Left:* one choice ends both, every figure in 0 to
   9 with the region's comma and point (`numberingSystem: 'latn'`), and it
   changes what those readers have always seen for whole numbers (I-28).
-
-### Mended in the web, not yet in the iOS app
-
-- **AY. A private part made on another device while this one reads is
-  deleted.** A load reads the parts after the trackers and folders they name.
-  A form with a private column and its first row, or an area with a private
-  tracker, made elsewhere in between has its part read and not its tracker or
-  folder, and the load's sweep deletes the part as one whose tracker is gone:
-  the private value, or the area's private trackers and order, is lost. Run,
-  web; read, iOS: `TrackerStore+Load.swift`, `goneParts` and
-  `goneFolderParts`. In the web a part is now deleted only when a load begun
-  after the one that found it so finds it so again
-  (`src/state/trackerStore.js#stillGone`, `check-sync`).
 
 ### Left for good reasons
 
@@ -294,10 +282,30 @@ meets it:
 
 ## 2. Mended
 
-On 25 and 26 December 2026, but for the first four sections (three of 31
-December, one of 28 December). *Both*: mended in both apps.
+On 25 and 26 December 2026, but for the first five sections (one of 1 January
+2027, three of 31 December, one of 28 December). *Both*: mended in both apps.
 *Web*: iOS never had it. A C- number is the ruling in `port/00-conventions.md`
 §7 that says what holds now.
+
+### A private part made elsewhere during a load, 1 January 2027
+
+*Both*, in `src/state/trackerStore.js#stillGone` (the web, #212) and
+`PartBackstop.stillGone` with `TrackerStore+Load.swift` (the app, the same
+day, on a Mac):
+
+- AY. A private part made on another device while this one reads was deleted.
+  A load reads the parts after the trackers and folders they name. A form with
+  a private column and its first row, or an area with a private tracker, made
+  elsewhere in between had its part read and not its tracker or folder, and
+  the load's sweep deleted the part as one whose tracker is gone: the private
+  value, or the area's private trackers and order, was lost. Run, in both: the
+  web's `check-sync`, and the app's `LoadSettlesTests.madeElsewhereWhileThisOneReads`,
+  which fails with the old sweep put back (the row comes back without its
+  part). Now such a part is left out of what the screens read at once, and
+  deleted only when a load begun after the one that found it so finds it so
+  again; one no longer found so is forgotten. So a part whose tracker really
+  is gone goes at the second whole load, not the first (02 §1.1, §2.5).
+  Checks: `check-sync`; `PartBackstopTests.stillGone`, `LoadSettlesTests`.
 
 ### A challenge's window inside one month, 31 December
 

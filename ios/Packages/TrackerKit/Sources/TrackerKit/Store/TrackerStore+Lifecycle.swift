@@ -162,6 +162,8 @@ public extension TrackerStore {
         partsDropped = []
         partsSwept = []
         folderPartsSwept = []
+        strayParts = [:]
+        strayFolderParts = [:]
         areasDeletedHere = []
         areaPartsTaken = [:]
         deletedRows = []
