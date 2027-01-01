@@ -1,7 +1,7 @@
-import { defineConfig } from 'vite'
+import { defineConfig, transformWithEsbuild } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
@@ -118,6 +118,39 @@ function entryAsBuilt(entries) {
   return { manifest: entries.map((e) => (e.url === 'app.js' ? { ...e, integrity: sha() } : e)), warnings: [] }
 }
 
+// The service worker, in one file. Workbox writes it (`workbox`, below), and what
+// the app adds goes in at its top, in this order, each in a scope of its own:
+// plain scripts in public/. They could be imported (importScripts), as Workbox's
+// own code can, but a browser looks for a new worker by asking for it and then
+// for each thing it imports, one after another, and every launch waits for that
+// (utils/updateGate.js): one file is one round trip. `thisBuild` is for
+// sw-install.js: the page's stamp, and the list of files, which is the one
+// Workbox is given and not a copy of it.
+const WORKER_PARTS = ['sw-push.js', 'sw-install.js']
+function oneWorker() {
+  return {
+    name: 'one-worker',
+    apply: 'build',
+    enforce: 'post',
+    closeBundle: {
+      order: 'post',
+      sequential: true,
+      async handler(error) {
+        if (error) return
+        const file = resolve(outDir, 'sw.js')
+        const worker = readFileSync(file, 'utf8')
+        const LIST = '[{url:"'
+        if (worker.split(LIST).length !== 2) throw new Error('one-worker: no list of files in sw.js')
+        const stamp = /<meta name="app-build" content="([^"]+)"/.exec(readFileSync(resolve(outDir, 'index.html'), 'utf8'))?.[1]
+        if (!stamp) throw new Error('one-worker: index.html has no stamp')
+        const parts = WORKER_PARTS.map((name) => `(function(){${readFileSync(resolve('public', name), 'utf8')}\n})();`)
+        const { code } = await transformWithEsbuild(`self.thisBuild=${JSON.stringify({ stamp })};\n${parts.join('\n')}`, 'sw-parts.js', { minify: true, legalComments: 'none' })
+        writeFileSync(file, code + worker.replace(LIST, () => `self.thisBuild.files=${LIST}`))
+      },
+    },
+  }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   define: {
@@ -127,7 +160,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         // What one changed file costs everyone who has the app: they fetch
-        // every renamed file again, one after another, behind the boot screen
+        // every renamed file again, a few at a time, behind the boot screen
         // (utils/updateGate.js). Nearly every chunk imports the entry, so the
         // entry keeps one name, or any change renames them all. At the root,
         // never under assets/: vite-plugin-pwa takes a name there for a
@@ -192,9 +225,10 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-        // Check-in reminders (P6.3): the push and notificationclick handlers,
-        // a plain script in public/ the generated worker imports.
-        importScripts: ['sw-push.js'],
+        // Workbox's own code goes in sw.js too, and the app's parts, which
+        // oneWorker puts there, are no files for it to keep.
+        inlineWorkboxRuntime: true,
+        globIgnores: ['**/node_modules/**/*', ...WORKER_PARTS],
         // The web fonts are self-hosted (src/ui/fonts.css, @fontsource): their
         // woff2 files are build assets, so the precache glob above already
         // carries them and the type works offline with no runtime caching.
@@ -206,6 +240,7 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/s(?:[?#]|$)/, /^\/api\//],
       },
     }),
+    oneWorker(),
   ],
   server: { port: 3000, host: true },
   preview: { port: 3000 },

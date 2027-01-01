@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Checks what a deploy costs the people who already have the app. They fetch
-// every file whose precache entry changed, one after another, behind the boot
-// screen (utils/updateGate.js), so a build must not change a file it has no
-// reason to.
+// every file whose precache entry changed, behind the boot screen
+// (utils/updateGate.js), so a build must not change a file it has no reason to.
 //
 //   vite.config.js    builds into a temp folder, never into dist/: the same
 //                     code with another commit and time is the same files but
@@ -16,6 +15,12 @@
 //                     And the line it writes into index.html: the landing's
 //                     own files, asked for at / with nobody signed in and
 //                     nowhere else
+//   sw.js             the worker that build wrote, run over a pretend browser:
+//                     an update asks for its files six at a time and keeps
+//                     what a first install, one at a time, would have; any
+//                     answer that isn't this build's file fails the whole
+//                     install, and the next one asks only for the rest; and
+//                     what it answers, and what it leaves to the network
 //   versionService.js getVersionInfo reads the commit and the time out of the
 //                     page that build wrote
 //   skip-build.sh     through vercel.json's ignoreCommand as Vercel runs it,
@@ -31,6 +36,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import vm from 'node:vm'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const TMP = mkdtempSync(path.join(os.tmpdir(), 'check-build-'))
@@ -280,6 +286,228 @@ await group('an edit to one screen', () => {
   const rest = diff.filter((f) => !['app.js', 'index.html'].includes(f) && !/^assets\/Achievements-[\w-]{8}\.js$/.test(f))
   ok(three.files.size === one.files.size && diff.length === 3 && !rest.length, `is three files to fetch of ${three.precache.size}, the page, the entry and the screen: ${diff.length}, ${(rest.length ? rest : diff).slice(0, 4)}`)
   ok(!unseen(one, three).length && !unseen(one, two).length, `and the worker is told of each: ${unseen(one, three)}`)
+})
+
+/* -------------------------------------------------------------- the worker */
+
+const SITE = 'https://app.example'
+const PRECACHE = `workbox-precache-v2-${SITE}/`
+const typeOf = (f) => ({ js: 'text/javascript', html: 'text/html; charset=utf-8', css: 'text/css', svg: 'image/svg+xml' })[f.split('.').pop()] || 'application/octet-stream'
+class FetchEvent {}
+/** A browser's takes an address from where the worker is. */
+class SiteRequest extends Request {
+  constructor(input, init) {
+    super(typeof input === 'string' ? new URL(input, SITE) : input, init)
+  }
+}
+const tick = (n = 1) => new Promise((done) => (n > 1 ? setImmediate(() => tick(n - 1).then(done)) : setImmediate(done)))
+
+/** A browser's Cache Storage, as far as the worker goes. Bodies are read whole before anything is kept. */
+function cacheStorage() {
+  const all = new Map() // name -> Map(address -> { status, headers, body })
+  const href = (r) => new URL(typeof r === 'string' ? r : r.url, SITE).href
+  const store = { all, full: null }
+  const open = async (name) => {
+    if (!all.has(name)) all.set(name, new Map())
+    const at = all.get(name)
+    return {
+      keys: async () => [...at.keys()].map((url) => new Request(url)),
+      match: async (r) => {
+        const held = at.get(href(r))
+        return held && new Response(held.body, held)
+      },
+      put: async (r, res) => {
+        const body = Buffer.from(await res.arrayBuffer())
+        if (store.full?.(href(r))) throw new DOMException('no room', 'QuotaExceededError')
+        at.set(href(r), { status: res.status, headers: [...res.headers], body })
+      },
+      delete: async (r) => at.delete(href(r)),
+    }
+  }
+  return Object.assign(store, { open, keys: async () => [...all.keys()], has: async (n) => all.has(n), delete: async (n) => all.delete(n), match: async (r) => (await Promise.all([...all.keys()].map((n) => open(n).then((c) => c.match(r))))).find(Boolean) })
+}
+
+/**
+ * The worker of `built`, in a browser whose caches are `caches` and where
+ * another is `active` (an update) or none is (a first install). `over(file)`
+ * answers for the server: undefined for the file as built, or `{ status,
+ * type, body, redirected, error, never }`.
+ */
+function workerOf(built, { caches = cacheStorage(), active = true, over = () => undefined } = {}) {
+  const heard = {}
+  const out = { caches, asked: [], most: 0, skipped: 0, heard }
+  let now = 0
+  const ask = async (request, init) => {
+    const r = typeof request === 'string' ? new Request(new URL(request, SITE), init) : request
+    const url = new URL(r.url)
+    const file = url.pathname.slice(1)
+    out.asked.push({ file, url: r.url, cache: r.cache, credentials: r.credentials, integrity: r.integrity })
+    out.most = Math.max(out.most, ++now)
+    try {
+      await tick(8)
+      const said = over(file) || {}
+      if (said.never) return await new Promise(() => {})
+      if (said.error) throw new TypeError('Failed to fetch')
+      const body = said.body ?? readFileSync(path.join(built.dir, file))
+      const sha = `sha384-${createHash('sha384').update(body).digest('base64')}`
+      if (r.integrity && r.integrity !== sha) throw new TypeError('Failed to fetch')
+      const res = new Response(body, { status: said.status || 200, headers: { 'content-type': said.type || typeOf(file) } })
+      return Object.defineProperty(res, 'redirected', { value: !!said.redirected })
+    } finally {
+      now--
+    }
+  }
+  const self = vm.createContext({
+    console, Error, URL, Request: SiteRequest, Response, Headers, FetchEvent, Blob, TextEncoder, TextDecoder, MessageChannel, AbortController, crypto: globalThis.crypto, performance, setTimeout, clearTimeout, queueMicrotask,
+    location: new URL('/sw.js', SITE),
+    registration: { scope: `${SITE}/`, active: active ? {} : null, showNotification: async (title, o) => void (out.shown = { title, ...o }) },
+    clients: { claim: async () => {}, matchAll: async () => [], openWindow: async (u) => (out.opened = u) },
+    caches,
+    fetch: ask,
+    importScripts: () => (out.imported = true),
+    skipWaiting: async () => void out.skipped++,
+    addEventListener: (type, fn) => (heard[type] ||= []).push(fn),
+  })
+  self.self = self
+  vm.runInContext(readFileSync(path.join(built.dir, 'sw.js'), 'utf8'), self)
+  /** An event, and everything it is made to wait for. Resolves what it was answered with. */
+  const fire = async (type, more = {}) => {
+    const waits = []
+    let answer
+    const event = Object.assign(new FetchEvent(), { type, waitUntil: (p) => void waits.push(p), respondWith: (p) => void (answer = Promise.resolve(p)), ...more })
+    for (const fn of heard[type] || []) fn(event)
+    for (let i = 0; i < waits.length; i++) await waits[i]
+    return answer
+  }
+  const installs = () => fire('install').then(() => true, () => false)
+  /** What the cache holds: address -> the hash of its body. */
+  const kept = () => new Map([...(caches.all.get(PRECACHE) || [])].map(([url, v]) => [url, hash(v.body)]))
+  return Object.assign(out, { self, ask, fire, installs, kept })
+}
+const text = (m) => [...m].map((x) => x.join(' ')).sort().join('\n')
+
+await group('the worker, in a first install', async () => {
+  const w = workerOf(one, { active: false })
+  ok(await w.installs(), 'installs')
+  ok(w.most === 1 && w.asked.length === one.precache.size, `asks for one file at a time, each once: ${w.most} at most, ${w.asked.length} of ${one.precache.size}`)
+  ok(w.kept().size === one.precache.size && !w.imported, 'keeps them all, and is one file itself')
+  ok(w.self.fetch === w.ask, 'and the browser’s own fetch is never touched')
+})
+
+// A device that has `one`, and what it is left with when `next` installs over it.
+const device = async () => {
+  const w = workerOf(one, { active: false })
+  await w.installs()
+  await w.fire('activate')
+  return w.caches
+}
+const whole = workerOf(three, { active: false })
+await whole.installs()
+const WHOLE = text(whole.kept())
+
+await group('the worker, in an update', async () => {
+  const caches = await device()
+  let w = workerOf(three, { caches })
+  ok((await w.installs()) && w.asked.map((a) => a.file).sort().join() === fetched(one, three).join(), `asks for what changed and nothing else: ${w.asked.map((a) => a.file)}`)
+  await w.fire('activate')
+  ok(text(w.kept()) === WHOLE, 'and has, once it has taken over, what a first install of it has')
+  ok(w.self.fetch === w.ask, 'the browser’s own fetch put back')
+
+  w = workerOf(three)
+  ok(await w.installs(), 'with everything to fetch it installs')
+  ok(w.most >= 6 && w.most <= 7, `six ahead of the one being kept: ${w.most} at once`)
+  ok(text(w.kept()) === WHOLE, 'the same files under the same names as one at a time')
+  const how = (l) => l.map((a) => [a.url, a.cache, a.credentials, a.integrity].join(' ')).join('\n')
+  ok(how(w.asked) === how(whole.asked), 'asked for in the same order and the same way')
+  ok(w.asked.filter((a) => a.integrity).length === 1, 'the entry with its hash')
+
+  w = workerOf(three, { caches: w.caches })
+  ok((await w.installs()) && !w.asked.length && w.self.fetch === w.ask, 'with nothing to fetch it asks for nothing')
+  ok((await workerOf(one, { caches: await device() }).installs()) && (await workerOf(one, { caches }).installs()), 'the build before, put back, installs over it too')
+})
+
+await group('the worker, when a file of an update isn’t what it should be', async () => {
+  const other = [...three.precache.keys()].find((f) => /^assets\/.*\.js$/.test(f) && fetched(one, three).includes(f))
+  const html = three.page
+  const CASES = {
+    'a missing file': [other, { status: 404, type: 'text/plain', body: 'no' }],
+    'a server’s error': ['index.html', { status: 500 }],
+    'the app’s page in place of a script': [other, { type: 'text/html; charset=utf-8', body: html }],
+    'the app’s page in place of the entry': ['app.js', { type: 'text/html; charset=utf-8', body: html }],
+    'another build’s entry': ['app.js', { body: 'globalThis.other = 1' }],
+    'another build’s page': ['index.html', { body: two.page }],
+    'a page that is no build’s': ['index.html', { body: '<!doctype html><title>Sign in to the Wi-Fi</title>' }],
+    'an answer from another address': [other, { redirected: true }],
+    'an empty answer': [other, { status: 204, body: null }],
+    'no answer': [other, { error: true }],
+  }
+  for (const [what, [file, answer]] of Object.entries(CASES)) {
+    const caches = await device()
+    const before = workerOf(one, { caches }).kept()
+    let w = workerOf(three, { caches, over: (f) => (f === file ? answer : undefined) })
+    ok(!(await w.installs()), `${what} fails the install`)
+    const after = w.kept()
+    ok([...before].every(([url, h]) => after.get(url) === h), `${what}: the build in use is whole`)
+    ok([...after].every(([url, h]) => before.has(url) || whole.kept().get(url) === h) && ![...after.keys()].some((u) => u.startsWith(`${SITE}/${file}`) && !before.has(u)), `${what}: nothing kept that isn’t the new build’s own`)
+    const first = w.asked.length
+    w = workerOf(three, { caches })
+    const again = await w.installs()
+    await w.fire('activate')
+    ok(again && w.asked.length <= first && text(w.kept()) === WHOLE, `${what}: the next one is whole (${w.asked.length} files)`)
+  }
+  // No room for the third file; then a page or a worker gone half way through.
+  const full = cacheStorage()
+  full.full = () => (full.all.get(PRECACHE)?.size || 0) >= 3
+  let w = workerOf(three, { caches: full })
+  const roomless = await w.installs()
+  ok(!roomless && w.kept().size === 3, `no room fails it, with ${w.kept().size} kept`)
+  full.full = null
+  w = workerOf(three, { caches: full })
+  ok((await w.installs()) && w.asked.length === three.precache.size - 3 && text(w.kept()) === WHOLE, `and the next asks for the rest: ${w.asked.length}`)
+  const caches = cacheStorage()
+  let n = 0
+  w = workerOf(three, { caches, over: () => (++n > 40 ? { never: true } : undefined) })
+  let settled = false
+  w.installs().then(() => (settled = true))
+  for (let held = -1; held !== w.kept().size; await new Promise((done) => setTimeout(done, 300))) held = w.kept().size
+  const held = w.kept().size
+  ok(!settled && held > 30 && held <= 40, `one that is stopped has whole files and no more: ${held}`)
+  w = workerOf(three, { caches })
+  ok((await w.installs()) && w.asked.length === three.precache.size - held && text(w.kept()) === WHOLE, `and the next goes on from there: ${w.asked.length}`)
+})
+
+await group('what the worker answers', async () => {
+  const w = workerOf(three, { caches: await device() })
+  await w.installs()
+  await w.fire('activate')
+  w.asked.length = 0
+  /** What a request is answered with: a body, or null where the worker leaves it to the browser. */
+  const get = async (url, more = {}) => {
+    const request = { url: new URL(url, SITE).href, method: 'GET', mode: 'no-cors', destination: '', headers: new Headers(), ...more }
+    const res = await w.fire('fetch', { request })
+    return res ? await (await res).text() : null
+  }
+  const go = (url) => get(url, { mode: 'navigate', destination: 'document' })
+  for (const url of ['/', '/trackers', '/check-in/evening?x=1', '/profile/mira.example', '/signin', '/settings?support=thanks', '/apis']) ok((await go(url)) === three.page, `${url} is the app`)
+  for (const url of ['/s', '/s?title=A&to=%2Ftrackers', '/api/og?path=/', '/api/share']) ok((await go(url)) === null, `${url} goes to the server`)
+  ok((await get('/app.js')) === readFileSync(path.join(three.dir, 'app.js'), 'utf8'), 'the entry comes from the cache')
+  for (const [url, more] of [
+    ['https://backend.example/oauth/session', {}],
+    ['https://index.example/rest/v1/x', {}],
+    ['https://host.example/xrpc/com.atproto.repo.listRecords?repo=did:plc:x', {}],
+    ['/api/og?path=/', { destination: 'image' }],
+    ['/trackers', { method: 'POST' }],
+  ]) ok((await get(url, more)) === null, `${more.method || 'GET'} ${url} is left alone`)
+  ok(!w.asked.length, 'with nothing asked of the network')
+
+  await w.fire('push', { data: { json: () => ({ title: 'Time for your evening check-in', url: '/check-in/evening', tag: 'evening' }) } })
+  ok(w.shown?.title === 'Time for your evening check-in' && w.shown.data.url === '/check-in/evening' && w.shown.tag === 'evening', 'a push is shown')
+  await w.fire('notificationclick', { notification: { close: () => {}, data: w.shown?.data } })
+  ok(w.opened === `${SITE}/check-in/evening`, `and pressed, opens the check-in: ${w.opened}`)
+  ok(w.heard.pushsubscriptionchange?.length === 1, 'a subscription that changes is heard of')
+  const before = w.skipped
+  await w.fire('message', { data: { type: 'SKIP_WAITING' } })
+  ok(before === 1 && w.skipped === 2, `and it takes over when asked: ${before}, ${w.skipped}`)
 })
 
 await group('getVersionInfo', async () => {

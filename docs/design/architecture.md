@@ -217,7 +217,9 @@ pre-paint script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
 `constants/app.js`), `vite.config.js` (also the PWA manifest),
 `ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg` and the PNG
 icons, all written by `scripts/icons/render-icons.mjs` from the mark's one
-drawing, `src/ui/brandMark.js`, and `sw-push.js`), `brand/` (the brand kit
+drawing, `src/ui/brandMark.js`, and `sw-push.js` and `sw-install.js`, the
+app's parts of the service worker, which `vite.config.js`'s `oneWorker` plugin
+puts into `sw.js`), `brand/` (the brand kit
 for use outside the app: icons, profile pictures and banners, written by
 `scripts/brand/render-brand.mjs`; `brand/README.md`) and three Vercel
 functions, `api/og.js` (a link preview's card), `api/page.js` (the shell with

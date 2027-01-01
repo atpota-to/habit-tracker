@@ -2451,9 +2451,13 @@ with the legacy CSS.
 - The fonts are self-hosted (`ui/fonts.css`, `@fontsource`): the `.woff2`
   files are build assets in the precache, so the type works offline with no
   runtime caching.
-- `public/sw-push.js` (the reminders' push and notificationclick handlers, and
-  the message that lets a waiting build in) is imported by the generated worker
-  (`importScripts`).
+- The worker is one file, `sw.js`: Workbox's code, and ahead of it the app's
+  own parts, which the build puts there (`vite.config.js`, `oneWorker`):
+  `public/sw-push.js` (the reminders' push and notificationclick handlers, and
+  the message that lets a waiting build in) and `public/sw-install.js` (an
+  update's files asked for six at a time). Nothing is imported
+  (`importScripts`), because a browser looking for a new worker asks for each
+  imported file after the one before, at every launch.
 - The build's files under `/assets/` have their hash in their name.
   `vercel.json` keeps them out of the rule that answers every other address
   with `index.html`, so one that is gone is a 404: a page open since before a
@@ -2485,8 +2489,14 @@ with the legacy CSS.
   minute of a reload it made (sessionStorage `tracker-update-reload`), and it
   is sealed once the app is drawn. A download that outlasts the budget draws
   the old build and `deferNextUpdate()` makes that update wait like a busy
-  one. Workbox precaches one file at a time, so the hold is about a round
-  trip per file a deploy changed. Two output options keep those few
+  one. Workbox alone precaches one file at a time, a round trip for each file
+  a deploy changed; in an update `public/sw-install.js` asks for the next six
+  while Workbox keeps the one before, and holds each answer to being this
+  build's file, the page by its `app-build` stamp, since they no longer come
+  in order. Workbox is still the only one that writes to the cache: one bad
+  answer fails the whole install, and the next one fetches only what is
+  missing. A first install is still one at a time, beside the page that is
+  loading. Two output options keep the files to fetch few
   (`vite.config.js`): the entry is always `/app.js`, so a change to it
   renames nothing that imports it, and exports keep their own names, so a new
   one doesn't rename the rest. The entry sits at the root, outside `assets/`,
