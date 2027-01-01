@@ -2393,10 +2393,13 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
     sw = new Container()
     sw.reg.onUpdate = () => new Promise(() => {})
     e = early(sw)
-    await wait(T.CHECK_MS / 2)
+    const { CHECK_MS } = T
+    T.CHECK_MS = 300 // room either way: 60 ms after the gate starts, or 310
+    await wait(250)
     begin({ sw, early: e })
-    await wait(T.CHECK_MS / 2 + T.FOUND_GRACE_MS + 8)
+    await wait(180)
     ok(st() === 'clear', 'one that never answers is given CHECK_MS from when it was asked')
+    T.CHECK_MS = CHECK_MS
 
     sw = new Container()
     sw.reg.onUpdate = () => Promise.reject(new TypeError('Failed to fetch'))
