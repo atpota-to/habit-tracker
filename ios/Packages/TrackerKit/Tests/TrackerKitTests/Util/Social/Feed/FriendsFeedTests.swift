@@ -220,8 +220,8 @@ import Testing
         #expect(!F.cardWords(nil, now: B.NOW, cal: B.cal, locale: B.us, viewer: B.metric).shown)
     }
 
-    /// Written at their day's noon in UTC, with no time of their own: a card of
-    /// automatic figures says its day, never a clock.
+    /// Written at their day's noon in UTC, with no time of their own, and none
+    /// from the index: a card of automatic figures says its day, never a clock.
     @Test func automaticFigures() throws {
         func songs(_ date: String, _ createdAt: String? = nil, startedAt: String? = nil) -> FeedItem {
             var item = B.row(40, B.mira, "Songs", "plum", inputMethod: "counter", value: 3, at: createdAt ?? "\(date)T12:00:00.000Z")
