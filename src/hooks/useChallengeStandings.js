@@ -6,7 +6,7 @@
 // owns the dark state, and which a challenge's page begins with its record
 // (`beginChallengeReads`); names come from Bluesky.
 //
-//   const { rows, of, place, configured, loading, measure, answered, failed, retry } = useChallengeStandings(challenge, { enabled, blocked, myDid })
+//   const { rows, of, place, configured, loading, measure, answered, failed, retry } = useChallengeStandings(challenge, { enabled, blocks, myDid })
 //   rows: [{ did, handle, name, current }]   current is a real number (km, days, entries);
 //         a record number, so a measured challenge's is in its base unit
 //         (metres), converted only where it prints (utils/groups.js#fmtFor)
@@ -18,6 +18,8 @@
 //   failed: it is set up but the read didn't come back (offline, or the
 //           AppView not answering); `retry()` reads it again, and so does
 //           the device coming back online
+//   blocks: who to leave out (hooks/useChallengeBlocks): until it is known
+//           the board is loading, and has failed when that read has
 //
 // It reads only where the view measures what this app scores you by
 // (utils/groups.js#boardMeasure): a reach that adds up as the window's total,
@@ -42,7 +44,7 @@ import { markAppViewLive } from './useFriendsAppView.js'
 
 const NONE = { rows: [], of: 0, place: null }
 
-export function useChallengeStandings(challenge, { enabled = true, blocked = null, myDid = null } = {}) {
+export function useChallengeStandings(challenge, { enabled = true, blocks = null, myDid = null } = {}) {
   const uri = challenge?.uri || null
   const v = challenge?.value || null
   const measure = boardMeasure(v)
@@ -94,7 +96,17 @@ export function useChallengeStandings(challenge, { enabled = true, blocked = nul
     // The figures depend on the substrate, goal and scale, which never change after create.
   }, [on, uri, nonce, myDid]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const blocked = blocks?.blocked
   const rows = useMemo(() => (blocked && blocked.size ? state.rows.filter((r) => !blocked.has(r.did)) : state.rows), [state.rows, blocked])
+  const askAgain = blocks?.retry
+  const retryAll = useCallback(() => {
+    askAgain?.()
+    retry()
+  }, [askAgain, retry])
+  // Nobody is on a board until it is known who blocked you (hooks/useChallengeBlocks).
+  if (on && blocks && !blocks.known) {
+    return { ...NONE, loading: state.loading || blocks.busy || !blocks.failed, configured: true, measure, answered: false, failed: blocks.failed || state.failed, retry: retryAll }
+  }
   // The people left out stand among the ones read, so before anyone past them.
   const hidden = state.rows.length - rows.length
   return { rows, of: state.of - hidden, place: state.place == null ? null : state.place - hidden, loading: state.loading, configured: challengeReadsConfigured(), measure: on ? measure : null, answered: on && state.answered, failed: on && state.failed, retry }

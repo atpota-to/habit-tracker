@@ -101,6 +101,7 @@ const { PostgrestClient } = await import('@supabase/postgrest-js')
 const { canEngage } = await import('../src/utils/engagement.js')
 const { remoteReadFailure } = await import('../src/utils/trackerPage.js')
 const { trackerTile } = await import('../src/utils/friendsProfile.js')
+const { entriesFromItems } = await import('../src/utils/feedItem.js')
 const { challengeEntries, featuredChallenge, featuredFromDiscovery, featuredKicker, featuredLine, firstName } = await import('../src/utils/friendsGroups.js')
 const { CHALLENGE_SUBSTRATES } = await import('../src/utils/challenge.js')
 const { rankLine } = await import('../src/utils/homeModel.js')
@@ -411,7 +412,7 @@ await check('today (D1, D11, DD5): Mira 20:06 to 20:12, Sam 19:10 to 19:15, Jona
   const { data } = await from('trackerapp_entry_records')
     .select('*')
     .eq('visibility', 'public')
-    .or('backfill.is.null,backfill.eq.false')
+    .eq('backfill', false)
     .in('did', followees)
     .gte('entry_date', '2026-10-17')
     .order('indexed_at', { ascending: false })
@@ -496,6 +497,41 @@ await check("HIDDEN: All, Following and Mira's profile never show her unlisted M
   eq([...new Set(data.map((e) => `${e.did === MIRA ? 'mira' : e.did === BLOCKER ? 'blocker' : 'blocked-one'} ${e.visibility}`))].sort(), ['blocked-one public', 'blocker public', 'mira unlisted'])
 })
 
+// The cursor in PostgREST's own words, through the real client: what follows
+// an entry in the feeds' order, its address in quotes.
+await check('All, seven at a time, is All: every check-in once and in order', async () => {
+  const load = (limit, before) => feed.loadGlobalFeed({ viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit, before })
+  const whole = (await load(500)).map((i) => i.uri)
+  ok(whole.length > 60, `${whole.length} check-ins`)
+  const paged = []
+  let before = null
+  do {
+    const page = await load(7, before)
+    paged.push(...page.map((i) => i.uri))
+    before = page.length === 7 ? page[6] : null
+  } while (before)
+  eq(paged, whole)
+})
+
+await check('a profile’s tiles say from their own light read what the cards’ entries say', async () => {
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
+  let tiles = 0
+  for (const who of Object.keys(social.repos)) {
+    const from = { did: who, viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS }
+    const cards = entriesFromItems(await feed.loadUserFeed({ ...from, limit: 500 }))
+    const light = await feed.loadRecentEntries({ ...from, since: +monday })
+    const recent = entriesFromItems(light.items)
+    for (const row of await feed.loadPublicTrackers(who)) {
+      // A note quoted may be older than the week; a figure is this week's.
+      const of = (by) => (by[row.uri] || []).filter((e) => (row.kind === 'list' && !light.partial) || e.value.date >= dateKey(monday))
+      if (row.kind === 'list' && !recent[row.uri]) continue
+      eq(trackerTile(row, of(recent), now), trackerTile(row, of(cards), now), `${who} ${row.name}`)
+      tiles++
+    }
+  }
+  ok(tiles > 30, `${tiles} tiles`)
+})
+
 // D-38 (sql/033): Mira takes Run off her profile. Its public check-ins are
 // still in the index as they were written, and none shows anywhere.
 await check("a tracker taken off its owner's profile takes its old check-ins out of the feeds and the profile; put back, they return", async () => {
@@ -507,20 +543,21 @@ await check("a tracker taken off its owner's profile takes its old check-ins out
       await feed.loadGlobalFeed({ viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 60 }),
       (await feed.loadFollowingFeed({ did: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 60 })).items,
       await feed.loadUserFeed({ did: MIRA, viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 60 }),
+      (await feed.loadRecentEntries({ did: MIRA, since: 0, viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS })).items.map((i) => ({ ...i, actorDid: MIRA })),
     ]
     return got.map((items) => [items.filter((i) => i.trackerUri === run.uri).length > 0, items.some((i) => i.actorDid === MIRA)])
   }
-  eq(await seen(), [[true, true], [true, true], [true, true]], 'before')
+  eq(await seen(), [[true, true], [true, true], [true, true], [true, true]], 'before')
   const off = { ...social, repos: { ...social.repos, [MIRA]: Object.fromEntries(Object.entries(social.repos[MIRA]).map(([nsid, rows]) => [nsid, rows.map((r) => (r.uri === run.uri ? { ...r, value: { ...r.value, visibility: 'unlisted' } } : r))])) } }
   const offAv = A.buildAppView(off, { warn: (m) => warnings.push(m) })
   ok(offAv.tables.get('trackerapp_entry_records').some((e) => e.tracker_uri === run.uri && e.visibility === 'public'), 'its check-ins still say public')
   fakesOverride = { av: offAv, net }
   try {
-    eq(await seen(), [[false, true], [false, true], [false, true]], 'off her profile: Run is gone, the rest of hers stays')
+    eq(await seen(), [[false, true], [false, true], [false, true], [false, true]], 'off her profile: Run is gone, the rest of hers stays')
   } finally {
     fakesOverride = null
   }
-  eq(await seen(), [[true, true], [true, true], [true, true]], 'and back')
+  eq(await seen(), [[true, true], [true, true], [true, true], [true, true]], 'and back')
 })
 
 // A stranger (signed out, P6.19): no viewer, so nobody's blocks are theirs.

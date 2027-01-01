@@ -4014,7 +4014,9 @@ What the research could not confirm without Xcode, and what the build found:
     four, and 30 that `main` brought and this change has no part in, all in `LexiconFixtureTests` and
     `LensRoundTripTests`. 13 are about `precision`, the key the web's D-54 added to the number and dataset lexicons
     with no Swift beside it (I-155; that session's entry above says nothing was compiled or run), and 17 about
-    `tile`, the key the web's D-58 added to the six tracker lexicons the same way (I-159). Whoever takes I-155 or
+    `tile`, the key the web's D-58 added to the six tracker lexicons the same way (I-159). `main` was merged in twice
+    more after that (a friend's card as one sitting, finding people, speed), and the suite was not run over those:
+    the run begun over the third was stopped when the fourth arrived. Whoever takes I-155 or
     I-159 up mends them: the lens needs `precision` on a number tracker and on a form's `#field` with its
     `#precision` def, and `tile` on every tracker with its list of values.
   - **First on a Mac:** build the app, run `FirstRunViewModelTests`, `NewTrackerViewModelTests`, `ChoosingTests`,

@@ -1484,7 +1484,7 @@ export { React, renderToString }
         ok(got.activityGiven.item === miraItem, 'a given row is used as it is')
         ok(got.me.isMe && got.me.handle === 'alex.test' && got.me.followingCount === 1 && same(got.me.countsKnown, { followers: false, following: true }), 'your profile: your follows count, and only that is known while the AppView is dark')
         ok(got.me.name === 'Alex R' && got.me.effective.description === 'Runs slowly.', 'your custom profile wins')
-        ok(!got.them.isMe && got.them.handle === 'mira.test' && got.them.name === `${MIRA.slice(0, 18)}…` && same(got.them.feed, []), 'someone else’s, before the reads land')
+        ok(!got.them.isMe && got.them.handle === 'mira.test' && got.them.name === 'Mira' && same(got.them.feed, []) && Object.values(got.them.waiting).every(Boolean), 'someone else’s, before the reads land: what the opener knew, and every part waiting')
         ok(got.blocked.blocked && !got.me.blocked, 'blocked')
         ok(same(got.profiles, []), 'useProfiles with nobody')
         ok(got.draft.displayName === 'Alex R' && got.draft.description === 'Runs slowly.' && got.draft.dirty === false && got.draft.avatar.url === 'https://x/me.jpg' && got.draft.banner.url === null && got.draft.hasBsky === false, 'useProfileDraft seeds from the record')

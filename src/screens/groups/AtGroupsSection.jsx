@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Avatar, Button, Card, Field, List, ListRow, Loading, ResponsiveSheet, Section, SkeletonText } from '../../ui'
 import { NEW_GROUP_PATH, groupPagePath } from '../../app/nav.js'
-import { loadDiscover, loadMemberCounts, refreshGroups, useGroupStore } from '../../state/groupStore.js'
+import { loadDiscover, loadMemberCounts, refreshGroups, rereadGroups, useGroupStore } from '../../state/groupStore.js'
 import { useAtGroups, useFindGroups, useGroupAvatar } from '../../hooks/useAtGroups.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { FOUND_SHOWN, cleanGroupRef, groupName, isGroupRef } from '../../utils/atgroups.js'
@@ -132,7 +132,7 @@ export default function AtGroupsSection({ desk }) {
   useEffect(() => {
     // The list is read at sign-in; opening Groups reads it again, so an
     // invite or a join from another app shows.
-    if (st.status === 'ready') refreshGroups()
+    if (st.status === 'ready') rereadGroups()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // How many are in each is asked of every member, so only here.
   useEffect(() => {

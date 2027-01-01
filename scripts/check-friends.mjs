@@ -1548,8 +1548,8 @@ check('feedEntryText reads only the schema\'s public columns', () => {
 
 check('the AppView\'s rows carry only the public columns (feedService#enrichEntries)', () => {
   const src = readFileSync(new URL('../src/services/feedService.js', import.meta.url), 'utf8')
-  ok(/fields:\s*broadcastItemFields\(t\.fields \|\| tr\.fields,\s*e\.fields \|\| e\.record\?\.fields\)/.test(src), 'enrichEntries filters a row by its tracker\'s #field[]')
-  ok(!/fields:\s*e\.fields \|\| e\.record\?\.fields/.test(src), 'and never passes a row through whole')
+  ok(/fields:\s*broadcastItemFields\(t\.fields \|\| tr\.fields,\s*e\.fields\)/.test(src), 'enrichEntries filters a row by its tracker\'s #field[]')
+  ok(!/fields:\s*e\.(fields|record)/.test(src), 'and never passes a row through whole')
   // publicValueOf, never the joined value, for anything built off your rows.
   const r = rideRow('3kride00000c1', { route: 'Canal loop', distance: 184, hr: 152 })
   ok(!publicValueOf(r).fields.some((f) => f.key === 'hr'), 'the public value has no heart rate')
@@ -1811,9 +1811,11 @@ check('routes: a card draws the first routed item (the lead first, then the newe
 
 check('routes: the AppView\'s rows carry a public route off the record, and no query names the column', () => {
   const src = readFileSync(new URL('../src/services/feedService.js', import.meta.url), 'utf8')
-  ok(/broadcastRoute\(\{ uri: t\.uri, value: tr \}, \{ value: e\.record \}\)/.test(src), 'enrichEntries reads broadcastRoute over the tracker record and the entry record')
+  ok(/broadcastRoute\(\{ uri: t\.uri, value: tr \}, \{ value: \{ route: e\.recordRoute \} \}\)/.test(src), 'enrichEntries reads broadcastRoute over the tracker record and the entry record')
   ok(/\.\.\.routeOfRow\(t, tr, e\)/.test(src), 'and spreads it only when there is one')
   for (const m of src.matchAll(/\.(select|eq|neq|or|order|in|not|is|lt|gt)\(([^)]*)\)/g)) ok(!/\broute\b/.test(m[2]), `no query names route: .${m[1]}(${m[2]})`)
+  const cols = src.match(/ENTRY_COLS =\s*'([^']*)'/)[1].split(',')
+  eq(cols.filter((c) => /route/i.test(c)), ['recordRoute:record->route'], 'a feed asks for the record’s')
   ok(!/e\.route\b/.test(src), 'never the row\'s route column (its polyline has no trimmed beside it)')
 })
 
