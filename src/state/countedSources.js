@@ -74,23 +74,23 @@ export function forgetNotes(did) {
   } catch {}
 }
 
+/** Where the days a time falls on are counted from. */
+export const zoneHere = () => `${Intl.DateTimeFormat().resolvedOptions().timeZone} ${new Date().getTimezoneOffset()}`
+
 /**
  * What counting a source for `tracker` is made of besides its records: the
- * whole connection, the precision, where the days a time falls on are counted
- * from, and the days it holds now. Put into words before anything is waited
- * for.
+ * whole connection, the precision, where its days are counted from, and the
+ * days it holds now. Put into words before anything is waited for.
  */
 export function trackerMark(tracker, entries) {
   const { connection, scale } = tracker.value
-  const now = new Date()
   return deterministicRkey(
     JSON.stringify([
       COUNTED_AS,
       connection,
       scale || 0,
       localDateOf(connection.connectedAt) || todayLocalDate(),
-      Intl.DateTimeFormat().resolvedOptions().timeZone,
-      now.getTimezoneOffset(),
+      zoneHere(),
       (entries || []).map(({ value }) => [value?.date, value?.value, !!value?.auto]),
     ]),
   )

@@ -1083,6 +1083,29 @@ check('…and somebody who logs while it is read has it read twice, not every ti
   d.close()
 })
 
+check('…nor are days counted in the time zone a device has just left noted as those of the one it is in', async () => {
+  const { w, d, uri, reads, load, launch, calm } = await longSource()
+  await launch()
+  await calm('to begin with')
+  plays(w.host, ['2026-10-18'], 1)
+  // It is there by the time what that wants is queued: a third of each day's plays are on the next.
+  const there = { ...full, '2026-10-10': 20, '2026-10-18': 31, '2026-10-19': 10 }
+  d.idb.done = (name, keys) => {
+    if (name !== COPY && keys.length) process.env.TZ = 'Asia/Tokyo'
+  }
+  try {
+    await load()
+    eq(process.env.TZ, 'Asia/Tokyo')
+    d.idb.done = null
+    reads()
+    await load()
+    eq([reads(), d.days(uri)], [3, there])
+  } finally {
+    process.env.TZ = 'Europe/London'
+  }
+  d.close()
+})
+
 check('…and a host slow to say where a source stands holds up no import, and the days it brought in are seen', async () => {
   const { w, d, uri, reads, launch, load, calm } = await longSource()
   plays(w.host, ['2026-10-09'], 4)

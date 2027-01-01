@@ -1665,10 +1665,12 @@ async function syncSource(collection, list) {
     const where = long ? connSvc.sourceMark(via, collection) : null
     const days = {}
     for (const t of due) {
+      const zone = sources.zoneHere()
       const wanted = toWrite(t, read)
       const res = await countIn(t, wanted).catch(() => null)
-      // Noted only once this read wants nothing more of the days it left.
-      const rest = res?.ok && !_recount.has(t.uri) ? wanted() : null
+      // Noted only once this read wants nothing more of the days it left, and
+      // they are still the days of where this device is.
+      const rest = res?.ok && !_recount.has(t.uri) && zone === sources.zoneHere() ? wanted() : null
       if (rest && !rest.puts.length && !rest.deletes.length) days[t.uri] = await sources.trackerMark(rest.now, state.entriesByTracker[t.uri])
       if (gone()) return
     }
