@@ -366,7 +366,9 @@ function workerOf(built, { caches = cacheStorage(), active = true, over = () => 
     }
   }
   const self = vm.createContext({
-    console, Error, Date: WorkerDate, URL, Request: SiteRequest, Response, Headers, FetchEvent, Blob, TextEncoder, TextDecoder, MessageChannel, AbortController, crypto: globalThis.crypto, performance, setTimeout, clearTimeout, queueMicrotask,
+    console, Error, Date: WorkerDate, URL, Request: SiteRequest, Response, Headers, FetchEvent, Blob, TextEncoder, TextDecoder, MessageChannel, AbortController, crypto: globalThis.crypto, performance, clearTimeout, queueMicrotask,
+    // A look for a new build, which the pictures take for as long as one may still be coming in, holds nothing up.
+    setTimeout: (fn, ms, ...a) => ((t) => (ms === 250 ? t.unref() : t))(setTimeout(fn, ms, ...a)),
     location: new URL('/sw.js', SITE),
     registration: { scope: `${SITE}/`, active: active ? {} : null, showNotification: async (title, o) => void (out.shown = { title, ...o }) },
     clients: { claim: async () => {}, matchAll: async () => [], openWindow: async (u) => (out.opened = u) },
@@ -552,7 +554,13 @@ await group('the pictures the worker keeps', async () => {
   }
   /** What an <img> gets: `{ status, type, text }`, 'left' where the worker leaves it to the browser, 'nothing' when it fails. */
   const look = async (w, url = at(), more = {}) => {
-    const answer = await w.fire('fetch', { request: { url, method: 'GET', headers: new Headers(more.with), ...IMG, ...more } }).then((r) => r || 'left', () => 'nothing')
+    const fire = () => w.fire('fetch', { request: { url, method: 'GET', headers: new Headers(more.with), ...IMG, ...more } }).then((r) => r || 'left', () => 'nothing')
+    let answer = await fire()
+    if (answer.status === 302 && answer.headers.get('location') === url) {
+      // The browser sent there itself: it asks the worker again, which leaves it.
+      answer = await fire()
+      if (answer === 'left') answer = await w.ask(new Request(url, { mode: 'no-cors' })).catch(() => 'nothing')
+    }
     const out = typeof answer === 'string' ? answer : { status: answer.status, type: answer.headers.get('content-type'), text: Buffer.from(await answer.arrayBuffer()).toString() }
     await w.settle()
     return out
@@ -593,7 +601,7 @@ await group('the pictures the worker keeps', async () => {
     ok(held(w).length === 1, `${what} is kept`)
   }
   w = inUse({ type: 'image/jpeg', body: photo, noCors: true })
-  ok(isShown(await look(w)) && w.asked.map((a) => a.mode).join() === 'cors,no-cors' && !held(w).length, `a host that won’t have CORS: asked as the page did, shown, and not kept: ${w.asked.map((a) => a.mode)}`)
+  ok(isShown(await look(w)) && w.asked.map((a) => a.mode).join() === 'cors,no-cors' && !held(w).length, `a host that won’t have CORS: the browser is sent there, and it is shown and not kept: ${w.asked.map((a) => a.mode)}`)
   // One that never ends, and says nothing of it.
   let sent = 0
   w = inUse((r) => ({
@@ -604,6 +612,13 @@ await group('the pictures the worker keeps', async () => {
   await w.settle()
   ok(endless.status === 200 && sent < 2.5e6 && !held(w).length, `one that never ends is read no further than what is kept: ${sent}`)
   await endless.body.cancel()
+  const gone = new AbortController()
+  w = inUse({ error: true })
+  const left = look(w, at(), { signal: gone.signal })
+  gone.abort()
+  ok((await left) === 'nothing' && w.asked.length === 1, 'one the page has gone on without is nobody’s to ask for again')
+  w.says = { type: 'image/jpeg', body: photo }
+  ok(isShown(await look(w)) && held(w).length === 1, 'and the next look at it keeps it')
 
   // Everything else goes by.
   w = inUse()
@@ -628,7 +643,25 @@ await group('the pictures the worker keeps', async () => {
   w.self.registration.waiting = {}
   const back = await Promise.race([given, new Promise((r) => setTimeout(r, 2000))])
   ok(back?.status === 302 && back.headers.get('location') === at(), `one whose host hasn’t answered is given back to the browser then: ${back?.status}`)
-  ok((await look(w)) === 'left' && w.asked.length === 1, 'and goes by this time')
+  const busy = () => Promise.race([w.settle().then(() => 'free'), new Promise((r) => setTimeout(r, 200, 'busy'))])
+  ok((await busy()) === 'busy', 'this worker has something to do until it is asked for that one again')
+  ok((await look(w)) === 'left' && w.asked.length === 1 && (await busy()) === 'free', 'and that goes by, and it has nothing more to do')
+  // One that stops half way keeps it busy just the same. The worker's own 2 s are real here.
+  for (const [what, says] of [['kept', {}], ['not kept', { headers: { 'cache-control': 'no-store' } }]]) {
+    let cut = null
+    w = inUse((r) => ({
+      type: 'image/jpeg',
+      body: new ReadableStream({ start: (c) => (c.enqueue(new Uint8Array(photo)), r.signal.addEventListener('abort', () => ((cut ??= Date.now()), c.error(r.signal.reason)))) }),
+      ...says,
+    }))
+    const half = await w.fire('fetch', { request: { url: at(), method: 'GET', headers: new Headers(), ...IMG } })
+    await new Promise((r) => setTimeout(r, 2600))
+    ok(half.status === 200 && !cut, `one that stops half way, to be ${what}, is waited for while nothing waits for this worker`)
+    w.self.registration.waiting = {}
+    const since = Date.now()
+    const ended = await Promise.race([Promise.all([half.arrayBuffer().catch(() => 'cut'), w.settle()]), new Promise((r) => setTimeout(r, 4000, ['still coming']))])
+    ok(ended[0] === 'cut' && cut - since > 1500 && !held(w).length, `and cut short once a build has waited 2 s: ${ended[0]}, ${cut && cut - since} ms`)
+  }
 
   // 30 days from when it was fetched, used or not.
   w = inUse()

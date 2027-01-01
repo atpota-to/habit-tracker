@@ -18,8 +18,9 @@
  *             taken down is gone from here by then. At most about 200 pictures
  *             or 50 MB, the ones not looked at for longest going first.
  *
- * It asks with CORS, so that it can read the answer; a host that won't have
- * that is asked again as the page did, and its picture is shown and not kept.
+ * It asks with CORS, so that it can read the answer; where a host won't have
+ * that the browser is sent there itself, as if this weren't here, and the
+ * picture is shown and not kept.
  * Nothing that goes wrong with the cache is ever the page's to notice, and with
  * no room left the whole of it goes: logs and the app come first.
  *
@@ -41,6 +42,12 @@ const MOST_BYTES = 50 * 1000 * 1000
 // How many more are kept, and how much, before they are counted again.
 const COUNT_AGAIN = 20
 const COUNT_AGAIN_BYTES = 5 * 1000 * 1000
+// How often to look for a new build waiting, and how long one waits for what is
+// still on its way.
+const LOOK_MS = 250
+const CUT_MS = 2000
+// How long one the browser was sent for itself is listened for.
+const BACK_MS = 1000
 
 const num = (res, name) => Number(res.headers.get(name)) || 0
 // A clock put back is no reason to keep one for longer.
@@ -48,27 +55,77 @@ const isOld = (fetched) => !(fetched <= Date.now() && Date.now() - fetched < KEE
 
 self.addEventListener('fetch', (event) => {
   const { request } = event
+  if (cameBack(request.url)) return
   if (request.method !== 'GET' || request.destination !== 'image' || !request.url.includes(BLOB)) return
   if (request.headers.has('range') || request.headers.has('authorization') || self.registration.waiting) return
   const { pathname, searchParams } = new URL(request.url)
   const [did, cid] = [searchParams.get('did'), searchParams.get('cid')]
-  if (pathname === BLOB && did && cid) event.respondWith(orGiveBack(request.url, picture(event, did, cid)))
+  if (pathname === BLOB && did && cid) event.respondWith(orGiveBack(event, picture(event, did, cid)))
 })
 
 // A new build gets in once this worker has nothing to do
 // (src/utils/versionService.js#letIn), so a host that is slow to answer would
 // keep it out. One waiting, a picture not answered yet is given back: the
 // browser is sent to the same address, and that goes by, as all do from then on.
-function orGiveBack(url, answer) {
+function orGiveBack(event, answer) {
   let timer
   const back = new Promise((resolve) => {
     const look = () => {
-      if (self.registration.waiting) resolve(Response.redirect(url))
-      else timer = setTimeout(look, 250)
+      if (self.registration.waiting) resolve(sendBack(event))
+      else timer = setTimeout(look, LOOK_MS)
     }
-    timer = setTimeout(look, 250)
+    timer = setTimeout(look, LOOK_MS)
   })
   return Promise.race([answer, back]).finally(() => clearTimeout(timer))
+}
+
+// One that has begun to answer can't be given back, and keeps this worker at
+// work until the last of it is in, which from a host that stops half way is
+// never. So a build that has waited CUT_MS for it waits no longer: it is cut
+// short. It shows as a picture that failed until its page is loaded again, which
+// for the new build it is, at once or when an editor open on it is done with.
+// (One too big to be read to its end here stays on the list after it has ended:
+// to cut that short does nothing.)
+const coming = new Set()
+let looking = false
+let waited = 0
+function lookOut(cut) {
+  coming.add(cut)
+  if (!looking) setTimeout(cutShort, LOOK_MS)
+  looking = true
+}
+function cutShort() {
+  waited = self.registration.waiting ? waited + LOOK_MS : 0
+  if (waited >= CUT_MS) {
+    for (const cut of coming) cut.abort()
+    coming.clear()
+  }
+  looking = coming.size > 0
+  if (looking) setTimeout(cutShort, LOOK_MS)
+}
+
+// An answer that sends the browser to the same address itself. It asks this
+// worker again on its way there, and that goes by. Waited for: Chromium stops
+// this worker for a new build once, in the moment it has nothing to do, and one
+// asked for something just then has it run on, and the build wait, for 30 s.
+const sentBack = new Map() // address -> what to call when it is asked for again
+function sendBack(event) {
+  const { url } = event.request
+  const back = new Promise((resolve) => {
+    sentBack.set(url, resolve)
+    setTimeout(() => {
+      if (sentBack.get(url) === resolve) sentBack.delete(url)
+      resolve()
+    }, BACK_MS)
+  })
+  event.waitUntil(back)
+  return Response.redirect(url)
+}
+function cameBack(url) {
+  const resolve = sentBack.get(url)
+  sentBack.delete(url)
+  resolve?.()
+  return !!resolve
 }
 
 // An update is a good time to let go of the old ones: they are not only looked
@@ -101,16 +158,25 @@ async function picture(event, did, cid) {
     later(cache.delete(key))
   }
 
+  const { url, signal } = event.request
+  const cut = new AbortController()
+  if (signal?.aborted) cut.abort()
+  signal?.addEventListener('abort', () => cut.abort())
   let res
   try {
     // By its address alone: the page's request has headers that would make a
     // browser ask the host's leave first. One that has had its 30 days is asked
     // of the host itself, not taken from what the browser kept of its answer.
-    res = await fetch(event.request.url, { mode: 'cors', credentials: 'omit', cache: held ? 'no-cache' : 'default', signal: event.request.signal })
-  } catch {
-    return fetch(event.request)
+    res = await fetch(url, { mode: 'cors', credentials: 'omit', cache: held ? 'no-cache' : 'default', signal: cut.signal })
+  } catch (e) {
+    if (cut.signal.aborted) throw e // the page has gone on without it
+    return sendBack(event)
   }
-  if (cache && mayKeep(res)) later(keepNew(cache, key, cid, res.clone()))
+  lookOut(cut)
+  const all = bytesOf(res.clone())
+  const ended = () => coming.delete(cut)
+  all.then((bytes) => bytes && ended(), ended)
+  if (cache && mayKeep(res)) later(all.then((bytes) => bytes && keepNew(cache, key, cid, bytes, res)))
   return res
 }
 
@@ -123,17 +189,16 @@ const today = () => Math.floor(Date.now() / DAY)
 const mayKeep = (res) =>
   res.status === 200 &&
   /^image\//i.test(res.headers.get('content-type') || '') &&
-  !/\bno-store\b/i.test(res.headers.get('cache-control') || '') &&
-  num(res, 'content-length') <= MAX_BYTES
+  !/\bno-store\b/i.test(res.headers.get('cache-control') || '')
 
-async function keepNew(cache, key, cid, res) {
-  const bytes = await bytesOf(res)
-  if (bytes && (await cidOf(bytes)) === cid) await keep(cache, key, bytes, res, Date.now())
+async function keepNew(cache, key, cid, bytes, res) {
+  if ((await cidOf(bytes)) === cid) await keep(cache, key, bytes, res, Date.now())
 }
 
 // An answer's bytes, or nothing for one with more than are kept. Counted as
 // they come too: a host needn't say how many there are, and may never stop.
 async function bytesOf(res) {
+  if (num(res, 'content-length') > MAX_BYTES) return letGo(res)
   const reader = res.body.getReader()
   const parts = []
   let size = 0

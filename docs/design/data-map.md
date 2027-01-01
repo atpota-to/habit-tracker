@@ -2480,10 +2480,12 @@ with the legacy CSS.
   (`utils/keptPictures.js#forgetPictures`), and whenever something else has no
   room: a change that won't store (`outbox.js`), a save of the snapshot
   (`deviceCopy.js`), a build that won't install
-  (`versionService.js`, `makeRoomForBuild`). It never keeps a new build
-  waiting: with one waiting, a picture whose host hasn't answered is sent
-  back to the browser (a redirect to its own address), and those asked for
-  after it go by. A build from before 2027-01-01, if one is ever put back,
+  (`versionService.js`, `makeRoomForBuild`). It doesn't keep a new
+  build waiting: with one waiting, a picture whose host hasn't answered is
+  sent back to the browser (a redirect to its own address), those asked for
+  after it go by, and one still coming in two seconds later is cut short. A
+  host that won't have CORS gets the same redirect, since its answers can't
+  be read. A build from before 2027-01-01, if one is ever put back,
   neither shows nor empties it, so a sign-out then leaves what it holds until
   the build after.
 - The build's files under `/assets/` have their hash in their name.
