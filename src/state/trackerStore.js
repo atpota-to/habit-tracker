@@ -2355,6 +2355,16 @@ async function _drainOutbox() {
       if (gen !== sessionGen) return
       continue
     }
+    // Another tab sends the same queue. What it has sent since this pass read
+    // it, or queued over, doesn't go from here: it would land on top of the
+    // later one. One this page queued over does: the next pass sends that.
+    const live = await outbox.getOp(op.key).catch(() => op)
+    if (gen !== sessionGen || !mayWriteHere(did)) return
+    if (live?.id !== op.id && !(live && journal.get(op.key)?.op.id === live.id)) {
+      if (live) ops.slice(i + 1).forEach((o) => partFollows(o).includes(op.key) && skip.add(o))
+      else journalFlushed(op)
+      continue
+    }
     // An entry or folder write whose request leaves may land whatever its
     // answer: it stays taken (_tried), so an edit over it starts its own
     // `since`, even after a pass stops before it is sent again.

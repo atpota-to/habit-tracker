@@ -2237,6 +2237,43 @@ check('a log another tab sent is let go of: later ones show over it, and the nex
   d.close()
 })
 
+check('a tab slow to send the queue sends none of it over what the other has sent since', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER, tea: { ...WATER, name: 'Tea' }, rice: { ...WATER, name: 'Rice' } } } })
+  const [water, tea, rice] = ['water', 'tea', 'rice'].map((k) => w.uri('number', k))
+  const d = await w.device().open()
+  const tab = await tabOf(w, d)
+  d.online = tab.online = false
+  for (const uri of [tea, water, rice]) await d.store.stepCounter(d.tracker(uri), 1)
+  let go
+  const gate = new Promise((r) => (go = r))
+  let first = true
+  w.host.before = () => {
+    if (!first) return undefined
+    first = false
+    return gate
+  }
+  tab.online = true
+  const slow = tab.store.flush()
+  await wait(30)
+  d.online = true
+  await d.store.flush()
+  await d.store.stepCounter(d.tracker(water), 1)
+  await d.settle()
+  eq(Object.values(hostDays(w.host, water)), [2], 'sent by the first')
+  // Logged over, and not sent yet: the slow one leaves that to come after.
+  d.online = false
+  await d.store.stepCounter(d.tracker(rice), 1)
+  const before = w.host.writes.length
+  go()
+  await slow
+  await tab.settle()
+  eq(Object.values(hostDays(w.host, water)), [2], 'not taken back')
+  eq(w.host.writes.slice(before).map(([, , , v]) => [v.tracker, v.value]), [[tea, 1], [rice, 2]], 'what the slow one sent')
+  eq(tab.queued(), [])
+  tab.close()
+  d.close()
+})
+
 check('what another tab logs and sends while this one opens is on its first paint', async () => {
   const w = world({ records: { [TC.number]: { water: WATER } } })
   const uri = w.uri('number', 'water')
