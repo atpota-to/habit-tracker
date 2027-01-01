@@ -100,7 +100,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     book and film sheets and a library tracker's page parts, P10; `palette/`
     Search and commands and the Keyboard shortcuts sheet, P24), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `OrderList`, a
-    list while its order is changed, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
+    list while its order is changed, `rowAction`, a tracker's row button built
+    once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls; `ownRepo.js`, your own public records read straight from your
     host; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
@@ -433,8 +434,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   app's code uses is declared, as written and as the build compiles it for its
   browsers: the dev server and the harness never show a missing one).
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
-  pairs over a sweep of 7,102 custom colours, a tint that shows against the
-  page, `customColor.js`'s copy of the neutrals, no hex outside
+  pairs over a sweep of 7,102 custom colours, a tint and a solid that show
+  against the page, `customColor.js`'s copy of the neutrals, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-selectors.mjs`
   (no `:has()` rule whose last part names nothing, which restyles the whole page
   at nearly every tap: put the state on the element as a class),
@@ -686,8 +687,10 @@ cover number, time, list and dataset, not game or project.
   `utils/labels.js#labelOf`) and set as `data-label={labelAttr(color)}` so the
   `--l-*` roles pick it up. A hex's roles are worked out by
   `utils/customColor.js` (to the labels' contrast rules; about a quarter of
-  colours are drawn a shade darker or lighter than picked, the record keeping
-  the pick) and written once per colour by `utils/labelStyles.js`: never set
+  colours are drawn a shade darker or lighter than picked, and one too near
+  the page to be a fill on it, a near white in light or a near black in dark,
+  a shade off the page in that theme, the record keeping the pick) and
+  written once per colour by `utils/labelStyles.js`: never set
   a `--l-*` role inline. `customColor.js` imports nothing (`api/og.js`
   bundles it) and copies the neutrals it measures against (`TOKEN_MIRROR`,
   which `check-tokens` holds to `tokens.css`). A tracker's mark is its emoji
@@ -802,7 +805,11 @@ the firehose, so no relay, AppView or other app crawls it. It is still **access
 control, not encryption** (the PDS and every app a member signs in to read it in
 clear), so the honesty rule gets *stricter* there, not looser. Never call a space
 encrypted or private-from-your-host; `SPACE_COPY.notEncrypted` is the one
-sentence every surface offering a space must show.
+sentence every surface offering a space must show. Where a space is chosen,
+made or written to it follows the words, in view; a screen that only shows
+something from a space (Friends' groups strip, Home's challenge card, the
+list of private groups) may keep it a press away under its lead-in
+(`ui/PrivacyNote`'s `fold`, spec §7), and nothing else folds it.
 
 **A private form column is the second exception** (P8.3, D-26): its values are
 kept in an `…entryPart` in the owner's personal space, off the firehose, while
@@ -1026,6 +1033,9 @@ each is for, so change the two together.
   "under the keyboard"; iOS only): never try to cover that strip with
   anything fixed.
 - **Layout:** spec §4. Under 1000px a four-tab bar; from 1000px a sidebar.
+  A desktop sub-page of rows (Settings, Check-ins, Notifications) sits in
+  `ui/SubColumn`, 680px at the page's left edge, and a title's size goes by
+  how far in the page is (spec §3.4), not by which screen it is.
   Flows (a check-in and its summary, New tracker, New challenge, New group, and
   first run, which the gate draws rather than a route) use `FocusLayout` with a way
   out (`Esc`). Signed out, a public page uses `PublicLayout` (no tabs, no
@@ -1049,7 +1059,9 @@ each is for, so change the two together.
 
 Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
-last), and Phase 7 is the docs, the installed app and an accessibility pass.
+last), and Phase 7 is the docs, the installed app, an accessibility pass and
+a consistency pass (P7.10: an audit's High and Medium findings, spec §10.56;
+its Low ones are P7.11, not started).
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
@@ -1175,7 +1187,9 @@ description; archived trackers wait, folded, at the foot, and only there, so
 a link to them names the list (`LIST_PATH`). A tracker's page is its
 public permalink (`screens/tracker/Tracker.jsx`, `TrackerBody.jsx`, `TrackerFoot.jsx`;
 the whole history at `…/history`, `History.jsx`; someone else's tracker is read
-only with Track this too, `RemoteTracker.jsx`). Settings at `…/edit[/:section]`
+only with Track this too, its head saying the figure its tile on their profile
+says, from their public entries this week in the index, `RemoteTracker.jsx`
+over `utils/friendsProfile.js#trackerHead`). Settings at `…/edit[/:section]`
 (`TrackerSettings.jsx`, `settings/Sections.jsx`: Details · How you log it · Goal ·
 Metrics · Check-ins · Sharing · From another app · More; Metrics in
 `settings/MetricsSection.jsx` and `MetricsEditor.jsx`, D-26) wait for one Save, which writes only
@@ -1348,8 +1362,9 @@ losers. Goals evaluate on summed seconds per local day (`goals.js#resolveSeries`
 `utils/duration.js#formatDuration` formats seconds. Challenge-eligible, not
 connectable, no photos; XP per active day. The consumer promotes
 `started_at`/`ended_at`/`categories`; the MCP server has `log_session`. UI:
-`app/RunningClock.jsx` shows the running clock anywhere (above the tab bar on a
-phone, sticky at the top on desktop, hidden on its own tracker's page: the name
+`app/RunningClock.jsx` shows the running clock anywhere (at the bottom on a
+phone, on the tab bar or a page's own foot, `app/usePageFoot.js`; sticky at
+the top on desktop, hidden on its own tracker's page: the name
 opens the tracker, a category select, Stop); the tracker page's
 `screens/tracker/time/` (`TimeTop`: the clock running here or a double stop to
 resolve, `ReconcileCard`; `TimeParts`: this week by category, today's sessions;
@@ -2539,7 +2554,9 @@ rule 19). **The app enforces it and the server refuses no write**, since the
 outbox drops a refused write for good. `createTracker`, `createDashboard` and
 `toggleArchive` can refuse (null, null, `{ ok: false }`); `useRoom()` says what
 is left. UI: `screens/shared/LimitNote.jsx`, the Support sheet as an app overlay
-(`openSupport`), spec §6 "Free limits and Support the app". iOS has the same rules and words
+(`openSupport`), spec §6 "Free limits and Support the app"; both Trackers
+views say once, over their trackers, how many are read only and why
+(`pastLimitWords`, `TrackersTop.jsx#PastLimitNote`). iOS has the same rules and words
 (`Util/Limits/`, held to `utils/limits.js` by `Fixtures/limits.json`; iOS spec
 00, C-304), and Siri, widgets and Apple Health go by them: change one, change
 both. Group size on our own host is open (P18.6). Preview: `--limits 5/1`, `--stripe ended`.

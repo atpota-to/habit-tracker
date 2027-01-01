@@ -137,6 +137,13 @@ const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 /** Under a tracker past the limit, and the toast when something would log to it; `name` where the screen isn't the tracker's own. */
 export const readOnlyWords = (n, name = '') => `${String(name || '').trim() ? `${String(name).trim()} is read only` : 'Read only'}. You can keep ${many(n, 'active tracker')} without supporting the app, the oldest first. Archive older ones to use this one.`
 
+/** At the top of Trackers while some are past the limit (`room`, roomOf's): how many, why, and the way out that costs nothing; '' with none. */
+export function pastLimitWords({ limits, past = 0 } = {}) {
+  if (!limits || !(past > 0)) return ''
+  const one = past === 1
+  return `${many(past, 'tracker')} ${one ? 'is' : 'are'} read only. You can keep ${many(limits.trackers, 'active tracker')} without supporting the app, the oldest first. Archive ${one ? 'an older one to use it' : 'older ones to use them'}.`
+}
+
 /** Where a tracker would be made, or made active again, and there is no room (`room`, roomOf's). */
 export function trackersFullWords({ limits, past = 0 }) {
   const keep = `You can keep ${many(limits.trackers, 'active tracker')} without supporting the app`

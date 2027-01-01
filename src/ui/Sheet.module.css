@@ -164,6 +164,12 @@
   padding: var(--s-4) var(--s-4) calc(var(--focus-w) + var(--focus-offset));
 }
 
+/* The line that stays put over the actions (`note`). */
+.note {
+  flex: none;
+  margin-top: var(--s-3);
+}
+
 /* The body as a Tab stop (one that scrolls with nothing in it to Tab to):
    its ring is drawn inside it, where the panel doesn't clip it. */
 .body:focus-visible {
@@ -177,6 +183,10 @@
   gap: var(--s-2);
   flex: none;
   margin-top: var(--s-4);
+}
+
+.note + .foot {
+  margin-top: var(--s-3);
 }
 
 /* ---------------------------------------------------------------- sheet */

@@ -223,7 +223,8 @@ export function hasCheckins(config) {
   return configOf(config).list.length > 0
 }
 
-const queueChips = (queue) => queue.map((q) => ({ id: q.uri, name: q.tracker?.value?.name || 'Untitled', color: colorIdOf(q.tracker) }))
+const queueChips = (queue) =>
+  queue.map((q) => ({ id: q.uri, name: q.tracker?.value?.name || 'Untitled', color: colorIdOf(q.tracker), emoji: emojiFor(q.tracker) }))
 
 /**
  * One ranked check-in as Home reads it at `now`: its state for the hero, the
@@ -972,6 +973,7 @@ export function weekLedger({ trackers = [], entriesByTracker = {}, config = null
       id: r.id,
       name: r.name,
       color: colorIdOf(ts[i]),
+      emoji: emojiFor(ts[i]),
       offProfile: ts[i].value?.visibility !== 'public',
       href: hrefFor(ts[i]),
       cells: r.cells.map((c) => ledgerCell(c, pending.has(r.trackerUri), pendingWords)),

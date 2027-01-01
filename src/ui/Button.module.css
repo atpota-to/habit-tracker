@@ -1,8 +1,10 @@
 /*
  * Button. Geometry from the artboards: 56px / 20px radius / display 20 at 800
- * for a primary (D7 to D10, D14), secondary words at 18 / 700 (Back, Cancel),
- * 52px in a desktop panel, 44px for header and row buttons (D1 "+ Log",
- * D16 Edit, DD5 Follow) in the text face at 15 / 800.
+ * (D7 to D10, D14), 52px in a desktop panel at 18, 44px for header and row
+ * buttons (D1 "+ Log", D16 Edit, DD5 Follow) in the text face at 15 / 800.
+ * A size has one label, whatever the variant: Cancel beside Save is the same
+ * 20 / 800 on a quieter fill (the artboards drew a secondary at 18 / 700,
+ * which read as a misfit beside the primary, not as a rank).
  */
 
 .button {
@@ -178,22 +180,10 @@
   color: var(--ink);
 }
 
-.secondary:where(.lg, .md) {
-  font-size: var(--fs-button-sm);
-  line-height: var(--lh-button-sm);
-  font-weight: var(--fw-bold);
-}
-
 .outline {
   background: var(--surface);
   color: var(--ink);
   box-shadow: inset 0 0 0 1.5px var(--line-field);
-}
-
-.outline:where(.lg, .md) {
-  font-size: var(--fs-button-sm);
-  line-height: var(--lh-button-sm);
-  font-weight: var(--fw-bold);
 }
 
 /* A tracker's solid. The ring is the mustard outline in light and the 1px

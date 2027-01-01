@@ -158,6 +158,16 @@ await group('the words', () => {
   ok(L.readOnlyWords(10, 'Reading').startsWith('Reading is read only. You can keep 10'), 'named, on a page that isn’t its own')
   const full = (n, past) => L.trackersFullWords({ limits: { trackers: n }, past })
   eq([full(1, 0), full(10, 0), full(10, 4)], ['You can keep 1 active tracker without supporting the app. Archive one to make room.', 'You can keep 10 active trackers without supporting the app. Archive one to make room.', 'You can keep 10 active trackers without supporting the app, and you have 14. Archive 5 to make room.'], 'full: what would make room, those past it counted')
+  const pastOf = (n, past) => L.pastLimitWords({ limits: { trackers: n }, past })
+  eq(
+    [pastOf(10, 3), pastOf(10, 1)],
+    [
+      '3 trackers are read only. You can keep 10 active trackers without supporting the app, the oldest first. Archive older ones to use them.',
+      '1 tracker is read only. You can keep 10 active trackers without supporting the app, the oldest first. Archive an older one to use it.',
+    ],
+    'over Trackers: how many are read only, why, and the way out that costs nothing',
+  )
+  eq([pastOf(10, 0), L.pastLimitWords({ limits: null, past: 0 }), L.pastLimitWords(L.NO_LIMITS), L.pastLimitWords()], ['', '', '', ''], 'nothing past the limit, nothing said')
   eq([4, 3, 1, 0, null].map(L.roomNote), ['', 'You can add 3 more trackers without supporting the app.', 'You can add 1 more tracker without supporting the app.', '', ''], 'said only when little is left')
   eq(L.tooManyWords(5, 2), 'You picked 5 new trackers. You can add 2 more trackers without supporting the app.', 'too many')
   eq(L.tooManyWords(1, 0), 'You picked 1 new tracker. You can’t add more trackers without supporting the app.', 'and none left')

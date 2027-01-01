@@ -118,18 +118,12 @@
   display: block;
 }
 
-/* A toggle not done yet: an outline you can see (3:1) and a dim check. */
-.action[data-kind='toggle'] {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px var(--line-field);
-  color: var(--dim);
-}
-
-/* Done: the tracker's own tint with its check. */
+/* A toggle not done yet is the tracker's tint with its check, as every other
+   action is; done, it fills with the tracker's colour, as a tile's does. */
 .action[data-kind='toggle'][aria-pressed='true'] {
-  background: var(--l-tint);
-  box-shadow: none;
-  color: var(--l-mark);
+  background: var(--l-solid);
+  color: var(--l-on-solid);
+  box-shadow: var(--l-ring-shadow);
 }
 
 .action[data-kind='solid'] {
@@ -139,12 +133,9 @@
 }
 
 @media (hover: hover) {
-  .action[data-kind='tint']:hover {
+  .action[data-kind='tint']:hover,
+  .action[data-kind='toggle']:not([aria-pressed='true']):hover {
     background: color-mix(in srgb, var(--l-tint) 85%, var(--l-mark));
-  }
-
-  .action[data-kind='toggle']:hover {
-    box-shadow: inset 0 0 0 2px var(--ink-3);
   }
 }
 

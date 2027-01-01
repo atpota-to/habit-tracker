@@ -247,6 +247,7 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
           <Tile
             className={s.previewTile}
             color={m.color}
+            mark={<TrackerGlyph tracker={glyphOf} size={14} />}
             title={m.name}
             offProfile={offProfile}
             meta={t.metaShort || t.meta || undefined}
@@ -259,11 +260,11 @@ export default function Preview({ as: Tag = 'aside', draft, offProfile = false, 
             <LiveChart model={t} />
           </Tile>
         ) : auto ? (
-          <Tile className={s.previewTile} color={m.color} title={m.name} offProfile={offProfile} value={auto.value} unit={auto.unit || undefined} note={auto.note} valueSize="sm">
+          <Tile className={s.previewTile} color={m.color} mark={<TrackerGlyph tracker={glyphOf} size={14} />} title={m.name} offProfile={offProfile} value={auto.value} unit={auto.unit || undefined} note={auto.note} valueSize="sm">
             <MiniBars values={auto.values} height={36} label={auto.summary} />
           </Tile>
         ) : (
-          <Tile className={s.previewTile} color={m.color} title={m.name} offProfile={offProfile} value={m.tile.value || undefined} unit={m.tile.unit} note={m.tile.note || undefined} valueSize="sm">
+          <Tile className={s.previewTile} color={m.color} mark={<TrackerGlyph tracker={glyphOf} size={14} />} title={m.name} offProfile={offProfile} value={m.tile.value || undefined} unit={m.tile.unit} note={m.tile.note || undefined} valueSize="sm">
             <TileChart tile={m.tile} />
           </Tile>
         )}

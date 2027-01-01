@@ -14,7 +14,7 @@ import { pauseCheckins, reorderCheckins, resumeCheckins, useCheckinConfig, useCh
 import { deviceSettingsFor, useCheckinDevice } from '../../state/checkinDevice.js'
 import { useOnline } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { Button, Empty, Field, Icons, List, ListRow, Loading, PrivacyNote, Section, SkeletonRow } from '../../ui'
+import { Button, Empty, Field, Icons, List, ListRow, Loading, PrivacyNote, Section, SkeletonRow, SubColumn } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { checkinSetupPath } from '../../app/nav.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
@@ -211,10 +211,10 @@ export default function Checkins() {
 
   return (
     <Screen name="checkins" labelledBy={titleId}>
-      <div className={s.column}>
+      <SubColumn>
         <ScreenHeader title="Check-ins" back={back} titleId={titleId} />
         <ScreenBody>{body}</ScreenBody>
-      </div>
+      </SubColumn>
     </Screen>
   )
 }

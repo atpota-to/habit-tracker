@@ -40,6 +40,7 @@ const { areaPrivateWords } = await import('../src/utils/areas.js')
 const { buildSpaceUri, buildSpaceRecordUri } = await import('../src/utils/spaceUri.js')
 const { TRACKER_COLLECTIONS: COLL } = await import('../src/services/trackerService.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
+const { sheetWord } = await import('../src/utils/oneTap.js')
 
 let failures = 0
 let checks = 0
@@ -63,6 +64,18 @@ const S = f.snapshot
 const ctx = { trackers: S.trackers, entriesByTracker: S.entriesByTracker }
 const T = (name) => S.trackers.find((t) => t.value.name === name)
 const E = (name) => S.entriesByTracker[T(name).uri] || []
+
+await group("a row's sheet action, worded once for every list", () => {
+  eq(sheetWord(T('Mood')).text, 'Rate', 'a rating says Rate')
+  eq(sheetWord(T('Mood')).ariaLabel, 'Rate Mood', 'and its whole name')
+  eq(sheetWord(T('Garden log')).text, 'Note', 'a journal says Note')
+  eq(sheetWord(T('Garden log')).ariaLabel, 'Add a note to Garden log', 'and its whole name')
+  eq(sheetWord(T('Run')).text, 'Log', 'an amount says Log')
+  eq(sheetWord(T('Strength')).ariaLabel, 'Log Strength', 'a form says Log')
+  eq(sheetWord({ substrate: 'list', value: { name: 'Lunch', inputMethod: 'choice' } }).text, 'Pick', 'a choice list says Pick')
+  eq(sheetWord({ substrate: 'list', value: { name: 'Lunch', inputMethod: 'choice' } }).ariaLabel, 'Pick one for Lunch', 'and its whole name')
+  eq(sheetWord({ substrate: 'number', value: {} }).ariaLabel, 'Log this tracker', 'a tracker with no name')
+})
 
 await group('icons and visibility words', () => {
   eq(G.glyphNameFor(T('Run')), 'run', 'Run wears the run glyph (its emoji)')

@@ -5,13 +5,6 @@
  * ring), in a 680px column.
  */
 
-/* The Settings page's own measure: header and body share one column. */
-.column {
-  width: 100%;
-  max-width: calc(680px + 2 * var(--main-pad));
-  margin: 0 auto;
-}
-
 /* The Support card (D-47), first on the page: the sections' gap under it, and
    on desktop a panel's surface and ring. */
 .supportCard {

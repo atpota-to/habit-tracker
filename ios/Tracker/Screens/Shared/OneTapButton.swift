@@ -7,9 +7,12 @@ import TrackerKit
 
 extension TrackerRowAction {
     /// - Parameters:
-    ///   - word: What the button says instead of the tap's own word ("Note").
+    ///   - word: What a sheet's button says and is named, in place of the
+    ///     tap's own "Log" ("Rate", "Rate Mood"): `OneTap.sheetWord(for:)`,
+    ///     the words Trackers' row says, so Home never says "Log" where
+    ///     Trackers says "Rate".
     ///   - press: Runs the tap.
-    init(_ tap: OneTapAction, word: String? = nil, press: @escaping () -> Void) {
+    init(_ tap: OneTapAction, word: (text: String, ariaLabel: String)? = nil, press: @escaping () -> Void) {
         let label = tap.ariaLabel, target = ActionTarget.perform(press)
         self = switch tap.kind {
         case .toggle: Self(label: label, icon: .check, kind: .toggle, pressed: tap.pressed, target: target)
@@ -19,7 +22,8 @@ extension TrackerRowAction {
         case .start: Self(label: label, text: tap.label, icon: .play, wide: true, target: target)
         case .stop: Self(label: label, text: tap.label, icon: .stop, kind: .solid, wide: true, target: target)
         case .open: Self(label: label, text: tap.label, target: target, sameAsRow: true)
-        case .sheet, .library: Self(label: label, text: word ?? tap.label, target: target)
+        case .sheet: Self(label: word?.ariaLabel ?? label, text: word?.text ?? tap.label, target: target)
+        case .library: Self(label: label, text: tap.label, target: target)
         }
         iconSize = 18
     }

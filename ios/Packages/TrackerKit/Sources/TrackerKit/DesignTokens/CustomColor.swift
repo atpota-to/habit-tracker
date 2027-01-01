@@ -23,6 +23,14 @@
 // 4. The dot and the bright shade (the check-in's dark page) are the solid
 //    lifted toward white until they show there, in both themes at once.
 // 5. A solid that doesn't show against the page gets an inner ring.
+// 6. A solid too near the page to be a fill on it at all (near white in
+//    light, near black in dark) is drawn a shade off the page in that theme,
+//    and every role above is then worked out from that shade. A solid stands
+//    off a ground by lightness (`solidShows`) or by hue (a channel
+//    `solidHue` away), and is held off the page, the surface and the canvas
+//    alike. A held colour has next to no hue, so its words on the tint are
+//    as strong as the grey label's own (`heldWords`). The other theme draws
+//    the colour as picked.
 //
 // The neutrals it measures against are `NeutralTokens`' (the web copies them
 // in `TOKEN_MIRROR`, which check-tokens holds to tokens.css). Every step that
@@ -37,12 +45,18 @@ import Synchronization
 public struct CustomColorRoles: Sendable, Hashable {
     /// The colour as picked: `#RRGGBB`, upper case.
     public let hex: String
-    /// The solid as drawn, which differs from `hex` when `nudged`.
+    /// The solid as drawn where it shows, which differs from `hex` when
+    /// `nudged`. A theme that holds the colour off its page draws another
+    /// (`colors.solid`, rule 6).
     public let solid: String
     /// The solid was moved so words read on it.
     public let nudged: Bool
     /// Its words are white.
     public let onDark: Bool
+    /// `held.light`: the light theme draws it a shade off its page (rule 6).
+    public let heldLight: Bool
+    /// `held.dark`: the dark theme does.
+    public let heldDark: Bool
     /// The fifteen roles, each in both themes.
     public let colors: LabelColors
 }
@@ -56,6 +70,23 @@ public enum CustomColor {
         case .dark: 1.25
         }
     }
+
+    /// `SOLID_SHOWS`: how far a solid stands off the page, the surface and
+    /// the canvas, so a fill of it is a fill (rule 6).
+    public static func solidShows(_ theme: ThemedColor.Theme) -> Double {
+        switch theme {
+        case .light: 1.25
+        case .dark: 1.5
+        }
+    }
+
+    /// `SOLID_HUE`: or how far its furthest channel is from the ground's, of
+    /// 255: a colour that far off is told from the page by its hue.
+    public static let solidHue: Double = 48
+
+    /// `HELD_WORDS`: the words on the tint of a colour held off the page, a
+    /// hair under the grey label's own on its tint.
+    public static let heldWords: Double = 7.6
 
     // MARK: Reading a hex
 
@@ -214,7 +245,25 @@ public enum CustomColor {
         return shift(lighter, picked) < shift(darker, picked) ? (lighter, false, true) : (darker, true, true)
     }
 
-    /// `shared(solid, on)`: the roles that are the same in both themes.
+    /// `shownSolid(picked, on, theme)`, rule 6: the solid a theme draws. One
+    /// too near that theme's page moves away from it (darker in light,
+    /// lighter in dark) until it shows, and the words on it are read again
+    /// for the shade it lands on.
+    private static func shownSolid(
+        _ picked: Channels, onDark: Bool, _ theme: ThemedColor.Theme
+    ) -> (solid: Channels, onDark: Bool, held: Bool) {
+        let t = theme == .light ? lightNeutrals : darkNeutrals
+        let floor = solidShows(theme)
+        let shows: (Channels) -> Bool = { c in
+            [t.page, t.surface, t.canvas].allSatisfy { bg in contrast(c, bg) >= floor || shift(c, bg) >= solidHue }
+        }
+        if shows(picked) { return (picked, onDark, false) }
+        let moved = solidOf(toward(picked, theme == .light ? ink : white, start: 0.01, step: 0.01, shows))
+        return (moved.solid, moved.onDark, true)
+    }
+
+    /// `shared(solid, on)`: the roles worked out from the solid alone (the
+    /// same in both themes for a colour both draw as picked).
     private struct Shared {
         let solid, onSolid, onSolidDim, dot, bright: Channels
         let onSolidLine, glass: RGBA
@@ -248,7 +297,7 @@ public enum CustomColor {
     }
 
     /// `lightRoles(solid)`, with the `on-white` both themes share.
-    private static func lightRoles(_ solid: Channels) -> (roles: Themed, onWhite: Channels) {
+    private static func lightRoles(_ solid: Channels, held: Bool = false) -> (roles: Themed, onWhite: Channels) {
         let t = lightNeutrals
         let pale = toward(solid, t.page, start: 0.84) { c in
             contrast(t.ink, c) >= text && contrast(t.ink2, c) >= text && contrast(t.dim, c) >= text
@@ -257,7 +306,7 @@ public enum CustomColor {
         let shows = tintShows(.light)
         let tint = contrast(pale, t.page) >= shows
             ? pale : toward(pale, ink, start: 0.01, step: 0.01) { contrast($0, t.page) >= shows }
-        let words = toward(solid, ink) { contrast($0, tint) >= labelText }
+        let words = toward(solid, ink) { contrast($0, tint) >= (held ? heldWords : labelText) }
         let mark = toward(solid, ink) { c in
             contrast(c, tint) >= ui && contrast(c, t.page) >= ui && contrast(c, t.surface) >= ui && contrast(c, t.canvas) >= ui
         }
@@ -276,7 +325,7 @@ public enum CustomColor {
     }
 
     /// `darkRoles(solid)`.
-    private static func darkRoles(_ solid: Channels) -> Themed {
+    private static func darkRoles(_ solid: Channels, held: Bool = false) -> Themed {
         let t = darkNeutrals
         let deep = toward(solid, t.page, start: 0.8) { c in
             contrast(t.ink, c) >= text && contrast(t.ink2, c) >= text && contrast(t.dim, c) >= text
@@ -285,7 +334,7 @@ public enum CustomColor {
         let shows = tintShows(.dark)
         let tint = contrast(deep, t.page) >= shows
             ? deep : toward(deep, white, start: 0.01, step: 0.01) { contrast($0, t.page) >= shows }
-        let words = toward(solid, white, start: 0.5) { contrast($0, tint) >= labelText }
+        let words = toward(solid, white, start: 0.5) { contrast($0, tint) >= (held ? heldWords : labelText) }
         let mark = toward(solid, white) { c in
             contrast(c, tint) >= ui && contrast(c, t.page) >= ui && contrast(c, t.surface) >= ui && contrast(c, t.canvas) >= ui
         }
@@ -316,18 +365,26 @@ public enum CustomColor {
         guard let hex = normalizeHex(color) else { return nil }
         if let hit = cache.withLock({ $0[hex] }) { return hit }
         let (solid, onDark, nudged) = solidOf(Channels(hex: hex))
-        let both = shared(solid, onDark: onDark)
-        let (light, onWhite) = lightRoles(solid)
-        let dark = darkRoles(solid)
+        let inLight = shownSolid(solid, onDark: onDark, .light)
+        let inDark = shownSolid(solid, onDark: onDark, .dark)
+        let (light, onWhite) = lightRoles(inLight.solid, held: inLight.held)
+        let dark = darkRoles(inDark.solid, held: inDark.held)
+        let lightBoth = shared(inLight.solid, onDark: inLight.onDark)
+        let darkBoth = shared(inDark.solid, onDark: inDark.onDark)
         func same(_ c: Channels) -> ThemedColor { ThemedColor(c.rgba) }
         func each(_ l: Channels, _ d: Channels) -> ThemedColor { ThemedColor(light: l.rgba, dark: d.rgba) }
         let colors = LabelColors(
-            solid: same(both.solid), onSolid: same(both.onSolid), onSolidDim: same(both.onSolidDim),
-            onSolidLine: ThemedColor(both.onSolidLine), onWhite: same(onWhite), glass: ThemedColor(both.glass),
+            solid: each(lightBoth.solid, darkBoth.solid), onSolid: each(lightBoth.onSolid, darkBoth.onSolid),
+            onSolidDim: each(lightBoth.onSolidDim, darkBoth.onSolidDim),
+            onSolidLine: ThemedColor(light: lightBoth.onSolidLine, dark: darkBoth.onSolidLine), onWhite: same(onWhite),
+            glass: ThemedColor(light: lightBoth.glass, dark: darkBoth.glass),
             tint: each(light.tint, dark.tint), ink: each(light.ink, dark.ink), inkDeep: each(light.inkDeep, dark.inkDeep),
             mark: each(light.mark, dark.mark), soft: each(light.soft, dark.soft), mid: each(light.mid, dark.mid),
-            dot: same(both.dot), bright: same(both.bright), ring: ThemedColor(light: light.ring, dark: dark.ring))
-        let out = CustomColorRoles(hex: hex, solid: both.solid.hex, nudged: nudged, onDark: onDark, colors: colors)
+            dot: each(lightBoth.dot, darkBoth.dot), bright: each(lightBoth.bright, darkBoth.bright),
+            ring: ThemedColor(light: light.ring, dark: dark.ring))
+        let out = CustomColorRoles(
+            hex: hex, solid: solid.rounded.hex, nudged: nudged, onDark: onDark,
+            heldLight: inLight.held, heldDark: inDark.held, colors: colors)
         cache.withLock { kept in
             if kept.count >= cacheMax { kept.removeAll() }
             kept[hex] = out

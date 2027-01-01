@@ -6,12 +6,6 @@
  * pages' 680px column.
  */
 
-.column {
-  width: 100%;
-  max-width: calc(680px + 2 * var(--main-pad));
-  margin: 0 auto;
-}
-
 .sections {
   display: flex;
   flex-direction: column;

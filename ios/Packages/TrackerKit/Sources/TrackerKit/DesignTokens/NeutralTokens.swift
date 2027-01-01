@@ -60,6 +60,9 @@ public enum NeutralTokens {
     /// `--line-strong`: kbd bottom edge, level bar track on --sunken
     public static let lineStrong = ThemedColor(light: RGBA(0xDAD8E2), dark: RGBA(0x45444F))
 
+    /// `--sunken-edge`
+    public static let sunkenEdge = ThemedColor(light: .clear, dark: RGBA(0x3A3944))
+
     /// `--line-field`: text field and quick-pick outlines, 3:1 (spec 10.1)
     public static let lineField = ThemedColor(light: RGBA(0x8C8A96), dark: RGBA(0x77757F))
 
@@ -286,6 +289,7 @@ public enum NeutralTokens {
         "--rule": rule,
         "--line": line,
         "--line-strong": lineStrong,
+        "--sunken-edge": sunkenEdge,
         "--line-field": lineField,
         "--line-dash": lineDash,
         "--grabber": grabber,

@@ -20,7 +20,11 @@ const cx = (...a) => a.filter(Boolean).join(' ')
  *   icon         the tracker's emoji (D-37), on a 40px surface chip at the
  *                head, the title under it. Decorative: the title names it.
  *                Someone else's tracker wears it (Discover, a profile); the
- *                board's own tiles lead with their figure and chart.
+ *                board's own tiles take `mark`.
+ *   mark         the tracker's emoji (D-37) leading its name, in the name's
+ *                own line: the board's own tiles, which keep their height
+ *                and lead with their figure and chart. Decorative. Not with
+ *                `icon`, which is the same emoji on its chip.
  *   control      one control in the top right corner (a More menu). Its
  *                44px target reaches into the tile's padding, so its icon,
  *                not its box, sits on the content's edge: level with the
@@ -72,6 +76,7 @@ export default function Tile({
   as: Tag = 'div',
   color,
   icon,
+  mark,
   control,
   title,
   titleSize = 'md',
@@ -138,6 +143,11 @@ export default function Tile({
       )}
       <div className={s.head} data-title={titleSize}>
         <span className={s.name}>
+          {mark && !icon && (
+            <span className={s.mark} aria-hidden="true">
+              {mark}
+            </span>
+          )}
           {titleEl}
           {offProfile && (
             <span className={s.eye}>

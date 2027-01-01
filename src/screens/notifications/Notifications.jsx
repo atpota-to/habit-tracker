@@ -24,7 +24,7 @@
 // join a group you run), which need no AppView and lead to the group's page.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Avatar, Button, Empty, Icons, List, ListRow, Loading, Section, SkeletonRow } from '../../ui'
+import { Avatar, Button, Empty, Icons, List, ListRow, Loading, Section, SkeletonRow, SubColumn } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { activityPath, challengePath, groupPagePath, profilePath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -214,10 +214,10 @@ export default function Notifications() {
 
   return (
     <Screen name="notifications" labelledBy={titleId}>
-      <div className={s.column}>
+      <SubColumn>
         <ScreenHeader title="Notifications" back={back} titleId={titleId} />
         <ScreenBody>{body}</ScreenBody>
-      </div>
+      </SubColumn>
     </Screen>
   )
 }

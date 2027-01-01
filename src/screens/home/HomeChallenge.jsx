@@ -201,8 +201,9 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
       {note && <p className={s.challengeNote}>{note}</p>}
       {space && spaceNote && (
         // Members' names and figures from a space: say who can ask for them
-        // (spec 2.4), unless the screen already said it once.
-        <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.challengeNote}>
+        // (spec 2.4), unless the screen already said it once. The card only
+        // shows them, so the not-encrypted sentence is a press in (`fold`).
+        <PrivacyNote kind="space" fold notEncrypted={SPACE_COPY.notEncrypted} className={s.challengeNote}>
           These standings are in a private space.
         </PrivacyNote>
       )}
