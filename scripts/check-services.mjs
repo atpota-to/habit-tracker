@@ -44,7 +44,9 @@
  *   services/ownRepo.js, oauth-client-backend.js   your own public records come
  *     straight from the host this session's answer names, and only its page,
  *     its record or its "no such record" is believed: anything else is asked
- *     again through the backend. A load asks beside that whether the session
+ *     again through the backend. A long list is read in ranges, and walked
+ *     where a host's cursors aren't its keys: every row once, whatever it
+ *     says. A load asks beside that whether the session
  *     still stands; the same answer again draws nothing
  *   utils/images.js   no picked file goes up as it is: every one is drawn
  *     again, in the format that keeps it, under the cap
@@ -1450,7 +1452,11 @@ const NOT_THE_PAGE = {
   'a row with nothing in it': () => json({ records: [{ uri: `at://${ME}/${NS}.number/zzz`, cid: BLOCK }] }),
   'a cursor that isn’t one': () => json({ records: [], cursor: 7 }),
   'no answer': () => Promise.reject(new TypeError('Failed to fetch')),
-  'one that never comes': (nsid, q, init) => new Promise((_, no) => init.signal.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError')))),
+  'one that never comes': (nsid, q, { signal }) =>
+    new Promise((_, no) => {
+      const gone = () => no(new DOMException('aborted', 'AbortError'))
+      signal.aborted ? gone() : signal.addEventListener('abort', gone)
+    }),
 }
 /** The ten seconds a host gets, in five milliseconds. */
 async function hurried(fn) {
@@ -1496,6 +1502,137 @@ await check('a short page isn’t the end of a list, and one whose cursors go ro
     w.host = () => json({ records: [own('number', 'k1')], cursor: 'k1' })
     ok(/circle/.test((await thrown(() => ends(T.loadTrackersOfKind(agent, ME, 'number'), 'the circle')))?.message), 'never a list read short')
   })
+})
+
+// A repo of entries: number days (a hash), and sessions and notes (TIDs) over
+// two years, one of them keyed by the very letter a range starts at.
+function manyEntries() {
+  const ABC = '234567abcdefghijklmnopqrstuvwxyz'
+  let seed = 7
+  const next = () => (seed = (seed * 48271) % 2147483647)
+  const word = (n) => Array.from({ length: n }, () => ABC[next() % 32]).join('')
+  const entry = (rkey, n) => own('entry', rkey, { tracker: `at://${ME}/${NS}.number/water`, date: '2026-10-01', createdAt: '2026-10-01T10:00:00.000Z', n })
+  const tid = (days) => {
+    let n = BigInt(Math.round((Date.now() - days * 86400000) * 1000)) << 10n
+    let s = ''
+    for (let i = 0; i < 13; i++, n >>= 5n) s = ABC[Number(n & 31n)] + s
+    return s
+  }
+  const keys = new Set(['v', 'j', 'f', '5'])
+  for (let i = 0; i < 1100; i++) keys.add(word(13))
+  for (let i = 0; i < 700; i++) keys.add(tid(i * 1.1))
+  return [...keys].map(entry)
+}
+const MANY = manyEntries()
+const inOrder = [...MANY].sort((a, b) => (a.uri < b.uri ? 1 : -1)).map((r) => r.value.n)
+/** The entries a load gets, and how many questions were out at once. */
+async function entriesOff(host, { backend = never('the backend'), session, cuts } = {}) {
+  let out = 0
+  let most = 0
+  const waiting = async (...a) => {
+    most = Math.max(most, ++out)
+    await tick(1)
+    try {
+      return await host(...a)
+    } finally {
+      out--
+    }
+  }
+  return straight({ host: waiting, backend, session }, async ({ agent, T, since, client }) => {
+    cuts?.(client)
+    const e = await thrown(async () => {
+      const by = await ends(T.loadEntriesByTracker(agent, ME), 'the entries', 20_000)
+      // All of one day and one stamp, so the order is the one they came in.
+      since.got = by[`at://${ME}/${NS}.number/water`].map((r) => r.value.n)
+    })
+    const asked = since()
+    return { got: since.got, e, most, host: asked.filter((a) => a.startsWith('host')).length, backend: asked.filter((a) => a.startsWith('backend')).length }
+  })
+}
+
+await check('a long list of entries is read in ranges side by side: every one, once, in the order a walk gives', async () => {
+  const plain = Math.ceil(MANY.length / 100) + 1
+  const r = await entriesOff(paged(MANY))
+  ok(JSON.stringify(r.got) === JSON.stringify(inOrder), 'the same rows in the same order')
+  ok(r.most > 5 && r.host <= plain + 12, `${r.most} at once, ${r.host} questions for ${plain}`)
+  // A page that ends short, with a cursor: the rest is still there.
+  const short = await entriesOff(paged(MANY, 37))
+  eq([short.got.length, short.most], [inOrder.length, 1], 'a first page that isn’t full is no proof: walked')
+  let n = 0
+  const later = await entriesOff((...a) => paged(MANY, n++ ? 37 : 100)(...a))
+  ok(later.most > 5 && JSON.stringify(later.got) === JSON.stringify(inOrder), 'short pages after the first')
+  // A page or less asks for nothing more than it did.
+  const few = await entriesOff(paged(MANY.slice(0, 60)))
+  eq([few.got.length, few.host, few.most], [60, 2, 1])
+  // Through the backend it is one page after another.
+  const through = await entriesOff(never('the host'), { backend: paged(MANY), session: { pds: null } })
+  eq([through.got.length, through.host, through.backend], [inOrder.length, 0, plain])
+})
+
+await check('…and where a host’s cursors aren’t its keys, or any page is in doubt, the list is walked, never read short', async () => {
+  const key = (r) => r.uri.split('/').pop()
+  const real = paged(MANY)
+  const known = new Set(MANY.map(key))
+  // Newest made first, as some hosts list; a cursor names a row or a time.
+  const made = MANY.map((r, i) => ({ r, at: (i * 7919) % MANY.length })).sort((a, b) => b.at - a.at).map((x) => x.r)
+  const byTime = (cursorOf, from) => (nsid, q) => {
+    const at = q.cursor ? from(q.cursor) : 0
+    const records = made.slice(at, at + 100)
+    return json({ records, ...(records.length ? { cursor: cursorOf(at + records.length) } : {}) })
+  }
+  const changed = (nth, change) => {
+    let n = 0
+    return (nsid, q) => (++n === nth ? change(real(nsid, q), q) : real(nsid, q))
+  }
+  const hosts = {
+    'a place in the list for a cursor': byTime((i) => `n${i}`, (c) => Number(c.slice(1))),
+    'made first, its last key for a cursor': byTime((i) => key(made[i - 1]), (c) => made.findIndex((r) => key(r) === c) + 1),
+    'keys, and nothing below one it doesn’t hold': (nsid, q) => (q.cursor && !known.has(q.cursor) ? json({ records: [] }) : real(nsid, q)),
+    'keys, and the top of the list for one it doesn’t hold': (nsid, q) => real(nsid, q.cursor && !known.has(q.cursor) ? { ...q, cursor: undefined } : q),
+    'keys, and the next row but one for one it doesn’t hold': (nsid, q) => (q.cursor && !known.has(q.cursor) ? paged(MANY.filter((r) => r !== MANY.filter((x) => key(x) < q.cursor).sort((a, b) => (a.uri < b.uri ? 1 : -1))[0]))(nsid, q) : real(nsid, q)),
+    'a page out of order': changed(16, async (res) => {
+      const d = await res.json()
+      return json({ ...d, records: [d.records[1], d.records[0], ...d.records.slice(2)] })
+    }),
+    'the top of the list again, part way down': changed(16, (_, q) => real('listRecords', { ...q, cursor: undefined })),
+    'a cursor that isn’t its last row': changed(15, async (res) => json({ ...(await res.json()), cursor: 'zzz' })),
+  }
+  const all = JSON.stringify([...inOrder].sort((a, b) => a - b))
+  for (const [what, host] of Object.entries(hosts)) {
+    const r = await entriesOff(host)
+    ok(!r.e, `${what}: ${r.e?.message}`)
+    const got = JSON.stringify([...r.got].sort((a, b) => a - b))
+    ok(got === all, `${what}: ${r.got.length} of ${MANY.length}, each once`)
+  }
+  // The host stops answering part way: the backend is asked, from the start.
+  for (const what of ['a page of HTML', 'too many requests', 'a repo it doesn’t have', 'no answer', 'one that never comes']) {
+    let n = 0
+    const r = await hurried(() => entriesOff((...a) => (++n > 5 ? NOT_THE_PAGE[what](...a) : real(...a)), { backend: real }))
+    ok(!r.e && JSON.stringify(r.got) === JSON.stringify(inOrder), what)
+    eq(r.backend, Math.ceil(MANY.length / 100) + 1, `${what}: a whole walk of its own`)
+    const neither = await hurried(() => entriesOff((...a) => (++n > 5 ? NOT_THE_PAGE[what](...a) : real(...a)), { backend: () => json({ error: 'InternalServerError' }, 500) }))
+    ok(neither.e && !neither.got, `${what}, nor the backend: a failed read`)
+  }
+  // Signed out with the ranges out.
+  let client
+  let n = 0
+  const r = await entriesOff((...a) => (++n === 5 ? ((client.userDid = null), real(...a)) : real(...a)), { cuts: (c) => (client = c) })
+  ok(/Not authenticated/.test(r.e?.message) && !r.got && n < 15, `signed out: ${r.e?.message}, ${n}`)
+})
+
+await check('…and check-ins the same way, cut by each check-in and its age; without the setup they are walked', async () => {
+  const day = (back) => new Date(Date.now() - back * 86400000).toISOString().slice(0, 10)
+  const rows = ['evening', 'morning', 'mood-sample', 'gone'].flatMap((id) => Array.from({ length: 420 }, (_, i) => own('checkin', `${id}-${day(i)}-1`, { date: day(i), startedAt: `${day(i)}T08:00:00.000Z` })))
+  const setup = { value: { checkins: [{ id: 'evening' }, { id: 'morning' }, { id: 'mood-sample' }, {}, null] } }
+  const host = paged(rows)
+  for (const [what, given, ranged] of [['the setup', async () => setup, true], ['no setup', () => undefined, false], ['none made', async () => null, false], ['one that didn’t read', () => Promise.reject(new Error('down')), false]]) {
+    let out = 0
+    let most = 0
+    await straight({ host: async (...a) => ((most = Math.max(most, ++out)), await tick(1), out--, host(...a)), backend: never('the backend') }, async ({ agent, T }) => {
+      const list = await ends(T.loadCheckinRecords(agent, ME, { setup: given() }), what, 20_000)
+      eq([list.length, new Set(list.map((r) => r.rkey)).size, list[0].value.date, list.at(-1).value.date, most > 1], [rows.length, rows.length, day(419), day(0), ranged], what)
+    })
+  }
 })
 
 await check('the address of your host is this session’s answer’s, and only ever that', async () => {

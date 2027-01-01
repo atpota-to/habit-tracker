@@ -21,7 +21,7 @@
 //   quick toggles can't clobber each other (playerStateService write-chain). The
 //   same chokepoint strips derived `done`/`doneAt` off any LINKED milestone row.
 
-import { generateTid, deterministicEntryRkey } from '../utils/tid.js'
+import { generateTid, tidFrom, deterministicEntryRkey } from '../utils/tid.js'
 import { buildSpaceRecordUri } from '../utils/spaceUri.js'
 import { isRecordMissing } from '../utils/recordNotFound.js'
 import { eachCursor, rowsOf } from '../utils/eachCursor.js'
@@ -102,13 +102,32 @@ export async function createTracker(agent, did, substrate, fields = {}) {
 }
 
 // Every record of one of the user's own collections, a page of rows at a time.
-async function eachPage(agent, did, collection, take) {
+// With `cuts`, a list longer than a page is read in ranges where your host
+// allows it (ownRepo.js#listInRanges), and comes as one page, in the same order.
+async function eachPage(agent, did, collection, take, cuts) {
   const reads = ownReads(agent)
+  const page = { repo: did, collection, limit: 100 }
+  let read = (cuts && (await reads.listInRanges?.(page, cuts))) || null
   await eachCursor(async (cursor) => {
-    const res = await reads.com.atproto.repo.listRecords({ repo: did, collection, limit: 100, cursor })
+    const res = read ? { data: read } : await reads.com.atproto.repo.listRecords({ ...page, cursor })
+    read = null
     take(rowsOf(res, 'records'))
     return res.data.cursor
   })
+}
+
+const daysAgo = (days) => Date.now() - days * 24 * 60 * 60 * 1000
+
+// Where a repo's entries are cut into ranges. A number's day is keyed by a
+// hash, spread evenly over a to z and 2 to 7. Everything else is a TID, which
+// sorts by its time and starts with a 3: those go by their age.
+const entryCuts = () => ['v', 'r', 'n', 'j', 'f', 'b', '5', ...[60, 180, 365, 730].map((days) => tidFrom(daysAgo(days) * 1000))]
+
+// And its check-in occurrences, `<check-in>-<day>-<n>`: each check-in of the
+// `setup`, by age. One that was removed since is read with the one above it.
+const occurrenceCuts = (setup) => {
+  const ids = (Array.isArray(setup?.value?.checkins) ? setup.value.checkins : []).map((c) => c?.id).filter((id) => typeof id === 'string' && id)
+  return ids.slice(0, 4).flatMap((id) => [-1, 180, 365, 730].map((days) => `${id}-${new Date(daysAgo(days)).toISOString().slice(0, 10)}`))
 }
 
 // Load all of one substrate from the user's repo.
@@ -145,11 +164,12 @@ export async function loadFolders(agent, did) {
 }
 
 // Load one collection from the user's own repo as generic { uri, cid, rkey, value }.
-async function loadOwnCollection(agent, did, collection) {
+async function loadOwnCollection(agent, did, collection, cuts) {
   const out = []
-  await eachPage(agent, did, collection, (page) => {
+  const take = (page) => {
     for (const r of page) out.push({ uri: r.uri, cid: r.cid, rkey: r.uri.split('/').pop(), value: r.value })
-  })
+  }
+  await eachPage(agent, did, collection, take, cuts)
   return out
 }
 
@@ -246,9 +266,12 @@ export function byOccurrence(a, b) {
 }
 
 // Every check-in occurrence record in the repo (paged; listRecords has no date
-// filter, so this reads them all), oldest first.
-export async function loadCheckinRecords(agent, did) {
-  return (await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.checkin)).sort(byOccurrence)
+// filter, so this reads them all), oldest first. `setup` is the same load's
+// read of the setup (a promise), which says how the list may be cut.
+export async function loadCheckinRecords(agent, did, { setup = null } = {}) {
+  const known = Promise.resolve(setup).catch(() => null)
+  const cuts = async () => occurrenceCuts(await known)
+  return (await loadOwnCollection(agent, did, TRACKER_COLLECTIONS.checkin, cuts)).sort(byOccurrence)
 }
 
 // ---------- running timer (singleton per user, rkey 'self') ----------
@@ -402,13 +425,14 @@ export function byEntryTime(a, b) {
 // Used by the dashboard to show per-tracker state with a single read.
 export async function loadEntriesByTracker(agent, did) {
   const byTracker = {}
-  await eachPage(agent, did, TRACKER_COLLECTIONS.entry, (page) => {
+  const take = (page) => {
     for (const r of page) {
       const t = r.value?.tracker
       if (!t) continue
       ;(byTracker[t] ||= []).push({ uri: r.uri, cid: r.cid, rkey: r.uri.split('/').pop(), value: r.value })
     }
-  })
+  }
+  await eachPage(agent, did, TRACKER_COLLECTIONS.entry, take, entryCuts)
   for (const t of Object.keys(byTracker)) {
     byTracker[t].sort(byEntryTime)
   }

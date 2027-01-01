@@ -1372,6 +1372,12 @@ and BFF extras.
 | PLC directory | `utils/plcDirectoryService.js#getPlcDirectoryUrl()` | throws | n/a |
 | Someone's PDS | from their DID doc | throws | n/a |
 
+Off your own PDS a list of entries or check-in occurrences longer than a page
+is read in ranges side by side (`ownRepo.js#listInRanges`), only while every
+page proves that a cursor there is the record key to go on below and each range
+runs down to the row the next one started with; otherwise it is walked a page
+at a time, as it is through the proxy.
+
 `services/supabase.js#supabase` is the client or `null` (`requireSupabase()`
 returns it or throws; nothing calls it). `!!supabase` means
 **configured**, not deployed: with the consumer dark every table is empty and
@@ -3585,8 +3591,8 @@ SQL.
 
 Volume: one occurrence record per occurrence forever (about 1,100 a year at
 three a day). `listRecords` sorts by rkey (check-in id, then date) with no date
-filter, so the store pages through all of them at load; they are cached in the
-snapshot, and parsing stays cheap.
+filter, so the store reads all of them at load, in ranges by check-in and age as
+entries are (§3.1); they are cached in the snapshot, and parsing stays cheap.
 
 The open questions this section listed are settled as D-16 (the streak
 setting on `preferences`), D-17 (keyboard shortcuts per device), D-18 (Monday

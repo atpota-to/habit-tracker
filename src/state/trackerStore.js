@@ -802,6 +802,7 @@ export async function load({ launch = false } = {}) {
     // and the account's theme applies then too. The load's own set below
     // takes the same read.
     const preferencesRead = svc.loadPreferences(reads, did)
+    const checkinsRead = svc.loadCheckins(reads, did)
     if (state.status === 'loading') {
       preferencesRead.then(
         async (p) => {
@@ -841,9 +842,9 @@ export async function load({ launch = false } = {}) {
       keep(svc.loadProfile(reads, did), undefined, 'profile'),
       // undefined: the read failed, so whatever clock we have stands.
       keep(svc.loadRunningTimer(reads, did), undefined),
-      keep(svc.loadCheckins(reads, did), undefined, 'checkins'),
+      keep(checkinsRead, undefined, 'checkins'),
       keep(
-        svc.loadCheckinRecords(reads, did).then((list) => {
+        svc.loadCheckinRecords(reads, did, { setup: checkinsRead }).then((list) => {
           occurrencesRead = true
           return list
         }),

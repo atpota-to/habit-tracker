@@ -21,6 +21,17 @@
 // utils/foreign.js as other people's do (utils/didResolver.js). Writes, and
 // everything in a space, stay with the backend, which holds the keys.
 //
+// A long list can be read in ranges side by side (`listInRanges`): on most
+// hosts a cursor is only the key to go on below, so one can be made up and a
+// listing started part way down. That a host's cursors are keys is never
+// assumed. The first page is read with no cursor, and it has to be full, go
+// down key by key and give its last key as its cursor; every page after it
+// has to hold to the same, and each range has to walk down to the very row
+// the one below it started with, so that no gap between two can go unseen.
+// Where any of it fails, nothing read that way is kept and the list is walked
+// a page at a time. Never through the backend, which has a session to check
+// and a lock to take for every call.
+//
 // A session that ended isn't noticed by a read that carries none. A load
 // that isn't the launch's asks about it beside its reads (`sessionStands`),
 // and drops them when it has.
@@ -45,6 +56,9 @@ const ANSWERS = {
   [GET]: (data, { repo, collection, rkey }) => data?.uri === `at://${repo}/${collection}/${rkey}` && isObject(data.value),
 }
 
+const keysOf = (page) => page.records.map((r) => r.uri.slice(r.uri.lastIndexOf('/') + 1))
+const goesDown = (keys) => keys.every((k, i) => !i || k < keys[i - 1])
+
 // One plain GET, no header of ours (one would cost a question to the host
 // before each) and nothing kept: `{ ok, status, data }`, or a throw.
 async function ask(pds, method, params) {
@@ -67,21 +81,65 @@ async function ask(pds, method, params) {
  */
 export function ownRepoReader({ pds, did, proxied, signedIn, sessionStands }) {
   let direct = true
-  const read = (method, viaBackend) => async (params) => {
-    if (direct && params?.repo === did) {
-      if (!signedIn()) throw new Error('Not authenticated')
-      const answer = await ask(pds, method, params).catch(() => null)
-      if (answer?.ok && ANSWERS[method](answer.data, params)) return { data: answer.data }
-      const { error: code, message } = answer?.data || {}
-      if (method === GET && answer && !answer.ok && isRecordNotFound({ code, message })) {
-        throw Object.assign(new Error(String(message || code)), { code: 'RecordNotFound', status: answer.status })
-      }
-      direct = false
+  // The host's answer; null, and it is not asked again, when that isn't one.
+  const straight = async (method, params) => {
+    if (!direct || params?.repo !== did) return null
+    if (!signedIn()) throw new Error('Not authenticated')
+    const answer = await ask(pds, method, params).catch(() => null)
+    if (answer?.ok && ANSWERS[method](answer.data, params)) return answer.data
+    const { error: code, message } = answer?.data || {}
+    if (method === GET && answer && !answer.ok && isRecordNotFound({ code, message })) {
+      throw Object.assign(new Error(String(message || code)), { code: 'RecordNotFound', status: answer.status })
     }
-    return viaBackend(params)
+    direct = false
+    return null
   }
+  const read = (method, viaBackend) => async (params) => {
+    const data = await straight(method, params)
+    return data ? { data } : viaBackend(params)
+  }
+
+  /**
+   * One collection, newest key first, in ranges: `{ records }`, the whole of
+   * it; `{ records, cursor }`, its first page, to go on from there a page at
+   * a time; or null, to start again that way. `cuts()` resolves to the keys
+   * to start the ranges below, in any order, asked for only when there is
+   * more than a page.
+   */
+  const listInRanges = async (params, cuts) => {
+    const first = await straight(LIST, params)
+    if (!first) return null
+    const keys = keysOf(first)
+    const last = keys.at(-1)
+    if (keys.length < params.limit || !goesDown(keys) || first.cursor !== last) return first
+    const starts = [last, ...[...new Set(await cuts())].filter((c) => c < last).sort().reverse()]
+    let whole = true
+    // From below `from` down to `floor`: its rows, the first key it met, and
+    // the first one under the floor (null: the list ended above it).
+    const walk = async (from, floor) => {
+      const range = { records: [], top: undefined, under: null }
+      for (let cursor = from; whole; ) {
+        const page = await straight(LIST, { ...params, cursor })
+        const found = page && keysOf(page)
+        if (!page || !goesDown([cursor, ...found]) || (page.cursor != null && page.cursor !== found.at(-1))) break
+        if (range.top === undefined) range.top = found[0] ?? null
+        const under = found.findIndex((k) => k < floor)
+        range.records.push(...(under < 0 ? page.records : page.records.slice(0, under)))
+        if (under >= 0) return { ...range, under: found[under] }
+        if (!found.length || !page.cursor) return range
+        cursor = page.cursor
+      }
+      whole = false
+      return range
+    }
+    const ranges = await Promise.all(starts.map((from, i) => walk(from, starts[i + 1] ?? '')))
+    if (!whole || ranges.some((r, i) => i > 0 && r.top !== ranges[i - 1].under)) return null
+    return { records: [...first.records, ...ranges.flatMap((r) => r.records)] }
+  }
+
   return {
     com: { atproto: { repo: { listRecords: read(LIST, proxied.listRecords), getRecord: read(GET, proxied.getRecord) } } },
+    listInRanges,
     sessionStands,
   }
 }
