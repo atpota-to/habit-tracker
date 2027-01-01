@@ -95,12 +95,11 @@ on a server of its own) — plus **Supabase**.
 - ✅ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` was
   applied on 2026-12-28, and the consumer that fills it is live since
   2026-12-29 (§6). Nobody has turned it on yet.
-- ⬜ **`sql/036_challenge_kinds.sql` is not applied** (D-57, written 2027-01-01).
-  Until it is, a public challenge on a rating, a form, a workout or a project
-  shows your own figure and says everyone's standings aren't online; those on
-  an amount, a count, time, entries, Books, Films and another app's records
-  are scored by 025's view as before. It replaces that one view, writes
-  nothing, and needs no change to the consumer.
+- ✅ **`sql/036_challenge_kinds.sql` is applied** (D-57, 2027-01-01, on
+  `zdzjtziydmwkxbzlkwxv`, as `trackerapp_036_challenge_kinds`), just after the
+  web app that reads it was merged. It replaces the challenge leaderboard view
+  alone, writes nothing, can be run again, and needed no change to the consumer.
+  No public challenge was indexed yet, so no real standings have been seen.
 - ✅ **`sql/035_level_scoring.sql` is applied** (D-46, 2026-12-31, on
   `zdzjtziydmwkxbzlkwxv`, as `trackerapp_035_level_scoring`), as the web app
   with the same scoring was merged. It replaces the levels view alone and can be
