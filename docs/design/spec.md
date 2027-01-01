@@ -4134,8 +4134,11 @@ accessibility, product and privacy, a first-time user) led to:
       own; a card draws without any when they can't be fetched.
     - **A share link's card is plain**: white, no emoji. Its link doesn't
       carry its tracker's colour or emoji (plan P19.3).
-    - **No Share button on a tracker's page**, and the app's own share links
-      still go through `/s` (plan P19.3).
+    - **Share on a profile** gives the profile's own address, with no
+      referral code (the owner, 2027-01-01): short, and its card has the
+      trackers.
+    - **No Share button on a tracker's page**, and the app's other share
+      links still go through `/s` (plan P19.3).
     - **The index is nearly empty**, so most real cards will be the kind
       with no figure until it fills.
     - **iOS** is untouched: it shares the same links.

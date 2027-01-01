@@ -1733,7 +1733,8 @@ printed as 0), `loadReferralStats(did)` (=
 → `[{ did, handle, referrals }]` (no caller yet). Boot: `captureRefFromUrl()`
 (stores `tracker-pending-ref` and strips `?ref=`). Store-only:
 `getPendingRef()`, `clearPendingRef()`. Links: use `utils/og.js#shareUrl({ ...,
-ref: handle || did, to })`, not the unused `buildInviteLink`. The ladder and
+ref: handle || did, to })`, not the unused `buildInviteLink`; a profile's Share
+is the profile's own address with no code (`friends/share.js#profileLink`). The ladder and
 the invites page's model: `utils/referrals.js` (`invitesModel`; D-23: only
 rewards that exist).
 

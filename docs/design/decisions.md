@@ -1608,9 +1608,14 @@ app's existing rules and is recorded here so they are not re-argued.
    The index not answering: the page's card without a figure, kept a minute.
    The account's host not answering: the app's own card, kept a minute.
 
+**Share on a profile (the owner, 2027-01-01).** It gives the profile's own
+address, `ethogram.app/profile/dame.is`, and nothing after it. It gave a `/s`
+link, which was long, and whose card knew a name and no trackers. The referral
+code went with it: the invite link is the one that credits you.
+
 **Not done, and the owner's to ask for.** A Share button on a tracker's
-page; the app's own share links pointing at real addresses instead of `/s`;
-a share link's card in its tracker's colour and emoji (the link doesn't
+page; the app's other share links (invites, challenges, boards, posts)
+pointing at real addresses instead of `/s`; a share link's card in its tracker's colour and emoji (the link doesn't
 carry them); an area's page (someone else's opens their profile, so it gets
 the profile's card).
 

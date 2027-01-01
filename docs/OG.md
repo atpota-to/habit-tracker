@@ -6,7 +6,7 @@ each address shows; this file says how.
 
 | The address | What a link reader gets | The card |
 |---|---|---|
-| A page a visitor can open: a profile, a tracker, a challenge, an entry, a group | the app's shell with that page's tags (`api/page.js`) | the page's own, from its public records (`/api/og?path=…`) |
+| A page a visitor can open: a profile (also what its Share button gives), a tracker, a challenge, an entry, a group | the app's shell with that page's tags (`api/page.js`) | the page's own, from its public records (`/api/og?path=…`) |
 | A share link the app made (`/s?…`) | the share page's tags (`api/share.js`) | the share's own, from its params (`/api/og?kind=…`) |
 | Anything else (`/`, Settings, an editor, a space, an address that is none) | `index.html` and its default tags | the app's own (`/api/og`) |
 
@@ -269,7 +269,12 @@ request's `User-Agent` is a link reader's or a crawler's; everyone else gets
 
 Links the app makes (accountability posts, challenge invites, referral
 links, board and chart shares) are `/s?…`, built by `src/utils/og.js`
-(`shareUrl`, `ogImageUrl`). Query params drive the card: `kind`
+(`shareUrl`, `ogImageUrl`). **Share on a profile is not one of them** since
+2027-01-01: it gives the profile's own address (`ethogram.app/profile/<handle>`,
+`src/screens/friends/share.js#profileLink`), whose card has the public
+trackers, where a `/s` link's had only the name it was handed. It carries no
+referral code, so a sign-up through one is credited to nobody; the invite link
+is the one that credits. `/s?kind=profile` links sent before then still work. Query params drive the card: `kind`
 (`challenge|log|goal|record|streak|referral|profile|invite`), `title`,
 `subtitle`, `value`, `unit`, `handle`. `value` and `unit` arrive formatted in
 the sharer's units (D-25); the card and `/s` convert nothing. `hue` is still
@@ -451,8 +456,9 @@ Still unseen:
    in force.
 5. **A person's browser the rule catches by mistake** gets the same app, up
    to four seconds later. If one turns up, take its word out of the rule.
-6. **The two mends above**, deployed: they were seen in Node against the
-   real picture host and in local renders, not yet at the edge.
+6. **The second mend above** (a bio of handles), deployed: seen in local
+   renders, not yet at the edge. The first is: on 2027-01-01 a real
+   profile's card had its face, beside four of its trackers.
 
 The index has few real rows yet (`CLAUDE.md`, "The index"): two accounts and
 eight trackers on the day of the deploy.

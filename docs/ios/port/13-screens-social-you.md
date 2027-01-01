@@ -532,8 +532,10 @@ takes another's place in a sheet and asks something is a `ConfirmSheet` too.
 
 - `inviteLink(session)` = TrackerKit `OG.shareUrl(kind: "referral", title:
   "Track with me", handle:, ref: handle ?? did, to: "/")`;
-  `profileLink(person, session)` = `shareUrl(kind: "profile", title: name ??
-  handle ?? "A profile", handle:, ref:, to: Paths.profile(handle ?? did))`.
+  `profileLink(person)` = the profile's own address,
+  `AppLinks.buildAppLink(ref: nil, path: Paths.profilePath(handle ?? did))`:
+  `https://ethogram.app/profile/dame.is`, no `/s` and no referral code (web
+  D-44, 2027-01-01: that address has a card of its own, with the trackers).
 - iOS always has a share sheet, so `canShare()` is true: present
   `ShareLink(item: url, subject: Text(title), message: Text(text))` (or a
   `UIActivityViewController` when it must be triggered from a menu item). A
@@ -543,7 +545,7 @@ takes another's place in a sheet and asks something is a `ConfirmSheet` too.
   link` (error, 3 s). Fire `.sensoryFeedback(.success)`. (`copyText`, the
   web's clipboard fallback chain, has no port: the pasteboard is enough.)
 - `ref` is `session.handle`, else `session.did` (the web uses `||`, so an
-  empty handle falls through to the DID); `name ?? handle` likewise treats an
+  empty handle falls through to the DID); `handle ?? did` likewise treats an
   empty string as missing.
 
 **Web exports in this slice and their Swift homes** (so none is missed):

@@ -10,6 +10,8 @@
  *                         tracker off its owner's profile, an entry moved off
  *                         it, a record in a space, a column that isn't public
  *                         never reach a card); a share link's card
+ *   friends/share.js      Share on a profile gives the profile's own address,
+ *                         whose card has their trackers
  *   og/read.js            the reads over a fake network: only hosts that may
  *                         be asked, no redirect followed (one hop for a
  *                         picture), a size and a time; a failed read is
@@ -218,6 +220,16 @@ await check('canonicalPath: the address less everything but a group', () => {
 })
 
 /* ------------------------------------------------------------------- words */
+
+await check('Share on a profile gives the profile’s own address, so its card is the page’s', async () => {
+  const { profileLink } = await import('../src/screens/friends/share.js')
+  eq(profileLink({ did: PREVIEW_DID, handle: H }), `/profile/${H}`, 'the handle and nothing after it')
+  eq(profileLink({ did: PREVIEW_DID }), `/profile/${encodeURIComponent(PREVIEW_DID)}`, 'the DID where there is no handle')
+  for (const link of [profileLink({ did: PREVIEW_DID, handle: H }), profileLink({ did: PREVIEW_DID })]) {
+    const got = await read(link)
+    eq([got.settled, got.card.kind, got.card.tiles.length], [true, 'profile', 4], `${link}: their trackers are on it`)
+  }
+})
 
 await check('a profile: who they are, and their public trackers as tiles', async () => {
   const net = network()

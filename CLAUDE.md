@@ -2818,11 +2818,13 @@ entries and a group all work (`docs/OG.md`, "What the first deploy
 showed"). It also showed the two faults above, mended since and not yet
 seen deployed. No real service has been given a link, and no challenge,
 route or custom colour has been drawn from a real record: `docs/OG.md`,
-"What only a deployment can show" (plan P19.2). Not built (P19.3): a Share
-button on a tracker's page, the app's share links pointing at real
-addresses, a share link's card in its tracker's colour.
+"What only a deployment can show" (plan P19.2). Share on a profile gives the
+profile's own address and nothing after it (`friends/share.js#profileLink`,
+P19.4). Not built (P19.3): a Share button on a tracker's page, the app's
+other share links pointing at real addresses, a share link's card in its
+tracker's colour.
 
-**Referrals** (`sql/018`). Every shared link carries `?ref=<handle>`; `main.jsx`
+**Referrals** (`sql/018`). Every shared link but a profile's carries `?ref=<handle>`; `main.jsx`
 captures it before the OAuth redirect (`referralService.captureRefFromUrl`), and
 after sign-in `resolvePendingReferrer` sets `state.pendingReferrer` but writes
 nothing. Attribution is a choice: only on accept does `trackerStore.acceptReferral`

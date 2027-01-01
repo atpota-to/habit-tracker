@@ -4076,3 +4076,6 @@ What the research could not confirm without Xcode, and what the build found:
     yourself now, and the settings rows are on Settings alone.
   - Not carried: I-166 is the owner's question. No Swift changed; the three exporters were run and wrote nothing.
   - The next free numbers: C-325 and I-167 (I-162 to I-165 are the open branches' to take).
+- 2027-01-01 (Linux cloud session, no Xcode), Share on a profile gives the profile's own address (web D-44, web plan P19.4):
+  - `ShareActions.profileLink(_:)` is `/profile/<handle>` on the web app, with no `/s` and no referral code (13 §1.4);
+    `ShareActionsTests.theLinks` and `withNoWebApp` say so. Parsed only: neither has been built or run.
