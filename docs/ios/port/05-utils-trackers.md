@@ -214,13 +214,11 @@ relies on the default.
    `id`s for fields/rollups/milestones, an unscaled `step`, `polarity` (never
    stored). Figures become scaled integers only inside `buildFields`; the
    goal is the exception (it is held already scaled, in its stored shape).
-3. **Two different `clamp6`.** `trackerDraft.js`:
-   `Math.max(0, Math.min(6, Number(n) || 0))` (no truncation: `'1.5'` → `1.5`).
-   `trackerForm.js` and `onboardingPresets.js`:
+3. **One `clamp6`.** `trackerDraft.js`, `trackerForm.js` and
+   `onboardingPresets.js` each have
    `Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))`. Swift keeps scale an
-   `Int` everywhere and truncates; note the one divergence (a fractional
-   string scale reaching `trackerDraft.buildFields`, which no editor produces;
-   open question 1).
+   `Int` everywhere and truncates. (`trackerDraft.js`'s didn't truncate until
+   2027-01-01, web plan P7.15; Swift already did: open question 1.)
 4. **The sum-goal rule.** For a number tracker whose goal is
    `reach` + `aggregation: 'sum'`, a typed amount and a quick pick **add** to
    the day (`op: 'add'`); anything else **sets** the day. History's Edit always
@@ -1496,7 +1494,7 @@ out = { min, max }; if labels.some(l => l) → out.labels = labels   // blanks k
 ```
 substrate, inputMethod = draft
 config = draft.config || {}
-scale = clamp6(config.scale)                      // max(0, min(6, Number(n) || 0)), NOT truncated
+scale = clamp6(config.scale)                      // max(0, min(6, trunc(Number(n) || 0)))
 base = { name: (draft.name || '').trim() }
 if draft.visibility ∈ {'public','unlisted'} → base.visibility
 if description.trim() → base.description = trimmed
@@ -14307,11 +14305,10 @@ folders `f1 Health [water, floss, oldOne, a challenge]`, `f2 Empty []`,
 Numbered as the sections above cite them. Each says what the JS does and
 what this spec recommends; none blocks starting the port.
 
-1. **Two `clamp6`s.** `trackerDraft.buildFields` clamps a scale without
-   truncating (`'1.5'` → 1.5); `trackerForm` and `onboardingPresets`
-   truncate. No editor produces a fractional scale, so Swift keeps `scale:
-   Int` and truncates everywhere. Confirm that a fractional scale from a
-   foreign record is not worth preserving.
+1. **Two `clamp6`s. Settled (2027-01-01).** `trackerDraft.buildFields`
+   clamped a scale without truncating (`'1.5'` → 1.5) where `trackerForm` and
+   `onboardingPresets` truncate. The web truncates there too now (web plan
+   P7.15: a fraction is no number a record can hold), as Swift does.
 2. **`scaleOf(t) = t.value.scale || 0` is not clamped** (page, tiles,
    kept): a stored string `"2"` would flow into JS arithmetic as a string
    (`10 ** "2"` works, `"2" + 1` does not). Swift reads 01's

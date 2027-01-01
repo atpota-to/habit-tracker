@@ -673,7 +673,8 @@ export function rateWords(remaining, daysLeft, fig, { reading = false } = {}) {
   if (!(remaining > 0)) return ''
   if (daysLeft <= 1) return `${fig(remaining)} today`
   const per = remaining / daysLeft
-  const lot = `${fig(remaining)} in ${spanText(daysLeft)}`
+  // What is left, to a tenth where its own places print it as nothing (D-54's whole kg).
+  const lot = `${printsSomething(fig, remaining) ? fig(remaining) : fig(remaining, { places: 1 })} in ${spanText(daysLeft)}`
   if (reading) {
     const [word, len] = daysLeft > 7 ? PERIODS[1] : PERIODS[0]
     return Math.abs(amountOf(fig, per * len)) >= 0.05 ? `${fig(per * len, { places: 1 })} a ${word}` : lot

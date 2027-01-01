@@ -609,6 +609,19 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     never a public page. The primitives take a `drawKey`, and a chart draws
     in again only when it changes; all of their motion multiplies by
     `--motion-slide`, so it is still under reduced motion.
+23. **A figure is a whole number before it is written.** atproto has no
+    float, and a host takes only an integer up to 2^53: a decimal is
+    `toStored(real, scale)` with its scale beside it (`utils/scale.js`), and
+    no lexicon may say `float` or `number` (`npm run lint:lexicons`). A store
+    action that puts a figure it was given asks `refuseFigures(record)`
+    before its `set()` and answers as it does for any refusal
+    (`{ ok: false }`, null from a create, `false` from `updateTracker` and
+    `updateChallenge`), so nothing is on screen that isn't saved; whoever
+    calls one stops there, since the toast has said why. Behind them the
+    queue takes no write holding a number a host would refuse
+    (`enqueueOps`). `check-whole-numbers` types fractions into every form
+    that builds a record, and `check-sync`'s fake host refuses what a real
+    one does.
 
 ## Theme
 

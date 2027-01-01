@@ -677,6 +677,112 @@ group('units: Measures on an amount moves its goal, never its typed picks', () =
   })
 })
 
+group('units: how precise a measured amount is (D-54)', () => {
+  const ozOf = (n) => U.displayToStored(n, U.measureOfSpec({ dimension: 'volume' }), { unit: 'fl oz' })
+  const water = (extra = {}) => ({
+    ...F.pickKind(EMPTY_DRAFT, 'amount'),
+    name: 'Water',
+    icon: '💧',
+    config: { dimension: 'volume', unitPick: 'fl oz', unit: '', scale: 1, presets: [{ id: 'a', value: '8', op: 'set' }, { id: 'b', value: '16.9', op: 'set' }, { id: 'c', value: '17', op: 'set' }, { id: 'd', value: '0.3', op: 'set' }, { id: 'e', value: '', op: 'set' }] },
+    goal: { type: 'reach', aggregation: 'sum', period: 'day', scope: 'current', targetValue: ozOf(67.6), checkpoints: [{ value: ozOf(33.8) }] },
+    ...extra,
+  })
+  asViewer('imperial', () => {
+    const d = water()
+    ok(F.draftMeasure(d).places === 1, 'fl oz reads at its own tenth to begin with')
+    ok(same(F.precisionOptions(1, U.placesOffered('fl oz', 'volume')).map((o) => o.label), ['5', '5.2', '5.25']) && same(F.precisionOptions(0, U.placesOffered('ml', 'volume')).map((o) => o.value), [0, 1]), 'the choices are the unit’s, as a typed unit’s read')
+    const whole = F.setPlaces(d, 0)
+    ok(same(whole.config.precision, { unit: 'fl oz', places: 0 }) && F.draftMeasure(whole).places === 0, `whole fl oz (${JSON.stringify(whole.config.precision)})`)
+    ok(same(whole.config.presets.map((p) => p.value), ['8', '17', '']), `its picks are whole: one that reads as another, or as nothing, goes, and a row still being typed stays (${JSON.stringify(whole.config.presets.map((p) => p.value))})`)
+    ok(whole.goal.targetValue === ozOf(68) && whole.goal.checkpoints[0].value === ozOf(34), `a goal of 67.6 is 68, its checkpoint 34 (${JSON.stringify(whole.goal)})`)
+    ok(d.config.precision === undefined && d.goal.targetValue === ozOf(67.6) && d.config.presets.length === 5, 'the draft it came from is untouched')
+    const exact = F.setPlaces(water({ goal: { ...d.goal, targetValue: ozOf(64), checkpoints: undefined } }), 0)
+    ok(exact.goal.targetValue === ozOf(64), 'a goal already whole keeps the very integer it had')
+    ok(F.setPlaces(water({ goal: { ...d.goal, targetValue: ozOf(0.4), checkpoints: undefined } }), 0).goal.targetValue === ozOf(1), 'one that would read 0 is the least it can show')
+    const back = F.setPlaces(whole, 1)
+    ok(!('precision' in back.config) && back.goal === whole.goal && back.config.presets === whole.config.presets, 'back to the unit’s own places removes the key, and more places move nothing')
+    ok(F.setPlaces(whole, 0) === whole && F.setPlaces(d, 3) === d && F.setPlaces(d, -1) === d && F.setPlaces(F.pickKind(EMPTY_DRAFT, 'count'), 0).config?.precision === undefined, 'the same places, ones not offered, and a tracker that measures nothing: no change')
+    ok(F.previewModel(whole).card.value === '0' && F.previewModel(d).card.value === '0.0' && same(F.previewModel(whole).card.picks, ['8 fl oz', '17 fl oz']), 'the preview shows it')
+    ok(F.goalLineFor(whole.goal, F.shapeOf(whole)).startsWith('68 fl oz') && same(F.shapeOf(whole).precision, { unit: 'fl oz', places: 0 }), `and the goal’s line (${F.goalLineFor(whole.goal, F.shapeOf(whole))})`)
+
+    const built = buildFields(whole)
+    ok(same(built.precision, { unit: 'fl oz', places: 0 }) && built.unit === 'ml' && built.scale === 1 && !('unitOverride' in built) && built.goal.targetValue === ozOf(68), `the record: millilitres as ever, with how it is read (${JSON.stringify(built)})`)
+    ok(!('precision' in buildFields(d)), 'nothing is written for the unit’s own places')
+
+    // Another unit keeps the choice for the first; another dimension, a typed unit or another app's records drop it.
+    const ml = F.setMeasureUnit(whole, 'ml')
+    ok(F.draftMeasure(ml).places === 0 && same(ml.config.precision, whole.config.precision) && F.draftMeasure(F.setMeasureUnit(ml, 'fl oz')).places === 0, 'millilitres read as they do, and fl oz still whole on the way back')
+    ok(F.draftMeasure(F.setMeasureUnit(whole, 'L')).places === 2, 'litres at their own two')
+    ok(!('precision' in F.setMeasure(whole, 'mass', 'oz').config), 'a weight starts at its own places')
+    const typed = F.setMeasure(whole, '')
+    ok(!('precision' in typed.config) && typed.config.scale === 0 && typed.goal.targetValue === 68, `a typed unit takes the places chosen as its precision (${JSON.stringify(typed.config)} ${typed.goal.targetValue})`)
+    ok(!('precision' in F.pickKind(whole, 'auto').config) && !('precision' in F.pickKind(whole, 'count').config), 'one that logs itself, or counts, has none')
+
+    // A metric on the amount is a target too; one on a count is not.
+    const withM = { ...d, metrics: [{ key: 'best', label: 'Best', basis: 'value', aggregation: 'max', period: 'all', goal: { type: 'reach', direction: 'increase', targetValue: ozOf(20.4) } }, { key: 'n', label: 'Logs', basis: 'count', aggregation: 'sum', period: 'week', goal: { type: 'reach', direction: 'increase', targetValue: 5 } }] }
+    ok(same(F.setPlaces(withM, 0).metrics.map((m) => m.goal.targetValue), [ozOf(20), 5]), 'a metric’s target on it rounds too, a count’s never')
+  })
+  asViewer('imperial', () => {
+    // Settings: open once logged, and the only thing saved is what changed.
+    const built = buildFields(water({ goal: null, config: { dimension: 'volume', unitPick: 'fl oz', presets: [{ id: 'a', value: '8', op: 'set' }] } }))
+    const t = { substrate: 'number', uri: `at://${ME}/app.ethogram.number/water`, value: built }
+    const locks = F.locksFor(t, 12)
+    const open = F.draftFromTracker(t)
+    const patch = F.settingsPatch(open, F.setPlaces(open, 0), t, locks)
+    ok(same(patch, { precision: { unit: 'fl oz', places: 0 } }), `logged 12 times, How precise still saves, alone (${JSON.stringify(patch)})`)
+    const kept = { ...t, value: { ...built, ...patch } }
+    const reopened = F.draftFromTracker(kept)
+    ok(F.draftMeasure(reopened).places === 0 && same(F.settingsPatch(reopened, reopened, kept, locks), {}) && same(F.settingsPatch(reopened, { ...reopened, name: 'Water, daily' }, kept, locks), { name: 'Water, daily' }), 'it reads back as it was saved, and another edit leaves it')
+    const undone = F.settingsPatch(reopened, F.setPlaces(reopened, 1), kept, locks)
+    ok('precision' in undone && undone.precision === undefined, 'back to its own places removes the key')
+    const odd = { ...t, value: { ...built, precision: { unit: 'km', places: 0 } } }
+    ok(!('precision' in F.draftFromTracker(odd).config), 'one for no unit of a volume is read as none')
+    const free = { substrate: 'number', uri: `at://${ME}/app.ethogram.number/f`, value: { name: 'Water', inputMethod: 'value', unit: 'fl oz', scale: 1 } }
+    const fd = F.draftFromTracker(free)
+    ok(same(F.settingsPatch(fd, F.setPlaces(F.setMeasure(fd, 'volume', 'fl oz'), 0), free, F.locksFor(free, 3)), {}), 'a free-text one already logged never takes it')
+  })
+})
+
+group('units: how precise a form’s measured column is (D-54)', () => {
+  asViewer('metric', () => {
+    const kg = (n) => U.displayToStored(n, U.measureOfSpec({ dimension: 'mass' }), { unit: 'kg' })
+    const metric = (key, field) => ({ key, label: key, basis: 'field', field, aggregation: 'max', period: 'all', goal: { type: 'reach', direction: 'increase', targetValue: kg(100.4) } })
+    const d = {
+      ...F.pickKind(EMPTY_DRAFT, 'form'),
+      name: 'Strength',
+      config: {
+        fields: [
+          { id: 'r1', key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unitPick: 'kg' },
+          { id: 'r2', key: 'bar', label: 'Bar', type: 'number', dimension: 'mass', unitPick: 'kg' },
+          { id: 'r3', key: 'reps', label: 'Reps', type: 'number', scale: 0 },
+        ],
+        rollups: [],
+      },
+      goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'latest', direction: 'increase', targetValue: kg(82.4) },
+      metrics: [metric('heavy', 'weight'), metric('bars', 'bar')],
+    }
+    const w = F.setColumnPlaces(d, 'r1', 0)
+    ok(same(w.config.fields[0].precision, { unit: 'kg', places: 0 }) && F.columnMeasure(w.config.fields[0]).places === 0 && w.config.fields[1] === d.config.fields[1], 'one column, whole kg')
+    ok(w.goal.targetValue === kg(82) && same(w.metrics.map((m) => m.goal.targetValue), [kg(100), kg(100.4)]), 'its goal and its metric round, the other column’s don’t')
+    ok(F.setColumnPlaces(d, 'r2', 0).goal === d.goal, 'nor does a goal on another column')
+    ok(F.setColumnPlaces(d, 'r3', 0) === d && F.setColumnPlaces(d, 'nope', 0) === d, 'a column that measures nothing, or isn’t there: no change')
+    const built = buildFields(w)
+    ok(same(built.fields[0].precision, { unit: 'kg', places: 0 }) && !('precision' in built.fields[1]) && built.fields[0].unit === 'g', `stored on the column alone (${JSON.stringify(built.fields[0])})`)
+
+    const t = { substrate: 'dataset', uri: `at://${ME}/app.ethogram.dataset/s`, value: buildFields(d) }
+    const locks = F.locksFor(t, 4)
+    const open = F.draftFromTracker(t)
+    const rowId = open.config.fields.find((r) => r.key === 'bar').id
+    const patch = F.settingsPatch(open, F.setColumnPlaces(open, rowId, 0), t, locks)
+    ok(same(Object.keys(patch), ['fields', 'metrics']) && patch.metrics[1].goal.targetValue === kg(100) && same(patch.metrics[0], t.value.metrics[0]) && same(patch.fields[1].precision, { unit: 'kg', places: 0 }) && patch.fields[1].dimension === 'mass' && !('precision' in patch.fields[0]), `a column with data takes it in settings (${JSON.stringify(patch)})`)
+    const kept = { ...t, value: { ...t.value, ...patch } }
+    const again = F.draftFromTracker(kept)
+    ok(F.columnMeasure(again.config.fields[1]).places === 0 && same(F.settingsPatch(again, again, kept, locks), {}), 'and reads back')
+    const off = F.settingsPatch(again, F.setColumnPlaces(again, again.config.fields[1].id, 1), kept, locks)
+    ok(off.fields && !('precision' in off.fields[1]), 'its own places remove the key')
+  })
+})
+
 group('units: a form column measures, and a goal bound to it moves with it', () => {
   asViewer('imperial', () => {
     const d = {
