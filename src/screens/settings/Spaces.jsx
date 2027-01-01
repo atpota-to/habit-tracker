@@ -17,7 +17,8 @@
 //     outside it whose private columns it keeps (D-26, P8.3: "Ride", "Heart
 //     rate") or a workout's routes (D-28, P8.6: "Cycling", "Routes"), each
 //     opening its tracker, and the head counts them ("1 tracker and 1
-//     column", "Routes of 1 workout");
+//     column", "Routes of 1 workout"). Last, the check-ins and boards kept in
+//     it (D-50), each opening its own page;
 //   - Groups: each group space you're in, yours or someone else's, with its
 //     members, opening its page; New group;
 //   - that spaces are new, where they work, and the not-encrypted sentence
@@ -30,10 +31,12 @@ import { useId } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, RowIcon, Section, SkeletonRow } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { NEW_GROUP_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, groupPagePath, trackerPath } from '../../app/nav.js'
+import { BOARD_PATH, NEW_GROUP_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, checkinSetupPath, groupPagePath, trackerPath } from '../../app/nav.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useSpaceSettings } from '../../hooks/useSpaceSettings.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
+import { boardName } from '../../utils/dashboard.js'
+import { checkinTitle } from '../../utils/homeModel.js'
 import { groupRowWords } from '../../utils/spacesView.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
@@ -97,6 +100,21 @@ function FormColumns({ forms = [] }) {
   )
 }
 
+/** The check-ins and boards kept in it (D-50), each opening its own page. */
+function KeptToo({ checkins = [], boards = [] }) {
+  if (!checkins.length && !boards.length) return null
+  return (
+    <List label="Check-ins and boards only you can open">
+      {checkins.map((c) => (
+        <ListRow key={c.id} title={checkinTitle(c)} leading={<RowIcon tone="neutral" icon={<Icons.check size={18} />} />} href={checkinSetupPath(c.id)} linkAs={Link} />
+      ))}
+      {boards.map((d) => (
+        <ListRow key={d.uri} title={boardName(d)} subtitle="Board" leading={<RowIcon tone="neutral" icon={<Icons.count size={18} />} />} href={`${BOARD_PATH}?board=${encodeURIComponent(d.rkey)}`} linkAs={Link} />
+      ))}
+    </List>
+  )
+}
+
 function JustYou({ m }) {
   const { personal } = m
   const shown = personal.trackers.slice(0, SHOWN)
@@ -105,7 +123,7 @@ function JustYou({ m }) {
   if (!personal.exists) {
     body = (
       <>
-        <p className={s.line}>It’s made the first time you keep a tracker in it, or now.</p>
+        <p className={s.line}>It’s made the first time something is kept in it, or now.</p>
         <div className={s.actions}>
           <Button variant="secondary" size="sm" onClick={m.makePersonal} busy={m.making} busyLabel="Making it" disabled={!m.online}>
             Make it now
@@ -123,6 +141,7 @@ function JustYou({ m }) {
           </Button>
         </div>
         <FormColumns forms={personal.forms} />
+        <KeptToo checkins={personal.checkins} boards={personal.boards} />
       </>
     )
   } else {
@@ -141,14 +160,13 @@ function JustYou({ m }) {
         {more > 0 && <ListRow title={`${more} more`} subtitle="In Trackers" href={TRACKERS_PATH} linkAs={Link} />}
       </List>
     )
-    if (personal.forms.length) {
-      body = (
-        <>
-          {body}
-          <FormColumns forms={personal.forms} />
-        </>
-      )
-    }
+    body = (
+      <>
+        {body}
+        <FormColumns forms={personal.forms} />
+        <KeptToo checkins={personal.checkins} boards={personal.boards} />
+      </>
+    )
   }
   return (
     <Section title="Just you" meta={personal.words} className={s.panel}>

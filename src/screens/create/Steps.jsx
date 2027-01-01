@@ -171,7 +171,7 @@ export function DetailsStep({ c, isMobile, nameRef, tried = false, onPreview }) 
   }
   return (
     <>
-      {/* No check-in asks about one that logs itself, or one in a space. */}
+      {/* No check-in asks about one that logs itself, nor one in a space with no private check-in to ask it. */}
       {isMobile && !c.checkinsBlocked && (
         <section aria-label="Preview of the check-in card">
           <PreviewCard draft={c.draft} badge />

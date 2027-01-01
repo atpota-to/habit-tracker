@@ -903,11 +903,15 @@ async function model() {
     same([space(A, 'personal'), space(A, 'group'), space(B, 'group'), space(B, 'personal'), space(A, 'other'), null].map((x) => M.spaceRule(x, A)), ['space', 'space', 'records', null, null, null], 'whose')
   })
   await check('counting: a whole load or no figure (§5.3)', () => {
-    const state = { trackers: [{}, { space: 'at://s' }], entriesByTracker: { x: [{}, {}], y: [{ space: 'at://s' }] }, follows: [{}], preferences: {}, checkins: {} }
+    const state = { trackers: [{}, { space: 'at://s' }], entriesByTracker: { x: [{}, {}], y: [{ space: 'at://s' }] }, follows: [{}], preferences: {}, checkinSetup: {} }
     same(M.accountCounts(state), { whole: false, trackers: 2, entries: 3, total: null, nothing: false }, 'no whole load')
     same(M.accountCounts({ ...state, loadedAt: 1 }), { whole: true, trackers: 2, entries: 3, total: 6, nothing: false }, 'a whole one')
     same(M.accountCounts({ loadedAt: 1, preferences: {} }), { whole: true, trackers: 0, entries: 0, total: 1, nothing: true }, 'an empty account')
     same(M.spacesNamedBy(state), ['at://s'], 'spaces the snapshot names')
+    const kept = { space: 'at://p' }
+    same(M.accountCounts({ ...state, loadedAt: 1, dashboards: [kept], widgets: [kept], checkinRecords: [kept], privateCheckins: kept, privateSettings: kept }).total, 6, 'what the private space keeps goes with it')
+    for (const k of ['dashboards', 'widgets', 'checkinRecords']) same(M.spacesNamedBy({ [k]: [kept] }), ['at://p'], k)
+    for (const k of ['privateCheckins', 'privateSettings']) same(M.spacesNamedBy({ [k]: kept }), ['at://p'], k)
   })
   await words()
 }
@@ -1094,7 +1098,7 @@ async function device(app) {
         p.asleep = true // no storage event
         s.d.database.rows.set(op(A, 'late').key, op(A, 'late'))
         how(s)
-        const again = ['backend-profile', 'spaces', 'spaces-support', 'groups', 'support'].map((k) => `tracker-${k}-${A}`) // what every launch reads again: with no token, it goes
+        const again = ['backend-profile', 'spaces', 'spaces-support', 'groups', 'support', 'checkin-device'].map((k) => `tracker-${k}-${A}`) // what a launch writes by itself: with no token, it goes
         const keys = JSON.stringify([...s.d.local.map].filter(([k]) => why === 'a flag' || !again.includes(k)))
         const calls = s.w.calls.length
         act(p)
@@ -1423,8 +1427,25 @@ async function device(app) {
     }
     ok(wrote > 0, 'it wrote, at some of them')
   })
+  await check('…nor do the check-in times a load brings from the private space stay, written in that moment', async () => {
+    const s = setting(app)
+    s.w.rule = null
+    const key = `tracker-checkin-device-${A}`
+    const [p, q] = [await open(s), await open(s)]
+    for (const x of [p, q]) await loaded(s, x)
+    s.d.local.lag = 30
+    let wrote = 0
+    s.w.rule = ({ key: k }) => {
+      if (k !== `tracker-backend-session-${A}` || s.d.local.map.has(k)) return
+      s.w.after(10, () => (wrote += p.app.setCheckinDevice('morning', { times: ['07:30'] }) && s.d.local.map.has(key)), p)
+    }
+    await s.w.of(q, q.app.auth.signOutEverywhere())
+    await s.w.pass(HOUR)
+    same([wrote, p.dead, s.d.local.map.has(key)], [1, 'reloaded', false])
+  })
   await check('a session that ends by itself, found by another tab: this one reloads, and what only the device holds of the account stays', async () => {
     const notes = JSON.stringify({ mine: [], groups: {}, asked: { 'did:plc:g1': '2026-10-01T00:00:00Z' }, events: [], declined: { 'did:plc:g2': '2026-10-01T00:00:00Z' } })
+    const times = JSON.stringify({ morning: { times: ['07:30'], remind: true, at: '2026-10-01T00:00:00Z' } })
     for (const how of ['a launch', 'the look at the others', 'the switch', 'a sign-out'])
       for (const lag of [0, 30]) {
         const at = `${how}, heard ${lag} ms late`
@@ -1432,6 +1453,7 @@ async function device(app) {
         s.w.rule = null
         const { map } = s.d.local
         map.set(`tracker-groups-${A}`, notes)
+        map.set(`tracker-checkin-device-${A}`, times)
         const p = await open(s)
         await loaded(s, p)
         map.set('tracker-backend-did', how === 'a launch' ? A : B)
@@ -1451,7 +1473,7 @@ async function device(app) {
         await s.w.pass(30000)
         const kept = how !== 'a sign-out'
         same([p.dead, map.has(`tracker-backend-session-${A}`), map.has(`tracker-backend-profile-${A}`)], ['reloaded', false, false], at)
-        same([map.get(`tracker-groups-${A}`) || null, map.get(`tracker-spaces-${A}`) || null], kept ? [notes, spaces] : [null, null], `${at}: what is kept`)
+        same([map.get(`tracker-groups-${A}`) || null, map.get(`tracker-spaces-${A}`) || null, map.get(`tracker-checkin-device-${A}`) || null], kept ? [notes, spaces, times] : [null, null, null], `${at}: what is kept`)
         same(JSON.parse(map.get('tracker-accounts')).find((e) => e.did === A).ended, kept || undefined, `${at}: what the list says`)
       }
   })

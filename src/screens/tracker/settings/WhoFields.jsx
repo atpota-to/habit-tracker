@@ -28,7 +28,8 @@ import s from './Form.module.css'
 /**
  * @param {{ checkins: object[], device: { checkins: object }, value: string[],
  *   onChange: (ids: string[]) => void, blocked?: string }} props
- *   blocked: why it can't be in a check-in (a tracker in a space, one that
+ *   blocked: why it can't be in a check-in (one in a space with no private
+ *   check-in to ask it, one that
  *   logs itself, an archived one), shown instead of the choices
  */
 export function CheckinChoice({ checkins = [], device, value = [], onChange, blocked, legend = 'Ask me in' }) {

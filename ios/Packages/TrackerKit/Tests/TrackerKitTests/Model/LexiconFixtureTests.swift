@@ -32,7 +32,7 @@ struct LexiconFixtureTests {
 
     @Test func item1EveryFile() throws {
         let lex = try lexicons()
-        #expect(lex.fileNames.count == 28)
+        #expect(lex.fileNames.count == 29)
         for name in lex.fileNames {
             let doc = try #require(lex.files[name]?.json)
             #expect(dig(doc, "lexicon") == 1, "\(name): lexicon must be 1")
@@ -299,13 +299,13 @@ struct LexiconFixtureTests {
             #expect(dig(lex.doc(type.rawValue), "defs", "main", "key")?.stringValue == type.keyRule)
             #expect(dig(lex.doc(type.rawValue), "defs", "main", "title")?.stringValue == type.displayName)
         }
-        #expect(SpaceType.personal.collections.count == 10)
+        #expect(SpaceType.personal.collections.count == 16)
         #expect(SpaceType.group.collections.count == 11)
     }
 
     @Test func item12Registry() throws {
         let lex = try lexicons()
-        #expect(lex.recordIds.count == 25)
+        #expect(lex.recordIds.count == 26)
         #expect(Set(lex.recordIds) == Set(TrackerCollection.allCases.map(\.nsid)))
         #expect(lex.spaceIds == SpaceType.allCases.map(\.nsid).sorted())
         // The record keys: trackers and the TID-keyed records `tid`, the
@@ -317,6 +317,7 @@ struct LexiconFixtureTests {
             "like": "any", "block": "any", "checkin": "any",
             "checkins": "literal:self", "preferences": "literal:self", "progress": "literal:self",
             "referral": "literal:self", "profile": "literal:self", "timer": "literal:self",
+            "privateSettings": "literal:self",
         ]
         for c in TrackerCollection.allCases {
             #expect(dig(lex.doc(c.rawValue), "defs", "main", "key")?.stringValue == keys[c.rawValue], "\(c) key")
@@ -394,6 +395,7 @@ struct LexiconFixtureTests {
             "timer": ["tracker", "startedAt", "createdAt"],
             "checkins": ["checkins", "createdAt"],
             "checkin": ["checkin", "date", "n", "startedAt", "createdAt"],
+            "privateSettings": ["createdAt"],
         ]
         for c in TrackerCollection.allCases {
             #expect(strings(dig(lex.doc(c.rawValue), "defs", "main", "record", "required")) == records[c.rawValue],
@@ -407,7 +409,7 @@ struct LexiconFixtureTests {
             "reminder": ["time"], "connection": ["collection"], "connectionFilter": ["path"], "share": ["enabled"],
             "fieldValue": ["key"], "image": ["image"], "route": ["polyline"], "trackerItem": ["uri", "size"],
             "folderItem": ["id", "name"], "checkin": ["id", "name", "trackers", "schedule"], "pause": ["start"],
-            "schedule": ["kind"],
+            "schedule": ["kind"], "checkinTimes": ["checkin", "updatedAt"],
         ]
         for id in lex.recordIds {
             for (name, schema) in dig(lex.byId[id], "defs")?.objectValue ?? [:] where name != "main" {
@@ -447,13 +449,13 @@ struct LexiconFixtureTests {
         case (_, "#main.sport"), (_, "#template.sport"): return (all(SportID.self), true)
         case ("dataset", "#field.visibility"): return (all(FieldVisibility.self), true)
         case ("dataset", "#routeSettings.visibility"): return (all(RouteVisibility.self), true)
-        case (_, "#main.visibility"), ("preferences", "#main.defaultVisibility"):
+        case (_, "#main.visibility"), (_, "#main.defaultVisibility"):
             return (all(TrackerVisibility.self), false)
-        case (_, "#main.engagement"), ("preferences", "#main.defaultEngagement"):
+        case (_, "#main.engagement"), (_, "#main.defaultEngagement"):
             return (all(Engagement.self), false)
         case ("preferences", "#main.units"): return (all(UnitSystem.self), true)
         case ("preferences", "#main.hand"): return (all(Hand.self), false)
-        case ("preferences", "#main.theme"): return (all(ThemePreference.self), false)
+        case (_, "#main.theme"): return (all(ThemePreference.self), false)
         case ("preferences", "#main.scheme"): return (all(PaletteScheme.self), false)
         case ("preferences", "#main.uiStyle"): return (all(UIStyle.self), false)
         case ("preferences", "#main.navOrder[]"): return (all(NavTab.self), false)

@@ -545,7 +545,7 @@ await group('which endpoints may use the cache', () => {
     if (cached) uses.push(f);
     if (cached) ok(cached === calls, `${f}: every one of its ${calls}`);
   }
-  same(uses.sort(), ['oauth/proxy.js', 'oauth/upload-blob.js', 'spaces/read.js'], 'the three that go to the account\'s host');
+  same(uses.sort(), ['oauth/proxy.js', 'oauth/upload-blob.js', 'spaces/blob.js', 'spaces/read.js'], 'the four that go to the account\'s host');
 });
 
 await group('the tokens can\'t come back: only a sign-in makes a row', async () => {

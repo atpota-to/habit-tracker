@@ -1,11 +1,13 @@
 // One check-in's setup (/check-ins/:id; `new` makes one; plan P3.9, not
 // drawn: D0b's "when", D10's checkbox rows and privacy wording, D16's rows).
-// Name · the trackers it asks about, their order (move up and down, said
-// aloud) and each one's question · when it asks (the four kinds of D-11,
-// with this device's times or window) · reminders (this device, by web push:
-// Reminders.jsx, hooks/useReminders.js) · pause and delete. One Save writes the shape to the public
-// setup record, the times to this device only (D-1), and each question
-// edited here to its tracker (hooks/useCheckinSetup.js). Leaving with
+// Name · who can see it (D-50: Public or A private space, asked before the
+// trackers because it decides which can be picked; only where check-ins can
+// be kept in your private space) · the trackers it asks about, their order
+// (move up and down, said aloud) and each one's question · when it asks (the
+// four kinds of D-11, with its times or window) · reminders (this device, by web push:
+// Reminders.jsx, hooks/useReminders.js) · pause and delete. One Save writes the shape to the
+// setup record, the times to this device and your private space, never a
+// public record (D-1, D-50), and each question edited here to its tracker (hooks/useCheckinSetup.js). Leaving with
 // something unsaved asks first (Back, a tab, the N shortcut).
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router-dom'
@@ -35,11 +37,12 @@ import {
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { CHECKINS_PATH, useBack, useGoBack } from '../../app/nav.js'
 import { useCheckinSetup } from '../../hooks/useCheckinSetup.js'
+import { usePersonalKeeps } from '../../hooks/usePersonalKeeps.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useCheckinReminder } from '../../hooks/useReminders.js'
-import { PRIVACY_LINE_REMINDING } from '../../utils/reminders.js'
 import RemindersSection from './Reminders.jsx'
 import { PROMPT_MAX } from '../../state/trackerStore.js'
+import { SPACE_COPY } from '../../constants/spaces.js'
 import { useOnline } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { questionFor } from '../../utils/checkinFlow.js'
@@ -86,6 +89,35 @@ function ErrorLine({ error, errorId }) {
 }
 
 /* ==========================================================================
+   Who can see it
+   ========================================================================== */
+
+function WhoSection({ st }) {
+  const noteId = useId()
+  return (
+    <Section title="Who can see it" className={s.panel}>
+      <div className={s.tight}>
+        <ChoiceGroup
+          legend="Who can see it"
+          hideLegend
+          value={st.draft.private ? 'space' : 'public'}
+          onChange={(v) => st.update({ private: v === 'space' })}
+          aria-describedby={st.moveNote ? noteId : undefined}
+        >
+          <ChoiceCard value="public" title="Public" description={PRIVACY_LINE} />
+          <ChoiceCard value="space" title="A private space" description={`Only you. ${SPACE_COPY.notEncrypted}`} />
+        </ChoiceGroup>
+        {st.moveNote && (
+          <p id={noteId} className={s.note}>
+            {st.moveNote}
+          </p>
+        )}
+      </div>
+    </Section>
+  )
+}
+
+/* ==========================================================================
    Trackers: which, in what order, and what each is asked
    ========================================================================== */
 
@@ -98,8 +130,8 @@ function TrackersSection({ st, errorRef }) {
   const focusAfter = useRef(null)
   const moveRefs = useRef(new Map())
 
-  const choices = useMemo(() => trackerChoices(st.trackers, d.trackers), [st.trackers, d.trackers])
-  const rows = useMemo(() => orderRows(d.trackers, st.byUri), [d.trackers, st.byUri])
+  const choices = useMemo(() => trackerChoices(st.trackers, d.trackers, d.private), [st.trackers, d.trackers, d.private])
+  const rows = useMemo(() => orderRows(d.trackers, st.byUri, d.private), [d.trackers, st.byUri, d.private])
   const shown = useMemo(() => new Set(rows.map((r) => r.uri)), [rows])
   // The other check-ins each tracker is in ("Also in Morning").
   const alsoIn = useMemo(() => {
@@ -123,7 +155,7 @@ function TrackersSection({ st, errorRef }) {
     el.closest('li')?.scrollIntoView({ block: 'nearest' })
   })
 
-  const toggle = (uri, on) => st.update((cur) => ({ trackers: toggleIn(cur.trackers, uri, on, st.byUri) }))
+  const toggle = (uri, on) => st.update((cur) => ({ trackers: toggleIn(cur.trackers, uri, on, st.byUri, cur.private) }))
   const move = (row, dir) => {
     const res = moveIn(d.trackers, row.uri, dir, (u) => shown.has(u))
     if (!res) return
@@ -268,6 +300,7 @@ function TimesFields({ st, errorRef }) {
   const hintId = useId()
   const error = st.errors.times
   const hint = error ? '' : timesNote(d)
+  const synced = usePersonalKeeps('privateSettings')
   const fieldRefs = useRef([])
   const focusIndex = useRef(null)
   useEffect(() => {
@@ -288,7 +321,7 @@ function TimesFields({ st, errorRef }) {
   return (
     <div className={s.kind}>
       <div className={s.group} role="group" aria-labelledby={labelId} ref={errorRef.times}>
-        <FieldLabel id={labelId}>Times on this device</FieldLabel>
+        <FieldLabel id={labelId}>{synced ? 'Times' : 'Times on this device'}</FieldLabel>
         <div className={s.times}>
           {d.times.map((t, i) => (
             <div key={i} className={s.timeRow}>
@@ -399,7 +432,7 @@ function CountFields({ st }) {
   )
 }
 
-function WhenSection({ st, errorRef, reminding }) {
+function WhenSection({ st, errorRef }) {
   const d = st.draft
   const fields = { times: TimesFields, random: RandomFields, count: CountFields }
   return (
@@ -415,8 +448,7 @@ function WhenSection({ st, errorRef, reminding }) {
             )
           })}
         </ChoiceGroup>
-        {/* With reminders on, the times also reach the app's server (D-1's note). */}
-        <PrivacyNote kind="public">{reminding ? PRIVACY_LINE_REMINDING : PRIVACY_LINE}</PrivacyNote>
+        {!st.offerPrivate && <PrivacyNote kind="public">{PRIVACY_LINE}</PrivacyNote>}
       </div>
     </Section>
   )
@@ -448,7 +480,7 @@ function DeleteCheckin({ st, name, allowLeave, reminder }) {
         open={open}
         onClose={() => setOpen(false)}
         title={`Delete the ${name} check-in?`}
-        description="Its past check-ins stay in your history, and your trackers keep everything they logged. This device forgets its times."
+        description="Its past check-ins stay in your history, and your trackers keep everything they logged. Its times are forgotten."
         footer={
           <>
             <Button variant="secondary" onClick={() => setOpen(false)}>
@@ -573,8 +605,9 @@ function SetupForm({ st, titleId }) {
           onChange={(e) => st.update({ name: e.target.value })}
         />
       </div>
+      {st.offerPrivate && <WhoSection st={st} />}
       <TrackersSection st={st} errorRef={errorRef} />
-      <WhenSection st={st} errorRef={errorRef} reminding={reminder.reminding} />
+      <WhenSection st={st} errorRef={errorRef} />
       <RemindersSection reminder={reminder} />
       {!st.isNew && (
         <Section title="Pause or delete" className={s.panel}>

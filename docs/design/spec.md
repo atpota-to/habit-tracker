@@ -802,7 +802,7 @@ Just you).
   "Starting it stops Reading at 42m."). Its strip sits above the tab bar on
   a phone, at the top on a page with its own bottom bar, and sticky at the
   top of the content column on desktop; it hides on its own tracker's page.
-  A space tracker's clock stays on this device ("Only on this device"). Stop
+  A clock in a group's space stays on this device ("Only on this device"). Stop
   says what it logged ("Logged 42m of Reading").
 - **A time tracker.** Under the head, the clock running here (Discard, with
   Undo) or a double stop to resolve ("Keep this stop"; the toast "A timer was
@@ -827,8 +827,9 @@ Just you).
 - **Journals** (a list tracker's page). Entries by day, 25 at a time, then
   "Show older entries". A photo opens the viewer (Previous, Next, ← and →).
   Edit is the log sheet; Delete has Undo, but an entry with photos asks first
-  and has no Undo, everywhere (`utils/entryActions.js`). Up to four photos,
-  none in a private space.
+  and has no Undo, everywhere (`utils/entryActions.js`). Up to four photos;
+  in a group's space none, and in your own private space only where the
+  tracker is (§10.54).
 - **Boards and charts** (D-4). A board's ⋯ holds Rename, Share to Bluesky and
   Delete; the new-board sheet says a board is kept off your profile. A chart
   is a line, bars by day, week, month or year, a calendar, or one figure,
@@ -991,13 +992,15 @@ Just you).
     while any menu offers a space one lock line stands under
     `VISIBILITY_MEANS`, whatever is chosen: "A private space keeps it to
     only you, and it can’t be moved out later." then the not-encrypted
-    sentence (`firstRun.js#SPACE_MEANS`). A pick kept there joins no
-    check-in, since a check-in is a public record: the sentence under the
-    times ends "Mood stays on Trackers: a check-in is a public record, so it
-    can’t ask about a tracker in a private space." ("Mood and Sleep stay …",
-    "Five of them stay …" past three; after "You can move it later.", never
-    after "No check-in for now…", which already says where each one is
-    logged), and when every pick is kept there the button is Done. Finish
+    sentence (`firstRun.js#SPACE_MEANS`). A pick kept there makes the
+    check-in it joins private (D-50): the sentence under the times ends "Mood
+    is private, so the evening check-in is too." Where a private check-in
+    can't be kept yet, or a replay finds that check-in public, the pick joins
+    none: "Mood stays on Trackers: a public check-in can’t ask about a private
+    tracker." ("Mood and Sleep stay …", "Five of them stay …" past three;
+    after "You can move it later.", never after "No check-in for now…", which
+    already says where each one is logged), and when no check-in is left the
+    button is Done. Finish
     makes the space first, over the network, before anything is written:
     offline it says "You're offline. A private space is made the first time
     you use one, so try again when you're back." and the step stays with
@@ -3972,6 +3975,39 @@ accessibility, product and privacy, a first-time user) led to:
       Search should give way on a short window is open.
     - **Not in the iOS app** (iOS spec 00, I-147), which has the system's
       own search and shortcuts (Spotlight, App Intents).
+54. **What the private space keeps** (D-50, the owner, 2027-01-01). Not drawn.
+    What each surface says and does:
+    - **A check-in's setup** (D12) has Who can see it after the name, only
+      where this sign-in can keep one: Public ("Anyone can see when you check
+      in and what you skip. The times you set aren’t public.") and A private
+      space ("Only you." then the not-encrypted sentence). Where it isn't
+      offered, Public's sentence stands at the foot of When it asks, as before.
+      Changing it on one that exists says what follows, in one line: "Mood
+      leaves this check-in." and "Past check-ins stay public."
+    - **Ask about** lists your private space's trackers; in a public check-in
+      one is off, "Private, so only a private check-in can ask about it".
+    - **A private check-in** reads "· private space" on Check-ins. A private
+      tracker's card wears the lock and "Private space", and the summary says
+      whose answers are kept there, with the not-encrypted sentence. It offers
+      no share, and counts in your streak and badges.
+    - **Your times and settings sync without a word.** Nothing on screen says
+      where a setting is kept: Settings is as it was.
+    - **Boards.** New board says where it goes: "Kept in your private space."
+      with the not-encrypted sentence, or the off-your-profile line as before.
+      Add a chart lists private trackers; picking one for a public
+      board says "This moves the board to your private space." Share on a board
+      there leaves the private trackers out, as it always left out what isn't
+      public.
+    - **The running clock** on a private tracker no longer says "Only on this
+      device", except a group's.
+    - **Photos** are offered on an entry of a tracker in your private space as on
+      any other. Shown, they need a connection.
+    - **Private spaces** lists the check-ins and boards kept there after the
+      trackers.
+    What it leaves open: the words have had no owner review; the check-in's
+    times still have no line saying they sync; nothing tells an account when
+    the private choice becomes available; nothing here has met a real host; and
+    the iOS app has none of it (iOS spec 00, I-148).
 55. **Trends and Insights** (§6; D-51). No artboard: the owner picked from a
     mock-up of seven boards (a tracker's page on a phone and on desktop,
     Insights on both, a challenge, a group, and a sheet on who sees what),

@@ -29,8 +29,8 @@ import s from './Journal.module.css'
 const ACTIONS = { deleteListEntry, restoreEntry }
 
 /** One photo in an entry: a button that opens the viewer, the picture lazy, its words standing in until it loads. */
-function Thumb({ did, img, index, count, entryName, onOpen }) {
-  const { src, fail } = usePhotoUrl(did, img)
+function Thumb({ did, space, img, index, count, entryName, onOpen }) {
+  const { src, fail } = usePhotoUrl(did, img, space)
   const alt = String(img?.alt || '').trim()
   return (
     <li className={s.thumb}>
@@ -70,7 +70,7 @@ function Entry({ tracker, item, did, headingLevel, canEdit, canDelete, onEdit, o
       {count > 0 && (
         <ul role="list" className={s.thumbs} data-count={count} aria-label={count === 1 ? 'Photo' : `${count} photos`}>
           {item.photos.map((img, i) => (
-            <Thumb key={i} did={did} img={img} index={i} count={count} entryName={item.name} onOpen={(at) => onPhoto(item, at)} />
+            <Thumb key={i} did={did} space={tracker.space || null} img={img} index={i} count={count} entryName={item.name} onOpen={(at) => onPhoto(item, at)} />
           ))}
         </ul>
       )}
@@ -217,6 +217,7 @@ export default function Journal({ tracker, entries = [], now = new Date(), headi
         open={!!open}
         onClose={() => setViewer(null)}
         did={did}
+        space={tracker.space || null}
         photos={open?.photos || []}
         index={viewer?.index || 0}
         onIndex={(index) => setViewer((v) => (v ? { ...v, index } : v))}

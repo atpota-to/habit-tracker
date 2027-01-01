@@ -1254,6 +1254,7 @@ await check('private-fields (P8.3): a variant that brings metrics, refused with 
   ok(buildFixture(PREVIEW_DID, now, { variant: 'private-fields,measured,evening:done,journal' }).snapshot.entryParts.length > 0, 'and combines with the rest')
   // --spaces [off]: the word is the flag's only when it is on or off.
   eq([F.parseSpaces(['--spaces', 'off'], 0), F.parseSpaces(['--spaces', 'on'], 0), F.parseSpaces(['--spaces', '/friends'], 0), F.parseSpaces(['--spaces'], 0)], [{ mode: 'off', next: 1 }, { mode: 'on', next: 1 }, { mode: 'on', next: 0 }, { mode: 'on', next: 0 }])
+  eq(F.parseSpaces(['--spaces', 'early'], 0), { mode: 'early', next: 1 }, 'a sign-in from before D-50')
   const problem = (o) => F.privateFieldsProblem({ variantFlags, ...o })
   ok(/needs --spaces .* or --spaces off/.test(problem({ variant: 'private-fields' }) || ''), 'private-fields alone is refused')
   eq([problem({ variant: 'private-fields', spaces: true }), problem({ variant: 'private-fields', spacesOff: true }), problem({ variant: 'metrics' }), problem({ variant: null }), problem({ variant: 'nonsense' })], [null, null, null, null, null], 'served, off, or not the variant (an unknown one is buildFixture’s to refuse)')
@@ -1286,7 +1287,7 @@ await check('private-fields (P8.3): a variant that brings metrics, refused with 
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   const help = shoot('--help').stdout
   ok(readme.includes('| `private-fields` |') && readme.includes('**`--spaces off`**') && readme.includes('--writes') && readme.includes('challenge:"Easy rides"') && readme.includes('detail:Mira/Swim'), 'the README has the variant, --spaces off, --writes and the shortcuts')
-  ok(help.includes('--spaces [off]') && help.includes('--writes') && help.includes('private-fields (brings metrics'), '--help has them too')
+  ok(help.includes('--spaces [off|early]') && help.includes('--writes') && help.includes('private-fields (brings metrics'), '--help has them too')
 })
 
 await check("private-fields: Ride's Heart rate private and Calories off its profile, Strength's RPE off its profile on every row; the entries never carry a heart rate", () => {
@@ -2322,7 +2323,7 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   const root = fileURLToPath(new URL('..', import.meta.url))
   const urls = F.lazyModuleUrls(root)
   const loaders = (readFileSync(`${root}/src/app/screens.jsx`, 'utf8').match(/import\('\.\.\/screens\//g) || []).length
-  ok(loaders > 20 && urls.length === loaders + 8, `every LOADERS screen and the eight other lazies (${urls.length} of ${loaders} + 8)`)
+  ok(loaders > 20 && urls.length === loaders + 12, `every LOADERS screen and the twelve other lazies (${urls.length} of ${loaders} + 12)`)
   ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/shared/WhoCanSeeSheet.jsx', '/src/screens/settings/SupportSheet.jsx', '/src/screens/you/SupporterSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), who can see a copy (D-35), supporting the app (D-43), a supporter badge’s sheet (D-47), the landing')
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })

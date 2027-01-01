@@ -303,7 +303,7 @@ function AboutRows({ tracker, editable }) {
   return (
     <>
       <List label="About this tracker">
-        {/* One that logs itself, or one in a space, can never be asked: no row, and no way to check-ins (the foot or the space line says why). */}
+        {/* One that logs itself is never asked, nor one in a space outside a private check-in: no row, and no way to check-ins (the foot or the space line says why). */}
         {!asked.never && (
           <ListRow
             size="md"
