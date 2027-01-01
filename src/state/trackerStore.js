@@ -1501,8 +1501,10 @@ export async function syncConnectedTracker(tracker, { history = false, from = nu
   if (_syncing.has(cur.uri)) {
     const next = _countNext.get(cur.uri)
     if (Array.isArray(given) && (was || began >= _syncing.get(cur.uri))) {
-      // Over a count already waiting, a save's has that one's changes to make too.
-      _countNext.set(cur.uri, { conn: cur.value.connection, history, records: given, capped: givenCapped, was: was && next ? next.was : was, began })
+      // Over a count already waiting, a save's has that one's changes to make
+      // too: an earlier save's (its `was`), and a page's read, under this one's
+      // records, whose time it keeps (a save alone is never a read).
+      _countNext.set(cur.uri, { conn: cur.value.connection, history, records: given, capped: givenCapped, was: was && (next?.was || was), began: was ? (next?.began ?? -Infinity) : began })
     }
     return { ok: false }
   }
@@ -1531,17 +1533,18 @@ function toCount(tracker) {
 }
 
 // A tracker's sync is over, and what was turned away while it was out runs now:
-// the count from records given meanwhile, of what the tracker still counts and
-// from a read no older than this one's (a source's own read may have begun
-// after it was given, syncSource), or the sync asked for because what the
-// tracker counts was changed.
+// the count from records given meanwhile, of what the tracker still counts:
+// whole where their read is no older than this one's, else (a source's own
+// read may have begun after it was given, syncSource) only the days a save
+// changed; or the sync asked for because what the tracker counts was changed.
 function syncOver(cur) {
   const began = _syncing.get(cur.uri)
   const next = _countNext.get(cur.uri)
   _syncing.delete(cur.uri)
   _countNext.delete(cur.uri)
   const live = currentTracker(cur.uri)?.value?.connection
-  if (next && sameConnection(live, next.conn) && (next.was || next.began >= began)) syncConnectedTracker(cur, next).catch(() => {})
+  const whole = next?.began >= began
+  if (next && sameConnection(live, next.conn) && (whole || next.was)) syncConnectedTracker(cur, whole ? { ...next, was: null } : next).catch(() => {})
   else if (live?.collection && !sameConnection(live, cur.value.connection)) syncConnectedTracker(cur).catch(() => {})
 }
 

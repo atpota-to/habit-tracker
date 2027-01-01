@@ -1407,6 +1407,73 @@ check('…unless it counts something else by then', async () => {
   d.close()
 })
 
+// A long source's own read is asked for after the host has said whether it
+// stands (its proofs): what a page gives while those are out is older than that
+// read, and not what it is counted from in the end.
+async function whileProving(fn) {
+  const src = await longSource()
+  const { w, d, calm, launch } = src
+  await launch()
+  await calm('to begin with')
+  const rows = () => w.host.all(PLAY).map(({ rkey, value }) => ({ uri: `at://${w.did}/${PLAY}/${rkey}`, value }))
+  const on = (day, k = 'x') => ({ uri: `at://${w.did}/${PLAY}/${k}`, value: { $type: PLAY, playedTime: `${day}T09:00:00.000Z`, artist: 'New' } })
+  let answer
+  const answered = new Promise((r) => (answer = r))
+  let ask
+  const asked = new Promise((r) => (ask = r))
+  w.host.proving = () => {
+    ask()
+    return answered
+  }
+  const load = d.store.load()
+  await asked
+  await fn({
+    ...src,
+    rows,
+    on,
+    give: (records, opts = {}) => d.store.syncLibraryCount(d.tracker(src.uri), records, opts),
+    answer: () => {
+      w.host.proving = null
+      answer()
+    },
+    done: async () => {
+      await load
+      await d.settle()
+      await wait(20)
+      await d.settle()
+    },
+  })
+  d.close()
+}
+
+check('a page’s read given while its source is asked whether it stands doesn’t count over the source’s own', async () => {
+  await whileProving(async ({ w, d, uri, rows, give, answer, done }) => {
+    give(rows(), { began: Date.now() })
+    await wait(5)
+    plays(w.host, ['2026-10-18'], 1)
+    answer()
+    await done()
+    eq([d.days(uri), hostDays(w.host, uri)], [{ ...full, '2026-10-18': 31 }, { ...full, '2026-10-18': 31 }])
+  })
+})
+
+check('…nor with a save made as that one is read: only the save’s days are counted from it', async () => {
+  await whileProving(async ({ w, d, uri, rows, on, give, answer, done }) => {
+    const held = rows()
+    give(held, { began: Date.now() })
+    await wait(5)
+    plays(w.host, ['2026-10-18'], 1)
+    const h = hold(w.host, PLAY, 'listed')
+    answer()
+    await h.reached
+    give([on('2026-10-17'), ...held], { was: held })
+    h.release()
+    await done()
+    const then = { ...full, '2026-10-17': 31, '2026-10-18': 31 }
+    eq([d.days(uri), hostDays(w.host, uri)], [then, then])
+  })
+})
+
 check('an archived tracker isn’t synced, and catches up once it is back', async () => {
   const w = world({ records: { [TC.number]: { listens: connected({ connectedAt: '2026-10-15T08:00:00.000Z' }) } } })
   const uri = w.uri('number', 'listens')
