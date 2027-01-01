@@ -22,8 +22,11 @@
 
 .save {
   position: sticky;
-  /* --clock-h: the running clock strip over the tab bar (app/RunningClock), 0 without it. */
-  bottom: calc(60px + var(--tabbar-inset) + var(--clock-h, 0px));
+  /* A tracker's settings have no tab bar on a phone (main[data-tabbar='none'],
+     app/Shell.module.css), so Save is the bottom bar: on the home indicator's
+     inset, over the running clock's strip while one runs (--clock-h, 0
+     without it). */
+  bottom: calc(var(--safe-bottom) + var(--clock-h, 0px));
   z-index: var(--z-bar);
   display: flex;
   flex-direction: column;
@@ -50,6 +53,20 @@
   text-align: center;
 }
 
+/* On a phone Save fills the home indicator's inset under itself, unless the
+   clock's strip is there and does. */
+@media (max-width: 999.98px) {
+  :global(html:not(:has([data-clock-strip]))) .save::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: var(--safe-bottom);
+    background: inherit;
+  }
+}
+
 @media (min-width: 1000px) {
   .save {
     bottom: 0;
@@ -66,21 +83,22 @@
 /*
  * Keyboard focus never parks under the sticky Save (WCAG 2.4.11): the
  * document scrolls a focused control clear of it (the shell's rule clears
- * the tab bar and the clock strip when Save isn't up, app/Shell.module.css).
- * On a phone Save sits on the tab bar (60px plus the home indicator inset)
- * and the clock strip (--clock-h); Save is 80px, its note 26px more. Toasts
- * clear it too (--tabbar-h is what they sit over, ui/Toast.module.css), and
- * a toast that stays is cleared as well (--toast-room, its gap included).
+ * the clock strip when Save isn't up, app/Shell.module.css).
+ * On a phone Save sits on the home indicator's inset and the clock strip
+ * (--clock-h); Save is 80px, its note 26px more. Toasts clear it too
+ * (--tabbar-h is what they sit over, ui/Toast.module.css), and a toast that
+ * stays is cleared as well (--toast-room, its gap included). `main` in the
+ * selector puts these over the shell's own value for a page with no bar.
  */
 @media (max-width: 999.98px) {
-  :global(html):has(.save) {
-    --tabbar-h: calc(60px + var(--tabbar-inset) + 80px);
-    scroll-padding-bottom: max(calc(60px + var(--tabbar-inset) + var(--clock-h, 0px) + 80px + var(--s-4)), var(--toast-room, 0px));
+  :global(html):has(main .save) {
+    --tabbar-h: calc(var(--safe-bottom) + 80px);
+    scroll-padding-bottom: max(calc(var(--safe-bottom) + var(--clock-h, 0px) + 80px + var(--s-4)), var(--toast-room, 0px));
   }
 
-  :global(html):has(.saveNote) {
-    --tabbar-h: calc(60px + var(--tabbar-inset) + 106px);
-    scroll-padding-bottom: max(calc(60px + var(--tabbar-inset) + var(--clock-h, 0px) + 106px + var(--s-4)), var(--toast-room, 0px));
+  :global(html):has(main .saveNote) {
+    --tabbar-h: calc(var(--safe-bottom) + 106px);
+    scroll-padding-bottom: max(calc(var(--safe-bottom) + var(--clock-h, 0px) + 106px + var(--s-4)), var(--toast-room, 0px));
   }
 }
 

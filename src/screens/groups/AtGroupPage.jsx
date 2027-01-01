@@ -53,6 +53,7 @@ import {
   TextArea,
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
+import { useNoTabBar } from '../../app/usePageFoot.js'
 import { GROUPS_PATH, profilePath, useBack } from '../../app/nav.js'
 import {
   admit,
@@ -678,6 +679,8 @@ export default function AtGroupPage({ groupRef }) {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const phone = useIsMobile()
+  // Further in than Groups, whose foot took the tab bar's place: no bar here.
+  const tabbar = useNoTabBar()
   const desk = !phone
   const now = useMinute()
   const { session } = useAuth()
@@ -717,10 +720,10 @@ export default function AtGroupPage({ groupRef }) {
 
   if (store.status === 'off') {
     return (
-      <Screen name="groups" labelledBy={titleId}>
+      <Screen name="groups" labelledBy={titleId} data-tabbar={tabbar}>
         <ScreenHeader back={back} title="Groups aren’t available here" titleId={titleId} />
         <ScreenBody className={s.body}>
-          <Empty title="Groups don’t work on this account yet" live>
+          <Empty icon={<Icons.people size={22} />} title="Groups don’t work on this account yet" live>
             {store.reason === 'pds' ? 'A group keeps what’s in it in private spaces, and the server that hosts your account doesn’t serve them yet.' : 'This app isn’t set up for Atmosphere Groups yet.'}
           </Empty>
         </ScreenBody>
@@ -730,10 +733,11 @@ export default function AtGroupPage({ groupRef }) {
 
   if (status === 'notfound') {
     return (
-      <Screen name="groups" labelledBy={titleId}>
+      <Screen name="groups" labelledBy={titleId} data-tabbar={tabbar}>
         <ScreenHeader back={back} title="That group couldn’t be found" titleId={titleId} />
         <ScreenBody className={s.body}>
           <Empty
+            icon={<Icons.search size={22} />}
             title="Nothing answered to that name"
             live
             action={
@@ -951,7 +955,7 @@ export default function AtGroupPage({ groupRef }) {
   const report = canReportGroup({ did, loading: loadingProfile, mine, entry, manages }) ? reportItem({ type: 'account', did, handle, name: entry?.profile?.about?.displayName || undefined }, myDid, 'Report the group') : null
 
   return (
-    <Screen name="groups" labelledBy={titleId}>
+    <Screen name="groups" labelledBy={titleId} data-tabbar={tabbar}>
       <ScreenHeader
         back={back}
         kicker={kicker}

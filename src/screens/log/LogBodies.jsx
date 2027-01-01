@@ -20,7 +20,8 @@ import { ratingOptions, SELECT_AT } from '../../utils/dataset.js'
 import { isMovingField, orderedColumns, sportOf } from '../../utils/workout.js'
 import { paceFor } from '../../utils/kept.js'
 import { fmtShort } from '../../utils/readings.js'
-import { fmtMin, parseMin, spanMinutes, crossesMidnight, categoryOptions } from '../../utils/timeEntry.js'
+import { fmtMin, parseMin, spanMinutes, crossesMidnight } from '../../utils/timeEntry.js'
+import { categoryChoices } from '../../utils/timeTracking.js'
 import { formatDurationPadded } from '../../utils/duration.js'
 import { resultModeOf } from '../../utils/game.js'
 import { figureUnit } from '../../utils/figures.js'
@@ -302,7 +303,11 @@ export function WorkoutBody({ tracker, draft, setDraft, locks, edit, error = '',
 
 export function SessionBody({ tracker, session, setSession }) {
   const span = spanMinutes(session.startMin, session.endMin)
-  const cats = categoryOptions(tracker.value?.categories || [], session.category)
+  // The page's choices (its foot, the running clock's strip): the tracker's
+  // categories, one the session still carries first, and "No category" last,
+  // so a category picked here can be taken off again. With no categories
+  // there is nothing to choose.
+  const cats = categoryChoices(tracker.value?.categories || [], session.category || null)
   const setTime = (key) => (e) => {
     const m = parseMin(e.target.value)
     if (m != null) setSession({ ...session, [key]: m, touched: true })
@@ -317,14 +322,8 @@ export function SessionBody({ tracker, session, setSession }) {
         <span className={s.duration}>{span ? formatDurationPadded(span * 60) : '0m'}</span>
         {crossesMidnight(session.startMin, session.endMin) ? ' · past midnight, so it counts on the day it started' : ''}
       </p>
-      {cats.length > 0 && (
-        <PickGroup
-          label="Category"
-          value={session.category || undefined}
-          onChange={(c) => setSession({ ...session, category: c === session.category ? '' : c })}
-          options={cats.map((c) => ({ value: c, label: c }))}
-          columns={Math.min(cats.length, 3)}
-        />
+      {cats.length > 1 && (
+        <PickGroup label="Category" value={session.category || ''} onChange={(c) => setSession({ ...session, category: c })} options={cats} columns={Math.min(cats.length, 3)} />
       )}
     </div>
   )

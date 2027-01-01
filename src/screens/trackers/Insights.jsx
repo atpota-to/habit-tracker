@@ -340,7 +340,7 @@ export default function Insights() {
     ) : null
 
   const content = nothingYet ? (
-    <Empty className={s.empty} title="Nothing to show yet">
+    <Empty className={s.empty} icon={<Icons.trend size={22} />} title="Nothing to show yet">
       Insights fill in as you log: what changed since last month, and how your week goes.
     </Empty>
   ) : (

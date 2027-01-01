@@ -176,7 +176,7 @@ div.body {
 }
 
 .fieldLabel {
-  padding-left: var(--s-1);
+  padding-left: 6px;
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
   font-weight: var(--fw-bold);
@@ -313,7 +313,7 @@ div.body {
 
 .hint {
   margin: 0;
-  padding-left: var(--s-1);
+  padding-left: 6px;
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
   font-weight: var(--fw-medium);

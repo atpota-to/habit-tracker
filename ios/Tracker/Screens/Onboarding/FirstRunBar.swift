@@ -1,5 +1,6 @@
 // The top row of first run on a phone (docs/ios/port/11-screens-home-checkin.md
-// §9, "Chrome"; `FirstRun.jsx`'s header and `useSyncFit.js`).
+// §9, "Chrome"; `FirstRun.jsx`'s header and its `useSyncFit.js`, as the web
+// had them until 2027-01-01: 00's I-160).
 
 import SwiftUI
 import TrackerKit

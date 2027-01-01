@@ -56,6 +56,7 @@ import {
   Standings,
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
+import { useNoTabBar } from '../../app/usePageFoot.js'
 import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, profilePath, trackerPath, pageHere, useBack, useGoBack } from '../../app/nav.js'
 import { spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { addMember, deleteGroup, nameGroup, removeMember } from '../../state/spaceStore.js'
@@ -459,6 +460,8 @@ export default function GroupPage({ uri }) {
   // From a New group that stopped part way: who it didn't add, and the name.
   const [handoff] = useState(() => ({ add: Array.isArray(location.state?.add) ? location.state.add : [], name: String(location.state?.name || '') }))
   const phone = useIsMobile()
+  // Further in than Groups, whose foot took the tab bar's place: no bar here.
+  const tabbar = useNoTabBar()
   const now = useMinute()
   const { session } = useAuth()
   const myDid = session?.did || null
@@ -479,7 +482,7 @@ export default function GroupPage({ uri }) {
   if (!group) {
     const waiting = status === 'idle' || status === 'checking'
     return (
-      <Screen name="groups" labelledBy={titleId}>
+      <Screen name="groups" labelledBy={titleId} data-tabbar={tabbar}>
         <ScreenHeader back={back} title={waiting ? 'A private group' : 'This group isn’t open to you'} titleId={titleId} />
         <ScreenBody className={s.body}>
           {waiting ? (
@@ -488,6 +491,7 @@ export default function GroupPage({ uri }) {
             </Loading>
           ) : (
             <Empty
+              icon={<Icons.people size={22} />}
               title="It isn’t one of your groups"
               live
               action={
@@ -579,7 +583,7 @@ export default function GroupPage({ uri }) {
   ) : null
 
   return (
-    <Screen name="groups" labelledBy={titleId}>
+    <Screen name="groups" labelledBy={titleId} data-tabbar={tabbar}>
       <ScreenHeader
         back={back}
         backActions={

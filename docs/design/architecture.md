@@ -96,7 +96,7 @@ src/
                         takes it back, else <main>
     useFocusClear.js    scroll a focused control clear of what is drawn over
                         the page (the running clock strip, a toast that stays)
-    usePageFoot.js      a page's own bottom bar, measured for the shell
+    usePageFoot.js      a page's own bottom bar, measured for the shell; useNoTabBar, a page with no bar
                         (--foot-h): the running clock's strip sits on it on a
                         phone, in the room the foot grows by (--clock-h)
     theme.js            System/Light/Dark: resolve, apply, persist; PREPAINT_SCRIPT
@@ -355,7 +355,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    `useDocumentTitle` only when its h1 doesn't say where you are (or as a
    public page signed out, spec §6). On a phone `--tabbar-h` is the height
    of the bar at the page's foot: the shell sets it for a sub-page's one-row
-   foot (`data-tabbar="off"`), and a page with another bar (a flow's foot, a
+   foot (`data-tabbar="off"`) and for a page further in with no bar
+   (`data-tabbar="none"`, `usePageFoot.js#useNoTabBar`: the home indicator's
+   inset alone), and a page with another bar (a flow's foot, a
    sticky Save, the public bar) sets its own and writes its own scroll
    padding when the shell's isn't enough; the shell's scroll padding and
    `app/useFocusClear.js` keep a focused control clear of the rest. A

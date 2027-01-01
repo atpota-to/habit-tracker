@@ -13,3 +13,11 @@
   font-weight: var(--fw-heavy);
   white-space: nowrap;
 }
+
+/* `fold`: the name gives way to the mark where the row is too narrow for
+   both it and what the row carries (first run's progress). */
+@media (max-width: 379.98px) {
+  .fold .name {
+    display: none;
+  }
+}

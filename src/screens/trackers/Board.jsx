@@ -15,7 +15,7 @@
 // this week.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Board as Grid, Button, Empty, Inspector, Loading, PageBody, RowIcon, Select, Skeleton } from '../../ui'
+import { Board as Grid, Button, Empty, Icons, Inspector, Loading, PageBody, RowIcon, Select, Skeleton } from '../../ui'
 import { Screen } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { LIST_PATH, trackerSettingsPath, trackerPath } from '../../app/nav.js'
@@ -252,6 +252,7 @@ export default function Board() {
     content = (
       <Empty
         className={s.empty}
+        icon={<Icons.folder size={22} />}
         title={archivedCount === 1 ? 'Your tracker is archived' : 'Every tracker is archived'}
         action={
           <Button variant="secondary" href={`${LIST_PATH}${view.search ? `?${view.search}` : ''}`} linkAs={Link} state={{ openArchived: true }}>
@@ -280,7 +281,7 @@ export default function Board() {
                   {meta && <span className={s.groupMeta}>{meta}</span>}
                 </div>
               )}
-              <Grid labelledBy={g.title ? headId : undefined} label={g.title ? undefined : 'Your trackers'}>
+              <Grid dense labelledBy={g.title ? headId : undefined} label={g.title ? undefined : 'Your trackers'}>
                 {g.trackers.map((t) => (
                   <BoardTile
                     key={t.uri}

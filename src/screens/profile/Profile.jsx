@@ -493,7 +493,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
         {!hidden && !signedOut && (
           <div ref={actionsRef} className={s.actions}>
             <FollowButton did={did} name={sayName} full size="md" />
-            <IconButton label="Share profile" icon={<Icons.share size={20} />} size="md" className={s.share} onClick={share} />
+            <IconButton label="Share profile" icon={<Icons.share size={20} />} size="lg" className={s.share} onClick={share} />
           </div>
         )}
       </div>
