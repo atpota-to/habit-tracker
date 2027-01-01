@@ -460,7 +460,9 @@ artboard.
   D4, D11, D8.
 - `ChoiceCard`: a radio or checkbox inside a light card. Selected is a 2px ink
   inset ring with a filled dot. Use a native `input` inside a `label`. This is
-  the one selection style for cards. D7, D9, D10, D14.
+  the one selection style for cards. A row with a title and no description
+  is 50px (`--row-h-min`), the dot and the title centred (§10.50). D7, D9,
+  D10, D14.
 - `Checkbox`: the native input, 22px, drawn to match the radio (its 2px
   `--faint` ring, a 7px corner; checked, an ink fill and an `--on-ink`
   check that fades in); the system's own box under forced colours. D0b, D10.
@@ -949,6 +951,30 @@ Just you).
     and a health one on "Choose". Done, First check-in and Not now wait: "Pick
     who can see Mood to go on.", "… Sleep and Mood …", or past two "Pick who
     can see each one to go on." Skip still leaves without making anything.
+  - **First run, A private space** (the owner, 2027-01-01; no artboard,
+    §10.48). Where spaces work on this device, each pick's menu has the
+    third word, A private space: the account's own space, Just you. Books
+    and Films never have it (their records are public in their app). A
+    Select's options can't carry the not-encrypted sentence (§10.28), so
+    while any menu offers a space one lock line stands under
+    `VISIBILITY_MEANS`, whatever is chosen: "A private space keeps it to
+    only you, and it can’t be moved out later." then the not-encrypted
+    sentence (`firstRun.js#SPACE_MEANS`). A pick kept there joins no
+    check-in, since a check-in is a public record: the sentence under the
+    times ends "Mood stays on Trackers: a check-in is a public record, so it
+    can’t ask about a tracker in a private space." ("Mood and Sleep stay …",
+    "Five of them stay …" past three; after "You can move it later.", never
+    after "No check-in for now…", which already says where each one is
+    logged), and when every pick is kept there the button is Done. Finish
+    makes the space first, over the network, before anything is written:
+    offline it says "You're offline. A private space is made the first time
+    you use one, so try again when you're back." and the step stays with
+    nothing made, as it does when the space can't be made. A pick whose
+    space was chosen and is no longer offered asks again ("Pick who can see
+    Mood to go on."): nothing chosen for a space is ever made Public
+    instead. Its area keeps it in the area's private part (Areas, above),
+    and a suggestion from another app brings its past days into the space
+    with it.
   - **New area.** The same menus, under Its trackers, for the ticked new ones
     that ask, a workout's heart rate as one of its own.
   - **Track this too and Duplicate** open a sheet, "Who can see Sleep?", with
@@ -1783,7 +1809,8 @@ Just you).
     line about it. More ideas leaves out an idea a suggestion names ("Songs
     played").
   - **First run's last step.** A suggestion is listed under Who can see each
-    one like any pick, and no check-in asks about it. Under that list one
+    one like any pick (A private space too, but for Books and Films), and no
+    check-in asks about it. Under that list one
     line says how far back the picked ones start: "Books starts with
     everything already there, Songs played and Links saved with your last 30
     days." ("Songs played starts with your last 30 days."). When nothing
@@ -1813,8 +1840,10 @@ Just you).
   note quoted (§10.46). Whose it is and Track this too are at the foot. A
   press on the tile opens its sheet (a dialog on desktop): the tracker's
   description, its kind, its goal and how it is set up, the way to its
-  owner's profile, and Track this too (§10.46). DD5's "You follow them on Bluesky" card hides while
-  there is nobody to show (the AppView dark, or none of them here yet).
+  owner's profile, and Track this too (§10.46). A tile on a profile's
+  Trackers opens the same sheet, without the way to the profile it is on.
+  DD5's "You follow them on Bluesky" card hides while there is nobody to
+  show (the AppView dark, or none of them here yet).
 - **Groups and challenges.** On desktop (D12 draws the phone) the rail puts
   Start something together above Starting soon, so Starting soon arriving
   never moves the primary; Starting soon hides while the AppView has none.
@@ -1836,7 +1865,11 @@ Just you).
   with that group before it makes the challenge.
 - **You.** On desktop the head runs across the top, Settings fills the main
   column and the level and badges sit in a 340px rail; from 1000 to about
-  1260px the level card and badges sit side by side above Settings. Its rows
+  1260px the level card and badges sit side by side above Settings. The
+  badge you wear ends the name's line of text: it follows the name's last
+  word and wraps with it, so it never has a line to itself (§10.49). Every
+  settings row, here and on Settings, is one line: its title and its value,
+  nothing under them (§10.49). Its rows
   beyond D16's are §10.15. The Settings page adds Post to Bluesky as you
   log, Vibrate on a tap (on a touch device that can), Bluesky follows and
   blocks (§10.38), Agent access, Replay first run and the version.
@@ -2138,10 +2171,11 @@ Just you).
   follower and following counts to the people lists, and Replies on a phone
   to the check-in's page.
   - **A profile** has no Follow (in the head or on the people lists), no
-    Track this too and no tile menus; More holds only Open on Bluesky, and
-    Share moves up beside it. Its tabs replace the address rather than push
-    it, so Back never steps through them. Your own DID or handle is just a
-    profile. On desktop it keeps its centred 800px column, Share and More at
+    Track this too and no tile menus (a tile's sheet opens, and only reads:
+    no Track this too and no line about a copy); More holds only Open on
+    Bluesky, and Share moves up beside it. Its tabs replace the address
+    rather than push it, so Back never steps through them. Your own DID or
+    handle is just a profile. On desktop it keeps its centred 800px column, Share and More at
     the right of the back row (decided in the P6.19 review).
   - **A tracker** is someone else's tracker's page for every tracker, the
     owner's own included, and `/history` draws the same page. The eyebrow is
@@ -2425,7 +2459,10 @@ Just you).
   least 8s; none stays unless it stands for a state (§10.5). One that can be
   closed has an 18px close button and, on a touch screen, goes with a swipe
   (sideways, or toward the edge it came from; 48px or a flick, else it
-  settles back). One confirmation at a time: a new toast takes the place of
+  settles back). A touch is a swipe once it has travelled 8px, or 16px
+  where it went down on the toast's action or its close button: a finger
+  shifts as it presses, and a press on Open or Undo must stay one
+  (`utils/toastSwipe.js`). One confirmation at a time: a new toast takes the place of
   an earlier one that only confirmed ("Logged 2 glasses"), while an Undo, an
   error and one that stands for a state stay. On a phone a toast is as wide
   as its words. A goal, a streak or a checkpoint is celebrated only for
@@ -2776,11 +2813,14 @@ accessibility, product and privacy, a first-time user) led to:
     closing the sheet write nothing. The row has no note, and like the other account rows it prints no
     value before the first load lands.
 16. **Who can like and reply.** D16's "Who can like and reply · People you
-    follow" keeps its words, with "For new trackers" under it: the default
-    only reaches trackers made after it changes (owner, 2026-10-20;
-    `docs/MODERATION.md` §2). While any tracker in your public repo uses
-    something else, its sheet offers "Use it for all 10 trackers" (those in
-    your public repo).
+    follow" is the row, one line, as drawn. The default only reaches
+    trackers made after it changes (`docs/MODERATION.md` §2), which its
+    sheet says before the choices ("New trackers start with this. Each
+    tracker can change it in its own settings."). From 2026-10-20 to
+    2027-01-01 the row also said "For new trackers" under its title; the
+    owner took the line off (§10.49). While any tracker in your public repo
+    uses something else, its sheet offers "Use it for all 10 trackers"
+    (those in your public repo).
 17. **Hide my rank.** D13's More names "hide my rank". It isn't offered: no
     record can hold it.
 18. **"Start any day".** D12's "Start any day · 1.2k joined" needs a rolling
@@ -3391,8 +3431,18 @@ accessibility, product and privacy, a first-time user) led to:
     and comes with the copy (the owner is told so where they choose it,
     `FIELD_PRIVACY_NOTES.private`). The whole tile is the press (its name
     is the button: "Run by @jonasberg.bsky.social, An amount. See what it
-    tracks"); the dots and Track this too keep their own. A profile's tile
-    opens nothing. What it leaves open:
+    tracks"); the dots and Track this too keep their own.
+
+    **A profile's tile opens it too** (the owner, 2027-01-01; it opened
+    nothing, since its figures are already on it). The same sheet, without
+    Whose it is: the page is that person's profile, and the row would lead
+    back to it. The tile keeps its figure, or its quoted note or
+    description, and its button is named with the figure ("Run, 32.1 km this
+    week. See what it tracks"; "Garden log. See what it tracks" where the
+    tile says words, which are too long to be a name). Signed out it opens
+    as well and only reads: no Track this too, and no line about a copy.
+
+    What the sheet leaves open:
     - **axe's "needs review" on a signed-out profile on a phone**
       (`color-contrast`, ten nodes) is §10.25's false positive, where a
       background overlaps: the third row now runs under the bar, so axe
@@ -3402,11 +3452,10 @@ accessibility, product and privacy, a first-time user) led to:
     - **The Trackers board's own tiles** (D5, DD3) still lead with their
       figure and chart and draw no emoji.
     - **The sheet doesn't reach the tracker's own page** (its metric tiles,
-      read from its owner's entries): the way there is its owner's profile.
-      It doesn't say a tracker's unit where no goal does, a rating's range,
-      a game's scorecard or a project's steps by name, and it has no Report
+      read from its owner's entries), on Discover or on a profile. It
+      doesn't say a tracker's unit where no goal does, a rating's range, a
+      game's scorecard or a project's steps by name, and it has no Report
       (the tile's dots have it).
-    - **A profile's tile is not a link**: its figures are already on it.
 47. **A profile's Follow row on a phone** (the owner's note of 2027-01-01).
     D15 draws the whole head, Follow and Share with it, 22px in from both
     sides, over tabs and tiles that sit 16px in; the build had the head
@@ -3418,3 +3467,53 @@ accessibility, product and privacy, a first-time user) led to:
     with the tabs and the tiles. Desktop, where the head has no inset, is as
     it was. The page's loading shape follows, and its tabs and tiles no
     longer run 6px past the right gutter.
+48. **A private space in first run** (§6 "Health trackers ask"; the owner,
+    2027-01-01: first run's last step offered only Public and Off your
+    profile). D0b draws two words in each menu; where spaces work there are
+    now three. Nothing draws the lock line under the step's words. What it
+    leaves open:
+    - **The words** (`firstRun.js#SPACE_MEANS`, and the sentence about
+      check-ins) have had no owner review. The not-encrypted sentence is
+      D-8's.
+    - **One line for every menu**, shown whether or not a space is chosen,
+      because it must stand beside every offer of a space and a Select's
+      options can't carry it (§10.28). With it the step is a lock line
+      taller.
+    - **Only your own space.** A group's space isn't offered: first run
+      makes trackers for one person.
+    - **No pick starts in a space**, whatever the account's setting, and a
+      health pick still starts on "Choose": a space can't be left later, so
+      it is always a press.
+    - **Not on a real host.** Checked against the harness's fake host only.
+    - **Not in the iOS app** (iOS spec 00, I-143).
+49. **The badge beside your name, and one-line settings rows** (the owner's
+    notes of 2027-01-01, with a phone shot of You). D16 draws no worn badge
+    and no line under any row.
+    - **The badge you wear** came after the name as a box of its own, so
+      beside a name that takes two lines (a phone's name column is about
+      200px) it went onto a line to itself, between the name and the handle.
+      It is now part of the name's line of text: a no-break space and the
+      badge follow the name's last word and are held together, so the last
+      word and the badge wrap as one. The head with a badge is the head
+      without one, but for the badge. What it leaves open: a name with room
+      for itself but not for the badge too puts its last word on a second
+      line; a last word too long for a line breaks where it must, and the
+      badge follows its last piece. Not in the iOS app, whose badge still
+      takes a line to itself under a name of two lines (iOS spec 00, I-144).
+    - **One-line rows.** Two rows had a line under their title: "For new
+      trackers" under Who can like and reply (§10.16) and "Check-in records
+      stay public." under Show my streak on my profile (D-10's sentence).
+      Both lines are gone, so every settings row on You and on Settings is a
+      title and its value. What each said is in the sheet the row opens: the
+      first before the choices, the second under them ("Check-in records are
+      public, so anyone can still work out your streak."). The iOS app
+      follows.
+50. **A choice card with a title alone** (the owner's note of 2027-01-01,
+    with a phone shot of New group's Who can join). D9's rows are 62px or
+    more: a title over a description. The build kept 62px for a row with no
+    description too and stood its title at the top, so the description's
+    room was left empty under it. A row with a title alone is now 50px
+    (`--row-h-min`), the dot and the title centred; a row with a description
+    is as it was. It reaches every such row: Who can join (New group, and a
+    group's own sheet), a match's result, and a settings sheet whose choices
+    say nothing more (Vibrate on a tap). The iOS app follows.

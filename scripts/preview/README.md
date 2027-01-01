@@ -317,7 +317,10 @@ accessibility tree).
 --swipe "<css>=<dx>,<dy>"  a step: a touch drag from the middle of the element the selector
                      finds, by dx and dy px (a real touch sequence, so pointer events fire
                      as a finger's do): --swipe "[data-toast-region] > div=0,90" swipes a
-                     toast away. Takes --motion frames; not with --all
+                     toast away. A few px on a control is a finger's press, which is
+                     never still (--click is a mouse's, which is): --swipe
+                     "[data-toast-region] button:has-text('Open')=7,6" presses a toast's
+                     Open as a thumb does. Takes --motion frames; not with --all
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
 --wait <ms>          extra settle time before the shot
 --motion <ms,...>    let motion run (no reduced motion: page transitions, sheets, a flow's
@@ -575,7 +578,8 @@ it has a new address. `--all --list` prints the rows without shooting them.
 space fakes on (`-with-spaces`), or said off (`-spaces-off`); a row of the
 space's own (Resting pulse and its `/edit`, the group's descriptor, Body's
 area with its part) keeps them on either way, the first-run row stays as it
-is (the space fixture's trackers would make the new account not empty), and
+is (its first step draws the same with them on; `--variant first-run
+--spaces` with steps, below, shows its last step's A private space), and
 the signed-out rows keep their names (spaces need a session). So `--all --variant routes --spaces`
 checks every route with Cycling's private routes read from the personal
 space, and `--all --variant routes --spaces off` every route where they
@@ -916,6 +920,18 @@ it is, the route on `part`) only with `--spaces`. With `--spaces off`, or
 without either flag, the rides are imports with no route anywhere (where
 spaces don't work a private route is never written, public or private).
 
+**`--variant first-run --spaces`** is a new account on a host that serves
+spaces: the gates answer, and the account has no space yet (none of the
+sample's spaces, members or space trackers, which would make it not empty
+and first run would never open). So first run's last step offers A private
+space under Who can see each one, and Finish makes the personal space
+(`createSpace`) before the tracker that goes in it; `--writes` shows that
+tracker with `public: false` and the check-ins naming only the public ones.
+With `--offline` the step says why it can't and writes nothing.
+`--fail-writes` doesn't reach `createSpace`, so a space that can't be made
+isn't shot. The emptying is the run's own (`shoot.mjs`), not
+`buildSpaceFixture`'s, whose answer per variant `ios/Tools` reads too.
+
 **`--spaces off`** serves no spaces, exactly as a run without the flag does
 (`capabilities: {spaces:false}`, no space XRPC), and says so: it is the only
 way to shoot `--variant private-fields` where spaces don't work (another
@@ -934,6 +950,7 @@ node scripts/preview/shoot.mjs --spaces --variant private-fields detail:Ride set
 node scripts/preview/shoot.mjs --spaces off --variant private-fields detail:Ride log:Ride                          # where spaces don't work
 node scripts/preview/shoot.mjs area:Body --spaces --variant areas --size both --theme both --out <dir>                # Body's page, Resting pulse through its part
 node scripts/preview/shoot.mjs area:Body --spaces off --variant areas                                               # the part held, not readable here
+node scripts/preview/shoot.mjs / --spaces --variant first-run --click Mood --click Running --click Next --click Next --click "choose:Mood: who can see it=A private space" --click "Not now" --writes   # first run: Mood into the personal space, made at Finish
 ```
 
 ## `--social` (the AppView lit up)
@@ -1088,11 +1105,10 @@ builds it from `getFollows`), and Notifications, which names people
 |---|---|---|---|
 | D12 | 8 glasses, 30 days "Start any day · 1.2k joined" | "74 days left · 1.2k joined" | the lexicon: a challenge requires `startDate` and `endDate`, so a rolling "start any day" window has no record to say it; the fixture runs it 1 October to 31 December |
 | D12, DD5 | Read every day "17 of 18 days" | "10 of 18 days" | the base fixture: Alex reads on 10 of October's 18 days (`READING_DAYS_BEFORE` skips about a third of the days before this week; more reading days would move the 2870 XP that D16 and the checks pin) |
-| D16 | "23 days checked in · only you see this" | "24 days checked in" | `utils/youSettings.js`: the longest current streak across your check-ins (the morning's 24, where D16 drew the evening's 23); "only you see this" left out on purpose (one privacy sentence per screen, the Show my streak row says it) |
+| D16 | "23 days checked in · only you see this" | "24 days checked in" | `utils/youSettings.js`: the longest current streak across your check-ins (the morning's 24, where D16 drew the evening's 23); "only you see this" left out on purpose (the Show my streak row says who sees it, and its sheet that check-in records stay public) |
 | D16 | "12 badges" | "11 badges" | the badges this fixture earns (`BADGES` tested against the derived stats) |
 | D16 | "Check-in times · 07:00 · 20:30" | "Check-ins · 3" | `utils/youSettings.js`: the row counts the check-ins (spec §10.9) |
-| D16 | "Show my check-in streak · Only me" | "Show my streak on my profile · Off", with "Check-in records stay public." under it | `utils/youSettings.js` (D-10's words) |
-| D16 | "Who can like and reply · People you follow" | the same, with "For new trackers" under it | `utils/youSettings.js#ENGAGEMENT_SCOPE`: the default only reaches new trackers (docs/MODERATION.md §2) |
+| D16 | "Show my check-in streak · Only me" | "Show my streak on my profile · Off" | `utils/youSettings.js` (D-10's words; one line, as every settings row: spec §10.49) |
 | D16 | Settings ends at Your data | also Theme, Keyboard shortcuts, Notifications, All settings, Support the app, Invite friends, Sign out | `screens/you/You.jsx` (every settings row, data-map §6.12) |
 
 `--social` combines with everything else (`--spaces`, `--variant`, `--all`).

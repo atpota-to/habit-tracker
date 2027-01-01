@@ -304,9 +304,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   the update gate; the splash: its markup from the mark's drawing,
   `index.html`'s copy of its pre-paint script and that script over fake
   storage, its switch; which screens load ahead and for whom; a failed chunk's
-  reload; a sheet's fill under the iOS keyboard; the sign-in's
+  reload; a sheet's fill under the iOS keyboard; a toast's press and
+  swipe, `utils/toastSwipe.js`; the sign-in's
   identity lookup words, the accounts model and
-  the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas and an emoji for every idea); units `check-units`
+  the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas, an emoji for every idea and a pick kept in a private space); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
@@ -428,7 +429,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   blocks here; with `first-run`, the profile step offers them),
   `other-apps` (teal.fm plays, a Bookhive shelf, a Popfeed diary and Semble
   cards in the repo with no tracker counting them: with `first-run`, From
-  your other apps; `/trackers/new/details?kind=auto`), …),
+  your other apps; `/trackers/new/details?kind=auto`), …; `first-run` with
+  `--spaces` is a new account with no space yet, whose last step offers A
+  private space and whose Finish makes it),
   `--units metric|imperial` (the account's system; `device:<s>` for the device
   alone),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
@@ -1900,7 +1903,9 @@ share `screens/settings/SettingsRows.jsx` (Check-ins, Pause check-ins, New
 trackers start as, Who can like and reply, Show my streak on my profile, Private
 spaces, Theme, Units, Keyboard shortcuts, Notifications, Blocked accounts, Your data,
 Support the app, You were invited, Invite friends, Sign out; a row with nothing
-behind it is left out, and You shows Private spaces only where spaces work);
+behind it is left out, and You shows Private spaces only where spaces work;
+every row is one line, its title and its value, never a line under them: what a
+choice reaches or leaves public is said in the sheet it opens, spec §10.49);
 Settings adds Post to Bluesky as you log, Vibrate on a tap (where the device can),
 Agent access, Replay first run, the version and Delete account. Your data downloads the whole account as JSON (`utils/exportData.js`;
 entries as their public records, the private parts in `entryParts`, the
@@ -2005,8 +2010,17 @@ the empty Trackers list). The preset catalogue is `constants/onboardingPresets.j
 in `FocusLayout` (not a route): ideas (D0a's chips, typed ideas, More ideas:
 `utils/firstRunIdeas.js`; From your other apps, D-45, above), you (`ProfileStep`: Use Bluesky, Import and edit or
 Start fresh, and a pending invite), setup (the Morning and Evening `times`
-check-ins and who sees each: `SetupStep`, `utils/firstRun.js`). Finish writes the
-profile, the trackers (one at a time), the areas (one per area template two of
+check-ins and who sees each: `SetupStep`, `utils/firstRun.js`; where spaces
+work a pick can be kept in A private space, never Books or Films,
+`whoChoices`, with one lock line carrying `SPACE_COPY.notEncrypted`,
+`SPACE_MEANS`; such a pick joins no check-in and the step's sentence says
+so, `planCheckins`' `apart`, `joinSentence`; web only, iOS spec 00's I-143;
+spec §10.48). Finish makes the personal space first when a pick asks for it
+(`ensurePersonalSpace`, over the network: offline, or when it can't be made,
+the step stays and nothing is written, and such a pick is never made public
+instead), then writes the
+profile, the trackers (one at a time, `seedItemsFor`'s `space` →
+`seedOnboarding` → `createTracker`'s destination), the areas (one per area template two of
 the picks come from, `utils/areas.js#firstRunAreas`, through
 `utils/firstRun.js#areaWrites`; a replay extends the area of the same name;
 the setup step says so in one line, `firstRunAreasLine`), the check-ins and this
@@ -2101,6 +2115,9 @@ ones to earn, how XP was earned), `/leaderboard` from Achievements
 and beside the people a challenge invited (`hooks/useUserLevel.js`), and
 `app/effects/LevelWatcher.jsx`, which toasts a rise ("Level 7 · Sapling", See it)
 and silently adopts the current level the first time. Feed cards draw no level.
+The badge you wear ends your name's line of text in You's head, held to the
+name's last word, so it never has a line to itself (`You.module.css`'
+`.nameLine`, spec §10.49; web only, iOS spec 00's I-144).
 
 **Sharing to Bluesky and OG cards.** A per-tracker, opt-in `share` config
 (`{ enabled, every, includeStreak, message, trigger }`, the trigger
@@ -2295,7 +2312,7 @@ local follow store; following/mutuals need the AppView's owner→viewer edge thr
 and `utils/friendsFeed.js#cardGate` and `hooks/useThread.js` hide or refuse like
 and reply with the reason. Set per tracker in Sharing and New tracker's who step
 (`settings/WhoFields.jsx#EngagementChoice`), the default in the Who can like and
-reply row ("For new trackers"). **(3) Blocks**: `app.ethogram.block` (mirrors
+reply row, whose sheet says it is for new trackers. **(3) Blocks**: `app.ethogram.block` (mirrors
 `follow`: subject DID, deterministic rkey, `blockUser`/`unblockUser`/`isBlocked`;
 blocking drops a follow; no notify; Block with Undo in
 `screens/moderation/block.js`). The consumer indexes `trackerapp_block_records`;
@@ -2361,7 +2378,9 @@ also gets no check-in (check-ins are public records), no photos (public blobs), 
 likes or replies, no Agent access, and a clock that stays on this device. UI: "A
 private space" is the third choice under Who can see it
 (`settings/WhoFields.jsx#VisibilityChoice`, with Which space and
-`SPACE_COPY.notEncrypted` in its description) in New tracker and settings; Start
+`SPACE_COPY.notEncrypted` in its description) in New tracker and settings, and
+in each pick's menu on first run's last step (your own space only; First run,
+above); Start
 something together asks Who it is for (a public challenge, a private group, or
 an Atmosphere Group's tracker space);
 `/settings/spaces` (`screens/settings/Spaces.jsx`: whether spaces work here and why
