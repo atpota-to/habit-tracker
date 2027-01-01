@@ -985,7 +985,27 @@ trackers ... with a nicely designed form for entering that data").**
    this tracker's Who can see it says, so these trackers are Public or Off
    your profile, never in a space, and the sheet says where it is saved.
 
-Built as P10.1 to P10.3. What it leaves open is spec §10.34.
+7. **A place by percent, and books in progress on the goal (2027-01-01,
+   asked for by the owner: book tracking "more compatible with not
+   specifying necessarily a current page number. You could do pages, but I
+   think also maybe defaulting to percentages", raised as you read, and
+   "those percentages for in progress books could maybe somehow display on
+   the tracker's progress visually somehow, because currently I've started
+   reading a book and my goal tracker says 0 of 24").** The sheet keeps
+   your place by percent or by page, percent first; a percent is
+   Bookhive's own `bookProgress.percent`, so nothing of ours is added to
+   its record and no book is migrated. The head of a Books tracker keeps
+   the books finished as its figure (what the goal, a challenge and XP
+   count), draws what is read of the books in progress as a lighter
+   stretch after the bar's fill, and says it in words. These are defaults
+   the owner may change: the figure could count part books instead, and
+   the words could name the book. Not decided: a log entry for each
+   update (the owner's "that would create a new entry in your log or
+   something"). Bookhive keeps only the latest place, so a history needs a
+   record of this app's own (plan P10.6).
+
+Built as P10.1 to P10.3, and §7 as P10.4. What it leaves open is spec
+§10.34, and P10.5 and P10.6.
 
 ## D-32 · Deleting an account
 

@@ -5344,8 +5344,9 @@ drawn" at the end.
 
 **How a tile is drawn (2027-01-01; web D-55, plan P30.1 and P30.2).** The
 front matter says what the web changed and that none of it is carried. §8:
-I-156 new. No Swift changed or was compiled; the preview world the exporter
-added hasn't been through the Swift tests. The next free numbers are 322
+I-156 new. No Swift of the app or the core changed; `PreviewWorldTests` counts
+one sample world more, and the core's preview tests were run over it on Linux.
+The next free numbers are 322
 for a ruling and 157 for an owner question.
 
 **How precise, and whole numbers (2027-01-01; web D-54, plan P8.8 and
