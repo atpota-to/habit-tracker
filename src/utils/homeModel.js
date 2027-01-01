@@ -714,6 +714,36 @@ export function todayTrackers({ trackers = [], entriesByTracker = {}, config = n
   return { todo, done, all }
 }
 
+// A tracker Home can list as "to log": live, logged from a row (a game's row
+// opens its page), not one that counts itself or is Books or Films, not a
+// project, not one past the free limit. todayTrackers' own rule, said once.
+const byHand = (t) => live(t) && substrateOf(t) !== 'project' && !hasConnection(t) && !isReadOnly(t)
+
+/** What Home says when it has trackers and none to log day by day (nothingByHand). */
+export const NOTHING_BY_HAND = Object.freeze({
+  heading: 'Your trackers',
+  title: 'Nothing to log each day yet',
+  text: 'Make a tracker for something you do most days. Then log it here in one tap, or let a check-in ask you about it.',
+  action: 'New tracker',
+})
+
+/**
+ * Home with trackers and none it asks about (spec §6 Home, §10.57; owner,
+ * 2027-01-01: one tracker, Books, and a blank page): every live tracker
+ * counts itself from another app, is Books or Films, is a project, or is past
+ * the free limit, so "Still to log today" is empty day after day and no
+ * check-in has anything to ask. Home then lists them all, each with its own
+ * button (Books' Add, a project's Open, none for one that counts itself), in
+ * check-in order then store order, over NOTHING_BY_HAND's card.
+ *
+ * Returns those trackers, or null: with one to log by hand (today's lists
+ * hold it) and with none live (Nothing to track yet, or every one archived).
+ */
+export function nothingByHand({ trackers = [], config = null } = {}) {
+  const mine = inCheckinOrder(trackers, config).filter(live)
+  return mine.length && !mine.some(byHand) ? mine : null
+}
+
 /**
  * The two lists as drawn during one visit to Home: a row the user pressed
  * stays in the list it was in (`pins`: Map of uri to 'todo' | 'done'), so

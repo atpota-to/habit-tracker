@@ -62,9 +62,22 @@ import TrackerKit
 
     // MARK: The list
 
+    /// It opens grouped by area (web D-53, C-320): the fixture's two areas,
+    /// nothing folded, and no check-in named.
+    @Test func byAreaUntilYouChoose() async throws {
+        let desk = try await Desk()
+        #expect(desk.container.router.trackersView.grouping == .folder)
+        let list = desk.tab.list(now: desk.now)
+        #expect(list.count == "10 trackers" && list.state == nil && list.folded.isEmpty)
+        #expect(list.sections.allSatisfy { $0.kind != .checkin })
+        #expect(list.sections.first { $0.title == "Body" }.map(names) == ["Run", "Strength", "Stretch", "Water", "Meditate", "Weight", "Mood"])
+        #expect(list.sections.first { $0.title == "Home" }.map(names) == ["Garden log", "Kitchen reno", "Reading"])
+    }
+
     /// D4.
     @Test func byCheckin() async throws {
         let desk = try await Desk()
+        desk.container.router.trackersView.grouping = .checkin
         let list = desk.tab.list(now: desk.now)
         #expect(list.count == "10 trackers" && list.state == nil && list.notice == nil)
         #expect(list.folded.map(\.title) == ["Morning check-in"] && list.folded.first?.meta == "Done 07:12 · 2")
@@ -94,6 +107,8 @@ import TrackerKit
     @Test func groupsAreKept() async throws {
         let desk = try await Desk()
         let kept = KeptGroups(), router = desk.container.router
+        // By check-in, whose groups the minute and this device's Later move.
+        router.trackersView.grouping = .checkin
         #expect(desk.tab.list(now: desk.now, in: kept) == desk.tab.list(now: desk.now) && kept.made == 1)
         router.trackersView.query = "wat"
         #expect(desk.tab.list(now: desk.now, in: kept).count == "1 match" && kept.made == 1)

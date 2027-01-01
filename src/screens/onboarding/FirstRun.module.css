@@ -425,6 +425,21 @@
   overflow-wrap: anywhere;
 }
 
+/* A check-in a private pick keeps private: its value where the others have a
+   menu, in the menu's type and inset, with no box to press. */
+.whoFixed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--target);
+  padding: 0 10px 0 12px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
 /* ---- the flow foot (spec 4.1) ------------------------------------------ */
 
 .foot {

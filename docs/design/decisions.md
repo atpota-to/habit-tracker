@@ -61,6 +61,8 @@ Status key: `open` · `decided` · `deferred`.
 | D-48 | What a group may not be called under our domain | New group, a group's edit, `group-host/`, the backend | asked for 2027-01-01; the rules and numbers are defaults |
 | D-49 | Search and commands, and a fuller set of keys | the shell, the sidebar, a tracker's page, Settings' Keyboard shortcuts | decided by the owner's ask 2027-01-01; the numbered details are defaults |
 | D-51 | Insights: trends on every tracker, a third view in Trackers, and a challenge's lines | a tracker's page, Trackers, a challenge's page, Home, an area | **decided** 2027-01-01, from a mock-up; built on the web; the numbered details are defaults |
+| D-52 | Counting visits with Vercel Web Analytics | the web app's boot, the privacy policy | **decided** 2027-01-01 (the owner: add it, and change the policy's no-analytics line); built on the web; the numbered details are defaults |
+| D-53 | Trackers is grouped by area until you choose | Trackers' list and board, the Group by select, the iOS app | **decided** 2027-01-01; built; the numbered details are defaults |
 | D-54 | The people you follow on Bluesky, from Friends, and a profile that isn't here yet | Friends, someone's profile | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
@@ -97,6 +99,8 @@ it refuses, and the five a day, are defaults chosen while building.
 D-49 (Search and commands, and the keys) is the owner's ask of 2027-01-01, in
 one message and with no mock-up; every numbered detail is a default chosen
 while building, none yet reviewed.
+D-53 (Trackers grouped by area) is the owner's of 2027-01-01, in one sentence;
+its numbered details are defaults chosen while building.
 
 ---
 
@@ -1948,6 +1952,15 @@ what you skip. The times you set aren’t public."), and everything on the list 
 have no check-in, clock or board. No XP comes from a private check-in, which never
 earned any, nor from private trackers on the board others see (D-46).
 
+**First run asks too (2027-01-01, later that day; a default the owner hasn't
+reviewed).** Item 3 says "when it is made", and first run made its check-ins public
+without asking, under a line saying check-ins are public even when it made none (the
+owner's phone shot: Books alone). Its last step now says that line only for the
+check-ins it really makes, and where a private check-in can be kept each one it
+makes has a row of its own, Public or A private space, Public to start (spec §6
+"First run, who can see a check-in", §10.48). If the owner would rather first run
+didn't ask, the row goes and the line's fix stays.
+
 ---
 
 ## D-51 · Insights: trends on every tracker, a third view in Trackers, and a challenge's lines
@@ -2027,6 +2040,103 @@ I-149). Insights for someone else's whole profile, and a group's own page of
 charts beyond its challenges, were not asked for and are not built.
 
 Built on the web as P26.1 to P26.5; spec §6 "Trends and Insights", §10.55.
+
+## D-52 · Counting visits with Vercel Web Analytics
+
+**Question.** The owner asked for Vercel Analytics (2027-01-01). Nothing
+counted visits, and the privacy policy's short version said "We don’t sell
+your data, show ads, or use analytics or advertising trackers." Adding it
+means saying something else there, and the app's addresses name people,
+records and private spaces, so what is sent had to be decided too.
+
+**Decided (2027-01-01, the owner: "We should just update the privacy
+policies, no analytics line to better reflect Vercel's analytics or whatnot.
+Then merge").** Visits to the web app are counted with Vercel Web Analytics,
+and the policy says so in place of the no-analytics line.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **The kind of page, never the address.** What is sent is the route an
+   address matched, as the route table writes it: `/profile/[actor]`,
+   `/settings/spaces`, and `/[...]` for an address no route matches. No
+   handle, DID, record key or private space, no query and no fragment
+   (`utils/visits.js`). So the count says how many opened a profile, never
+   whose. A change to the query alone (a board picked, a period stepped) is
+   not a second visit.
+2. **Only at the app's own address** (`https://ethogram.app`): a preview
+   deployment, the dev server and the harness load nothing and send nothing.
+3. **After the page has loaded**, when the browser is idle. Nothing waits on
+   it, and a blocked or failed script is nothing.
+4. **No custom events.** Only page views. An event of our own (a sign-up, a
+   log) would carry words we choose to Vercel, so it is a change to the
+   policy first.
+5. **Only the site is named as the referrer**, to this site too
+   (`referrer: strict-origin` on `index.html` and the share page), so no
+   request the app makes carries an address of the app's.
+6. **No campaign tags.** `utm_*` is dropped with the rest of the query.
+7. **The iOS app counts nothing.**
+8. **`TERMS_VERSION` stays 1**, so nobody is asked to accept again, and
+   `POLICY_DATE` stays January 2, 2027, which it already was. The policy's
+   Changes section says a change to how data is used is told in the app or
+   by email first; whether this one is told, and how, is the owner's.
+
+**Not decided here.** Speed Insights (another Vercel product, which sends
+timings), the backend project, and the paid Web Analytics Plus add-on were
+not asked for and are not on. What the browser sends was read in Vercel's
+script as deployed (the address our filter gives back, the script's
+versions, and on the first view the referrer when it is another site's; no
+cookie, and no id kept, unless the app asks, which it never does). What
+Vercel then keeps (a visitor told apart by a code from the request that
+lasts a day at most, a rough place from the IP address) is by Vercel's own
+published description. The policy's words have had no legal review.
+
+Built on the web as P27.1; on for the `habit-tracker` project on Vercel
+since 2027-01-01.
+
+---
+
+## D-53 · Trackers is grouped by area until you choose
+
+Trackers' list and board group their trackers one of two ways: by the
+check-in that asks for each, or by area (D-13, D-27). Both opened by
+check-in, as D4, D5 and DD3 draw them, and by area was a press on the Group
+by select, or `?group=folder` on the address, at every visit.
+
+**Decision (2027-01-01, the owner: "the trackers page should be grouped by
+area by default, or like it shouldn't be grouped by check-in by default"):
+Trackers is grouped by area until you choose by check-in.**
+
+- **Both views**: the board, where the place opens (D-39), and the list.
+- **By area** is each area with its trackers in the area's order, then "In no
+  area". Someone with no areas gets one plain list with no heading, which is
+  the second half of the owner's sentence: not by check-in either way.
+- **By check-in is one choice away**, as it was drawn: the Group by select
+  ("Area | Check-in", the default first) and `?group=checkin` on the
+  address, which the List | Board | Insights switch carries.
+- **Addresses made before still say what they said** where they named a
+  grouping: `/trackers?group=folder` is by area, which `AREAS_PATH` still
+  writes, so an area's Back and Open on Trackers land on areas whatever the
+  default is. A plain `/trackers` or `/trackers/board` now opens by area
+  where it opened by check-in: the one thing an older link shows differently.
+- **Home is untouched.** Its week is by check-in because check-ins are what
+  Home is about. Insights has scopes, not groups.
+- **The iOS app follows** (iOS spec 00, C-320): a new scene, another account
+  and a plain address are by area there too.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **The choice isn't kept on the web.** It is a word on the address, so
+   each arrival from the tab bar or the sidebar is by area again, as each
+   was by check-in before. The iOS app keeps the grouping its scene last
+   showed. Keeping the last choice on the device would be a small addition.
+2. **With no areas, no heading.** The list is plain rather than everything
+   under "In no area", and New area is in view on the list without choosing
+   a grouping first.
+3. **A finished check-in's fold** (D4's "Morning check-in · Done 07:12 · 2")
+   is seen only when grouped by check-in.
+4. **`?group=` takes one word.** Only `checkin` groups by check-in; no
+   value, `folder` or anything else is by area
+   (`utils/boardGroups.js#groupFrom`).
 
 ## D-54 · The people you follow on Bluesky, from Friends, and a profile that isn't here yet
 

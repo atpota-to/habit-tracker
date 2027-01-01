@@ -10,10 +10,17 @@
 //                                     who sees it: what was chosen ('public',
 //                                     'unlisted' or 'space'), else its start
 //   whoChoices(idea, { spaces })      the menu's values, in order
+//   libraryLockLine(ideas, { spaces }) why Books or Films has no private space
 //   stillToPick(ideas, visOf, have)   the picks nobody has said who can see
 //   planCheckins(ideas, times, opts)  which check-in asks which idea (D-11: the
-//                                     Morning and Evening `times` check-ins)
+//                                     Morning and Evening `times` check-ins),
+//                                     and who can see each new one (D-50)
 //   joinSentence(plan)                D0b's line under the times
+//   checkinsLine(plan)                what anyone can see of the check-ins it
+//                                     makes or adds to; '' with none
+//   checkinRows(plan)                 the check-ins whose Who can see it is asked
+//   checkinsToPick(plan)              the ones Finish waits for
+//   spaceMeans({ trackers, checkins }) the lock line over the menus
 //   seedItemsFor(ideas, vis, opts)    seedOnboarding's items (createTracker
 //                                     fields, and the space one goes to)
 //   checkinWrites(plan, uris, cfg)    create or extend each check-in, never twice
@@ -38,9 +45,10 @@ import { areaFolders, canJoinArea } from './areas.js'
 import { isHealthRecord } from './healthData.js'
 import { isAtUri } from './spaceUri.js'
 import { pastFor, trackedSuggestion } from './appSuggestions.js'
-import { libraryOfConnection } from './library.js'
+import { libraryById, libraryOfConnection } from './library.js'
 import { isPersonalSpaceUri } from './fieldPrivacy.js'
 import { isPrivateCheckin, mayAskAbout } from './privateCheckins.js'
+import { listPrivacyLine } from './checkinSetup.js'
 
 export const CHECKIN_TIMES = {
   evening: { id: 'evening', name: 'Evening', label: 'Evenings', time: '20:30' },
@@ -103,11 +111,39 @@ export function spaceOffered(idea) {
 export const SPACE_MEANS = 'A private space keeps it to only you, and it can’t be moved out later.'
 
 /**
+ * The same line by what the menus under it are: SPACE_MEANS over trackers
+ * alone. A check-in can be made public again later (D-50), so where one has
+ * the choice too the line says only a tracker stays. '' where no menu offers
+ * a space.
+ */
+export function spaceMeans({ trackers = false, checkins = false } = {}) {
+  if (trackers && checkins) return 'A private space keeps it to only you. A tracker can’t be moved out of one later.'
+  if (checkins) return 'A private space keeps it to only you.'
+  return trackers ? SPACE_MEANS : ''
+}
+
+/**
  * The values of an idea's Who can see it, in order: 'public', 'unlisted',
  * and 'space' where spaces work here (`spaces`) and it may go in one.
  */
 export function whoChoices(idea, { spaces = false } = {}) {
   return spaces && spaceOffered(idea) ? ['public', 'unlisted', 'space'] : ['public', 'unlisted']
+}
+
+/**
+ * Why a pick's menu has no third word where the others do (a lock and its
+ * reason, spec 7): "Books can’t go in a private space: it’s kept in
+ * Bookhive, where anyone can see it." Only where spaces work here (`spaces`):
+ * elsewhere no menu has the word, and there is nothing to explain. '' with
+ * no Books or Films among `ideas`.
+ */
+export function libraryLockLine(ideas, { spaces = false } = {}) {
+  if (!spaces) return ''
+  const list = (ideas || []).filter((i) => i && !spaceOffered(i))
+  if (!list.length) return ''
+  const apps = [...new Set(list.map((i) => libraryById(libraryOfConnection(i.preset?.connection))?.app).filter(Boolean))]
+  const one = list.length === 1
+  return `${listWords(list.map((i) => i.label))} can’t go in a private space: ${one ? 'it’s' : 'they’re'} kept in ${listWords(apps)}, where anyone can see ${one ? 'it' : 'them'}.`
 }
 
 /**
@@ -140,16 +176,23 @@ export function stillToPick(ideas, visibilityOf, have = () => false) {
  * nothing (D-15: Trackers logs every one directly). Ideas no check-in can ask
  * (it counts itself, a project) are `left`.
  *
- * One kept in a private space (`inSpace(idea)`) makes its check-in private
- * (D-50) where that can be kept (`privateOk`) and the account's own one
- * (`config`, on a replay) isn't public already; else it is `apart`, asked by
+ * Who can see a check-in (D-50). One this step makes is Public, or kept in
+ * your private space where that can be kept (`privateOk`): by its own choice
+ * (`chosen`: { evening: 'space' }), or because a pick kept in a private space
+ * (`inSpace(idea)`) joins it, which decides it. One the account already has
+ * (`config`, on a replay) stays as it is: a private pick joins it only when
+ * it is private. A private pick no check-in can take is `apart`, asked by
  * none, as one in a group's space (`inSpace` says 'group') always is.
  *
- * Returns { checkins: [{ id, name, time, ideas, private?, because? }], left,
- * askable, apart } with the evening first; `because` are the ideas that made
- * one private.
+ * Returns { checkins: [{ id, name, time, ideas, who, choices, private?,
+ * because? }], left, askable, apart } with the evening first. `who` is
+ * 'public' or 'space', or null for one chosen private where that can't be
+ * kept any more: it is asked again, never made Public instead. `choices` are
+ * its menu's values: none for a check-in the account already has or where a
+ * private one can't be kept, 'space' alone where a private pick decides it
+ * (`because`: those picks).
  */
-export function planCheckins(ideas, times = {}, { inSpace = () => false, privateOk = false, config = null } = {}) {
+export function planCheckins(ideas, times = {}, { inSpace = () => false, privateOk = false, config = null, chosen = null } = {}) {
   const list = (ideas || []).filter(Boolean)
   const had = { evening: existingCheckin(config, 'evening'), morning: existingCheckin(config, 'morning') }
   const both = !!(times.evening?.on && times.morning?.on)
@@ -172,8 +215,13 @@ export function planCheckins(ideas, times = {}, { inSpace = () => false, private
     .map((k) => ({ id: CHECKIN_TIMES[k].id, name: CHECKIN_TIMES[k].name, time: times[k]?.time || CHECKIN_TIMES[k].time, ideas: groups[k] }))
     .filter((c) => c.ideas.length)
     .map((c) => {
+      const have = had[c.id]
       const because = c.ideas.filter((i) => inSpace(i))
-      return { ...c, ...(because.length || isPrivateCheckin(had[c.id]) ? { private: true } : {}), ...(because.length ? { because } : {}) }
+      const said = !have && chosen?.[c.id] === 'space'
+      // Said private where it can't be kept (spaces stopped working since): nobody's answer yet.
+      const who = have ? (isPrivateCheckin(have) ? 'space' : 'public') : because.length ? 'space' : said ? (privateOk ? 'space' : null) : 'public'
+      const choices = have ? [] : because.length ? ['space'] : privateOk ? ['public', 'space'] : said ? ['public'] : []
+      return { ...c, who, choices, ...(who === 'space' ? { private: true } : {}), ...(because.length ? { because } : {}) }
     })
   return { checkins, left, askable, apart }
 }
@@ -233,6 +281,31 @@ export function joinSentence(plan) {
     parts.push(`${n <= 3 ? who(apart) : `${cap(numberWord(n))} of them`} ${n === 1 ? 'stays' : 'stay'} on Trackers: a public check-in can’t ask about a private tracker.`)
   }
   return parts.join(' ')
+}
+
+/**
+ * What anyone can see of the check-ins this plan makes or adds to: the
+ * check-in records' own sentence (checkinSetup.js#listPrivacyLine: about the
+ * public ones alone where some are private, '' where all are). '' with no
+ * check-in at all: ticked times that ask nothing make no record to see.
+ */
+export function checkinsLine(plan) {
+  const cs = plan?.checkins || []
+  return cs.length ? listPrivacyLine(cs) : ''
+}
+
+/**
+ * The check-ins whose Who can see it the step asks, before the picks: `[{ id,
+ * label: 'Evening check-in', who, choices, locked }]`. `locked`: a private
+ * pick decides it, and joinSentence says which.
+ */
+export function checkinRows(plan) {
+  return (plan?.checkins || []).filter((c) => c.choices?.length).map((c) => ({ id: c.id, label: `${c.name} check-in`, who: c.who, choices: c.choices, locked: c.choices.length === 1 && c.who === c.choices[0] }))
+}
+
+/** The check-ins Finish waits for (`who` is null), as pickEachWords names them: "the evening check-in". */
+export function checkinsToPick(plan) {
+  return (plan?.checkins || []).filter((c) => c.who === null).map((c) => ({ id: c.id, label: `the ${c.name.toLowerCase()} check-in` }))
 }
 
 /**

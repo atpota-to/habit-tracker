@@ -13,6 +13,8 @@
 //      It needs no network, and there is nearly always nothing.
 //   5. The data router over app/routes.jsx, under StrictMode, with page
 //      transitions (app/viewTransitions.js).
+//   6. Counting the visit (D-52, app/visits.js): at the app's own address
+//      only, once the page has loaded, and never its address.
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { RouterProvider, createBrowserRouter } from 'react-router-dom'
@@ -30,6 +32,7 @@ import './ui/base.css'
 import './ui/splash.css'
 import { routes } from './app/routes.jsx'
 import { withPageTransitions } from './app/viewTransitions.js'
+import { countVisits } from './app/visits.js'
 
 captureRefFromUrl()
 
@@ -63,3 +66,5 @@ const draw = () =>
   )
 if (clearingDids().length) finishClearing(getOAuthClient()).catch(() => {}).then(draw)
 else draw()
+
+countVisits(routes)

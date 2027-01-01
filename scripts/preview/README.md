@@ -580,7 +580,7 @@ address it must end at:
 
 | What | Paths | Screen |
 |---|---|---|
-| the places and sub-pages | `/`, `/check-ins`, `/check-ins/evening`, `/check-ins/new`, `/trackers`, `/trackers/board`, `/trackers/insights`, `/friends`, `/friends/groups`, `/challenge/…`, `/activity/…`, `/profile`, `/profile/edit`, `/profile/<mira>`, `/profile/<mira>/people`, `/settings`, `/settings/blocked`, `/notifications`, `/achievements`, `/leaderboard` | their own keys |
+| the places and sub-pages | `/`, `/check-ins`, `/check-ins/evening`, `/check-ins/new`, `/trackers`, `/trackers/board` (both grouped by area, D-53), `/trackers?group=checkin` and `/trackers/board?group=checkin` (by check-in), `/trackers/insights`, `/friends`, `/friends/groups`, `/challenge/…`, `/activity/…`, `/profile`, `/profile/edit`, `/profile/<mira>`, `/profile/<mira>/people`, `/settings`, `/settings/blocked`, `/notifications`, `/achievements`, `/leaderboard` | their own keys |
 | the flows (FocusLayout) | `/check-in/evening`, `/check-in/morning/done`, `/trackers/new`, `/friends/groups/new`, `/friends/groups/new-group` | `checkin`, `checkin-done`, `create`, `new-challenge`, `new-group` |
 | record permalinks | Run, `/log`, `/history`, `/edit`, `/edit/goal`, `/edit/metrics` (P8.2; Run carries none in the default fixture, `--variant metrics` gives it two); the challenge and entry permalinks; the folder permalink, Body's area page (P8.4), and again with `--variant areas` and the space fakes on (its private part lists Resting pulse: `folder-body-areas-with-spaces`); someone else's folder permalink (Mira's, `mira-folder`: her profile, at `/profile/<mira>`); the group space's descriptor folder at its `/space/…` permalink (`space-folder-group-descriptor`: never an area); an unknown suffix and an unknown nsid; Resting pulse and its `/edit` in the personal space (with the space fakes on) | `tracker`, `tracker-history`, `tracker-settings`, `challenge`, `activity`, `area`, `profile`, `not-found` |
 | legacy addresses | `/feed`, `/challenges`, `/challenges/new` (to `/friends/groups/new`), `/insights`, `/folder/new`, `/log`, `/quick-log`, `/record`, `/sign-in` and `/create-account` while signed in | the redirect targets |
@@ -616,7 +616,8 @@ own (the areas row is then `areas,<v>`), the `first-run` row as it is (a
 new account, nothing to add to), and the file names say it as any target's
 do (`home-workouts`, `tracker-run-workouts`; the signed-out rows keep their
 `public-…` and `sign-in-…` names). It refuses a variant that takes away
-what the rows open (`first-run`, `no-trackers`, `no-checkins`), and
+what the rows open (`first-run`, `no-trackers`, `no-checkins`,
+`only:<names>`), and
 `private-fields` without `--spaces` or `--spaces off` (below). So
 `--variant workouts --all` checks that every route still lands with three
 workouts in the account.
@@ -953,9 +954,14 @@ and first run would never open). So first run's last step offers A private
 space under Who can see each one, and Finish makes the personal space
 (`createSpace`) before the tracker that goes in it; `--writes` shows that
 tracker with `public: false` and the check-ins naming only the public ones.
-With `--offline` the step says why it can't and writes nothing.
-`--fail-writes` doesn't reach `createSpace`, so a space that can't be made
-isn't shot. The emptying is the run's own (`shoot.mjs`), not
+Each check-in the step makes has a row of its own there (`Evening check-in:
+who can see it`), and one chosen A private space is written only into the
+space. Since D-50 the launch itself makes the personal space (the settings'
+move), and `--offline` loads online first, so by Finish the space is there:
+the writes queue and the run lands on Home, and the step's own offline words
+are no longer shot. `--fail-writes` doesn't reach `createSpace`, so a space
+that can't be made isn't shot. With `--spaces early` the sign-in can't keep a
+private check-in yet, so the check-ins have no row. The emptying is the run's own (`shoot.mjs`), not
 `buildSpaceFixture`'s, whose answer per variant `ios/Tools` reads too.
 
 **`--spaces off`** serves no spaces, exactly as a run without the flag does
@@ -977,6 +983,8 @@ node scripts/preview/shoot.mjs --spaces off --variant private-fields detail:Ride
 node scripts/preview/shoot.mjs area:Body --spaces --variant areas --size both --theme both --out <dir>                # Body's page, Resting pulse through its part
 node scripts/preview/shoot.mjs area:Body --spaces off --variant areas                                               # the part held, not readable here
 node scripts/preview/shoot.mjs / --spaces --variant first-run --click Mood --click Running --click Next --click Next --click "choose:Mood: who can see it=A private space" --click "Not now" --writes   # first run: Mood into the personal space, made at Finish
+node scripts/preview/shoot.mjs / --spaces --variant first-run --click Mood --click Running --click Next --click Next --click "choose:Evening check-in: who can see it=A private space" --click "Not now" --writes   # first run: the check-in itself private, its trackers public
+node scripts/preview/shoot.mjs / --spaces --variant first-run,other-apps --click Books --click Next --click Next   # Books alone: no check-in, no line about check-ins, and why Books has no private space
 ```
 
 ## `--social` (the AppView lit up)
@@ -1890,6 +1898,7 @@ states the artboards draw; comma-separate to combine.
 | `other-apps` | other apps' records in the repo with no tracker counting them (D-45), as those apps write them: a month of teal.fm plays in `fm.teal.feed.play` (the current format: `artists[]`, `playedTime`, no `createdAt`), six Bookhive books (four finished this year), eight Popfeed logs (films and TV episodes), six Semble cards (links and a note), and one standard.site document from long ago, which suggests nothing. Listed newest first, as a host lists them | first run's From your other apps (`--variant first-run,other-apps /`), New tracker's rows (`--variant other-apps "/trackers/new/details?kind=auto"`), and a suggested tracker's first 30 days (`--writes`) |
 | `no-trackers` | onboarded (`onboardedAt` set, so first run doesn't open) with nothing to track: no trackers, entries, folders, boards, challenges, joins, occurrences or clock. Deleting a tracker takes it out of every check-in, so the check-ins record stays with Morning, Evening and Mood each naming none (the check-in route reads "Nothing to ask in this check-in", Check-ins "No trackers"), and this device keeps its times. Follows, blocks, the profile and the singletons stay; with `connected`, so do the other apps' records | P6.18: Home's "Nothing to track yet", the log sheet's empty picker, Trackers' "No trackers yet" list and board |
 | `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
+| `only:<names>` | the account keeps only the trackers named, joined by `+` (`only:Books`, `only:Posts+Kitchen reno`), with their entries. Everything else that hangs off a tracker goes, as under `no-trackers` (folders, boards, challenges, joins, occurrences, the clock), and each check-in keeps only the ones left, so one that asked only the others is there and asks nothing. The name is the tracker's, as another variant may add it (`library,only:Books`, `connected,only:Posts`); one the account doesn't have is refused, with the names it has | Home with trackers and none to log day by day (spec §10.57): Your trackers over "Nothing to log each day yet" |
 | `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line is the same either way) |
 | `metrics` | metrics on three trackers (P8.2, D-26), each a `#metric` in the record after its `goal`: **Run** "This month" (the amount, total, this month: 47.6 km) and "Longest day" (the amount, most, all time, at least 10 km: `targetValue` 100 at Run's scale 1; 10.0 km, met); **Strength** "This week’s volume" (its volume total, this week: 6,625 kg) and "Heaviest" (the weight column, most, all time: 107.5 kg); **Reading** "Fiction this week" (time in the Fiction category, this week: 2h 37m). Plus **Ride**, a dataset (`slate`, 🚴, in no check-in, folder, board or challenge) written in base units: a Distance column measuring distance (metres at scale 3) and a Moving time duration column in whole minutes, 2 to 4 rides a week on different days over the five weeks to today (16 rows, 12 to 48 km at 18 to 27 km/h, none after `now`), with four metrics: "This week’s distance" (at least 60 km, `targetValue` 60000000: 57.50 km, the bar nearly full), "Longest ride" (44.30 km), "Speed" (a ratio, distance over moving time, all time, at least 25 km/h: 6944444, m/s × 10^6; 22.5 km/h) and "Pace" (moving time over distance, this month, at most 2:30 /km: 150000, s/m × 10^6; 2:35 /km, an at-most draws no bar). Four makes Ride's list row fold "and 1 more". Reach it with `--variant metrics detail:Ride` and `settings:Ride/metrics` (named `tracker-ride-metrics`, `tracker-ride-edit-metrics-metrics`). With `measured` too the metric targets convert as the goal does (Longest day 100 → 10000000; a column's target by that column's factor, a total's by the unit's size alone, a count never; Ride is already in base) and with `--units imperial` read in miles, mph and /mi; with `legacy-extra` the running clock on Reading counts toward Fiction this week. With `--social` Mira's Run carries two (see `--social`), with `--spaces` Alex's and Rowan's Crew km one each (see `--spaces`). XP 2890 (Ride adds 20) | P8.2 |
 | `bluesky` | the account counts its Bluesky follows and blocks here (`preferences.bskyGraph`, D-36). Needs `--social` to have any: Priya and Ben, whom it follows on Bluesky, are in Following; it blocks Tomas on Bluesky; and one of each isn't here (the follow is of Greta, `person:Greta`). With `first-run` it is not on yet, and the profile step offers it. `--appview empty` is a server that can't count them, which is offered nowhere | P13.2 |
@@ -1908,7 +1917,8 @@ states the artboards draw; comma-separate to combine.
 `private-fields`, `workouts`, `routes`, `pace` and `library` (which add or answer
 trackers); `all-archived` refuses `first-run`, `no-trackers`, `metrics`,
 `private-fields`, `workouts`, `routes`, `pace`, `library` and `evening:*`;
-`library` refuses `pace`. Everything else combines
+`library` refuses `pace`; `only:<names>` refuses `first-run`, `no-trackers`
+and `evening:*` (none to keep, or tonight's answers gone). Everything else combines
 (`no-trackers,no-checkins`, `all-archived,depth`, `reminders-off,evening:2`,
 `metrics,measured`, `metrics,legacy-extra`, `metrics,private-fields`, which
 is `private-fields`, `private-fields,evening:done`, `areas,private-fields`,
@@ -1945,6 +1955,8 @@ node scripts/preview/shoot.mjs --variant other-apps "/trackers/new/details?kind=
 node scripts/preview/shoot.mjs --variant no-trackers / /trackers /trackers/board /check-in/evening --size both --theme both
 node scripts/preview/shoot.mjs --variant no-trackers / --click Log --tag log          # the log sheet's empty picker
 node scripts/preview/shoot.mjs --variant all-archived / /trackers --size both --theme both
+node scripts/preview/shoot.mjs --variant library,only:Books / --size both --theme both               # one tracker, Books: Your trackers, Nothing to log each day yet
+node scripts/preview/shoot.mjs --variant "connected,only:Posts+Kitchen reno" / --size both --theme both   # one that counts itself and a project
 node scripts/preview/shoot.mjs --variant reminders-off /check-ins/evening --full
 node scripts/preview/shoot.mjs --variant metrics detail:Ride detail:Run detail:Strength detail:Reading /trackers --size both --theme both
 node scripts/preview/shoot.mjs --variant metrics,measured --units imperial detail:Ride detail:Run /trackers   # miles, mph, /mi

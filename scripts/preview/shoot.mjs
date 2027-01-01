@@ -289,6 +289,9 @@ Flags
                        no-follows (with --social: the account follows nobody here, and
                        on Bluesky only someone who isn't here, D-54: Friends' empty
                        Following feed says so),
+                       only:<names> (the account keeps only the trackers named, joined
+                       by "+": library,only:Books is Home with trackers and none logged
+                       day by day; refused with first-run, no-trackers and evening:<k>),
                        deleting:<state> (Delete account under way, whatever the address: question,
                        records, spaces, server, device, elsewhere, offline, limit, silent,
                        refused, deactivated, barred, scope, signin, busy, spaces-unread,
@@ -748,7 +751,7 @@ function parseArgs(argv) {
     // --all --variant <v>: every row shot with the variant too (allJobs'
     // withVariant). One that takes away what the rows open (the account's
     // trackers, challenges, areas or check-ins) can't be.
-    const away = o.variant ? [...fixtureVariantFlags(o.variant)].filter((f) => ALL_TAKES_AWAY.includes(f)) : []
+    const away = o.variant ? [...fixtureVariantFlags(o.variant)].filter((f) => ALL_TAKES_AWAY.includes(f) || f.startsWith('only:')) : []
     if (away.length) throw new Error(`--all --variant ${o.variant}: ${away.join(', ')} takes away what the route table opens (Run, Autumn kilometres, Body, the check-ins); shoot the routes you want instead`)
     const clash = [
       o.targets.length && 'targets',
@@ -1630,7 +1633,8 @@ const isLegalPath = (path) => /^\/(privacy|terms|contact)\/?$/i.test(String(path
 const phaseOk = (app, phase) => (Array.isArray(phase) ? phase.includes(app) : app === phase)
 const phaseWords = (phase) => (Array.isArray(phase) ? phase.join('" or "') : phase)
 
-// --all --variant: the variants that take away what the route table opens.
+// --all --variant: the variants that take away what the route table opens
+// (only:<names> too, read by its prefix).
 const ALL_TAKES_AWAY = ['first-run', 'no-trackers', 'no-checkins']
 // A row's own variant with the run's --variant: the two together (the
 // areas row's areas, then the run's), the run's alone on a plain row, and
@@ -1707,6 +1711,9 @@ function allJobs(fixture, spaceFixture, social) {
     job('/check-ins/new', 'checkin-setup'),
     job('/trackers', 'trackers'),
     job('/trackers/board', 'trackers-board'),
+    // Both open grouped by area (D-53); by check-in is a word on the address.
+    job('/trackers?group=checkin', 'trackers'),
+    job('/trackers/board?group=checkin', 'trackers-board'),
     job('/trackers/insights', 'trackers-insights'),
     job('/friends', 'friends'),
     job('/friends/groups', 'groups'),
@@ -1855,7 +1862,8 @@ async function main() {
   const NAMED_VARIANTS = ['metrics', 'private-fields', 'workouts', 'routes', 'pace', 'library']
   const variantFlags = [...fixtureVariantFlags(opts.variant || 'artboard')]
   if (variantFlags.some((f) => NAMED_VARIANTS.includes(f))) {
-    const rest = variantFlags.filter((f) => !NAMED_VARIANTS.includes(f)).join(',') || 'artboard'
+    // Without only:<names> too: the tracker it names may be one of theirs.
+    const rest = variantFlags.filter((f) => !NAMED_VARIANTS.includes(f) && !f.startsWith('only:')).join(',') || 'artboard'
     const plain = buildFixture(PREVIEW_DID, now, { variant: rest }).snapshot
     const without = new Set([...plain.trackers, ...plain.challenges].map((t) => t.rkey || splitUri(t.uri)?.rkey))
     const nameNew = (list, kind) => {
