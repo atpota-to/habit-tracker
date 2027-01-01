@@ -100,9 +100,9 @@ import TrackerKit
 
     // MARK: Going over them
 
-    func setOn(_ line: LogLine, _ on: Bool) { state.setOn(line.id, on) }
-    func setDay(_ line: LogLine, _ day: ProposedLog.Day) { state.setDay(line.id, day) }
-    func setAnswer(_ line: LogLine, _ column: String, _ text: String) { state.setAnswer(line.id, column, text) }
+    func setOn(_ line: TrackerKit.LogLine, _ on: Bool) { state.setOn(line.id, on) }
+    func setDay(_ line: TrackerKit.LogLine, _ day: ProposedLog.Day) { state.setDay(line.id, day) }
+    func setAnswer(_ line: TrackerKit.LogLine, _ column: String, _ text: String) { state.setAnswer(line.id, column, text) }
 
     func log() {
         let writes = state.writes, taken = writes.filter { store.take($0.write, on: $0.tracker) }.map(\.line)
@@ -192,7 +192,7 @@ private struct LogWordsLines: View {
         }
     }
 
-    private func row(_ line: LogLine) -> some View {
+    private func row(_ line: TrackerKit.LogLine) -> some View {
         let isChanging = model.changing == line.id
         return VStack(alignment: .leading, spacing: 0) {
             CheckboxRow(
