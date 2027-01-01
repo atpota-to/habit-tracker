@@ -29,6 +29,13 @@ const MIRA = {
   notes: [{ id: 'n1', tracker: 'Run', color: 'brick', text: 'Canal loop, finally dry.' }],
 }
 
+// What was logged, each opening a sheet (the app's screens/friends/LoggedSheet).
+const MIRA_OPENS = {
+  ...MIRA,
+  items: MIRA.items.map((i) => ({ ...i, onClick: noop })),
+  notes: MIRA.notes.map((n) => ({ ...n, opens: 'run' })),
+}
+
 const JONAS = {
   name: 'Jonas Berg',
   meta: 'Morning check-in · 07:40',
@@ -98,6 +105,8 @@ function Feed() {
         />
         <FeedCard {...JONAS} headingLevel={4} nameHref="#jonas" onName={noop} likes={{ count: jonasLiked ? 1 : 0, pressed: jonasLiked, onToggle: () => setJonasLiked((v) => !v) }} replies={{ count: 0, onClick: noop }} />
         <FeedCard {...SAM} headingLevel={4} />
+        <span className={s.caption}>Each chip opens a sheet, and a press on the note is a press on its chip</span>
+        <FeedCard {...MIRA_OPENS} headingLevel={4} nameHref="#mira" onName={noop} likes={{ count: 3, pressed: true, onToggle: noop }} replies={{ count: 1, onClick: noop }} />
         <span className={s.caption}>A public route as media, after the notes</span>
         <FeedCard {...JONAS} headingLevel={4} nameHref="#jonas" onName={noop} media={jonasRoute} likes={{ count: 2, pressed: false, onToggle: noop }} replies={{ count: 0, onClick: noop }} />
         <span className={s.caption}>Signed out: the likes are a figure, Replies still opens</span>

@@ -142,6 +142,13 @@ export function profilePath(actor, tab) {
   if (!actor) return YOU_PATH
   return `/profile/${enc(actor)}${tab ? `/${enc(tab)}` : ''}`
 }
+/**
+ * You on one of its tabs: `/profile`, `/profile?tab=check-ins`. A query, not a
+ * path: `/profile/<word>` is the profile of whoever that names.
+ */
+export function youPath(tab) {
+  return tab && tab !== 'trackers' ? `${YOU_PATH}?tab=${enc(tab)}` : YOU_PATH
+}
 /** One logged entry with its thread: (did, rkey) or the entry's at-uri. */
 export function activityPath(didOrUri, rkey) {
   if (isAtUri(didOrUri)) {

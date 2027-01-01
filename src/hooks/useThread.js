@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useAuth } from './useAuth.js'
 import {
   useTrackers,
@@ -17,15 +17,22 @@ import { isSpaceUri } from '../utils/spaceUri.js'
 // Your own replies, held for the session until the AppView indexes them
 // (postComment keeps nothing in the store; data-map §2.15). Keyed by the
 // signed-in DID, then the subject URI, so a second account signed in on the
-// same tab never reads the first one's replies as its own.
+// same tab never reads the first one's replies as its own. Every thread of
+// the same entry hears of a new one: a card's can be open under it and in the
+// sheet over it at once.
+const NONE = []
 const myReplies = new Map()
-const repliesOf = (viewerDid, uri) => myReplies.get(viewerDid || '')?.get(uri) || []
+const hearing = new Set()
+const repliesOf = (viewerDid, uri) => myReplies.get(viewerDid || '')?.get(uri) || NONE
 function keepReply(viewerDid, uri, row) {
   const key = viewerDid || ''
   if (!myReplies.has(key)) myReplies.set(key, new Map())
-  const next = [...repliesOf(viewerDid, uri), row]
-  myReplies.get(key).set(uri, next)
-  return next
+  myReplies.get(key).set(uri, [...repliesOf(viewerDid, uri), row])
+  hearing.forEach((fn) => fn())
+}
+const hearReplies = (fn) => {
+  hearing.add(fn)
+  return () => hearing.delete(fn)
 }
 
 const LIMITED = 'Responses are limited here.'
@@ -99,7 +106,8 @@ export function useThread(uri, item) {
   // answer for another owner never opens the gate. null = unknown (denies).
   const edgeKey = needsEdge ? `${viewerDid} ${ownerDid}` : ''
   const [edge, setEdge] = useState({ key: '', ownerFollowsViewer: null })
-  const [mine, setMine] = useState(() => repliesOf(viewerDid, uri))
+  const held = () => repliesOf(viewerDid, uri)
+  const mine = useSyncExternalStore(hearReplies, held, held)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -107,7 +115,6 @@ export function useThread(uri, item) {
     let alive = true
     // Try again keeps what it showed until the read lands.
     setEng((prev) => (nonce && prev.uri === uri ? { ...prev, reading: true } : { uri, loaded: false, failed: false, online: false, likeCount: 0, likedByMe: false, comments: [] }))
-    setMine(repliesOf(viewerDid, uri))
     if (live || inSpace) return undefined
     const online = getSync().online !== false
     readEngagement(uri, viewerDid, ownBlockRead(), { again: nonce > 0 }).then(({ failed, ...e }) => {
@@ -207,7 +214,7 @@ export function useThread(uri, item) {
         const res = await postComment({ subjectUri: uri, subjectDid: ownerDid, subjectCollection: FEED_SUBJECT_COLLECTION, text })
         if (!res) return false
         const row = { uri: res.uri || null, text, createdAt: new Date().toISOString(), handle: session?.handle, did: viewerDid }
-        setMine(keepReply(viewerDid, uri, row))
+        keepReply(viewerDid, uri, row)
         return true
       } catch {
         pushToast('Couldn’t post the reply', 'error')
