@@ -48,6 +48,23 @@ const BODY_TIMEOUT_MS = 30 * 1000
 
 export const ownReads = (agent) => (typeof agent?.ownReads === 'function' ? agent.ownReads() : agent)
 
+/**
+ * Reads asked for before the address is known (a launch whose session check is
+ * still out, oauth-client-backend.js#settled): each waits for `known()`, which
+ * resolves to what answers them, asked once for all of them.
+ */
+export function readsWhenKnown(known) {
+  let reads = null
+  const then = async (fn) => fn(await (reads ||= known()))
+  const repo = (method) => (params) => then((r) => r.com.atproto.repo[method](params))
+  return {
+    com: { atproto: { repo: { listRecords: repo('listRecords'), getRecord: repo('getRecord') } } },
+    // As a caller reads an agent that has neither: no ranges, and no doubt.
+    listInRanges: (params, cuts) => then((r) => r.listInRanges?.(params, cuts) ?? null),
+    sessionStands: () => then((r) => r.sessionStands?.() ?? true),
+  }
+}
+
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 
 // Is this the page, or the record, that was asked for?

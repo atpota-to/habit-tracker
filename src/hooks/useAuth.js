@@ -11,6 +11,11 @@
 //     session is over, or its grant predates the app's current scope. Writes
 //     keep queuing; prompt `login(session.handle || session.did)`.
 //
+// A launch opens on the saved session, with the backend still being asked
+// about it, when this device holds all it needs to draw the account's own page
+// (`opensAhead`); otherwise it waits for the answer. Either of the two above,
+// or a deletion heard of, may then come a moment after the page is up.
+//
 // Several accounts on one device (anisota's pattern; oauth-client-backend.js):
 // `accounts` lists the ones this device has signed in with (signed out ones
 // too), `switchAccount(did)` moves to another signed in here (the page
@@ -47,12 +52,14 @@ import { resetSpaces, refreshSpaces, forgetSpacesCacheOf } from '../state/spaceS
 import { resetLibraries } from '../state/libraryStore.js'
 import { forgetGroupsCacheOf, resetGroups } from '../state/groupStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
-import { copiesGone, sweepCopies, warmCopy } from '../state/deviceCopy.js'
+import { copiesGone, copyAhead, sweepCopies, warmCopy } from '../state/deviceCopy.js'
 import { countOps, countUnstored, isStored, letGo, losesUntold, store as storeQueue } from '../state/outbox.js'
 import { pushToast } from '../state/toastStore.js'
 import { askToLeave } from '../state/uiStore.js'
+import { looksFirstRun } from '../utils/onboarding.js'
 import { pressOnNotice } from '../utils/readFirst.js'
-import { mayWrite, pageLeaves, pageSignedIn, pageStartsWith, readFlag, removeFlag, sayAfterReload, watchDeletion } from '../state/deletionStore.js'
+import { termsDue } from '../utils/terms.js'
+import { flaggedDids, mayWrite, pageLeaves, pageSignedIn, pageStartsWith, readFlag, readNote, removeFlag, sayAfterReload, watchDeletion } from '../state/deletionStore.js'
 import { POLICY_DATE, TERMS_VERSION } from '../constants/legal.js'
 import { eraseAccountOnDevice, heardDeleted, pauseDeletion } from '../services/accountDeletionService.js'
 
@@ -197,10 +204,15 @@ function watchClient(client) {
 // Which of the other accounts' sessions still stand, once a visit: one of
 // them may have been deleted on another device.
 let _askedAboutOthers = false
-function askAboutOthers(client) {
-  if (_askedAboutOthers || client.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)) return
-  _askedAboutOthers = true
-  client.checkAccounts().catch(() => {})
+async function askAboutOthers(client) {
+  try {
+    await client.settled?.()
+    if (_askedAboutOthers || client.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)) return
+    _askedAboutOthers = true
+    await client.checkAccounts()
+  } catch {
+    /* the Accounts sheet asks again */
+  }
 }
 
 // The account this page most likely opens as (oauth-client-backend.js#ACTIVE_DID_KEY).
@@ -212,17 +224,33 @@ function likelyDid() {
   }
 }
 
+// May the app open as `did` before the backend has answered about its session
+// (oauth-client-backend.js#initialize)? Only where nothing it could be told
+// would have drawn another page than the account's own: no deletion is under
+// way on this device, the terms this account last accepted (`saved`, its
+// profile as last confirmed) are the ones in force, and the device's copy is
+// of an account that is set up, not one first run may be next for. Should the
+// answer have the terms due after all, they are asked for at the next launch,
+// which finds them so in the profile and waits: never over an open draft.
+async function opensAhead(did, saved) {
+  const accepted = saved.terms?.accepted
+  if (!Number.isInteger(accepted) || termsDue(accepted)) return false
+  if (readNote() || flaggedDids().length) return false
+  const copy = await copyAhead(did)
+  return !!copy?.trackers && !looksFirstRun(copy)
+}
+
 async function ensureInit() {
   if (_initPromise) return _initPromise
   _initPromise = (async () => {
     const client = getClient()
     watchClient(client)
-    // Read while the backend is asked about the session, and painted only
-    // once it has answered (trackerStore#initTrackers).
+    // Read while the backend is asked about the session (trackerStore#
+    // initTrackers paints it).
     warmCopy(likelyDid())
     sweepCopies()
     try {
-      const { authenticated, session, deleted } = await client.initialize()
+      const { authenticated, session, deleted } = await client.initialize({ ahead: opensAhead })
       if (!authenticated) warmCopy(null)
       if (deleted) return // the page is on its way to whoever is next (onDataDeleted)
       rememberSession(authenticated)

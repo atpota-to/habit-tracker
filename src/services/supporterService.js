@@ -69,6 +69,7 @@ export function openBillingPortal(oauthClient) {
 // `limits` is what the app allows without supporting it (D-43), and
 // `supporter.endedAt` when support that is over ended (utils/limits.js).
 export async function fetchSupportInfo(oauthClient) {
+  await oauthClient?.settled?.() // a launch may still be asking about the session
   const token = oauthClient?.sessionToken
   const unknown = { ok: false, supporter: null, stripeConfigured: null, billing: null, limits: null }
   if (!BACKEND_URL || !token) return unknown

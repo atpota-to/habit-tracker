@@ -404,6 +404,9 @@ export function warmCopy(did) {
   else if (inRows() && mayWrite(did) && warmed?.did !== did) warmed = { did, read: readCopy(did) }
 }
 
+/** What the copy warmCopy is reading for `did` holds (openCopy's `fields`), for a look before the store takes it up; null when none is being read. */
+export const copyAhead = async (did) => (warmed?.did === did ? (await warmed.read).fields : null)
+
 /**
  * The copy of `did` and what is queued over it:
  * `{ fields, ops: [{ op, queued }] }`, `fields` null when there is none, or

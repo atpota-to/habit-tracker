@@ -294,7 +294,10 @@ whichever account was asked about, **before the token is dropped**: in
 (`oauth-client-backend.js`; the same four in `BFFClient.swift`). An answer
 that doesn't say `authenticated`, true or false (a page of HTML with a 200, a
 wrong turn of a proxy), is no answer: nobody is signed out by it and nothing
-is cleared. On `DATA_DELETED`:
+is cleared. A launch of the web app may have opened on the saved session before
+the answer comes (never with a deletion held on this device); then it is read
+in `revalidate`, as on a running page, and no call carrying the token has gone
+before it. On `DATA_DELETED`:
 
 - if the token kept for that DID is no longer the refused one, nothing: a
   sign-in came between;

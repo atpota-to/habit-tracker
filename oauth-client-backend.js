@@ -35,6 +35,16 @@
  *     collections: the session was granted before the app's scope changed.
  * `onChange(fn)` reports either flipping.
  *
+ * A launch that has the account on this device doesn't wait for the session
+ * check: `initialize({ ahead })` signs in on the saved session as soon as
+ * `ahead` says everything the app needs is here (hooks/useAuth.js), with the
+ * check still out. `settled()` is a promise until it has been answered: true
+ * when calls may go, false when the session is over. Nothing carrying the
+ * token leaves before then, whoever asks (`_afterCheck`), and the reads of
+ * your own repo wait to hear where its host is (`ownReads`). What the answer
+ * then says lands as revalidate()'s does: a session that ended leaves the page
+ * up with `needsSignIn`, and no answer makes it `offline`.
+ *
  * Several accounts (anisota's pattern): a token is kept per DID with one
  * active pointer, and the accounts this device has signed in with are listed
  * (src/utils/accounts.js, `tracker-accounts`), signed out ones too, so
@@ -63,7 +73,7 @@
  */
 
 import { getAppViewProxyHeader } from './src/utils/appViewService.js'
-import { ownRepoReader } from './src/services/ownRepo.js'
+import { ownRepoReader, readsWhenKnown } from './src/services/ownRepo.js'
 import { readAccounts, writeAccounts, rememberAccount, markSignedOut, forgetAccountEntry, nextAccountAfter, refreshAccounts, sortAccounts } from './src/utils/accounts.js'
 
 const SESSION_PREFIX = 'tracker-backend-session-'
@@ -260,6 +270,7 @@ export class BackendOAuthClient {
     this._accountListeners = new Set()
     this._revalidating = null
     this._checkingAccounts = null
+    this._settling = null // settled()'s promise, while the launch's check is out
   }
 
   // ---- status listeners (offline / needs sign-in) ----
@@ -379,6 +390,16 @@ export class BackendOAuthClient {
       )
     } catch {}
   }
+  // A session known to be over is no longer one to open on (initialize): the
+  // next launch waits for the answer, and shows the sign-in. A confirmed one
+  // writes the profile anew.
+  _noteEnded(did) {
+    const kept = this._readProfile(did)
+    if (!kept) return
+    try {
+      localStorage.setItem(PROFILE_PREFIX + did, JSON.stringify({ ...kept, ended: true }))
+    } catch {}
+  }
   _clearProfile(did) {
     try {
       if (did) localStorage.removeItem(PROFILE_PREFIX + did)
@@ -389,7 +410,19 @@ export class BackendOAuthClient {
   // the last confirmed profile and capabilities, and an agent whose calls fail
   // as network errors (which the outbox keeps) until the network is back.
   _enterOffline() {
-    const cached = this._readProfile(this.userDid)
+    this._useSaved(this._readProfile(this.userDid))
+    this.offline = true
+    return { authenticated: true, session: this.session, offline: true }
+  }
+  // The same while the backend is still being asked (`check`): everything that
+  // needs its word waits for it (settled).
+  _openAhead(saved, check) {
+    this._useSaved(saved)
+    this.termsAtLaunch = Number.isInteger(this.terms?.accepted) ? this.terms.accepted : null
+    this._settling = this._settle(check)
+    return { authenticated: true, session: this.session, offline: false }
+  }
+  _useSaved(cached) {
     const s = cached?.session
     this.session = s && s.did === this.userDid ? s : { did: this.userDid, sub: this.userDid }
     this.capabilities = cached?.capabilities || { spaces: false }
@@ -398,10 +431,42 @@ export class BackendOAuthClient {
     this.terms = cached?.terms || null
     this.email = cached?.email || null
     this.pds = null
-    this.offline = true
     this.agent = this._buildAgent()
     this._writeAccounts(rememberAccount(this._readAccounts(), this.session))
-    return { authenticated: true, session: this.session, offline: true }
+  }
+
+  // ---- a launch that didn't wait for the session check ----
+  /**
+   * Null once the launch's session check has been answered (at once, for a
+   * launch that waited for it), else a promise: true when calls may go (no
+   * answer included: they go as an offline launch's do), false when the
+   * session is over or the account has left this page. Never rejects.
+   */
+  settled() {
+    return this._settling
+  }
+  async _settle(check) {
+    let s = await this.revalidate(check)
+    // Another tab signed in to this account again: that session is the one to
+    // ask about.
+    for (let i = 0; i < 3 && s.replaced; i++) s = await this.revalidate()
+    this._settling = null
+    if (!this.sessionToken || s.deleted) return false
+    if (s.unanswered || s.replaced) {
+      this.offline = true
+      this._emit()
+      return true
+    }
+    return this.signInReason !== 'expired'
+  }
+  // What every call that carries the token waits for first. Refused here, it
+  // is the backend's own refusal: the outbox keeps its op, as it does then.
+  async _afterCheck() {
+    if (!this._settling) return
+    const did = this.userDid
+    const stands = await this._settling
+    if (did !== this.userDid || !this.sessionToken) throw new Error('Not authenticated')
+    if (!stands) throw Object.assign(new Error('This session has ended'), { code: 'FRONTEND_SESSION_INVALID', status: 401 })
   }
 
   // Apply a confirmed /oauth/session answer.
@@ -798,8 +863,14 @@ export class BackendOAuthClient {
    * Restore an existing session, or consume a fresh `?session=&did=` redirect
    * from a sign-in this browser started (its `?signin=` nonce).
    * Returns { authenticated, session }.
+   *
+   * `ahead(did, saved)` resolves true when the app can open as `did` on what
+   * this device holds, `saved` being its last confirmed profile. Then this
+   * doesn't wait for the backend's answer, unless that came first; settled()
+   * says when it has come. Never with something of a sign-in on the address,
+   * nor on a session already known to be over.
    */
-  async initialize() {
+  async initialize({ ahead } = {}) {
     if (!this.backendUrl) {
       this.authError = 'VITE_BACKEND_URL is not set.'
       return { authenticated: false, session: null }
@@ -807,9 +878,11 @@ export class BackendOAuthClient {
 
     // 1. Consume a callback redirect if present: only one this browser
     // asked for. Anything else carrying a token is dropped unread.
+    let returning = true
     try {
       const url = new URL(window.location.href)
       const trip = readCallbackQuery(url.search)
+      returning = trip.found
       if (trip.error) this.authError = trip.error
       const ours = !!trip.signin && this._claimSignIn(trip.signin)
       if (ours && trip.session && trip.did) {
@@ -845,10 +918,25 @@ export class BackendOAuthClient {
     // answer signs out; no answer (offline, a timeout, a 5xx) launches offline
     // on the saved session, so the snapshot paints and writes queue.
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return this._enterOffline()
+    const check = this._checkSession()
+    if (ahead && !returning) {
+      const saved = this._readProfile(this.userDid)
+      if (saved?.session?.did === this.userDid && !saved.ended) {
+        const answered = check.then(
+          () => false,
+          () => false,
+        )
+        const here = ahead(this.userDid, saved).then(
+          (yes) => yes || answered,
+          () => answered,
+        )
+        if (await Promise.race([answered, here])) return this._openAhead(saved, check)
+      }
+    }
     let res
     let data
     try {
-      ;({ res, data } = await this._checkSession())
+      ;({ res, data } = await check)
     } catch (e) {
       return this._enterOffline()
     }
@@ -892,20 +980,23 @@ export class BackendOAuthClient {
    * Never signs out: a dead session sets `needsSignIn` ('expired') and keeps
    * the token, the agent and the queue, so the shell can ask the user to sign
    * in again without losing anything. Resolves the status (see getStatus).
+   * `check`: the launch's own, already out (_settle).
    */
-  revalidate() {
+  revalidate(check) {
     if (!this.sessionToken || !this.backendUrl) return Promise.resolve(this.getStatus())
     if (this._revalidating) return this._revalidating
     this._revalidating = (async () => {
       const did = this.userDid
       const token = this.sessionToken
       try {
-        const { res, data } = await this._checkSession()
+        const { res, data } = await (check || this._checkSession())
         if (isTransientStatus(res.status)) return { ...this.getStatus(), unanswered: true }
         // Signed out, or erased, while it was asked: nothing of it is put back.
         if (did !== this.userDid || token !== this.sessionToken) return this.getStatus()
         const before = this._said()
-        if (res.ok && data.authenticated) {
+        // A token that is someone else's is no session of this account's, whose
+        // page is up and whose changes wait to be sent.
+        if (res.ok && data.authenticated && (!data.user?.did || data.user.did === did)) {
           this._applySession(data)
         } else {
           const why = await this._readRefusal(did, token, data)
@@ -920,6 +1011,7 @@ export class BackendOAuthClient {
           this.offline = false
           this.needsSignIn = true
           this.signInReason = SIGN_IN_CODES[data.code] || 'expired'
+          this._noteEnded(did)
         }
         if (this._said() !== before) this._emit()
       } catch {
@@ -959,6 +1051,7 @@ export class BackendOAuthClient {
    * Delete account asks before it begins.
    */
   async askSession() {
+    if (this._settling) await this._settling
     if (!this.sessionToken || !this.backendUrl) return null
     const did = this.userDid
     try {
@@ -985,6 +1078,7 @@ export class BackendOAuthClient {
    * `code`, `collections` and `reason`.
    */
   async deleteAccount({ did, recordsKept = false } = {}) {
+    if (this._settling) await this._afterCheck()
     if (!this.sessionToken || !did) throw new Error('Not authenticated')
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
     const timer = ctrl ? setTimeout(() => ctrl.abort(), DELETE_TIMEOUT_MS) : null
@@ -1014,6 +1108,7 @@ export class BackendOAuthClient {
   // Resolves its answer; rejects with an Error carrying `status` (0 for no
   // answer, or one that isn't the backend's) and `code`.
   async _account(path, { method = 'GET', body } = {}) {
+    if (this._settling) await this._afterCheck()
     if (!this.sessionToken || !this.backendUrl) throw Object.assign(new Error('Not authenticated'), { status: 0 })
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
     const timer = ctrl ? setTimeout(() => ctrl.abort(), ACCOUNT_TIMEOUT_MS) : null
@@ -1151,6 +1246,7 @@ export class BackendOAuthClient {
    */
   async requestAccess(collections, { returnPath } = {}) {
     if (!this.backendUrl) throw new Error('VITE_BACKEND_URL is not set.')
+    if (this._settling) await this._afterCheck()
     if (!this.sessionToken) throw new Error('Not authenticated')
     const path = typeof returnPath === 'string' && /^\/(?!\/)/.test(returnPath)
       ? returnPath
@@ -1191,6 +1287,7 @@ export class BackendOAuthClient {
    *   ({ limit, remaining, resetIn }), when it said
    */
   async proxyCall(httpMethod, xrpcMethod, params = {}, body = null, opts = {}) {
+    if (this._settling) await this._afterCheck()
     if (!this.sessionToken) throw new Error('Not authenticated')
     const headers = {
       Authorization: `Bearer ${this.sessionToken}`,
@@ -1232,6 +1329,7 @@ export class BackendOAuthClient {
    * one member's host failed — show it, don't hide it.
    */
   async readSpace(space, collections, opts = {}) {
+    if (this._settling) await this._afterCheck()
     if (!this.sessionToken) throw new Error('Not authenticated')
     const res = await fetch(`${this.backendUrl}/spaces/read`, {
       method: 'POST',
@@ -1254,6 +1352,7 @@ export class BackendOAuthClient {
 
   /** One call to /groups/<action>: query params for a GET, a JSON body for a POST. */
   async _groups(httpMethod, action, { query, body } = {}) {
+    if (this._settling) await this._afterCheck()
     if (!this.sessionToken) throw new Error('Not authenticated')
     let url = `${this.backendUrl}/groups/${action}`
     const init = { method: httpMethod, headers: { Authorization: `Bearer ${this.sessionToken}` } }
@@ -1327,6 +1426,7 @@ export class BackendOAuthClient {
 
   /** An image in a group's space, read with this person's space credential, as an object URL. */
   async groupBlobUrl(space, repo, cid) {
+    if (this._settling) await this._afterCheck()
     if (!this.sessionToken) throw new Error('Not authenticated')
     const qs = new URLSearchParams({ space, repo, cid }).toString()
     const res = await fetch(`${this.backendUrl}/groups/blob?${qs}`, { headers: { Authorization: `Bearer ${this.sessionToken}` } })
@@ -1346,8 +1446,11 @@ export class BackendOAuthClient {
       // its host while its address is known (src/services/ownRepo.js), else
       // this agent. Offline it never is, so the first call through the
       // backend is still what ends that (_noteSuccess).
+      // While the launch's check is out that address isn't known yet: its
+      // reads wait for it, and then go the same way.
       ownReads: () => {
         const { userDid: did, pds } = self
+        if (self._settling) return readsWhenKnown(() => self._afterCheck().then(agent.ownReads))
         if (!did || !pds) return agent
         return ownRepoReader({
           did,
@@ -1357,6 +1460,7 @@ export class BackendOAuthClient {
           sessionStands: () => self._sessionStands(did, pds),
         })
       },
+      settled: () => self.settled(),
       com: {
         atproto: {
           repo: {
@@ -1410,6 +1514,7 @@ export class BackendOAuthClient {
       },
       // Blob upload (not used by the foundation tracker types, included for parity).
       uploadBlob: async (bytes, opts = {}) => {
+        if (self._settling) await self._afterCheck()
         let binary = ''
         const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
         for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i])

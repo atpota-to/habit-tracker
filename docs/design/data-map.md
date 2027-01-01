@@ -71,7 +71,7 @@ one.
 
 | Field | Shape | Notes |
 |---|---|---|
-| `isReady` | bool | false until `oauthClient.initialize()` settles |
+| `isReady` | bool | false until `oauthClient.initialize()` settles: with the backend's answer about the session, or before it where the app may open on the saved one ("A launch on the saved session", below) |
 | `isAuthenticated` | bool | true on an offline cold launch with a saved token (`offline` is then true): the snapshot paints and writes queue (`oauth-client-backend.js#_enterOffline`) |
 | `offline` | bool | signed in on the saved session because the backend couldn't be reached at launch; checked again on `online` and when the page becomes visible |
 | `needsSignIn`, `signInReason` | bool, `'expired' \| 'reauth' \| null` | the session is over; writes keep queuing and `effects/SignInPrompt` asks you to sign in again |
@@ -88,7 +88,7 @@ one.
 | `signOutAccount(did, { discardClock? })` → `{ ok, reason? }` | async | another account signed in here (never the active one): its backend session, token, snapshot, check-in device keys and spaces cache (`forgetAccountOnDevice`, `forgetSpacesCacheOf`); `reason: 'clock'` the first time this device holds a clock of its own for it (`deviceClockOf`). Its queued writes stay |
 | `forgetAccount(did)` → bool | async | a signed-out account off this device whole (D-32, `accountDeletionService.eraseAccountOnDevice`): its list entry, its keys and its queued writes, read back; false when something wouldn't go. What it would lose is asked first: `forgetCosts(did)`, `screens/accounts/useForget.js` (two presses) |
 | `checkAccounts()` | Promise | asks the backend about every other saved token (`oauthClient.checkAccounts`); a refused one is listed signed out |
-| `termsAccepted` | int \| null | the newest version of the terms the account had accepted when **this launch's** session check answered (0: none); null when it wasn't told (offline, a backend with nowhere to keep acceptances). The gate reads only this, through `utils/terms.js#termsDue` (D-40) |
+| `termsAccepted` | int \| null | the newest version of the terms the account had accepted when **this launch's** session check answered (0: none), or, on a launch on the saved session, when the last one did; null when it wasn't told (offline, a backend with nowhere to keep acceptances). The gate reads only this, through `utils/terms.js#termsDue` (D-40) |
 | `acceptTerms({ news? })` → `{ ok }` \| `{ ok: false, reason: 'offline' \| 'failed' }` | async, BFF, NET | POST `/account/terms` with the app's `TERMS_VERSION` and `POLICY_DATE`; `news: true` (the newsletter's tick, drawn only where `contact.held`) also turns the newsletter on; an unticked box sends nothing. `termsAccepted` moves with it. Asks `mayWrite(did)` first |
 | `contact` | `{ offered, held }` | `offered`: this backend keeps addresses (`capabilities.email`, D-41); `held`: one is kept for the account. Never the address, and never the two choices: those are `hooks/useEmailChoices.js`'s |
 
@@ -100,6 +100,36 @@ finds), a boot hint for showing a skeleton instead of a splash, and
 `signingIn()` → bool, whether the page was opened as the way back from a
 sign-in this browser started (`oauth-client-backend.js#isSignInReturn`, which
 only looks: `initialize()` spends the nonce), read as the page loads.
+
+**A launch on the saved session.** `/oauth/session` is a round trip or two, so
+a launch doesn't wait for it where nothing it could say would have drawn
+another page than the account's own (`useAuth.js#opensAhead`, given to
+`initialize({ ahead })`): a token and a saved profile for the active account,
+whose session wasn't found over last time; the terms it last accepted not older
+than `TERMS_VERSION`; no deletion held on this device; a copy on this device
+with trackers in it, or a first run done; and nothing of a sign-in on the
+address, nor the browser offline. Anything else waits, and an answer that comes
+first is taken as before. The check is out from the start either way.
+Until it has answered, `oauthClient.settled()` is a promise, else null:
+
+- Nothing carrying the token is sent. The client holds every such call
+  (`_afterCheck`), the store's `flush()`, `load()` and due posts
+  (`sendWaitingShares`) wait before they begin (`trackerStore#checkOut`), so
+  what is tapped meanwhile is queued, coalesced and sent once, and
+  `agent.ownReads()` waits to hear where your host is
+  (`ownRepo.js#readsWhenKnown`). The spaces probe, the groups, the supporter's
+  state, the reminders' sync and the look at the other accounts wait too, so a
+  saved "no" is never read for the answer's.
+- A good answer lands as `revalidate()`'s does: what hasn't changed is the same
+  object and draws nothing.
+- Refused (`needsSignIn`, `'expired'`): the page stays, with `SignInPrompt`'s
+  toast; the queue is kept and nothing of it was sent. The profile is marked
+  (`ended`), so the next launch waits, and shows the sign-in. `DATA_DELETED`
+  clears the device as on a running page. An answer about another account is
+  a refusal.
+- No answer (8 s), or a 5xx: `offline`, and calls go as an offline launch's do.
+- Terms due after all: nothing comes up this launch. The profile then says so,
+  and the next launch waits and asks.
 
 `oauthClient.agent` has only these methods (each resolves `{ data }`; errors
 carry `.code` and `.status`):
@@ -1436,7 +1466,7 @@ and BFF extras.
 | Channel | Config | Offline | AppView dark |
 |---|---|---|---|
 | BFF XRPC proxy (`oauthClient.agent`): every write, every space, and whatever your own host didn't answer plainly | `VITE_BACKEND_URL` + `/oauth/proxy` | throws (`err.status` undefined) | n/a |
-| Your own PDS, your public records only, no sign-in (`services/ownRepo.js#ownReads`) | `pds` in this session's `/oauth/session` answer, never kept on the device; without one (launched offline) the row above | throws | n/a |
+| Your own PDS, your public records only, no sign-in (`services/ownRepo.js#ownReads`) | `pds` in this session's `/oauth/session` answer, never kept on the device; a launch on the saved session waits for it (§1.1); without one (launched offline) the row above | throws | n/a |
 | BFF extras (`/spaces/read`, `/oauth/upload-blob`, `/moderation/report`, `/api/stripe/*`, `/push/*`) | `VITE_BACKEND_URL` | throws or `null`s | n/a |
 | Supabase AppView | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, schema `trackerapp` | caught, empty | empty |
 | Public Bluesky AppView | `utils/appViewService.js#getAppViewUrl()` (default `https://public.api.bsky.app`) | `[]`, empty Map, null | n/a |
@@ -2288,9 +2318,9 @@ on `<html data-app>` by `app/AppRoot.jsx` (the preview harness waits on it):
   `screens/settings/DeletingAccount.jsx`, in FocusLayout, on every address but
   the legal pages. In both, `useBoot` starts no store and the account's
   effects aren't mounted.
-- **terms**: signed in, and this launch's session check said the account has
-  yet to accept this version of the terms (`utils/terms.js#termsDue` over
-  `auth.termsAccepted`; D-40): `screens/terms/AcceptTerms.jsx`, in
+- **terms**: signed in, and the session check this launch waited for said the
+  account has yet to accept this version of the terms (`utils/terms.js#termsDue`
+  over `auth.termsAccepted`; D-40): `screens/terms/AcceptTerms.jsx`, in
   FocusLayout, on every address but the legal pages, which open in
   PublicLayout with no way in and lead back. Before the store's load is
   waited for and before first run; the store loads behind it. Unknown is

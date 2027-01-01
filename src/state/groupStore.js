@@ -141,10 +141,13 @@ export async function initGroups(oauthClient, myDid) {
   agent = oauthClient.agent
   did = myDid
   // The capabilities can arrive after a boot from the cached profile, so a
-  // change in them starts again.
-  const key = `${did}|${svc.groupsCapable(client)}`
+  // change in them starts again. A launch that didn't wait for the session's
+  // answer hears of one as it comes.
+  const key = `${did}|${svc.groupsCapable(client)}|${svc.groupGrantHeld(client)}`
   if (loadedFor === key) return
   loadedFor = key
+  const g = gen
+  client.settled?.()?.then(() => g === gen && initGroups(oauthClient, myDid))
   if (!svc.groupsCapable(client)) {
     set({ ...blank(), status: 'off', reason: 'backend' })
     return
@@ -158,7 +161,6 @@ export async function initGroups(oauthClient, myDid) {
     set({ mine: cached.mine || [], groups, asked: cached.asked || {}, events: Array.isArray(cached.events) ? cached.events : [], declined: cached.declined || {} })
   }
   set({ status: 'waiting', grant: svc.groupGrantHeld(client) })
-  const g = gen
   if (!spacesSettled()) {
     await new Promise((resolve) => {
       const off = subscribeSpaces(() => {
@@ -169,7 +171,7 @@ export async function initGroups(oauthClient, myDid) {
       })
     })
   }
-  if (g !== gen) return
+  if (g !== gen || state.status === 'off') return
   if (!getSpaceState().supported) {
     set({ status: 'off', reason: 'pds' })
     return
@@ -220,7 +222,7 @@ export async function refreshGroups() {
     // inbox existed is only there); group-host's own method, null elsewhere.
     state.host === null ? Promise.resolve(null) : svc.hostInvites(client),
   ])
-  if (g !== gen) return
+  if (g !== gen || state.status === 'off') return
   const inGroups = new Set(mine || state.mine)
   const byGroup = new Map()
   for (const i of [...(hosted || []), ...(inbox?.invites || [])]) {

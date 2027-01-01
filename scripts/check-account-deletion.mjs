@@ -1170,6 +1170,43 @@ async function device(app) {
       } else same([q.phase, inUse(q), q.said], ['app', B, `${deletedToast} 1 change that was never sent is gone.`], 'on as B, with a toast')
       ok(!s.w.calls.some((c) => c.path === '/oauth/logout'), 'no sign-out: there is nothing left to end')
     })
+  // The same, a moment after a launch drew the account from this device (useAuth.js#opensAhead).
+  const slowSession = async (s, more = () => {}) => {
+    s.a.terms = 1
+    const q = await open(s)
+    await loaded(s, q)
+    await s.w.pass(3000)
+    q.die('closed')
+    more()
+    s.w.slow = (call) => (call.path === '/oauth/session' ? 3000 : 0)
+    return s.w.calls.length
+  }
+  await check('heard after the app opened on the saved session: what was tapped meanwhile never goes, and the device is cleared', async () => {
+    const s = arm(setting(app))
+    const from = await slowSession(s, () => s.a.deleteElsewhere())
+    const tab = new FakeStorage()
+    const p = await open(s, '/trackers', { tab })
+    same([p.phase, !!p.app.auth.getOAuthClient().settled(), p.dead], ['app', true, null], 'it opens with the question still out')
+    ok(await s.w.until(() => p.app.store.getTrackerState().status === 'ready' && p.app.store.getTrackerState().trackers.length), 'and draws the account')
+    for (let i = 0; i < 3; i++) p.app.store.createTracker('number', { title: `New ${i}`, inputMethod: 'toggle' }).catch(() => {})
+    p.fire('visibilitychange', {})
+    p.app.store.load().catch(() => {})
+    ok(await s.w.until(() => p.dead), 'the page goes')
+    const sent = s.w.calls.slice(from).filter((c) => c.token === s.tokens[A] || c.token === '')
+    same(sent.filter((c) => c.path !== '/push/config').map((c) => c.path), ['/oauth/session'], 'nothing of the account was asked for or sent, but the question')
+    const q = await open(s, p.to, { tab })
+    same([q.phase, inUse(q), cleared(s, A), untouched(s, B), s.laws], ['app', B, [], [], []], 'on as B, A’s gone, B’s not')
+    ok(q.said.startsWith(deletedToast) && /3 changes that were never sent are gone/.test(q.said), `and told: ${q.said}`)
+  })
+  await check('a launch with anything of a deletion on the device waits for the answer', async () => {
+    for (const [what, how] of Object.entries({ 'a flag': (s) => flagIt(s), 'the other account’s flag': (s) => s.d.local.map.set(`tracker-deleting-${B}`, JSON.stringify(M.newFlag({ handle: 'b.test' }))), 'the done note': (s) => s.d.local.map.set('tracker-deleted', JSON.stringify({ did: A, at: Date.now(), left: null })) })) {
+      const s = arm(setting(app))
+      await slowSession(s, () => how(s))
+      const at = s.w.now
+      const p = await open(s, '/')
+      ok(s.w.now - at >= 3000 && p.app.auth.getOAuthClient().settled() === null, `${what}: it opened before the answer, ${s.w.now - at} ms`)
+    }
+  })
   await check('heard in the middle of using it: the session is asked about once, before any sign-in', async () => {
     const s = arm(setting(app))
     const tab = new FakeStorage()

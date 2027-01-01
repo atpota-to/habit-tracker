@@ -59,6 +59,9 @@
 //                     checkAccounts(), signOutAccount(), forgetAccount(),
 //                     updateProfiles() and signOut() carrying on as the next
 //                     one, against a fake backend; never a token in the list
+//                     A launch on the saved session: what it waits for, that
+//                     nothing with the token leaves before the check is
+//                     answered, and what each answer then does
 //   utils/signInIdentity.js  what a typed handle is, the host a PDS signs in
 //                     at, an identity from a profile, and their words
 //                     ("Continue at bsky.social", "Is this you?")
@@ -1993,6 +1996,186 @@ if (esbuild) {
       ok(!r.authenticated && entry('did:plc:a')?.signedOut && !has('did:plc:a'), 'a refused session at launch stays listed, signed out')
       ok(c.accounts().find((e) => e.did === 'did:plc:a')?.active === false, 'and is not the account you’re in (the client keeps its DID, not its session)')
       ok(c.forgetAccount('did:plc:a') === true && !entry('did:plc:a'), 'so Welcome back can forget it')
+    } finally {
+      for (const [k, d] of Object.entries(saved)) {
+        if (d) Object.defineProperty(globalThis, k, d)
+        else delete globalThis[k]
+      }
+    }
+  })
+
+  await group('auth · a launch on the saved session, its check still out', async () => {
+    const { BackendOAuthClient } = await bundleOAuthClient()
+    const m = new Map()
+    const local = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size } }
+    const saved = {}
+    for (const k of ['window', 'localStorage', 'sessionStorage', 'fetch', 'navigator']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+    const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+    const at = (search = '') => put('window', { location: { origin: 'https://app.test', href: `https://app.test/trackers${search}`, pathname: '/trackers' }, history: { replaceState: () => {} } })
+    put('localStorage', local)
+    put('sessionStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
+    const A = 'did:plc:a'
+    const HOST = 'https://pds.test'
+    const PROFILE = `tracker-backend-profile-${A}`
+    const TOKEN = `tracker-backend-session-${A}`
+    const good = { authenticated: true, user: { did: A, handle: 'a.test', displayName: 'A', avatar: null }, pds: HOST, capabilities: { terms: true, spaces: true }, terms: { accepted: 3 }, grants: null, email: null }
+    const refused = (code = 'FRONTEND_SESSION_INVALID') => ({ status: 401, body: { success: false, authenticated: false, code } })
+    // Every request, in order; the session's are answered by hand.
+    let asked = []
+    let out = []
+    put('fetch', (url, init) => {
+      const u = new URL(String(url))
+      asked.push(`${u.host === 'pds.test' ? 'host ' : ''}${u.pathname.split('/').pop()}${init?.headers?.Authorization ? ` ${init.headers.Authorization.slice(7)}` : ''}`)
+      const res = (status, body) => ({ ok: status < 400, status, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) })
+      if (u.pathname === '/oauth/session') return new Promise((yes, no) => out.push((a) => (a instanceof Error ? no(a) : yes(res(a.status || 200, a.status ? a.body : a)))))
+      if (u.host === 'pds.test') return Promise.resolve(res(200, { records: [] }))
+      return Promise.resolve(res(200, { success: true, data: { records: [] } }))
+    })
+    const tick = async (n = 12) => {
+      for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r))
+    }
+    let confirmed = {} // the profile as the client itself keeps it
+    const keep = (over = {}) => local.setItem(PROFILE, JSON.stringify({ ...confirmed, ...over }))
+    const fresh = (over) => {
+      m.clear()
+      asked = []
+      out = []
+      at()
+      local.setItem('tracker-backend-did', A)
+      local.setItem(TOKEN, 'T1')
+      keep(over)
+      const c = new BackendOAuthClient()
+      c.told = 0
+      c.onChange(() => c.told++)
+      return c
+    }
+    const open = async (over) => {
+      const c = fresh(over)
+      const r = await c.initialize({ ahead: async () => true })
+      return { c, r }
+    }
+    const list = (c, collection = 'app.ethogram.number') => c.agent.com.atproto.repo.listRecords({ repo: A, collection })
+    const end = (p) => p.then((v) => ({ v }), (e) => ({ e }))
+    try {
+      let c = fresh()
+      const first = c.initialize()
+      out.shift()(good)
+      await first
+      confirmed = JSON.parse(local.getItem(PROFILE))
+      // A good answer: nothing was sent before it, and nothing is said of it.
+      let given = null
+      c = fresh()
+      const went = await c.initialize({ ahead: async (did, prof) => ((given = [did, prof.terms.accepted]), true) })
+      ok(went.authenticated && !went.offline && eq(given, [A, 3]), 'open before the answer, as the one it says')
+      ok(c.session.handle === 'a.test' && c.capabilities.spaces === true && c.termsAtLaunch === 3 && c.pds === null && !c.offline && !c.needsSignIn, 'on what the last answer said, but for the host')
+      ok(eq(asked, ['session T1']) && c.settled() instanceof Promise, 'asked once, and not settled')
+      const { session } = c
+      const calls = [list(c), c.agent.ownReads().com.atproto.repo.listRecords({ repo: A, collection: 'app.ethogram.list' }), c.readSpace('at:space/x', []), c.askSession(), c.agent.com.atproto.repo.putRecord({ repo: A, collection: 'app.ethogram.number', rkey: 'x', record: {} }), c.agent.uploadBlob(new Uint8Array(1), { encoding: 'image/png' })].map(end)
+      const again = c.revalidate()
+      await tick()
+      ok(eq(asked, ['session T1']), `nothing with the token leaves before it, and a second question joins the first (${asked})`)
+      out.shift()(good)
+      await c.settled()
+      ok(c.settled() === null && c.pds === HOST && c.session === session, 'answered: the host is known, and the session is the same object')
+      ok(c.told === 0, 'and nobody is told of anything')
+      await tick()
+      out.splice(0).forEach((f) => f(good)) // askSession's own
+      await Promise.all([...calls, again])
+      ok(asked.includes('host com.atproto.repo.listRecords') && asked.filter((x) => x.startsWith('proxy')).length === 2, `then they go, an own read to the host (${asked})`)
+
+      // One that says something new lands as it does on a running page.
+      ;({ c } = await open())
+      out.shift()({ ...good, user: { ...good.user, handle: 'new.test' }, capabilities: { terms: true, spaces: false }, terms: { accepted: 1 } })
+      ok((await c.settled()) === true && c.session.handle === 'new.test' && c.capabilities.spaces === false && c.told === 1, 'a new name, or what this server offers: said once')
+      ok(c.termsAtLaunch === 3 && JSON.parse(local.getItem(PROFILE)).terms.accepted === 1, 'terms due after all aren’t asked for now, and are in the profile for the next launch')
+
+      // Waiting as before, when it must.
+      const waits = async (c2, opts) => {
+        let back = null
+        const p = c2.initialize(opts).then((r) => (back = r))
+        await tick()
+        const waited = back === null
+        out.shift()(good)
+        await p
+        return waited && back.authenticated && c2.settled() === null && c2.pds === HOST
+      }
+      ok(await waits(fresh(), undefined), 'nobody to say it may: it waits')
+      ok(await waits(fresh(), { ahead: async () => false }), 'told it may not: it waits')
+      ok(await waits(fresh(), { ahead: () => Promise.reject(new Error('x')) }), 'no telling: it waits')
+      ok(await waits(fresh(), { ahead: () => new Promise(() => {}) }), 'the answer first: taken as it always was')
+      const never = async () => ok(false, 'never asked')
+      ok(await waits(fresh({ ended: true }), { ahead: never }), 'a session known to be over waits')
+      ok(await waits(fresh({ session: { did: 'did:plc:b' } }), { ahead: never }), 'and a profile of someone else’s')
+      c = fresh()
+      local.removeItem(PROFILE)
+      ok(await waits(c, { ahead: never }), 'and none at all')
+      c = fresh()
+      at('?session=Z&did=did:plc:z')
+      ok(await waits(c, { ahead: never }), 'and anything of a sign-in on the address')
+      c = fresh()
+      put('navigator', { onLine: false })
+      const off = await c.initialize({ ahead: never })
+      ok(off.offline && c.settled() === null && !asked.length, 'offline is offline')
+      Object.defineProperty(globalThis, 'navigator', saved.navigator)
+
+      // Over.
+      ;({ c } = await open())
+      let waiting = [end(list(c)), end(c.agent.ownReads().com.atproto.repo.getRecord({ repo: A, collection: 'x.y', rkey: 'self' }))]
+      out.shift()(refused())
+      ok((await c.settled()) === false && c.needsSignIn && c.signInReason === 'expired' && !c.offline && c.told === 1 && c.session.did === A, 'a session that is over: the page keeps its account, and asks to sign in')
+      const [x, y] = await Promise.all(waiting)
+      ok(x.e?.code === 'FRONTEND_SESSION_INVALID' && x.e.status === 401 && y.e?.code === 'FRONTEND_SESSION_INVALID' && eq(asked, ['session T1']), 'what waited is refused without being sent')
+      ok(JSON.parse(local.getItem(PROFILE)).ended === true && local.getItem(TOKEN) === 'T1', 'the next launch is told to wait for its answer')
+      const next = new BackendOAuthClient()
+      const p2 = next.initialize({ ahead: never })
+      out.shift()(refused())
+      const shown = await p2
+      ok(!shown.authenticated && !local.getItem(TOKEN), 'and shows the sign-in, as it always did')
+      ;({ c } = await open())
+      out.shift()({ ...good, user: { did: 'did:plc:b', handle: 'b.test' } })
+      ok((await c.settled()) === false && c.session.did === A && c.signInReason === 'expired' && JSON.parse(local.getItem(PROFILE)).session.did === A, 'a token that turns out to be someone else’s is no session of this account')
+
+      // No answer.
+      for (const [what, a] of [['a 503', { status: 503, body: {} }], ['no network', new TypeError('Failed to fetch')], ['a page that isn’t the answer', { status: 200, body: {} }]]) {
+        ;({ c } = await open())
+        waiting = end(list(c))
+        await tick()
+        ok(!c.offline && c.told === 0, `${what}: nothing is said while it is out`)
+        out.shift()(a)
+        ok((await c.settled()) === true && c.offline && !c.needsSignIn && c.told === 1, `${what}: as a launch with no answer`)
+        ok(!(await waiting).e && !JSON.parse(local.getItem(PROFILE)).ended, `${what}: and calls go`)
+        out.splice(0).forEach((f) => f(good))
+        await tick()
+      }
+
+      // Another tab signed in to this account again meanwhile.
+      ;({ c } = await open())
+      waiting = end(list(c))
+      local.setItem(TOKEN, 'T2')
+      out.shift()(refused())
+      await tick()
+      ok(c.settled() && eq(asked, ['session T1', 'session T2']), 'a token another tab put there is asked about')
+      out.shift()(good)
+      ok((await c.settled()) === true && !c.needsSignIn && c.pds === HOST, 'and is the session')
+      await waiting
+      ok(asked.at(-1) === 'proxy T2', 'what waited goes with it')
+
+      // Deleted on another device, and signed out here, in the gap.
+      ;({ c } = await open())
+      const told = []
+      c.onDataDeleted(async (did) => (told.push(did), c.eraseAccount(did)))
+      waiting = end(list(c))
+      out.shift()(refused('DATA_DELETED'))
+      ok((await c.settled()) === false && eq(told, [A]) && /Not authenticated/.test((await waiting).e?.message) && !c.needsSignIn && eq(asked, ['session T1']), 'deleted elsewhere: this device hears it, and what waited never goes')
+      ok(local.getItem(PROFILE) === null, 'nothing of it is put back')
+      for (const a of [good, refused(), new Error('down')]) {
+        ;({ c } = await open())
+        waiting = end(list(c))
+        const gone = c.settled()
+        c.eraseAccount(A)
+        out.shift()(a)
+        ok((await gone) === false && c.settled() === null && /Not authenticated/.test((await waiting).e?.message) && !c.session && local.getItem(PROFILE) === null && !c.offline && !c.needsSignIn, 'gone from here before the answer: it changes nothing')
+      }
     } finally {
       for (const [k, d] of Object.entries(saved)) {
         if (d) Object.defineProperty(globalThis, k, d)

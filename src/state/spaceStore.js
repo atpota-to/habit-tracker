@@ -174,6 +174,10 @@ export function resetSpaces({ forgetCache = false } = {}) {
 export async function refreshSpaces({ force = false } = {}) {
   if (!agent || !did) return { answered: false, listed: false }
   const g = gen
+  // Whether this server offers spaces is in the session's answer, which a
+  // launch may still be waiting for: what was cached of it isn't a "no".
+  await oauthClient?.settled?.()
+  if (g !== gen) return { answered: false, listed: false }
   const probe = await spaces.probeSupport(oauthClient, did, { force })
   if (g !== gen) return { answered: false, listed: false }
   if (!probe.supported) {
