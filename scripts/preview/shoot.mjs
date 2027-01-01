@@ -86,6 +86,7 @@ import { THEME_KEY } from '../../src/app/theme.js'
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
 import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath, ELSEWHERE } from './socialFixture.mjs'
 import { OWN_BSKY_PDS, OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
+import { FEEDBACK_OWNER_MODES, buildFeedbackFixture, feedbackGrants, feedbackPath, makeFeedbackNet, parseFeedback, FEEDBACK_MODES } from './feedback.mjs'
 import { addPictures, coverOf, faceOf, makePictures } from './pictures.mjs'
 import { GROUP_PEOPLE, LONGRUN, WALKERS, addGroupDeclarations, addGroupFixture, makeGroupHost } from './groups.mjs'
 import {
@@ -421,6 +422,14 @@ Flags
   --access <mode>      this account keeps the list of people with full access (D-55; brings --stripe
                        granted unless it is given): list | alone (the only admin) | denied | fail.
                        With --social the people have faces and names: /settings/access
+  --feedback [mode]    the feedback board (D-61) over fake hosts: its records in the owner's, the
+                       moderators' and the people's repos, the link index and the record cache
+                       (feedback.mjs). Modes: open (the bare flag: a board with nine pieces of
+                       feedback, the account one of the people), moderator, owner and setup (the
+                       account owns the board; the dev server is started with
+                       VITE_FEEDBACK_OWNER_DID), closed, empty, ask (a sign-in that may not
+                       write feedback yet), partial, error. Targets: /feedback,
+                       feedback:clock (an id or a title). --all lights it (open) by itself.
   --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers and
                        custom boards, as 5/1, 5 or -/1 (brings --stripe configured unless it is given)
   --prices <set>       what each plan costs in the same answer (D-47): usd (the default with --stripe:
@@ -560,6 +569,7 @@ function parseArgs(argv) {
     units: null, // --units: { system, device }
     stripe: null,
     limits: null,
+    feedback: null,
     prices: null,
     report: null,
     access: null,
@@ -689,6 +699,11 @@ function parseArgs(argv) {
       o.stripe = val()
       if (!STRIPE_MODES.includes(o.stripe)) throw new Error(`--stripe must be ${STRIPE_MODES.join(' | ')}`)
     } else if (a === '--limits') o.limits = parseLimits(val())
+    else if (a === '--feedback') {
+      // `--feedback moderator`: the word is the flag's, never a target.
+      const word = FEEDBACK_MODES.includes(argv[i + 1]) ? argv[++i] : null
+      o.feedback = parseFeedback(word)
+    }
     else if (a === '--prices') {
       o.prices = val()
       if (!PRICE_MODES.includes(o.prices)) throw new Error(`--prices must be ${PRICE_MODES.join(' | ')}`)
@@ -824,7 +839,7 @@ async function waitForServer(url, timeoutMs = 90_000) {
   return false
 }
 
-async function startDevServer(port, { keep = false, social = false } = {}) {
+async function startDevServer(port, { keep = false, social = false, feedbackOwner = '' } = {}) {
   const origin = `http://127.0.0.1:${port}`
   // Vite itself, not `npm run dev`: npm would sit between us and vite, and
   // killing npm leaves vite running (re-parented to init, holding its port).
@@ -847,6 +862,8 @@ async function startDevServer(port, { keep = false, social = false } = {}) {
       VITE_SUPABASE_URL: social ? `${origin}${APPVIEW_PATH}` : process.env.VITE_SUPABASE_URL || '',
       VITE_SUPABASE_ANON_KEY: social ? APPVIEW_ANON_KEY : process.env.VITE_SUPABASE_ANON_KEY || '',
       VITE_PATREON_URL: '',
+      // --feedback owner | setup: the sample account owns the feedback board.
+      VITE_FEEDBACK_OWNER_DID: feedbackOwner,
       BROWSER: 'none',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -1228,6 +1245,8 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
       // What the sign-in may write, the personal space's collections named as
       // its published type declares them (--spaces early: before D-50's).
       ...(spaces ? { grants: { scope: personalGrant(extra?.spacesEarly), anyCollection: true, missingAppCollections: [] } } : {}),
+      // --feedback ask: a sign-in that may not write the board's records yet.
+      ...(feedbackGrants(extra?.feedback, extra?.state) ? { grants: feedbackGrants(extra.feedback, extra.state) } : {}),
       ...deletionSession(extra?.deletion),
       ...(said.terms ? { terms: said.terms } : {}),
       ...(said.email ? { email: said.email } : {}),
@@ -1247,6 +1266,12 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     return ok({ records: out.records, members: out.members, partial: false, failures: [] })
   }
   if (route === '/oauth/logout') return json({ success: true })
+  // --feedback ask: the trip to the account's server, answered in place as
+  // one the account had already made (the client then asks the session again).
+  if (route === '/oauth/step-up' && extra?.feedback === 'ask') {
+    extra.state.feedbackAllowed = true
+    return json({ success: true, already: true })
+  }
   if (route === '/oauth/upload-blob') {
     return ok({ blob: { $type: 'blob', ref: { $link: 'bafkreipreviewblob' }, mimeType: 'image/jpeg', size: 1 } })
   }
@@ -1264,6 +1289,11 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     const other = ACCOUNT_TOKENS[method.bearer]
     if (other) {
       return handleXrpc(accountRepo(other, extra), other, xrpc, params, body, spaces)
+    }
+    // --feedback ask: until the step-up, a write of the board's records is
+    // refused as the real proxy refuses one the grant doesn't cover.
+    if (extra?.feedback === 'ask' && !extra.state.feedbackAllowed && /^com\.atproto\.repo\.(putRecord|createRecord|deleteRecord)$/.test(xrpc) && String(body.collection || '').startsWith('app.userinput.')) {
+      return json({ success: false, error: `This sign-in can't write ${body.collection} records yet.`, code: 'SCOPE_MISSING', collection: body.collection, actions: ['create'], base: false }, 403)
     }
     return handleXrpc(repo, fixture, xrpc, params, body, spaces)
   }
@@ -1546,7 +1576,7 @@ function pdsWho(label, social) {
 
 // A target string -> its path. A path is itself; a fixture shortcut looks the
 // generated rkey up. The legacy sheet: targets are gone (every flow is a path).
-function resolvePath(raw, fixture, spaceFixture, social = null) {
+function resolvePath(raw, fixture, spaceFixture, social = null, feedback = null) {
   if (raw.startsWith('/')) return raw
   const i = raw.indexOf(':')
   if (i < 0) throw new Error(`Target "${raw}" must be a path starting with "/" or a shortcut like detail:Run (see --help)`)
@@ -1592,6 +1622,10 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
     // The entry's record permalink, the other address its page has.
     case 'activity-link':
       return recordPath(latestEntry(fixture, tracker()).uri)
+    // feedback:clock, feedback:<title>: one piece of feedback's page (--feedback).
+    case 'feedback':
+      if (!feedback) throw new Error(`${raw}: the feedback board's records need --feedback`)
+      return feedbackPath(feedback, arg)
     case 'checkin':
       return `/check-in/${encodeURIComponent(arg)}`
     case 'done':
@@ -1718,7 +1752,7 @@ function baseScenarioName(name, path, sc, explicit = false) {
 // each with the screen key it must land on and, for a redirect, the address.
 // `social`: the social fixture, for the public pages a visitor reads signed
 // out (Mira's, off her PDS).
-function allJobs(fixture, spaceFixture, social) {
+function allJobs(fixture, spaceFixture, social, feedback) {
   const me = fixture.did
   const s = fixture.snapshot
   const run = byName(s.trackers, 'Run', 'tracker')
@@ -1766,6 +1800,9 @@ function allJobs(fixture, spaceFixture, social) {
     job('/notifications', 'notifications'),
     job('/achievements', 'achievements'),
     job('/leaderboard', 'leaderboard'),
+    // the feedback board and one piece of feedback (D-61; --all lights its fakes)
+    job('/feedback', 'feedback'),
+    job(feedbackPath(feedback, 'clock'), 'feedback-item', { name: 'feedback-clock' }),
     // the flows (FocusLayout)
     job('/check-in/evening', 'checkin'),
     job('/check-in/morning/done', 'checkin-done'),
@@ -1829,6 +1866,7 @@ function allJobs(fixture, spaceFixture, social) {
     out('/profile', 'sign-in'),
     out('/profile/edit', 'sign-in'),
     out('/friends', 'sign-in'),
+    out('/feedback', 'sign-in'),
     job('/', 'first-run', { scenario: { variant: 'first-run' }, name: 'first-run' }),
     job('/', 'booting', { scenario: { booting: true } }),
     // Delete account under way, and done: at any address but the legal pages'
@@ -1916,14 +1954,16 @@ async function main() {
   const baseSocial = opts.social || opts.loggedOut || opts.all ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe, referrals: opts.referrals }) : null
   if (baseSocial) for (const [k, v] of socialNames(baseSocial)) if (!names.has(k)) names.set(k, v)
   const referrer = opts.referral ? referrerRef(opts.referral, baseFixture) : null
+  // --feedback: the board's records (and under --all, whose rows open it).
+  const baseFeedback = opts.feedback || opts.all ? buildFeedbackFixture(targetFixture, now, opts.feedback || 'open') : null
   // --share names a tracker: say so now if the fixture has none by that name.
   if (opts.share) applyShare(buildFixture(PREVIEW_DID, now, { variant: opts.variant || 'artboard' }), opts.share)
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email }
+  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, feedback: opts.feedback, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
-  for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
+  for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial, baseFeedback)
   // --upload fixture:<name>: the sample built for this run's moment (and zone).
   for (const step of opts.steps) if (step.kind === 'upload') step.files = resolveUploads(step.files, now)
   // --preload: the lazy screens' module URLs, read off the route table.
@@ -1931,10 +1971,10 @@ async function main() {
 
   const cliScenario = { loggedOut: opts.loggedOut, booting: opts.booting, variant: opts.variant || 'artboard', spaces: opts.spaces, spacesOff: opts.spacesOff, groups: opts.groups, deletion: opts.deletion }
   // --expect-path: a path or a shortcut, the address every target must end at.
-  const expectPath = opts.expectPath ? resolvePath(opts.expectPath, targetFixture, opts.spaces ? baseSpaces : null, baseSocial) : null
+  const expectPath = opts.expectPath ? resolvePath(opts.expectPath, targetFixture, opts.spaces ? baseSpaces : null, baseSocial, baseFeedback) : null
   const jobs = opts.all
-    ? allJobs(baseFixture, baseSpaces, baseSocial)
-    : opts.targets.map((raw) => ({ path: resolvePath(raw, targetFixture, opts.spaces ? baseSpaces : null, baseSocial), screen: opts.expect, expectPath, scenario: cliScenario }))
+    ? allJobs(baseFixture, baseSpaces, baseSocial, baseFeedback)
+    : opts.targets.map((raw) => ({ path: resolvePath(raw, targetFixture, opts.spaces ? baseSpaces : null, baseSocial, baseFeedback), screen: opts.expect, expectPath, scenario: cliScenario }))
   // --all --variant: every row with the variant too.
   if (opts.all && opts.variant) for (const j of jobs) j.scenario = { ...j.scenario, variant: withVariant(j.scenario.variant, opts.variant) }
   // --all --spaces [off] (P8.6: --variant routes with Cycling's parts, or
@@ -1981,6 +2021,8 @@ async function main() {
   const axe = opts.axe ? loadAxe(ROOT) : null
   if (axe) console.log(`  --axe: axe-core ${axe.version} (${axe.path})`)
 
+  // --feedback owner | setup: the build has to name the sample account as the board's owner.
+  const feedbackOwner = FEEDBACK_OWNER_MODES.includes(opts.feedback) ? PREVIEW_DID : ''
   let server = null
   let origin = process.env.PREVIEW_URL
   if (origin) {
@@ -1989,11 +2031,11 @@ async function main() {
     // It has to have been started for this run: the fake BFF on this origin,
     // and the fake AppView exactly when --social is on.
     const env = await serverEnv(origin)
-    const wrong = serverEnvProblems(env, { origin, bffPath: BFF_PATH, appviewPath: APPVIEW_PATH, social: opts.social })
+    const wrong = serverEnvProblems(env, { origin, bffPath: BFF_PATH, appviewPath: APPVIEW_PATH, social: opts.social, feedbackOwner })
     if (wrong.length) throw new Error(`PREVIEW_URL ${origin} was started for another run: ${wrong.join('; ')}`)
     if (!env) console.log(`  note: PREVIEW_URL ${origin}: couldn't read the server's VITE_* settings (not a Vite dev server?), so they weren't checked`)
   } else {
-    server = await startDevServer(await freePort(), { keep: opts.keep, social: opts.social })
+    server = await startDevServer(await freePort(), { keep: opts.keep, social: opts.social, feedbackOwner })
     origin = server.origin
   }
   const originHost = new URL(origin).host
@@ -2053,6 +2095,12 @@ async function main() {
       : null
     const repo = makeRepo(fixture)
     const spaces = makeSpaceRepo(spaceFixture)
+    // --feedback (and --all, whose rows open the board): the feedback board's
+    // records, the sample account's own in its live repo. Never for a new
+    // account (first run), which has sent none.
+    const feedbackMode = scenario.loggedOut ? null : opts.feedback || (opts.all ? 'open' : null)
+    const fb = feedbackMode ? buildFeedbackFixture(fixture, now, feedbackMode) : null
+    if (fb && !String(scenario.variant || '').split(',').includes('first-run')) for (const o of fb.own) repo.put(o.collection, o.rkey, o.value)
     const groupHost = spaces && scenario.groups ? makeGroupHost({ spaces, me: PREVIEW_DID, signedIn: opts.groupSession, now }) : null
     // --bsky-profile: the account's own Bluesky profile record (first run's Use Bluesky).
     if (opts.bskyProfile) repo.put('app.bsky.actor.profile', 'self', bskyProfileRecord(fixture))
@@ -2085,6 +2133,8 @@ async function main() {
       social || referrer
         ? makeSocialNet({ directory: social ? social.directory : buildDirectory(fixture, { bskyBio }), repos: social?.repos || null, liveRepo: repo, did: fixture.did, counts: appview?.followCounts, pds, faceOf: opts.pictures ? faceOf : null })
         : null
+    // The other hosts' answers: the people's, and over them the feedback board's.
+    const reach = fb ? makeFeedbackNet({ fb, liveRepo: repo, did: fixture.did, under: net }) : net
     // What holds a read on purpose until the shot (--appview hold, --pds
     // hold): a region still busy then is the state being shot.
     const holding = opts.appview === 'hold' || pds?.mode === 'hold'
@@ -2346,7 +2396,7 @@ async function main() {
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, people: opts.access ? Object.fromEntries([...buildDirectory(fixture).values()].map((p) => [p.key, p.did])) : null, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, people: opts.access ? Object.fromEntries([...buildDirectory(fixture).values()].map((p) => [p.key, p.did])) : null, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, feedback: feedbackMode, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
         // Every write the app makes lands in the fake PDS (and is echoed with
         // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
@@ -2432,12 +2482,12 @@ async function main() {
           }
           return
         }
-        if (net?.held(u, req.resourceType())) {
+        if (reach?.held(u, req.resourceType())) {
           const until = hold
           if (opts.verbose) console.log(`    ${label} ${currentPath} --pds hold: ${u.pathname.slice('/xrpc/'.length)} ${u.searchParams.get('repo') || ''} held until the shot`)
           await until?.promise
         }
-        const theirs = net && net.handle(u, req.resourceType())
+        const theirs = reach && reach.handle(u, req.resourceType())
         if (opts.verbose && pds?.mode === 'error' && theirs?.status === 502) console.log(`    ${label} ${currentPath} --pds error: ${u.pathname.slice('/xrpc/'.length)} ${u.searchParams.get('repo') || ''} answered 502`)
         // A page of someone's repo read off their PDS (a public tracker's
         // entries for its metric tiles, P8.2): what it answered.
