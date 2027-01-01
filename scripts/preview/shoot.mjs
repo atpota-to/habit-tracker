@@ -1120,9 +1120,14 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
       repo.del(body.collection, body.rkey)
       return ok({ commit: { cid: 'bafyreipreviewdel', rev: '1' } })
     case 'com.atproto.repo.applyWrites': {
-      // A new film's records (Delete account's batches are deletion.mjs's).
+      // A new film's records, an import's days and a deleted tracker's entries
+      // (Delete account's batches are deletion.mjs's).
       const results = (body.writes || []).map((w) => {
-        if (w.$type !== 'com.atproto.repo.applyWrites#create') throw new Error(`The preview's applyWrites takes creates, not ${w.$type}`)
+        if (w.$type === 'com.atproto.repo.applyWrites#delete') {
+          repo.del(w.collection, w.rkey)
+          return { $type: 'com.atproto.repo.applyWrites#deleteResult' }
+        }
+        if (w.$type !== 'com.atproto.repo.applyWrites#create') throw new Error(`The preview's applyWrites takes creates and deletes, not ${w.$type}`)
         const row = repo.put(w.collection, w.rkey, w.value)
         return { $type: 'com.atproto.repo.applyWrites#createResult', uri: row.uri, cid: row.cid, validationStatus: 'valid' }
       })

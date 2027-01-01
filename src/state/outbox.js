@@ -187,24 +187,38 @@ export async function addOps(ops) {
 // One that was held goes from memory, and the older one it lay over from the
 // database: sent later, that would undo this. A delete the database won't
 // take is held too, so the pass goes on to the next.
-export async function deleteOpIf(key, op) {
-  const same = (cur) => (op?.id != null || cur.id != null ? cur.id === op?.id : cur.ts === op?.ts)
-  const h = held.get(key)
-  if (h && !(h.op && same(h.op))) return
-  if (lastRead.has(key) && same(lastRead.get(key))) lastRead.delete(key)
+export const deleteOpIf = (key, op) => deleteAllIf([[key, op]])
+
+/** The same for each of `ops`, in one transaction: all of them leave, or none has. */
+export const deleteOpsIf = (ops) => deleteAllIf(ops.map((op) => [op.key, op]))
+
+async function deleteAllIf(pairs) {
+  const going = []
+  for (const [key, op] of pairs) {
+    const same = (cur) => (op?.id != null || cur.id != null ? cur.id === op?.id : cur.ts === op?.ts)
+    const h = held.get(key)
+    if (h && !(h.op && same(h.op))) continue
+    if (lastRead.has(key) && same(lastRead.get(key))) lastRead.delete(key)
+    going.push({ key, op, h, same })
+  }
+  if (!going.length) return
   try {
     await withStore('readwrite', (s) => {
-      const req = s.get(key)
-      req.onsuccess = () => {
-        const cur = req.result
-        if (cur && (same(cur) || (h && liesOver(h, cur)))) s.delete(key)
+      for (const { key, h, same } of going) {
+        const req = s.get(key)
+        req.onsuccess = () => {
+          const cur = req.result
+          if (cur && (same(cur) || (h && liesOver(h, cur)))) s.delete(key)
+        }
       }
     })
-    if (h && held.get(key) === h) held.delete(key)
+    for (const { key, h } of going) if (h && held.get(key) === h) held.delete(key)
   } catch {
-    if (h && held.get(key) !== h) return
-    if (h?.over === null) held.delete(key) // nothing stored under it
-    else if (h || !held.has(key)) held.set(key, { op: null, over: h ? h.over : idOf(op) })
+    for (const { key, op, h } of going) {
+      if (h && held.get(key) !== h) continue
+      if (h?.over === null) held.delete(key) // nothing stored under it
+      else if (h || !held.has(key)) held.set(key, { op: null, over: h ? h.over : idOf(op) })
+    }
   }
 }
 

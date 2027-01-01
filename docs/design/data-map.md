@@ -497,6 +497,18 @@ waiting sends them at once, as one back online does. A sign-in that ended
 app's own records (`SCOPE_MISSING`, `base`) sets none, and a sign-out, a switch
 of account and a deletion clear it.
 
+A long run of plain writes goes in one `applyWrites`, at most 200 of them and
+100 KB (`state/outboxBatch.js`, `trackerStore#sendTogether`): the entries of a
+deleted tracker, and the days an import brought in that it had seen nothing of
+(`fresh` on the op). Only ten or more in a row, public entries all, each still
+queued as the pass read it and none with a private part behind it; anything else
+goes one at a time. Anything but a plain yes from the host (refused, lost, not an
+answer to each) and the pass goes on with each of them alone, as if it had been
+sent once before without an answer, so it ends as it would have. A 429 ends the
+pass as it always does. With less than a tenth of the host's limit left (half,
+for an import: a create counts for three where a put counts for two) the rest of
+the pass goes one at a time.
+
 **The snapshot** (`state/deviceCopy.js`) is what the app paints at launch and
 all it has offline: the store's own slices, private parts included, on this
 device only. It is kept in IndexedDB, a row for each tracker's entries and for
