@@ -1,4 +1,4 @@
-// Moderation, the two reads and the one write (D-54; docs/MODERATION.md §4).
+// Moderation, the two reads and the one write (D-55; docs/MODERATION.md §4).
 //
 // `loadModerated` is for everyone: which of these accounts are not shown at
 // all, and which of these records are hidden, asked of the index's probe

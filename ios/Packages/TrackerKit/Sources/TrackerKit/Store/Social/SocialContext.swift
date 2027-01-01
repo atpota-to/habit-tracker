@@ -20,7 +20,7 @@ public struct SocialServices: Sendable {
     public let bsky: BskyService
     public let referrals: ReferralService
     public let supporters: SupporterService
-    /// What a moderator took down, and a moderator's own queue (web D-54).
+    /// What a moderator took down, and a moderator's own queue (web D-55).
     public let moderation: ModerationService
     public let spaces: SpaceService
     public let identity: IdentityResolver

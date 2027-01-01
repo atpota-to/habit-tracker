@@ -709,7 +709,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Terms and privacy | not drawn (§10.41) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-40) |
 | Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
 | Blocked accounts | not drawn | `/settings/blocked` | |
-| Moderation | not drawn (§10.61) | `/settings/moderation` | For a moderator alone (D-54): reports, what is hidden, the log |
+| Moderation | not drawn (§10.62) | `/settings/moderation` | For a moderator alone (D-55): reports, what is hidden, the log |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
 | Notifications | not drawn | `/notifications` | |
@@ -720,7 +720,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Create an account | not drawn | `/create-account` (keep) | |
 | Share to Bluesky | not drawn | sheet over the current route | The composer (`app/Composer.jsx`) |
 | Report | not drawn | sheet over the current route | `screens/moderation/ReportSheet.jsx` |
-| Keep off feeds, Stop showing | not drawn (§10.61) | sheet over the current route | `screens/moderation/ModerateSheet.jsx`: a moderator's confirm (D-54) |
+| Keep off feeds, Stop showing | not drawn (§10.62) | sheet over the current route | `screens/moderation/ModerateSheet.jsx`: a moderator's confirm (D-55) |
 | Accounts | not drawn | sheet over the current route | `screens/accounts/AccountsSheet.jsx`: switch, add, sign out of or forget an account on this device |
 | Search and commands | not drawn (§10.53) | sheet over the current route | `screens/palette/Palette.jsx` (D-49): `⌘K` or `Ctrl K`, the sidebar's Search, `/` where the page has no search. Your trackers and logging each, areas, boards, check-ins, challenges, groups, the places, what can be made; people on Bluesky when asked |
 | Keyboard shortcuts | not drawn (§10.53) | sheet over the current route | `screens/palette/ShortcutsSheet.jsx`: every key, by where it works; `?`, Search and commands, Settings' Keyboard shortcuts |
@@ -2227,7 +2227,7 @@ Just you).
   keeps the draft. Beside every Block: "You won't see each other's check-ins,
   likes or replies here. They aren't told, but blocks are public records, as
   on Bluesky." Block has Undo.
-- **Moderators** (D-54, §10.61; `docs/MODERATION.md` §4). For an account
+- **Moderators** (D-55, §10.62; `docs/MODERATION.md` §4). For an account
   the server lists as a moderator, and nobody else:
   - **The menus.** Every More menu that carries Report gains the
     moderator's items under it: on a check-in, a reply, a note, a tracker or
@@ -4508,7 +4508,7 @@ accessibility, product and privacy, a first-time user) led to:
       numbers, which every browser draws the same way.
     - **The brand kit's banners** (`scripts/brand/banners.mjs`) still say
       "days running": pictures already in use elsewhere, left for the owner.
-61. **Moderators' controls** (D-54; the owner, 2027-01-01: build the queue in
+62. **Moderators' controls** (D-55; the owner, 2027-01-01: build the queue in
     the app on our own server, don't tell the person yet, controls on the
     web and in the iOS app). No artboard draws any of it; §6 "Moderators"
     has what was built, from the report sheet's and the settings pages'

@@ -63,7 +63,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-51 | Insights: trends on every tracker, a third view in Trackers, and a challenge's lines | a tracker's page, Trackers, a challenge's page, Home, an area | **decided** 2027-01-01, from a mock-up; built on the web; the numbered details are defaults |
 | D-52 | Counting visits with Vercel Web Analytics | the web app's boot, the privacy policy | **decided** 2027-01-01 (the owner: add it, and change the policy's no-analytics line); built on the web; the numbered details are defaults |
 | D-53 | Trackers is grouped by area until you choose | Trackers' list and board, the Group by select, the iOS app | **decided** 2027-01-01; built; the numbered details are defaults |
-| D-54 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
+| D-55 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -101,7 +101,7 @@ one message and with no mock-up; every numbered detail is a default chosen
 while building, none yet reviewed.
 D-53 (Trackers grouped by area) is the owner's of 2027-01-01, in one sentence;
 its numbered details are defaults chosen while building.
-D-54 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
+D-55 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
 server, the person not told in this first pass, the controls on the web and in
 the iOS app. Its numbered details are defaults chosen while building.
 
@@ -2143,7 +2143,7 @@ Trackers is grouped by area until you choose by check-in.**
 
 ---
 
-## D-54 · Moderators act on reports in the app
+## D-55 · Moderators act on reports in the app
 
 **Question.** Reports went into a private table that moderators read in the
 Supabase dashboard, and nothing could be done about one from the app. The
@@ -2196,7 +2196,7 @@ whole of it):
    hidden by a moderator."
 7. **Not told, but not hidden from them either.** Their own app looks the
    same. From outside it they could find out, and so they could from the
-   replies and likes that stop showing under something hidden (§10.61).
+   replies and likes that stop showing under something hidden (§10.62).
 8. **Deleting your data** deletes what moderators kept about anything since
    undone, but whatever still stands (a hide, a limit or a stop) is kept as
    one mark with the DID, so deleting and coming back doesn't lift it. The

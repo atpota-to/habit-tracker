@@ -72,7 +72,7 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
-- **Moderators' controls (web D-54, `port/28`, C-322 to C-326), on 1 January 2027, in a cloud
+- **Moderators' controls (web D-55, `port/28`, C-322 to C-326), on 1 January 2027, in a cloud
   session with no Mac**: an account the server names can hide a record for everyone, keep an
   account off feeds or stop showing it, from the menus that carry Report and from a Moderation
   page in Settings, and nobody is told. Carried twice that day: as first written, then again
@@ -146,7 +146,7 @@ there, the page said "Sign-in was cancelled. Try again when you’re ready."
 app**: that is the first thing to do in the TestFlight build, or before it on a
 simulator.
 
-**A moderator's controls were written on 1 January 2027, on Linux (web D-54,
+**A moderator's controls were written on 1 January 2027, on Linux (web D-55,
 `port/28-moderation.md`), and the app has not been compiled since.** The
 package builds and its tests pass there; every app file touched or added
 was parsed (`swiftc -frontend -parse`), which proves only that it is Swift.
@@ -215,7 +215,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 326 rulings (§7, C-1 to C-326). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-327, and a new question I-155.
+   free number, C-327, and a new question I-156.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -776,7 +776,7 @@ give `scripts/preview/shoot.mjs` the same route, variant and moment (it needs
 | `port/25-health-opt-in.md` | I-12 decided: the Apple Health opt-in flow; where figures go, sensitive types, every entry point and its exact copy, the consent gate (`HealthGate`) and device file, App Review, privacy label and manifest |
 | `port/26-health-history.md` | How far back Apple Health fills a tracker in, and which past workouts: the step, what is kept, reading and copying years; amends 20 and 25; settles I-105 |
 | `port/27-bluesky-graph.md` | Your Bluesky follows and blocks counted here, live (web D-36): the rules, the reads, the store, the screens and their exact words; amends 01, 02, 03, 06, 11 and 13 |
-| `port/28-moderation.md` | What a moderator can do (web D-54): the pure model and its fixture, the session's capability, the probe, the queue and the actions, the five reads that ask a new view first, the page gate, the menus' items, the confirm, the Moderation page, the preview flags; amends 02, 03, 06, 11, 12 and 13 |
+| `port/28-moderation.md` | What a moderator can do (web D-55): the pure model and its fixture, the session's capability, the probe, the queue and the actions, the five reads that ask a new view first, the page gate, the menus' items, the confirm, the Moderation page, the preview flags; amends 02, 03, 06, 11, 12 and 13 |
 
 Beside them: [app-review.md](app-review.md) (the review notes, the privacy
 label, the lines the policy needs, the release build) and
@@ -2214,7 +2214,7 @@ clean-up is its row of the account-change hub (C-129).
   and 24 §10.4's eight sandbox steps, logged here. After F7.3; needs S0.7
   deployed and N6.5.
 
-- [ ] **F7.5** Moderators' controls (web D-54; `port/28-moderation.md`, 00's
+- [ ] **F7.5** Moderators' controls (web D-55; `port/28-moderation.md`, 00's
   C-322 to C-326). **Written on 1 January 2027 on Linux, and again after
   the web's review that day; not built.**
   TrackerKit is done and tested there: `Moderator` (held to
@@ -3910,7 +3910,7 @@ What the research could not confirm without Xcode, and what the build found:
     on a Mac: the gallery's Data and Tiles sections, and `/trackers/board` with a yes or no whose name takes two
     lines, in both themes.
   - The next free numbers are still C-322 and I-155.
-- 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-54, plan Phase 29: this is
+- 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-55, plan Phase 29: this is
   P29.3; `port/28-moderation.md`, new; 00's C-322 to C-326). **Only TrackerKit was built and tested. The app
   was only parsed: it has not been built, run or seen with any of this.** Written in two passes the same day,
   the second after the web's review changed the web and `sql/036` under it.
@@ -3973,4 +3973,4 @@ What the research could not confirm without Xcode, and what the build found:
     moderator's page could go by the older of two answers; the web's hook was rewritten and both apps go by
     one rule now, C-322), a short address that skipped the probe, and a list's filter that compared a record
     with a word.
-  - The next free numbers: C-327 and I-155. `main` took C-311 to C-321 and I-147 to I-154 while this was written, and D-49 to D-53 on the web, so what is here was renumbered before `main` was merged in again, seven times in all: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, and are C-322 to C-326 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58), then D-54 with §10.59, then §10.60; it is D-54, Phase 29 and §10.61 now. No question was added.
+  - The next free numbers: C-327 and I-156. `main` took C-311 to C-321 and I-147 to I-155 while this was written, and D-49 to D-54 on the web, so what is here was renumbered before `main` was merged in again, eight times in all: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, and are C-322 to C-326 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58), then D-54 (with §10.59, §10.60 and §10.61 in turn); it is D-55, Phase 29 and §10.62 now. No question was added.
