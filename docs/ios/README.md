@@ -4084,5 +4084,21 @@ What the research could not confirm without Xcode, and what the build found:
     A `/s` link the app receives is still read (`shareDestination`). I-7's paths gain `/challenge/*`. 06 and 13 say so.
   - Checked on Linux: TrackerKit built and its whole suite run, 6288 tests with 40 issues: the four `TypedNumberTests` ones
     Linux always has, and 36 in `LexiconFixtureTests` and `LensRoundTripTests` about lexicon keys `main` has with no Swift
-    beside them (`tile`, `precision`, `timeFormat` and more, the entries above; I-155, I-158, I-159, I-163). Every sharing suite passes. The app's own files and
-    tests (`ShareActions`, `PreviewSheet`, `ComposerTests`, `ShortcutTests`) were only parsed: a Mac has still to build them.
+    beside them (`tile`, `precision`, `timeFormat` and more, the entries above; I-155, I-158, I-159, I-163). Every
+    sharing suite passes. The app's own files and tests (`ShareActions`, `PreviewSheet`, `ComposerTests`,
+    `ShortcutTests`) were only parsed: a Mac has still to build them.
+- 2027-01-01 (Linux cloud session, no Xcode), when an automatic figure was (web spec §10.75, web plan P33.4):
+  - The owner, from two phone shots of the web's Friends: some cards had no time, and the order looked off. An entry a
+    tracker counted by itself is stamped with its day alone, and its card was placed at that noon UTC. The app had the
+    same rules, so the same fault.
+  - Carried, as `00-conventions.md`'s front matter says (C-246 amended, no new ruling): such an entry is when the index
+    last heard of it, within its own day (`Dates.countedAt`, `dayEnd`), in Friends, on a profile and on Home; what was
+    counted for someone in a day is a card of its own, its lead the same entry whichever was counted last. And one of
+    them is singular where it is someone else's: "Bluesky posts 1 post", not "1 posts" (`FeedItem.connection`,
+    `Connections.unitFor(value:_:)`; C-160's fields gained the one). Every unit the app writes has its singular now
+    (articles, links, episodes, replies, Rocksky's plays), on your own screens too.
+  - Checked: the package's whole suite on Linux (6,294 tests, over `main` at `c4fb8810`). Only the four
+    `TypedNumberTests` checks and the four lexicon tests named in the entries above fail, as they do on `main`. No view
+    changed and no exporter reads any of it. The app was not built, run or seen. To look at on a Mac: Friends, where
+    someone's songs or posts counted today should have a time and sit among today's cards.
+  - The next free numbers are still C-325 and I-167.

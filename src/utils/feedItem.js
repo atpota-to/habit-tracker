@@ -52,6 +52,7 @@ import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { RESULT_WORD } from './game.js'
 import { measuredFigureStored } from './figures.js'
 import { itemTracker } from './figureHelpers.js'
+import { unitFor } from './connection.js'
 import { broadcastFields, broadcastRoute, broadcastValue } from './fieldPrivacy.js'
 import { isWorkout, rowFigure, sportOf } from './workout.js'
 
@@ -137,10 +138,11 @@ export function feedEntryText(item) {
   if (item.substrate === 'project') return words(item.title || 'A step', 24)
   if (item.inputMethod === 'toggle') return (item.value || 0) >= 1 ? 'Done' : 'Not done'
   // A measured amount reads in the reader's units ("3.25 mi", D-25).
-  const m = measuredFigureStored(itemTracker(item), item.value || 0)
+  const holder = itemTracker(item)
+  const m = measuredFigureStored(holder, item.value || 0)
   if (m != null) return m
   const real = Math.round(fromStored(item.value || 0, item.scale || 0) * 1000) / 1000
-  return formatReading(real, item.unit)
+  return formatReading(real, unitFor(holder, real))
 }
 
 /** "@tomas.dev", their name, a shortened DID, or "you" for your own row. */

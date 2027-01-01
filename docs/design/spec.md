@@ -670,9 +670,10 @@ artboard.
   buttons). A form submitted inside a sheet never submits a form on the
   page it was opened from.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
-  20:12" (a card of automatic figures alone says its day, "Songs · Today":
-  they are stamped with the day and no time, and nowhere else is one printed
-  for them), the logged items as chips on their tints (only what was logged, only
+  20:12" (what someone's trackers counted by themselves in a day is a card of
+  its own, "Songs · 16:57", when it was last counted; one counted to its end
+  after its day was over says the day alone, "Songs · Yesterday", §10.75), the
+  logged items as chips on their tints (only what was logged, only
   what is public), each note attached to its tracker ("On Run · Canal loop"),
   like (`aria-pressed`) and reply counts. What no check-in asked for is a card
   per sitting, over after 15 quiet minutes; a tracker logged more than once in
@@ -5175,3 +5176,37 @@ accessibility, product and privacy, a first-time user) led to:
     - **The chosen format isn't known before the account is**: signed out, the
       public pages read 12-hour for everyone.
     - **The iOS app** prints 24-hour still (iOS spec 00, I-163).
+75. **When an automatic figure was** (the owner, 2027-01-01, with two phone
+    shots of Friends: "some peoples' activity is coming in without a
+    timestamp? and the order of items in the feed is off maybe?"). A tracker
+    that counts itself keeps one entry a day, stamped with its day alone
+    (noon UTC). Its card said "Today" with no clock, and was still put in the
+    feed at that noon: 07:00 in New York, so every one of them sat at the foot
+    of the day, under what had been logged hours before it.
+    - **It is when it was counted.** The index notes when it last heard of an
+      entry, and one like this is written again whenever its count changes, so
+      that is the time it says and its place in the feed (`dates.js#countedAt`).
+      Home's Friends today goes by it too.
+    - **A day counted to its end later has no time.** The last of yesterday's
+      songs are often counted this morning. That card says "Yesterday" and is
+      at the top of yesterday, never among this morning's.
+    - **A card of its own, one a day.** Its time moves with every count, so it
+      never joins what was logged by hand, whose card it would move or split.
+      Its like and replies hang off the same entry whichever tracker was
+      counted last.
+    - **One is singular** (the owner, the same day: "yes"): someone else's
+      "Bluesky posts 1 posts" reads "1 post", as your own already did, on a
+      card, in the sheet its chip opens, on Home, on their profile and their
+      tracker, and on a link's card. Only what the app counts for a tracker and
+      knows the word of (`connection.js#unitFor`, every tracker the app suggests
+      or has an idea for: articles, links, episodes and replies had no singular
+      anywhere until then): a unit its owner typed stays as they typed it.
+    What it leaves open:
+    - **Counted isn't happened.** A count is made when the person's app is
+      opened, so songs played at noon can say 4:57 PM. Nothing in the record
+      says when they were played.
+    - **Where the index has no word of it** (your own count not yet indexed,
+      or an entry read straight from its host) a card says its day alone, and
+      is placed at noon UTC, as before.
+    - **In the iOS app's core too**, written on Linux: its screens haven't
+      been built with it.

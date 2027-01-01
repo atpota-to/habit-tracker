@@ -1109,7 +1109,8 @@ itemTracker(item):
     value: { inputMethod: item?.inputMethod || undefined, unit: item?.unit || '', scale: item?.scale || 0,
              dimension: item?.dimension, unitOverride: item?.unitOverride,
              fields: item?.fieldSchema || undefined,
-             ...(item?.entryMode === 'workout' ? { entryMode: 'workout', ...(item.sport ? { sport } : {}) } : {}) } }
+             ...(item?.entryMode === 'workout' ? { entryMode: 'workout', ...(item.sport ? { sport } : {}) } : {}),
+             ...(item?.trackerRecord?.connection ? { connection } : {}) } }          // Swift: the item's `connection`
 goalFigureOpts(t, goal = valueOf(t).goal):
   !goal || !['reach', 'range', 'limit'].includes(goal.type) → null
   goal.basis === 'count' → null
@@ -1154,7 +1155,8 @@ storedDelta(t, display, opts): !finite(display) → null
   (`undefined`) are omitted in Swift; `unit` is always a string, `scale`
   always a number; `inputMethod: ''` is dropped; `fields` is kept even when
   empty (an empty array is truthy); `entryMode` and `sport` appear only for a
-  workout. Never pass the item itself to the figures adapter: its `value` is
+  workout, `connection` only for a tracker that counts itself (05 `unitFor`
+  reads it). Never pass the item itself to the figures adapter: its `value` is
   the entry's figure. In Swift the item's fields come from 06's `FeedItem`
   through `FigureItemFields` (C-160).
 - **`goalFigureOpts`** reads the goal's raw `type`, `basis` and `key` (JS
@@ -2335,6 +2337,7 @@ public struct FigureItemFields: Sendable, Hashable {
     public var fieldSchema: [JSONValue]?   // the tracker's raw #field objects
     public var entryMode: String?
     public var sport: String?
+    public var connection: JSONObject?     // the tracker's raw #connection
 }
 
 public enum FigureHelpers {
