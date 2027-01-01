@@ -336,6 +336,10 @@ group('rowFigure and rowReading: a row in one line, in the viewer’s units', ()
   eq([b.longest.text, b.longest.date, b.fastest.text, b.fastest.date, b.fastest.figure], ['21.1 km', '2026-10-05', '5:00 /km', '2026-10-14', 'pace'], 'workoutBests: the longest and the fastest')
   eq(W.workoutBests(workout('ride'), [row('2026-10-12', 24300, 3600), row('2026-10-13', 30000, 3600)], I).fastest.text, '18.6 mph', 'a ride’s fastest is its speed')
   eq(W.workoutBests(run, [], M), { longest: null, fastest: null }, 'no rows, no bests')
+  const tied = [row('2026-10-01', null, 1800), row('2026-10-02', 10200, null), row('2026-10-03', 5000, 1500), row('2026-10-04', 10200, 3060), row('2026-10-05', 0, 60)]
+  const t = W.workoutBests(run, tied, M)
+  eq([t.longest.date, t.fastest.date], ['2026-10-02', '2026-10-03'], 'the first of equal rows; a row with no time can be the longest, never the fastest')
+  ok(t.longest.entry === tied[1] && t.fastest.entry === tied[2] && t.longest.metres === 10200, 'each names its row')
 })
 
 // ---- metrics and goals --------------------------------------------------------------------
