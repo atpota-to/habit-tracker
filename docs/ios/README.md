@@ -3935,10 +3935,10 @@ What the research could not confirm without Xcode, and what the build found:
     `ChallengeTemplate.connection` reads the lexicon's new key, so a template keeps it; nothing acts on it.
   - Checked on Linux: TrackerKit's whole suite. Nothing was seen on a Mac.
   - The next free numbers: C-323 and I-159.
-- 2027-01-01 (Linux cloud session, no Xcode), the ideas (web D-58, web plan Phase 32; C-323):
+- 2027-01-01 (Linux cloud session, no Xcode), the ideas (web D-59, web plan Phase 33; C-323):
   - The owner asked for the tracker ideas to be reworked on first run and in New tracker: more of them in more groups,
     showing what the app can do, many starting with a goal for the year, and a chip that says what it is. Built on the
-    web and carried here the same day. Every detail is a default the owner hasn't reviewed (web D-58).
+    web and carried here the same day. Every detail is a default the owner hasn't reviewed (web D-59).
   - The core, tested on Linux. New: `Util/Goals/YearGoal.swift` and `PresetGoal.swift` (a goal for the year, built on
     the day the tracker is made), `Util/FirstRun/PresetNotes.swift` (a chip's second line). Changed: the catalogue
     (`onboarding-presets.json`: 159 presets, 23 groups, each with a `starter`), `FirstRunIdeas` (the fifteen chips are
@@ -3970,4 +3970,4 @@ What the research could not confirm without Xcode, and what the build found:
     `SuggestionTests`, `IntelligenceServiceTests` and `SuggestionsUITests`, then look at first run (the chips' second
     line in both themes and at the largest text size, More ideas on iPhone and iPad, the last step's lines) and New
     tracker's first step with a kind picked.
-  - The next free numbers: C-324 and I-159.
+  - The next free numbers: C-324 and I-161.
