@@ -5015,9 +5015,10 @@ accessibility, product and privacy, a first-time user) led to:
     §6's patterns for a page under You (a sub-column of rows, a sheet for
     the form, the thread as Friends draws replies). Every numbered detail
     of D-61 is a default the owner hasn't reviewed. What it leaves open:
-    - **The board has to be made once.** Until the app's own account has
-      opened Feedback and pressed "Set up feedback", everyone sees
-      "Feedback isn’t open yet". Moderators are then named from the
+    - **The board is one record the app knows by its key.** The owner made
+      it at userinput.app (2027-01-01). Were that record gone, everyone
+      would see "Feedback isn’t open yet" until the app's own account
+      pressed "Set up feedback". Moderators are named there or from the
       owner's board (`docs/FEEDBACK.md`).
     - **It depends on a public index that isn't ours.** The list, the
       counts and the replies are found through Microcosm's Constellation

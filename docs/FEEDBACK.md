@@ -14,7 +14,7 @@ table, no lexicon of ours, no server in between.
 
 | What | Record | Whose repo |
 |---|---|---|
-| The board | `app.userinput.space` at the fixed key `FEEDBACK_SPACE_RKEY` | the owner's, `ethogram.app` (`FEEDBACK_OWNER_DID`) |
+| The board | `app.userinput.space` at the key `FEEDBACK_SPACE_RKEY` (`3n63bh3nzgg2q`) | the owner's, `ethogram.app` (`FEEDBACK_OWNER_DID`) |
 | A piece of feedback | `app.userinput.discussion` (its kind is a tag: `bug`, `suggestion`, `question`) | whoever sent it |
 | A reply | `app.userinput.reply` | whoever wrote it |
 | A vote | `app.userinput.upvote`, at the feedback's own key, so one a person | whoever voted |
@@ -48,23 +48,43 @@ form and the Allow sheet each say so.
 Nothing is kept on the device. A count you just moved is shown as moved for
 two minutes while the index catches up.
 
-## Setting it up (once)
+## Setting it up (done, 2027-01-01)
 
-1. **Deploy the backend** with `backend/lib/scopes.js`'s
+The board is
+`at://did:plc:t6nrcpfchakxdkz7zzeahgkd/app.userinput.space/3n63bh3nzgg2q`,
+named Ethogram. The owner made it at userinput.app
+(<https://userinput.app/s/did:plc:t6nrcpfchakxdkz7zzeahgkd/3n63bh3nzgg2q>),
+not with the app's own button, and named one moderator there, so
+`FEEDBACK_SPACE_RKEY` is that record's key. Three things follow from that:
+
+- **The record has no tags.** The app then offers its own three kinds (Bug,
+  Suggestion, Question: `FEEDBACK_SPACE_DEFAULTS`, through `kindsOf`) and
+  writes the kind as a tag on each piece of feedback, so userinput.app shows
+  the tags on the feedback but has none to filter the board by. Adding the
+  tags `bug`, `suggestion` and `question` to the board at userinput.app
+  gives it the same three.
+- **Moderators can be named in either place**: at userinput.app, or as
+  `ethogram.app` from this app's board, More → **Moderators**. Both write an
+  `app.userinput.member` record in the owner's repo, which is the only
+  place the app reads them from.
+- **The app's own button is the fallback.** If the board's record is ever
+  gone, everyone sees "Feedback isn’t open yet" with a link to Contact, and
+  `ethogram.app` sees **Set up feedback**, which writes a new record at the
+  same key (its name, and the three kinds as its tags).
+
+What it took, for another deployment or another owner:
+
+1. **The backend deployed** with `backend/lib/scopes.js`'s
    `INTEGRATIONS.userinput`. Its client metadata then declares the nine
    `repo:app.userinput.*` scopes, which the step-up needs. A host keeps the
    metadata for about ten minutes, so the first Allow right after a deploy
    can be refused once.
-2. **Make the board.** Sign in to the app as `ethogram.app`, open Settings →
-   Feedback, and press **Set up feedback**. That writes the board's record
-   (its name, and the three kinds as its tags). Until then everyone else
-   sees "Feedback isn’t open yet" with a link to Contact.
-3. **Name the moderators.** Still as `ethogram.app`: the board's More →
-   **Moderators**, type a handle, Add. Add your own account, so that you can
-   moderate without signing in as the app's.
+2. **The board made**, here (Settings → Feedback → **Set up feedback**, as
+   the owner) or at userinput.app, and its key in `FEEDBACK_SPACE_RKEY`.
+3. **The moderators named.**
 
-Each of those three asks the account's host for permission the first time
-(the Allow sheet), since sign-in doesn't ask for it.
+Whatever this app writes asks the account's host for permission the first
+time (the Allow sheet), since sign-in doesn't ask for it.
 
 ## Moderating
 
@@ -129,4 +149,7 @@ same for any owner.
 Only the reads have met the real services (plan P35.5): the app's
 `readBoardPage`, `readCounts` and `readReplies` were run against the real
 Constellation and Slingshot over Anisota's public board, and both allow a
-browser at `https://ethogram.app`. No real record has been written yet.
+browser at `https://ethogram.app`. The real board's record and its moderator
+record were read from the owner's host, and through the app's own
+`readSpace` and `readModerators` (2027-01-01). This app has written no real
+record yet: the board and its moderator record are userinput.app's writes.
