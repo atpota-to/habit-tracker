@@ -415,7 +415,7 @@ Flags
                        | failed (neither price readable) | none (a backend from before prices)
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
-  --moderator          the account is a moderator (D-53; brings --social): the menus that carry
+  --moderator          the account is a moderator (D-54; brings --social): the menus that carry
                        Report gain Hide for everyone, Keep off feeds and Stop showing, and
                        /settings/moderation has a queue of reports. An action changes what the
                        fake index answers from then on
@@ -554,7 +554,7 @@ function parseArgs(argv) {
     limits: null,
     prices: null,
     report: null,
-    moderator: false, // --moderator: the account is a moderator (D-53)
+    moderator: false, // --moderator: the account is a moderator (D-54)
     moderated: null, // --moderated: the marks as given, parsed when the fixture is built
     terms: null,
     email: null,

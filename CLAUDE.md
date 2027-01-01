@@ -39,9 +39,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-53, all
+- `docs/design/decisions.md`: product decisions D-1 to D-54, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's and D-53's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's and D-54's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -148,7 +148,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `api/spaces/read.js` (another member's space records) and `blob.js` (a photo in
   a space, D-50), `api/push/*` (check-in
   reminders), `api/moderation/report.js` (private reports) and
-  `api/moderation/review.js` (a moderator's queue and actions, D-53), `api/stripe/*`
+  `api/moderation/review.js` (a moderator's queue and actions, D-54), `api/stripe/*`
   and `api/appstore/*` (supporters through Stripe and the App Store),
   `api/account/delete.js` (Delete account), `api/account/terms.js` and
   `api/account/email.js` (accepting the terms, the account's email choices),
@@ -208,7 +208,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   032's `trackerapp_account_dids` again: after any re-run of `028`, `031` or
   `032`, run `034` again). `032` is Bluesky follows and blocks, `033` the view the
   feeds read (one that adds a column to the entry table makes it again), `035`
-  the levels view under D-46's scoring, `036` what moderators hid (D-53,
+  the levels view under D-46's scoring, `036` what moderators hid (D-54,
   Status "Moderation": a private table, the read rules of sixteen index tables
   and the feeds' views made again, five new views, the challenge leaderboard
   closed to the app's key, and the schema `trackerapp_private`, which must
@@ -324,7 +324,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   times moved and joined, private check-ins, the clock, boards, photos, and nothing
   moved where the sign-in can't keep it),
   `check-moderation` (reports, who can like and reply, blocks; and the
-  moderator's side, D-53: `utils/moderator.js`'s rules and words, parity with
+  moderator's side, D-54: `utils/moderator.js`'s rules and words, parity with
   the report sheet and the backend's endpoint, what a page asks the index
   and never asks, the five-minute memory of an index without `sql/036`, the
   harness's fakes held to `sql/036`), `check-bsky-graph` (your Bluesky follows and blocks
@@ -544,7 +544,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   answer, D-47: made-up figures, the real ones are Stripe's), `--pictures`
   (faces and covers as flat colours; an address the real servers wouldn't
   answer fails the run),
-  `--report`, `--moderator` (the account is a moderator, D-53: the menus'
+  `--report`, `--moderator` (the account is a moderator, D-54: the menus'
   items, `/settings/moderation` with sample reports; brings `--social`) and
   `--moderated <marks>` (what a moderator did before the page opened:
   `stop:Jonas`, `limit:Sam`, `hide:detail:Mira/Run`, `hide:activity:Mira`,
@@ -1144,7 +1144,7 @@ the web and the server, its lexicons published on 2027-01-01, no real host met y
 Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
 "Trends and Insights", below. Phase 27 is visits counted with Vercel Web
 Analytics (P27.1, D-52), on the web only: Privacy, "Visits are counted".
-Phase 28 is moderators' controls (P28.1 to P28.3, D-53), on the server, the
+Phase 29 is moderators' controls (P29.1 to P29.3, D-54), on the server, the
 web and the iOS app, and not turned on: "Moderation", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -2717,8 +2717,8 @@ enforcement lives at the read surfaces in both directions
 counts, threads, notifications and the leaderboard drop the pair, a blocked
 profile shows only that it is blocked, and a failed block read fails closed.
 Managed at `/settings/blocked`. Deploy `sql/021` BEFORE the consumer (a missing
-column or table is a real upsert error). **(4) What a moderator can do** (P28,
-D-53; `docs/MODERATION.md` §4, read it before touching any of this). A
+column or table is a real upsert error). **(4) What a moderator can do** (P29,
+D-54; `docs/MODERATION.md` §4, read it before touching any of this). A
 moderator is an account the backend's `MODERATOR_DIDS` names
 (`backend/lib/moderators.js`): `/oauth/session` says `capabilities.moderator`
 (`useAuth().moderator`, `hooks/useModerator.js`), which only decides what is
@@ -2767,7 +2767,7 @@ still stands (a hide, a limit or a stop) as one mark (`account-tables.mjs`'
 `moderation` rule, the privacy policy's "What moderators do"). iOS has the
 same (`docs/ios/README.md`). **Not on**: `sql/036` isn't applied and no
 moderator is named (`docs/SETUP.md` §9b: deploy first, then the SQL, then
-`MODERATOR_DIDS`). Preview: `--moderator`, `--moderated`; spec §6 "Moderators", §10.58.
+`MODERATOR_DIDS`). Preview: `--moderator`, `--moderated`; spec §6 "Moderators", §10.59.
 
 **atproto Spaces (private data)**: support for the permissioned-data
 extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data)),
@@ -3019,7 +3019,7 @@ scheduler for reminders (the VAPID keys and `CRON_SECRET` are set on the
 production backend, and `ENABLE_SPACES` and `ENABLE_GROUPS` are on there since
 2026-12-27: leave `ENABLE_SPACES` on, `docs/SPACES.md`, `docs/GROUPS.md`;
 `docs/SETUP.md`'s status). Also: telling a person what a moderator did, and
-an appeal (D-53); XP on space trackers, check-ins,
+an appeal (D-54); XP on space trackers, check-ins,
 boards and a synced clock on a group's trackers, incremental `listRepoOps`, moving a
 tracker between repos; the known gaps
 in `plan.md` (area order, a rolling challenge window). Put

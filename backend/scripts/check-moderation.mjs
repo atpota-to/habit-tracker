@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * check-moderation: who is a moderator, and /moderation/review over fakes
- * (D-53, docs/MODERATION.md §4).
+ * (D-54, docs/MODERATION.md §4).
  *
  *   node scripts/check-moderation.mjs
  *

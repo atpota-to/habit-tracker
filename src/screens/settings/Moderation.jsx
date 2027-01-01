@@ -1,4 +1,4 @@
-// Moderation (/settings/moderation; D-53, docs/MODERATION.md §4): the
+// Moderation (/settings/moderation; D-54, docs/MODERATION.md §4): the
 // moderators' page. Three views of one read (/moderation/review):
 //
 //   Reports   the open reports, grouped by what they are about, each opening

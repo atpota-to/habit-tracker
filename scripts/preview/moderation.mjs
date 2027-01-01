@@ -1,4 +1,4 @@
-// The fakes for moderators' controls (D-53, sql/036, docs/MODERATION.md §4):
+// The fakes for moderators' controls (D-54, sql/036, docs/MODERATION.md §4):
 // what the backend's /moderation/review and the index's read rules would do,
 // over the social fixture.
 //

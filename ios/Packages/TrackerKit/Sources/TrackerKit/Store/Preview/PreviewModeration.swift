@@ -1,5 +1,5 @@
 // The fakes for moderators' controls (docs/ios/README.md A4.3; docs/ios/port/
-// 28-moderation.md §7; `scripts/preview/moderation.mjs`; web D-53, sql/036):
+// 28-moderation.md §7; `scripts/preview/moderation.mjs`; web D-54, sql/036):
 // what the backend's `/moderation/review` and the index's read rules would
 // do, over the sample people.
 //

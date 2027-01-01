@@ -299,7 +299,7 @@ function codeOf(r) {
   }
 }
 
-// Has a moderator taken it down (D-53, sql/036)? Asked of the index about
+// Has a moderator taken it down (D-54, sql/036)? Asked of the index about
 // the account and the records a card is about to draw: an account that isn't
 // shown to anyone, or a hidden record, gets the app's own card, byte for
 // byte as anything private does, so a preview never says it is there. An

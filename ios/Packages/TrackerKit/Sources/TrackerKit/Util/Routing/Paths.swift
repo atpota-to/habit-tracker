@@ -68,7 +68,7 @@ public enum Paths {
     public static let checkinsPath = "/check-ins"
     public static let settingsPath = "/settings"
     public static let blockedPath = "/settings/blocked"
-    /// A moderator's page (web D-53).
+    /// A moderator's page (web D-54).
     public static let moderationPath = "/settings/moderation"
     public static let spacesPath = "/settings/spaces"
     public static let invitesPath = "/settings/invites"
