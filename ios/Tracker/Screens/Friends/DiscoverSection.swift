@@ -19,9 +19,7 @@ struct DiscoverSection: View {
     @Environment(TrackerStore.self) private var store
     @Environment(AppRouter.self) private var router
     /// The tile whose sheet is open.
-    @State private var detail: OpenDetail?
-    /// What a press in that sheet asked for, done once it has closed.
-    @State private var after: (row: DiscoveryRow, then: DiscoverSheet.Then)?
+    @State private var detail: DiscoverSheet.Open?
 
     var body: some View {
         let items = model.items
@@ -50,20 +48,7 @@ struct DiscoverSection: View {
         .accessibilityLabel(Text(verbatim: DiscoverPage.heading))
         .onAppear { model.start() }
         .onDisappear { model.stop() }
-        .sheet(item: $detail, onDismiss: finish) { open in
-            DiscoverSheet(row: open.row) { after = (open.row, $0) }
-        }
-    }
-
-    /// The sheet has gone: now the copy, or the page it led to.
-    private func finish() {
-        guard let (row, then) = after else { return }
-        after = nil
-        switch then {
-        case .track: trackThisToo?.copy(row)
-        case .openCopy(let uri): _ = router.openTracker(uri)
-        case .profile: _ = router.openProfile(row.did, hint: PersonRef(did: row.did, handle: row.handle))
-        }
+        .discoverSheet($detail)
     }
 
     private var placeholder: some View {
@@ -96,16 +81,9 @@ struct DiscoverSection: View {
                 router: router)
             return PublicTile(
                 row: row, tile: tile, name: name, more: report.map { MoreMenu(label: DiscoverPage.menuLabel(name), items: [$0]) },
-                byline: DiscoverPage.byline(row), target: .perform { detail = OpenDetail(row: row) }, linkLabel: DiscoverPage.opens(name))
+                byline: DiscoverPage.byline(row), target: .perform { detail = DiscoverSheet.Open(row: row) }, linkLabel: DiscoverPage.opens(name))
         }
     }
-}
-
-/// The tracker whose sheet is open.
-private struct OpenDetail: Identifiable {
-    let row: DiscoveryRow
-
-    var id: String { row.uri }
 }
 
 /// The search by name, and the two choices beside it, which go under it where

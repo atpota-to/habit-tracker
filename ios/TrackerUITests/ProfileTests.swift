@@ -59,6 +59,24 @@ nonisolated final class ProfileTests: XCTestCase {
         XCTAssertTrue(app.buttons["Following Ana Ruiz. Unfollow"].waitForExistence(timeout: 20))
     }
 
+    /// A press on a tile opens the sheet Discover's do, without whose it is, and
+    /// Track this too in it makes the copy once the sheet has gone.
+    @MainActor func testATilesSheet() {
+        let app = open("person:Mira")
+        let tile = app.buttons["Run. See what it tracks"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 90))
+        XCTAssertTrue(tile.words.hasPrefix("32.1 km"), "its owner's figure: \(tile.words)")
+        tile.tap()
+        let kind = anything(app, "label == 'Kind' AND value == 'An amount'")
+        XCTAssertTrue(kind.waitForExistence(timeout: 10))
+        XCTAssertTrue(anything(app, "label == 'Goal'").words.hasSuffix("a week"))
+        XCTAssertFalse(anything(app, "label == 'Whose it is'").exists, "this is their profile")
+        app.buttons["Track this too"].tap()
+        XCTAssertTrue(anything(app, "label CONTAINS 'is in your trackers'").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Tracking it. Open your copy of Run"].waitForExistence(timeout: 10))
+        XCTAssertFalse(kind.exists, "the sheet has gone")
+    }
+
     /// A report: a reason first, then it is sent, and the block it offers.
     @MainActor func testAReport() {
         let app = open("person:Mira")

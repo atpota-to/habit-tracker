@@ -9,12 +9,12 @@
 // held at the foot, so a row of tiles lines up whatever each one says.
 //
 // Discover's tile says only what kind of tracker it is
-// (utils/friendsProfile.js#discoverTile), and a press on it opens the rest
-// in a sheet (`onSelect`, named by `linkLabel`; friends/DiscoverSheet.jsx).
-// A profile's tile opens nothing. `name` is what the action's
-// accessible name calls the tracker when its title alone wouldn't tell it
-// apart from the next tile's (utils/friendsProfile.js#tileNames: "Run by
-// @jonasberg.bsky.social").
+// (utils/friendsProfile.js#discoverTile); a profile's reads its owner's public
+// figure. A press on either opens the rest in a sheet (`onSelect`, named by
+// `linkLabel`; friends/DiscoverSheet.jsx), signed out too, where it only
+// reads. `name` is what the action's accessible name calls the tracker when
+// its title alone wouldn't tell it apart from the next tile's
+// (utils/friendsProfile.js#tileNames: "Run by @jonasberg.bsky.social").
 //
 // Until the store has loaded your trackers no copy proves nothing: the action
 // stays, its name says why it holds, and a press says so (trackToo.js). It

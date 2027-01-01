@@ -1396,12 +1396,13 @@ hidden status says nothing then).
    on it but its dots and its action opens its sheet, below. Its name is
    `DiscoverPage.opens(name)`, "Run by @jonasberg.bsky.social. See what it
    tracks", and its value the tile's words, "An amount,
-   @jonasberg.bsky.social" (C-306). A profile's tile (§5.6) is no button.
+   @jonasberg.bsky.social" (C-306). A profile's tile (§5.6) opens the same
+   sheet.
 4. `hasMore`: centred `Show more` (secondary sm), busy `Loading more
    trackers`.
 
 **A tile's sheet** (`DiscoverSheet`; `DiscoverSheet.jsx`; web spec §10.46,
-the owner on 2026-12-31): what Track this too would copy, said before you
+the owner on 2026-12-31, and for a profile's tiles on 2027-01-01): what Track this too would copy, said before you
 copy it, from `FriendsProfile.discoverDetails(row, now:, cal:, locale:,
 viewer:)` (06 §2.5). A `SheetScaffold` (as tall as what is in it on iPhone,
 a centred form on iPad), top to bottom:
@@ -1414,20 +1415,24 @@ a centred form on iPad), top to bottom:
    `Steps`); a row with the names under its label (`subtitle`) for a wide
    one (`Columns`, `Categories`, `Choices`); last `Whose it is`, its value
    the tile's byline (`See their profile` for a row with no handle), which
-   opens the owner's profile.
+   opens the owner's profile. On that profile the row is left out
+   (`showsOwner: false`).
 4. `RemoteTrackerWords.copyNote`: `Track this too makes your own copy: the
    same setup, none of their entries.`, or why it holds; none once you have
-   your copy.
-5. Foot, by `ProfilePage.tileAction(copied:, own:, signedOut: false)`:
+   your copy, and none signed out.
+5. Foot, by `ProfilePage.tileAction(copied:, own:, signedOut:)`; none signed
+   out, when the scaffold is given no footer at all (it keeps room for an
+   empty one):
    `Track this too` (primary, full, a plus); held as on a tracker's page
    while your trackers aren't read (busy `Loading your trackers` while they
    load, else `waits`, and a press toasts why: the sheet stays); or `Tracking
    it` (secondary, full, a tick; named `Tracking it. Open your copy of
    {title}`), the way to your copy.
 
-What a press in it leads to is done once the sheet has closed (C-306): the
-section keeps what was asked (`DiscoverSheet.Then`: `.track`, `.openCopy`,
-`.profile`) and does it in the sheet's `onDismiss`: `trackThisToo.copy(row)`
+What a press in it leads to is done once the sheet has closed (C-306):
+`View.discoverSheet(_:showsOwner:)`, which both screens present it with, keeps
+what was asked (`DiscoverSheet.Then`: `.track`, `.openCopy`, `.profile`) and
+does it in the sheet's `onDismiss`: `trackThisToo.copy(row)`
 (§2.12: its toast, and the sheet that asks who can see a health tracker),
 `router.openTracker`, `router.openProfile`. Nothing in it is the owner's
 entries; a private column is named (06 §2.5).
@@ -1994,7 +1999,9 @@ runs again) → the page's retry, focus to the title when it brings content
   becomes "lately" (so "average this week" → "average lately"). Each
   tile's More menu `More: report {name}` with `Report this
   tracker` (none signed out, nor where reporting doesn't apply); names via
-  `tileNames` ("Run (2)").
+  `tileNames` ("Run (2)"). A press on a tile opens its sheet (§2.10), without
+  Whose it is; its name is `DiscoverPage.opens(name)`, "Run. See what it
+  tracks", and its value the tile's words, "32.1 km, this week" (C-306).
 
 **Check-ins** (their public check-ins, drawn as the feed draws them):
 
@@ -2081,8 +2088,8 @@ Accessibility: each tile one container labelled `tileLabel(tile)` ("Run,
 emoji is not read.
 
 `PublicTile` may carry a `target` and a `linkLabel`, handed to `Tile`: where a
-press on the tile leads and what that button is called. Discover's opens its
-sheet (§2.10); a profile's has none, so its tile is no button.
+press on the tile leads and what that button is called. Discover's and a
+profile's both open the tile's sheet (§2.10), signed out too.
 
 ### 5.7 `FollowButton` (`FollowButton.jsx`)
 
@@ -6306,3 +6313,15 @@ copy); the model's are 06's.
 Web D-46, P21.3 and P21.4. §10.3: the choice has the furthest badge of each family, Still
 to earn the next one with how far along it is, and the XP rows for what was reached.
 §10.4: the looks are 05's table. `LevelingModel.earned(by:locale:)` gives 11 §5 its line.
+
+## Update log (2027-01-01: a profile's tile opens the sheet)
+
+The owner's word (web spec §10.46): a tile on a profile's Trackers opens the
+sheet a Discover tile does. §2.10, §5.5 and §5.6 have it. In the app the
+presenting and what follows a press moved out of `DiscoverSection` into
+`View.discoverSheet(_:showsOwner:)` (`DiscoverSheet.swift`), which
+`ProfileTrackersTab` uses too, with Whose it is left out. Signed out the sheet
+opens with no foot and no line about a copy. C-306 covers both screens; no new
+ruling. Tests: `ProfileTests.testATilesSheet` and a step in
+`PublicPagesUITests.testAProfile`. Written on Linux: the Swift was parsed, not
+built or run.

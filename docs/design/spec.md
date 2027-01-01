@@ -1838,8 +1838,10 @@ Just you).
   note quoted (§10.46). Whose it is and Track this too are at the foot. A
   press on the tile opens its sheet (a dialog on desktop): the tracker's
   description, its kind, its goal and how it is set up, the way to its
-  owner's profile, and Track this too (§10.46). DD5's "You follow them on Bluesky" card hides while
-  there is nobody to show (the AppView dark, or none of them here yet).
+  owner's profile, and Track this too (§10.46). A tile on a profile's
+  Trackers opens the same sheet, without the way to the profile it is on.
+  DD5's "You follow them on Bluesky" card hides while there is nobody to
+  show (the AppView dark, or none of them here yet).
 - **Groups and challenges.** On desktop (D12 draws the phone) the rail puts
   Start something together above Starting soon, so Starting soon arriving
   never moves the primary; Starting soon hides while the AppView has none.
@@ -2163,10 +2165,11 @@ Just you).
   follower and following counts to the people lists, and Replies on a phone
   to the check-in's page.
   - **A profile** has no Follow (in the head or on the people lists), no
-    Track this too and no tile menus; More holds only Open on Bluesky, and
-    Share moves up beside it. Its tabs replace the address rather than push
-    it, so Back never steps through them. Your own DID or handle is just a
-    profile. On desktop it keeps its centred 800px column, Share and More at
+    Track this too and no tile menus (a tile's sheet opens, and only reads:
+    no Track this too and no line about a copy); More holds only Open on
+    Bluesky, and Share moves up beside it. Its tabs replace the address
+    rather than push it, so Back never steps through them. Your own DID or
+    handle is just a profile. On desktop it keeps its centred 800px column, Share and More at
     the right of the back row (decided in the P6.19 review).
   - **A tracker** is someone else's tracker's page for every tracker, the
     owner's own included, and `/history` draws the same page. The eyebrow is
@@ -3419,8 +3422,18 @@ accessibility, product and privacy, a first-time user) led to:
     and comes with the copy (the owner is told so where they choose it,
     `FIELD_PRIVACY_NOTES.private`). The whole tile is the press (its name
     is the button: "Run by @jonasberg.bsky.social, An amount. See what it
-    tracks"); the dots and Track this too keep their own. A profile's tile
-    opens nothing. What it leaves open:
+    tracks"); the dots and Track this too keep their own.
+
+    **A profile's tile opens it too** (the owner, 2027-01-01; it opened
+    nothing, since its figures are already on it). The same sheet, without
+    Whose it is: the page is that person's profile, and the row would lead
+    back to it. The tile keeps its figure, or its quoted note or
+    description, and its button is named with the figure ("Run, 32.1 km this
+    week. See what it tracks"; "Garden log. See what it tracks" where the
+    tile says words, which are too long to be a name). Signed out it opens
+    as well and only reads: no Track this too, and no line about a copy.
+
+    What the sheet leaves open:
     - **axe's "needs review" on a signed-out profile on a phone**
       (`color-contrast`, ten nodes) is §10.25's false positive, where a
       background overlaps: the third row now runs under the bar, so axe
@@ -3430,11 +3443,10 @@ accessibility, product and privacy, a first-time user) led to:
     - **The Trackers board's own tiles** (D5, DD3) still lead with their
       figure and chart and draw no emoji.
     - **The sheet doesn't reach the tracker's own page** (its metric tiles,
-      read from its owner's entries): the way there is its owner's profile.
-      It doesn't say a tracker's unit where no goal does, a rating's range,
-      a game's scorecard or a project's steps by name, and it has no Report
+      read from its owner's entries), on Discover or on a profile. It
+      doesn't say a tracker's unit where no goal does, a rating's range, a
+      game's scorecard or a project's steps by name, and it has no Report
       (the tile's dots have it).
-    - **A profile's tile is not a link**: its figures are already on it.
 47. **A profile's Follow row on a phone** (the owner's note of 2027-01-01).
     D15 draws the whole head, Follow and Share with it, 22px in from both
     sides, over tabs and tiles that sit 16px in; the build had the head

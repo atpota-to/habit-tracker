@@ -44,6 +44,14 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         readsOnly(app, "Trackers")
         XCTAssertTrue(app.buttons["Share profile"].exists)
 
+        // A tile's sheet reads too, with nothing to copy it into.
+        app.buttons["Run. See what it tracks"].tap()
+        let kind = anything(app, "label == 'Kind' AND value == 'An amount'")
+        XCTAssertTrue(kind.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Track this too"].exists || anything(app, "label CONTAINS 'your own copy'").exists)
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(kind.waitForNonExistence(timeout: 20))
+
         app.buttons["More for Mira Okafor: open on Bluesky"].tap()
         let bluesky = app.buttons["Open on Bluesky"]
         XCTAssertTrue(bluesky.waitForExistence(timeout: 20))
