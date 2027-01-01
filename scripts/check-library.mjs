@@ -27,6 +27,7 @@ import { goalRowWords, heroModel, metricTiles } from '../src/utils/trackerPage.j
 import { buildFields } from '../src/utils/trackerDraft.js'
 import { createBlocker, kindOf, madeWords, pickKind, previewModel } from '../src/utils/trackerForm.js'
 import { loggableTrackers, pickerItselfWords, refusalFor } from '../src/utils/trackerPageLog.js'
+import { MINI_REACT } from './mini-react.mjs'
 
 let failures = 0
 let checks = 0
@@ -865,6 +866,51 @@ export const syncLibraryCount = (t, rows, { was = null, began } = {}) => {
     ok(!same(F.effects[0].deps, F.effects[1].deps), 'its read runs again on the change')
   })
 }
+
+await group('a long list drawn in steps: more as its last row comes into reach, or has focus', async () => {
+  const { build } = await import('esbuild')
+  const out = await build({
+    stdin: { contents: "export { useSteps } from './src/hooks/useSteps.js'; export { renderHook } from 'react'", resolveDir: path.dirname(path.dirname(fileURLToPath(import.meta.url))) },
+    bundle: true,
+    format: 'esm',
+    write: false,
+    logLevel: 'silent',
+    plugins: [{ name: 'react', setup(b) { b.onResolve({ filter: /^react$/ }, () => ({ path: 'react', namespace: 'react' })); b.onLoad({ filter: /.*/, namespace: 'react' }, () => ({ contents: MINI_REACT })) } }],
+  })
+  const { useSteps, renderHook } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+  const seen = new Map() // what each row is watched by
+  const had = globalThis.IntersectionObserver
+  globalThis.IntersectionObserver = class {
+    constructor(fn) { this.fn = fn }
+    observe(row) { this.row = row; seen.set(row, () => this.fn([{ isIntersecting: true }])) }
+    disconnect() { seen.delete(this.row) }
+  }
+  const rows = Array.from({ length: 150 }, () => new EventTarget())
+  const h = renderHook(() => useSteps(rows.length))
+  h.render()
+  let held = null // as React does: the last row's ref let go of, then given to the next
+  let ref
+  const draw = () => {
+    const [drawn, last] = h.result
+    const row = last && rows[drawn - 1]
+    if (row !== held) {
+      if (held) ref(null)
+      held = row
+      if (row) (ref = last)(row)
+    }
+    return drawn
+  }
+  ok(draw() === 60 && seen.size === 1, 'sixty at first')
+  seen.get(rows[59])()
+  ok(draw() === 120 && !seen.has(rows[59]) && seen.has(rows[119]), 'the last in reach: sixty more, and the new last is watched')
+  rows[59].dispatchEvent(new Event('focusin'))
+  ok(draw() === 120, 'a row that was the last asks for nothing')
+  rows[119].dispatchEvent(new Event('focusin'))
+  ok(draw() === 150 && seen.size === 0, 'the last has focus: the rest at once, and nothing watched')
+  rows[119].dispatchEvent(new Event('focusin'))
+  ok(draw() === 150 && h.result[1] === null, 'all of it')
+  globalThis.IntersectionObserver = had
+})
 
 await group('words: sentence case, no em dash', () => {
   const words = [
