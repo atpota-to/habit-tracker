@@ -150,6 +150,17 @@ but was made on Linux (P28.2): the core is tested there, the app and its own
 tests were only parsed, so a Mac has to build it and run them (P28.3). What it
 leaves open is spec §10.58, first of all that the web doesn't keep the choice.
 
+**Phase 29** (2027-01-01) is D-56, the owner's ask: Friends' "You follow them
+on Bluesky" reads your whole Bluesky follow list, shows on a phone too (a row
+that opens a sheet) and has Follow all, which turns on D-36's setting in one
+press; a Following feed with nobody in it says when none of them is here; and
+a profile of an account that has never used the app says it isn't here yet,
+with Invite them, in place of three empty tabs (P29.1 to P29.3; what it
+leaves open is spec §10.63). The counts already counted only people here
+(D-36), which the preview confirmed. Web only: no lexicon, SQL, consumer or
+backend change. Not in the iOS app (P29.4), and not seen over a real account's
+follows or a real host's answer (P29.5).
+
 **Phase 31** (2027-01-01) is D-57: a challenge can count every kind of
 tracker but a game, and you pick which of your own trackers counts for it, in a
 private group too. Built on the web (P31.1 to P31.3). Left: `sql/036` is
@@ -1365,6 +1376,46 @@ side changed.
   shoot the list and the board in both groupings. The UI tests' reference
   shots of a plain `/trackers` will differ, as meant.
 
+## Phase 29 · Bluesky follows from Friends, and a profile that isn't here yet (D-56)
+
+The owner's ask of 2027-01-01; how it works is D-56's numbered decisions and
+its defaults. Spec §6 "Friends", "Someone who isn't here yet", §10.63.
+
+- [x] **P29.1** Friends. `utils/friendsBluesky.js` (`blueskyHere`: who of the
+  people you follow on Bluesky is here and whom you don't follow here yet,
+  out of the whole list; `blueskySuggestions`' `here`; the words),
+  `hooks/useFriendsBluesky.js` over `useBskyGraph` (its `keep`), and
+  `screens/friends/BlueskyCard.jsx`: the rail card with See all and Follow
+  all, a phone's row, their sheet, and `BlueskyNone` in a Following feed
+  with nobody in it. Follow all is `friends/followAll.js` → `setBskyGraph`
+  (D-36's setting, your blocks as they were; no follow is written here or
+  on Bluesky). `ui/AvatarStack` takes pictures (`srcs`).
+  `friendsService.loadBskyFollows` went with the old card.
+- [x] **P29.2** A profile that isn't here yet.
+  `friendsService.loadAccountHere(did)` (its own host's `describeRepo`, no
+  sign-in; true, false, or null for no answer), `useUserProfile`'s `here`
+  and `hereAsked`, `friendsBluesky.js#notHere` and `notHereWords`, and
+  `screens/profile/Profile.jsx`: the head without level, streak or counts,
+  one state with Invite them in place of the tabs, and the tabs holding
+  their loading shapes up to 2.5 s for the host's word.
+- [x] **P29.3** The checks, the harness and the docs. `check-friends` (the
+  model, the words, Follow all writing no follow), `check-services`
+  (`loadAccountHere`), `check-preview-social` (Greta, the `no-follows`
+  variant). The harness: Greta Lindqvist, on Bluesky and not here
+  (`person:Greta`), and `--variant no-follows`. Shot in both themes and
+  sizes, with `--axe`: the card, the row, the sheet, Follow all pressed,
+  the empty feed's line and its switch, the profile signed in and out;
+  `--social --variant bluesky` for the counts (You reads 5 following: three
+  here, two from Bluesky, and not the one who isn't here).
+- [ ] **P29.4** The iOS app (iOS spec 00, I-157): its card is still the
+  earlier one (`FriendsBluesky.swift`, the newest 200 follows, a public
+  tracker needed), with no row on a phone, no Follow all, and three empty
+  tabs on a profile that isn't here.
+- [ ] **P29.5** Look at it over real data: a real account's Bluesky follows
+  on Friends (how many are here, how long the whole list takes on a phone),
+  Follow all and its undoing, and `describeRepo` asked of real hosts,
+  Bluesky's and others', for an account that is here and one that isn't.
+
 ## Phase 31 · Challenges count more, with the trackers you have (D-57)
 
 No artboard (spec §10.64).
@@ -1417,6 +1468,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-01 | #244, claude/affectionate-cray-na1suc | P29.1 to P29.3: Bluesky follows from Friends, and a profile that isn't here yet (D-56; web) | **The owner: from Friends, an easier way to bring in your Bluesky follows if you didn't in first run, or to find the people you follow there who are already here ("I don't know exactly how that should work"); counts that only count people who use the app; and a sign on the profile of an account that has never used it.** Decided as D-56, its details defaults. **Friends**: the card read the newest 200 follows through Bluesky's AppView and needed a public tracker; it now reads the whole list as D-36 does (`useBskyGraph`, half an hour kept here) and asks the index who is here (`accountsHere`), so someone here with no public tracker is listed too. On a phone it is one row over the Following feed that opens a sheet of all of them (100 at most); on desktop the rail card with See all. **Follow all** turns on D-36's setting for follows (`friends/followAll.js` → `setBskyGraph`, blocks as they were): one write of `…preferences`, nothing copied, no follow written here or on Bluesky; it is a switch drawn as a button (Following all), with a toast for what the label can't say. Whoever was offered stays listed for the visit, buttons turned. A Following feed with nobody in it says when none of the accounts you follow on Bluesky is here, with Follow them as they join. **Counts**: nothing to change; D-36 already counts only people here, and the harness shows it (`--social --variant bluesky`: 5 following, not 6). **A profile that isn't here yet**: the index having nothing proves nothing, so the page asks the account's own host for the collections in its repo (`friendsService.loadAccountHere`, `describeRepo`, no sign-in; records from before the rename count; no answer says nothing) and, with nothing of theirs found anywhere else, drops the tabs, level and counts for one state: "Greta isn’t on Ethogram yet", what a follow does meanwhile, Invite them (your invite link); signed out, the sentence alone. The tabs hold their loading shapes up to 2.5 s for that answer. `friendsService.loadBskyFollows` removed (the iOS port keeps its own). **Harness**: Greta Lindqvist, on Bluesky and not here (`person:Greta`; the `bluesky` variant's follow of someone elsewhere is of her), and `--variant no-follows`. **Checked**: `check-friends` 86, `check-services` 63, `check-preview-social` 103, `check-bsky-graph`, `check-names`, `check-shell`, `check-page-reads`, `check-you`, `check-social-models`, `check-moderation`, `check-account-deletion`, `check-tokens`, `check-selectors`, `check-build` and the build; the harness's `--all --social`, and the new states in both themes and sizes with `--axe` (no violations; the sheet's Tab walk clean). The iOS exporter carries the harness's new person and variant into the app's sample account (`fixture-people.json`, `fixture-no-follows.json`; `PreviewWorldTests` counts 94 worlds), and TrackerKit's suite passes on Linux (6,257 tests over the merge with `main`, but the four known `TypedNumberTests` issues). Written as D-52, Phase 27, §10.57 and I-152, then as D-54 and D-55, §10.59 to §10.62 and I-154 to I-156: `main` gave each away while it was built and up. **Not checked**: no real account's follows, no real host's `describeRepo`, no real index rows; the time the whole list takes on a phone for someone following thousands. **Open** (spec §10.63): the row and card can't be dismissed; Find people and followers lists don't mark who is here; nothing tells you when someone joins. The iOS app has none of it (P29.4, I-157). |
 | 2027-01-01 | #248, claude/charming-lamport-ownpc8 | P30.1 to P30.3: full access without paying (D-55; SQL, server, web, iOS core) | **The owner: "can we make it so that … we can add people to the list of like paid supporters or members that have access to all the features? … easily add like admins, so like my own account to that list, and anyone else that I want to add, and then also be able to … automatically have all active current subscribers to Anisota paid membership given free access to Ethogram?"** Built as two more sources in the union `sql/027` already is. **The list**: a `grant` row per person, `admin` or `member`, written only by `trackerapp_set_access` (the asker checked and the last admin kept, one at a time under a lock); `/admin/access` for the page `/settings/access`. **Anisota**: both apps are in one Supabase project, so a private view reads its `membership_tiers` live; the four tiers are the ones its own server counts. **Two things worth knowing**: the public badge view is open to anyone, so it lists either kind only once the account has used this app; and Anisota can't drop or retype that table while the view stands on it (037's header says what to do). **Words**: nobody who doesn't pay is thanked for paying, offered a plan, or told their support ended; iOS says the same by the same fixture. The privacy policy says the server looks the membership up (`POLICY_DATE` moved, `TERMS_VERSION` not). **Checked**: `check-access` (129, the real SQL over PGlite), the backend's whole `npm run check`, `check-full-access` (67), `check-support`, `check-limits`, `check-referrals`, `check-you`, `check-names`, `check-shell`, `check-visits`, `check-palette`, `check-terms`, `check-account-deletion`, `check-link-previews`, `check-preview-social`, `check-page-reads`, `check-welcome`, `check-sync`, `check-build`, `check-tokens`, `check-selectors`; the harness on the page in both sizes and themes with axe and a Tab walk, and adding, changing, removing, Undo, taking yourself off, the only admin, offline, denied and failed; TrackerKit's suite on Linux. **Not checked**: the live project (037 isn't applied), a real admin, a real member's badge, the iOS sheet on a Mac. **Also**: the harness's `--stripe ended` no longer lists Alex as a supporter in the public view, as the real one wouldn't. **Next**: P30.4, the owner's: `sql/037`, the merge, the first admin, in that order. |
 | 2027-01-01 | #241, claude/wonderful-wozniak-u5g75q | P31.1 to P31.3: challenges of nearly any kind, counted with the trackers you have (D-57; web) | **The owner, with shots of New tracker's kinds beside Something new's five: challenges should take more kinds, and connect to the trackers you have.** Twelve kinds, New tracker's editors, Count it with at the start, at joining and later, public trackers in a group, and `sql/036` for the public board. **`sql/036` is not applied** (P31.4). Checked by the scripts (`check-challenge-board` is new: the SQL in PGlite against the app's own figures) and in the harness in both themes and sizes, never with a real account. The `#connection` in the challenge lexicon goes out when this is merged. |
 | 2027-01-01 | #241, claude/wonderful-wozniak-u5g75q | A challenge from a tracker that fills itself in (web; iOS core) | **The owner, from a phone shot of Start something together with One of my trackers greyed out: a Books tracker couldn't start a challenge.** `groups.js#sourceTrackers` left out every connected number tracker, though joining with one always worked (`compatibleTrackers`) and D-31 says challenges work for them; someone whose trackers are all connected had the whole card disabled. Now each is listed, Books and Films where they are kept ("Kept in Bookhive"). Seen in the harness (`--variant library`): Books started a challenge, the record's template a plain amount in books and the participant naming the tracker, the standings read from Bookhive, and the button "Add a book" (it read "Add a book: Books"). |
