@@ -2335,7 +2335,8 @@ async function main() {
           if (!held) activity.inflight++
           activity.last = Date.now()
           try {
-            if (visitor()) once(`signed out, the page read ${u.pathname} off the signed-in account's host`)
+            // Under --pictures the account's DID document names this host too, so a visitor's page reads it there.
+            if (visitor() && !opts.pictures) once(`signed out, the page read ${u.pathname} off the signed-in account's host`)
             if (held) await held.promise
             const other = Object.values(ACCOUNT_TOKENS).find((p) => p.did === u.searchParams.get('repo'))
             const repoOf = (did) => (did === fixture.did ? repo : other ? accountRepo(other, { state: bffState, repos: social?.repos }) : null)
