@@ -81,9 +81,20 @@ async function askBlocks(half, viewer) {
 /** What this page knows of who blocked whom. */
 export const blocks = blockMemory(askBlocks)
 
+// The first page of Following as it was last read, in memory, so Home has the
+// people it showed the moment it opens again (hooks/useFeed's `strip`).
+let lastPage = null // { key, items, at }
+
+/** That page, while it answers for the same viewer, follows and blocks: `{ items, at }`, or null. */
+export const keptFollowing = (key) => (lastPage?.key === key ? lastPage : null)
+export function keepFollowing(key, items) {
+  lastPage = { key, items, at: Date.now() }
+}
+
 /** Forget what was read of other people: a sign-out, and an account leaving this device. */
 export function forgetPeople() {
   blocks.forget()
+  lastPage = null
 }
 
 // The set of DIDs to hide from `viewerDid` on social surfaces: the union of the
@@ -241,8 +252,9 @@ export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], local
 // counts immediately, instead of waiting for the follow record to be indexed;
 // falls back to the AppView graph. Returns { items, followingCount } so the
 // caller can tell "you follow nobody" from "your follows haven't logged yet".
-// `onError` as for loadGlobalFeed.
-export async function loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing = false, limit = 40, before = null, again = false, onError = null } = {}) {
+// `onError` as for loadGlobalFeed. `strip`: for Home, which says who logged what
+// and no more, so likes, replies and supporters aren't asked for.
+export async function loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing = false, limit = 40, before = null, again = false, strip = false, onError = null } = {}) {
   if (!supabase) return { items: [], followingCount: (followees || []).filter(Boolean).length }
   // Never surface a blocked account, even if followed.
   let targets = [...new Set((followees || []).filter(Boolean))]
@@ -266,7 +278,7 @@ export async function loadFollowingFeed({ did, followees = null, blockedDids = [
       onError?.(error)
       return { items: [], followingCount }
     }
-    const items = await enrichEntries(newestOf(pages, limit), did, out)
+    const items = await enrichEntries(newestOf(pages, limit), did, out, { strip })
     return { items, followingCount }
   } catch (e) {
     onError?.(e)
@@ -341,8 +353,9 @@ export async function loadSupporterSet(dids = []) {
 // D-28): only while the tracker's routes are Public in effect and the route
 // says it was trimmed. The AppView's `route` column (sql/026) is the
 // polyline's SQL copy; no query here names it, so a feed read never fails
-// (42703) on an AppView where 026 isn't applied yet.
-async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
+// (42703) on an AppView where 026 isn't applied yet. `strip` leaves the likes,
+// the replies and the badge unasked, so such an item never goes on a card.
+async function enrichEntries(entries, viewerDid, excludeDids = new Set(), { strip = false } = {}) {
   // Defense in depth: the feed queries already exclude blocked authors, but drop
   // any that slipped through (e.g. a stale cursor page) before enriching.
   const rows = excludeDids && excludeDids.size ? entries.filter((e) => !excludeDids.has(e.did)) : entries
@@ -350,15 +363,16 @@ async function enrichEntries(entries, viewerDid, excludeDids = new Set()) {
   const trackerUris = [...new Set(rows.map((e) => e.tracker_uri).filter(Boolean))]
   const entryUris = rows.map((e) => e.uri)
   const actorDids = [...new Set(rows.map((e) => e.did).filter(Boolean))]
+  const none = { data: [] }
 
   const [trackersRes, likesRes, commentsRes, profiles, supporters] = await Promise.all([
     trackerUris.length
       ? supabase.from(TRACKER_TABLE).select('uri,name,icon,kind,input_method,unit,scale,color,fields,engagement,record').in('uri', trackerUris)
-      : Promise.resolve({ data: [] }),
-    supabase.from(LIKE_TABLE).select('subject,did').in('subject', entryUris),
-    supabase.from(COMMENT_TABLE).select('subject,did').eq('visibility', 'public').in('subject', entryUris),
+      : none,
+    strip ? none : supabase.from(LIKE_TABLE).select('subject,did').in('subject', entryUris),
+    strip ? none : supabase.from(COMMENT_TABLE).select('subject,did').eq('visibility', 'public').in('subject', entryUris),
     getProfiles(actorDids),
-    loadSupporterSet(actorDids),
+    strip ? new Set() : loadSupporterSet(actorDids),
   ])
 
   const trackerByUri = Object.fromEntries((trackersRes.data || []).map((t) => [t.uri, t]))

@@ -1390,6 +1390,81 @@ await check('Home’s friends leave out someone you blocked, though the feed did
   eq(h.result.people.map((p) => p.did), [SAM])
 })
 
+await check('Home opened again shows who had checked in at once and reads again behind it, its words as they were', async () => {
+  const at = new Date()
+  const row = (did, n) => ({ uri: `at://${did}/e/${n}`, did, indexed_at: at.toISOString(), created_at: at.toISOString(), tracker_kind: 'list', entry_date: '' })
+  let rows = [row(SAM, 1)]
+  let status = 200
+  let asked = []
+  const answer = (table) => {
+    asked.push(table)
+    if (table === 'trackerapp_feed_entries' && status !== 200) return { data: null, error: { message: '503' } }
+    return { data: table === 'trackerapp_feed_entries' ? rows : [], error: null }
+  }
+  const store = (over = {}) => people({ status: 'ready', loadedAt: 1, follows: [block(MIRA), block(SAM)], blocks: [], ...over })
+  const world = (globalThis.__world = { people, sync: { online: true }, store: store(), supabase: appView(answer) })
+  const M = await load({ Home: 'src/hooks/useHomeFriends.js', Use: 'src/hooks/useFeed.js', Feed: 'src/services/feedService.js', React: 'react' }, { ...HOOKED, 'bskyService.js': 'export const getProfiles = async () => new Map()' })
+  const open = () => {
+    asked = []
+    const h = M.React.renderHook(() => M.Home.useHomeFriends(at, ME))
+    h.render()
+    return h
+  }
+  const who = (h) => h.result.people.map((p) => p.did)
+  const first = open()
+  eq([first.result.loading, who(first)], [true, []])
+  await tick()
+  eq([first.result.loading, who(first), asked.sort()], [false, [SAM], ['trackerapp_block_edges', 'trackerapp_feed_entries']], 'and nothing a strip doesn’t draw')
+  rows = [row(MIRA, 2), ...rows]
+  const again = open()
+  eq(who(again), [SAM], 'at once')
+  await tick()
+  eq([who(again).sort(), asked], [[MIRA, SAM], ['trackerapp_feed_entries']], 'and read again behind it')
+  // That read not coming back keeps them.
+  status = 503
+  const failing = open()
+  await tick()
+  eq([who(failing).sort(), failing.result.failed], [[MIRA, SAM], true])
+  // Someone blocked, or not followed any more, and a sign-out: none of it.
+  for (const over of [{ blocks: [block(MIRA)] }, { follows: [block(SAM)] }]) {
+    world.store = store(over)
+    eq([who(open()), open().result.loading], [[], true])
+    await tick()
+  }
+  world.store = store()
+  eq(who(open()).length, 2, 'still held for these')
+  await tick()
+  M.Feed.forgetPeople()
+  eq(who(open()), [])
+  await tick()
+  // A quiet day is said again at once; a read that fails then says it failed,
+  // and Try again is heard to be reading.
+  status = 200
+  rows = []
+  const quiet = open()
+  eq(quiet.result.loading, true)
+  await tick()
+  eq([quiet.result.loading, quiet.result.failed], [false, false])
+  status = 503
+  const quietAgain = open()
+  eq(quietAgain.result.loading, false)
+  await tick()
+  eq([quietAgain.result.loading, quietAgain.result.failed], [false, true])
+  quietAgain.result.retry()
+  eq(quietAgain.result.loading, true)
+  await tick()
+  // Friends has likes and replies to draw: it never starts from Home's page.
+  status = 200
+  rows = [row(SAM, 1)]
+  await (open(), tick())
+  asked = []
+  const friends = M.React.renderHook(() => M.Use.useFeed('following'))
+  friends.render()
+  eq([friends.result.items, friends.result.loading], [[], true])
+  await tick()
+  eq([friends.result.items.length, asked.includes('trackerapp_like_records')], [1, true])
+})
+
 await check('someone you blocked is named as blocked before your own records load, and an unblock takes at once', async () => {
   const world = (globalThis.__world = { people, store: people({ status: 'error', blocks: [] }), supabase: appView(() => ({ data: [{ did: ME, subject_did: MIRA }, { did: SAM, subject_did: ME }], error: null })) })
   const M = await load({ Blocks: 'src/hooks/useChallengeBlocks.js', React: 'react' }, HOOKED)

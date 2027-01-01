@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { useOnline } from '../state/syncStore.js'
-import { loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
+import { blocks, keepFollowing, keptFollowing, loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
 import { ownBlockRead } from './useOwnRecords.js'
 
 /** Items per AppView page. */
@@ -23,7 +23,7 @@ export const FEED_PAGE = 40
  * - An answer for a scope you have since left is dropped.
  *
  * Returns `{ items, loading, loadingMore, hasMore, followingCount, refresh,
- * loadMore, settled }`. `refresh` (a Try again, a pull) also asks again who
+ * loadMore, heldAt, settled }`. `refresh` (a Try again, a pull) also asks again who
  * blocked whom. `followingCount` is how many accounts the Following
  * scope read (0 means you follow nobody yet). The AppView degrades to empty,
  * so `items` is `[]` while it is dark. `settled` is true once a read for the
@@ -35,8 +35,15 @@ export const FEED_PAGE = 40
  * `moreFailed` is the same for the last older page: it keeps `hasMore`, so
  * `loadMore()` can try that page again. Coming back online after a failed
  * first page reads it again by itself.
+ *
+ * `strip` is Home's: who logged what, and no more (no likes, replies or
+ * supporters, so nothing of it goes on a card). It opens with the first page
+ * of Following as it was last read, by Home or by Friends, while you still
+ * follow and block the same people, and reads it again behind it. `heldAt` is
+ * when that page was read, until this one's own first read has come back;
+ * then null.
  */
-export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
+export function useFeed(scope = 'global', { pageSize = FEED_PAGE, strip = false } = {}) {
   const { session } = useAuth()
   const did = session?.did || null
   // Everyone you follow or block who uses this app (D-36).
@@ -50,7 +57,14 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   const latest = useRef({ followees })
   latest.current = { followees }
 
-  const [items, setItems] = useState([])
+  const keepKey = scope === 'following' ? [did, followKey, blockKey].join(' ') : null
+  const [held] = useState(() => (strip && keepKey ? keptFollowing(keepKey) : null))
+  const [heldAt, setHeldAt] = useState(held?.at ?? null)
+  const [items, setItems] = useState(() => {
+    // Less whoever turned out since to have blocked you.
+    const out = held && blocks.last('incoming', did)
+    return held ? held.items.filter((i) => !out?.has(i.actorDid)) : []
+  })
   const [loading, setLoading] = useState(active)
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(false)
@@ -77,12 +91,13 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
         limit: pageSize,
         before,
         again,
+        strip,
         onError,
       })
       return { page, followingCount: n }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [scope, did, pageSize, followKey, blockKey],
+    [scope, did, pageSize, strip, followKey, blockKey],
   )
 
   const read = useCallback(async (again) => {
@@ -112,13 +127,15 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
       setHasMore((prev) => (failedRead ? prev : page.length >= pageSize))
       if (n != null) setFollowingCount(n)
       setFailed(failedRead)
+      if (keepKey && !failedRead) keepFollowing(keepKey, page)
     } finally {
       if (id === req.current) {
         setLoading(false)
         setSettledScope(scope)
+        setHeldAt(null)
       }
     }
-  }, [active, fetchPage, pageSize, scope])
+  }, [active, fetchPage, keepKey, pageSize, scope])
   const refresh = useCallback(() => read(true), [read])
 
   const loadMore = useCallback(async () => {
@@ -160,5 +177,5 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online])
 
-  return { items, loading, loadingMore, hasMore, followingCount, refresh, loadMore, settled: settledScope === scope, failed: settledScope === scope && failed, moreFailed: settledScope === scope && moreFailed }
+  return { items, loading, loadingMore, hasMore, followingCount, refresh, loadMore, heldAt, settled: settledScope === scope, failed: settledScope === scope && failed, moreFailed: settledScope === scope && moreFailed }
 }
