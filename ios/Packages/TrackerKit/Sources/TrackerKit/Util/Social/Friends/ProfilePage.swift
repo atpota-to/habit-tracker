@@ -43,7 +43,7 @@ public enum ProfilePage {
         public var failed: Bool
         /// Try again is reading it.
         public var busy: Bool
-        /// A moderator stopped showing the account (web D-64): the same for
+        /// A moderator stopped showing the account (web D-65): the same for
         /// everyone but its owner.
         public var down: Bool
 
@@ -91,7 +91,7 @@ public enum ProfilePage {
         /// The read is out: its place waits.
         case waiting
         /// An account a moderator stopped showing, to anyone but a moderator:
-        /// no handle, and never the DID (web D-64).
+        /// no handle, and never the DID (web D-65).
         case none
     }
 

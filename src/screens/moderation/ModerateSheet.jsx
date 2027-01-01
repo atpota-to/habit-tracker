@@ -1,5 +1,5 @@
 // The sheet that asks before a moderator keeps an account off feeds or stops
-// showing it (D-64; docs/MODERATION.md §4): what it does, what it leaves,
+// showing it (D-65; docs/MODERATION.md §4): what it does, what it leaves,
 // and that they aren't told. Opened through app/overlays.js#openModerate by
 // a More menu's item (screens/moderation/items.jsx#moderatorItems) and by
 // the Moderation page. Hiding one record doesn't ask: its toast has Undo.

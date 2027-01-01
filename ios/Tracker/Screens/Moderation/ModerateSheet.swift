@@ -1,5 +1,5 @@
 // A moderator's confirm (docs/ios/port/28-moderation.md §6;
-// `src/screens/moderation/ModerateSheet.jsx`; web D-64): asked before an
+// `src/screens/moderation/ModerateSheet.jsx`; web D-65): asked before an
 // account is kept off feeds or no longer shown, the two that reach more than
 // one record. It says what the action does, what it leaves, and that the
 // person isn't told. A failure keeps the sheet: its toast says why.

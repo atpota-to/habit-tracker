@@ -290,7 +290,7 @@ dictionary from `ios/Tracker/Resources/PrivacyInfo.xcprivacy`, its name from
   Apple also asks for "a method for filtering objectionable material from
   being posted", and the app has none before a post: posts are records in
   people's own accounts, and what we can filter is what our index shows.
-  **Since 1 January 2027 there is a way to act on a report** (web D-64,
+  **Since 1 January 2027 there is a way to act on a report** (web D-65,
   `port/28-moderation.md`, `docs/MODERATION.md` §4): a moderator, an account
   the server names, can hide one record for everyone, keep an account off
   the feeds, or stop showing an account at all, from the same menus that

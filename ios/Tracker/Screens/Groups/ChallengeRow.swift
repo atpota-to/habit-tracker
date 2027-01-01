@@ -102,7 +102,7 @@ private struct ChallengeRowDrawing: View {
 }
 
 /// A challenge you joined whose record isn't here: gone (open it to take it off
-/// your list), hidden by a moderator (web D-64: nothing of it is drawn, its
+/// your list), hidden by a moderator (web D-65: nothing of it is drawn, its
 /// name neither), or not reachable just now (open it to try again).
 struct UnreadRow: View {
     let item: ChallengeListItem

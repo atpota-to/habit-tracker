@@ -148,7 +148,7 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
 
   const { items, ownOlder } = useMemo(() => {
     // A page held from the scope before is not this scope's.
-    // A moderator's own actions leave the feed as they are done (D-64).
+    // A moderator's own actions leave the feed as they are done (D-65).
     const rows = (feed.items || []).filter((i) => !blocked.has(i.actorDid) && !ownRowGone(i, mine))
     const app = settled ? itemsShown(rows, staff.index, { viewerDid: viewer }).map(decorateAppItem) : []
     if (!all) return { items: app, ownOlder: false }

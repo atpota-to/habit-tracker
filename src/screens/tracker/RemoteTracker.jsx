@@ -179,7 +179,7 @@ export default function RemoteTracker({ uri }) {
   // A blocked pair never sees each other (CLAUDE.md, Moderation): your
   // blocks (the store's, or the AppView's until it has them) and, once the
   // AppView can say, theirs of you.
-  // And one a moderator hid, or whose account isn't shown (D-64): the index
+  // And one a moderator hid, or whose account isn't shown (D-65): the index
   // says, since this page is read from its owner's own server. Never asked
   // of a tracker in a space, which the index never sees.
   const publicUri = space ? null : uri
@@ -358,7 +358,7 @@ export default function RemoteTracker({ uri }) {
         'Report this tracker',
       )
   const blockRow = { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) }
-  // A moderator: hide it for everyone, or keep its owner off feeds (D-64). Never in a space.
+  // A moderator: hide it for everyone, or keep its owner off feeds (D-65). Never in a space.
   const staffItems = mine || signedOut || space ? [] : moderatorItems(staff, { type: 'tracker', uri, did: p.did, handle: person.handle, name: person.name, label: name })
   const more =
     mine || signedOut ? null : (

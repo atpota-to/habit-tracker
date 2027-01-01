@@ -154,7 +154,7 @@ import FoundationNetworking
             return try (name.hasPrefix("trackerapp_") ? table(request, name) : host(request, name)).get()
         }
 
-        /// The views of sql/038 (web D-64). This index is from before it
+        /// The views of sql/038 (web D-65). This index is from before it
         /// until a test gives one of them rows, so the read beside it answers.
         private static let laterViews: Set<String> = [
             FeedService.profileEntries, FeedService.profileTrackers, LevelingService.leaderboard, ChallengeService.openChallenges,

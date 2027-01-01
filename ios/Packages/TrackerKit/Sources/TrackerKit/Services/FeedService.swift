@@ -83,7 +83,7 @@ public struct FeedService: Sendable {
     /// can't say that.
     private static let entries = "trackerapp_feed_entries"
     /// One account's check-ins, for their profile: the same, but an account a
-    /// moderator keeps off the feeds is still here (sql/038, web D-64). On an
+    /// moderator keeps off the feeds is still here (sql/038, web D-65). On an
     /// index without it, the feed view.
     static let profileEntries = "trackerapp_profile_entries"
     /// Their public trackers, likewise: Discover's view leaves such an account out.

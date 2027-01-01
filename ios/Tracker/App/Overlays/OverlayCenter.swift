@@ -20,7 +20,7 @@ nonisolated enum OverlayPayload: Sendable {
     case log(trackerUri: String?, date: String?, rkey: String?, edit: Bool)
     case report(ReportTarget)
     /// A moderator's confirm before an account is kept off feeds or no longer
-    /// shown (web D-64): what it is done to, and the choice.
+    /// shown (web D-65): what it is done to, and the choice.
     case moderate(ReportTarget, ModeratorChoice)
     case importFile(trackerUri: String)
     case accounts(intent: AccountsIntent?)

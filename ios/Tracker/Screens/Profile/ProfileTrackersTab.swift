@@ -62,7 +62,7 @@ struct ProfileTrackersTab: View {
             type: ReportType.tracker.rawValue, did: page.did, uri: row.uri, collection: Permalinks.splitAtUri(row.uri)?.collection,
             handle: person.handle, name: person.name, label: title)
         let report = ReportItems.item(target: target, viewerDid: store.did, label: "Report this tracker", services: services, router: router)
-        // A moderator can hide the tracker (web D-64); the two that act on
+        // A moderator can hide the tracker (web D-65); the two that act on
         // the account are in the head's menu, on this same page.
         let items = [report].compactMap(\.self) + (isSignedOut ? [] : staff?.items(target, account: false) ?? [])
         return items.isEmpty ? nil : MoreMenu(label: "More: report \(name)", items: items)

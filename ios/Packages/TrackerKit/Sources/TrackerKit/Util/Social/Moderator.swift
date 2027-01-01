@@ -1,4 +1,4 @@
-// The moderator's side of moderation (web D-64; docs/ios/port/28-moderation.md
+// The moderator's side of moderation (web D-65; docs/ios/port/28-moderation.md
 // §2; `src/utils/moderator.js`, held to it by `Fixtures/moderator.json`): what
 // a moderator may do to what, the words of every control, and the queue as
 // the Moderation page lists it.

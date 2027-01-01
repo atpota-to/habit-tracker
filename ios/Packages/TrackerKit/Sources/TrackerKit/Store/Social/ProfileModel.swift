@@ -43,7 +43,7 @@ import Observation
     @ObservationIgnored private let customReads = LatestRead()
     @ObservationIgnored private let weekReads = LatestRead()
     @ObservationIgnored private let edge: BlocksModel
-    /// Whether a moderator stopped showing the account (web D-64).
+    /// Whether a moderator stopped showing the account (web D-65).
     @ObservationIgnored private let taken: TakenDownModel
     @ObservationIgnored private lazy var levels = UserLevelModel(cx) { [weak self] in
         guard let self, showsPage, blocks.open else { return nil }

@@ -26,7 +26,7 @@ public struct LevelingService: Sendable {
     public static let columns = "did,handle,xp,equipped_badge"
     private static let view = "trackerapp_levels"
     /// The leaderboard's own view, which leaves out accounts a moderator
-    /// keeps off the feeds (sql/038, web D-64); on an index without it, the
+    /// keeps off the feeds (sql/038, web D-65); on an index without it, the
     /// levels view.
     static let leaderboard = "trackerapp_xp_leaderboard"
 

@@ -64,7 +64,7 @@ struct ChallengeServiceTests {
             StandingRow(participantDid: "did:plc:c", daysLogged: 1, rankBy: "days"),
             StandingRow(participantDid: "did:plc:d", total: 120, daysLogged: 3, rankBy: "total"),
         ])
-        // The view of sql/038 first (web D-64); the older name where an index
+        // The view of sql/038 first (web D-65); the older name where an index
         // has none is `ModeratedViewsTests`'.
         #expect(net.urls == ["https://db.example/rest/v1/trackerapp_challenge_standings"
                              + "?select=participant_did%2Cparticipant_handle%2Ctotal%2Cdays_logged%2Crank_by"

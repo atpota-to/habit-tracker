@@ -72,7 +72,7 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
-- **Moderators' controls (web D-64, `port/28`, C-325 to C-329), on 1 January 2027, in a cloud
+- **Moderators' controls (web D-65, `port/28`, C-325 to C-329), on 1 January 2027, in a cloud
   session with no Mac**: an account the server names can hide a record for everyone, keep an
   account off feeds or stop showing it, from the menus that carry Report and from a Moderation
   page in Settings, and nobody is told. Carried twice that day: as first written, then again
@@ -149,7 +149,7 @@ there, the page said "Sign-in was cancelled. Try again when you’re ready."
 app**: that is the first thing to do in the TestFlight build, or before it on a
 simulator.
 
-**A moderator's controls were written on 1 January 2027, on Linux (web D-64,
+**A moderator's controls were written on 1 January 2027, on Linux (web D-65,
 `port/28-moderation.md`), and the app has not been compiled since.** The
 package builds and its tests pass there; every app file touched or added
 was parsed (`swiftc -frontend -parse`), which proves only that it is Swift.
@@ -779,7 +779,7 @@ give `scripts/preview/shoot.mjs` the same route, variant and moment (it needs
 | `port/25-health-opt-in.md` | I-12 decided: the Apple Health opt-in flow; where figures go, sensitive types, every entry point and its exact copy, the consent gate (`HealthGate`) and device file, App Review, privacy label and manifest |
 | `port/26-health-history.md` | How far back Apple Health fills a tracker in, and which past workouts: the step, what is kept, reading and copying years; amends 20 and 25; settles I-105 |
 | `port/27-bluesky-graph.md` | Your Bluesky follows and blocks counted here, live (web D-36): the rules, the reads, the store, the screens and their exact words; amends 01, 02, 03, 06, 11 and 13 |
-| `port/28-moderation.md` | What a moderator can do (web D-64): the pure model and its fixture, the session's capability, the probe, the queue and the actions, the five reads that ask a new view first, the page gate, the menus' items, the confirm, the Moderation page, the preview flags; amends 02, 03, 06, 11, 12 and 13 |
+| `port/28-moderation.md` | What a moderator can do (web D-65): the pure model and its fixture, the session's capability, the probe, the queue and the actions, the five reads that ask a new view first, the page gate, the menus' items, the confirm, the Moderation page, the preview flags; amends 02, 03, 06, 11, 12 and 13 |
 
 Beside them: [app-review.md](app-review.md) (the review notes, the privacy
 label, the lines the policy needs, the release build) and
@@ -2217,7 +2217,7 @@ clean-up is its row of the account-change hub (C-129).
   and 24 §10.4's eight sandbox steps, logged here. After F7.3; needs S0.7
   deployed and N6.5.
 
-- [ ] **F7.5** Moderators' controls (web D-64; `port/28-moderation.md`, 00's
+- [ ] **F7.5** Moderators' controls (web D-65; `port/28-moderation.md`, 00's
   C-325 to C-329). **Written on 1 January 2027 on Linux, and again after
   the web's review that day; not built.**
   TrackerKit is done and tested there: `Moderator` (held to
@@ -4124,8 +4124,8 @@ What the research could not confirm without Xcode, and what the build found:
     yourself now, and the settings rows are on Settings alone.
   - Not carried: I-166 is the owner's question. No Swift changed; the three exporters were run and wrote nothing.
   - The next free numbers: C-325 and I-167 (I-162 to I-165 are the open branches' to take).
-- 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-64, plan Phase 38: this is
-  P38.3; `port/28-moderation.md`, new; 00's C-325 to C-329). **Only TrackerKit was built and tested. The app
+- 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-65, plan Phase 39: this is
+  P39.3; `port/28-moderation.md`, new; 00's C-325 to C-329). **Only TrackerKit was built and tested. The app
   was only parsed: it has not been built, run or seen with any of this.** Written in two passes the same day,
   the second after the web's review changed the web and `sql/038` under it.
   - TrackerKit, new: `Util/Social/Moderator.swift` (the port of `src/utils/moderator.js`, every word) and
@@ -4203,4 +4203,4 @@ What the research could not confirm without Xcode, and what the build found:
     `moderator.json` gained those rows (another app's records among what may be moderated, hidden and titled, and
     `feedback`), `ModeratorTests` a test. The queue's sheet says the one line under its choices
     (`ModerationView`, parsed only). Over that merge: **6,363 tests in 526 suites, the same 34 issues**.
-  - The next free numbers: C-330 and I-167. `main` took C-311 to C-324 and I-147 to I-166 while this was written, and D-49 to D-63 on the web, so what is here was renumbered before `main` was merged in again, eleven times in all: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, then C-322 to C-326, then C-323 to C-327, and are C-325 to C-329 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58), then D-54 (with §10.59, §10.60 and §10.61 in turn), then D-55 (Phase 29, §10.62), then D-59 (Phase 33, §10.66), then D-61 (Phase 35, §10.71); it is D-64, Phase 38 and §10.74 now, and its migration, written as `sql/036`, is `sql/038`. No question was added.
+  - The next free numbers: C-330 and I-167. `main` took C-311 to C-324 and I-147 to I-166 while this was written, and D-49 to D-64 on the web, so what is here was renumbered before `main` was merged in again, twelve times in all: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, then C-322 to C-326, then C-323 to C-327, and are C-325 to C-329 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58), then D-54 (with §10.59, §10.60 and §10.61 in turn), then D-55 (Phase 29, §10.62), then D-59 (Phase 33, §10.66), then D-61 (Phase 35, §10.71), then D-64 (Phase 38, §10.74); it is D-65, Phase 39 and §10.75 now, and its migration, written as `sql/036`, is `sql/038`. No question was added.

@@ -48,7 +48,7 @@
 // checked outright: buildAppView refuses to start without it.
 //
 // `moderation` (shoot.mjs --moderator, --moderated; moderation.mjs) is what
-// moderators have done (D-64, sql/038): the rows a stopped account or a
+// moderators have done (D-65, sql/038): the rows a stopped account or a
 // hidden record reaches are left out of every table and view, an account
 // kept off the feeds out of the feeds' views, and rpc trackerapp_moderated
 // answers what it is asked about. Without it nothing is taken down, and the
@@ -433,7 +433,7 @@ export function computeViews(tables, social) {
     trackerapp_referrals: referrals,
     trackerapp_challenge_leaderboard: leaderboard,
     trackerapp_levels: levels,
-    // sql/038 (D-64): the views beside those, which differ from them only by
+    // sql/038 (D-65): the views beside those, which differ from them only by
     // who a moderator keeps off the feeds or took down. With nobody
     // moderated each is the one it stands beside; buildAppView's
     // `moderation` filters both at read time (moderation.mjs#moderatedRows).

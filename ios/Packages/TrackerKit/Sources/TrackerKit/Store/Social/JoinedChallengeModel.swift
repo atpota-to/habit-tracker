@@ -16,7 +16,7 @@ import Observation
     @ObservationIgnored private let cx: SocialContext
     @ObservationIgnored private let watch = SocialWatch()
     /// One a moderator hid, or whose maker isn't shown, is never the one
-    /// picked (web D-64, `useTakenDown`).
+    /// picked (web D-65, `useTakenDown`).
     @ObservationIgnored private var taken: TakenDownList?
 
     public init(_ cx: SocialContext, trackers: Set<String>? = nil) {

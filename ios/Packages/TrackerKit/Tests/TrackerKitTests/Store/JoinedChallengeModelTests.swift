@@ -60,7 +60,7 @@ private let me = StoreVectors.me, mira = "did:plc:mira"
     }
 
     /// One a moderator hid is never the one on Home's rail or the check-in's
-    /// summary, however soon it ends (web D-64, `useJoinedChallenge`).
+    /// summary, however soon it ends (web D-65, `useJoinedChallenge`).
     @Test func oneAModeratorTookDownIsNeverPicked() async throws {
         let social = try await SocialWorld(), clock = social.world.clock
         let hidden = Self.uri(mira, "3kc1"), later = Self.uri(mira, "3kc2")

@@ -83,7 +83,7 @@ import TrackerKit
             referrerName: invite?.referrer == referrer ? invite?.name ?? "" : "", legal: legal)
     }
 
-    /// A moderator's queue, for its row (web D-64): the reports waiting, once
+    /// A moderator's queue, for its row (web D-65): the reports waiting, once
     /// read. nil for everyone else, who has no row.
     private var moderation: SettingsRows.Staff? {
         guard ModeratorHandle.isModerator(auth: parts.auth, backendConfigured: parts.config?.backendURL != nil), let did = parts.store.did,

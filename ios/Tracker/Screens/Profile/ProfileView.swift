@@ -171,7 +171,7 @@ struct BlockedProfile: View {
 
     var body: some View {
         if page.blocks.down {
-            // A moderator stopped showing the account (web D-64).
+            // A moderator stopped showing the account (web D-65).
             TakenDownView(noun: "profile", target: page.takenTarget, stopped: true)
         } else {
             pair

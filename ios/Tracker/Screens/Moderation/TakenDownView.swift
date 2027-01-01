@@ -1,6 +1,6 @@
 // What stands in a page's place once a moderator took it down
 // (docs/ios/port/28-moderation.md §5; `src/screens/moderation/TakenDown.jsx`;
-// web D-64): that it isn't available and why, in one line, the same for
+// web D-65): that it isn't available and why, in one line, the same for
 // everyone but its owner, who is shown their own things as ever and isn't
 // told. A moderator gets the button that undoes it, and a page may put a
 // button of its own beside it (`extra`: a challenge someone joined has

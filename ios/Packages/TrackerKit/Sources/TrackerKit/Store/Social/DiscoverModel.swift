@@ -132,7 +132,7 @@ import Observation
     public var items: [DiscoveryRow] {
         let me = cx.store.did, both = blocks.both
         let rows = held.items.filter { !$0.uri.isEmpty && $0.did != me && !both.contains($0.did) && FriendsProfile.matchesKind($0, kind: kind) }
-        // A moderator's own actions leave the list as they are done (web D-64).
+        // A moderator's own actions leave the list as they are done (web D-65).
         return Moderator.trackersShown(rows, cx.staffIndex)
     }
 

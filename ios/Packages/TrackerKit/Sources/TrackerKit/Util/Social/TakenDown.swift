@@ -1,6 +1,6 @@
 // What a page is told of a moderator's actions (docs/ios/port/28-moderation.md
 // §5; `src/hooks/useModerated.js`, `src/screens/moderation/TakenDown.jsx`; web
-// D-64): whether its account is no longer shown or one of its records is
+// D-65): whether its account is no longer shown or one of its records is
 // hidden, and the words that stand in its place. `ModeratedReads` asks the
 // index; `TakenDownModel` does it for one page.
 
