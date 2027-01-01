@@ -291,7 +291,7 @@ Flags
                        no-follows (with --social: the account follows nobody here, and
                        on Bluesky only someone who isn't here, D-56: Friends' empty
                        Following feed says so),
-                       tiles (the board's tiles as the account has picked them, D-57: every
+                       tiles (the board's tiles as the account has picked them, D-58: every
                        picture on a tracker that doesn't start with it; with pace, its Books,
                        Films and Sketchbook too),
                        only:<names> (the account keeps only the trackers named, joined

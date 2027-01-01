@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * check-tile-views — how a tracker's tile on the board is drawn (D-57; spec
- * §6 "Trackers, board", §10.64).
+ * check-tile-views — how a tracker's tile on the board is drawn (D-58; spec
+ * §6 "Trackers, board", §10.65).
  *
  *   src/utils/boardTiles.js   which tile a tracker starts with: a goal that
  *                             adds up over longer than a week draws its

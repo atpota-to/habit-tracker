@@ -4,8 +4,13 @@
 //
 //   1. What it counts: one of your trackers (its kind, settings and icon
 //      become everyone's template: utils/challenge.js#templateFromTracker) or
-//      something new (an amount, a count, yes or no, time, entries).
-//   2. The rules: how it is won (the most, a target, every day), the name and
+//      something new, every kind New tracker has but a game (D-57). An amount,
+//      a count, yes or no, time and entries take a unit at most; the others
+//      (a rating, a workout, a form, a project, Books, Films, another app's
+//      records) are set up with New tracker's own editors over a draft of
+//      their own (utils/challengeMake.js).
+//   2. The rules: what a form or a workout is raced on (its distance, its
+//      rows…), how it is won (the most, a target, every day), the name and
 //      the dates.
 //   3. Who it is for: a public challenge, or a private group (a space, only
 //      where spaces work: an existing group of yours or a new one), the
@@ -28,9 +33,10 @@
 // field's error, or a line under How it's won) and focuses it, and the foot
 // says the same words (utils/groups.js#draftProblem).
 //
-// Taking part binds the tracker it was built from only where it can count as
-// it is (the same repo, and public for a public challenge: D-3); otherwise a
-// new tracker set up the same way counts (bindsAsIs, takePartWords). A
+// Taking part counts it with a tracker of yours that can, or a new one
+// (utils/groups.js#countModel, as the Join sheet offers them): the one it was
+// built from where it can count as it is, and for a group one of your public
+// trackers can (D-57). The choice is there only when there is one. A
 // tracker in a private space is marked as one, and when its setup would
 // leave the space (a public challenge, another group) the privacy sentence
 // says so (setupLeaves).
@@ -42,7 +48,7 @@
 // there is no Unit to pick and no precision, and the target is typed in the
 // maker's unit (utils/groups.js#metricTarget, goalForWin). A unit typed under
 // Something else that the app knows is offered as one, never applied.
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import {
   AlertIcon,
@@ -81,30 +87,35 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { groupMaker, unfinished } from '../../utils/groupMaking.js'
 import { newGroupWhy, stoppedGroup } from '../../utils/spacesView.js'
-import { sameRepo } from '../../utils/spaceUri.js'
 import { trackersFullWords } from '../../utils/limits.js'
 import { viewerLocale } from '../../utils/format.js'
+import { builtFrom, editedMake, makeFor, makeProblem } from '../../utils/challengeMake.js'
 import { kindById, kindOf, precisionOptions } from '../../utils/trackerForm.js'
 import { inputMethodOf, substrateOf } from '../../constants/kinds.js'
 import { DIMENSIONS, recogniseUnit } from '../../utils/units.js'
+import { SportGrid } from '../create/Steps.jsx'
 import { MEASURE_OPTIONS, measureOfferWords } from '../tracker/settings/FieldsEditor.jsx'
+import { KindConfig, UnitPrecision } from '../tracker/settings/InputFields.jsx'
 import { figureUnit, isMeasured } from '../../utils/figures.js'
 import { isWorkout, sportOf } from '../../utils/workout.js'
 import {
   SCRATCH_KINDS,
-  bindsAsIs,
   challengeColor,
   challengeFields,
   colorTrackerFor,
+  countChoices,
+  countModel,
+  draftCount,
   draftProblem,
   draftRule,
+  draftSource,
   emptyDraft,
   groupChoices,
   metricOf,
   metricTarget,
+  scratchKind,
   setupLeaves,
   sourceTrackers,
-  takePartWords,
   targetKind,
   winOptions,
 } from '../../utils/groups.js'
@@ -138,10 +149,15 @@ const STEPS = [
 const TITLES = { what: 'What will it count?', rules: 'How does it work?', who: 'Who’s it for?' }
 const NEXT = { what: 'Next: the rules', rules: 'Next: who it’s for' }
 
+// What it counts changed: how it's won and what it's counted with are asked again.
+const START_OVER = { count: null, win: null, target: '', countWith: null }
+
 // What a tracker is, in the words New tracker uses (spec 2.6: never a substrate): "An amount · km", "… · A private space".
 // A workout (D-28) is its own kind, in its distance's unit ("A workout · km", a swim's "m").
+// One that fills itself in says so ("From another app · plays"), Books and Films where they are kept (D-31).
 function sourceWords(t) {
-  const kind = kindById(kindOf({ substrate: substrateOf(t), inputMethod: inputMethodOf(t), config: { entryMode: t.value?.entryMode } }))
+  const kind = kindById(kindOf({ substrate: substrateOf(t), inputMethod: inputMethodOf(t), connection: t.value?.connection, config: { entryMode: t.value?.entryMode } }))
+  if (kind?.library) return kind.sub
   // A measured one in the unit you read it in ("mi"), never its stored base.
   const unit = isMeasured(t) ? figureUnit(t) : isWorkout(t) ? workoutUnit(t) : String(t.value?.unit || '').trim()
   return [kind?.title, unit, spaceOf(t) ? 'A private space' : ''].filter(Boolean).join(' · ') || undefined
@@ -161,9 +177,46 @@ function Precision({ value, onChange }) {
   )
 }
 
-function WhatStep({ draft, patch, trackers }) {
+// A kind with a setup of its own, edited with New tracker's editors. `form` is
+// the shape they take, `shared` what a challenge leaves out of them.
+const NO_KEYS = new Set()
+
+function MakeFields({ make, onMake, tried, phone, online, fieldRef }) {
+  const box = useRef(null)
+  // A problem with it puts focus on the first thing to fill in or pick.
+  useImperativeHandle(fieldRef, () => ({ focus: () => box.current?.querySelector('input:not([disabled]), textarea, select, button')?.focus() }), [])
+  const k = kindOf(make)
+  // Its first control shows as it appears, under a grid of twelve (New tracker's sports do the same).
+  useEffect(() => {
+    box.current?.firstElementChild?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [k])
+  const setDraft = (next) => onMake((m) => editedMake(m, typeof next === 'function' ? next(m) : next))
+  const form = {
+    draft: make,
+    setDraft,
+    patch: (p) => setDraft((d) => ({ ...d, ...p })),
+    patchConfig: (p) => setDraft((d) => ({ ...d, config: { ...d.config, ...p } })),
+    locks: null,
+    mode: 'create',
+    storedKeys: NO_KEYS,
+    storedRollupKeys: NO_KEYS,
+    online,
+    shared: true,
+    tried,
+    surface: phone ? 'page' : 'canvas',
+  }
+  return (
+    <div ref={box} className={s.make}>
+      {k === 'workout' && <SportGrid c={{ draft: make, setDraft }} />}
+      {(k !== 'workout' || make.config?.sport) && <KindConfig form={form} />}
+      {k === 'auto' && make.connection?.collection && <UnitPrecision form={form} />}
+    </div>
+  )
+}
+
+function WhatStep({ draft, patch, onMake, trackers, tried, phone, online, makeRef }) {
   const sources = sourceTrackers(trackers)
-  const kind = SCRATCH_KINDS.find((k) => k.id === draft.kind)
+  const kind = scratchKind(draft.kind)
   // Only an amount measures (a count never does). A new measure moves the
   // target's unit, so the target starts again.
   const amount = kind?.inputMethod === 'value'
@@ -178,7 +231,7 @@ function WhatStep({ draft, patch, trackers }) {
   }
   return (
     <>
-      <ChoiceGroup legend="Start from" hideLegend value={draft.source} onChange={(v) => patch({ source: v, win: null, target: '' })}>
+      <ChoiceGroup legend="Start from" hideLegend value={draft.source} onChange={(v) => patch({ source: v, ...START_OVER })}>
         <ChoiceCard
           value="tracker"
           title="One of my trackers"
@@ -191,7 +244,7 @@ function WhatStep({ draft, patch, trackers }) {
         <ChoiceGroup
           legend="Which tracker"
           value={draft.trackerUri}
-          onChange={(uri) => patch({ trackerUri: uri, win: null, target: '' })}
+          onChange={(uri) => patch({ trackerUri: uri, ...START_OVER })}
         >
           {sources.map((t) => (
             <ChoiceCard
@@ -207,12 +260,13 @@ function WhatStep({ draft, patch, trackers }) {
       )}
       {draft.source === 'scratch' && (
         <>
-          <ChoiceGroup legend="It counts" layout="grid" value={draft.kind} onChange={(k) => patch({ kind: k, win: null, target: '' })} className={s.kinds}>
+          <ChoiceGroup legend="It counts" layout="grid" value={draft.kind} onChange={(k) => patch({ kind: k, make: makeFor(k), ...START_OVER })} className={s.kinds}>
             {SCRATCH_KINDS.map((k) => {
               const Glyph = Icons[k.icon] || Icons.amount
               return <ChoiceCard key={k.id} value={k.id} layout="tile" title={k.title} description={k.sub} icon={<Glyph size={22} />} />
             })}
           </ChoiceGroup>
+          {draft.make && <MakeFields make={draft.make} onMake={onMake} tried={tried} phone={phone} online={online} fieldRef={makeRef} />}
           {amount && (
             <div>
               <Select ref={measuresRef} label="Measures" lead="Measures" look="outline" value={measures || ''} options={MEASURE_OPTIONS} onChange={measure} />
@@ -237,8 +291,9 @@ function WhatStep({ draft, patch, trackers }) {
   )
 }
 
-function RulesStep({ draft, patch, metric, problem, refs }) {
+function RulesStep({ draft, patch, source, metric, problem, refs }) {
   const uid = useId()
+  const counts = countChoices(source)
   const wins = winOptions(metric)
   const tk = targetKind(metric)
   // A measured amount is typed in your unit ("km" or "mi") and stored in the base.
@@ -249,6 +304,11 @@ function RulesStep({ draft, patch, metric, problem, refs }) {
   const winErrorId = `${uid}-win-e`
   return (
     <>
+      {counts.length > 1 && (
+        <div>
+          <Select label="Counts" lead="Counts" look="outline" value={draftCount(draft, source)} options={counts} onChange={(count) => patch({ count, target: '' })} />
+        </div>
+      )}
       {wins.length > 0 ? (
         <div className={s.labelled}>
           <p className={s.whereLine} aria-hidden="true">
@@ -306,13 +366,15 @@ function RulesStep({ draft, patch, metric, problem, refs }) {
   )
 }
 
-function WhoStep({ draft, patch, full, spaces, tracker, myGroups, problem, groupRef, inside, stopped }) {
+function WhoStep({ draft, patch, full, counting, spaces, tracker, myGroups, problem, refs, inside, stopped }) {
   const group = draft.where === 'group'
   const atgrp = group && myGroups.some((g) => g.uri === draft.group && g.atgrp)
-  const take = takePartWords(tracker, draft, spaceOf)
   const leaves = setupLeaves(tracker, draft, spaceOf)
   const setupName = tracker?.value?.name || 'your tracker'
   const groupError = problem?.field === 'group' ? problem.message : undefined
+  // Nothing of yours can count it, and there is no room for a new one (D-43).
+  const noWay = !!full && !counting.options.length
+  const taking = draft.takePart && !noWay
   // Who is in the group already isn't asked for in it again.
   const isIn = (p) => inside.includes(p.did)
   return (
@@ -339,7 +401,7 @@ function WhoStep({ draft, patch, full, spaces, tracker, myGroups, problem, group
                 )}
                 {!draft.group && (
                   <Field
-                    ref={groupRef}
+                    ref={refs.group}
                     label="Group name"
                     value={draft.groupName}
                     maxLength={100}
@@ -378,20 +440,40 @@ function WhoStep({ draft, patch, full, spaces, tracker, myGroups, problem, group
           hint={group ? 'They become members of the group.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
         />
       )}
-      <Checkbox label={take.label} description={full || (draft.takePart && take.description) || undefined} checked={draft.takePart && !full} disabled={!!full} onChange={(e) => patch({ takePart: e.target.checked })} />
+      <Checkbox
+        label={counting.options.length ? 'Take part' : 'Take part with a tracker set up for it'}
+        description={noWay ? full : (taking && !counting.options.length && counting.copyNote) || undefined}
+        checked={taking}
+        disabled={noWay}
+        onChange={(e) => patch({ takePart: e.target.checked })}
+      />
+      {taking && counting.options.length > 0 && (
+        <ChoiceGroup legend="Count it with" value={counting.value} onChange={(countWith) => patch({ countWith })}>
+          {counting.options.map((o, i) => (
+            <ChoiceCard
+              key={o.value}
+              ref={i === 0 ? refs.countWith : undefined}
+              value={o.value}
+              title={o.label}
+              description={o.note || undefined}
+              disabled={o.disabled}
+              color={o.tracker ? colorIdOf(o.tracker) : undefined}
+              icon={o.tracker ? <TrackerGlyph tracker={o.tracker} size={13} /> : undefined}
+            />
+          ))}
+        </ChoiceGroup>
+      )}
     </>
   )
 }
 
-function Preview({ draft, trackers }) {
+function Preview({ draft, trackers, counted }) {
   const fields = challengeFields(draft, { trackers, locale: viewerLocale() })
-  const tracker = draft.source === 'tracker' ? trackers.find((t) => t.uri === draft.trackerUri) : null
-  // The glyph is the tracker you'll count it with: the one it was built from
-  // when that one counts as it is (as making it binds it), else none, so a
+  const tracker = draft.source === 'tracker' ? draftSource(draft, trackers) : null
+  // The glyph is the tracker you'll count it with (`counted`), else none, so a
   // streak wears what its own setup makes (ChallengeIcon), which is what
   // taking part with a new tracker set up for it gets, and what Groups shows
   // when you don't take part.
-  const counted = draft.takePart && tracker && bindsAsIs(tracker, draft, spaceOf) ? tracker : null
   const rule = draftRule(draft, { trackers, locale: viewerLocale() })
   const name = String(draft.name || '').trim()
   return (
@@ -420,18 +502,21 @@ export default function NewChallenge() {
   const phone = useIsMobile()
   const now = useMinute()
   const titleId = useId()
-  const refs = { win: useRef(null), target: useRef(null), name: useRef(null), start: useRef(null), end: useRef(null), group: useRef(null) }
+  const refs = { make: useRef(null), win: useRef(null), target: useRef(null), name: useRef(null), start: useRef(null), end: useRef(null), group: useRef(null), countWith: useRef(null) }
   const { session } = useAuth()
   const { trackers, room } = useTrackers()
   const spaces = useSpaces()
   const online = useOnline()
   const cameFromApp = useRef(isPushed(location))
   // From a group's page: start in that group. From a profile: with them invited.
-  const [draft, setDraft] = useState(() => {
+  const [held, setDraft] = useState(() => {
     const d = { ...emptyDraft(new Date()), invitees: seedInvitees(location.state?.invite, session?.did || null) }
     const g = location.state?.group
     return typeof g === 'string' && g ? { ...d, where: 'group', group: g } : d
   })
+  // What a kind with its own setup makes, worked out once per edit (`built`).
+  const built = useMemo(() => builtFrom(held.make), [held.make])
+  const draft = useMemo(() => ({ ...held, built }), [held, built])
   const [step, setStep] = useState('what')
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -463,6 +548,20 @@ export default function NewChallenge() {
     },
     [maker],
   )
+  // An edit to what a kind sets up. Books or Films picked from your other apps
+  // is that kind, and what it is won on starts again with it.
+  const onMake = useCallback(
+    (fn) => {
+      maker.edited()
+      setDraft((d) => {
+        const make = fn(d.make)
+        if (make === d.make) return d
+        const kind = scratchKind(kindOf(make)) ? kindOf(make) : d.kind
+        return { ...d, make, kind, ...(kind !== d.kind ? START_OVER : {}) }
+      })
+    },
+    [maker],
+  )
   // A new step starts unmarked, unless Create sent you back to a problem on it.
   const keepTried = useRef(false)
   const focusField = useRef(null)
@@ -476,7 +575,8 @@ export default function NewChallenge() {
   }, [step])
 
   const metric = metricOf(draft, trackers)
-  const tracker = draft.source === 'tracker' ? trackers.find((t) => t.uri === draft.trackerUri) || null : null
+  const source = draftSource(draft, trackers)
+  const tracker = draft.source === 'tracker' ? source : null
   // Your friends groups, then the Atmosphere Groups you're in that have a
   // tracker space (docs/GROUPS.md): a challenge there is for every member.
   const atgroups = useGroupStore()
@@ -534,8 +634,10 @@ export default function NewChallenge() {
     }
   }
 
-  // Taking part in your own needs a tracker, and there is no room for a new one (D-43).
-  const full = room.trackers === 0 && !bindsAsIs(tracker, draft, spaceOf) ? trackersFullWords(room) : ''
+  // What you can count it with: a new tracker for your own needs room for one (D-43).
+  const full = room.trackers === 0 ? trackersFullWords(room) : ''
+  const counting = countModel(draft, { trackers, myDid: session?.did || null, locale: viewerLocale(), spaceOf, full })
+  const counted = draft.takePart ? counting.tracker : null
 
   const create = async () => {
     setBusy(true)
@@ -563,9 +665,9 @@ export default function NewChallenge() {
       const fields = challengeFields(draft, { trackers, myDid: session?.did || null, locale: viewerLocale() })
       const challenge = await createChallenge(fields, { space })
       if (!challenge) return
-      if (draft.takePart && !full) {
-        if (tracker && bindsAsIs(tracker, draft, spaceOf) && sameRepo(tracker.uri, challenge.uri)) {
-          await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate: fields.substrate, joinedVia: 'bind', displayName })
+      if (draft.takePart && counting.value) {
+        if (counted) {
+          await joinChallenge({ challengeUri: challenge.uri, trackerUri: counted.uri, substrate: fields.substrate, joinedVia: 'bind', displayName })
         } else {
           // The copy wears the colour the challenge shows, so it looks the same once you're in.
           const color = challengeColor(challenge, colorTrackerFor(challenge, null, trackers, spaceOf))
@@ -584,7 +686,7 @@ export default function NewChallenge() {
   const moveTo = (id) => stepTransition(STEPS.findIndex((x) => x.id === id) < index ? 'back' : 'forward', () => setStep(id))
 
   // The last step checks everything before it makes anything.
-  const problem = draftProblem(draft, { trackers, now, step: step === 'who' ? 'all' : step, locale: viewerLocale() })
+  const problem = draftProblem(draft, { trackers, now, step: step === 'who' ? 'all' : step, locale: viewerLocale(), makeProblem: makeProblem(draft.make), counting })
   const blocker = problem?.message || ''
   const shown = tried ? problem : null
   const onSubmit = (e) => {
@@ -610,7 +712,7 @@ export default function NewChallenge() {
     value:
       i < index
         ? st.id === 'what'
-          ? tracker?.value?.name || SCRATCH_KINDS.find((k) => k.id === draft.kind)?.title
+          ? tracker?.value?.name || sportOf(metric)?.name || scratchKind(draft.kind)?.title
           : st.id === 'rules'
             ? draftRule(draft, { trackers, locale: viewerLocale() })
             : undefined
@@ -699,7 +801,7 @@ export default function NewChallenge() {
               </div>
             </ScrollFoot>
           </div>
-          {!phone && <Preview draft={draft} trackers={trackers} />}
+          {!phone && <Preview draft={draft} trackers={trackers} counted={counted} />}
         </div>
       </FocusScreen>
     )
@@ -725,9 +827,9 @@ export default function NewChallenge() {
             <h1 id={titleId} className={s.title}>
               {TITLES[step]}
             </h1>
-            {step === 'what' && <WhatStep draft={draft} patch={patch} trackers={trackers} />}
-            {step === 'rules' && <RulesStep draft={draft} patch={patch} metric={metric} problem={shown} refs={refs} />}
-            {step === 'who' && <WhoStep draft={draft} patch={patch} full={full} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} groupRef={refs.group} inside={isInNewGroup && half ? making.inside : []} stopped={stopped} />}
+            {step === 'what' && <WhatStep draft={draft} patch={patch} onMake={onMake} trackers={trackers} tried={tried} phone={phone} online={online} makeRef={refs.make} />}
+            {step === 'rules' && <RulesStep draft={draft} patch={patch} source={source} metric={metric} problem={shown} refs={refs} />}
+            {step === 'who' && <WhoStep draft={draft} patch={patch} full={full} counting={counting} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} refs={refs} inside={isInNewGroup && half ? making.inside : []} stopped={stopped} />}
           </div>
           {/* On each step, while a lot is hidden under it, an arrow says so. */}
           <ScrollFoot className={s.foot} hint={step}>
@@ -748,7 +850,7 @@ export default function NewChallenge() {
             </div>
           </ScrollFoot>
         </form>
-        {!phone && <Preview draft={draft} trackers={trackers} />}
+        {!phone && <Preview draft={draft} trackers={trackers} counted={counted} />}
       </div>
       <ResponsiveSheet
         open={guard.state === 'blocked'}

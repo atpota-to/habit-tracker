@@ -1,4 +1,4 @@
-// How one tracker's tile is drawn on the board (D-57; spec §10.64): every
+// How one tracker's tile is drawn on the board (D-58; spec §10.65): every
 // picture it can be, each the tile itself over the tracker's own days
 // (utils/tileViews.js#tileViewOptions), the one it starts with first. A radio
 // group: choosing applies at once, to the board behind too, and Done, Esc or

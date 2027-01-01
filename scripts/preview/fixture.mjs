@@ -274,7 +274,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //   colours       seven trackers in colours of their own, a near-white and
 //                 a near-black among them, and one with no emoji, which
 //                 wears its stand-in (D-37, P14)
-//   tiles         the board's tiles as Alex has picked them (D-57): each
+//   tiles         the board's tiles as Alex has picked them (D-58): each
 //                 picture on a tracker that doesn't start with it. With pace
 //                 its Books, Films and Sketchbook have a pick too
 //   only:<names>  the account keeps only the trackers named, joined by "+"
@@ -2684,7 +2684,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
 
   // ========================================================== tiles only
-  // D-57: how each tile is drawn, as its owner picked it on the board
+  // D-58: how each tile is drawn, as its owner picked it on the board
   // (src/utils/tileViews.js#TILE_VIEWS), every picture at least once.
   if (has('tiles')) {
     const DRAWN = { Run: 'calendar', Water: 'week', Stretch: 'calendar', Mood: 'year', Strength: 'year', Meditate: 'figure', Weight: 'year', Reading: 'week', 'Garden log': 'week', 'Kitchen reno': 'progress', Books: 'year', Films: 'week', Sketchbook: 'progress' }

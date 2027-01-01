@@ -3834,6 +3834,15 @@ What the research could not confirm without Xcode, and what the build found:
     to look at on a Mac is item 9 of [Next session](#next-session-start-here).
   - The next free numbers, with what `main` had taken meanwhile (I-151, This year; I-152, Home with none to log by hand):
     C-321 and I-153.
+- 2027-01-01 (Linux cloud session, no Xcode), a challenge from a tracker that fills itself in (carried from the web,
+  the same day):
+  - `Groups.sourceTrackers` no longer leaves out connected number trackers, so Books, Films and From another app can
+    start a challenge, as they could always join one. `Groups.sourceNote` says under the picked one that anyone who
+    joins with a new tracker logs it by hand, `takePartWords` says the same of your own copy, `sourceWords` names
+    where Books and Films are kept, and `actionWords` leaves "Add a book" and "Log a film" as they are. 06 and 13 have
+    the words.
+  - Checked on Linux: TrackerKit's suites for groups and New challenge. No app file changed, and nothing was seen on
+    a Mac.
 - 2027-01-01 (Linux cloud session, no Xcode), who can see a check-in on first run's last step:
   - The owner, from a phone shot of the web's step with Books alone: it said check-ins are public though no check-in
     was made, and Books' menu had two words with no reason. The app had both faults.
@@ -3917,3 +3926,12 @@ What the research could not confirm without Xcode, and what the build found:
   - The next free numbers, with what `main` had taken meanwhile (C-320 and C-321; I-152, Home with none to log by
     hand; I-153, first run's check-in row; I-154, a card that leaves the feed; I-155, how precise a tracker is;
     C-322 and I-156, full access without paying): C-323 and I-158.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's challenges of nearly any kind (web D-57, web plan Phase 31):
+  - Not carried (I-158): the twelve kinds, Count it with, and a joiner's new tracker that fills itself in.
+    `00-conventions.md`'s front matter says what a challenge made that way on the web does in the app.
+  - Carried: `PreviewAppView` computes the public board as `sql/036` does (averages, a form's rows or one column, a
+    project's steps, and `measure`). `export-trackerkit-data.mjs` wrote `preview-worlds-london.json`,
+    `preview-worlds-new-york.json`, `models-fixture.json` and `fixture-catalogues.json`.
+    `ChallengeTemplate.connection` reads the lexicon's new key, so a template keeps it; nothing acts on it.
+  - Checked on Linux: TrackerKit's whole suite. Nothing was seen on a Mac.
+  - The next free numbers: C-323 and I-159.

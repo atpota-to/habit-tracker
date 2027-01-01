@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-158; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-159; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -33,8 +33,9 @@ the web's Home with trackers and none to log day by day, I-153 that
 of the web's first run asking who can see a check-in, I-154 that of
 a card leaving the web's feed, I-155 that of how precise a measured
 tracker is on the web, I-156 that of the web's list of people with full
-access, I-157 that of the web's Friends and Bluesky follows and I-158
-that of picking how a tile is drawn there (all seventeen 2027-01-01).
+access, I-157 that of the web's Friends and Bluesky follows, I-158
+that of the web's challenges of nearly any kind and I-159 that of picking
+how a tile is drawn there (all eighteen 2027-01-01).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -736,8 +737,8 @@ fixtures hold. `scripts/check-friends.mjs` asserts the new rules.
 `export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
 Swift changed: the session was on Linux and compiled nothing.
 
-**How a tile is drawn (2027-01-01; web D-57, plan P31.1 and P31.2, web spec
-§10.64).** Not carried (I-158). On the web's board (1) a tile whose goal adds
+**How a tile is drawn (2027-01-01; web D-58, plan P32.1 and P32.2, web spec
+§10.65).** Not carried (I-159). On the web's board (1) a tile whose goal adds
 up over longer than a week (`boardTiles.js#outlastsWeek`: a total for the
 month or in all, one by a date, a monthly limit) starts as the goal's
 progress, kind `progress` with `chart: { value, max, mark? }`, where 12 §4.4
@@ -781,6 +782,26 @@ guard: `scale.js#numberFault`, asked by the store before it changes anything
 and by the queue (`refuseFigures`), for a fraction or a figure past 2^53, and a
 connected day past it left out. `trackerDraft.js#clamp6` truncates now, as the
 Swift did (05).
+
+**Challenges of nearly any kind (2027-01-01; web D-57, web plan Phase 31,
+web spec §10.64).** Not carried (I-158), but for the preview. What the specs
+quote that changed on the web: (1) New challenge's Something new has twelve
+kinds (13 §8 has the app's five), the seven new ones set up with New
+tracker's editors (`utils/challengeMake.js`, new), a Counts select for a form
+or a workout, and Count it with on the last step (`groups.js#countModel`);
+(2) the challenge lexicon's `#template` may carry a `connection`, which the
+app keeps (`ChallengeTemplate.connection`, 01) and doesn't act on: joining such
+a challenge with a new tracker makes a plain amount to log by hand, as it did; (3) in a group's challenge
+`compatibleTrackers` also gives your public trackers, and a member may be
+counting with one: the app's board has no rows for it, so that member shows
+no figure; (4) More has Count it with another tracker; (5) the join cards
+read `Your Run tracker` and `A new tracker for this`, and the refusal
+`A tracker in a private space can’t count for a challenge outside it.` where
+02 and `StoreTypes.swift` quote the older one; (6) `sql/036`'s board has one
+more column, `measure`, and rows for averages, forms, workouts and projects;
+the app asks for the columns it did, and reads such a board's totals in the
+unit it has. Carried: `PreviewAppView` computes the board as 036 does, held
+to the web's stand-in by `preview-worlds-*.json`.
 
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
@@ -3988,7 +4009,10 @@ with full access" at the end.
 **Raised by the web's Friends and Bluesky follows (2027-01-01): I-157**,
 under "Friends and Bluesky follows" at the end.
 
-**Raised by the web's tiles (2027-01-01): I-158**, under "How a tile is
+**Raised by the web's challenges of nearly any kind (2027-01-01): I-158**,
+under "Challenges of nearly any kind" at the end.
+
+**Raised by the web's tiles (2027-01-01): I-159**, under "How a tile is
 drawn" at the end.
 
 **Copy, identity, accounts**
@@ -5396,9 +5420,26 @@ drawn" at the end.
   and seen on a Mac; once it is, (b), so Friends offers the same people in
   both apps. Touches 03, 13, 27.
 
-**How a tile is drawn** (web D-57, plan P31.3, 2027-01-01)
+**Challenges of nearly any kind** (web D-57, web plan Phase 31, 2027-01-01)
 
-- **I-158 Picking how a tile is drawn.** On the web since 2027-01-01 (the
+- **I-158 More kinds of challenge, and which tracker counts.** On the web
+  since 2027-01-01 (the owner's ask): Start something together offers every
+  kind but a game, a challenge can say what it counts from another app so a
+  joiner's new tracker fills itself in, and you pick which of your trackers
+  counts, in a group your public ones too, changing it later from More. In
+  the app New challenge has the five kinds it had and the trackers of yours
+  that can start one; a challenge made on the web opens, and joins as the
+  front matter says. Options: (a) left so; (b) the port: `groups.js`'
+  draft and `challengeMake.js` into `Util/Social/Groups/` over the trackers'
+  own draft, `templateConnection` and the connected clone in the store,
+  `memberTrackers.js` for a group's board, and the editors New tracker has
+  on step 1; (c) first only what a web-made challenge needs: the connected
+  clone, and a member's public tracker on a group's board. **Default: (a)**
+  until a Mac session, then (c), then (b). Touches 01, 02, 06, 13.
+
+**How a tile is drawn** (web D-58, plan P32.3, 2027-01-01)
+
+- **I-159 Picking how a tile is drawn.** On the web since 2027-01-01 (the
   owner, from a phone shot of Films and Books at "0 of 24" over seven empty
   bars: "you should be able to edit what the default tracker visualization
   is"): a goal longer than a week starts as its progress, and Edit on the
@@ -5423,12 +5464,18 @@ drawn" at the end.
 
 ## Review notes
 
-**How a tile is drawn (2027-01-01; web D-57, plan P31.1 and P31.2).** The
+**How a tile is drawn (2027-01-01; web D-58, plan P32.1 and P32.2).** The
 front matter says what the web changed and that none of it is carried. §8:
-I-158 new. No Swift of the app or the core changed; `PreviewWorldTests` counts
+I-159 new. No Swift of the app or the core changed; `PreviewWorldTests` counts
 one sample world more, and the core's preview tests were run over it on Linux.
 The next free numbers are 323
-for a ruling and 159 for an owner question.
+for a ruling and 160 for an owner question.
+
+**Challenges of nearly any kind (2027-01-01; web D-57).** The front matter
+says what the web changed. Only the preview's index
+(`PreviewAppView.leaderboard`) and the template's `connection` property are carried; `export-trackerkit-data.mjs` was run and wrote
+four files. §8: I-158 new. The next free numbers are 323 for a ruling and 159
+for an owner question.
 
 **Bluesky follows from Friends, and a profile that isn't here yet
 (2027-01-01; web plan P29.1 to P29.3).** The front matter says what the web

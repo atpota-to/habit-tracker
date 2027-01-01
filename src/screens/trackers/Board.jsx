@@ -8,7 +8,7 @@
 // Board Select (`?board=<rkey>`): New board, Rename, Delete, and on a board
 // its charts as tiles with Add a chart and Arrange (screens/boards/).
 //
-// Edit (D-57; spec §10.64) turns the board's tiles into buttons, each opening
+// Edit (D-58; spec §10.65) turns the board's tiles into buttons, each opening
 // the pictures its tracker can be drawn as (TileSheet.jsx); Done, or Esc,
 // turns them back. It is the board's own tiles alone: a custom board's charts
 // are edited there, and last week always reads as days, so Edit goes back to

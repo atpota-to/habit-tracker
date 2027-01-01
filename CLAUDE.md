@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-57, all
+- `docs/design/decisions.md`: product decisions D-1 to D-58, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's and D-57's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's and D-58's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -197,7 +197,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `037` (no `036`): `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `037`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
@@ -214,7 +214,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   032's `trackerapp_account_dids` again: after any re-run of `028`, `031` or
   `032`, run `034` again). `032` is Bluesky follows and blocks, `033` the view the
   feeds read (one that adds a column to the entry table makes it again), `035`
-  the levels view under D-46's scoring, `037` full access without paying
+  the levels view under D-46's scoring, `036` the public challenge board for every
+  kind of challenge (D-57; not applied yet), `037` full access without paying
   (D-55; it makes 027's `trackerapp_supporters` and 028's
   `trackerapp_delete_account` again: after any re-run of `027_supporters_apple` or
   `028`, run `037` again). All objects live in a dedicated **`trackerapp` Postgres schema**
@@ -321,6 +322,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   gate's calls and limit, the backend's copy, the Caddyfile's and
   `env.example`'s lists), `check-groups` (its dates are en-GB's; a challenge's window inside one
   month runs again in processes started in en-US, ja-JP and fa-IR),
+  `check-challenge-board` (the public board, `sql/036` in PGlite, against the
+  app's own figures for every kind of challenge; says when it is skipped),
   `check-spaces` (also the space declarations' parity with
   `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
   to end, a form row's part and an area's folder part both; also an import's
@@ -515,7 +518,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `double-stop`, `journal`, `dashboards`, `connected`,
   `measured`, `metrics`, `colours` (seven trackers in colours of their own,
   a near-white and a near-black among them, and one with no emoji; D-37),
-  `tiles` (each picture of D-57 on a tracker that doesn't start with it; with
+  `tiles` (each picture of D-58 on a tracker that doesn't start with it; with
   `pace`, Books, Films and Sketchbook too),
   `private-fields` (brings metrics; needs `--spaces` or
   `--spaces off`), `areas` (with `--spaces`, Body's private part also lists
@@ -1163,6 +1166,8 @@ the web and the server, its lexicons published on 2027-01-01, no real host met y
 Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
 "Trends and Insights", below. Phase 27 is visits counted with Vercel Web
 Analytics (P27.1, D-52), on the web only: Privacy, "Visits are counted".
+Phase 31 is challenges of nearly any kind, counted with the trackers you have
+(P31.1 to P31.3, D-57), on the web only: "More kinds, and Count it with", below.
 Phase 28 is Trackers grouped by area until you choose (P28.1, P28.2, D-53),
 in both apps, the iOS one written on Linux.
 Phase 29 is the people you follow on Bluesky, from Friends, and a profile
@@ -1171,7 +1176,7 @@ follows from Friends", below.
 Phase 30 is full access without paying (P30.1 to P30.3, D-55), for a list admins
 keep and for Anisota's members: under "Supporters", below; `sql/037` waits for
 the owner.
-Phase 31 is how a tracker's tile on the board is drawn (P31.1, P31.2, D-57), on the
+Phase 32 is how a tracker's tile on the board is drawn (P32.1, P32.2, D-58), on the
 web only: Trackers, below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -1272,7 +1277,7 @@ nothing else keeps. `utils/boardGroups.js#groupFrom` and `groupQuery` are the
 one place that says which grouping an address names: only `checkin` is by
 check-in, so a plain address and the older `?group=folder` (`AREAS_PATH`)
 are by area. With no areas it is one group with no heading. **A tile's
-picture** (D-57, spec §10.64; web only, iOS spec 00's I-158) is drawn to fit
+picture** (D-58, spec §10.65; web only, iOS spec 00's I-159) is drawn to fit
 (`utils/boardTiles.js#tileModel`), and a goal that adds up over longer than a
 week (`outlastsWeek`) starts as its progress (`goalTile`), not the week's
 bars. Its owner can pick another: Edit on the board (`Board.jsx`; not on a
@@ -2237,8 +2242,10 @@ derives your own standing on-device. Invites search Bluesky
 (`app.bsky.actor.searchActorsTypeahead` on the public AppView) and build an
 advisory `allowlist` of DIDs. Public standings read the
 `trackerapp_challenge_leaderboard` matview (`services/challengeService.js`;
-number/list in `sql/020`, time added in `sql/022`); dataset, game, project and
-range/limit ordering are on-device self-progress. The public board reads what the
+`sql/036`: totals, averages, a form's rows or one column, a project's steps,
+days; written, **not applied yet**, and until then only 025's totals and days);
+a rollup, a latest reading, and range/limit ordering are on-device
+self-progress. The public board reads what the
 consumer indexed. A private group's board is assembled from its members'
 repos and works today (see Spaces). Notes on a challenge are `…comment` with
 `subjectCollection = …challenge`. UI: Groups and challenges at `/friends/groups`
@@ -2247,6 +2254,27 @@ repos and works today (see Spaces). Notes on a challenge are `…comment` with
 (`NewChallenge.jsx`: what it counts, the rules, who it is for, then invite), and a
 challenge at `/challenge/:did/:rkey` (`screens/challenge/`: `JoinSheet`,
 `InviteSheet`, `Notes`; the owner's edit and its locks in `utils/challengeEdit.js`).
+
+**More kinds, and Count it with** (P31, D-57; web only, iOS spec 00's I-158; no
+artboard, spec §10.64). A challenge says what is counted and each person says
+which of their trackers counts it; nothing is converted or moved. Something new
+offers every kind but a game (the lexicon's `substrate` is a closed list
+without one): the first five with their one field, the other seven
+(`groups.js#SCRATCH_KINDS`' `own`) through New tracker's editors over a New
+tracker draft (`utils/challengeMake.js`; the editors take `form.shared`, which
+hides what is a tracker's own). `groups.js#draftSource` is what it is built
+from, `draftCount` what a form or workout is raced on (its rows or one public
+column), `countModel` what the maker can count it with, `joinModel` a joiner.
+Later, More's Count it with another tracker calls `joinChallenge` again, which
+keeps the record's `createdAt`. A template on Books, Films or another app
+carries a `connection`: it is a stranger's record, so read it only through
+`utils/challenge.js#templateConnection`, and a clone of it is a connected
+tracker (`joinWithLibrary`: Books and Films in your own repo, off your profile,
+even for a group's challenge, D-31). In a group's challenge your public
+trackers count too: the participant record in the space names the public
+tracker, never the reverse, and the board reads that member's entries from the
+index, else their host (`services/memberTrackers.js`, which never says who is
+asking). A tracker off your profile is offered and never picked by itself.
 
 **Notifications.** The consumer's `notify()` hooks derive `trackerapp_notifications`
 rows: `challenge_invite`, `challenge_join`, `comment`, `follow`, `like` and
@@ -3083,7 +3111,8 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/035` is applied, 034 and 035 on 2026-12-31; the lexicons are published
+through `sql/035` is applied, 034 and 035 on 2026-12-31, and `sql/036` is not;
+the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` and the first admin
 are the owner's to do, `docs/SETUP.md`'s status; `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
