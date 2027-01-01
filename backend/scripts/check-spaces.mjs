@@ -18,6 +18,8 @@ const hosts = require('../lib/hosts.js')
 let answer = null
 hosts.publicFetch = (input, init) => answer(input, init)
 hosts.ownHostFetch = hosts.publicFetch
+let directory = null
+hosts.didDocument = (did) => directory(did)
 globalThis.fetch = async (input) => { throw new Error(`a fetch that hosts.js doesn't guard: ${input}`) }
 const spaces = require('../lib/spaces.js')
 
@@ -240,6 +242,142 @@ await check('a host that never answers costs that one writer, and only the time 
   eq(out.partial, true)
   eq(out.failures.map((f) => f.did), [DAN])
   ok(out.records.some((r) => r.did === ALICE), 'the others are read')
+})
+
+// ---- a large space: many at once, few at one host ----
+
+// `hostsOf` is { origin: how many writers are on it }. What is asked is kept as
+// it comes: how many at once, and at which host. `host(origin, url, n)` may
+// answer its nth request instead.
+async function large(hostsOf, { collections = [`${NS}.entry`], until = Date.now() + 20000, host = () => null, lookup = () => null, dids, rows = () => 1 } = {}) {
+  const writers = []
+  const homes = new Map([[AUTH, 'https://host.test']])
+  const counts = Object.entries(hostsOf)
+  for (let i = 0; counts.some(([, n]) => i < n); i++) {
+    for (const [origin, n] of counts) {
+      if (i >= n) continue
+      const did = `did:plc:${new URL(origin).hostname.split('.')[0]}${i}`
+      writers.push(did)
+      homes.set(did, origin)
+    }
+  }
+  const w = { writers, lookups: [], asked: [], out: {}, most: {}, limits: new Set() }
+  const during = async (at, work) => {
+    for (const k of [at, at === 'directory' ? null : 'all'].filter(Boolean)) {
+      w.out[k] = (w.out[k] || 0) + 1
+      w.most[k] = Math.max(w.most[k] || 0, w.out[k])
+    }
+    try {
+      return await work()
+    } finally {
+      for (const k of [at, at === 'directory' ? null : 'all'].filter(Boolean)) w.out[k]--
+    }
+  }
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  directory = (did) => {
+    w.lookups.push(did)
+    return during('directory', async () => {
+      await wait(2)
+      return (await lookup(did)) || { id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: homes.get(did) }] }
+    })
+  }
+  const small = answer
+  const times = {}
+  answer = (input, init = {}) => {
+    const url = new URL(String(input))
+    if (url.pathname.endsWith('.authorizeSpaceSync')) return small(input, init)
+    if (url.pathname.endsWith('.listWriters')) return json({ repos: writers.map((repo) => ({ repo })) })
+    const [repo, collection, limit, from] = ['repo', 'collection', 'limit', 'cursor'].map((k) => url.searchParams.get(k))
+    w.asked.push({ at: url.origin, repo, collection, when: Date.now() })
+    w.limits.add(Number(limit))
+    times[url.origin] = (times[url.origin] || 0) + 1
+    return during(url.origin, async () => {
+      const instead = host(url.origin, url, times[url.origin])
+      if (instead === 'silence') return new Promise((_, no) => init.signal.addEventListener('abort', () => no(init.signal.reason)))
+      await wait(4)
+      if (instead) return instead
+      const all = Array.from({ length: collection === LABEL ? 0 : rows(repo) }, (_, i) => ({ collection, rkey: `${i}`, cid: 'c', value: {} }))
+      const next = Number(from || 0) + Number(limit)
+      return json({ records: all.slice(Number(from || 0), next), ...(next < all.length ? { cursor: String(next) } : {}) })
+    })
+  }
+  const awake = setInterval(() => {}, 1000)
+  try {
+    w.at = Date.now()
+    w.read = await spaces.readSpace(session, 'did:plc:reader', SPACE, collections, { until, dids })
+    w.took = Date.now() - w.at
+  } finally {
+    clearInterval(awake)
+    answer = small
+  }
+  w.unread = [...new Set(w.read.failures.map((f) => f.did))]
+  w.on = (origin) => writers.filter((d) => homes.get(d) === origin)
+  return w
+}
+const LABEL = 'com.atproto.label.record'
+const tooOften = (headers = {}) => new Response(JSON.stringify({ error: 'RateLimitExceeded', message: 'Rate Limit Exceeded' }), { status: 429, headers: { 'content-type': 'application/json', ...headers } })
+const [BIG, MID, LOW] = ['https://big.test', 'https://mid.test', 'https://low.test']
+
+await check('a large space: many requests at once and at most six at one host, each DID looked up once and kept', async () => {
+  const collections = [`${NS}.challengeParticipant`, `${NS}.entry`]
+  const many = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`https://many${i}.test`, 12]))
+  const w = await large({ [BIG]: 60, ...many }, { collections })
+  eq([w.read.partial, w.read.records.length, w.lookups.length], [false, (60 + 96 + 1) * 2, 60 + 96])
+  eq([new Set(w.lookups).size, w.most.directory], [156, 6], 'the directory is a host too')
+  ok(Object.entries(w.most).every(([at, n]) => at === 'all' || n <= 6), JSON.stringify(w.most))
+  ok(w.most.all > 20 && w.most.all <= 28, `${w.most.all} in all`)
+  eq(w.read.records.slice(2, 6).map((r) => [r.did, r.collection]), ['big0', 'many00'].flatMap((d) => collections.map((c) => [`did:plc:${d}`, c])), 'in the writers’ order, whoever answered first')
+  eq((await large({ [BIG]: 60, ...many }, { collections })).lookups.length, 0)
+})
+
+await check('a DID that couldn’t be looked up is unread for each collection, and looked up again the next time', async () => {
+  const collections = [`${NS}.challengeParticipant`, `${NS}.entry`]
+  const gone = (did) => (did === 'did:plc:mid3' ? Promise.reject(new Error('The DID directory answered 503')) : null)
+  const w = await large({ [MID]: 5 }, { collections, lookup: gone })
+  eq([w.read.partial, w.read.failures], [true, collections.map((collection) => ({ did: 'did:plc:mid3', collection, error: 'The DID directory answered 503' }))])
+  const again = await large({ [MID]: 5 }, { collections })
+  eq([again.lookups, again.read.partial], [['did:plc:mid3'], false])
+})
+
+await check('pages of a thousand, and of a hundred at a host that gives no more; the labels are asked for first', async () => {
+  const w = await large({ [LOW]: 2 }, { rows: (did) => (did === 'did:plc:low0' ? 2300 : 1) })
+  eq([[...w.limits], w.asked.filter((a) => a.repo === 'did:plc:low0').length], [[1000], 3])
+  eq(w.read.records.filter((r) => r.did === 'did:plc:low0').length, 2300)
+  eq([w.asked[0].repo, w.asked[0].collection], [AUTH, LABEL])
+  const refusing = (at, url) => (at === LOW && Number(url.searchParams.get('limit')) > 100 ? json({ error: 'InvalidRequest', message: 'limit can not be greater than 100' }, 400) : null)
+  const old = await large({ [LOW]: 2 }, { rows: () => 250, host: refusing })
+  eq([old.read.partial, old.read.records.length], [false, 3 * 250])
+})
+
+await check('a host that isn’t answering: its own writers unread, every other read, and no more sent to it', async () => {
+  const w = await large({ [BIG]: 40, [MID]: 20, [LOW]: 20 }, { until: Date.now() + 1500, host: (at) => (at === BIG ? 'silence' : null) })
+  eq([w.read.partial, w.unread, w.read.records.length], [true, w.on(BIG), 41])
+  ok(w.asked.filter((a) => a.at === BIG).length <= 6, 'six, not forty')
+  ok(w.took < 2500, `${w.took} ms`)
+})
+
+await check('a host asked too often is left alone as long as it says, then asked by fewer at once, and nobody is unread', async () => {
+  let refused = 0
+  const w = await large({ [BIG]: 40, [MID]: 20 }, { host: (at, _, n) => (at === BIG && n >= 10 && n <= 12 ? ((refused ||= Date.now()), tooOften({ 'retry-after': '1' })) : null) })
+  eq([w.read.partial, w.read.records.length], [false, 61])
+  const after = w.asked.filter((a) => a.at === BIG && a.when > refused + 20)
+  ok(after[0].when - refused >= 950, `asked again after ${after[0].when - refused} ms`)
+  eq(new Set(w.asked.filter((a) => a.at === BIG).map((a) => a.repo)).size, 40)
+})
+
+await check('a host that won’t have us back in time is given up on: who was read there stays read, the rest are named', async () => {
+  const says = await large({ [BIG]: 40, [MID]: 20 }, { host: (at, _, n) => (at === BIG && n > 10 ? tooOften({ 'retry-after': '200' }) : null) })
+  eq([says.read.partial, says.unread.length, says.unread.every((d) => says.on(BIG).includes(d)), says.read.records.length], [true, 30, true, 31])
+  ok(says.asked.filter((a) => a.at === BIG).length <= 16, 'not asked for each of them')
+  ok(says.took < 1000, `${says.took} ms`)
+  // Most of its writers are only looked up after that.
+  const slowly = () => new Promise((r) => setTimeout(r, 20))
+  const first = await large({ [LOW]: 40, [BIG]: 40 }, { lookup: slowly, host: (at) => (at === BIG ? tooOften({ 'retry-after': '200' }) : null) })
+  eq([first.read.partial, first.unread, first.read.records.length], [true, first.on(BIG), 41])
+  ok(first.asked.filter((a) => a.at === BIG).length <= 6, `asked ${first.asked.filter((a) => a.at === BIG).length} times`)
+  const never = await large({ [BIG]: 40, [MID]: 20 }, { host: (at) => (at === BIG ? tooOften() : null) })
+  eq([never.unread, never.read.records.length], [never.on(BIG), 21])
+  ok(never.took > 1900 && never.took < 4000, `asked twice more: ${never.took} ms`)
 })
 
 await check('labels only count from the authority', () => {
