@@ -745,6 +745,7 @@ async function lists(app) {
   // its keys are named instead.
   const HANDED_ON = {
     'src/state/deletionStore.js key': ['FLAG_PREFIX', 'NOTE_KEY', 'TOKEN_PREFIX'],
+    'src/state/deletionStore.js prefix': ['LAUNCH_PREFIXES'],
     'src/state/checkinDevice.js key': ['CHECKIN_DEVICE_KEYS'],
     'src/state/challengeDevice.js key': ['CHALLENGE_DEVICE_KEYS'],
     'src/services/accountDeletionService.js key': [], // DEVICE_KEYS itself
@@ -1093,7 +1094,8 @@ async function device(app) {
         p.asleep = true // no storage event
         s.d.database.rows.set(op(A, 'late').key, op(A, 'late'))
         how(s)
-        const keys = JSON.stringify([...s.d.local.map])
+        const again = ['backend-profile', 'spaces', 'spaces-support', 'groups', 'support'].map((k) => `tracker-${k}-${A}`) // what every launch reads again: with no token, it goes
+        const keys = JSON.stringify([...s.d.local.map].filter(([k]) => why === 'a flag' || !again.includes(k)))
         const calls = s.w.calls.length
         act(p)
         await s.w.pass(30000)
@@ -1360,6 +1362,119 @@ async function device(app) {
     const q = await open(t)
     await loaded(t, q)
     same((await t.w.of(q, q.app.auth.signOutEverywhere())).ok, true, 'and a cache that doesn’t answer holds nobody in')
+  })
+
+  // The other tab's launch waits for its session answer, or has opened ahead of it, and the
+  // answer lands at any moment of this one's: before, in the instant the other is told and goes, after.
+  for (const [what, first, act] of [
+    ['signed out of', A, (s, q) => s.w.of(q, q.app.auth.signOutEverywhere())],
+    ['forgotten', B, async (s, q) => (await s.w.of(q, q.app.auth.signOutAccount(A)), await s.w.of(q, q.app.auth.forgetAccount(A)))],
+  ])
+    await check(`${what} in another tab while a launch has its session asked about: the answer puts nothing of it back, and the launch goes on without it`, async () => {
+      for (const ahead of [true, false])
+        for (const late of [10, 30, 50, 70, 90, 3000]) {
+          const s = setting(app)
+          s.w.rule = null
+          const at = `${ahead ? 'opened ahead' : 'waiting'}, the answer after ${late} ms`
+          await slowSession(s)
+          const { map } = s.d.local
+          for (const [k, v] of [...map]) if (k.includes(A) && v === '{}') map.delete(k) // what the app itself keeps, and no more
+          const profile = `tracker-backend-profile-${A}`
+          if (!ahead) map.set(profile, JSON.stringify({ ...JSON.parse(map.get(profile)), terms: null }))
+          s.w.slow = null
+          map.set('tracker-backend-did', first)
+          const q = await open(s)
+          await loaded(s, q)
+          map.set('tracker-backend-did', A)
+          const asked = s.w.calls.length
+          s.w.slow = (call) => (call.path === '/oauth/session' ? late : 0)
+          let p = null
+          open(s, '/').then((x) => (p = x))
+          ok(await s.w.until(() => s.w.calls.slice(asked).some((c) => c.path === '/oauth/session')), `${at}: it asks`)
+          s.w.slow = null
+          await act(s, q)
+          await s.w.pass(HOUR)
+          same([cleared(s, A), !!p.dead || inUse(p) !== A], [[], true], at)
+          same((JSON.parse(map.get('tracker-accounts')).find((e) => e.did === A) || { signedOut: true }).signedOut, true, `${at}: and it isn’t listed as signed in`)
+        }
+    })
+  await check('…and where this tab sees what the other removed only a moment later, and writes as if the account were still here', async () => {
+    let wrote = 0
+    for (let n = 0; n < 48; n++) {
+      const [ahead, late] = [n % 2 === 0, 2 + n * 2]
+      const s = setting(app)
+      s.w.rule = null
+      const q = await open(s)
+      await loaded(s, q)
+      const { local } = s.d
+      for (const [k, v] of [...local.map]) if (k.includes(A) && v === '{}') local.map.delete(k)
+      const profile = `tracker-backend-profile-${A}`
+      if (!ahead) local.map.set(profile, JSON.stringify({ ...JSON.parse(local.map.get(profile)), terms: null }))
+      const asked = s.w.calls.length
+      s.w.slow = (call) => (call.path === '/oauth/session' ? late : 0)
+      open(s, '/')
+      ok(await s.w.until(() => s.w.calls.slice(asked).some((c) => c.path === '/oauth/session')), `${late} ms: it asks`)
+      local.lag = 30
+      let there = true
+      s.w.rule = ({ key }) => key === profile && ((wrote += !there && local.map.has(profile)), (there = local.map.has(profile)))
+      await s.w.of(q, q.app.auth.signOutEverywhere())
+      await s.w.pass(HOUR)
+      same([cleared(s, A), s.d.pages.filter((p) => !p.dead).map(inUse).includes(A)], [[], false], `${ahead ? 'opened ahead' : 'waiting'}, the answer after ${late} ms`)
+    }
+    ok(wrote > 0, 'it wrote, at some of them')
+  })
+  await check('a session that ends by itself, found by another tab: this one reloads, and what only the device holds of the account stays', async () => {
+    const notes = JSON.stringify({ mine: [], groups: {}, asked: { 'did:plc:g1': '2026-10-01T00:00:00Z' }, events: [], declined: { 'did:plc:g2': '2026-10-01T00:00:00Z' } })
+    for (const how of ['a launch', 'the look at the others', 'the switch', 'a sign-out'])
+      for (const lag of [0, 30]) {
+        const at = `${how}, heard ${lag} ms late`
+        const s = setting(app)
+        s.w.rule = null
+        const { map } = s.d.local
+        map.set(`tracker-groups-${A}`, notes)
+        const p = await open(s)
+        await loaded(s, p)
+        map.set('tracker-backend-did', how === 'a launch' ? A : B)
+        const q = how === 'a launch' ? null : await open(s)
+        if (q) await loaded(s, q)
+        const spaces = map.get(`tracker-spaces-${A}`)
+        ok(spaces && inUse(p) === A, `${at}: in the account, its spaces known`)
+        if (how !== 'a sign-out') s.w.sessions.get(s.tokens[A]).state = 'ended'
+        else map.set('tracker-backend-did', A)
+        s.d.local.lag = lag
+        const c = q?.app.auth.getOAuthClient()
+        if (how === 'a launch') {
+          map.delete(`tracker-backend-profile-${A}`) // one that opens on no answer waits for it
+          await open(s)
+        } else if (how === 'a sign-out') await s.w.of(q, q.app.auth.signOutAccount(A))
+        else await s.w.of(q, how === 'the switch' ? c.switchTo(A) : c.checkAccounts())
+        await s.w.pass(30000)
+        const kept = how !== 'a sign-out'
+        same([p.dead, map.has(`tracker-backend-session-${A}`), map.has(`tracker-backend-profile-${A}`)], ['reloaded', false, false], at)
+        same([map.get(`tracker-groups-${A}`) || null, map.get(`tracker-spaces-${A}`) || null], kept ? [notes, spaces] : [null, null], `${at}: what is kept`)
+        same(JSON.parse(map.get('tracker-accounts')).find((e) => e.did === A).ended, kept || undefined, `${at}: what the list says`)
+      }
+  })
+  await check('the other accounts asked about at launch, and a switch, with one signed out of or forgotten in another tab before the answer: it stays so', async () => {
+    for (const how of ['the look at the others', 'the switch']) {
+      const s = setting(app)
+      s.w.rule = null
+      const q = await open(s)
+      await loaded(s, q)
+      const p = await open(s)
+      await loaded(s, p)
+      s.w.slow = (call) => (call.path === '/oauth/session' ? 3000 : 0)
+      const asked = s.w.calls.length
+      const c = p.app.auth.getOAuthClient()
+      let answer = null
+      ;(how === 'the switch' ? c.switchTo(B) : c.checkAccounts()).then((x) => (answer = x))
+      ok(await s.w.until(() => s.w.calls.length > asked), `${how}: it asks`)
+      await s.w.of(q, q.app.auth.signOutAccount(B))
+      same(await s.w.of(q, q.app.auth.forgetAccount(B)), true, `${how}: forgotten`)
+      await s.w.until(() => answer)
+      same([cleared(s, B), s.d.local.map.get('tracker-accounts').includes(B), s.d.local.map.get('tracker-backend-did')], [[], false, A], how)
+      if (how === 'the switch') same(answer, { ok: false, reason: 'signed-out' }, how)
+    }
   })
 
   /* Forget */

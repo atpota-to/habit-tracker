@@ -485,7 +485,9 @@ and the intents can ask it). It is false when
 | Asked by | When false |
 |---|---|
 | `trackerStore`: `enqueue`, `enqueueBatch`, `persist`, `flush`, `load` and what follows it (`syncAllConnections`) | nothing is written, queued, sent or read, and any page but the one deleting reloads, since what it shows is no longer so. Every mutation goes through them |
-| `spaceStore` and `groupStore`, before they keep what they know on the device | nothing is kept: a tab on its way out may still hear the end of something it asked |
+| `spaceStore`, `spaceService` and `groupStore`, before they keep what they know on the device | nothing is kept: a tab on its way out may still hear the end of something it asked |
+| `oauth-client-backend.js`, of the token itself (`_leftHere`), as an answer about a session lands | the profile, the list's entry and the pointer stay as the other tab left them, and a launch that waited for the answer begins again as whoever the device opens as now |
+| a tab about to reload because its account's token is gone (`deletionStore#takeBack`) | the profile, the spaces, whether they work, the groups and the support answer are removed once more: a browser tells each tab a moment late what another changed, so this one may have written them after that tab had cleared. The profile alone where the list says the session ended by itself (`utils/accounts.js`' `ended`): nobody signed out, and the groups' key holds what no host gives back, an invite turned down and a request to join |
 | a tab, on `pageshow` (kept in the back/forward cache) and `visibilitychange` | everything in memory is dropped and the page reloads: such a page hears no `storage` event |
 | **iOS**: also Apple Health copying, `ReminderSync`, the inbox's writer in the widget and the intents | §14 |
 

@@ -273,6 +273,7 @@ export class BackendOAuthClient {
     this._revalidating = null
     this._checkingAccounts = null
     this._settling = null // settled()'s promise, while the launch's check is out
+    this._tokenKept = false // whether this page's token was in storage as it launched (_leftHere)
   }
 
   // ---- status listeners (offline / needs sign-in) ----
@@ -453,7 +454,7 @@ export class BackendOAuthClient {
     // ask about.
     for (let i = 0; i < 3 && s.replaced; i++) s = await this.revalidate()
     this._settling = null
-    if (!this.sessionToken || s.deleted) return false
+    if (!this.sessionToken || s.deleted || this._leftHere()) return false
     if (s.unanswered || s.replaced) {
       this.offline = true
       this._emit()
@@ -541,6 +542,14 @@ export class BackendOAuthClient {
       return null
     }
   }
+  // Has the account this page is in left the device since the page took its
+  // token from there: signed out of in another tab, or erased by one? What is
+  // still on its way to this page must then write nothing of it back, in the
+  // moment before the page hears of it and goes (deletionStore#mayWrite is the
+  // stores' own question). Where no token can be kept there is nothing to go by.
+  _leftHere() {
+    return this._tokenKept && !this._tokenFor(this.userDid)
+  }
   _setToken(did, token) {
     try {
       localStorage.setItem(SESSION_PREFIX + did, token)
@@ -558,6 +567,19 @@ export class BackendOAuthClient {
     try {
       if (did) localStorage.removeItem(SESSION_PREFIX + did)
     } catch {}
+  }
+  // Sessions that ended by themselves: the accounts stay listed, signed out.
+  // The list says so before a token goes, so that another tab, finding it
+  // gone, knows nobody signed out (deletionStore#takeBack).
+  _sessionsOver(dids, list = this._readAccounts()) {
+    try {
+      writeAccounts(localStorage, dids.reduce((l, did) => markSignedOut(l, did, { ended: true }), list))
+    } catch {}
+    for (const did of dids) {
+      this._dropToken(did)
+      this._clearProfile(did)
+    }
+    this._emitAccounts()
   }
   _setActive(did) {
     try {
@@ -617,8 +639,8 @@ export class BackendOAuthClient {
 
   /**
    * The accounts this device has signed in with, newest first:
-   * `{ did, handle, displayName, avatar, lastUsed, signedOut?, signedIn,
-   * active }`. `signedIn` is whether this browser holds its token (and it
+   * `{ did, handle, displayName, avatar, lastUsed, signedOut?, ended?,
+   * signedIn, active }`. `signedIn` is whether this browser holds its token (and it
    * wasn't marked signed out); `active` is the one the app is in. A token
    * found with no entry (from before the list) is listed with what its
    * cached profile knows, until checkAccounts() asks about it.
@@ -659,10 +681,11 @@ export class BackendOAuthClient {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('offline')
       ;({ res, data } = await this._checkSession(token))
     } catch {
-      this._setActive(did)
-      return { ok: true, offline: true }
+      res = null
     }
-    if (isTransientStatus(res.status)) {
+    // Signed out of, or signed in to again, in another tab meanwhile.
+    if (this._tokenFor(did) !== token) return this.switchTo(did)
+    if (!res || isTransientStatus(res.status)) {
       this._setActive(did)
       return { ok: true, offline: true }
     }
@@ -670,9 +693,7 @@ export class BackendOAuthClient {
       const why = await this._readRefusal(did, token, data)
       if (why === 'deleted') return { ok: false, reason: 'deleted' }
       if (why === 'replaced') return this.switchTo(did)
-      this._dropToken(did)
-      this._clearProfile(did)
-      this._writeAccounts(markSignedOut(this._readAccounts(), did))
+      this._sessionsOver([did])
       return { ok: false, reason: 'signed-out' }
     }
     if (data.user?.did && data.user.did !== did) return { ok: false, reason: 'signed-out' }
@@ -702,7 +723,7 @@ export class BackendOAuthClient {
               const { res, data } = await this._checkSession(token)
               if (isTransientStatus(res.status)) return null
               if ((!res.ok || !data.authenticated) && (await this._readRefusal(d, token, data)) !== 'ended') return null
-              return { did: d, ok: res.ok && !!data.authenticated && (!data.user?.did || data.user.did === d), user: data.user }
+              return { did: d, token, ok: res.ok && !!data.authenticated && (!data.user?.did || data.user.did === d), user: data.user }
             } catch {
               return null
             }
@@ -710,20 +731,21 @@ export class BackendOAuthClient {
         )
         let next = this._readAccounts()
         let changed = false
+        const over = []
         for (const a of answers) {
-          if (!a) continue
+          // One signed out of, forgotten or signed in to again meanwhile isn't
+          // the one the answer is about.
+          if (!a || this._tokenFor(a.did) !== a.token) continue
           const old = next.find((e) => e.did === a.did)
           if (a.ok) {
             // Keep when it was last used: a check is not a visit.
             next = rememberAccount(next, { ...(a.user || {}), did: a.did }, old?.lastUsed || 0)
           } else {
-            this._dropToken(a.did)
-            this._clearProfile(a.did)
-            next = old ? markSignedOut(next, a.did) : next
+            over.push(a.did)
           }
           changed = true
         }
-        if (changed) this._writeAccounts(next)
+        if (changed) this._sessionsOver(over, next)
       } finally {
         this._checkingAccounts = null
       }
@@ -915,6 +937,16 @@ export class BackendOAuthClient {
     }
 
     if (!this.sessionToken) return { authenticated: false, session: null }
+    this._tokenKept = this._tokenFor(this.userDid) === this.sessionToken
+    // Signed out of in another tab, or erased by one, before this launch was
+    // through: nothing of it is put back, and the page opens as whoever this
+    // device opens as now.
+    const startOver = () => {
+      this.sessionToken = null
+      this.userDid = null
+      this.signedInNow = null
+      return this.initialize({ ahead })
+    }
 
     // 3. Validate with the backend and hydrate the profile. Only a definite
     // answer signs out; no answer (offline, a timeout, a 5xx) launches offline
@@ -932,17 +964,14 @@ export class BackendOAuthClient {
           (yes) => yes || answered,
           () => answered,
         )
-        if (await Promise.race([answered, here])) return this._openAhead(saved, check)
+        const opens = await Promise.race([answered, here])
+        if (this._leftHere()) return startOver()
+        if (opens) return this._openAhead(saved, check)
       }
     }
-    let res
-    let data
-    try {
-      ;({ res, data } = await check)
-    } catch (e) {
-      return this._enterOffline()
-    }
-    if (isTransientStatus(res.status)) return this._enterOffline()
+    const { res, data } = await check.catch(() => ({}))
+    if (this._leftHere()) return startOver()
+    if (!res || isTransientStatus(res.status)) return this._enterOffline()
     if (!res.ok || !data.authenticated) {
       const why = await this._readRefusal(this.userDid, this.sessionToken, data)
       if (why === 'deleted') {
@@ -959,9 +988,8 @@ export class BackendOAuthClient {
       // not signed in: the session is over. Queued writes stay in the outbox,
       // keyed by DID, and drain when this account signs in again. It stays
       // on the device's list, signed out, so signing back in is one press.
-      this._clearToken(this.userDid)
-      this._clearProfile(this.userDid)
-      this._writeAccounts(markSignedOut(this._readAccounts(), this.userDid))
+      this._sessionsOver([this.userDid])
+      this._setActive(null)
       this.sessionToken = null
       this.session = null
       return { authenticated: false, session: null }
@@ -993,8 +1021,9 @@ export class BackendOAuthClient {
       try {
         const { res, data } = await (check || this._checkSession())
         if (isTransientStatus(res.status)) return { ...this.getStatus(), unanswered: true }
-        // Signed out, or erased, while it was asked: nothing of it is put back.
-        if (did !== this.userDid || token !== this.sessionToken) return this.getStatus()
+        // Signed out, or erased, while it was asked, here or in another tab:
+        // nothing of it is put back.
+        if (did !== this.userDid || token !== this.sessionToken || this._leftHere()) return this.getStatus()
         const before = this._said()
         // A token that is someone else's is no session of this account's, whose
         // page is up and whose changes wait to be sent.
@@ -1039,7 +1068,7 @@ export class BackendOAuthClient {
     let s = await this.revalidate()
     const newer = !!s.replaced
     if (newer) s = await this.revalidate() // another tab signed in again: ask about that one
-    if (did !== this.userDid || !this.sessionToken || s.deleted || s.replaced) return false
+    if (did !== this.userDid || !this.sessionToken || s.deleted || s.replaced || this._leftHere()) return false
     if (s.unanswered) return !newer
     if (this.signInReason === 'expired' || this.signInReason === 'reauth') return false
     // An answer with no address in it says nothing against the one it gave before.
@@ -1058,7 +1087,7 @@ export class BackendOAuthClient {
     const did = this.userDid
     try {
       const { res, data } = await this._checkSession()
-      if (did !== this.userDid || isTransientStatus(res.status)) return null
+      if (did !== this.userDid || this._leftHere() || isTransientStatus(res.status)) return null
       if (!res.ok || !data.authenticated) {
         await this.revalidate()
         return null
@@ -1149,7 +1178,7 @@ export class BackendOAuthClient {
       body: { version, policyDate, client: 'web', ...(news === true ? { news: true } : {}) },
     })
     const accepted = Number.isInteger(data.accepted) ? data.accepted : version
-    if (did !== this.userDid) return accepted
+    if (did !== this.userDid || this._leftHere()) return accepted
     this.terms = { accepted }
     this.termsAtLaunch = accepted
     this._writeProfile(did)
