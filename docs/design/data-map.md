@@ -1512,6 +1512,7 @@ here over the network, never the outbox or the snapshot (rule 16).
 | Call | Mode |
 |---|---|
 | `useLibrary(id, { load })` → `{ status: 'idle'\|'loading'\|'ready'\|'error'\|'offline', records: { [collection]: [{ uri, cid, value }] }, capped, error, loadedAt }`, `id` `'books'` or `'films'`; `load` reads them when the page or sheet opens, and again when the connection comes back | NET |
+| `useBooksUnderWay(tracker, { load })` → `{ count, share, percent }` or null (P10.4): `utils/library.js#booksUnderWay` over your own shelf once `useLibrary('books')` has read it, for a Books tracker only; `load: false` reads nothing | NET |
 | `loadLibrary(id, { force })`: every collection the library names, read whole (`libraryService.listAll`, at most `MAX_PAGES` pages each), one read in flight per account and library, shared but by `force`, whose read always starts its own, and only the newest read for the account signed in keeps what it read; then the count of every Books (or Films) tracker that isn't archived or in a space, from those records (`trackerStore#syncLibraryCount`) | NET |
 | `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`, or in one commit where all are creates; a failed write takes back the creates before it), then what landed laid over the records held (`utils/library.js#withWritten`), from the host's own answers (each record as sent, under the cid it gave), and the days that changes counted; `loadLibrary` force runs behind it and replaces that. Waited for as well where the plan failed (an edit that landed shows at once all the same), an answer carries no cid or no records were held; after a switch of account nothing is applied or read | NET |
 | `trackerStore#syncLibraryCount(tracker, records, { capped, began, was })`: the connected sync (`syncConnectedTracker`) over the records' values (never the rows), history when the tracker has `backfilledAt`. With `was`, the records as they were before a save, only the days the save changed are counted, and only where they still count what `was` makes of them. Asked for while a sync of that tracker is asking or reading, it is made when that one ends: the days a save changed, and a whole read unless it began (`began`) before that sync did; neither where that sync's own read began later and came back, which has both | OFF write |
@@ -2406,7 +2407,10 @@ movies on `experiencedOn`), the shelf (`bookShelf`, `bookRow`,
 `readingLine`, `readingProgress`), the diary and watchlist (`filmDiary`,
 `filmWatchlist`), stars (`cleanStars`, `starWords`: 1 to 10, half stars),
 the sheets' drafts and what stops a save (`bookForm`, `setBookStatus`,
-`bookProblem`, `filmForm`, `filmProblem`), the records written
+`setBookMeasure` and `BOOK_MEASURES`, a place by percent or by page,
+P10.4; `bookProblem`, `filmForm`, `filmProblem`), the books in progress
+for a goal's head (`readingShare`, `booksUnderWay`, `underWayWords`), the
+records written
 (`bookRecord`; `planFilmSave`, `planFilmDelete`, `planUnwatchlist`,
 `listRecord`), finding before creating (`findBook`, `sameWork`,
 `watchlistItemFor`, `watchedItemFor`, `reviewFor`, `systemList`), what
@@ -2418,7 +2422,7 @@ page's and rows' words (`libraryHero`, `libraryRowWords`, `libraryTile`,
 | Area | Through |
 |---|---|
 | New tracker | `trackerForm.js#KINDS` (Books, Films after A game), `pickLibrary`, `logsItself`, `createBlocker` (never a space), `kindOf` (a connection set up by hand under From another app stays that kind while it is a draft: `connection.byHand`, never saved), `madeWords` (the toast); `screens/create/Steps.jsx`, `library/LibraryDraftFields.jsx`; `useCreateTracker.js` (no spaces, no check-ins) |
-| The page | `trackerPage.js#heroModel` (`libraryHero` with no goal), `mainAction` (`library`); `TrackerBody.jsx` (`LibraryParts`, About's Kept in), `TrackerFoot.jsx` |
+| The page | `trackerPage.js#heroModel` (`libraryHero` with no goal; `ctx.underWay`, the books in progress, from `libraryStore.js#useBooksUnderWay` in `Tracker.jsx`, and in `TrackerBody.jsx` for the inspector's figure with `load: false`: P10.4), `mainAction` (`library`); `TrackerBody.jsx` (`LibraryParts`, About's Kept in), `TrackerFoot.jsx` |
 | Trackers, Home, the board | `boardTiles.js#rowReading`, `tileModel` (`libraryRowWords`, `libraryTile`), `homeModel.js#rowReading`, `trackerSubtitle` (never "automatic"), `oneTap.js` (`library`), `useOneTap.js`, `TrackerListRow.jsx`; settings' preview through the same (`trackerForm.js#previewModel` for a draft) |
 | The log sheet, a challenge | `trackerPageLog.js#refusalFor` and `pickerItselfWords` (added on its page); `Challenge.jsx`’s foot opens the library’s sheet |
 | Settings | `TrackerSettings.jsx` (`LibrarySection` for From another app; no Check-ins), `settings/InputFields.jsx` (no lock note), `DetailsFields.jsx` (no prompt) |
