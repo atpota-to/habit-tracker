@@ -10,6 +10,7 @@
 // says whether it is.
 import { Suspense, lazy } from 'react'
 import BootScreen from './BootScreen.jsx'
+import { loadChunk } from '../utils/chunkFiles.js'
 
 const LOADERS = {
   Home: () => import('../screens/home/Home.jsx'),
@@ -60,7 +61,7 @@ const LOADERS = {
 const modules = {}
 
 function loadScreen(name) {
-  return LOADERS[name]().then((m) => (modules[name] = m))
+  return loadChunk(LOADERS[name]).then((m) => (modules[name] = m))
 }
 
 export const S = Object.fromEntries(
