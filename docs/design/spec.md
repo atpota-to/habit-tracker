@@ -460,7 +460,9 @@ artboard.
   D4, D11, D8.
 - `ChoiceCard`: a radio or checkbox inside a light card. Selected is a 2px ink
   inset ring with a filled dot. Use a native `input` inside a `label`. This is
-  the one selection style for cards. D7, D9, D10, D14.
+  the one selection style for cards. A row with a title and no description
+  is 50px (`--row-h-min`), the dot and the title centred (§10.50). D7, D9,
+  D10, D14.
 - `Checkbox`: the native input, 22px, drawn to match the radio (its 2px
   `--faint` ring, a 7px corner; checked, an ink fill and an `--on-ink`
   check that fades in); the system's own box under forced colours. D0b, D10.
@@ -1861,7 +1863,11 @@ Just you).
   with that group before it makes the challenge.
 - **You.** On desktop the head runs across the top, Settings fills the main
   column and the level and badges sit in a 340px rail; from 1000 to about
-  1260px the level card and badges sit side by side above Settings. Its rows
+  1260px the level card and badges sit side by side above Settings. The
+  badge you wear ends the name's line of text: it follows the name's last
+  word and wraps with it, so it never has a line to itself (§10.49). Every
+  settings row, here and on Settings, is one line: its title and its value,
+  nothing under them (§10.49). Its rows
   beyond D16's are §10.15. The Settings page adds Post to Bluesky as you
   log, Vibrate on a tap (on a touch device that can), Bluesky follows and
   blocks (§10.38), Agent access, Replay first run and the version.
@@ -2804,11 +2810,14 @@ accessibility, product and privacy, a first-time user) led to:
     closing the sheet write nothing. The row has no note, and like the other account rows it prints no
     value before the first load lands.
 16. **Who can like and reply.** D16's "Who can like and reply · People you
-    follow" keeps its words, with "For new trackers" under it: the default
-    only reaches trackers made after it changes (owner, 2026-10-20;
-    `docs/MODERATION.md` §2). While any tracker in your public repo uses
-    something else, its sheet offers "Use it for all 10 trackers" (those in
-    your public repo).
+    follow" is the row, one line, as drawn. The default only reaches
+    trackers made after it changes (`docs/MODERATION.md` §2), which its
+    sheet says before the choices ("New trackers start with this. Each
+    tracker can change it in its own settings."). From 2026-10-20 to
+    2027-01-01 the row also said "For new trackers" under its title; the
+    owner took the line off (§10.49). While any tracker in your public repo
+    uses something else, its sheet offers "Use it for all 10 trackers"
+    (those in your public repo).
 17. **Hide my rank.** D13's More names "hide my rank". It isn't offered: no
     record can hold it.
 18. **"Start any day".** D12's "Start any day · 1.2k joined" needs a rolling
@@ -3465,3 +3474,34 @@ accessibility, product and privacy, a first-time user) led to:
       it is always a press.
     - **Not on a real host.** Checked against the harness's fake host only.
     - **Not in the iOS app** (iOS spec 00, I-143).
+49. **The badge beside your name, and one-line settings rows** (the owner's
+    notes of 2027-01-01, with a phone shot of You). D16 draws no worn badge
+    and no line under any row.
+    - **The badge you wear** came after the name as a box of its own, so
+      beside a name that takes two lines (a phone's name column is about
+      200px) it went onto a line to itself, between the name and the handle.
+      It is now part of the name's line of text: a no-break space and the
+      badge follow the name's last word and are held together, so the last
+      word and the badge wrap as one. The head with a badge is the head
+      without one, but for the badge. What it leaves open: a name with room
+      for itself but not for the badge too puts its last word on a second
+      line; a last word too long for a line breaks where it must, and the
+      badge follows its last piece. Not in the iOS app, whose badge still
+      takes a line to itself under a name of two lines (iOS spec 00, I-144).
+    - **One-line rows.** Two rows had a line under their title: "For new
+      trackers" under Who can like and reply (§10.16) and "Check-in records
+      stay public." under Show my streak on my profile (D-10's sentence).
+      Both lines are gone, so every settings row on You and on Settings is a
+      title and its value. What each said is in the sheet the row opens: the
+      first before the choices, the second under them ("Check-in records are
+      public, so anyone can still work out your streak."). The iOS app
+      follows.
+50. **A choice card with a title alone** (the owner's note of 2027-01-01,
+    with a phone shot of New group's Who can join). D9's rows are 62px or
+    more: a title over a description. The build kept 62px for a row with no
+    description too and stood its title at the top, so the description's
+    room was left empty under it. A row with a title alone is now 50px
+    (`--row-h-min`), the dot and the title centred; a row with a description
+    is as it was. It reaches every such row: Who can join (New group, and a
+    group's own sheet), a match's result, and a settings sheet whose choices
+    say nothing more (Vibrate on a tap). The iOS app follows.

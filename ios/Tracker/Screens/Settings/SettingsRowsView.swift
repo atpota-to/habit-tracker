@@ -133,7 +133,7 @@ private struct SettingRowSections: View {
 
     @ViewBuilder private func row(_ row: SettingsRows.Row) -> some View {
         let face = ListRow(
-            title: row.title, subtitle: row.subtitle, value: row.value.isEmpty ? nil : ListRowValue(row.value),
+            title: row.title, value: row.value.isEmpty ? nil : ListRowValue(row.value),
             target: .perform { model.press(row.id) }, size: .sm, density: .setting
         )
         .link(isLegal(row))

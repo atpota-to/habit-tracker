@@ -34,9 +34,9 @@ import Testing
             "Accounts", "Notifications", "Blocked accounts, 2", "Your data, Download", "Agent access", "Delete account", "Invite friends", "Replay first run",
             "Privacy policy", "Terms of use", "Contact", "Acknowledgements",
         ])
-        #expect(rows.first { $0.id == .engagement }?.subtitle == "For new trackers")
-        #expect(rows.first { $0.id == .streak }?.subtitle == "Check-in records stay public.")
-        #expect(rows.filter { $0.subtitle != nil }.count == 2)
+        // A row is one line, its title and its value: what a choice reaches, or
+        // leaves public, is said in the sheet the row opens.
+        #expect(Mirror(reflecting: rows[0]).children.compactMap(\.label) == ["id", "value"])
     }
 
     /// Settings draws them under their headings; a heading with nothing is left out.

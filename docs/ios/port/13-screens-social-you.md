@@ -4089,36 +4089,39 @@ session_id=…` or `?support=cancelled`; §12.8). Native back: `You`.
 
 One model for both surfaces: You's one list (`layout: .list`) and the
 Settings page (`layout: .sections`, `full: true`). Each row `{ id, group,
-title, subtitle?, value?, destination | action }`. Before the account's
-first load (`store.status != .ready`), account rows print **no value**
-(never defaults that may not be yours).
+title, value?, destination | action }`: one line, its title and its value,
+never a line under them (web spec §10.49, 2027-01-01; until then
+`engagement` read `For new trackers` under its title and `streak`
+`Check-in records stay public.`, which their sheets say, §12.4 and §12.5).
+Before the account's first load (`store.status != .ready`), account rows
+print **no value** (never defaults that may not be yours).
 
-| id | Group | Title | Subtitle | Value | Opens | Shown |
-|---|---|---|---|---|---|---|
-| `checkins` | When you’re asked | `Check-ins` | | `CheckinsWord`: the count, `None`, or nothing while unknown | `.checkins` (file 11 §6) | always |
-| `pause` | When you’re asked | `Pause check-ins` | | `Off`, `Until tomorrow`, `Until {Mon 26 Oct}` | pause sheet (§12.2) | with a check-in, or while paused |
-| `visibility` | Sharing | `New trackers start as` | | `Public` / `Off your profile` | choice sheet | always |
-| `engagement` | Sharing | `Who can like and reply` | `For new trackers` | `Everyone`, `Followers`, `People you follow`, `Mutuals`, `No one` | choice sheet | always |
-| `streak` | Sharing | `Show my streak on my profile` | `Check-in records stay public.` | `On` / `Off` | choice sheet | check-ins unknown or 1+ |
-| `spaces` | Sharing | `Private spaces` | | `SpacesView.spacesRowValue`: nothing (checking or no answer), `Not available`, `Just you`, `{2} groups`, as many as its page lists (the web counts Atmosphere Groups' spaces too) | `.spaces` (§16) | Settings always; You only where spaces work |
-| `autoShare` | Sharing | `Post to Bluesky as you log` | | `On` / `Paused` | choice sheet | Settings only |
-| `theme` | Appearance and keys | `Theme` | | `System`, `Light`, `Dark` | choice sheet | always |
-| `units` (`ddecb23`, D-24) | Appearance and keys | `Units` | | `YouSettings.unitsWord(unitsOf(preferences))`: `Metric` / `Imperial`, the device's region until the account chooses (nothing before the first load) | units sheet (§12.6) | always (You and Settings) |
-| `keys` | Appearance and keys | `Keyboard shortcuts` | | `On` / `Off` | choice sheet | iOS: only when a hardware keyboard is attached (`GCKeyboard.coalesced`) or on iPad |
-| `haptics` | Appearance and keys | `Vibrate on a tap` | | `On` / `Off` | choice sheet | Settings only, and only on a device with a haptic engine (`CHHapticEngine.capabilitiesForHardware().supportsHaptics`: iPhone yes, iPad no) |
-| `accounts` (`2ac5180`, P9.1) | Your account | `Accounts` | | `accountsRowValue(n)` (`utils/accounts.js`, 03 §1.24), `n` the accounts signed in here (03 §2.2a's `accounts`, `signedIn`): `{2} signed in` once `n > 1`, else nothing; read from this device's list, so not held for the first load | the Accounts sheet: 11's `openAccounts()`, the `.accounts` overlay (11 §2.8), drawn by 11 §11.3 | always (You and Settings) |
-| `notifications` | Your account | `Notifications` | | `{2} new` or nothing | `.notifications` | always |
-| `blocked` | Your account | `Blocked accounts` | | the count; `None` only once `ownRecordsState == .known` (else nothing while there are none) | `.blockedAccounts` | always |
-| `data` | Your account | `Your data` | | `Download` (nothing before the first load) | data sheet | always |
-| `agent` | Your account | `Agent access` | | | agent sheet (§12.11) | Settings only |
-| `deleteAccount` | Your account, last | `Delete account` | | | `.deleteAccount`, a page (§12.12) | Settings only, for a sample account too |
-| `support` | Support | `Support the app` | | `Supporter` (not on You, whose head wears the badge) | support sheet | web: Stripe on, a Patreon URL, or you are a supporter; iOS: 24 §8.1's `SupportSheetModel.rowShown` (§12.7) |
-| `referral` | Support | `You were invited` | | the inviter's name | referral sheet (§14.4) | while a `?ref=` invite is unanswered |
-| `invite` | Support | `Invite friends` | | | `.invites` | always |
-| `replay` | About | `Replay first run` | | | `OnboardingStore.open()` | Settings only |
-| `privacy` (`ddecb23`, #168) | About | `Privacy policy` | | | 11's `openLegal(.privacy)` (the Safari sheet, C-194) | Settings only; left out when `LegalPage.privacy.url(config)` is nil (no `AppConfig.privacyPolicyURL`, a Debug build) |
-| `terms` (`ddecb23`) | About | `Terms of use` | | | `openLegal(.terms)` | Settings only |
-| `contact` (`ddecb23`) | About | `Contact` | | | `openLegal(.contact)` | Settings only; left out when its URL is nil (no `webAppURL`) |
+| id | Group | Title | Value | Opens | Shown |
+|---|---|---|---|---|---|
+| `checkins` | When you’re asked | `Check-ins` | `CheckinsWord`: the count, `None`, or nothing while unknown | `.checkins` (file 11 §6) | always |
+| `pause` | When you’re asked | `Pause check-ins` | `Off`, `Until tomorrow`, `Until {Mon 26 Oct}` | pause sheet (§12.2) | with a check-in, or while paused |
+| `visibility` | Sharing | `New trackers start as` | `Public` / `Off your profile` | choice sheet | always |
+| `engagement` | Sharing | `Who can like and reply` | `Everyone`, `Followers`, `People you follow`, `Mutuals`, `No one` | choice sheet | always |
+| `streak` | Sharing | `Show my streak on my profile` | `On` / `Off` | choice sheet | check-ins unknown or 1+ |
+| `spaces` | Sharing | `Private spaces` | `SpacesView.spacesRowValue`: nothing (checking or no answer), `Not available`, `Just you`, `{2} groups`, as many as its page lists (the web counts Atmosphere Groups' spaces too) | `.spaces` (§16) | Settings always; You only where spaces work |
+| `autoShare` | Sharing | `Post to Bluesky as you log` | `On` / `Paused` | choice sheet | Settings only |
+| `theme` | Appearance and keys | `Theme` | `System`, `Light`, `Dark` | choice sheet | always |
+| `units` (`ddecb23`, D-24) | Appearance and keys | `Units` | `YouSettings.unitsWord(unitsOf(preferences))`: `Metric` / `Imperial`, the device's region until the account chooses (nothing before the first load) | units sheet (§12.6) | always (You and Settings) |
+| `keys` | Appearance and keys | `Keyboard shortcuts` | `On` / `Off` | choice sheet | iOS: only when a hardware keyboard is attached (`GCKeyboard.coalesced`) or on iPad |
+| `haptics` | Appearance and keys | `Vibrate on a tap` | `On` / `Off` | choice sheet | Settings only, and only on a device with a haptic engine (`CHHapticEngine.capabilitiesForHardware().supportsHaptics`: iPhone yes, iPad no) |
+| `accounts` (`2ac5180`, P9.1) | Your account | `Accounts` | `accountsRowValue(n)` (`utils/accounts.js`, 03 §1.24), `n` the accounts signed in here (03 §2.2a's `accounts`, `signedIn`): `{2} signed in` once `n > 1`, else nothing; read from this device's list, so not held for the first load | the Accounts sheet: 11's `openAccounts()`, the `.accounts` overlay (11 §2.8), drawn by 11 §11.3 | always (You and Settings) |
+| `notifications` | Your account | `Notifications` | `{2} new` or nothing | `.notifications` | always |
+| `blocked` | Your account | `Blocked accounts` | the count; `None` only once `ownRecordsState == .known` (else nothing while there are none) | `.blockedAccounts` | always |
+| `data` | Your account | `Your data` | `Download` (nothing before the first load) | data sheet | always |
+| `agent` | Your account | `Agent access` | | agent sheet (§12.11) | Settings only |
+| `deleteAccount` | Your account, last | `Delete account` | | `.deleteAccount`, a page (§12.12) | Settings only, for a sample account too |
+| `support` | Support | `Support the app` | `Supporter` (not on You, whose head wears the badge) | support sheet | web: Stripe on, a Patreon URL, or you are a supporter; iOS: 24 §8.1's `SupportSheetModel.rowShown` (§12.7) |
+| `referral` | Support | `You were invited` | the inviter's name | referral sheet (§14.4) | while a `?ref=` invite is unanswered |
+| `invite` | Support | `Invite friends` | | `.invites` | always |
+| `replay` | About | `Replay first run` | | `OnboardingStore.open()` | Settings only |
+| `privacy` (`ddecb23`, #168) | About | `Privacy policy` | | 11's `openLegal(.privacy)` (the Safari sheet, C-194) | Settings only; left out when `LegalPage.privacy.url(config)` is nil (no `AppConfig.privacyPolicyURL`, a Debug build) |
+| `terms` (`ddecb23`) | About | `Terms of use` | | `openLegal(.terms)` | Settings only |
+| `contact` (`ddecb23`) | About | `Contact` | | `openLegal(.contact)` | Settings only; left out when its URL is nil (no `webAppURL`) |
 
 Groups (Settings page headings, in order): `When you’re asked`, `Sharing`,
 `Appearance and keys`, `Your account`, `Support`, `About`.
@@ -4136,11 +4139,10 @@ build always has both URLs: 00 §1.3 edit 8's two Release checks,
 
 ### 11.3 Row look
 
-D16's row: 50 pt, the title 16/700 (stays 700 with a subtitle), the value
-15/600 `dim`, a chevron in `iconDim`; separators are rules. A row with a
+D16's row: 50 pt, the title 16/700, the value 15/600 `dim`, a chevron in
+`iconDim`; separators are rules. No row has a subtitle (§11.2). A row with a
 destination is a `NavigationLink(value:)`; an action row a `Button`. The row
-is one element: "{title}, {value}" with the subtitle as the hint; a
-pressed-state highlight. Every row that opens a sheet (pause, visibility,
+is one element: "{title}, {value}"; a pressed-state highlight. Every row that opens a sheet (pause, visibility,
 engagement, streak, autoShare, theme, units, keys, haptics, data, agent, support,
 referral) is marked as opening one on the web (`aria-haspopup="dialog"`; since
 `2ac5180` `accounts` too, whose sheet is 11's overlay):
@@ -4537,7 +4539,11 @@ badge (file 11 §2.3).
    (26/30 display 800, tight): `YouSettings.youName(profile, session)`:
    your app profile's display name, else Bluesky's, else `@handle` (then the
    handle line is left out), else `You`; beside it the badge you wear
-   (`BadgeIcon(24)`, accessible `Wearing {On fire}`); under it `@{handle}`
+   (`BadgeIcon(24)`, accessible `Wearing {On fire}`; on the web since
+   2027-01-01 it ends the name's last line as text, held to the last word,
+   so a name that fills its lines never leaves it a line of its own, web
+   spec §10.49; the app's is a `FlowLayout` item after the name, which can
+   still wrap alone under a long name: 00's I-144); under it `@{handle}`
    (secondary 500 `dim`, one line). `Edit` (secondary sm pill, accessible
    `Edit your profile`) on the right → Edit profile (§15). Under the
    avatar's row (after Edit in reading order, so focus follows the rows) a
@@ -5168,7 +5174,7 @@ groups and friends checks in `check-tracker-models`).
 | `NotificationStore` (items, `lastSeen` per device, `refresh`, `markAllRead`, `unreadCount`; an account change reads `lastSeen` for the new DID and drops `items`, §1.3) | `state/notificationStore.js` | You badge, settings row, notifications |
 | `Moderation` (`REPORT_TYPES`, `whoWords`, `personWords`, `blockWords`, `ownerWords`, `snippet`, `canReportTarget`, `reportSubject`, `reportTitle`, `reportDetail`, `reportFailure`, `FAILURE_WORDS`, `reportDraftKey`) and `ReportService` (`REPORT_REASONS`, `REPORT_DETAILS_MAX`, `submit`) | `utils/moderation.js`, `services/reportService.js` | report sheet, menus, block |
 | `Leveling` (`XP`, `cumulativeXpForLevel`, `levelForXp`, `levelProgress`, `TITLES`, `titleForLevel`, `BADGES` with tests, `deriveStats` (`groupNames` since `ddecb23`), `computeXp` (the `Areas` and `Groups you named` sources), `levelingFromXp`, `deriveLeveling`) and `LevelText.levelWords` | `utils/leveling.js`, `utils/levelText.js` | You, Achievements, profile, leaderboard, level-up effect |
-| `YouSettings` (`checkinsWord`, `defaultVisibilityOf`, `visibilityWord`, `visibilityChoices`, `engagementOf`, `engagementWord`, `engagementChoices`, `ENGAGEMENT_SCOPE`, `ENGAGEMENT_SHEET_WORDS`, `engagementAppliedWords`, `showStreakOf`, `onOffWord`, `STREAK_HONESTY`, `STREAK_HONESTY_FULL`, `streakChoices`, `THEME_WORDS`, `themeWord`, `themeChoices`, `unitsOf`, `unitsWord`, `unitsChoices` (since `ddecb23`), `shortcutChoices`, `autoShareChoices`, `notificationsWord`, `blockedWord`, `dayAfterKey`, `startOfDayKey`, `longDay`, `shortDay`, `pauseOf`, `pauseWord`, `pauseChoices`, `pauseEnd`, `yourStreak`, `streakNote`, `levelCardProps`, `nextTitle`, `levelNote`, `badgeLook`, `badgeGallery`, `stackOrder`, `badgesWord`, `xpRows`, `xpRowsTotal`, `xpDifferenceWords`, `signOutWarning`, `hasDeviceCheckinSettings`, `SIGN_OUT_DEVICE_LINE`, `signOutMessage` (its third argument `next` since `2ac5180`, over 03 §1.24's `carryOnWords`), `youName`, `shortDid`, `blockedAccountWords`, `YOUR_DATA_WORDS`, `AGENT_ACCESS_WORDS`, `agentTrackersWords`, `agentSpaceWords`, `updateCheckWords`, `engagementTargets`) (owner 05, 00 §4.1) | `utils/youSettings.js` | You, Settings, Achievements, Blocked, Agent access |
+| `YouSettings` (`checkinsWord`, `defaultVisibilityOf`, `visibilityWord`, `visibilityChoices`, `engagementOf`, `engagementWord`, `engagementChoices`, `ENGAGEMENT_SHEET_WORDS`, `engagementAppliedWords`, `showStreakOf`, `onOffWord`, `STREAK_HONESTY_FULL`, `streakChoices`, `THEME_WORDS`, `themeWord`, `themeChoices`, `unitsOf`, `unitsWord`, `unitsChoices` (since `ddecb23`), `shortcutChoices`, `autoShareChoices`, `notificationsWord`, `blockedWord`, `dayAfterKey`, `startOfDayKey`, `longDay`, `shortDay`, `pauseOf`, `pauseWord`, `pauseChoices`, `pauseEnd`, `yourStreak`, `streakNote`, `levelCardProps`, `nextTitle`, `levelNote`, `badgeLook`, `badgeGallery`, `stackOrder`, `badgesWord`, `xpRows`, `xpRowsTotal`, `xpDifferenceWords`, `signOutWarning`, `hasDeviceCheckinSettings`, `SIGN_OUT_DEVICE_LINE`, `signOutMessage` (its third argument `next` since `2ac5180`, over 03 §1.24's `carryOnWords`), `youName`, `shortDid`, `blockedAccountWords`, `YOUR_DATA_WORDS`, `AGENT_ACCESS_WORDS`, `agentTrackersWords`, `agentSpaceWords`, `updateCheckWords`, `engagementTargets`) (owner 05, 00 §4.1) | `utils/youSettings.js` | You, Settings, Achievements, Blocked, Agent access |
 | `AgentInstructions` (`loggableTrackers`, `spaceTrackersLeftOut`, `build`, `skillFile`, `AgentContext`; owner 05) | `utils/agentInstructions.js` | Agent access |
 | `OwnRecords.ownRecordsState(_:online:)` (owner 05) and the store helper `ownBlockRead() -> (blockedDids, localOutgoing)` (owner 02) | `utils/ownRecords.js`, `hooks/useOwnRecords.js` | every wait in §1.3 |
 | `SettingsRowsModel.rows(...)` (the row table of §11.2 as data, with the shown conditions; `units`, `privacy`, `terms`, `contact` since `ddecb23`, the legal rows given the `LegalPage` URLs so a nil one is left out; `accounts` since `2ac5180`, given the count signed in here, its value not held for the first load) | `settings/SettingsRows.jsx#useRows` | You, Settings |
