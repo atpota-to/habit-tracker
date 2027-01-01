@@ -61,6 +61,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-48 | What a group may not be called under our domain | New group, a group's edit, `group-host/`, the backend | asked for 2027-01-01; the rules and numbers are defaults |
 | D-49 | Search and commands, and a fuller set of keys | the shell, the sidebar, a tracker's page, Settings' Keyboard shortcuts | decided by the owner's ask 2027-01-01; the numbered details are defaults |
 | D-51 | Insights: trends on every tracker, a third view in Trackers, and a challenge's lines | a tracker's page, Trackers, a challenge's page, Home, an area | **decided** 2027-01-01, from a mock-up; built on the web; the numbered details are defaults |
+| D-52 | Counting visits with Vercel Web Analytics | the web app's boot, the privacy policy | **decided** 2027-01-01 (the owner: add it, and change the policy's no-analytics line); built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -2004,3 +2005,52 @@ I-149). Insights for someone else's whole profile, and a group's own page of
 charts beyond its challenges, were not asked for and are not built.
 
 Built on the web as P26.1 to P26.5; spec §6 "Trends and Insights", §10.55.
+
+## D-52 · Counting visits with Vercel Web Analytics
+
+**Question.** The owner asked for Vercel Analytics (2027-01-01). Nothing
+counted visits, and the privacy policy's short version said "We don’t sell
+your data, show ads, or use analytics or advertising trackers." Adding it
+means saying something else there, and the app's addresses name people,
+records and private spaces, so what is sent had to be decided too.
+
+**Decided (2027-01-01, the owner: "We should just update the privacy
+policies, no analytics line to better reflect Vercel's analytics or whatnot.
+Then merge").** Visits to the web app are counted with Vercel Web Analytics,
+and the policy says so in place of the no-analytics line.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **The kind of page, never the address.** What is sent is the route an
+   address matched, as the route table writes it: `/profile/[actor]`,
+   `/settings/spaces`, and `/[...]` for an address no route matches. No
+   handle, DID, record key or private space, no query and no fragment
+   (`utils/visits.js`). So the count says how many opened a profile, never
+   whose. A change to the query alone (a board picked, a period stepped) is
+   not a second visit.
+2. **Only at the app's own address** (`https://ethogram.app`): a preview
+   deployment, the dev server and the harness load nothing and send nothing.
+3. **After the page has loaded**, when the browser is idle. Nothing waits on
+   it, and a blocked or failed script is nothing.
+4. **No custom events.** Only page views. An event of our own (a sign-up, a
+   log) would carry words we choose to Vercel, so it is a change to the
+   policy first.
+5. **Only the site is named as the referrer**, to this site too
+   (`referrer: strict-origin` on `index.html` and the share page), so no
+   request the app makes carries an address of the app's.
+6. **No campaign tags.** `utm_*` is dropped with the rest of the query.
+7. **The iOS app counts nothing.**
+8. **`TERMS_VERSION` stays 1**, so nobody is asked to accept again, and
+   `POLICY_DATE` stays January 2, 2027, which it already was. The policy's
+   Changes section says a change to how data is used is told in the app or
+   by email first; whether this one is told, and how, is the owner's.
+
+**Not decided here.** Speed Insights (another Vercel product, which sends
+timings), the backend project, and the paid Web Analytics Plus add-on were
+not asked for and are not on. The policy's words rest on Vercel's own
+published description of what Web Analytics keeps (no cookies, a visitor
+told apart by a code from the request that lasts a day at most) and have
+had no legal review.
+
+Built on the web as P27.1; on for the `habit-tracker` project on Vercel
+since 2027-01-01.

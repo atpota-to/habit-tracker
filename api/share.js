@@ -101,6 +101,7 @@ export default function handler(req) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<meta name="referrer" content="strict-origin">
 <title>${esc(pageTitle)}</title>
 <meta name="description" content="${esc(subtitle)}">
 <meta property="og:type" content="website">

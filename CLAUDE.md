@@ -39,9 +39,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-51, all
+- `docs/design/decisions.md`: product decisions D-1 to D-52, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's and D-51's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's and D-52's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -80,7 +80,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `RunningClock.jsx`, `SyncStatus.jsx`,
     `nav.js` (paths and the `open*` movers), `pageTransition.js` +
     `viewTransitions.js` (page and step transitions), `keyboard.js` (single
-    keys, a chord and a sequence), `theme.js`,
+    keys, a chord and a sequence), `theme.js`, `visits.js` (counting
+    visits with Vercel Web Analytics, D-52: Privacy, "Visits are counted"),
     `effects/` (one global effect per file).
   - `ui/`: presentational primitives (`tokens.css` light and dark, `base.css`,
     `README.md`; `BrandMark` and `brandMark.js`, the app's mark and its one
@@ -429,7 +430,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   bad answer, the pictures it keeps); a page opened by its address `check-page-reads`
   (what is asked beside the record and taken once, a remembered host never believed
   over the directory, `index.html`'s copy of the early reads' script and what it may
-  ask for); and `check-names` (every name the
+  ask for); what a counted visit sends `check-visits` (`utils/visits.js`
+  over the real route table: an address as the kind of page, nothing of the
+  address itself, no query, a query's change not a second visit, whatever
+  can't be worked out not sent; `app/visits.js` only at the app's own
+  address, the one file that touches Vercel's analytics; the pages' referrer
+  rule; the policy's lines); and `check-names` (every name the
   app's code uses is declared, as written and as the build compiles it for its
   browsers: the dev server and the harness never show a missing one).
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
@@ -860,6 +866,24 @@ to accounts that turned the newsletter or email notifications on, only to a
 confirmed address, always with an unsubscribe link; the policy says what
 each is for, so change the two together.
 
+**Visits are counted** (D-52), on the web only, by Vercel Web Analytics: no
+cookie, and never an account. `app/visits.js` is the one file that touches
+it (`@vercel/analytics`, asked for once the page has loaded and is idle),
+and only at the app's own address (`APP_ORIGIN`, or a build's
+`VITE_APP_URL`): a preview, the dev server and the harness load nothing and
+send nothing. **An address is never sent.** Addresses here name people,
+records and private spaces, and a sign-in comes back with the session in
+the query, so every event passes `utils/visits.js#visitFilter`, which sends
+the route the address matched as the route table writes it
+(`/profile/[actor]`, and `/[...]` where none does), with no query and no
+fragment. `index.html` and the share page (`api/share.js`) say
+`referrer: strict-origin`, so a request from the app names only the site as
+where it came from, to this site too. No custom event is sent (`track`):
+one would carry words of our own to Vercel, so it goes into the privacy
+policy first. The policy says what is counted (the short version, and
+Vercel under Services we rely on); `check-visits` holds all of it. The iOS
+app counts nothing.
+
 ## Frontend state & offline
 
 - `src/state/trackerStore.js` is the optimistic, **offline-first** store: mutations
@@ -1090,7 +1114,8 @@ Phase 25 is what else the private space keeps (P25.1 to P25.7, D-50): built on
 the web and the server, its lexicons published on 2027-01-01, no real host met yet;
 `docs/SPACES.md`, "Check-ins, boards, the clock and settings".
 Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
-"Trends and Insights", below.
+"Trends and Insights", below. Phase 27 is visits counted with Vercel Web
+Analytics (P27.1, D-52), on the web only: Privacy, "Visits are counted".
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
