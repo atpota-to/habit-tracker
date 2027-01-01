@@ -137,8 +137,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (an address to its card, from public reads), `board.js` (the card's look),
   `tags.js` (a page's tags). Status, "Link previews".
 - `public/`: the PWA PNGs (icons, maskable, apple-touch, the notification badge)
-  and `favicon.svg`, all written by `scripts/icons/render-icons.mjs` from the
-  mark's one drawing (`src/ui/brandMark.js`, D-42), never edited by hand, and
+  and `favicon.svg` and `favicon.ico`, all written by `scripts/icons/render-icons.mjs` from the
+  mark's one drawing (`src/ui/brandMark.js`, D-42), never edited by hand
+  (browsers keep a tab icon by its address, so `index.html`'s links carry the
+  drawing's hash, `vite.config.js#iconMark`), and
   the app's own parts of the service worker, which the build puts into `sw.js` ahead
   of Workbox's code (`vite.config.js#oneWorker`): `sw-push.js` (reminder pushes, and
   the message that lets a waiting build in), `sw-install.js` (an update's files six at

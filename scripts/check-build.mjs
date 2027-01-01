@@ -226,6 +226,12 @@ await group('a build', () => {
   ok(one.pinned.get('app.js') === sha && one.pinned.size === 1, `and what is in it is named, so a worker never keeps another build's as its own: ${one.pinned.get('app.js')}`)
   const asked = [...one.page.matchAll(/(?:src|href)="\/([^"]+\.(?:js|css|svg|png))"/g)].map((m) => m[1]).filter((f) => f !== 'registerSW.js')
   ok(asked.includes('app.js') && asked.every((f) => one.precache.has(f)), `what the page asks for is in the precache: ${asked}`)
+  const icons = [...one.page.matchAll(/<link rel="icon"[^>]* href="\/([^"?]+)\?v=([^"]+)"/g)].map((m) => [m[1], m[2]])
+  const drawing = createHash('sha256').update(readFileSync(path.join(one.dir, 'favicon.svg'))).digest('hex').slice(0, 8)
+  ok(icons.map(([f]) => f).join() === 'favicon.ico,favicon.svg' && icons.every(([f, v]) => one.files.has(f) && v === drawing), `the tab's icons are in the build, each at an address that says which drawing it is: ${icons.join(' ')}`)
+  const ico = readFileSync(path.join(one.dir, 'favicon.ico'))
+  const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico.readUInt8(6 + 16 * i))
+  ok(ico.readUInt32LE(0) === 0x10000 && sizes.join() === '16,32,48' && !one.precache.has('favicon.ico'), `favicon.ico is an icon, ${sizes.join(', ')}, and no device keeps it`)
 })
 
 await group('a visitor’s screen, asked for by the page', () => {
