@@ -567,14 +567,16 @@ function atTheirHosts(jobs, read, until = Infinity) {
       if (q.givenUp) return failed(of, q.givenUp);
       for (const i of of) q.tasks.push({ of: [i], run: async () => (results[i] = await read(jobs[i], host)) });
     };
-    (did.startsWith('did:web:') ? queueOf(did, 2) : queueOf('directory', 0)).tasks.push({ of, run });
+    const asksDomain = did.startsWith('did:web:') && !hostCache.get(did);
+    (asksDomain ? queueOf(did, 2) : queueOf('directory', 0)).tasks.push({ of, run });
   }
 
   // The directory before reads, since it finds the rest of the work. Then the
   // hosts that have answered before those that may never, the one with the most
   // left first; of those not heard from yet, the one waiting on the least. The
   // domain of a did:web last: anybody can name ones that never answer, and each
-  // finds the work of one writer.
+  // finds the work of one writer. One already known isn't asked, as the
+  // authority's is once its writers are listed: its labels still come first.
   const sooner = (a, b) => a.turn - b.turn || b.heard - a.heard || (a.heard ? 0 : a.out - b.out) || b.tasks.length - a.tasks.length;
 
   return new Promise((done) => {

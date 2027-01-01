@@ -382,6 +382,13 @@ await check('…nor do writers whose DIDs are at domains that don’t answer hol
   eq([w.read.partial, w.read.records.length, w.unread.length], [true, 41, 120])
   const last = Math.max(...w.asked.map((a) => a.when)) - w.at
   ok(last < 1000, `the last of those found was asked for after ${last} ms`)
+  // One whose host is known already (the authority's always is) waits for none of them.
+  const web = (origin) => `did:web:${new URL(origin).hostname}`
+  const known = (did, signal) => (did === web(LOW) ? null : silence(signal))
+  await large({ [LOW]: 1 }, { did: web })
+  const again = await large({ ...silent, [LOW]: 1 }, { until: Date.now() + 1200, did: web, lookup: known })
+  const at = again.asked.find((a) => a.repo === web(LOW)).when - again.at
+  ok(at < 1000, `asked after ${at} ms`)
 })
 
 await check('a host asked too often is left alone as long as it says, then asked by fewer at once, and nobody is unread', async () => {

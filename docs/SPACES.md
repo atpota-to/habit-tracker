@@ -182,8 +182,8 @@ unanswered for those 8 seconds isn't asked for the rest of its writers, or only
 once more when it had answered before. One that says it is asked too often (429)
 is left alone as long as it says and a second at least, then asked by fewer at
 once, for 8 seconds at most; after that its writers are unread like any other's.
-A `did:web` names its own domain, and those are asked after the reads of
-everybody already found.
+A `did:web` names its own domain, and one not known yet is asked after the reads
+of everybody already found.
 
 A writer's host is whatever their DID document says, so the backend asks only
 `https` hosts at public addresses, at the usual port, and follows no redirect
