@@ -1778,7 +1778,8 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | Path | Contents |
 |---|---|
 | `Model/JSON/JSONValue.swift` | `JSONValue`, `JSONObject`, accessors, `Codable`. |
-| `Model/JSON/JSONCoding.swift` | `TrackerJSON.encoder` / `.decoder` (shared configuration), `encode(_:) -> Data` and `decode(_:) -> JSONValue`, both through `OrderedJSON`. |
+| `Model/JSON/JSONCoding.swift` | `TrackerJSON.encoder` / `.decoder` (shared configuration), `encode(_:) -> Data` through `JSONByteWriter` and `decode(_:) -> JSONValue` through `OrderedJSON`. |
+| `Model/JSON/JSONByteWriter.swift` | `JSONByteWriter.write(_:) -> [UInt8]`: the bytes of `OrderedJSON(value).stringify()`, with neither that ordered copy nor a string made on the way (§4.2). |
 | `Model/JSON/OrderedJSON.swift` | `OrderedJSON` (`Member`, `ParseError`, `parse`, `init(_ JSONValue)`, `json`, `subscript(key:)`, `stringify(indent:)`): JSON with its key order, `JSON.parse` / `JSON.stringify` exactly (4.2). |
 | `Model/Lens/JSONConvertible.swift` | `JSONConvertible`, conformances for `String`/`Int`/`Double`/`Bool`/`Array`/`JSONValue`, `LexEnum`. |
 | `Model/Lens/LexiconObject.swift` | `LexiconObject`, `LexiconRecord`, `get`/`set`/`has`/`remove`, `merged(with:)`. |
@@ -1960,6 +1961,15 @@ prints `"0"`. `OrderedJSONTests.negativeZeroReadsAsZero` pins it (`-0`,
 header names it. The Codable decoder differs from `decode` where no
 Swift-written snapshot goes (a repeated key keeps its FIRST value; `1e400`
 and a lone surrogate throw): `JSONCoding.swift`'s header lists it.
+
+`encode(_:)` writes its bytes itself (`JSONByteWriter`), since this app's own
+copy of an account is tens of thousands of small records written after every
+change: a text with nothing to escape goes out as the bytes it is held in, and
+the order worked out for one object's keys is tried on the next. They are the
+bytes of `OrderedJSON(value).stringify()`, which the preview's snapshot, every
+fixture and made-up values hold it to (`JSONByteWriterTests`), and the open
+containers are kept in a list of its own, as there, so a deep value needs no
+deep call stack.
 
 **Never `JSONSerialization`** for record or body JSON. On Linux it drops a
 raw U+FEFF at the start of a string (`"\u{FEFF}ab"` reads `"ab"`, a string

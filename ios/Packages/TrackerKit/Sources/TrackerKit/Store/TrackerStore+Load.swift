@@ -244,7 +244,7 @@ private extension TrackerStore {
         settledAt = now
         error = nil
         status = .ready
-        persist()
+        persistLoaded()
 
         deleteParts(goneParts)
         deleteFolderParts(goneFolderParts)

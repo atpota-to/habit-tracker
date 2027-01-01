@@ -5155,9 +5155,22 @@ target run in the app's process). `KeyValueStore` = `UserDefaults(suiteName:)` o
 Apple platforms (also available in swift-corelibs-foundation) or an in-memory
 store for tests.
 
-The snapshot is encoded in the writer, off the main actor (120 ms at 20,000
-entries), by `TrackerJSON.encode`, which goes round a deep record and not down
-it; `persistNow()` encodes and writes where it is called.
+The snapshot is encoded in the writer, off the main actor, by
+`TrackerJSON.encode`, which goes round a deep record and not down it
+(10 ms at three years of entries, where a text made on the way took 73;
+01 §4.2); `persistNow()` encodes and writes where it is called.
+
+**After a load** (`persistLoaded`, `SnapshotCache.saveLoaded`) it is written only
+where the file doesn't say all of it already. Most loads bring nothing new, one
+ends every launch and every return to the front, and the file is megabytes for
+an account of a few years. What the file says is the snapshot this launch read
+or last wrote whole, held beside the state it mostly shares. Of the long lists
+(the entries, the rows' private parts, the check-ins' occurrences) only one in
+the very storage the file's has counts as the same, which a load that brought
+the same records keeps (`RecordSlices.sharing`); of the rest, the same bytes.
+Anything else is written: a write waiting or on its way, one that failed, a
+file that has gone, another account's. A change made here always asks for a
+write (`persist()`), so nothing but a load can go unwritten.
 
 `StoreSnapshot` (Codable) uses EXACTLY the JS `persist()` keys, so the preview
 fixture's snapshot (`scripts/preview/fixture.mjs#buildFixture().snapshot`)

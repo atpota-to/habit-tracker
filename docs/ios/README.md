@@ -4115,3 +4115,7 @@ What the research could not confirm without Xcode, and what the build found:
     once where an account with a private space read them twice. Measured over a pretend host that answers after 60 ms,
     in its time and not a phone's: 3.7 s before and 0.8 s now with three years of entries
     (236 requests before and 128 now where there is a private space).
+  - **What this device keeps, written quicker and not for nothing** (01 §4.2; 02 §3.6). The snapshot is written as
+    bytes by a writer of its own, byte for byte what it was over the preview's snapshot, every fixture and made-up
+    values: 10 ms at three years of entries where it took 73 (a release build on this machine). And a load that
+    brought nothing the file doesn't already say writes nothing; a change made here always does.

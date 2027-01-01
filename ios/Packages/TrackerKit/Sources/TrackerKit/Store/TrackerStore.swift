@@ -430,6 +430,12 @@ import Observation
         snapshots.save(snapshot, did: did)
     }
 
+    /// The same after a load, which writes only what the file doesn't say.
+    func persistLoaded() {
+        guard let did, mayWrite(did) else { return }
+        snapshots.saveLoaded(snapshot, did: did)
+    }
+
     /// The account's records as they are kept on this device: what a file of
     /// the whole account is made from.
     public var snapshot: StoreSnapshot { StoreSnapshot(slices, runningTimer: runningTimer, known: known, recounts: recounts, levelSaid: levelSaid) }

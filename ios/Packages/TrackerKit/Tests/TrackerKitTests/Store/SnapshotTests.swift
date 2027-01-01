@@ -403,6 +403,122 @@ import Testing
         }
     }
 
+    /// What a load leaves is written only where the file doesn't say it.
+    @Test func aLoadThatBroughtNothing() async throws {
+        try await withRig { rig in
+            var one = state("one")
+            one.entriesByTracker = ["a": [V.row("entry", "e1", ["value": 1]), V.row("entry", "e2", ["value": 2])]]
+            one.checkinRecords = [V.row("checkin", "evening-2026-10-18-1", ["answered": []])]
+            one.entryParts = [V.row("entryPart", "r1", space: V.personal, ["fields": []])]
+            one.runningTimer = RunningClock(trackerUri: V.uri("time", "t"), startedAt: "2026-10-18T09:00:00.000Z")
+            rig.cache.saveLoaded(one, did: V.me)
+            #expect(rig.timers.count == 1, "there is no file yet")
+            rig.cache.persistNow()
+            rig.cache.saveLoaded(one, did: V.me)
+            #expect(rig.timers.count == 0)
+
+            // Read from the file, at a launch.
+            let launched = SnapshotCache(files: rig.files, timers: rig.timers)
+            await launched.readAhead(did: V.me)
+            let held = try #require(launched.snapshot(did: V.me))
+            launched.saveLoaded(held, did: V.me)
+            #expect(rig.timers.count == 0)
+
+            // Anything else, and it is written.
+            let changes: [(String, (inout StoreSnapshot) -> Void)] = [
+                ("a name", { $0.trackers?[0].value["name"] = "two" }),
+                ("a cid", { $0.trackers?[0].cid = "bafy" }),
+                ("a tracker more", { $0.trackers?.append(V.row("list", "b")) }),
+                ("an entry changed", { $0.entriesByTracker?["a"]?[1].value["value"] = 3 }),
+                ("an entry gone", { $0.entriesByTracker?["a"]?.removeLast() }),
+                ("another tracker's entries", { $0.entriesByTracker?["b"] = [] }),
+                ("an occurrence", { $0.checkinRecords?[0].value["finishedAt"] = "x" }),
+                ("a part", { $0.entryParts = [] }),
+                ("an area's part", { $0.folderParts?.append(V.row("folderPart", "f", space: V.personal)) }),
+                ("a folder", { $0.folders?.append(V.row("folder", "f")) }), ("a challenge", { $0.challenges?.append(V.row("challenge", "c")) }),
+                ("a participation", { $0.participations?.append(V.row("challengeParticipant", "p")) }),
+                ("a follow", { $0.follows?.append(V.row("follow", "f")) }), ("a like", { $0.likes?.append(V.row("like", "l")) }),
+                ("a block", { $0.blocks?.append(V.row("block", "b")) }), ("a board", { $0.dashboards?.append(V.row("dashboard", "d")) }),
+                ("a chart", { $0.widgets?.append(V.row("dashboard.widget", "w")) }),
+                ("the preferences", { $0.preferences = V.row("preferences", "self", ["theme": "dark"]) }),
+                ("the progress", { $0.progress = V.row("progress", "self") }), ("the referral", { $0.referral = V.row("referral", "self") }),
+                ("the profile", { $0.profile = V.row("profile", "self") }), ("the check-ins", { $0.checkins = V.row("checkins", "self") }),
+                ("the clock", { $0.runningTimer = nil }), ("what is known", { $0.known = ["profile"] }),
+                ("a recount", { $0.recount = ["a"] }), ("the level", { $0.levelSaid = 4 }),
+            ]
+            for (what, change) in changes {
+                let timers = ManualStoreTimers(), cache = SnapshotCache(files: rig.files, timers: timers)
+                var other = try #require(cache.snapshot(did: V.me))
+                change(&other)
+                cache.saveLoaded(other, did: V.me)
+                #expect(timers.count == 1, "\(what)")
+            }
+        }
+    }
+
+    /// Swift holds two spellings of one letter equal; the file says which.
+    @Test func aLoadThatSpellsItAnotherWay() async throws {
+        try await withRig { rig in
+            rig.cache.save(state("caf\u{E9}"), did: V.me)
+            rig.cache.persistNow()
+            rig.cache.saveLoaded(state("cafe\u{301}"), did: V.me)
+            rig.cache.persistNow()
+            let expected = try TrackerJSON.encode(.object(state("cafe\u{301}").json))
+            #expect(rig.text().map { Data($0.utf8) } == expected)
+        }
+    }
+
+    /// Where it isn't known what the file will say, it is written.
+    @Test func aLoadWhileTheFileIsInDoubt() async throws {
+        try await withRig { rig in
+            let one = state("one"), two = state("two")
+            rig.cache.save(one, did: V.me)
+            rig.cache.persistNow()
+            // Changed and back again, before the change was written and while it is.
+            rig.cache.save(two, did: V.me)
+            rig.cache.saveLoaded(one, did: V.me)
+            rig.cache.persistNow()
+            #expect(name(rig.cache.snapshot(did: V.me)) == "one")
+            rig.cache.save(two, did: V.me)
+            rig.timers.advance(ms: 250)
+            rig.cache.saveLoaded(one, did: V.me)
+            rig.cache.persistNow()
+            #expect(name(rig.cache.snapshot(did: V.me)) == "one")
+
+            // Another account's was the last one written.
+            rig.cache.save(two, did: "did:plc:other")
+            rig.cache.persistNow()
+            rig.cache.saveLoaded(two, did: V.me)
+            rig.cache.persistNow()
+            #expect(name(rig.cache.snapshot(did: V.me)) == "two")
+
+            // Gone, by our own hand and by another's.
+            rig.cache.remove(did: V.me)
+            rig.cache.saveLoaded(two, did: V.me)
+            rig.cache.persistNow()
+            #expect(rig.text() != nil)
+            try FileManager.default.removeItem(at: rig.files.snapshot(did: V.me))
+            rig.cache.saveLoaded(two, did: V.me)
+            rig.cache.persistNow()
+            #expect(rig.text() != nil)
+        }
+    }
+
+    /// One that couldn't be written is tried again by the next load.
+    @Test func aLoadAfterAWriteThatFailed() async throws {
+        try await withRig { rig in
+            let one = state("one"), folder = rig.files.snapshotsFolder
+            try FileManager.default.createDirectory(at: rig.files.root, withIntermediateDirectories: true)
+            try Data().write(to: folder)
+            rig.cache.save(one, did: V.me)
+            rig.cache.persistNow()
+            try FileManager.default.removeItem(at: folder)
+            rig.cache.saveLoaded(one, did: V.me)
+            rig.cache.persistNow()
+            #expect(name(rig.cache.snapshot(did: V.me)) == "one")
+        }
+    }
+
     /// Signing out must not say nothing of a file it couldn't delete.
     @Test(.enabled(if: getuid() != 0)) func aDeleteThatFails() async throws {
         try await withRig { rig in
@@ -455,4 +571,43 @@ import Testing
         }
     }
     #endif
+
+    // MARK: A launch
+
+    /// A launch whose load brings what the file holds writes nothing; one that
+    /// brings something writes it.
+    @Test func aLaunchThatBroughtNothing() async throws {
+        let first = StoreWorld()
+        let run = V.uri("number", "run")
+        first.host.put(["name": "Run", "inputMethod": "value"], did: V.me, collection: TrackerCollection.number.nsid, rkey: "run")
+        for day in 1 ... 9 {
+            first.host.put(["tracker": .string(run), "date": .string("2026-10-0\(day)"), "value": .int(day)], did: V.me,
+                           collection: TrackerCollection.entry.nsid, rkey: "e\(day)")
+        }
+        first.openSpaces()
+        await first.signIn()
+        await first.settle { first.store.status == .ready }
+        first.store.persistNow()
+        let file = first.device.files.snapshot(did: V.me)
+        // Each write puts a new file in the old one's place.
+        func which() throws -> Int? { try FileManager.default.attributesOfItem(atPath: file.path)[.systemFileNumber] as? Int }
+        let before = try which()
+
+        let second = StoreWorld(on: first.device, services: first.services, launch: 1)
+        second.openSpaces()
+        await second.signIn()
+        await second.settle { second.store.loadedAt != nil }
+        #expect(second.store.entries(for: run).count == 9)
+        second.store.persistNow()
+        #expect(try which() == before)
+        await second.store.refresh()
+        second.store.persistNow()
+        #expect(try which() == before)
+
+        first.host.put(["tracker": .string(run), "date": "2026-10-10", "value": 10], did: V.me, collection: TrackerCollection.entry.nsid, rkey: "e10")
+        await second.store.refresh()
+        second.store.persistNow()
+        #expect(try which() != before)
+        #expect(second.snapshots.snapshot(did: V.me)?.entriesByTracker?[run]?.count == 10)
+    }
 }
