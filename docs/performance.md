@@ -142,7 +142,10 @@ Supabase, so it is the owner's to approve.
 - **Two tabs, one record, a slow request**: a write already on its way in one tab
   can land after a newer one the other tab queued and sent. It was so before. The
   other ways two tabs could write over each other are mended; this one needs a lock
-  across tabs.
+  across tabs (the Web Locks API, with care for a tab the system has frozen). Of
+  1,600 made-up stories run through the store, 1,200 of them with two tabs, slow
+  and lost requests, and pages closed part way, 40 ended wrong before this work
+  and 3 after it, all three this way; none of the 400 with one tab.
 - **A host that takes over 6 s to renew a sign-in** can be sent one renewal twice
   and end it. It was so before, and far likelier: a wait of 20 s, or an answer of
   503, would close it.
