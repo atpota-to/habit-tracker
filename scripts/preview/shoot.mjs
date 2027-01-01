@@ -446,6 +446,9 @@ Flags
   --preload            once loaded, import every lazy screen the route table uses (and the log
                        sheet, report sheet, landing), as the PWA precache would have them
   --no-preload         don't, even with --offline (a step to an unloaded screen meets the route error)
+  --ahead              with steps: let the app load its other screens ahead in the background, as a
+                       launch does (a run with steps holds that back, so a step waits only for
+                       what it opened)
   --cold               no store snapshot (tracker-cache-v2-<did> seeded empty): the app waits for its
                        first load
   --first-load <mode>  the account's first load goes wrong: fail (each of its collections' first
@@ -707,6 +710,7 @@ function parseArgs(argv) {
     else if (a === '--offline') o.offline = true
     else if (a === '--preload') o.preload = true
     else if (a === '--no-preload') o.preload = false
+    else if (a === '--ahead') o.ahead = true
     else if (a === '--cold') o.cold = true
     else if (a === '--no-cold') o.cold = false
     else if (a === '--first-load') o.firstLoad = parseFirstLoad(val())
@@ -2214,9 +2218,9 @@ async function main() {
         accounts: opts.accounts ? deviceAccounts(fixture, clock || now, !scenario.loggedOut, scenario.deletion?.kind === 'deleted' && !scenario.deletion.heard) : null,
       },
     )
-    // Steps, unless --motion: no other screen's code loads in the background,
-    // so a step waits for what it opened and nothing else.
-    if (opts.steps.length && !opts.motion) await context.addInitScript(holdPreloading)
+    // Steps, unless --motion or --ahead: no other screen's code loads in the
+    // background, so a step waits for what it opened and nothing else.
+    if (opts.steps.length && !opts.motion && !opts.ahead) await context.addInitScript(holdPreloading)
     if (scenario.deletion) await context.addInitScript(deletionPage, { page: scenario.deletion.page, fast: scenario.deletion.fast, did: fixture.did })
 
     // --updating: a service worker that controls the page and whose update

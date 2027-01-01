@@ -115,7 +115,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `libraryService.js`, Bookhive's and Wikidata's search and another app's
     records, P10), `utils/` (pure models,
     most asserted by a check script; `keptPictures.js`, the page's side of the worker's
-    picture cache; `bskyPictures.js`,
+    picture cache; `chunkFiles.js`, a lazy chunk's file asked for again when it
+    didn't come; `bskyPictures.js`,
     the sizes Bluesky's picture host gives; `briefMemory.js`, `headStart.js` and
     `earlyFetch.js`, a public page's reads
     begun early and someone's host remembered for five minutes; `repoRange.js`, a repo's
@@ -234,7 +235,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `shoot-artboards.mjs`); `preview/`, the headless harness (`shoot.mjs` boots the
   app against a fake BFF and PDS with the artboards' sample account, `fixture.mjs`;
   `socialFixture.mjs`, `appview.mjs` and `socialNet.mjs` fake the AppView, Bluesky
-  and other people's repos for `--social`; its `README.md` has the rest).
+  and other people's repos for `--social`; `serve-built.mjs` serves a production
+  build with a file failing; its `README.md` has the rest).
 - `docs/design/`: the design (Concept D): `spec.md` (binding), `architecture.md`,
   `data-map.md`, `plan.md` (build plan, checkboxes), `decisions.md`,
   `reminders.md` (web push), `companion-app.md` (the native companion app's
@@ -362,7 +364,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   from the mark's drawing,
   `index.html`'s copy of its pre-paint script and that script over fake
   storage, its switch; which screens load ahead and for whom; a failed chunk's
-  reload; a sheet's fill under the iOS keyboard; a toast's press and
+  reload; a lazy chunk's stylesheet that failed asked for again past what the
+  browser kept, and no screen taken while one is missing, `utils/chunkFiles.js`; a sheet's fill under the iOS keyboard; a toast's press and
   swipe, `utils/toastSwipe.js`; the sign-in's
   identity lookup words, the accounts model and
   the client's several accounts against a fake backend; a chord and a
@@ -456,8 +459,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-build` (it makes real builds, about 50 s: which pushes make a
   deployment, an edit to one screen changing three files, every precached file
   with a revision or a hash in its name, the files of a visitor's first screen asked
-  for early, and the built worker run over a pretend browser: an update's files, every
-  bad answer, the pictures it keeps); a page opened by its address `check-page-reads`
+  for early, the words the built loader fails with when a stylesheet doesn't come,
+  which `utils/chunkFiles.js` reads, and the built worker run over a pretend browser:
+  an update's files, every bad answer, the pictures it keeps); a page opened by its address `check-page-reads`
   (what is asked beside the record and taken once, a remembered host never believed
   over the directory, `index.html`'s copy of the early reads' script and what it may
   ask for); what a counted visit sends `check-visits` (`utils/visits.js`
@@ -574,7 +578,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--report`, `--terms accepted|due|fail` (the step that asks
   an account to accept the terms; without it nobody is asked), `--email
   kept|news|unconfirmed|none|fail` (a backend that keeps addresses:
-  Settings' two email rows, the terms step's newsletter tick), `--offline` (implies `--preload`), `--cold`,
+  Settings' two email rows, the terms step's newsletter tick), `--offline` (implies `--preload`), `--ahead`
+  (with steps: the app loads its other screens ahead, as a launch does), `--cold`,
   `--first-load fail|hold`, `--fail-writes 5xx|4xx[:<collection>]`, `--writes`
   (`<out>/writes.jsonl`: every PDS write whole, `public: false` for a space
   write). Motion:
@@ -582,7 +587,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (`--motion-rate 0.25` slows the `--dur-*` tokens; `--preload` first). Checks:
   `--expect <key>`, `--expect-path <path>`, `--absent <name|~part|re:…>`;
   `--list` prints what a run would shoot. Everything: `--help` and
-  `scripts/preview/README.md`.
+  `scripts/preview/README.md`. Against a production build, which the dev server
+  can't stand in for (hashed chunks, each with its stylesheets):
+  `scripts/preview/serve-built.mjs <build> [--fail <regex> --mode gone|kept]`
+  serves one as the hosting does, with files under `/assets/` failing, for a run
+  with `PREVIEW_URL` (the README's "A production build").
 - Accessibility (spec §8): add `--axe` (axe-core's WCAG A and AA rules; a
   violation fails the run, `--axe notes` makes it a note), `--aria` (the
   accessibility tree) and `--focus-walk [n]` (a Tab walk; a stop with no ring,
@@ -1062,6 +1071,13 @@ app counts nothing.
   `/assets/` is a 404, never the app's page, and the others are kept ten minutes,
   no longer: Vercel sends a 404 with the same header, and a device that kept one
   can't install a build that has the file (`vercel.json`; data-map §5.5). The
+  build's loader never asks twice for a file on one page, so every lazy chunk (a
+  screen, an app-wide sheet) is loaded through `utils/chunkFiles.js#loadChunk`:
+  a stylesheet or a named module that failed is fetched again with `cache:
+  'reload'`, which replaces what the browser kept, and the import made once
+  more, and no chunk is taken while a stylesheet is missing, so a screen is
+  never drawn without its styles (spec §10.69). A new `lazy()` goes through it
+  too. The
   precache names what `/app.js` holds (`vite.config.js#entryAsBuilt`), so a worker
   installing while another build goes out fails its install rather than keep that
   build's entry; a test server that rewrites `/app.js` must rewrite its hash in
@@ -1153,8 +1169,9 @@ Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app, an accessibility pass and
 a consistency pass (P7.10: an audit's High and Medium findings, spec §10.56;
-P7.11: its Low ones, spec §10.66), and a card that leaves Friends' feed
-(P7.13, spec §10.59).
+P7.11: its Low ones, spec §10.66), a card that leaves Friends' feed
+(P7.13, spec §10.59), and a screen's file that didn't come asked for again
+(P7.17, spec §10.69).
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
@@ -1300,7 +1317,9 @@ first, and `?group=checkin` on the address, which the switch carries and
 nothing else keeps. `utils/boardGroups.js#groupFrom` and `groupQuery` are the
 one place that says which grouping an address names: only `checkin` is by
 check-in, so a plain address and the older `?group=folder` (`AREAS_PATH`)
-are by area. With no areas it is one group with no heading. **A tile's
+are by area. With no areas it is one group with no heading, and so are, by
+check-in, the trackers no check-in asks where they are the only group
+(`checkinGroups`, spec §10.68). **A tile's
 picture** (D-58, spec §10.65; web only, iOS spec 00's I-159) is drawn to fit
 (`utils/boardTiles.js#tileModel`), and a goal that adds up over longer than a
 week (`outlastsWeek`) starts as its progress (`goalTile`), not the week's
@@ -3132,7 +3151,7 @@ web's `349a8a6d` with D-38 carried in: the package, `TrackerTests` and
 `ios/Tools/check-release.mjs`; nothing has been signed or uploaded. What came on
 1 January 2027 (C-311 to C-317: the terms step, the splash, suggestions, first
 run's private space, the Apple Intelligence extras; C-320: Trackers grouped by
-area, D-53) was written on Linux: its
+area, D-53; C-323: no heading over "Not in a check-in" alone) was written on Linux: its
 core is tested there, and its screens have never been built. It has
 been seen only in simulators, never on a device; nobody has signed in to a
 real account with it, nothing has been bought, and its spaces and groups have

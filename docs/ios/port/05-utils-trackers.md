@@ -5835,8 +5835,12 @@ groups: claimed Set; for r: mine = r.checkin.trackers live & unclaimed → claim
             toGo = p.toGo; when = whenWords(next, today) || scheduleWords(checkin)
             meta = [when, toGo ? `${toGo} to go` : 'Nothing left to ask'].filter(Boolean).join(' · ')
    push { key: id, kind: 'checkin', checkinId: id, title, state, meta, doneAt, toGo, trackers: mine }
-rest = pool unclaimed → { key: 'none', kind: 'none', checkinId: null, title: 'Not in a check-in', state: 'none', meta: '', doneAt: '', toGo: 0, trackers: rest }
+rest = pool unclaimed → { key: 'none', kind: 'none', checkinId: null, title: groups.length ? 'Not in a check-in' : null, state: 'none', meta: '', doneAt: '', toGo: 0, trackers: rest }
 ```
+
+The rest is titled only under another group (web spec §10.68, 2027-01-01;
+C-323): check-ins that ask no live tracker leave one group with `title null`,
+as no check-ins do.
 
 Gotchas: records are NOT let-go-filtered here; `nextOccurrence` (04) not
 `rankCheckins`; the sort's time key compares `Date` numbers (`NaN` from
@@ -12462,7 +12466,9 @@ Groups: `checkinGroups(...)` titles
 `Water,Stretch,Mood,Run,Strength,Garden log`; the rest
 `Reading,Kitchen reno`; `countTrackers` 10 (Mood in two counts once).
 `checkinGroups({ checkins: null })` → one group, `title null`, 10
-trackers. `filterGroups(groups, 'garlic')` → 0; `'slugs'` → 1 (Garden
+trackers; the same with check-ins that ask nothing, or only trackers that
+are gone (C-323), and `Morning check-in | Not in a check-in` once one asks
+a tracker. `filterGroups(groups, 'garlic')` → 0; `'slugs'` → 1 (Garden
 log's description). `folderGroups(trackers, folders)` →
 `Body:7,Home:3`; a space descriptor folder never groups.
 
