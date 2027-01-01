@@ -17,6 +17,9 @@ import Testing
         let kept = TrackersViewState(storedMode: "board", storedGrouping: "folder", storedBoard: "b2")
         #expect(kept.mode == .board && kept.grouping == .folder && kept.boardKey == "b2" && kept.week == .this)
         #expect(TrackersViewState().boardKey == Dashboard.defaultBoard)
+        // The place opens on its board (web D-39); a scene that was on the list keeps it.
+        #expect(TrackersViewState().mode == .board && TrackersViewState().grouping == .checkin)
+        #expect(TrackersViewState(storedMode: "list", storedGrouping: nil, storedBoard: nil).mode == .list)
     }
 
     @Test func arriving() {

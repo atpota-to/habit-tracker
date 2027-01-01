@@ -553,8 +553,8 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
           session?.did || null,
           'Report this tracker',
         )
-    const meta = report ? <Menu label={`More: report ${names[i]}`} items={[report]} /> : undefined
-    return { row, tile, copy: copies.get(row.uri) || null, meta, name: names[i] }
+    const menu = report ? <Menu label={`More: report ${names[i]}`} items={[report]} /> : undefined
+    return { row, tile, copy: copies.get(row.uri) || null, menu, name: names[i] }
   })
   return (
     <section aria-labelledby={headId}>

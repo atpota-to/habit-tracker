@@ -6,6 +6,8 @@ public enum WidgetKinds {
     public static let today = "app.ethogram.widget.today"
     public static let nextCheckin = "app.ethogram.widget.nextCheckin"
     public static let challenge = "app.ethogram.widget.challenge"
+    public static let tracker = "app.ethogram.widget.tracker"
+    public static let quickLog = "app.ethogram.widget.log"
 
     public static let timerControl = "app.ethogram.control.timer"
     public static let markDoneControl = "app.ethogram.control.markDone"

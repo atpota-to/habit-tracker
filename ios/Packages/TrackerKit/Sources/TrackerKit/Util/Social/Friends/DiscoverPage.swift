@@ -1,7 +1,7 @@
 // What Discover says round its tiles (docs/ios/port/13-screens-social-you.md
 // §2.10; `src/screens/friends/Discover.jsx`): its two choices, the card in
-// place of the tiles when there are none, which says why, and the words on
-// each tile.
+// place of the tiles when there are none, which says why, and whose each
+// tile's tracker is.
 
 import Foundation
 
@@ -74,32 +74,27 @@ public enum DiscoverPage {
 
     // MARK: A tile
 
-    /// Under a tile's title.
-    public struct Words: Sendable, Hashable {
-        /// What it tracks: "An amount · 20 km a week".
-        public var tracks: String
-        public var description: String?
-        /// Whose it is: "@jonas.bsky.social".
-        public var owner: String?
+    /// Whose a tile's tracker is, at its foot: "@jonas.bsky.social". The
+    /// tile itself is `FriendsProfile.discoverTile`: its name and its kind.
+    public static func byline(_ row: DiscoveryRow) -> String? { row.handle.flatMap { $0.isEmpty ? nil : "@\($0)" } }
 
-        /// As they are read aloud.
-        public var spoken: String { [tracks, description, owner].compactMap(\.self).joined(separator: ", ") }
-    }
+    // MARK: A tile's sheet
 
-    public static func words(_ row: DiscoveryRow, locale: Locale, viewer: UnitsViewer) -> Words {
-        let description = JSText.trim(Analytics.truthyString(row.record?["description"]) ?? row.description ?? "")
-        return Words(tracks: FriendsProfile.discoverLine(row, locale: locale, viewer: viewer),
-                     description: description.isEmpty ? nil : description, owner: owner(row))
-    }
+    /// The tile as a button, which opens its sheet (`FriendsProfile.
+    /// discoverDetails`): "Run by @jonas.bsky.social. See what it tracks". The
+    /// tile's own words follow as its value: its kind, and whose it is.
+    public static func opens(_ name: String) -> String { "\(name). See what it tracks" }
+
+    /// The sheet's rows.
+    public static let about = "About this tracker"
+    public static let whoseItIs = "Whose it is"
 
     /// What each tile's action and dots call it: several people's Run side by
     /// side say whose each is.
-    public static func names(_ rows: [DiscoveryRow]) -> [String] { FriendsProfile.tileNames(rows, ownerOf: { owner($0) ?? "" }) }
+    public static func names(_ rows: [DiscoveryRow]) -> [String] { FriendsProfile.tileNames(rows, ownerOf: { byline($0) ?? "" }) }
 
     public static func reportTarget(_ row: DiscoveryRow, title: String) -> ReportTarget {
         ReportTarget(type: ReportType.tracker.rawValue, did: row.did, uri: row.uri, collection: Permalinks.splitAtUri(row.uri)?.collection,
                      handle: row.handle, label: title)
     }
-
-    private static func owner(_ row: DiscoveryRow) -> String? { row.handle.flatMap { $0.isEmpty ? nil : "@\($0)" } }
 }

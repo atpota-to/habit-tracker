@@ -24,6 +24,10 @@ nonisolated final class FriendsUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
     }
 
+    @MainActor private func anything(_ app: XCUIApplication, _ format: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: format)).firstMatch
+    }
+
     @MainActor private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     /// The buttons of a card that stay down, a like among them, are switches here.
@@ -134,6 +138,49 @@ nonisolated final class FriendsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'is in your trackers'")).firstMatch
             .waitForExistence(timeout: 10))
         XCTAssertTrue(button(app, starting: "Open").waitForExistence(timeout: 5))
+    }
+
+    /// A Discover tile says only its kind; a press on it opens the rest in a
+    /// sheet: what it is, whose it is, and Track this too, which makes the copy
+    /// once the sheet has gone.
+    @MainActor func testADiscoverTilesSheet() {
+        let app = open()
+        XCTAssertTrue(app.buttons["Discover"].waitForExistence(timeout: 60))
+        app.buttons["Discover"].tap()
+        let tile = app.buttons["Run by @jonasberg.bsky.social. See what it tracks"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 20))
+        XCTAssertEqual(tile.valueWords, "An amount, @jonasberg.bsky.social")
+        tile.tap()
+        // Only the sheet has this row (Kind is the page's filter too).
+        let whose = anything(app, "label == 'Whose it is'")
+        XCTAssertTrue(whose.waitForExistence(timeout: 10))
+        XCTAssertEqual(whose.valueWords, "@jonasberg.bsky.social")
+        XCTAssertEqual(anything(app, "label == 'Kind' AND value == 'An amount'").exists, true)
+        XCTAssertTrue(anything(app, "label == 'Goal'").valueWords.hasSuffix("a week"))
+        // Whose it is: the sheet goes, and their profile opens.
+        whose.tap()
+        XCTAssertTrue(app.staticTexts["Jonas Berg"].firstMatch.waitForExistence(timeout: 30))
+        XCTAssertFalse(whose.exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        // Track this too, from the sheet: the copy is made and said on the page.
+        XCTAssertTrue(tile.waitForExistence(timeout: 20))
+        tile.tap()
+        let copy = app.buttons["Track this too"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 10))
+        copy.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'is in your trackers'")).firstMatch
+            .waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Tracking it. Open your copy of Run by @jonasberg.bsky.social"].waitForExistence(timeout: 10))
+        XCTAssertFalse(whose.exists, "the sheet has gone")
+
+        // Once you have your copy, the sheet leads to it.
+        tile.tap()
+        let tracking = app.buttons["Tracking it. Open your copy of Run"]
+        XCTAssertTrue(tracking.waitForExistence(timeout: 10))
+        XCTAssertFalse(copy.exists, "never a second copy")
+        tracking.tap()
+        XCTAssertTrue(app.buttons["Edit Run"].waitForExistence(timeout: 30), "a tracker of yours")
     }
 
     /// With no challenge and no group there is one to start.

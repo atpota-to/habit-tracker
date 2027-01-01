@@ -1,8 +1,12 @@
 // Someone's public trackers as tiles (docs/ios/port/13-screens-social-you.md
-// §5.6; `src/screens/profile/PublicTiles.jsx`; artboard D15): a profile's
-// Trackers, and Discover on Friends. Each is on its tracker's colour with what
-// anyone could read of it, and one action: "Track this too", or, once you have
-// your copy, "Tracking it", the way to it. Signed out there is no action.
+// §5.6; `src/screens/profile/PublicTiles.jsx`; artboard D15, and web spec
+// §10.46 for the head): a profile's Trackers, and Discover on Friends. Each is
+// on its tracker's colour and leads with its emoji and its name, then what
+// anyone could read of it (on Discover only what kind it is), and one action:
+// "Track this too", or, once you have your copy, "Tracking it", the way to it.
+// Signed out there is no action. Discover's tile is a button too: a press
+// opens the rest of what it is in a sheet (`DiscoverSheet`); a profile's
+// opens nothing.
 
 import SwiftUI
 import TrackerKit
@@ -17,8 +21,12 @@ struct PublicTile: Identifiable {
     /// Its dots: Report. A long press offers the same.
     var more: MoreMenu?
     var caption: String?
-    /// In place of the tile's own words: Discover's lines.
-    var notes: [TileNote] = []
+    /// Whose it is, at the tile's foot: Discover's "@jonas.bsky.social".
+    var byline: String?
+    /// Where a press on the tile leads (Discover's sheet), and what that button
+    /// is called.
+    var target: ActionTarget?
+    var linkLabel: String?
 
     var id: String { row.uri }
 }
@@ -58,10 +66,11 @@ struct PublicTilesGrid: View {
     private func drawn(_ item: PublicTile, copy: RepoRecord?) -> some View {
         let tile = item.tile
         return Tile(
-            color: TrackerLabel(rawValue: tile.color), title: tile.title, more: item.more, value: tile.value,
-            unit: tile.unit, valueSize: .sm, note: item.notes.isEmpty ? tile.quote.map { "“\($0.text)”" } ?? tile.note : nil,
-            noteLines: tile.quote == nil ? nil : 3, notes: item.notes, caption: item.caption,
-            action: action(item, copy: copy), size: .auto)
+            color: TrackerLabel(rawValue: tile.color), emoji: tile.emoji, title: tile.title, titleSize: .lg, more: item.more,
+            value: tile.value, unit: tile.unit, valueSize: .sm,
+            note: tile.quote.map { "“\($0.text)”" } ?? tile.note,
+            noteLines: tile.quote == nil ? nil : 3, byline: item.byline, caption: item.caption,
+            action: action(item, copy: copy), target: item.target, linkLabel: item.target == nil ? nil : item.linkLabel, size: .auto)
             .contextMenu { if let more = item.more { MenuItems(more.items) } }
     }
 
@@ -91,6 +100,7 @@ struct PublicTilesSkeleton: View {
         }
     }
 
-    /// A tile with its action, or without one signed out.
-    private var height: CGFloat { (isSignedOut ? 106 : 182) + (layout == .desktop ? 4 : 0) }
+    /// A tile with its action, or without one signed out: the chip and the
+    /// name's line over a figure and its note.
+    private var height: CGFloat { (isSignedOut ? 160 : 212) + (layout == .desktop ? 4 : 0) }
 }

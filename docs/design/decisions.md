@@ -1231,8 +1231,9 @@ trackers rather than list"): the Trackers place opens on the board.**
 - D-15 stands: everything can be done from Trackers. The board's tiles take
   the same one-tap actions, and the list is one press away.
 
-The iOS app is not changed: it opens Trackers on the list the first time and
-on the view its scene last showed after that (iOS spec 00, I-137).
+The iOS app follows since the same day: it opens Trackers on the board the
+first time, and on the view its scene last showed after that (iOS spec 00,
+C-307).
 
 ---
 

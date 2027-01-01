@@ -72,16 +72,22 @@ nonisolated final class GalleryAuditTests: XCTestCase {
                 return element.label.hasPrefix("@rowanfromthegardenclub") || element.label == "3 people checked in today"
             }
         }
-        // "By @mira.bsky.social": wider than its tile at this size, so it breaks
+        // "@jonasberg.bsky.social": wider than its tile at this size, so it breaks
         // before a dot, and all of it is there.
-        if section == "tiles", issue.auditType == .textClipped, element.label.hasPrefix("By @") { return true }
+        if section == "tiles", issue.auditType == .textClipped, element.label.hasPrefix("@") { return true }
+        // A tracker's emoji on a tile's chip, 22 points whatever the text size,
+        // as the chip keeps its 40. The audit is given the glyph's own bounds, 26
+        // by 26, and calls a frame no larger than its words clipped, however the
+        // chip is marked or boxed; a check-in card's, at 24, passes. The pictures
+        // show each whole on its chip.
+        if section == "tiles", issue.auditType == .textClipped, ["🏃", "💧", "🤸"].contains(element.label) { return true }
         // Words that wrap, in a frame as wide as their longest line to the
         // point, which the audit finds too narrow for it on some runs. The
-        // pictures it keeps show every letter, and `wrappedWordsHaveRoom` and
-        // `aCheckinsWordsWrapWhole` hold the room they take.
+        // pictures it keeps show every letter, and `wrappedWordsHaveRoom`,
+        // `aCheckinsWordsWrapWhole` and `someoneElsesTracker` hold the room they take.
         if issue.auditType == .textClipped {
             let whole = [
-                "actions": ["Start something together"], "tiles": ["Track this too"],
+                "actions": ["Start something together"], "tiles": ["Track this too", "Stretch every morning before work"],
                 "checkin": [
                     "Next at 20:30", "One is waiting", "One left from last night", "Start now", "Answer now", "Answer it now",
                     "How was today, overall?",

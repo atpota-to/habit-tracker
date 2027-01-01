@@ -25,8 +25,14 @@ public enum PageTransitionKind: String, Sendable, Equatable {
 public enum NavAction: Sendable { case push, replace, pop }
 
 public enum PageTransition {
-    /// The four places' own pages.
+    /// The four places' own pages; Trackers' is its board.
     public static let placePaths = [Paths.homePath, Paths.trackersPath, Paths.friendsPath, Paths.youPath]
+
+    /// Trackers is one screen with two views, each at its own path: both are
+    /// the place's page, so the list is reached as the board is (a tab change
+    /// from another place, back from deeper in Trackers).
+    private static let trackersViews = [Paths.listPath, Paths.boardPath]
+    private static func isPlacePage(_ p: String) -> Bool { placePaths.contains(p) || trackersViews.contains(p) }
 
     /// New tracker's steps in order, by the path after `/trackers/new`: the
     /// form's (`FormStep`), then the one-page form.
@@ -65,8 +71,7 @@ public enum PageTransition {
     public static func sameScreen(_ from: String, _ to: String) -> Bool {
         let a = norm(from), b = norm(to)
         if PathText.same(a, b) { return true }
-        let views = [Paths.trackersPath, Paths.boardPath]
-        if views.contains(a), views.contains(b) { return true }
+        if trackersViews.contains(a), trackersViews.contains(b) { return true }
         if let one = profileView(a), let other = profileView(b), PathText.same(one, other) { return true }
         if let one = settingsOf(a), let other = settingsOf(b), PathText.same(one, other) { return true }
         return false
@@ -89,7 +94,7 @@ public enum PageTransition {
 
         // A place's own page: from another place it is a tab change; from
         // deeper in the same place it goes back up (a tab tapped twice).
-        if placePaths.contains(b) {
+        if isPlacePage(b) {
             return RouteParser.tabForPath(a, me: me) == RouteParser.tabForPath(b, me: me) ? .back : .tab
         }
         if action == .pop { return .back }

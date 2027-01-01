@@ -27,8 +27,8 @@ import Testing
         B.record("entry", rkey, did: "x", ["date": .string(date)].merging(value) { $1 })
     }
 
-    static func goal(_ row: DiscoveryRow, _ viewer: UnitsViewer = B.metric) -> String { P.goalPhrase(row, locale: B.us, viewer: viewer) }
-    static func line(_ row: DiscoveryRow, _ viewer: UnitsViewer = B.metric) -> String { P.discoverLine(row, locale: B.us, viewer: viewer) }
+    /// What a Discover tile says under its name.
+    static func kind(_ row: DiscoveryRow) -> String { P.discoverTile(row).note }
 
     // MARK: The head
 
@@ -197,26 +197,15 @@ import Testing
         let row = Self.miraRow()
         #expect(words(row, B.metric) == ["14.10", "km", "this week"] && words(row, B.imperial) == ["8.76", "mi", "this week"])
         #expect(P.tileLabel(Self.tile(row, Self.miraWeek)) == "Run, 14.10 km this week")
-        #expect(Self.goal(row) == "20 km a week" && Self.goal(row, B.imperial) == "12.43 mi a week")
-        #expect(Self.line(row) == "An amount · 20 km a week")
         #expect(words(Self.miraRow(goal: nil), B.imperial) == ["5.51", "mi", "last logged"])
         let mean = Self.miraRow(goal: ["type": "reach", "aggregation": "mean", "targetValue": 7_000_000])
         #expect(words(mean, B.imperial) == ["4.38", "mi", "average this week"])
-        let goals: [(JSONObject, String)] = [
-            (["type": "range", "min": 5_000_000, "max": 10_000_000], "3.11 mi to 6.21 mi"),
-            (["type": "limit", "targetValue": 3_000_000, "cadence": ["frequency": "daily"]], "under 1.86 mi a day"),
-            (["type": "streak", "cadence": ["frequency": "weekly", "timesPerPeriod": 3]], "3 times a week"),
-        ]
-        for (goal, phrase) in goals { #expect(Self.goal(Self.miraRow(goal: goal), B.imperial) == phrase) }
         // Mira pinned miles: she reads miles; a friend on metric reads km.
         let pinned = Self.miraRow(["unitOverride": "mi"])
-        #expect(words(pinned, B.asMira)[1] == "mi" && Self.goal(pinned, B.asMira) == "12.43 mi a week")
-        #expect(words(pinned, B.metric)[1] == "km" && Self.goal(pinned) == "20 km a week")
+        #expect(words(pinned, B.asMira)[1] == "mi" && words(pinned, B.metric)[1] == "km")
         // A free-text unit is never converted.
         let run = try Self.tile("Run", B.imperial)
         #expect(run.value == "14.1" && run.unit == "km")
-        #expect(Self.line(try B.preview.row("Run"), B.imperial) == "An amount · 20 km a week")
-        #expect(Self.line(try B.preview.row("Water"), B.imperial) == "A count · 8 glasses a day")
     }
 
     /// A workout's tile: the week's distance off a public column, else its
@@ -243,17 +232,126 @@ import Testing
         let bare = week.map { e in B.workoutRow(run, e.rkey, [B.RUN_FIELDS[1]], at: e.entry.createdAt ?? "") }
         #expect(Self.tile(row(run), bare).unit == "runs")
 
-        #expect(P.kindWords(row(run)) == "A workout" && Self.line(row(run)) == "A workout")
+        #expect(P.kindWords(row(run)) == "A workout" && Self.kind(row(run)) == "A workout")
         #expect(!P.matchesKind(row(run), kind: "dataset") && P.matchesKind(row(run), kind: "workout"))
     }
 
     // MARK: Discover
 
-    @Test func discoverLines() throws {
-        let rows = [("Run", "An amount · 20 km a week"), ("Water", "A count · 8 glasses a day"), ("Meditate", "Yes or no · every day"),
-                    ("Mood", "A rating"), ("Reading", "Time spent"), ("Garden log", "Notes"), ("Kitchen reno", "A project · 9 steps")]
-        for (name, line) in rows { #expect(Self.line(try B.preview.row(name)) == line) }
-        #expect(Self.line(try B.preview.row("Strength")).hasPrefix("A form"))
+    /// What kind of tracker it is, and nothing else (check-friends.mjs,
+    /// "Discover": `discoverTile`).
+    @Test func aDiscoverTileSaysOnlyItsKind() throws {
+        let rows = [("Run", "An amount"), ("Water", "A count"), ("Meditate", "Yes or no"), ("Mood", "A rating"), ("Reading", "Time spent"),
+                    ("Garden log", "Notes"), ("Kitchen reno", "A project"), ("Strength", "A form")]
+        for (name, kind) in rows { #expect(Self.kind(try B.preview.row(name)) == kind) }
+        // No goal, no description, no figure and no note quoted, whatever the
+        // record holds. It wears what a profile's tile wears.
+        for t in B.preview.trackers {
+            let row = try B.preview.row(t.tracker.name), tile = P.discoverTile(row), worn = Self.tile(row, [])
+            #expect(tile.note == P.kindWords(row), "\(t.tracker.name)")
+            #expect(tile.value == nil && tile.unit.isEmpty && tile.quote == nil, "\(t.tracker.name)")
+            #expect([tile.uri, tile.color, tile.emoji, tile.title] == [worn.uri, worn.color, worn.emoji, worn.title], "\(t.tracker.name)")
+        }
+        var said = try B.preview.row("Run")
+        said.description = "Easy miles, most days"
+        said.record?["description"] = "Easy miles, most days"
+        // A profile's tile with nothing to read says it; Discover's never does.
+        #expect(Self.tile(said, []).note == "Easy miles, most days" && P.discoverTile(said).note == "An amount")
+        // Nor a project's steps.
+        let reno = P.discoverTile(try B.preview.row("Kitchen reno"))
+        #expect(reno.value == nil && reno.unit.isEmpty && reno.note == "A project")
+    }
+
+    /// A Discover tile's sheet: what a copy would take, from the public record
+    /// alone. check-friends.mjs's rows, and its answers.
+    @Test func aDiscoverTilesSheet() throws {
+        func row(_ kind: String, _ record: JSONObject, description: String? = nil) -> DiscoveryRow {
+            DiscoveryRow(uri: "at://did:plc:mira/\(B.NS).\(kind)/3k", did: "did:plc:mira", handle: "mira.test", kind: kind,
+                         name: record["name"]?.stringValue, description: description, record: record)
+        }
+        func sheet(_ row: DiscoveryRow) -> DiscoverDetails {
+            P.discoverDetails(row, now: B.NOW, cal: B.cal, locale: B.us, viewer: B.metric)
+        }
+        typealias Row = DiscoverDetails.Row
+        let kind = { Row(key: "kind", label: "Kind", value: $0) }, goal = { Row(key: "goal", label: "Goal", value: $0) }
+        // An amount: its kind as the tile says it, its goal as its page says
+        // it, its description trimmed.
+        let weekly: JSONObject = ["type": "reach", "targetValue": 200, "aggregation": "sum", "cadence": ["frequency": "weekly"]]
+        let run = row("number", ["name": "Run", "description": "  Easy miles, most days ", "inputMethod": "value", "unit": "km", "scale": 1,
+                                 "goal": .object(weekly)])
+        #expect(sheet(run).rows == [kind("An amount"), goal("20 km a week")])
+        #expect(sheet(run).description == "Easy miles, most days")
+        let worn = P.discoverTile(run)
+        #expect([sheet(run).tile.title, sheet(run).tile.emoji, sheet(run).tile.color] == [worn.title, worn.emoji, worn.color])
+        let daily: JSONObject = ["type": "streak", "cadence": ["frequency": "daily"]]
+        #expect(sheet(row("number", ["name": "Meditate", "inputMethod": "toggle", "goal": .object(daily)])).rows[1] == goal("Every day"))
+        #expect(sheet(row("number", ["name": "Mood", "inputMethod": "rating"])).rows == [kind("A rating"), goal("No goal")])
+        // A form's columns by name: a label as written and trimmed, else its
+        // key; one with neither, and what is no column, left out. A private
+        // column is named: its name is in the public record and comes with the copy.
+        let fields: [JSONValue] = [
+            ["key": "route", "label": "Route", "type": "text"],
+            ["key": "grade", "label": " Grade ", "type": "choice"],
+            ["key": "attempts", "type": "number"],
+            ["key": "sent", "label": "", "type": "toggle"],
+            ["label": "", "key": ""],
+            "x",
+            ["key": "weight", "label": "Weight", "type": "number", "visibility": "private"],
+        ]
+        let form = row("dataset", ["name": "Climbing", "description": "Routes at the wall.", "fields": .array(fields)])
+        #expect(sheet(form).rows == [kind("A form"), goal("No goal"),
+                                     Row(key: "columns", label: "Columns", value: "Route, Grade, attempts, sent, Weight", isWide: true)])
+        let columns: [JSONValue] = [["key": "distance", "label": "Distance", "type": "number"], ["key": "moving", "label": "Moving time", "type": "duration"]]
+        let workout = row("dataset", ["name": "Running", "entryMode": "workout", "sport": "run", "fields": .array(columns)])
+        #expect(sheet(workout).rows == [kind("A workout"), goal("No goal"),
+                                        Row(key: "columns", label: "Columns", value: "Distance, Moving time", isWide: true)])
+        // What a clock's time is filed under, and what a notes tracker picks from.
+        let halfHour: JSONObject = ["type": "reach", "targetValue": 1800, "aggregation": "sum", "cadence": ["frequency": "daily"]]
+        let clock = row("time", ["name": "Reading", "inputMethod": "clock", "categories": ["Fiction", " ", "Non-fiction"], "goal": .object(halfHour)])
+        #expect(sheet(clock).rows == [kind("Time spent"), goal("30m a day"),
+                                      Row(key: "categories", label: "Categories", value: "Fiction, Non-fiction", isWide: true)])
+        #expect(sheet(row("list", ["name": "Weather", "inputMethod": "choice", "vocabulary": ["Sun", "Rain"]])).rows[2]
+            == Row(key: "choices", label: "Choices", value: "Sun, Rain", isWide: true))
+        // Plain notes have nothing to list; the AppView's description stands in
+        // for a record without one.
+        let notes = row("list", ["name": "Garden log", "inputMethod": "note"], description: "Two beds and a lot of hope.")
+        #expect(sheet(notes).rows == [kind("Notes"), goal("No goal")])
+        #expect(sheet(notes).description == "Two beds and a lot of hope.")
+        // A project has steps, not a goal: how many, and no row with none.
+        let steps: [JSONValue] = [["id": "a", "title": "Strip"], ["id": "b", "title": "Tile"], ["id": "c", "title": "Paint"]]
+        #expect(sheet(row("project", ["name": "Kitchen reno", "milestones": .array(steps)])).rows
+            == [kind("A project"), Row(key: "steps", label: "Steps", value: "3")])
+        #expect(sheet(row("project", ["name": "Shed"])).rows == [kind("A project")])
+        let rounds: [JSONValue] = [["key": "points", "label": "Points", "type": "number"]]
+        #expect(sheet(row("game", ["name": "Darts", "roundFields": .array(rounds)])).rows == [kind("A game"), goal("No goal")])
+        // Every fixture tracker's sheet starts with the kind its tile says, and
+        // says nothing of entries.
+        for t in B.preview.trackers {
+            let row = try B.preview.row(t.tracker.name), details = sheet(row)
+            #expect(details.rows.first == kind(P.discoverTile(row).note), "\(t.tracker.name)")
+            #expect(details.tile.value == nil && details.tile.unit.isEmpty && details.tile.quote == nil, "\(t.tracker.name)")
+        }
+    }
+
+    /// A tile wears the emoji its tracker wears everywhere (D-37): its own, else
+    /// its stand-in. check-friends.mjs's rows, and its answers.
+    @Test func aTileWearsItsTrackersEmoji() throws {
+        func emoji(_ kind: String, _ name: String, _ record: JSONObject) -> String {
+            Self.tile(DiscoveryRow(uri: "at://x/\(kind)/y", did: "x", kind: kind, name: name, record: record), []).emoji
+        }
+        // Its own, as picked (a skin tone and a ZWJ sequence kept whole).
+        #expect(emoji("number", "Steps", ["name": "Steps", "icon": "🥾", "inputMethod": "counter"]) == "🥾")
+        #expect(emoji("number", "Morning", ["name": "Morning", "icon": "🏃🏽‍♀️", "inputMethod": "value"]) == "🏃🏽‍♀️")
+        // None of its own: a word in its name, else how it is logged, else what it is.
+        #expect(emoji("number", "Evening jog", ["name": "Evening jog", "inputMethod": "value"]) == "🏃")
+        #expect(emoji("number", "Pages", ["name": "Pages", "inputMethod": "counter"]) == "🔢")
+        #expect(emoji("list", "Ideas", ["name": "Ideas"]) == "📝")
+        // The discovery row's name stands in for a record without one.
+        #expect(emoji("number", "Sleep", [:]) == "😴")
+        // The same answer the owner's own screens give.
+        for t in B.preview.trackers {
+            #expect(Self.tile(try B.preview.row(t.tracker.name), []).emoji == TrackerGlyph.emoji(for: t), "\(t.tracker.name)")
+        }
     }
 
     @Test func kinds() throws {
@@ -281,56 +379,6 @@ import Testing
         #expect(matches(nil, ["inputMethod": "timer"], "value") && matches(nil, [:], "value") && matches(nil, [:], "nope"))
         #expect(!matches("time", [:], "counter") && !matches("dataset", ["fields": []], "workout"))
         #expect(matches("dataset", ["entryMode": "generic"], "dataset"))
-    }
-
-    @Test func goalPhrases() {
-        let rows: [(String, JSONObject, JSONObject, String)] = [
-            ("number", ["unit": "km", "scale": 1], ["type": "reach", "aggregation": "sum", "targetValue": 200, "period": "week"], "20 km a week"),
-            ("number", ["unit": "glasses"], ["type": "reach", "targetValue": 8], "8 glasses a day"),
-            ("number", [:], ["type": "reach", "targetValue": 8, "period": "week"], "8"),
-            ("number", ["unit": "h"], ["type": "reach", "aggregation": "mean", "targetValue": 7], "7 h on average"),
-            ("number", [:], ["type": "reach", "aggregation": "sum", "period": "rolling", "targetValue": 7], "7 over 7 days"),
-            ("number", [:], ["type": "reach", "aggregation": "sum", "period": "rolling", "rollingWindowDays": 14, "targetValue": 7], "7 over 14 days"),
-            ("number", [:], ["type": "reach", "aggregation": "sum", "targetValue": 7], "7 in all"),
-            ("number", [:], ["type": "reach", "aggregation": "sum", "period": "decade", "targetValue": 7], "7 in all"),
-            ("number", [:], ["type": "streak"], "every day"),
-            ("number", [:], ["type": "streak", "cadence": ["frequency": "weekly", "timesPerPeriod": 3]], "3 times a week"),
-            ("number", [:], ["type": "streak", "cadence": ["frequency": "monthly"]], "every month"),
-            ("number", ["unit": "coffees"], ["type": "limit", "targetValue": 2], "under 2 coffees a day"),
-            ("number", ["unit": "coffees"], ["type": "limit", "targetValue": 2, "cadence": ["frequency": "weekly"]], "under 2 coffees a week"),
-            ("time", [:], ["type": "range", "min": 25200, "max": 32400], "7h to 9h"),
-            ("time", [:], ["type": "reach", "targetValue": 3600, "aggregation": "sum", "period": "day"], "1h a day"),
-            ("list", [:], ["type": "reach", "targetValue": 30, "basis": "count"], "30 entries a day"),
-            ("dataset", [:], ["type": "reach", "targetValue": 1, "basis": "count"], "1 entry a day"),
-            ("dataset", [:], ["type": "reach", "targetValue": 1, "basis": "field"], ""),
-            ("number", ["unit": "km", "scale": 2], ["type": "reach", "targetValue": 1050], "10.50 km a day"),
-            ("number", ["unit": "km", "scale": 1], ["type": "reach", "targetValue": 123_456], "12,345.6 km a day"),
-        ]
-        for (kind, record, goal, phrase) in rows {
-            #expect(Self.goal(Self.row(kind, record.merging(["goal": .object(goal)]) { $1 })) == phrase, "\(goal)")
-        }
-        #expect(Self.goal(Self.row("number", [:])) == "")
-        for (n, phrase) in [(2, "2 steps"), (1, "1 step"), (0, "")] {
-            let steps = JSONValue.array((0 ..< n).map { ["id": .string("\($0)")] })
-            #expect(Self.goal(Self.row("project", ["milestones": steps])) == phrase)
-        }
-    }
-
-    /// I-28: zeros after the locale's own decimal mark go, its grouping stays
-    /// (the web reads these as "1 km a day", "20,0 km a week", "2 entries a day").
-    @Test func goalPhrasesInGerman() {
-        let rows: [(String, JSONObject, JSONObject, String)] = [
-            ("number", ["unit": "km"], ["type": "reach", "targetValue": 1000], "1.000 km a day"),
-            ("number", ["unit": "km", "scale": 1], ["type": "reach", "aggregation": "sum", "targetValue": 200, "period": "week"], "20 km a week"),
-            ("number", ["unit": "km", "scale": 1], ["type": "reach", "targetValue": 100_000], "10.000 km a day"),
-            ("number", ["unit": "km", "scale": 1], ["type": "reach", "targetValue": 123_456], "12.345,6 km a day"),
-            ("number", ["unit": "km", "scale": 2], ["type": "reach", "targetValue": 1050], "10,50 km a day"),
-            ("list", [:], ["type": "reach", "targetValue": 2000, "basis": "count"], "2.000 entries a day"),
-        ]
-        for (kind, record, goal, phrase) in rows {
-            let row = Self.row(kind, record.merging(["goal": .object(goal)]) { $1 })
-            #expect(P.goalPhrase(row, locale: Locale(identifier: "de_DE"), viewer: B.metric) == phrase)
-        }
     }
 
     /// Four people's Run, told apart.

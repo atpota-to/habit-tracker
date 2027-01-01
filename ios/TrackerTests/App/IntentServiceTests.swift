@@ -384,7 +384,7 @@ import TrackerKit
         navigator.open(Paths.checkinPath("evening"))
         #expect(router.currentPath == "/check-in/evening")
         navigator.search("water")
-        #expect(router.currentPath == Paths.trackersPath && router.trackersView.query == "water")
+        #expect(router.currentPath == Paths.listPath && router.trackersView.query == "water")
     }
 
     /// The search too.
@@ -393,7 +393,7 @@ import TrackerKit
         router.me = { RouteParser.Me(did: "did:plc:me", handle: "alex.test") }
         TrackerNavigator(router).search("water")
         router.gate(.ready)
-        #expect(router.currentPath == Paths.trackersPath && router.trackersView.query == "water")
+        #expect(router.currentPath == Paths.listPath && router.trackersView.query == "water")
     }
 
     // MARK: What is on screen (§9)

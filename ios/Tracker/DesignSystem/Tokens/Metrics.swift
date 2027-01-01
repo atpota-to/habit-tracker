@@ -120,9 +120,10 @@ nonisolated enum Size {
     static let avatar: CGFloat = DesignMetrics.Size.avatar
     /// The usual icon.
     static let icon: CGFloat = DesignMetrics.Size.icon
-    /// Includes the home indicator. The native `TabView` decides its own;
-    /// place a toast by the safe area instead.
-    static let tabbarH: CGFloat = DesignMetrics.Size.tabbarH
+    /// The web's tab bar over a safe area's bottom inset: its row of tabs and
+    /// what is under them. The native `TabView` decides its own; place a toast
+    /// by the safe area instead.
+    static func tabbarH(safeBottom: CGFloat) -> CGFloat { DesignMetrics.Size.tabbarH(safeBottom: safeBottom) }
     /// The iPad's sidebar column.
     static let sidebarW: CGFloat = DesignMetrics.Size.sidebarW
     /// The sidebar column's range (00 §5).

@@ -1,21 +1,27 @@
 // Discover (docs/ios/port/13-screens-social-you.md §2.10; `src/screens/
 // friends/Discover.jsx`): public trackers other people made, each a "Track
-// this too" away, searched by name and narrowed by kind. What it says with none
-// to show is `DiscoverPage`'s: never "nothing" for a feed that hasn't answered.
+// this too" away, searched by name and narrowed by kind. A tile says what kind
+// of tracker it is and whose, and nothing of its goal, its description or its
+// owner's figures; a press on it opens those in a sheet (`DiscoverSheet`).
+// What it says with none to show is `DiscoverPage`'s: never "nothing" for a
+// feed that hasn't answered.
 
 import SwiftUI
 import TrackerKit
 
 struct DiscoverSection: View {
     @Bindable var model: DiscoverModel
-    let now: Date
     let gap: CGFloat
     @Environment(\.services) private var services
     @Environment(\.social) private var social
-    @Environment(\.storeClock) private var clock
     @Environment(\.trackThisToo) private var trackThisToo
+    @Environment(\.layoutMode) private var layout
     @Environment(TrackerStore.self) private var store
     @Environment(AppRouter.self) private var router
+    /// The tile whose sheet is open.
+    @State private var detail: OpenDetail?
+    /// What a press in that sheet asked for, done once it has closed.
+    @State private var after: (row: DiscoveryRow, then: DiscoverSheet.Then)?
 
     var body: some View {
         let items = model.items
@@ -44,12 +50,27 @@ struct DiscoverSection: View {
         .accessibilityLabel(Text(verbatim: DiscoverPage.heading))
         .onAppear { model.start() }
         .onDisappear { model.stop() }
+        .sheet(item: $detail, onDismiss: finish) { open in
+            DiscoverSheet(row: open.row) { after = (open.row, $0) }
+        }
+    }
+
+    /// The sheet has gone: now the copy, or the page it led to.
+    private func finish() {
+        guard let (row, then) = after else { return }
+        after = nil
+        switch then {
+        case .track: trackThisToo?.copy(row)
+        case .openCopy(let uri): _ = router.openTracker(uri)
+        case .profile: _ = router.openProfile(row.did, hint: PersonRef(did: row.did, handle: row.handle))
+        }
     }
 
     private var placeholder: some View {
         LoadingRegion(label: DiscoverPage.loading) {
             Board(label: "", minColumn: PublicTilesGrid.minColumn) {
-                ForEach(0..<4, id: \.self) { _ in SkeletonBlock(height: 150, radius: Radius.card) }
+                // As tall as a tile lands: its chip, its name, its kind, whose it is and its action.
+                ForEach(0..<4, id: \.self) { _ in SkeletonBlock(height: layout == .desktop ? 206 : 202, radius: Radius.card) }
             }
         }
     }
@@ -68,25 +89,23 @@ struct DiscoverSection: View {
     }
 
     private func tiles(_ rows: [DiscoveryRow]) -> [PublicTile] {
-        let dates = Dates(cal: clock.cal, words: DateWords(locale: clock.locale, cal: clock.cal)), viewer = store.unitsViewer
-        return zip(rows, DiscoverPage.names(rows)).map { row, name in
-            let tile = FriendsProfile.trackerTile(row, entries: [], now: now, dates: dates, locale: clock.locale, viewer: viewer)
+        zip(rows, DiscoverPage.names(rows)).map { row, name in
+            let tile = FriendsProfile.discoverTile(row)
             let report = ReportItems.item(
                 target: DiscoverPage.reportTarget(row, title: tile.title), viewerDid: store.did, label: DiscoverPage.report, services: services,
                 router: router)
             return PublicTile(
                 row: row, tile: tile, name: name, more: report.map { MoreMenu(label: DiscoverPage.menuLabel(name), items: [$0]) },
-                notes: notes(DiscoverPage.words(row, locale: clock.locale, viewer: viewer)))
+                byline: DiscoverPage.byline(row), target: .perform { detail = OpenDetail(row: row) }, linkLabel: DiscoverPage.opens(name))
         }
     }
+}
 
-    /// What it tracks, what its owner says of it, and whose it is.
-    private func notes(_ words: DiscoverPage.Words) -> [TileNote] {
-        var notes = [TileNote(words: words.tracks)]
-        if let description = words.description { notes.append(TileNote(words: description, tone: .plain, lines: 2)) }
-        if let owner = words.owner { notes.append(TileNote(words: owner, tone: .name)) }
-        return notes
-    }
+/// The tracker whose sheet is open.
+private struct OpenDetail: Identifiable {
+    let row: DiscoveryRow
+
+    var id: String { row.uri }
 }
 
 /// The search by name, and the two choices beside it, which go under it where

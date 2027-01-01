@@ -123,6 +123,10 @@ public final class AuthSession {
     /// Whether the last launch ended signed in, readable before the first
     /// check is over: the boot screen's shape, never a security signal.
     public var hadSession: Bool { kv.string(forKey: Self.sessionHint) == "1" }
+    /// What `hadSession` said as the app launched (the web's, read once as the
+    /// page loads): the boot screen keeps the chrome its first frame drew,
+    /// whoever has signed in since.
+    @ObservationIgnored public let hadSessionAtLaunch: Bool
 
     @ObservationIgnored public let client: BFFClient
     /// The deletions this device knows of.
@@ -172,6 +176,7 @@ public final class AuthSession {
                 clock: any StoreClock = SystemStoreClock()) {
         self.client = client
         marks = DeletionMarks(kv: kv)
+        hadSessionAtLaunch = kv.string(forKey: Self.sessionHint) == "1"
         self.web = web
         self.kv = kv
         self.coordinator = coordinator

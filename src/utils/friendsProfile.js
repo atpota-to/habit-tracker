@@ -19,8 +19,9 @@ import { streak as checkinStreak } from './checkin.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
 import { goalFigure } from './figureHelpers.js'
 import { fieldOnBroadcast } from './fieldPrivacy.js'
-import { workoutWeek } from './trackerPage.js'
+import { goalRowWords, workoutWeek } from './trackerPage.js'
 import { isWorkout, sportOf } from './workout.js'
+import { emojiFor } from './trackerGlyph.js'
 
 /* ==========================================================================
    Tabs
@@ -194,18 +195,28 @@ export function trackerTile(row, entries = [], now = new Date(), { partial = fal
   return { ...tile, note: tile.note.replace(/this week$/, 'lately') }
 }
 
-function weekTile(row, entries, now) {
+// What every tile of someone's tracker starts from: its colour, its emoji
+// and its name, and nothing to read yet.
+function tileBase(row) {
   const v = row?.record || {}
   const substrate = row?.kind || v.substrate || 'number'
-  const base = {
+  return {
     uri: row?.uri || null,
     color: labelOf(v.color) || 'grey',
+    // The emoji it wears on every screen (D-37): its own, else its stand-in.
+    emoji: emojiFor({ substrate, value: v.name ? v : { ...v, name: row?.name } }),
     title: v.name || row?.name || 'A tracker',
     value: null,
     unit: '',
     note: '',
     quote: null,
   }
+}
+
+function weekTile(row, entries, now) {
+  const v = row?.record || {}
+  const substrate = row?.kind || v.substrate || 'number'
+  const base = tileBase(row)
   const describe = () => ({ ...base, note: String(v.description || row?.description || '').trim() })
   const wk = weekKeys(now)
   const week = inWeek(entries, wk)
@@ -329,6 +340,8 @@ const PER = { day: 'a day', daily: 'a day', week: 'a week', weekly: 'a week', mo
  * A tracker's goal as a short phrase with its unit: "20 km a week",
  * "8 glasses a day", "every day", "3 times a week", "under 2 a day",
  * "7h to 9h", "9 steps"; '' without one (or one this can't say plainly).
+ * A link preview's tracker card says it (pagePreview.js, D-44); a Discover
+ * tile no longer does (spec §10.46).
  */
 export function goalPhrase(row) {
   const v = row?.record || {}
@@ -375,12 +388,55 @@ export function goalPhrase(row) {
 }
 
 /**
- * The line a Discover tile prints about what a tracker tracks before you
- * copy it (it has no public figures of yours yet): "An amount · 20 km a week",
- * "Yes or no · every day", "A project · 9 steps", "Notes".
+ * A Discover tile: the tracker's colour, emoji and name, and what kind it
+ * is ("An amount", "A form", "Notes"), as the tile's note. Nothing of how its
+ * owner set it up or how they are doing: no goal, no description, no
+ * columns, no steps done. Those are on the tracker once you track it.
  */
-export function discoverLine(row) {
-  return [kindWords(row), goalPhrase(row)].filter(Boolean).join(' · ')
+export function discoverTile(row) {
+  return { ...tileBase(row), note: kindWords(row) }
+}
+
+// The names in a list a record keeps (a form's columns, a clock's
+// categories), as written, less the empty ones.
+const namesOf = (list, nameOf = (x) => x) =>
+  (Array.isArray(list) ? list : []).map((x) => String(nameOf(x) ?? '').trim()).filter(Boolean)
+
+/**
+ * A Discover tile's sheet (spec §10.46): what Track this too would copy, said
+ * before you copy it. The tile's colour, emoji and name, the tracker's
+ * `description`, and `rows`, each `{ key, label, value, wide? }`:
+ *
+ *   kind        "An amount" (kindWords, as the tile says it)
+ *   goal        "20 km a week", "No goal" (trackerPage.js#goalRowWords, as
+ *               someone else's tracker page says it; a project has none)
+ *   columns     a form's or a workout's columns, by name
+ *   categories  what a clock's time is filed under
+ *   choices     what a notes tracker picks from
+ *   steps       how many steps a project has
+ *
+ * `wide` marks a list of names, which reads under its label rather than
+ * beside it. Everything is the public record's: nothing of the owner's
+ * entries, and a column kept in their private space is named, as its name is
+ * in the record and comes with the copy (fieldPrivacy.js#FIELD_PRIVACY_NOTES).
+ */
+export function discoverDetails(row, { now = new Date() } = {}) {
+  const v = row?.record || {}
+  const substrate = row?.kind || v.substrate || 'number'
+  const rows = [{ key: 'kind', label: 'Kind', value: kindWords(row) }]
+  const goal = goalRowWords({ uri: row?.uri || null, substrate, value: v }, { now })
+  if (goal != null) rows.push({ key: 'goal', label: 'Goal', value: goal })
+  const list = (key, label, names) => {
+    if (names.length) rows.push({ key, label, value: names.join(', '), wide: true })
+  }
+  if (substrate === 'dataset') list('columns', 'Columns', namesOf(v.fields, (f) => f?.label || f?.key))
+  if (substrate === 'time') list('categories', 'Categories', namesOf(v.categories))
+  if (substrate === 'list') list('choices', 'Choices', namesOf(v.vocabulary))
+  if (substrate === 'project') {
+    const steps = Array.isArray(v.milestones) ? v.milestones.length : 0
+    if (steps) rows.push({ key: 'steps', label: 'Steps', value: String(steps) })
+  }
+  return { ...tileBase(row), description: String(v.description || row?.description || '').trim(), rows }
 }
 
 /**

@@ -40,12 +40,22 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
     public var today: DayProgressSnapshot
     /// The one you are in that ends soonest.
     public var challenge: ChallengeStandingSnapshot?
+    /// By tracker id: what its own widget says from each moment on, soonest
+    /// first, while nothing more is logged (`GlanceFigure`). One whose figures
+    /// show only in the app has none. nil in a file from before there were any.
+    public var figures: [String: [GlanceFigureMoment]]?
+    /// By tracker id: which of the seven days up to `day` it has something
+    /// logged on, oldest first (`GlanceDay`). A project, which has no entries
+    /// of its own, and one whose figures show only in the app have none. nil
+    /// in a file from before there were any.
+    public var loggedDays: [String: [String]]?
 
     public init(version: Int = WidgetSnapshot.currentVersion, did: String?, writtenAt: String, day: String = "", isRead: Bool = false, checkinsRead: Bool = false,
                 trackers: [TrackerSnapshot] = [], folders: [FolderSnapshot] = [], checkins: [CheckinSnapshot] = [], doneToday: [String] = [],
                 nextCheckin: NextCheckinSnapshot? = nil, checkinMoments: [CheckinMoment] = [], pausedUntil: Date? = nil,
                 today: DayProgressSnapshot = DayProgressSnapshot(done: 0, total: 0, remaining: []),
-                challenge: ChallengeStandingSnapshot? = nil) {
+                challenge: ChallengeStandingSnapshot? = nil, figures: [String: [GlanceFigureMoment]]? = nil,
+                loggedDays: [String: [String]]? = nil) {
         self.version = version
         self.did = did
         self.writtenAt = writtenAt
@@ -61,6 +71,8 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
         self.pausedUntil = pausedUntil
         self.today = today
         self.challenge = challenge
+        self.figures = figures
+        self.loggedDays = loggedDays
     }
 
     /// The file's bytes. The same snapshot is always the same bytes.
@@ -187,15 +199,23 @@ extension WidgetSnapshot {
         /// `HealthDeviceStore`'s entries, by tracker URI.
         var health: [String: HealthDeviceEntry] = [:]
         var challenge: ChallengeStandingSnapshot?
+        /// Whether the private parts of form rows are read (P8.3): a figure
+        /// over a private column waits for them, as the page's head does.
+        var partsState = PartsState()
         var viewer: UnitsViewer
         var now: Date
         var cal: JSCalendar
+        var locale = Locale(identifier: "en_US")
     }
 
     static func build(_ r: Reading, _ memory: GlanceMemory = GlanceMemory()) -> WidgetSnapshot {
         // Those that take a log: neither archived nor past the free limit.
         let live = r.trackers.filter { !$0.isReadOnly }
-        let mood = moodTracker(live)?.uri, key = r.cal.dayKey(r.now), since = NextCheckinReader.since(r.now, cal: r.cal)
+        let mood = moodTracker(live)?.uri, key = r.cal.dayKey(r.now)
+        /// The first of the seven days a widget's week shows, and the first
+        /// day read: that one, or an earlier one what is next goes by.
+        let weekStart = CheckinModel(cal: r.cal).addDays(key, -6) ?? key
+        let since = Swift.min(NextCheckinReader.since(r.now, cal: r.cal), weekStart)
         func snapshot(_ t: TrackerRef) -> TrackerSnapshot {
             memory.snapshot(t, device: r.health[t.uri], isMood: t.uri == mood, viewer: r.viewer)
         }
@@ -203,6 +223,29 @@ extension WidgetSnapshot {
         func last(_ uri: String) -> EntryRef? { memory.days(of: uri, r.entriesByTracker[uri], since: since)[key] }
         let today = HomeModel.todayTrackers(r.trackers, r.checkins, device: { r.health[$0] }, hasEntry: { last($0) != nil })
         let asked = CheckinModel.byUri(CheckinModel.askable(live, health: r.health))
+        let turns = GlanceFigure.turns(after: r.now, cal: r.cal)
+        /// Which of the week's days a tracker has something logged on.
+        func logged(_ t: TrackerRef) -> [String]? {
+            guard t.substrate != .project, !snapshot(t).figuresInApp else { return nil }
+            return memory.days(of: t.uri, r.entriesByTracker[t.uri], since: since)
+                .filter { $0.key >= weekStart && isDone(t, $0.value) }.keys.sorted()
+        }
+        /// The head of its page at each turn. A project's is read afresh: it
+        /// follows the trackers its steps link.
+        func figures(_ t: TrackerRef) -> [GlanceFigureMoment]? {
+            guard !snapshot(t).figuresInApp else { return nil }
+            let entries = r.entriesByTracker[t.uri] ?? []
+            func make() -> [GlanceFigureMoment] {
+                GlanceFigure.moments(at: turns, now: r.now) { at in
+                    let links = t.substrate == .project
+                        ? ProjectContext(trackers: r.trackers, entriesByTracker: r.entriesByTracker, now: at, partsState: r.partsState)
+                        : ProjectContext(trackers: [], entriesByTracker: [:], now: at, partsState: r.partsState)
+                    return GlanceFigure(TrackerPage.heroModel(t, entries, now: at, cal: r.cal, locale: r.locale, context: links, viewer: r.viewer))
+                }
+            }
+            if t.substrate == .project { return make() }
+            return memory.figures(of: t, entries, device: r.health[t.uri], parts: r.partsState, viewer: r.viewer, locale: r.locale, day: key, make)
+        }
         return WidgetSnapshot(
             did: r.did, writtenAt: ISOTime.string(r.now), day: key, isRead: r.isRead, checkinsRead: r.checkinsRead, trackers: live.map(snapshot),
             folders: r.areas.map { FolderSnapshot($0.folder, $0.members) },
@@ -211,7 +254,9 @@ extension WidgetSnapshot {
             nextCheckin: r.moments.first?.checkin, checkinMoments: r.moments,
             pausedUntil: JSDate.parse(r.checkins?.pausedUntil, cal: r.cal),
             today: DayProgressSnapshot(done: today.done.count, total: today.all.count, remaining: today.todo.map(snapshot)),
-            challenge: r.challenge)
+            challenge: r.challenge,
+            figures: Dictionary(live.compactMap { t in figures(t).map { (t.uri, $0) } }) { first, _ in first },
+            loggedDays: Dictionary(live.compactMap { t in logged(t).map { (t.uri, $0) } }) { first, _ in first })
     }
 
     /// Does a day's last entry say it was done? Anything logged does, but for a

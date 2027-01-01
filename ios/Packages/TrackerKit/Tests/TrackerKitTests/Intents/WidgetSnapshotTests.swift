@@ -147,6 +147,8 @@ import Testing
         #expect(store.glanceEntriesByTracker[steps.uri]?.count == 1)
         let snapshot = store.widgetSnapshot(now: now)
         #expect(snapshot.trackers.map(\.figuresInApp) == [true, false] && snapshot.doneToday == [steps.uri])
+        // Nor a figure for its own widget: the widget names it and says the rest is in the app.
+        #expect(snapshot.figures?[pulse.uri] == nil && snapshot.figure(of: steps.uri, at: now)?.value == "5,217")
         #expect(try String(data: snapshot.encoded(), encoding: .utf8)?.contains("5217") == false)
         #expect(snapshot.trackers.map(\.isConnected) == [true, true])
         // Neither is asked by a check-in: both fill themselves in.

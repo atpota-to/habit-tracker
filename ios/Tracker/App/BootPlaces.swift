@@ -224,11 +224,14 @@ private struct TileShape: View {
     var figure: CGFloat = 34
     var minHeight: CGFloat?
     var pill: CGFloat?
+    /// Someone else's tracker leads with its emoji on a chip.
+    var chip = false
     @Environment(\.layoutMode) private var layout
 
     var body: some View {
         let isPhone = layout == .phone, least = minHeight ?? (isPhone ? (isWide ? 138 : 150) : 164)
         VStack(alignment: .leading, spacing: 10) {
+            if chip { BootBlock(width: 40, height: 40, radius: Radius.segment) }
             BootBlock(width: pick(names, i), height: 15)
             BootBlock(width: pill != nil ? 84 : isWide ? 120 : 76, height: figure, radius: 10).padding(.top, Space.s1)
             BootBlock(width: pill != nil ? 72 : isWide ? 180 : 96, height: 12)
@@ -698,7 +701,7 @@ struct ProfileBoot: View {
                 .frame(maxWidth: isPhone ? nil : 420)
                 .padding(EdgeInsets(top: Space.s2, leading: out, bottom: 0, trailing: 0))
             Board(label: "", minColumn: PublicTilesGrid.minColumn) {
-                ForEach(0..<(isPhone ? 4 : 6), id: \.self) { TileShape(i: $0, figure: 30, minHeight: 180, pill: 130) }
+                ForEach(0..<(isPhone ? 4 : 6), id: \.self) { TileShape(i: $0, figure: 30, minHeight: 212, pill: 130, chip: true) }
             }
             .padding(EdgeInsets(top: Space.s3, leading: out, bottom: 0, trailing: 0))
         }
