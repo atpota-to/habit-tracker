@@ -1,0 +1,85 @@
+/* Presence: a row arrives in a list and leaves it in view (spec §3.5).
+   While it moves the row is a one-track grid whose track goes between 0fr
+   and 1fr, so its height follows with nothing measured and everything under
+   it moves with it. At rest the row is whatever its list made it. */
+.row[data-phase] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.row[data-phase] > .inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* A list's gap stays between two rows however short one is: the row's own
+   margin takes it back as it closes (--presence-gap, set by the list). */
+@keyframes presenceClose {
+  from {
+    grid-template-rows: 1fr;
+    margin-block-end: 0;
+    opacity: 1;
+  }
+
+  /* Gone before its place has closed, so nothing is read through a slit. */
+  60% {
+    opacity: 0;
+  }
+
+  to {
+    grid-template-rows: 0fr;
+    margin-block-end: calc(-1 * var(--presence-gap, 0px));
+    opacity: 0;
+  }
+}
+
+@keyframes presenceOpen {
+  from {
+    grid-template-rows: 0fr;
+    margin-block-end: calc(-1 * var(--presence-gap, 0px));
+    opacity: 0;
+  }
+
+  /* Its place opens first, then it shows. */
+  40% {
+    opacity: 0;
+  }
+
+  to {
+    grid-template-rows: 1fr;
+    margin-block-end: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes presenceFadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes presenceFadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.row[data-phase='leaving'] {
+  animation: presenceClose var(--dur-sheet) var(--ease-out) both;
+  pointer-events: none;
+}
+
+.row[data-phase='entering'] {
+  animation: presenceOpen var(--dur-sheet) var(--ease-out) both;
+}
+
+/* Nothing slides (spec §3.5): the row fades, and the list closes or opens at once. */
+@media (prefers-reduced-motion: reduce) {
+  .row[data-phase='leaving'] {
+    animation-name: presenceFadeOut;
+  }
+
+  .row[data-phase='entering'] {
+    animation-name: presenceFadeIn;
+  }
+}

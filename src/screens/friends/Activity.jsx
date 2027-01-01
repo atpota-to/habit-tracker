@@ -55,6 +55,7 @@ import { useActivityItem } from '../../hooks/useActivityItem.js'
 import { useFriendsCounts } from '../../hooks/useFriendsCounts.js'
 import { useHeadStart } from '../../hooks/useHeadStart.js'
 import { useOnline } from '../../state/syncStore.js'
+import { useDeletedHere } from '../../state/deletedHere.js'
 import { getDefaultEngagement, isFollowing, spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { unblockAccountHere, useBlockedBy } from '../../hooks/useChallengeBlocks.js'
 import { ownBlockRead, useOwnGraph } from '../../hooks/useOwnRecords.js'
@@ -83,6 +84,8 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const desktop = !useIsMobile()
   const now = useMinute()
   const mod = useModeration()
+  // The entries of yours deleted here this session: a card's other entries, carried from the feed.
+  const gone = useDeletedHere()
   const friendsBack = useBack(FRIENDS_PATH, 'Friends')
   const leave = useGoBack(FRIENDS_PATH)
 
@@ -147,7 +150,8 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
     }
     let items = [shown]
     if (givenItems?.length && givenItems.some((i) => i?.uri === shown.uri)) {
-      items = givenItems.map((i) => (i?.uri === shown.uri ? shown : i))
+      // As the card it was opened from showed it, less what you have deleted since.
+      items = givenItems.filter((i) => i?.uri === shown.uri || !gone.has(i?.uri)).map((i) => (i?.uri === shown.uri ? shown : i))
     } else if (mine && !given) {
       // The rest of its check-in, as the feed shows it: the public entries
       // (an off-profile one of yours shows only on its own page).
@@ -164,7 +168,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
     return out
     // session fields are read through myName and viewer
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, mine, given, givenItems, trackers, ownItems, occurrenceOf, viewer, myName, own])
+  }, [item, mine, given, givenItems, trackers, ownItems, occurrenceOf, viewer, myName, own, gone])
 
   // The other entries' counts, for those that came without (the lead's are
   // its thread's own).

@@ -339,7 +339,13 @@ name and your own on You. Only a sheet takes the sheet title.
   `checkinFlow.js#cardEnter`). A figure that changes after a log (a row's
   line, a tile's number, a tracker's head) fades in and rises 4px (220ms,
   `ui/Tick`); what a disclosure opens fades in and drops 4px (120ms); the
-  like's heart gives under a press and springs back. None of these runs on
+  like's heart gives under a press and springs back. A card that leaves a
+  feed (a check-in of yours deleted, or taken off your profile) fades as
+  its place closes up, the cards under it moving up with it, and one that
+  arrives among the cards shown, or comes back (Undo), has its place open
+  before it shows (240ms, `--dur-sheet`, as the toast that says so rises;
+  `ui/Presence`, §10.59); a page of older cards simply stands, and a card
+  that lost one of several entries stays where it is. None of these runs on
   a first draw. A one-tap action turning done (a row's or a tile's check) gives a
   small pop as its check draws in from the left, once, over 300ms; a
   progress bar's fill moves to a new value over 300ms (never on its first
@@ -365,11 +371,12 @@ name and your own on You. Only a sheet takes the sheet title.
   page at once. On the build an update reloaded into it is drawn settled
   from its first frame, so the reload doesn't show there either. Under
   `prefers-reduced-motion` the slides become a 120ms fade, the pop is gone,
-  the check fades in, a bar's fill jumps, the splash's mark is still (it
-  fades in, whole), and
+  the check fades in, a bar's fill jumps, a feed's card only fades as it
+  leaves or arrives (the list closing or opening at once), the splash's
+  mark is still (it fades in, whole), and
   page and step transitions and the loading screen's hand-off don't run
-  (tokens `--dur-card`, `--dur-rise`, `--dur-sink`, `--dur-push`,
-  `--dur-step`, `--dur-tab`, `--dur-reveal`, `--dur-fade`).
+  (tokens `--dur-card`, `--dur-sheet`, `--dur-rise`, `--dur-sink`,
+  `--dur-push`, `--dur-step`, `--dur-tab`, `--dur-reveal`, `--dur-fade`).
 
 **Deviations made in the tokens for contrast** (src/ui/tokens.css is the
 source of truth; `scripts/design/check-tokens.mjs` checks 520 pairs):
@@ -1079,6 +1086,32 @@ Just you).
     instead. Its area keeps it in the area's private part (Areas, above),
     and a suggestion from another app brings its past days into the space
     with it.
+  - **First run, who can see a check-in** (the owner's note of 2027-01-01,
+    with a phone shot of the step with Books alone; no artboard, §10.48).
+    The line about check-ins ("Anyone can see when you check in and what you
+    skip. The times you set aren’t public.") is said only while the step
+    makes a check-in or adds to one, and in the words of those
+    (`firstRun.js#checkinsLine` over `checkinSetup.js#listPrivacyLine`):
+    nothing with no check-in (Books alone, a ticked time with nothing to
+    ask), nothing when every one is private, the public ones alone when they
+    are mixed. Where a private check-in can be kept (D-50), each check-in the
+    step makes has a row of its own, first in the list under Who can see
+    each one: a calendar glyph, "Evening check-in", and a menu of Public and
+    A private space, Public to start. A private pick decides it: the row
+    then reads "A private space" with a lock and no menu, and the sentence
+    under the times gives the reason. A check-in the account already has has
+    no row (its own settings change it). While a check-in's menu and a
+    pick's both offer a space, the lock line reads "A private space keeps it
+    to only you. A tracker can’t be moved out of one later."
+    (`firstRun.js#spaceMeans`), since a check-in can be made public again and
+    a tracker can't; with only a check-in's, "A private space keeps it to
+    only you." A private check-in said where it can no longer be kept asks
+    again ("Pick who can see the evening check-in to go on."), never made
+    public instead. Books and Films say why their menu has two words, once,
+    under the list and only where spaces work: "Books can’t go in a private
+    space: it’s kept in Bookhive, where anyone can see it." ("Books and Films
+    … they’re kept in Bookhive and Popfeed, where anyone can see them.",
+    `firstRun.js#libraryLockLine`).
   - **New area.** The same menus, under Its trackers, for the ticked new ones
     that ask, a workout's heart rate as one of its own.
   - **Track this too and Duplicate** open a sheet, "Who can see Sleep?", with
@@ -2095,7 +2128,11 @@ Just you).
     last row pressed filled them in); Books and Films turn the draft into
     that kind. Its past is the form's own choice, Bring in past history, off
     as for any source. Nothing is drawn when there is nothing to suggest.
-- **Friends.** Pull down on a phone to read the feed again. Discover lists
+- **Friends.** Pull down on a phone to read the feed again. A check-in of
+  your own that you delete, or take off your profile, from its card's More
+  leaves the feed at once, whatever the index still answers, and its card
+  closes up where that was its only entry (§3.5, §10.59); each says so in a
+  toast with Undo, which brings it back. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. A tile leads with the tracker's emoji and name, then
   what kind of tracker it is in D7's words ("An amount", "A form", "Notes")
@@ -3947,6 +3984,23 @@ accessibility, product and privacy, a first-time user) led to:
       it is always a press.
     - **Not on a real host.** Checked against the harness's fake host only.
     - **iOS** has it since 2027-01-01 (iOS spec 00, C-315), not in a build yet.
+    - **Who can see a check-in** (the same day, later: the owner's phone
+      shot of the step with Books alone, which said check-ins are public
+      with no check-in made and gave Books two words with no reason). D0b
+      draws the line about check-ins under the times whenever a time is
+      ticked; it now follows the check-ins the step really makes. The
+      check-in's own row is new, and not the owner's ask in so many words:
+      D-50 says a check-in can be private "when it is made", and first run
+      made one without asking. Left open: the row's words ("Evening
+      check-in"), its place (first in the list, so it sits by the sentence
+      it answers; after three picks it was under the fold on a phone), and
+      the lock line's two forms have had no owner review; the row shows only
+      where this sign-in can keep a private check-in, so an account whose
+      sign-in can't yet sees the step as it was; Books' reason shows only
+      where spaces work, since elsewhere no menu has a third word to miss.
+      In the iOS app the line follows the check-ins and Books says its
+      reason; the check-in's row is not there, as it has no private
+      check-ins (iOS spec 00, I-148, I-153).
 49. **The badge beside your name, and one-line settings rows** (the owner's
     notes of 2027-01-01, with a phone shot of You). D16 draws no worn badge
     and no line under any row.
@@ -4303,3 +4357,57 @@ accessibility, product and privacy, a first-time user) led to:
     - **Two rows of Search and commands open one page.** "Trackers as a
       list" and "Areas" both land on the list grouped by area now; each is
       still found by its own words, so both are kept.
+59. **A card that leaves the feed** (the owner, 2027-01-01, with two
+    screenshots of Friends' All: "When I delete an item in a feed like
+    this, the item doesn't optimistically go away. It should animate away,
+    and the feed should reorder nicely"). Not drawn. The toast said "Entry
+    deleted" and the card stayed: All lays the index's rows beside the
+    store's, the store let go of the entry at once, and the index went on
+    answering with its own row of it until the delete had been sent, heard
+    and indexed, and the feed read again. The card it left had no More, so
+    there was nothing more to do to it. Built instead:
+    - **Your own rows ask the store** (D-38's rule for your own items,
+      taken to the index's rows of them: `utils/feedItem.js#ownRowGone`).
+      An entry this page deleted this session (`state/deletedHere.js`, told
+      by the store's one enqueue: a delete adds its record, a put of the
+      same record takes it away, so Undo and logging the day again both
+      bring it back), one the store holds off your profile, and one whose
+      tracker is deleted here or off your profile, are left out of the feed
+      whatever the index says. An entry the store doesn't hold and this
+      page didn't delete stays: it may have been logged on another device
+      since the last load. A check-in's own page opened from a card leaves
+      the card's deleted entries out the same way.
+    - **Taking one off your profile does the same**, so its toast now has
+      Undo ("Reading 29m is off your profile. It can still be looked up."):
+      where the entry was the card's only one, the card and its "Make it
+      public" go with it, and the toast is the way back from the feed.
+    - **The card closes up** (§3.5; `ui/Presence`, `utils/listPresence.js`):
+      it fades as its place closes, the cards under it moving up, and Undo
+      opens the place again before the card shows. While it closes it is
+      inert, and focus that was in it goes to the first link of the card
+      after it (else the one before), without scrolling. The list stays
+      until its last card has closed, then the empty state takes its place.
+    - **A card that only changes stays.** One of several entries deleted
+      takes its chip and the card stands. A card with no check-in is keyed
+      by its first entry, so deleting that one gives the card a new key: it
+      is still the card on the page, neither closed nor opened, and focus
+      stays on its More.
+    - **What doesn't move**: a feed's first draw, a page of older cards
+      under the last one shown, and other people's cards regrouping as
+      their check-ins are read. A card arriving above the ones shown (a
+      refresh that brings a newer check-in) opens its place.
+    What it leaves open:
+    - **Only what this page deleted.** Another tab's or another device's
+      delete still waits for the index, as everything of other people's
+      does.
+    - **An entry leaving a card that stays isn't animated**: its chip is
+      gone at the next draw.
+    - **After the toast has gone**, an entry off your profile is brought
+      back from its own page (a notification opens it) or by nothing: no
+      list of your off-profile check-ins exists.
+    - **Other lists that lose a row** (a tracker's history, an area's Edit,
+      the journal) keep their own behaviour; `ui/Presence` is there for
+      them.
+    - **Not in the iOS app** (iOS spec 00, I-154): its feed drops the rows
+      of a tracker that is gone or off your profile, not a deleted entry's,
+      and a check-in taken off by itself keeps its card there.

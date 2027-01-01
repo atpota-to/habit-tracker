@@ -66,6 +66,7 @@ import { isRecordMissing, isRecordNotFound } from '../utils/recordNotFound.js'
 import { isNameless } from '../utils/unclearAnswer.js'
 import { takeTurn } from '../utils/tabTurn.js'
 import * as deviceCopy from './deviceCopy.js'
+import { noteWrites, resetDeletedHere } from './deletedHere.js'
 import { mayWriteHere, needsQueueCheck, queueChecked } from './deletionStore.js'
 import { forgetSupportOnDevice, getLimitsState, initLimits, subscribeLimits } from './limitsStore.js'
 import { keepList, keepLists, keepRecord, sameData } from '../utils/keepHeld.js'
@@ -548,6 +549,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   _claimed.clear()
   _deletedTrackers.clear()
   _deletedRows.clear()
+  resetDeletedHere()
   _partsSwept.clear()
   _folderPartsSwept.clear()
   _strayParts.clear()
@@ -3018,6 +3020,10 @@ function enqueue(op) {
 // One write's ops: journaled, queued, and a flush on its way.
 async function enqueueOps(ops) {
   if (!mayWriteHere(ops[0]?.did)) return
+  // What the index may still answer with, for the surfaces that read it
+  // beside the store (state/deletedHere.js): before the first await, so it
+  // is known in the render that shows the store's own change.
+  noteWrites(ops)
   // Journaled before the first await, so a load landing while they are being
   // stored still keeps them.
   ops.forEach((op) => journalWrite(op))
