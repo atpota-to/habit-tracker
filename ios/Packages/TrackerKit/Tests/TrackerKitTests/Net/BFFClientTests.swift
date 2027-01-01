@@ -492,7 +492,7 @@ struct BFFClientTests {
         #expect(!grants.generic && !grants.anyCollection && grants.scope?.split(separator: " ").count == 26)
         let saved = try OrderedJSON.parse(Data(#require(rig.kv.string(forKey: profileKey)).utf8))
         guard case .object(let members) = saved else { Issue.record("not an object"); return }
-        #expect(members.map(\.key) == ["session", "capabilities", "grants"])
+        #expect(members.map(\.key) == ["session", "capabilities", "grants", "issuer", "terms", "email"])
         #expect(saved["grants"]?.json == BFFRig.base)
         for (nsid, may) in [("app.ethogram.entry", true), ("app.bsky.feed.post", true), (fm, false),
                             ("app.ethogram.entryPart", true), ("", nil)] as [(String, Bool?)] {

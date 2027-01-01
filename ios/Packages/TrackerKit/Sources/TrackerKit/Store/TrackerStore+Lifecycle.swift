@@ -49,6 +49,15 @@ public extension TrackerStore {
         await snapshots.readAhead(did: did)
     }
 
+    /// What the gate would read of this device's copy, painted: a launch may
+    /// open on it while the session is asked about (`LaunchAhead`).
+    func copyAhead(of did: String) async -> OnboardingFacts? {
+        guard self.did != did, let copy = await snapshots.copyAhead(did: did) else { return nil }
+        return OnboardingFacts(load: LoadFacts(status: .ready, loadedAt: nil, settledAt: nil),
+                               onboardedAt: copy.preferences?.preferences.onboardedAt,
+                               hasTrackers: copy.trackers?.isEmpty == false, hasFolders: copy.folders?.isEmpty == false)
+    }
+
     /// Nobody is about to be bound after all.
     func forgetReadAhead() { snapshots.forgetReadAhead() }
 
@@ -189,8 +198,17 @@ public extension TrackerStore {
 
     /// `resync`, pull to refresh: sends what is queued, then reads. In that
     /// order, so a read can't bring back what a queued write is about to
-    /// change.
+    /// change. Of an account whose session the launch has just heard is over,
+    /// it does neither.
     func refresh() async { await resync(resyncs.begin(at: timers.now)) }
+
+    /// The launch may have opened ahead of its session's check: whether that
+    /// stands, waited for. True at once at any other time. Asked before
+    /// anything of the account is sent or read.
+    internal func sessionStands() async -> Bool {
+        guard let did else { return true }
+        return await services.sessionStands(did: did)
+    }
 
     /// - Parameter launch: the first of an account just bound.
     private func startResync(launch: Bool = false) {
@@ -205,6 +223,13 @@ public extension TrackerStore {
     private func resync(_ id: Int, launch: Bool = false) async {
         let generation = generation, landed = appliedLoadSeq
         lastResyncAt = timers.now
+        guard await sessionStands() else {
+            guard generation == self.generation else { return }
+            _ = resyncs.end(id)
+            retryLater(XRPCError.sessionEnded)
+            return loadFailed(XRPCError.sessionEnded)
+        }
+        guard generation == self.generation else { return }
         await flush()
         guard generation == self.generation else { return }
         await load(launch: launch)

@@ -156,7 +156,7 @@ import TrackerKit
         loadErrors = LoadErrorCenter()
         theme = ThemeController(kv: parts.kv)
         support = SupportModel(service: services.supporters, connectivity: parts.connectivity,
-                               sessionToken: { tokens.token(for: $0) })
+                               sessionToken: { await services.client.settledToken(as: $0) })
         appStore = AppStoreSupport(model: support, toasts: toasts)
         let store = TrackerStore(services: parts.storeServices ?? LiveStoreServices(
                                      client: services.client, spaces: services.spaces, identity: services.identity,
@@ -355,7 +355,8 @@ import TrackerKit
     func start() async {
         if let starting { return await starting.value }
         // While the backend is asked about the session: whoever had one saved
-        // is almost always who is bound.
+        // is almost always who is bound, and with a copy to paint the app may
+        // open on it before the answer (`LaunchAhead`).
         if let did = savedDid(), store.mayWrite(did) { Task { await store.readAhead(did: did) } }
         let task = Task {
             follow()

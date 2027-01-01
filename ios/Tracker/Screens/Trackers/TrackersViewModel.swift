@@ -20,6 +20,8 @@ import TrackerKit
     let clock: any StoreClock
     /// This device's Apple Health links; nil without them.
     var health: HealthDeviceStore?
+    /// The account's session has ended.
+    var isOver = false
 
     var view: TrackersViewState { router.trackersView }
 
@@ -64,13 +66,13 @@ import TrackerKit
 
     func list(now: Date, in kept: KeptGroups = KeptGroups()) -> TrackersList {
         TrackersList(groups: kept.groups(of: self, withEmpty: true, now: now), trackers: store.trackers, query: view.query, facts: store.loadFacts,
-                     online: sync.online)
+                     online: sync.online, isOver: isOver)
     }
 
     func board(now: Date, in kept: KeptGroups = KeptGroups()) -> TrackersBoard {
         TrackersBoard(groups: kept.groups(of: self, withEmpty: false, now: now), trackers: store.trackers,
                       shown: view.shown(store.dashboards, facts: store.loadFacts, online: sync.online), query: view.query,
-                      facts: store.loadFacts, online: sync.online)
+                      facts: store.loadFacts, online: sync.online, isOver: isOver)
     }
 
     /// Back to Your trackers once the board shown is gone.
@@ -184,9 +186,11 @@ import TrackerKit
     @Environment(CheckinDeviceStore.self) private var device
     @Environment(AppRouter.self) private var router
     @Environment(HealthDeviceStore.self) private var health: HealthDeviceStore?
+    @Environment(AuthSession.self) private var auth: AuthSession?
     @Environment(\.storeClock) private var clock
 
     var wrappedValue: TrackersViewModel {
-        TrackersViewModel(store: store, sync: sync, device: device, router: router, clock: clock, health: health)
+        TrackersViewModel(store: store, sync: sync, device: device, router: router, clock: clock, health: health,
+                          isOver: auth?.needsSignIn == true)
     }
 }

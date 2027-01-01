@@ -48,6 +48,8 @@ public struct LiveStoreServices: StoreServices {
         }
     }
 
+    public func sessionStands(did: String) async -> Bool { await client.settled(as: did) }
+
     private func trackers(of did: String) -> TrackerService {
         TrackerService(agent: reads.flatMap { $0.did == did ? $0.agent : nil } ?? client.agent(as: did), ids: ids, clock: clock)
     }

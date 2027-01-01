@@ -126,6 +126,10 @@ an iPad:
    account whose check-ins ask no live tracker (no fixture is one: the
    exporter leaves the harness's `only:<names>` out), the list and the board
    have no `Not in a check-in` heading (C-323): only the core changed for it.
+10. A launch signed in, twice (the first after this update still waits for the server):
+   the app is up at once, on a slow network too, and the trackers are read behind it.
+   In airplane mode it says it is offline only once it has asked. With the session ended
+   meanwhile, the page stays, with the sign-in toast.
 
 **The first TestFlight build waits on the owner**: 12, the record alone of
 13, then 15 [below](#yours-to-do-in-order). That is the app's ids with their
@@ -190,9 +194,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 326 rulings (§7, C-1 to C-326). §4 says where
+   concurrency rules (§6) and 327 rulings (§7, C-1 to C-327). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-327, and a new question I-170.
+   free number, C-328, and a new question I-170.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -4124,3 +4128,13 @@ What the research could not confirm without Xcode, and what the build found:
     hours ago changes only its own days. Who is in an Atmosphere Group is read by the screens that show it; a launch
     reads the group's own repo and your own confirmation, and nobody is said to have not confirmed before their host
     was asked.
+- 2027-01-01 (Linux cloud session, no Xcode), the launch, and what the system starts the app for. On top of PR #223.
+  - **A launch on the saved session** (C-327; 03 §2.2 "Opening ahead", 02 §2.4 and §3.9, 11 §2.1): where no answer
+    could have drawn another page, the app opens on this phone's copy while `/oauth/session` is asked beside it, as the
+    web does since `c8fe5884`. Nothing with the token leaves before the answer. Over the tests' transport, with that
+    answer held back, the app was up with its trackers and only that one request had been made; before, it showed the
+    loading screen for as long as the answer took, 8 s at most. The same 28 requests made up that launch before and
+    after, what was queued still sent before the account's records are read.
+  - The app target's part, parsed and not compiled: `App/AppContainer.swift`, `Screens/Moderation/ReportSheet.swift` and
+    `Screens/Trackers/TrackersViewModel.swift`.
+  - The next free numbers: C-328 and I-170.

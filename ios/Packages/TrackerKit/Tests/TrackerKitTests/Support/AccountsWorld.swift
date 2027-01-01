@@ -48,6 +48,9 @@ import Testing
             /// What was asked of a host with no session, `method collection`.
             var straight: [String] = []
             var odd: (@Sendable (_ method: String, _ collection: String) throws -> HTTPResponse?)?
+            /// The newest version of the terms everyone here has accepted; nil:
+            /// a server from before them.
+            var terms: Int?
         }
 
         /// Where the accounts' hosts are.
@@ -94,6 +97,7 @@ import Testing
             state.withLock { $0.holdDeletion = gate }
             return gate
         }
+        func setTerms(_ accepted: Int?) { state.withLock { $0.terms = accepted } }
         func allowSpaces(_ did: String) { state.withLock { _ = $0.spaces.insert(did) } }
         func openHosts(_ isOpen: Bool = true) { state.withLock { $0.isOpen = isOpen } }
         /// What a host answers instead of what was asked; nil lets it answer.
@@ -163,6 +167,10 @@ import Testing
                 return state.holdRequest.flatMap { $0.did == did && $0.number == state.asked[did] ? $0.gate : nil }
             }
             try await gate?.wait()
+            // One that ended while its check was held.
+            if gate != nil, request.path == "/oauth/session", state.withLock({ $0.tokens[token] }) == nil {
+                return try MockTransport.Answer.json(["authenticated": false, "code": "FRONTEND_SESSION_INVALID"], status: 401).get()
+            }
             // Only the session check says why an emptied account's session is over.
             if request.path == "/oauth/session" { state.withLock { $0.checks += 1 } }
             guard !state.withLock({ $0.emptied.contains(token) }) || request.path == "/account/delete" else {
@@ -173,8 +181,11 @@ import Testing
             switch request.path {
             case "/oauth/session":
                 var session = BFFRig.session(did, handle: Self.handle(did)).objectValue ?? [:]
-                let can = state.withLock { ($0.spaces.contains(did), $0.deletes) }
-                session["capabilities"] = .object((groups?.read(\.capabilities) ?? [:]).merging(["spaces": .bool(can.0), "accountDeletion": .bool(can.1)]) { $1 })
+                let can = state.withLock { ($0.spaces.contains(did), $0.deletes, $0.terms) }
+                session["capabilities"] = .object((groups?.read(\.capabilities) ?? [:]).merging([
+                    "spaces": .bool(can.0), "accountDeletion": .bool(can.1), "terms": .bool(can.2 != nil),
+                ]) { $1 })
+                if let accepted = can.2 { session["terms"] = ["accepted": .int(accepted)] }
                 session["issuer"] = "https://pds.test"
                 if state.withLock({ $0.isOpen }) { session["pds"] = .string(Self.origin) }
                 return try MockTransport.Answer.json(.object(session)).get()

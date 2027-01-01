@@ -329,6 +329,14 @@ no `settledAt`, online, backend reachable, and `looksFirstRun`: an empty
 snapshot waits on the boot screen until the first load says which it is, so
 Home never paints and then gets pulled into first run under a tap.
 
+`auth.isReady` comes with the session check's answer, or before it: a launch of an
+account whose saved session, terms and copy leave nothing for the answer to change
+about the page opens on them at once (`LaunchAhead`; 03 §2.2 "Opening ahead", 00
+C-327). The answer then takes the page away only from an account that was deleted
+elsewhere: terms that have come due wait for the next launch, and a session that is over
+keeps the page, with the sign-in asked for over it. The sync words stay those of an app
+that is online until the check says otherwise (`auth.offline`).
+
 `AppRootView` body, in order (everything above the gate is always mounted,
 data-map §5.2 fix 1):
 

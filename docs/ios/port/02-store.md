@@ -774,7 +774,7 @@ is sent like the rest (iOS: C-241).
 |---|---|---|
 | `subscribeSpaces(l)` / `getSpaceState()` / `useSpaces()` | | |
 | `allSpaceUris()` | `→ string[]` | `[personal, ...groups.map(g => g.uri)].filter(Boolean)` (personal first) |
-| `initSpaces` | `async (client, did)` | needs `client.agent` and did; sets oauthClient/agent/did; same DID → return; `loadedFor = did`; cache → `set({ supported: !!c.supported, personal, groups, labelsBySpace, status: c.supported ? 'ready' : 'unsupported' })`, else `set({ status: 'checking' })`; `await refreshSpaces()`. An address or a name in the cache that isn't `isSpaceUri` is left out: an earlier build kept it in the alpha's form (C-290) |
+| `initSpaces` | `async (client, did)` | needs `client.agent` and did; sets oauthClient/agent/did; same DID → return; `loadedFor = did`; cache → `set({ supported: !!c.supported, personal, groups, labelsBySpace, status: c.supported ? 'ready' : 'checking' })` (a kept no is asked about again at each launch, so until then nothing is known: `c8fe5884`, C-327), else `set({ status: 'checking' })`; `await refreshSpaces()`. An address or a name in the cache that isn't `isSpaceUri` is left out: an earlier build kept it in the alpha's form (C-290) |
 | `resetSpaces` | `({ forgetCache = false })` | forget cache when asked; `gen++`; clear agent/did/client/loadedFor and `nameReads`; `spaces.resetSupportCache(did)`; reset state to idle defaults. Swift forgets the support only with `forgetCache`: nothing on the web calls it without, and here a switch does, which there only opens the page anew |
 | `forgetSpacesCacheOf` | `(did)` | P9.1. Falsy or the bound DID → nothing; else remove `tracker-spaces-<did>` and `spaces.resetSupportCache(did)` (signing out of another account, §2.30) |
 | `refreshSpaces` | `async ({ force = false }) → { answered, listed }` | §2.23 |
@@ -1417,6 +1417,22 @@ away together don't come back together. A write that lands starts the wait over.
   once nothing else waits.
 - The timer and its spread come from `StoreTimers`, so a test turns them by hand
   (`RetryTests`).
+
+**A launch that opened ahead** (03 §2.2 "Opening ahead"; 00 C-327). `initialize`
+binds, paints and starts its resync as ever, and each thing that sends or reads
+asks `services.sessionStands(did:)` first, which waits while the launch's check is
+out and answers at once otherwise: `flush()` before it takes the queue, `load()`
+before its first read, `refresh()` before either, `sendWaitingShares()` before a
+post is looked at. So the order at a launch is the check, then the queue, then the
+load, as before. Where the answer is that the session is over:
+
+- `flush()` takes nothing: no op is marked sent or tried, and the retry waits for
+  a sign-in (`retryLater(.sessionEnded)`);
+- `refresh()` ends as a load that failed (`loadFailed(.sessionEnded)`: `settledAt`
+  set, `loadedAt` nil), so the page stays with its load line, and nothing is asked;
+- the posts stay waiting.
+
+The next sign-in's resync sends and reads it all (`LaunchAheadOnADeviceTests`).
 
 `decideRefused(op, gen)` (runs under the outbox lock; `op` is the refused
 public entry or folder op, or any other refused op, for which it only deletes):
@@ -3092,6 +3108,9 @@ waits in it until it has gone (§2.12).
 
 ### 2.23 `spaceStore` rules
 
+- `status` is `checking` from the bind until the host has answered, but for spaces
+  this device kept as working (`ready` meanwhile). With no answer at all it ends
+  `unsupported` with no reason.
 - `refreshSpaces({ force })`:
 
 ```
@@ -5611,7 +5630,8 @@ was given as that one ends (§2.11).
   once a minute (useBoot), and `groups.cameToFront()` (§2.23a, C-296). `.background` → `store.persistNow()`; optionally
   request a `BGAppRefreshTask` that calls `flush()` (an iOS addition; the JS
   has no background drain).
-- **Boot** (`useBoot`): once a session (DID) is known: `store.initialize(did:
+- **Boot** (`useBoot`): once a session (DID) is known, which a launch opened ahead says before
+  the server has answered (C-327): `store.initialize(did:
   handle:)`, `notifications.initialize(did:)`, `spaces.start(did:)`,
   `groups.start(did:)` (neither awaited). Back online, `groups.recheck()`. Each is a no-op for the DID already bound (the store still
   takes a handle it lacked), so the boot glue may run again for the same

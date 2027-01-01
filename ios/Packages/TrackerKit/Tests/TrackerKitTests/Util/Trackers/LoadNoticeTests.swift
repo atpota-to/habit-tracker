@@ -20,6 +20,10 @@ import Testing
             == LoadNotice(text: "Your other trackers load once you’re back online.", retry: false, offline: true))
         #expect(LoadNotice.make(facts(.ready, settled: true), total: 3, online: true) == stale)
         #expect(LoadNotice.make(facts(.ready, settled: true), total: 3, online: false) == nil)
+        // The server did answer: the session is over, which the toast says.
+        #expect(LoadNotice.make(facts(.ready, settled: true), total: 3, online: true, isOver: true)
+            == LoadNotice(text: "These may be out of date.", retry: true, offline: false))
+        #expect(LoadNotice.make(facts(.ready, loaded: true), total: 3, online: true, isOver: true) == nil)
         #expect(LoadNotice.make(facts(.ready, loaded: true), total: 3, online: true) == nil)
         #expect(LoadNotice.make(facts(.ready), total: 3, online: true) == nil)
         #expect(LoadNotice.make(facts(.loading), total: 3, online: true) == nil)

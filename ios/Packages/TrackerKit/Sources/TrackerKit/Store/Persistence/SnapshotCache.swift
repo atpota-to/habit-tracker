@@ -99,6 +99,13 @@ import Synchronization
         ahead = (did, snapshot)
     }
 
+    /// The same, and what it holds: nil when nothing of the account's would
+    /// paint. It stays ready for `snapshot(did:)`.
+    func copyAhead(did: String) async -> StoreSnapshot? {
+        await readAhead(did: did)
+        return ahead?.did == did ? ahead?.snapshot : nil
+    }
+
     /// Lets go of what was read ahead for nobody: the session was over.
     public func forgetReadAhead() {
         reading = nil

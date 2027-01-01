@@ -122,6 +122,9 @@ extension TrackerStore {
         let generation = generation
         Task {
             guard generation == self.generation else { return }
+            let stands = await sessionStands()
+            guard generation == self.generation else { return }
+            guard stands else { return isSharing = false }
             await sendShares(did: did, generation: generation)
         }
     }

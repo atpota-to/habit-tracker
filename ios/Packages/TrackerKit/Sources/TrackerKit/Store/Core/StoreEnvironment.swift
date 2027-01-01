@@ -104,6 +104,10 @@ public struct SystemIDSource: IDSource {
 /// A write goes out as the `did` it names, with that account's own token,
 /// never whichever account is active by then (C-128).
 public protocol StoreServices: Sendable {
+    /// Whether anything of the account may be sent or read: waited for while
+    /// the check a launch opened ahead of is out, and false once that has said
+    /// its session is over (`BFFClient.settled`).
+    func sessionStands(did: String) async -> Bool
     /// What one load of `did` reads through.
     func forOneLoad(of did: String) async -> OneLoad
     // trackerService.js
@@ -178,6 +182,8 @@ public struct OneLoad: Sendable {
 }
 
 public extension StoreServices {
+    /// One with no launch to wait for.
+    func sessionStands(did: String) async -> Bool { true }
     func forOneLoad(of did: String) async -> OneLoad { OneLoad(services: self) }
 
     func loadCheckinRecords(did: String, setup: @escaping @Sendable () async -> JSONObject?) async throws -> [RepoRecord] {

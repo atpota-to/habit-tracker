@@ -36,25 +36,23 @@ public extension TrackerStore {
         let seq = loadSeq
         let token = journal.beginLoad()
         let clockEpoch = timerEpoch
-        let one = await services.forOneLoad(of: did)
-        guard generation == self.generation else { return }
-        let stands = launch ? nil : one.stands.map { ask in Task { await ask() } }
         do {
+            // First: the answer a launch may still wait for is the one that
+            // says where the account's host is.
+            guard await sessionStands() else { throw XRPCError.sessionEnded }
+            guard generation == self.generation else { return }
+            let one = await services.forOneLoad(of: did)
+            guard generation == self.generation else { return }
+            let stands = launch ? nil : one.stands.map { ask in Task { await ask() } }
             let reads = try await readAll(did: did, generation: generation, services: one.services, stands: stands)
             if let stands, !(await stands.value) {
-                throw XRPCError(status: 401, code: "FRONTEND_SESSION_INVALID", message: "This session has ended")
+                throw XRPCError.sessionEnded
             }
             if generation == self.generation {
                 await land(reads, did: did, seq: seq, token: token, clockEpoch: clockEpoch)
             }
         } catch {
-            if generation == self.generation {
-                if status != .ready {
-                    status = .error
-                    self.error = XRPCError(error).message
-                }
-                settledAt = clock.now()
-            }
+            if generation == self.generation { loadFailed(error) }
         }
         // The journal is the session's: after a reset this token is not in it.
         guard generation == self.generation else { return }
@@ -63,6 +61,18 @@ public extension TrackerStore {
             retries = max(0, retries - 1)
             if retries == 0, retrying { retrying = false }
         }
+    }
+}
+
+extension TrackerStore {
+    /// `loadFailed`: what is painted stays up, and the screens say that it may
+    /// be out of date.
+    func loadFailed(_ error: any Error) {
+        if status != .ready {
+            status = .error
+            self.error = XRPCError(error).message
+        }
+        settledAt = clock.now()
     }
 }
 

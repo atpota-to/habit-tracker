@@ -44,7 +44,7 @@ Constants:
 |---|---|---|
 | `SESSION_PREFIX` | `'tracker-backend-session-'` | localStorage key prefix: one BFF token per DID |
 | `ACTIVE_DID_KEY` | `'tracker-backend-did'` | the active account pointer |
-| `PROFILE_PREFIX` | `'tracker-backend-profile-'` | last confirmed `{ session, capabilities, grants }` per DID, for an offline cold launch (`grants` since #166) |
+| `PROFILE_PREFIX` | `'tracker-backend-profile-'` | last confirmed `{ session, capabilities, grants, issuer, terms, email }` per DID, for an offline cold launch and one that opens ahead (§2.2; `grants` since #166, the last three since `c8fe5884`) |
 | `SESSION_CHECK_TIMEOUT_MS` | `8000` | `/oauth/session` timeout before launching offline |
 | `SIGN_IN_CODES` | `{ FRONTEND_SESSION_INVALID: 'expired', OAUTH_SESSION_MISSING: 'reauth' }` | the two 401 codes that mean "sign in again" (the third reason, `'scope'`, comes from a 403, §2.3) |
 | `isTransientStatus(s)` | `s >= 500 \|\| s === 408 \|\| s === 429` | a session-check status that is not an answer |
@@ -572,8 +572,11 @@ each call; Swift is `AtGroupService`, one account's, and `AtGroupPictures`.
 plus the active pointer `tracker-backend-did`. `_setToken(did, token)` writes
 both. `_clearToken(did)` removes that DID's token (when `did`) AND the active
 pointer. The per-DID profile cache `tracker-backend-profile-<did>` holds
-`{ session, capabilities, grants }` as last confirmed (`grants` since #166;
-an older cache without it reads as `grants: null`). On iOS: tokens in the Keychain
+`{ session, capabilities, grants, issuer, terms, email }` as last confirmed (`grants`
+since #166: an older cache without it reads as `grants: null`; `issuer`,
+`terms: { accepted }` and `email: { held }`, never an address, since a launch opens on
+them, "Opening ahead" below), and `ended: true` beside them from a refusal until the
+session is confirmed again. On iOS: tokens in the Keychain
 (§3.4), the pointer and profile cache in `KeyValueStore`. Tokens are 64
 lowercase hex chars (32 random bytes) and live 30 days from creation on the
 server (fixed, not sliding; §2.4.12).
@@ -635,6 +638,54 @@ server (fixed, not sliding; §2.4.12).
 `agent` built; returns `{ authenticated: true, session, offline: true }`.
 `needsSignIn`/`signInReason` are not touched.
 
+**Opening ahead** (the web's `initialize({ ahead })` at `c8fe5884`; C-327). A launch of an
+account this device knows doesn't wait for step 6's answer: the check is sent
+first, and the app opens on the saved session while it is out. Only where no
+answer could have drawn another page than the account's own, which
+`Util/Shell/LaunchAhead.swift` decides (pure, `LaunchAheadTests`), all of:
+
+- the saved token's account has a saved profile, its own, that wasn't refused
+  last time (`ended`);
+- that profile says the account has accepted these terms: a whole number that
+  `Terms.isDue` doesn't call due. A profile that doesn't say (one from before
+  this) waits, once;
+- no deletion is known of here: no note, nothing stuck, no flag of any account;
+- this device's copy of the account reads, and isn't one first run may come up
+  over (`OnboardingFacts.looksFirstRun`).
+
+A sign-in on its way back is `completeSignIn`, never a launch, and always waits.
+An answer that is in before the copy is read is taken the ordinary way, steps 6
+to 9. Otherwise the app gets the profile's session, capabilities, grants, issuer, terms
+and `email.held`, with `offline: false`, and:
+
+- **nothing that carries the token leaves before the answer** but a sign-out:
+  every call of `BFFClient`'s waits for it in `token(for:)`, and what would
+  otherwise say or mark something first asks `settled(as:)` (the store's
+  `flush`, `load` and `refresh`, and the posts that wait: 02 §2.1, §2.3; the
+  spaces probe; the check of the other accounts; Delete account's
+  `canDelete`). Whatever takes the token itself (Support the app, a
+  report) asks `settledToken(as:)`, which waits, and is nil where the check said
+  the session is over;
+- **confirmed**: `_applySession` as always, and everything goes. Its `terms` are
+  for the next launch: nothing comes up over a page already there (`acceptTerms`
+  and a sign-in's own answer still count at once);
+- **refused**: as `revalidate()` below, so the page stays with the sign-in asked
+  for over it. A call that waited is refused here as the server would have,
+  `XRPCError.sessionEnded` (401, `FRONTEND_SESSION_INVALID`, "This session has
+  ended"), so a write stays queued. A host that wants the account signed in again
+  (`OAUTH_SESSION_MISSING`) is a session that stands, and everything goes;
+- **`DATA_DELETED`**: this device is cleared, as at any answer, and nothing of the
+  account is sent;
+- **no answer, or a transient one**: an offline launch from then on
+  (`offline: true`, one yield), whose calls go and fail as they would have;
+- **another account, or none, by then**: what waited for the one left is refused
+  with `ACCOUNT_CHANGED` and never sent, and the late answer writes nothing.
+
+A `revalidate()` meanwhile shares the launch's check. `isReady` comes with the app
+opened ahead, so what follows it (the stores' `initialize`, the deep link
+waiting, reminders, the widgets) starts then. An iPhone has one client for
+every scene, so the web's rules for another tab's sign-out have nothing to do here.
+
 **`_applySession(data)`**: `u = data.user || { did: userDid }`; `userDid = u.did`;
 `capabilities = data.capabilities || { spaces: false }`; `grants = data.grants || null`;
 `session = { did: u.did, sub: u.did, handle: u.handle, displayName: u.displayName, avatar: u.avatar }`
@@ -650,7 +701,8 @@ concurrent callers get the same promise. Then:
 - transient status → no change;
 - `res.ok && data.authenticated` → `_applySession`, then `_emit()`;
 - anything else → `offline = false`, `needsSignIn = true`,
-  `signInReason = SIGN_IN_CODES[data.code] || 'expired'`, `_emit()`.
+  `signInReason = SIGN_IN_CODES[data.code] || 'expired'`, `_emit()`, and the
+  saved profile gains `ended: true`, so the next launch asks before it opens.
 It NEVER clears the token, the agent or the queue.
 
 **`signIn(handle, { redirectPath })`** (web): redirect path must match
@@ -2144,7 +2196,9 @@ both cases.
 
 #### 2.8.2 `spaceService`
 
-- `probeSupport`: no agent or `capabilities.spaces !== true` →
+- `probeSupport`: in Swift, after `client.settled(as:)`; a launch whose session turned out to
+  be over gets `{ supported: false, error: .sessionEnded }`, no request and nothing cached.
+  No agent or `capabilities.spaces !== true` →
   `{ supported: false, reason: 'backend' }` (no request). Unless `force`, this
   account's cached answer: memory, else stored `{ v: true }` (forever) or
   `{ v: false, at }` younger than 24 h → `{ supported: cached, reason: cached ? null : 'pds' }`.
@@ -3150,7 +3204,10 @@ public actor BFFClient {
   public nonisolated let statusUpdates: AsyncStream<AuthStatus>   // onChange / _emit
   public func status() -> AuthStatus                              // getStatus
 
-  public func initialize() async -> InitializeResult                       // §2.2 steps 1, 3–9 (launch)
+  public func initialize(ahead: (@Sendable (String, SavedSession) async -> Bool)? = nil) async -> InitializeResult
+                                                                           // §2.2 steps 1, 3–9 (launch); `ahead`: "Opening ahead"
+  public func settled(as did: String) async -> Bool                        // waits for the launch's check; false: nothing of `did` goes
+  public func settledToken(as did: String? = nil) async -> String?         // the token, for a service that sends it itself
   public func completeSignIn(callbackURL: URL) async -> InitializeResult   // §2.2 step 2 from the callback URL (CallbackQuery.read), then 3–9;
                                                                            // called ONLY with the ASWebAuthenticationSession completion's URL
   public func revalidate() async -> AuthStatus                             // single-flight (a stored Task)
@@ -3289,7 +3346,7 @@ Implementation notes (all §2.2/§2.3 rules hold verbatim):
 - `grants` follows the JS field for field: `applySession` sets it from the
   answer (nil when absent or null), `enterOffline` from the profile cache
   (nil when the cache predates #166), `signOut` sets nil. The profile cache
-  is `{ session, capabilities, grants }` as JSON under
+  is `{ session, capabilities, grants, issuer, terms, email }` (§2.2) as JSON under
   `tracker-backend-profile-<did>` (the web's keys, so §5.2's cache vector
   reads the same).
 - `requestAccess`: `POST <backend>/oauth/step-up`, headers
@@ -3324,7 +3381,11 @@ Implementation notes (all §2.2/§2.3 rules hold verbatim):
 - No nonce: `BFFClient` has no `_startSignIn`/`_claimSignIn`, no
   `tracker-backend-signin` key and no `SIGN_IN_WINDOW_MS` (§2.5).
 - Single-flight `revalidate`: store `Task<AuthStatus, Never>?`; callers await
-  the same task; clear it when done.
+  the same task; clear it when done. A launch opened ahead puts its own check
+  there.
+- `token(for:)` is where every call gets its token, and where it waits for a
+  launch's check (§2.2 "Opening ahead"): a call added later that builds its
+  `Authorization` from anything else would leave before the answer.
 
 ```swift
 // Net/BFF/CallbackQuery.swift: oauth-client-backend.js#readCallbackQuery, exactly (§2.2 step 2)
@@ -3411,6 +3472,8 @@ public final class AuthSession {     // hooks/useAuth.js
   public func didBecomeActive()                             // visibilitychange 'visible' → revalidate when offline
 }
 public protocol SignOutCoordinator: Sendable {
+  @MainActor func copyAhead(of did: String) async -> OnboardingFacts?   // what this device's copy holds of an account not bound yet,
+                                                            // for a launch to open on (§2.2 "Opening ahead"); nil: none that reads
   @MainActor func settleLocalClock() -> Bool                // store
   @MainActor func resetAfterSignOut(carryOn: Bool) async    // resetTrackers(forgetSnapshot) + resetSpaces(forgetCache) + resetLibraries (P10)
                                                             //   + device.settleSignOut;
@@ -4306,7 +4369,7 @@ storage; scratch `bff-vectors.mjs`); `BASE` is the base grant
 `{ scope: <the 26 base words, §2.4.14>, generic: false, anyCollection: false, collections: ["app.bsky.feed.post"], missingAppCollections: [], images: true }`.
 Each row starts signed in on a 200 session answer carrying `grants`.
 
-22. Session 200 with `grants: BASE` → `client.grants == BASE`; the profile cache's JSON keys are `session, capabilities, grants`. `hasWriteAccess`: `app.ethogram.entry` → true, `app.bsky.feed.post` → true, `fm.teal.alpha.feed.play` → false, `app.ethogram.entryPart` → true, `""` → nil. Session 200 with `grants: null` (or absent) → `grants == nil`, `hasWriteAccess("app.ethogram.entry") == nil`.
+22. Session 200 with `grants: BASE` → `client.grants == BASE`; the profile cache's JSON keys are `session, capabilities, grants, issuer, terms, email`. `hasWriteAccess`: `app.ethogram.entry` → true, `app.bsky.feed.post` → true, `fm.teal.alpha.feed.play` → false, `app.ethogram.entryPart` → true, `""` → nil. Session 200 with `grants: null` (or absent) → `grants == nil`, `hasWriteAccess("app.ethogram.entry") == nil`.
 23. `proxyCall(.POST, "com.atproto.repo.putRecord", …)` answered 403 `{ success: false, error: "This sign-in can't write app.ethogram.number records yet.", code: "SCOPE_MISSING", collection: "app.ethogram.number", actions: ["create","update"], base: true }` → throws `XRPCError(status: 403, code: "SCOPE_MISSING", message: "This sign-in can't write app.ethogram.number records yet.", collection: "app.ethogram.number", actions: ["create","update"], base: true)`; `needsSignIn == true`, `signInReason == .scope`; one yield. A second base 403 → no yield. A later 200 `proxyCall` → still `.scope` (no yield). `revalidate()` 200 authenticated → `needsSignIn == false`, reason nil, one yield (yields so far: `.scope`, nil).
 24. With `grants.collections == ["app.bsky.feed.post","fm.teal.alpha.feed.play"]` (`hasWriteAccess(fm) == true`), a 403 `{ …, code: "SCOPE_MISSING", collection: "fm.teal.alpha.feed.play", actions: ["create","update"], base: false }` → thrown with `base: false`; afterwards `hasWriteAccess(fm) == false`, `grants.collections == ["app.bsky.feed.post"]`, `needsSignIn == false`, no yield.
 25. 403 `{ success: false, error: "Missing required scope \"blob:video/*\"", code: "SCOPE_MISSING" }` → `XRPCError(403, "SCOPE_MISSING", "Missing required scope \"blob:video/*\"", collection: nil, actions: [], base: false)`; nothing else changes.
