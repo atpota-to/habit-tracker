@@ -226,7 +226,7 @@ let saving = null
  * replaces the last. `loaded`, when a load has just brought them, is the copy's
  * stamp as it began (copyStamp). What another tab saved before that is older
  * than they are, and may be in a row this page has stored already and wouldn't
- * write again, so all of them are written.
+ * write again, so all of them are written, unless another has saved since.
  */
 export function saveCopy(did, fields, { loaded } = {}) {
   if (!inRows()) return void writeOld(did, JSON.stringify(fields))
@@ -241,7 +241,12 @@ function saveSoon() {
 }
 
 /** What `saveCopy` is told a load began with. Never throws. */
-export const copyStamp = (did) => (inRows() && stored.has(did) ? headText(did).catch(() => undefined) : undefined)
+export async function copyStamp(did) {
+  if (!inRows() || !stored.has(did)) return undefined
+  const head = await headText(did).catch(() => undefined)
+  if (head && head !== heads.get(did)) shared.add(did)
+  return head
+}
 
 /** Begin the next save now. Resolves when it, or the one under way, is done with. */
 export function saveNow() {
@@ -276,12 +281,8 @@ async function save(did, fields, loaded) {
   let again = true
   while (Date.now() >= downUntil) {
     try {
-      if (loaded && stored.has(did)) {
-        const head = await headText(did)
-        if (head !== heads.get(did)) shared.add(did)
-        if (shared.has(did) && head === (await loaded)) stored.delete(did)
-      }
-      const done = await writeRows(did, fields, may)
+      const at = loaded && (await loaded)
+      const done = await writeRows(did, fields, may, shared.has(did) && at)
       if (done === 'stored') return void (behind.delete(did), unread.delete(did))
       if (done === 'left') return notHeld()
       stored.delete(did) // the rows went from under it: all of them again
@@ -307,32 +308,36 @@ async function save(did, fields, loaded) {
 }
 
 // → 'stored'; 'gone': no head, so no copy to change a part of; 'left': not
-// this page's to write any more.
-async function writeRows(did, fields, may) {
+// this page's to write any more. `all`: every row is written, if the copy still
+// has this stamp as they are (one another tab saved meanwhile may be newer).
+async function writeRows(did, fields, may, all) {
   const rows = rowsOf(did, fields)
   const before = stored.get(did)
   const head = headOf(did)
   const puts = []
+  const rest = [] // the rows that are as this page last stored them
   const breathe = breaths()
   for (const [key, row] of rows) {
-    if (key === head || sameMade(before?.get(key), row.made)) continue
-    puts.push({ key, text: JSON.stringify(row.value()) })
+    const same = sameMade(before?.get(key), row.made)
+    if (key === head || (same && !all)) continue
+    ;(same ? rest : puts).push({ key, text: JSON.stringify(row.value()) })
     await breathe()
   }
   const gone = before ? [...before.keys()].filter((key) => !rows.has(key)) : []
-  if (puts.length || gone.length || !sameMade(before?.get(head), rows.get(head).made)) {
+  if (all || puts.length || gone.length || !sameMade(before?.get(head), rows.get(head).made)) {
     puts.push({ key: head, text: JSON.stringify(rows.get(head).value()) }) // with every save: its stamp
     let whole = true
+    let every = !before
     const done = await withRows(
       'readwrite',
       (s, tx) => {
         const write = () => {
-          gone.forEach((key) => s.delete(key))
-          puts.forEach((row) => s.put(row))
+          if (every) s.delete(allOf(did))
+          else gone.forEach((key) => s.delete(key))
+          for (const row of every ? [...rest, ...puts] : puts) s.put(row)
           tx.commit?.()
         }
         if (!before) {
-          s.delete(allOf(did))
           write()
           return { result: true }
         }
@@ -340,6 +345,7 @@ async function writeRows(did, fields, may) {
         held.onsuccess = () => {
           whole = !!held.result
           if (held.result?.text !== heads.get(did)) shared.add(did)
+          every = !!all && held.result?.text === all
           if (whole) write()
         }
         return { result: true }
@@ -350,7 +356,7 @@ async function writeRows(did, fields, may) {
     if (!done) return 'left'
     if (!whole) return 'gone'
     heads.set(did, puts.at(-1).text)
-    if (!before) shared.delete(did)
+    if (every) shared.delete(did)
   }
   if (!may()) return 'left'
   stored.set(did, new Map([...rows].map(([key, row]) => [key, row.made])))

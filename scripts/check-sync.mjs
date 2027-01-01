@@ -2220,15 +2220,25 @@ check('a row an older load of another tab left in the copy is put right by this 
   await d.load()
   await d.settle()
   eq(held(), 5, 'put right')
+  // What the other logs as this one writes them all stays.
+  await tab.load()
+  await tab.store.stepCounter(tab.tracker(tea), 1)
+  await tab.settle()
+  await d.store.load()
+  await tab.store.logNumber(tab.tracker(water), 6)
+  await Promise.all([d.store.saveNow(), tab.store.saveNow()])
+  eq(held(), 6, 'the later one')
+  await tab.settle()
   // Alone, a load that brings nothing new writes nothing.
   tab.close()
+  await d.load()
   const saves = d.idb.saves.length
   await d.load()
   await d.settle()
   eq(d.idb.saves.length, saves, 'nothing to save')
   d.close()
   await d.open()
-  eq(Object.values(d.days(water)), [5])
+  eq(Object.values(d.days(water)), [6])
   d.close()
 })
 
