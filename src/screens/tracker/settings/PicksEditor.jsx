@@ -10,7 +10,7 @@ import { emptyPreset } from '../../../utils/trackerDraft.js'
 import { typedNumber } from '../../../utils/scale.js'
 import { formatNum, viewerLocale } from '../../../utils/format.js'
 import { draftMeasure } from '../../../utils/trackerForm.js'
-import { decimalsFor, formatNumberIn } from '../../../utils/units.js'
+import { formatNumberIn } from '../../../utils/units.js'
 import s from './Form.module.css'
 
 export const MAX_PICKS = 12
@@ -29,11 +29,11 @@ export default function PicksEditor({ form }) {
   const rows = (draft.config?.presets || []).filter((p) => String(p.value).trim() !== '')
   const dm = draftMeasure(draft)
   const unit = dm ? dm.unit : (draft.config?.unit || '').trim()
-  // A measured pick is typed at its unit's places; a free-text one at the precision.
-  const scale = dm ? decimalsFor(dm.unit) : Number(draft.config?.scale) || 0
+  // A measured pick is typed at the places it is read at; a free-text one at the precision.
+  const scale = dm ? dm.places : Number(draft.config?.scale) || 0
   const round = (n) => Math.round(n * 10 ** scale) / 10 ** scale
   // "5 km", "3.11 mi": a figure as its chip says it.
-  const say = (n) => (dm ? `${formatNumberIn(n, dm.unit, { trim: true })} ${dm.unit}` : `${formatNum(n)}${unit ? ` ${unit}` : ''}`)
+  const say = (n) => (dm ? `${formatNumberIn(n, dm.unit, { trim: true, places: dm.places })} ${dm.unit}` : `${formatNum(n)}${unit ? ` ${unit}` : ''}`)
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
