@@ -215,7 +215,7 @@ export default function Landing() {
       <SkipLink />
       <Screen name="landing" labelledBy={titleId} className={s.screen}>
         <header className={s.top}>
-          <Brand />
+          <Brand hidden={false} />
           {!phone && <WayIn size="sm" quiet from={from} className={s.topWay} />}
         </header>
 

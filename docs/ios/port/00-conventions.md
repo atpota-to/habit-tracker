@@ -693,6 +693,13 @@ Node 22 and wrote `first-run.json` and the fixtures' `README.md`. The
 package's first-run suites pass on Linux; `SetupStepView.swift` was only
 parsed (`swiftc -frontend -parse`), not built, run or seen.
 
+**Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
+is no question to answer: the web draws a `Beta` tag beside the app's name
+and says `Ethogram is in beta, and parts of it may change.` in Settings'
+About (`constants/app.js#APP_STAGE`, `APP_STAGE_LINE`), and the app says
+neither (`docs/ios/app-review.md`, "What review may object to"). No Swift
+changed and no exporter reads either word.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·
