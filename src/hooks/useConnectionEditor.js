@@ -231,7 +231,7 @@ export function useConnectionEditor(tracker, { onSaved, entries = null, entryCou
           if (moved.goal) fields = { ...fields, goal: moved.goal }
           if (moved.metrics) fields = { ...fields, metrics: moved.metrics }
         }
-        if (Object.keys(patch).length) await updateTracker(cur, patch)
+        if (Object.keys(patch).length && (await updateTracker(cur, patch)) === false) return
       }
       await connectTracker(trackerByUri(tracker.uri) || cur, c)
       setEditing(false)

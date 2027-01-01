@@ -606,6 +606,12 @@ straight from the primitives if it's just rows. Note which in the PR.
 - [ ] **P7.11** The audit's 22 Low findings (the report the owner has; none
   is in the repo). Not started. Ask the owner which are wanted before doing
   any: several are taste (a label's case, an icon's weight).
+- [x] **P7.12** Nothing is written that atproto can't hold (architecture
+  rule 23): the store refuses a fraction, or a figure past 2^53, before the
+  screen shows it, and the queue takes none; a lexicon field of a type
+  atproto hasn't got (`float`) fails `npm run lint:lexicons`; a draft's place
+  count is a whole number. `check-whole-numbers` is new and `check-sync`'s
+  fake host refuses what a real one does.
 
 ## Phase 8 · Units, metrics, Areas and workouts (D-24 to D-28)
 

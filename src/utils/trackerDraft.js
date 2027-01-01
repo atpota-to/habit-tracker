@@ -113,7 +113,7 @@ export const EMPTY_DRAFT = {
   goal: null,
 }
 
-const clamp6 = (n) => Math.max(0, Math.min(6, Number(n) || 0))
+const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 
 /* ---- quick picks (number presets) ------------------------------------------ */
 

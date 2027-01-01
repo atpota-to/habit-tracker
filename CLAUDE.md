@@ -277,7 +277,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   primitive. `npm run build`: the production build (the gallery is not
   included); `npm run preview` serves it.
 - `npm run lint:lexicons`: sanity-check the lexicon JSON (record lexicons and the
-  two space declarations). `npm run build:emojis` regenerates
+  two space declarations; a field of a type atproto hasn't got, `float` above all, fails it). `npm run build:emojis` regenerates
   `src/constants/emojis.js` after bumping its data packages.
 - Check scripts, `node scripts/<name>.mjs`, each asserting pure models (run the
   ones covering what you touched): check-ins `check-checkin`, `check-checkin-flow`,
@@ -437,7 +437,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   address itself, no query, a query's change not a second visit, whatever
   can't be worked out not sent; `app/visits.js` only at the app's own
   address, the one file that touches Vercel's analytics; the pages' referrer
-  rule; the policy's lines); and `check-names` (every name the
+  rule; the policy's lines); numbers `check-whole-numbers` (no fraction, and nothing past 2^53, in what the app
+  writes: `utils/scale.js#numberFault`, fractions typed into every form that builds a
+  record, and the lexicon lint over altered copies); and `check-names` (every name the
   app's code uses is declared, as written and as the build compiles it for its
   browsers: the dev server and the harness never show a missing one).
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
@@ -758,7 +760,10 @@ cover number, time, list and dataset, not game or project.
   `.from('trackerapp_*')` /
   `.rpc('trackerapp_*')` resolve there. The schema must be added to the project's
   API "Exposed schemas" for PostgREST to serve it (a dashboard step, not SQL).
-- **Numbers** are scaled integers (`utils/scale.js`); ATProto has no float type.
+- **Numbers** are scaled integers (`utils/scale.js`); ATProto has no float type, and a
+  host refuses a fraction or a figure past 2^53. A store action given a figure asks
+  `refuseFigures(record)` before it changes anything, and the queue takes none behind
+  it (architecture rule 23).
   A measured tracker's are in its dimension's base unit (Units, below).
   A figure or a day is put into words through `utils/format.js` (`formatNum`,
   `dateInWords`), which keeps its formatters: `toLocaleString` and
