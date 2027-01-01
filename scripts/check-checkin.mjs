@@ -271,6 +271,17 @@ group('records', () => {
   for (const bad of [null, undefined, 42, 'x', {}, { value: null }, { value: { checkin: 'evening' } }, { value: { checkin: 'Evening', date: TODAY, n: 1 } }, { value: { checkin: 'evening', date: TODAY, n: 0 } }]) {
     ok(readOccurrence(bad) === null, `readOccurrence refuses ${JSON.stringify(bad)}`)
   }
+
+  // Each record is read once and each list sorted once, by the object itself.
+  ok(readOccurrence(rec) === o && Object.isFrozen(o) && Object.isFrozen(o.answered) && Object.isFrozen(o.entries), 'a record read again is the same answer, which no one can change')
+  const empty = { value: {} }
+  ok(readOccurrence(empty) === null && readOccurrence(empty) === null, 'nothing read stays nothing')
+  const redone = { ...rec, value: { ...rec.value, answered: [], finishedAt: undefined } }
+  ok(!readOccurrence(redone).finished && readOccurrence(redone).answered.length === 0 && readOccurrence(rec).finished, 'the record that replaces it is read for itself')
+  const list = [occ('review', TODAY, 2), rec, occ('evening', back(1), 1), occ('review', TODAY, 1)]
+  ok(nextOccurrenceN(list, 'review', TODAY) === 3 && nextOccurrenceN(list, 'evening', TODAY) === 2 && nextOccurrenceN(list, 'review', TODAY) === 3, 'one list, asked about two check-ins')
+  ok(nextOccurrenceN([...list, occ('review', TODAY, 3)], 'review', TODAY) === 4 && nextOccurrenceN(list, 'review', TODAY) === 3, 'the list that replaces it too')
+  ok(list[0].rkey === `review-${TODAY}-2` && list.length === 4, 'the records keep their own order')
 })
 
 group('local days', () => {
