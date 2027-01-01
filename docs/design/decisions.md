@@ -1715,10 +1715,15 @@ you hover or tap on a badge it brings up a sheet with the details".
    supporting removed ads; nobody is shown one, so ads are never up front and
    never among what support gives. The promise is the privacy policy's, and a
    check holds the two together.
-7. **Monthly is chosen first**, and a year says what it saves ("2 months
-   free", "Save 14%") only where it does.
-8. **One button that names its price**, "Support for $5 a month", and no Not
-   now: the sheet closes by its X, as every sheet does.
+7. **A button for each plan, each naming its price**, in the sheet's foot:
+   "Support for $5 a month", the primary, and under it "Support for $50 a
+   year", which says what a year saves ("2 months free", "Save 14%") only
+   where it does. A press goes straight to Checkout. The first build had the
+   plans as a radio group over one button; on the owner's phone the yearly
+   plan sat under the fold of the sheet and was never seen, and the owner
+   asked for two buttons instead (2027-01-01).
+8. **Monthly is the primary**, the smaller ask, and there is no Not now: the
+   sheet closes by its X, as every sheet does.
 9. **The plain symbol for every reader** ("$5" in the UK too), since the plans
    have one price in one currency and Checkout names it before anyone pays.
 10. **The badge's mark** is a seal with a heart cut out of it, in ink (people

@@ -1,7 +1,7 @@
 // What the Support sheet and the Support card say and draw (D-47): each plan's
-// price in words, what a year saves, the button, how much of what is free the
-// account uses, and what support gives. Pure: the sheet, the card, the sidebar
-// and scripts/check-support.mjs all go by it.
+// price in words, what a year saves, a button for each plan, how much of what
+// is free the account uses, and what support gives. Pure: the sheet, the card,
+// the sidebar and scripts/check-support.mjs all go by it.
 //
 // The prices are Stripe's own, sent with the supporter status
 // (backend/lib/stripe.js#planPrices): nothing here knows a price, and with none
@@ -13,7 +13,6 @@ import { APP_NAME } from '../constants/app.js'
 
 /** The plans, in the order the sheet lists them. */
 export const PLANS = Object.freeze(['monthly', 'yearly'])
-const PLAN_NAMES = { monthly: 'Monthly', yearly: 'Yearly' }
 const INTERVALS = { day: ['day', 'days'], week: ['week', 'weeks'], month: ['month', 'months'], year: ['year', 'years'] }
 
 // Stripe's amounts: whole units for these, thousandths for those, hundredths
@@ -47,9 +46,6 @@ export function cleanPrices(raw) {
 
 /** The plans the sheet offers: both while no price is known (as before there were any), else the ones the server named. */
 export const plansOffered = (prices) => (prices ? PLANS.filter((p) => p in prices) : [...PLANS])
-
-/** The plan picked as the sheet opens: the monthly one, the least to agree to. */
-export const firstPlan = (prices) => plansOffered(prices)[0] || 'monthly'
 
 /**
  * "$5", "$4.50", "¥600", "5 €": the amount with the currency's own plain
@@ -108,31 +104,39 @@ export function savingWords(saving) {
   return `Save ${saving.percent}%`
 }
 
-/**
- * The plans as the sheet's choices: `[{ value, title, badge }]`. A plan reads
- * its price ("$5 a month"), or its name while the price isn't known; the
- * yearly one wears what it saves.
- */
-export function planChoices(prices, locale) {
-  const saving = savingWords(yearlySaving(prices))
-  return plansOffered(prices).map((plan) => ({
-    value: plan,
-    title: prices?.[plan] ? priceWords(prices[plan], locale) : PLAN_NAMES[plan],
-    badge: plan === 'yearly' ? saving : '',
-  }))
-}
-
-/** The sheet's button: "Support for $5 a month", or "Support monthly" while the price isn't known. */
+/** A plan's button: "Support for $5 a month", or "Support monthly" while the price isn't known. */
 export function supportButtonWords(plan, prices, locale) {
   const price = prices?.[plan]
   return price ? `Support for ${priceWords(price, locale)}` : `Support ${plan === 'yearly' ? 'yearly' : 'monthly'}`
 }
 
-/** Under the plans: how to stop, and what the price leaves out. Without a price, that Checkout shows it. */
-export function checkoutNote(plan, prices) {
-  const price = prices?.[plan]
-  if (!price) return 'Checkout shows the price before you pay, and you can stop any time.'
-  return price.taxIncluded ? 'Stop any time in Settings.' : 'Stop any time in Settings. Tax may be added at checkout.'
+/**
+ * The sheet's buttons, one for each plan offered, in the order they stand:
+ * `[{ plan, words, sub, primary }]`. There is no plan to pick before a button
+ * (the owner, 2027-01-01: on a phone the second plan of a list sat under the
+ * fold, over a button that named the first, and was never seen). `words` says
+ * what pressing it costs, `sub` what a year saves, on the yearly one, and the
+ * first is the screen's primary: the monthly plan, the least to agree to.
+ */
+export function planButtons(prices, locale) {
+  const saving = savingWords(yearlySaving(prices))
+  return plansOffered(prices).map((plan, i) => ({
+    plan,
+    words: supportButtonWords(plan, prices, locale),
+    sub: plan === 'yearly' ? saving : '',
+    primary: i === 0,
+  }))
+}
+
+/**
+ * Under the buttons: how to stop, and what a price leaves out. Where a plan
+ * has no price to say, that Checkout shows it.
+ */
+export function checkoutNote(prices) {
+  const each = plansOffered(prices).map((plan) => prices?.[plan] || null)
+  const priced = each.filter(Boolean)
+  const stop = priced.length === each.length ? 'Stop any time in Settings.' : 'Checkout shows the price before you pay, and you can stop any time.'
+  return priced.some((price) => !price.taxIncluded) ? `${stop} Tax may be added at checkout.` : stop
 }
 
 /** The card's price: the least there is to pay at once ("$5 a month"), or '' while none is known. */

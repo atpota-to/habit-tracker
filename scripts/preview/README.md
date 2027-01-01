@@ -1267,7 +1267,7 @@ the typing shows (the offer) is in the shot.
 
 What `/api/stripe/status` says (without the flag it answers an empty success,
 which the app reads as "unknown", as before): `off` (Stripe isn't set up: the
-Support row goes), `configured` (no subscription: Monthly and Yearly),
+Support row goes), `configured` (no subscription: a button for each plan),
 `supporter` (an active monthly one: "Supporter", Manage), `appstore` (an
 active yearly one bought in the iOS app and none through Stripe: no Manage,
 the line that says it is changed in the Apple Account's settings),
@@ -1281,7 +1281,7 @@ stays put, and `--verbose` prints the Stripe URL it would have opened.
 ```
 node scripts/preview/shoot.mjs --stripe supporter /settings --full
 node scripts/preview/shoot.mjs --stripe appstore /settings --click "Support the app" --tag sheet
-node scripts/preview/shoot.mjs --stripe configured --verbose /settings --click "Support the app" --click Monthly --tag checkout
+node scripts/preview/shoot.mjs --stripe configured --verbose /settings --click "Support the app" --click 'Support for $50 a year 2 months free' --tag checkout
 ```
 
 ## `--limits <trackers>[/<boards>]`
@@ -1313,6 +1313,7 @@ sheet. What a run says is `check-support`'s to assert; this is for looking.
 ```
 node scripts/preview/shoot.mjs --stripe configured --limits 12/2 /profile /settings
 node scripts/preview/shoot.mjs --stripe configured --limits 12/2 --prices jpy /profile --click "Support the app" --tag sheet
+node scripts/preview/shoot.mjs --stripe configured --limits 12/2 /profile --click "Support the app" --size 375x600,440x720 --tag short   # a short phone: both plans' buttons stay in view
 node scripts/preview/shoot.mjs --social --stripe configured person:Priya --click "Supporter" --tag badge
 ```
 
