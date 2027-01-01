@@ -52,7 +52,7 @@ Four places, on every size:
 | **Home** | The next check-in, what's still to come, today and this week | D1, D1b, DD1 |
 | **Trackers** | Every tracker as a board (see), where the place opens (D-39), or a list (act), and each tracker's page | D4, D5, D6, DD3 |
 | **Friends** | Friends' check-ins, groups and challenges, profiles | D11–D15, DD5 |
-| **You** | Your profile, level, badges and settings | D16 |
+| **You** | Your profile as others see it: your trackers, your check-ins, your badges; settings a press away | D15, D16 |
 
 The check-in itself (D2, D2b, D2c, D3, DD2), first run (D0a, D0b), tracker
 creation (D7–D10, DD4) and logging outside a check-in (D4b) are flows that sit
@@ -720,9 +720,9 @@ the comment at the head of its file names any artboard it borrows from.
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
 | New group | not drawn | `/friends/groups/new-group` (`?kind=own`: a group of its own) | A flow on one page; with a group host set, it asks which kind first |
 | Someone's profile | D15 | `/profile/:actor`, `/profile/:actor/:tab` (keep) | Track this too; tabs `check-ins` and `badges` (none is Trackers), lists `followers` and `following`; your own DID or handle opens You, except its two lists |
-| You | D16 | `/profile` (keep) | Level, badges, followers and following, settings rows (§10.15), All settings |
+| You | D15, D16's level card | `/profile` (keep) | Your profile (D-63, §10.73): tabs `?tab=check-ins` and `?tab=badges` (none is Trackers), Settings and Notifications beside the picture |
 | Edit profile | not drawn | `/profile/edit` | |
-| Settings | not drawn (D16's rows) | `/settings` (keep: Stripe's checkout returns here) | You's rows under headings, plus the few that live only here |
+| Settings | not drawn (D16's rows) | `/settings` (keep: Stripe's checkout returns here) | Every settings row, under headings; from the top of You |
 | Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
 | Terms and privacy | not drawn (§10.41) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-40) |
 | Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
@@ -2280,19 +2280,32 @@ Just you).
   group left half made offers Finish it. A new group made from Start
   something together says what is missing under its name, and Create goes on
   with that group before it makes the challenge.
-- **You.** On desktop the head runs across the top, Settings fills the main
-  column and the level and badges sit in a 340px rail; from 1000 to about
-  1260px the level card and badges sit side by side above Settings. The
-  badge you wear ends the name's line of text: it follows the name's last
-  word and wraps with it, so it never has a line to itself (§10.49), and a
-  supporter's mark (§6 "Free limits and Support the app") follows it in the
-  same run, held to it. Every
-  settings row, here and on Settings, is one line: its title and its value,
-  nothing under them (§10.49). Its rows
-  beyond D16's are §10.15. The Settings page adds Post to Bluesky as you
-  log, Vibrate on a tap (on a touch device that can), Bluesky follows and
-  blocks (§10.38), Agent access, Replay first run, that the app is in beta
-  (§7) and the version.
+- **You** is your profile, as others see it (D-63, §10.73), drawn with
+  D15's head, tabs, tiles and cards. There is no back row: a Settings button
+  and the bell (Notifications, with its dot) sit at the right, level with the
+  top of your picture. Under the head, where a follow would be, Edit profile
+  and Share. The badge you wear ends the name's line of text: it follows the
+  name's last word and wraps with it, so it never has a line to itself
+  (§10.49), and a supporter's mark (§6 "Free limits and Support the app")
+  follows it in the same run, held to it. The level is yours whole, private
+  spaces included; the streak is there only when you show it (D-10), since
+  this is what others see. Three tabs:
+  - **Trackers**: your public trackers as a profile's tiles (this week's
+    figure), newest first, each opening its page. Under them one line says
+    what isn't there: "Not shown here: 2 off your profile and 1 in a private
+    space."
+  - **Check-ins**: your public check-ins as Friends draws them, newest first,
+    with their likes and replies, and delete or Take it off your profile in
+    More. They are there at once and offline; Show older brings 40 more.
+  - **Badges**: D16's level card and the badges you have earned, both opening
+    Achievements, then The badge you wear.
+  The Support card (D-47) ends the page, under every tab.
+- **Settings** is every settings row under headings: When you’re asked,
+  Sharing, Appearance and keys, Your account, Support, About. Every row is
+  one line: its title and its value, nothing under them (§10.49). The rows
+  beyond D16's are §10.15, Post to Bluesky as you log, Vibrate on a tap (on a
+  touch device that can), Bluesky follows and blocks (§10.38), Agent access,
+  Replay first run, that the app is in beta (§7) and the version.
 - **Edit profile** uses first run's words: Picture, Choose a picture (and
   Banner, Choose a banner), About you, and offline "You're offline. A picture
   needs a connection to save. The rest saves now and syncs later." (first
@@ -2478,7 +2491,7 @@ Just you).
     leaving. It signs in by the DID, since a saved handle can be stale.
   Create an account stays under every step but Is this you?, and the privacy
   note only under the field. The **Accounts** sheet (`screens/accounts/`,
-  `app/overlays.js#openAccounts`), from the Accounts row in You and Settings
+  `app/overlays.js#openAccounts`), from the Accounts row in Settings
   ("2 signed in" once there is more than one), lists the account you're in
   (a tick), the others signed in on this device, each a press away (the page
   reloads as it, on Home), and under "Signed out" the rest, each signing back
@@ -2582,8 +2595,8 @@ Just you).
     and has no Add, Arrange or Edit. New board's sheet says there is no room in
     place of the form.
   - **The Support card** (D-47) is how someone who isn't a supporter gets to
-    the sheet: a card in the level card's shape, under the level and the
-    badges on You (in the rail on desktop) and first on Settings. Its top row
+    the sheet: a card in the level card's shape, at the foot of You and
+    first on Settings. Its top row
     is the heart on an ink disc, "Support the app" in the display face, the
     lower price ("$5 a month", "From $5 a month" when a year costs less a
     month) and a chevron; under it, where trackers are limited, a slot for
@@ -2599,8 +2612,8 @@ Just you).
     quiet 44px link over the account, on every page, for the same people as
     the card. A phone has no such link: the tab bar keeps its four places.
   - **A supporter** has neither. Their way in is the Support the app row in
-    Settings' Support group and on You ("Supporter", or nothing where the
-    head already wears the badge), which opens the sheet's thanks and Manage.
+    Settings' Support group ("Supporter"), which opens the sheet's thanks and
+    Manage.
   - **The supporter badge** (D-47) is a mark, not a word: a seal with a
     heart cut out of it, in ink, after a supporter's name wherever it is
     printed (feed cards, replies, the leaderboard, You's head, a profile's
@@ -3270,7 +3283,7 @@ accessibility, product and privacy, a first-time user) led to:
      still to sync, since its title already says offline. While a new build
      of the app installs behind the loading screen (the launch update gate)
      and has taken 1.5s, it reads "Updating the app" with the dot, in the
-     same places (the loading shapes draw it where their pages do: You under
+     same places (the loading shapes draw it where their pages do: You over
      its head, a profile in its back row, a tracker's hero beside the back),
      signed out too, on the splash (below) under the app's name, with no
      dot; the loading screen's
@@ -3289,7 +3302,7 @@ accessibility, product and privacy, a first-time user) led to:
      tone) and today's rows, on desktop the wide hero, the week's ledger card
      and the rail's card; Trackers its switch, count and rows with their
      buttons (the board its selects and tiles); Friends its switch, groups
-     and feed cards; You its head, level card, badges and settings rows;
+     and feed cards; You its head, Settings and the bell, tabs and tiles;
      someone's profile its head, Follow, tabs and tiles; an area its back
      row, title, count and Trackers' rows; any other page its back row, title
      and a panel of rows in the 680px column. A title that needs no data is
@@ -3475,7 +3488,7 @@ accessibility, product and privacy, a first-time user) led to:
    OAuth client metadata's `client_name` (`backend/lib/config.js`), which an
    account's host may show when you sign in, is a copy of it.
 8. **Keyboard shortcuts setting.** D16 doesn't draw a "Keyboard shortcuts"
-   row; You and Settings carry one ("Keyboard shortcuts · On"), kept per
+   row; Settings carries one ("Keyboard shortcuts · On"), kept per
    device (D-17).
 9. **Check-ins row.** D16's "Check-in times · 07:00 · 20:30" becomes
    "Check-ins · 3", opening the check-in list (§6). Times are per device, so
@@ -3505,9 +3518,7 @@ accessibility, product and privacy, a first-time user) led to:
     list read with a pointer, and 44px would put 12px between rows.
     `src/ui/README.md` (Known gaps) and check-controls' `SMALL_OK` list it.
 13. **You's followers and following** use D15's counts style (D16 doesn't
-    draw them), on a row of their own under the avatar's, so their 44px
-    targets and focus rings stay clear of the handle: about 17px under it on
-    a phone, against D15's 10px.
+    draw them): since D-63 they are a profile's own, beside the level.
 14. **First run's three steps.** D0a and D0b draw two ("1 of 2"). First run
     has three: D0a's ideas, how friends see you (not drawn: Use Bluesky,
     Import and edit or Start fresh when there is a Bluesky profile; a
@@ -3518,14 +3529,15 @@ accessibility, product and privacy, a first-time user) led to:
     the middle step. It opens when a whole online load finds no trackers, no
     folders (an area, or the name of a group you made) and no `onboardedAt` (`utils/onboarding.js#needsOnboarding`), or
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
-15. **You's rows beyond D16.** You adds rows D16 doesn't draw: Private spaces
-    (where spaces work), Theme, Units, Keyboard shortcuts (§10.8),
+15. **Settings' rows beyond D16.** They were on You too until D-63 and are on
+    Settings alone since. Settings adds rows D16 doesn't draw: Private spaces,
+    Theme, Units, Keyboard shortcuts (§10.8),
     Notifications, Support the app (a supporter's row; for everyone else it
     is the Support card over the rows, §10.52),
-    You were invited (while an invite waits), Invite friends and Sign out,
-    then an All settings link. Pause check-ins and Show my streak come with
+    You were invited (while an invite waits), Invite friends and Sign out.
+    Pause check-ins and Show my streak come with
     the first check-in. **Units** (D-24, P8.1; not drawn) sits under Theme
-    on You and Settings and works as Theme does: "Units · Metric" (or
+    and works as Theme does: "Units · Metric" (or
     "Imperial") opens a sheet titled Units with Metric ("km, kg, °C") and
     Imperial ("mi, lb, °F"), and a choice applies at once. Until the account
     chooses, the device's region shows selected (imperial in the US and its
@@ -4278,7 +4290,10 @@ accessibility, product and privacy, a first-time user) led to:
     accounts, Private spaces, Invite friends, Delete account) are reached
     from more than one page, and their way back used to return only to You
     or Settings; from anywhere else it was a link up to You. Built instead
-    (`hooks/useYouBack.js`, `app/nav.js#YOU_PARENTS`, `openerOf`, `placeOf`):
+    (`hooks/useYouBack.js`, `app/nav.js#YOU_PARENTS`, `openerOf`, `placeOf`).
+    Since D-63 You opens Notifications (its bell) and Achievements (its
+    Badges), and Settings the rest, so Check-ins opened cold goes up to
+    Settings:
     - **Back goes back.** Whenever the app pushed the page, the way back
       pops to the page it was opened from. It names that page where the link
       that opened it said which: "Home", "You" or "Settings". From anywhere
@@ -4298,7 +4313,7 @@ accessibility, product and privacy, a first-time user) led to:
       code that opens one of these pages while Home shows (the level toast's
       See it: `nav.js#fromHere`).
     What it leaves open:
-    - **Notifications is still a page, and the bell is still only on Home.**
+    - **Notifications is still a page, and the bell is only on Home and You.**
       A sheet over the page you are on was weighed and not built: its lines
       lead to other pages, and Back from one should return to the list. A
       bell on Friends, or on every place, is the owner's to ask for.
@@ -5049,3 +5064,42 @@ accessibility, product and privacy, a first-time user) led to:
       checked over fakes (`check-feedback`, the harness's `--feedback`): no
       real record has been written, and no real host has been asked for
       permission to write these yet.
+73. **You is your profile** (D-63, the owner, 2027-01-01: "currently when you
+    click the you tab, you don't get to see what your profile and feed looks
+    like, it's mostly settings"). D16 draws You as a head, a level card, the
+    badges and a list of settings. The list had grown to some twenty rows, and
+    nothing on the page showed your trackers or what you had logged, or that
+    there was a profile others see at all. Your own address sent you to this
+    page too, so there was nowhere to look at it. Built instead:
+    - **D15, pointed at yourself**, with its own pieces
+      (`screens/profile/ProfileHead.jsx`, `CheckinList.jsx`,
+      `PublicTiles.jsx`), so what you see is what a friend sees, drawn the
+      same. Track this too, Follow, Report and Block have no place on it.
+    - **Your name is D15's size** on desktop too (34/40, §3.4); it was 42px.
+    - **The tabs are a query** (`/profile?tab=badges`): `/profile/<word>` is
+      the profile of whoever that names. Your own DID or handle goes to the
+      same tab here.
+    - **It is made of what the device holds.** The tiles and the cards are the
+      store's, so they are there at once and offline, what you just logged
+      among them. The index adds the likes and replies, and a check-in logged
+      on another device; where it can't be reached the cards have no figures,
+      and one line says so with Try again.
+    - **Check-ins go by how many, not how long ago** (40, then 40 more), since
+      someone who logs once a month would otherwise find an empty page. A day
+      is never cut in two.
+    - **Settings is the button beside your picture**, with its word, because it
+      is the one thing on this page people will look for that isn't about
+      them. Every row it had here was on `/settings` already, in groups.
+    What it leaves open:
+    - **Settings is a press further away** than it was: two for the theme's
+      sheet, where it was one and a scroll.
+    - **Trackers is the first tab**, as on everyone's profile. The owner asked
+      for "profile and feed": opening on Check-ins instead is one word.
+    - **There is no "see it as a visitor" switch.** Three things on it are
+      yours alone: your level with its private part, the line of what isn't
+      shown, and the More menus.
+    - **A tracker opened from here** reads "Trackers" over it and goes back to
+      You, as one opened from Home does (§10.51).
+    - **The loading shapes are the Trackers tab's** whichever tab the address
+      names, as a profile's are.
+    - **Not in the iOS app** (iOS spec 00, I-166), which still draws D16.

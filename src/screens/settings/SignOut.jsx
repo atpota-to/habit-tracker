@@ -1,4 +1,4 @@
-// Sign out (You and Settings). It asks first whenever signing out would lose
+// Sign out (Settings and the terms step). It asks first whenever signing out would lose
 // or hold back something, and says what: changes still queued stay in this
 // device's outbox, keyed by the account, and sync the next time you sign in
 // here (hooks/useAuth.js#signOutEverywhere), but any the browser wouldn't
@@ -11,7 +11,7 @@
 // useAuth's accounts). With none of these it signs out at once. Signing out
 // resets the stores and reloads to the sign-in page, or to Home as the next
 // account. "Signed in as @handle" sits beside it, except where the screen's
-// head already prints the handle (You).
+// head already prints the handle (the terms step).
 import { useState } from 'react'
 import { Button, ResponsiveSheet } from '../../ui'
 import { useAuth } from '../../hooks/useAuth.js'

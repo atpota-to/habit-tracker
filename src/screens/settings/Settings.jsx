@@ -1,7 +1,5 @@
-// Settings (/settings; plan P5.5): the same rows You shows (SettingsRows,
-// one component, so the two never disagree), under headings, plus the few
-// that only live here: posting to Bluesky for every tracker, vibrate on a
-// tap, replaying first run and the app's version. It is also where Stripe's
+// Settings (/settings; plan P5.5): every setting, under headings
+// (SettingsRows), a press from the top of You. It is also where Stripe's
 // checkout returns (`?support=success|cancelled`, useSupportReturn), so the
 // thank-you lands here and the supporter row re-reads its status. Someone who
 // isn't a supporter has the Support card first (D-47), not a row.
@@ -24,7 +22,7 @@ export default function Settings() {
         <ScreenHeader title="Settings" back={back} titleId={titleId} />
         <ScreenBody>
           <SupportCard className={s.supportCard} />
-          <SettingsRows layout="sections" full />
+          <SettingsRows />
         </ScreenBody>
       </SubColumn>
     </Screen>
