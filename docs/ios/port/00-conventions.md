@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-160; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-162, I-161 kept for web PR #258; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -689,6 +689,14 @@ harness gained the variant `sittings`, so `export-trackerkit-data.mjs` wrote
 `fixture-sittings.json` and named it in the two lists. The Swift
 was edited on Linux: the package's suite ran there, no view changed, and the
 app was only parsed (`swiftc -frontend -parse`), not built, run or seen.
+
+**What a friend logged, as a sheet (2027-01-01; web D-60, plan P34.1, web spec
+§6 "What a friend logged", §10.68).** Not carried (I-162). On the web a press
+on a chip of a friend's card, on its note or on its route opens that log as a
+sheet: what was logged, About this tracker, the card's like and replies, and
+Track this too. 13's friend card draws its chips and notes as text. A feed
+item on the web carries its tracker's record for it (`trackerRecord`), which
+the app's `FeedItem` does not. No exporter reads any of it.
 
 **Who can see a check-in, on first run's last step (2027-01-01; web spec §6
 "First run, who can see a check-in", §10.48).** Carried but for the
@@ -4082,6 +4090,9 @@ drawn" at the end.
 **Raised by the web's consistency pass's Low findings (2027-01-01):
 I-160**, under "The consistency pass's Low findings" at the end.
 
+**Raised by the web's sheet of what a friend logged (2027-01-01): I-162**,
+under "What a friend logged, as a sheet" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -5553,6 +5564,16 @@ I-160**, under "The consistency pass's Low findings" at the end.
   `LogSheetState.categories` over `TimeTracking.categoryChoices`, which
   it already has, and the sheet's picks. **Default: (a)**, until they can be built and seen on a Mac.
   Touches 10, 11, 12, 13.
+
+**What a friend logged, as a sheet** (web plan P34.1, D-60, web spec §6 and
+§10.68, 2027-01-01)
+
+- **I-162 A press on what a friend logged.** On the web it opens a sheet with
+  the log in full, the tracker's details, the like and replies, and Track this
+  too. In the app a friend's card answers only its name, the like, Replies and
+  More. Options: (a) left so; (b) the same sheet, over the app's own friend
+  card and its Discover sheet, built and seen on a Mac. **Default: (a)**, until
+  it can be. Touches 06, 13.
 
 **Numbers that name no question**
 

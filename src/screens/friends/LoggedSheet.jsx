@@ -1,4 +1,4 @@
-// What a friend logged, in full (spec §6 "What a friend logged", §10.69): a
+// What a friend logged, in full (spec §6 "What a friend logged", §10.68): a
 // press on a chip of a FriendCard, on its note or on its route opens this, a
 // sheet on a phone and a dialog on desktop, over the feed it was pressed in.
 //
@@ -26,7 +26,7 @@
 // what it showed stays, and stays drawn while the sheet sinks.
 import { useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { Button, List, ListRow, ResponsiveSheet, RowIcon, Section, Skeleton } from '../../ui'
+import { Button, DotLine, List, ListRow, ResponsiveSheet, RowIcon, Section, Skeleton } from '../../ui'
 import { openTracker, trackerPath } from '../../app/nav.js'
 import { useTrackers } from '../../state/trackerStore.js'
 import { usePeopleWeek } from '../../hooks/usePeopleWeek.js'
@@ -55,7 +55,9 @@ export default function LoggedSheet({ open, onClose, log, person, name, mine = f
   const week = usePeopleWeek(person.did, { now, active: thisWeek })
   if (!shown) return null
 
-  const head = thisWeek && !week.loading ? trackerHead(row, week.byTracker[row.uri] || [], now, { partial: week.partial }) : null
+  // This log is one of the week's, so a week with none in it is a failed read.
+  const logged = (thisWeek && !week.loading && week.byTracker[row.uri]) || []
+  const head = logged.length ? trackerHead(row, logged, now, { partial: week.partial }) : null
   const details = about ? discoverDetails(row, { now }) : null
   const emoji = emojiFor({ substrate: shown.substrate, value: record || shown.item })
   const toOwn = () => {
@@ -69,7 +71,7 @@ export default function LoggedSheet({ open, onClose, log, person, name, mine = f
       open={open}
       onClose={onClose}
       title={shown.name}
-      description={[name, shown.when].filter(Boolean).join(' · ')}
+      description={<DotLine text={[name, shown.when].filter(Boolean).join(' · ')} />}
       leading={<RowIcon color={shown.color} icon={<TrackerGlyph emoji={emoji} size={20} />} />}
       footer={
         track ? (

@@ -69,6 +69,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-57 | A challenge counts nearly everything a tracker can, with the trackers you have | Start something together, joining, a challenge's More, groups' boards, `sql/036` | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-58 | How a tracker's tile on the board is drawn is its owner's to pick | Trackers' board, New tracker's preview, the six tracker lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-59 | A friend's card is one sitting, with a line for each log | Friends, profiles, a check-in's page, clearing a day, the MCP server, the iOS app | **decided** 2027-01-01 (the owner: "build all four"); built; the numbered details are defaults |
+| D-60 | A press on what a friend logged opens it as a sheet | Friends, profiles, a check-in's page | **decided** 2027-01-01 (the owner's ask); built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -118,6 +119,9 @@ another; which pictures there are, which goals start as their progress and
 the numbered details are defaults chosen while building.
 D-59 (a card per sitting) is the owner's of the same day, from a phone shot and
 four proposals they took whole; its numbered details are defaults.
+D-60 (what a friend logged opens as a sheet) is the owner's of the same day;
+they named what the sheet might hold, and its numbered details are defaults,
+none yet reviewed.
 
 ---
 
@@ -2488,3 +2492,34 @@ Not every log a card of its own: three glasses of water would be three cards.
    day first, and deletes nothing when it can't.
 
 Spec §10.67 has what it leaves open.
+
+## D-60 · A press on what a friend logged opens it as a sheet
+
+On a friend's card a chip says a tracker and its figure ("Run 8.4 km"), and a
+press on it did nothing. Only the name, the like and Replies could be pressed.
+
+**The owner, 2027-01-01:** "i think ideally when tapping on a tracker or log
+in the friends feeds it would open as a sheet maybe with the tracker's
+details? maybe also the comments and stuff and a track this too option?"
+
+**Decision:** it does. The sheet holds what was logged, the tracker's details,
+the like and the replies, and Track this too.
+
+**Details that are defaults** (built this way; say if one should change):
+
+1. **A sheet for each tracker on the card**, not one for the card: each chip
+   opens its own. A press on a note or on a route opens its tracker's.
+2. **What was logged first**, then About this tracker, then the replies. Track
+   this too is always in view, in the sheet's foot.
+3. **The like and the replies are the card's.** A card has one thread for
+   everything on it, so a sheet over a card of four trackers says "Replies to
+   this check-in".
+4. **This week's figure** is there only where it says more than the log.
+5. **The same on a profile's Check-ins and a check-in's page**, where the
+   replies stay on the page.
+6. **Your own card** opens one too, with the way to your tracker in place of
+   Track this too.
+7. **Replies still goes where it went**: inline on desktop, the check-in's
+   page on a phone.
+
+Spec §10.68 has what it leaves open.

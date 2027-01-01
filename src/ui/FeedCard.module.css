@@ -143,6 +143,7 @@
 }
 
 .item {
+  position: relative;
   max-width: 100%;
   min-width: var(--target);
   min-height: var(--target);
@@ -174,9 +175,15 @@
   outline: none;
 }
 
-.item:focus-visible .itemChip {
+/* The ring goes round the chip, not round the taller box that takes the press. */
+.item:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--target) - var(--chip-h)) / 2) 0;
+  border-radius: var(--r-segment);
   outline: var(--focus-w) solid var(--focus);
   outline-offset: var(--focus-offset);
+  pointer-events: none;
 }
 
 /* A note and a route are a bigger place to press the same chip. */

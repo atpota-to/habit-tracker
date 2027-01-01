@@ -1925,7 +1925,7 @@ and the cold activity mapper `feedItemFromRecords`):
 
 ```js
 { id, uri /* entry at-uri = like and reply subject */, actorDid, actorHandle, actorName, actorAvatar,
-  actorXp, actorFlair, actorSupporter, trackerUri, engagement /* null = everyone (the tracker sets none) */,
+  actorXp, actorFlair, actorSupporter, trackerUri, trackerRecord /* the tracker's own public record, whole, or null (D-60); yours is `tracker.value` */, engagement /* null = everyone (the tracker sets none) */,
   substrate, inputMethod, fieldSchema, fields, name, icon, color, unit, scale, dimension?, unitOverride?, precision? /* a measured amount's, D-24, D-54 */,
   goal, rating /* the tracker's, from its record */, date, value,
   title, note, choice, startedAt, endedAt, images, createdAt, indexedAt /* cursor */,
@@ -1953,7 +1953,11 @@ same day and note, is one item (`foldRepeats`). An automatic figure's `createdAt
 day's noon in UTC, not a time (`dates.js#isDayOnly`): a card prints its newest
 item that has one, else its day ("Songs · Today"), and Home's rows print none.
 `utils/friendsFeed.js` builds the cards
-(`clusterItems`, `cardWords`, `cardGate`).
+(`clusterItems`, `cardWords`, `cardGate`), and what a press on one opens
+(D-60): `chipIdOf(card, id)` and `routeChipOf(card, now)` say which chip a note
+or the route belongs to, and `cardLog(card, chipId, now)` everything the card
+holds of that tracker, `{ id, item, trackerUri, substrate, name, color, when,
+figure, lines: [{ id, head, text }], route?, others, record }`.
 
 Discovery row: `{ uri, did, handle, kind /* substrate */, name, description, icon,
 unit, save_count, created_at, record }`. Level row: `{ did, handle, xp,
@@ -3405,6 +3409,7 @@ before.
 | A form's row on a card prints only its public columns (P8.3): an off-your-profile or a private column is absent, whatever value the row holds | others' items through `feedService.js` (`feedItem.js#broadcastItemFields` over the tracker's `#field[]`); your own through `feedItem.js#myFeedItems` (`broadcastValue`); `friendsFeed.js#rowWords` (`fieldOnBroadcast`) | AV, OFF |
 | Like and unlike with your tap counted at once | `likeSubject`, `unlikeSubject`, `likeCountWithLocal` | OFF |
 | Replies (inline on desktop): read, post, keep yours until indexed | `readEngagement`, `postComment`; `hooks/useThread.js` | AV, OFF |
+| A press on a chip, a note or a route opens what was logged as a sheet (spec §6 "What a friend logged", D-60): the log in full, the tracker (its week where that says more), the card's like and replies, Track this too; nothing that writes signed out | `screens/friends/LoggedSheet.jsx` over `friendsFeed.js#cardLog`, `friendsProfile.js#discoverDetails`, `weekAddsUp` and `trackerHead` (the week from `hooks/usePeopleWeek.js`, asked as it opens); `FeedThread` (`hooks/useThread.js`: the replies you post are heard by every thread of the same entry); `screens/friends/TrackTooFoot.jsx` → `trackToo.js#trackThisToo` | AV, OFF |
 | Engagement gate and its reason | `canEngage`, `loadRelationship` when `needsOwnerEdge`; `friendsFeed.js#cardGate` | AV |
 | Older activity | paging by `indexedAt`; `useFeed` and `useFriendsFeed` return `failed` (the first page) and `moreFailed` (an older one) | AV |
 | Pull to refresh | refetch (`hooks/useFriendsPull.js`) | AV |
