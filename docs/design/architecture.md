@@ -457,7 +457,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     wrote and reads them again behind it (before it lets go, when a write
     failed or an answer doesn't say), and the count follows from both
     (`syncLibraryCount`, which hands the sync the records' values, never the
-    rows). A save waits until the
+    rows; a save's own count is of the days it changed alone, since the records
+    held may be hours old and a load have counted more since). A save waits until the
     records are read whole (rule 9: find before create, one record per
     book, one list item per film per list). Nothing here goes into a space
     (the records are public in their app), and writing needs the step-up

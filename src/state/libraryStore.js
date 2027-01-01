@@ -47,15 +47,16 @@ function entryFor(id) {
 }
 
 // Count every tracker of this library (not read only, never in a space) from
-// the records just read.
-function countAll(id, records, capped) {
+// the records just read (`began`: when that read did), or from those held with
+// what a save wrote laid over them (`was`: as they were before it).
+function countAll(id, records, capped, { was = null, began } = {}) {
   const lib = LIBRARIES[id]
   const counted = records?.[lib.collection]
   if (!counted) return
   const trackers = getTrackerState().trackers || []
   for (const t of trackers) {
     if (t.space || isReadOnly(t) || libraryOf(t) !== id) continue
-    syncLibraryCount(t, counted, { capped })
+    syncLibraryCount(t, counted, { capped, was: was && (was[lib.collection] || []), began })
   }
 }
 
@@ -80,6 +81,7 @@ export function loadLibrary(id, { force = false } = {}) {
   }
   setEntry(key, { status: cur?.records ? 'ready' : 'loading', refreshing: true, error: null })
   const read = {}
+  const began = Date.now()
   const current = () => inflight.get(key) === read && networkAccount()?.did === acct.did
   const overtaken = () => {
     const newest = inflight.get(key)
@@ -95,7 +97,7 @@ export function loadLibrary(id, { force = false } = {}) {
         capped = capped || !!byCollection[c]?.capped
       }
       setEntry(key, { status: 'ready', records, capped, error: null, loadedAt: Date.now(), refreshing: false })
-      countAll(id, records, capped)
+      countAll(id, records, capped, { began })
       return state[key]
     })
     .catch((error) => {
@@ -154,7 +156,7 @@ export async function saveLibrary(id, ops) {
   inflight.delete(key)
   const records = withWritten(held, res.written)
   setEntry(key, { records, refreshing: false })
-  countAll(id, records, state[key].capped)
+  countAll(id, records, state[key].capped, { was: held })
   loadLibrary(id, { force: true })
   return res
 }

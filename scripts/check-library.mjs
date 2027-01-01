@@ -481,7 +481,7 @@ await group('the count after a read: record values, never whole rows', async () 
   const { readFileSync } = await import('node:fs')
   const src = readFileSync(new URL('../src/state/trackerStore.js', import.meta.url), 'utf8')
   const body = src.slice(src.indexOf('export function syncLibraryCount'), src.indexOf('export function networkAccount'))
-  ok(/records\.map\(\(r\) => \(r && r\.value && r\.uri \? r\.value : r\)\)/.test(body), 'syncLibraryCount hands the sync the values of the rows the page read')
+  ok(/rows\.map\(\(r\) => \(r && r\.value && r\.uri \? r\.value : r\)\)/.test(body), 'syncLibraryCount hands the sync the values of the rows the page read')
   // What it counts: a finished book on the day it was finished, from values.
   const rows = [
     { uri: 'at://did:plc:me/buzz.bookhive.book/a', value: { status: 'buzz.bookhive.defs#finished', finishedAt: '2026-10-07T19:00:00.000Z' } },
@@ -613,7 +613,7 @@ if (esbuild) {
   const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
   // The store with its reads, its account and React stubbed: each read waits
   // to be answered by hand.
-  const F = (globalThis.__lib = { did: 'did:plc:me', reads: [], counts: [], effects: [] })
+  const F = (globalThis.__lib = { did: 'did:plc:me', reads: [], counts: [], over: [], effects: [] })
   const stub = {
     'src/services/libraryService.js': `const F = globalThis.__lib
 export const listCollections = (agent, did) => new Promise((resolve, reject) => F.reads.push({ did, resolve, reject }))
@@ -622,7 +622,10 @@ export const runOps = (agent, did, ops) => F.run(ops, did)`,
     'src/state/trackerStore.js': `const F = globalThis.__lib
 export const networkAccount = () => (F.did ? { did: F.did, agent: {} } : null)
 export const getTrackerState = () => ({ trackers: [{ uri: 'at://t', substrate: 'number', value: { inputMethod: 'value', connection: F.connection } }] })
-export const syncLibraryCount = (t, rows) => F.counts.push(rows.map((r) => r.uri))`,
+export const syncLibraryCount = (t, rows, { was = null, began } = {}) => {
+  F.counts.push(rows.map((r) => r.uri))
+  F.over.push(was ? was.map((r) => r.uri) : began)
+}`,
   }
   F.connection = L.libraryConnection('books')
   const abs = Object.fromEntries(Object.entries(stub).map(([k, v]) => [path.join(ROOT, k), v]))
@@ -662,7 +665,7 @@ export const syncLibraryCount = (t, rows) => F.counts.push(rows.map((r) => r.uri
   const landed = async (ops, did) => ({ ok: true, written: ops.map((op) => ({ op, uri: `at://${did}/${op.collection}/${op.rkey}`, cid: op.op === 'delete' ? null : `cid${++cids}` })) })
   const fresh = (did = 'did:plc:me') => {
     S.resetLibraries()
-    Object.assign(F, { did, reads: [], counts: [], effects: [], online: true, run: landed })
+    Object.assign(F, { did, reads: [], counts: [], over: [], effects: [], online: true, run: landed })
   }
   const at = (rkey) => `at://did:plc:me/${BOOK}/${rkey}`
   const kept = (rkey, value, cid = `${rkey}-1`) => ({ uri: at(rkey), cid, value })
@@ -715,7 +718,7 @@ export const syncLibraryCount = (t, rows) => F.counts.push(rows.map((r) => r.uri
     const saved = S.saveLibrary('books', add('c', 'bk_c'))
     ok((await answered(saved)) && F.reads.length === 2, 'it lets go when the write lands, with the read under way')
     ok(same(held(), ['c', 'b', 'a'].map(at)) && /^cid/.test(rows()[0].cid) && rows()[1] === HELD[0], 'the new book first, under the cid the host gave it, the others as they were')
-    ok(same(F.counts, [['c', 'b', 'a'].map(at)]), 'and counted')
+    ok(same(F.counts, [['c', 'b', 'a'].map(at)]) && same(F.over.at(-1), ['b', 'a'].map(at)), 'and counted, as a change to what was held: a load may have counted more since')
     // The read behind it answers 502.
     F.reads[1].reject(new Error('502'))
     await settle()
@@ -731,7 +734,7 @@ export const syncLibraryCount = (t, rows) => F.counts.push(rows.map((r) => r.uri
     // What the other app holds stays the truth.
     F.reads.at(-1).resolve(shelf(kept('d', { hiveId: 'bk_d' }), HELD[1]))
     await settle()
-    ok(same(held(), ['d', 'a'].map(at)) && same(F.counts.at(-1), ['d', 'a'].map(at)), 'the read behind a save replaces what was shown')
+    ok(same(held(), ['d', 'a'].map(at)) && same(F.counts.at(-1), ['d', 'a'].map(at)) && typeof F.over.at(-1) === 'number', 'the read behind a save replaces what was shown, and counts it whole')
   })
 
   await group('a save never loses what the one before it wrote', async () => {
