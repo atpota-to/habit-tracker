@@ -151,9 +151,10 @@ should say the type of tracker, not its description or the detail of how it is
 set up; web spec §10.46), carried: a Discover tile says only what kind of
 tracker it is under its name (`friendsProfile.js#discoverTile` is
 `FriendsProfile.discoverTile`). It printed "An amount · 20 km a week" and the
-description: `goalPhrase`, `discoverLine` and `discoverParts` are gone from
-both apps (06 §2.5), with the tile's several unlike notes (10 §9.9's
-`TileNote`). 13 §2.10 has the screen. No ruling: the two apps draw the same.
+description: `discoverLine` and `discoverParts` are gone from both apps and
+`goalPhrase` from this one (06 §2.5; the web keeps `goalPhrase` for its link
+previews, D-44, which this app doesn't draw), with the tile's several unlike
+notes (10 §9.9's `TileNote`). 13 §2.10 has the screen. No ruling: the two apps draw the same.
 I-80 is closed by it (§8). No exporter reads `friendsProfile.js`. And, the
 same day (the owner: let a tile open in a sheet, to see the details first), a
 press on a Discover tile opens its sheet, what Track this too would copy:

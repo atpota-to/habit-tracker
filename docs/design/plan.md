@@ -60,8 +60,10 @@ on the web (P20.1 to P20.3). Not in the iOS app (P20.4), and nothing has been
 run against a real account yet (P20.5).
 **The app's mark** (2026-12-31, D-42) replaced P7.2's dot everywhere the web
 draws it, and `brand/` holds the kit; the artboards still draw the dot (spec
-§10.42). The iOS app has the same icon and mark, written on Linux and not yet
-built or seen in a simulator (iOS spec 10 §3.6).
+§10.42). The iOS app has the same icon and mark, written on Linux, built on a
+Mac since that day's merge of `claude/discover-tiles` and seen on an iPad
+simulator in light (the sidebar, the landing's bar, the Dock; `docs/ios/README.md`
+has what is still to look at; iOS spec 10 §3.6).
 **Phase 19** (2026-12-31) is D-44: a pasted link to a profile, a tracker, a
 challenge, an entry or a group shows a preview on the page's own address, in
 the Board look, and the share links' cards are redrawn to match (P19.1). It

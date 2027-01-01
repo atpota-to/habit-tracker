@@ -1571,8 +1571,10 @@ v : { ...v, name: row.name } }), title: v.name || row.name || 'A tracker',
 value: null, unit: '', note: '', quote: null }`. A Discover tile says what
 kind of tracker it is and nothing of its goal, its description, its columns or
 its steps (web spec §10.46; the owner, 2026-12-31). It takes no entries, no
-clock, no locale and no viewer. `goalPhrase` and `discoverLine`, which printed
-"An amount · 20 km a week", are gone from the web and from here.
+clock, no locale and no viewer. `discoverLine`, which printed "An amount · 20
+km a week", is gone from the web and from here, and `goalPhrase`, which gave
+it the goal, from here: the web keeps it for a link preview's tracker card
+(`pagePreview.js`, D-44), which this app doesn't draw.
 
 **`discoverDetails(row, { now = new Date() })`** (web spec §10.46; the owner,
 2026-12-31): what a press on a Discover tile opens, what Track this too would
@@ -7351,6 +7353,12 @@ to ask (00 §8). Suites: `FriendsProfileTests` (`aDiscoverTileSaysOnlyItsKind`
 in place of `discoverLines`, `discoverPhrases`, `goalPhrases` and
 `goalPhrasesInGerman`), `DiscoverPageTests` (`whoseATileIs`),
 `SocialVectorsTests`.
+
+Corrected when `main` was merged in the same day: the web's `goalPhrase` and
+`fmtShort` are back, as `main` has them. Its link previews (D-44,
+`pagePreview.js`), written that day, say a tracker's goal with them, and a
+merge with no conflict had left that import with nothing to find.
+`FriendsProfile` still has neither: this app draws no link preview.
 
 ## Update log (2026-12-31: a Discover tile's sheet)
 

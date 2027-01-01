@@ -101,10 +101,12 @@ it yet.
 **The app's mark changed on 31 December 2026 (D-42)**, the web's and this
 app's at once: the icon, and the mark beside the name, are a tilted sheet on
 two sheets of paper where the white dot was (10 §3.6). The images and the
-Swift that draws them were written on Linux and never built. Before the
-first archive, build once and look at the icon on a home screen and at the
-mark in the sidebar, the sign-in, the landing, first run and a public page's
-bar, in light and dark.
+Swift that draws them were written on Linux. They were first built on a Mac
+the same day, when `claude/discover-tiles` was merged with `main`, and looked
+at on an iPad simulator in light: the mark in the sidebar and in the
+landing's bar, and the icon in the Dock, each as drawn. Still to look at
+before the first archive: the icon on an iPhone's home screen, the sign-in,
+first run and a public page's bar, and all of it in dark.
 
 The app took its name, Ethogram, on 27 December 2026, and Apple's identities
 followed the same day (D-14): nothing says
@@ -3162,7 +3164,8 @@ What the research could not confirm without Xcode, and what the build found:
     202 high on a phone and 206 on an iPad, and the loading blocks with them. A
     profile's tiles are as they were.
   - Gone, since nothing else used them: `FriendsProfile.goalPhrase`, `discoverLine`
-    and `discoverParts` (the web's too), `DiscoverPage.Words`, `PublicTile.notes`,
+    and `discoverParts` (the web's too, but its `goalPhrase`, which `main`'s link
+    previews took up the same day: it came back at the merge), `DiscoverPage.Words`, `PublicTile.notes`,
     and `TileNote` with `Tile`'s `notes` and the line broken between phrases that
     came this morning.
   - Owner question I-80 (a workout's count goal on Discover: "3 entries a week" or

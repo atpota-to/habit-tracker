@@ -3317,9 +3317,11 @@ accessibility, product and privacy, a first-time user) led to:
     spent", "Notes", "A form", "A workout", "A project", "A game"
     (`friendsProfile.js#discoverTile`, over `kindWords`). It printed the
     goal after the kind ("An amount · 20 km a week", "A project · 9 steps")
-    and the tracker's description under it; both are gone, with the goal
-    phrase's code, since they are how one person set theirs up, not what you
-    would be copying into a list of strangers' trackers. Track this too
+    and the tracker's description under it; both are gone from the tile,
+    since they are how one person set theirs up, not what you would be
+    copying into a list of strangers' trackers (the goal phrase's code,
+    `goalPhrase`, stays: a link preview's tracker card says it, §10.44).
+    Track this too
     still copies the goal and the description with the rest; they show on
     your copy. A Discover tile is 202px on a phone and 206px on desktop,
     each one the same height. A profile's tiles are unchanged: they read

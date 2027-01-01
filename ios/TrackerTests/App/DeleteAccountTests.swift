@@ -135,7 +135,8 @@ import UIKit
         let shown = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(contentsOf: app.world.files.widgetSnapshot))
         let names = Set(shown.trackers.map(\.id))
         #expect(shown.did == app.alex && names.count > 3)
-        let kinds = ["backend-profile", "checkin-device", "notif-seen", "share", "spaces", "spaces-support"].map { "tracker-\($0)-\(app.alex)" }
+        // `support` is the free limits' copy of what the server last said (web D-43; `DEVICE_KEYS`' `tracker-support-`).
+        let kinds = ["backend-profile", "checkin-device", "notif-seen", "share", "spaces", "spaces-support", "support"].map { "tracker-\($0)-\(app.alex)" }
         #expect(app.named(app.alex) == ["\(app.alex.replacing(":", with: "%3A")).json"] + kinds, "a copy of it, and what is kept by its name")
         #expect(Set(app.naming(app.alex, but: Self.mira)).isSuperset(of: ["outbox.jsonl", "tracker-accounts", "tracker-places", "widget-snapshot.json"]))
         #expect(hers.contains("tracker-share-\(Self.mira)") && hers.contains { $0.hasSuffix(".json") })
