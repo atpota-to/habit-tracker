@@ -21,8 +21,9 @@
 //   a module named in the      is fetched again the same way, and the import
 //   failure                    made once more (Safari's words name no file:
 //                              RouteError's reload is all there is)
-//   a file that is gone        (a 404 past the cache: this page is a build the
-//                              server no longer has) rejects as before, and
+//   a file that is gone        (a 404 past the cache: this page is a build more
+//                              than two days gone, which the server no longer
+//                              has: scripts/keep-files.mjs) rejects, and
 //                              RouteError reloads into the new build
 //
 // and no chunk is taken while a stylesheet the page asked for is still

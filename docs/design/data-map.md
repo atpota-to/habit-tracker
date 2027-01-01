@@ -2872,9 +2872,9 @@ with the legacy CSS.
   the build after.
 - The build's files under `/assets/` have their hash in their name.
   `vercel.json` keeps them out of the rule that answers every other address
-  with `index.html`, so one that is gone is a 404: a page open since before a
-  deploy reloads (`app/RouteError.jsx`), and a worker installing a build
-  whose file is missing fails and tries again later, where the app's HTML
+  with `index.html`, so one that is gone is a 404: a page open since long
+  before a deploy reloads (`app/RouteError.jsx`), and a worker installing a
+  build whose file is missing fails and tries again later, where the app's HTML
   would have been kept as that file. They may be used for ten minutes without
   asking (`max-age=600`), so the worker's first install takes what the page
   just fetched instead of asking for each again. No longer than that needs,
@@ -2884,6 +2884,33 @@ with the legacy CSS.
   hold its device on the bad one, after it was taken back, for as long.
   Everything else, `/app.js`, `index.html` and `sw.js` with it, is checked
   with the server every time.
+- A file's name under `/assets/` says what is in it, and the worker and the
+  browser rely on that: they keep one by its name alone and never look again.
+  Vite breaks it for a chunk that loads another lazily (`items-*.js`, which
+  warms the report sheet): the list of files that will need is written into it
+  after it has its name, and the entry's name never changes, so a change to the
+  page's own stylesheet changed the list and not the chunk's name. A device that
+  had the app kept the old list, and wherever a Report item was drawn asked for
+  a stylesheet that was gone, after which no screen it hadn't loaded would open
+  until a reload. So such a list never names the entry's files, which the page
+  has (`vite.config.js#namesHold`). `check-build` changes the stylesheet and
+  builds again: no file may have its name and other bytes.
+- A deployment also carries the files under `/assets/` that the builds of up to
+  two days before had and this one hasn't (`scripts/keep-files.mjs`, which `npm
+  run build` runs after the build, on Vercel only; 60 MB at most, about 80
+  deployments, those longest gone going first). Each deployment holds only what it was given, so a page
+  opened before one used to get a 404 for every screen it hadn't loaded yet:
+  "This page didn't load", or a reload, minutes after any merge that touched
+  the screen. The names carry a hash, so files of many builds lie side by side
+  and a page only ever asks for its own build's. They go from one build to the
+  next in `node_modules/.cache`, which Vercel's build cache keeps; a build made
+  with no cache begins again with its own, and two builds at once hand on what
+  the last of them had. Neither the page nor the
+  worker's list names them, since both are written before they are added, so no
+  device fetches one it doesn't ask for. Only `/assets/`: `/app.js`, the page
+  and the worker are always the newest. The build's log says how many it
+  carried. `check-build` runs it over real builds and over every way the folder
+  handed on can be spoiled.
 - A lazy chunk's file that didn't come is asked for again before the screen
   gives up (`utils/chunkFiles.js#loadChunk`: every screen through
   `app/screens.jsx#loadScreen`, every app-wide sheet in `app/OverlayHost.jsx`,
