@@ -432,7 +432,7 @@ function Total({ row, index, onChange, onRemove, keys, keepKey }) {
  *   unit (min, h or s; P8.2), so a metric reads it as time;
  *   onPlaces: a measured column's Unit and How precise are offered (D-54);
  *   without it neither is, as for a challenge's form, which everyone reads
- *   in their own units (D-55);
+ *   in their own units (D-56);
  *   privacy: a form's column says who can see it (P8.3): `{ visibility,
  *   inSpace, privateOffered }` (trackerForm.columnVisibilityChoice), none
  *   for a game; storedVisibility: a Map of each stored column's key to its

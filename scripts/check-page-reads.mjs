@@ -472,7 +472,7 @@ await check('a challenge’s board and its people are asked for beside it, and n
   eq([await open(v, ME), await open(v, null), await open({ ...v, goal: { ...v.goal, direction: 'decrease' } }, ME)], [0, 1, 1])
 })
 
-await check('a group’s board reads a member’s public tracker from the index, else at their own host, and never anyone else’s (D-55)', async () => {
+await check('a group’s board reads a member’s public tracker from the index, else at their own host, and never anyone else’s (D-56)', async () => {
   const NUM = 'app.ethogram.number'
   const books = (did) => `at://${did}/${NUM}/books`
   const entry = (did, n, date) => ({ uri: `at://${did}/app.ethogram.entry/${n}`, did, tracker_uri: books(did), record: { tracker: books(did), date, value: 1, createdAt: `${date}T09:00:00.000Z` } })

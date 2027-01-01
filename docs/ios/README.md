@@ -3886,12 +3886,12 @@ What the research could not confirm without Xcode, and what the build found:
     part that keeps a column's choice through a save can be built on Linux).
   - `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-152 to I-154, C-320 and C-321): C-322 and I-156.
-- 2027-01-01 (Linux cloud session, no Xcode), the web's challenges of nearly any kind (web D-55, web plan Phase 29):
-  - Not carried (I-156): the twelve kinds, Count it with, and a joiner's new tracker that fills itself in.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's challenges of nearly any kind (web D-56, web plan Phase 29):
+  - Not carried (I-157): the twelve kinds, Count it with, and a joiner's new tracker that fills itself in.
     `00-conventions.md`'s front matter says what a challenge made that way on the web does in the app.
   - Carried: `PreviewAppView` computes the public board as `sql/036` does (averages, a form's rows or one column, a
     project's steps, and `measure`). `export-trackerkit-data.mjs` wrote `preview-worlds-london.json`,
     `preview-worlds-new-york.json`, `models-fixture.json` and `fixture-catalogues.json`.
     `ChallengeTemplate.connection` reads the lexicon's new key, so a template keeps it; nothing acts on it.
   - Checked on Linux: TrackerKit's whole suite. Nothing was seen on a Mac.
-  - The next free numbers: C-322 and I-157.
+  - The next free numbers: C-322 and I-158.

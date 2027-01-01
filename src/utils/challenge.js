@@ -190,7 +190,7 @@ export function rankParticipants(rows) {
  * other template is as it was.
  *
  * One that fills itself in (From another app, Books, Films) carries its
- * `connection` last (D-55): what is counted, never when it was connected or
+ * `connection` last (D-56): what is counted, never when it was connected or
  * that its past came in, which are its owner's. Everyone who joins with a new
  * tracker counts their own records the same way.
  */
@@ -505,7 +505,7 @@ function carriesBound(tv, tpl, bound) {
  * - can be named by the challenge's participant record (the leak rule): for
  *   a public challenge it is in no space and is itself public; for one inside
  *   a group's space it is in that same space, or it is in your public repo,
- *   Public or Off your profile (D-55): the record naming it is the group's
+ *   Public or Off your profile (D-56): the record naming it is the group's
  *   alone, and its entries are public already. One in another space, your
  *   private space too, never is. The group's own come first;
  * - keeps public what the goal reads (P8.3, D-26): a form whose column, or

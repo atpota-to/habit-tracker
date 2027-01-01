@@ -8,7 +8,7 @@
 //     yours, leave when you are in it; leaving one you joined with a copy
 //     made for it offers "Also delete my copy (12 entries)", off by default;
 //     while you are in it, another tracker of yours that could count it,
-//     D-55;
+//     D-56;
 //     the owner's edit changes the name, what it's about, the dates and the
 //     target, each locked with its reason once it starts or someone else
 //     joins: utils/challengeEdit.js), "Public challenge · 6 people" (the
@@ -783,7 +783,7 @@ function Page({ challenge }) {
         'Report this challenge',
         { separated: joined },
       )
-  // Another tracker of yours could count it (D-55): offered once the one that
+  // Another tracker of yours could count it (D-56): offered once the one that
   // does is known, until it ends.
   const canSwitch = joined && !!tracker && !stopped && phase !== 'ended' && compatibleTrackers(challenge, trackers, spaceOf).some((t) => t.uri !== tracker.uri)
   const menuItems = [

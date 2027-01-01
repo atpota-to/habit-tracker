@@ -6,7 +6,7 @@ import { Checkbox, PrivacyNote } from '../../ui'
 import { LIBRARY_WORDS, libraryOf } from '../../utils/library.js'
 import f from '../tracker/settings/Form.module.css'
 
-/** New tracker's: count what is already there (on), and where what you add goes; a new challenge's (`form.shared`, D-55), which counts only its own days, the second alone. */
+/** New tracker's: count what is already there (on), and where what you add goes; a new challenge's (`form.shared`, D-56), which counts only its own days, the second alone. */
 export default function LibraryDraftFields({ form }) {
   const id = libraryOf(form.draft)
   const w = LIBRARY_WORDS[id]

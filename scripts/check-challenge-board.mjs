@@ -1,5 +1,5 @@
 /**
- * The public challenge board against the app (D-55, sql/036): the
+ * The public challenge board against the app (D-56, sql/036): the
  * `trackerapp_challenge_leaderboard` view scores every kind of challenge the
  * app can start, and says what this device works out for the same people
  * (src/utils/challenge.js#challengeProgressFor over src/utils/goals.js). Every
