@@ -102,6 +102,13 @@
 //                     the switch over a fake page (a hold, a release and a
 //                     hold in one task keeping it, the pre-paint hold, the
 //                     words, splashShowing)
+//   utils/chunkFiles.js  a lazy chunk's file that didn't come: a stylesheet the
+//                     browser kept a failure for is fetched past it and linked
+//                     again, one the server no longer has rejects as before,
+//                     and a screen loaded ahead is never taken with a
+//                     stylesheet missing, over the build's own loader
+//                     imitated; a module named in the failure; that screens
+//                     and app-wide sheets load through it
 //   utils/versionService.js  deferNextUpdate: that update waits like a busy
 //                     one (pending, applied by applyPendingReload), and a new
 //                     worker installed and left waiting is asked to take over
@@ -907,9 +914,9 @@ await group('overlays · the import sheet (P8.6)', async () => {
   overlays.closeAllOverlays()
   const { readFileSync } = await import('node:fs')
   const host = readFileSync(path.join(ROOT, 'src/app/OverlayHost.jsx'), 'utf8')
-  ok(/lazy\(\(\) => import\('\.\.\/screens\/tracker\/workout\/ImportSheet\.jsx'\)\)/.test(host), 'OverlayHost draws it lazily')
+  ok(/lazy\(\(\) => loadChunk\(\(\) => import\('\.\.\/screens\/tracker\/workout\/ImportSheet\.jsx'\)\)\)/.test(host), 'OverlayHost draws it lazily')
   ok(/new Set\(OVERLAY_NEEDS_ACCOUNT\)/.test(host), 'and closes it signed out (OVERLAY_NEEDS_ACCOUNT)')
-  ok(/lazy\(\(\) => import\('\.\.\/screens\/library\/LibrarySheet\.jsx'\)\)/.test(host), 'and draws the library sheet lazily')
+  ok(/lazy\(\(\) => loadChunk\(\(\) => import\('\.\.\/screens\/library\/LibrarySheet\.jsx'\)\)\)/.test(host), 'and draws the library sheet lazily')
 })
 
 await group('overlays · Search and commands (D-49)', async () => {
@@ -3512,6 +3519,221 @@ else {
   if (was.document === undefined) delete globalThis.document
   Object.defineProperty(globalThis, 'navigator', was.navigator)
   delete globalThis.__ask
+}
+
+// A lazy chunk's files that didn't come the first time (utils/chunkFiles.js),
+// over a pretend page: the build's own loader as it is in /app.js (it
+// remembers every file it asked for, and reports the first stylesheet that
+// failed), a head of links, and a server behind what the browser kept.
+{
+  const cf = await load('src/utils/chunkFiles.js')
+  const tick = () => new Promise((r) => setTimeout(r, 0))
+  // `gone`: files the server doesn't have. `kept`: files it has, for which the
+  // browser kept a failure, until something asks past it. `stubborn`: a
+  // browser that answers a link from what it kept even after that.
+  const pretend = ({ gone = [], kept = [], stubborn = false, chrome = true } = {}) => {
+    const server = { gone: new Set(gone) }
+    const keeps = new Set(kept)
+    const asked = []
+    const head = []
+    const fire = (el, type) => (el.heard[type] || []).forEach((fn) => fn())
+    const settle = (el) =>
+      queueMicrotask(() => {
+        if (!head.includes(el)) return
+        const file = el.href.split('?')[0]
+        const fine = !server.gone.has(file) && !keeps.has(el.href)
+        asked.push(`link ${el.href} ${fine ? 200 : 404}`)
+        el.sheet = fine ? { cssRules: [{}] } : chrome ? { cssRules: [] } : null
+        fire(el, fine ? 'load' : 'error')
+      })
+    const put = (el, at) => {
+      head.splice(at, 0, el)
+      settle(el)
+    }
+    const doc = {
+      head: { appendChild: (el) => put(el, head.length) },
+      createElement: () => {
+        const el = { heard: {}, sheet: null, rel: '', href: '' }
+        el.getAttribute = (k) => el[k]
+        el.addEventListener = (type, fn) => (el.heard[type] ||= []).push(fn)
+        el.remove = () => head.splice(head.indexOf(el), 1)
+        el.after = (other) => put(other, head.indexOf(el) + 1)
+        return el
+      },
+      querySelectorAll: () => head.filter((l) => l.rel === 'stylesheet'),
+    }
+    const fetch = async (url, init) => {
+      const there = !server.gone.has(url)
+      asked.push(`fetch ${url} ${init?.cache} ${there ? 200 : 404}`)
+      if (there && !stubborn) keeps.delete(url)
+      return { ok: there, headers: { get: () => (there ? (url.endsWith('.css') ? 'text/css; charset=utf-8' : 'application/javascript') : 'text/plain') }, arrayBuffer: async () => new ArrayBuffer(0) }
+    }
+    // Vite's preload helper, as the build has it: each file once per page,
+    // every stylesheet awaited, the first that failed thrown, then the module.
+    const seen = {}
+    const heardOf = []
+    const chunk = (name, deps, { fails = null } = {}) => {
+      const importer = () => {
+        importer.calls += 1
+        const waits = deps.map((dep) => {
+          if (dep in seen) return null
+          seen[dep] = true
+          if (!dep.endsWith('.css')) return null
+          const el = doc.createElement()
+          el.rel = 'stylesheet'
+          el.href = dep
+          const done = new Promise((resolve) => {
+            el.addEventListener('load', () => resolve(null))
+            el.addEventListener('error', () => resolve(new Error(`Unable to preload CSS for ${dep}`)))
+          })
+          doc.head.appendChild(el)
+          return done
+        })
+        return Promise.all(waits).then((results) => {
+          const failed = results.find(Boolean)
+          if (failed) {
+            heardOf.push(failed)
+            throw failed
+          }
+          if (fails) throw fails
+          return { default: name }
+        })
+      }
+      importer.calls = 0
+      return importer
+    }
+    let at = 0
+    const files = cf.chunkFiles({ fetch, doc: () => doc, now: () => at })
+    return { files, chunk, asked, head, server, heardOf, styled: (href) => head.some((l) => l.href.split('?')[0] === href && l.sheet?.cssRules.length > 0), later: (ms) => (at += ms) }
+  }
+  const outcome = (p) => p.then((m) => m.default, (e) => `rejected: ${e.message}`)
+  const CSS = '/assets/NewArea-f7hIxD-U.css'
+  const BOARD = ['assets/Board-DK8h0dUf.js', CSS, '/assets/Board-B4Me8J_9.css']
+
+  await group('chunkFiles · what a failed import names', () => {
+    ok(cf.styleOf(new Error(`Unable to preload CSS for ${CSS}`)) === CSS, 'the stylesheet, as the build asked for it')
+    ok(cf.styleOf(new TypeError('Importing a module script failed.')) === null && cf.styleOf(null) === null, 'none in a module’s failure')
+    ok(cf.moduleOf(new TypeError('Failed to fetch dynamically imported module: https://ethogram.app/assets/Home-Cwy5oINi.js')) === 'https://ethogram.app/assets/Home-Cwy5oINi.js', 'Chrome names the module')
+    ok(cf.moduleOf(new TypeError('error loading dynamically imported module: https://ethogram.app/assets/Home-Cwy5oINi.js')) === 'https://ethogram.app/assets/Home-Cwy5oINi.js', 'Firefox too')
+    ok(cf.moduleOf(new TypeError('Importing a module script failed.')) === null, 'Safari names none')
+  })
+
+  await group('chunkFiles · a stylesheet the browser kept a failure for', async () => {
+    const p = pretend({ kept: [CSS] })
+    const board = p.chunk('Board', BOARD)
+    ok((await outcome(p.files.load(board))) === 'Board', 'the screen loads')
+    ok(p.styled(CSS), 'with its stylesheet in the page')
+    ok(eq(p.asked, [`link ${CSS} 404`, `link /assets/Board-B4Me8J_9.css 200`, `fetch ${CSS} reload 200`, `link ${CSS} 200`]), `asked for again past what was kept, then linked: ${p.asked.join(' | ')}`)
+    ok(board.calls === 2, 'the import made once more, no more')
+    ok(p.head.map((l) => l.href).join(' ') === `${CSS} ${CSS} /assets/Board-B4Me8J_9.css`, 'the new link beside the failed one, which stays')
+    ok(p.files.missing().length === 0, 'and nothing is missing after')
+    const safari = pretend({ kept: [CSS], chrome: false })
+    ok((await outcome(safari.files.load(safari.chunk('Board', BOARD)))) === 'Board' && safari.styled(CSS), 'the same where a failed link has no sheet at all')
+  })
+
+  await group('chunkFiles · a stylesheet the server no longer has', async () => {
+    const p = pretend({ gone: [CSS] })
+    const board = p.chunk('Board', BOARD)
+    const got = await outcome(p.files.load(board))
+    ok(got === `rejected: Unable to preload CSS for ${CSS}`, `rejects with the build’s own words: ${got}`)
+    ok(board.calls === 1 && !p.styled(CSS), 'the import is not made again')
+    ok(eq(p.files.missing(), [CSS]), 'and the stylesheet is remembered as missing')
+    const page = pretend()
+    page.server.gone.add(CSS)
+    const html = cf.chunkFiles({ fetch: async () => ({ ok: true, headers: { get: () => 'text/html; charset=utf-8' }, arrayBuffer: async () => new ArrayBuffer(0) }), doc: () => ({ head: page.head, querySelectorAll: () => [] }) })
+    const words = await outcome(html.load(() => Promise.reject(new Error(`Unable to preload CSS for ${CSS}`))))
+    ok(words.startsWith('rejected'), 'nor is a page answered in its place taken for it')
+  })
+
+  await group('chunkFiles · a screen loaded ahead whose stylesheet failed is never drawn without it', async () => {
+    // The fault as it was: the failure swallowed, the next import resolving
+    // with the module alone because the build won't ask twice.
+    const bare = pretend({ gone: [CSS] })
+    const ahead = bare.chunk('Board', BOARD)
+    await ahead().catch(() => {})
+    ok((await outcome(ahead())) === 'Board' && !bare.styled(CSS), 'the build’s own loader gives the module with no stylesheet the second time')
+
+    const p = pretend({ gone: [CSS] })
+    const board = p.chunk('Board', BOARD)
+    const insights = p.chunk('Insights', ['assets/Insights-BRdlwTpu.js', CSS])
+    const friends = p.chunk('Friends', ['assets/Friends-BgajyHMr.js'])
+    await p.files.load(board).catch(() => {})
+    const before = p.asked.length
+    ok((await outcome(p.files.load(insights))).startsWith('rejected: Unable to preload CSS') && insights.calls === 0, 'another screen that shares it is not taken either')
+    ok((await outcome(p.files.load(friends))).startsWith('rejected') && friends.calls === 0, 'nor one that may not need it: which screens it belongs to isn’t known')
+    ok(p.asked.length === before, 'and the server is not asked again for each of them')
+    p.later(cf.RETRY_AFTER_MS)
+    p.server.gone.delete(CSS)
+    ok((await outcome(p.files.load(board))) === 'Board' && p.styled(CSS), 'opened once the file can be had: loaded, with its stylesheet')
+    ok((await outcome(p.files.load(insights))) === 'Insights' && (await outcome(p.files.load(friends))) === 'Friends', 'and the others after it')
+    ok(p.asked.filter((a) => a.startsWith('fetch')).length === 2, 'one fetch when it failed, one when it was had')
+  })
+
+  await group('chunkFiles · a failure heard of, not met', async () => {
+    const p = pretend({ kept: [CSS] })
+    const sheet = p.chunk('ReportSheet', ['assets/ReportSheet.js', CSS])
+    await sheet().catch(() => {})
+    ok(p.files.note(p.heardOf[0]) === CSS && eq(p.files.missing(), [CSS]), 'the build’s event names the stylesheet')
+    ok(p.files.note(new TypeError('Importing a module script failed.')) === null, 'a module’s failure names none')
+    const board = p.chunk('Board', BOARD)
+    ok((await outcome(p.files.load(board))) === 'Board' && p.styled(CSS) && board.calls === 1, 'the next chunk has it put back first')
+  })
+
+  await group('chunkFiles · two stylesheets fail, the build names one', async () => {
+    const OTHER = '/assets/Board-B4Me8J_9.css'
+    const p = pretend({ kept: [CSS, OTHER] })
+    ok((await outcome(p.files.load(p.chunk('Board', BOARD)))) === 'Board', 'the screen loads')
+    ok(p.styled(CSS) && p.styled(OTHER), 'with both')
+  })
+
+  await group('chunkFiles · two chunks meet one failure', async () => {
+    const p = pretend({ kept: [CSS] })
+    const board = p.chunk('Board', BOARD)
+    const started = p.files.load(board)
+    await tick()
+    const insights = p.files.load(p.chunk('Insights', ['assets/Insights.js', CSS]))
+    ok((await outcome(started)) === 'Board' && (await outcome(insights)) === 'Insights', 'both load')
+    ok(p.asked.filter((a) => a.startsWith('fetch')).length === 1, 'on one fetch')
+  })
+
+  await group('chunkFiles · a browser that still answers the link from what it kept', async () => {
+    const p = pretend({ kept: [CSS], stubborn: true })
+    ok((await outcome(p.files.load(p.chunk('Board', BOARD)))) === 'Board' && p.styled(CSS), 'the stylesheet is linked at a second address')
+    ok(p.head.filter((l) => l.href.startsWith(CSS)).map((l) => l.href).join(' ') === `${CSS} ${CSS}?again=1`, 'and the link that failed again is taken out')
+  })
+
+  await group('chunkFiles · a module that didn’t come', async () => {
+    const URL_ = 'https://ethogram.app/assets/Board-DK8h0dUf.js'
+    const p = pretend()
+    let calls = 0
+    const flaky = () => ((calls += 1) === 1 ? Promise.reject(new TypeError(`Failed to fetch dynamically imported module: ${URL_}`)) : Promise.resolve({ default: 'Board' }))
+    ok((await outcome(p.files.load(flaky))) === 'Board' && calls === 2, 'one named in the failure is fetched again and the import made once more')
+    ok(eq(p.asked, [`fetch ${URL_} reload 200`]), 'past what the browser kept')
+    const gone = pretend({ gone: [URL_] })
+    let tries = 0
+    ok((await outcome(gone.files.load(() => ((tries += 1), Promise.reject(new TypeError(`Failed to fetch dynamically imported module: ${URL_}`)))))).startsWith('rejected') && tries === 1, 'one the server no longer has rejects as before')
+    const safari = pretend()
+    let once = 0
+    ok((await outcome(safari.files.load(() => ((once += 1), Promise.reject(new TypeError('Importing a module script failed.')))))).startsWith('rejected') && once === 1 && safari.asked.length === 0, 'and one no file is named for')
+    const bug = pretend()
+    ok((await outcome(bug.files.load(() => Promise.reject(new TypeError("Cannot read properties of undefined (reading 'uri')"))))) === "rejected: Cannot read properties of undefined (reading 'uri')", 'a screen that broke is not asked for again')
+  })
+
+  await group('chunkFiles · nothing wrong, nothing added', async () => {
+    const p = pretend()
+    const board = p.chunk('Board', BOARD)
+    const loading = p.files.load(board)
+    ok(board.calls === 1, 'the import is made at once')
+    ok((await outcome(loading)) === 'Board' && p.asked.every((a) => a.startsWith('link')), 'and nothing is fetched')
+  })
+
+  await group('chunkFiles · every lazy chunk goes through it', () => {
+    const screens = readFileSync(path.join(ROOT, 'src/app/screens.jsx'), 'utf8')
+    ok(/function loadScreen\(name\) \{\s*return loadChunk\(LOADERS\[name\]\)/.test(screens), 'a screen')
+    const host = readFileSync(path.join(ROOT, 'src/app/OverlayHost.jsx'), 'utf8')
+    const lazies = host.match(/lazy\(\(\) => [^\n]*/g) || []
+    ok(lazies.length > 0 && lazies.every((l) => l.startsWith('lazy(() => loadChunk(() => import(')), `an app-wide sheet (${lazies.length})`)
+  })
 }
 
 // The boot screen's shape by the address, rendered: an area's is the Trackers

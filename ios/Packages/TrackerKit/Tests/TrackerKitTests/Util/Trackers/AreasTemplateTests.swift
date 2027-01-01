@@ -10,12 +10,12 @@ import Testing
     typealias X = AreasFixture
     private static let cal = StoreVectors.london
 
-    /// The farm's Water by another case, its harvest as a journal, its chores
+    /// The farm's Eggs by another case, its harvest as a journal, its chores
     /// archived and its rain in the private space.
     private static let mine = [
-        X.tracker(.number, "3kw", "water"),
-        X.tracker(.list, "3kh", "Harvest 500 kg"),
-        X.tracker(.number, "3kc", "Morning livestock check", ["archivedAt": "2026-10-01T00:00:00Z"]),
+        X.tracker(.number, "3ke", "eggs"),
+        X.tracker(.list, "3kh", "Crop yield"),
+        X.tracker(.number, "3kc", "Livestock check", ["archivedAt": "2026-10-01T00:00:00Z"]),
         X.spaced(X.personal, .number, "3kr", "Rainfall"),
     ]
 
@@ -31,42 +31,52 @@ import Testing
 
     // MARK: The checklist
 
+    /// Its starter rows start ticked (D-60: the farm's first three), and the
+    /// one you already have, which only joins.
     @Test func aTrackerYouHaveJoins() {
         let draft = Areas.templateDraft(id: "farmer", trackers: Self.mine)
         #expect(rows(draft) == [
-            "farmer-chores, Morning livestock check, number, nil, true, nil",
-            "farmer-harvest, Harvest 500 kg, number, nil, true, nil",
+            "farmer-chores, Livestock check, number, nil, true, nil",
             "farmer-rain, Rainfall, number, nil, true, nil",
-            "farmer-planting, Spring planting, project, nil, true, nil",
-            "gen-water, Water, number, 3kw, true, You have water: it joins the area.",
+            "farmer-harvest, Crop yield, number, nil, true, nil",
+            "farmer-eggs, Eggs, number, 3ke, true, You have eggs: it joins the area.",
+            "farmer-notes, Field notes, list, nil, false, nil",
+            "farmer-planting, Spring planting, project, nil, false, nil",
         ])
         #expect(Areas.templateDraft(AreaTemplates.template("farmer"), trackers: Self.mine) == draft)
         #expect(draft.map(\.id) == draft.map(\.presetId))
+        // With none of your own: the starter rows alone.
+        #expect(Areas.templateDraft(id: "farmer").map(\.checked) == [true, true, true, false, false, false])
     }
 
     @Test func aChecklistsRows() {
         #expect(Areas.templateDraft(id: nil).isEmpty && Areas.templateDraft(id: "nope").isEmpty && Areas.templateDraft(nil).isEmpty)
         let odd = Areas.templateDraft(template(["gen-water", "gen-water", "nope", "gen-sleep"]))
         #expect(odd.map(\.presetId) == ["gen-water", "gen-sleep"])
+        // A template that names no starter ticks every row.
+        #expect(odd.map(\.checked) == [true, true])
         #expect(rows(Areas.templateDraft(id: "reader")) == [
-            "reader-daily, Read 20 minutes, number, nil, true, nil", "reader-shelf, Bookshelf, dataset, nil, true, nil",
-            "reader-progress, Reading progress, dataset, nil, true, nil",
-            "reader-books, Read 24 books in a year, number, nil, true, nil",
-            "reader-timer, Reading time, time, nil, true, nil", "reader-pages, Pages per day, number, nil, true, nil",
+            "reader-books, Books, number, nil, true, nil", "reader-timer, Reading time, time, nil, true, nil",
+            "reader-quotes, Quotes, list, nil, true, nil", "reader-daily, Read 20 minutes, number, nil, false, nil",
+            "reader-pages, Pages read, number, nil, false, nil", "reader-articles, Articles read, number, nil, false, nil",
+            "reader-progress, Reading progress, dataset, nil, false, nil",
         ])
+        // Training: four of its ten.
+        #expect(Areas.templateDraft(id: "athlete").filter(\.checked).map(\.presetId)
+            == ["fit-run", "athlete-strength", "athlete-timer", "gen-steps"])
     }
 
     @Test func theTrackerYouHave() {
         func found(_ name: String?, _ substrate: Substrate? = .number, _ trackers: [TrackerRef] = Self.mine) -> String? {
             Areas.existingForPreset(name: name, substrate: substrate, trackers: trackers)?.rkey
         }
-        #expect(found("  WATER ") == "3kw")
-        #expect(found("Water", .time) == nil && found(nil) == nil && found("  ") == nil && found("Water", nil) == nil)
+        #expect(found("  EGGS ") == "3ke")
+        #expect(found("Eggs", .time) == nil && found(nil) == nil && found("  ") == nil && found("Eggs", nil) == nil)
         // Only the archived one, and only the one in a space.
-        #expect(found("Morning   livestock\tcheck") == nil && found("Rainfall") == nil)
+        #expect(found("Livestock\t  check") == nil && found("Rainfall") == nil)
         #expect(found("Morning  livestock   check", .number, [X.tracker(.number, "3kz", " morning livestock\tCHECK ")]) == "3kz")
         #expect(found("Water", .number, [X.tracker(.number, "a", "Water"), X.tracker(.number, "b", "water")]) == "a")
-        #expect(Areas.existingForPreset(OnboardingPresets.preset("gen-water"), trackers: Self.mine)?.rkey == "3kw")
+        #expect(Areas.existingForPreset(OnboardingPresets.preset("farmer-eggs"), trackers: Self.mine)?.rkey == "3ke")
         #expect(Areas.existingForPreset(nil, trackers: Self.mine) == nil)
         let blank = Areas.templateDraft(template(["gen-water"]), trackers: [X.tracker(.number, "b", "  ")])
         #expect(blank[0].existing == nil && blank[0].description == nil)
@@ -85,18 +95,21 @@ import Testing
 
     // MARK: Making it
 
+    /// Everything ticked but the planting project.
     private var farm: [AreaTemplateRow] {
         Areas.templateDraft(id: "farmer", trackers: Self.mine).map { row in
             var out = row
-            if row.presetId == "farmer-planting" { out.checked = false }
+            out.checked = row.presetId != "farmer-planting"
             return out
         }
     }
 
     @Test func theTrackersToMake() {
+        // As it opens it makes the starter rows it doesn't already have.
+        #expect(seeds(Areas.templateDraft(id: "farmer", trackers: Self.mine)).map(\.id) == ["farmer-chores", "farmer-rain", "farmer-harvest"])
         let items = seeds(farm)
-        #expect(items.map(\.id) == ["farmer-chores", "farmer-harvest", "farmer-rain"])
-        #expect(items.allSatisfy { $0.substrate == .number })
+        #expect(items.map(\.id) == ["farmer-chores", "farmer-rain", "farmer-harvest", "farmer-notes"])
+        #expect(items.map(\.substrate) == [.number, .number, .number, .list])
         for system in UnitSystem.allCases {
             for item in seeds(farm, system) {
                 let preset = OnboardingPresets.preset(item.id)
@@ -104,10 +117,23 @@ import Testing
             }
         }
         let rain: JSONObject = [
-            "name": "Rainfall", "icon": "🌧️", "color": "mustard", "inputMethod": "value", "dimension": "length", "unit": "m", "scale": 4,
+            "name": "Rainfall", "icon": "🌧️", "color": "slate", "inputMethod": "value", "dimension": "length", "unit": "m", "scale": 4,
         ]
-        #expect(items[2].fields == rain.merging(["unitOverride": "mm"]) { $1 })
-        #expect(seeds(farm, .imperial)[2].fields == rain)
+        #expect(items[1].fields == rain.merging(["unitOverride": "mm"]) { $1 })
+        #expect(seeds(farm, .imperial)[1].fields == rain)
+        // A goal for the year (D-60): on 3 November, the share of 500 kg the
+        // rest of the year asks for, a round figure in the maker's own unit.
+        func yield(_ target: Int) -> JSONObject {
+            [
+                "name": "Crop yield", "icon": "🧺", "color": "mustard", "inputMethod": "value", "dimension": "mass", "unit": "g", "scale": 1,
+                "goal": [
+                    "type": "reach", "basis": "value", "aggregation": "sum", "direction": "increase", "targetValue": .int(target),
+                    "startDate": "2026-11-03T12:00:00.000Z", "deadline": "2026-12-31T12:00:00.000Z",
+                ],
+            ]
+        }
+        #expect(items[2].fields == yield(810_000))
+        #expect(seeds(farm, .imperial)[2].fields == yield(816_466))
     }
 
     @Test func eachMadeOnce() {
@@ -161,25 +187,33 @@ import Testing
         #expect(ride["visibility"] == nil && ride["fields"]?.arrayValue?.contains { $0.objectValue?["visibility"] != nil } == false)
     }
 
-    /// The template's order, your water in gen-water's place.
+    /// The template's order, your eggs in the farm's Eggs' place.
     @Test func theMadeAreasOrder() {
         let created = Dictionary(uniqueKeysWithValues: seeds(farm).map { ($0.id, X.pub($0.substrate.collection, "3k\($0.id)")) })
         #expect(Areas.templateFolderMembers(farm, created: created) == [
-            X.pub(.number, "3kfarmer-chores"), X.pub(.number, "3kfarmer-harvest"), X.pub(.number, "3kfarmer-rain"), X.pub(.number, "3kw"),
+            X.pub(.number, "3kfarmer-chores"), X.pub(.number, "3kfarmer-rain"), X.pub(.number, "3kfarmer-harvest"), X.pub(.number, "3ke"),
+            X.pub(.list, "3kfarmer-notes"),
         ])
-        #expect(Areas.templateFolderMembers(farm) == [X.pub(.number, "3kw")])
+        #expect(Areas.templateFolderMembers(farm) == [X.pub(.number, "3ke")])
         #expect(Areas.templateFolderMembers([]).isEmpty)
     }
 
     // MARK: First run
 
+    /// Every chip is a catalogue preset under the chip's own name (D-60).
     @Test func whatTheChipsStandFor() {
         let chips = [
-            "idea:water": "gen-water", "idea:sleep": "gen-sleep", "idea:mood": "gen-mood", "idea:meditation": "gen-meditate",
-            "idea:steps": "gen-steps", "idea:coffee": "coffee-cups",
+            "idea:running": "fit-run", "idea:water": "gen-water", "idea:mood": "gen-mood", "idea:books": "reader-books",
+            "idea:sleep": "gen-sleep", "idea:meditation": "gen-meditate", "idea:strength": "athlete-strength", "idea:steps": "gen-steps",
+            "idea:weight": "health-weight", "idea:journal": "mind-journal", "idea:reading": "reader-timer", "idea:films": "film-count",
+            "idea:guitar": "musician-timer", "idea:coffee": "coffee-cups", "idea:bluesky": "online-posts",
         ]
-        for idea in FirstRunIdeas.ideas { #expect(Areas.presetIdOfIdea(idea.id) == chips[idea.id], "\(idea.id)") }
-        #expect(FirstRunIdeas.ideas.count { chips[$0.id] != nil } == chips.count)
+        for idea in FirstRunIdeas.ideas {
+            #expect(Areas.presetIdOfIdea(idea.id) == chips[idea.id], "\(idea.id)")
+            #expect(idea.presetId == chips[idea.id], "\(idea.id)")
+        }
+        #expect(FirstRunIdeas.ideas.count == chips.count)
+        #expect(Areas.presetIdOfIdea("preset:fit-ride") == "fit-ride")
         #expect(Areas.presetIdOfIdea("preset:athlete-run") == "athlete-run" && Areas.presetIdOfIdea("preset:workout-run") == "workout-run")
         for id in ["preset:nope", "preset:", "custom:knitting", "", nil, "gen-water", "constructor", "toString"] {
             #expect(Areas.presetIdOfIdea(id) == nil, "\(String(describing: id))")
@@ -187,41 +221,57 @@ import Testing
         #expect(Areas.presetIdOfIdea(FirstRunIdeas.customIdea("Knitting")?.id) == nil)
     }
 
-    /// More ideas never offers what a chip stands for.
-    @Test func moreIdeasLeavesThemOut() {
-        let more = Set(FirstRunIdeas.ideaGroups().flatMap { $0.ideas.compactMap { Areas.presetIdOfIdea($0.id) } })
-        #expect(more.count > 50)
-        for idea in FirstRunIdeas.ideas { if let preset = Areas.presetIdOfIdea(idea.id) { #expect(!more.contains(preset), "\(preset)") } }
+    /// More ideas shows a group whole, so a chip's preset is there as the chip
+    /// itself: one idea, one pick, wherever it is pressed.
+    @Test func moreIdeasOffersAChipAsItself() {
+        let groups = FirstRunIdeas.ideaGroups()
+        #expect(Set(groups.flatMap { $0.ideas.compactMap { Areas.presetIdOfIdea($0.id) } }).count == 145)
+        for idea in FirstRunIdeas.ideas {
+            let found = groups.flatMap { $0.ideas.filter { Areas.presetIdOfIdea($0.id) == idea.presetId } }
+            #expect(!found.isEmpty && found.allSatisfy { $0 == idea }, "\(idea.id)")
+        }
     }
 
     @Test func theAreasItMakes() {
         func made(_ ids: String...) -> [String] {
             Areas.firstRunAreas(ids).map { "\($0.name): \($0.presetIds.joined(separator: " ")) | \($0.ideaIds.joined(separator: " "))" }
         }
-        #expect(made().isEmpty && made("preset:athlete-run").isEmpty && made("preset:athlete-run", "preset:athlete-run").isEmpty)
-        #expect(Areas.firstRunAreas(["preset:athlete-run", "idea:water", "preset:athlete-rhr"]) == [
-            FirstRunArea(templateId: "athlete", name: "Training", presetIds: ["athlete-run", "athlete-rhr"],
-                         ideaIds: ["preset:athlete-run", "preset:athlete-rhr"]),
+        #expect(made().isEmpty && made("preset:fit-ride").isEmpty && made("preset:fit-ride", "preset:fit-ride").isEmpty)
+        // Two of a template's own: an area in its order. Water is no Training preset.
+        #expect(Areas.firstRunAreas(["preset:fit-swim", "idea:water", "preset:fit-ride"]) == [
+            FirstRunArea(templateId: "athlete", name: "Training", presetIds: ["fit-ride", "fit-swim"],
+                         ideaIds: ["preset:fit-ride", "preset:fit-swim"]),
         ])
-        let kept = ["idea:sleep", "preset:parent-read", "preset:athlete-rhr", "preset:parent-dinner", "preset:athlete-run",
+        // A kept shared preset joins Training, which lists it, and not Family,
+        // which doesn't; the Running chip is among the ideas behind them.
+        let kept = ["idea:steps", "preset:parent-read", "preset:fit-swim", "preset:parent-dinner", "preset:fit-ride",
                     "idea:running", "custom:knitting"]
         #expect(Areas.firstRunAreas(kept) == [
-            FirstRunArea(templateId: "athlete", name: "Training", presetIds: ["athlete-run", "athlete-rhr", "gen-sleep"],
-                         ideaIds: ["preset:athlete-run", "preset:athlete-rhr", "idea:sleep"]),
-            FirstRunArea(templateId: "parent", name: "Family", presetIds: ["parent-read", "parent-dinner", "gen-sleep"],
-                         ideaIds: ["preset:parent-read", "preset:parent-dinner", "idea:sleep"]),
+            FirstRunArea(templateId: "athlete", name: "Training", presetIds: ["fit-run", "gen-steps", "fit-ride", "fit-swim"],
+                         ideaIds: ["idea:running", "idea:steps", "preset:fit-ride", "preset:fit-swim"]),
+            FirstRunArea(templateId: "parent", name: "Family", presetIds: ["parent-read", "parent-dinner"],
+                         ideaIds: ["preset:parent-read", "preset:parent-dinner"]),
         ])
-        #expect(made("preset:student-study", "idea:sleep", "idea:water").isEmpty)
-        #expect(made("idea:coffee", "preset:wine-journal") == ["Tasting: wine-journal coffee-cups | preset:wine-journal idea:coffee"])
+        // Two chips of one group make its area.
+        #expect(made("idea:running", "idea:strength") == ["Training: fit-run athlete-strength | idea:running idea:strength"])
+        // A shared preset never counts toward two.
+        #expect(made("preset:health-energy", "idea:sleep", "idea:water").isEmpty)
+        #expect(made("idea:coffee", "preset:wine-journal") == ["Tasting: coffee-cups wine-journal | idea:coffee preset:wine-journal"])
         #expect(made("preset:reader-daily", "preset:reader-pages", "idea:mood")
             == ["Reading: reader-daily reader-pages | preset:reader-daily preset:reader-pages"])
-        #expect(made("preset:artist-sketch", "preset:artist-hours", "idea:mood")
-            == ["Art: artist-sketch artist-hours gen-mood | preset:artist-sketch preset:artist-hours idea:mood"])
+        #expect(made("preset:mind-gratitude", "preset:mind-dreams", "idea:mood")
+            == ["Mind: gen-mood mind-gratitude mind-dreams | idea:mood preset:mind-gratitude preset:mind-dreams"])
+        // A preset two groups list counts in each.
+        #expect(made("preset:money-nospend", "preset:less-sweets", "preset:money-savings") == [
+            "Money: money-nospend money-savings | preset:money-nospend preset:money-savings",
+            "Cutting back: less-sweets money-nospend | preset:less-sweets preset:money-nospend",
+        ])
         // The first idea for a preset stands for it.
-        #expect(made("preset:gen-sleep", "idea:sleep", "preset:athlete-run", "preset:athlete-rhr")
-            == ["Training: athlete-run athlete-rhr gen-sleep | preset:athlete-run preset:athlete-rhr preset:gen-sleep"])
-        #expect(made("preset:workout-run", "preset:athlete-rhr", "idea:sleep", "preset:athlete-race")
-            == ["Training: athlete-rhr gen-sleep athlete-race | preset:athlete-rhr idea:sleep preset:athlete-race"])
+        #expect(made("preset:gen-sleep", "idea:sleep", "preset:health-energy", "preset:health-weight")
+            == ["Health: gen-sleep health-weight health-energy | preset:gen-sleep preset:health-weight preset:health-energy"])
+        // What only New tracker or the Running template offers belongs to no group.
+        #expect(made("preset:workout-run", "preset:athlete-rhr", "idea:sleep", "preset:athlete-race").isEmpty)
+        #expect(made("preset:athlete-run", "preset:athlete-rhr").isEmpty)
     }
 
     @Test func whatMakesNone() {

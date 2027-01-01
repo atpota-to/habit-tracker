@@ -1,9 +1,18 @@
-// First run's ideas (docs/ios/port/05-utils-trackers.md §2.28, §3.3;
-// `src/utils/firstRunIdeas.js`; vectors §5.13.1): the fifteen everyday things
-// on its first page, More ideas behind them (the preset catalogue by persona,
-// less what the fifteen already cover) and the ones a person types.
+// First run's ideas (docs/ios/port/05-utils-trackers.md §2.28, §2.33.0, §3.3;
+// `src/utils/firstRunIdeas.js`; vectors §5.13.1 and `Fixtures/ideas.json`;
+// D-60). Two layers, both made of the catalogue's presets:
 //
-// The row type is `FirstRunIdea` (00 §5; 22's `TrackerIdea` keeps that name).
+//   ideas         the fifteen chips the step opens on: everyday things anyone
+//                 tracks, one of nearly every kind of tracker between them.
+//                 Each is a catalogue preset under the chip's own name, with
+//                 the question its check-in asks.
+//   ideaGroups()  "More ideas": the catalogue's groups (Fitness, Health and
+//                 body, …), each with all of its presets as ideas. A preset a
+//                 chip stands for is that same idea, so picking it in either
+//                 place is one pick.
+//
+// and the ones a person types. The row type is `FirstRunIdea` (00 §5; 22's
+// `TrackerIdea` keeps that name).
 
 import Foundation
 
@@ -19,10 +28,16 @@ public struct FirstRunIdea: Sendable, Hashable, Identifiable {
     public var id: String
     /// The chip's words, and the tracker's name.
     public var label: String
-    /// A short second word on the chip ("counts itself").
+    /// A note of its own for the chip: "counts itself" on one another app's
+    /// records suggest, a typed idea's kind once it is shaped. nil for a
+    /// catalogue idea, whose note is worked out for its reader
+    /// (`note(system:locale:)`).
     public var note: String?
     /// The tracker it makes, in real figures (`Drafts.draftFromPreset`).
     public var preset: OnboardingPreset
+    /// The catalogue preset it is (`Areas.presetIdOfIdea`); nil for a typed
+    /// or a suggested one.
+    public var presetId: String?
     /// The question a check-in asks; nil has the check-in word one.
     public var prompt: String?
     public var slot: IdeaSlot
@@ -35,30 +50,49 @@ public struct FirstRunIdea: Sendable, Hashable, Identifiable {
     /// any other idea.
     public var suggestion: AppSuggestion?
 
-    public init(id: String, label: String, note: String? = nil, preset: OnboardingPreset, prompt: String? = nil,
-                slot: IdeaSlot, asked: Bool, isCustom: Bool = false, suggestion: AppSuggestion? = nil) {
+    public init(id: String, label: String, note: String? = nil, preset: OnboardingPreset, presetId: String? = nil,
+                prompt: String? = nil, slot: IdeaSlot, asked: Bool, isCustom: Bool = false, suggestion: AppSuggestion? = nil) {
         self.id = id
         self.label = label
         self.note = note
         self.preset = preset
+        self.presetId = presetId
         self.prompt = prompt
         self.slot = slot
         self.asked = asked
         self.isCustom = isCustom
         self.suggestion = suggestion
     }
+
+    /// What it will be, under the name on its chip ("8 a day", "24 a year",
+    /// "a clock", "counts itself": `PresetNotes`); nil for nothing to say. A
+    /// measure's words are its reader's ("500 km a year", "310 mi a year").
+    public func note(system: UnitSystem, locale: Locale) -> String? {
+        if let note { return note }
+        guard presetId != nil else { return nil }
+        let said = PresetNotes.note(preset, system: system, locale: locale)
+        return said.isEmpty ? nil : said
+    }
 }
 
-/// One persona's ideas under More ideas.
+/// One of the catalogue's groups under More ideas.
 public struct IdeaGroup: Sendable, Hashable, Identifiable {
     public var id: String
     public var label: String
+    public var emoji: String
     public var ideas: [FirstRunIdea]
 
-    public init(id: String, label: String, ideas: [FirstRunIdea]) {
+    public init(id: String, label: String, emoji: String = "", ideas: [FirstRunIdea]) {
         self.id = id
         self.label = label
+        self.emoji = emoji
         self.ideas = ideas
+    }
+
+    /// `pickedCount(group, picked)`: how many of its ideas are picked.
+    public func pickedCount(_ picked: some Sequence<String>) -> Int {
+        let ids = Set(picked.map { Array($0.utf8) })
+        return ideas.count { ids.contains(Array($0.id.utf8)) }
     }
 }
 
@@ -84,82 +118,50 @@ public struct IdeaIndex: Sendable, Hashable {
 public enum FirstRunIdeas {
     // MARK: The fifteen
 
-    /// `IDEAS`: the first page's, in the artboard's order. An idea that
-    /// measures names its figures in the metric unit; its owner gets their
-    /// own, and its labels stay as written (D-24, D-25).
-    public static let ideas: [FirstRunIdea] = [
-        idea("running", "Running", "How far did you run?", preset: [
-            "substrate": "number", "inputMethod": "value", "name": "Running", "icon": "\u{1F3C3}", "dimension": "distance", "unit": "km",
-            "color": "brick",
-            "presets": [
-                ["id": "easy", "label": "5 km", "value": 5, "op": "set"],
-                ["id": "long", "label": "10 km", "value": 10, "op": "set"],
-            ],
-        ]),
-        idea("water", "Water", "How many glasses of water today?", from: "gen-water", color: "slate"),
-        idea("mood", "Mood", "How was today, overall?", preset: [
-            "substrate": "number", "inputMethod": "rating", "name": "Mood", "icon": "\u{1F642}", "color": "plum",
-            "rating": ["min": 1, "max": 5, "labels": ["Awful", "Low", "Okay", "Good", "Great"]],
-        ]),
-        idea("reading", "Reading", "How long did you read today?", preset: [
-            "substrate": "time", "name": "Reading", "icon": "\u{1F4D6}", "color": "mustard", "categories": ["Fiction", "Non-fiction"],
-        ]),
-        idea("sleep", "Sleep", "How long did you sleep?", slot: .morning, from: "gen-sleep", color: "slate"),
-        idea("meditation", "Meditation", "Did you meditate today?", slot: .morning, from: "gen-meditate", color: "moss"),
-        idea("workouts", "Workouts", "Did you train today?", preset: [
-            "substrate": "dataset", "name": "Workouts", "icon": "\u{1F3CB}\u{FE0F}", "color": "kraft",
-            "fields": [
-                ["key": "exercise", "label": "Exercise", "type": "text", "required": true],
-                ["key": "sets", "label": "Sets", "type": "number", "scale": 0],
-                ["key": "reps", "label": "Reps", "type": "number", "scale": 0],
-                ["key": "weight", "label": "Weight", "type": "number", "dimension": "mass", "unit": "kg"],
-            ],
-            "rollups": [["key": "volume", "label": "Volume", "expr": "sets * reps * weight", "dimension": "mass"]],
-        ]),
-        idea("steps", "Steps", "How many steps today?", from: "gen-steps", color: "brick"),
-        idea("weight", "Weight", "What did you weigh this morning?", slot: .morning, preset: [
-            "substrate": "number", "inputMethod": "value", "name": "Weight", "icon": "\u{2696}\u{FE0F}", "dimension": "mass", "unit": "kg",
-        ]),
-        idea("journal", "Journal", "Anything to write down today?", preset: [
-            "substrate": "list", "inputMethod": "composer", "name": "Journal", "icon": "\u{1F4D3}", "color": "kraft",
-        ]),
-        idea("stretching", "Stretching", "Did you stretch today?", preset: [
-            "substrate": "number", "inputMethod": "toggle", "name": "Stretching", "icon": "\u{1F938}", "color": "moss",
-            "goal": ["type": "streak", "frequency": "daily"],
-        ]),
-        idea("gardening", "Gardening", "Anything from the garden today?", preset: [
-            "substrate": "list", "inputMethod": "note", "name": "Gardening", "icon": "\u{1F331}", "color": "moss",
-        ]),
-        idea("guitar", "Guitar practice", "How long did you play today?", preset: [
-            "substrate": "time", "name": "Guitar practice", "icon": "\u{1F3B8}", "color": "plum", "categories": [],
-        ]),
-        idea("coffee", "Coffee", "How many cups of coffee today?", from: "coffee-cups", color: "kraft"),
-        idea("bluesky", "Bluesky posts", nil, note: "counts itself", preset: [
-            "substrate": "number", "inputMethod": "value", "name": "Bluesky posts", "icon": "\u{1F98B}", "unit": "posts", "color": "slate",
-            "connection": ["collection": "app.bsky.feed.post", "metric": "count"],
-        ]),
-    ].compactMap { $0 }
-
-    /// The catalogue's presets the fifteen already stand for.
-    private static let covered: Set<String> = [
-        "gen-water", "gen-sleep", "gen-mood", "gen-meditate", "gen-steps", "coffee-cups",
-    ]
-
-    private static func idea(_ key: String, _ label: String, _ prompt: String?, slot: IdeaSlot = .evening,
-                             note: String? = nil, preset: JSONObject) -> FirstRunIdea? {
-        OnboardingPreset(raw: preset).map {
-            FirstRunIdea(id: "idea:\(key)", label: label, note: note, preset: $0, prompt: prompt, slot: slot, asked: asked($0))
-        }
+    /// A chip: the catalogue preset it stands for, and what the chip changes
+    /// of it (its name and emoji, its colour, the question asked).
+    private struct Chip {
+        let key: String
+        let presetId: String
+        var label: String?
+        var icon: String?
+        var prompt: String?
+        var slot: IdeaSlot?
+        let color: String
     }
 
-    /// One made from the catalogue's preset, under its own name and colour,
-    /// with the preset's emoji (D-37).
-    private static func idea(_ key: String, _ label: String, _ prompt: String?, slot: IdeaSlot = .evening,
-                             from id: String, color: String) -> FirstRunIdea? {
-        guard var raw = OnboardingPresets.preset(id)?.raw else { return nil }
-        raw["name"] = .string(label)
-        raw["color"] = .string(color)
-        return idea(key, label, prompt, slot: slot, preset: raw)
+    private static let top: [Chip] = [
+        Chip(key: "running", presetId: "fit-run", color: "brick"),
+        Chip(key: "water", presetId: "gen-water", prompt: "How many glasses of water today?", color: "slate"),
+        Chip(key: "mood", presetId: "gen-mood", prompt: "How was today, overall?", color: "plum"),
+        Chip(key: "books", presetId: "reader-books", color: "mustard"),
+        Chip(key: "sleep", presetId: "gen-sleep", prompt: "How long did you sleep?", color: "slate"),
+        Chip(key: "meditation", presetId: "gen-meditate", prompt: "Did you meditate today?", slot: .morning, color: "moss"),
+        Chip(key: "strength", presetId: "athlete-strength", label: "Strength training", prompt: "Did you train today?", color: "kraft"),
+        Chip(key: "steps", presetId: "gen-steps", prompt: "How many steps today?", color: "brick"),
+        Chip(key: "weight", presetId: "health-weight", prompt: "What did you weigh this morning?", color: "moss"),
+        Chip(key: "journal", presetId: "mind-journal", prompt: "Anything to write down today?", color: "kraft"),
+        Chip(key: "reading", presetId: "reader-timer", label: "Reading", icon: "\u{1F4D6}", prompt: "How long did you read today?",
+             color: "mustard"),
+        Chip(key: "films", presetId: "film-count", color: "plum"),
+        Chip(key: "guitar", presetId: "musician-timer", label: "Guitar practice", icon: "\u{1F3B8}",
+             prompt: "How long did you play today?", color: "plum"),
+        Chip(key: "coffee", presetId: "coffee-cups", prompt: "How many cups of coffee today?", color: "kraft"),
+        Chip(key: "bluesky", presetId: "online-posts", color: "slate"),
+    ]
+
+    /// `IDEAS`: the chips first run opens on, in order. An idea that measures
+    /// names its figures in the metric unit, as the catalogue does; its owner
+    /// gets their own, and its labels stay as written (D-24, D-25).
+    public static let ideas: [FirstRunIdea] = top.compactMap { chip in
+        guard let base = OnboardingPresets.preset(chip.presetId) else { return nil }
+        var raw = base.raw
+        if let label = chip.label { raw["name"] = .string(label) }
+        if let icon = chip.icon { raw["icon"] = .string(icon) }
+        raw["color"] = .string(chip.color)
+        guard let preset = OnboardingPreset(raw: raw) else { return nil }
+        return FirstRunIdea(id: "idea:\(chip.key)", label: preset.name, preset: preset, presetId: chip.presetId,
+                            prompt: chip.prompt, slot: chip.slot ?? base.slot, asked: asked(preset))
     }
 
     /// `asked(preset)`: a check-in can ask it. One that counts itself needs
@@ -170,25 +172,27 @@ public enum FirstRunIdeas {
 
     // MARK: More ideas
 
-    /// `ideaGroups()`: a group per persona, in the catalogue's order, each
-    /// preset once (under the first persona naming it) and none the fifteen
-    /// cover. An empty group is dropped.
-    public static func ideaGroups() -> [IdeaGroup] {
-        var seen = covered
+    /// `ideaGroups()`: one group per group of the catalogue, in its order,
+    /// each with all of its presets as ideas, in its order. A preset two
+    /// groups name is the same idea in both, and one a chip stands for is the
+    /// chip's.
+    public static func ideaGroups() -> [IdeaGroup] { groups }
+
+    private static let groups: [IdeaGroup] = {
+        var made: [String: FirstRunIdea] = [:]
+        for chip in ideas { if let id = chip.presetId, made[id] == nil { made[id] = chip } }
         return OnboardingPresets.personas.compactMap { persona in
             let ideas = persona.presetIds.compactMap { id -> FirstRunIdea? in
-                guard !seen.contains(id), let preset = OnboardingPresets.preset(id) else { return nil }
-                seen.insert(id)
-                return presetIdea(preset)
+                guard let preset = OnboardingPresets.preset(id) else { return nil }
+                if let have = made[id] { return have }
+                let idea = FirstRunIdea(id: "preset:\(id)", label: preset.name, preset: preset, presetId: id, slot: preset.slot,
+                                        asked: asked(preset))
+                made[id] = idea
+                return idea
             }
-            return ideas.isEmpty ? nil : IdeaGroup(id: persona.id, label: persona.label, ideas: ideas)
+            return ideas.isEmpty ? nil : IdeaGroup(id: persona.id, label: persona.label, emoji: persona.emoji, ideas: ideas)
         }
-    }
-
-    private static func presetIdea(_ p: OnboardingPreset) -> FirstRunIdea? {
-        FirstRunIdea(id: "preset:\(p.id)", label: p.name, note: jsTruthy(p.raw["connection"]) ? "counts itself" : nil,
-                     preset: p, slot: .evening, asked: asked(p))
-    }
+    }()
 
     // MARK: Something else?
 

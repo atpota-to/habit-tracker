@@ -116,6 +116,22 @@ import UIKit
 
     // MARK: - The ideas
 
+    /// What an idea will be, under its name on its chip ("8 a day", "24 a
+    /// year", "counts itself"; D-60), in the reader's units; nil for nothing
+    /// to say.
+    func note(_ idea: FirstRunIdea) -> String? {
+        idea.note(system: cx.store.unitsViewer.system, locale: cx.clock.locale)
+    }
+
+    /// What a pick is about to be, under its name on the last step: its kind
+    /// and its goal as the tracker will hold it, "A count · 8 times a day", "A
+    /// workout · 100 km in all by 31 Dec" (a goal for the year is the share of
+    /// it the rest of the year asks for), and for Books and Films where they
+    /// are kept, since who can see those is not that step's menu's to say.
+    func line(_ idea: FirstRunIdea) -> String {
+        TrackerForm.ideaLine(idea.preset, now: cx.clock.now(), viewer: cx.store.unitsViewer, cal: cx.clock.cal, locale: cx.clock.locale)
+    }
+
     /// The ones typed take the shape their words suggest while the page is up.
     func shapeTyped() {
         guard state.step == .ideas else { return }

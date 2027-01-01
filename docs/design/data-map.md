@@ -1319,7 +1319,12 @@ Then the Morning and Evening `times` check-ins with `createCheckin` (or
 `updateCheckin` on a replay) and this device's times with
 `setCheckinDevice` (`utils/firstRun.js#checkinWrites`, `deviceTimesWrite`),
 then `completeOnboarding()`. Ideas: `utils/firstRunIdeas.js` (`IDEAS`,
-`ideaGroups`, over `constants/onboardingPresets.js#PERSONAS` and `PRESETS`).
+`ideaGroups`, over `constants/onboardingPresets.js#PERSONAS` and `PRESETS`;
+D-60: each of `IDEAS` is a catalogue preset, `presetId`, and says what it is
+in a chip's second line, `utils/presetNotes.js#presetNote`; a goal for the
+year is `utils/presetGoal.js#presetGoal` over `utils/yearGoal.js`, built when
+the tracker is, in `trackerDraft.js#presetFields`; the setup step's line
+under each pick is `trackerForm.js#ideaLine`).
 Profile: `utils/firstRunProfile.js` (`probeBskyProfile`, `profileWrite`) with
 `hooks/useProfileDraft.js#commitOnboardingProfile`. The gate's predicates:
 `utils/onboarding.js#needsOnboarding(state, sync)`, `looksFirstRun(state)`.
@@ -2143,7 +2148,7 @@ hooks call them.
 | `utils/landingSample.js`, `utils/landingModel.js` | `buildLandingWeek(now)`, `landingMoment(now)`, `LANDING_WEEK_DID`, `LANDING_TIME`; `landingModel(now)` (`LANDING_TILES`, `LANDING_CHALLENGE`) | `dayKey` comes from `dates.js` |
 | `utils/landingPlay.js` | the landing's board, pressed (pure): `startPlay(nowMs)`, `playRoom(model)`, `pressPlay(play, key, room, nowMs)`, `clockSeconds(play, nowMs)`, `playedLanding(model, play, nowMs)` → `{ tiles: [{ tracker, model, press, clock }], challenge }`, `pressLanding(model, play, key, nowMs)` → `{ play, said }`, `playedChallenge(play, room)`, `PLAY_KEYS`, `CLOCK_HEAD_START` | over `landingModel.js` and `boardTiles.js#tileModel`; `landingModel.js` and `landingSample.js` are untouched by it (the iOS fixtures read those two) |
 | `constants/kinds.js` | `SUBSTRATES` (`NUMBER` … `PROJECT`), `SUBSTRATE_ORDER` (six, game included), `SUBSTRATE_META`, `INPUT_METHODS`, `INPUT_METHOD_META`, `GOAL_TYPES`, `GOALS_FOR_INPUT`, `REACH_AGG_FOR_INPUT`, `PRESET_CATALOG`, `substrateOf`, `inputMethodOf`, `goalOf`, `hasActiveGoal`, `usesDayRkey`, `usesTidRkey`, `isConnectable`, `isChallengeEligible`, `canAttachImages`, `goalsForInput` | `PRESET_CATALOG` has no list-note preset (it is `utils/trackerDraft.js#NOTE_PRESET`); `isChallengeEligible` admits `game`, which the challenge lexicons don't (§2.14); `goalsForInput('project')` is `[]`, and an unknown pair is `['none']` |
-| `constants/onboardingPresets.js` | `PERSONAS`, `ESSENTIALS`, `PRESETS`, `SEARCH_PRESETS` (New tracker's typed ideas: every preset but the workout templates and `cycling-maintenance`), `getPersona(id)`, `getPreset(id)`, `buildPresetFields(preset)` | `PERSONAS` and `PRESETS` feed `utils/firstRunIdeas.js`; `buildPresetFields` is superseded by `trackerDraft.js#draftFromPreset` and no longer called by the app (§2.17); check-tracker-models keeps it as the parity reference, units included |
+| `constants/onboardingPresets.js` | `PERSONAS` (23 groups, each with the `starter` few an area template ticks, D-60), `ESSENTIALS`, `PRESETS` (159; a goal may be `{ perYear }`, a goal for the year), `SEARCH_PRESETS` (New tracker's ideas: every preset but the workout templates and `cycling-maintenance`), `getPersona(id)`, `getPreset(id)`, `buildPresetFields(preset)` | `PERSONAS` and `PRESETS` feed `utils/firstRunIdeas.js`; `buildPresetFields` is superseded by `trackerDraft.js#draftFromPreset` and no longer called by the app (§2.17); check-tracker-models keeps it as the parity reference, units included |
 | `constants/app.js` | `APP_NAME` (`'Ethogram'`, D-14), `APP_SHORT_NAME`, `APP_TAGLINE`, `APP_DESCRIPTION`, `APP_ORIGIN` (where the app is served, for the default `og:image`; a build's `VITE_APP_URL` wins) | no imports, plain values: the manifest (`vite.config.js`), `index.html`'s title, description, default link-preview tags and `apple-mobile-web-app-title` (the `appWords` plugin fills `%APP_NAME%`, `%APP_DESCRIPTION%` and `%APP_ORIGIN%`), `og/board.js`, `og/tags.js`, `utils/pagePreview.js` and `api/share.js` import it; `app/Shell.jsx` passes it to the sidebar; screens read the name through `screens/auth/Brand.jsx`, and `screens/auth/authWords.js` (for `app/nav.js`) and `utils/shareText.js` re-export it. Naming the app is an edit here |
 | `constants/spaces.js` | `SPACE_TYPES`, `PERSONAL_SKEY`, `SPACE_COLLECTIONS`, `spaceAcceptsCollection`, `POLICY`, `APP_ACCESS`, `policyLabel`, `DESTINATION`, `SPACE_COPY` | must match the two space lexicons byte for byte |
 | `constants/gamePresets.js` | `GAME_TEMPLATES`, `toDraftRoundFields` | emits the legacy field-builder draft row (`dataset.js#newField` keeps that shape); New tracker and `settings/GameEditor.jsx` start from it |
@@ -2810,6 +2815,32 @@ with the legacy CSS.
   hold its device on the bad one, after it was taken back, for as long.
   Everything else, `/app.js`, `index.html` and `sw.js` with it, is checked
   with the server every time.
+- A lazy chunk's file that didn't come is asked for again before the screen
+  gives up (`utils/chunkFiles.js#loadChunk`: every screen through
+  `app/screens.jsx#loadScreen`, every app-wide sheet in `app/OverlayHost.jsx`,
+  the report sheet warmed in `screens/moderation/items.jsx`). The build's
+  loader (Vite's, in `/app.js`) asks for a chunk's stylesheets beside its
+  module and never asks twice for a file on one page. So a stylesheet that
+  failed once left two faults: a screen opened cold showed the error page,
+  whose Reload got the browser's kept 404 again for the ten minutes above, and
+  a screen loaded ahead (`preloadScreens`, which swallows a failure) was then
+  drawn with none of its styles, its module resolving alone the second time.
+  Now the stylesheet is fetched with `cache: 'reload'`, which goes to the
+  server and replaces what the browser kept, then linked again beside the
+  failed link (at a second address where that link fails too), and the import
+  is made once more; a module the failure names (Chrome's and Firefox's words
+  name it, Safari's name none) is fetched again the same way. A file the
+  server no longer has, a 404 past the cache, rejects as before, and
+  `RouteError` reloads into the new build. No chunk is taken while a
+  stylesheet the page asked for is missing, since which chunks it belongs to
+  isn't known at run time: each is tried again first, at most every five
+  seconds, so nothing is drawn unstyled, and a page whose server lacks one of
+  its files costs a reload at the next screen opened. `check-shell` runs it
+  over the build's loader imitated, `check-build` holds the built `/app.js` to
+  the words and the event it reads, and `scripts/preview/serve-built.mjs`
+  plays both faults to a real build in a browser. Seen in Chromium only. The
+  worker's own install still fails on a kept 404 until it runs out
+  (`public/sw-install.js` asks with the browser's cache).
 - The files of the screen a visitor arrives at are asked for beside the entry
   instead of after it: the build writes their names into `index.html` with a
   line that adds them as `modulepreload` links (`vite.config.js`,
@@ -3247,7 +3278,7 @@ viewer makes too, with no viewer DID.
 
 | Capability | Calls | Mode |
 |---|---|---|
-| Group by area, the grouping both views open in (D-53), or by check-in (D-13, D-27; `?group=checkin`; `screens/trackers/useTrackersView.js` over `utils/boardGroups.js#groupFrom`, `groupQuery`, and `Trackers.jsx#GroupSelect` over `GROUP_CHOICES`), "In no area", "Not in a check-in"; an area's trackers in its joined order, so one kept in your personal space draws under it; an area holding only private trackers this device can't draw says why where "Nothing in it yet." goes | `hooks/useTrackerGroups.js` (with `state.folderParts` and `useAreaPartsState()`) over `utils/boardGroups.js#checkinGroups`, `folderGroups(trackers, folders, { withEmpty, parts, privateRead, partsLoading })`; `filterGroups`, `countTrackers` | OFF |
+| Group by area, the grouping both views open in (D-53), or by check-in (D-13, D-27; `?group=checkin`; `screens/trackers/useTrackersView.js` over `utils/boardGroups.js#groupFrom`, `groupQuery`, and `Trackers.jsx#GroupSelect` over `GROUP_CHOICES`), "In no area", "Not in a check-in" (no heading where it is the only group: no check-in asks a live tracker); an area's trackers in its joined order, so one kept in your personal space draws under it; an area holding only private trackers this device can't draw says why where "Nothing in it yet." goes | `hooks/useTrackerGroups.js` (with `state.folderParts` and `useAreaPartsState()`) over `utils/boardGroups.js#checkinGroups`, `folderGroups(trackers, folders, { withEmpty, parts, privateRead, partsLoading })`; `filterGroups`, `countTrackers` | OFF |
 | Each area's heading links to its page (one stop, its own words; the list only, the board's headings stay plain) | `utils/areas.js#areaPath` | |
 | One-tap action per tracker | `hooks/useOneTap.js` (§2.2) | OFF |
 | Reading per tracker | `utils/boardTiles.js#rowReading`, the live clock's elapsed (`useLiveSeconds`) | OFF |
@@ -3412,7 +3443,7 @@ before.
 
 | Capability | Calls | Mode |
 |---|---|---|
-| Pick what it tracks (count, amount, yes or no, rating, timer, notes, pick a word, rows, a workout and its sport (§6.6a), scores, steps, from another app) | `utils/trackerForm.js` (`KINDS`, `kindOf`, `pickKind`, `searchIdeas`, `draftFromIdea`) over `PRESET_CATALOG` and `trackerDraft.js#NOTE_PRESET`; the typed ideas are `searchIdeas` over `constants/onboardingPresets.js#SEARCH_PRESETS` (every preset but the workout templates and `cycling-maintenance`) | |
+| Pick what it tracks (count, amount, yes or no, rating, timer, notes, pick a word, rows, a workout and its sport (§6.6a), scores, steps, from another app) | `utils/trackerForm.js` (`KINDS`, `kindOf`, `pickKind`, `searchIdeas`, `draftFromIdea`) over `PRESET_CATALOG` and `trackerDraft.js#NOTE_PRESET`; the typed ideas are `searchIdeas` over `constants/onboardingPresets.js#SEARCH_PRESETS` (every preset but the workout templates and `cycling-maintenance`); under the kind picked, that kind's ideas (D-60: `ideasForKind`, `kindIdeasTitle`, the first `IDEAS_SHOWN`, then `moreIdeasWords`), each row's line `ideaLine(preset, { now, kind: false })` | |
 | Name with a placeholder per kind | `trackerDraft.js#namePlaceholder` (`connectionForm.js#namePlaceholderFor` for another app) | |
 | From another app's details: From your other apps (D-45), a radio group above Where it counts from; a press fills the source, its condition, and the name, unit and emoji where untouched; Books and Films turn the draft into that kind | `settings/ConnectionFields.jsx#SuggestedSources` over `hooks/useAppSuggestions.js`; `appSuggestions.js#draftWithSuggestion(draft, s, before)`, `draftMatchesSuggestion`, `shownSuggestions`; `trackerForm.js#pickKind` | PDS |
 | Build or break a habit (seeds the default goal) | `trackerForm.js#setPolarity`, `trackerDraft.js#withDefaultGoal` | |
@@ -3540,7 +3571,7 @@ never lose an answer):
 
 | Capability | Calls | Mode |
 |---|---|---|
-| 1. Ideas (D0a): what to keep track of, from the ideas or typed | `onboarding/IdeasStep.jsx` over `utils/firstRunIdeas.js` (`IDEAS`, `ideaGroups`); a typed one `customIdea`, `findIdea` | |
+| 1. Ideas (D0a): what to keep track of, from the ideas or typed. Each chip has a second line (D-60); More ideas is the groups as chips, one open at a time, each saying how many of its ideas are picked | `onboarding/IdeasStep.jsx` over `utils/firstRunIdeas.js` (`IDEAS`, `ideaGroups`, an idea's `note`); a typed one `customIdea`, `findIdea` | |
 | The same step: From your other apps (D-45), the trackers the account's other apps suggest, none ticked, three rows then Show n more; above the ideas, or under the typed field when picking had begun; nothing while the read is out, failed or offline | `hooks/useAppSuggestions.js` (`readOtherApps`, kept in memory 5 minutes per account) → `utils/appSuggestions.js`: `suggestionsFrom(reads, { now })`, `trackedSuggestion`, `shownSuggestions`, `SUGGESTIONS_TITLE`, `SUGGESTIONS_NOTE`, `moreSuggestionsWords`; `firstRunIdeas.js#ideaIndex(custom, suggested)`; `firstRun.js#alreadyTracking` | PDS |
 | 2. You: how friends see you (use Bluesky, import and edit, or start fresh), and a pending invite (accept, with an optional follow, or decline); left out on a replay that already has a profile and no invite | `onboarding/ProfileStep.jsx` with `hooks/useReferralInvite.js` (`pendingReferrer`, `acceptReferral`, `declineReferral`, `getProfiles`); `FirstRun.jsx` reads `firstRunProfile.js#probeBskyProfile` (NET) and holds the draft (`useProfileDraft`) | OFF, NET |
 | The same step: your Bluesky follows and blocks, when there are any and the AppView can count them (D-36); Finish writes the choice with `setBskyGraph`, Skip writes nothing | `hooks/useBskyGraph.js` (§3.18a), `shared/BskyGraphChoice.jsx` | PDS, AV |

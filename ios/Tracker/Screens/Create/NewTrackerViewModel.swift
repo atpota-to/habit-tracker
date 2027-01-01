@@ -158,11 +158,24 @@ import TrackerKit
 
     var search: IdeaSearch { IdeaSearch(query, presets: OnboardingPresets.searchPresets) }
 
-    /// An idea's row and what it starts.
-    func idea(_ preset: OnboardingPreset) -> (words: String, draft: TrackerDraft)? {
-        TrackerForm.draftFromIdea(preset, now: tools.clock.now(), viewer: viewer, cal: cal).map {
-            (TrackerForm.ideaWords(preset, viewer: viewer), $0)
+    /// An idea's row and what it starts (D-60). Its words are its kind and the
+    /// goal it starts with ("A count · 8 times a day"); under a heading that
+    /// names the kind (`underKind`), the goal alone, or with none what the idea
+    /// is for.
+    func idea(_ preset: OnboardingPreset, underKind: Bool = false) -> (words: String, draft: TrackerDraft)? {
+        let now = tools.clock.now()
+        return TrackerForm.draftFromIdea(preset, now: now, viewer: viewer, cal: cal).map { draft in
+            let line = TrackerForm.ideaLine(preset, now: now, kind: !underKind, viewer: viewer, cal: cal, locale: tools.clock.locale)
+            return (line.isEmpty ? preset.blurb ?? "" : line, draft)
         }
+    }
+
+    /// The ideas of the kind picked, for the list under the kinds: none for a
+    /// workout, Books or Films, which ask their own question.
+    var kindIdeas: (kind: KindID, title: String, ideas: [OnboardingPreset])? {
+        guard let kind = TrackerForm.pickedKind(draft) else { return nil }
+        let ideas = TrackerForm.ideasForKind(kind, OnboardingPresets.searchPresets)
+        return ideas.isEmpty ? nil : (kind, TrackerForm.kindIdeasTitle(kind), ideas)
     }
 
     /// Shape it: what is typed, as a tracker of its own.

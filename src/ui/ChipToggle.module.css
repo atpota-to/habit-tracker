@@ -1,5 +1,6 @@
 /* D0a: 44px, 14px radius, --sunken, 15px 700; pressed: 2px ink inset ring,
-   800, a 16px check and 10px left padding. */
+   800, a 16px check and 10px left padding. With a second line (`sub`, D-60)
+   the chip is 48px: the label over 12px --dim words, both from the left. */
 .group {
   display: flex;
   flex-wrap: wrap;
@@ -55,6 +56,15 @@
   display: block;
 }
 
+.words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px 0;
+  text-align: start;
+}
+
+.sub,
 .note {
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);

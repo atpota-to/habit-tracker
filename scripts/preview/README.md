@@ -37,6 +37,7 @@ PNG.
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
 | `deletion.mjs` | Delete account's states for `--variant deleting:<state>` and `deleted:<left>`: what the device holds, what the fake host and backend answer, what the page is made to do, and the words each is there on; and the fake's own answers to `com.atproto.repo.applyWrites` and `POST /account/delete`. |
 | `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, `--spaces [off]` and `--variant private-fields`'s need for one of them, the `--verbose` write log (a route's length and trim among its key fields, `route=<n> chars/trimmed=<m>`) and `--writes`'s whole one, the `choose:`, `--absent`, `--goto` and `--upload` steps (`parseUpload`, `resolveUploads`, `uploadFiles`) and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce; and the refusal your own PDS gives for someone else's repo (`foreignRepo`). |
+| `serve-built.mjs` | A static server for a production build, answering as the hosting does, that can fail files under `/assets/` (gone for good, or a 404 the browser kept): for a run with `PREVIEW_URL` against what a deploy does to a page (How it works, 1). |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness
 works entirely from outside the app. It imports seven framework-free app
@@ -71,6 +72,28 @@ Gabarito and Rethink Sans with no font cache to fetch.
    (`/src/services/supabase.js`) and refuses a server that doesn't fit;
    without `--social`, a request that still reaches `/__appview` fails the
    run.
+   **A production build.** The dev server has no hashed chunks and loads no
+   stylesheet beside a screen's module, so what a deploy does to a page
+   can't be seen on it. `serve-built.mjs` serves a build as the hosting
+   does (a missing file under `/assets/` a 404 with the file's own
+   `max-age`, every other address the app's page) and can fail files:
+   `--fail <regex>` with `--mode gone` (the server no longer has it) or
+   `--mode kept` (it has it, and the browser kept a 404 for it until a
+   `fetch()` asks past that; the harness intercepts requests, which turns
+   the browser's own cache off, so the kept answer is played by the
+   server), `--times <n>` for only the first n. Build with the harness's
+   settings, then point the run at it; `GET /__fault` lists what was asked
+   for among the failing files. The VITE settings can't be read back off a
+   build, so the run notes that they weren't checked.
+
+   ```bash
+   VITE_USE_BACKEND_OAUTH=true VITE_BACKEND_URL=http://127.0.0.1:4317/__bff \
+     VITE_APP_URL=http://127.0.0.1:4317 npx vite build --outDir /tmp/built
+   node scripts/preview/serve-built.mjs /tmp/built --fail 'NewArea-.*\.css$' --mode kept &
+   PREVIEW_URL=http://127.0.0.1:4317 node scripts/preview/shoot.mjs /trackers/board   # the board, with its styles
+   PREVIEW_URL=http://127.0.0.1:4317 node scripts/preview/shoot.mjs / --ahead --clock live \
+     --press Shift --press Shift --press Shift --press Shift --click Trackers         # loaded ahead, then opened
+   ```
 2. **Fake BFF.** A Playwright route on `**/__bff/**`:
    - `/oauth/session` → `{authenticated: true, user: {did, handle, displayName}}`
      (under `--logged-out`, the real backend's 401 unless the request carries
@@ -392,6 +415,10 @@ accessibility tree).
                      uses (src/app/screens.jsx, plus the log and report sheets and the landing),
                      as the PWA's precache has them in production; on with --offline
 --no-preload         don't (--offline then shows the route error for a screen not yet loaded)
+--ahead              with steps: the app loads its other screens ahead in the background, as a
+                     launch does (src/app/screens.jsx#preloadScreens). A run with steps holds
+                     that back, so a step waits only for what it opened; this is for what
+                     happens to a screen loaded ahead (a file of its that didn't come)
 --cold               a device with no store snapshot (tracker-cache-v2-<did> is seeded empty), so
                      the app waits for its first load (below)
 --first-load <mode>  the account's first load goes wrong (below): fail (each of its collections'

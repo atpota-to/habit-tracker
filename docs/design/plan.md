@@ -149,6 +149,17 @@ says `?group=checkin`. Built on the web (P28.1). In the iOS app it is written
 but was made on Linux (P28.2): the core is tested there, the app and its own
 tests were only parsed, so a Mac has to build it and run them (P28.3). What it
 leaves open is spec §10.58, first of all that the web doesn't keep the choice.
+By check-in, the trackers no check-in asks have no heading where they are
+the only group (P28.4, spec §10.68; in the iOS core too, C-323).
+
+**A screen's file that didn't come** (2027-01-01, P7.17). The owner's phone
+showed Trackers as "This page didn't load", which Reload didn't clear, and
+then the board drawn with none of its own styles. Both were made again here
+from one cause, the Trackers stylesheet failing to load, and mended: a lazy
+chunk's file that fails once is asked for again past what the browser kept
+(`utils/chunkFiles.js`), and no screen is drawn while a stylesheet is
+missing. Why the phone's stylesheet failed is not known, and the repair has
+been run in Chromium only (spec §10.69).
 
 **Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
 is its owner's to pick, and a goal longer than a week starts as its progress
@@ -172,6 +183,18 @@ tracker but a game, and you pick which of your own trackers counts for it, in a
 private group too. Built on the web (P31.1 to P31.3), and `sql/036`,
 the public board for every kind, is applied (P31.4). Left: nobody has used it
 with a real account (P31.5); and it isn't in the iOS app (P31.6).
+
+**Phase 34** (2027-01-01) is D-60, the ideas: a catalogue of 159 tracker
+ideas in 23 groups that uses every kind of tracker, 35 of them starting with
+a goal for the year (a total to reach by 31 December, planned from the day
+the tracker is made); first run's chips each one of the catalogue's, with a
+second line saying what it is, More ideas as the groups, and under each pick
+on the last step what will be made; and New tracker listing the ideas of the
+kind picked. Built on the web (P34.1 to P34.3; what it leaves open is spec
+§10.70) and in the iOS app (P34.4: its core tested on Linux, its screens only
+parsed). Every detail is a default the owner hasn't reviewed (D-60), the
+lists of ideas and their figures first. Nothing server side changed: no
+lexicon, SQL, consumer or backend change.
 
 **The consistency pass** (2027-01-01, P7.10) is an audit of every screen in
 both themes and sizes and its 3 High and 16 Medium findings mended on the web
@@ -216,8 +239,8 @@ show (P33.3). What it leaves open is spec §10.67.
 **Phase 37** (2027-01-01) is D-63, the owner's ask: You is your profile as
 others see it (your trackers, your check-ins, your badges), and the settings
 list that filled it is on `/settings` alone, a press away. Web only (P37.1; iOS
-spec 00, I-166). What it leaves open is spec §10.73. (Phases 34 to 36 and D-60
-to D-62 were left to the branches open that day.)
+spec 00, I-166). What it leaves open is spec §10.73. (Phases 35 and 36, D-61
+and D-62 were left to the branches open that day.)
 
 Besides Phase 8, what is left is not code
 the plan can schedule:
@@ -739,6 +762,26 @@ straight from the primitives if it's just rows. Note which in the PR.
   §8): the reply field and the small SearchField are 16px on touch, and the
   amount's figure stops shrinking at 16px. `scripts/design/check-field-zoom.mjs`
   is new. Not seen on an iPhone yet.
+- [x] **P7.17** A lazy chunk's file that didn't come (the owner's phone,
+  2027-01-01: Trackers as "This page didn't load" that Reload didn't clear,
+  then the board with no styles of its own; spec §10.69, data-map §5.5).
+  The build's loader never asks twice for a file on one page, so a
+  stylesheet that failed once gave the error page to a screen opened cold
+  and an unstyled screen to one loaded ahead. `utils/chunkFiles.js#loadChunk`
+  (every screen, every app-wide sheet) fetches it again with `cache:
+  'reload'`, links it again and makes the import once more; a file the
+  server no longer has still reloads the page; no chunk is taken while a
+  stylesheet is missing. `check-shell` (over the build's loader imitated),
+  `check-build` (the built loader's words), and a real build in Chromium
+  behind `scripts/preview/serve-built.mjs`, with the harness's new
+  `--ahead`. Web only: the iOS app has no such files.
+- [ ] **P7.18** What P7.17 leaves: see it in Safari (a kept 404 and its
+  replacement were seen in Chromium only); a module Safari names no file
+  for still has only the error page's reload; the worker's install still
+  fails on a kept 404 until it runs out (`public/sw-install.js` asks with
+  the browser's cache: a retry past it would need `check-build`'s cases);
+  and a sheet that failed to open stays failed until a reload
+  (`React.lazy` keeps a rejection), as before.
 
 ## Phase 8 · Units, metrics, Areas and workouts (D-24 to D-28)
 
@@ -1430,6 +1473,15 @@ side changed.
   open `?group=checkin`, and `testAreas` opens a plain `/trackers`), then
   shoot the list and the board in both groupings. The UI tests' reference
   shots of a plain `/trackers` will differ, as meant.
+- [x] **P28.4** "Not in a check-in" alone has no heading (the owner, from
+  the board by check-in with every tracker under it: "I don't even know if
+  we need a header for not in a check-in"; spec §10.68).
+  `boardGroups.js#checkinGroups` titles the trackers no check-in asks only
+  under another group, so check-ins that ask no live tracker leave one
+  group with no heading, on the list and the board, as no check-ins did.
+  `check-trackers`. iOS (C-323): `BoardGroups.checkinGroups`, with
+  `BoardGroupsTests.theRestAloneIsUntitled`; the core's suite ran on Linux
+  and no file of the app changed.
 
 ## Phase 29 · Bluesky follows from Friends, and a profile that isn't here yet (D-56)
 
@@ -1553,6 +1605,46 @@ Nothing is stored and nothing server side changed.
 - [ ] **P33.3** On a Mac: build the app, and look at Friends and a profile
   with two sessions of one timer in a sitting.
 
+## Phase 34 · The ideas (D-60)
+
+First run's chips are D0a; the rest has no artboard (spec §6 "Ideas",
+§10.70). Nothing server side changed.
+
+- [x] **P34.1** The catalogue and a goal for the year.
+  `constants/onboardingPresets.js` (159 presets, 23 groups, each group's
+  `starter`), `utils/yearGoal.js` (the plan from today to 31 December, a
+  figure's share of the year, `roundFigure`), `utils/presetGoal.js` (a
+  preset's goal as the tracker holds it, in the maker's units, counting from
+  the start where it reads another app), built in
+  `trackerDraft.js#presetFields`; `utils/presetNotes.js` (a chip's second
+  line); three more health words (`utils/healthData.js`). `check-presets`
+  (new), `check-tracker-models`, `check-health-data`, `check-goal-pace`.
+- [x] **P34.2** First run. The fifteen chips are catalogue presets
+  (`utils/firstRunIdeas.js`' `presetId`), each with its second line
+  (`ui/ChipToggle`'s `sub`); More ideas is the groups as chips
+  (`onboarding/IdeasStep.jsx`); the last step says what each pick will be
+  (`SetupStep.jsx` over `trackerForm.js#ideaLine`); a chip counts toward an
+  area as its preset does (`areas.js#presetIdOfIdea`). `check-welcome`,
+  `check-areas`, `check-controls`; shot in both themes and sizes with axe
+  and a Tab walk.
+- [x] **P34.3** New tracker and New area. The ideas of the kind picked under
+  the kinds (`create/Steps.jsx` over `trackerForm.js#ideasForKind`,
+  `kindIdeasTitle`, `IDEAS_SHOWN`, `moreIdeasWords`), the kinds' new
+  examples, and an area template ticking its starter few
+  (`constants/areaTemplates.js`, `areas.js#templateDraft`).
+  `check-tracker-form`, `check-areas`.
+- [x] **P34.4** iOS, written on Linux (iOS spec 00, C-324): the core ported
+  (`YearGoal`, `PresetGoal`, `PresetNotes`, the catalogue, the kinds'
+  ideas, the templates' starters) and held to the web by `ideas.json`, which
+  the web's code writes; the screens (the chip's second line, More ideas,
+  the last step's line, New tracker's ideas) only parsed. The app's two
+  web-writes fixtures were pressed through the web's harness again.
+- [ ] **P34.5** The owner: read the lists (which ideas, which groups, which
+  figures) and D-60's open questions, and say what to change.
+- [ ] **P34.6** On a Mac: build the iOS app and run `FirstRunViewModelTests`,
+  `NewTrackerViewModelTests`, `ChoosingTests`, `SuggestionTests` and the
+  first-run UI tests, then look at first run and New tracker in a simulator.
+
 ## Phase 37 · You is your profile (D-63)
 
 D15 is the artboard, pointed at yourself; D16's level card is its Badges tab.
@@ -1577,6 +1669,8 @@ session should know.
 | Date | PR | Items | Notes |
 |---|---|---|---|
 | 2027-01-01 | #PRNUM, claude/elegant-hamilton-gc1ia1 | P37.1 | **You is your profile** (owner: "currently when you click the you tab, you don't get to see what your profile and feed looks like, it's mostly settings"). You had a head, a level card and some twenty settings rows, and your own address led to it, so nobody could see their own profile. It is now a profile pointed at yourself: Trackers, Check-ins and Badges, with Settings and the bell beside the picture. Your check-ins come from the device, so they are there at once and offline, and the index adds the likes and replies. Someone else's profile is drawn by the same pieces and, shot before and after on one base, is the same to the pixel. Five source assertions in `check-you`, `check-terms` and `check-full-access` held that a row was "Settings only" by a flag that is gone; they now hold that You draws no settings row at all. **Checked**: every check script, the screens in both themes and sizes, loading, failed, offline, with no trackers, with private spaces, the index failing, as a supporter and with the free limits, axe and a Tab walk. **Not checked**: Safari, a phone, a real account. **To know**: Settings' rows are one press further than they were; opening on Check-ins rather than Trackers is one word (spec §10.73). |
+| 2027-01-01 | #256, claude/great-archimedes-ggb1vg | P34.1 to P34.4: the ideas (D-60; web and iOS) | **The owner: update the tracker ideas on first run and under each kind in New tracker so they show what the app does, are richer, come in more groups, and many default to a goal for the year; maybe a chip shows a second line, or a tap previews it.** No details were given, so everything is a default recorded as D-60 for the owner to change. **The catalogue** (`constants/onboardingPresets.js`) went from 77 presets in 15 groups to 159 in 23, using every kind of tracker; no name carries a target. **A goal for the year** (35 presets) is D-30's pace goal, built on the day the tracker is made: a total by 31 December, planned from today, its target the share of the year's figure the rest of the year asks for, rounded in the maker's own unit; in December it runs to the end of next year (`utils/yearGoal.js`, `utils/presetGoal.js`, new). **First run**: the fifteen chips are catalogue presets, each with a second line (`ui/ChipToggle`'s `sub`, `utils/presetNotes.js`); More ideas is the groups as chips; the last step says under each pick what will be made. **New tracker** lists the ideas of the kind picked, five then Show n more. An area template ticks a starter few; therapy, vitamins and smoking words ask who can see them (D-35). **Checked**: `check-presets` (new, 2236), every other check script, `check-build`, `check-sync`, `check-tokens`, `check-selectors`, `check-controls`; first run and New tracker shot in both themes and sizes, axe and a Tab walk clean. **iOS** (C-324): the core ported and held to the web by `ideas.json`, its suite passing on Linux but for the four known `TypedNumberTests` issues; the screens written and only parsed, never built or seen (P34.6). `main` moved 170 commits meanwhile, in four stretches, and took D-52 to D-59 and Phases 27 to 33, so this was renumbered three times (from D-52, then D-58, then D-59) and merged over it each time; every web check was run again over the first three merges and passed (`check-build` failing once beside two other builds and passing alone), and over the fourth the ones nearest this change and `check-build`; the backend's `npm run check` was not run; the Swift suite was run over the first two merges and has 30 issues that are `main`'s own, the lexicons' `precision` from D-54 and `tile` from D-58 having no Swift lens yet (iOS I-155 and I-159), and was not run over the last two. **Left**: the owner's read of the lists and figures (P34.5); a small yearly figure made late in the year reads "1 outings in all" (D-60). |
+| 2027-01-01 | #257, claude/dazzling-tesla-qecnng | P7.17, P28.4 | **The owner, with three phone shots of Trackers grouped by check-in**: the board with Walk, Films and Books under one big "Not in a check-in" flush on the tiles ("there's not enough padding or like gap between the trackers and that header. But I don't even know if we need a header for not in a check-in"), and "Something went wrong. This page didn't load" ("when I click refresh, it still isn't loading. But then if I go to home and then back to trackers, it appears, but then if I refresh, it sometimes goes away again"). **Both shots are one fault, made again here**: against a production build of the `main` that was live, with the Trackers stylesheet (`assets/NewArea-….css`, which only the Board and Insights chunks ask for) failing, a cold `/trackers/board` is that error page, and Home first, then Trackers, is the board drawn with none of its own styles, the heading on the tiles and the two selects packed left, as in the shot. Why: Vite's loader in `/app.js` asks for a chunk's stylesheets beside its module and never asks twice for a file on one page, and `preloadScreens` swallows a failure, so the screen's own import later resolved with the module alone. And a 404 under `/assets/` carries `max-age=600` (`vercel.json`; Vercel sends a 404 with the file's header), which Chromium was seen to keep and reuse across reloads, so Reload couldn't clear it. **Not known: why the phone's stylesheet failed.** Four deployments went out in the 45 minutes before the shots, #238 among them (it edited a comment in `Trackers.module.css`, which renamed that stylesheet), so a phone between builds keeping a 404 fits, but nothing on the phone was read. **The repair** (`utils/chunkFiles.js#loadChunk`, through which every screen, every app-wide sheet and the warmed report sheet now load): a stylesheet that failed is fetched with `cache: 'reload'`, which replaces what the browser kept, linked again beside the failed link (which stays: Vite's promise on a removed link would never settle), at `?again=1` where that fails too, and the import made once more; a module the failure names the same way; and no chunk is taken while a stylesheet the page asked for is missing (each tried again first, at most every 5 s), so nothing is drawn unstyled. A link that got a 404 has an EMPTY `sheet` in Chromium, so "loaded" is a sheet with rules. **The heading** (P28.4, spec §10.68; iOS C-323): with the stylesheet it has its 10px gap, and it is left out where it is the only group (check-ins that ask no live tracker), as it was with no check-ins. **Checked**: `check-shell` (a page with Vite's loader imitated: 10 groups; six deliberate breaks each failed it), `check-build` (the built loader's words; one deliberate break failed it), `check-trackers`; a production build in Chromium behind the new `scripts/preview/serve-built.mjs` (a 404 the browser kept: the board, styled, no reload, cold and after loading ahead; a file the server lacks: the error page after one reload, never an unstyled screen); the heading shot in both themes and sizes, alone and under check-in groups; the iOS package's suite on Linux (with `main` merged in it has 30 more issues, in `LexiconFixtureTests` and `LensRoundTripTests`, which fail without this change too, as #255's session found: the lexicons' new keys, `precision` and `tile` among them, have no place in the Swift lenses yet; `docs/ios/README.md`'s log). The harness has `--ahead` (a run with steps holds the other screens' code off, which is why no harness run had met this). **Not checked**: Safari (no WebKit here; its cache and its `sheet` after a 404 are unknown), a real phone, the deployed site. **Left** (P7.18): Safari's module failure names no file; the worker's install still fails on a kept 404 for its ten minutes; a sheet that failed to open stays failed until a reload. |
 | 2027-01-01 | #261, claude/intelligent-meitner-f6u25w | P22.14 | **Speed, the third round, part two: the small waits** (owner: the same). Built by one, read by another and then by a third, on the day's `main`. Deleting a tracker with years of logs was a request an entry, four minutes with the app open for a thousand of them, and is now 200 to a request and under 3 s; a picture goes up as it is, a quarter less to send; a press in a long import, an emoji search, a custom board and a shelf of a thousand books each redraw what changed or is in reach. **Found and mended before it shipped**: a request of many writes didn't take each record's turn as #223 has every single one do, so days cleared in one tab and logged again in another were lost from the account (`tabTurn.js#takeTurns`, a case in `check-sync` that fails without it); and the tracker's delete and its entries' were queued in two writes, so a page closed between them left entries nothing deletes, on `main` too. **Checked**: every check script, the backend's, about 1,100 made-up stories of use with faults and two tabs (the one that ended wrong does on `main` as well, Known gaps), and the changed screens before and after in both themes and sizes. **Not checked**: Safari, a phone, a real host taking 200 writes at once, and Vercel handing over a picture's bytes (if it doesn't, the app sends it the old way). **iOS**: nothing breaks; `deleteTracker` there still queues in two writes (`docs/performance.md`, What is left). |
 | 2027-01-01 | #259, claude/intelligent-meitner-f6u25w | P22.13 | **Speed, the third round, a part at a time: what a page shows of other people** (owner: once the reviewers finish, merge it and start the next fixes). Built, read by one reviewer and then another, and brought onto the day's `main` twice, whose new challenge boards, Bluesky follows and "isn't here yet" meet it in four files that decide blocks. Someone's profile has its tiles in 0.25 s where it took 0.61, Home's friends are there with the page on coming back to it (7 reads to 2), Friends opens with 11 reads rather than 19, someone else's tracker with ten years of entries reads in 1.6 s rather than 6 and their next one at once, and Groups asks for nothing twice. **Found and mended, and on `main` before this**: a public challenge's board, the leaderboard, Discover, Starting soon and "You follow them on Bluesky" named people before it was known who had blocked you, and went on naming them when that read failed. Now nobody is named until it has answered, and a list whose block read failed says it didn't load (`hooks/useChallengeBlocks.js`). **To know**: someone who blocks you while you are in the app can still be shown to you for up to two minutes (docs/MODERATION.md). **Checked**: every check script, the screens before and after in both themes and sizes, and the new queries' columns against the real index, asked for no rows. **Not checked**: Safari, a phone, a real second account blocking you. |
 | 2027-01-01 | #255, claude/modest-ride-4bjyku | Finding people asks typeahead.waow.tech first (web, iOS core) | **The owner, passing on a friend's suggestion: "Maybe we could switch out type ahead to use this non-Blue Sky API one and have it fall back to the Blue Sky one."** Every search for a person (the sign-in's field, Find people, invites and group members, Search and commands) goes through `bskyService.js#searchActorsTypeahead`, so that is where it changed: it asks the hosts of `appViewService.js#peopleSearchHosts` in turn, `typeahead.waow.tech` (an index of every Atmosphere account that answers Bluesky's own method, with hidden and taken-down accounts left out) and then Bluesky, where the first fails, hasn't answered in two seconds or finds nobody. One that failed rests for a minute, and "Couldn’t search" is said only when neither answered. An AppView chosen on the device is asked alone (data-map §3.7). The privacy policy names the service (what is typed and the IP address reach it), under January 3, the date the day's other changes gave it. iOS has the same in TrackerKit (iOS spec 00's front matter; `BskyFriendsServiceTests`). `check-services` holds the order and every way to fail; the harness's fake network answers both hosts. **Not seen**: a real answer from either host, which this session's network refuses; the service was read in its source and docs. **For the owner**: whether "on Bluesky" in the search's words should say the Atmosphere now (spec §10.53), and whether the iOS app should name itself to the index (`X-Client`), as its docs ask of native apps. |

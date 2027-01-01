@@ -30,10 +30,20 @@
 // says how far back it starts (`pastLine`, utils/appSuggestions.js#pastLine):
 // those past days become entries seen as the tracker is, so it is said where
 // that is chosen.
+//
+// Each pick says under its name what it is about to be (D-60): its kind and
+// its goal as the tracker will hold it, "A count · 8 times a day", "A
+// workout · 500 km in all by 31 Dec" (a goal for the year is the share of it
+// the rest of the year asks for: utils/yearGoal.js), and for Books and Films
+// where they are kept, since who can see those is not this menu's to say
+// (utils/trackerForm.js#ideaLine).
+import { useMemo } from 'react'
 import { Checkbox, CheckboxList, Emoji, Field, Icons, PrivacyNote, RowIcon, Select } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { CHECKIN_TIMES, ideaEmoji, spaceMeans } from '../../utils/firstRun.js'
-import { VISIBILITY, VISIBILITY_MEANS } from '../../utils/trackerForm.js'
+import { VISIBILITY, VISIBILITY_MEANS, ideaLine } from '../../utils/trackerForm.js'
+import { useMinute } from '../../hooks/useMinute.js'
+import { useReader } from '../../hooks/useReader.js'
 import s from './FirstRun.module.css'
 
 // A menu's options from its values ('public', 'unlisted', 'space'), in the three words (spec 7).
@@ -88,6 +98,10 @@ export default function SetupStep({
 }) {
   // A private space is offered on one row or more: its words go over the list.
   const means = spaceMeans({ trackers: ideas.some((i) => choicesOf(i).includes('space')), checkins: checkins.some((c) => c.choices.includes('space')) })
+  // What each pick will be, dated today and in the reader's units.
+  const now = useMinute()
+  const reader = useReader()
+  const lines = useMemo(() => new Map(ideas.map((i) => [i.id, i.preset ? ideaLine(i.preset, { now }) : ''])), [ideas, now, reader])
   return (
     <>
       <div className={s.head}>
@@ -152,6 +166,7 @@ export default function SetupStep({
                 <RowIcon size={32} color={i.preset?.color || 'grey'} icon={<Emoji size={18}>{ideaEmoji(i)}</Emoji>} />
                 <span className={s.whoName}>
                   <span className={s.whoLabel}>{i.label}</span>
+                  {lines.get(i.id) && <span className={s.whoLine}>{lines.get(i.id)}</span>}
                 </span>
                 <Select
                   look="sunken"
