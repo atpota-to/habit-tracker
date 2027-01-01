@@ -13,6 +13,7 @@ import { useSyncExternalStore } from 'react'
 import * as spaces from '../services/spaceService.js'
 import { SPACE_TYPES } from '../constants/spaces.js'
 import { buildSpaceUri, isSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
+import { spaceGrantCovers } from '../utils/privateSettings.js'
 import { runGroupSteps } from '../utils/spacesCreate.js'
 import { generateTid } from '../utils/tid.js'
 import { pushToast } from './toastStore.js'
@@ -223,10 +224,22 @@ export async function refreshSpaces({ force = false } = {}) {
 // ---- the personal space ----
 
 /**
+ * May this sign-in write all of `collections` into the personal space (D-47)?
+ * The account's server lists in the grant what the space's published type
+ * declares, so a collection new to it is allowed some time after it was
+ * published, and until then nothing of it is written there. Whether the space
+ * has been made yet is another question (`personal`).
+ */
+export function personalKeeps(...collections) {
+  return !!did && state.supported && collections.every((c) => spaceGrantCovers(oauthClient?.grants?.scope, SPACE_TYPES.personal, c, did))
+}
+
+/**
  * The account's private space, created on first use. Returns its URI, or null
  * when spaces aren't available (the caller should stay on the public network).
+ * `quiet`: nobody asked for it just now, so a failure says nothing.
  */
-export async function ensurePersonalSpace() {
+export async function ensurePersonalSpace({ quiet = false } = {}) {
   if (!agent || !did || !state.supported) return null
   if (state.personal) return state.personal
   const g = gen
@@ -239,7 +252,7 @@ export async function ensurePersonalSpace() {
     return uri
   } catch (e) {
     set({ busy: false, error: e.message })
-    pushToast('Couldn’t create your private space.', 'error')
+    if (!quiet) pushToast('Couldn’t create your private space.', 'error')
     return null
   }
 }

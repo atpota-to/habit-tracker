@@ -153,7 +153,7 @@ function canVibrate() {
 
 /** The rows as data: [{ id, group, title, subtitle?, value?, href?, onClick?, dialog? }]. */
 function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
-  const { preferences, trackers, graph, status, pendingReferrer } = useTrackers()
+  const { settings, trackers, graph, status, pendingReferrer } = useTrackers()
   const config = useCheckinConfig()
   const known = useCheckinsKnown()
   const startsAs = useDefaultVisibility()
@@ -164,7 +164,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
   const now = useMinute()
   const own = useOwnGraph('block')
   const { accounts } = useAuth()
-  const p = preferences?.value
+  const p = settings?.value
   const bsky = graphSettings(p)
   const graphOffered = useGraphOffered(full) || bsky.follows || bsky.blocks
   // A first load with no snapshot: the account's own values aren't in yet.

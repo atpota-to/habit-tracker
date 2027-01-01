@@ -1190,6 +1190,8 @@ export const useToasts = () => T
 export function getSpaceState() { return { status: 'unsupported', supported: false, reason: 'pds', personal: null, groups: [] } }
 export function allSpaceUris() { return [] }
 export function subscribeSpaces() { return () => {} }
+export const personalKeeps = () => false
+export const ensurePersonalSpace = async () => null
 `,
   }
   const custom = Object.fromEntries(Object.entries(stubs).map(([k, v]) => [path.join(ROOT, k), v]))

@@ -874,9 +874,9 @@ group('a space is read whole, in one listing', () => {
   check('a host that won’t: a collection at a time, the same rows', () => {
     eq(Bn.named, Bn.personal)
     eq(Bn.namedGroup, Bn.group)
-    eq([Bn.namedAsked.filter((c) => c === 'everything').length, Bn.namedAsked.length], [2, 2 + 12 + 10], 'asked for everything once a space, then for twelve and ten')
+    eq([Bn.namedAsked.filter((c) => c === 'everything').length, Bn.namedAsked.length], [2, 2 + 18 + 10], 'asked for everything once a space, then for eighteen and ten')
   })
-  check('…until the account signs out', () => eq([Bn.namedAgain.includes('everything'), Bn.namedAgain.length, Bn.namedAfter[0]], [false, 12, 'everything']))
+  check('…until the account signs out', () => eq([Bn.namedAgain.includes('everything'), Bn.namedAgain.length, Bn.namedAfter[0]], [false, 18, 'everything']))
 })
 
 group('a space bundle reads the parts from the personal space only', () => {
@@ -1031,6 +1031,8 @@ const st = () => globalThis.__checkSpaces || { status: 'idle', supported: false,
 export function getSpaceState() { return st() }
 export function allSpaceUris() { const s = st(); return [s.personal, ...(s.groups || []).map((g) => g.uri)].filter(Boolean) }
 export function subscribeSpaces() { return () => {} }
+export const personalKeeps = () => !!getSpaceState().keeps
+export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalThis.__makeSpace() : null)
 `
 let esbuild = null
 try {

@@ -62,7 +62,7 @@ import { PICK_WHO, isHealthDraft } from '../utils/healthData.js'
 export function useCreateTracker(initial) {
   const td = useTrackerDraft(initial)
   const { draft, setDraft, patch, patchConfig, submit, submitting } = td
-  const { preferences, folders: allFolders } = useTrackers()
+  const { settings, folders: allFolders } = useTrackers()
   const config = useCheckinConfig()
   const device = useCheckinDevice()
   const sp = useSpaces()
@@ -94,7 +94,7 @@ export function useCreateTracker(initial) {
   const visibility = picked || (isHealth ? null : defaultVisibility)
   const drawnAs = isHealth ? 'public' : defaultVisibility
   const inSpace = visibility === 'space'
-  const defaultEngagement = preferences?.value?.defaultEngagement || 'everyone'
+  const defaultEngagement = settings?.value?.defaultEngagement || 'everyone'
   const auto = logsItself(kindOf(draft))
   const checkinsBlocked = inSpace
     ? "Check-ins are public records, so a tracker in a space can't be in one. Log it yourself from Trackers."

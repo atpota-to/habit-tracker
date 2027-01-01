@@ -415,6 +415,9 @@ async function loadOwnSpaceCollection(list, space, collection) {
   return rows.map((r) => ({ uri: r.uri, cid: r.cid, rkey: r.rkey, space, value: r.value }))
 }
 
+/** What only the personal space keeps, its rows used as they come (D-47). */
+export const OWN_COLLECTIONS = ['checkins', 'checkin', 'timer', 'dashboard', 'dashboardWidget', 'privateSettings'].map((k) => TRACKER_COLLECTIONS[k])
+
 // The spaces whose host wouldn't list them whole this session, each read a
 // collection at a time since.
 const _listedByCollection = new Set()
@@ -468,6 +471,10 @@ async function spaceListing(agent, did, space, type, held) {
  * `failed`. Never through loadSpaceFolders: a part is not a folder, and a
  * row there would become a folder in the space (a group's descriptor).
  *
+ * `own` is what else the personal space keeps (D-47), by collection, each a
+ * list of rows: private check-ins and their occurrences, a clock, boards and
+ * their charts, the private settings. Empty for a group space.
+ *
  * `held`: the collections the store holds records of in this space
  * (spaceListing).
  */
@@ -484,6 +491,8 @@ export async function loadSpaceBundle(agent, did, space, { held = new Set() } = 
   const readsParts = spaceAcceptsCollection(type, PART)
   const readsFolderParts = spaceAcceptsCollection(type, FOLDER_PART)
   const list = await spaceListing(agent, did, space, type, held)
+  const own = {}
+  const ownReads = OWN_COLLECTIONS.filter((c) => spaceAcceptsCollection(type, c)).map((c) => read(c, loadOwnSpaceCollection(list, space, c), []).then((rows) => (own[c] = rows)))
   const [trackers, entriesByTracker, folders, challenges, participations, parts, folderParts] = await Promise.all([
     loadSpaceTrackers(agent, did, space, {
       list,
@@ -501,8 +510,9 @@ export async function loadSpaceBundle(agent, did, space, { held = new Set() } = 
     read(TRACKER_COLLECTIONS.challengeParticipant, loadOwnSpaceCollection(list, space, TRACKER_COLLECTIONS.challengeParticipant), []),
     readsParts ? read(PART, loadOwnSpaceCollection(list, space, PART), []) : [],
     readsFolderParts ? read(FOLDER_PART, loadOwnSpaceCollection(list, space, FOLDER_PART), []) : [],
+    ...ownReads,
   ])
-  return { space, trackers, entriesByTracker, folders, challenges, participations, parts, folderParts, failed: [...new Set(failed)] }
+  return { space, trackers, entriesByTracker, folders, challenges, participations, parts, folderParts, own, failed: [...new Set(failed)] }
 }
 
 /**

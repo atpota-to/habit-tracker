@@ -42,8 +42,8 @@ const UNKNOWN_AFTER = 4
 /** The 23 collections our sign-in may delete, in the order they go. */
 export const OUR_COLLECTIONS = DELETION_STEPS.flat()
 
-/** The two kept only in the personal space, which goes whole. */
-export const SPACE_ONLY = ours('entryPart', 'folderPart')
+/** The three kept only in the personal space, which goes whole. */
+export const SPACE_ONLY = ours('entryPart', 'folderPart', 'privateSettings')
 
 /** What a deletion does to each kind of space (§6): the group's differ by who made it. */
 export const SPACE_RULES = {

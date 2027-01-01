@@ -1,15 +1,19 @@
 // Device-local check-in settings (decisions D-1, D-2, D-17).
 //
 // The check-ins record on the PDS holds only the SHAPE of each schedule. What
-// would publish a routine stays here, in this browser's localStorage, keyed by
-// DID so accounts don't bleed:
-//   - each check-in's clock times (a `times` schedule), its random window (a
-//     `random` schedule) and whether this device reminds you;
+// would publish a routine is kept here, in this browser's localStorage, keyed
+// by DID so accounts don't bleed:
+//   - each check-in's clock times (a `times` schedule) and its random window (a
+//     `random` schedule), with when they were last set here (`at`): where the
+//     account has a private space the tracker store keeps them in step with its
+//     other devices through it (D-47), and everything still reads them here;
+//   - whether this device reminds you;
 //   - Later: the cards put off within one check-in on one day;
 //   - Let go: last night's unfinished occurrences this device chose not to
 //     catch up on (D1b "Let it go"), so Home, the sidebar's next check-in and
 //     the check-in route all stop offering them (utils/homeModel.js#withLetGo).
-// A second device starts with nothing here and asks when to remind you there.
+// Reminders, Later and Let go are this device's alone. Without a private space
+// a second device starts with no times either, and asks for them there.
 //
 // Keyboard shortcuts on/off (D-17) live here too, but device-wide rather than
 // per account: whether single-key shortcuts suit you depends on the keyboard
@@ -162,7 +166,7 @@ export function subscribeCheckinDevice(listener) {
   return () => listeners.delete(listener)
 }
 
-// { did, checkins: { [checkinId]: { times?, window?, remind? } },
+// { did, checkins: { [checkinId]: { times?, window?, at?, remind? } },
 //   later: { '<checkinId>|<YYYY-MM-DD>': trackerUri[] },
 //   letGo: '<checkinId>|<YYYY-MM-DD>|<n>'[], keyboardShortcuts }
 export function getCheckinDevice() {
@@ -200,11 +204,14 @@ export function deviceSettingsFor(checkinId) {
 // Merge settings for one check-in. A field left undefined is kept; null clears
 // it. `times` is sorted and de-duplicated; `window` must be two different
 // "HH:MM" times, as { from, to } or { start, end } (a window past midnight,
-// from > to, is allowed). Returns false when no account is bound.
-export function setCheckinDevice(checkinId, { times, window: win, remind } = {}) {
+// from > to, is allowed). Times or a window that change are stamped (`at`), so
+// that the latest set on any device wins; `at` is given when they come from the
+// private space. Returns false when no account is bound.
+export function setCheckinDevice(checkinId, { times, window: win, remind, at } = {}) {
   if (!did || !checkinId) return false
   const all = { ...snap.checkins }
   const cur = { ...(all[checkinId] || {}) }
+  const was = JSON.stringify([cur.times, cur.window])
   if (times !== undefined) {
     const list = times === null ? [] : cleanTimes(times)
     if (list.length) cur.times = list
@@ -219,11 +226,20 @@ export function setCheckinDevice(checkinId, { times, window: win, remind } = {})
     if (remind) cur.remind = true
     else delete cur.remind
   }
+  if (at) cur.at = at
+  else if (JSON.stringify([cur.times, cur.window]) !== was) cur.at = new Date().toISOString()
   if (Object.keys(cur).length) all[checkinId] = cur
   else delete all[checkinId]
   writeJson(CHECKIN_DEVICE_KEYS.settings(did), all)
   emit({ ...snap, checkins: all })
   return true
+}
+
+// Every check-in's times as this device has them: { [id]: { times, window, at } }.
+export function deviceTimes() {
+  return Object.fromEntries(
+    Object.entries(snap.checkins).map(([id, s]) => [id, { times: cleanTimes(s?.times), window: cleanWindow(s?.window), at: typeof s?.at === 'string' ? s.at : null }]),
+  )
 }
 
 // Drop everything this device kept for a check-in (its times, window, reminder

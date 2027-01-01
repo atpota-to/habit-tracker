@@ -115,7 +115,7 @@ function Settings({ tracker, entries, section }) {
   const config = useCheckinConfig()
   const device = useCheckinDevice()
   const store = useTrackers()
-  const { preferences, trackers } = store
+  const { settings, trackers } = store
   const spaces = useSpaces()
   const online = useOnline()
   // Only a refresh that failed: a failed first load is the app's toast.
@@ -234,8 +234,8 @@ function Settings({ tracker, entries, section }) {
               patch={st.form.patch}
               share={st.share}
               setShare={st.setShare}
-              defaultEngagement={preferences?.value?.defaultEngagement || 'everyone'}
-              autoShareOn={preferences?.value?.autoShareEnabled !== false}
+              defaultEngagement={settings?.value?.defaultEngagement || 'everyone'}
+              autoShareOn={settings?.value?.autoShareEnabled !== false}
               online={online}
               bare={!!section}
               spaceLabel={tracker.space ? spaces.labelsBySpace?.[tracker.space] || (tracker.space === spaces.personal ? 'just you' : '') : ''}
