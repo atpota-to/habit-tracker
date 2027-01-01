@@ -46,6 +46,9 @@
  *                 every case it is what the store holds
  *   the clock     a tracker that didn't read is not one that is gone; a start
  *                 or a stop sent late meets another device's clock
+ *   clearing      a number's day takes every record of it, whichever app wrote
+ *                 it, and an Undo puts each back; taking back this app's own
+ *                 leaves another's
  *   posting       a post with no connection waits out its day and goes once;
  *                 a refusal says so; a goal reading a private column is met
  *                 in silence; an unreadable ledger is an empty one
@@ -266,6 +269,9 @@ class Host {
     this.writes = [] // [kind, collection, rkey, record?]
     this.before = null // async (kind, collection, rkey, record) => {}: may throw, nothing applied
     this.after = null // the same once it is applied: throws an answer lost
+    this.together = [] // the requests of several writes: [kind, how many]
+    this.taken = 0 // the writes those made
+    this.limit = null // what it says of its limit beside one of those
     this.reads = null // async (collection) => {}: may throw
     this.lists = null // (row) => false: one a listing of a whole space leaves out
     this.listed = null // async (collection) => {}: once the listing is made up, before it is answered
@@ -401,6 +407,30 @@ class Host {
             putRecord: write('put'),
             createRecord: write('put'),
             deleteRecord: write('delete'),
+            // All of them or none, as a host does it: at most 200, 150 KB read,
+            // and a delete of what isn't there or a create of what is refuses
+            // the lot. `before` and `after` are asked once, as 'together'.
+            applyWrites: async ({ writes }) => {
+              await reach()
+              const kinds = [...new Set(writes.map((x) => x.$type.split('#')[1]))]
+              this.together.push([kinds.join('+'), writes.length])
+              await this.before?.('together', writes[0].collection, writes[0].rkey, writes)
+              if (writes.length > 200) throw xrpc(400, 'Too many writes. Max: 200')
+              if (JSON.stringify(writes).length > 150 * 1024) throw xrpc(413, 'request entity too large')
+              for (const x of writes) {
+                if (!/^com\.atproto\.repo\.applyWrites#(create|delete)$/.test(x.$type)) throw xrpc(400, `Not one this app sends: ${x.$type}`)
+                if (this.repo.has(`${x.collection}/${x.rkey}`) === x.$type.endsWith('#create')) throw xrpc(500, 'Internal Server Error', 'InternalServerError')
+              }
+              this.taken += writes.length
+              for (const x of writes) {
+                const made = x.$type.endsWith('#create')
+                if (made) this.put(x.collection, x.rkey, x.value)
+                else this.remove(x.collection, x.rkey)
+                this.writes.push([made ? 'put' : 'delete', x.collection, x.rkey, made ? structuredClone(x.value) : undefined])
+              }
+              const said = (await this.after?.('together', writes[0].collection, writes[0].rkey, writes)) || writes
+              return { data: { results: said.map(() => ({})) }, limit: this.limit }
+            },
           },
           space: {
             // With no collection, everything of theirs there. A case that
@@ -504,13 +534,20 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 /** The browser's locks, one set for every tab of a device: one holder a name, the rest in turn. */
 class Locks {
   constructor() {
-    this.held = new Map() // name -> { drop }
+    this.held = new Map() // name -> { page, drop }
     this.line = new Map() // name -> [give]
   }
-  request(name, options, cb) {
+  /** navigator.locks, as `page` has it */
+  of(page) {
+    return {
+      request: (...asked) => this.request(page, ...asked),
+      query: async () => ({ held: [...this.held].map(([name, h]) => ({ name, clientId: h.page })) }),
+    }
+  }
+  request(page, name, options, cb) {
     return new Promise((resolve, reject) => {
       const give = () => {
-        const mine = { drop: () => reject(Object.assign(new Error('stolen'), { name: 'AbortError' })) }
+        const mine = { page, drop: () => reject(Object.assign(new Error('stolen'), { name: 'AbortError' })) }
         this.held.set(name, mine)
         Promise.resolve(cb({ name }))
           .then(resolve, reject)
@@ -571,7 +608,7 @@ class Device {
         get onLine() {
           return device.online
         },
-        locks: this.locks,
+        locks: this.locks?.of(page),
       },
       localStorage: {
         getItem: (k) => (mem.has(k) ? mem.get(k) : null),
@@ -2373,6 +2410,312 @@ check('…a limit is waited for as long as the host asked', async () => {
   await d.pass(30 * 1000)
   eq(hostDays(w.host, uri), { '2026-10-18': 3 })
   d.close()
+})
+
+// ==== many at once =============================================================
+// A tracker's entries go with it, and an import's days come in, two hundred to
+// a request (outboxBatch.js). Anything but a plain yes ends where one at a time
+// does.
+const daysBack = (n, from = 1) => Array.from({ length: n }, (_, i) => day(-(i + from)))
+const COUNTED_BEFORE = '2026-10-18T08:00:00.000Z'
+async function yearsOf(n) {
+  const w = world({ records: { [TC.number]: { steps: { name: 'Steps', inputMethod: 'value', visibility: 'public' }, listens: connected({ connectedAt: COUNTED_BEFORE }) } } })
+  const uri = w.uri('number', 'steps')
+  for (const date of daysBack(n)) w.host.put(TC.entry, await deterministicEntryRkey(uri, date), { $type: TC.entry, tracker: uri, trackerKind: 'number', date, value: 5, visibility: 'public', createdAt: `${date}T12:00:00.000Z` })
+  return { w, uri, songs: w.uri('number', 'listens') }
+}
+/** What the host was asked to write, `before` in front of each request. */
+const requests = (host, before = async () => {}) => {
+  const list = []
+  host.before = async (kind, c, rkey, what) => {
+    list.push(kind === 'together' ? `${what[0].$type.split('#')[1]} ${what.length}` : `${kind} ${c.split('.').pop()}`)
+    await before(kind, c, rkey, what, list.length)
+  }
+  return list
+}
+
+check('a tracker’s entries go after it two hundred at a time', async () => {
+  const { w, uri } = await yearsOf(450)
+  const d = await w.device().open()
+  const asked = requests(w.host)
+  await d.store.deleteTracker(d.tracker(uri))
+  await d.settle()
+  eq(asked, ['delete number', 'delete 200', 'delete 200', 'delete 50'])
+  eq([w.host.all(TC.entry).length, w.host.get(TC.number, 'steps'), d.queued()], [0, undefined, []])
+  d.close()
+})
+
+check('…a few go one at a time', async () => {
+  const { w, uri } = await yearsOf(9)
+  const d = await w.device().open()
+  await d.store.deleteTracker(d.tracker(uri))
+  await d.settle()
+  eq([w.host.together, w.host.writes.length, w.host.all(TC.entry).length], [[], 10, 0])
+  d.close()
+})
+
+check('…all of it or none, wherever the browser ends the page', async () => {
+  for (let at = 1, over = false; !over; at++) {
+    const { w, uri } = await yearsOf(30)
+    const d = await w.device().open()
+    let n = 0
+    d.idb.done = () => ++n === at && d.kill()
+    d.store.deleteTracker(d.tracker(uri))
+    for (let i = 0; i < 80 && d.store; i++) await wait(10)
+    d.idb.done = null
+    over = !!d.store // it was never reached: every place has been tried
+    d.kill()
+    await d.open()
+    const left = [w.host.all(TC.entry).length, !!w.host.get(TC.number, 'steps')]
+    ok(['0,false', '30,true'].includes(String(left)), `ended at ${at}: ${left}`)
+    eq(d.queued(), [], `ended at ${at}`)
+    d.close()
+  }
+})
+
+check('…an import’s days come in so, and one that is there after all is written as ever', async () => {
+  for (const held of [false, true]) {
+    const { w, songs } = await yearsOf(0)
+    plays(w.host, daysBack(230), 2)
+    const d = await w.device().open()
+    const asked = requests(w.host)
+    // Another device brings a day in between this one's read and its writes.
+    if (held) await counted(w.host, songs, day(-40), 1)
+    await d.store.backfillConnectedTracker(d.tracker(songs))
+    await d.settle()
+    const days = hostDays(w.host, songs)
+    eq([Object.keys(days).length, Object.values(days).filter((v) => v !== 2), d.queued()], [230, [], []], `held ${held}`)
+    eq([w.host.together, w.host.writes.length - w.host.taken], [[['create', 200], ['create', 30]], held ? 201 : 1], `held ${held}`)
+    eq(asked.at(-1), 'put number', 'what the tracker says of it, last')
+    d.close()
+  }
+})
+
+check('…an entry another device has deleted already is no failure', async () => {
+  const { w, uri } = await yearsOf(250)
+  const d = await w.device().open()
+  w.host.remove(TC.entry, await deterministicEntryRkey(uri, day(-7)))
+  await d.store.deleteTracker(d.tracker(uri))
+  await d.settle()
+  eq([w.host.all(TC.entry).length, w.host.get(TC.number, 'steps'), d.queued(), d.said()], [0, undefined, [], []])
+  eq(w.host.together.length, 2, 'the ones after it still go together')
+  d.close()
+})
+
+check('…a form’s rows with a private part go alone, each before its part, and nothing in a space goes in one', async () => {
+  const w = world({
+    records: { [TC.dataset]: { lifts: { name: 'Lifts', inputMethod: 'form', visibility: 'public', fields: [{ key: 'km', label: 'Distance', type: 'number' }, { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' }] } } },
+  })
+  const uri = w.uri('dataset', 'lifts')
+  const personal = personalOf(w.did)
+  globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal, groups: [] }
+  const inSpace = `${personal}/${w.did}/${TC.number}/pulse`
+  w.host.spaces.set(`${personal}|${TC.number}/pulse`, { $type: TC.number, name: 'Pulse', inputMethod: 'value', createdAt: '2026-10-01T10:00:00.000Z' })
+  const withPart = new Set()
+  daysBack(60).forEach((date, i) => {
+    const rkey = `3k${pad(i, 11)}`
+    w.host.put(TC.entry, rkey, { $type: TC.entry, tracker: uri, trackerKind: 'dataset', date, fields: [{ key: 'km', value: 5 }], visibility: 'public', createdAt: `${date}T12:00:00.000Z` })
+    if (i === 20 || i === 35) {
+      withPart.add(rkey)
+      w.host.spaces.set(`${personal}|${TC.entryPart}/${rkey}`, { $type: TC.entryPart, entry: w.uri('entry', rkey), tracker: uri, fields: [{ key: 'hr', value: 150 }], createdAt: `${date}T12:00:00.000Z` })
+    }
+    w.host.spaces.set(`${personal}|${TC.entry}/${rkey}`, { $type: TC.entry, tracker: inSpace, trackerKind: 'number', date, value: 60, createdAt: `${date}T12:00:00.000Z` })
+  })
+  const d = await w.device().open()
+  eq([d.rows(uri).length, d.rows(inSpace).length], [60, 60])
+  const went = []
+  w.host.before = async (kind, c, rkey, what) => {
+    if (kind !== 'together') return void went.push(`${c.split('.').pop()}/${rkey}`)
+    if (what.some((x) => withPart.has(x.rkey) || x.collection !== TC.entry)) throw new Error('not one to go with others')
+  }
+  await d.store.deleteTracker(d.tracker(uri))
+  await d.settle()
+  ok(w.host.together.length > 0, 'the rest go together')
+  for (const rkey of withPart) ok(went.indexOf(`entry/${rkey}`) >= 0 && went.indexOf(`entry/${rkey}`) < went.indexOf(`entryPart/${rkey}`), 'the row, then its part')
+  const before = w.host.together.length
+  await d.store.deleteTracker(d.tracker(inSpace))
+  await d.settle()
+  eq([w.host.together.length, w.host.repo.size, w.host.spaces.size, d.queued()], [before, 0, 0, []])
+  d.close()
+})
+
+check('…one refused, lost, cut short or half done ends where one at a time does', async () => {
+  const some = (host, writes) => writes.slice(0, 70).forEach((x) => host.remove(x.collection, x.rkey))
+  const answers = {
+    refused: { before: () => { throw xrpc(400, 'InvalidRequest') } },
+    'no such method': { before: () => { throw xrpc(501, 'Method Not Implemented', 'MethodNotImplemented') } },
+    lost: { before: () => { throw lost() } },
+    down: { before: () => { throw xrpc(503, 'Service Unavailable') } },
+    'done and lost': { after: () => { throw lost() } },
+    'done and a 502': { after: () => { throw xrpc(502, 'Bad Gateway') } },
+    'half an answer': { after: (writes) => writes.slice(0, 3) },
+    'half done, and refused': { before: (host, writes) => { some(host, writes); throw xrpc(500, 'Internal Server Error') } },
+  }
+  for (const [name, { before, after }] of Object.entries(answers)) {
+    const { w, uri } = await yearsOf(230)
+    const d = await w.device().open()
+    if (before) w.host.before = async (kind, c, rkey, writes) => kind === 'together' && before(w.host, writes)
+    if (after) w.host.after = async (kind, c, rkey, writes) => (kind === 'together' ? after(writes) : undefined)
+    await d.store.deleteTracker(d.tracker(uri))
+    await d.settle()
+    eq([w.host.all(TC.entry).length, w.host.get(TC.number, 'steps'), d.queued(), d.said()], [0, undefined, [], []], name)
+    eq(w.host.together.length, 2, `${name}: each asked once`)
+    eq(w.host.writes.filter(([kind, c]) => kind === 'delete' && c === TC.entry).length >= 230, true, name)
+    d.close()
+  }
+})
+
+check('…a limit met by one is waited for, and nothing else asked', async () => {
+  const { w, uri } = await yearsOf(450)
+  const d = await w.device().open()
+  let n = 0
+  const asked = requests(w.host, async () => {
+    if (++n === 3) throw LIMIT(90)
+  })
+  await d.store.deleteTracker(d.tracker(uri))
+  await wait(400)
+  eq([asked, d.queued().length], [['delete number', 'delete 200', 'delete 200'], 250])
+  await d.pass(89 * 1000)
+  eq(asked.length, 3, 'not before')
+  await d.pass(30 * 1000)
+  await d.settle()
+  eq([w.host.all(TC.entry).length, w.host.get(TC.number, 'steps'), d.queued()], [0, undefined, []])
+  d.close()
+})
+
+check('…and where little is left of one, the rest goes as it always did', async () => {
+  for (const [left, creates, deletes] of [[4000, 3, 3], [2400, 1, 3], [450, 1, 1]]) {
+    const { w, uri, songs } = await yearsOf(450)
+    plays(w.host, daysBack(450), 1)
+    const d = await w.device().open()
+    w.host.limit = { limit: 5000, remaining: left, resetIn: 900 }
+    await d.store.backfillConnectedTracker(d.tracker(songs))
+    await d.settle()
+    await d.store.deleteTracker(d.tracker(uri))
+    await d.settle()
+    const of = (kind) => w.host.together.filter(([k]) => k === kind).length
+    eq([of('create'), of('delete')], [creates, deletes], `${left} left`)
+    eq([Object.keys(hostDays(w.host, songs)).length, hostDays(w.host, uri), d.queued()], [450, {}, []])
+    d.close()
+  }
+})
+
+check('…a page closed while one is out begins again with what it holds', async () => {
+  for (const landed of [false, true]) {
+    const { w, uri } = await yearsOf(230)
+    const d = await w.device().open()
+    const held = async (kind) => (kind === 'together' ? new Promise(() => {}) : undefined)
+    if (landed) w.host.after = held
+    else w.host.before = held
+    await d.store.deleteTracker(d.tracker(uri))
+    await wait(400)
+    eq(d.queued().length, 230, 'all of them still queued')
+    d.kill()
+    w.host.before = w.host.after = null
+    await d.open()
+    eq([d.tracker(uri), w.host.all(TC.entry).length, w.host.get(TC.number, 'steps'), d.queued()], [undefined, 0, undefined, []], `landed ${landed}`)
+    d.close()
+  }
+})
+
+check('…and where the copy can’t hold what they did, they stay queued, sent once', async () => {
+  const { w, uri } = await yearsOf(230)
+  const d = await w.device().open()
+  d.full = true
+  d.idb.bad.shut = true
+  await d.store.deleteTracker(d.tracker(uri))
+  await d.settle()
+  await d.pass(10 * 60 * 1000)
+  eq([w.host.all(TC.entry).length, w.host.writes.length, d.queued().length], [0, 231, 231])
+  d.full = false
+  d.idb.bad = {}
+  at('2026-10-18T10:20:00.000Z')
+  await d.pass(10 * 60 * 1000)
+  await d.refresh()
+  eq([w.host.writes.length, d.queued()], [231, []], 'and then')
+  d.close()
+})
+
+check('…a sign-out meanwhile stops it there', async () => {
+  const { w, uri } = await yearsOf(450)
+  const d = await w.device().open()
+  let go = null
+  w.host.after = (kind) => (kind === 'together' ? new Promise((r) => (go = r)) : undefined)
+  await d.store.deleteTracker(d.tracker(uri))
+  await wait(400)
+  d.store.resetTrackers()
+  go()
+  await wait(300)
+  eq([w.host.together, w.host.all(TC.entry).length, d.queued().length], [[['delete', 200]], 250, 250])
+  d.close()
+})
+
+check('…and another tab sends each of them once, and nothing over what is newer', async () => {
+  const { w, uri, songs } = await yearsOf(230)
+  plays(w.host, daysBack(230), 2)
+  const d = await w.device().open()
+  const other = await tabOf(w, d)
+  // The first tab's request is out; the other has the same queue, and a tap of its own.
+  let go = null
+  w.host.before = (kind) => {
+    if (kind !== 'together' || go) return undefined
+    return new Promise((r) => (go = r))
+  }
+  await d.store.deleteTracker(d.tracker(uri))
+  await wait(400)
+  await other.store.flush()
+  await other.store.backfillConnectedTracker(other.tracker(songs))
+  go()
+  await d.settle()
+  await other.settle()
+  eq([w.host.all(TC.entry).filter((e) => e.value.tracker === uri).length, w.host.get(TC.number, 'steps'), d.queued()], [0, undefined, []])
+  const days = hostDays(w.host, songs)
+  eq([Object.keys(days).length, Object.values(days).filter((v) => v !== 2)], [230, []])
+  other.close()
+  d.close()
+})
+
+check('…and what another tab logs over one of them waits for the answer, and stands', async () => {
+  // Twelve days cleared in one tab go in one request; while it is out, the
+  // other logs them again.
+  for (const answer of ['lands', 'never gets there', 'never comes']) {
+    const { w, uri } = await yearsOf(12)
+    const first = w.device()
+    first.locks = new Locks()
+    await first.open()
+    const tab = await tabOf(w, first)
+    first.online = false
+    for (const date of daysBack(12)) await first.store.clearDay(first.tracker(uri), date)
+    first.online = true
+    let answerNow
+    const way = new Promise((r) => (answerNow = r))
+    w.host.before = async (kind) => {
+      if (kind !== 'together') return
+      await way
+      if (answer === 'never gets there') throw xrpc(502, 'down')
+    }
+    const slow = first.store.flush()
+    await wait(60)
+    eq(w.host.together, [['delete', 12]])
+    const again = daysBack(12)
+    for (const date of again) await tab.store.logNumber(tab.tracker(uri), 9, { date })
+    const later = tab.store.flush()
+    await wait(60)
+    eq(w.host.writes.length, 0, `${answer}: they wait`)
+    // That one never: the first tab is asleep in the background. Its turns are
+    // taken from it all at once, not one in every 35 seconds.
+    if (answer === 'never comes') await tab.pass(40 * 1000)
+    else answerNow()
+    await later
+    await tab.settle()
+    if (answer !== 'never comes') await slow.then(() => first.settle())
+    eq(hostDays(w.host, uri), Object.fromEntries(again.map((date) => [date, 9]).sort()), answer)
+    eq([tab.queued(), first.locks.held.size], [[], 0], answer)
+    tab.close()
+    first.page.dead = true
+    answerNow()
+    await wait(30)
+  }
 })
 
 check('…never for a sign-in that ended, or one without the permission', async () => {
@@ -4535,6 +4878,81 @@ check('…and one that can’t be read waits', async () => {
   await p.refresh(p.phone)
   eq([p.phone.queued(), p.w.host.get(TIMER, 'self').category], [[], 'Writing'])
   p.close()
+})
+
+// ==== a day another app wrote too (D-59) ========================================
+const READING = { name: 'Reading', inputMethod: 'toggle', visibility: 'public' }
+const onDay = (d, uri, date = '2026-10-18') => d.rows(uri).filter((e) => e.value.date === date)
+async function twiceLogged(rec = READING) {
+  const w = world({ records: { [TC.number]: { reading: rec, other: rec } } })
+  const d = await w.device().open()
+  const uri = w.uri('number', 'reading')
+  await d.store.logNumber(d.tracker(uri), 1, { note: 'Light Bringer' })
+  await d.store.logNumber(d.tracker(uri), 1, { date: '2026-10-17' })
+  await d.store.logNumber(d.tracker(w.uri('number', 'other')), 1)
+  await d.settle()
+  // Another app, which names its record as any other.
+  const theirs = { $type: TC.entry, tracker: uri, trackerKind: 'number', date: '2026-10-18', value: 1, note: 'Light Bringer', visibility: 'public', createdAt: '2026-10-18T10:18:00.000Z' }
+  w.host.put(TC.entry, '3ktheirs', theirs)
+  const again = async () => {
+    await d.store.refresh()
+    await d.settle()
+  }
+  await again()
+  const own = await deterministicEntryRkey(uri, '2026-10-18')
+  const left = () => w.host.all(TC.entry).filter((r) => r.value.tracker === uri).map((r) => [r.rkey, r.value.date]).sort()
+  return { w, d, uri, own, theirs, again, left, day: () => onDay(d, uri).map((e) => e.rkey).sort() }
+}
+
+check('a day cleared takes every record of it, whichever app wrote it, and nothing else', async () => {
+  for (const [what, clear] of Object.entries({
+    'cleared': (t) => t.d.store.clearDay(t.d.tracker(t.uri)),
+    'un-ticked': (t) => t.d.store.tapToggle(t.d.tracker(t.uri), t.d.rows(t.uri)),
+  })) {
+    const t = await twiceLogged()
+    eq(t.day(), [t.own, '3ktheirs'].sort(), `${what}: two to begin with`)
+    await clear(t)
+    eq(t.day(), [], `${what}: off the screen`)
+    await t.d.settle()
+    await t.again()
+    eq([t.day(), t.left().map(([, date]) => date)], [[], ['2026-10-17']], `${what}: and not back with the next load`)
+    eq(onDay(t.d, t.w.uri('number', 'other')).length, 1, `${what}: another tracker’s day stands`)
+    t.d.close()
+  }
+})
+
+check('…one this app has logged over since, too, which a load would have brought back', async () => {
+  const t = await twiceLogged({ name: 'Water', inputMethod: 'counter', visibility: 'public' })
+  await t.d.store.stepCounter(t.d.tracker(t.uri), 1)
+  eq(t.day(), [t.own], 'one on the screen')
+  eq(t.left().length, 3, 'a log deletes nothing')
+  const gone = await t.d.store.clearDay(t.d.tracker(t.uri))
+  eq(gone.map((e) => e.rkey).sort(), [t.own, '3ktheirs'].sort(), 'and it says what went')
+  await t.d.settle()
+  await t.again()
+  eq([t.day(), t.left().length], [[], 1])
+  // Each goes back as it was.
+  for (const e of gone) await t.d.store.restoreEntry(t.d.tracker(t.uri), e)
+  await t.d.settle()
+  eq(t.w.host.get(TC.entry, '3ktheirs'), t.theirs)
+  eq(t.w.host.get(TC.entry, t.own).value, 2)
+  await t.again()
+  eq(t.day(), [t.own, '3ktheirs'].sort())
+  t.d.close()
+})
+
+check('…and taking back what this app wrote leaves the other app’s, in view again', async () => {
+  const t = await twiceLogged({ name: 'Mood', inputMethod: 'rating', visibility: 'public' })
+  await t.d.store.editDay(t.d.tracker(t.uri), '2026-10-18', 4)
+  eq(t.day(), [t.own])
+  const sent = t.w.host.writes.length
+  await t.d.store.clearDay(t.d.tracker(t.uri), '2026-10-18', { own: true })
+  eq(t.day(), ['3ktheirs'])
+  await t.d.settle()
+  eq(t.w.host.writes.slice(sent).length, 1, 'one delete, and nothing written of the other’s')
+  await t.again()
+  eq([t.day(), t.w.host.get(TC.entry, '3ktheirs')], [['3ktheirs'], t.theirs])
+  t.d.close()
 })
 
 // ==== a launch whose session check is still out =================================

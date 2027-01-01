@@ -17,49 +17,100 @@ import { loadAccountHere } from '../services/friendsService.js'
 import { supabase } from '../services/supabase.js'
 import { getRecordFromPds } from '../utils/didResolver.js'
 import { effectiveProfile } from '../utils/profile.js'
+import { useChallengeBlocks } from './useChallengeBlocks.js'
 import { ownBlockRead } from './useOwnRecords.js'
 
 /** Activity items per page on a profile. */
 export const PROFILE_FEED_PAGE = 30
 
+/**
+ * How long the head waits for the profile they keep in their own account, when
+ * their host is slow, before it goes by Bluesky's alone.
+ */
+export const OWN_PROFILE_MS = 1000
+
 /** How long a page waits for their host to say whether they are here. */
 const HERE_WAIT_MS = 2500
 
-const EMPTY = {
-  profile: null,
-  counts: { followers: 0, following: 0 },
-  supporter: false,
-  feed: [],
-  feedMore: false,
-  publicTrackers: [],
-  followerDids: [],
-  followingDids: [],
-  failed: { counts: false, feed: false, trackers: false, people: false },
+const NO_COUNTS = { followers: 0, following: 0, any: false, supporter: false }
+const NO_FEED = { items: [], more: false }
+const NO_PEOPLE = { followers: [], following: [] }
+const NONE = []
+
+/**
+ * One of a profile's reads, which lands when it does and holds up no other:
+ * `{ value, landed, waiting, failed, change }`. `read(onError)` runs while `on`,
+ * once for each person and each `ask` (what else the answer depends on); `nonce`
+ * asks again for one that failed, or for any with `always`. What is on screen
+ * stays until the new answer is in. `waiting` from the first render, before the
+ * read has begun, so an empty answer is never drawn ahead of it.
+ */
+function usePart(did, { on, ask = '', nonce, always = false, none }, read) {
+  const [state, setState] = useState({ did: null, value: none, landed: false, reading: false, failed: false })
+  const have = useRef(null) // the question last answered
+  useEffect(() => {
+    const question = `${did} ${ask}`
+    if (!on || !did) return undefined
+    if (!always && have.current === question) {
+      // Asked something else and back before that came: what is here answers it.
+      setState((prev) => (prev.reading ? { ...prev, reading: false } : prev))
+      return undefined
+    }
+    let alive = true
+    let failed = false
+    setState((prev) => (prev.did === did ? { ...prev, reading: true } : { did, value: none, landed: false, reading: true, failed: false }))
+    read(() => {
+      failed = true
+    }).then((value) => {
+      if (!alive) return
+      if (!failed) have.current = question
+      // A head read again that brings nothing leaves what it had.
+      setState((prev) => ({ did, value: value ?? prev.value, landed: true, reading: false, failed }))
+    })
+    return () => {
+      alive = false
+    }
+    // `read` is new at each render; what it reads is `did` and `ask`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [did, on, ask, nonce])
+  const change = useCallback((fn) => setState((prev) => (prev.did === did ? { ...prev, value: fn(prev.value) } : prev)), [did])
+  const mine = state.did === did ? state : null
+  return { value: mine ? mine.value : none, landed: !!mine?.landed, waiting: !mine?.landed || mine.reading, failed: !!mine?.failed, change }
 }
 
 /**
  * Someone's public profile: everything a profile page reads about one DID.
  * Salvaged from `UserProfileBody` (data-map §7.2).
  *
- * - Seven reads in parallel when `did` (or `active`) changes: the Bluesky
- *   profile, follow counts, the supporter flag, their first page of public
- *   activity, their public trackers, and their followers and following DIDs.
- *   `actor` (what the opener already knew: `{ handle, displayName, avatar }`)
- *   paints the head until the profile read lands.
- * - Their custom profile record (`app.ethogram.profile`, rkey `self`) is
- *   read off their PDS; yours comes from the store. It wins field by field
- *   over Bluesky (`effective`, from `utils/profile.js#effectiveProfile`).
- * - `loadOlder()` pages their activity by `indexedAt`, dropping repeats. A
+ * - Each part is read on its own and shows as it lands (`waiting` and `failed`
+ *   name them): the head (`profile`), the `counts` with the supporter flag, and
+ *   what `show` names: their `trackers`, and behind them, since it is the next
+ *   tab, the first page of their public activity (`feed`, for 'check-ins'); or
+ *   one list of people ('followers', 'following'), which then is all that is
+ *   read beside the head.
+ * - Nothing of theirs is read from the AppView while `open` is false: the page
+ *   holds it until the block read has answered, and for good where either of
+ *   you blocked the other. Who they are is read at once: a blocked profile
+ *   says whose it is.
+ * - The head is the Bluesky profile under their custom record
+ *   (`app.ethogram.profile`, rkey `self`), read off their PDS (yours comes
+ *   from the store), which wins field by field (`effective`, from
+ *   `utils/profile.js#effectiveProfile`). `actor` (what the opener already
+ *   knew: `{ handle, displayName, avatar }`) paints it until both have
+ *   answered, so a name never lands and then changes; a host that takes longer
+ *   than OWN_PROFILE_MS is not waited for.
+ * - `loadOlder()` reads their activity on from the last item, dropping repeats. A
  *   page that didn't come back keeps `feedMore` and sets `olderFailed`, so
  *   the page can say so and offer it again.
  * - `failed` says which AppView reads came back with an error (`counts`,
  *   `feed`, `trackers`, `people`), which is not the same as nothing to show;
- *   `retry()` reads them all again, and so does coming back online.
- * - The count rules: followers is the larger of the AppView count and the
- *   follower list; following is your local follows for yourself, else the
- *   larger of the count and the list. While the AppView is dark a count is
+ *   `retry()` reads those and the head again, and so does coming back online.
+ * - The count rules: the AppView's figures less the accounts either side of a
+ *   block with you, which the lists they open leave out too, and following is
+ *   your local follows for yourself. While the AppView is dark a count is
  *   not known (`countsKnown`), except your own following count, so a screen
- *   shows "not available yet" rather than a false 0.
+ *   shows "not available yet" rather than a false 0. `anyone` says whether
+ *   anybody follows or is followed at all.
  * - Whether they have ever kept anything of this app's (D-56) is their own
  *   host's word (`friendsService.loadAccountHere`): `here` is true, false,
  *   or null while it hasn't said and when it couldn't (never read as not
@@ -68,98 +119,75 @@ const EMPTY = {
  *   answer still counts. You are always here. `askHere: false` leaves it
  *   unasked (a list of their followers never says it).
  *
- * `active: false` holds the reads (a page not yet shown). Returns `{ isMe,
- * blocked, loading, profile, customProfile, effective, name, handle,
- * avatarUrl, followerCount, followingCount, countsKnown, supporter, feed,
- * feedMore, loadOlder, olderFailed, publicTrackers, followerDids,
- * followingDids, failed, retry, here, hereAsked }`.
+ * Returns `{ isMe, blocked, waiting, profile, customProfile, effective, name,
+ * handle, avatarUrl, followerCount, followingCount, countsKnown, anyone,
+ * supporter, feed, feedMore, loadOlder, olderFailed, publicTrackers,
+ * followerDids, followingDids, failed, retry, here, hereAsked }`.
  */
-export function useUserProfile(did, { actor = null, active = true, askHere = true } = {}) {
+export function useUserProfile(did, { actor = null, open = true, show = 'trackers', askHere = true } = {}) {
   const { session } = useAuth()
   const { graph, profile: myProfile } = useTrackers()
   const viewerDid = session?.did || null
   const isMe = !!did && did === viewerDid
   const blocked = !!did && !isMe && graph.allBlocks.has(did)
+  const { blocked: exclude } = useChallengeBlocks(viewerDid)
+  const people = show === 'followers' || show === 'following' ? show : null
 
-  const [data, setData] = useState(EMPTY)
-  const [loading, setLoading] = useState(false)
-  const [customProfile, setCustomProfile] = useState(null)
   const [olderFailed, setOlderFailed] = useState(false)
   const [nonce, setNonce] = useState(0)
-  const readFor = useRef(null)
 
-  useEffect(() => {
-    if (!active || !did) return undefined
-    let alive = true
-    // A retry of the same person keeps what it has on screen until the reads land.
-    if (readFor.current !== did) setData({ ...EMPTY, profile: actor || null })
-    readFor.current = did
+  const bluesky = usePart(did, { on: true, nonce, always: true, none: null }, () => getProfiles([did], { fresh: nonce > 0 }).then((m) => m.get(did) || null))
+  const own = usePart(did, { on: !isMe, nonce, always: true, none: null }, () =>
+    getRecordFromPds(did, TRACKER_COLLECTIONS.profile, 'self').then(
+      (r) => r?.value || null,
+      () => null,
+    ),
+  )
+  const without = [...exclude].sort()
+  const counts = usePart(did, { on: open && !people, ask: without.join(' '), nonce, none: NO_COUNTS }, (onError) =>
+    Promise.all([loadFollowCounts(did, { without, onError }), loadSupporterSet([did])]).then(([c, supporters]) => ({ ...c, supporter: supporters.has(did) })),
+  )
+  const trackers = usePart(did, { on: open && show === 'trackers', nonce, none: NONE }, (onError) => loadPublicTrackers(did, 30, { onError }))
+  // Their check-ins once the tiles have been answered, so the next tab opens at once.
+  const feed = usePart(did, { on: open && (show === 'check-ins' || (show === 'trackers' && trackers.landed)), nonce, none: NO_FEED }, (onError) =>
+    loadUserFeed({ did, viewerDid, ...ownBlockRead(), limit: PROFILE_FEED_PAGE, onError }).then((items) => ({ items, more: items.length === PROFILE_FEED_PAGE })),
+  )
+  const list = usePart(did, { on: open && !!people, ask: people || '', nonce, none: NO_PEOPLE }, async (onError) => {
+    const load = { followers: () => loadFollowerDids(did, 200, { onError }), following: () => loadFollowingDids(did, { onError }) }
+    const got = { ...NO_PEOPLE, [people]: await load[people]() }
+    // Nobody in it: anyone in the other says the index is there to be believed.
+    const other = people === 'followers' ? 'following' : 'followers'
+    return got[people].length ? got : { ...got, [other]: await load[other]() }
+  })
+
+  const retry = useCallback(() => {
     setOlderFailed(false)
-    setLoading(true)
-    const failed = { counts: false, feed: false, trackers: false, people: false }
-    const heard = (k) => ({
-      onError: () => {
-        failed[k] = true
-      },
-    })
-    Promise.all([
-      getProfiles([did], { fresh: nonce > 0 }),
-      loadFollowCounts(did, heard('counts')),
-      loadSupporterSet([did]),
-      loadUserFeed({ did, viewerDid, ...ownBlockRead(), limit: PROFILE_FEED_PAGE, ...heard('feed') }),
-      loadPublicTrackers(did, 30, heard('trackers')),
-      loadFollowerDids(did, 200, heard('people')),
-      loadFollowingDids(did, heard('people')),
-    ]).then(([profiles, counts, supporters, items, pub, followers, following]) => {
-      if (!alive) return
-      setData({
-        profile: profiles.get(did) || actor || null,
-        counts,
-        supporter: supporters.has(did),
-        feed: items,
-        feedMore: items.length === PROFILE_FEED_PAGE,
-        publicTrackers: pub,
-        followerDids: followers,
-        followingDids: following,
-        failed,
-      })
-      setLoading(false)
-    })
-    return () => {
-      alive = false
-    }
-    // `actor` only seeds the head; a new object for the same person must not refetch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, did, nonce])
-  const retry = useCallback(() => setNonce((n) => n + 1), [])
+    setNonce((n) => n + 1)
+  }, [])
+  const failed = { counts: counts.failed, feed: feed.failed, trackers: trackers.failed, people: list.failed }
   // Back online after a read that failed: read them again.
   const online = useOnline()
-  const anyFailed = Object.values(data.failed).some(Boolean)
+  const anyFailed = Object.values(failed).some(Boolean)
   useEffect(() => {
     if (online !== false && anyFailed) retry()
     // Only the change back to online asks again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online])
 
-  // Yours is in the store (read below, so it paints at once); anyone else's
-  // is read off their PDS.
+  const [slowHost, setSlowHost] = useState(null) // whose own record isn't waited for any longer
   useEffect(() => {
-    if (!active || !did || isMe) return undefined
-    let alive = true
-    setCustomProfile(null)
-    getRecordFromPds(did, TRACKER_COLLECTIONS.profile, 'self')
-      .then((r) => alive && setCustomProfile(r?.value || null))
-      .catch(() => {})
-    return () => {
-      alive = false
-    }
-  }, [active, did, isMe])
-  const custom = isMe ? myProfile?.value || null : customProfile
+    if (!did || isMe) return undefined
+    const t = setTimeout(() => setSlowHost(did), OWN_PROFILE_MS)
+    return () => clearTimeout(t)
+  }, [did, isMe])
+  const headIn = bluesky.landed && (isMe || own.landed || slowHost === did)
+  // Yours is in the store, so it paints at once.
+  const custom = isMe ? myProfile?.value || null : own.value
 
   // Whether they are here, from their own host (D-56). A retry asks again.
   const [here, setHere] = useState({ did: null, is: null })
   useEffect(() => {
-    if (!active || !did || isMe || !askHere) return undefined
+    if (!open || !did || isMe || !askHere) return undefined
     let alive = true
     const giveUp = setTimeout(() => alive && setHere((h) => (h.did === did ? h : { did, is: null })), HERE_WAIT_MS)
     loadAccountHere(did).then((is) => {
@@ -171,18 +199,19 @@ export function useUserProfile(did, { actor = null, active = true, askHere = tru
       alive = false
       clearTimeout(giveUp)
     }
-  }, [active, did, isMe, askHere, nonce])
+  }, [open, did, isMe, askHere, nonce])
 
+  const changeFeed = feed.change
   const loadOlder = useCallback(async () => {
-    const cursor = data.feed[data.feed.length - 1]?.indexedAt
-    if (!cursor || !did) return
+    const last = feed.value.items[feed.value.items.length - 1]
+    if (!last?.indexedAt || !did) return
     let failedPage = false
     const page = await loadUserFeed({
       did,
       viewerDid,
       ...ownBlockRead(),
       limit: PROFILE_FEED_PAGE,
-      before: cursor,
+      before: last,
       onError: () => {
         failedPage = true
       },
@@ -190,13 +219,13 @@ export function useUserProfile(did, { actor = null, active = true, askHere = tru
     // A page that didn't come back keeps Show older, to try it again.
     setOlderFailed(failedPage)
     if (failedPage) return
-    setData((prev) => {
-      const seen = new Set(prev.feed.map((i) => i.id))
-      return { ...prev, feed: [...prev.feed, ...page.filter((i) => !seen.has(i.id))], feedMore: page.length === PROFILE_FEED_PAGE }
+    changeFeed((prev) => {
+      const seen = new Set(prev.items.map((i) => i.id))
+      return { items: [...prev.items, ...page.filter((i) => !seen.has(i.id))], more: page.length === PROFILE_FEED_PAGE }
     })
-  }, [data.feed, did, viewerDid])
+  }, [feed.value.items, changeFeed, did, viewerDid])
 
-  const { profile } = data
+  const profile = (headIn && bluesky.value) || actor || null
   const effective = effectiveProfile(custom, {
     handle: profile?.handle,
     displayName: profile?.displayName,
@@ -209,36 +238,33 @@ export function useUserProfile(did, { actor = null, active = true, askHere = tru
   const handle = profile?.handle || actor?.handle || (isMe ? session?.handle : '') || ''
   const avatarUrl = useAvatarUrl(did, effective.avatarBlob, effective.bskyAvatarUrl)
   const dark = !supabase
-  const followingCount = isMe ? graph.follows.length : Math.max(data.counts.following, data.followingDids.length)
-  const followerCount = Math.max(data.counts.followers, data.followerDids.length)
+  const counted = !dark && counts.landed && !counts.failed
 
   return {
     isMe,
     blocked,
-    loading,
+    waiting: { profile: !headIn || bluesky.waiting, counts: counts.waiting, feed: feed.waiting, trackers: trackers.waiting, people: list.waiting },
     profile,
     customProfile: custom,
     effective,
     name,
     handle,
     avatarUrl,
-    followerCount,
-    followingCount,
-    // Not known until the reads land, so a loading page never prints a false
-    // 0; nor after a read that failed, which answers 0 too.
-    countsKnown: {
-      followers: !dark && !loading && !data.failed.counts && !data.failed.people,
-      following: isMe || (!dark && !loading && !data.failed.counts && !data.failed.people),
-    },
-    supporter: data.supporter,
-    feed: data.feed,
-    feedMore: data.feedMore,
+    followerCount: counts.value.followers,
+    followingCount: isMe ? graph.follows.length : counts.value.following,
+    // Not known until the read lands, so a loading page never prints a false
+    // 0; nor after one that failed, which answers 0 too.
+    countsKnown: { followers: counted, following: isMe || counted },
+    anyone: counts.value.any,
+    supporter: counts.value.supporter,
+    feed: feed.value.items,
+    feedMore: feed.value.more,
     loadOlder,
     olderFailed,
-    publicTrackers: data.publicTrackers,
-    followerDids: data.followerDids,
-    followingDids: data.followingDids,
-    failed: data.failed,
+    publicTrackers: trackers.value,
+    followerDids: list.value.followers,
+    followingDids: list.value.following,
+    failed,
     retry,
     here: isMe ? true : here.did === did ? here.is : null,
     hereAsked: isMe || here.did === did,

@@ -22,7 +22,7 @@
 //   value     the emoji now held ('' for none)
 //   name      the tracker's name, for the suggestions
 //   onPick    (emoji) => void
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { memo, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, Emoji, ResponsiveSheet, SearchField, useRovingRadio } from '../../ui'
 import { EMOJI_CATEGORIES } from '../../constants/emojis.js'
 import { SEARCH_LIMIT, searchEmojis, suggestEmojis } from '../../utils/emojiSearch.js'
@@ -30,10 +30,41 @@ import { EMOJI_SUGGESTIONS, emojiGroupOf, searchNote, suggestedHeading, useEmoji
 import { isTouchDevice } from '../../utils/device.js'
 import s from './EmojiSheet.module.css'
 
+// One emoji. There are hundreds, so a pick or a letter draws only the ones it
+// changes: each keeps its words and `on`, the sheet's one set of handlers.
+const Cell = memo(function Cell({ emoji, i, checked, tabStop, on }) {
+  return (
+    <button
+      ref={(el) => on.hold(i, el)}
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      tabIndex={tabStop ? 0 : -1}
+      className={s.cell}
+      onClick={() => on.pick(emoji)}
+      onDoubleClick={() => on.use(emoji)}
+      onKeyDown={(e) => on.keyDown(e, i)}
+    >
+      <Emoji size={26} spoken>
+        {emoji}
+      </Emoji>
+    </button>
+  )
+})
+
 export default function EmojiSheet({ open, onClose, value = '', name = '', onPick }) {
   const formId = useId()
   const searchRef = useRef(null)
   const cells = useRef([])
+  const drawn = useRef(null)
+  const [on] = useState(() => ({
+    hold: (i, el) => {
+      cells.current[i] = el
+    },
+    pick: (emoji) => setPicked(emoji),
+    use: (emoji) => drawn.current.use(emoji),
+    keyDown: (e, i) => drawn.current.onKeyDown(e, i),
+  }))
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState(() => emojiGroupOf(value))
   const [picked, setPicked] = useState(value)
@@ -48,12 +79,17 @@ export default function EmojiSheet({ open, onClose, value = '', name = '', onPic
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  const searching = query.trim().length > 0
-  const found = useMemo(() => searchEmojis(query, SEARCH_LIMIT), [query])
+  // What the grid is drawn for: the letter shows in the field first, and its
+  // answers as soon as they are drawn. None typed is none at once, so a sheet
+  // opened again never shows the last search.
+  const typed = useDeferredValue(query)
+  const shown = query.trim() ? typed : ''
+  const searching = shown.trim().length > 0
+  const found = useMemo(() => searchEmojis(shown, SEARCH_LIMIT), [shown])
   const suggested = useMemo(() => (searching ? [] : suggestEmojis(name, EMOJI_SUGGESTIONS)), [searching, name])
   const inGroup = useMemo(() => (EMOJI_CATEGORIES.find((c) => c.id === group) || EMOJI_CATEGORIES[0]).emojis.map(([e]) => e), [group])
   const groupLabel = (EMOJI_CATEGORIES.find((c) => c.id === group) || EMOJI_CATEGORIES[0]).label
-  const note = searchNote(query, found)
+  const note = searchNote(shown, found)
   const groupProps = useRovingRadio({
     count: EMOJI_CATEGORIES.length,
     selectedIndex: EMOJI_CATEGORIES.findIndex((c) => c.id === group),
@@ -87,24 +123,7 @@ export default function EmojiSheet({ open, onClose, value = '', name = '', onPic
   }
 
   const cell = (emoji, i) => (
-    <button
-      key={`${i}:${emoji}`}
-      ref={(el) => {
-        cells.current[i] = el
-      }}
-      type="button"
-      role="radio"
-      aria-checked={emoji === picked && i === pickedAt}
-      tabIndex={i === tabStop ? 0 : -1}
-      className={s.cell}
-      onClick={() => setPicked(emoji)}
-      onDoubleClick={() => use(emoji)}
-      onKeyDown={(e) => onKeyDown(e, i)}
-    >
-      <Emoji size={26} spoken>
-        {emoji}
-      </Emoji>
-    </button>
+    <Cell key={`${i}:${emoji}`} emoji={emoji} i={i} checked={emoji === picked && i === pickedAt} tabStop={i === tabStop} on={on} />
   )
 
   function use(emoji = picked) {
@@ -112,6 +131,11 @@ export default function EmojiSheet({ open, onClose, value = '', name = '', onPic
     onPick?.(emoji)
     onClose?.()
   }
+
+  // The cells' handlers, as of the grid that is on screen.
+  useLayoutEffect(() => {
+    drawn.current = { use, onKeyDown }
+  })
 
   return (
     <ResponsiveSheet
@@ -134,9 +158,11 @@ export default function EmojiSheet({ open, onClose, value = '', name = '', onPic
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return
               e.preventDefault()
-              if (!searching) return
-              if (found.emojis.includes(picked)) use()
-              else if (found.emojis.length) setPicked(found.emojis[0])
+              if (!query.trim()) return
+              // The field's own text, which the grid may be a moment behind.
+              const { emojis } = shown === query ? found : searchEmojis(query, SEARCH_LIMIT)
+              if (emojis.includes(picked)) use()
+              else if (emojis.length) setPicked(emojis[0])
             }}
             autoComplete="off"
             enterKeyHint="search"

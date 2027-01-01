@@ -31,6 +31,7 @@
 // Where any of it fails, nothing read that way is kept and the list is walked
 // a page at a time. Never through the backend, which has a session to check
 // and a lock to take for every call.
+// Someone else's entries are read the same way (theirEntries.js, `readInRanges`).
 //
 // Whether a collection has changed can be asked without reading it
 // (`rangeMark`): the host's proofs for its lowest and its highest key say so
@@ -76,12 +77,15 @@ export function readsWhenKnown(known) {
 
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 
+/** Is this a page of the collection that was asked for? */
+export const isPageOf = (data, { repo, collection }) =>
+  Array.isArray(data?.records) &&
+  data.records.every((r) => String(r?.uri).startsWith(`at://${repo}/${collection}/`) && isObject(r.value)) &&
+  (data.cursor == null || typeof data.cursor === 'string')
+
 // Is this the page, or the record, that was asked for?
 const ANSWERS = {
-  [LIST]: (data, { repo, collection }) =>
-    Array.isArray(data?.records) &&
-    data.records.every((r) => String(r?.uri).startsWith(`at://${repo}/${collection}/`) && isObject(r.value)) &&
-    (data.cursor == null || typeof data.cursor === 'string'),
+  [LIST]: isPageOf,
   [GET]: (data, { repo, collection, rkey }) => data?.uri === `at://${repo}/${collection}/${rkey}` && isObject(data.value),
 }
 
@@ -105,6 +109,45 @@ async function ask(pds, method, params, read = asJson) {
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * One collection, newest key first, in ranges: `{ records }`, the whole of
+ * it; `{ records, cursor }`, its first page, to go on from there a page at
+ * a time; or null, to start again that way. `readPage(params)` is a page of it
+ * as its host sent it, or null for anything that isn't one. `cuts(keys)`, given
+ * the first page's, resolves to the keys to start the ranges below, in any
+ * order, asked for only when there is more than a page.
+ */
+export async function readInRanges(readPage, params, cuts) {
+  const first = await readPage(params)
+  if (!first) return null
+  const keys = keysOf(first)
+  const last = keys.at(-1)
+  if (keys.length < params.limit || !goesDown(keys) || first.cursor !== last) return first
+  const starts = [last, ...[...new Set(await cuts(keys))].filter((c) => c < last).sort().reverse()]
+  let whole = true
+  // From below `from` down to `floor`: its rows, the first key it met, and
+  // the first one under the floor (null: the list ended above it).
+  const walk = async (from, floor) => {
+    const range = { records: [], top: undefined, under: null }
+    for (let cursor = from; whole; ) {
+      const page = await readPage({ ...params, cursor })
+      const found = page && keysOf(page)
+      if (!page || !goesDown([cursor, ...found]) || (page.cursor != null && page.cursor !== found.at(-1))) break
+      if (range.top === undefined) range.top = found[0] ?? null
+      const under = found.findIndex((k) => k < floor)
+      range.records.push(...(under < 0 ? page.records : page.records.slice(0, under)))
+      if (under >= 0) return { ...range, under: found[under] }
+      if (!found.length || !page.cursor) return range
+      cursor = page.cursor
+    }
+    whole = false
+    return range
+  }
+  const ranges = await Promise.all(starts.map((from, i) => walk(from, starts[i + 1] ?? '')))
+  if (!whole || ranges.some((r, i) => i > 0 && r.top !== ranges[i - 1].under)) return null
+  return { records: [...first.records, ...ranges.flatMap((r) => r.records)] }
 }
 
 /**
@@ -133,43 +176,8 @@ export function ownRepoReader({ pds, did, proxied, signedIn, sessionStands }) {
     return data ? { data } : viaBackend(params)
   }
 
-  /**
-   * One collection, newest key first, in ranges: `{ records }`, the whole of
-   * it; `{ records, cursor }`, its first page, to go on from there a page at
-   * a time; or null, to start again that way. `cuts()` resolves to the keys
-   * to start the ranges below, in any order, asked for only when there is
-   * more than a page.
-   */
-  const listInRanges = async (params, cuts) => {
-    const first = await straight(LIST, params)
-    if (!first) return null
-    const keys = keysOf(first)
-    const last = keys.at(-1)
-    if (keys.length < params.limit || !goesDown(keys) || first.cursor !== last) return first
-    const starts = [last, ...[...new Set(await cuts())].filter((c) => c < last).sort().reverse()]
-    let whole = true
-    // From below `from` down to `floor`: its rows, the first key it met, and
-    // the first one under the floor (null: the list ended above it).
-    const walk = async (from, floor) => {
-      const range = { records: [], top: undefined, under: null }
-      for (let cursor = from; whole; ) {
-        const page = await straight(LIST, { ...params, cursor })
-        const found = page && keysOf(page)
-        if (!page || !goesDown([cursor, ...found]) || (page.cursor != null && page.cursor !== found.at(-1))) break
-        if (range.top === undefined) range.top = found[0] ?? null
-        const under = found.findIndex((k) => k < floor)
-        range.records.push(...(under < 0 ? page.records : page.records.slice(0, under)))
-        if (under >= 0) return { ...range, under: found[under] }
-        if (!found.length || !page.cursor) return range
-        cursor = page.cursor
-      }
-      whole = false
-      return range
-    }
-    const ranges = await Promise.all(starts.map((from, i) => walk(from, starts[i + 1] ?? '')))
-    if (!whole || ranges.some((r, i) => i > 0 && r.top !== ranges[i - 1].under)) return null
-    return { records: [...first.records, ...ranges.flatMap((r) => r.records)] }
-  }
+  /** One collection of it, whole, in ranges (`readInRanges`). */
+  const listInRanges = (params, cuts) => readInRanges((page) => straight(LIST, page), params, cuts)
 
   /**
    * What the repo holds under `collection` now, without reading it: `{ rev,

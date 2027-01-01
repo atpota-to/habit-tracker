@@ -288,6 +288,34 @@ await check('shareBoard: a chart’s post is its tile’s figure, linking to its
   ok(kept.message === b.message && kept.subject === undefined && !JSON.stringify(kept).includes('at:space'), 'a board in your private space: its public charts alone, the board not named')
 })
 
+await check('shareBoard: Share is offered exactly where there is a post to compose, and asking stops at the first chart that may go', () => {
+  const weekly = st.dashboards.find((d) => d.value.title === 'Weekly review')
+  const on = (t) => st.widgets.find((w) => w.value.dashboard === weekly.uri && w.value.tracker === t.uri)
+  const gone = { ...on(run), value: { ...on(run).value, tracker: `${run.uri}x` } }
+  const all = { dashboard: weekly, widgets: st.widgets, trackers: st.trackers, entriesByTracker: st.entriesByTracker }
+  const boards = {
+    'the board': [all, true],
+    'no board': [{}, false],
+    'one in a space, its public charts': [{ ...all, dashboard: { ...weekly, space: SPACE } }, true],
+    'one with no charts': [{ ...all, widgets: [] }, false],
+    'off your profile only': [{ ...all, widgets: [on(mood)] }, false],
+    'off your profile, then public': [{ ...all, widgets: [on(mood), on(run)] }, true],
+    'a tracker that is gone': [{ ...all, widgets: [gone] }, false],
+  }
+  for (const [name, [args, want]] of Object.entries(boards)) {
+    eq(B.canShareBoard(args), want, name)
+    eq(!!B.boardSharePayload({ ...args, session }), want, `${name}: and the post says the same`)
+  }
+  // One public chart, then a hundred more: nothing of their entries is read.
+  let read = 0
+  const seen = new Proxy(st.entriesByTracker[run.uri], { get: (rows, k) => (read++, rows[k]) })
+  const rest = Array.from({ length: 100 }, (_, i) => ({ ...on(run), uri: `${on(run).uri}${i}`, value: { ...on(run).value, tracker: `${run.uri}${i}` } }))
+  const more = rest.map((w) => ({ ...run, uri: w.value.tracker }))
+  const entriesByTracker = { ...st.entriesByTracker, ...Object.fromEntries(more.map((t) => [t.uri, seen])) }
+  ok(B.canShareBoard({ dashboard: weekly, widgets: [on(run), ...rest], trackers: [...st.trackers, ...more], entriesByTracker }), 'a board of a hundred and one')
+  eq(read, 0, 'the others are left alone')
+})
+
 /* ------------------------------------------------- auto-share: the figure */
 
 await check('shareLog: a weekly summed goal posts its week, never the all-time total', () => {
