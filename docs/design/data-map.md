@@ -3041,10 +3041,15 @@ viewer DID. What makes it work:
   space, enabled })` → `{ entries, status, busy, retry }`, status `idle`,
   `loading`, `ready`, `offline`, `failed` or `partial`. A public tracker's
   `…entry` records come off the owner's PDS with a plain fetch
-  (`utils/didResolver.js#fromTheirHost`, `listRecordsFromPds`, 100 a
-  page), every page (a number entry's rkey is a hash, so no page order is
-  date order), kept when `value.tracker` is the tracker; past 100 pages it
-  stops at `partial` rather than work a figure out of part of the history.
+  (`services/theirEntries.js#loadTheirEntries`, over
+  `utils/didResolver.js#fromTheirHost`): the whole collection (a number
+  entry's rkey is a hash, so no page order is date order), in ranges side by
+  side as your own are (`ownRepo.js#readInRanges`, §3.1), else 100 a page;
+  past about 100 pages it stops at `partial` rather than work a figure out of
+  part of the history. What came back is every tracker's, and is kept in
+  memory for the last person read: their next tracker, or the same one again,
+  has its entries from the first render, asks nothing within a minute of the
+  read, and after that reads again behind.
   One in a space reads that member's repo through the backend's space
   credential (`POST /spaces/read`, `spaceService#readAcrossMembers`; a
   member's server that didn't answer is `partial`), and signed out stays

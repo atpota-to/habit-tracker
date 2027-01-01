@@ -48,6 +48,9 @@
  *     where a host's cursors aren't its keys: every row once, whatever it
  *     says. A load asks beside that whether the session
  *     still stands; the same answer again draws nothing
+ *   services/theirEntries.js, hooks/useRemoteEntries.js   someone else's
+ *     entries are read in the same ranges, whole or not at all, and kept for
+ *     their next tracker
  *   utils/images.js   no picked file goes up as it is: every one is drawn
  *     again, in the format that keeps it, under the cap; a face is made small
  *   screens/library/Cover.jsx, utils/bskyPictures.js   a cover in a list is the
@@ -2420,6 +2423,144 @@ await check('…and check-ins the same way, cut by each check-in and its age; wi
       const list = await ends(T.loadCheckinRecords(agent, ME, { setup: given() }), what, 20_000)
       eq([list.length, new Set(list.map((r) => r.rkey)).size, list[0].value.date, list.at(-1).value.date, most > 1], [rows.length, rows.length, day(419), day(0), ranged], what)
     })
+  }
+})
+
+await check('someone else’s tracker: their whole history in ranges, kept for their next one, and never part of it for a figure', async () => {
+  const RUN = `at://${MIRA}/${NS}.number/run`
+  const READ = `at://${MIRA}/${NS}.number/read`
+  const rows = MANY.map((r, i) => ({ ...r, uri: r.uri.replace(ME, MIRA), value: { ...r.value, tracker: i % 3 ? RUN : READ } }))
+  const key = (r) => r.uri.split('/').pop()
+  const inKeys = (list) => [...list].sort((a, b) => (a.uri < b.uri ? 1 : -1))
+  const theirs = (uri) => inKeys(rows).filter((r) => r.value.tracker === uri).map(key)
+  const listed = (q, list = rows) => {
+    const page = inKeys(list).filter((r) => !q.cursor || key(r) < q.cursor).slice(0, 100)
+    return json({ records: page, ...(page.length ? { cursor: key(page.at(-1)) } : {}) })
+  }
+  const saved = { fetch: globalThis.fetch, now: Date.now }
+  let host = listed
+  let asked = []
+  let out = 0
+  let most = 0
+  let now = saved.now()
+  globalThis.fetch = async (url) => {
+    const u = new URL(url)
+    if (u.origin === 'https://plc.directory') return json({ id: MIRA, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: HOST }] })
+    const q = Object.fromEntries(u.searchParams)
+    eq([u.origin, u.pathname, q.repo, q.collection], [HOST, '/xrpc/com.atproto.repo.listRecords', MIRA, `${NS}.entry`])
+    asked.push(q.cursor || '')
+    most = Math.max(most, ++out)
+    await tick(1)
+    out--
+    return host(q)
+  }
+  const fresh = async () => {
+    asked = []
+    most = 0
+    const world = (globalThis.__world = { sync: { online: true }, store: {}, supabase: null })
+    const M = await load({ E: 'src/hooks/useRemoteEntries.js', React: 'react' }, { ...HOOKED, 'syncStore.js': 'export const useOnline = () => globalThis.__world.sync.online', 'useSignedOut.js': 'export const useSignedOut = () => false', 'spaceService.js': 'export const readAcrossMembers = async () => ({ records: [] })' })
+    const open = (uri, opts) => {
+      const frames = []
+      const h = M.React.renderHook(() => (frames.push(M.E.useRemoteEntries(MIRA, uri, opts)), frames.at(-1)))
+      h.render()
+      return Object.assign(h, { frames })
+    }
+    return { world, open }
+  }
+  const lands = async (h) => {
+    const until = saved.now() + 10_000
+    while ((h.result.status === 'loading' || h.result.busy) && saved.now() < until) await tick(5)
+    return [h.result.status, h.result.entries.length]
+  }
+  const plain = Math.ceil(rows.length / 100) + 1
+  try {
+    Date.now = () => now
+    const { world, open } = await fresh()
+    const shut = open(RUN, { enabled: false })
+    await tick()
+    eq([shut.result.status, asked.length], ['idle', 0], 'nothing until the page says so')
+    const h = open(RUN)
+    eq(h.frames[0].status, 'loading')
+    await lands(h)
+    eq([h.result.status, JSON.stringify(h.result.entries.map((e) => e.rkey)) === JSON.stringify(theirs(RUN))], ['ready', true], 'every one, once, in order')
+    ok(most > 5 && asked.length <= plain + 12, `${most} at once, ${asked.length} questions for ${plain}`)
+    // A short history is cut in fewer places: no more questions than it is worth.
+    const few = await fresh()
+    const some = rows.filter((_, i) => i % 7 === 0)
+    host = (q) => listed(q, some)
+    eq((await lands(few.open(RUN)))[0], 'ready')
+    ok(most > 2 && asked.length <= Math.ceil(some.length / 100) + 6, `${some.length} entries, ${asked.length} questions, ${most} at once`)
+    host = listed
+    // Another of their trackers, and this one again: there from the first render.
+    asked = []
+    const other = open(READ)
+    await tick()
+    eq([other.frames[0].status, JSON.stringify(other.result.entries.map((e) => e.rkey)) === JSON.stringify(theirs(READ)), asked.length], ['ready', true, 0], 'nothing asked within the minute')
+    eq([open(`${RUN}x`).result.status, asked.length], ['ready', 0], 'a tracker with no entries has none')
+    now += 61_000
+    const again = open(RUN)
+    eq([again.frames[0].status, again.frames[0].entries === h.result.entries], ['ready', true])
+    while (out || asked.length < plain) await tick(5)
+    await tick(5)
+    ok(again.result.entries === h.result.entries, 'read again behind: nothing new, so nothing drawn again')
+    const added = { uri: `at://${MIRA}/${NS}.entry/zzzzzzzzzzzzz`, cid: BLOCK, value: { tracker: RUN, date: '2026-10-02' } }
+    now += 61_000
+    host = (q) => listed(q, [...rows, added])
+    open(RUN)
+    const before = theirs(RUN).length
+    const late = open(RUN)
+    for (let i = 0; i < 400 && late.result.entries.length === before; i++) await tick(5)
+    eq([late.result.entries.length, late.result.entries.at(-1).rkey], [before + 1, 'zzzzzzzzzzzzz'], 'and a new one shows')
+    // Offline it is what was read; a read that fails behind leaves it.
+    now += 61_000
+    world.sync = { online: false }
+    eq(open(READ).result.status, 'ready')
+    world.sync = { online: true }
+    host = () => page('<h1>503</h1>', 503)
+    const down = open(READ)
+    await tick(60)
+    eq(await lands(down), ['ready', theirs(READ).length])
+
+    // Nothing was ever read: it says so, and a Try again asks.
+    const cold = await fresh()
+    const failed = cold.open(RUN)
+    eq(await lands(failed), ['failed', 0])
+    host = (q) => (asked.length === 9 ? page('<h1>503</h1>', 503) : listed(q))
+    asked = []
+    failed.result.retry()
+    await tick()
+    eq(await lands(failed), ['ready', theirs(RUN).length], 'a range that stopped half way: walked a page at a time')
+    ok(asked.length > plain, `${asked.length}`)
+    // And one whose host stops for good is none of it, never the part that came.
+    const half = await fresh()
+    host = (q) => (asked.length > 9 ? page('<h1>503</h1>', 503) : listed(q))
+    const part = half.open(RUN)
+    eq(await lands(part), ['failed', 0])
+    eq(part.result.entries, [])
+    // An answer with no list in it isn't an empty history.
+    const odd = await fresh()
+    host = () => json({})
+    eq(await lands(odd.open(RUN)), ['failed', 0])
+    // A host whose cursors aren't its keys.
+    const numbered = await fresh()
+    host = (q) => {
+      const at = Number((q.cursor || 'n0').slice(1))
+      return Number.isInteger(at) ? json({ records: rows.slice(at, at + 100), ...(at + 100 < rows.length ? { cursor: `n${at + 100}` } : {}) }) : json({ records: [] })
+    }
+    eq([await lands(numbered.open(RUN)), most], [['ready', theirs(RUN).length], 1])
+    // One too long to read whole, or that never ends: said, in about the questions a walk of it took.
+    const endless = await fresh()
+    let n = 0
+    host = (q) => {
+      const from = q.cursor || 'zzzzzzzzzzzzz'
+      const records = Array.from({ length: 100 }, (_, i) => ({ uri: `at://${MIRA}/${NS}.entry/${from.slice(0, 1)}${String(1e12 - ++n * 1000 - i).padStart(12, '0')}`, cid: BLOCK, value: { tracker: RUN, date: '2026-10-01' } }))
+      return json({ records, cursor: key(records.at(-1)) })
+    }
+    eq(await lands(endless.open(RUN)), ['partial', 0])
+    ok(asked.length <= 125, `${asked.length} questions`)
+  } finally {
+    globalThis.fetch = saved.fetch
+    Date.now = saved.now
   }
 })
 
