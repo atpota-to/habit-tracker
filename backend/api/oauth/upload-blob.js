@@ -2,7 +2,12 @@
  * OAuth Blob Upload Endpoint
  * Handles binary blob uploads (images, etc.) through the backend proxy.
  *
- * The frontend sends the blob as base64 in JSON, and we forward it to the PDS.
+ * The web app sends the picture itself as the request's body, its type the
+ * Content-Type, and we forward it to the PDS. JSON with the picture in base64,
+ * `{ blob, encoding }`, is taken too: a web page from before sends that, and
+ * the iOS app does. An answer about a picture sent as itself says so
+ * (`form: 'bytes'`), and one that doesn't has the app send the JSON
+ * (oauth-client-backend.js#uploadBlob).
  */
 
 const oauthClient = require('../../lib/oauth-client');
@@ -10,6 +15,39 @@ const scopes = require('../../lib/scopes');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { statusOf } = require('../../lib/xrpc-status');
 const { Agent } = require('@atproto/api');
+
+// As much of a picture as the JSON form can carry: Vercel takes 4.5 MB of a
+// request, and base64 is a third longer than what it holds.
+const MOST_BYTES = 3375000;
+
+/**
+ * The picture that is a request's body, or null for one over MOST_BYTES, read
+ * no further than that. Empty when it can't be read: the app then sends the
+ * JSON, where an error would have it believe the picture itself was refused.
+ */
+async function pictureIn(req) {
+  if (Number(req.headers['content-length']) > MOST_BYTES) return null;
+  const chunks = [];
+  let size = 0;
+  try {
+    // @vercel/node's helpers read a request before we see it and put the body
+    // back behind read(), so the stream itself is already at its end.
+    const body = req.readableEnded
+      ? [req.read() || Buffer.alloc(0)]
+      // Stopped short, the request is left as it is: closed, it would take the
+      // answer with it.
+      : req.iterator({ destroyOnReturn: false });
+    for await (const chunk of body) {
+      size += chunk.length;
+      if (size > MOST_BYTES) return null;
+      chunks.push(chunk);
+    }
+  } catch (error) {
+    console.warn('⚠️ [UploadBlob] The picture could not be read:', error.message);
+    return Buffer.alloc(0);
+  }
+  return Buffer.concat(chunks);
+}
 
 module.exports = async (req, res) => {
   // Handle CORS preflight
@@ -32,6 +70,9 @@ module.exports = async (req, res) => {
   // Set CORS headers for actual request
   res.setHeader('Access-Control-Allow-Origin', '*');
 
+  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const asBytes = type.startsWith('image/');
+
   try {
     // Get session token from Authorization header
     const authHeader = req.headers.authorization;
@@ -53,9 +94,20 @@ module.exports = async (req, res) => {
       });
     }
 
-    // Get blob data from request body
-    const { blob, encoding } = req.body;
+    // Get blob data from request body. An image type isn't one the runtime
+    // parses (`req.body` is undefined), so that one is read off the request.
+    const picture = asBytes ? await pictureIn(req) : undefined;
+    const { blob, encoding } = asBytes ? { blob: picture?.length, encoding: type } : req.body;
 
+    if (picture === null) {
+      return res.status(413).json({
+        success: false,
+        error: 'The picture is too large',
+        form: 'bytes'
+      });
+    }
+
+    // Nothing came of a picture: no `form`, so the app sends it the other way.
     if (!blob) {
       return res.status(400).json({
         success: false,
@@ -96,7 +148,7 @@ module.exports = async (req, res) => {
     const agent = new Agent(oauthSession);
 
     // Convert base64 blob to Uint8Array
-    const blobBuffer = Buffer.from(blob, 'base64');
+    const blobBuffer = picture || Buffer.from(blob, 'base64');
     const uint8Array = new Uint8Array(blobBuffer);
 
     // Upload the blob using the agent, retrying transient 5xx failures.
@@ -160,7 +212,8 @@ module.exports = async (req, res) => {
 
     res.status(status || 500).json({
       success: false,
-      error: error.message
+      error: error.message,
+      ...(asBytes ? { form: 'bytes' } : {})
     });
   }
 };

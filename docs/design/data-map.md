@@ -143,7 +143,8 @@ com.atproto.space.{createRecord, putRecord, deleteRecord, getRecord, listRecords
                    createSpace, updateSpace, deleteSpace, getSpace}
 com.atproto.memberspace.{putMembers, removeMembers, listMembers}
 app.bsky.actor.getProfile          (unused)
-uploadBlob(bytes, { encoding })    POST /oauth/upload-blob, NET
+uploadBlob(bytes, { encoding })    POST /oauth/upload-blob, NET: a picture as the body itself,
+                                   in base64 in JSON where the backend can't read that
 ownReads()                         what one load reads your own public repo with (§3.1);
                                    through `services/ownRepo.js#ownReads(agent)`, never a screen
 ```
@@ -252,7 +253,7 @@ saved: the dropped-write toast then counts it out (§2.1).
 | `useCelebration()` (`state/celebrationStore.js`) | `{ pending, held, retracted }` | `celebrate({ title, kind })` → id, `retractCelebration(id)` (a completion taken back: dropped if not said yet, else its toast comes down), `clearCelebration()`, `holdCelebrations()` → release (the check-in's cards hold them; they are said once the last hold goes), `useCelebrationsHeld()` |
 | `useOnboarding()`, `openOnboarding()`, `closeOnboarding()` | `{ open }` | manual replay latch |
 | `useIsMobile()` | bool | `(max-width: 999px)`: the spec's 1000px breakpoint |
-| `useResolvedDid(actor)` | DID \| null | PDS when `actor` is a handle; null while resolving or on failure |
+| `useResolvedDid(actor)` | DID \| null | PDS when `actor` is a handle; null while resolving or on failure, which a lookup with no answer in ten seconds is |
 | `useRecordUri()` | at-uri \| null | from `/profile/:actor/:nsid/:rkey` or `/space/:authority/:type/:skey/:did/:nsid/:rkey` params. `useRecordUriState()` → `{ uri, status, retry }` adds why there is none yet (`ready`, `resolving`, `missing`, `offline`, `failed`, from `useResolvedActor`) |
 | `useAvatarUrl(did, blob, fallback)` | URL | NET (`utils/images.js#resolveImageUrl`, cached per DID); nothing is read where `fallback` already shows that blob, as a picture imported from Bluesky does (`utils/bskyPictures.js#showsBlob`), unless that address didn't draw this session (`utils/undrawnPictures.js`, told by `ui/usePicture.js`) |
 | `useWakeLock(active)` | | keeps the screen on (a live match: `screens/tracker/game/GameParts.jsx`) |
@@ -496,6 +497,19 @@ waiting sends them at once, as one back online does. A sign-in that ended
 (`FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING`) or that doesn't cover the
 app's own records (`SCOPE_MISSING`, `base`) sets none, and a sign-out, a switch
 of account and a deletion clear it.
+
+A long run of plain writes goes in one `applyWrites`, at most 200 of them and
+100 KB (`state/outboxBatch.js`, `trackerStore#sendTogether`): the entries of a
+deleted tracker, and the days an import brought in that it had seen nothing of
+(`fresh` on the op). Only ten or more in a row, public entries all, each still
+queued as the pass read it and none with a private part behind it; anything else
+goes one at a time. Anything but a plain yes from the host (refused, lost, not an
+answer to each) and the pass goes on with each of them alone, as if it had been
+sent once before without an answer, so it ends as it would have. It takes every
+record's turn first (`utils/tabTurn.js#takeTurns`), as each would alone, and looks
+at the queue after that. A 429 ends the pass as it always does. With less than a
+tenth of the host's limit left (half, for an import: a create counts for three
+where a put counts for two) the rest of the pass goes one at a time.
 
 **The snapshot** (`state/deviceCopy.js`) is what the app paints at launch and
 all it has offline: the store's own slices, private parts included, on this
@@ -981,7 +995,8 @@ splits:
   (`newerGoesAgain`). Only one tab sends a record's writes at a time: the drain
   takes its turn (`utils/tabTurn.js#takeTurn`, `tracker-write::<op key>`, over the
   Web Locks API) before that look at the queue and ends it with the answer; one
-  waited for 35 s is taken, since a frozen tab may never end its own. An entry (or folder)
+  waited for 35 s is taken, with every other its tab kept, since a frozen tab may
+  never end its own. An entry (or folder)
   write refused for good decides that rkey's
   live part op before the refused op leaves the outbox (`partDecision`):
   the versions tagged at or after its `since` (or with a write this tab
@@ -1395,9 +1410,12 @@ page and a group's page read `utils/spacesView.js`.
 `initGroups(oauthClient, did)` (`app/effects/useBoot.js`, after the
 session's answer and the Spaces probe; `status: 'off'` with `reason: 'backend' | 'pds'` where they can't
 work), `resetGroups({ forgetCache })`, `refreshGroups()` (your groups and
-invites; makes your inbox once), `resolveGroupRef(handleOrDid)`,
+invites; makes your inbox once), `rereadGroups()` (the same for Groups as it
+opens, unless they came within the last five seconds, as they have where a
+launch opens there), `resolveGroupRef(handleOrDid)`,
 `loadGroup(did, { force })`, `loadProfile`, `loadRoster`, `loadMembers`,
-`loadSession(did)` → `{ signedIn, scope }`.
+`loadSession(did)` → `{ signedIn, scope }` (one question for all who ask at
+once: a launch does, and the group's page it may open on).
 
 A group is read in two parts. `loadRoster` is what the group wrote in its
 members space (roles, memberships, the space index, rules) and your own
@@ -1458,7 +1476,8 @@ can (D-50); a public one moves there whole when a private tracker is put on it
 `utils/charts.js`; the boards, their charts and the chart sheet's draft:
 `utils/dashboard.js` (`widgetTile`, `goalRate`, `boardOptions`,
 `draftFields`; `widgetTile` prints a workout's moving time as a duration,
-through `workout.js#isMovingField` and `#movingUnitSeconds`);
+through `workout.js#isMovingField` and `#movingUnitSeconds`), worked out
+once a chart for the board by `hooks/useChartModels.js`;
 which board a link names: `hooks/useDashboardBoard.js` (§6.5).
 Chartable substrates:
 number, time, list, dataset; not in a space.
@@ -1536,7 +1555,8 @@ here over the network, never the outbox or the snapshot (rule 16).
 The sheet runs through `hooks/useLibrarySheet.js` (the tracker, its record,
 `useWriteAccess` over the library's collections, `run(plan, toast)`, the
 overlay held busy while it saves) and `hooks/useCatalogSearch.js` (350 ms
-debounce, aborted when the words change). Screens: `screens/library/`
+debounce, aborted when the words change; it runs on under the form, so Back
+has its results). Screens: `screens/library/`
 (rule 16); the overlay `library` (`app/overlays.js#openLibrarySheet(trackerUri,
 { uri, film })`); the page's `LibraryParts` in `TrackerBody.jsx`; the
 foot's and a row's Add or Log (`trackerPage.js#mainAction`'s `library`,
@@ -1585,28 +1605,38 @@ the two URL helpers.
 Every read but `loadRelationship` and `loadSupporterSet` takes an optional
 `onError` (in its options object): a read that failed still answers empty
 and `onError` hears it, so a screen can tell "couldn't load" from "nothing
-yet". The feeds and `loadEngagement` read the blocks first, with
-`blockedDids` and `localOutgoing` from `ownBlockRead()` (§1.3); a block read
-that failed fails the read it guards, since it can't say whom to leave out.
+yet". The feeds and `loadEngagement` read the blocks beside their own rows,
+with `blockedDids` and `localOutgoing` from `ownBlockRead()` (§1.3), and give
+nothing back, nor ask anything about the rows, until the blocks have answered;
+a block read that failed fails the read it guards, since it can't say whom to
+leave out. The blocks are kept in memory for two minutes (`blocks`,
+`utils/blockMemory.js`), one answer for every screen, feed, thread and
+Notifications; `again: true` (a Try again, a pull) asks whatever is held, and a
+failure is never held.
 
 | Call | Returns | Dark |
 |---|---|---|
-| `loadGlobalFeed({ viewerDid, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `FeedItem[]`, public ones of public trackers (all three feeds read `trackerapp_feed_entries`, `sql/033`), non-backfill, newest `indexed_at` first, blocked authors removed | `[]` |
-| `loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `{ items, followingCount }` (pass `graph.follows`) | `{ items: [], followingCount: followees.length }` |
-| `loadUserFeed({ did, viewerDid, blockedDids, localOutgoing, limit = 30, before, onError })` | `FeedItem[]` (`[]` if blocked either way) | `[]` |
-| `loadEngagement(subjectUri, viewerDid, blockedDids, { localOutgoing, onError })` | `{ likeCount, likedByMe, comments: [{ uri, did, handle, text, createdAt }] }` | zeros |
+| `loadGlobalFeed({ viewerDid, blockedDids = [], localOutgoing, limit = 40, before = null, again, onError })` | `FeedItem[]`, public ones of public trackers (all three feeds read `trackerapp_feed_entries`, `sql/033`), non-backfill, newest `indexed_at` first (then by address, so several indexed in one moment have an order), blocked authors removed | `[]` |
+| `loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing, limit = 40, before = null, again, strip, onError })` | `{ items, followingCount }` (pass `graph.follows`; `strip`, Home's: no likes, replies or supporters) | `{ items: [], followingCount: followees.length }` |
+| `loadUserFeed({ did, viewerDid, blockedDids, localOutgoing, limit = 30, before, again, onError })` | `FeedItem[]` (`[]` if blocked either way) | `[]` |
+| `loadEngagement(subjectUri, viewerDid, blockedDids, { localOutgoing, again, onError })` | `{ likeCount, likedByMe, comments: [{ uri, did, handle, text, createdAt }] }` | zeros |
+| `loadEngagementCounts(uris, viewerDid, blockedDids, { localOutgoing, onError })` | `Map(uri → { likeCount, likedByMe, commentCount })`, all of them in one read of the likes and one of the replies (`hooks/useFriendsCounts.js`) | a `Map` of zeros; `null` when a read failed |
 | `beginEngagement(uri, viewerDid, blocks)`, `readEngagement(uri, viewerDid, blocks, { again })` | the same read begun by a page while its record is still being read (returns what lets go of it), and its answer, with `failed` (§6.9) | nothing begun; zeros |
 | `loadRelationship(viewerDid, ownerDid)` | `{ viewerFollowsOwner, ownerFollowsViewer }` (bool \| null) | both null (deny) |
-| `loadFollowCounts(did, { onError })` | `{ followers, following }` | `{ 0, 0 }`: show "Not available yet" rather than a false 0 |
+| `loadRecentEntries({ did, since, viewerDid, blockedDids, localOutgoing, onError })` | `{ items, partial }`: their public entries back past `since`, newest first, a hundred at a time, with only what a tile draws (no names, likes, replies or pictures) | `{ items: [], partial: false }` |
+| `loadFollowCounts(did, { without, onError })` | `{ followers, following, any }`: nobody in `without` counted (the accounts either side of a block with you); `any` whether there was anybody before that | `{ 0, 0, false }`: show "Not available yet" rather than a false 0 |
 | `loadFollowerDids(did, limit = 200, { onError })`, `loadFollowingDids(did, { onError })` | DID[] | `[]` |
 | `loadPublicTrackers(did, limit = 30, { onError })` | discovery rows (§3.15) | `[]` |
 | `loadSupporterSet(dids)` | `Set<did>` | empty Set |
-| `loadBlockEdges(viewerDid, { onError })` | `{ outgoing, incoming }`, Sets of DIDs (who you blocked, who blocked you) | both empty |
-| `loadBlockExclusion(viewerDid, extra = [], { localOutgoing = false, onError })` | `Set<did>` (blocks both ways; with `localOutgoing` only who blocked you, since your own come from the store and an Unblock must count at once; until the store's blocks are known the AppView's outgoing rows count too). `hooks/useChallengeBlocks(viewerDid)` is the cached both-ways set screens use; `useBlockedBy(viewerDid, owner)` → `{ known, blocked, iBlocked, failed, busy, retry }` is one account's side of it (`blocked`: they blocked you; `iBlocked`: the AppView's row of your block, counted only while the store's aren't known; `busy` while the read runs, a Try again after a failure included). A screen about someone else (their profile and its people lists, their tracker, their check-in) shows nothing of theirs until `known`, and fails closed when `failed` (owner, 2026-10-20) | `Set(extra)` |
+| `blocks.read(half, viewerDid, { again })`, `blocks.now(…)`, `blocks.last(…)`, `blocks.unblocked(did)` | a Set of DIDs: who blocked you (`'incoming'`) or whom you blocked (`'outgoing'`). `read` rejects when it couldn't be read; `now` is what is held, or null; `last` the same whatever its age; an Unblock calls `unblocked`, so the AppView's row of it stops counting at once | an empty Set |
+| `keepFollowing(key, items)`, `keptFollowing(key)` | the last first page of Following read, `{ items, at }`, in memory; null for another viewer, or other follows or blocks (`hooks/useFeed`) | |
+| `forgetPeople()` | forgets what was read of other people: a sign-out, an account leaving this device | |
+| `loadBlockExclusion(viewerDid, extra = [], { localOutgoing = false, again, onError })` | `Set<did>` (blocks both ways; with `localOutgoing` only who blocked you, since your own come from the store and an Unblock must count at once; until the store's blocks are known the AppView's outgoing rows count too). `hooks/useChallengeBlocks(viewerDid)` → `{ blocked, known, failed, busy, retry }` is that set for a list of people from the index, which names nobody until `known` and hasn't loaded when `failed`; `useBlockedBy(viewerDid, owner)` → `{ known, blocked, iBlocked, failed, busy, retry }` is one account's side of it (`blocked`: they blocked you; `iBlocked`: the AppView's row of your block, counted only while the store's aren't known; `busy` while the read runs, a Try again after a failure included). A screen about someone else (their profile and its people lists, their tracker, their check-in) shows nothing of theirs until `known`, and fails closed when `failed` (owner, 2026-10-20) | `Set(extra)` |
 | `FEED_SUBJECT_COLLECTION` | `TRACKER_COLLECTIONS.entry` | |
 
-Paging: page size N; `hasMore = page.length === N`; next
-`before = items.at(-1).indexedAt`; dedupe appended items by `id`. Always pass
+Paging: page size N; `hasMore = page.length >= N`; next
+`before = items.at(-1)`, the last item itself (its `indexedAt` and `uri` are
+the cursor); dedupe appended items by `id`. Always pass
 `...ownBlockRead()` (the store's blocks, and whether they are the whole of
 them). A long list goes in several reads: the Following feed asks 150
 followees at a time and takes the newest of all, and a page that leaves out
@@ -1618,7 +1648,7 @@ AppView without them, from this app's own tables.
 ### 3.3 `services/levelingService.js` (AV)
 
 `loadLevel(did, { onError })` → `{ did, handle, xp, equippedBadge } | null`;
-`loadLevels(dids)` → `Map`; `loadLeaderboard({ limit = 50, onError })` →
+`loadLeaderboard({ limit = 50, onError })` →
 level rows by XP (xp > 0 only), dark `[]`. Join names with `getProfiles`.
 Paging is client-side over the 50.
 
@@ -1925,10 +1955,10 @@ and the cold activity mapper `feedItemFromRecords`):
 
 ```js
 { id, uri /* entry at-uri = like and reply subject */, actorDid, actorHandle, actorName, actorAvatar,
-  actorXp, actorFlair, actorSupporter, trackerUri, engagement /* null = everyone (the tracker sets none) */,
+  actorSupporter, trackerUri, engagement /* null = everyone (the tracker sets none) */,
   substrate, inputMethod, fieldSchema, fields, name, icon, color, unit, scale, dimension?, unitOverride?, precision? /* a measured amount's, D-24, D-54 */,
   goal, rating /* the tracker's, from its record */, date, value,
-  title, note, choice, startedAt, endedAt, images, createdAt, indexedAt /* cursor */,
+  title, note, choice, startedAt, endedAt, images, createdAt, indexedAt /* with uri, the cursor */,
   likeCount, likedByMe, commentCount,
   route? /* a workout's PUBLIC route's polyline only (P8.6): fieldPrivacy.js#broadcastRoute over the entry's record */ }
 // myFeedItems adds: result, type ('entry'|'milestone'), rkey, total, mine: true, tracker, entry
@@ -3117,10 +3147,15 @@ viewer DID. What makes it work:
   space, enabled })` → `{ entries, status, busy, retry }`, status `idle`,
   `loading`, `ready`, `offline`, `failed` or `partial`. A public tracker's
   `…entry` records come off the owner's PDS with a plain fetch
-  (`utils/didResolver.js#fromTheirHost`, `listRecordsFromPds`, 100 a
-  page), every page (a number entry's rkey is a hash, so no page order is
-  date order), kept when `value.tracker` is the tracker; past 100 pages it
-  stops at `partial` rather than work a figure out of part of the history.
+  (`services/theirEntries.js#loadTheirEntries`, over
+  `utils/didResolver.js#fromTheirHost`): the whole collection (a number
+  entry's rkey is a hash, so no page order is date order), in ranges side by
+  side as your own are (`ownRepo.js#readInRanges`, §3.1), else 100 a page;
+  past about 100 pages it stops at `partial` rather than work a figure out of
+  part of the history. What came back is every tracker's, and is kept in
+  memory for the last person read: their next tracker, or the same one again,
+  has its entries from the first render, asks nothing within a minute of the
+  read, and after that reads again behind.
   One in a space reads that member's repo through the backend's space
   credential (`POST /spaces/read`, `spaceService#readAcrossMembers`; a
   member's server that didn't answer is `partial`), and signed out stays
@@ -3181,7 +3216,7 @@ viewer makes too, with no viewer DID.
 | A new week's readings | `homeModel.newWeekReadings` | OFF |
 | Next morning: last night's check-in open until noon (D1b), or Let it go | `utils/checkin.js#catchUpFor`, `utils/homeLetGo.js`, `checkinDevice.setLetGo` | OFF |
 | Week ledger (desktop): one row per tracker grouped by check-in, days across, This week column; the card's action is Insights, on this week (D-51; it read All trackers) | `homeModel.weekLedger` over `kept.js#ledgerRows`, `weekSummary`; `dates.weekWindow`; `app/nav.js#insightsPath({ period: 'week' })` | OFF |
-| Friends rail (desktop) | `hooks/useHomeFriends.js` (`useFeed('following')`, `homeModel.friendsToday`) | AV |
+| Friends strip (phone), Friends today (desktop) | `hooks/useHomeFriends.js` (`useFeed('following', { strip: true })`, `homeModel.friendsToday`): the last page of Following, kept in memory (`feedService.keptFollowing`), shown at once while who blocked you was asked no more than two minutes ago, and read again behind it | AV |
 | Challenge rail (desktop): the public board's top three and the gap ("4.4 km to 2nd.", "Level with 1st"), then your pace on a challenge counting up to a target ("Behind the pace, 3.7 km a day reaches 100 km.", P9.2) | `screens/home/HomeChallenge.jsx`: `useJoinedChallenge`, `useChallengeBoard`, `challengeSelfProgress`, `homeModel.rankLine` (over `groups.js#gapWords`), `challengeView.js#paceLine(v, status, phase, now)` | OFF, AV, NET |
 | Challenge rail: your tracker stopped counting (its column or total went private, P8.3): no figure, the note says why ("Heart rate is private now, so Ride doesn’t count here.") | `HomeChallenge.jsx`: `utils/challenge.js#challengeStoppedWords(status, name)` over `challengeSelfProgress`'s stopped status (`challengeProgressFor`, `stopped: { code, key, label }`, indeterminate) | OFF |
 | Space press to start (`Space` key) | `app/keyboard.js` | |
@@ -3248,7 +3283,7 @@ viewer makes too, with no viewer DID.
 | Board tiles and inspector (desktop): each tracker drawn to fit, its goal's progress where the goal runs longer than a week, or as its owner picked (D-58) | `utils/tileViews.js#drawnTile` over `utils/boardTiles.js#tileModel`, `goalTile`, `boardWeek`; `analytics.*`, `deriveGoalStatus`, `charts.js`, `trend.js` (a picture's days); drawn by `shared/TilePicture.jsx` | OFF |
 | Edit on the board: every tile a button that opens its pictures, each the tracker's own tile; a pick applies at once (D-58) | `tileViews.js#tileViewOptions`, `pickedView`; `trackers/TileSheet.jsx`; `setTileView` | OFF |
 | Custom dashboards as extra boards (D-4); add, edit, reorder, delete charts. A linked board (`?board=<rkey>`) falls back to the default only after a whole load came back without it | §2.21; `utils/dashboard.js#widgetTile` over `charts.js#widgetModel`, `CHARTABLE`; `hooks/useDashboardBoard()` → `{ boards, dashboard, boardUri, setBoard, pending }`, `pending` the reason it isn't shown yet (`wait`, `offline`, `failed`) or null | OFF |
-| Share a board or a chart to Bluesky (P6.14): a board from its ⋯ (the public charts' figures, landing on your profile; offered while one may be posted), a chart from its sheet (under the picture; waits while the sheet holds changes) | `openBskyCompose` with `utils/shareBoard.js#boardSharePayload`, `chartSharePayload`; `utils/og.js` | NET |
+| Share a board or a chart to Bluesky (P6.14): a board from its ⋯ (the public charts' figures, landing on your profile; offered while one may be posted), a chart from its sheet (under the picture; waits while the sheet holds changes) | `openBskyCompose` with `utils/shareBoard.js#boardSharePayload` (composed on the press; `canShareBoard` says whether it is offered), `chartSharePayload`; `utils/og.js` | NET |
 | A board's or a chart's post leaves out a chart whose figure reads a column (or a total, or a goal) that isn't public, or a row's private part (P8.3); a board's post names its tracker among those left out. The figure posted is worked out from the rows' public values | `shareBoard.js#chartHeldBack(widget, t, entries)`, `broadcastRows`; the OG card is built from the payload | NET |
 | New area on the list grouped by area (`FolderTools.jsx#NewFolderButton`, the sheet `NewArea.jsx`): Start empty (a name) or a template, its trackers as a checklist, all ticked, one you already have joining instead ("You have Water: it joins the area."); Make the area, then its page, no toast. Renaming, the members and Delete are on the area's page (§6.5a) | §2.6; `constants/areaTemplates.js#AREA_TEMPLATES`, `utils/areas.js#templateDraft`; `createArea` or `seedArea`; `app/nav.js#openArea` | OFF |
 | Pull to refresh | `refresh()` | NET |
@@ -3453,16 +3488,16 @@ before.
 |---|---|---|
 | Resolve `:actor`; a lookup nothing answered is "This profile didn’t load" with Try again, never an account that is gone | `hooks/useResolvedDid.js#useResolvedActor` (`resolveHandleToDid` for a handle), `MissingRecord` | PDS |
 | Head: avatar, name, bio (custom profile wins field by field), level and flair, supporter badge | `getProfiles`, `getRecordFromPds(did, TRACKER_COLLECTIONS.profile, 'self')`, `effectiveProfile`, `useUserLevel`, `loadSupporterSet` | PDS, AV |
-| Follow, followers and following counts and lists | `followUser`; `loadFollowCounts`, `loadFollowerDids`, `loadFollowingDids`, `getProfiles` (count = max of the AppView count and the list length; your own following = `follows.length`) | AV |
+| Follow, followers and following counts and lists | `followUser`; `loadFollowCounts`, `loadFollowerDids`, `loadFollowingDids`, `getProfiles` (the counts leave out the accounts either side of a block with you, as the lists do, and a list is read only on its own page; your own following = `follows.length`) | AV |
 | Activity, paged; cards grouped by check-in | `loadUserFeed`; `useFriendsOccurrences` (§3.15) | AV, PDS |
-| Their week and check-in streak (the streak only when their `preferences.showStreak`) | `hooks/usePeopleWeek.js` (their week from `loadUserFeed`, AV), `hooks/usePeopleStreak.js` (their check-ins off their PDS); `utils/friendsProfile.js` (`trackerTile`, `bestStreak`, `streakWords`) | AV, PDS |
-| Their form rows on the Check-ins tab and the tiles: public columns only (P8.3) | `loadUserFeed` items through `feedItem.js#broadcastItemFields`, `entriesFromItems` | AV |
+| Their week and check-in streak (the streak only when their `preferences.showStreak`) | `hooks/usePeopleWeek.js` (their week and a list's latest note from `loadRecentEntries`, AV), `hooks/usePeopleStreak.js` (their check-ins off their PDS); `utils/friendsProfile.js` (`trackerTile`, `bestStreak`, `streakWords`) | AV, PDS |
+| Their form rows on the Check-ins tab and the tiles: public columns only (P8.3) | `loadUserFeed` and `loadRecentEntries` items through `feedItem.js#broadcastItemFields`, `entriesFromItems` | AV |
 | Their public trackers, Track this too; a press on a tile opens Discover's sheet of what it tracks (§6.9), without Whose it is | `loadPublicTrackers`; `screens/profile/PublicTiles.jsx` over `screens/friends/trackToo.js#trackThisToo` (§3.4); `screens/friends/DiscoverSheet.jsx` (`showOwner={false}`) over `friendsProfile.js#discoverDetails` | AV, OFF |
 | Invite to a challenge | the challenge create flow with the invitee | |
 | Someone who isn't here yet (D-56): the head without level or counts, and one state in place of the tabs, with Invite them | `useUserProfile`'s `here` (`friendsService.loadAccountHere`, their own host's `describeRepo`; null says nothing), `utils/friendsBluesky.js#notHere`, `notHereWords`; `friends/share.js#inviteLink` | PDS |
-| Report, block, unblock; blocked state hides everything. Someone who blocked you: "This profile isn't available", and their week, streak and level aren't read; a block read that failed holds every part on its failed state, with Try again | `openReport`, `blockUser`, `unblockUser`, `blocks`; `useBlockedBy(viewerDid, owner)` (§3.2) | OFF, BFF, AV |
+| Report, block, unblock; blocked state hides everything. Someone who blocked you: "This profile isn't available", and nothing of theirs but who they are is read until the block read has answered; a block read that failed holds every part on its failed state, with Try again | `openReport`, `blockUser`, `unblockUser`, `blocks`; `useBlockedBy(viewerDid, owner)` (§3.2) | OFF, BFF, AV |
 | Open on Bluesky (the More menu) | `https://bsky.app/profile/<handle>` | |
-| Load all of it in one place | `hooks/useUserProfile.js` (adds `failed: { counts, feed, trackers, people }`, `retry()`, `olderFailed`), `hooks/useProfiles.js` | |
+| Load all of it in one place | `hooks/useUserProfile.js` (each part lands on its own: `waiting: { profile, counts, feed, trackers, people }` and `failed`, the same but the head; only what the tab or the list draws is read, and behind the tiles the first page of Check-ins, the next tab; `retry()` reads what failed, and the head; `olderFailed`), `hooks/useProfiles.js` | |
 | Signed out (a public page): the same reads, with no viewer, so no block applies. No Follow in the head or on the people lists, no Track this too and no tile menus (the loading tiles take a bare tile's height), More holds only Open on Bluesky ("More for Mira Okafor: open on Bluesky"), and Share moves up beside it. The Check-ins cards read only: the likes a figure, Replies still opens the check-in on a phone and the read-only thread inline on desktop. A tab press replaces the address. Back pops when pushed; opened cold it is the landing's link on a phone and none on desktop. Your own DID or handle is just a profile. The tab: "Mira Okafor · Ethogram", "Followers · Mira Okafor · Ethogram", "Can’t find this account · Ethogram" | `useBlockedBy(null, owner)` (known at once); `FollowButton` draws nothing; `PublicTile` has no action, `.tileSkeletonsBare`; `FriendCard` with `mod={null}`; `TabLink` with `replace` (carrying `FIRST_OF_VISIT` when not pushed); `usePublicBack(null)`; no `isMe` without a session; `useDocumentTitle` | PDS, AV |
 
 ### 6.11 Groups and challenges (P5.3, P5.4, P6.10)
@@ -3640,7 +3675,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useThread(uri, item)` | `readEngagement`, the owner edge when needed, the gate, optimistic replies, like reconciliation | `FeedInspector.jsx` |
 | `useHeadStart(key, begin)` | the reads a page's address allows, begun while its record is read and let go of when the page goes (`utils/headStart.js`) | none |
 | `useActivityItem(did, rkey)` | own entry from the store (offline) or the cold PDS read | `ActivityDetailSheet.jsx` |
-| `useUserProfile(did)`, `useProfiles(dids)` | the seven parallel reads, older paging, the count rules, the custom profile, whether they are here (D-56) | `UserProfileBody.jsx` |
+| `useUserProfile(did)`, `useProfiles(dids)` | the reads side by side, each landing by itself, older paging, the count rules, the custom profile, whether they are here (D-56) | `UserProfileBody.jsx` |
 | `useProfileDraft()` | avatar draft (`File`, `'remove'`, unchanged), preview URL lifecycle, upload on save, then `saveProfile` with null clears; whether there is a Bluesky profile to import, or that it wasn't read (Edit profile then says so, with Try again) | `EditProfileSheet.jsx`, `onboarding/ProfileStep.jsx` |
 | `useImageDrafts()` | `image/*` filter, cap 4 with a toast, object URLs created and revoked, alt text, online and agent gate | `LogComposerSheet.jsx`, `FormComposerSheet.jsx` |
 | `useSupportReturn()`, `useSupportInfo()` | `?support=` toast and strip; status with a 3 s re-check (`useSupportReading()`: the same reading, no read) | `SupporterSection.jsx` |
@@ -3757,8 +3792,7 @@ Imports to preserve that cross module boundaries:
 `state/notificationStore.js` reads `trackerStore.blockedDids()`;
 `hooks/useSpaceLeaderboard.js` reads `trackerStore.spaceOf`;
 `services/notificationService.js` uses `feedService.loadBlockExclusion` and
-`hooks/useOwnRecords.js#ownRecordsNow` (a service importing a hook module, as
-`feedService` does with `useUserLevel.js#primeUserLevels`);
+`hooks/useOwnRecords.js#ownRecordsNow` (a service importing a hook module);
 `state/trackerStore.js` subscribes to `spaceStore` and imports `shareStore`,
 `syncStore`, `toastStore`, `outbox`, `checkinDevice` and `uiStore`;
 `state/checkinDevice.js` imports `services/pushService.js` (sign-out drops the

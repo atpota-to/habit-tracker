@@ -6,11 +6,12 @@
 //
 // Books: Reading now (with how far through), Want to read, Finished (newest
 // first) and Didn't finish. Films: Want to watch, then the diary by month.
-// A long section shows its first rows and Show all.
+// A long section shows its first rows and Show all, which draws them as they
+// come into reach (hooks/useSteps.js), as the diary's months are.
 //
 // A read that failed is never read as none (rule 9): the section says it
 // didn't load, with Try again, or that it loads once you're back online.
-import { useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { Button, Empty, Icons, List, ListRow, Loading, ProgressBar, Section, SkeletonRow, StarRating } from '../../ui'
 import { openLibrarySheet } from '../../app/overlays.js'
 import { loadLibrary, useLibrary } from '../../state/libraryStore.js'
@@ -27,6 +28,8 @@ import {
   libraryOfflineWords,
 } from '../../utils/library.js'
 import { useMinute } from '../../hooks/useMinute.js'
+import { useReader } from '../../hooks/useReader.js'
+import { useSteps } from '../../hooks/useSteps.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import Cover, { didOfUri } from './Cover.jsx'
 import c from './Library.module.css'
@@ -36,11 +39,11 @@ const FIRST_ROWS = 6
 
 function Rows({ label, rows, render }) {
   const [all, setAll] = useState(false)
-  const shown = all ? rows : rows.slice(0, FIRST_ROWS)
+  const [drawn, last] = useSteps(all ? rows.length : Math.min(rows.length, FIRST_ROWS))
   return (
     <div className={c.rows}>
-      <List label={label}>{shown.map(render)}</List>
-      {rows.length > shown.length && (
+      <List label={label}>{rows.slice(0, drawn).map((row, i) => render(row, i === drawn - 1 ? last : undefined))}</List>
+      {!all && rows.length > FIRST_ROWS && (
         <Button variant="text" size="sm" className={c.more} onClick={() => setAll(true)}>
           {`Show all ${rows.length}`}
         </Button>
@@ -91,10 +94,13 @@ function ReadState({ lib, entry, headingLevel }) {
   )
 }
 
-function BookRow({ row, tracker }) {
+// A row is drawn again only when what it says changes: one more step of a long
+// list, or a sheet over it, leaves the ones above alone.
+const BookRow = memo(function BookRow({ row, tracker, last }) {
   const lines = [row.authors, row.line].filter(Boolean)
   return (
     <ListRow
+      ref={last}
       size="lg"
       title={row.title}
       leading={<Cover did={didOfUri(row.uri)} blob={row.cover} kind="book" thumbnail />}
@@ -111,10 +117,13 @@ function BookRow({ row, tracker }) {
       onClick={() => openLibrarySheet(tracker.uri, { uri: row.uri })}
     />
   )
-}
+})
 
 function Shelf({ tracker, entry, headingLevel, now }) {
-  const shelf = bookShelf(entry.records?.[BOOKHIVE_BOOK] || [], now)
+  const books = entry.records?.[BOOKHIVE_BOOK]
+  const reader = useReader()
+  // `reader`: whose locale its days and pages are worded in.
+  const shelf = useMemo(() => bookShelf(books || [], now), [books, now, reader])
   if (!shelf.total) {
     return (
       <Section title="Your shelf" headingLevel={headingLevel}>
@@ -133,14 +142,15 @@ function Shelf({ tracker, entry, headingLevel, now }) {
   ].filter((p) => p.rows.length)
   return parts.map((p) => (
     <Section key={p.id} title={p.title} meta={p.id === 'reading' ? undefined : String(p.rows.length)} headingLevel={headingLevel}>
-      <Rows label={p.title} rows={p.rows} render={(row) => <BookRow key={row.uri} row={row} tracker={tracker} />} />
+      <Rows label={p.title} rows={p.rows} render={(row, last) => <BookRow key={row.uri} row={row} tracker={tracker} last={last} />} />
     </Section>
   ))
 }
 
-function FilmRow({ row, tracker }) {
+const FilmRow = memo(function FilmRow({ row, tracker, last }) {
   return (
     <ListRow
+      ref={last}
       size="lg"
       title={row.title}
       leading={<Cover did={didOfUri(row.uri)} blob={row.poster} url={row.posterUrl} kind="film" thumbnail />}
@@ -154,11 +164,12 @@ function FilmRow({ row, tracker }) {
       onClick={() => openLibrarySheet(tracker.uri, { uri: row.uri })}
     />
   )
-}
+})
 
-function WatchRow({ row, tracker }) {
+const WatchRow = memo(function WatchRow({ row, tracker, last }) {
   return (
     <ListRow
+      ref={last}
       size="lg"
       title={row.title}
       leading={<Cover did={didOfUri(row.uri)} blob={row.poster} url={row.posterUrl} kind="film" thumbnail />}
@@ -166,14 +177,17 @@ function WatchRow({ row, tracker }) {
       onClick={() => openLibrarySheet(tracker.uri, { film: row.film })}
     />
   )
-}
+})
 
 function Diary({ tracker, entry, headingLevel, now }) {
-  const r = entry.records || {}
-  const diary = filmDiary(r[POPFEED.log] || [], r[POPFEED.review] || [], now)
-  const watchlist = filmWatchlist(r[POPFEED.listItem] || [], r[POPFEED.list] || [])
+  const { [POPFEED.log]: logs, [POPFEED.review]: reviews, [POPFEED.listItem]: items, [POPFEED.list]: lists } = entry.records || {}
+  const reader = useReader()
+  const diary = useMemo(() => filmDiary(logs || [], reviews || [], now), [logs, reviews, now, reader])
+  const watchlist = useMemo(() => filmWatchlist(items || [], lists || []), [items, lists])
   // The latest months, a few at a time: Show more adds the next.
   const [months, setMonths] = useState(3)
+  const shown = diary.months.slice(0, months)
+  const [drawn, last] = useSteps(shown.reduce((n, m) => n + m.rows.length, 0))
   if (!diary.total && !watchlist.length) {
     return (
       <Section title="Your diary" headingLevel={headingLevel}>
@@ -183,24 +197,30 @@ function Diary({ tracker, entry, headingLevel, now }) {
       </Section>
     )
   }
-  const shown = diary.months.slice(0, months)
   const left = diary.months.length - shown.length
+  let n = 0 // the rows drawn in the months above
   return (
     <>
       {watchlist.length > 0 && (
         <Section title="Want to watch" meta={String(watchlist.length)} headingLevel={headingLevel}>
-          <Rows label="Want to watch" rows={watchlist} render={(row) => <WatchRow key={row.uri} row={row} tracker={tracker} />} />
+          <Rows label="Want to watch" rows={watchlist} render={(row, last) => <WatchRow key={row.uri} row={row} tracker={tracker} last={last} />} />
         </Section>
       )}
-      {shown.map((m) => (
-        <Section key={m.month} title={m.label} meta={String(m.rows.length)} headingLevel={headingLevel}>
-          <List label={`Watched in ${m.label}`}>
-            {m.rows.map((row) => (
-              <FilmRow key={row.uri} row={row} tracker={tracker} />
-            ))}
-          </List>
-        </Section>
-      ))}
+      {shown.map((m) => {
+        const rows = m.rows.slice(0, drawn - n)
+        if (!rows.length) return null
+        n += rows.length
+        const end = n === drawn ? rows.length - 1 : -1
+        return (
+          <Section key={m.month} title={m.label} meta={String(m.rows.length)} headingLevel={headingLevel}>
+            <List label={`Watched in ${m.label}`}>
+              {rows.map((row, i) => (
+                <FilmRow key={row.uri} row={row} tracker={tracker} last={i === end ? last : undefined} />
+              ))}
+            </List>
+          </Section>
+        )
+      })}
       {left > 0 && (
         <Button variant="secondary" size="sm" className={c.more} onClick={() => setMonths((n) => n + 6)}>
           {left === 1 ? 'Show the month before' : 'Show earlier months'}
