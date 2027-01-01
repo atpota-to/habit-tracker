@@ -23,6 +23,12 @@ on a server of its own) — plus **Supabase**.
 - ✅ **Deploy two Vercel projects** — backend first, then frontend — with env vars (§3).
 - ✅ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
 - ✅ **`ethogram.app` and `api.ethogram.app`** (2026-12-27; §3, "The domain").
+- ✅ **Web Analytics is on** for the `habit-tracker` project (2027-01-01, D-52;
+  not the backend's). The app asks for Vercel's script only at
+  `https://ethogram.app` and sends the kind of page, never its address
+  (`src/app/visits.js`). Turning it off is the project's Analytics settings;
+  the app then finds no script and sends nothing. Not yet seen counting on
+  the deployed site (plan P27.2).
 - ▢ **Verify** login + a write reaching your PDS (§5).
 - ▢ **Reminders** (optional): the VAPID keys and `CRON_SECRET` are set on the
   production backend (checked 2026-12-18). What calls `/push/send` every
