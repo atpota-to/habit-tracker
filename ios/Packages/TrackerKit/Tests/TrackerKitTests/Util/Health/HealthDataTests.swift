@@ -12,6 +12,7 @@ import Testing
         "Weight", "Sleep", "Mood", "Resting heart rate", "Blood pressure", "Cycle", "Period", "Migraines", "Back pain", "Medication",
         "Alcohol", "No drinking", "Dry January", "Hours slept", "State of mind", "Birth control", "Body fat", "HRV", "Weigh-in",
         "SLEEP", "Sléep", "Heart-rate", "heart  rate", "Sleep 2", "Weight (kg)", "My mood today", "Cycle to work",
+        "Therapy notes", "Cigarettes", "Quit smoking", "Vitamins",
     ])
     func aboutHealth(_ name: String) { #expect(H.namesHealth(name)) }
 
@@ -19,13 +20,14 @@ import Testing
         "Water", "Steps", "Run", "Running", "Cycling", "Swim", "Reading", "Coffee", "Meditation", "Stretching", "Journal", "Strength log",
         "Drinking water", "Weightlifting", "Lift weights", "Paint", "Painting", "Spring planting", "Moodboard", "Bicycle", "Wine journal",
         "Beer log", "Rate a film", "Heart of the Sea", "Fibro", "Schlaf", "体重", "", nil,
+        "Energy", "Floss", "Screen time", "Sweets", "Gratitude", "Time outside",
     ] as [String?])
     func ordinary(_ name: String?) { #expect(!H.namesHealth(name)) }
 
     @Test func theLists() {
         let one = H.words + H.phrases.flatMap { $0.split(separator: " ").map(String.init) } + H.units
         #expect(one.allSatisfy { !$0.isEmpty && $0.unicodeScalars.allSatisfy(("a" ... "z").contains) })
-        #expect(Set(H.words).count == H.words.count && H.words.count == 80)
+        #expect(Set(H.words).count == H.words.count && H.words.count == 96)
         #expect(H.phrases.count == 13 && H.units.count == 2)
     }
 
@@ -35,7 +37,10 @@ import Testing
         #expect(!H.isHealth(["name": "Steps", "health": true]) && !H.isHealth(["name": "Water", "unit": "glasses"]) && !H.isHealth([:]))
         #expect(!H.isHealth(["name": "Strength log", "fields": [["key": "weight", "label": "Weight", "type": "number"]]]), "a form’s columns aren’t read")
         let known = OnboardingPresets.all.values.filter { H.isHealth($0.raw) }.map(\.id).sorted()
-        #expect(known == ["athlete-rhr", "gen-mood", "gen-sleep"])
+        #expect(known == [
+            "athlete-rhr", "gen-mood", "gen-sleep", "health-medication", "health-pressure", "health-symptoms", "health-vitamins",
+            "health-weight", "less-alcohol", "less-smoking", "mind-therapy",
+        ])
     }
 
     @Test func aDraft() {

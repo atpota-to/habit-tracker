@@ -40,7 +40,7 @@ import Testing
         #expect(Set(order) == Set(presets.keys) && order.count == presets.count)
         #expect(order.allSatisfy { presets[$0]?["id"] as? String == $0 })
         let personas = try #require(json["personas"] as? [[String: Any]])
-        #expect(personas.count == 15)
+        #expect(personas.count == 23)
         let essentials = try #require(json["essentials"] as? [String: Any])
         for persona in personas + [essentials] {
             let ids = try #require(persona["presetIds"] as? [String])
@@ -49,7 +49,7 @@ import Testing
         // 05 §4.2 step 0 names the key `searchOrder` (SEARCH_PRESETS' ids).
         #expect(json["search"] == nil)
         let search = try #require(json["searchOrder"] as? [String])
-        #expect(search.count == 70)
+        #expect(search.count == 152)
         #expect(search.allSatisfy { presets[$0] != nil })
     }
 

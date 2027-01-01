@@ -22,16 +22,16 @@ import Testing
         (.notes, "notes"), (.pickOne, "notes"), (.form, "a form"), (.project, "a project"),
     ])
     func aTypedIdeaTakesTheShape(_ kind: IdeaShape.Kind, _ note: String) throws {
-        let typed = try #require(FirstRunIdeas.customIdea("Language practice"))
+        let typed = try #require(FirstRunIdeas.customIdea("Language drills"))
         let shape = IdeaShape(name: "Speak Spanish", kind: kind, unit: "km", decimals: 1, options: ["One", "Two"],
                               columns: [.init(label: "Words", type: .number)], goal: .streak(times: 3, per: .week), question: "How did it go today?")
-        let idea = try #require(try shaped("Language practice", shape))
+        let idea = try #require(try shaped("Language drills", shape))
         // Its place, its pick and its name are the person's.
-        #expect(idea.id == typed.id && idea.label == "Language practice" && idea.slot == typed.slot && idea.isCustom)
+        #expect(idea.id == typed.id && idea.label == "Language drills" && idea.slot == typed.slot && idea.isCustom)
         #expect(idea.note == note && idea.prompt == "How did it go today?" && idea.asked == (kind != .project))
         let item = try seeded(idea), form = IdeaSpec.form(kind)
         #expect(item.id == typed.id && item.substrate == form.substrate)
-        #expect(item.fields["inputMethod"]?.stringValue == form.input?.rawValue && item.fields["name"] == "Language practice")
+        #expect(item.fields["inputMethod"]?.stringValue == form.input?.rawValue && item.fields["name"] == "Language drills")
         // Nothing there shows a goal, so none is made unseen.
         #expect(item.fields["goal"] == nil)
     }
@@ -63,14 +63,14 @@ import Testing
     /// The state takes it in place: the same chip, still picked.
     @Test func theChipStays() throws {
         var state = FirstRunState(.init(), path: nil, store: FirstRunStateTests.new)
-        state.type("Language practice")
+        state.type("Language drills")
         state.add()
         let typed = try #require(state.custom.first)
-        state.shape(try #require(try shaped("Language practice", IdeaShape(name: "Practice", kind: .timer, question: "How long today?"))))
+        state.shape(try #require(try shaped("Language drills", IdeaShape(name: "Practice", kind: .timer, question: "How long today?"))))
         #expect(state.custom.count == 1 && state.isPicked(typed) && state.ideas.first?.note == "time spent" && state.ideas.first?.prompt == "How long today?")
         // Typed again, it presses the chip it named.
         state.pick(typed, false)
-        state.type("language practice")
+        state.type("language drills")
         state.add()
         #expect(state.custom.count == 1 && state.ideas.first?.preset.substrate == .time)
     }

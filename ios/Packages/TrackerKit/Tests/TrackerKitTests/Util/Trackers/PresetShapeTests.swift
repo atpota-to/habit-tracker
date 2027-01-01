@@ -31,7 +31,7 @@ import Testing
     @Test func everyPreset() throws {
         let json = try TrackerJSON.decode(Fixtures.data("preset-fields-london-2026-10-18T2020.json"))
         let presets = try #require(json.objectValue?["presets"]?.objectValue)
-        #expect(presets.count == 77)
+        #expect(presets.count == 159)
         for (id, row) in presets {
             let shape = try #require(row.objectValue?["shape"]?.stringValue)
             #expect(PresetShapes.shape(of: OnboardingPresets.preset(id)).rawValue == shape, "\(id)")
@@ -53,7 +53,8 @@ import Testing
     /// Node over the catalogue.
     @Test func thePersonasShapes() {
         #expect(OnboardingPresets.personas.map { PresetShapes.personaShape($0).rawValue } == [
-            "clips", "notes", "bars", "notes", "bars", "bars", "notes", "bars", "bars", "clips", "rows", "rows", "bars", "rows", "rows",
+            "rows", "bars", "steps", "bars", "bars", "bars", "bars", "clips", "clips", "clips", "clips", "bars", "choice", "bars", "notes",
+            "bars", "bars", "ticks", "rows", "rows", "game", "bars", "ticks",
         ])
     }
 }

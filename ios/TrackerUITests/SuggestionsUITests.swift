@@ -65,10 +65,10 @@ nonisolated final class SuggestionsUITests: XCTestCase {
         let own = app.textFields["Something else to track"].firstMatch
         XCTAssertTrue(own.waitForExistence(timeout: 90))
         own.tap()
-        own.typeText("Language practice\n")
+        own.typeText("Language drills\n")
         XCTAssertTrue(app.staticTexts["1 picked"].waitForExistence(timeout: 5))
         XCTAssertTrue(says(Self.label, in: app).waitForExistence(timeout: 10))
-        XCTAssertEqual(app.switches["Language practice, time spent"].firstMatch.value as? String, "1")
+        XCTAssertEqual(app.switches["Language drills, time spent"].firstMatch.value as? String, "1")
     }
 
     @MainActor func testSuggestFillsTheQuestion() throws {

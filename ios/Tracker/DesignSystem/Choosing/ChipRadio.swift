@@ -46,9 +46,18 @@ struct ChipRadioGroup<Value: Hashable>: View {
 
     private func chip(_ option: ChipOption<Value>) -> some View {
         let isChosen = option.value == selection
-        return Button { choose(option.value) } label: { Text(verbatim: option.title) }
+        return Button { choose(option.value) } label: {
+            if let emoji = option.emoji {
+                HStack(spacing: 6) {
+                    EmojiView(emoji, size: 16, relativeTo: .subheadline)
+                    Text(verbatim: option.title)
+                }
+            } else {
+                Text(verbatim: option.title)
+            }
+        }
             .buttonStyle(ChipRadioStyle(note: option.note, isChosen: isChosen))
-            .accessibilityLabel(Text(verbatim: FieldLabel.name(option.title, note: option.note)))
+            .accessibilityLabel(Text(verbatim: option.name ?? FieldLabel.name(option.title, note: option.note)))
             .accessibilityAddTraits(isChosen ? .isSelected : [])
             .disabled(option.disabled)
     }

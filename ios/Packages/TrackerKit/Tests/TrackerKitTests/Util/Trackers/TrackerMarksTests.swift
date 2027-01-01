@@ -129,7 +129,7 @@ import Testing
 
     @Test func everySubjectWearsWhatTheWebDraws() throws {
         let subjects = Self.rows("subjects")
-        #expect(subjects.count == 544)
+        #expect(subjects.count == 626)
         var wrong: [String] = []
         for (i, row) in subjects.enumerated() {
             let value = try #require(row["value"]?.objectValue)
@@ -242,7 +242,7 @@ import Testing
 
     @Test func everyIdeaStartsWithAnEmoji() throws {
         let rows = Self.rows("ideas"), index = FirstRunIdeas.ideaIndex()
-        #expect(rows.count == 77 && index.ideas.map(\.id) == rows.compactMap { Self.text($0, "id") })
+        #expect(rows.count == 145 && index.ideas.map(\.id) == rows.compactMap { Self.text($0, "id") })
         let now = Self.cal.make(2026, 9, 18, 20, 20)
         for row in rows {
             let id = try #require(Self.text(row, "id")), idea = try #require(index[id])

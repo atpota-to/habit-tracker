@@ -1,0 +1,1045 @@
+{
+  "generator": "ios/Tools/export-trackerkit-data.mjs",
+  "source": "src/utils/yearGoal.js (yearPlan, yearStamps, yearFigure, roundFigure); src/utils/trackerDraft.js#presetFields(preset, { now, system }).goal; src/utils/presetNotes.js#presetNote; src/utils/firstRunIdeas.js (IDEAS, ideaGroups, pickedCount); src/utils/firstRun.js#seedItemsFor(IDEAS) on 18 October 2026 at 20:20 (`seeded`, the ids of quick picks and steps left out); src/utils/trackerForm.js (ideaLine, ideasForKind, kindIdeasTitle, moreIdeasWords, IDEAS_SHOWN, KINDS); src/constants/areaTemplates.js#AREA_TEMPLATES; src/utils/areas.js (templateDraft, presetIdOfIdea, firstRunAreas, firstRunAreasLine)",
+  "zone": "Europe/London",
+  "locale": "en-US",
+  "days": [
+    {"now":"2026-01-01T00:30:00.000Z","nowLocal":"2026-01-01T00:30","plan":{"year":2026,"start":"2026-01-01","end":"2026-12-31","share":1,"next":false},"stamps":{"startDate":"2026-01-01T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"figures":[[1,1],[4,4],[12,12],[24,24],[52,52],[150,150],[500,500],[1000,1000],[50000,50000]]},
+    {"now":"2026-01-31T12:00:00.000Z","nowLocal":"2026-01-31T12:00","plan":{"year":2026,"start":"2026-01-31","end":"2026-12-31","share":0.9178082191780822,"next":false},"stamps":{"startDate":"2026-01-31T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"figures":[[1,1],[4,4],[12,11],[24,22],[52,48],[150,140],[500,460],[1000,920],[50000,46000]]},
+    {"now":"2026-03-29T00:30:00.000Z","nowLocal":"2026-03-29T00:30","plan":{"year":2026,"start":"2026-03-29","end":"2026-12-31","share":0.7616438356164383,"next":false},"stamps":{"startDate":"2026-03-29T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"figures":[[1,1],[4,3],[12,9],[24,18],[52,40],[150,110],[500,380],[1000,760],[50000,38000]]},
+    {"now":"2026-03-29T11:00:00.000Z","nowLocal":"2026-03-29T12:00","plan":{"year":2026,"start":"2026-03-29","end":"2026-12-31","share":0.7616438356164383,"next":false},"stamps":{"startDate":"2026-03-29T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"figures":[[1,1],[4,3],[12,9],[24,18],[52,40],[150,110],[500,380],[1000,760],[50000,38000]]},
+    {"now":"2026-06-30T22:59:00.000Z","nowLocal":"2026-06-30T23:59","plan":{"year":2026,"start":"2026-06-30","end":"2026-12-31","share":0.5068493150684932,"next":false},"stamps":{"startDate":"2026-06-30T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"figures":[[1,1],[4,2],[12,6],[24,12],[52,26],[150,76],[500,250],[1000,510],[50000,25000]]},
+    {"now":"2026-10-18T19:20:00.000Z","nowLocal":"2026-10-18T20:20","plan":{"year":2026,"start":"2026-10-18","end":"2026-12-31","share":0.2054794520547945,"next":false},"stamps":{"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"figures":[[1,1],[4,1],[12,2],[24,5],[52,11],[150,31],[500,100],[1000,210],[50000,10000]]},
+    {"now":"2026-10-25T00:30:00.000Z","nowLocal":"2026-10-25T01:30","plan":{"year":2026,"start":"2026-10-25","end":"2026-12-31","share":0.1863013698630137,"next":false},"stamps":{"startDate":"2026-10-25T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"figures":[[1,1],[4,1],[12,2],[24,4],[52,10],[150,28],[500,93],[1000,190],[50000,9300]]},
+    {"now":"2026-11-30T12:00:00.000Z","nowLocal":"2026-11-30T12:00","plan":{"year":2026,"start":"2026-11-30","end":"2026-12-31","share":0.08767123287671233,"next":false},"stamps":{"startDate":"2026-11-30T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"figures":[[1,1],[4,1],[12,1],[24,2],[52,5],[150,13],[500,44],[1000,88],[50000,4400]]},
+    {"now":"2026-12-01T00:00:00.000Z","nowLocal":"2026-12-01T00:00","plan":{"year":2027,"start":"2026-12-01","end":"2027-12-31","share":1,"next":true},"stamps":{"startDate":"2026-12-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"figures":[[1,1],[4,4],[12,12],[24,24],[52,52],[150,150],[500,500],[1000,1000],[50000,50000]]},
+    {"now":"2026-12-15T09:00:00.000Z","nowLocal":"2026-12-15T09:00","plan":{"year":2027,"start":"2026-12-15","end":"2027-12-31","share":1,"next":true},"stamps":{"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"figures":[[1,1],[4,4],[12,12],[24,24],[52,52],[150,150],[500,500],[1000,1000],[50000,50000]]},
+    {"now":"2026-12-31T23:59:00.000Z","nowLocal":"2026-12-31T23:59","plan":{"year":2027,"start":"2026-12-31","end":"2027-12-31","share":1,"next":true},"stamps":{"startDate":"2026-12-31T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"figures":[[1,1],[4,4],[12,12],[24,24],[52,52],[150,150],[500,500],[1000,1000],[50000,50000]]},
+    {"now":"2027-01-01T00:30:00.000Z","nowLocal":"2027-01-01T00:30","plan":{"year":2027,"start":"2027-01-01","end":"2027-12-31","share":1,"next":false},"stamps":{"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"figures":[[1,1],[4,4],[12,12],[24,24],[52,52],[150,150],[500,500],[1000,1000],[50000,50000]]},
+    {"now":"2028-02-29T23:50:00.000Z","nowLocal":"2028-02-29T23:50","plan":{"year":2028,"start":"2028-02-29","end":"2028-12-31","share":0.8387978142076503,"next":false},"stamps":{"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"figures":[[1,1],[4,3],[12,10],[24,20],[52,44],[150,130],[500,420],[1000,840],[50000,42000]]},
+    {"now":"2028-12-31T12:00:00.000Z","nowLocal":"2028-12-31T12:00","plan":{"year":2029,"start":"2028-12-31","end":"2029-12-31","share":1,"next":true},"stamps":{"startDate":"2028-12-31T12:00:00.000Z","deadline":"2029-12-31T12:00:00.000Z"},"figures":[[1,1],[4,4],[12,12],[24,24],[52,52],[150,150],[500,500],[1000,1000],[50000,50000]]},
+    {"now":"2100-03-01T12:00:00.000Z","nowLocal":"2100-03-01T12:00","plan":{"year":2100,"start":"2100-03-01","end":"2100-12-31","share":0.8383561643835616,"next":false},"stamps":{"startDate":"2100-03-01T12:00:00.000Z","deadline":"2100-12-31T12:00:00.000Z"},"figures":[[1,1],[4,3],[12,10],[24,20],[52,44],[150,130],[500,420],[1000,840],[50000,42000]]}
+  ],
+  "round": [
+    [0,1],
+    [0.4,1],
+    [0.5,1],
+    [1,1],
+    [1.49,1],
+    [1.5,2],
+    [4.93,5],
+    [20.5,21],
+    [99.4,99],
+    [99.5,100],
+    [100,100],
+    [102.7,100],
+    [104.5,100],
+    [105,110],
+    [205.5,210],
+    [999,1000],
+    [1000,1000],
+    [1049,1000],
+    [1050,1100],
+    [10274,10000],
+    [123456,120000],
+    [1000000000,1000000000]
+  ],
+  "goals": [
+    {"id":"fit-run","perYear":500,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":100000000,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":102998016,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":500000000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":498896640,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":500000000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":498896640,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":420000000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":418429440,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"fit-ride","perYear":2000,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":410000000,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":418429440,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":2000000000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":1931212800,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":2000000000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":1931212800,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":1700000000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":1609344000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"athlete-timer","perYear":150,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":111600,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":111600,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":540000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":540000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":540000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":540000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":468000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":468000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"reader-books","perYear":24,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z","countFrom":"start"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":20,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":20,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z","countFrom":"start"}}]},
+    {"id":"reader-pages","perYear":10000,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":2100,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":2100,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":8400,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":8400,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"film-count","perYear":52,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":11,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":11,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z","countFrom":"start"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":52,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":52,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":52,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":52,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":44,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":44,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z","countFrom":"start"}}]},
+    {"id":"film-cinema","perYear":12,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"music-artists","perYear":100,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":21,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":21,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z","countFrom":"start"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":84,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":84,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z","countFrom":"start"}}]},
+    {"id":"music-albums","perYear":52,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":11,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":11,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":52,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":52,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":52,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":52,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":44,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":44,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"music-gigs","perYear":12,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"writer-words","perYear":100000,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":21000,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":21000,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":84000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":84000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"writer-timer","perYear":200,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":147600,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":147600,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":720000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":720000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":720000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":720000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":612000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":612000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"writer-submissions","perYear":24,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":20,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":20,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"artist-timer","perYear":200,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":147600,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":147600,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":720000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":720000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":720000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":720000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":612000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":612000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"artist-pieces","perYear":24,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":20,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":20,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"musician-timer","perYear":150,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":111600,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":111600,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":540000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":540000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":540000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":540000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":468000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":468000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"musician-songs","perYear":12,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"musician-shows","perYear":6,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":1,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":1,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":6,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":6,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":6,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":6,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"learn-words","perYear":1000,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":210,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":210,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":1000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":1000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":1000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":1000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":840,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":840,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"learn-courses","perYear":4,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":1,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":1,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":4,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":4,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":4,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":4,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":3,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":3,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"engineer-problems","perYear":200,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":41,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":41,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":200,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":170,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":170,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"money-savings","perYear":5000,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100000,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100000,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":500000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":500000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":500000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":500000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":420000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":420000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"home-declutter","perYear":365,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":75,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":75,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":365,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":365,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":365,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":365,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":310,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":310,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"parent-outings","perYear":12,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"social-letters","perYear":12,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"gardener-harvest","perYear":50,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100000,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":104326,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":500000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":498952,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":500000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":498952,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":420000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":417305,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"gardener-seedlings","perYear":50,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":50,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":50,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":50,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":50,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":42,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":42,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"farmer-harvest","perYear":500,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":1000000,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":1043262,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5000000,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":4989516,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5000000,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":4989516,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":4200000,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":4173050,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"cook-recipes","perYear":24,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":20,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":20,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"taste-new","perYear":24,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":24,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":20,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":20,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"fit-hike","perYear":12,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"out-nights","perYear":12,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"out-birds","perYear":100,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":21,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":21,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":100,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":100,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":100,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":100,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":84,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":84,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"games-golf","perYear":12,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":2,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":12,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"},"imperial":{"type":"reach","basis":"count","aggregation":"sum","direction":"increase","targetValue":10,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z"}}]},
+    {"id":"online-photos","perYear":100,"on":[{"now":"2026-10-18T19:20:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":21,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":21,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z","countFrom":"start"}},{"now":"2026-12-15T09:00:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100,"startDate":"2026-12-15T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"}},{"now":"2027-01-01T00:30:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100,"startDate":"2027-01-01T12:00:00.000Z","deadline":"2027-12-31T12:00:00.000Z","countFrom":"start"}},{"now":"2028-02-29T23:50:00.000Z","metric":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":84,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z","countFrom":"start"},"imperial":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":84,"startDate":"2028-02-29T12:00:00.000Z","deadline":"2028-12-31T12:00:00.000Z","countFrom":"start"}}]}
+  ],
+  "notes": {
+    "gen-water": {"metric":"8 a day","imperial":"8 a day"},
+    "gen-sleep": {"metric":"7 to 9 hrs","imperial":"7 to 9 hrs"},
+    "gen-mood": {"metric":"1 to 5","imperial":"1 to 5"},
+    "gen-meditate": {"metric":"every day","imperial":"every day"},
+    "gen-steps": {"metric":"8,000 a day","imperial":"8,000 a day"},
+    "fit-run": {"metric":"500 km a year","imperial":"310 mi a year"},
+    "fit-ride": {"metric":"2,000 km a year","imperial":"1,200 mi a year"},
+    "fit-swim": {"metric":"2 a week","imperial":"2 a week"},
+    "fit-walk": {"metric":"every day","imperial":"every day"},
+    "athlete-strength": {"metric":"3 a week","imperial":"3 a week"},
+    "athlete-workout": {"metric":"4 a week","imperial":"4 a week"},
+    "athlete-timer": {"metric":"150 hours a year","imperial":"150 hours a year"},
+    "fit-stretch": {"metric":"every day","imperial":"every day"},
+    "athlete-race": {"metric":"5 steps","imperial":"5 steps"},
+    "athlete-run": {"metric":"100 km a month","imperial":"62 mi a month"},
+    "health-weight": {"metric":"kg","imperial":"lb"},
+    "athlete-rhr": {"metric":"bpm","imperial":"bpm"},
+    "health-pressure": {"metric":"a form","imperial":"a form"},
+    "health-medication": {"metric":"every day","imperial":"every day"},
+    "health-vitamins": {"metric":"every day","imperial":"every day"},
+    "health-symptoms": {"metric":"a form","imperial":"a form"},
+    "health-energy": {"metric":"1 to 5","imperial":"1 to 5"},
+    "health-floss": {"metric":"every day","imperial":"every day"},
+    "mind-journal": {"metric":"","imperial":""},
+    "mind-gratitude": {"metric":"every day","imperial":"every day"},
+    "mind-dreams": {"metric":"","imperial":""},
+    "mind-outside": {"metric":"every day","imperial":"every day"},
+    "mind-therapy": {"metric":"a journal","imperial":"a journal"},
+    "reader-books": {"metric":"24 a year","imperial":"24 a year"},
+    "reader-timer": {"metric":"every day","imperial":"every day"},
+    "reader-daily": {"metric":"every day","imperial":"every day"},
+    "reader-pages": {"metric":"10,000 a year","imperial":"10,000 a year"},
+    "reader-quotes": {"metric":"notes","imperial":"notes"},
+    "reader-articles": {"metric":"a count","imperial":"a count"},
+    "reader-progress": {"metric":"a form","imperial":"a form"},
+    "reader-shelf": {"metric":"a form","imperial":"a form"},
+    "film-count": {"metric":"52 a year","imperial":"52 a year"},
+    "tv-log": {"metric":"a form","imperial":"a form"},
+    "film-cinema": {"metric":"12 a year","imperial":"12 a year"},
+    "tv-time": {"metric":"a clock","imperial":"a clock"},
+    "film-log": {"metric":"a form","imperial":"a form"},
+    "music-scrobbles": {"metric":"counts itself","imperial":"counts itself"},
+    "music-artists": {"metric":"counts itself","imperial":"counts itself"},
+    "music-albums": {"metric":"52 a year","imperial":"52 a year"},
+    "music-gigs": {"metric":"12 a year","imperial":"12 a year"},
+    "music-podcasts": {"metric":"a count","imperial":"a count"},
+    "writer-daily": {"metric":"every day","imperial":"every day"},
+    "writer-words": {"metric":"100,000 a year","imperial":"100,000 a year"},
+    "writer-timer": {"metric":"200 hours a year","imperial":"200 hours a year"},
+    "writer-log": {"metric":"a journal","imperial":"a journal"},
+    "writer-submissions": {"metric":"24 a year","imperial":"24 a year"},
+    "writer-draft": {"metric":"5 steps","imperial":"5 steps"},
+    "writer-wpd": {"metric":"1,000 a day","imperial":"1,000 a day"},
+    "artist-sketch": {"metric":"every day","imperial":"every day"},
+    "artist-timer": {"metric":"200 hours a year","imperial":"200 hours a year"},
+    "artist-pieces": {"metric":"24 a year","imperial":"24 a year"},
+    "artist-sketchbook": {"metric":"100 pages in all","imperial":"100 pages in all"},
+    "artist-photo": {"metric":"every day","imperial":"every day"},
+    "artist-makes": {"metric":"a journal","imperial":"a journal"},
+    "artist-series": {"metric":"5 steps","imperial":"5 steps"},
+    "musician-practice": {"metric":"every day","imperial":"every day"},
+    "musician-timer": {"metric":"150 hours a year","imperial":"150 hours a year"},
+    "musician-songs": {"metric":"12 a year","imperial":"12 a year"},
+    "musician-shows": {"metric":"6 a year","imperial":"6 a year"},
+    "musician-ep": {"metric":"5 steps","imperial":"5 steps"},
+    "musician-minutes": {"metric":"30 a day","imperial":"30 a day"},
+    "student-study": {"metric":"every day","imperial":"every day"},
+    "student-timer": {"metric":"10 hours a week","imperial":"10 hours a week"},
+    "learn-language": {"metric":"every day","imperial":"every day"},
+    "learn-words": {"metric":"1,000 a year","imperial":"1,000 a year"},
+    "learn-courses": {"metric":"4 a year","imperial":"4 a year"},
+    "engineer-problems": {"metric":"200 a year","imperial":"200 a year"},
+    "student-paper": {"metric":"5 steps","imperial":"5 steps"},
+    "student-hours": {"metric":"3 a day","imperial":"3 a day"},
+    "engineer-focus-timer": {"metric":"20 hours a week","imperial":"20 hours a week"},
+    "engineer-ship": {"metric":"every day","imperial":"every day"},
+    "engineer-log": {"metric":"a journal","imperial":"a journal"},
+    "work-inbox": {"metric":"5 a week","imperial":"5 a week"},
+    "work-applications": {"metric":"a form","imperial":"a form"},
+    "engineer-side": {"metric":"5 steps","imperial":"5 steps"},
+    "engineer-focus": {"metric":"4 a day","imperial":"4 a day"},
+    "money-spending": {"metric":"an amount","imperial":"an amount"},
+    "money-nospend": {"metric":"3 a week","imperial":"3 a week"},
+    "money-savings": {"metric":"5,000 a year","imperial":"5,000 a year"},
+    "money-subscriptions": {"metric":"a form","imperial":"a form"},
+    "money-worth": {"metric":"an amount","imperial":"an amount"},
+    "home-tidy": {"metric":"every day","imperial":"every day"},
+    "home-chores": {"metric":"from a list","imperial":"from a list"},
+    "home-plants": {"metric":"every week","imperial":"every week"},
+    "home-declutter": {"metric":"365 a year","imperial":"365 a year"},
+    "home-upkeep": {"metric":"a journal","imperial":"a journal"},
+    "home-room": {"metric":"5 steps","imperial":"5 steps"},
+    "parent-read": {"metric":"every day","imperial":"every day"},
+    "parent-dinner": {"metric":"5 a week","imperial":"5 a week"},
+    "parent-outings": {"metric":"12 a year","imperial":"12 a year"},
+    "social-call": {"metric":"every week","imperial":"every week"},
+    "social-letters": {"metric":"12 a year","imperial":"12 a year"},
+    "family-journal": {"metric":"","imperial":""},
+    "parent-party": {"metric":"5 steps","imperial":"5 steps"},
+    "gardener-log": {"metric":"a journal","imperial":"a journal"},
+    "gardener-water": {"metric":"every day","imperial":"every day"},
+    "gardener-harvest": {"metric":"50 kg a year","imperial":"110 lb a year"},
+    "gardener-seedlings": {"metric":"50 a year","imperial":"50 a year"},
+    "gardener-timer": {"metric":"a clock","imperial":"a clock"},
+    "gardener-beds": {"metric":"5 steps","imperial":"5 steps"},
+    "farmer-chores": {"metric":"every day","imperial":"every day"},
+    "farmer-rain": {"metric":"mm","imperial":"in"},
+    "farmer-harvest": {"metric":"500 kg a year","imperial":"1,100 lb a year"},
+    "farmer-eggs": {"metric":"a count","imperial":"a count"},
+    "farmer-notes": {"metric":"a journal","imperial":"a journal"},
+    "farmer-planting": {"metric":"5 steps","imperial":"5 steps"},
+    "cook-home": {"metric":"5 a week","imperial":"5 a week"},
+    "cook-recipes": {"metric":"24 a year","imperial":"24 a year"},
+    "cook-veg": {"metric":"5 a day","imperial":"5 a day"},
+    "cook-prep": {"metric":"every week","imperial":"every week"},
+    "cook-bakes": {"metric":"a form","imperial":"a form"},
+    "cook-grocery": {"metric":"an amount","imperial":"an amount"},
+    "cook-preserve": {"metric":"5 steps","imperial":"5 steps"},
+    "coffee-cups": {"metric":"a count","imperial":"a count"},
+    "coffee-log": {"metric":"a form","imperial":"a form"},
+    "wine-journal": {"metric":"a form","imperial":"a form"},
+    "taste-restaurants": {"metric":"a form","imperial":"a form"},
+    "taste-new": {"metric":"24 a year","imperial":"24 a year"},
+    "fit-hike": {"metric":"12 a year","imperial":"12 a year"},
+    "out-nights": {"metric":"12 a year","imperial":"12 a year"},
+    "out-birds": {"metric":"100 a year","imperial":"100 a year"},
+    "out-places": {"metric":"a form","imperial":"a form"},
+    "out-trip": {"metric":"5 steps","imperial":"5 steps"},
+    "pets-walk": {"metric":"every day","imperial":"every day"},
+    "pets-feed": {"metric":"2 a day","imperial":"2 a day"},
+    "pets-training": {"metric":"every day","imperial":"every day"},
+    "pets-vet": {"metric":"a journal","imperial":"a journal"},
+    "games-score": {"metric":"a scorecard","imperial":"a scorecard"},
+    "games-darts": {"metric":"a scorecard","imperial":"a scorecard"},
+    "games-tennis": {"metric":"every week","imperial":"every week"},
+    "games-golf": {"metric":"12 a year","imperial":"12 a year"},
+    "games-backlog": {"metric":"a form","imperial":"a form"},
+    "games-playtime": {"metric":"a clock","imperial":"a clock"},
+    "games-puzzle": {"metric":"every day","imperial":"every day"},
+    "games-chess": {"metric":"Elo","imperial":"Elo"},
+    "online-posts": {"metric":"counts itself","imperial":"counts itself"},
+    "online-photos": {"metric":"counts itself","imperial":"counts itself"},
+    "online-links": {"metric":"counts itself","imperial":"counts itself"},
+    "online-replies": {"metric":"counts itself","imperial":"counts itself"},
+    "online-likes": {"metric":"counts itself","imperial":"counts itself"},
+    "online-follows": {"metric":"counts itself","imperial":"counts itself"},
+    "less-alcohol": {"metric":"under 7 a week","imperial":"under 7 a week"},
+    "less-screen": {"metric":"under 2 hours a day","imperial":"under 2 hours a day"},
+    "less-smoking": {"metric":"not once","imperial":"not once"},
+    "less-takeaway": {"metric":"under 2 a week","imperial":"under 2 a week"},
+    "less-sweets": {"metric":"under 3 a week","imperial":"under 3 a week"},
+    "less-phone": {"metric":"5 a week","imperial":"5 a week"},
+    "workout-run": {"metric":"a workout","imperial":"a workout"},
+    "workout-ride": {"metric":"a workout","imperial":"a workout"},
+    "workout-swim": {"metric":"a workout","imperial":"a workout"},
+    "workout-walk": {"metric":"a workout","imperial":"a workout"},
+    "workout-hike": {"metric":"a workout","imperial":"a workout"},
+    "workout-row": {"metric":"a workout","imperial":"a workout"},
+    "cycling-maintenance": {"metric":"a journal","imperial":"a journal"}
+  },
+  "countsItself": "counts itself",
+  "chips": [
+    {"id":"idea:running","label":"Running","presetId":"fit-run","prompt":null,"slot":"evening","asked":true,"preset":{"id":"fit-run","color":"brick","substrate":"dataset","entryMode":"workout","sport":"run","name":"Running","icon":"🏃","fields":[{"key":"distance","label":"Distance","type":"number","dimension":"distance"},{"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0},{"key":"elevation","label":"Elevation gain","type":"number","dimension":"elevation"}],"metrics":[{"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},{"key":"pace-this-month","label":"Pace this month","basis":"ratio","field":"moving","over":"distance","aggregation":"sum","period":"month"},{"key":"longest-run","label":"Longest run","basis":"field","field":"distance","aggregation":"max","period":"all"},{"key":"runs-this-week","label":"Runs this week","basis":"count","aggregation":"count","period":"week"}],"goal":{"type":"reach","aggregation":"sum","perYear":500,"basis":"field","key":"distance"},"blurb":"Every run with its distance, time and pace"},"note":{"metric":"500 km a year","imperial":"310 mi a year"}},
+    {"id":"idea:water","label":"Water","presetId":"gen-water","prompt":"How many glasses of water today?","slot":"evening","asked":true,"preset":{"id":"gen-water","color":"slate","substrate":"number","inputMethod":"counter","name":"Water","icon":"💧","unit":"glasses","goal":{"type":"streak","frequency":"daily","timesPerPeriod":8},"blurb":"Tap a glass each time, eight a day"},"note":{"metric":"8 a day","imperial":"8 a day"}},
+    {"id":"idea:mood","label":"Mood","presetId":"gen-mood","prompt":"How was today, overall?","slot":"evening","asked":true,"preset":{"id":"gen-mood","color":"plum","substrate":"number","inputMethod":"rating","name":"Mood","icon":"🙂","rating":{"min":1,"max":5,"labels":["Awful","Low","Okay","Good","Great"]},"blurb":"Rate each day 1 to 5"},"note":{"metric":"1 to 5","imperial":"1 to 5"}},
+    {"id":"idea:books","label":"Books","presetId":"reader-books","prompt":null,"slot":"evening","asked":false,"preset":{"id":"reader-books","color":"mustard","substrate":"number","inputMethod":"value","name":"Books","icon":"📚","unit":"books","connection":{"collection":"buzz.bookhive.book","metric":"count","dateField":"finishedAt","filters":[{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}]},"goal":{"type":"reach","aggregation":"sum","perYear":24,"fromStart":true},"blurb":"Every book you finish, kept in Bookhive, two a month"},"note":{"metric":"24 a year","imperial":"24 a year"}},
+    {"id":"idea:sleep","label":"Sleep","presetId":"gen-sleep","prompt":"How long did you sleep?","slot":"morning","asked":true,"preset":{"id":"gen-sleep","color":"slate","substrate":"number","inputMethod":"value","name":"Sleep","icon":"😴","unit":"hrs","scale":1,"slot":"morning","goal":{"type":"range","min":7,"max":9},"blurb":"Hours of sleep a night, between seven and nine"},"note":{"metric":"7 to 9 hrs","imperial":"7 to 9 hrs"}},
+    {"id":"idea:meditation","label":"Meditation","presetId":"gen-meditate","prompt":"Did you meditate today?","slot":"morning","asked":true,"preset":{"id":"gen-meditate","color":"moss","substrate":"number","inputMethod":"toggle","name":"Meditation","icon":"🧘","goal":{"type":"streak","frequency":"daily"},"blurb":"A few quiet minutes a day"},"note":{"metric":"every day","imperial":"every day"}},
+    {"id":"idea:strength","label":"Strength training","presetId":"athlete-strength","prompt":"Did you train today?","slot":"evening","asked":true,"preset":{"id":"athlete-strength","color":"kraft","substrate":"dataset","name":"Strength training","icon":"🏋️","fields":[{"key":"exercise","label":"Exercise","type":"text","required":true},{"key":"sets","label":"Sets","type":"number","scale":0},{"key":"reps","label":"Reps","type":"number","scale":0},{"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"kg"}],"rollups":[{"key":"volume","label":"Volume","expr":"sets * reps * weight","dimension":"mass"}],"goal":{"type":"streak","frequency":"weekly","timesPerPeriod":3},"blurb":"Sets, reps and weight per lift, with the volume added up"},"note":{"metric":"3 a week","imperial":"3 a week"}},
+    {"id":"idea:steps","label":"Steps","presetId":"gen-steps","prompt":"How many steps today?","slot":"evening","asked":true,"preset":{"id":"gen-steps","color":"brick","substrate":"number","inputMethod":"value","name":"Steps","icon":"👟","unit":"steps","goal":{"type":"reach","aggregation":"mean","targetValue":8000},"blurb":"Daily step count"},"note":{"metric":"8,000 a day","imperial":"8,000 a day"}},
+    {"id":"idea:weight","label":"Weight","presetId":"health-weight","prompt":"What did you weigh this morning?","slot":"morning","asked":true,"preset":{"id":"health-weight","color":"moss","substrate":"number","inputMethod":"value","name":"Weight","icon":"⚖️","dimension":"mass","unit":"kg","slot":"morning","blurb":"A weigh-in, as often as you like"},"note":{"metric":"kg","imperial":"lb"}},
+    {"id":"idea:journal","label":"Journal","presetId":"mind-journal","prompt":"Anything to write down today?","slot":"evening","asked":true,"preset":{"id":"mind-journal","color":"kraft","substrate":"list","inputMethod":"composer","name":"Journal","icon":"📓","description":"Whatever is worth writing down today.","blurb":"A page whenever there is something to say"},"note":{"metric":"","imperial":""}},
+    {"id":"idea:reading","label":"Reading","presetId":"reader-timer","prompt":"How long did you read today?","slot":"evening","asked":true,"preset":{"id":"reader-timer","color":"mustard","substrate":"time","name":"Reading","icon":"📖","categories":["Fiction","Non-fiction","Audiobook","Comics"],"goal":{"type":"streak","frequency":"daily"},"blurb":"Time spent reading, by kind"},"note":{"metric":"every day","imperial":"every day"}},
+    {"id":"idea:films","label":"Films","presetId":"film-count","prompt":null,"slot":"evening","asked":false,"preset":{"id":"film-count","color":"plum","substrate":"number","inputMethod":"value","name":"Films","icon":"🎬","unit":"films","connection":{"collection":"social.popfeed.feed.log","metric":"count","dateField":"experiencedOn","filters":[{"path":"creativeWorkType","op":"eq","equals":"movie"}]},"goal":{"type":"reach","aggregation":"sum","perYear":52,"fromStart":true},"blurb":"Every film you watch, kept in Popfeed, one a week"},"note":{"metric":"52 a year","imperial":"52 a year"}},
+    {"id":"idea:guitar","label":"Guitar practice","presetId":"musician-timer","prompt":"How long did you play today?","slot":"evening","asked":true,"preset":{"id":"musician-timer","color":"plum","substrate":"time","name":"Guitar practice","icon":"🎸","categories":["Scales","Repertoire","Technique","Improv"],"goal":{"type":"reach","aggregation":"sum","perYear":150},"blurb":"Time your practice, by focus"},"note":{"metric":"150 hours a year","imperial":"150 hours a year"}},
+    {"id":"idea:coffee","label":"Coffee","presetId":"coffee-cups","prompt":"How many cups of coffee today?","slot":"evening","asked":true,"preset":{"id":"coffee-cups","color":"kraft","substrate":"number","inputMethod":"counter","name":"Coffee","icon":"☕","unit":"cups","blurb":"Tap a cup each time"},"note":{"metric":"a count","imperial":"a count"}},
+    {"id":"idea:bluesky","label":"Bluesky posts","presetId":"online-posts","prompt":null,"slot":"evening","asked":false,"preset":{"id":"online-posts","color":"slate","substrate":"number","inputMethod":"value","name":"Bluesky posts","icon":"🦋","unit":"posts","connection":{"collection":"app.bsky.feed.post","metric":"count"},"blurb":"Counts what you post, replies included"},"note":{"metric":"counts itself","imperial":"counts itself"}}
+  ],
+  "seeded": {
+    "metric": [
+      {"id":"idea:running","substrate":"dataset","fields":{"name":"Running","icon":"🏃","color":"brick","inputMethod":"form","entryMode":"workout","sport":"run","fields":[{"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},{"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0},{"key":"elevation","label":"Elevation gain","type":"number","dimension":"elevation","unit":"m","scale":3}],"goal":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":100000000,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"metrics":[{"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},{"key":"pace-this-month","label":"Pace this month","basis":"ratio","field":"moving","over":"distance","aggregation":"sum","period":"month"},{"key":"longest-run","label":"Longest run","basis":"field","field":"distance","aggregation":"max","period":"all"},{"key":"runs-this-week","label":"Runs this week","basis":"count","aggregation":"count","period":"week"}]}},
+      {"id":"idea:water","substrate":"number","fields":{"name":"Water","prompt":"How many glasses of water today?","icon":"💧","color":"slate","inputMethod":"counter","scale":0,"unit":"glasses","goal":{"type":"streak","cadence":{"frequency":"daily","timesPerPeriod":8}}}},
+      {"id":"idea:mood","substrate":"number","fields":{"name":"Mood","prompt":"How was today, overall?","icon":"🙂","color":"plum","inputMethod":"rating","scale":0,"rating":{"min":1,"max":5,"labels":["Awful","Low","Okay","Good","Great"]}}},
+      {"id":"idea:books","substrate":"number","fields":{"name":"Books","icon":"📚","color":"mustard","inputMethod":"value","connection":{"collection":"buzz.bookhive.book","metric":"count","dateField":"finishedAt","filters":[{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}],"connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"books","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z","countFrom":"start"}}},
+      {"id":"idea:sleep","substrate":"number","fields":{"name":"Sleep","prompt":"How long did you sleep?","icon":"😴","color":"slate","inputMethod":"value","unit":"hrs","scale":1,"goal":{"type":"range","min":70,"max":90}}},
+      {"id":"idea:meditation","substrate":"number","fields":{"name":"Meditation","prompt":"Did you meditate today?","icon":"🧘","color":"moss","inputMethod":"toggle","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}},
+      {"id":"idea:strength","substrate":"dataset","fields":{"name":"Strength training","prompt":"Did you train today?","icon":"🏋️","color":"kraft","inputMethod":"form","fields":[{"key":"exercise","label":"Exercise","type":"text","required":true},{"key":"sets","label":"Sets","type":"number","scale":0},{"key":"reps","label":"Reps","type":"number","scale":0},{"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"g","scale":1}],"rollups":[{"key":"volume","expr":"sets * reps * weight","label":"Volume","dimension":"mass","unit":"g"}],"goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}}}},
+      {"id":"idea:steps","substrate":"number","fields":{"name":"Steps","prompt":"How many steps today?","icon":"👟","color":"brick","inputMethod":"value","unit":"steps","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":8000}}},
+      {"id":"idea:weight","substrate":"number","fields":{"name":"Weight","prompt":"What did you weigh this morning?","icon":"⚖️","color":"moss","inputMethod":"value","dimension":"mass","unit":"g","scale":1}},
+      {"id":"idea:journal","substrate":"list","fields":{"name":"Journal","description":"Whatever is worth writing down today.","prompt":"Anything to write down today?","icon":"📓","color":"kraft","inputMethod":"composer"}},
+      {"id":"idea:reading","substrate":"time","fields":{"name":"Reading","prompt":"How long did you read today?","icon":"📖","color":"mustard","inputMethod":"clock","categories":["Fiction","Non-fiction","Audiobook","Comics"],"goal":{"type":"streak","cadence":{"frequency":"daily"}}}},
+      {"id":"idea:films","substrate":"number","fields":{"name":"Films","icon":"🎬","color":"plum","inputMethod":"value","connection":{"collection":"social.popfeed.feed.log","metric":"count","dateField":"experiencedOn","filters":[{"path":"creativeWorkType","op":"eq","equals":"movie"}],"connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"films","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":11,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z","countFrom":"start"}}},
+      {"id":"idea:guitar","substrate":"time","fields":{"name":"Guitar practice","prompt":"How long did you play today?","icon":"🎸","color":"plum","inputMethod":"clock","categories":["Scales","Repertoire","Technique","Improv"],"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":111600,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}}},
+      {"id":"idea:coffee","substrate":"number","fields":{"name":"Coffee","prompt":"How many cups of coffee today?","icon":"☕","color":"kraft","inputMethod":"counter","scale":0,"unit":"cups"}},
+      {"id":"idea:bluesky","substrate":"number","fields":{"name":"Bluesky posts","icon":"🦋","color":"slate","inputMethod":"value","connection":{"collection":"app.bsky.feed.post","metric":"count","connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"posts","scale":0}}
+    ],
+    "imperial": [
+      {"id":"idea:running","substrate":"dataset","fields":{"name":"Running","icon":"🏃","color":"brick","inputMethod":"form","entryMode":"workout","sport":"run","fields":[{"key":"distance","label":"Distance","type":"number","dimension":"distance","unit":"m","scale":3},{"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0},{"key":"elevation","label":"Elevation gain","type":"number","dimension":"elevation","unit":"m","scale":3}],"goal":{"type":"reach","basis":"field","aggregation":"sum","direction":"increase","key":"distance","targetValue":102998016,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"},"metrics":[{"key":"this-weeks-distance","label":"This week’s distance","basis":"field","field":"distance","aggregation":"sum","period":"week"},{"key":"pace-this-month","label":"Pace this month","basis":"ratio","field":"moving","over":"distance","aggregation":"sum","period":"month"},{"key":"longest-run","label":"Longest run","basis":"field","field":"distance","aggregation":"max","period":"all"},{"key":"runs-this-week","label":"Runs this week","basis":"count","aggregation":"count","period":"week"}]}},
+      {"id":"idea:water","substrate":"number","fields":{"name":"Water","prompt":"How many glasses of water today?","icon":"💧","color":"slate","inputMethod":"counter","scale":0,"unit":"glasses","goal":{"type":"streak","cadence":{"frequency":"daily","timesPerPeriod":8}}}},
+      {"id":"idea:mood","substrate":"number","fields":{"name":"Mood","prompt":"How was today, overall?","icon":"🙂","color":"plum","inputMethod":"rating","scale":0,"rating":{"min":1,"max":5,"labels":["Awful","Low","Okay","Good","Great"]}}},
+      {"id":"idea:books","substrate":"number","fields":{"name":"Books","icon":"📚","color":"mustard","inputMethod":"value","connection":{"collection":"buzz.bookhive.book","metric":"count","dateField":"finishedAt","filters":[{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}],"connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"books","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":5,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z","countFrom":"start"}}},
+      {"id":"idea:sleep","substrate":"number","fields":{"name":"Sleep","prompt":"How long did you sleep?","icon":"😴","color":"slate","inputMethod":"value","unit":"hrs","scale":1,"goal":{"type":"range","min":70,"max":90}}},
+      {"id":"idea:meditation","substrate":"number","fields":{"name":"Meditation","prompt":"Did you meditate today?","icon":"🧘","color":"moss","inputMethod":"toggle","scale":0,"goal":{"type":"streak","cadence":{"frequency":"daily"}}}},
+      {"id":"idea:strength","substrate":"dataset","fields":{"name":"Strength training","prompt":"Did you train today?","icon":"🏋️","color":"kraft","inputMethod":"form","fields":[{"key":"exercise","label":"Exercise","type":"text","required":true},{"key":"sets","label":"Sets","type":"number","scale":0},{"key":"reps","label":"Reps","type":"number","scale":0},{"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"g","scale":1}],"rollups":[{"key":"volume","expr":"sets * reps * weight","label":"Volume","dimension":"mass","unit":"g"}],"goal":{"type":"streak","cadence":{"frequency":"weekly","timesPerPeriod":3}}}},
+      {"id":"idea:steps","substrate":"number","fields":{"name":"Steps","prompt":"How many steps today?","icon":"👟","color":"brick","inputMethod":"value","unit":"steps","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"mean","direction":"increase","targetValue":8000}}},
+      {"id":"idea:weight","substrate":"number","fields":{"name":"Weight","prompt":"What did you weigh this morning?","icon":"⚖️","color":"moss","inputMethod":"value","dimension":"mass","unit":"g","scale":1}},
+      {"id":"idea:journal","substrate":"list","fields":{"name":"Journal","description":"Whatever is worth writing down today.","prompt":"Anything to write down today?","icon":"📓","color":"kraft","inputMethod":"composer"}},
+      {"id":"idea:reading","substrate":"time","fields":{"name":"Reading","prompt":"How long did you read today?","icon":"📖","color":"mustard","inputMethod":"clock","categories":["Fiction","Non-fiction","Audiobook","Comics"],"goal":{"type":"streak","cadence":{"frequency":"daily"}}}},
+      {"id":"idea:films","substrate":"number","fields":{"name":"Films","icon":"🎬","color":"plum","inputMethod":"value","connection":{"collection":"social.popfeed.feed.log","metric":"count","dateField":"experiencedOn","filters":[{"path":"creativeWorkType","op":"eq","equals":"movie"}],"connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"films","scale":0,"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":11,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z","countFrom":"start"}}},
+      {"id":"idea:guitar","substrate":"time","fields":{"name":"Guitar practice","prompt":"How long did you play today?","icon":"🎸","color":"plum","inputMethod":"clock","categories":["Scales","Repertoire","Technique","Improv"],"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":111600,"startDate":"2026-10-18T12:00:00.000Z","deadline":"2026-12-31T12:00:00.000Z"}}},
+      {"id":"idea:coffee","substrate":"number","fields":{"name":"Coffee","prompt":"How many cups of coffee today?","icon":"☕","color":"kraft","inputMethod":"counter","scale":0,"unit":"cups"}},
+      {"id":"idea:bluesky","substrate":"number","fields":{"name":"Bluesky posts","icon":"🦋","color":"slate","inputMethod":"value","connection":{"collection":"app.bsky.feed.post","metric":"count","connectedAt":"2026-10-18T19:20:00.000Z"},"unit":"posts","scale":0}}
+    ]
+  },
+  "ideaPresets": {
+    "idea:running": "fit-run",
+    "idea:water": "gen-water",
+    "idea:mood": "gen-mood",
+    "idea:books": "reader-books",
+    "idea:sleep": "gen-sleep",
+    "idea:meditation": "gen-meditate",
+    "idea:strength": "athlete-strength",
+    "idea:steps": "gen-steps",
+    "idea:weight": "health-weight",
+    "idea:journal": "mind-journal",
+    "idea:reading": "reader-timer",
+    "idea:films": "film-count",
+    "idea:guitar": "musician-timer",
+    "idea:coffee": "coffee-cups",
+    "idea:bluesky": "online-posts"
+  },
+  "groups": [
+    {"id":"athlete","label":"Fitness","emoji":"🏃","ideas":[{"id":"idea:running","label":"Running","presetId":"fit-run","slot":"evening","asked":true},{"id":"idea:strength","label":"Strength training","presetId":"athlete-strength","slot":"evening","asked":true},{"id":"preset:athlete-timer","label":"Training time","presetId":"athlete-timer","slot":"evening","asked":true},{"id":"idea:steps","label":"Steps","presetId":"gen-steps","slot":"evening","asked":true},{"id":"preset:fit-ride","label":"Cycling","presetId":"fit-ride","slot":"evening","asked":true},{"id":"preset:fit-swim","label":"Swimming","presetId":"fit-swim","slot":"evening","asked":true},{"id":"preset:fit-walk","label":"Walking","presetId":"fit-walk","slot":"evening","asked":true},{"id":"preset:athlete-workout","label":"Workout","presetId":"athlete-workout","slot":"evening","asked":true},{"id":"preset:fit-stretch","label":"Stretching","presetId":"fit-stretch","slot":"evening","asked":true},{"id":"preset:athlete-race","label":"Race training plan","presetId":"athlete-race","slot":"evening","asked":false}]},
+    {"id":"health","label":"Health and body","emoji":"🩺","ideas":[{"id":"idea:sleep","label":"Sleep","presetId":"gen-sleep","slot":"morning","asked":true},{"id":"idea:water","label":"Water","presetId":"gen-water","slot":"evening","asked":true},{"id":"idea:weight","label":"Weight","presetId":"health-weight","slot":"morning","asked":true},{"id":"preset:health-energy","label":"Energy","presetId":"health-energy","slot":"evening","asked":true},{"id":"preset:athlete-rhr","label":"Resting heart rate","presetId":"athlete-rhr","slot":"morning","asked":true},{"id":"preset:health-pressure","label":"Blood pressure","presetId":"health-pressure","slot":"morning","asked":true},{"id":"preset:health-medication","label":"Medication","presetId":"health-medication","slot":"morning","asked":true},{"id":"preset:health-vitamins","label":"Vitamins","presetId":"health-vitamins","slot":"morning","asked":true},{"id":"preset:health-symptoms","label":"Symptoms","presetId":"health-symptoms","slot":"evening","asked":true},{"id":"preset:health-floss","label":"Floss","presetId":"health-floss","slot":"evening","asked":true}]},
+    {"id":"mind","label":"Mind","emoji":"🧘","ideas":[{"id":"idea:mood","label":"Mood","presetId":"gen-mood","slot":"evening","asked":true},{"id":"idea:meditation","label":"Meditation","presetId":"gen-meditate","slot":"morning","asked":true},{"id":"idea:journal","label":"Journal","presetId":"mind-journal","slot":"evening","asked":true},{"id":"preset:mind-gratitude","label":"Gratitude","presetId":"mind-gratitude","slot":"evening","asked":true},{"id":"preset:mind-dreams","label":"Dream journal","presetId":"mind-dreams","slot":"morning","asked":true},{"id":"preset:mind-outside","label":"Time outside","presetId":"mind-outside","slot":"evening","asked":true},{"id":"preset:mind-therapy","label":"Therapy notes","presetId":"mind-therapy","slot":"evening","asked":true}]},
+    {"id":"reader","label":"Reading","emoji":"📖","ideas":[{"id":"idea:books","label":"Books","presetId":"reader-books","slot":"evening","asked":false},{"id":"idea:reading","label":"Reading","presetId":"reader-timer","slot":"evening","asked":true},{"id":"preset:reader-quotes","label":"Quotes","presetId":"reader-quotes","slot":"evening","asked":true},{"id":"preset:reader-daily","label":"Read 20 minutes","presetId":"reader-daily","slot":"evening","asked":true},{"id":"preset:reader-pages","label":"Pages read","presetId":"reader-pages","slot":"evening","asked":true},{"id":"preset:reader-articles","label":"Articles read","presetId":"reader-articles","slot":"evening","asked":true},{"id":"preset:reader-progress","label":"Reading progress","presetId":"reader-progress","slot":"evening","asked":true}]},
+    {"id":"cinephile","label":"Film and TV","emoji":"🎬","ideas":[{"id":"idea:films","label":"Films","presetId":"film-count","slot":"evening","asked":false},{"id":"preset:tv-log","label":"TV shows","presetId":"tv-log","slot":"evening","asked":true},{"id":"preset:film-cinema","label":"Cinema trips","presetId":"film-cinema","slot":"evening","asked":true},{"id":"preset:tv-time","label":"Watching time","presetId":"tv-time","slot":"evening","asked":true}]},
+    {"id":"musiclover","label":"Listening","emoji":"🎧","ideas":[{"id":"preset:music-scrobbles","label":"Songs played","presetId":"music-scrobbles","slot":"evening","asked":false},{"id":"preset:music-artists","label":"New artists","presetId":"music-artists","slot":"evening","asked":false},{"id":"preset:music-albums","label":"Albums heard","presetId":"music-albums","slot":"evening","asked":true},{"id":"preset:music-gigs","label":"Gigs","presetId":"music-gigs","slot":"evening","asked":true},{"id":"preset:music-podcasts","label":"Podcast episodes","presetId":"music-podcasts","slot":"evening","asked":true}]},
+    {"id":"writer","label":"Writing","emoji":"✍️","ideas":[{"id":"preset:writer-daily","label":"Writing","presetId":"writer-daily","slot":"evening","asked":true},{"id":"preset:writer-words","label":"Words written","presetId":"writer-words","slot":"evening","asked":true},{"id":"preset:writer-timer","label":"Writing time","presetId":"writer-timer","slot":"evening","asked":true},{"id":"preset:writer-log","label":"Writing log","presetId":"writer-log","slot":"evening","asked":true},{"id":"preset:writer-submissions","label":"Submissions","presetId":"writer-submissions","slot":"evening","asked":true},{"id":"preset:writer-draft","label":"First draft","presetId":"writer-draft","slot":"evening","asked":false}]},
+    {"id":"artist","label":"Art and making","emoji":"🎨","ideas":[{"id":"preset:artist-sketch","label":"Sketching","presetId":"artist-sketch","slot":"evening","asked":true},{"id":"preset:artist-timer","label":"Studio time","presetId":"artist-timer","slot":"evening","asked":true},{"id":"preset:artist-pieces","label":"Finished pieces","presetId":"artist-pieces","slot":"evening","asked":true},{"id":"preset:artist-sketchbook","label":"Sketchbook","presetId":"artist-sketchbook","slot":"evening","asked":true},{"id":"preset:artist-photo","label":"Photo a day","presetId":"artist-photo","slot":"evening","asked":true},{"id":"preset:artist-makes","label":"Making log","presetId":"artist-makes","slot":"evening","asked":true},{"id":"preset:artist-series","label":"Finish a series","presetId":"artist-series","slot":"evening","asked":false}]},
+    {"id":"musician","label":"Playing music","emoji":"🎸","ideas":[{"id":"preset:musician-practice","label":"Practice","presetId":"musician-practice","slot":"evening","asked":true},{"id":"idea:guitar","label":"Guitar practice","presetId":"musician-timer","slot":"evening","asked":true},{"id":"preset:musician-songs","label":"Songs learned","presetId":"musician-songs","slot":"evening","asked":true},{"id":"preset:musician-shows","label":"Shows played","presetId":"musician-shows","slot":"evening","asked":true},{"id":"preset:musician-ep","label":"Record an EP","presetId":"musician-ep","slot":"evening","asked":false}]},
+    {"id":"student","label":"Learning","emoji":"📚","ideas":[{"id":"preset:student-study","label":"Studying","presetId":"student-study","slot":"evening","asked":true},{"id":"preset:student-timer","label":"Study time","presetId":"student-timer","slot":"evening","asked":true},{"id":"preset:learn-language","label":"Language practice","presetId":"learn-language","slot":"evening","asked":true},{"id":"preset:learn-words","label":"New words","presetId":"learn-words","slot":"evening","asked":true},{"id":"preset:learn-courses","label":"Courses finished","presetId":"learn-courses","slot":"evening","asked":true},{"id":"preset:engineer-problems","label":"Practice problems","presetId":"engineer-problems","slot":"evening","asked":true},{"id":"preset:student-paper","label":"Term paper","presetId":"student-paper","slot":"evening","asked":false}]},
+    {"id":"engineer","label":"Work and focus","emoji":"🎯","ideas":[{"id":"preset:engineer-focus-timer","label":"Focus time","presetId":"engineer-focus-timer","slot":"evening","asked":true},{"id":"preset:engineer-ship","label":"Ship something","presetId":"engineer-ship","slot":"evening","asked":true},{"id":"preset:engineer-log","label":"Work log","presetId":"engineer-log","slot":"evening","asked":true},{"id":"preset:work-inbox","label":"Inbox zero","presetId":"work-inbox","slot":"evening","asked":true},{"id":"preset:work-applications","label":"Job applications","presetId":"work-applications","slot":"evening","asked":true},{"id":"preset:engineer-side","label":"Side project","presetId":"engineer-side","slot":"evening","asked":false}]},
+    {"id":"money","label":"Money","emoji":"💸","ideas":[{"id":"preset:money-spending","label":"Spending","presetId":"money-spending","slot":"evening","asked":true},{"id":"preset:money-nospend","label":"No-spend day","presetId":"money-nospend","slot":"evening","asked":true},{"id":"preset:money-savings","label":"Savings","presetId":"money-savings","slot":"evening","asked":true},{"id":"preset:money-subscriptions","label":"Subscriptions","presetId":"money-subscriptions","slot":"evening","asked":true},{"id":"preset:money-worth","label":"Net worth","presetId":"money-worth","slot":"evening","asked":true}]},
+    {"id":"home","label":"Home","emoji":"🏠","ideas":[{"id":"preset:home-tidy","label":"Tidy up","presetId":"home-tidy","slot":"evening","asked":true},{"id":"preset:home-chores","label":"Chores","presetId":"home-chores","slot":"evening","asked":true},{"id":"preset:home-plants","label":"Water the plants","presetId":"home-plants","slot":"evening","asked":true},{"id":"preset:home-declutter","label":"Decluttered","presetId":"home-declutter","slot":"evening","asked":true},{"id":"preset:home-upkeep","label":"Home upkeep","presetId":"home-upkeep","slot":"evening","asked":true},{"id":"preset:home-room","label":"Room makeover","presetId":"home-room","slot":"evening","asked":false}]},
+    {"id":"parent","label":"Family and friends","emoji":"👪","ideas":[{"id":"preset:parent-read","label":"Bedtime story","presetId":"parent-read","slot":"evening","asked":true},{"id":"preset:parent-dinner","label":"Family dinner","presetId":"parent-dinner","slot":"evening","asked":true},{"id":"preset:parent-outings","label":"Family outings","presetId":"parent-outings","slot":"evening","asked":true},{"id":"preset:social-call","label":"Call a friend","presetId":"social-call","slot":"evening","asked":true},{"id":"preset:social-letters","label":"Letters sent","presetId":"social-letters","slot":"evening","asked":true},{"id":"preset:family-journal","label":"Family journal","presetId":"family-journal","slot":"evening","asked":true},{"id":"preset:parent-party","label":"Birthday party","presetId":"parent-party","slot":"evening","asked":false}]},
+    {"id":"gardener","label":"Garden","emoji":"🪴","ideas":[{"id":"preset:gardener-log","label":"Garden log","presetId":"gardener-log","slot":"evening","asked":true},{"id":"preset:gardener-water","label":"Water the garden","presetId":"gardener-water","slot":"evening","asked":true},{"id":"preset:gardener-harvest","label":"Harvest","presetId":"gardener-harvest","slot":"evening","asked":true},{"id":"preset:gardener-seedlings","label":"Seedlings planted","presetId":"gardener-seedlings","slot":"evening","asked":true},{"id":"preset:gardener-timer","label":"Garden time","presetId":"gardener-timer","slot":"evening","asked":true},{"id":"preset:gardener-beds","label":"Build raised beds","presetId":"gardener-beds","slot":"evening","asked":false}]},
+    {"id":"farmer","label":"Farm and land","emoji":"🌾","ideas":[{"id":"preset:farmer-chores","label":"Livestock check","presetId":"farmer-chores","slot":"evening","asked":true},{"id":"preset:farmer-rain","label":"Rainfall","presetId":"farmer-rain","slot":"evening","asked":true},{"id":"preset:farmer-harvest","label":"Crop yield","presetId":"farmer-harvest","slot":"evening","asked":true},{"id":"preset:farmer-eggs","label":"Eggs","presetId":"farmer-eggs","slot":"evening","asked":true},{"id":"preset:farmer-notes","label":"Field notes","presetId":"farmer-notes","slot":"evening","asked":true},{"id":"preset:farmer-planting","label":"Spring planting","presetId":"farmer-planting","slot":"evening","asked":false}]},
+    {"id":"cook","label":"Kitchen","emoji":"🍳","ideas":[{"id":"preset:cook-home","label":"Cook at home","presetId":"cook-home","slot":"evening","asked":true},{"id":"preset:cook-recipes","label":"New recipes","presetId":"cook-recipes","slot":"evening","asked":true},{"id":"preset:cook-veg","label":"Fruit and veg","presetId":"cook-veg","slot":"evening","asked":true},{"id":"preset:cook-prep","label":"Meal prep","presetId":"cook-prep","slot":"evening","asked":true},{"id":"preset:cook-bakes","label":"Bakes","presetId":"cook-bakes","slot":"evening","asked":true},{"id":"preset:cook-grocery","label":"Grocery spend","presetId":"cook-grocery","slot":"evening","asked":true},{"id":"preset:cook-preserve","label":"Preserve the harvest","presetId":"cook-preserve","slot":"evening","asked":false}]},
+    {"id":"taster","label":"Food and drink","emoji":"🍷","ideas":[{"id":"idea:coffee","label":"Coffee","presetId":"coffee-cups","slot":"evening","asked":true},{"id":"preset:coffee-log","label":"Coffee log","presetId":"coffee-log","slot":"evening","asked":true},{"id":"preset:wine-journal","label":"Wine journal","presetId":"wine-journal","slot":"evening","asked":true},{"id":"preset:taste-restaurants","label":"Restaurants","presetId":"taste-restaurants","slot":"evening","asked":true},{"id":"preset:taste-new","label":"New foods tried","presetId":"taste-new","slot":"evening","asked":true}]},
+    {"id":"outdoors","label":"Outdoors","emoji":"⛰️","ideas":[{"id":"preset:fit-hike","label":"Hiking","presetId":"fit-hike","slot":"evening","asked":true},{"id":"preset:out-nights","label":"Nights outdoors","presetId":"out-nights","slot":"evening","asked":true},{"id":"preset:out-birds","label":"Birds seen","presetId":"out-birds","slot":"evening","asked":true},{"id":"preset:out-places","label":"Places visited","presetId":"out-places","slot":"evening","asked":true},{"id":"preset:out-trip","label":"Plan a trip","presetId":"out-trip","slot":"evening","asked":false},{"id":"preset:mind-outside","label":"Time outside","presetId":"mind-outside","slot":"evening","asked":true}]},
+    {"id":"pets","label":"Pets","emoji":"🐾","ideas":[{"id":"preset:pets-walk","label":"Dog walks","presetId":"pets-walk","slot":"evening","asked":true},{"id":"preset:pets-feed","label":"Pet meals","presetId":"pets-feed","slot":"evening","asked":true},{"id":"preset:pets-vet","label":"Vet visits","presetId":"pets-vet","slot":"evening","asked":true},{"id":"preset:pets-training","label":"Dog training","presetId":"pets-training","slot":"evening","asked":true}]},
+    {"id":"gamer","label":"Games","emoji":"🎮","ideas":[{"id":"preset:games-score","label":"Game night","presetId":"games-score","slot":"evening","asked":true},{"id":"preset:games-backlog","label":"Games played","presetId":"games-backlog","slot":"evening","asked":true},{"id":"preset:games-playtime","label":"Play time","presetId":"games-playtime","slot":"evening","asked":true},{"id":"preset:games-darts","label":"Darts","presetId":"games-darts","slot":"evening","asked":true},{"id":"preset:games-tennis","label":"Tennis","presetId":"games-tennis","slot":"evening","asked":true},{"id":"preset:games-golf","label":"Golf","presetId":"games-golf","slot":"evening","asked":true},{"id":"preset:games-puzzle","label":"Daily puzzle","presetId":"games-puzzle","slot":"evening","asked":true},{"id":"preset:games-chess","label":"Chess rating","presetId":"games-chess","slot":"evening","asked":true}]},
+    {"id":"online","label":"Online","emoji":"🦋","ideas":[{"id":"idea:bluesky","label":"Bluesky posts","presetId":"online-posts","slot":"evening","asked":false},{"id":"preset:online-photos","label":"Photos posted","presetId":"online-photos","slot":"evening","asked":false},{"id":"preset:online-likes","label":"Likes given","presetId":"online-likes","slot":"evening","asked":false},{"id":"preset:online-links","label":"Links shared","presetId":"online-links","slot":"evening","asked":false},{"id":"preset:online-replies","label":"Replies","presetId":"online-replies","slot":"evening","asked":false},{"id":"preset:online-follows","label":"New follows","presetId":"online-follows","slot":"evening","asked":false},{"id":"preset:music-scrobbles","label":"Songs played","presetId":"music-scrobbles","slot":"evening","asked":false}]},
+    {"id":"less","label":"Cutting back","emoji":"📉","ideas":[{"id":"preset:less-alcohol","label":"Alcohol","presetId":"less-alcohol","slot":"evening","asked":true},{"id":"preset:less-screen","label":"Screen time","presetId":"less-screen","slot":"evening","asked":true},{"id":"preset:less-sweets","label":"Sweets","presetId":"less-sweets","slot":"evening","asked":true},{"id":"preset:less-takeaway","label":"Takeaways","presetId":"less-takeaway","slot":"evening","asked":true},{"id":"preset:less-smoking","label":"Cigarettes","presetId":"less-smoking","slot":"evening","asked":true},{"id":"preset:less-phone","label":"Phone-free evening","presetId":"less-phone","slot":"evening","asked":true},{"id":"preset:money-nospend","label":"No-spend day","presetId":"money-nospend","slot":"evening","asked":true}]}
+  ],
+  "picked": ["idea:running","preset:fit-ride","preset:health-vitamins","idea:books","custom:knitting"],
+  "counts": {
+    "athlete": 2,
+    "health": 1,
+    "mind": 0,
+    "reader": 1,
+    "cinephile": 0,
+    "musiclover": 0,
+    "writer": 0,
+    "artist": 0,
+    "musician": 0,
+    "student": 0,
+    "engineer": 0,
+    "money": 0,
+    "home": 0,
+    "parent": 0,
+    "gardener": 0,
+    "farmer": 0,
+    "cook": 0,
+    "taster": 0,
+    "outdoors": 0,
+    "pets": 0,
+    "gamer": 0,
+    "online": 0,
+    "less": 0
+  },
+  "lines": {
+    "gen-water": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A count · 8 times a day","8 times a day"],"imperial":["A count · 8 times a day","8 times a day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A count · 8 times a day","8 times a day"],"imperial":["A count · 8 times a day","8 times a day"]}
+    ],
+    "gen-sleep": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 7 to 9 hrs","7 to 9 hrs"],"imperial":["An amount · 7 to 9 hrs","7 to 9 hrs"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 7 to 9 hrs","7 to 9 hrs"],"imperial":["An amount · 7 to 9 hrs","7 to 9 hrs"]}
+    ],
+    "gen-mood": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A rating",""],"imperial":["A rating",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A rating",""],"imperial":["A rating",""]}
+    ],
+    "gen-meditate": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "gen-steps": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 8,000 steps a day on average","8,000 steps a day on average"],"imperial":["An amount · 8,000 steps a day on average","8,000 steps a day on average"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 8,000 steps a day on average","8,000 steps a day on average"],"imperial":["An amount · 8,000 steps a day on average","8,000 steps a day on average"]}
+    ],
+    "fit-run": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A workout · 100 km in all by Dec 31","100 km in all by Dec 31"],"imperial":["A workout · 64 mi in all by Dec 31","64 mi in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A workout · 500 km in all by Dec 31","500 km in all by Dec 31"],"imperial":["A workout · 310 mi in all by Dec 31","310 mi in all by Dec 31"]}
+    ],
+    "fit-ride": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A workout · 410 km in all by Dec 31","410 km in all by Dec 31"],"imperial":["A workout · 260 mi in all by Dec 31","260 mi in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A workout · 2,000 km in all by Dec 31","2,000 km in all by Dec 31"],"imperial":["A workout · 1,200 mi in all by Dec 31","1,200 mi in all by Dec 31"]}
+    ],
+    "fit-swim": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A workout · 2 times a week","2 times a week"],"imperial":["A workout · 2 times a week","2 times a week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A workout · 2 times a week","2 times a week"],"imperial":["A workout · 2 times a week","2 times a week"]}
+    ],
+    "fit-walk": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A workout · Every day","Every day"],"imperial":["A workout · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A workout · Every day","Every day"],"imperial":["A workout · Every day","Every day"]}
+    ],
+    "athlete-strength": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form · 3 times a week","3 times a week"],"imperial":["A form · 3 times a week","3 times a week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form · 3 times a week","3 times a week"],"imperial":["A form · 3 times a week","3 times a week"]}
+    ],
+    "athlete-workout": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · 4 times a week","4 times a week"],"imperial":["Yes or no · 4 times a week","4 times a week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · 4 times a week","4 times a week"],"imperial":["Yes or no · 4 times a week","4 times a week"]}
+    ],
+    "athlete-timer": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Time spent · 31h in all by Dec 31","31h in all by Dec 31"],"imperial":["Time spent · 31h in all by Dec 31","31h in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Time spent · 150h in all by Dec 31","150h in all by Dec 31"],"imperial":["Time spent · 150h in all by Dec 31","150h in all by Dec 31"]}
+    ],
+    "fit-stretch": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "athlete-race": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A project",""],"imperial":["A project",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A project",""],"imperial":["A project",""]}
+    ],
+    "athlete-run": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 100 km a month, in total","100 km a month, in total"],"imperial":["An amount · 62.14 mi a month, in total","62.14 mi a month, in total"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 100 km a month, in total","100 km a month, in total"],"imperial":["An amount · 62.14 mi a month, in total","62.14 mi a month, in total"]}
+    ],
+    "health-weight": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · kg",""],"imperial":["An amount · lb",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · kg",""],"imperial":["An amount · lb",""]}
+    ],
+    "athlete-rhr": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · bpm",""],"imperial":["An amount · bpm",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · bpm",""],"imperial":["An amount · bpm",""]}
+    ],
+    "health-pressure": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "health-medication": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "health-vitamins": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "health-symptoms": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "health-energy": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A rating",""],"imperial":["A rating",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A rating",""],"imperial":["A rating",""]}
+    ],
+    "health-floss": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "mind-journal": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes",""],"imperial":["Notes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes",""],"imperial":["Notes",""]}
+    ],
+    "mind-gratitude": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes · Every day","Every day"],"imperial":["Notes · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes · Every day","Every day"],"imperial":["Notes · Every day","Every day"]}
+    ],
+    "mind-dreams": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes",""],"imperial":["Notes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes",""],"imperial":["Notes",""]}
+    ],
+    "mind-outside": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "mind-therapy": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes",""],"imperial":["Notes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes",""],"imperial":["Notes",""]}
+    ],
+    "reader-books": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Kept in Bookhive · 5 books from Oct 18 to Dec 31","5 books from Oct 18 to Dec 31"],"imperial":["Kept in Bookhive · 5 books from Oct 18 to Dec 31","5 books from Oct 18 to Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Kept in Bookhive · 24 books from Jan 1 to Dec 31","24 books from Jan 1 to Dec 31"],"imperial":["Kept in Bookhive · 24 books from Jan 1 to Dec 31","24 books from Jan 1 to Dec 31"]}
+    ],
+    "reader-timer": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Time spent · Every day","Every day"],"imperial":["Time spent · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Time spent · Every day","Every day"],"imperial":["Time spent · Every day","Every day"]}
+    ],
+    "reader-daily": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "reader-pages": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 2,100 pages in all by Dec 31","2,100 pages in all by Dec 31"],"imperial":["An amount · 2,100 pages in all by Dec 31","2,100 pages in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 10,000 pages in all by Dec 31","10,000 pages in all by Dec 31"],"imperial":["An amount · 10,000 pages in all by Dec 31","10,000 pages in all by Dec 31"]}
+    ],
+    "reader-quotes": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes",""],"imperial":["Notes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes",""],"imperial":["Notes",""]}
+    ],
+    "reader-articles": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A count · articles",""],"imperial":["A count · articles",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A count · articles",""],"imperial":["A count · articles",""]}
+    ],
+    "reader-progress": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "reader-shelf": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "film-count": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Kept in Popfeed · 11 films from Oct 18 to Dec 31","11 films from Oct 18 to Dec 31"],"imperial":["Kept in Popfeed · 11 films from Oct 18 to Dec 31","11 films from Oct 18 to Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Kept in Popfeed · 52 films from Jan 1 to Dec 31","52 films from Jan 1 to Dec 31"],"imperial":["Kept in Popfeed · 52 films from Jan 1 to Dec 31","52 films from Jan 1 to Dec 31"]}
+    ],
+    "tv-log": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "film-cinema": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 2 trips in all by Dec 31","2 trips in all by Dec 31"],"imperial":["An amount · 2 trips in all by Dec 31","2 trips in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 12 trips in all by Dec 31","12 trips in all by Dec 31"],"imperial":["An amount · 12 trips in all by Dec 31","12 trips in all by Dec 31"]}
+    ],
+    "tv-time": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Time spent",""],"imperial":["Time spent",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Time spent",""],"imperial":["Time spent",""]}
+    ],
+    "film-log": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "music-scrobbles": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["From another app · plays",""],"imperial":["From another app · plays",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["From another app · plays",""],"imperial":["From another app · plays",""]}
+    ],
+    "music-artists": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["From another app · 21 artists from Oct 18 to Dec 31","21 artists from Oct 18 to Dec 31"],"imperial":["From another app · 21 artists from Oct 18 to Dec 31","21 artists from Oct 18 to Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["From another app · 100 artists from Jan 1 to Dec 31","100 artists from Jan 1 to Dec 31"],"imperial":["From another app · 100 artists from Jan 1 to Dec 31","100 artists from Jan 1 to Dec 31"]}
+    ],
+    "music-albums": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form · 11 rows in all by Dec 31","11 rows in all by Dec 31"],"imperial":["A form · 11 rows in all by Dec 31","11 rows in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form · 52 rows in all by Dec 31","52 rows in all by Dec 31"],"imperial":["A form · 52 rows in all by Dec 31","52 rows in all by Dec 31"]}
+    ],
+    "music-gigs": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form · 2 rows in all by Dec 31","2 rows in all by Dec 31"],"imperial":["A form · 2 rows in all by Dec 31","2 rows in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form · 12 rows in all by Dec 31","12 rows in all by Dec 31"],"imperial":["A form · 12 rows in all by Dec 31","12 rows in all by Dec 31"]}
+    ],
+    "music-podcasts": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A count · episodes",""],"imperial":["A count · episodes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A count · episodes",""],"imperial":["A count · episodes",""]}
+    ],
+    "writer-daily": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "writer-words": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 21,000 words in all by Dec 31","21,000 words in all by Dec 31"],"imperial":["An amount · 21,000 words in all by Dec 31","21,000 words in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 100,000 words in all by Dec 31","100,000 words in all by Dec 31"],"imperial":["An amount · 100,000 words in all by Dec 31","100,000 words in all by Dec 31"]}
+    ],
+    "writer-timer": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Time spent · 41h in all by Dec 31","41h in all by Dec 31"],"imperial":["Time spent · 41h in all by Dec 31","41h in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Time spent · 200h in all by Dec 31","200h in all by Dec 31"],"imperial":["Time spent · 200h in all by Dec 31","200h in all by Dec 31"]}
+    ],
+    "writer-log": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes",""],"imperial":["Notes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes",""],"imperial":["Notes",""]}
+    ],
+    "writer-submissions": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form · 5 rows in all by Dec 31","5 rows in all by Dec 31"],"imperial":["A form · 5 rows in all by Dec 31","5 rows in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form · 24 rows in all by Dec 31","24 rows in all by Dec 31"],"imperial":["A form · 24 rows in all by Dec 31","24 rows in all by Dec 31"]}
+    ],
+    "writer-draft": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A project",""],"imperial":["A project",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A project",""],"imperial":["A project",""]}
+    ],
+    "writer-wpd": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 1,000 words a day on average","1,000 words a day on average"],"imperial":["An amount · 1,000 words a day on average","1,000 words a day on average"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 1,000 words a day on average","1,000 words a day on average"],"imperial":["An amount · 1,000 words a day on average","1,000 words a day on average"]}
+    ],
+    "artist-sketch": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "artist-timer": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Time spent · 41h in all by Dec 31","41h in all by Dec 31"],"imperial":["Time spent · 41h in all by Dec 31","41h in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Time spent · 200h in all by Dec 31","200h in all by Dec 31"],"imperial":["Time spent · 200h in all by Dec 31","200h in all by Dec 31"]}
+    ],
+    "artist-pieces": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 5 pieces in all by Dec 31","5 pieces in all by Dec 31"],"imperial":["An amount · 5 pieces in all by Dec 31","5 pieces in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 24 pieces in all by Dec 31","24 pieces in all by Dec 31"],"imperial":["An amount · 24 pieces in all by Dec 31","24 pieces in all by Dec 31"]}
+    ],
+    "artist-sketchbook": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 100 pages in all","100 pages in all"],"imperial":["An amount · 100 pages in all","100 pages in all"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 100 pages in all","100 pages in all"],"imperial":["An amount · 100 pages in all","100 pages in all"]}
+    ],
+    "artist-photo": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "artist-makes": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes",""],"imperial":["Notes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes",""],"imperial":["Notes",""]}
+    ],
+    "artist-series": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A project",""],"imperial":["A project",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A project",""],"imperial":["A project",""]}
+    ],
+    "musician-practice": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "musician-timer": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Time spent · 31h in all by Dec 31","31h in all by Dec 31"],"imperial":["Time spent · 31h in all by Dec 31","31h in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Time spent · 150h in all by Dec 31","150h in all by Dec 31"],"imperial":["Time spent · 150h in all by Dec 31","150h in all by Dec 31"]}
+    ],
+    "musician-songs": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 2 songs in all by Dec 31","2 songs in all by Dec 31"],"imperial":["An amount · 2 songs in all by Dec 31","2 songs in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 12 songs in all by Dec 31","12 songs in all by Dec 31"],"imperial":["An amount · 12 songs in all by Dec 31","12 songs in all by Dec 31"]}
+    ],
+    "musician-shows": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 1 shows in all by Dec 31","1 shows in all by Dec 31"],"imperial":["An amount · 1 shows in all by Dec 31","1 shows in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 6 shows in all by Dec 31","6 shows in all by Dec 31"],"imperial":["An amount · 6 shows in all by Dec 31","6 shows in all by Dec 31"]}
+    ],
+    "musician-ep": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A project",""],"imperial":["A project",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A project",""],"imperial":["A project",""]}
+    ],
+    "musician-minutes": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 30 min a day on average","30 min a day on average"],"imperial":["An amount · 30 min a day on average","30 min a day on average"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 30 min a day on average","30 min a day on average"],"imperial":["An amount · 30 min a day on average","30 min a day on average"]}
+    ],
+    "student-study": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "student-timer": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Time spent · 10h a week, in total","10h a week, in total"],"imperial":["Time spent · 10h a week, in total","10h a week, in total"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Time spent · 10h a week, in total","10h a week, in total"],"imperial":["Time spent · 10h a week, in total","10h a week, in total"]}
+    ],
+    "learn-language": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "learn-words": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 210 words in all by Dec 31","210 words in all by Dec 31"],"imperial":["An amount · 210 words in all by Dec 31","210 words in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 1,000 words in all by Dec 31","1,000 words in all by Dec 31"],"imperial":["An amount · 1,000 words in all by Dec 31","1,000 words in all by Dec 31"]}
+    ],
+    "learn-courses": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 1 courses in all by Dec 31","1 courses in all by Dec 31"],"imperial":["An amount · 1 courses in all by Dec 31","1 courses in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 4 courses in all by Dec 31","4 courses in all by Dec 31"],"imperial":["An amount · 4 courses in all by Dec 31","4 courses in all by Dec 31"]}
+    ],
+    "engineer-problems": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 41 problems in all by Dec 31","41 problems in all by Dec 31"],"imperial":["An amount · 41 problems in all by Dec 31","41 problems in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 200 problems in all by Dec 31","200 problems in all by Dec 31"],"imperial":["An amount · 200 problems in all by Dec 31","200 problems in all by Dec 31"]}
+    ],
+    "student-paper": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A project",""],"imperial":["A project",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A project",""],"imperial":["A project",""]}
+    ],
+    "student-hours": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 3 hrs a day on average","3 hrs a day on average"],"imperial":["An amount · 3 hrs a day on average","3 hrs a day on average"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 3 hrs a day on average","3 hrs a day on average"],"imperial":["An amount · 3 hrs a day on average","3 hrs a day on average"]}
+    ],
+    "engineer-focus-timer": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Time spent · 20h a week, in total","20h a week, in total"],"imperial":["Time spent · 20h a week, in total","20h a week, in total"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Time spent · 20h a week, in total","20h a week, in total"],"imperial":["Time spent · 20h a week, in total","20h a week, in total"]}
+    ],
+    "engineer-ship": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "engineer-log": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes",""],"imperial":["Notes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes",""],"imperial":["Notes",""]}
+    ],
+    "work-inbox": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · 5 times a week","5 times a week"],"imperial":["Yes or no · 5 times a week","5 times a week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · 5 times a week","5 times a week"],"imperial":["Yes or no · 5 times a week","5 times a week"]}
+    ],
+    "work-applications": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "engineer-side": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A project",""],"imperial":["A project",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A project",""],"imperial":["A project",""]}
+    ],
+    "engineer-focus": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 4 hrs a day on average","4 hrs a day on average"],"imperial":["An amount · 4 hrs a day on average","4 hrs a day on average"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 4 hrs a day on average","4 hrs a day on average"],"imperial":["An amount · 4 hrs a day on average","4 hrs a day on average"]}
+    ],
+    "money-spending": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount",""],"imperial":["An amount",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount",""],"imperial":["An amount",""]}
+    ],
+    "money-nospend": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · 3 times a week","3 times a week"],"imperial":["Yes or no · 3 times a week","3 times a week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · 3 times a week","3 times a week"],"imperial":["Yes or no · 3 times a week","3 times a week"]}
+    ],
+    "money-savings": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 1,000 in all by Dec 31","1,000 in all by Dec 31"],"imperial":["An amount · 1,000 in all by Dec 31","1,000 in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 5,000 in all by Dec 31","5,000 in all by Dec 31"],"imperial":["An amount · 5,000 in all by Dec 31","5,000 in all by Dec 31"]}
+    ],
+    "money-subscriptions": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "money-worth": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount",""],"imperial":["An amount",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount",""],"imperial":["An amount",""]}
+    ],
+    "home-tidy": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "home-chores": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes",""],"imperial":["Notes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes",""],"imperial":["Notes",""]}
+    ],
+    "home-plants": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every week","Every week"],"imperial":["Yes or no · Every week","Every week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every week","Every week"],"imperial":["Yes or no · Every week","Every week"]}
+    ],
+    "home-declutter": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 75 things in all by Dec 31","75 things in all by Dec 31"],"imperial":["An amount · 75 things in all by Dec 31","75 things in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 365 things in all by Dec 31","365 things in all by Dec 31"],"imperial":["An amount · 365 things in all by Dec 31","365 things in all by Dec 31"]}
+    ],
+    "home-upkeep": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes",""],"imperial":["Notes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes",""],"imperial":["Notes",""]}
+    ],
+    "home-room": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A project",""],"imperial":["A project",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A project",""],"imperial":["A project",""]}
+    ],
+    "parent-read": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "parent-dinner": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · 5 times a week","5 times a week"],"imperial":["Yes or no · 5 times a week","5 times a week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · 5 times a week","5 times a week"],"imperial":["Yes or no · 5 times a week","5 times a week"]}
+    ],
+    "parent-outings": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 2 outings in all by Dec 31","2 outings in all by Dec 31"],"imperial":["An amount · 2 outings in all by Dec 31","2 outings in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 12 outings in all by Dec 31","12 outings in all by Dec 31"],"imperial":["An amount · 12 outings in all by Dec 31","12 outings in all by Dec 31"]}
+    ],
+    "social-call": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every week","Every week"],"imperial":["Yes or no · Every week","Every week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every week","Every week"],"imperial":["Yes or no · Every week","Every week"]}
+    ],
+    "social-letters": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 2 letters in all by Dec 31","2 letters in all by Dec 31"],"imperial":["An amount · 2 letters in all by Dec 31","2 letters in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 12 letters in all by Dec 31","12 letters in all by Dec 31"],"imperial":["An amount · 12 letters in all by Dec 31","12 letters in all by Dec 31"]}
+    ],
+    "family-journal": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes",""],"imperial":["Notes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes",""],"imperial":["Notes",""]}
+    ],
+    "parent-party": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A project",""],"imperial":["A project",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A project",""],"imperial":["A project",""]}
+    ],
+    "gardener-log": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes",""],"imperial":["Notes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes",""],"imperial":["Notes",""]}
+    ],
+    "gardener-water": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "gardener-harvest": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 10 kg in all by Dec 31","10 kg in all by Dec 31"],"imperial":["An amount · 23 lb in all by Dec 31","23 lb in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 50 kg in all by Dec 31","50 kg in all by Dec 31"],"imperial":["An amount · 110 lb in all by Dec 31","110 lb in all by Dec 31"]}
+    ],
+    "gardener-seedlings": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 10 seedlings in all by Dec 31","10 seedlings in all by Dec 31"],"imperial":["An amount · 10 seedlings in all by Dec 31","10 seedlings in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 50 seedlings in all by Dec 31","50 seedlings in all by Dec 31"],"imperial":["An amount · 50 seedlings in all by Dec 31","50 seedlings in all by Dec 31"]}
+    ],
+    "gardener-timer": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Time spent",""],"imperial":["Time spent",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Time spent",""],"imperial":["Time spent",""]}
+    ],
+    "gardener-beds": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A project",""],"imperial":["A project",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A project",""],"imperial":["A project",""]}
+    ],
+    "farmer-chores": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "farmer-rain": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · mm",""],"imperial":["An amount · in",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · mm",""],"imperial":["An amount · in",""]}
+    ],
+    "farmer-harvest": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 100 kg in all by Dec 31","100 kg in all by Dec 31"],"imperial":["An amount · 230 lb in all by Dec 31","230 lb in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 500 kg in all by Dec 31","500 kg in all by Dec 31"],"imperial":["An amount · 1,100 lb in all by Dec 31","1,100 lb in all by Dec 31"]}
+    ],
+    "farmer-eggs": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A count · eggs",""],"imperial":["A count · eggs",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A count · eggs",""],"imperial":["A count · eggs",""]}
+    ],
+    "farmer-notes": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes",""],"imperial":["Notes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes",""],"imperial":["Notes",""]}
+    ],
+    "farmer-planting": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A project",""],"imperial":["A project",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A project",""],"imperial":["A project",""]}
+    ],
+    "cook-home": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · 5 times a week","5 times a week"],"imperial":["Yes or no · 5 times a week","5 times a week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · 5 times a week","5 times a week"],"imperial":["Yes or no · 5 times a week","5 times a week"]}
+    ],
+    "cook-recipes": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 5 recipes in all by Dec 31","5 recipes in all by Dec 31"],"imperial":["An amount · 5 recipes in all by Dec 31","5 recipes in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 24 recipes in all by Dec 31","24 recipes in all by Dec 31"],"imperial":["An amount · 24 recipes in all by Dec 31","24 recipes in all by Dec 31"]}
+    ],
+    "cook-veg": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A count · 5 times a day","5 times a day"],"imperial":["A count · 5 times a day","5 times a day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A count · 5 times a day","5 times a day"],"imperial":["A count · 5 times a day","5 times a day"]}
+    ],
+    "cook-prep": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every week","Every week"],"imperial":["Yes or no · Every week","Every week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every week","Every week"],"imperial":["Yes or no · Every week","Every week"]}
+    ],
+    "cook-bakes": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "cook-grocery": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount",""],"imperial":["An amount",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount",""],"imperial":["An amount",""]}
+    ],
+    "cook-preserve": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A project",""],"imperial":["A project",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A project",""],"imperial":["A project",""]}
+    ],
+    "coffee-cups": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A count · cups",""],"imperial":["A count · cups",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A count · cups",""],"imperial":["A count · cups",""]}
+    ],
+    "coffee-log": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "wine-journal": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "taste-restaurants": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "taste-new": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 5 foods in all by Dec 31","5 foods in all by Dec 31"],"imperial":["An amount · 5 foods in all by Dec 31","5 foods in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 24 foods in all by Dec 31","24 foods in all by Dec 31"],"imperial":["An amount · 24 foods in all by Dec 31","24 foods in all by Dec 31"]}
+    ],
+    "fit-hike": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A workout · 2 hikes in all by Dec 31","2 hikes in all by Dec 31"],"imperial":["A workout · 2 hikes in all by Dec 31","2 hikes in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A workout · 12 hikes in all by Dec 31","12 hikes in all by Dec 31"],"imperial":["A workout · 12 hikes in all by Dec 31","12 hikes in all by Dec 31"]}
+    ],
+    "out-nights": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · 2 nights in all by Dec 31","2 nights in all by Dec 31"],"imperial":["An amount · 2 nights in all by Dec 31","2 nights in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · 12 nights in all by Dec 31","12 nights in all by Dec 31"],"imperial":["An amount · 12 nights in all by Dec 31","12 nights in all by Dec 31"]}
+    ],
+    "out-birds": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes · 21 notes in all by Dec 31","21 notes in all by Dec 31"],"imperial":["Notes · 21 notes in all by Dec 31","21 notes in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes · 100 notes in all by Dec 31","100 notes in all by Dec 31"],"imperial":["Notes · 100 notes in all by Dec 31","100 notes in all by Dec 31"]}
+    ],
+    "out-places": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "out-trip": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A project",""],"imperial":["A project",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A project",""],"imperial":["A project",""]}
+    ],
+    "pets-walk": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A workout · Every day","Every day"],"imperial":["A workout · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A workout · Every day","Every day"],"imperial":["A workout · Every day","Every day"]}
+    ],
+    "pets-feed": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A count · 2 times a day","2 times a day"],"imperial":["A count · 2 times a day","2 times a day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A count · 2 times a day","2 times a day"],"imperial":["A count · 2 times a day","2 times a day"]}
+    ],
+    "pets-training": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "pets-vet": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Notes",""],"imperial":["Notes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Notes",""],"imperial":["Notes",""]}
+    ],
+    "games-score": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A game",""],"imperial":["A game",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A game",""],"imperial":["A game",""]}
+    ],
+    "games-darts": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A game",""],"imperial":["A game",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A game",""],"imperial":["A game",""]}
+    ],
+    "games-tennis": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A game · Every week","Every week"],"imperial":["A game · Every week","Every week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A game · Every week","Every week"],"imperial":["A game · Every week","Every week"]}
+    ],
+    "games-golf": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A game · 2 matches in all by Dec 31","2 matches in all by Dec 31"],"imperial":["A game · 2 matches in all by Dec 31","2 matches in all by Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A game · 12 matches in all by Dec 31","12 matches in all by Dec 31"],"imperial":["A game · 12 matches in all by Dec 31","12 matches in all by Dec 31"]}
+    ],
+    "games-backlog": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A form",""],"imperial":["A form",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A form",""],"imperial":["A form",""]}
+    ],
+    "games-playtime": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Time spent",""],"imperial":["Time spent",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Time spent",""],"imperial":["Time spent",""]}
+    ],
+    "games-puzzle": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · Every day","Every day"],"imperial":["Yes or no · Every day","Every day"]}
+    ],
+    "games-chess": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["An amount · Elo",""],"imperial":["An amount · Elo",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["An amount · Elo",""],"imperial":["An amount · Elo",""]}
+    ],
+    "online-posts": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["From another app · posts",""],"imperial":["From another app · posts",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["From another app · posts",""],"imperial":["From another app · posts",""]}
+    ],
+    "online-photos": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["From another app · 21 posts from Oct 18 to Dec 31","21 posts from Oct 18 to Dec 31"],"imperial":["From another app · 21 posts from Oct 18 to Dec 31","21 posts from Oct 18 to Dec 31"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["From another app · 100 posts from Jan 1 to Dec 31","100 posts from Jan 1 to Dec 31"],"imperial":["From another app · 100 posts from Jan 1 to Dec 31","100 posts from Jan 1 to Dec 31"]}
+    ],
+    "online-links": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["From another app · posts",""],"imperial":["From another app · posts",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["From another app · posts",""],"imperial":["From another app · posts",""]}
+    ],
+    "online-replies": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["From another app · replies",""],"imperial":["From another app · replies",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["From another app · replies",""],"imperial":["From another app · replies",""]}
+    ],
+    "online-likes": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["From another app · likes",""],"imperial":["From another app · likes",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["From another app · likes",""],"imperial":["From another app · likes",""]}
+    ],
+    "online-follows": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["From another app · follows",""],"imperial":["From another app · follows",""]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["From another app · follows",""],"imperial":["From another app · follows",""]}
+    ],
+    "less-alcohol": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A count · Under 7 drinks a week","Under 7 drinks a week"],"imperial":["A count · Under 7 drinks a week","Under 7 drinks a week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A count · Under 7 drinks a week","Under 7 drinks a week"],"imperial":["A count · Under 7 drinks a week","Under 7 drinks a week"]}
+    ],
+    "less-screen": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Time spent · Under 2h a day","Under 2h a day"],"imperial":["Time spent · Under 2h a day","Under 2h a day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Time spent · Under 2h a day","Under 2h a day"],"imperial":["Time spent · Under 2h a day","Under 2h a day"]}
+    ],
+    "less-smoking": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A count · Not once a day","Not once a day"],"imperial":["A count · Not once a day","Not once a day"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A count · Not once a day","Not once a day"],"imperial":["A count · Not once a day","Not once a day"]}
+    ],
+    "less-takeaway": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A count · Under 2 orders a week","Under 2 orders a week"],"imperial":["A count · Under 2 orders a week","Under 2 orders a week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A count · Under 2 orders a week","Under 2 orders a week"],"imperial":["A count · Under 2 orders a week","Under 2 orders a week"]}
+    ],
+    "less-sweets": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["A count · Under 3 treats a week","Under 3 treats a week"],"imperial":["A count · Under 3 treats a week","Under 3 treats a week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["A count · Under 3 treats a week","Under 3 treats a week"],"imperial":["A count · Under 3 treats a week","Under 3 treats a week"]}
+    ],
+    "less-phone": [
+      {"now":"2026-10-18T19:20:00.000Z","metric":["Yes or no · 5 times a week","5 times a week"],"imperial":["Yes or no · 5 times a week","5 times a week"]},
+      {"now":"2027-01-01T00:30:00.000Z","metric":["Yes or no · 5 times a week","5 times a week"],"imperial":["Yes or no · 5 times a week","5 times a week"]}
+    ]
+  },
+  "chipLines": {
+    "idea:running": {"metric":"100 km in all by Dec 31","imperial":"64 mi in all by Dec 31"},
+    "idea:water": {"metric":"8 times a day","imperial":"8 times a day"},
+    "idea:mood": {"metric":"","imperial":""},
+    "idea:books": {"metric":"5 books from Oct 18 to Dec 31","imperial":"5 books from Oct 18 to Dec 31"},
+    "idea:sleep": {"metric":"7 to 9 hrs","imperial":"7 to 9 hrs"},
+    "idea:meditation": {"metric":"Every day","imperial":"Every day"},
+    "idea:strength": {"metric":"3 times a week","imperial":"3 times a week"},
+    "idea:steps": {"metric":"8,000 steps a day on average","imperial":"8,000 steps a day on average"},
+    "idea:weight": {"metric":"","imperial":""},
+    "idea:journal": {"metric":"","imperial":""},
+    "idea:reading": {"metric":"Every day","imperial":"Every day"},
+    "idea:films": {"metric":"11 films from Oct 18 to Dec 31","imperial":"11 films from Oct 18 to Dec 31"},
+    "idea:guitar": {"metric":"31h in all by Dec 31","imperial":"31h in all by Dec 31"},
+    "idea:coffee": {"metric":"","imperial":""},
+    "idea:bluesky": {"metric":"","imperial":""}
+  },
+  "kinds": [
+    {"id":"yesno","sub":"Meditation, vitamins","title":"Ideas for yes or no","ideas":["gen-meditate","athlete-workout","fit-stretch","health-medication","health-vitamins","health-floss","mind-outside","reader-daily","writer-daily","artist-sketch","artist-photo","musician-practice","student-study","learn-language","engineer-ship","work-inbox","money-nospend","home-tidy","home-plants","parent-read","parent-dinner","social-call","gardener-water","farmer-chores","cook-home","cook-prep","pets-training","games-puzzle","less-phone"]},
+    {"id":"count","sub":"Glasses of water, coffees","title":"Ideas for a count","ideas":["gen-water","reader-articles","music-podcasts","farmer-eggs","cook-veg","coffee-cups","pets-feed","less-alcohol","less-smoking","less-takeaway","less-sweets"]},
+    {"id":"amount","sub":"Weight, steps, savings","title":"Ideas for an amount","ideas":["gen-sleep","gen-steps","athlete-run","health-weight","athlete-rhr","reader-pages","film-cinema","writer-words","writer-wpd","artist-pieces","artist-sketchbook","musician-songs","musician-shows","musician-minutes","learn-words","learn-courses","engineer-problems","student-hours","engineer-focus","money-spending","money-savings","money-worth","home-declutter","parent-outings","social-letters","gardener-harvest","gardener-seedlings","farmer-rain","farmer-harvest","cook-recipes","cook-grocery","taste-new","out-nights","games-chess"]},
+    {"id":"rating","sub":"Mood, energy","title":"Ideas for a rating","ideas":["gen-mood","health-energy"]},
+    {"id":"time","sub":"Reading, practice, focus","title":"Ideas for time spent","ideas":["athlete-timer","reader-timer","tv-time","writer-timer","artist-timer","musician-timer","student-timer","engineer-focus-timer","gardener-timer","games-playtime","less-screen"]},
+    {"id":"notes","sub":"A journal, a garden log","title":"Ideas for notes","ideas":["mind-journal","mind-gratitude","mind-dreams","mind-therapy","reader-quotes","writer-log","artist-makes","engineer-log","home-chores","home-upkeep","family-journal","gardener-log","farmer-notes","out-birds","pets-vet"]},
+    {"id":"form","sub":"Lifts, wines, places","title":"Ideas for a form","ideas":["athlete-strength","health-pressure","health-symptoms","reader-progress","reader-shelf","tv-log","film-log","music-albums","music-gigs","writer-submissions","work-applications","money-subscriptions","cook-bakes","coffee-log","wine-journal","taste-restaurants","out-places","games-backlog"]},
+    {"id":"workout","sub":"Runs, rides, swims","title":"Ideas for a workout","ideas":[]},
+    {"id":"project","sub":"Steps to a finish line","title":"Ideas for a project","ideas":["athlete-race","writer-draft","artist-series","musician-ep","student-paper","engineer-side","home-room","parent-party","gardener-beds","farmer-planting","cook-preserve","out-trip"]},
+    {"id":"game","sub":"Darts, tennis, golf","title":"Ideas for a game","ideas":["games-score","games-darts","games-tennis","games-golf"]},
+    {"id":"books","sub":"Kept in Bookhive","title":"Ideas for Books","ideas":[]},
+    {"id":"films","sub":"Kept in Popfeed","title":"Ideas for Films","ideas":[]},
+    {"id":"auto","sub":"Logs itself from Bluesky posts or teal.fm plays","title":"Ideas that log themselves","ideas":["music-scrobbles","music-artists","online-posts","online-photos","online-links","online-replies","online-likes","online-follows"]}
+  ],
+  "shown": 5,
+  "more": ["Show 1 more","Show 6 more","Show 12 more"],
+  "templates": [
+    {"id":"athlete","name":"Training","blurb":"Runs, rides and strength work","presetIds":["fit-run","athlete-strength","athlete-timer","gen-steps","fit-ride","fit-swim","fit-walk","athlete-workout","fit-stretch","athlete-race"],"starter":4,"persona":"athlete","ticked":["fit-run","athlete-strength","athlete-timer","gen-steps"]},
+    {"id":"health","name":"Health","blurb":"Sleep, water, weight and how you feel","presetIds":["gen-sleep","gen-water","health-weight","health-energy","athlete-rhr","health-pressure","health-medication","health-vitamins","health-symptoms","health-floss"],"starter":4,"persona":"health","ticked":["gen-sleep","gen-water","health-weight","health-energy"]},
+    {"id":"mind","name":"Mind","blurb":"Mood, meditation and a journal","presetIds":["gen-mood","gen-meditate","mind-journal","mind-gratitude","mind-dreams","mind-outside","mind-therapy"],"starter":3,"persona":"mind","ticked":["gen-mood","gen-meditate","mind-journal"]},
+    {"id":"reader","name":"Reading","blurb":"Books, pages and time spent","presetIds":["reader-books","reader-timer","reader-quotes","reader-daily","reader-pages","reader-articles","reader-progress"],"starter":3,"persona":"reader","ticked":["reader-books","reader-timer","reader-quotes"]},
+    {"id":"cinephile","name":"Film and TV","blurb":"What you watch, and trips to the cinema","presetIds":["film-count","tv-log","film-cinema","tv-time"],"starter":2,"persona":"cinephile","ticked":["film-count","tv-log"]},
+    {"id":"musiclover","name":"Listening","blurb":"Songs, new artists and albums","presetIds":["music-scrobbles","music-artists","music-albums","music-gigs","music-podcasts"],"starter":3,"persona":"musiclover","ticked":["music-scrobbles","music-artists","music-albums"]},
+    {"id":"writer","name":"Writing","blurb":"Daily words, hours and drafts","presetIds":["writer-daily","writer-words","writer-timer","writer-log","writer-submissions","writer-draft"],"starter":3,"persona":"writer","ticked":["writer-daily","writer-words","writer-timer"]},
+    {"id":"artist","name":"Art","blurb":"Practice and finished work","presetIds":["artist-sketch","artist-timer","artist-pieces","artist-sketchbook","artist-photo","artist-makes","artist-series"],"starter":3,"persona":"artist","ticked":["artist-sketch","artist-timer","artist-pieces"]},
+    {"id":"musician","name":"Music","blurb":"Practice, songs and shows","presetIds":["musician-practice","musician-timer","musician-songs","musician-shows","musician-ep"],"starter":3,"persona":"musician","ticked":["musician-practice","musician-timer","musician-songs"]},
+    {"id":"student","name":"Study","blurb":"Sessions, languages and courses","presetIds":["student-study","student-timer","learn-language","learn-words","learn-courses","engineer-problems","student-paper"],"starter":2,"persona":"student","ticked":["student-study","student-timer"]},
+    {"id":"engineer","name":"Work","blurb":"Focus time and what shipped","presetIds":["engineer-focus-timer","engineer-ship","engineer-log","work-inbox","work-applications","engineer-side"],"starter":3,"persona":"engineer","ticked":["engineer-focus-timer","engineer-ship","engineer-log"]},
+    {"id":"money","name":"Money","blurb":"Spending, saving and what renews","presetIds":["money-spending","money-nospend","money-savings","money-subscriptions","money-worth"],"starter":3,"persona":"money","ticked":["money-spending","money-nospend","money-savings"]},
+    {"id":"home","name":"Home","blurb":"Chores, plants and upkeep","presetIds":["home-tidy","home-chores","home-plants","home-declutter","home-upkeep","home-room"],"starter":3,"persona":"home","ticked":["home-tidy","home-chores","home-plants"]},
+    {"id":"parent","name":"Family","blurb":"Bedtime stories, dinners and keeping in touch","presetIds":["parent-read","parent-dinner","parent-outings","social-call","social-letters","family-journal","parent-party"],"starter":3,"persona":"parent","ticked":["parent-read","parent-dinner","parent-outings"]},
+    {"id":"gardener","name":"Garden","blurb":"Beds, seedlings and harvest","presetIds":["gardener-log","gardener-water","gardener-harvest","gardener-seedlings","gardener-timer","gardener-beds"],"starter":3,"persona":"gardener","ticked":["gardener-log","gardener-water","gardener-harvest"]},
+    {"id":"farmer","name":"Farm","blurb":"Land, animals and seasons","presetIds":["farmer-chores","farmer-rain","farmer-harvest","farmer-eggs","farmer-notes","farmer-planting"],"starter":3,"persona":"farmer","ticked":["farmer-chores","farmer-rain","farmer-harvest"]},
+    {"id":"cook","name":"Kitchen","blurb":"Home cooking and the food bill","presetIds":["cook-home","cook-recipes","cook-veg","cook-prep","cook-bakes","cook-grocery","cook-preserve"],"starter":3,"persona":"cook","ticked":["cook-home","cook-recipes","cook-veg"]},
+    {"id":"taster","name":"Tasting","blurb":"Coffee, wine and eating out","presetIds":["coffee-cups","coffee-log","wine-journal","taste-restaurants","taste-new"],"starter":3,"persona":"taster","ticked":["coffee-cups","coffee-log","wine-journal"]},
+    {"id":"outdoors","name":"Outdoors","blurb":"Hikes, nights under canvas and trips","presetIds":["fit-hike","out-nights","out-birds","out-places","out-trip","mind-outside"],"starter":3,"persona":"outdoors","ticked":["fit-hike","out-nights","out-birds"]},
+    {"id":"pets","name":"Pets","blurb":"Walks, meals and the vet","presetIds":["pets-walk","pets-feed","pets-vet","pets-training"],"starter":3,"persona":"pets","ticked":["pets-walk","pets-feed","pets-vet"]},
+    {"id":"gamer","name":"Games","blurb":"Scorecards, play time and a backlog","presetIds":["games-score","games-backlog","games-playtime","games-darts","games-tennis","games-golf","games-puzzle","games-chess"],"starter":3,"persona":"gamer","ticked":["games-score","games-backlog","games-playtime"]},
+    {"id":"online","name":"Online","blurb":"Posts, likes and plays that count themselves","presetIds":["online-posts","online-photos","online-likes","online-links","online-replies","online-follows","music-scrobbles"],"starter":3,"persona":"online","ticked":["online-posts","online-photos","online-likes"]},
+    {"id":"less","name":"Cutting back","blurb":"Limits, and days without","presetIds":["less-alcohol","less-screen","less-sweets","less-takeaway","less-smoking","less-phone","money-nospend"],"starter":3,"persona":"less","ticked":["less-alcohol","less-screen","less-sweets"]},
+    {"id":"running","name":"Running","blurb":"Distance, recovery and race day","presetIds":["workout-run","athlete-rhr","gen-sleep","athlete-race"],"starter":4,"persona":null,"ticked":["workout-run","athlete-rhr","gen-sleep","athlete-race"]},
+    {"id":"cycling","name":"Cycling","blurb":"Rides, recovery and bike upkeep","presetIds":["workout-ride","athlete-rhr","gen-sleep","cycling-maintenance"],"starter":4,"persona":null,"ticked":["workout-ride","athlete-rhr","gen-sleep","cycling-maintenance"]}
+  ],
+  "kept": [
+    {"kept":["idea:running","idea:strength","idea:water"],"areas":[{"templateId":"athlete","name":"Training","presetIds":["fit-run","athlete-strength"],"ideaIds":["idea:running","idea:strength"]}],"line":"Two of them go in one area: Training."},
+    {"kept":["idea:books","idea:reading","idea:films","preset:tv-log","idea:sleep","idea:mood"],"areas":[{"templateId":"reader","name":"Reading","presetIds":["reader-books","reader-timer"],"ideaIds":["idea:books","idea:reading"]},{"templateId":"cinephile","name":"Film and TV","presetIds":["film-count","tv-log"],"ideaIds":["idea:films","preset:tv-log"]}],"line":"Four of them go in two areas: Reading and Film and TV."},
+    {"kept":["idea:water","idea:sleep","idea:mood","idea:steps"],"areas":[],"line":""},
+    {"kept":["idea:guitar","preset:musician-songs","custom:knitting","idea:bluesky","preset:online-likes"],"areas":[{"templateId":"musician","name":"Music","presetIds":["musician-timer","musician-songs"],"ideaIds":["idea:guitar","preset:musician-songs"]},{"templateId":"online","name":"Online","presetIds":["online-posts","online-likes"],"ideaIds":["idea:bluesky","preset:online-likes"]}],"line":"Four of them go in two areas: Music and Online."},
+    {"kept":["idea:running","idea:water","idea:mood","idea:books","idea:sleep","idea:meditation","idea:strength","idea:steps","idea:weight","idea:journal","idea:reading","idea:films","idea:guitar","idea:coffee","idea:bluesky"],"areas":[{"templateId":"athlete","name":"Training","presetIds":["fit-run","athlete-strength","gen-steps"],"ideaIds":["idea:running","idea:strength","idea:steps"]},{"templateId":"reader","name":"Reading","presetIds":["reader-books","reader-timer"],"ideaIds":["idea:books","idea:reading"]}],"line":"Five of them go in two areas: Training and Reading."}
+  ]
+}

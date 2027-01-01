@@ -23,11 +23,13 @@ const HEALTH = [
   'Weight', 'Sleep', 'Mood', 'Resting heart rate', 'Blood pressure', 'Cycle', 'Period', 'Migraines', 'Back pain', 'Medication',
   'Alcohol', 'No drinking', 'Dry January', 'Hours slept', 'State of mind', 'Birth control', 'Body fat', 'HRV', 'Weigh-in',
   'SLEEP', 'Sléep', 'Heart-rate', 'heart  rate', 'Sleep 2', 'Weight (kg)', 'My mood today', 'Cycle to work',
+  'Therapy notes', 'Cigarettes', 'Quit smoking', 'Vitamins',
 ]
 const ORDINARY = [
   'Water', 'Steps', 'Run', 'Running', 'Cycling', 'Swim', 'Reading', 'Coffee', 'Meditation', 'Stretching', 'Journal', 'Strength log',
   'Drinking water', 'Weightlifting', 'Lift weights', 'Paint', 'Painting', 'Spring planting', 'Moodboard', 'Bicycle', 'Wine journal',
   'Beer log', 'Rate a film', 'Heart of the Sea', 'Fibro', 'Schlaf', '体重', '', null, undefined, 42,
+  'Energy', 'Floss', 'Screen time', 'Sweets', 'Gratitude', 'Time outside',
 ]
 for (const n of HEALTH) ok(H.namesHealth(n), `"${n}" is about health`)
 for (const n of ORDINARY) ok(!H.namesHealth(n), `"${n}" is not`)
@@ -41,7 +43,7 @@ ok(H.isHealthRecord({ name: 'Steps', health: { metric: 'steps' } }), 'so does a 
 ok(!H.isHealthRecord({ name: 'Steps', health: true }) && !H.isHealthRecord({ name: 'Water', unit: 'glasses' }) && !H.isHealthRecord(null), 'nothing else does')
 ok(!H.isHealthRecord({ name: 'Strength log', fields: [{ key: 'weight', label: 'Weight', type: 'number' }] }), 'a form’s columns aren’t read')
 ok(H.isHealthDraft({ name: 'Sleep', config: {} }) && H.isHealthDraft({ name: 'Rest', config: { unit: 'bpm' } }) && !H.isHealthDraft({ name: 'Water' }) && !H.isHealthDraft(null), 'a draft reads the same')
-eq(Object.values(PRESETS).filter(H.isHealthRecord).map((p) => p.id).sort(), ['athlete-rhr', 'gen-mood', 'gen-sleep'], 'the catalogue’s health trackers')
+eq(Object.values(PRESETS).filter(H.isHealthRecord).map((p) => p.id).sort(), ['athlete-rhr', 'gen-mood', 'gen-sleep', 'health-medication', 'health-pressure', 'health-symptoms', 'health-vitamins', 'health-weight', 'less-alcohol', 'less-smoking', 'mind-therapy'], 'the catalogue’s health trackers')
 
 // ---- the account's default
 eq([H.startsAs(null), H.startsAs({}), H.startsAs({ defaultVisibility: 'public' })], ['public', 'public', 'public'], 'Public until it is changed')

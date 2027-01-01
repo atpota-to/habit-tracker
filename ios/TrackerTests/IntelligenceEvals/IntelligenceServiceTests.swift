@@ -55,7 +55,7 @@ import TrackerKit
         service.prepare(for: .idea)
         #expect(model.prepared == (state == .ready ? [.idea] : []))
         do throws(IntelligenceFailure) {
-            _ = try await service.idea(for: "language practice")
+            _ = try await service.idea(for: "language drills")
             #expect(state == .ready)
         } catch {
             #expect(state != .ready && error == .unavailable(state))
@@ -94,7 +94,7 @@ import TrackerKit
     @Test func whatWasTypedIsTidiedAndNotTooLong() async throws {
         let model = StandInModel(), service = IntelligenceService(model: model)
         _ = try await service.idea(for: "  language \n practice ")
-        #expect(model.typed == ["language practice"])
+        #expect(model.typed == ["language drills"])
         await #expect(throws: IntelligenceFailure.tooLong) {
             try await service.idea(for: String(repeating: "run and ", count: IntelligenceService.longest / 8 + 1))
         }
