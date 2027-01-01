@@ -482,7 +482,9 @@ than the one last stored are written, all in one transaction.
   next op that lands empties the value, which says there is no snapshot (the
   rows go, where there is no room even for that): the next launch is a new
   device's. So is a snapshot this launch couldn't read, when a change from
-  before is sent and nothing has been saved yet.
+  before is sent and nothing has been saved yet. Where none of that can be
+  done, an op the host has stays queued, this page doesn't send it again, and
+  the rest goes on; one only this page holds leaves the queue all the same.
 - **The old value comes first while it holds anything**, since a build from
   before the rows wrote it, or this one in their stead. The first save stored in
   rows, and read back, replaces it. Where there is no IndexedDB it is the

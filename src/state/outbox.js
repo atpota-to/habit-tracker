@@ -95,6 +95,9 @@ export function isStored() {
   return ![...held.values()].some((h) => h.op)
 }
 
+/** Is this op kept by this page alone? */
+export const onlyHere = (op) => !!held.get(op.key)?.op && idOf(held.get(op.key).op) === idOf(op)
+
 /** How many changes of `did` only this page has: they go with it. */
 export function countUnstored(did) {
   return [...held.values()].filter((h) => h.op?.did === did).length

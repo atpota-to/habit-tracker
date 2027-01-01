@@ -515,6 +515,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   _queuedHere.clear()
   _ambiguous.clear()
   _unclear.clear()
+  _landedOps.clear()
   _clockSent = null
   _landed.clear()
   _refusedSince.clear()
@@ -2214,6 +2215,28 @@ function underOutboxLock(fn) {
 const _unclear = new Set()
 const UNCLEAR_LIMIT = 3
 
+// What the host has of the queue that couldn't leave it yet, by id, with the
+// record as it was sent: never sent again by this page.
+const _landedOps = new Map()
+// An op the host has leaves the queue once this device's copy holds what it
+// did: closed in between, the next launch would paint neither, and a tap would
+// write a count without it over the host's. Where the copy can't be brought up
+// to date, nor even given up, it stays queued (false), and the rest goes on.
+// One only this page keeps goes all the same: queued, it would outlive nothing.
+// An account being deleted meanwhile keeps both.
+async function leaveQueue(op, record) {
+  if (!(await deviceCopy.copyHolds(op.did)) && (!outbox.onlyHere(op) || !mayWriteHere(op.did))) return false
+  _landedOps.delete(op.id)
+  // Only if it's still this op: an edit made while the write was in flight
+  // replaced it under the same key and must stay queued.
+  await outbox.deleteOpIf(op.key, op)
+  journalFlushed(op)
+  if (op.type === 'put') clearRefused(op)
+  if (isOccurrencePut(op)) occurrenceFlushed(op, record)
+  setSync({ pending: await outbox.countOps(op.did) })
+  return true
+}
+
 async function _drainOutbox() {
   if (!isOnline()) {
     setSync({ online: false })
@@ -2287,6 +2310,11 @@ async function _drainOutbox() {
       if (op.type === 'put') leaked = true
       continue
     }
+    // The host has this one, and the copy couldn't be told (leaveQueue).
+    if (_landedOps.has(op.id)) {
+      if (!(await leaveQueue(op, _landedOps.get(op.id)))) held.add(op.id)
+      continue
+    }
     // An entry or folder write whose request leaves may land whatever its
     // answer: it stays taken (_tried), so an edit over it starts its own
     // `since`, even after a pass stops before it is sent again.
@@ -2349,18 +2377,11 @@ async function _drainOutbox() {
       // One an earlier page queued was never journaled: a load out now whose
       // reads missed it must lay it over them as it does this page's own.
       if (!journal.has(op.key)) journalWrite(op)
-      // It leaves the queue only once this device's copy holds what it did:
-      // closed in between, the next launch would paint neither, and a tap
-      // would write a count without it over the host's. An account being
-      // deleted meanwhile keeps it queued.
-      if (!(await deviceCopy.copyHolds(op.did))) return
-      // Only if it's still this op: an edit made while the write was in flight
-      // replaced it under the same key and must stay queued.
-      await outbox.deleteOpIf(op.key, op)
-      journalFlushed(op)
-      if (op.type === 'put') clearRefused(op)
-      if (occurrence) occurrenceFlushed(op, record)
-      setSync({ pending: await outbox.countOps(did) })
+      if (!(await leaveQueue(op, record))) {
+        if (gen !== sessionGen || !mayWriteHere(did)) return
+        _landedOps.set(op.id, record)
+        held.add(op.id)
+      }
     } catch (e) {
       if (gen !== sessionGen) return
       // The pass stops here, this op and the rest left queued. The ops after

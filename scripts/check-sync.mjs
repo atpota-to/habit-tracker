@@ -1996,6 +1996,36 @@ check('…nor where localStorage has no room to say so', async () => {
   d.close()
 })
 
+check('where the copy can’t be kept, nor let go of, every change is still sent, once', async () => {
+  for (const [all, name] of [[false, 'the queue is kept'], [true, 'nothing is']]) {
+    const w = world({ records: { [TC.number]: { water: WATER, run: { ...WATER, name: 'Run' }, walk: { ...WATER, name: 'Walk' } } } })
+    const uris = ['water', 'run', 'walk'].map((r) => w.uri('number', r))
+    const d = await w.device().open()
+    d.full = true
+    d.idb.bad.shut = true
+    d.idb.shut = all
+    for (const uri of uris) await d.store.stepCounter(d.tracker(uri), 1)
+    await d.settle()
+    await d.pass(10 * 60 * 1000)
+    eq(uris.map((uri) => hostDays(w.host, uri)), uris.map(() => ({ '2026-10-18': 1 })), `${name}: at the host`)
+    eq([w.host.writes.length, d.queued().length], [3, all ? 0 : 3], `${name}: sent once, and what is queued`)
+    // Room again: what waited for the copy goes, and isn't sent again.
+    d.full = false
+    d.idb.bad = {}
+    d.idb.shut = false
+    at('2026-10-18T10:20:00.000Z')
+    await d.pass(10 * 60 * 1000)
+    await d.store.stepCounter(d.tracker(uris[0]), 1)
+    await d.settle()
+    eq([w.host.writes.length, d.queued()], [4, []], `${name}: and then`)
+    d.close()
+    d.online = false
+    await openHeld(w, d)
+    eq(d.days(uris[0]), { '2026-10-18': 2 }, `${name}: painted`)
+    d.close()
+  }
+})
+
 check('a save the browser dropped is made again at once, and nothing is given up for it', async () => {
   const w = world({ records: { [TC.number]: { water: WATER } } })
   const uri = w.uri('number', 'water')
