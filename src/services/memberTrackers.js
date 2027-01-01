@@ -1,6 +1,6 @@
 // Other people's public trackers, read for what they count: the entries of one
 // off its owner's own host, and the trackers a private group's members count
-// a challenge with from outside the group (D-56).
+// a challenge with from outside the group (D-57).
 //
 //   readPublicEntries(did, trackerUri)   → { entries, partial }, oldest first
 //   loadMemberTrackers(list, { start, end })

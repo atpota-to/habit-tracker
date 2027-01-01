@@ -45,7 +45,7 @@ function placeSignature(mine, entries) {
  * the outbox. The field is read again once those writes are up, so the
  * others' rows are fresh as well.
  *
- * Someone may count it with a tracker outside the group (D-56: a public one,
+ * Someone may count it with a tracker outside the group (D-57: a public one,
  * their Books): what the group's repos don't hold is read where it is public
  * (services/memberTrackers.js), and the board waits for both.
  *

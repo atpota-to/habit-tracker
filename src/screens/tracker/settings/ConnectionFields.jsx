@@ -592,7 +592,7 @@ function Preview({ form, connection, source, unit, color, connectedAt, backfille
  *   onSource?: (collection: string) => void, onMetric?: (metric: string) => void,
  *   scale?: number, unit?: string, color?: string,
  *   importPast?: boolean, onImportPast?: (on: boolean) => void,
- *   shared?: boolean (a challenge's, D-56: the past is nobody's to bring in),
+ *   shared?: boolean (a challenge's, D-57: the past is nobody's to bring in),
  *   connectedAt?: string|null, backfilledAt?: string|null, changed?: boolean,
  *   locked?: boolean, shapeFields?: import('react').ReactNode, counted?: boolean,
  *   mode?: 'create'|'settings', tried?: boolean, headingLevel?: number }} props

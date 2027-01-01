@@ -943,7 +943,7 @@ export function qualifyWords(challenge, tracker) {
   const dim = o ? measureFor(tpl(v), o)?.dimension : null
   const u = challengeUnit(v)
   const counts = countsWords(v, tracker)
-  // One of yours from outside the group (D-56): it keeps who can see it.
+  // One of yours from outside the group (D-57): it keeps who can see it.
   if (homeOf(challenge) && !spaceOfUri(tracker?.uri)) return `${counts} ${staysWords(tracker)}`
   const where = homeOf(challenge) ? 'It’s in this group' : 'It’s public'
   const how = dim ? ` and measures ${DIMENSIONS[dim].label.toLowerCase()}` : u ? ` and uses ${u}` : ' and is set up the same way'
@@ -986,7 +986,7 @@ export function countsFrom(connection) {
 /**
  * "Starts empty, set up exactly like everyone else’s." plus the check-in it
  * would join (D14). One that counts another app's records fills itself in
- * from your own instead, from the day the challenge starts (D-56).
+ * from your own instead, from the day the challenge starts (D-57).
  */
 export function copyWords({ alsoAsks = '', connection = null, group = false } = {}) {
   // Books and Films are never kept in a group's space (D-31), so a new one is yours, off your profile.
@@ -1030,7 +1030,7 @@ export function joinSentence(challenge) {
  *
  * The default is the first of yours, one that counts the same records before
  * any other; one kept off your profile is offered and never the default, since
- * the board says what it holds (D-56).
+ * the board says what it holds (D-57).
  */
 export function joinModel(challenge, trackers, { spaceOf, checkins = [] } = {}) {
   const compatible = sameFirst(compatibleTrackers(challenge, trackers, spaceOf), templateConnection(challenge?.value))
@@ -1098,7 +1098,7 @@ export const scratchKind = (id) => (Object.hasOwn(KIND_BY_ID, String(id)) ? KIND
  * Your trackers a challenge can be built from: live, a challenge substrate,
  * not a game. One that fills itself in from another app (Books, teal.fm
  * plays) is an amount like any other, and its template says what it counts
- * (D-56), so everyone's fills itself in.
+ * (D-57), so everyone's fills itself in.
  */
 export function sourceTrackers(trackers) {
   return (trackers || []).filter((t) => !isReadOnly(t) && CHALLENGE_SUBSTRATES.includes(substrateOf(t)))
@@ -1390,7 +1390,7 @@ export function draftBlocker(draft, opts = {}) {
  * you take part has to be able to name it (the leak rule): a public
  * challenge's takes a public tracker, since its board shows the totals
  * (decision D-3); a group's takes one in the group, or one in your public
- * repo, Public or Off your profile (D-56). Otherwise the maker takes part
+ * repo, Public or Off your profile (D-57). Otherwise the maker takes part
  * with a new tracker set up the same way.
  */
 export function bindsAsIs(tracker, draft, spaceOf) {
@@ -1405,7 +1405,7 @@ export function bindsAsIs(tracker, draft, spaceOf) {
 const draftChallenge = (draft, fields) => ({ uri: '', ...(draft.where === 'group' ? { space: draft.group || 'new' } : {}), value: fields })
 
 /**
- * Taking part as you make it (D-56): what you can count it with, and what you
+ * Taking part as you make it (D-57): what you can count it with, and what you
  * count it with now.
  *
  *   options  `[{ value, label, note }]`: the tracker it is built from where it

@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-56, all
+- `docs/design/decisions.md`: product decisions D-1 to D-57, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's and D-56's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's and D-57's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -215,7 +215,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `032`, run `034` again). `032` is Bluesky follows and blocks, `033` the view the
   feeds read (one that adds a column to the entry table makes it again), `035`
   the levels view under D-46's scoring, `036` the public challenge board for every
-  kind of challenge (D-56; not applied yet), `037` full access without paying
+  kind of challenge (D-57; not applied yet), `037` full access without paying
   (D-55; it makes 027's `trackerapp_supporters` and 028's
   `trackerapp_delete_account` again: after any re-run of `027_supporters_apple` or
   `028`, run `037` again). All objects live in a dedicated **`trackerapp` Postgres schema**
@@ -1157,8 +1157,8 @@ the web and the server, its lexicons published on 2027-01-01, no real host met y
 Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
 "Trends and Insights", below. Phase 27 is visits counted with Vercel Web
 Analytics (P27.1, D-52), on the web only: Privacy, "Visits are counted".
-Phase 29 is challenges of nearly any kind, counted with the trackers you have
-(P29.1 to P29.3, D-56), on the web only: "More kinds, and Count it with", below.
+Phase 31 is challenges of nearly any kind, counted with the trackers you have
+(P31.1 to P31.3, D-57), on the web only: "More kinds, and Count it with", below.
 Phase 28 is Trackers grouped by area until you choose (P28.1, P28.2, D-53),
 in both apps, the iOS one written on Linux.
 Phase 30 is full access without paying (P30.1 to P30.3, D-55), for a list admins
@@ -2195,8 +2195,8 @@ repos and works today (see Spaces). Notes on a challenge are `…comment` with
 challenge at `/challenge/:did/:rkey` (`screens/challenge/`: `JoinSheet`,
 `InviteSheet`, `Notes`; the owner's edit and its locks in `utils/challengeEdit.js`).
 
-**More kinds, and Count it with** (P29, D-56; web only, iOS spec 00's I-157; no
-artboard, spec §10.63). A challenge says what is counted and each person says
+**More kinds, and Count it with** (P31, D-57; web only, iOS spec 00's I-158; no
+artboard, spec §10.64). A challenge says what is counted and each person says
 which of their trackers counts it; nothing is converted or moved. Something new
 offers every kind but a game (the lexicon's `substrate` is a closed list
 without one): the first five with their one field, the other seven

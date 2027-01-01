@@ -36,7 +36,7 @@ export { MAX_STEPS }
 /**
  * @param {{ steps: Array<{ id, title, trackerUri?, done? }>, onChange: Function,
  *   space?: string|null, links?: boolean, linkedName?: (uri: string) => string }} props
- *   `links` false offers no links: a challenge's steps are everyone's (D-56).
+ *   `links` false offers no links: a challenge's steps are everyone's (D-57).
  *   (`linkedName` is no longer needed: the editor reads the trackers itself)
  */
 export default function StepsEditor({ steps = [], onChange, space = null, links = true }) {

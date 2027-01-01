@@ -3896,12 +3896,12 @@ What the research could not confirm without Xcode, and what the build found:
   - Checked: TrackerKit's suite on Linux. No file of the app's own changed, so nothing was left to parse; the sheet has
     not been seen on a Mac with either source.
   - The next free numbers, with what `main` had taken meanwhile (I-155, how precise): C-323 and I-157.
-- 2027-01-01 (Linux cloud session, no Xcode), the web's challenges of nearly any kind (web D-56, web plan Phase 29):
-  - Not carried (I-157): the twelve kinds, Count it with, and a joiner's new tracker that fills itself in.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's challenges of nearly any kind (web D-57, web plan Phase 31):
+  - Not carried (I-158): the twelve kinds, Count it with, and a joiner's new tracker that fills itself in.
     `00-conventions.md`'s front matter says what a challenge made that way on the web does in the app.
   - Carried: `PreviewAppView` computes the public board as `sql/036` does (averages, a form's rows or one column, a
     project's steps, and `measure`). `export-trackerkit-data.mjs` wrote `preview-worlds-london.json`,
     `preview-worlds-new-york.json`, `models-fixture.json` and `fixture-catalogues.json`.
     `ChallengeTemplate.connection` reads the lexicon's new key, so a template keeps it; nothing acts on it.
   - Checked on Linux: TrackerKit's whole suite. Nothing was seen on a Mac.
-  - The next free numbers: C-322 and I-158.
+  - The next free numbers: C-323 and I-159.

@@ -1176,7 +1176,7 @@ any workout), so a count reads in that sport's nouns; a workout still
 matches a plain form's template, as any form does. The public
 board leaves out a participant whose tracker's dimension differs from the
 challenge's (`sql/025_units.sql`). In a group's challenge your public
-trackers can count beside those in its space (D-56): the participant record,
+trackers can count beside those in its space (D-57): the participant record,
 which is in the space, names the public tracker, never the reverse, and the
 board reads what such a member logged from the index, else from their own host
 (`services/memberTrackers.js#loadMemberTrackers`, only for the people whose
@@ -1968,7 +1968,7 @@ PDS. Pure parts: `utils/reminders.js`; design: `docs/design/reminders.md`.
 ### 3.17 `services/challengeService.js` (AV; never throws)
 
 A public challenge's cross-user board and who is in it, read from the
-`trackerapp_challenge_leaderboard` view (`sql/036`, D-56; its `measure`, asked
+`trackerapp_challenge_leaderboard` view (`sql/036`, D-57; its `measure`, asked
 for only where a board needs it, says what a `total` is: a sum, an average, a
 form's rows, one column, a project's steps or days; while the database has
 025's view such a board answers as not online) and the indexed challenge

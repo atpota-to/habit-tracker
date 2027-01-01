@@ -115,7 +115,7 @@ if (readLexicon('challenge')?.defs?.goal?.properties?.checkpoints || readLexicon
   errors++
 }
 // What a tracker counts from another app's records, which a challenge made from
-// one carries in its template (D-56).
+// one carries in its template (D-57).
 parity('connection', ['number', 'challenge'])
 parity('connectionFilter', ['number', 'challenge'])
 // What a total counts from (D-30): 'all' or 'start', never on a challenge,

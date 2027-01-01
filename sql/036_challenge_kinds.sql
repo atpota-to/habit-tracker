@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 036_challenge_kinds.sql: the public board scores every kind of challenge the
--- app can start (D-56, docs/design/decisions.md)
+-- app can start (D-57, docs/design/decisions.md)
 --
 -- Re-creates trackerapp_challenge_leaderboard (025's) so it also scores:
 --   * a form or a workout: how many rows each person logged ("Most runs"), or

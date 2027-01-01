@@ -4,7 +4,7 @@
 //
 //   1. What it counts: one of your trackers (its kind, settings and icon
 //      become everyone's template: utils/challenge.js#templateFromTracker) or
-//      something new, every kind New tracker has but a game (D-56). An amount,
+//      something new, every kind New tracker has but a game (D-57). An amount,
 //      a count, yes or no, time and entries take a unit at most; the others
 //      (a rating, a workout, a form, a project, Books, Films, another app's
 //      records) are set up with New tracker's own editors over a draft of
@@ -36,7 +36,7 @@
 // Taking part counts it with a tracker of yours that can, or a new one
 // (utils/groups.js#countModel, as the Join sheet offers them): the one it was
 // built from where it can count as it is, and for a group one of your public
-// trackers can (D-56). The choice is there only when there is one. A
+// trackers can (D-57). The choice is there only when there is one. A
 // tracker in a private space is marked as one, and when its setup would
 // leave the space (a public challenge, another group) the privacy sentence
 // says so (setupLeaves).

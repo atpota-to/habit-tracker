@@ -2466,7 +2466,7 @@ export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalT
         const numberTpl = (await store.joinChallengeByClone(challenge({ inputMethod: 'value', entryMode: 'workout', sport: 'run' }, { substrate: 'number', goal: { type: 'reach', aggregation: 'sum' } }), 'Alex'))?.value || {}
         ok(!('entryMode' in numberTpl) && !('sport' in numberTpl) && !('metrics' in numberTpl), 'a number challenge never clones a workout, whatever its template says')
 
-        // ---- a challenge that fills itself in (D-56): the clone counts its owner's own records
+        // ---- a challenge that fills itself in (D-57): the clone counts its owner's own records
         const counting = (collection, extra = {}) => ({ ...challenge({ inputMethod: 'value', unit: 'books', scale: 0, connection: { collection, metric: 'count', connectedAt: '2020-01-01T00:00:00.000Z', backfilledAt: '2020-01-01T00:00:00.000Z', ...extra } }, { substrate: 'number', goal: { type: 'reach', aggregation: 'sum' }, startDate: `${day(-3)}T12:00:00.000Z`, endDate: `${day(20)}T12:00:00.000Z` }) })
         const filled = (await store.joinChallengeByClone(counting('com.example.walk'), 'Alex'))?.value || {}
         ok(filled.connection?.collection === 'com.example.walk' && filled.connection.metric === 'count' && filled.connection.connectedAt > '2026' && !('backfilledAt' in filled.connection), `connected now, whatever the template says of when: ${JSON.stringify(filled.connection)}`)
@@ -2486,7 +2486,7 @@ export const ensurePersonalSpace = async () => (globalThis.__makeSpace ? globalT
         ok(reader.value.name === 'Books' && !('source' in reader.value) && !('goal' in reader.value) && !JSON.stringify(reader.value).includes('3grp') && !JSON.stringify(reader.value).includes('Autumn miles'), `a public record that names neither the group nor its challenge: ${JSON.stringify(reader?.value)}`)
         const took = S().participations.find((pp) => pp.value?.challenge === shelf.uri)
         ok(took?.space === GRP && took.value.tracker === reader.uri && took.value.joinedVia === 'clone', 'and the record that says you take part is the group’s')
-        // Counting it with another of yours (D-56): the same record again, and the leak rule.
+        // Counting it with another of yours (D-57): the same record again, and the leak rule.
         const mineToo = await store.createTracker('number', { name: 'Pages', inputMethod: 'value', unit: 'books', visibility: 'public' })
         await store.joinChallenge({ challengeUri: shelf.uri, trackerUri: mineToo.uri, substrate: 'number', joinedVia: 'bind', displayName: 'Alex' })
         const now2 = S().participations.filter((pp) => pp.value?.challenge === shelf.uri)

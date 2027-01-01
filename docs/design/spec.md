@@ -1431,7 +1431,7 @@ Just you).
     ("Bluesky posts are public, so Strength is left out.").
   - **Challenges.** A tracker whose counted column or total is private
     isn't offered to count for a challenge (Start something together offers a
-    form's rows and the columns that aren't private, D-56). One already counting whose column went
+    form's rows and the columns that aren't private, D-57). One already counting whose column went
     private shows no figure, only "Heart rate is private now, so Ride
     doesn’t count here." on the challenge, Home's challenge card and the
     check-in summary. On the challenge page a stopped tracker is treated as
@@ -2054,7 +2054,7 @@ Just you).
     together lists it under One of my trackers, where it is kept as its line
     ("Kept in Bookhive"), and the challenge's own button keeps its words
     ("Add a book", never "Add a book: Books"). Whoever joins with a new
-    tracker gets one that fills itself in the same way (D-56, §10.63).
+    tracker gets one that fills itself in the same way (D-57, §10.64).
   - **Adding a book.** "Add a book" opens a sheet, a SearchField ("Find a
     book", "Title, author or ISBN") over Bookhive's own catalogue, results
     as rows (the cover, "Susanna Clarke · 2020 · 272 pages", and "On your
@@ -2195,7 +2195,7 @@ Just you).
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
   Start something together is three steps, and its kinds, what it is raced
-  on and Count it with are §10.63; New group is one page, and a
+  on and Count it with are §10.64; New group is one page, and a
   group left half made offers Finish it. A new group made from Start
   something together says what is missing under its name, and Create goes on
   with that group before it makes the challenge.
@@ -4550,8 +4550,8 @@ accessibility, product and privacy, a first-time user) led to:
       says nothing of Anisota, and Anisota's own lists of its members are public.
     - **Moderators are another list** where a branch has them (the backend's
       own setting), not a role here.
-63. **A challenge of nearly any kind, counted with the trackers you have**
-    (D-56, the owner, 2027-01-01, with two phone shots: New tracker's kinds
+64. **A challenge of nearly any kind, counted with the trackers you have**
+    (D-57, the owner, 2027-01-01, with two phone shots: New tracker's kinds
     beside the five of Something new). Not drawn; built from New tracker's
     tiles and editors and the Join sheet's cards (D14).
     - **What will it count?** Something new lists twelve tiles in New
@@ -4583,12 +4583,12 @@ accessibility, product and privacy, a first-time user) led to:
       cards with the one counting now picked, Save, and no new tracker.
       Saving the same one closes the sheet and writes nothing; another says
       "Run counts for Crew 400 km now."
-    - **What it leaves open.** No game (D-56.1). A public challenge on a
+    - **What it leaves open.** No game (D-57.1). A public challenge on a
       rating, a form, a workout or a project shows only your own figure
       until `sql/036` is applied. A member's public tracker that can't be
       read shows no figure on a group's board. Hosts keep a lexicon for up
       to a day, so a template's connection may be refused by a strict one
       until then. An amount of one reads "1 books", as free-text units do
-      everywhere. Web only (iOS spec 00, I-157). Seen in the preview
+      everywhere. Web only (iOS spec 00, I-158). Seen in the preview
       harness, never with real accounts. Preview: `/friends/groups/new`
       with `--variant library`, `workouts` or `metrics`, and `--spaces`.
