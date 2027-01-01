@@ -222,7 +222,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `icons/` (`render-icons.mjs`, and `lib.mjs`: the
   tokens read from `tokens.css`, an SVG drawn to a PNG); `brand/`
   (`render-brand.mjs`, `banners.mjs`);
-  `design/` (`check-tokens.mjs`, `check-selectors.mjs`, `check-controls.mjs`,
+  `design/` (`check-tokens.mjs`, `check-selectors.mjs`, `check-field-zoom.mjs`, `check-controls.mjs`,
   `shoot-gallery.mjs`,
   `shoot-artboards.mjs`); `preview/`, the headless harness (`shoot.mjs` boots the
   app against a fake BFF and PDS with the artboards' sample account, `fixture.mjs`;
@@ -457,6 +457,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-selectors.mjs`
   (no `:has()` rule whose last part names nothing, which restyles the whole page
   at nearly every tap: put the state on the element as a class),
+  `scripts/design/check-field-zoom.mjs` (no field under 16px on a phone,
+  where iOS Safari would zoom the page in when it takes focus, spec §8: every
+  `<input>`, `<textarea>` and `<select>` and the rules that size it; run it
+  after adding a field or changing one's size),
   `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery; a sheet's fill under a
   simulated iOS keyboard) and `cd backend && npm run check`

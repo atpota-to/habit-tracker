@@ -2813,6 +2813,15 @@ Just you).
   round its hit area: round the name alone it would cut into the meta line).
 - Text colours no lighter than `--faint` (5.1:1). `--icon-dim` is for icons only.
   Control boundaries at least 3:1 (§10.1).
+- A field's text is 16px or more on a phone. iOS Safari zooms the page in
+  when a field under 16px takes focus and leaves it zoomed, cut off at both
+  sides; the viewport tag is left alone, so pinch zoom stays. Fields are
+  `--fs-row` (16px) or larger as drawn. The three that aren't are 16px where
+  the main pointer is a finger (`@media (pointer: coarse)`), and as drawn
+  with a mouse: a feed card's reply field (15px), the small SearchField
+  (15px), and the amount a long figure shrinks to fit, which stops at 16px
+  everywhere. `scripts/design/check-field-zoom.mjs` reads every field's
+  size; not yet seen on an iPhone.
 - One `h1` per screen; a `main` landmark; labelled `nav`s; lists are lists;
   tabular data is a `table`; `aria-current` for the current page, step and row
   (in the tab bar and the sidebar `"page"` on a place's own page, `"true"` on
