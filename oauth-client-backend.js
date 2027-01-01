@@ -1552,21 +1552,34 @@ export class BackendOAuthClient {
           },
         },
       },
-      // Blob upload (not used by the foundation tracker types, included for parity).
+      // `bytes`: a Blob, or what one holds. A picture is the request's body as
+      // it is. A backend that can't read one fails without saying what it was
+      // given (`form`, backend/api/oauth/upload-blob.js): it gets the picture
+      // once more, in base64 in JSON, a third longer, and the next ones so too.
       uploadBlob: async (bytes, opts = {}) => {
         if (self._settling) await self._afterCheck()
-        let binary = ''
-        const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
-        for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i])
-        const res = await fetch(`${self.backendUrl}/oauth/upload-blob`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${self.sessionToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ blob: btoa(binary), encoding: opts.encoding || 'application/octet-stream' }),
-        })
-        const data = await res.json().catch(() => ({}))
+        const token = self.sessionToken
+        const encoding = opts.encoding || 'application/octet-stream'
+        const send = async (type, body) => {
+          const res = await fetch(`${self.backendUrl}/oauth/upload-blob`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': type,
+            },
+            body,
+          })
+          return [res, await res.json().catch(() => ({}))]
+        }
+        const asItIs = /^image\//i.test(encoding) && !self._picturesInJson
+        let [res, data] = asItIs ? await send(encoding, bytes) : []
+        if (!asItIs || ((res.status === 400 || res.status >= 500) && data.form !== 'bytes')) {
+          if (asItIs) self._picturesInJson = true
+          let binary = ''
+          const arr = new Uint8Array(bytes instanceof Blob ? await bytes.arrayBuffer() : bytes)
+          for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i])
+          ;[res, data] = await send('application/json', JSON.stringify({ blob: btoa(binary), encoding }))
+        }
         if (!res.ok || data.success === false) throw self._failure(res, data, 'uploadBlob failed')
         return { data: data.data }
       },

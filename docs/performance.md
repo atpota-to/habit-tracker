@@ -132,12 +132,26 @@ answering in 150 ms.
 | Friends first opened | 0.69 s, 19 reads | 0.49 s, 11 reads |
 | Someone else's tracker, 3,650 entries in their account | 6.0 s, and again for their next one | 1.6 s, then at once |
 | Requests where the app opens on Groups | 54 | 44 |
+| Deleting a tracker of 1,045 entries, a host answering in 0.2 s | 3 min 58 s, 1,046 requests | 2.7 s, 7 |
+| A picture of 950 KB on its way up, phone | 1.27 MB, the page held 118 ms | 0.95 MB, not held |
+| A box pressed in the import sheet, 300 files, phone | 240 ms | 120 ms |
+| Opening a custom board of 12 charts, phone, the page's work | 0.52 s | 0.30 s |
+| The first letter in the emoji sheet, phone | 120 to 184 ms | 40 to 112 ms |
+| Show all on a shelf of 1,000 books, phone | 0.8 to 1.4 s | 0.1 to 0.2 s |
+| Back to a book search's results | 1.5 s and a new search | 0.2 s, none |
 
 1. **What a page shows of other people is read side by side, once.** Who blocked
    you is asked beside the rows and kept for two minutes (`utils/blockMemory.js`),
    and nobody the index names is drawn before it has answered. A profile shows each
    part as it lands. Someone else's entries are read in ranges, as your own are
    (`services/theirEntries.js`).
+2. **What nothing else waits for goes together.** A deleted tracker's entries and an
+   import's new days leave 200 to a request (`state/outboxBatch.js`), each record's
+   turn between tabs taken first. Anything but a plain yes goes back to one at a time.
+3. **A picture is sent as it is**, not as text a third longer.
+4. **A list draws what is in reach, and a press redraws its own row**
+   (`hooks/useSteps.js`; a board's charts worked out once, `hooks/useChartModels.js`).
+   Back from a book's or a film's form has its search's results.
 
 Found on the way and mended: a public challenge's board, the leaderboard, Discover,
 Starting soon and the people you follow on Bluesky named people before it was known
@@ -160,15 +174,11 @@ L longer.
 
 | What | Gain | Effort |
 |---|---|---|
-| Ticking a box in the import sheet redraws every workout in it | 1 s to 0.25 s a tap with 500 files, little at 50 | S |
-| A custom board works each chart out five times on a phone | 0.6 s to 0.27 s to open one of 12 charts | S |
-| The emoji sheet redraws 400 cells for each letter | a letter in 40 ms rather than 96 | S |
 | A check-in's record is read back before each of its writes | a third of a check-in's requests, nothing to see | S |
 | Code in the first file that it doesn't need: legal words, unused primitives, the deletion service, the composer | 68 KB less, about 0.3 s on slow 4G | M |
-| Deleting a tracker with years of logs sends one request an entry: 200 at a time | 1,000 entries in seconds, not 3.4 minutes, in the background | M |
 | iOS: the copy's writer spends most of its time on quoting | 228 to 54 ms of work a log at 5 years | S |
 | iOS: a HealthKit wake reads the whole account first and can run out of time | copying finishes in the background | M |
-| Photos are sent as text, a third bigger than they are | 0.5 s a photo on a slow line | S |
+| iOS: a deleted tracker and its entries are queued in two writes; one `enqueueBatch`, then requests of many (`outboxBatch.js`) | nothing left behind by an app closed between them | S, M |
 
 ### The database
 
@@ -211,7 +221,8 @@ Supabase, so it is the owner's to approve.
   could land after a newer one the other tab queued and sent. It was so before, and
   was mended after this work, on 2027-01-01: the drain holds a record's turn across
   tabs while it sends (`src/utils/tabTurn.js`, the Web Locks API; a frozen tab's
-  turn is taken from it after 35 s). Of
+  turn is taken from it after 35 s; a request of many writes holds the turn of
+  each). Of
   1,600 made-up stories run through the store, 1,200 of them with two tabs, slow
   and lost requests, and pages closed part way, 40 ended wrong before this work
   and 3 after it, all three this way; none of the 400 with one tab.
@@ -232,6 +243,12 @@ Supabase, so it is the owner's to approve.
 
 - **Taking someone else's figures from the index before their host has answered.**
   It can have gaps, and a part of a history would be printed as the whole.
+- **Sending together anything a private part follows, a form row's edit or an ordinary
+  log.** Their order and their refusals decide where a private value ends up, so they
+  go one at a time.
+- **Leaving the import sheet's rows unstyled while out of sight**
+  (`content-visibility`). Once a row is drawn only when it changes, a press costs the
+  same, and going down 500 of them took twice the work.
 - **The repo's revision as the sign that a connected source hasn't changed.**
   Every log moves it, so it would hardly ever have saved a read: the proofs for
   the source's own first and last key are asked for instead.
