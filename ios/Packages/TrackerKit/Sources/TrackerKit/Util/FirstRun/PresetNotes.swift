@@ -1,5 +1,5 @@
 // What an idea will be, in a few words for its chip (D-58;
-// docs/ios/port/05-utils-trackers.md §2.34; `src/utils/presetNotes.js`;
+// docs/ios/port/05-utils-trackers.md §2.33.0; `src/utils/presetNotes.js`;
 // vectors `Fixtures/ideas.json`).
 //
 // First run's chips are names: "Water", "Books", "Sleep". A name doesn't say

@@ -168,6 +168,18 @@ written and not applied, so a public challenge on a rating, a form, a workout or
 a project shows only your own figure until it is (P31.4); nobody has used it
 with a real account (P31.5); and it isn't in the iOS app (P31.6).
 
+**Phase 32** (2027-01-01) is D-58, the ideas: a catalogue of 159 tracker
+ideas in 23 groups that uses every kind of tracker, 35 of them starting with
+a goal for the year (a total to reach by 31 December, planned from the day
+the tracker is made); first run's chips each one of the catalogue's, with a
+second line saying what it is, More ideas as the groups, and under each pick
+on the last step what will be made; and New tracker listing the ideas of the
+kind picked. Built on the web (P32.1 to P32.3; what it leaves open is spec
+§10.65) and in the iOS app (P32.4: its core tested on Linux, its screens only
+parsed). Every detail is a default the owner hasn't reviewed (D-58), the
+lists of ideas and their figures first. Nothing server side changed: no
+lexicon, SQL, consumer or backend change.
+
 **The consistency pass** (2027-01-01, P7.10) is an audit of every screen in
 both themes and sizes and its 3 High and 16 Medium findings mended on the web
 (spec §10.56 lists them and what each departs from). Its 22 Low findings are
@@ -1461,6 +1473,46 @@ No artboard (spec §10.62).
 - [ ] **P30.5** The page that keeps the list, in the iOS app (I-156), if it is
   wanted there.
 
+## Phase 32 · The ideas (D-58)
+
+First run's chips are D0a; the rest has no artboard (spec §6 "Ideas",
+§10.65). Nothing server side changed.
+
+- [x] **P32.1** The catalogue and a goal for the year.
+  `constants/onboardingPresets.js` (159 presets, 23 groups, each group's
+  `starter`), `utils/yearGoal.js` (the plan from today to 31 December, a
+  figure's share of the year, `roundFigure`), `utils/presetGoal.js` (a
+  preset's goal as the tracker holds it, in the maker's units, counting from
+  the start where it reads another app), built in
+  `trackerDraft.js#presetFields`; `utils/presetNotes.js` (a chip's second
+  line); three more health words (`utils/healthData.js`). `check-presets`
+  (new), `check-tracker-models`, `check-health-data`, `check-goal-pace`.
+- [x] **P32.2** First run. The fifteen chips are catalogue presets
+  (`utils/firstRunIdeas.js`' `presetId`), each with its second line
+  (`ui/ChipToggle`'s `sub`); More ideas is the groups as chips
+  (`onboarding/IdeasStep.jsx`); the last step says what each pick will be
+  (`SetupStep.jsx` over `trackerForm.js#ideaLine`); a chip counts toward an
+  area as its preset does (`areas.js#presetIdOfIdea`). `check-welcome`,
+  `check-areas`, `check-controls`; shot in both themes and sizes with axe
+  and a Tab walk.
+- [x] **P32.3** New tracker and New area. The ideas of the kind picked under
+  the kinds (`create/Steps.jsx` over `trackerForm.js#ideasForKind`,
+  `kindIdeasTitle`, `IDEAS_SHOWN`, `moreIdeasWords`), the kinds' new
+  examples, and an area template ticking its starter few
+  (`constants/areaTemplates.js`, `areas.js#templateDraft`).
+  `check-tracker-form`, `check-areas`.
+- [x] **P32.4** iOS, written on Linux (iOS spec 00, C-323): the core ported
+  (`YearGoal`, `PresetGoal`, `PresetNotes`, the catalogue, the kinds'
+  ideas, the templates' starters) and held to the web by `ideas.json`, which
+  the web's code writes; the screens (the chip's second line, More ideas,
+  the last step's line, New tracker's ideas) only parsed. The app's two
+  web-writes fixtures were pressed through the web's harness again.
+- [ ] **P32.5** The owner: read the lists (which ideas, which groups, which
+  figures) and D-58's open questions, and say what to change.
+- [ ] **P32.6** On a Mac: build the iOS app and run `FirstRunViewModelTests`,
+  `NewTrackerViewModelTests`, `ChoosingTests`, `SuggestionTests` and the
+  first-run UI tests, then look at first run and New tracker in a simulator.
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -1468,6 +1520,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-01 | PR_NUMBER, claude/great-archimedes-ggb1vg | P32.1 to P32.4: the ideas (D-58; web and iOS) | **The owner: update the tracker ideas on first run and under each kind in New tracker so they show what the app does, are richer, come in more groups, and many default to a goal for the year; maybe a chip shows a second line, or a tap previews it.** No details were given, so everything is a default recorded as D-58 for the owner to change. **The catalogue** (`constants/onboardingPresets.js`) went from 77 presets in 15 groups to 159 in 23, using every kind of tracker; no name carries a target. **A goal for the year** (35 presets) is D-30's pace goal, built on the day the tracker is made: a total by 31 December, planned from today, its target the share of the year's figure the rest of the year asks for, rounded in the maker's own unit; in December it runs to the end of next year (`utils/yearGoal.js`, `utils/presetGoal.js`, new). **First run**: the fifteen chips are catalogue presets, each with a second line (`ui/ChipToggle`'s `sub`, `utils/presetNotes.js`); More ideas is the groups as chips; the last step says under each pick what will be made. **New tracker** lists the ideas of the kind picked, five then Show n more. An area template ticks a starter few; therapy, vitamins and smoking words ask who can see them (D-35). **Checked**: `check-presets` (new, 2236), every other check script, `check-build`, `check-sync`, `check-tokens`, `check-selectors`, `check-controls`; first run and New tracker shot in both themes and sizes, axe and a Tab walk clean. **iOS** (C-323): the core ported and held to the web by `ideas.json`, its suite passing on Linux but for the four known `TypedNumberTests` issues; the screens written and only parsed, never built or seen (P32.6). `main` moved 92 commits meanwhile and took D-52 to D-57 and Phases 27 to 31, so this was renumbered from D-52 and merged over it; the checks and the Swift suite were run again over the merge (the web's all pass; the backend's `npm run check` was not run; the Swift suite has 13 more issues that are `main`'s own, the lexicons' `precision` from D-54 having no Swift lens yet, iOS I-155). **Left**: the owner's read of the lists and figures (P32.5); a small yearly figure made late in the year reads "1 outings in all" (D-58). |
 | 2027-01-01 | #244, claude/affectionate-cray-na1suc | P29.1 to P29.3: Bluesky follows from Friends, and a profile that isn't here yet (D-56; web) | **The owner: from Friends, an easier way to bring in your Bluesky follows if you didn't in first run, or to find the people you follow there who are already here ("I don't know exactly how that should work"); counts that only count people who use the app; and a sign on the profile of an account that has never used it.** Decided as D-56, its details defaults. **Friends**: the card read the newest 200 follows through Bluesky's AppView and needed a public tracker; it now reads the whole list as D-36 does (`useBskyGraph`, half an hour kept here) and asks the index who is here (`accountsHere`), so someone here with no public tracker is listed too. On a phone it is one row over the Following feed that opens a sheet of all of them (100 at most); on desktop the rail card with See all. **Follow all** turns on D-36's setting for follows (`friends/followAll.js` → `setBskyGraph`, blocks as they were): one write of `…preferences`, nothing copied, no follow written here or on Bluesky; it is a switch drawn as a button (Following all), with a toast for what the label can't say. Whoever was offered stays listed for the visit, buttons turned. A Following feed with nobody in it says when none of the accounts you follow on Bluesky is here, with Follow them as they join. **Counts**: nothing to change; D-36 already counts only people here, and the harness shows it (`--social --variant bluesky`: 5 following, not 6). **A profile that isn't here yet**: the index having nothing proves nothing, so the page asks the account's own host for the collections in its repo (`friendsService.loadAccountHere`, `describeRepo`, no sign-in; records from before the rename count; no answer says nothing) and, with nothing of theirs found anywhere else, drops the tabs, level and counts for one state: "Greta isn’t on Ethogram yet", what a follow does meanwhile, Invite them (your invite link); signed out, the sentence alone. The tabs hold their loading shapes up to 2.5 s for that answer. `friendsService.loadBskyFollows` removed (the iOS port keeps its own). **Harness**: Greta Lindqvist, on Bluesky and not here (`person:Greta`; the `bluesky` variant's follow of someone elsewhere is of her), and `--variant no-follows`. **Checked**: `check-friends` 86, `check-services` 63, `check-preview-social` 103, `check-bsky-graph`, `check-names`, `check-shell`, `check-page-reads`, `check-you`, `check-social-models`, `check-moderation`, `check-account-deletion`, `check-tokens`, `check-selectors`, `check-build` and the build; the harness's `--all --social`, and the new states in both themes and sizes with `--axe` (no violations; the sheet's Tab walk clean). The iOS exporter carries the harness's new person and variant into the app's sample account (`fixture-people.json`, `fixture-no-follows.json`; `PreviewWorldTests` counts 94 worlds), and TrackerKit's suite passes on Linux (6,257 tests over the merge with `main`, but the four known `TypedNumberTests` issues). Written as D-52, Phase 27, §10.57 and I-152, then as D-54 and D-55, §10.59 to §10.62 and I-154 to I-156: `main` gave each away while it was built and up. **Not checked**: no real account's follows, no real host's `describeRepo`, no real index rows; the time the whole list takes on a phone for someone following thousands. **Open** (spec §10.63): the row and card can't be dismissed; Find people and followers lists don't mark who is here; nothing tells you when someone joins. The iOS app has none of it (P29.4, I-157). |
 | 2027-01-01 | #248, claude/charming-lamport-ownpc8 | P30.1 to P30.3: full access without paying (D-55; SQL, server, web, iOS core) | **The owner: "can we make it so that … we can add people to the list of like paid supporters or members that have access to all the features? … easily add like admins, so like my own account to that list, and anyone else that I want to add, and then also be able to … automatically have all active current subscribers to Anisota paid membership given free access to Ethogram?"** Built as two more sources in the union `sql/027` already is. **The list**: a `grant` row per person, `admin` or `member`, written only by `trackerapp_set_access` (the asker checked and the last admin kept, one at a time under a lock); `/admin/access` for the page `/settings/access`. **Anisota**: both apps are in one Supabase project, so a private view reads its `membership_tiers` live; the four tiers are the ones its own server counts. **Two things worth knowing**: the public badge view is open to anyone, so it lists either kind only once the account has used this app; and Anisota can't drop or retype that table while the view stands on it (037's header says what to do). **Words**: nobody who doesn't pay is thanked for paying, offered a plan, or told their support ended; iOS says the same by the same fixture. The privacy policy says the server looks the membership up (`POLICY_DATE` moved, `TERMS_VERSION` not). **Checked**: `check-access` (129, the real SQL over PGlite), the backend's whole `npm run check`, `check-full-access` (67), `check-support`, `check-limits`, `check-referrals`, `check-you`, `check-names`, `check-shell`, `check-visits`, `check-palette`, `check-terms`, `check-account-deletion`, `check-link-previews`, `check-preview-social`, `check-page-reads`, `check-welcome`, `check-sync`, `check-build`, `check-tokens`, `check-selectors`; the harness on the page in both sizes and themes with axe and a Tab walk, and adding, changing, removing, Undo, taking yourself off, the only admin, offline, denied and failed; TrackerKit's suite on Linux. **Not checked**: the live project (037 isn't applied), a real admin, a real member's badge, the iOS sheet on a Mac. **Also**: the harness's `--stripe ended` no longer lists Alex as a supporter in the public view, as the real one wouldn't. **Next**: P30.4, the owner's: `sql/037`, the merge, the first admin, in that order. |
 | 2027-01-01 | #241, claude/wonderful-wozniak-u5g75q | P31.1 to P31.3: challenges of nearly any kind, counted with the trackers you have (D-57; web) | **The owner, with shots of New tracker's kinds beside Something new's five: challenges should take more kinds, and connect to the trackers you have.** Twelve kinds, New tracker's editors, Count it with at the start, at joining and later, public trackers in a group, and `sql/036` for the public board. **`sql/036` is not applied** (P31.4). Checked by the scripts (`check-challenge-board` is new: the SQL in PGlite against the app's own figures) and in the harness in both themes and sizes, never with a real account. The `#connection` in the challenge lexicon goes out when this is merged. |

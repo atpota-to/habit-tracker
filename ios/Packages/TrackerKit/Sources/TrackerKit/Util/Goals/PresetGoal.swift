@@ -1,5 +1,5 @@
 // A preset's goal descriptor as the goal a record stores (D-58;
-// docs/ios/port/05-utils-trackers.md §2.34; `src/utils/presetGoal.js`;
+// docs/ios/port/05-utils-trackers.md §2.33.0; `src/utils/presetGoal.js`;
 // vectors `Fixtures/ideas.json` and the preset-fields fixture).
 //
 // A preset writes its goal in REAL figures, in its own unit:

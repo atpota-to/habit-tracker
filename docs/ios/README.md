@@ -3935,3 +3935,39 @@ What the research could not confirm without Xcode, and what the build found:
     `ChallengeTemplate.connection` reads the lexicon's new key, so a template keeps it; nothing acts on it.
   - Checked on Linux: TrackerKit's whole suite. Nothing was seen on a Mac.
   - The next free numbers: C-323 and I-159.
+- 2027-01-01 (Linux cloud session, no Xcode), the ideas (web D-58, web plan Phase 32; C-323):
+  - The owner asked for the tracker ideas to be reworked on first run and in New tracker: more of them in more groups,
+    showing what the app can do, many starting with a goal for the year, and a chip that says what it is. Built on the
+    web and carried here the same day. Every detail is a default the owner hasn't reviewed (web D-58).
+  - The core, tested on Linux. New: `Util/Goals/YearGoal.swift` and `PresetGoal.swift` (a goal for the year, built on
+    the day the tracker is made), `Util/FirstRun/PresetNotes.swift` (a chip's second line). Changed: the catalogue
+    (`onboarding-presets.json`: 159 presets, 23 groups, each with a `starter`), `FirstRunIdeas` (the fifteen chips are
+    catalogue presets), `TrackerForm` (`ideaLine`, `ideasForKind`, `kindIdeasTitle`, the kinds' examples),
+    `AreaTemplates` and `Areas+Templates` (25 templates, the starter few ticked, a chip counting toward an area),
+    `HealthData` (therapy, vitamins and smoking words), `FirstRunState` (`topIdeas`). 05 §2.33.0 has the rules.
+  - `export-trackerkit-data.mjs` writes one new fixture, `ideas.json` (the web's `yearGoal.js`, `presetGoal.js`,
+    `presetNotes.js`, `firstRunIdeas.js`, `firstRun.js#seedItemsFor`, `trackerForm.js` and `areas.js` over the new
+    catalogue), and wrote `onboarding-presets.json`, `preset-fields-london-2026-10-18T2020.json`, `first-run.json` and
+    `tracker-marks.json` again. Every expectation in the tests that changed came from a fixture or from a run of the
+    web's modules, never from what Swift printed.
+  - The app, written and only parsed (`swiftc -frontend -parse`, 15 files, no failures): `ChipToggle`'s `sub` and
+    `tall`, `ChipRadio`'s emoji and spoken name, `IdeasStepView`'s More ideas as group chips, `FirstRunViewModel`'s
+    `note` and `line`, `SetupStepView`'s line under each pick, `NewTrackerViewModel`'s `kindIdeas` and
+    `NewTrackerSteps`' `IdeaRow` and `KindIdeas`, the gallery and the two previews. None of it has been built, run
+    or seen.
+  - `ios/TrackerTests/Fixtures/first-run-writes.json` (4 runs) and `new-tracker-writes.json` (9 runs) were pressed
+    through the web's harness again: first run's picks are the new chips, New tracker's yes or no run is named Dishes
+    (Vitamins is a health word now), and its searched Sleep is the new one.
+  - The typed idea in the tests and the previews is "Language drills": "Language practice" is one of the catalogue's
+    now, so typing it presses that chip.
+  - Checked on Linux: TrackerKit's whole suite. Before `main` was merged in, 6268 tests with the four
+    `TypedNumberTests` issues Linux always has and no other. Over `main` merged in, 6274 tests with 17 issues: those
+    four, and 13 that `main` brought and this change has no part in, all in `LexiconFixtureTests` and
+    `LensRoundTripTests` and all about `precision`, the key the web's D-54 added to the number and dataset lexicons
+    with no Swift beside it (I-155; that session's entry above says nothing was compiled or run). Whoever takes I-155
+    up mends them: the lens needs `precision` on a number tracker and on a form's `#field`, and its `#precision` def.
+  - **First on a Mac:** build the app, run `FirstRunViewModelTests`, `NewTrackerViewModelTests`, `ChoosingTests`,
+    `SuggestionTests`, `IntelligenceServiceTests` and `SuggestionsUITests`, then look at first run (the chips' second
+    line in both themes and at the largest text size, More ideas on iPhone and iPad, the last step's lines) and New
+    tracker's first step with a kind picked.
+  - The next free numbers: C-324 and I-159.

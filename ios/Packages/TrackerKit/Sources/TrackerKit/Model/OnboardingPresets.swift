@@ -1,4 +1,4 @@
-// The ideas catalogue (docs/ios/port/05-utils-trackers.md §2.33, §2.34, §3.3;
+// The ideas catalogue (docs/ios/port/05-utils-trackers.md §2.33, §3.3;
 // `src/constants/onboardingPresets.js`; D-58): 159 ready trackers, the 23
 // groups first run and New area offer them by, and the starter five. Read from
 // `Resources/onboarding-presets.json`, which

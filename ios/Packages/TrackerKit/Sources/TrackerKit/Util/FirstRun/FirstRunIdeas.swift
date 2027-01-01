@@ -1,4 +1,4 @@
-// First run's ideas (docs/ios/port/05-utils-trackers.md §2.28, §2.34, §3.3;
+// First run's ideas (docs/ios/port/05-utils-trackers.md §2.28, §2.33.0, §3.3;
 // `src/utils/firstRunIdeas.js`; vectors §5.13.1 and `Fixtures/ideas.json`;
 // D-58). Two layers, both made of the catalogue's presets:
 //
