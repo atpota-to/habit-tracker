@@ -47,6 +47,16 @@ fetch_compose() {
 	grep -q '^name: group-host$' "$2" || die "what came for v$1 isn't group-host's compose file"
 }
 
+# That the gate is up and refuses what names.cjs does, asked about an address the host's own
+# list doesn't have.
+check_gate() {
+	local handles asked
+	handles=$(setting GROUP_HOST_HANDLE_DOMAIN)
+	asked="http://127.0.0.1:2602/xrpc/org.atgrp.internal.checkAddress?address=ethogram-help$handles"
+	curl -fsS --retry 10 --retry-delay 1 --retry-all-errors "$asked" 2>/dev/null | grep -q '"available":false' ||
+		die 'the gate does not answer, or lets a refused address by: docker compose logs --tail 50 gate'
+}
+
 # Waits up to $1 seconds for the host to answer, then prints what it said: its version and commit.
 wait_healthy() {
 	local i out

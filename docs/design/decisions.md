@@ -58,6 +58,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-45 | Trackers suggested from the other apps an account already uses | first run's ideas step, New tracker's From another app | decided, from a mock-up; the numbered details are defaults |
 | D-46 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
 | D-47 | Support the app: where it is, its price and what its sheet says | You, Settings, the sidebar, the Support sheet, the backend's status | asked for by the owner; the numbered details are defaults |
+| D-48 | What a group may not be called under our domain | New group, a group's edit, `group-host/`, the backend | asked for 2027-01-01; the rules and numbers are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -88,6 +89,8 @@ one change.
 D-47 (Support the app, more prominent, with its price) was asked for by the owner
 on 2027-01-01 in one message over a phone shot; where it went and every word are
 defaults chosen while building.
+D-48 (group names under our domain) was asked for by the owner on 2027-01-01; what
+it refuses, and the five a day, are defaults chosen while building.
 
 ---
 
@@ -1727,3 +1730,56 @@ you hover or tap on a badge it brings up a sheet with the details".
 
 Built on the server and the web the same day (P18.8). What it leaves open is
 spec §10.52.
+
+---
+
+## D-48 · What a group may not be called under our domain
+
+**Question.** Anyone with an Atmosphere account may start a group on our host, and
+its address is ours: `<name>.ethogram.app`. The host refused only about 125 exact
+words. The owner (2027-01-01): "We should probably put into some place some more
+limitations and safeguards on people creating group names with our domain. I think
+there's still plenty of ways in which people create, offensive usernames or scammy
+things." Which names, and where is it held?
+
+**Where.** In front of the host itself. A group can be started from our app, from
+the host's console or from any other app that speaks `org.atgrp.*`, so a rule in our
+app or backend alone is one an abuser walks round. group-host 0.16.0 has no setting
+for it, and changing its source would mean building and keeping a fork. So a small
+gate of ours reads the calls that name a group and passes on the rest
+(`group-host/gate.cjs`). The backend holds the same rules for a quicker answer.
+
+**The rules** (defaults; `group-host/README.md`, "Names nobody may take", has the
+table):
+
+1. **An address is stricter than a name.** It is a place of ours to whoever reads
+   it. A name is the group's own words, shown inside an app.
+2. **Refused in both**: slurs, sexual content, abuse of children,
+   pro-eating-disorder words (a habit tracker draws them), and passing for us or for
+   any company's support desk.
+3. **Refused in an address only**: swearing, `ethogram` anywhere, a company's name
+   alone, and the words of a sign-in page beside anything. So
+   `password-free` and `official-birders` are refused too; the address is one word to
+   change, and the name can still say it.
+4. **Groups about a company are fine** with any other word (`strava-runners`), and
+   so are groups for getting through something ("Quit Porn").
+5. **Five new groups a day for one person.** Enough for anyone; it is what stops
+   someone taking a hundred good names.
+6. **The refusal never says which word.** "That address can’t be used here. Try
+   another."
+7. **Operators are exempt** where they sign the call themselves (`atgrp`), so names
+   of ours stay ours to take.
+8. **Nothing is taken back.** A group already here keeps its address and name.
+
+**What this doesn't settle.**
+
+- **What gets through.** The lists are English and plain, and a determined person
+  gets past any list. Taking a group down (`atgrp admin group takedown`) is for that,
+  and the terms allow it.
+- **Hearing about one.** A group's page has no Report. The backend would already take
+  one; it is a row in a menu and a place to look at them.
+- **Approving groups by hand.** `GROUP_HOST_INVITE_REQUIRED=true` lets only people the
+  operators admit start one. It is the strongest answer and closes New group to
+  everyone else; worth it only if the gate proves too little.
+- **Challenge, area and profile names.** They are records in people's own repos, not
+  under our domain, and are held to nothing but reports.

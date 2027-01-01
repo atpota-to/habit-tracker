@@ -19,7 +19,9 @@ image and fetches its compose file at the pinned release. What is here is ours.
 | File | What it is |
 | --- | --- |
 | `env.example` | the settings, copied to `.env` on the droplet and filled in |
-| `docker-compose.override.yml` | adds the proxy to group-host's own compose file |
+| `docker-compose.override.yml` | adds the gate and the proxy to group-host's own compose file |
+| `names.cjs` | what a group here may not be called; `backend/lib/group-names.js` is a copy |
+| `gate.cjs` | the gate: reads the calls that name a group, and refuses what `names.cjs` says to |
 | `Caddyfile` | the proxy's routes and certificates |
 | `setup.sh` | installs everything on a fresh droplet; safe to run again |
 | `upgrade.sh` | moves to another release |
@@ -57,19 +59,77 @@ cookie for `.ethogram.app`, or trusts an origin because it ends in `.ethogram.ap
 admin can give their group a site of their own only if we add a block for it to the
 Caddyfile, and that page could then read such a cookie.
 
-The other cost is names. `GROUP_HOST_RESERVED_ADDRESSES` in `env.example` holds back about
-125 labels: the ones in use (`www`, `api`, `groups`), one with a lexicon's record beneath it
-(`dashboard`, below), and names that would pass for the app (`login`, `support`, `admin`).
-Add to it before making a new subdomain. A group that already has an address keeps it.
+The other cost is names: an address here is a place of ours to whoever reads it. The next
+section is what is done about that.
+
+### Names nobody may take
+
+group-host has one rule of its own for names: an address that is, word for word, in
+`GROUP_HOST_RESERVED_ADDRESSES` can't be taken. That stops `support` and lets by
+`ethogram-support`, `paypal-login` and any slur, and nothing reads a group's name. So the
+rules are ours (D-48), in `names.cjs`, kept in two places:
+
+- **The gate** (`gate.cjs`), on the droplet. Anyone with an Atmosphere account may start a
+  group here from any app, so this is the one that holds.
+- **Our backend** (`backend/api/groups/[action].js`), for groups started or renamed from our
+  app. It says no sooner, and says which field is wrong.
+
+| | In an address | In a group's name |
+| --- | --- | --- |
+| Slurs, sexual content, abuse of children, pro-eating-disorder words | refused | refused |
+| Swearing | refused | allowed |
+| `ethogram` | refused, anywhere in it | refused beside an official word ("Ethogram Support"); "Ethogram Runners" is fine |
+| Official words alone (`support-team`, "Account Security") | refused | refused |
+| A company's name alone or with one (`paypal-help`, "PayPal Support") | refused | refused with an official word; "PayPal" alone is fine |
+| A company's name with anything else (`strava-runners`) | allowed | allowed |
+| A sign-in page's words (`login`, `verify`, `password`, `admin`) | refused, beside anything | as official words |
+| `xn--`, an address in another alphabet | refused | such letters are read as the ones they look like |
+
+Words are read as a person would: through hyphens and spaces, digits for letters
+(`p4ypal`), `rn` for `m`, letters spelled out or held. Words that are only part of an
+ordinary one (Scunthorpe, raccoon, pedometer) are let by, and so are groups for getting
+through something ("Quit Porn", "Rape Crisis Volunteers"). To see what a name gets, or to
+try a change to the lists:
+
+```sh
+node scripts/check-group-names.mjs run-club paypal-login "Support Team"
+```
+
+One person may start five groups in a day (`GROUP_HOST_NEW_PER_DAY`), which the gate counts
+in memory, so a restart of the gate starts the count again. The operators
+(`GROUP_HOST_ADMINS`) are held to neither rule nor count when they sign the call themselves,
+as `atgrp` does, so `ethogram-news` is ours to start. Our app and the console hold them to
+the rules like anyone.
+
+**What it doesn't do.** It catches what is plain, in English and for about a hundred
+companies. It reads no About text and no picture. An account brought here from elsewhere has
+its address checked and not its name, which the call doesn't say. A group started before the
+gate keeps the address and the name it has until it is renamed. For what gets through, take
+the group down ("Running it").
+
+To look over what was started and refused, without anyone's name or DID in it:
+
+```sh
+docker compose logs gate --since 168h --no-log-prefix | grep -v listening
+```
+
+**Changing the lists.** Edit `names.cjs`, copy it over the backend's
+(`cp group-host/names.cjs backend/lib/group-names.js`), run
+`node scripts/check-group-names.mjs`, send the folder to the droplet ("First install", step
+3) and `docker compose restart gate`. Before making a new subdomain of `ethogram.app`, add
+it to `RESERVED` there and to `GROUP_HOST_RESERVED_ADDRESSES`; the check holds every word of
+the second to be in the first.
 
 ## What runs where
 
-One droplet, three containers, nothing else on its web ports.
+One droplet, four containers, nothing else on its web ports.
 
 ```
                          ┌──────────────────── droplet ────────────────────┐
- groups.ethogram.app ───▶│ caddy :80 :443 ──▶ console 127.0.0.1:2601       │
- *.ethogram.app      ───▶│   (host network)──▶ host    127.0.0.1:2600      │
+ groups.ethogram.app ───▶│ caddy :80 :443 ──▶ console 127.0.0.1:2601 ─┐    │
+ *.ethogram.app      ───▶│   (host network)──▶ gate    127.0.0.1:2602 ◀┘   │
+                         │              │          └─▶ host                │
+                         │              └────▶ host    127.0.0.1:2600      │
                          │                       └─ /var/lib/group-host    │
                          └─────────────────────────────────────────────────┘
 ```
@@ -84,7 +144,8 @@ One droplet, three containers, nothing else on its web ports.
 A droplet of its own, not the consumers' one. `host-secrets.json` holds the key that signs
 every group's identity, and the consumers' droplet takes a deploy from GitHub Actions on
 each push to `main`. It is Ubuntu 24.04 with 1 CPU, 2 GB of memory and 30 GB of disk, which
-is enough to start: idle, the three containers use about 60 MB between them. group-host's
+is enough to start: idle, the first three containers use about 60 MB between them, and the
+gate about 20 MB more. group-host's
 compose file caps the host at 2 CPUs and 2 GB and the console at 512 MB. Docker refuses a
 CPU cap above what the machine has, so `GROUP_HOST_CPUS` in `.env` says how many this
 droplet gives the host: raise it when the droplet grows. The 2 GB cap is the whole
@@ -129,7 +190,8 @@ Turn on DigitalOcean's backups for it when creating it ("Backups", below).
    Not `-a`, which would give the files your Mac's user id there. The same line sends a
    later change: this folder is the source, so change a file here and send it, never on
    the droplet. After a change to the `Caddyfile`, `docker compose restart caddy`; after
-   one to a compose file or `.env`, `docker compose up -d`.
+   one to `gate.cjs` or `names.cjs`, `docker compose restart gate`; after one to a compose
+   file or `.env`, `docker compose up -d`.
 4. **Fill in `.env`** there:
 
    ```sh
@@ -139,8 +201,9 @@ Turn on DigitalOcean's backups for it when creating it ("Backups", below).
    `GROUP_HOST_ADMINS` (your own account's DID), `GROUP_HOST_CONTACT_EMAIL` and `ACME_EMAIL`
    are the three left empty. Read `GROUP_HOST_INVITE_REQUIRED` ("Who may start a group").
 5. **Run `./setup.sh`.** It installs Docker, makes the folders, fetches group-host 0.16.0,
-   checks the compose files and the Caddyfile, opens ports 22, 80 and 443, starts the three
-   containers, waits for the host to answer and turns on the daily backup.
+   checks the compose files, the gate and the Caddyfile, opens ports 22, 80 and 443, starts
+   the four containers, waits for the host to answer, asks the gate about a name it should
+   refuse, and turns on the daily backup.
 6. **Check it from outside:**
 
    ```sh
@@ -168,6 +231,11 @@ console. The split is needed because relays read the host's firehose over a webs
 (`com.atproto.sync.subscribeRepos`), which the console can't pass on. Every other name that
 reaches the droplet goes to the host, which answers by the name asked for.
 
+In both blocks nine `/xrpc/` paths go to the gate first: the calls that give a group an
+address or a name, and the one that asks whether an address is free. The console calls the
+host over docker's network, not through Caddy, so its `GROUP_HOST` is the gate, which passes
+everything else straight on. Nothing else should reach port 2600 with one of those calls.
+
 Caddy runs on the droplet's own network, not docker's, so the address it puts in
 `X-Forwarded-For` is the caller's. The host counts its rate limits by that address.
 
@@ -194,8 +262,9 @@ the host's setting alone.
 
 - **`GROUP_HOST_INVITE_REQUIRED=false`** (what `env.example` has): anyone with an Atmosphere
   account may start a group here, from our app, from the console, or from any other app.
-  What holds abuse back is the host's limits (100 new groups in 5 minutes from one address),
-  the reserved names, and taking a group down as an operator.
+  What holds abuse back is the gate's rules and its five a day for one person ("Names nobody
+  may take"), the host's limits (100 new groups in 5 minutes from one address), and taking a
+  group down as an operator.
 - **`true`**: only founders. The operators are founders; anyone else becomes one by an
   invite code redeemed in the console (`atgrp admin invite-code create --uses 50`) or by
   being added (`atgrp admin founder add alice.example.com`). In the app, New group then
@@ -240,7 +309,9 @@ Nothing reads the group or writes as it meanwhile, and its admins can't switch i
 The host keeps a line for 30 days at most, and `setup.sh` holds the journal to the same
 (`/etc/systemd/journald.conf.d/group-host.conf`), since the privacy page says 30 days. A
 request's line has its path, status and trace, some lines have an account's DID, and none
-has a field for the caller's address. Caddy logs no requests.
+has a field for the caller's address. Caddy logs no requests. The gate logs the address of
+each group started, and the address and the reason of each one refused: never who asked,
+and never a group's name.
 
 Never run a second host over `/var/lib/group-host`, even for a moment: the host makes its
 writes take turns inside its one process, and two would interleave commits to the same repos.
@@ -253,8 +324,8 @@ cd /opt/group-host && ./upgrade.sh 0.17.0
 
 Read group-host's `CHANGELOG.md` for the release first. The script backs up, pulls the
 release and its compose file (printing what changed in it), stops the host, starts the new
-one and waits for it. People see a pause of a second or two, which Caddy holds requests
-through. If the new host doesn't come up, the script stops and prints how to go back; it
+one and waits for it. People see a pause of a second or two, which Caddy and the gate hold
+requests through. If the new host doesn't come up, the script stops and prints how to go back; it
 doesn't go back by itself, since a release may have changed the database.
 
 The proxy is separate: `docker compose pull caddy && docker compose up -d caddy`.
@@ -296,6 +367,34 @@ chown -R 1000:1000 /var/lib/group-host && chmod 600 /var/lib/group-host/host-sec
 Then `./setup.sh`, and point the two DNS records at the new address. Members' own records
 were never here: they are on each member's PDS. Try a restore onto a spare droplet once
 before relying on it; this one has never been run.
+
+## Putting the gate in
+
+For a droplet set up before there was one. From your computer, in this repository:
+
+```sh
+rsync -rlpt --exclude README.md --exclude .env group-host/ root@<droplet>:/opt/group-host/
+```
+
+Then on the droplet, which takes a few seconds and starts nothing again but the console and
+the proxy:
+
+```sh
+cd /opt/group-host && docker compose up -d && docker compose restart caddy
+```
+
+`.env` needs nothing new: with no `GROUP_HOST_NEW_PER_DAY` it is five. Then, from anywhere,
+ask about an address the host alone would call free, one anybody may have, and a taken one:
+
+```sh
+for a in ethogram-help a-free-one community; do
+  curl -s "https://groups.ethogram.app/xrpc/org.atgrp.internal.checkAddress?address=$a.ethogram.app"; echo
+done
+```
+
+`available` should be false, true, false. Then start a group in the app or the console and
+see it in `docker compose logs gate`. To take it out again, go back to the files as they were
+before, send them, and run the same two commands with `--remove-orphans` after `up -d`.
 
 ## Pointing the app at it
 
@@ -349,6 +448,15 @@ address fetched a Let's Encrypt certificate of its own at the first request, ser
 group's DID at `/.well-known/atproto-did`, sends `/` to the group's page in the console and
 gives a 404 for anything else. The group's DID document names the handle and this host, and
 Bluesky's `resolveHandle` finds it.
+
+The gate came after (2027-01-01) and **is not on the droplet yet** ("Putting the gate in",
+below). It was run with this folder's own compose files and Caddyfile, group-host's compose
+file and its console built from source, all at 0.16.0, and **a stand-in for the host**,
+since neither its image nor what it is built from could be fetched there. Seen: refused and
+allowed calls through Caddy at the host's address and at a group's, and through the console;
+the same path written other ways; five a day, and an operator past it; `checkAddress`; a
+20 MB upload by both routes; a call held through a four-second restart of the host; no
+certificate for a stranger's name. So the real host has never been seen behind it.
 
 **Not yet run or seen:** the app against this host, so no group started from New group and
 nothing written in a group's space; `upgrade.sh`; a restore. Whether DigitalOcean's backups are on for the droplet was not checked
