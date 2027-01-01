@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-154; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-155; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -30,7 +30,7 @@ and commands, I-148 that of what the web's private space keeps,
 I-149 that of the web's Trends and Insights, I-150 that of the web's
 consistency pass, I-151 that of a yearly goal on the web, I-152 that of
 the web's Home with trackers and none to log day by day, I-153 that
-of the web's first run asking who can see a check-in and I-154 that of
+of the web's first run asking who can see a check-in and I-155 that of
 the web's Friends and Bluesky follows (all thirteen
 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
@@ -695,7 +695,7 @@ package's first-run suites pass on Linux; `SetupStepView.swift` was only
 parsed (`swiftc -frontend -parse`), not built, run or seen.
 
 **Bluesky follows from Friends, and a profile that isn't here yet
-(2027-01-01; web plan P29.1 to P29.3, D-54).** Not carried (I-154). On the
+(2027-01-01; web plan P29.1 to P29.3, D-54).** Not carried (I-155). On the
 web, Friends' "You follow them on Bluesky" no longer reads the newest 200
 follows through Bluesky's AppView (`friendsService.loadBskyFollows`, which
 is gone from the web) nor needs a public tracker: it reads the whole follow
@@ -3863,7 +3863,7 @@ under "A yearly goal" at the end.
 **Raised by the web's first run asking who can see a check-in
 (2027-01-01): I-153**, under "First run's check-ins" at the end.
 
-**Raised by the web's Friends and Bluesky follows (2027-01-01): I-154**,
+**Raised by the web's Friends and Bluesky follows (2027-01-01): I-155**,
 under "Friends and Bluesky follows" at the end.
 
 **Copy, identity, accounts**
@@ -5192,7 +5192,7 @@ under "Friends and Bluesky follows" at the end.
 
 **Friends and Bluesky follows** (web plan P29.1 to P29.3, D-54, 2027-01-01)
 
-- **I-154 The people you follow on Bluesky, from Friends, and a profile
+- **I-155 The people you follow on Bluesky, from Friends, and a profile
   that isn't here yet.** On the web since 2027-01-01 (the owner asked for
   an easier way, from Friends, to bring in your Bluesky follows or find who
   of them is here, and for a sign on the profile of an account that has
@@ -5225,16 +5225,16 @@ under "Friends and Bluesky follows" at the end.
 
 **Bluesky follows from Friends, and a profile that isn't here yet
 (2027-01-01; web plan P29.1 to P29.3).** The front matter says what the web
-changed and that none of it is carried. §8: I-154 new. No spec is edited:
+changed and that none of it is carried. §8: I-155 new. No spec is edited:
 03's `loadBskyFollows` and 13 §2.11 describe what the app does, which is the
 web before this. `export-trackerkit-data.mjs` was run (141 files, 4 written:
 the harness's new person and variant, above; 142 files and none written
 over the merge with `main`), and `PreviewWorldTests`' count
 of worlds moved with it (94); the package's suite passes on Linux but for
 the four `TypedNumberTests` issues, and nothing of the app was compiled.
-I-154 was written as I-152, which `main` gave to Home while this was built,
-with I-153. The next free numbers are 322 for a ruling and 155 for an owner
-question.
+I-155 was written as I-152, then as I-154: `main` gave the first to Home,
+with I-153, and the second to the feed's card, while this was built. The
+next free numbers are 322 for a ruling and 156 for an owner question.
 
 **Who can see a check-in, on first run's last step (2027-01-01; web spec
 §10.48).** The front matter says what the web changed and what is carried.

@@ -2227,7 +2227,7 @@ stands on its default until you answer. These matter most:
   Not carried: the app has no private check-ins (I-148), so it can't be.
   The row is a default on the web you haven't reviewed; if it goes there,
   this goes with it.
-- **I-154 The people you follow on Bluesky, from Friends, and a profile
+- **I-155 The people you follow on Bluesky, from Friends, and a profile
   that isn't here yet** (web plan P29.1 to P29.3, D-54, 2027-01-01): on the
   web Friends' "You follow them on Bluesky" reads your whole Bluesky follow
   list, lists whoever is here (a public tracker or not), shows on a phone as
@@ -3845,7 +3845,7 @@ What the research could not confirm without Xcode, and what the build found:
     says `{Name} isn’t on Ethogram yet` in place of its tabs.
   - Not carried: the app's card is 13 §2.11's, and a profile that isn't here draws three empty tabs.
     `00-conventions.md`'s front matter says what changed (`friendsService.loadBskyFollows` is gone from the web;
-    `utils/friendsBluesky.js` keeps what `FriendsBluesky.swift` ports), and I-154 is the owner's question (default:
+    `utils/friendsBluesky.js` keeps what `FriendsBluesky.swift` ports), and I-155 is the owner's question (default:
     left so, until it can be built and seen on a Mac).
   - `export-trackerkit-data.mjs` was run (141 files, 4 written): the harness gained someone on Bluesky who isn't
     here (Greta Lindqvist) and the variant `no-follows`, so `fixture-people.json` lists her, `fixture-no-follows.json`
@@ -3855,4 +3855,4 @@ What the research could not confirm without Xcode, and what the build found:
     The package's whole suite was run on Linux (6,255 tests; 6,257 over the merge with `main`): it passes but for
     the same four `TypedNumberTests` issues. Nothing of the app was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (C-320 and C-321; I-152, Home with none to log by
-    hand; I-153, first run's check-in row): C-322 and I-155.
+    hand; I-153, first run's check-in row; I-154, a card that leaves the feed): C-322 and I-156.

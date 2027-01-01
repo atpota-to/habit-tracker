@@ -2118,8 +2118,8 @@ read. iOS has the same (`docs/ios/port/27-bluesky-graph.md`). Preview:
 `--social --variant bluesky`.
 
 **Bluesky follows from Friends, and a profile that isn't here yet** (P29,
-D-54; web only, iOS spec 00's I-154; spec §6 "Friends", "Someone who isn't
-here yet", §10.59). Friends' "You follow them on Bluesky" lists the people
+D-54; web only, iOS spec 00's I-155; spec §6 "Friends", "Someone who isn't
+here yet", §10.60). Friends' "You follow them on Bluesky" lists the people
 you follow on Bluesky who are here and whom you don't follow here yet, out
 of your whole list (`hooks/useFriendsBluesky.js` over `useBskyGraph`, so the
 list is your own repo's and who is here is `accountsHere`'s word; a public

@@ -2205,8 +2205,8 @@ each saying there was nothing yet.
 - Find people's results and the followers lists don't mark who is here.
 
 **Not decided here.** The iOS app keeps the earlier card and the three empty
-tabs (iOS spec 00, I-154). Telling someone that an account they follow on
+tabs (iOS spec 00, I-155). Telling someone that an account they follow on
 Bluesky has just joined (a notification) was not asked for and is not built.
 
 Built on the web as P29.1 to P29.3; spec §6 "Friends", "Someone's profile",
-§10.59.
+§10.60.
