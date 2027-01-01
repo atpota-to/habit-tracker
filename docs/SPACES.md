@@ -574,9 +574,12 @@ never from `row.value`.
   from before the collection) can't turn a one-off failure of the space's
   trackers into an accepted absence, so that tracker is held and `loadedAt`
   doesn't move.
-- A whole load (every tracker read, and the parts read this session) deletes
+- A whole load (every tracker read, and the parts read this session) leaves
   the parts whose tracker is gone (one deleted on a device where the
-  personal space couldn't be reached), and leaves them out of the store. A
+  personal space couldn't be reached) out of the store, and deletes those that
+  a whole load begun and ended before it found so too: the parts are read
+  after the trackers, and another device may make a tracker and a row in
+  between (`trackerStore#stillGone`). A
   tracker the host still lists counts as present, even while its delete is
   queued here (that delete may yet be refused). A
   partial load, or one whose part read failed, deletes none: a tracker not
@@ -847,9 +850,11 @@ was queued with, and re-puts a held part, under its delete's key, where the
 personal space can be written. Deleting a tracker kept in the personal
 space takes it out of every area whose part lists it (`areasContaining`),
 and deleting a challenge, or leaving someone else's, takes it out of every
-area that holds it (`trackerStore#dropFromAreas`). After a whole load, a
-part whose folder is gone (a folder deleted on another device:
-`areas.js#partsOfGoneFolders`) is deleted, once a session. A folder the
+area that holds it (`trackerStore#dropFromAreas`). A part whose folder is
+gone (a folder deleted on another device: `areas.js#partsOfGoneFolders`) is
+left out of the store by a whole load, and deleted by the next one that finds
+it so, as a row's part is (Private fields, "Reads and the owner's join"),
+once a session. A folder the
 host still lists counts as present, even while its delete is queued here
 (that delete may yet be refused), and the part of an area deleted in this
 session with no part delete queued is left out of this session's sweep. A known gap: an

@@ -506,6 +506,8 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   _deletedRows.clear()
   _partsSwept.clear()
   _folderPartsSwept.clear()
+  _strayParts.clear()
+  _strayFolderParts.clear()
   _areasDeletedHere.clear()
   _areaPartsTaken.clear()
   _partsDecidedAway.clear()
@@ -967,17 +969,22 @@ export async function load({ launch = false } = {}) {
     // an orphaned part is private and harmless: the cost of never losing a
     // private value). A tracker with no part keeps its rows as they are.
     // A part whose tracker is gone (deleted where the personal space couldn't
-    // be reached) is left out and deleted, but only after a load that read
-    // everything whole, the parts this session and every tracker: a tracker
-    // not read is never a tracker gone (architecture rule 9).
-    const goneParts = partsRead && !partial ? partsOfGoneTrackers(slices.entryParts, [...slices.trackers, ...(merged.trackers || [])]) : []
-    if (goneParts.length) slices.entryParts = slices.entryParts.filter((p) => !goneParts.includes(p))
+    // be reached) is left out, but only of a load that read everything whole,
+    // the parts this session and every tracker: a tracker not read is never a
+    // tracker gone (architecture rule 9). The next such load that finds it
+    // gone too deletes it (stillGone).
+    const partsWhole = partsRead && !partial
+    const strayParts = partsWhole ? partsOfGoneTrackers(slices.entryParts, [...slices.trackers, ...(merged.trackers || [])]) : []
+    const goneParts = partsWhole ? stillGone(_strayParts, strayParts, seq) : []
+    if (strayParts.length) slices.entryParts = slices.entryParts.filter((p) => !strayParts.includes(p))
     slices.entriesByTracker = joinEntryParts(slices.entriesByTracker, slices.entryParts, { did, trackers: slices.trackers })
     // An area's part (D-27) whose folder is gone (deleted where the personal
-    // space couldn't be reached) is left out and deleted, the same way: only
-    // after a load that read the folders and the parts whole.
-    const goneFolderParts = folderPartsRead && !partial ? partsOfGoneFolders(slices.folderParts, [...slices.folders, ...(merged.folders || [])], { did }).filter((p) => !_areasDeletedHere.has(partRkey(p))) : []
-    if (goneFolderParts.length) slices.folderParts = slices.folderParts.filter((p) => !goneFolderParts.includes(p))
+    // space couldn't be reached) is left out and then deleted the same way:
+    // only by loads that read the folders and the parts whole.
+    const folderPartsWhole = folderPartsRead && !partial
+    const strayFolderParts = folderPartsWhole ? partsOfGoneFolders(slices.folderParts, [...slices.folders, ...(merged.folders || [])], { did }).filter((p) => !_areasDeletedHere.has(partRkey(p))) : []
+    const goneFolderParts = folderPartsWhole ? stillGone(_strayFolderParts, strayFolderParts, seq) : []
+    if (strayFolderParts.length) slices.folderParts = slices.folderParts.filter((p) => !strayFolderParts.includes(p))
     const clock = resolveClock(timerRec, local.get(outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self')), timerEpochAtStart, slices.entriesByTracker)
     for (const k of confirmed) known.add(k)
     _trackerReads = trackersRead
@@ -1324,6 +1331,19 @@ function withHeldSpaceRecords(base) {
   }
 }
 
+// A load reads the parts a little after the trackers and folders they name, so
+// one whose tracker isn't there may have been made with it, on another device,
+// in between. It is deleted only when a load begun after one that found it so
+// finds it so again. `seen`: a part's rkey -> the newest load begun by the
+// time it was first found.
+const _strayParts = new Map()
+const _strayFolderParts = new Map()
+function stillGone(seen, found, seq) {
+  const was = new Map(seen)
+  seen.clear()
+  for (const p of found) seen.set(partRkey(p), was.get(partRkey(p)) ?? loadSeq)
+  return found.filter((p) => seq > seen.get(partRkey(p)))
+}
 // The parts (D-26) whose tracker this account no longer has: well-formed
 // parts of its own, in its personal space, naming one of its own forms that
 // `trackers` (a whole load's, the outbox's writes over it) doesn't hold. A

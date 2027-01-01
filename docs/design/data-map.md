@@ -686,7 +686,8 @@ stamps `folderPartsAt`. A failed part read keeps the parts held (never read
 as none), and where spaces turn out not to work here the held parts stay too;
 where spaces work and there is no personal space, the parts read whole as
 none. After a whole load, a part whose folder is gone
-(`areas.js#partsOfGoneFolders`) is deleted, once a session: a folder the
+(`areas.js#partsOfGoneFolders`) is left out, and deleted by the next one that
+finds it so (`stillGone`), once a session: a folder the
 host still lists counts as present even while its delete is queued here,
 and the part of an area deleted this session with no part delete queued is
 kept for this session, so the area its Undo brings back joins it again. Leveling, the

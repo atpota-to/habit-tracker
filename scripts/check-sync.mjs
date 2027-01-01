@@ -2639,6 +2639,43 @@ check('…a private part, or anything beside the value, changed elsewhere is tak
   d.close()
 })
 
+check('a form and an area made on another device while this one reads keep their private parts', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const space = personalOf(w.did)
+  spacesAre(w.did)
+  const pulse = `${space}/${w.did}/${TC.number}/pulse`
+  w.host.spaces.set(`${space}|${TC.number}/pulse`, { $type: TC.number, ...WATER, name: 'Pulse', createdAt: '2026-10-05T10:00:00.000Z' })
+  const d = await w.device().open()
+  const parts = () => [...w.host.spaces.keys()].filter((k) => /Part[/]/.test(k)).map((k) => k.split('.').pop())
+  // Once the forms and the folders are listed, and before the parts are.
+  w.host.listed = async (collection) => {
+    if (collection !== TC.entry) return
+    w.host.listed = null
+    await wait(30)
+    w.host.put(TC.dataset, 'lifts', { name: 'Lifts', inputMethod: 'form', visibility: 'public', fields: [{ key: 'reps', label: 'Reps', type: 'number' }, { key: 'weight', label: 'Weight', type: 'number', visibility: 'private' }] })
+    w.host.put(TC.entry, 'row', { tracker: w.uri('dataset', 'lifts'), trackerKind: 'dataset', date: '2026-10-18', fields: [{ key: 'reps', value: 5 }], createdAt: '2026-10-18T10:00:00.000Z' })
+    w.host.put(TC.folder, 'body', { name: 'Body', members: [] })
+    w.host.spaces.set(`${space}|${TC.entryPart}/row`, { entry: w.uri('entry', 'row'), tracker: w.uri('dataset', 'lifts'), fields: [{ key: 'weight', value: 80 }], createdAt: '2026-10-18T10:00:00.000Z' })
+    w.host.spaces.set(`${space}|${TC.folderPart}/body`, { folder: w.uri('folder', 'body'), members: [pulse], createdAt: '2026-10-18T10:00:00.000Z' })
+  }
+  await d.load()
+  await d.settle()
+  eq([parts(), d.state.entryParts.length, d.state.folderParts.length], [['entryPart/row', 'folderPart/body'], 0, 0], 'left out, and left alone')
+  await d.load()
+  await d.settle()
+  eq([parts(), d.rows(w.uri('dataset', 'lifts'))[0].value.fields.map((f) => f.value)], [['entryPart/row', 'folderPart/body'], [5, 80]], 'and there at the next')
+  // Their form and folder deleted there: two loads later both are gone.
+  w.host.repo.delete(`${TC.dataset}/lifts`)
+  w.host.repo.delete(`${TC.folder}/body`)
+  await d.load()
+  await d.settle()
+  eq(parts().length, 2, 'one load')
+  await d.load()
+  await d.settle()
+  eq(parts(), [], 'two')
+  d.close()
+})
+
 check('an edit the host refuses goes back to the host’s copy, on screen and in the snapshot', async () => {
   const { w, d, uri } = await fullAccount()
   const kinds = {

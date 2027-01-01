@@ -2686,6 +2686,9 @@ async function runPartCases(store) {
     // g1's delete is queued with the load, and may be sent already (its flush
     // comes 200 ms later); r9 (its entry gone) is kept.
     const partDeletes = () => [...partOps(), ...pds.writes.filter((w) => w.collection === TC.entryPart).map((w) => [w.kind, w.rkey, w.space])]
+    await until(() => partDeletes().length >= 1, 400)
+    Q.sweepFirst = { deletes: partDeletes(), held: S().entryParts.map((p) => p.rkey).sort() }
+    await store.load()
     await until(() => partDeletes().length >= 1, 1000)
     await tick()
     Q.sweepWhole = partDeletes()
@@ -3261,6 +3264,9 @@ async function runAreaCases(store) {
     pds.failFolderParts = false
     ops.clear()
     await signIn()
+    await until(() => ops.size > 0, 400)
+    A.sweepFirst = { deletes: fpOps(), held: S().folderParts.map((p) => p.rkey).sort() }
+    await store.load()
     await until(() => ops.size > 0, 1000)
     A.sweepWhole = fpOps()
     A.sweepHeld = S().folderParts.map((p) => p.rkey).sort()
@@ -4085,11 +4091,12 @@ else {
 if (!storeSkipped) {
   const pf = (r) => (r?.queued || []).map((o) => [o.type, o.collection, o.rkey, o.space || null])
   const fieldsAt = (r, collection) => (r?.queued || []).find((o) => o.collection === collection)?.record?.fields
-  group('the store: a whole load deletes the parts of trackers that are gone', () => {
+  group('the store: a second whole load deletes the parts of trackers that are gone', () => {
     check('it ran', () => eq(Q.threw, undefined))
     check('a partial load (a tracker read failed) deletes none', () => eq(Q.sweepPartial, []))
     check('a load whose part read failed deletes none', () => eq(Q.sweepUnread, []))
-    check('a whole load deletes g1 (its tracker gone), never r9 (its tracker here, its entry gone)', () => eq(Q.sweepWhole, [['delete', 'g1', PERS]]))
+    check('one whole load leaves g1 out (its tracker gone), and deletes none: both may have just been made elsewhere', () => eq(Q.sweepFirst, { deletes: [], held: ['r1', 'r2', 'r9'] }))
+    check('the next one deletes g1, never r9 (its tracker here, its entry gone)', () => eq(Q.sweepWhole, [['delete', 'g1', PERS]]))
     check('…leaves g1 out of the store and the personal space, r9 kept in both', () => {
       eq(Q.sweepHeld, ['r1', 'r2', 'r9'])
       eq(Q.sweepLeft, ['r1', 'r2', 'r9'])
@@ -4233,7 +4240,8 @@ if (!storeSkipped) {
     })
     check('a partial load (the folders didn’t read) sweeps no part', () => eq(A.sweepPartial, []))
     check('a load whose part read failed sweeps no part', () => eq(A.sweepUnread, []))
-    check('a whole load deletes the orphan (its folder gone), never Body’s', () => {
+    check('one whole load leaves the orphan out (its folder gone), and deletes none', () => eq(A.sweepFirst, { deletes: [], held: ['body'] }))
+    check('the next one deletes it, never Body’s', () => {
       eq(A.sweepWhole, [['delete', 'old', PERS]])
       eq(A.sweepHeld, ['body'])
       eq(A.sweepLeft, ['body'])

@@ -385,7 +385,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `toggleFolderMember` reach the split only when a space member or a part
     is involved); no edit writes a part
     this session hasn't read (`areaGateFor`; deleting an area deletes its
-    part where the gate is `'ready'`, and a whole load's sweep deletes a
+    part where the gate is `'ready'`, and a second whole load's sweep deletes a
     part whose folder is gone: not one whose folder's delete is still
     queued, nor one of an area deleted this session), the drain sends a part only after its
     folder's write (and drops it with a refused one), and the folder never
