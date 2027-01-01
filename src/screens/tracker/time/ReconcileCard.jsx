@@ -1,6 +1,6 @@
 // A double stop to resolve (P6.4; data-map §2.8): the same running clock was
 // stopped on two devices, so two sessions share its start. The card says so,
-// offers each stop as a choice ("Stopped at 20:30 · 1h 06m"), and "Keep this
+// offers each stop as a choice ("Stopped at 8:30 PM · 1h 06m"), and "Keep this
 // stop" deletes the others (resolveTimerConflict). The watcher's toast
 // ("A timer was stopped on two devices", Resolve) opens this page, where the
 // card is the first thing under the head (on desktop, above the foot).

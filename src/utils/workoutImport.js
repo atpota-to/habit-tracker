@@ -26,7 +26,8 @@
 // Pure (architecture rule 10): no DOM, state or clock (`now` is a
 // parameter). scripts/check-workout-import.mjs asserts it.
 
-import { hhmm, routeDayWords } from './dates.js'
+import { clockTime } from './timeOfDay.js'
+import { routeDayWords } from './dates.js'
 import { importTimes, isPublicRoute, isRouteShape, sameDistance, sameWorkout } from './route.js'
 import { fileProblemLine } from './routeParse.js'
 import { countWords, getSport, importFields, importSportLine, isWorkout, routeLabel, rowFigure, rowReading, sportOf, WORKOUT_FALLBACK } from './workout.js'
@@ -245,7 +246,7 @@ export function importCandidates(tracker, files, { held = null, rows = [], track
         fileName: name,
         date: times.date,
         day,
-        time: hhmm(times.startedAt),
+        time: clockTime(times.startedAt),
         label: day,
         figure,
         note,

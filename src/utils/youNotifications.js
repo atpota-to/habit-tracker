@@ -1,6 +1,6 @@
 // How a notification row reads on the Notifications page (plan P6.11; not
 // drawn, built from D12's rows): who did what as the title, the quoted
-// words of a reply under it, then just when ("New · 18:50").
+// words of a reply under it, then just when ("New · 6:50 PM").
 //
 // PURE. The sentence for other surfaces stays `utils/notifications.js#textFor`;
 // this splits it so the title is short and a reply's words read at body
@@ -43,7 +43,7 @@ export function notificationQuote(n) {
   return String(n.record?.text || '').replace(/\s+/g, ' ').trim()
 }
 
-/** The meta line: "New · 18:50", "18:50", "New" or ''. */
+/** The meta line: "New · 6:50 PM", "6:50 PM", "New" or ''. */
 export function notificationMeta(n, isNew) {
   return [isNew ? 'New' : '', clockFor(n)].filter(Boolean).join(' · ')
 }

@@ -653,8 +653,8 @@ export function parseLimits(spec) {
  * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
  * --no-cold), -fail-writes-<kind>[-<collection>], -report-<mode> (any but
  * the default, sent), -share-<tracker>[-<trigger>], and last
- * -units-<system> or -units-device-<system> (--units), so every suffix
- * before it reads as it did. '' when none is on.
+ * -units-<system> or -units-device-<system> (--units) and -12h or -24h
+ * (--time-format), so every suffix before them reads as it did. '' when none is on.
  */
 export function flagSuffix(sc = {}) {
   const words = (s) => String(s).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase()
@@ -691,6 +691,7 @@ export function flagSuffix(sc = {}) {
     report,
     share,
     units,
+    sc.timeFormat,
   ]
     .filter(Boolean)
     .map((w) => `-${w}`)

@@ -39,10 +39,10 @@
 // - A card with nothing worth showing (only a recorded "No" on a yes/no) is
 //   left out, so nobody is invited to like a "No".
 // - Everyone's cards name the check-in they were answered in ("Evening
-//   check-in · 20:12"): yours from the store's occurrence records, anyone
+//   check-in · 8:12 PM"): yours from the store's occurrence records, anyone
 //   else's from theirs, read off their PDS (hooks/useFriendsOccurrences);
 //   until those land, or for someone with no check-ins, a card groups by
-//   time ("Run · 20:12").
+//   time ("Run · 8:12 PM").
 // - The index's rows of your own entries yield to the store: one you deleted
 //   here, or took off your profile (or whose tracker you did), leaves at
 //   once, though the index answers with it until it has heard

@@ -1183,7 +1183,8 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   // applying a light record to the page once the store loads. `units`
   // ('metric' | 'imperial', shoot.mjs --units) rides it too, as
   // preferences.units; absent (the default), the record has no `units` key
-  // and the app reads in the device's system. `spaces: false` is --spaces
+  // and the app reads in the device's system. `timeFormat` ('12h' | '24h',
+  // shoot.mjs --time-format) the same way. `spaces: false` is --spaces
   // off (private-fields' snapshot without its parts). `spacesMode` is the
   // run's --spaces word ('on' or 'off'; absent without the flag): with
   // --variant areas it says whether the snapshot holds Body's part, since
@@ -2546,6 +2547,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     hand: 'right',
     theme: themePref,
     ...(unitsPref ? { units: unitsPref } : {}),
+    ...(['12h', '24h'].includes(opts.timeFormat) ? { timeFormat: opts.timeFormat } : {}),
     scheme: 'sky',
     uiStyle: 'default',
     navOrder: ['insights', 'challenges', 'feed', 'profile', 'trackers'],

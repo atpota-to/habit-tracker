@@ -456,8 +456,8 @@ Public in effect and trimmed).
 | comment | `subject, subjectDid?, subjectCollection?, text, visibility` (never kept in the store) |
 | dashboard | `title, description?, widgets: widgetUri[], color?, icon?, visibility, archivedAt?` |
 | dashboard.widget | `dashboard, tracker?, type: 'heatmap'\|'line'\|'area'\|'bar'\|'stat'` (the chart sheet also writes the undeclared `'distribution'`, a list's or a time tracker's split: `utils/charts.js#TYPE_WORDS`), `title?, config?: { rangeDays, period, aggregation, stat, showGoal, color, basis?, fieldKey? }` (`basis` and `fieldKey`, a dataset chart's source, are undeclared too: `charts.js#widgetConfig`; §9.5) |
-| preferences | `hand, theme: 'system'\|'light'\|'dark', scheme, uiStyle, quickLog?, navOrder?, onboardedAt?, defaultEngagement?, defaultVisibility?, showStreak?, haptics?, units?: 'metric'\|'imperial', autoShareEnabled?` (`units` absent: the device's region, §2.16; `autoShareEnabled` is written by the store but not declared in the lexicon, §9.5); `inPrivateSpace: true` once the theme, haptics, the two defaults and `autoShareEnabled` are kept in `privateSettings` (D-50) |
-| privateSettings | `checkinTimes?: [{ checkin, times?, from?, to?, updatedAt }], theme?, haptics?, defaultVisibility?, defaultEngagement?, autoShareEnabled?`; rkey `self`, the personal space only (D-50). Read both as one: `state.settings` (`utils/privateSettings.js#joinSettings`) |
+| preferences | `hand, theme: 'system'\|'light'\|'dark', scheme, uiStyle, quickLog?, navOrder?, onboardedAt?, defaultEngagement?, defaultVisibility?, showStreak?, haptics?, units?: 'metric'\|'imperial', timeFormat?: '12h'\|'24h', autoShareEnabled?` (`units` absent: the device's region, §2.16; `timeFormat` absent: 12-hour, D-64; `autoShareEnabled` is written by the store but not declared in the lexicon, §9.5); `inPrivateSpace: true` once the theme, the time format, haptics, the two defaults and `autoShareEnabled` are kept in `privateSettings` (D-50) |
+| privateSettings | `checkinTimes?: [{ checkin, times?, from?, to?, updatedAt }], theme?, timeFormat?, haptics?, defaultVisibility?, defaultEngagement?, autoShareEnabled?`; rkey `self`, the personal space only (D-50). Read both as one: `state.settings` (`utils/privateSettings.js#joinSettings`) |
 | checkins | `checkins: [{ id, name, trackers: uri[], schedule: { kind, count?, period?, days? }, paused?, pauses? }], pausedUntil?, pauses?: [{ start, end? }]` (rkey `self`, §2.7) |
 | checkin | `checkin, date, n, answered?: uri[], skipped?: uri[], entries?: uri[]` (D-19), `startedAt, finishedAt?` (rkey `<id>-<YYYY-MM-DD>-<n>`) |
 | progress | `equippedBadge?, claimedLevel?` |
@@ -1270,9 +1270,10 @@ rather than offer a control that is refused.
 
 | Call | Does |
 |---|---|
-| `savePreferences(fields)` async | merge-write the singleton (theme, haptics, units, defaultEngagement, defaultVisibility, showStreak, onboardedAt, autoShareEnabled, bskyGraph); what `privateSettings.js#PRIVATE_KEYS` names goes to the private record instead where this sign-in can write it (D-50). Read `state.settings`; `useSettingsSettled()` is false while the private ones may still come |
+| `savePreferences(fields)` async | merge-write the singleton (theme, timeFormat, haptics, units, defaultEngagement, defaultVisibility, showStreak, onboardedAt, autoShareEnabled, bskyGraph); what `privateSettings.js#PRIVATE_KEYS` names goes to the private record instead where this sign-in can write it (D-50). Read `state.settings`; `useSettingsSettled()` is false while the private ones may still come |
 | `setHaptics(bool)` | |
 | `setUnits('metric' \| 'imperial')` | the Units row (D-24): `savePreferences({ units })`. Nothing writes `units` until someone chooses; absent, the device's region decides (`utils/units.js#systemFromPreference`). The store keeps the units viewer (`utils/units.js#setUnitsViewer`: the system and the session's DID) current inside `set()`, before listeners run, so every subscribed screen re-renders in the new system; add no other viewer mechanism |
+| `setTimeFormat('12h' \| '24h')` | the Time format row (D-64): `savePreferences({ timeFormat })`. Absent, 12-hour. The store keeps the reader's format (`utils/timeOfDay.js#setTimeFormatViewer`) current inside `set()`, beside the units viewer |
 | `setDefaultVisibility(v)`, `getDefaultVisibility()`, `useDefaultVisibility()` | the visibility new trackers and copies get (D-6, D-20), over `utils/healthData.js#startsAs`: Public when never set, Off your profile until the preferences have been read. Never a health tracker's (D-35) |
 | `setShowStreak(bool)`, `getShowStreak()` | "Show my streak on my profile" on the public preferences record, so other people's clients can honour it (D-10, D-16) |
 | `saveProfile(fields)` async → `{ ok }` | merge; a `null` field deletes the key; upload blobs first with `utils/images.js#uploadBlobImage(oauthClient, file)` (NET); refused (toast) when the record isn't known on this device and can't be read now |
@@ -2234,8 +2235,8 @@ what a record can say before anything reads it (`utils/foreign.js`).
 |---|---|---|
 | `utils/scale.js` | `toStored`, `fromStored`, `typedNumber(typed, { locale, places })` (every number field reads what is typed through it), `typedText`, `typedDigits`, `latinDigits`, `plainFigure(n, places)` (what a field is filled with: a point, no grouping) | scale clamped 0..6 |
 | `utils/duration.js` | `formatDuration`, `formatDurationPadded` (`1h 06m`, §2.8), `formatClock`, `hoursMins` (`0:42`), `hoursSpaced` (the legacy goal voice), `hmsToSeconds` | nothing outside the file calls `hoursMins` or `hoursSpaced` |
-| `utils/format.js` | `relativeTime`, `timeLabel`, `dayLabel`, `viewerLocale`, `dateInWords(date, options, locale)` (a day as `toLocaleDateString` writes it, its formatter kept), `formatNum`, `formatPlaces(n, places, { trim })` and `formatFixed` (a figure at set places, in the reader's signs: no screen prints `toFixed`), `forOthers(write)` (the figures of a post, written once for others, in American English), `formatCompact`, `formatReading(real, unit)`, `pluralize`, `namesWords(names)` ("A, B and C", "A, B, C and 2 more"; `spacesView.js` re-exports it) | a tracker's reading is `utils/readings.js#trackerReading` |
-| `utils/dates.js` | `dayKey`, `parseDayKey`, `dayName`, `weekdayName`, `isoWeek`, `weekWindow`, `shiftWeek`, `weekDays`, `dateToIso`, `isoToDate`, `plusDays`, `hhmm`, `shortDate`, `groupByDay`, `routeDayWords(date, now)` (a route's day in its name: "today", "Saturday", "12 Oct"; `friendsFeed.js` re-exports it), `dayStamp(day)` and `stampDay(iso)` (a goal's day stored as its noon UTC, the same day in every zone, and read back; an older local-midnight stamp reads as its day), `isDayStamp(iso, day)` and `isDayOnly(item)` (a stamp that is only its day's noon in UTC, as an automatic figure's is: no time to print) | local days, Monday weeks (D-18) |
+| `utils/format.js` | `relativeTime`, `dayLabel`, `viewerLocale`, `dateInWords(date, options, locale)` (a day as `toLocaleDateString` writes it, its formatter kept), `formatNum`, `formatPlaces(n, places, { trim })` and `formatFixed` (a figure at set places, in the reader's signs: no screen prints `toFixed`), `forOthers(write)` (the figures of a post, written once for others, in American English), `formatCompact`, `formatReading(real, unit)`, `pluralize`, `namesWords(names)` ("A, B and C", "A, B, C and 2 more"; `spacesView.js` re-exports it) | a tracker's reading is `utils/readings.js#trackerReading` |
+| `utils/dates.js` | `dayKey`, `parseDayKey`, `dayName`, `weekdayName`, `isoWeek`, `weekWindow`, `shiftWeek`, `weekDays`, `dateToIso`, `isoToDate`, `plusDays`, `shortDate`, `groupByDay`, `routeDayWords(date, now)` (a route's day in its name: "today", "Saturday", "12 Oct"; `friendsFeed.js` re-exports it), `dayStamp(day)` and `stampDay(iso)` (a goal's day stored as its noon UTC, the same day in every zone, and read back; an older local-midnight stamp reads as its day), `isDayStamp(iso, day)` and `isDayOnly(item)` (a stamp that is only its day's noon in UTC, as an automatic figure's is: no time to print) | local days, Monday weeks (D-18) |
 | `utils/labels.js` | `LABELS`, `LABEL_IDS`, `labelOf`, `isCustomLabel`, `labelName` | screens go through `utils/trackerGlyph.js#colorIdOf` (§1.4); the UI applies `data-label="<id>"` and `tokens.css` maps it to the `--l-*` roles (architecture rule 3); `labelName` of a hex is the hex |
 | `utils/customColor.js` | `customRoles(hex)` → `{ light, dark, nudged }`, `customCss`, `normalizeHex`, `isCustomColor`, `contrast`, `hexToHsv`, `hsvToHex`, `ROLE_NAMES`, `TOKEN_MIRROR`, `TINT_SHOWS` | D-37, spec §3.3: a hex's fifteen roles in both themes. Imports nothing (`api/og.js` bundles it for the edge). `TOKEN_MIRROR` copies the neutrals it measures against; `check-tokens.mjs` fails when they drift from `tokens.css` |
 | `utils/labelStyles.js` | `ensureLabelStyle(hex)`, `setPreviewLabelStyle(hex)`, `PREVIEW_LABEL` | writes a hex's rule once into `<style data-custom-labels>`; called by `labelOf` and `ui/labels.js#labelAttr`, so no screen calls it but the colour sheet's preview |
@@ -2364,6 +2365,7 @@ changes: `const m = measuredFigure(t, real, opts); return m ?? <the old code>`.
 | Module | Key exports | Notes |
 |---|---|---|
 | `utils/units.js` | `SYSTEMS`, `SYSTEM_WORDS`, `UNITS`, `DIMENSIONS`, `DIMENSION_ORDER`, `isDimension`, `isUnitOf`, `unitsForDimension`, `setUnitsViewer`, `viewerSystem`, `viewerDid`, `defaultSystem`, `resolveSystem`, `systemFromPreference`, `measureOf`, `measureOfSpec`, `displayUnit`, `toDisplay`, `toBase`, `storedToDisplay`, `displayToStored`, `storedToBase`, `decimalsFor`, `stepFor`, `unitWords`, `formatNumberIn`, `formatMeasure`, `formatStoredMeasure`, `paceUnit`, `formatPace`, `formatSpeed`, `measureFields`, `pickedUnit`, `recogniseUnit` | the model: dimensions, units and their factors, whose unit a reader sees (`displayUnit`: the owner's pin for the owner, its counterpart for everyone else), what a save writes (`measureFields(dimension, picked, system)`), and the offer behind "Measure as …" (`recogniseUnit`, never applied). Pure but for the viewer registry, which the store fills (§2.16). Source of truth for two parity copies: the dimension set in `jetstream-consumer/src/collections.js` and the factor table in `mcp/src/units.js` |
+| `utils/timeOfDay.js` | `TIME_FORMATS`, `DEFAULT_TIME_FORMAT`, `setTimeFormatViewer`, `timeFormat`, `clockTime(x, format?)` (a Date, an ISO string, milliseconds or a stored `'HH:MM'`; '' for no time), `clockSpan(a, b, format?)` → `{ from, to }` | every time of day in words, on the device's clock: "4:47 PM" or "16:47" as the account picked (D-64). Pure but for the reader's format, which the store fills (§2.16). Not `utils/clock.js`, the running clock |
 | `utils/figures.js` | `measureFor`, `isMeasured`, `recordScale`, `figureUnit`, `figureDecimals`, `figureStep`, `recordToDisplay`, `displayToRecord`, `storedToDisplayNumber`, `displayToStoredNumber`, `measuredFigure`, `measuredFigureStored`, `displayNumberText` | the one adapter every screen and model uses. Three kinds of number, never mixed: stored (the record's integer), record (stored / 10^scale: the base unit when measured) and display (km or mi). `opts`: `{ field, system, owner, trim, bare }`; `field` names a dataset column key or `{ rollup: key }`. Ownership comes from the record's `uri`, so pass the record, not its `value`; a draft has no uri, so draft code passes `{ owner: true }`. `displayToStoredNumber` is the one way a typed figure enters a record |
 | `utils/figureHelpers.js` | `measuredOf`, `measuredChange`, `itemTracker`, `goalFigureOpts`, `statusFigureOpts`, `goalStoredScale`, `goalFigure`, `goalTyped`, `inputText`, `typedToStored`, `storedDelta` | the shapes several screens share over `figures.js`: "14.10 of 20 km", a change, a feed item's tracker (`itemTracker`), a goal's figures at its own stored scale (a rollup goal stays at scale 0), an input's text and a typed figure back to stored |
 | `utils/measureRecord.js` | `cleanMeasure(substrate, value)` | the store's backstop on every create and update (§2.4); returns the same object for free text |
@@ -2946,9 +2948,9 @@ with the legacy CSS.
   the build after.
 - The build's files under `/assets/` have their hash in their name.
   `vercel.json` keeps them out of the rule that answers every other address
-  with `index.html`, so one that is gone is a 404: a page open since before a
-  deploy reloads (`app/RouteError.jsx`), and a worker installing a build
-  whose file is missing fails and tries again later, where the app's HTML
+  with `index.html`, so one that is gone is a 404: a page open since long
+  before a deploy reloads (`app/RouteError.jsx`), and a worker installing a
+  build whose file is missing fails and tries again later, where the app's HTML
   would have been kept as that file. They may be used for ten minutes without
   asking (`max-age=600`), so the worker's first install takes what the page
   just fetched instead of asking for each again. No longer than that needs,
@@ -2958,6 +2960,33 @@ with the legacy CSS.
   hold its device on the bad one, after it was taken back, for as long.
   Everything else, `/app.js`, `index.html` and `sw.js` with it, is checked
   with the server every time.
+- A file's name under `/assets/` says what is in it, and the worker and the
+  browser rely on that: they keep one by its name alone and never look again.
+  Vite breaks it for a chunk that loads another lazily (`items-*.js`, which
+  warms the report sheet): the list of files that will need is written into it
+  after it has its name, and the entry's name never changes, so a change to the
+  page's own stylesheet changed the list and not the chunk's name. A device that
+  had the app kept the old list, and wherever a Report item was drawn asked for
+  a stylesheet that was gone, after which no screen it hadn't loaded would open
+  until a reload. So such a list never names the entry's files, which the page
+  has (`vite.config.js#namesHold`). `check-build` changes the stylesheet and
+  builds again: no file may have its name and other bytes.
+- A deployment also carries the files under `/assets/` that the builds of up to
+  two days before had and this one hasn't (`scripts/keep-files.mjs`, which `npm
+  run build` runs after the build, on Vercel only; 60 MB at most, about 80
+  deployments, those longest gone going first). Each deployment holds only what it was given, so a page
+  opened before one used to get a 404 for every screen it hadn't loaded yet:
+  "This page didn't load", or a reload, minutes after any merge that touched
+  the screen. The names carry a hash, so files of many builds lie side by side
+  and a page only ever asks for its own build's. They go from one build to the
+  next in `node_modules/.cache`, which Vercel's build cache keeps; a build made
+  with no cache begins again with its own, and two builds at once hand on what
+  the last of them had. Neither the page nor the
+  worker's list names them, since both are written before they are added, so no
+  device fetches one it doesn't ask for. Only `/assets/`: `/app.js`, the page
+  and the worker are always the newest. The build's log says how many it
+  carried. `check-build` runs it over real builds and over every way the folder
+  handed on can be spoiled.
 - A lazy chunk's file that didn't come is asked for again before the screen
   gives up (`utils/chunkFiles.js#loadChunk`: every screen through
   `app/screens.jsx#loadScreen`, every app-wide sheet in `app/OverlayHost.jsx`,
@@ -3694,6 +3723,7 @@ before.
 | Keyboard shortcuts on or off (spec §8) | `checkinDevice.setKeyboardShortcuts` (this device, D-17) | device |
 | Theme: System, Light, Dark | `hooks/useSettingsTheme.js`: `setTheme`, `savePreferences({ theme })` | OFF |
 | Units: Metric (km, kg, °C) or Imperial (mi, lb, °F); the device's region selected until chosen, nothing written until then (D-24, spec §10.15) | `settings/SettingsRows.jsx#UnitsSheet` (ChoiceSheet's look; until chosen, a press on the shown default, by click or Space, writes it): `utils/youSettings.js#unitsOf(preferences)`, `unitsWord(system)`, `unitsChoices()`; `setUnits(system)` (`preferences.units`, §2.16) | OFF |
+| Time format: 12-hour ("8:30 PM") or 24-hour ("20:30"); 12-hour until chosen (D-64, spec §10.74) | `settings/SettingsRows.jsx` (ChoiceSheet): `utils/youSettings.js#timeFormatOf(settings)`, `timeFormatWord(format)`, `timeFormatChoices()`; `setTimeFormat(format)` (§2.16) | OFF |
 | Haptics (where supported) | `setHaptics`, `isHapticsSupported` | OFF |
 | Blocked accounts (a row's shape while a snapshot's load is on its way and it holds no blocks; "Your blocks didn't load" after a failed load) | `graph.blocks`, `getProfiles`, `unblockAccount`, `useOwnGraph('block')`; `bskyGraph.js#blockedElsewhere` counts those you block on Bluesky who aren't here | OFF |
 | Bluesky follows and blocks (Settings only, once the AppView can count them; D-36) | `settings/BskyGraphSheet.jsx`, `shared/BskyGraphChoice.jsx`, `hooks/useBskyGraph.js` (§3.18a), `setBskyGraph` (§2.15), `bskyGraph.js#graphWord` | PDS, AV, OFF |
@@ -3786,7 +3816,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 
 | Destination | Functions | From |
 |---|---|---|
-| `dates.js` | `dayKey`, `parseDayKey`, `dayName`, `isoWeek`, `weekWindow` (the week branch of `windowFor`: `{ start, end, cols: [{ key, label, long, short, today, future }] }`), `shiftWeek` (from `shiftAnchor`), `weekDays(now)`, `dateToIso`, `isoToDate`, `plusDays`, `hhmm`, `shortDate`, `groupByDay` | `timeline.js`, `soloView.js`, `soloBodyView.js`, `CreateChallengeSheet.jsx`, `CreateTrackerSheet.jsx` |
+| `dates.js` | `dayKey`, `parseDayKey`, `dayName`, `isoWeek`, `weekWindow` (the week branch of `windowFor`: `{ start, end, cols: [{ key, label, long, short, today, future }] }`), `shiftWeek` (from `shiftAnchor`), `weekDays(now)`, `dateToIso`, `isoToDate`, `plusDays`, `shortDate`, `groupByDay` | `timeline.js`, `soloView.js`, `soloBodyView.js`, `CreateChallengeSheet.jsx`, `CreateTrackerSheet.jsx` |
 | `duration.js` (existing) | `hoursMins` (`0:42`), `hoursSpaced` | `timeline.js` |
 | `readings.js` | `trackerReading` (was `timeline.formatReading`: `3 of 8 today`, `14.2 of 20 km`; rename), `entryText` (export it), `runningTotal`, `notYetToday`, `soloFigure`, `figureFor`, `weekNumberFigures`, `quickInputFor` (was `laneInputFor`), `fmtReal`, `fmtShort`, `itemReading` (AppView item) | `timeline.js`, `homeView.js`, `soloView.js`, `NumberDetail.jsx`, `NumberEntryBar.jsx`, `profileView.js`. Several have no screen caller now (`notYetToday`, `soloFigure`, `quickInputFor`): the screen models in §4.5 replaced them |
 | `kept.js` | `paceFor`, `keptOnDate` (fix: a project with linked steps reads `m.done`, which linked rows never carry; use `projectMilestoneStatus`), `keptOn`, `ledgerRows` (transpose to one row per tracker; keep the hidden per-cell text) | `timeline.js` |
@@ -3846,7 +3876,7 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 | `useStableRowIds(list)` | stable row ids for string arrays | `VocabularyEditor.jsx`, `CategoryEditor` |
 | `useElementWidth(ref)` | ResizeObserver width | `charts/useChartWidth.js` |
 | `useMinute()` | minute tick, the turn of the day, and the clock read again as the page is seen after a minute or in another time zone | `profile/useMinute.js` |
-| `useReader()` | who reads the figures (units, pins, locale) as one string, for the dependencies of a memo that words them: a load keeps the records it held, so the units can change with nothing else moving | `screens/tracker/History.jsx` |
+| `useReader()` | who reads the figures and the times (units, pins, locale, time format) as one string, for the dependencies of a memo that words them: a load keeps the records it held, so the units can change with nothing else moving | `screens/tracker/History.jsx` |
 | `useEscapeClose(fn)` (unreferenced, §7.4) | capture-phase Escape (or fold into `Sheet`/`Dialog`) | `settings/useEscapeClose.js` |
 
 ### 7.3 App and screens

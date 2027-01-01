@@ -938,7 +938,7 @@ types the public repo holds) and `privateSettings`, which exists nowhere else.
 | --- | --- | --- |
 | A private check-in and its occurrences | `checkins/self` and `checkin/<id>-<day>-<n>` | none; a check-in made private leaves the public `checkins`, and its days already done stay public |
 | The times set for every check-in | `privateSettings/self#checkinTimes` | never had them (D-1) |
-| Theme, haptics, what new trackers start as, who can like and reply, Post to Bluesky as you log | `privateSettings/self` | the fields go, and `inPrivateSpace: true` stands in their place |
+| Theme, the time format, haptics, what new trackers start as, who can like and reply, Post to Bluesky as you log | `privateSettings/self` | the fields go, and `inPrivateSpace: true` stands in their place |
 | The clock of a tracker in the personal space | `timer/self` | none |
 | A board, with its charts | `dashboard/<tid>`, `dashboard.widget/<tid>` | none; a public board moves whole when a private tracker is put on it |
 

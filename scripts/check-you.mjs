@@ -32,6 +32,11 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { setTimeFormatViewer } from '../src/utils/timeOfDay.js'
+
+// The times below are written as the artboards write them (20:30); how each reads
+// by default, 8:30 PM, is check-time-format's (D-64).
+setTimeFormatViewer('24h')
 
 if (process.env.CHECK_YOU_CHILD !== '1') {
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
@@ -1531,7 +1536,7 @@ export const useToasts = () => T`,
     let store = null
     try {
       const out = await esbuild.build({
-        stdin: { contents: "export * from './trackerStore.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/state'), sourcefile: 'check-you-store.js' },
+        stdin: { contents: "export * from './trackerStore.js'\nexport { clockTime } from '../utils/timeOfDay.js'", loader: 'js', resolveDir: path.join(ROOT, 'src/state'), sourcefile: 'check-you-store.js' },
         bundle: true,
         write: false,
         format: 'esm',
@@ -1600,6 +1605,19 @@ export const useToasts = () => T`,
           eq(store.getTrackerState().preferences.value.units, 'imperial')
           await store.flush()
           eq(put('preferences', 'self')?.units, 'imperial', 'it reaches the PDS through the outbox')
+        })
+
+        await step('setTimeFormat writes timeFormat, only a format it knows, and every time then reads so (D-64)', async () => {
+          eq(store.clockTime('16:47'), '4:47\u00a0PM', '12-hour until the account picks')
+          await store.setTimeFormat('military')
+          eq(store.getTrackerState().settings?.value?.timeFormat, undefined, 'an unknown format writes nothing')
+          await store.setTimeFormat('24h')
+          eq(store.clockTime('16:47'), '16:47', 'the store says it before it redraws')
+          await store.flush()
+          eq(put('preferences', 'self')?.timeFormat, '24h', 'it reaches the PDS through the outbox')
+          eq(put('preferences', 'self')?.units, 'imperial', 'beside what was there')
+          await store.setTimeFormat('12h')
+          eq(store.clockTime('16:47'), '4:47\u00a0PM', 'and back')
         })
 
         let run = null

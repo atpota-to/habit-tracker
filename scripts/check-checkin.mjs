@@ -32,7 +32,6 @@ import {
   weekDays,
   parseClock,
   atClock,
-  hhmm,
   isValidCheckinId,
   normalizeSchedule,
   runsOn,
@@ -59,6 +58,10 @@ import {
   DEVICE_ONLY_KEYS,
   withoutDeviceFields,
 } from '../src/utils/checkin.js'
+import { clockTime } from '../src/utils/timeOfDay.js'
+
+// A moment as its 'HH:MM' here, or null.
+const hhmm = (d) => clockTime(d, '24h') || null
 
 let failures = 0
 let checks = 0

@@ -153,6 +153,13 @@ answering in 150 ms.
    (`hooks/useSteps.js`; a board's charts worked out once, `hooks/useChartModels.js`).
    Back from a book's or a film's form has its search's results.
 
+5. **A page open across a deployment keeps its screens.** A deployment carries the
+   files of up to two days' builds (`scripts/keep-files.mjs`): they were 404s, 40 to
+   45 on 2027-01-01, each "This page didn't load" or a sudden reload. And one file
+   could go out under the name it had with other bytes in it, so a device kept the
+   old one and asked for a stylesheet that was gone at every launch
+   (`vite.config.js#namesHold`).
+
 Found on the way and mended: a public challenge's board, the leaderboard, Discover,
 Starting soon and the people you follow on Bluesky named people before it was known
 who had blocked you, and went on naming them when that read failed.
@@ -277,6 +284,8 @@ Supabase, so it is the owner's to approve.
 - A push that changes only docs: Canceled in both Vercel projects.
 - A changed environment variable now needs a Redeploy: a push may not build.
 - `https://ethogram.app/assets/x-12345678.js`, a file that doesn't exist: 404.
+- The build's log: "Files of earlier builds: n carried", 0 in the first build that
+  has it and more after, and a file only the build before had still a 200.
 - An `OPTIONS` to the backend: `Access-Control-Max-Age: 7200`.
 - Signed in, the network panel: `listRecords` going to your own host.
 - An iPhone with the app installed: launch, log offline, come back online.

@@ -30,7 +30,7 @@ function Picture({ did, space, img }) {
 /**
  * @param {{ open: boolean, onClose: Function, did: string, space?: string, photos: Array,
  *   index: number, onIndex: (i: number) => void, when?: string }} props
- *   `when` says which entry ("Thursday 15 October, 20:43").
+ *   `when` says which entry ("Thursday 15 October, 8:43 PM").
  */
 export default function PhotoViewer({ open, onClose, did, space = null, photos = [], index = 0, onIndex, when }) {
   const count = photos.length

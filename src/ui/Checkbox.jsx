@@ -3,14 +3,14 @@
 //
 //   <Checkbox label="Show my streak on my profile" checked={on} onChange={...} />
 //   <CheckboxList legend="Ask me in" hint="Leave both off to log it yourself.">
-//     <Checkbox row label="Evening check-in" trailing="20:30" defaultChecked />
-//     <Checkbox row label="Morning check-in" trailing="07:00" />
+//     <Checkbox row label="Evening check-in" trailing="8:30 PM" defaultChecked />
+//     <Checkbox row label="Morning check-in" trailing="7:00 AM" />
 //   </CheckboxList>
 //
 // Props
 //   label        the words (the input's name, via aria-labelledby)
 //   description  a second line (aria-describedby)
-//   trailing     a value or a control at the right (D10 "20:30", D0b's time
+//   trailing     a value or a control at the right (D10 "8:30 PM", D0b's time
 //                field). It sits outside the <label>, so it may be interactive.
 //   row          the 54px list row of a CheckboxList; the label turns 800
 //                when checked

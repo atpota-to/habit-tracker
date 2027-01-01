@@ -25,6 +25,11 @@ import { dayKey, weekWindow } from '../src/utils/dates.js'
 import * as BT from '../src/utils/boardTiles.js'
 import * as W from '../src/utils/workout.js'
 import { figureSpec } from '../src/utils/trackerPage.js'
+import { setTimeFormatViewer } from '../src/utils/timeOfDay.js'
+
+// The times below are written as the artboards write them (20:30); how each reads
+// by default, 8:30 PM, is check-time-format's (D-64).
+setTimeFormatViewer('24h')
 
 let passed = 0
 let failed = 0

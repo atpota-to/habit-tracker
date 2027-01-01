@@ -11,6 +11,8 @@
 // it: `{ id, key?, type, actor_did, actor_handle, subject_uri,
 // subject_collection, record, indexed_at, created_at }`.
 
+import { clockTime } from './timeOfDay.js'
+
 // The two collections a row's subject can name. Literal NSIDs, as the legacy
 // sheet had them: `services/trackerService.js#TRACKER_COLLECTIONS` owns the
 // namespace, and a pure util can't import a service.
@@ -96,12 +98,10 @@ export function targetFor(n) {
 const pad2 = (n) => String(n).padStart(2, '0')
 const dayKeyOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 
-/** "08:20": a row's clock, from `notificationTime`, or ''. */
+/** "8:20 AM": a row's clock, from `notificationTime`, or ''. */
 export function clockFor(n) {
   const ts = notificationTime(n)
-  if (!ts) return ''
-  const d = new Date(ts)
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  return ts ? clockTime(ts) : ''
 }
 
 function dayLabelFor(key, now) {

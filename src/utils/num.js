@@ -1,8 +1,8 @@
 // Small pure maths for controls and drawing: clamping, stepping, ratios and
 // the avatar initials. Zero imports, nothing about trackers or the store.
 //
-// Salvaged from the legacy `components/mt/num.js` (its `hhmm` lives in
-// `utils/dates.js` now).
+// Salvaged from the legacy `components/mt/num.js` (its `hhmm` is
+// `utils/timeOfDay.js#clockTime` now).
 
 /** Clamp `v` into [lo, hi]. */
 export function clamp(v, lo, hi) {

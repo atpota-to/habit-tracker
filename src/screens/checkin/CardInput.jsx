@@ -25,7 +25,7 @@ import {
 import { projectMilestoneStatus } from '../../state/trackerStore.js'
 import { rowToDraft } from '../../utils/dataset.js'
 import { formatDurationPadded } from '../../utils/duration.js'
-import { hhmm } from '../../utils/checkin.js'
+import { clockTime } from '../../utils/timeOfDay.js'
 import { trackerPath } from '../../app/nav.js'
 import {
   amountPicks,
@@ -418,7 +418,7 @@ const TimeCard = forwardRef(function TimeCard({ t, name, entries, answered, date
       <ClockFace
         running
         elapsed={elapsed}
-        line={`Since ${hhmm(new Date(running.startedAt)) || ''}`.trim()}
+        line={`Since ${clockTime(running.startedAt)}`.trim()}
         timerLabel={name}
         categories={options}
         category={running.category || category}

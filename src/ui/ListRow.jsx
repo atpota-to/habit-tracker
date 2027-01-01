@@ -5,7 +5,7 @@
 //     <ListRow title="Autumn kilometres" subtitle="Most km in October · 13 days left"
 //       leading={<RowIcon color="brick" icon={<Trophy />} />}
 //       value={<><strong>3rd</strong> of 6</>} href="/challenge/..." />
-//     <ListRow title="Meditate" value="Done · 07:12" leading={...} />   static
+//     <ListRow title="Meditate" value="Done · 7:12 AM" leading={...} />   static
 //   </List>
 //   <ListRow as="div" variant="card" title="3 people checked in today"
 //     leading={<AvatarStack ... />} href="/friends" />                 D1, D16

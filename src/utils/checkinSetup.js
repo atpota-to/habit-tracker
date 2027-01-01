@@ -20,6 +20,7 @@ import { isSpaceUri } from './spaceUri.js'
 import { colorIdOf } from './trackerGlyph.js'
 import { sourceName } from './trackerPage.js'
 import { isReadOnly } from './limits.js'
+import { clockSpan, clockTime } from './timeOfDay.js'
 
 /** Monday first (D-18). */
 export const WEEKDAYS = [
@@ -138,9 +139,9 @@ export function windowOf(device) {
 /**
  * When a check-in asks, in words, from its schedule and this device's
  * settings for it (`device`: { times?, window? }):
- *   times    'Every day at 20:30' · 'Weekdays at 07:00 and 12:30' ·
+ *   times    'Every day at 8:30 PM' · 'Weekdays at 7:00 AM and 12:30 PM' ·
  *            'Every day · no time on this device yet'
- *   random   '3 times between 10:00 and 20:00' (+ ' on weekdays')
+ *   random   '3 times between 10:00 AM and 8:00 PM' (+ ' on weekdays')
  *   count    'Twice a week' · 'Once a day'
  *   anytime  'When you start it' (also any kind this client doesn't know)
  * Pausing is said separately (checkinRow's `paused`). Nothing here promises
@@ -158,11 +159,12 @@ export function scheduleWords(checkin, device = {}) {
     if (!times.length) return `${days.lead} · ${count > 1 ? 'no times' : 'no time'} on this device yet`
     const missing = count - times.length
     const more = missing > 0 ? ` · ${missing === 1 ? 'one' : missing} more with no time on this device yet` : ''
-    return `${days.lead} at ${joinWords(times)}${more}`
+    return `${days.lead} at ${joinWords(times.map((t) => clockTime(t)))}${more}`
   }
   if (kind === 'random') {
     const w = windowOf(device)
-    return `${howMany(count)} between ${w.from} and ${w.to}${days.every ? '' : ` ${days.tail}`}`
+    const { from, to } = clockSpan(w.from, w.to)
+    return `${howMany(count)} between ${from} and ${to}${days.every ? '' : ` ${days.tail}`}`
   }
   if (kind === 'count') return `${howMany(count)} a ${sc.period === 'week' ? 'week' : 'day'}`
   return 'When you start it'
@@ -218,7 +220,7 @@ export const checkinName = (checkin) => String(checkin?.name || '').trim() || 'U
 
 /**
  * One row of the check-in list: { id, title, subtitle, paused, count }.
- * subtitle = 'Every day at 20:30 · 6 trackers', and ' · private space' on a
+ * subtitle = 'Every day at 8:30 PM · 6 trackers', and ' · private space' on a
  * private one; `paused` is this check-in's own pause (the account-wide one is
  * said once, above the list).
  */
@@ -258,16 +260,15 @@ export function pauseEndFor(dayKey) {
 
 /**
  * The day a pause ends in the user's locale (spec §7; en-GB draws
- * 'Monday 26 October'), with the year when it isn't `now`'s, plus ', 14:00'
- * when not at midnight (clock times are 24-hour everywhere in the app, as
- * utils/checkin.js#hhmm prints them). `locale` is for the check script.
+ * 'Monday 26 October'), with the year when it isn't `now`'s, plus ', 2:00 PM'
+ * when not at midnight. `locale` is for the check script.
  */
 export function untilWords(until, now, locale) {
   const d = validDate(until) ? until : typeof until === 'string' ? new Date(until) : null
   if (!validDate(d)) return ''
   const otherYear = validDate(now) && now.getFullYear() !== d.getFullYear()
   const day = d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', ...(otherYear ? { year: 'numeric' } : {}) })
-  const clock = d.getHours() || d.getMinutes() ? `, ${pad(d.getHours())}:${pad(d.getMinutes())}` : ''
+  const clock = d.getHours() || d.getMinutes() ? `, ${clockTime(d)}` : ''
   return `${day}${clock}`
 }
 
@@ -544,7 +545,7 @@ export function validateDraft(d, { asked, missing = 0, nameHint = 'Evening' } = 
   }
   if (d?.kind === 'times') {
     const filled = (d.times || []).map(cleanClock).filter(Boolean)
-    if (d.timesCount == null && !filled.length) errors.times = 'Add a time, like 20:30.'
+    if (d.timesCount == null && !filled.length) errors.times = `Add a time, like ${clockTime('20:30')}.`
     else if (new Set(filled).size < filled.length) errors.times = 'Two of the times are the same. Change one or take it out.'
   }
   if ((d?.kind === 'times' || d?.kind === 'random') && !cleanDays(d.days).length) errors.days = 'Pick at least one day.'

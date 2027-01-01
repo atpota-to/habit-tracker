@@ -43,7 +43,7 @@ Trackers · Friends · You), specified in `docs/design/`:
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-65, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's and D-65's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's, D-59's, D-60's, D-61's, D-62's, D-63's, D-64's and D-65's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -236,6 +236,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
   D-46 and today's); `build-emojis.js`; `skip-build.sh` (`vercel.json`'s
   `ignoreCommand`: no deployment for a push that leaves the web app as it was);
+  `keep-files.mjs` (after the build, on Vercel: the files of earlier builds a
+  deployment carries);
   `icons/` (`render-icons.mjs`, and `lib.mjs`: the
   tokens read from `tokens.css`, an SVG drawn to a PNG); `brand/`
   (`render-brand.mjs`, `banners.mjs`);
@@ -394,7 +396,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and on a tracker's page, what a search finds and in which order, people
   only when asked, nothing destructive, every key listed once and each
   place's key going to a path), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas, an emoji for every idea, a pick kept in a private space, who can see each check-in it makes and Books’ reason); units `check-units`
-  (units, figures, how precise a measured one is, and their MCP, consumer and SQL copies); metrics
+  (units, figures, how precise a measured one is, and their MCP, consumer and SQL copies; also that a
+  memo wording figures or times names `useReader()`); times of day `check-time-format`
+  (`utils/timeOfDay.js`: the words both ways, the device's zone, every surface that prints one, the
+  setting, a CSV still 24-hour, and no other file wording a time); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
   column's visibility, the split into an entry and its private part, the
@@ -476,11 +481,13 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   device's snapshot with the page ended at every write, connections, the clock,
   posting; its cases shared between four processes, about 40 s); the build
   `check-build` (it makes real builds, about 50 s: which pushes make a
-  deployment, an edit to one screen changing three files, every precached file
+  deployment, an edit to one screen changing three files, one to the page's stylesheet
+  too, no file with its name and other bytes, every precached file
   with a revision or a hash in its name, the files of a visitor's first screen asked
   for early, the words the built loader fails with when a stylesheet doesn't come,
-  which `utils/chunkFiles.js` reads, and the built worker run over a pretend browser:
-  an update's files, every bad answer, the pictures it keeps); a page opened by its address `check-page-reads`
+  which `utils/chunkFiles.js` reads, the files of earlier builds a deployment carries
+  and every way they can come back spoiled, and the built worker run over a pretend
+  browser: an update's files, every bad answer, the pictures it keeps); a page opened by its address `check-page-reads`
   (what is asked beside the record and taken once, a remembered host never believed
   over the directory, `index.html`'s copy of the early reads' script and what it may
   ask for); what a counted visit sends `check-visits` (`utils/visits.js`
@@ -584,7 +591,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--spaces` is a new account with no space yet, whose last step offers A
   private space and whose Finish makes it),
   `--units metric|imperial` (the account's system; `device:<s>` for the device
-  alone),
+  alone), `--time-format 12h|24h` (the account's pick; without it 12-hour, D-64),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
   visitor: `public-<name>` shots, any write a failure; Sign in, a handle,
   Enter and Continue at bsky.social as steps make the round trip), `--accounts`
@@ -863,6 +870,10 @@ cover number, time, list and dataset, not game or project.
   A figure or a day is put into words through `utils/format.js` (`formatNum`,
   `dateInWords`), which keeps its formatters: `toLocaleString` and
   `toLocaleDateString` build one a call, which a long list feels.
+- **Times of day** go through `utils/timeOfDay.js` (D-64, architecture rule 26):
+  `clockTime(x)`, and `clockSpan(a, b)` for two said together. "4:47 PM" until the
+  account picks 24-hour (`timeFormat`), always the device's own clock; what is stored,
+  typed or exported stays `'HH:MM'` or ISO. Web only (iOS spec 00's I-163).
 - **Entries.** `number` entries upsert one datapoint/day via the deterministic per-day
   rkey (`utils/tid.js#deterministicEntryRkey`). **`time`, `list`, `dataset` and
   `game` are the exception:** they append with fresh TID rkeys (many per day). A
@@ -938,7 +949,7 @@ collections in your repo, public there whatever the tracker's Who can see
 it says, so those trackers are never in a space and their sheets say where
 a book or film is saved. Their searches go to Bookhive and Wikidata.
 
-**What else the private space keeps** (D-50): the theme, haptics, what new trackers
+**What else the private space keeps** (D-50): the theme, the time format, haptics, what new trackers
 start as, who can like and reply, Post to Bluesky as you log and the times set for
 check-ins (`…privateSettings`), private check-ins, a private tracker's running clock,
 boards, and photos on private entries. Moving one there deletes the public record;
@@ -1031,8 +1042,8 @@ app counts nothing.
   (`utils/keepHeld.js`), so one that brings nothing new changes no reference:
   a memo that says a day or a time names `useMinute()`'s Date in its dependencies
   (read again as the page is seen after a sleep or in another time zone), and one
-  that words figures names `useReader()` (`hooks/useReader.js`: units, whose pins,
-  locale).
+  that words figures or times names `useReader()` (`hooks/useReader.js`: units, whose pins,
+  locale, time format).
 - A list that can be hundreds of rows long is drawn in steps (`hooks/useSteps.js`), its
   rows memoised; give the hook's `last` to the last row drawn and to no other.
 - The snapshot's old localStorage value (`tracker-cache-v2-<did>`) is moved over
@@ -1105,7 +1116,11 @@ app counts nothing.
   screen is up: the entry is always `/app.js`, at the root so that it gets a
   revision (never move it under `assets/`, where updates would stop reaching
   anyone), internal exports keep their names, and the commit and build time are in
-  `index.html` alone (`vite.config.js`; `check-build`). A missing file under
+  `index.html` alone (`vite.config.js`; `check-build`). A deployment also carries the
+  files under `/assets/` of up to two days' builds, for the pages still open on them
+  (`scripts/keep-files.mjs`, handed on in Vercel's build cache). A file's name there
+  must say what is in it, since devices keep it by its name: nothing may write into a
+  chunk after it has its name (`vite.config.js#namesHold`). A missing file under
   `/assets/` is a 404, never the app's page, and the others are kept ten minutes,
   no longer: Vercel sends a 404 with the same header, and a device that kept one
   can't install a build that has the file (`vercel.json`; data-map §5.5). The
@@ -1265,6 +1280,8 @@ Phase 35 is the feedback board (P35.1 to P35.3, D-61), on the web only:
 Phase 36 is what a friend logged, opened as a sheet (P36.1, D-62), on the web
 only: Friends and the social graph, below.
 Phase 37 is You as your profile (P37.1, D-63), on the web only: "You", below.
+Phase 38 is times of day, 12-hour until the account picks 24-hour (P38.1, D-64), on
+the web only: Conventions, "Times of day", and the Time format row in Settings.
 Phase 39 is moderators' controls (P39.1 to P39.3, D-65), on the server, the
 web and the iOS app, and not turned on: "Moderation", below.
 The iOS app is built too: "The iOS app", below.
@@ -2478,13 +2495,13 @@ field clears it; the blob is uploaded first, then the record rides the outbox),
 others' profiles through `hooks/useUserProfile.js`, and first run's profile step.
 
 **Settings and preferences.** A singleton `…preferences` record (rkey `self`;
-the consumer keeps only `bskyGraph` from it) holds `theme`, `haptics`, `units`, `defaultVisibility`,
+the consumer keeps only `bskyGraph` from it) holds `theme`, `timeFormat`, `haptics`, `units`, `defaultVisibility`,
 `defaultEngagement`, `showStreak`, `onboardedAt` and `autoShareEnabled` (the
 store writes it; the lexicon doesn't declare it yet), written through
 `trackerStore.savePreferences` (merge, outbox). Local storage is only the
 pre-paint copy of the theme (`index.html`'s inline script, `app/theme.js`); the
 record is the source of truth, applied by `app/effects/PreferencesSync.jsx`
-(theme, haptics). Five of them (`utils/privateSettings.js#PRIVATE_KEYS`) move to
+(theme, haptics). Six of them (`utils/privateSettings.js#PRIVATE_KEYS`) move to
 `…privateSettings` in the personal space (D-50), leaving `inPrivateSpace: true`: read
 `state.settings`, never `state.preferences`, for one, and ask `settingsSettled()`
 before taking an absence for the default. `hand`, `scheme`, `uiStyle`, `quickLog` and `navOrder` stay in
@@ -2493,7 +2510,7 @@ handedness, tab-order or colour-scheme setting. Keyboard shortcuts are per devic
 (D-17). UI: `/settings` (`screens/settings/SettingsRows.jsx`, under headings:
 Check-ins, Pause check-ins, New trackers start as, Who can like and reply, Show my
 streak on my profile, Private spaces, Post to Bluesky as you log, Theme, Units,
-Keyboard shortcuts, Vibrate on a tap where the device can, Accounts, Notifications,
+Time format, Keyboard shortcuts, Vibrate on a tap where the device can, Accounts, Notifications,
 Blocked accounts, Your data, Agent access, Delete account, Support the app, You were
 invited, Invite friends, Feedback, Replay first run, the version, Sign out; a row with nothing
 behind it is left out; every row is one line, its title and its value, never a line

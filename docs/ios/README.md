@@ -4202,5 +4202,8 @@ What the research could not confirm without Xcode, and what the build found:
     `subjectTitle` says "Feedback by …", and `moderationFailure` words the backend's new 400 `not_indexed`.
     `moderator.json` gained those rows (another app's records among what may be moderated, hidden and titled, and
     `feedback`), `ModeratorTests` a test. The queue's sheet says the one line under its choices
-    (`ModerationView`, parsed only). Over that merge: **6,363 tests in 526 suites, the same 34 issues**.
+    (`ModerationView`, parsed only). Over that merge: **6,363 tests in 526 suites, the same 34 issues**. Over the
+    next, which brought the web's D-64 (times of day; not in this app, I-163): 40 issues, the six new ones
+    `LexiconFixtureTests`' too, for `timeFormat` on `preferences` and `privateSettings`, lexicons this branch
+    doesn't touch (the lens tables don't know the key yet, as with `tile` and `precision`).
   - The next free numbers: C-330 and I-167. `main` took C-311 to C-324 and I-147 to I-166 while this was written, and D-49 to D-64 on the web, so what is here was renumbered before `main` was merged in again, twelve times in all: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, then C-322 to C-326, then C-323 to C-327, and are C-325 to C-329 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58), then D-54 (with §10.59, §10.60 and §10.61 in turn), then D-55 (Phase 29, §10.62), then D-59 (Phase 33, §10.66), then D-61 (Phase 35, §10.71), then D-64 (Phase 38, §10.74); it is D-65, Phase 39 and §10.75 now, and its migration, written as `sql/036`, is `sql/038`. No question was added.
