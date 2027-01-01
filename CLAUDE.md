@@ -215,7 +215,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `032`, run `034` again). `032` is Bluesky follows and blocks, `033` the view the
   feeds read (one that adds a column to the entry table makes it again), `035`
   the levels view under D-46's scoring, `036` the public challenge board for every
-  kind of challenge (D-57; not applied yet), `037` full access without paying
+  kind of challenge (D-57), `037` full access without paying
   (D-55; it makes 027's `trackerapp_supporters` and 028's
   `trackerapp_delete_account` again: after any re-run of `027_supporters_apple` or
   `028`, run `037` again). All objects live in a dedicated **`trackerapp` Postgres schema**
@@ -2243,7 +2243,7 @@ derives your own standing on-device. Invites search Bluesky
 advisory `allowlist` of DIDs. Public standings read the
 `trackerapp_challenge_leaderboard` matview (`services/challengeService.js`;
 `sql/036`: totals, averages, a form's rows or one column, a project's steps,
-days; written, **not applied yet**, and until then only 025's totals and days);
+days);
 a rollup, a latest reading, and range/limit ordering are on-device
 self-progress. The public board reads what the
 consumer indexed. A private group's board is assembled from its members'
@@ -3111,7 +3111,7 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/035` is applied, 034 and 035 on 2026-12-31, and `sql/036` is not;
+through `sql/036` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01;
 the lexicons are published
 from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` is applied and the first
 admin made, the same day; `ENABLE_EMAIL` is on in
