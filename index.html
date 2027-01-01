@@ -42,7 +42,14 @@
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="rgb(255, 255, 255)" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="rgb(19, 18, 24)" />
 
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!--
+      The tab's icon. A browser keeps one by its address, for a week or more,
+      so the address says which drawing it is (vite.config.js) and a new one is
+      seen at the next visit. The .ico is for what can't draw an SVG; its
+      `sizes` keeps Chrome on the SVG.
+    -->
+    <link rel="icon" href="/favicon.ico?v=%APP_ICON%" sizes="48x48" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=%APP_ICON%" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <!-- installable PWA / iOS standalone -->

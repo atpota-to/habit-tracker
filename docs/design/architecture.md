@@ -279,8 +279,9 @@ script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
 `bootSplash` plugin fills from `ui/splash.js`; its title,
 `apple-mobile-web-app-title` and description are `%APP_NAME%` and
 `%APP_DESCRIPTION%`, which `vite.config.js`'s `appWords` plugin fills in from
-`constants/app.js`), `vite.config.js` (also the PWA manifest),
-`ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg` and the PNG
+`constants/app.js`, and its tab icons' addresses carry `%APP_ICON%`, a hash of
+`favicon.svg`, so a new drawing is a new address), `vite.config.js` (also the PWA manifest),
+`ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg`, `favicon.ico` and the PNG
 icons, all written by `scripts/icons/render-icons.mjs` from the mark's one
 drawing, `src/ui/brandMark.js`, and `sw-push.js`, `sw-install.js` and
 `sw-pictures.js`, the app's parts of the service worker, which
