@@ -211,7 +211,7 @@ when everyone checked in, which D-2 chose not to do.
 
 `sql/035` was applied to the live project on 2026-12-31, as the web app was
 merged. The lexicons are still to be published with `reached`
-(`scripts/publish-lexicons.mjs`, the owner's; `docs/SETUP.md`'s status), which
+(`.github/workflows/lexicons.yml`, once its secret is set; `docs/SETUP.md`'s status), which
 holds nothing up. The iOS app isn't out yet.
 
 A level that was said before (`claimedLevel`, and the device's `levelSaid`) can be
