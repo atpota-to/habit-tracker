@@ -378,7 +378,15 @@ it.
     the app.
 12. **The team.** `DEVELOPMENT_TEAM` is in `Local.xcconfig` (10), and the
     project signs automatically. In Xcode › Settings › Accounts, sign in with
-    the Apple Account of that team.
+    the Apple Account of that team. On 1 January 2027 Xcode on your Mac held
+    none (its list of accounts was empty, and `xcodebuild` answered "No
+    Accounts"), so no signed archive could be made for you, and nothing is
+    registered with the team yet.
+    **Then one command does the rest of 12 and the archive of 15**:
+    `ios/Tools/archive-release.sh`. It looks for strays, archives from the
+    commit that is checked out into Xcode's Archives folder, lets Xcode
+    register what the app needs with the team, and reads the archive with
+    `check-release.mjs`; it uploads nothing. By hand, it is what follows.
     **Archive from a folder with no strays.** In it, run
     `git status --porcelain --untracked-files=all -- ios`: it must print nothing.
     Xcode compiles every file under `ios/`, whether git knows it or not, and iCloud
@@ -422,7 +430,8 @@ it.
     page each time. The same file can carry universal links (I-7), which
     nothing opens today; never list the callback's own path there, under
     `applinks`.
-15. **TestFlight**: from the commit that ships, archive in Xcode (Product ›
+15. **TestFlight**: from the commit that ships, run
+    `ios/Tools/archive-release.sh` (12), or archive in Xcode (Product ›
     Archive) with your team and `Local.xcconfig` in place, after 12's look for
     strays again. The command in
     [app-review.md](app-review.md#the-release-build) is for the check alone: it
