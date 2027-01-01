@@ -390,6 +390,15 @@ A view that changes in place (spec 3.5): what a segmented control picks, held in
 A figure that says it changed (spec 3.5): the new words fade in, and rise 4px where the element is a block, over 220ms. Never on its first draw. TrackerRow's line, Tile's number and SolidHero's value are Ticks.
 - Props: `{ as = 'span', className, children }`. It is the span itself, not a wrapper; only a string or a number moves, a node is drawn as it is.
 
+#### Presence, usePresence (`Presence.jsx`)
+A row that arrives in a list, or leaves it, in view (spec 3.5, 10.59; not drawn). One that leaves fades as its place closes up and the rows under it move up with it; one that arrives among the rows shown, or comes back (an Undo), has its place open before it shows. 240ms (`--dur-sheet`); under reduced motion the row only fades and the list closes at once. Friends' feed cards are Presences.
+- `usePresence(items, { keyOf, partsOf, ready = true })` → `{ rows, done(key) }`. `rows` is what to draw, `{ key, id, item, phase }` with `phase` `'in'` · `'entering'` · `'leaving'`: a row that left is among them, with the item it had, until `done(key)`. Draw the list while `rows.length` (not `items.length`), so the last row closes before an empty state takes its place, and each row under its `id` (React's key).
+  - `ready` is false until the list has loaded: what is there then is a first draw and doesn't move. Nor do rows added after the last one shown (an older page).
+  - `partsOf(item)` says what a row is made of (strings). A row re-keyed over the same things (a feed card is keyed by its first entry) is the same row: it neither closes nor opens, and keeps its `id`, so what it holds is updated, not made again.
+  - The rules are `utils/listPresence.js` (pure; `scripts/check-friends.mjs`).
+- Presence props: `{ as = 'div', phase = 'in', onDone, className, children }`. The row is a one-track grid only while it moves (its track goes between `1fr` and `0fr`, so nothing is measured); at rest it is whatever its list made it. A list that spaces its rows with `gap` sets `--presence-gap` to that gap on itself, so the gap closes with the row.
+- Accessibility: a row that is leaving is `inert`. If focus was in it, or on a control of its that went with what it showed, focus goes to the first link or button of the row after it (else the one before), without scrolling.
+
 #### Swatches (`Swatches.jsx`)
 The tracker colour picker: seven 44px circles. Artboards: D8, DD4.
 - Props: `{ value, onChange(id), label = 'Colour', labelledBy, options = LABEL_IDS, names = {}, surface = 'page', spread = true, more, className }`; re-exports `LABEL_IDS`, `LABEL_NAMES` from `labels.js`
