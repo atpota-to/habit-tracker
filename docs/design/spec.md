@@ -288,7 +288,7 @@ the solid alone to be found.
 | Caption, meta | 13 / 18 | 500–700 | |
 | Tab label, `kbd`, ledger header | 12 | 700–800 | |
 
-A title's size says how far in the page is, not which screen it is (§10.52).
+A title's size says how far in the page is, not which screen it is (§10.53).
 A place (Home, Trackers, Friends, You's sub-pages' parents) and a flow's step
 (New tracker, Start something together, first run: a page with nothing above
 it) take the page title. A page further in takes the sub-page title: a
@@ -417,7 +417,7 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 - **A sub-page of rows** (Settings and its pages, Check-ins and a check-in's
   setup, Notifications, Edit profile) keeps one 680px column at the page's
   left edge (`SubColumn`, `--sub-max`), so its title starts where the
-  place's did and never moves sideways on the way in (§10.52).
+  place's did and never moves sideways on the way in (§10.53).
 - **Trackers' header** is the page's measure in both views, so the search
   and the List | Board switch hold still when the switch is pressed; the
   list under it keeps its 760px, and Group by leads the tools row in both.
@@ -480,7 +480,7 @@ artboard.
   Heights 56 / 52 / 44. A size has one label whatever the variant (display
   20 at 800 at 56px, 18 at 52px, the text face's 15 at 44px): the fill alone
   says which is primary, so Cancel beside Save is the same size on a
-  quieter fill (§10.52).
+  quieter fill (§10.53).
 - `IconButton`: 44px round, `--fill` or bare. Always has an `aria-label`.
 - `Pick`: a quick-pick button (`5 km`, `5.9 km reaches 20`); on a card it is a
   translucent dark chip. D2b, D8. It takes the height and the radius of the
@@ -525,7 +525,7 @@ artboard.
 **Lists and data**
 - `ListRow`: 50–64px; title, optional subtitle, value right in `--dim`,
   chevron in `--icon-dim`; separators are rules. D12, D16.
-- **Cards: filled says what a card is, not whether it opens** (§10.52). A
+- **Cards: filled says what a card is, not whether it opens** (§10.53). A
   reading of your own (the level card, your badges) or a choice (a kind in
   New tracker, a radio card) is filled (`--sunken`, with its hairline where
   the ground is as pale: §3.1). An outlined card row is a way to somewhere
@@ -538,7 +538,7 @@ artboard.
   a white line glyph). Every action is the tracker's tint with its ink. A
   yes/no not done is that pill with its check; done, it fills with the
   tracker's solid, as a board tile's pressed action does, so a done toggle
-  never looks like an action still to take (§10.52). The button is built
+  never looks like an action still to take (§10.53). The button is built
   once for Home and Trackers (`screens/shared/rowAction.jsx` over
   `utils/oneTap.js#sheetWord`): Rate, Note, Log, Open, a counter's plus, or
   "+250" where a press adds more than one.
@@ -647,7 +647,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
 | Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
-| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.52); its metrics as tiles under the head; a goal's pace and checkpoints |
+| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.53); its metrics as tiles under the head; a goal's pace and checkpoints |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
@@ -1936,7 +1936,9 @@ Just you).
   column and the level and badges sit in a 340px rail; from 1000 to about
   1260px the level card and badges sit side by side above Settings. The
   badge you wear ends the name's line of text: it follows the name's last
-  word and wraps with it, so it never has a line to itself (§10.49). Every
+  word and wraps with it, so it never has a line to itself (§10.49), and a
+  supporter's mark (§6 "Free limits and Support the app") follows it in the
+  same run, held to it. Every
   settings row, here and on Settings, is one line: its title and its value,
   nothing under them (§10.49). Its rows
   beyond D16's are §10.15. The Settings page adds Post to Bluesky as you
@@ -2195,11 +2197,13 @@ Just you).
   There is no field to type an address in: it is the account's, from its
   host.
 
-- **Free limits and Support the app** (D-43; not drawn; every word is
-  `utils/limits.js`'s, with the numbers the server sends). Nothing is said
-  while there is room. The sentence comes where the limit is met, always with
-  Support the app beside it (secondary, never the page's primary), and no
-  colour, lock or badge marks it.
+- **Free limits and Support the app** (D-43, D-47; not drawn; a limit's words
+  are `utils/limits.js`'s, the card's and the sheet's
+  `utils/supportPitch.js`'s, with the numbers and the prices the server
+  sends). Away from You and Settings nothing is said while there is room. The
+  sentence comes where the limit is met, always with Support the app beside
+  it (secondary, never the page's primary), and no colour, lock or badge
+  marks it.
   - **Little room left** (3 or fewer): New tracker's first step says "You can
     add 2 more trackers without supporting the app."
   - **No room:** New tracker is its title, "You can keep 10 active trackers
@@ -2225,10 +2229,63 @@ Just you).
   - **A custom board past the limit** reads "View only." with the same button,
     and has no Add, Arrange or Edit. New board's sheet says there is no room in
     place of the form.
-  - **The Support sheet** says what support gives and what there is without it
-    ("Without it you can keep 10 active trackers and 2 custom boards."), then
-    Monthly, Yearly and On Patreon, each where it is set up. For 30 days after
-    support ends it gives the day the limits apply from.
+  - **The Support card** (D-47) is how someone who isn't a supporter gets to
+    the sheet: a card in the level card's shape, under the level and the
+    badges on You (in the rail on desktop) and first on Settings. Its top row
+    is the heart on an ink disc, "Support the app" in the display face, the
+    lower price ("$5 a month", "From $5 a month" when a year costs less a
+    month) and a chevron; under it, where trackers are limited, a slot for
+    each free tracker, the ones in use filled with that tracker's emoji on
+    its colour's tint and the rest dashed (a bar past 24), then one line:
+    "10 of 12 active trackers · 0 of 2 custom boards", past a limit "13
+    active trackers, 3 read only", with no limits "Paid for by the people who
+    use it, not by ads.", and in the 30 days after support ends "From
+    20 January the limits apply again." The whole card is one button. It is
+    drawn once the account's status is known (from the server, or from what
+    this device kept), so it never flashes for a supporter.
+  - **The sidebar's link** (desktop): "Support the app" with the heart, a
+    quiet 44px link over the account, on every page, for the same people as
+    the card. A phone has no such link: the tab bar keeps its four places.
+  - **A supporter** has neither. Their way in is the Support the app row in
+    Settings' Support group and on You ("Supporter", or nothing where the
+    head already wears the badge), which opens the sheet's thanks and Manage.
+  - **The supporter badge** (D-47) is a mark, not a word: a seal with a
+    heart cut out of it, in ink, after a supporter's name wherever it is
+    printed (feed cards, replies, the leaderboard, You's head, a profile's
+    head), 16px in a line of text and 22px beside a head's name. It is a
+    button named "Supporter" (a pointer resting on it reads the word), and a
+    press opens a sheet titled Supporter: the mark, large, beside "Priya
+    Nair supports Ethogram." and the Support sheet's first words, then
+    Support the app for someone signed in who isn't a supporter, where
+    support is set up. To a supporter it reads "…, as you do." with Done; on
+    your own badge "You support Ethogram. Thank you." with Your support,
+    which opens the Support sheet; signed out, Done alone. Where the name
+    sits inside a link (a leaderboard row) the mark is not a button.
+  - **The Support sheet** (D-47) opens on how the app is paid for, for
+    everyone: "Ethogram is paid for by the people who use it, not by ads or
+    by selling your data." Never "No ads" up front or among what support
+    gives, which reads as something support buys. Then one sunken card in
+    two parts. **Free**: the same slots and line as the card. **With
+    support**: what support gives as ticked lines ("As many active trackers
+    and custom boards as you like", only where something is limited; "A
+    supporter badge beside your name"), and under them a row across the
+    card with your own picture, your name with the badge after it and your
+    handle, as a feed card prints you (decoration: the line over it says it).
+    Then the plans as a radio group
+    of choice cards, each the price in words ("$5 a month", "$50 a year")
+    with what a year saves as its badge ("2 months free" where it is whole
+    months, else "Save 14%"), Monthly chosen; one line under them ("Stop any
+    time in Settings.", with "Tax may be added at checkout." unless the
+    price holds its tax); and one ink button naming what it does, "Support
+    for $5 a month". There is no Not now: the X closes it. An amount wears
+    its currency's plain symbol ("$5", never "US$5"), in the reader's own
+    digits and order, with cents only where there are some. Where the prices
+    couldn't be read the plans say Monthly and Yearly, the button "Support
+    monthly", and the line "Checkout shows the price before you pay, and you
+    can stop any time." Patreon, where it is set up beside Stripe, is a text
+    link under the plans ("Or support on Patreon"); alone, it is the button.
+    For 30 days after support ends the sheet gives the day the limits apply
+    from, over the card. Offline the button is off and a line says why.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -2260,7 +2317,7 @@ Just you).
     owner's own included, and `/history` draws the same page. The eyebrow is
     "Mira Okafor’s tracker" (the handle when there is no name, "Tracker"
     until the profile answers); no Track this too or its note, no More. Its
-    head says the figure its link's card says (§10.52).
+    head says the figure its link's card says (§10.53).
   - **A challenge** shows its hero, Standings, the people it invites (and
     "This challenge is invite only…", the one line a visitor's choice turns
     on) and its notes, with no Share (it posts), More, foot, Invite, note
@@ -2357,7 +2414,7 @@ Just you).
     screen only shows something from a space and offers none (Friends'
     groups strip, Home's challenge card, the list of private groups), the
     note is one line with the lock, and a press on it opens the sentence
-    under it (`PrivacyNote`'s `fold`, §10.52): five lines above Friends'
+    under it (`PrivacyNote`'s `fold`, §10.53): five lines above Friends'
     first card said nothing the page could act on.
 - One privacy sentence per screen at most, where the decision is made or the
   data is shown ("Mood is off your profile. The rest is public.").
@@ -2884,7 +2941,8 @@ accessibility, product and privacy, a first-time user) led to:
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
 15. **You's rows beyond D16.** You adds rows D16 doesn't draw: Private spaces
     (where spaces work), Theme, Units, Keyboard shortcuts (§10.8),
-    Notifications, Support the app (where it is set up, or you support it),
+    Notifications, Support the app (a supporter's row; for everyone else it
+    is the Support card over the rows, §10.52),
     You were invited (while an invite waits), Invite friends and Sign out,
     then an All settings link. Pause check-ins and Show my streak come with
     the first check-in. **Units** (D-24, P8.1; not drawn) sits under Theme
@@ -3419,11 +3477,11 @@ accessibility, product and privacy, a first-time user) led to:
     - **Which trackers stay usable** is by age alone, so using a newer one
       means archiving older ones. Nothing lets you pick, which would take a
       record of its own.
-    - **The price isn't on the sheet.** Checkout shows it before anyone pays.
     - **No notice when a limit starts to apply** to an account already past
-      it: its trackers say so where they are, and nothing else does.
-    - **The end of support** is said on the Support sheet alone in those 30
-      days.
+      it: its trackers say so where they are, and the Support card on You
+      and Settings counts them (§10.52); nothing else does.
+    - **The end of support** is said on the Support sheet and the Support
+      card in those 30 days, nowhere else.
     - **Group size** (D-43, "Open").
 44. **Link previews** (§6; D-44). No artboard: the owner picked the Board
     from three drawn options, and the cards are made of the board's tiles.
@@ -3644,7 +3702,49 @@ accessibility, product and privacy, a first-time user) led to:
       `nav.js#useBack`, as before.
     - **Not in the iOS app** (iOS spec 00, I-145): its bell still opens
       Notifications on the You tab, and Back there still shows You.
-52. **The consistency pass of 2027-01-01** (an audit of every screen in both
+52. **Support the app: the card, the link and the sheet** (§6 "Free limits
+    and Support the app"; D-47; the owner, 2027-01-01, from a phone shot of
+    the old sheet: the link was buried under Settings, and the sheet had no
+    price and little to look at). No artboard draws any of it. D16 has no
+    card under the badges and DD1, DD3 and DD5 no link over the sidebar's
+    account; both are additions. What it leaves open:
+    - **The words** (`utils/supportPitch.js`) are a first draft. The owner
+      read the first words once and had them changed (they opened on "No
+      ads", which read as a perk); "not by ads or by selling your data"
+      stands on the privacy policy ("We don’t sell your data, show ads"), and
+      `check-support` fails if that line leaves the policy. "Paid for by the
+      people who use it" says how the app means to pay its way, before
+      anyone has paid.
+    - **The price is Stripe's own**, the amount and currency of the two
+      prices the backend is set to, read at most every ten minutes. Where
+      Stripe's Checkout shows a local currency (Adaptive Pricing) or adds
+      tax, the amount paid can differ from the one on the button; the line
+      under the plans says tax may be added, and nothing says a currency may
+      change. A price the sheet can't say in a few words (tiered, metered,
+      pay what you want, archived) is left to Checkout, as before.
+    - **Monthly is chosen first**, the smaller ask. Nothing remembers a pick.
+    - **No link on a phone outside You and Settings.** The tab bar has four
+      places and Home says nothing about support (D-43: nothing while there
+      is room), so on a phone the card on You is the way in.
+    - **The card shows to everyone who isn't a supporter**, with room or
+      without, every time You opens. Nothing dismisses it.
+    - **With no free limits** (the server sends none) the card has no slots
+      and the sheet's card only the badge: there is less to show.
+    - **The badge is a mark** where the build had D15-sized chip with the
+      heart and the word (the owner, 2027-01-01: "more like a badge", with a
+      sheet behind it). No artboard draws a supporter badge at all. On a
+      profile it moved from the chip row to after the name.
+    - **Hovering says the word, a press opens the sheet.** The owner asked
+      for the sheet on a hover or a tap; a dialog that opens on hover would
+      open each time the pointer crosses a feed, so on hover it is the
+      browser's own tooltip, which waits a moment and doesn't show on touch.
+    - **A leaderboard row's mark isn't pressable**, since the row is a link:
+      the sheet is a press away on the profile.
+    - **Seen only in the harness**, with sample prices (`--prices`), never
+      against a real Stripe account.
+    - **Not in the iOS app** (iOS spec 00, I-146), whose sheet has StoreKit's
+      prices, whose row stays where it was and whose badge is still the chip.
+53. **The consistency pass of 2027-01-01** (an audit of every screen in both
     themes and sizes with the harness's sample accounts; its 3 High and 16
     Medium findings, mended in one branch). None of it is drawn. Where it
     departs from an artboard the build wins until the owner says otherwise.
@@ -3708,4 +3808,4 @@ accessibility, product and privacy, a first-time user) led to:
     - **In the iOS app**: the near-page custom colour, "Done 07:12" and
       Home's button word are carried, and the new sentence over Trackers is
       in its core with nothing drawing it yet; the rest is web only (iOS
-      spec 00, I-146).
+      spec 00, I-147).

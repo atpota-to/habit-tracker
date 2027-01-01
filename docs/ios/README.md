@@ -2143,7 +2143,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 146 (I-1 to I-146), each with its options, the
+`00-conventions.md` §8 lists 147 (I-1 to I-147), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2152,7 +2152,7 @@ Trackers tab opens on the board, as the web's, C-307) and I-138 (an iPad's
 loading screen keeps its sidebar, C-308) by asking for both. Everything else
 stands on its default until you answer. These matter most:
 
-- **I-146 What the web's consistency pass changed in how things are drawn**
+- **I-147 What the web's consistency pass changed in how things are drawn**
   (web plan P7.10, 2027-01-01): an audit of the web's screens, and twelve
   drawings changed there that the app doesn't have: a yes/no's row button,
   the tracker's emoji in Home's chips, the week's rows, the iPad check-in's
@@ -2165,6 +2165,13 @@ stands on its default until you answer. These matter most:
   over Trackers. Not carried: each is a view's drawing, to be built and
   seen on a Mac. What it changed in rules and words is carried, in the
   package.
+- **I-146 The Support card, the sheet's pitch and a badge that is a mark**
+  (web plan P18.8, D-47, 2027-01-01): on the web someone who isn't a
+  supporter has a Support card on You and Settings, the sheet shows what is
+  free, what support gives and the two prices, and the supporter badge is a
+  mark with no word that opens a short sheet. Not carried: the app keeps its
+  row, its StoreKit sheet and the heart chip. The other choice is the port,
+  the badge first, once it can be built and seen on a Mac.
 - **I-145 Notifications from Home's bell goes back to Home** (web plan
   P7.9, 2027-01-01): on the web a page under You goes back to where it was
   opened, and one opened from Home stays in Home with its tab lit. Not
@@ -3633,7 +3640,27 @@ What the research could not confirm without Xcode, and what the build found:
     reads those files, so none was run.
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers: C-311 and I-146.
-- 2027-01-01 (Linux cloud session, no Xcode), the web's consistency pass (web plan P7.10, web spec §10.52):
+- 2027-01-01 (Linux cloud session, no Xcode), Support the app on the web (web plan P18.8, D-47, web spec §10.52):
+  - The owner, from a phone shot of the web's Support sheet: the way to it was buried in Settings, and it had no
+    price and little to look at; then that the badge should be a badge with no word, with a sheet behind it. On the
+    web someone who isn't a supporter now has a Support card on You and Settings (and a link in the sidebar), the
+    sheet is a pitch with Stripe's two prices, and the supporter badge is a mark that opens a sheet.
+  - Not carried: the app keeps its Support row, its StoreKit sheet and the chip. `00-conventions.md`'s front matter
+    says what changed (`utils/supportPitch.js`, the status's `prices`, `SupporterBadge.jsx`), 13 §10.4 and §11.2 and
+    24 §5.1 and §8.3 say it where they quote the web, and I-146 is the owner's question (default: left as it is,
+    until it can be built and seen on a Mac).
+  - `utils/limits.js` answers as it did, so `Fixtures/limits.json` holds: `export-trackerkit-data.mjs` was run and
+    wrote nothing (135 files).
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers: C-311 and I-147.
+- 2027-01-01 (Linux cloud session, no Xcode), what a group may not be called under our domain (web D-48):
+  - Carried: three more of the host's refusals have words (`AtGroups.errorWords`), and making a group goes back to
+    the name when it is the name that was refused, as it does to the address (`NewAtGroupState.Landing.refused(Field?)`,
+    `NewAtGroupModel`). The rules are the server's; the app holds none (13 §6.7, `00-conventions.md`'s front matter).
+  - Checked on Linux: `swift test --filter 'AtGroup|PreviewGroup'`, 350 tests in 29 suites, all passing. No file of
+    the app itself changed. Nothing was built with Xcode, run or seen.
+  - `export-trackerkit-data.mjs` was run and wrote nothing (135 files). The next free numbers: C-311 and I-147.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's consistency pass (web plan P7.10, web spec §10.53):
   - The owner asked for a design audit of the web across its screens, then for its High and Medium findings to be
     mended. 19 were, on the web.
   - Carried, in TrackerKit: a custom colour too near the page is drawn a shade off it in that theme
@@ -3645,7 +3672,7 @@ What the research could not confirm without Xcode, and what the build found:
   - Ported as numbers alone, after `ContrastTests` and `DesignMetricsTests` caught them missing from the tables:
     `NeutralTokens.sunkenEdge` (`--sunken-edge`), `DesignMetrics.Space.subMax` (`--sub-max`) and
     `DesignMetrics.hintW`, `hintH` (`--hint-w`, `--hint-h`). No view reads them.
-  - Not carried: twelve drawings, listed in I-146 (default: left as they are until they can be built and seen on a
+  - Not carried: twelve drawings, listed in I-147 (default: left as they are until they can be built and seen on a
     Mac). 11 §2.7 says the web's strip no longer goes to the top on a page with its own foot; 10 has the three
     tokens' rows.
   - Checked on Linux: `swift test --package-path ios/Packages/TrackerKit`, the whole suite, passing but the four
@@ -3654,4 +3681,4 @@ What the research could not confirm without Xcode, and what the build found:
     Mac: Home's rows for a rating and a notes tracker (the button says Rate, Note, and is named "Rate Mood"), a
     counter that adds 250 (`+250`), and the board's group heading once a check-in is done.
   - `export-trackerkit-data.mjs` and `export-tokens.mjs` were run (`limits.json`, `custom-colours.json`,
-    `NeutralTokens.swift` written). The next free numbers: C-311 and I-147.
+    `NeutralTokens.swift` written). The next free numbers: C-311 and I-148.

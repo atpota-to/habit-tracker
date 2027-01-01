@@ -23,6 +23,9 @@ import s from './Sidebar.module.css'
  *                "Evening check-in", text: "6 to go", startLabel: "Start",
  *                href | onClick, ariaLabel? }. The one dark thing in the
  *                sidebar.
+ *   support      { label: "Support the app", href | onClick, dialog? }: a
+ *                quiet link with the heart, over the account (D-47).
+ *                `dialog` when it opens a sheet (aria-haspopup)
  *   account      { name, handle, initials?, avatarSrc?, href | onClick }:
  *                at the bottom; or a node
  *   sync         a node under the account for the sync status (spec 10.5)
@@ -44,6 +47,7 @@ export default function Sidebar({
   navLabel = 'Main',
   newTracker,
   checkin,
+  support,
   account,
   sync,
   label,
@@ -124,6 +128,14 @@ export default function Sidebar({
         )}
 
         <div className={s.foot}>
+          {support && (
+            <NavLink href={support.href} linkAs={linkAs} className={s.support} onClick={support.onClick} aria-haspopup={support.dialog ? 'dialog' : undefined}>
+              <span className={s.icon}>
+                <Icons.heart size={18} />
+              </span>
+              <span className={s.word}>{support.label ?? 'Support the app'}</span>
+            </NavLink>
+          )}
           {account &&
             (account.name !== undefined ? (
               <NavLink href={account.href} linkAs={linkAs} className={s.account} onClick={account.onClick}>

@@ -5,6 +5,25 @@
  * ring), in a 680px column.
  */
 
+/* The Support card (D-47), first on the page: the sections' gap under it, and
+   on desktop a panel's surface and ring. */
+.supportCard {
+  margin-bottom: var(--s-6);
+}
+
+@media (min-width: 1000px) {
+  .supportCard {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
+  }
+}
+
+@media (min-width: 1000px) and (hover: hover) {
+  .supportCard:hover {
+    background: var(--fill);
+  }
+}
+
 .sections {
   display: flex;
   flex-direction: column;
