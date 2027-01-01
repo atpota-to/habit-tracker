@@ -555,7 +555,7 @@ group('a reader’s figures are in the reader’s signs on every screen, and a p
 // device) and every record stays the object it was: a memo that puts figures
 // into words names who reads them, or it goes on in the old units.
 group('a memo that words figures is keyed on who reads them', () => {
-  const WORDS = new Set(['goalPlanSections', 'historyItems', 'latestRoute', 'metricLines', 'metricTiles', 'rowReading', 'soFarToday', 'tileModel', 'todayTrackers', 'weekLedger'])
+  const WORDS = new Set(['goalPlanSections', 'historyItems', 'importCandidates', 'latestRoute', 'metricLines', 'metricTiles', 'rowReading', 'soFarToday', 'tileModel', 'todayTrackers', 'weekLedger'])
   const { parseSync, traverse } = createRequire(createRequire(import.meta.url).resolve('@vitejs/plugin-react'))('@babel/core')
   const memos = (code) => {
     const out = []
