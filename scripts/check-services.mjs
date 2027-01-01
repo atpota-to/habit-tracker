@@ -1168,6 +1168,44 @@ await check('a device that last heard spaces don’t work says so again only onc
   }
 })
 
+await check('a launch’s groups are read once its answer is here, and once, whatever the saved one allowed', async () => {
+  device()
+  const all = { spaces: true, groups: true, groupGrant: true }
+  const noGrant = { ...all, groupGrant: false }
+  const none = { spaces: true, groups: false }
+  try {
+    // The first on a device that knows nothing of spaces yet, the rest on what it kept.
+    for (const [saved, now] of [[noGrant, all], [noGrant, all], [none, all], [all, all], [all, none]]) {
+      const { S, G } = await load({ S: 'src/state/spaceStore.js', G: 'src/state/groupStore.js' })
+      let answer
+      let out = new Promise((r) => (answer = r)) // the launch's session check, still out
+      const asked = []
+      const ask = async (what, then) => {
+        await out
+        if (what.includes('org.atgrp.')) asked.push(what)
+        return then()
+      }
+      const client = { ...spacesClient(LISTED.listSpaces, (space) => ask(space, () => ({ records: [], members: [], partial: false }))), capabilities: saved, settled: () => out }
+      const { space } = client.agent.com.atproto
+      const list = space.listSpaces
+      space.listSpaces = (params) => ask(params.spaceType, () => list(params))
+      space.createSpace = (params) => ask(`make ${params.spaceType}`, () => ({ data: {} }))
+      const waiting = [S.initSpaces(client, ME), G.initGroups(client, ME)]
+      await tick()
+      out = null
+      client.capabilities = now
+      answer(true)
+      await Promise.all(waiting)
+      await tick(20)
+      const how = `${JSON.stringify(saved)} → ${JSON.stringify(now)}`
+      eq(asked.filter((w, i) => asked.indexOf(w) !== i), [], `${how}: nothing twice`)
+      eq([asked.includes('org.atgrp.members'), G.getGroupState().status !== 'off', G.getGroupState().grant], now.groups ? [true, true, true] : [false, false, true], how)
+    }
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
 await check('spaces are off only when the host says it doesn’t know them; anything else leaves what was known', async () => {
   const all = device()
   const NO = {

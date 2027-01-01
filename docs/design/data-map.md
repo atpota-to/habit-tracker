@@ -1352,8 +1352,8 @@ page and a group's page read `utils/spacesView.js`.
 
 ### 2.20a Atmosphere Groups (`state/groupStore.js`)
 
-`initGroups(oauthClient, did)` (`app/effects/useBoot.js`, after the Spaces
-probe; `status: 'off'` with `reason: 'backend' | 'pds'` where they can't
+`initGroups(oauthClient, did)` (`app/effects/useBoot.js`, after the
+session's answer and the Spaces probe; `status: 'off'` with `reason: 'backend' | 'pds'` where they can't
 work), `resetGroups({ forgetCache })`, `refreshGroups()` (your groups and
 invites; makes your inbox once), `resolveGroupRef(handleOrDid)`,
 `loadGroup(did, { force })`, `loadProfile`, `loadRoster`, `loadMembers`,
