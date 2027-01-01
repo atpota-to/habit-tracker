@@ -2976,10 +2976,11 @@ status, pin, hide and close replies. Every record is one of userinput.app's
 (`app.userinput.*`, the ones Anisota's board uses; `constants/feedback.js`'s
 `USERINPUT`), in the repo of whoever made it: a `discussion`, a `reply`, an
 `upvote` at the discussion's own key, and for moderators `status`, `pin`,
-`hide` and `lock`; the board itself is one `space` at a fixed key in the
-repo of the app's own account (`FEEDBACK_OWNER_DID`, `ethogram.app`; a
-build's `VITE_FEEDBACK_OWNER_DID` names another), and `member` records
-there name the moderators. **No lexicon, table or server of ours**, and
+`hide` and `lock`; the board itself is one `space` at a key the app knows
+(`FEEDBACK_SPACE_RKEY`, the record the owner made at userinput.app on
+2027-01-01) in the repo of the app's own account (`FEEDBACK_OWNER_DID`,
+`ethogram.app`; a build's `VITE_FEEDBACK_OWNER_DID` names another), and
+`member` records there name the moderators. **No lexicon, table or server of ours**, and
 nothing kept on the device.
 
 Three rules (architecture rule 25). **Records are built only in
@@ -3018,10 +3019,11 @@ Hide, Close replies), `FeedbackSheet.jsx` the form as an app overlay
 (`openFeedbackForm({ uri })`), `ModeratorSheets.jsx` (Set status, the
 owner's Moderators), over `hooks/useFeedback.js` (`useFeedback`,
 `useFeedbackItem`, joined by `boardOf` and `threadOf`). Signed out it is the
-sign-in. **Before anyone can use it** (plan P35.4): the backend deployed
-with the new scopes, then `ethogram.app` signed in once to press Set up
-feedback and name moderators. Its reads were run against the real index
-and cache over Anisota's board; no real record has been written yet, and
+sign-in. The board exists since 2027-01-01 (plan P35.4): the owner made it
+and named a moderator at userinput.app, so the record has no tags and the
+app offers its own three kinds (`kindsOf`). Its reads were run against the
+real index and cache over Anisota's board and the real board's own records;
+this app has written no real record yet (P35.5), and
 every detail of D-61 is a default the owner hasn't reviewed. Preview:
 `--feedback [mode]`; `check-feedback`.
 
