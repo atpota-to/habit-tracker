@@ -1,11 +1,14 @@
 // The Friends feed as cards (docs/ios/port/06-utils-social.md §2.3, §3.4;
 // `src/utils/friendsFeed.js`): feed items become one card per person per
-// check-in session. Your own entries name the check-in that asked for them;
-// anyone else's are grouped by time, since the AppView doesn't index check-in
-// occurrences (D-2).
+// check-in session. An entry a check-in asked for is on that check-in's card,
+// yours from the store and a friend's from their own records
+// (`FriendsOccurrences`). The rest are grouped by time, one card per sitting
+// (D-59): entries on one day, each within 15 minutes of the one before it.
 //
 // A card prints only what was logged: a chip per tracker ("Run 8.4 km"), each
-// note on its tracker, never a score, and never a recorded miss on a yes/no.
+// note on its tracker, never a score, and never a recorded miss on a yes/no. A
+// tracker logged more than once in a sitting has a line for each log, with its
+// time; a yes or no said twice shows once, at its first time (D-59).
 // Its likes and replies hang off one entry, its lead: the earliest, unless the
 // caller showed another as the lead before.
 
@@ -228,8 +231,8 @@ public struct CardGate: Sendable, Hashable {
 }
 
 public enum FriendsFeed {
-    /// A person's entries this close together (minutes, on one day) share a card.
-    public static let sessionGapMin = 60
+    /// A sitting ends once a person has logged nothing for this long (minutes).
+    public static let sessionGapMin = 15.0
     /// A rating of 1 to 5 with no words of its own.
     public static let ratingWords = ["Awful", "Low", "Okay", "Good", "Great"]
     /// By `getDay()`: 0 is Sunday.
@@ -468,32 +471,77 @@ public enum FriendsFeed {
 
     // MARK: Cards
 
+    private struct Row {
+        var item: FeedItem, at: Double, occ: FeedOccurrence?
+    }
+
+    /// What makes a tick the same one said again: whose, which tracker, which
+    /// day and the same note.
+    private struct Tick: Hashable {
+        var actor: CodeUnits, tracker: CodeUnits, day: CodeUnits, note: CodeUnits
+
+        /// nil for anything but a yes, a recorded miss included.
+        init?(_ item: FeedItem) {
+            guard text(item.substrate).map({ $0 == Substrate.number.rawValue }) ?? true,
+                  item.inputMethod == InputMethod.toggle.rawValue, item.value ?? .nan >= 1,
+                  let tracker = text(item.trackerUri), let day = text(item.date) else { return nil }
+            self.actor = CodeUnits(item.actorDid ?? "")
+            self.tracker = CodeUnits(tracker)
+            self.day = CodeUnits(day)
+            note = CodeUnits(JSText.trim(item.note))
+        }
+    }
+
+    /// The rows with each yes or no shown once. The one a check-in asked for
+    /// stands, so its card keeps its answer; then one already shown as a lead,
+    /// so a card stays put for the visit; then the earliest.
+    private static func foldRepeats(_ rows: [Row], leads: Set<String>?) -> [Row] {
+        func shown(_ row: Row) -> Bool { text(row.item.uri).map { leads?.contains($0) ?? false } ?? false }
+        func over(_ a: Row, _ b: Row) -> Bool {
+            if (a.occ != nil) != (b.occ != nil) { return a.occ != nil }
+            return shown(a) != shown(b) ? shown(a) : a.at < b.at
+        }
+        let ticks = rows.map { Tick($0.item) }
+        var kept: [Tick: Int] = [:]
+        for (i, tick) in ticks.enumerated() {
+            guard let tick else { continue }
+            if let held = kept[tick], !over(rows[i], rows[held]) { continue }
+            kept[tick] = i
+        }
+        return rows.indices.filter { i in ticks[i].map { kept[$0] == i } ?? true }.map { rows[$0] }
+    }
+
     /// Feed items as cards, newest first: one per person per check-in
-    /// occurrence, for the items that have one, else per person per stretch of
-    /// entries within `gapMin` minutes on one day. The lead is an item the
-    /// caller showed as a lead before (`leads`, entry URIs), else the
+    /// occurrence, for the items that have one, else per person per sitting:
+    /// entries on one day, each within `gapMin` minutes of the one before it.
+    /// It is measured from a card's earliest entry back, so something newer
+    /// never splits a card already shown. `gapMin: .infinity` keeps a person's
+    /// entries on one card whenever they were logged (a card's own entries,
+    /// handed to its page). A yes or no said twice shows once. The lead is an
+    /// item the caller showed as a lead before (`leads`, entry URIs), else the
     /// earliest. An item with no time is left out.
     public static func clusterItems(_ items: [FeedItem], occurrenceOf: (FeedItem) -> FeedOccurrence? = { _ in nil },
-                                    gapMin: Int = 60, leads: Set<String>? = nil, cal: JSCalendar) -> [FeedCardModel] {
+                                    gapMin: Double = sessionGapMin, leads: Set<String>? = nil, cal: JSCalendar) -> [FeedCardModel] {
         struct ActorOccurrence: Hashable {
             var actor: String, key: String
         }
-        let gap = Double(gapMin) * minute
-        let rows = items.compactMap { item in
-            itemTime(item, cal: cal).map { (item: item, at: $0, occ: occurrenceOf(item)) }
-        }.stableSorted { $0.at > $1.at }
+        let gap = gapMin * minute
+        let rows = foldRepeats(items.compactMap { item in
+            itemTime(item, cal: cal).map { Row(item: item, at: $0, occ: occurrenceOf(item)) }
+        }, leads: leads).stableSorted { $0.at > $1.at }
         func dayKey(_ ms: Double) -> String { cal.dayKey(JSEpoch.date(ms: Int(ms))) }
 
         // Newest first while they fill, so an item goes at the end of its card.
         var cards: [FeedCardModel] = []
         var lastFree: [String: (card: Int, day: String)] = [:]
         var byOccurrence: [ActorOccurrence: Int] = [:]
-        for (item, at, occ) in rows {
+        for row in rows {
+            let item = row.item, at = row.at, occ = row.occ
             let actor = item.actorDid ?? ""
             var found: Int?
             if let occ {
                 found = byOccurrence[ActorOccurrence(actor: actor, key: occ.key)]
-            } else if let free = lastFree[actor], cards[free.card].newest - at <= gap, free.day == dayKey(at) {
+            } else if let free = lastFree[actor], gap == .infinity || (cards[free.card].oldest - at <= gap && free.day == dayKey(at)) {
                 found = free.card
             }
             guard let i = found else {
@@ -731,40 +779,58 @@ public enum FriendsFeed {
         return nil
     }
 
-    /// What a card prints. A tracker's timed sessions add up on its one chip.
+    /// What a card prints: a chip per tracker, in the order things were logged,
+    /// and what was written, each on its tracker. A tracker logged more than
+    /// once has a line for every log, written on or not: when it was, its
+    /// reading, its note ("14:01 · 25m · Light Bringer"), and its chip then says
+    /// their total (time) or only its name. The times are left out where they
+    /// would all read the same (a workout's rows, answered together).
     /// Automatic figures have no time, so theirs says its day: "Songs · Today".
     public static func cardWords(_ card: FeedCardModel?, now: Date, cal: JSCalendar, locale: Locale,
                                  viewer: UnitsViewer) -> CardWords {
         struct Chip {
-            var id: String, name: String, color: String, reading: String
-            var seconds: Double?
+            var id: String, name: String, color: String, isTime: Bool
+            var seconds = 0.0
+            var logs = 0
+            /// The times its logs print; empty where a day is all one says.
+            var times: Set<String> = []
+        }
+        struct Log {
+            var item: FeedItem, chip: Int, reading: String, time: String
         }
         var chips: [Chip] = []
         var place: [String: Int] = [:]
-        var notes: [CardNote] = []
+        var logs: [Log] = []
         for item in card?.items ?? [] {
             guard let reading = itemReading(item, locale: locale, viewer: viewer) else { continue }
             let own = text(item.trackerUri) ?? text(item.uri)
             let key = item.type == .milestone ? "\(own ?? "")|\(item.id)" : own ?? item.id
-            let id = text(item.id) ?? text(item.uri) ?? key
-            let name = item.name.isEmpty ? "A tracker" : item.name
-            let timed = item.substrate == Substrate.time.rawValue
-            if place[key] == nil {
-                place[key] = chips.count
-                chips.append(Chip(id: id, name: name, color: color(of: item), reading: reading,
-                                  seconds: timed ? 0 : nil))
+            let at = place[key] ?? chips.count
+            if at == chips.count {
+                place[key] = at
+                chips.append(Chip(id: text(item.id) ?? text(item.uri) ?? key, name: item.name.isEmpty ? "A tracker" : item.name,
+                                  color: color(of: item), isTime: item.substrate == Substrate.time.rawValue))
             }
-            if timed, let at = place[key], let seconds = chips[at].seconds {
-                chips[at].seconds = seconds + Analytics.numberOr0(item.value)
-            }
-            let note = itemNote(item, locale: locale, viewer: viewer)
-            if !note.isEmpty {
-                notes.append(CardNote(id: "\(id)-note", tracker: name, color: color(of: item), text: note))
-            }
+            let time = Dates.isDayOnly(item, cal: cal) ? "" : itemTime(item, cal: cal).map {
+                FeedWords.time(cal.parts(of: JSEpoch.date(ms: Int($0))))
+            } ?? ""
+            chips[at].seconds += Analytics.numberOr0(item.value)
+            chips[at].logs += 1
+            if !time.isEmpty { chips[at].times.insert(time) }
+            logs.append(Log(item: item, chip: at, reading: reading, time: time))
         }
-        let out = chips.map { chip in
-            let reading = chip.seconds.map { DurationText.formatDurationPadded($0) } ?? chip.reading
+        let out = chips.enumerated().map { at, chip in
+            let reading = chip.isTime ? DurationText.formatDurationPadded(chip.seconds)
+                : chip.logs > 1 ? "" : logs.first { $0.chip == at }?.reading ?? ""
             return CardChip(id: chip.id, text: reading.isEmpty ? chip.name : "\(chip.name) \(reading)", color: chip.color)
+        }
+        let notes = logs.compactMap { log -> CardNote? in
+            let item = log.item, chip = chips[log.chip]
+            let note = itemNote(item, locale: locale, viewer: viewer)
+            let words = chip.logs > 1 ? FeedWords.dotted([chip.times.count > 1 ? log.time : "", log.reading, note]) : note
+            if words.isEmpty { return nil }
+            return CardNote(id: "\(text(item.id) ?? text(item.uri) ?? "undefined")-note", tracker: item.name.isEmpty ? "A tracker" : item.name,
+                            color: color(of: item), text: words)
         }
         let when = cardWhen(card, now: now, cal: cal)
         let meta = if let occ = card?.occ {

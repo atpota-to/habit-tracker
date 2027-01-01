@@ -44,7 +44,8 @@ public enum DeleteAction: String, Sendable, CaseIterable {
 
 /// The store calls `deleteEntry` makes.
 @MainActor public protocol EntryDeleteActions {
-    func clearDay(_ t: TrackerRef, date: String?) async
+    /// Returns the records it deleted: another app's of that day too (D-59).
+    func clearDay(_ t: TrackerRef, date: String?) async -> [EntryRef]
     func deleteTimeEntry(_ t: TrackerRef, _ e: EntryRef) async
     func deleteListEntry(_ t: TrackerRef, _ e: EntryRef) async
     func deleteRow(_ t: TrackerRef, _ e: EntryRef) async
@@ -93,10 +94,11 @@ public enum EntryActions {
         (e?.value["images"]?.arrayValue ?? []).count { jsTruthy($0.objectValue?["image"]) }
     }
 
-    /// `deletedWords(photos)`: the toast after a delete.
-    public static func deletedWords(photos: Int = 0) -> String {
+    /// `deletedWords(photos, entries)`: the toast after a delete. `entries` is
+    /// more than one for a number's day another app had written too.
+    public static func deletedWords(photos: Int = 0, entries: Int = 1) -> String {
         switch photos {
-        case ...0: "Entry deleted"
+        case ...0: entries > 1 ? "\(entries) entries deleted" : "Entry deleted"
         case 1: "Entry and its photo deleted"
         default: "Entry and its \(photos) photos deleted"
         }
@@ -120,8 +122,10 @@ public enum EntryActions {
         if photos > 0 {
             guard let confirm, await confirm(photos) else { return false }
         }
+        var gone = [e]
         switch action {
-        case .clearDay: await actions.clearDay(t, date: present(e.entry.date))
+        case .clearDay:
+            gone += await actions.clearDay(t, date: present(e.entry.date)).filter { $0.rkey != e.rkey }
         case .deleteTimeEntry: await actions.deleteTimeEntry(t, e)
         case .deleteListEntry: await actions.deleteListEntry(t, e)
         case .deleteRow: await actions.deleteRow(t, e)
@@ -130,7 +134,9 @@ public enum EntryActions {
         if photos > 0 {
             toast?(deletedWords(photos: photos), .info, nil, nil)
         } else {
-            toast?(deletedWords(), .info, undoTime, ToastAction(label: "Undo") { Task { await actions.restoreEntry(t, e) } })
+            toast?(deletedWords(entries: gone.count), .info, undoTime, ToastAction(label: "Undo") { [gone] in
+                Task { for entry in gone { await actions.restoreEntry(t, entry) } }
+            })
         }
         return true
     }

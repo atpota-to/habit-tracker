@@ -3962,25 +3962,48 @@ What the research could not confirm without Xcode, and what the build found:
     card leaving the feed; I-155, how precise a measured tracker is; C-320, Trackers grouped by area; C-322 and I-156,
     full access without paying; I-157, Friends and Bluesky follows; I-158, challenges of nearly any kind; I-159, how a
     tile is drawn): C-323 and I-161.
-- 2027-01-01 (Linux cloud session, no Xcode), “Not in a check-in” alone has no heading (web spec §10.67, web plan P28.4):
+- 2027-01-01 (Linux cloud session, no Xcode), a friend's card is one sitting (web D-59, web plan P33.2):
+  - The owner, from a phone shot of a friend's profile on the web: one line of reading had become two. The friend's repo
+    held two records of one yes, the second another app's. The app had the same rules, so the same card.
+  - Carried, as `00-conventions.md`'s front matter says: cards close after 15 quiet minutes, a line with its time for each
+    log of a tracker logged more than once, the same yes once, and `clearDay` taking every record of a day, with Undo for
+    each.
+  - Checked: the package's whole suite on Linux (6,269 tests). The four `TypedNumberTests` checks fail there, as they
+    always do, and so do four lexicon tests (`item11EveryKeyThroughItsLens`, `item13EnumsEqualTheirLists`,
+    `requiredListsAsDocumented`, `item14EveryLexiconExample`), which are `main`'s since #245 and #249: the web's lexicons
+    have `precision` (D-54, I-155) and `tile` (D-58, I-159), and the model knows neither. Nothing else fails. No view
+    changed; the app, its widgets and its tests were only parsed (`swiftc -frontend -parse`): not built, not run, not
+    seen. To look at on a Mac: Friends and a profile with two sessions of one timer a few minutes apart.
+  - The next free numbers are still C-323 and I-161.
+- 2027-01-01 (Linux cloud session, no Xcode), finding people asks an index of every account first (web data-map §3.7):
+  - `BskyService.searchActorsTypeahead` asks `typeahead.waow.tech`, then Bluesky where that fails, is late (2 s) or
+    finds nobody, and leaves a host that failed alone for a minute. `HostSettings.peopleSearchHosts()` says whom; an
+    AppView chosen on the device is asked alone. `00-conventions.md`'s front matter and 03 §2.8.5 have the rules.
+  - `export-trackerkit-data.mjs` was run and wrote nothing but the policy's date (`terms.json`), which is `main`'s too.
+  - No file of the app's target changed. The package was built and its whole suite run on Linux, twice:
+    before `main` was merged in, only the four `TypedNumberTests` checks that fail there did. Over `main` at
+    `cd81957f`, `LexiconFixtureTests` and `LensRoundTripTests` fail too: the lexicons' new `tile`, `places`,
+    `precision` and the challenge's `connection` aren't in the Swift lenses or `Kinds.allowedKeys` yet. This change
+    touches neither. #252, merged in after that, was not built with it.
+  - For a Mac: type a handle at the sign-in and a name in Find people over a real connection, then with
+    `typeahead.waow.tech` blocked.
+- 2027-01-01 (Linux cloud session, no Xcode), “Not in a check-in” alone has no heading (web spec §10.68, web plan P28.4):
   - The owner, from a phone shot of the web's board by check-in with every tracker under that one heading, asked
     whether it needs one. On the web `boardGroups.js#checkinGroups` now titles the trackers no check-in asks only
     under another group.
   - Carried (C-323; 05's `checkinGroups`, 12 §1.3): `BoardGroups.checkinGroups` gives that group no title where it is
     the only one, as it did with no check-ins; the list and the board already draw an untitled group with no heading.
-  - No exporter reads `checkinGroups`: `export-trackerkit-data.mjs` was run and wrote nothing (143 files).
+  - No exporter reads `checkinGroups`: `export-trackerkit-data.mjs` was run and wrote nothing (144 files).
   - Checked on Linux: `swift test --package-path ios/Packages/TrackerKit`, the whole suite, 6,258 tests in 519 suites,
     passing but the four `TypedNumberTests` checks that fail on Linux only; `BoardGroupsTests` has the new case,
     `theRestAloneIsUntitled`.
-  - **`main`'s core tests fail since, and not for this**: with `main` merged in (its #245 and #249), the suite is
-    6,262 tests with 30 more issues, all in `LexiconFixtureTests` and `LensRoundTripTests`, and they fail the same
-    with `main`'s own copies of the two files this changed. The lexicons gained `precision` (web D-54) and `tile`
-    (web D-58), which the Swift model has no property or lens for (`number: TrackerValue has no property for
-    precision`, `… for tile`, `#precision.unit` and `#main.tile` lists it doesn't map). Both are web only (I-155,
-    I-159), so the model has to be told of them, as fields it keeps and doesn't draw: not done here.
+  - **`main`'s core tests fail since, and not for this**: with `main` merged in, the suite has 30 more issues, all in
+    `LexiconFixtureTests` and `LensRoundTripTests`, and they fail the same with `main`'s own copies of the two files
+    this changed. It is what the entry above this one found: the lexicons' new keys (`precision`, `tile` and the
+    others it names) have no place in the Swift lenses or `Kinds.allowedKeys` yet. Not mended here.
   - Not checked: the app was never built. No file of the app changed, so nothing was parsed either; what to look at
     on a Mac is in item 9 of [Next session](#next-session-start-here).
-  - Not carried, and nothing to carry: the web's repair of a screen's file that didn't come (web spec §10.68). It is
+  - Not carried, and nothing to carry: the web's repair of a screen's file that didn't come (web spec §10.69). It is
     about the web's build and its loader.
   - The next free numbers, with what `main` had taken meanwhile (C-322, full access without paying; I-154 to I-160):
     C-324 and I-161.

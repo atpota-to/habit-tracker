@@ -5838,7 +5838,7 @@ groups: claimed Set; for r: mine = r.checkin.trackers live & unclaimed → claim
 rest = pool unclaimed → { key: 'none', kind: 'none', checkinId: null, title: groups.length ? 'Not in a check-in' : null, state: 'none', meta: '', doneAt: '', toGo: 0, trackers: rest }
 ```
 
-The rest is titled only under another group (web spec §10.67, 2027-01-01;
+The rest is titled only under another group (web spec §10.68, 2027-01-01;
 C-323): check-ins that ask no live tracker leave one group with `title null`,
 as no check-ins do.
 
@@ -6858,7 +6858,8 @@ item || entry → { kind: 'entry', uri, entry, item }
 
 - `deleteActionFor(tracker)`: `{ number: 'clearDay', time: 'deleteTimeEntry', list: 'deleteListEntry', dataset: 'deleteRow', game: 'deleteGameSession' }[substrate] || null`.
 - `photoCount(entry)`: `images` array → count of `img && img.image`.
-- `deletedWords(photos = 0)`: `!(photos > 0)` → `'Entry deleted'`; 1 →
+- `deletedWords(photos = 0, entries = 1)`: `!(photos > 0)` → `'Entry deleted'`,
+  or `'2 entries deleted'` for more than one (web D-59); 1 →
   `'Entry and its photo deleted'`; else `Entry and its ${photos} photos deleted`.
 - `deleteEntry(tracker, entry, { actions, toast = null, milestoneId = null, confirm = null })` (async):
 
@@ -6869,9 +6870,11 @@ milestoneId → await actions.toggleMilestone(tracker, milestoneId); true       
 name = deleteActionFor; !name || actions[name] not a function → false
 photos = photoCount(entry)
 photos && (confirm is not a function || !(await confirm({ photos }))) → false     // never deleted without asking (since 80b1978)
-clearDay → await actions.clearDay(tracker, entry.value?.date || null); else await actions[name](tracker, entry)
+gone = [entry]
+clearDay → all = await actions.clearDay(tracker, entry.value?.date || null); gone = [entry, ...all without entry's rkey]   // web D-59
+else await actions[name](tracker, entry)
 toast: photos → toast(deletedWords(photos), 'info')                              // two arguments, no Undo
-       else toast(deletedWords(0), 'info', 6000, { label: 'Undo', onAction: () => actions.restoreEntry(tracker, entry) })
+       else toast(deletedWords(0, gone.length), 'info', 6000, { label: 'Undo', onAction: () => gone.forEach(e => actions.restoreEntry(tracker, e)) })
 → true
 ```
 
@@ -9627,7 +9630,7 @@ public struct EditTarget: Sendable, Hashable {
 }
 public enum DeleteAction: String, Sendable { case clearDay, deleteTimeEntry, deleteListEntry, deleteRow, deleteGameSession }
 public protocol EntryDeleteActions: Sendable {
-    func clearDay(_ t: TrackerRef, date: String?) async
+    func clearDay(_ t: TrackerRef, date: String?) async -> [EntryRef]      // what it deleted (web D-59)
     func deleteTimeEntry(_ t: TrackerRef, _ e: EntryRef) async
     func deleteListEntry(_ t: TrackerRef, _ e: EntryRef) async
     func deleteRow(_ t: TrackerRef, _ e: EntryRef) async

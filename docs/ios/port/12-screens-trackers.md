@@ -613,7 +613,7 @@ Top to bottom, 16 pt gutters:
    - With **no check-ins at all**, or none that asks a live tracker, one
      group with no heading (accessibility label `Your trackers`):
      `Not in a check-in` heads the rest only under a check-in's group
-     (C-323, web spec §10.67).
+     (C-323, web spec §10.68).
    - Grouped by **area** (no artboard: spec §6 "Areas", "Grouped by
      area"): each area's heading is its name (`Area` for a nameless one,
      08's `AREA_WORDS.one`) **as a link to the area's

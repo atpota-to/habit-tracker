@@ -500,7 +500,7 @@ columns below list what follows it.
 |---|---|---|---|---|---|
 | `logNumber` | `async (tracker, value, opts = { op?, date?, note?, presetNote? }) → {ok}` | `!usesDayRkey` → `{ok:false}` silently; `refuseArchived`; connected → toast "It logs itself…"; then (after computing the `op: 'add'` sum) `checkGuardrail` on the final value (the passed tracker as its fifth argument since P8.1, §2.9) → toast its message, `{ok:false}`, nothing written. The record's note: `note`, else the day's own, else `presetNote` (00 C-257) | upsert by date (`upsertEntryByDate`) of `{rkey, value: record}` | put `entry/<deterministicEntryRkey(uri,date)>` | `maybeAutoShare(tracker, {isNew: no prior entry that date, rkey, valueScaled: next, prevMaxScaled: allTimeMaxScaled(priorList)})` |
 | `applyPreset` | `(tracker, preset, note) → Promise` | `!preset \|\| preset.value == null` → resolved | via `logNumber(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: the trimmed note, presetNote: preset.note })` | | |
-| `clearDay` | `async (tracker, date?)` | `!usesDayRkey` → return; connected → return (silent) | remove the date's entry; `_counterState.delete(uri::d)` | delete `entry/<dayRkey>` (space = `spaceOf(tracker)`) | |
+| `clearDay` | `async (tracker, date?, { own? }) → the entries deleted` (web D-59) | `!usesDayRkey` → `[]`; connected → `[]` (silent) | remove every entry of the date, those a log of this day replaced in view since the load included; `_counterState.delete(uri::d)` | delete `entry/<dayRkey>` and each other's rkey (space = `spaceOf(tracker)`) | `own: true`: only `entry/<dayRkey>`, and the others are back in view |
 | `editDay` | `async (tracker, date, value, opts = { note? }) → {ok}` | `!usesDayRkey` → `{ok:false}`; connected → toast + `{ok:false}`; guardrail (with the tracker, as `logNumber`'s). NO archived check on a day that has an entry; a day with none is a log, refused as `logNumber` refuses it (00 C-304) | upsert | put day rkey | no auto-share |
 | `tapToggle` | `(tracker, entries, opts = { note? })` | | `today = todayValueScaled(entries) \|\| 0`; `haptic(today >= 1 ? 'light' : 'medium')`; `today >= 1 ? clearDay(tracker) : logNumber(tracker, 1, { note })` | | |
 | `untapToggle` | `(tracker, entries)` | | `clearDay(tracker)` | | |
@@ -981,8 +981,8 @@ ones are P8.4 and P8.6) returns before any `set()`, `persist()`,
 | `{ folder: null, created: [] }` | `seedArea` |
 | `{ ok: false, written: [], skipped: [], routes: 'none' }` | `importWorkouts` |
 | `null` | `startClock`, `createTracker`, `createFolder`, `createArea`, `restoreArea`, `createChallenge`, `joinChallenge`, `joinChallengeByClone`, `postComment`, `createDashboard`, `createWidget`, `updateWidget` |
-| `[]` | `seedOnboarding` |
-| `undefined` | `clearDay`, `deleteTimeEntry`, `deleteListEntry`, `deleteRow`, `deleteGameSession` (= `cancelGameSession`), `restoreEntry`, `updateTracker`, `deleteTracker`, `updateFolder`, `deleteFolder`, `updateChallenge`, `deleteChallenge`, `leaveChallenge`, `followUser`, `unfollowUser`, `unlikeSubject`, `blockUser`, `unblockUser`, `updateDashboard`, `deleteDashboard`, `deleteWidget` |
+| `[]` | `seedOnboarding`, `clearDay` (web D-59) |
+| `undefined` | `deleteTimeEntry`, `deleteListEntry`, `deleteRow`, `deleteGameSession` (= `cancelGameSession`), `restoreEntry`, `updateTracker`, `deleteTracker`, `updateFolder`, `deleteFolder`, `updateChallenge`, `deleteChallenge`, `leaveChallenge`, `followUser`, `unfollowUser`, `unlikeSubject`, `blockUser`, `unblockUser`, `updateDashboard`, `deleteDashboard`, `deleteWidget` |
 
 The rest refuse signed out without a guard of their own:
 
@@ -4662,7 +4662,7 @@ public final class TrackerStore {
   // ---- number ----
   @discardableResult public func logNumber(_ t: RepoRecord, value: Int64, op: CounterOp = .set, date: String? = nil, note: String? = nil, presetNote: String? = nil, at: Date? = nil) -> OkResult
   @discardableResult public func applyPreset(_ t: RepoRecord, preset: JSONObject?, note: String? = nil) -> OkResult?
-  public func clearDay(_ t: RepoRecord, date: String? = nil)
+  @discardableResult public func clearDay(_ t: RepoRecord, date: String? = nil, own: Bool = false) -> [RepoRecord]   // what it deleted (web D-59)
   @discardableResult public func editDay(_ t: RepoRecord, date: String, value: Int64, note: String?? = .none) -> OkResult   // .none = leave, .some("") = clear
   @discardableResult public func tapToggle(_ t: RepoRecord, entries: [RepoRecord], note: String? = nil) -> OkResult?
   public func untapToggle(_ t: RepoRecord, entries: [RepoRecord])
@@ -6613,8 +6613,8 @@ nothing is toasted, and `status` stays `idle`.
 |---|---|
 | `logNumber(run, 5)`, `stepCounter(run, 1)`, `tapToggle(run, [])`, `addListEntry(garden, text: "Planted garlic")`, `toggleMilestone(reno, "m1")`, `addMilestone(reno, "Tile")`, `likeSubject(…)`, `saveProfile(displayName)` | `{ ok: false }` |
 | `startClock(reading)`, `stopClock()`, `createTracker(.number, …)`, `copyTracker(.number, …)`, `postComment(…)`, `joinChallenge(…)`, `createWidget(…)`, `updateWidget(…)`, `createCheckin(name: "Evening")`, `startOccurrence("evening")` | `nil` |
-| `seedOnboarding([water])` | `[]` |
-| `clearDay(run)`, `updateTracker(run, name)`, `followUser("did:plc:mira")`, `savePreferences(theme)` | nothing (`Void`) |
+| `seedOnboarding([water])`, `clearDay(run)` | `[]` |
+| `updateTracker(run, name)`, `followUser("did:plc:mira")`, `savePreferences(theme)` | nothing (`Void`) |
 | `recordReferral("did:plc:mira")` | `{ ok: false, reason: .signedOut }` |
 | `setAreaMembers(body, [])`, `toggleFolderMember(body, x)` (P8.4) | `{ ok: false, refused: [] }` |
 | `createArea(name: "X")`, `restoreArea({ folder: body, part: nil })` | `nil` |

@@ -673,6 +673,23 @@ ran there, and the app's files and its tests (`DeepLink.swift`,
 the check-in grouping now open `?group=checkin`, so each keeps the screen it
 was written against; `testAreas` opens a plain `/trackers`.
 
+**A friend's card is one sitting (2027-01-01; web D-59, plan Phase 33, web
+spec §10.67).** Carried the same day, with no ruling of its own: the app does
+what the web does. A card of what no check-in asked for closes after 15 quiet
+minutes, measured from its earliest entry, where it was an hour from its
+newest (`FriendsFeed.sessionGapMin`, 06 §1.9 and §2.3); a tracker logged more
+than once on a card has a line for each log with its time, and its chip the
+total or the bare name (`cardWords`); a yes or no said twice, same day and
+note, is one item (`foldRepeats`); and `clearDay` deletes every record of a
+day, whichever app wrote it, and gives them back for Undo (02 §2.11, 05's
+`deleteEntry`), or only this app's with `own: true`, which a check-in's Undo
+asks (11, `CheckinFlowEngine`). `ActivityPage` keeps the card it was opened
+from whole (`gapMin: .infinity`). The exporters read nothing of it; the
+harness gained the variant `sittings`, so `export-trackerkit-data.mjs` wrote
+`fixture-sittings.json` and named it in the two lists. The Swift
+was edited on Linux: the package's suite ran there, no view changed, and the
+app was only parsed (`swiftc -frontend -parse`), not built, run or seen.
+
 **Who can see a check-in, on first run's last step (2027-01-01; web spec §6
 "First run, who can see a check-in", §10.48).** Carried but for the
 check-in's own row (C-321, I-153). The owner sent a phone shot of the web's
@@ -883,7 +900,25 @@ comment changed (`FirstRunBar.swift`, where it named `useSyncFit.js`), and
 the file was only parsed: the session was on Linux and built nothing of the
 app.
 
-**“Not in a check-in” alone has no heading (2027-01-01; web spec §10.67,
+**Finding people asks an index of every account first (2027-01-01; the
+owner's ask, web data-map §3.7).** Carried the same day (03 §1.2, §2.8.5 and
+§3.8). Every search for a person by name or handle, the sign-in's field
+included, asked Bluesky's public AppView alone; it now asks
+`https://typeahead.waow.tech`, a community-run index that answers the same
+method, and Bluesky where that fails, hasn't answered in two seconds or finds
+nobody. One that failed is left alone for a minute. `onError` hears a search
+only when neither answered. An AppView chosen on the device is still the only
+one asked. In Swift: `HostSettings.peopleSearch` and `peopleSearchHosts()`,
+`PublicAppView.get`'s `at:` and `timeout:`, and `BskyService`, which keeps
+the minute, so it is made once (`AppServices`). Two things are the app's own:
+a search whose task was cancelled leaves nobody alone, since SwiftUI cancels
+one at each letter typed; and the app names itself to neither host (the
+index's docs ask native apps for an `X-Client` header, which the app doesn't
+send until the owner says so). No words changed ("People on Bluesky", "No one
+on Bluesky matches “x”."). The policy has a line for it, under January 3, the date the
+day's other changes had given it (`Terms.policyDate`, `terms.json`).
+
+**“Not in a check-in” alone has no heading (2027-01-01; web spec §10.68,
 plan P28.4).** The owner, from a phone shot of the web's board grouped by
 check-in with every tracker under that one heading, asked whether it needs
 one. On the web `boardGroups.js#checkinGroups` titles the trackers no
@@ -896,7 +931,7 @@ with no heading (12 §1.3; accessibility label `Your trackers`). No exporter
 reads `checkinGroups`, so none wrote anything; `BoardGroupsTests` has the
 case (`theRestAloneIsUntitled`). The Swift was edited on Linux, where the
 package's suite ran; no file of the app changed. The same web change made a
-screen's file that failed once be asked for again (web spec §10.68,
+screen's file that failed once be asked for again (web spec §10.69,
 `utils/chunkFiles.js`): that is the web's build and its loader, and the app
 has neither.
 
@@ -3933,7 +3968,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-320 | Which grouping Trackers opens in (web D-53, 2027-01-01): on the web the list and the board are by area unless the address says `?group=checkin`, and the choice is a word on the address that nothing else keeps | `TrackersViewState.Grouping.start` is **by area** (`.folder`): a new scene, another account, a stored word the app doesn't know, `openList()`, `openBoard(key:)` and an address that names no grouping. `Grouping(address:)` and `query` are the web's `groupFrom` and `groupQuery`: only `checkin` is by check-in, `?group=folder` and any other value are by area, and the default writes nothing. Group by lists `Grouping.choices`, Area first, in the web's words (`Area`, `Check-in`; in the toolbar `Grouped by area`, `Grouped by check-in`). **A scene still keeps the grouping it last showed** (`trackers.group`, 12 §1.3), as it keeps its view (C-307): the select is state here and not an address, so someone who picks By check-in keeps it, and an address still goes over what was kept. Owner 12 (§1.2, §1.3). (`TrackersViewStateTests` over `Fixtures/trackers-grouping.json`; `DeepLinkTests`, `AppRouterTests`, `TrackersViewModelTests`, which were only parsed) | the same first sight on both apps; a native scene keeps its state |
 | C-321 | The line about what others see of check-ins on first run's last step, and Books' reason (web spec §10.48, 2027-01-01; 11 §9.3): the web says the line in the words of the check-ins the step makes, some of which may be private there (`checkinsLine` over `listPrivacyLine`), and 11 said it "when either is on" | **`FirstRun.checkinsLine(plan)` is `CheckinSetup.privacyLine` while the plan has a check-in, and nothing with none**: the app's check-ins are all public (I-148), so the web's other two answers (nothing when every one is private, the public ones alone when mixed) can't arise, and the fixture's rows, made without `privateOk`, hold exactly these two. **`FirstRun.libraryLockLine(ideas, spaces:)` is the web's**, under the rows and before How far back. No row for the check-in itself (I-153). Owners 05, 11. (`AppSuggestionsTests.whoJoinsWhat`, `whyNoPrivateSpace`) | a line about check-ins is said only where one is made |
 | C-322 | Someone who has what supporters have and doesn't pay (web D-55, 2027-01-01): the status answers `source` and `sources` with `anisota` (an Anisota membership) or `grant` (given by an admin), which 24 §8.3 read as support on the web | The Support sheet is state `web` with no reading and no action, its description the web's `thanksWords`, word for word (`SupportWords.thanks(_:)`), and Settings' row reads `Anisota member` or `Full access`, as the web's; where Stripe, Patreon or Apple counts too, that one is named, as before. `SupportReading.via` keeps which it is (only those two words), so once it has ended `LimitsWords.without` says `Your Anisota membership has ended.` or `Your full access has ended.` where it said `Your support has ended.` (`limits.json`). No plan is offered to either, as to any supporter. Their badge, limits and 30 days are any supporter's. |
-| C-323 | The heading over the trackers no check-in asks (web spec §10.67, 2027-01-01; 12 §1.3): the web's `checkinGroups` titled them `Not in a check-in` whenever there were check-ins, and 05 §`checkinGroups` quotes that line | **`BoardGroups.checkinGroups` titles that group only under another group**: where it is the one group (check-ins that ask no live tracker) its `title` is `nil`, as with no check-ins, and the list and the board draw it with no heading. Owner 05 (the algorithm), 12 (§1.3). (`BoardGroupsTests.theRestAloneIsUntitled`) | a heading over everything says nothing; the web's rule, and Home's list already had it |
+| C-323 | The heading over the trackers no check-in asks (web spec §10.68, 2027-01-01; 12 §1.3): the web's `checkinGroups` titled them `Not in a check-in` whenever there were check-ins, and 05 §`checkinGroups` quotes that line | **`BoardGroups.checkinGroups` titles that group only under another group**: where it is the one group (check-ins that ask no live tracker) its `title` is `nil`, as with no check-ins, and the list and the board draw it with no heading. Owner 05 (the algorithm), 12 (§1.3). (`BoardGroupsTests.theRestAloneIsUntitled`) | a heading over everything says nothing; the web's rule, and Home's list already had it |
 
 ---
 
@@ -5549,11 +5584,11 @@ I-160**, under "The consistency pass's Low findings" at the end.
 
 ## Review notes
 
-**“Not in a check-in” alone has no heading (2027-01-01; web spec §10.67).**
+**“Not in a check-in” alone has no heading (2027-01-01; web spec §10.68).**
 The front matter says what the web changed and what was carried. §7: C-323
 new; no owner question. 05's `checkinGroups` and 12 §1.3 say the rule where
 they quote the web. `export-trackerkit-data.mjs` was run and wrote nothing
-(143 files): no exporter reads `checkinGroups`. The package's suite was run
+(144 files): no exporter reads `checkinGroups`. The package's suite was run
 on Linux; no file of the app changed. The next free numbers are 324 for a
 ruling and 161 for an owner question.
 

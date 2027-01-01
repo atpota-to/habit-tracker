@@ -14,11 +14,15 @@ public struct PublicAppView: Sendable {
         self.transport = transport
     }
 
-    /// GET `<appView>/xrpc/<method>?<params>`. `json` is nil when the body
+    /// Whom a search for people asks, in order.
+    var peopleSearchHosts: [String] { hosts.peopleSearchHosts() }
+
+    /// GET `<appView>/xrpc/<method>?<params>`, or the same of `base`. `json` is nil when the body
     /// isn't JSON (where the JS `res.json()` throws): with a 2xx status that
     /// is a failed read, never an empty one. Throws only without a response.
-    @concurrent public func get(_ method: String, _ params: QueryItems) async throws -> (status: Int, json: JSONValue?) {
-        try await read(hosts.xrpcURL(method, params))
+    @concurrent public func get(_ method: String, _ params: QueryItems, at base: String? = nil,
+                                timeout: TimeInterval? = nil) async throws -> (status: Int, json: JSONValue?) {
+        try await read(hosts.xrpcURL(method, params, at: base), timeout: timeout)
     }
 
     /// GET `app.bsky.actor.getProfiles` with its query already written
@@ -33,8 +37,8 @@ public struct PublicAppView: Sendable {
         actors.map { "actors=" + URIComponent.encode($0) }.joined(separator: "&")
     }
 
-    private func read(_ url: URL) async throws -> (status: Int, json: JSONValue?) {
-        let response = try await transport.send(HTTPRequest(method: .GET, url: url))
+    private func read(_ url: URL, timeout: TimeInterval? = nil) async throws -> (status: Int, json: JSONValue?) {
+        let response = try await transport.send(HTTPRequest(method: .GET, url: url, timeout: timeout))
         return (response.status, (try? response.json())?.foreign)
     }
 }

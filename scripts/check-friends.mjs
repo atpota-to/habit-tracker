@@ -286,7 +286,7 @@ const jonasMorning = [
 ]
 const cards = F.clusterItems([...miraEvening, ...jonasMorning, ...miraMorning])
 
-check('a person within the hour is one card (D11 Mira, 20:12)', () => {
+check('a person’s sitting is one card (D11 Mira, 20:12)', () => {
   eq(cards.length, 3)
   const m = cards[0]
   eq(m.actorDid, mira.did)
@@ -311,7 +311,7 @@ check('a card of automatic figures says its day, never a clock', () => {
   const noon = new Date('2026-10-18T12:00:00.000Z')
   eq(meta(songs('2026-10-18', { startedAt: noon.toISOString() })), `Songs · ${F.whenWords(noon.getTime(), NOW)}`, 'what started then did')
   // Beside something logged: the time that was, in the place it says.
-  const at = noon.getTime() - 20 * 60000
+  const at = noon.getTime() - 10 * 60000
   const water = row(mira, { name: 'Water', color: 'slate', inputMethod: 'counter', value: 8, at: new Date(at).toISOString() })
   const both = F.clusterItems([songs('2026-10-18'), water])
   eq(both.length, 1)
@@ -454,13 +454,84 @@ check('across midnight is two cards', () => {
   eq(F.clusterItems(late).length, 2)
 })
 
-check('two sessions of one timer on a card add up', () => {
-  const two = F.clusterItems([
-    row(jonas, { name: 'Guitar', color: 'plum', substrate: 'time', inputMethod: 'clock', value: 1200, at: '2026-10-18T18:00:00', trackerUri: 'at://j/time/g' }),
-    row(jonas, { name: 'Guitar', color: 'plum', substrate: 'time', inputMethod: 'clock', value: 1500, at: '2026-10-18T18:40:00', trackerUri: 'at://j/time/g' }),
-  ])
-  eq(two.length, 1)
-  eq(F.cardWords(two[0], NOW).chips.map((c) => c.text), ['Guitar 45m'])
+/* ---- a sitting, and what is on it (D-59) ---- */
+
+const at18 = (hm) => `2026-10-18T${hm}:00`
+const guitar = (hm, minutes, extra = {}) => row(jonas, { name: 'Guitar', color: 'plum', substrate: 'time', inputMethod: 'clock', value: minutes * 60, at: at18(hm), trackerUri: 'at://j/time/g', ...extra })
+const reads = (hm, extra = {}) => row(jonas, { name: 'Reading', color: 'mustard', inputMethod: 'toggle', value: 1, note: 'Light Bringer', at: at18(hm), trackerUri: 'at://j/number/r', ...extra })
+const lines = (card) => F.cardWords(card, NOW).notes.map((n) => `On ${n.tracker} ${n.text}`)
+const chipsOf = (card) => F.cardWords(card, NOW).chips.map((c) => c.text)
+
+check('a sitting ends after 15 quiet minutes', () => {
+  const water = (hm) => row(jonas, { name: 'Water', color: 'slate', inputMethod: 'counter', value: 2, at: at18(hm), trackerUri: `at://j/number/w${hm}` })
+  const names = (items) => F.clusterItems(items).map((c) => c.items.map((i) => i.createdAt.slice(11, 16)))
+  eq(names([water('10:00'), water('10:15')]), [['10:00', '10:15']], 'at 15 minutes it is the same one')
+  eq(names([water('10:00'), water('10:16')]), [['10:16'], ['10:00']], 'past it, a card of its own')
+  eq(names([water('10:00'), water('10:12'), water('10:24'), water('10:36')]), [['10:00', '10:12', '10:24', '10:36']], 'each from the one before, however long it goes on')
+  // Something newer never takes an older card apart.
+  const two = [water('10:00'), water('10:14')]
+  const before = F.clusterItems(two)
+  const after = F.clusterItems([...two, water('10:40')])
+  eq(after.length, 2)
+  eq([after[1].id, after[1].items.length], [before[0].id, 2])
+  // A card's own entries, handed to its page: one card, whenever they were logged.
+  eq(F.clusterItems([water('10:00'), water('13:00'), { ...water('10:00'), createdAt: '2026-10-19T00:05:00' }], { gapMin: Infinity }).length, 1)
+})
+
+check('a tracker logged more than once in a sitting: a line for each, with its time', () => {
+  const [two] = F.clusterItems([guitar('18:00', 20, { note: 'Scales' }), guitar('18:12', 25)])
+  eq(chipsOf(two), ['Guitar 45m'], 'one chip, and sessions add up')
+  eq(lines(two), ['On Guitar 18:00 · 20m · Scales', 'On Guitar 18:12 · 25m'], 'one with nothing written on it too')
+  // Beside something logged once, which keeps the line it had, in the order they came.
+  const walk = row(jonas, { name: 'Walk', color: 'moss', inputMethod: 'toggle', value: 1, note: 'Round the park', at: at18('18:05') })
+  const [both] = F.clusterItems([guitar('18:00', 20), guitar('18:12', 25), walk])
+  eq(chipsOf(both), ['Guitar 45m', 'Walk'])
+  eq(lines(both), ['On Guitar 18:00 · 20m', 'On Walk Round the park', 'On Guitar 18:12 · 25m'])
+  eq(lines(F.clusterItems([guitar('18:00', 20)])[0]), [], 'logged once with no note: the chip alone')
+  // Nothing to add up: the chip is the name, and each line its own reading.
+  const bed = (hm, choice, note = '') => row(jonas, { name: 'Garden', color: 'moss', substrate: 'list', value: 1, choice, note, at: at18(hm), trackerUri: 'at://j/list/b' })
+  const [garden] = F.clusterItems([bed('09:00', 'Weeded'), bed('09:10', 'Watered', 'Beans')])
+  eq(chipsOf(garden), ['Garden'])
+  eq(lines(garden), ['On Garden 09:00 · Weeded', 'On Garden 09:10 · Watered · Beans'])
+  eq(chipsOf(F.clusterItems([bed('09:00', 'Weeded')])[0]), ['Garden Weeded'])
+  // Rows answered together: the same minute on every line would say nothing.
+  const schema = [{ key: 'exercise', label: 'Exercise', type: 'text' }, { key: 'sets', label: 'Sets', type: 'number' }]
+  const lift = (sec, exercise) => row(jonas, { name: 'Strength', color: 'plum', substrate: 'dataset', fieldSchema: schema, fields: [{ key: 'exercise', text: exercise }, { key: 'sets', value: 5 }], at: `2026-10-18T19:00:${sec}`, trackerUri: 'at://j/dataset/s' })
+  eq(lines(F.clusterItems([lift('01', 'Squat'), lift('02', 'Bench')])[0]), ['On Strength Squat · 5', 'On Strength Bench · 5'])
+  eq(lines(F.clusterItems([lift('01', 'Squat'), { ...lift('02', 'Bench'), createdAt: at18('19:08') }])[0]), ['On Strength 19:00 · Squat · 5', 'On Strength 19:08 · Bench · 5'])
+})
+
+check('a yes or no said twice shows once, at its first time', () => {
+  // The case it came from: ticked here, then again by another app 18 minutes later.
+  const first = reads('13:43')
+  const [card, ...more] = F.clusterItems([reads('14:01'), first])
+  eq(more.length, 0)
+  eq(card.items.map((i) => i.uri), [first.uri])
+  eq(F.cardWords(card, NOW), { meta: 'Reading · 13:43', chips: [{ id: first.id, text: 'Reading', color: 'mustard' }], notes: [{ id: `${first.id}-note`, tracker: 'Reading', color: 'mustard', text: 'Light Bringer' }], shown: true })
+  // Anything that says more stands: other words, another day, another tracker, another person.
+  eq(lines(F.clusterItems([first, reads('13:50', { note: 'Dark Age' })])[0]), ['On Reading 13:43 · Light Bringer', 'On Reading 13:50 · Dark Age'])
+  eq(F.clusterItems([first, { ...reads('00:10'), date: '2026-10-17' }]).length, 2)
+  eq(F.clusterItems([first, reads('13:44', { trackerUri: 'at://j/number/other' })])[0].items.length, 2)
+  eq(F.clusterItems([first, { ...reads('13:44'), actorDid: mira.did }]).length, 2)
+  // Only a yes: a miss is not a tick said again, and a count or a session may be two.
+  eq(F.cardWords(F.clusterItems([reads('13:40', { value: 0 }), first])[0], NOW).meta, 'Reading · 13:43')
+  eq(F.clusterItems([guitar('18:00', 20), guitar('18:10', 20)])[0].items.length, 2)
+  const glass = (hm) => reads(hm, { name: 'Water', inputMethod: 'counter', note: '' })
+  eq(F.clusterItems([glass('13:40'), glass('13:42')])[0].items.length, 2)
+})
+
+check('of a yes said twice, the one a check-in asked for stands, then the one already shown', () => {
+  const script = reads('07:00')
+  const answer = reads('07:40')
+  const morning = { key: 'morning-2026-10-18-1', name: 'Morning check-in', at: at18('07:42') }
+  const occ = (i) => (i.uri === answer.uri ? morning : null)
+  const [card, ...more] = F.clusterItems([script, answer], { occurrenceOf: occ })
+  eq(more.length, 0)
+  eq([F.cardWords(card, NOW).meta, card.lead.uri], ['Morning check-in · 07:42', answer.uri])
+  // Show older brings the first one under a card already up: it stays as it was.
+  const up = F.clusterItems([answer])[0]
+  const still = F.clusterItems([answer, script], { leads: new Set([up.lead.uri]) })
+  eq([still.length, still[0].id, still[0].at], [1, up.id, up.at])
 })
 
 /* ---- the gate ---- */
@@ -1711,13 +1782,13 @@ check('routes: a card draws the first routed item (the lead first, then the newe
     // The lead first, then the newest.
     const other = { ...routed('public'), uri: `at://${ME}/${TRACKER_COLLECTIONS.dataset}/run2`, value: { ...routed('public').value, name: 'Trail runs', color: 'moss' } }
     const lead = own('3kwrr00000030', '2026-10-18T07:00:00')
-    const later = own('3kwrr00000031', '2026-10-18T07:20:00', PUBLIC_ROUTE, other)
+    const later = own('3kwrr00000031', '2026-10-18T07:12:00', PUBLIC_ROUTE, other)
     const [two] = F.clusterItems([lead, later])
     ok(two.lead === lead, 'the earliest is the lead')
     eq(F.cardWords(two, NOW).route.color, 'brick', 'the lead\'s route')
     const plainLead = own('3kwrr00000032', '2026-10-18T07:00:00', null)
     const mid = own('3kwrr00000033', '2026-10-18T07:10:00', PUBLIC_ROUTE, other)
-    const newest = { ...own('3kwrr00000034', '2026-10-18T07:30:00'), color: 'plum' }
+    const newest = { ...own('3kwrr00000034', '2026-10-18T07:20:00'), color: 'plum' }
     const [three] = F.clusterItems([plainLead, mid, newest])
     eq(F.cardWords(three, NOW).route.color, 'plum', 'no route on the lead: the newest that has one')
     // Someone else's row off the AppView: its distance only when public.
