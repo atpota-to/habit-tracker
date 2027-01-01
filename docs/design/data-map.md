@@ -2352,6 +2352,12 @@ with the legacy CSS.
   can't install the build it belongs to until it runs out. Everything else,
   `/app.js`, `index.html` and `sw.js` with it, is checked with the server
   every time.
+- The landing's files are asked for beside the entry instead of after it:
+  the build writes their names into `index.html` with a line that adds them
+  as `modulepreload` links (`vite.config.js`, `landingAhead`), only at `/`, on
+  a device with no session known (`tracker-had-session`) and not on the way
+  back from signing in. `scripts/check-build.mjs` runs that line and holds the
+  list to what the landing imports.
 - The launch update gate (`utils/updateGate.js`, started in `main.jsx`): on
   a cold open the worker serves the last build this device saw, so the gate
   forces `registration.update()` beside the session check, and AppRoot keeps

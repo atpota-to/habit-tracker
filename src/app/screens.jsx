@@ -3,10 +3,11 @@
 // inside that route (the route table's errorElement), and the shell around
 // it keeps working. `Lazy` wraps one in a Suspense boundary whose fallback is
 // the loading screen (data-screen="loading"); `preloadScreen(name)` fetches
-// a flow's next screen ahead of time, and `preloadScreens()` all of them
-// once the browser is idle after boot. A screen whose code is here draws at
-// once, with no loading frame, so a page transition (app/viewTransitions.js)
-// draws the screen itself; `screenReady` says whether it is.
+// a flow's next screen ahead of time, and `preloadScreens()` the ones that
+// may be opened next, a few at a time, once the first screen is here. A
+// screen whose code is here draws at once, with no loading frame, so a page
+// transition (app/viewTransitions.js) draws the screen itself; `screenReady`
+// says whether it is.
 import { Suspense, lazy } from 'react'
 import BootScreen from './BootScreen.jsx'
 
@@ -44,6 +45,7 @@ const LOADERS = {
   AcceptTerms: () => import('../screens/terms/AcceptTerms.jsx'),
   SignIn: () => import('../screens/auth/SignIn.jsx'),
   CreateAccount: () => import('../screens/auth/CreateAccount.jsx'),
+  Landing: () => import('../screens/landing/Landing.jsx'),
   Privacy: () => import('../screens/legal/Privacy.jsx'),
   Terms: () => import('../screens/legal/Terms.jsx'),
   Contact: () => import('../screens/legal/Contact.jsx'),
@@ -97,21 +99,56 @@ export function preloadScreen(name) {
   if (LOADERS[name]) loadScreen(name).catch(() => {})
 }
 
-let preloading = false
+// Ahead of time, and a few at a time: a screen someone opens meanwhile, or
+// what the page reads, never waits behind all the others on a slow line.
+const AT_ONCE = 3
+const waiting = []
+const taken = new Set()
+let loading = 0
+
+// Safari has no requestIdleCallback: a moment after the last one instead.
+const whenIdle = (cb) => (window.requestIdleCallback ? window.requestIdleCallback(cb, { timeout: 1500 }) : setTimeout(cb, 100))
 
 /**
- * Every screen's chunk, together, at the first moment the browser is idle
- * after boot, once per visit (an installed app reads them from the service
- * worker's precache). Not while offline: a chunk that fails to load now could
- * fail again later.
+ * Load these screens' chunks (gate.js#screensAhead), nearest first, and with
+ * `rest` the others after them, the landing aside: only a visitor sees that.
+ * Called once the screen now drawn has its own code (AppRoot), and again with
+ * more as the address changes; each screen is loaded once. An installed app
+ * reads them from the service worker's precache. Not while offline, where a
+ * chunk that fails to load now could fail again later: it goes on once the
+ * device is back. A chunk that doesn't come is left for the screen to meet.
  */
-export function preloadScreens() {
-  if (preloading || typeof window === 'undefined' || navigator.onLine === false) return
-  preloading = true
-  const idle = window.requestIdleCallback ? (cb) => window.requestIdleCallback(cb, { timeout: 1500 }) : (cb) => setTimeout(cb, 300)
-  idle(() => {
-    for (const name of Object.keys(LOADERS)) if (!modules[name]) loadScreen(name).catch(() => {})
-  })
+export function preloadScreens(names, { rest = false } = {}) {
+  if (typeof window === 'undefined') return
+  for (const name of rest ? [...names, ...Object.keys(LOADERS).filter((k) => k !== 'Landing')] : names) {
+    if (!LOADERS[name] || taken.has(name)) continue
+    taken.add(name)
+    waiting.push(name)
+  }
+  loadWaiting()
+}
+
+function loadWaiting() {
+  if (!waiting.length) return
+  if (navigator.onLine === false) {
+    window.addEventListener('online', loadWaiting, { once: true })
+    return
+  }
+  while (loading < AT_ONCE && waiting.length) {
+    const name = waiting.shift()
+    if (modules[name]) continue
+    loading += 1
+    const next = () => {
+      loading -= 1
+      loadWaiting()
+    }
+    whenIdle(() => {
+      if (navigator.onLine === false) {
+        waiting.unshift(name)
+        next()
+      } else loadScreen(name).then(next, next)
+    })
+  }
 }
 
 /** `shape`: BootScreen's, when the address doesn't say (first run's own). */

@@ -12,6 +12,9 @@
 //                     other; and every file the service worker takes as fixed
 //                     has its hash in its name, so a change always reaches
 //                     the people who have the app
+//                     And the line it writes into index.html: the landing's
+//                     own files, asked for at / with nobody signed in and
+//                     nowhere else
 //   versionService.js getVersionInfo reads the commit and the time out of the
 //                     page that build wrote
 //   skip-build.sh     through vercel.json's ignoreCommand as Vercel runs it,
@@ -191,6 +194,43 @@ await group('a build', () => {
   ok(/^[0-9a-f]{32}$/.test(one.precache.get('app.js') || ''), `app.js has a revision of its own: ${one.precache.get('app.js')}`)
   const asked = [...one.page.matchAll(/(?:src|href)="\/([^"]+\.(?:js|css|svg|png))"/g)].map((m) => m[1]).filter((f) => f !== 'registerSW.js')
   ok(asked.includes('app.js') && asked.every((f) => one.precache.has(f)), `what the page asks for is in the precache: ${asked}`)
+})
+
+await group('the landing’s files, asked for by the page', () => {
+  // What the landing needs, read off the built files: the imports at the top
+  // of each, and the styles the entry names beside it.
+  const js = new Set()
+  const visit = (f) => {
+    if (f === 'app.js' || js.has(f)) return
+    js.add(f)
+    for (const m of readFileSync(path.join(one.dir, f), 'utf8').matchAll(/(?:^|;|\})import(?:[^"'();]*from)?["'](\.{1,2}\/[^"']+)["']/g)) visit(path.join(path.dirname(f), m[1]))
+  }
+  const landing = [...one.files.keys()].find((f) => /^assets\/Landing-[\w-]{8}\.js$/.test(f))
+  visit(landing)
+  const scripts = [...one.page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1])
+  const line = scripts.find((x) => x.includes('modulepreload'))
+  ok(line && !one.page.includes('landing-ahead-->'), 'the line is there, in its place')
+  ok(one.page.indexOf(line) < one.page.indexOf('rel="stylesheet"') && one.page.indexOf('<meta charset') < 1000, 'above the stylesheet, and under the charset')
+  /** The links it puts in the page, as [rel, as, href]. */
+  const links = (address, stored = {}) => {
+    const added = []
+    const { pathname, search } = new URL(address, 'https://app.example')
+    const localStorage = { getItem: (k) => (stored === null ? (() => { throw new Error('no storage') })() : (stored[k] ?? null)) }
+    const document = { createElement: () => ({}), head: { appendChild: (l) => added.push(l) } }
+    new Function('location', 'localStorage', 'document', line)({ pathname, search }, localStorage, document)
+    return added
+  }
+  const asked = links('/')
+  const of = (rel) => asked.filter((l) => l.rel === rel).map((l) => l.href.slice(1))
+  ok(js.size > 3 && of('modulepreload').sort().join() === [...js].sort().join(), `each script it needs and no other: ${of('modulepreload').length} of ${js.size}`)
+  const css = of('preload')
+  ok(css.some((f) => /^assets\/Landing-/.test(f)) && css.every((f) => f.endsWith('.css')) && asked.filter((l) => l.rel === 'preload').every((l) => l.as === 'style'), `and its styles: ${css.length}`)
+  ok(asked.length === js.size + css.length && asked.every((l) => l.crossOrigin === '' && one.precache.has(l.href.slice(1))), 'as Vite asks for them itself, and every one is in the build')
+  ok(links('/?ref=mira.example').length === asked.length, 'with a shared link’s ?ref= too')
+  for (const a of ['/sign-in', '/trackers', '/profile/mira.example', '/privacy', '/check-in/evening', '/?signin=n&session=s&did=did:plc:x', '/?session=s']) ok(!links(a).length, `nothing at ${a}`)
+  const hint = read('src/hooks/useAuth.js').match(/const SESSION_HINT = '([^']+)'/)?.[1]
+  ok(!!hint && !links('/', { [hint]: '1' }).length, `nothing on a device that had a session (${hint})`)
+  ok(!links('/', null).length, 'nor, and no error, where storage is refused')
 })
 
 const two = await make('two', { commit: '2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' })

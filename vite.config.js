@@ -45,6 +45,43 @@ function appWords() {
   }
 }
 
+// The landing's code is a file of its own, which the browser only hears of once
+// the entry has come and run. So the build writes the landing's files into the
+// page with a line that asks for them beside the entry, where the landing is
+// what will be drawn: at /, on a device no session is known on
+// (hooks/useAuth.js's SESSION_HINT, which decides nothing but how loading
+// looks), and not on the way back from signing in. Every other address and
+// everyone signed in gets nothing from it. Vite finds the links in the page
+// when the landing is imported, and adds none of its own.
+const LANDING = 'src/screens/landing/Landing.jsx'
+function landingAhead() {
+  return {
+    name: 'landing-ahead',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle }) {
+        const chunks = Object.values(bundle || {}).filter((f) => f.type === 'chunk')
+        const landing = chunks.find((f) => f.facadeModuleId?.endsWith(`/${LANDING}`))
+        if (!landing) throw new Error(`landing-ahead: ${LANDING} is not a file of its own in this build`)
+        const files = new Set()
+        const styles = new Set()
+        const visit = (chunk) => {
+          if (!chunk || chunk.isEntry || files.has(chunk.fileName)) return
+          files.add(chunk.fileName)
+          for (const css of chunk.viteMetadata?.importedCss || []) styles.add(css)
+          for (const name of chunk.imports) visit(bundle[name])
+        }
+        visit(landing)
+        const list = [...files, ...styles].map((f) => `/${f}`)
+        const script = `(function(){try{if(location.pathname!=='/'||/[?&]session=/.test(location.search)||localStorage.getItem('tracker-had-session')==='1')return;${JSON.stringify(list)}.forEach(function(f){var l=document.createElement('link');if(/css$/.test(f)){l.rel='preload';l.as='style'}else l.rel='modulepreload';l.crossOrigin='';l.href=f;document.head.appendChild(l)})}catch(e){}})();`
+        if (!html.includes('<!--landing-ahead-->')) throw new Error('landing-ahead: index.html has no place for it')
+        return html.replace('<!--landing-ahead-->', () => `<script>${script}</script>`)
+      },
+    },
+  }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   define: {
@@ -70,6 +107,7 @@ export default defineConfig({
   plugins: [
     react(),
     appWords(),
+    landingAhead(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],

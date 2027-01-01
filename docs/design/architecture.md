@@ -21,8 +21,9 @@ src/
                         onboarding | ready), and signedOutView: what a
                         signed-out address draws
     screens.jsx         every screen as a React.lazy chunk (S), the Suspense
-                        wrapper (Lazy), preloadScreen, preloadScreens (all,
-                        once idle after boot) and screenReady
+                        wrapper (Lazy), preloadScreen, preloadScreens (the
+                        ones gate.js#screensAhead names, a few at a time,
+                        once the first screen's code is here) and screenReady
     Shell.jsx           the four places: TabBar (phone) or Sidebar (desktop),
                         the outlet; signed out, PublicLayout instead
     PublicLayout.jsx    a public page's frame signed out (P6.19): the skip link,
@@ -590,9 +591,12 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   takes the attribute off when the router's transition ends (React Router's
   `UNSAFE_ViewTransitionContext`). A screen whose code isn't loaded yet
   would be captured as its loading frame, so a navigation to one changes at
-  once; `screens.jsx#preloadScreens` loads them all once the browser is idle
-  after boot, and a loaded screen's `lazy()` draws in the same render
-  (`screenReady`). A flow whose steps live in state (first run, Start
+  once; `screens.jsx#preloadScreens` loads the others ahead once the first
+  screen's own code is here (so they never share the line with it), three at
+  a time, the places first. Signed in that is every screen; a visitor gets
+  the ways in, the landing and the legal pages, and at a public page the
+  other public ones (`gate.js#screensAhead`). A loaded screen's `lazy()`
+  draws in the same render (`screenReady`). A flow whose steps live in state (first run, Start
   something together) moves them with `stepTransition(direction, update)`;
   the step's container carries `data-step`. The boot screen the launch
   update gate held gives way to the app through `revealTransition` (kind

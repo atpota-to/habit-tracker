@@ -49,7 +49,7 @@
 //    When the launch update gate held the boot screen, it stays a moment past
 //    the gate's phase and dissolves into the app (app/useBootReveal.js); the
 //    phase drawn, and on <html data-app>, is booting until then.
-import { lazy, useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom'
 import { hadSession, signingIn, useAuth } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
@@ -80,28 +80,21 @@ import Shell, { HELD } from './Shell.jsx'
 import FocusLayout from './FocusLayout.jsx'
 import BootScreen from './BootScreen.jsx'
 import { Lazy, S, preloadScreens, whenScreenReady } from './screens.jsx'
-import { bootChrome, flowBootShape, gatePhase, phaseHolds, signedOutView } from './gate.js'
+import { bootChrome, flowBootShape, gatePhase, phaseHolds, screensAhead, signedOutScreen } from './gate.js'
 import { flowOf, publicPageOf } from './nav.js'
 import { screenAtPath } from './viewTransitions.js'
 import { useBootReveal } from './useBootReveal.js'
 
-// The signed-out landing at / (P6.1): drawn by the gate, not a route.
-const loadLanding = () => import('../screens/landing/Landing.jsx')
-const Landing = lazy(loadLanding)
-
-// The code of the screen a phase draws first at this address, for the boot
+// The code of the screen a phase draws first at this address: for the boot
 // screen's reveal to wait on (so it dissolves into the screen, not its
-// loading frame).
+// loading frame), and for the other screens' code, which comes after it.
+// Never rejects.
 function screenCode(phase, pathname) {
   if (phase === 'onboarding') return whenScreenReady(S.FirstRun)
   if (phase === 'terms' && publicPageOf(pathname) !== 'legal') return whenScreenReady(S.AcceptTerms)
   if (phaseHolds(phase) && publicPageOf(pathname) !== 'legal') return whenScreenReady(S.DeletingAccount)
-  if (phase === 'signed-out') {
-    const view = signedOutView(pathname)
-    if (view === 'landing') return loadLanding()
-    if (view !== 'public') return whenScreenReady(view === 'create-account' ? S.CreateAccount : S.SignIn)
-  }
-  return whenScreenReady(screenAtPath(pathname))
+  const gates = phase === 'signed-out' && signedOutScreen(pathname)
+  return whenScreenReady(gates ? S[gates] : screenAtPath(pathname))
 }
 
 function Gate({ phase, auth, store, sync, deletion }) {
@@ -158,10 +151,8 @@ function Gate({ phase, auth, store, sync, deletion }) {
     // it); any other address (a deep link, /sign-in) the sign-in, which
     // returns there. While one of the three loads the page is plain: the
     // address's own shape would be the app's, signed in.
-    const view = signedOutView(pathname)
-    if (view === 'public') return <Outlet />
-    const screen = view === 'landing' ? Landing : view === 'create-account' ? S.CreateAccount : S.SignIn
-    return <Lazy screen={screen} bootShape="neutral" />
+    const screen = signedOutScreen(pathname)
+    return screen ? <Lazy screen={S[screen]} bootShape="neutral" /> : <Outlet />
   }
   if (phase === 'terms') {
     // The pages it asks about open, so they can be read, and lead back here.
@@ -212,12 +203,21 @@ export default function AppRoot() {
   // Check-in reminders (P6.3): kept in step on every page, and a pressed one routed in the app.
   useAppReminders({ held })
   useEffect(() => (held ? undefined : installKeyboard()), [held])
-  // Once the first screen is up the others load in the background, so a page
-  // transition draws the next screen, not its loading frame.
+  // Once the screen drawn has its own code, the ones that may be opened next
+  // load in the background, so a page transition draws the next screen, not
+  // its loading frame. Not before: they would share the line with it.
   const booted = phase !== 'booting'
   useEffect(() => {
-    if (booted) preloadScreens()
-  }, [booted])
+    if (!booted) return undefined
+    let here = true
+    screenCode(phase, pathname).then(() => {
+      const { names, rest } = screensAhead(phase, pathname)
+      if (here) preloadScreens(names, { rest })
+    })
+    return () => {
+      here = false
+    }
+  }, [booted, phase, pathname])
   // Once the app is drawn a late update waits for versionService, which
   // never reloads over a flow, first run or a draft. Before the paint, so
   // words a reload carried (updateGate.js) never show in the app (a reveal

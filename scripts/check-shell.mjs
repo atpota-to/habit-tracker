@@ -8,7 +8,13 @@
 //                     goBack (a cold Back's parent is still the visit's first
 //                     page; hooks/useYouBack.js#backParent reads the same)
 //   app/gate.js       gatePhase, flowBootShape, bootChrome, signedOutView,
-//                     drawnPhase (the boot screen held for its reveal)
+//                     signedOutScreen, screensAhead (what loads once the
+//                     first screen is here), drawnPhase (the boot screen held
+//                     for its reveal)
+//   app/screens.jsx   preloadScreens over made-up screens: a few at a time and
+//                     nearest first, nothing offline, a chunk that doesn't
+//                     come; and which moves app/viewTransitions.js draws for a
+//                     visitor (the landing is at /, not Home)
 //   app/pageTransition.js  transitionFor: which way a route change moves (a
 //                     push, back, another place, into or out of a flow, a
 //                     step), and the routes that are one screen
@@ -635,6 +641,24 @@ await group('gate · signedOutView (what a signed-out address draws)', () => {
   ok(gate.gatePhase({ auth: out, store: { status: 'idle' }, sync: { online: true }, onboardingOpen: false }) === 'signed-out', 'signed out, the store never started: signed-out')
   ok(gate.gatePhase({ auth: out, store: { status: 'idle' }, sync: { online: false }, onboardingOpen: true }) === 'signed-out', 'offline or with a replay asked for: still signed-out')
   ok(!gate.GATE_PHASES.includes('public') && gate.GATE_PHASES.includes('signed-out'), 'no phase of its own for a public page')
+})
+
+const SCREENS = [...readFileSync(path.join(ROOT, 'src/app/screens.jsx'), 'utf8').matchAll(/^ {2}(\w+): \(\) => import\('\.\.\/screens\//gm)].map((m) => m[1])
+
+await group('gate · signedOutScreen, screensAhead (what loads once the first screen is here)', () => {
+  const out = (p) => gate.screensAhead('signed-out', p)
+  for (const [p, want] of [['/', 'Landing'], ['/create-account', 'CreateAccount'], ['/sign-in', 'SignIn'], ['/trackers/board', 'SignIn'], ['/privacy', null], ['/profile/did:plc:mira', null]]) ok(gate.signedOutScreen(p) === want, `${p} → ${want}`)
+  const ways = ['SignIn', 'CreateAccount', 'Landing', 'Privacy', 'Terms', 'Contact']
+  for (const p of ['/', '/sign-in', '/create-account', '/terms', '/trackers']) ok(eq([...out(p).names].sort(), [...ways].sort()) && out(p).rest === false, `a visitor at ${p}: the ways in, the landing and the legal pages, and no screen of the app's`)
+  for (const p of ['/profile/did:plc:mira', `/profile/did:plc:mira/${NS}.number/run9`, nav.challengePath(CH), nav.activityPath(ENTRY)]) ok(eq([...out(p).names].sort(), [...ways, 'Profile', 'Tracker', 'Challenge', 'Activity'].sort()) && out(p).rest === false, `at ${p}: what it leads to besides`)
+  for (const phase of gate.GATE_PHASES.filter((x) => x !== 'booting' && x !== 'signed-out')) {
+    const { names, rest } = gate.screensAhead(phase, '/')
+    ok(rest === true, `${phase}: every screen of the app's`)
+    ok(names[0] === (phase === 'terms' ? 'FirstRun' : 'Home') && eq(names.filter((n) => n !== 'FirstRun').slice(0, 4), ['Home', 'Board', 'Friends', 'You']), `${phase}: the places first`)
+    ok(new Set(names).size === names.length, `${phase}: none twice`)
+  }
+  const named = [...out('/profile/did:plc:mira').names, ...gate.screensAhead('terms', '/').names]
+  ok(SCREENS.length > 30 && named.every((n) => SCREENS.includes(n)), `each is a screen: ${named.filter((n) => !SCREENS.includes(n))}`)
 })
 
 await group('gate · flowBootShape', () => {
@@ -2367,6 +2391,159 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
       }
     }
   })
+}
+
+// The screens loaded ahead, each import one this check answers: what is asked
+// for, when, and what happens when it doesn't come.
+if (!esbuild) console.log('skip  the screens loaded ahead  (esbuild is not installed)')
+else {
+  const out = await esbuild.build({
+    stdin: { contents: "export * from './src/app/screens.jsx'; export { withPageTransitions, setTransitionIdentity } from './src/app/viewTransitions.js'; export { screensAhead } from './src/app/gate.js'", loader: 'js', resolveDir: ROOT },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    jsx: 'automatic',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    banner: { js: `import { createRequire as __cr } from 'node:module'; const require = __cr(${JSON.stringify(fileURLToPath(import.meta.url))});` },
+    plugins: [
+      {
+        name: 'made-up-screens',
+        setup(build) {
+          build.onLoad({ filter: /src\/app\/screens\.jsx$/ }, (a) => ({ contents: readFileSync(a.path, 'utf8').replace(/import\('\.\.\/screens\/[^']*?(\w+)\.jsx'\)/g, "globalThis.__ask('$1')"), loader: 'jsx' }))
+          build.onLoad({ filter: /BootScreen\.jsx$/ }, () => ({ contents: 'export default () => null', loader: 'js' }))
+        },
+      },
+    ],
+  })
+  const source = out.outputFiles[0].text
+  let copies = 0
+  const was = { window: globalThis.window, document: globalThis.document, navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator') }
+  const settle = () => new Promise((r) => setTimeout(r, 0))
+  // A page of its own: fresh modules, a line that answers when told to.
+  const page = async () => {
+    const asked = []
+    const idle = []
+    const heard = {}
+    const net = { onLine: true }
+    const open = new Set()
+    let most = 0
+    globalThis.__ask = (name) =>
+      new Promise((resolve, reject) => {
+        const ask = { name, land: () => (open.delete(ask), resolve({ default: name })), fail: () => (open.delete(ask), reject(new TypeError('Failed to fetch dynamically imported module'))) }
+        asked.push(ask)
+        open.add(ask)
+        most = Math.max(most, open.size)
+      })
+    globalThis.window = { requestIdleCallback: (cb) => idle.push(cb), addEventListener: (type, fn) => ((heard[type] ||= new Set()).add(fn)), matchMedia: () => ({ matches: false }) }
+    globalThis.document = { startViewTransition() {}, documentElement: { setAttribute() {}, removeAttribute() {}, hasAttribute: () => false } }
+    Object.defineProperty(globalThis, 'navigator', { value: net, configurable: true, writable: true })
+    const m = await import(`data:text/javascript;base64,${Buffer.from(`${source}\n// ${(copies += 1)}`).toString('base64')}`)
+    return {
+      ...m,
+      asked,
+      names: () => asked.map((a) => a.name),
+      most: () => most,
+      idle: async () => {
+        for (const cb of idle.splice(0)) cb()
+        await settle()
+      },
+      waits: () => idle.length,
+      online: async (on) => {
+        net.onLine = on
+        if (on) for (const fn of [...(heard.online || [])].splice(0)) (heard.online.delete(fn), fn())
+        await settle()
+      },
+      land: async (...which) => {
+        for (const a of which) a.land()
+        await settle()
+      },
+    }
+  }
+
+  await group('screens · preloadScreens, signed in: a few at a time, nearest first, each once', async () => {
+    const p = await page()
+    const { names, rest } = p.screensAhead('ready', '/')
+    p.preloadScreens(names, { rest })
+    ok(p.asked.length === 0 && p.waits() === 3, 'nothing until the browser is idle')
+    await p.idle()
+    ok(eq(p.names(), ['Home', 'Board', 'Friends']), `three, the nearest: ${p.names()}`)
+    await p.idle()
+    ok(p.asked.length === 3, 'and no more while they come')
+    await p.land(p.asked[1])
+    await p.idle()
+    ok(eq(p.names().slice(3), ['You']), 'one more as one lands')
+    p.preloadScreens(names, { rest })
+    await p.idle()
+    ok(p.asked.length === 4, 'asked again at another address, nothing twice')
+    p.asked[0].fail()
+    await settle()
+    await p.idle()
+    ok(p.asked.length === 5, 'one that doesn’t come holds nothing up')
+    for (let i = 2; i < p.asked.length; i++) {
+      await p.land(p.asked[i])
+      await p.idle()
+    }
+    ok(p.most() === 3, `never more than three at once: ${p.most()}`)
+    ok(eq([...p.names()].sort(), SCREENS.filter((n) => n !== 'Landing').sort()), `every screen but the landing, each once (${p.asked.length} of ${SCREENS.length})`)
+    ok(p.screenReady(p.S.You) && !p.screenReady(p.S.Home), 'the one that failed is left for the screen to meet')
+  })
+
+  await group('screens · preloadScreens offline', async () => {
+    const p = await page()
+    await p.online(false)
+    p.preloadScreens(['SignIn', 'Terms', 'Contact', 'Privacy'])
+    await p.idle()
+    ok(p.asked.length === 0, 'asks for nothing')
+    await p.online(true)
+    await p.idle()
+    ok(p.asked.length === 3, 'goes on once the device is back')
+    const late = await page()
+    late.preloadScreens(['SignIn', 'Terms', 'Contact', 'Privacy'])
+    await late.online(false)
+    await late.idle()
+    ok(late.asked.length === 0, 'nor when the line goes before the browser is idle')
+    await late.online(true)
+    await late.idle()
+    for (const a of [...late.asked]) await late.land(a)
+    await late.idle()
+    ok(eq([...late.names()].sort(), ['Contact', 'Privacy', 'SignIn', 'Terms']), `and loses none: ${late.names()}`)
+  })
+
+  await group('screens · whenScreenReady', async () => {
+    const p = await page()
+    const landing = p.whenScreenReady(p.S.Landing)
+    p.asked[0].fail()
+    ok((await landing.then(() => 'on', () => 'rejected')) === 'on', 'a landing that doesn’t come (offline) never rejects')
+  })
+
+  await group('viewTransitions · a visitor’s moves are drawn', async () => {
+    const p = await page()
+    // A move's own clean-up, a second on, would find this page's document gone.
+    const timer = globalThis.setTimeout
+    globalThis.setTimeout = (fn, ms, ...rest) => (ms >= 1000 ? undefined : timer(fn, ms, ...rest))
+    const went = []
+    const routes = [{ path: '/', children: [{ index: true, element: { props: { screen: p.S.Home } } }, { path: 'privacy', element: { props: { screen: p.S.Privacy } } }, { path: 'sign-in', element: {} }] }]
+    const router = p.withPageTransitions(() => ({ state: { location: { pathname: '/privacy' } }, routes, navigate: (to, opts) => went.push(!!opts?.viewTransition) }))
+    router.navigate('/')
+    ok(went[0] === false, 'not to a landing that isn’t here: its loading frame would be')
+    const landing = p.whenScreenReady(p.S.Landing)
+    await p.land(p.asked.at(-1))
+    await landing
+    router.navigate('/')
+    ok(went[1] === true, 'to the landing once it is, Home never having been loaded')
+    p.setTransitionIdentity({ did: ME })
+    router.navigate('/')
+    ok(went[2] === false, 'signed in, / is Home')
+    globalThis.setTimeout = timer
+  })
+  globalThis.window = was.window
+  globalThis.document = was.document
+  if (was.window === undefined) delete globalThis.window
+  if (was.document === undefined) delete globalThis.document
+  Object.defineProperty(globalThis, 'navigator', was.navigator)
+  delete globalThis.__ask
 }
 
 // The boot screen's shape by the address, rendered: an area's is the Trackers

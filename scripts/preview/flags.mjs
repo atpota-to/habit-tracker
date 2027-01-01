@@ -934,11 +934,11 @@ export async function chooseOption(page, arg, nth = 0) {
 
 /**
  * --preload: the files whose lazily loaded modules it imports. The route
- * table's screens (src/app/screens.jsx, LOADERS), the app-wide overlays
- * (OverlayHost.jsx: the log sheet, the report sheet) and the landing
- * (AppRoot.jsx). Paths are relative to the repo root.
+ * table's screens and the gate's (src/app/screens.jsx, LOADERS) and the
+ * app-wide overlays (OverlayHost.jsx: the log sheet, the report sheet).
+ * Paths are relative to the repo root.
  */
-export const LAZY_SOURCES = ['src/app/screens.jsx', 'src/app/OverlayHost.jsx', 'src/app/AppRoot.jsx']
+export const LAZY_SOURCES = ['src/app/screens.jsx', 'src/app/OverlayHost.jsx']
 
 /**
  * The URLs the dev server serves those lazy modules at ('/src/screens/home/Home.jsx'),
