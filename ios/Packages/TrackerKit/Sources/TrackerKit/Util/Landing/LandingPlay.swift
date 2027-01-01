@@ -1,5 +1,5 @@
 // The landing's sample week, pressed (docs/ios/port/05-utils-trackers.md
-// §2.32.3; `src/utils/landingPlay.js`; vectors §5.13.6; 00 C-308). A visitor
+// §2.32.3; `src/utils/landingPlay.js`; vectors §5.13.6; 00 C-310). A visitor
 // can press six of the sample's tiles, and each press is an entry in the
 // sample as the store would write it, run through the board's own tile model
 // again, so what moves is what the app would draw. Nothing is written

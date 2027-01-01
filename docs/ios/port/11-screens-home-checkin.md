@@ -4168,7 +4168,7 @@ carrying `from`: the link a sign-in page sent the visitor here from (`What
 is Ethogram?`, §11.1, or a public page's brand, §2.15; `returnPathFor` of
 it, `/` with none), so OAuth still returns to that link.
 
-### 10.1a The tiles take a press (web P7.6; 00, I-136 settled as (b), C-308)
+### 10.1a The tiles take a press (web P7.6; 00, I-136 settled as (b), C-310)
 
 Six of the sample week's tiles log when pressed: Run, Water, Stretch, Mood,
 Reading and Kitchen reno. Weight and Garden log take none. The rules are
@@ -4196,7 +4196,7 @@ the app or signing in forgets them.
   `[LandingPlayedTile]` (`tracker`, `model`, `press`, `clock`) and the
   challenge. A press calls `LandingPlayRules.pressed(model, play, key,
   now: Date(), …)`, which answers the new `play` and what to say. The clock
-  reads the device's real clock, never the store's or `-now`'s (C-308): the
+  reads the device's real clock, never the store's or `-now`'s (C-310): the
   sample itself stays at its Sunday evening.
 - **The tile.** `LandingSampleTile(tile:, onPress:)` gives the board's
   `Tile` a `target: .perform`, so the **whole tile** is the control and
@@ -4204,7 +4204,7 @@ the app or signing in forgets them.
   the press's name, `pressed` its on or off for Run and Stretch. Water
   draws a plus beside its ring (a 44 pt round of `Palette.surface`, the
   label's ink plus; a drawing, not a second button, since the tile is the
-  button: C-308). Reading's note is the clock's line, `Running · 12:04`
+  button: C-310). Reading's note is the clock's line, `Running · 12:04`
   in tabular figures while it runs and `1h 18m today` stopped (the day's sessions), its figure
   the week's total with the running seconds in it.
 - **Motion.** The change is set inside `withAnimation(Motion.step)`: the
@@ -4218,7 +4218,7 @@ the app or signing in forgets them.
   tile carries `.updatesFrequently`. After a press, what changed is posted
   as an announcement (`said`: the tile's own sentence, the session a
   stopped clock logged, where a run leaves you in the challenge), where
-  the web has a polite status (C-308).
+  the web has a polite status (C-310).
 - **Tests.** `LandingPlayTests` (the fixture `landing-play-london.json`:
   28 presses in order, the board after each) and
   `AuthScreensTests.testTheLandingsTilesTakeAPress` (a glass added,

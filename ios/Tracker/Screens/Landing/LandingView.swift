@@ -6,7 +6,7 @@
 // works. Nothing on the board opens; the way in is at the foot of a phone, and
 // on iPad at the top and in the headline's cell.
 //
-// Six of the tiles take a press (`LandingPlayRules`, 00 C-308): tonight's
+// Six of the tiles take a press (`LandingPlayRules`, 00 C-310): tonight's
 // check-in is still to come in the sample, so a press answers it, and
 // Reading's clock is running when the page opens. The presses are this
 // view's state and nothing else: nothing is saved or sent, and the next

@@ -3792,7 +3792,7 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   `.contextMenu` on a tile (Log, Open, Edit) and `.hoverEffect(.lift)` on
   iPad.
 - A tile that is itself on or off (the landing's Run and Stretch, 11
-  §10.1a; 00, C-308): `pressed` non-nil adds `.isToggle` to the whole-tile
+  §10.1a; 00, C-310): `pressed` non-nil adds `.isToggle` to the whole-tile
   button and, true, `.isSelected`, with no ring (the ring is `selected`'s).
   `noteSpoken` is what VoiceOver reads in the note's place when the note
   is a running clock (`Running for 12 minutes 4 seconds` for `Running ·

@@ -8225,7 +8225,7 @@ alone or with friends.'`, the same words as `APP_TAGLINE`, 01's
 `hero`, `mood` and `ledger` members of the 80b1978 shape are removed).
 Vectors in section 5.13.
 
-#### 2.32.3 `landingPlay.js`: the sample week, pressed (web P7.6; 00 I-136 settled as (b), C-308)
+#### 2.32.3 `landingPlay.js`: the sample week, pressed (web P7.6; 00 I-136 settled as (b), C-310)
 
 A visitor can press six of the landing's tiles. Each press is an entry in
 the sample as the store would write it, run through `tileModel` again, so

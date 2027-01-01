@@ -3285,7 +3285,7 @@ What the research could not confirm without Xcode, and what the build found:
     nothing (134 files).
   - The next free numbers: C-306 and I-141 as `main` left them, and AY in web-faults.
 - 2026-12-31 (a Mac, Xcode 27.2; branch `claude/laughing-cori-dea4b8`): **The landing takes presses** (web P7.6; I-136
-  settled as (b), C-308). Six of the sample week's tiles log when pressed and Reading's clock runs from the landing's
+  settled as (b), C-310). Six of the sample week's tiles log when pressed and Reading's clock runs from the landing's
   open; nothing is saved or sent.
   - The core: `Util/Landing/LandingPlay.swift` (`LandingPlayRules`), the port of `src/utils/landingPlay.js`, held to it by
     the new `Fixtures/landing-play-london.json` (the exporter's "landing play" part: how it opens at four moments, 28
@@ -3306,4 +3306,4 @@ What the research could not confirm without Xcode, and what the build found:
   - Left for another session: the two failures above (`DesignMetrics` and the tab bar's tokens; Delete account and
     `tracker-support-<did>`).
   - Merged with `main` (D-44 to D-46, 35 commits) the same day: three conflicts, all in logs and specs, both sides
-    kept. C-308 stands, out of order; the next free numbers are C-306 and I-141 as `main` left them.
+    kept. The ruling was written as C-308 and renumbered C-310 once `main` had given 308 to the boot screen's chrome.

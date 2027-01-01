@@ -1881,7 +1881,7 @@ data works in `DataLevels.jsx` and that the iPhone and iPad app is coming in
 `IosSoon.jsx`, both drawn by `WordRows.jsx`; six of the tiles take a
 press, which logs into the sample and saves nothing, and Reading's clock is
 running when the page opens: `utils/landingPlay.js`, `hooks/useLandingPlay.js`,
-P7.6; in the iOS app too, iOS spec 00's C-308), `/create-account` is Create an account
+P7.6; in the iOS app too, iOS spec 00's C-310), `/create-account` is Create an account
 (`screens/auth/CreateAccount.jsx`: a host from `config/pdsHosts.js`, signed up
 through the same `login()`, since a PDS URL is a valid sign-in identifier), and
 the sign-in (`screens/auth/SignIn.jsx`) returns to the deep link it was opened on,

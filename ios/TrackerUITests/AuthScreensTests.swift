@@ -29,7 +29,7 @@ nonisolated final class AuthScreensTests: XCTestCase {
         XCTAssertTrue(app.textFields["Your handle"].waitForExistence(timeout: 10))
     }
 
-    /// The sample week takes a press (web P7.6; 00, I-136 as (b), C-308):
+    /// The sample week takes a press (web P7.6; 00, I-136 as (b), C-310):
     /// a glass of water is added, Stretch is ticked and Reading's clock,
     /// running as the landing opens, stops. Nothing is saved, so the next
     /// launch opens on the same week.
