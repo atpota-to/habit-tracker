@@ -2115,7 +2115,8 @@ supporting the app, so many active trackers and custom boards can be used at
 once (10 and 2 as decided); no feature is paid. The numbers are the backend's
 (`FREE_TRACKERS`, `FREE_BOARDS`; `backend/lib/limits.js`), sent by
 `/api/stripe/status` as `limits`, and null, so nothing is limited, unless Stripe
-can take a payment. `utils/limits.js` holds the rules and every word (pure;
+can take a payment. On in production since 2027-01-01 (plan P18.7: no real
+subscription bought yet). `utils/limits.js` holds the rules and every word (pure;
 `check-limits`): the oldest stay in use, a tracker made by joining someone
 else's challenge isn't counted while it runs, and support that ended keeps its
 effect for 30 days. `state/limitsStore.js` keeps the last answer on the device
