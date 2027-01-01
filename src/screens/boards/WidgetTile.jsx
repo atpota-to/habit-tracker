@@ -31,14 +31,15 @@ import s from './Boards.module.css'
 // Whether a chart's figure reads a value a row keeps in its private part is
 // utils/dashboard.js#widgetReadsPrivate (asserted by check-journalboard).
 /**
- * @param {{ widget, tracker, entries, phone, onEdit?: Function, as?: string, preview?: boolean, span?: 1|2 }} props
+ * @param {{ widget, tracker, entries, model?, phone, onEdit?: Function, as?: string, preview?: boolean, span?: 1|2 }} props
+ *   `model` is widgetTile's, where the board has worked it out (hooks/useChartModels.js).
  *   `preview` is the chart sheet's live picture: no link and no action.
  *   `span` overrides the tile's own width (DashboardView pairs figures on a phone).
  */
-export default function WidgetTile({ widget, tracker, entries, phone, onEdit, as = 'li', preview = false, span }) {
+export default function WidgetTile({ widget, tracker, entries, model, phone, onEdit, as = 'li', preview = false, span }) {
   // The figure as of this minute (a streak still running today counts today).
   const now = useMinute()
-  const m = widgetTile(widget, tracker, entries, now)
+  const m = model || widgetTile(widget, tracker, entries, now)
   // null for anything but a form with a private column whose parts aren't in its rows.
   const partsHold = usePrivatePartsHold(tracker, entries)
   const held = partsHold && !m.missing && widgetReadsPrivate(widget, tracker) ? partsHold : null

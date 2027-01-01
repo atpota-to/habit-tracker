@@ -16,8 +16,7 @@ import { openBskyCompose } from '../../state/uiStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { boardCharts, boardName, boardOptions } from '../../utils/dashboard.js'
-import { boardSharePayload } from '../../utils/shareBoard.js'
-import { viewerDid, viewerSystem } from '../../utils/units.js'
+import { boardSharePayload, canShareBoard } from '../../utils/shareBoard.js'
 import { BoardNameSheet, DeleteBoardSheet } from './BoardSheets.jsx'
 import { dropUndo } from './undoToast.js'
 
@@ -58,26 +57,24 @@ export function useBoardControls({ phone, board }) {
     </Button>
   )
 
-  // Null when no chart on it may be posted (each one off your profile, in a space, or without a figure).
-  // Its figures are in your units (D-25), so a change of the Units setting composes it afresh.
-  const units = `${viewerSystem()}|${viewerDid() || ''}`
-  const share = useMemo(
-    () => (dashboard ? boardSharePayload({ dashboard, widgets, trackers, entriesByTracker, session, now }) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dashboard, widgets, trackers, entriesByTracker, session, now, units],
+  // Not when no chart on it may be posted (each one off your profile, in a space, or without a figure).
+  // The post itself is composed when it is asked for, from what the tiles show now.
+  const shareable = useMemo(
+    () => canShareBoard({ dashboard, widgets, trackers, entriesByTracker, now }),
+    [dashboard, widgets, trackers, entriesByTracker, now],
   )
   const menu = dashboard ? (
     <Menu
       label={`More for ${boardName(dashboard)}`}
       items={[
         ...(dashboard.overLimit ? [] : [{ label: 'Rename the board', onSelect: () => setSheet('rename') }]),
-        ...(share
+        ...(shareable
           ? [
               {
                 label: 'Share to Bluesky',
                 onSelect: () => {
                   dropUndo()
-                  openBskyCompose(share)
+                  openBskyCompose(boardSharePayload({ dashboard, widgets, trackers, entriesByTracker, session, now }))
                 },
               },
             ]
