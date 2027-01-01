@@ -33,6 +33,11 @@
 //                              still reads at 16px; it follows the device's
 //                              scheme (the lifted tile and its ring in dark,
 //                              so it is not a hole in a dark tab strip)
+//   favicon.ico                the same drawing at 16, 32 and 48, for what
+//                              can't draw an SVG icon or asks for this address
+//                              without reading the page (older Safari, link
+//                              and bookmark services); without the file,
+//                              vercel.json answers it with the app's page
 //
 // The kit for use outside the app (profile pictures, banners, other sizes) is
 // brand/, written by scripts/brand/render-brand.mjs from the same drawing.
@@ -79,6 +84,26 @@ const JOBS = [
   { out: 'pwa-badge-96.png', size: 96, transparent: true, svg: badgeSvg() },
 ]
 
+// An .ico holding PNGs: a six-byte header, sixteen bytes a picture, then the
+// pictures as they are.
+function icoOf(pictures) {
+  const head = Buffer.alloc(6 + 16 * pictures.length)
+  head.writeUInt16LE(1, 2) // an icon, not a cursor
+  head.writeUInt16LE(pictures.length, 4)
+  let at = head.length
+  pictures.forEach(({ size, png }, i) => {
+    const entry = 6 + 16 * i
+    head.writeUInt8(size, entry)
+    head.writeUInt8(size, entry + 1)
+    head.writeUInt16LE(1, entry + 4) // colour planes
+    head.writeUInt16LE(32, entry + 6) // bits a pixel
+    head.writeUInt32LE(png.length, entry + 8)
+    head.writeUInt32LE(at, entry + 12)
+    at += png.length
+  })
+  return Buffer.concat([head, ...pictures.map((p) => p.png)])
+}
+
 const browser = await launch('render-icons')
 const page = await browser.newPage({ deviceScaleFactor: 1 })
 for (const { svg, out, size, transparent = false } of JOBS) {
@@ -97,5 +122,13 @@ writeFileSync(path.join(pub, 'favicon.svg'), favicon.replace('\n', `\n${FAVICON_
 // It must still load as a file does.
 await drawSvg(page, favicon, 32, null, { name: 'favicon.svg' })
 console.log('render-icons: wrote public/favicon.svg')
+
+const pictures = []
+for (const size of [16, 32, 48]) {
+  await drawSvg(page, favicon, size, null, { name: 'favicon.ico' })
+  pictures.push({ size, png: await page.screenshot({ omitBackground: true }) })
+}
+writeFileSync(path.join(pub, 'favicon.ico'), icoOf(pictures))
+console.log('render-icons: wrote public/favicon.ico (16, 32, 48)')
 
 await browser.close()
