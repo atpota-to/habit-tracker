@@ -116,6 +116,7 @@ extension TrackerStore {
     func enqueue(_ ops: [OutboxOp], starts: [String: PartStart] = [:]) {
         guard !ops.isEmpty, let did, mayWrite(did) else { return }
         unstoredAnswered = false
+        saidUnstored = false
         do {
             let queued = try addStamped(ops, starts: starts)
             for op in queued { journal.write(op) }
@@ -132,7 +133,8 @@ extension TrackerStore {
 
     /// A change is on this phone's screen and nowhere else.
     private func sayUnstored() {
-        guard !unstoredAnswered else { return }
+        guard !unstoredAnswered, !saidUnstored else { return }
+        saidUnstored = true
         toasts.push("Couldn’t queue an offline change.", .error)
     }
 
@@ -304,6 +306,8 @@ private extension TrackerStore {
             end.isWaiting = true
             return end
         }
+        // This is the next try.
+        if copy == nil { stopRetrying() }
         guard await mayStillSend(did, generation: generation), generation == self.generation, mayWrite(did) else {
             end.isWaiting = true
             return end
@@ -329,6 +333,10 @@ private extension TrackerStore {
         /// whether they may go, one still changing on the host, or one it gave
         /// no clear answer.
         var waiting: Set<String> = []
+        /// Those of them a load lets go, which no other try does.
+        var heldForLoad: Set<String> = []
+        /// The last answer that said nothing.
+        var heldBy: (any Error)?
         /// Answers in a row that said nothing (`isUnclear`).
         var unclear = 0
         for i in ops.indices {
@@ -350,7 +358,8 @@ private extension TrackerStore {
                     losses.reload = true
                 case .wait:
                     skipped.formUnion(parts.map(\.key))
-                    waiting.formUnion(([op] + parts).map(\.id))
+                    heldForLoad.formUnion(([op] + parts).map(\.id))
+                    waiting.formUnion(heldForLoad)
                     for unsent in [op] + parts where ledger.sent[unsent.key] == unsent.id { ledger.sent[unsent.key] = nil }
                     healthSession.heldForLoad = true
                 }
@@ -397,6 +406,7 @@ private extension TrackerStore {
                 }
                 unclear = 0
                 unclearOps.removeAll { $0 == op.id }
+                writeLanded()
                 if op.isTimer { clockSent = op.record?["startedAt"]?.stringValue }
                 if op.part != nil { ledger.landed.insert(WriteLedger.tagKey(op.key, WriteLedger.sinceOf(op))) }
                 try outbox.deleteIf(key: op.key, matching: op)
@@ -436,6 +446,7 @@ private extension TrackerStore {
                     skipped.formUnion(parts.map(\.key))
                     waiting.formUnion(([op] + parts).map(\.id))
                     unclear += 1
+                    heldBy = error
                     if unclear < StoreLimits.unclearAnswers { continue }
                     return stop(ops[(i + 1)...], losses, copy: copy, error)
                 }
@@ -504,7 +515,14 @@ private extension TrackerStore {
         settle(losses)
         // Queued or replaced while the pass ran; the flush it scheduled may
         // have come and only joined this one.
-        if left > 0, DrainOrder.split(outbox.ops(for: did)).now.contains(where: { !waiting.contains($0.id) }) { scheduleFlush() }
+        // Not at once for one this pass left on purpose, which is what didn't
+        // work.
+        guard left > 0 else { return end }
+        if DrainOrder.split(outbox.ops(for: did)).now.contains(where: { !waiting.contains($0.id) }) {
+            scheduleFlush()
+        } else if !waiting.isSubset(of: heldForLoad) {
+            retryLater(heldBy)
+        }
         return end
     }
 
@@ -515,6 +533,7 @@ private extension TrackerStore {
         if !outbox.store(), copy == nil { sayUnstored() }
         if copy == nil { sync.set(online: isOnline, syncing: false) }
         settle(losses)
+        if copy == nil { retryLater(error) }
         return PassEnd(isRefused: !losses.dropped.isEmpty, isWaiting: true, error: error)
     }
 

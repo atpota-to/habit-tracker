@@ -40,6 +40,13 @@ public actor BFFClient {
     public private(set) var grants: BFFGrants?
     /// Where this session's account signs in; nil until the backend says.
     public private(set) var issuer: String?
+    /// The newest version of the terms the account had accepted when this
+    /// launch's own check, or the sign-in or change of account that opened the
+    /// app on it, asked; nil when that isn't known. A later check never moves
+    /// it, so nothing comes up over a page already drawn (`termsAtLaunch`).
+    public private(set) var termsAccepted: Int?
+    /// Whether the server keeps an email address for the account.
+    public private(set) var isEmailHeld = false
 
     /// Offline, needs-sign-in and session changes after the first check, as
     /// they happen. One reader: `AuthSession`.
@@ -101,9 +108,9 @@ public actor BFFClient {
         AuthStatus(offline: offline, needsSignIn: needsSignIn, signInReason: signInReason, session: session)
     }
 
-    /// The status, and what the server could do as it was heard.
-    func heard() -> (status: AuthStatus, can: BFFCapabilities) {
-        (status(), capabilities)
+    /// The status, and what the server said with it.
+    func heard() -> BFFHeard {
+        BFFHeard(status: status(), can: capabilities, termsAccepted: termsAccepted, isEmailHeld: isEmailHeld)
     }
 
     /// `_setSignIn`: says so only when it changes.
@@ -148,6 +155,7 @@ public actor BFFClient {
             return InitializeResult(authenticated: false)
         }
         apply(answer, for: did)
+        termsAccepted = answer.termsAccepted
         // An error the trip brought back is stale once the session checks out.
         authError = nil
         return InitializeResult(authenticated: true, session: session, offline: false)
@@ -178,8 +186,11 @@ public actor BFFClient {
             return await initialize()
         }
         tokens.setToken(trip.session, for: trip.did)
+        // Signing in again to the account already open: nothing new comes up over it.
+        let wasOpen = session?.did == trip.did, asked = termsAccepted
         moveIn(did: trip.did, token: trip.session)
         apply(answer, for: trip.did)
+        termsAccepted = wasOpen ? asked : answer.termsAccepted
         // An error the trip brought back is stale once the session checks out.
         authError = nil
         return InitializeResult(authenticated: true, session: session, offline: false)
@@ -327,6 +338,8 @@ public actor BFFClient {
         capabilities = BFFCapabilities()
         grants = nil
         issuer = nil
+        termsAccepted = nil
+        isEmailHeld = false
         offline = false
         needsSignIn = false
         signInReason = nil
@@ -355,6 +368,7 @@ public actor BFFClient {
         capabilities = answer.capabilities
         grants = answer.grants
         issuer = answer.issuer
+        isEmailHeld = answer.isEmailHeld
         offline = false
         // The token is good but the grant behind it is gone: every read and
         // write will be refused until someone signs in again, so say so now.
@@ -522,6 +536,7 @@ public actor BFFClient {
         authError = nil
         guard let heard, heard.did == did else { return enterOffline(did) }
         apply(heard.answer, for: did)
+        termsAccepted = heard.answer.termsAccepted
         return InitializeResult(authenticated: true, session: session, offline: false)
     }
 
@@ -721,6 +736,52 @@ public actor BFFClient {
         return DeletionAnswer(json: try await post("/account/delete", body, token: try token(for: did), timeout: 120) {
             "Delete failed (\($0))"
         })
+    }
+
+    // MARK: The terms and the account's email (D-40, D-41; docs/EMAIL.md)
+
+    /// How long the backend gets to answer.
+    private static let accountTimeout: TimeInterval = 20
+
+    /// Keeps that `did` accepted the terms as this build shows them
+    /// (`POST /account/terms`). `news`: the newsletter's tick, which the server
+    /// turns on where it keeps an address for the account.
+    ///
+    /// - Returns: the newest version now kept, which is the gate's too.
+    @discardableResult
+    func acceptTerms(version: Int, policyDate: String, news: Bool, as did: String) async throws -> Int {
+        var body: [OrderedJSON.Member] = [
+            .init("version", .int(version)), .init("policyDate", .string(policyDate)), .init("client", .string("ios")),
+        ]
+        if news { body.append(.init("news", .bool(true))) }
+        let answer = try await post("/account/terms", body, token: try token(for: did), timeout: Self.accountTimeout) { "No answer (\($0))" }
+        guard answer["success"] == .bool(true) else { throw Self.unreadable("The terms weren't answered") }
+        let accepted = answer["accepted"]?.intValue ?? version
+        if inSession(did) {
+            termsAccepted = accepted
+            statusOut.yield(status())
+        }
+        return accepted
+    }
+
+    /// The address kept for `did` and its two choices (`GET /account/email`).
+    /// It is never kept on the device.
+    func emailChoices(as did: String) async throws -> EmailChoices {
+        let token = try token(for: did)
+        return try Self.choices(await ask(HTTPRequest(method: .GET, url: try endpoint("/account/email"), headers: ["Authorization": "Bearer \(token)"],
+                                                      timeout: Self.accountTimeout), token: token) { "No answer (\($0))" }.data)
+    }
+
+    /// Turns one of them on or off.
+    func setEmailChoice(_ key: EmailChoices.Key, _ on: Bool, as did: String) async throws -> EmailChoices {
+        try Self.choices(await post("/account/email", [.init(key.rawValue, .bool(on))], token: try token(for: did), timeout: Self.accountTimeout) {
+            "No answer (\($0))"
+        })
+    }
+
+    private static func choices(_ answer: JSONObject) throws -> EmailChoices {
+        guard let choices = EmailChoices(json: answer) else { throw unreadable("The email choices weren't answered") }
+        return choices
     }
 
     /// Uploads bytes to the account's host: `{ blob }`. Pass an image's own

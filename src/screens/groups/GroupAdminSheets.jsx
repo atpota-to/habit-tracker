@@ -3,6 +3,9 @@
 // invites. Each writes through this person's own group session, which the
 // host narrowed to their roles; the host has the last word on every write,
 // and a refusal says why in its words (utils/atgroups.js#groupErrorWords).
+// Someone else may be running it too, so each says what it was shown with as
+// it saves, and the store writes only the difference; an editor whose role or
+// rule has gone goes back to its list.
 //
 //   RoleListSheet    the group's roles, each opening its editor in place
 //                    (name, about, new members get it, what it can do, which
@@ -36,6 +39,7 @@ import { pushToast } from '../../state/toastStore.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { isTouchDevice } from '../../utils/device.js'
 import {
+  REFUSALS,
   ROLE_CAPABILITIES,
   canEditRole,
   capabilitiesOf,
@@ -43,6 +47,7 @@ import {
   membersRead,
   metaSpaceOf,
   roleDeleteProblem,
+  roleDraftOf,
   roleIdFrom,
   roleName,
   roleProblem,
@@ -65,13 +70,8 @@ const countOf = (n, one, many) => `${n} ${n === 1 ? one : many}`
 function RoleEditorSheet({ open, onClose, groupDid, roster, abilities, myDid, grantable, role, onDone, onCancel }) {
   const isNew = !role
   const held = useMemo(() => capabilitiesOf(role?.permissions || []), [role])
-  const [draft, setDraft] = useState(() => ({
-    displayName: role ? role.displayName || roleName(role) : '',
-    description: role?.description || '',
-    isDefault: !!role?.default,
-    capabilities: held.ids,
-    canAssign: role?.canAssign || [],
-  }))
+  const [opened] = useState(() => roleDraftOf(role))
+  const [draft, setDraft] = useState(opened)
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(null)
   const nameRef = useRef(null)
@@ -92,7 +92,7 @@ function RoleEditorSheet({ open, onClose, groupDid, roster, abilities, myDid, gr
     }
     setBusy('save')
     try {
-      const ok = await saveRole(groupDid, id, { ...draft, other: held.other })
+      const ok = await saveRole(groupDid, id, draft, isNew ? null : opened)
       if (ok) {
         pushToast(isNew ? `${draft.displayName.trim()} is a role now.` : `${draft.displayName.trim()} is saved.`)
         onDone()
@@ -195,7 +195,12 @@ export function RoleListSheet({ open, onClose, groupDid, entry, abilities, myDid
     }
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const role = editing && editing !== 'new' ? (roster?.roles || []).find((r) => r.id === editing) : null
-  if (editing) {
+  // Someone else took the role that was open away.
+  const gone = !!editing && editing !== 'new' && !role
+  useEffect(() => {
+    if (gone) setEditing(null)
+  }, [gone])
+  if (editing && !gone) {
     return (
       <RoleEditorSheet
         key={editing}
@@ -274,6 +279,7 @@ export function RulesSheet({ open, onClose, groupDid, entry }) {
   const rules = entry?.roster?.rules || []
   const [editing, setEditing] = useState(null) // null | 'new' | rkey
   const [draft, setDraft] = useState({ title: '', text: '' })
+  const [opened, setOpened] = useState(draft) // the draft as its editor opened
   const [tried, setTried] = useState(false)
   const [order, setOrder] = useState(null) // null | the rkeys, as Change the order has them so far
   const [unsaved, setUnsaved] = useState(false) // a save of the order that hasn't landed: under way, or refused
@@ -325,13 +331,20 @@ export function RulesSheet({ open, onClose, groupDid, entry }) {
     setEditing((now) => (now === page ? null : now))
   }
   const start = (rule) => {
-    setDraft(rule ? { title: rule.title, text: rule.text } : { title: '', text: '' })
+    const words = { title: rule?.title || '', text: rule?.text || '' }
+    setDraft(words)
+    setOpened(words)
     setTried(false)
     // On a phone the title's keyboard would cover the rest of the sheet.
     focusNext.current = touch ? 'back' : 'title'
     setEditing(rule ? rule.rkey : 'new')
   }
   const rule = rules.find((r) => r.rkey === editing)
+  // Someone else took the rule that was open away.
+  const gone = !!editing && editing !== 'new' && !rule
+  useEffect(() => {
+    if (gone) leaveEditor(editing)
+  }, [gone]) // eslint-disable-line react-hooks/exhaustive-deps
   const problem = ruleProblem(draft)
   const save = async () => {
     if (busy) return
@@ -342,7 +355,7 @@ export function RulesSheet({ open, onClose, groupDid, entry }) {
     }
     setBusy('save')
     try {
-      if (await saveRule(groupDid, draft, editing === 'new' ? null : editing)) leaveEditor(editing)
+      if (await saveRule(groupDid, draft, editing === 'new' ? null : editing, opened)) leaveEditor(editing)
     } finally {
       setBusy(null)
     }
@@ -384,7 +397,7 @@ export function RulesSheet({ open, onClose, groupDid, entry }) {
     }
   }
 
-  if (editing) {
+  if (editing && !gone) {
     return (
       <ResponsiveSheet
         open={open}
@@ -625,25 +638,26 @@ export function ListingSheet({ open, onClose, groupDid, entry }) {
 export function TrackingSheet({ open, onClose, groupDid, entry, trackerSpace }) {
   const policy = entry?.policies?.[trackerSpace]
   const roles = entry?.roster?.roles || []
-  const [picked, setPicked] = useState(null)
+  const [ticks, setTicks] = useState({}) // the boxes changed here, as they were left: role id -> on
   const [state, setState] = useState('idle')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!open || !trackerSpace) return
-    setPicked(null)
+    setTicks({})
     if (policy) return
     setState('loading')
     loadPolicy(groupDid, trackerSpace).then((p) => setState(p ? 'ready' : 'error'))
   }, [open, trackerSpace]) // eslint-disable-line react-hooks/exhaustive-deps
   const current = policy ? rolesTakingPart(policy) : null
-  const chosen = picked || current || []
+  const chosen = [...(current || []).filter((r) => ticks[r] !== false), ...Object.keys(ticks).filter((r) => ticks[r] && !current?.includes(r))]
   const changed = !!current && (chosen.length !== current.length || chosen.some((r) => !current.includes(r)))
   const save = async () => {
     if (busy || !changed) return
-    if (!chosen.length) return pushToast('Pick at least one role, or nobody can take part.', 'info')
+    // By the boxes: a role the group has let go of may still be in its policy.
+    if (!roles.some((r) => chosen.includes(r.id))) return pushToast(REFUSALS.nobodyTakesPart, 'info')
     setBusy(true)
     try {
-      if (await setTrackingRoles(groupDid, trackerSpace, chosen)) {
+      if (await setTrackingRoles(groupDid, trackerSpace, chosen, current)) {
         pushToast('Saved. Who takes part changes at once.')
         onClose()
       }
@@ -688,7 +702,7 @@ export function TrackingSheet({ open, onClose, groupDid, entry, trackerSpace }) 
                 label={roleName(r)}
                 description={r.id === MEMBER_ROLE ? 'Everyone in the group' : undefined}
                 checked={chosen.includes(r.id)}
-                onChange={(e) => setPicked(e.target.checked ? [...new Set([...chosen, r.id])] : chosen.filter((x) => x !== r.id))}
+                onChange={(e) => setTicks({ ...ticks, [r.id]: e.target.checked })}
               />
             ))}
           </CheckboxList>

@@ -53,9 +53,19 @@
  *       src/utils/landingPlay.js (web P7.6) over landingModel at the same
  *       MOMENTS: the board as it opens and after each press of a script,
  *       with what was said. The expected output of LandingPlayRules.
+ *   P/Tests/TrackerKitTests/Fixtures/landing-features.json
+ *       src/utils/landingFeatures.js (web P7.7) and DataLevels.jsx's three
+ *       words: what the landing says under its board.
+ *   P/Tests/TrackerKitTests/Fixtures/splash.json
+ *       src/ui/brandMark.js and src/ui/splash.css (web P7.8): the mark's
+ *       drawing and how it moves while the app loads.
  *   P/Tests/TrackerKitTests/Fixtures/limits.json
  *       src/utils/limits.js (D-43): what the app lets you use without
  *       supporting it, as rules and as words.
+ *   P/Tests/TrackerKitTests/Fixtures/terms.json
+ *       src/utils/terms.js (D-40) and the two email sheets' words in
+ *       src/utils/youSettings.js (D-41), with constants/legal.js's version and
+ *       date, which the app carries a copy of.
  *   P/Tests/TrackerKitTests/Fixtures/README.md
  *       the list of fixtures above, naming this generator.
  *   ios/Tracker/Resources/Preview/fixture-snapshot.json
@@ -137,7 +147,7 @@
  * writes, is removed.
  */
 
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -333,6 +343,18 @@ async function londonPart() {
 
   // ---- Fixtures/limits.json (D-43: what can be used without supporting the app)
   out[`${FIXTURES}/limits.json`] = await freeLimits()
+
+  // ---- Fixtures/terms.json (D-40, D-41: the terms step and the email rows)
+  out[`${FIXTURES}/terms.json`] = await termsStep()
+
+  // ---- Fixtures/first-run.json (D-45, and a private space on its last step)
+  out[`${FIXTURES}/first-run.json`] = await firstRunPicks()
+
+  // ---- Fixtures/landing-features.json (web P7.7: the landing under its board)
+  out[`${FIXTURES}/landing-features.json`] = await landingFeatures()
+
+  // ---- Fixtures/splash.json (web P7.8: the mark in motion)
+  out[`${FIXTURES}/splash.json`] = await splash()
 
   // ---- Fixtures/preview-london-<built>.json (F-preview-london and friends)
   const F = await mod('scripts/preview/fixture.mjs')
@@ -533,6 +555,250 @@ async function londonPart() {
 }
 
 // UTC, the global Date pinned to 2026-10-18T20:20:00Z: check-trackers' fixture.
+/**
+ * Fixtures/terms.json: what src/utils/terms.js and youSettings.js's email
+ * words say, for TermsTests.
+ */
+async function termsStep() {
+  const T = await mod('src/utils/terms.js')
+  const LG = await mod('src/constants/legal.js')
+  const Y = await mod('src/utils/youSettings.js')
+  const words = []
+  for (const accepted of [null, 0, 1, 3]) {
+    for (const [email, held] of [[false, false], [false, true], [true, false], [true, true]]) {
+      words.push({ accepted, email, held, words: T.termsWords({ accepted: accepted ?? 0, email, held }) })
+    }
+  }
+  return {
+    generator: GENERATOR,
+    source: 'src/utils/terms.js, src/utils/youSettings.js, src/constants/legal.js',
+    version: LG.TERMS_VERSION,
+    policyDate: LG.POLICY_DATE,
+    links: T.TERMS_LINKS.map((l) => ({ id: l.id, label: l.label })),
+    due: [null, -1, 0, 1, 2, 3].flatMap((accepted) => [1, 2, 3].map((version) => ({ accepted, version, due: T.termsDue(accepted, version), changed: T.termsChanged(accepted) }))),
+    words,
+    failures: { offline: T.termsFailure('offline'), failed: T.termsFailure('failed') },
+    news: Y.emailNewsChoices(),
+    notifications: Y.emailNotificationChoices(),
+    sheet: [null, '', 'alex@example.com'].map((email) => ({ email, words: Y.emailSheetWords(email) })),
+  }
+}
+
+/**
+ * Fixtures/landing-features.json: the landing's words under its board. How
+ * your data works is in a component, which Node can't import, so its three
+ * are read out of the source.
+ */
+async function landingFeatures() {
+  const L = await mod('src/utils/landingFeatures.js')
+  const { SPACE_COPY } = await mod('src/constants/spaces.js')
+  const jsx = readFileSync(join(ROOT, 'src/screens/landing/DataLevels.jsx'), 'utf8')
+  const data = [...jsx.matchAll(/id: '(\w+)',\s*icon: [^\n]+,\s*word: '([^']+)',\s*text: '([^']+)',(\s*more: SPACE_COPY\.notEncrypted,)?/g)]
+    .map(([, id, word, text, more]) => ({ id, word, text, ...(more && { more: SPACE_COPY.notEncrypted }) }))
+  if (data.length !== 3) throw new Error(`landing-features: ${data.length} of DataLevels.jsx's three words were read`)
+  return {
+    generator: GENERATOR,
+    source: 'src/utils/landingFeatures.js, src/screens/landing/DataLevels.jsx#DATA_WORDS',
+    heroLines: L.HERO_SUB_LINES,
+    title: L.FEATURES_TITLE,
+    cards: L.FEATURE_CARDS,
+    notes: L.FEATURE_NOTES,
+    data,
+  }
+}
+
+/**
+ * Fixtures/splash.json: the mark's drawing, and the splash's times and
+ * keyframes read out of its stylesheet.
+ */
+async function splash() {
+  const B = await mod('src/ui/brandMark.js')
+  const css = readFileSync(join(ROOT, 'src/ui/splash.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  const head = css.slice(css.indexOf('.splash {'), css.indexOf('}'))
+  const times = Object.fromEntries([...head.matchAll(/--([a-z-]+):\s*(\d+)ms;/g)].map(([, name, ms]) => [name, Number(ms)]))
+  const keyframes = Object.fromEntries(
+    [...css.matchAll(/@keyframes ([a-z-]+) \{([\s\S]*?)\n\}/g)].map(([, name, body]) => [
+      name,
+      [...body.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, at, rule]) => ({
+        at: at.trim().split(/,\s*/),
+        opacity: rule.match(/opacity:\s*([\d.]+)/)?.[1] ?? null,
+        scale: rule.match(/scale\(([\d.]+)\)/)?.[1] ?? null,
+        turn: rule.match(/var\(--turn\) \* ([\d.]+)/)?.[1] ?? null,
+      })),
+    ]),
+  )
+  return {
+    generator: GENERATOR,
+    source: 'src/ui/brandMark.js, src/ui/splash.css',
+    mark: {
+      size: B.MARK_SIZE, cornerShare: B.MARK_RADIUS_SHARE, sheet: B.MARK_SHEET, pivot: B.MARK_PIVOT, sheets: B.MARK_SHEETS,
+      cell: B.MARK_CELL, cells: B.MARK_CELLS, shadow: B.MARK_SHADOW, stack: B.stackTransform(),
+    },
+    times,
+    spring: head.match(/--spring:\s*cubic-bezier\(([^)]+)\)/)[1].split(',').map(Number),
+    in: css.match(/animation: splash-in (\d+)ms var\(--ease-out\)/)[1],
+    tile: css.match(/animation: splash-tile (\d+)ms var\(--ease-settle\)/)[1],
+    keyframes,
+  }
+}
+
+/**
+ * Fixtures/first-run.json: what src/utils/appSuggestions.js and firstRun.js
+ * answer over what an account's other apps hold, and over picks kept in a
+ * private space, for AppSuggestionsTests: an oracle, each row the JS's own
+ * answer. New Year's Eve, early evening in London (check-app-suggestions').
+ */
+async function firstRunPicks() {
+  const A = await mod('src/utils/appSuggestions.js')
+  const F = await mod('src/utils/firstRun.js')
+  const I = await mod('src/utils/firstRunIdeas.js')
+  const C = await mod('src/utils/connectionForm.js')
+  const now = new Date('2026-12-31T18:00:00Z')
+  const ago = (days) => new Date(now.getTime() - days * 86400000).toISOString()
+  const [TEAL, OLD, ROCKSKY, BOOKS, POPFEED, SEMBLE, DOCS] = [
+    'fm.teal.feed.play',
+    'fm.teal.alpha.feed.play',
+    'app.rocksky.scrobble',
+    'buzz.bookhive.book',
+    'social.popfeed.feed.log',
+    'network.cosmik.card',
+    'site.standard.document',
+  ]
+  const every = (field) => (n, first = 0, gap = 0.02) => Array.from({ length: n }, (_, i) => ({ [field]: ago(first + i * gap) }))
+  const plays = every('playedTime')
+  const scrobbles = every('createdAt')
+  const book = (status, finished, written) => ({ status: `buzz.bookhive.defs#${status}`, ...(finished == null ? {} : { finishedAt: ago(finished) }), createdAt: ago(written) })
+  const logged = (type, on) => ({ creativeWorkType: type, experiencedOn: on })
+  const card = (type, days) => ({ type, createdAt: ago(days) })
+  const read = (records, capped = false) => ({ records, capped })
+  const full = {
+    [TEAL]: read(plays(300), true),
+    [BOOKS]: read([book('finished', 20, 20), book('reading', null, 3), book('finished', 500, 500)]),
+    [POPFEED]: read([logged('tv_episode', '2026-12-30'), logged('tv_episode', '2026-12-12'), logged('movie', '2026-11-02')]),
+    [SEMBLE]: read([card('URL', 2), card('NOTE', 1)]),
+    [DOCS]: read([{ publishedAt: ago(40) }]),
+  }
+  const scenarios = [
+    ['everything in use', full],
+    ['nothing read', {}],
+    ['old plays imported today', { [TEAL]: read(plays(60, 400, 2), true) }],
+    ['a shelf of old books added this week', { [BOOKS]: read([book('finished', 900, 2), book('finished', 700, 2), book('reading', null, 2)]) }],
+    ['notes alone', { [SEMBLE]: read([card('NOTE', 1), card('NOTE', 3)]) }],
+    ['a diary of other things', { [POPFEED]: read([logged('book', '2026-12-30'), logged('tv_season', '2026-12-29')]) }],
+    ['an article from more than a year ago', { [DOCS]: read([{ publishedAt: ago(420) }]) }],
+    ['a collection with nothing in it', { [TEAL]: read([]) }],
+    ['a day that hasn\u2019t come', { [POPFEED]: read([logged('movie', '2027-01-02'), logged('movie', '2026-12-31')]) }],
+    ['nothing this week', { [TEAL]: read(plays(12, 10, 1)) }],
+    ['a quiet month', { [SEMBLE]: read([card('URL', 60), card('URL', 100)]) }],
+    ['capped inside the week', { [TEAL]: read(plays(300, 0, 0.01), true) }],
+    ['capped past the week', { [TEAL]: read(plays(120, 0, 0.1), true) }],
+    ['capped, the last one undated', { [SEMBLE]: read([card('URL', 2), { type: 'URL' }], true) }],
+    ['read whole', { [TEAL]: read(plays(300, 0, 0.01)) }],
+    ['a big figure', { [BOOKS]: read(Array.from({ length: 1200 }, () => book('finished', 30, 30))) }],
+    ['all three of music\u2019s', { [TEAL]: read(plays(50)), [OLD]: read(plays(80)), [ROCKSKY]: read(scrobbles(90)) }],
+    ['the older collection and Rocksky', { [OLD]: read(plays(80)), [ROCKSKY]: read(scrobbles(90)) }],
+    ['Rocksky alone', { [ROCKSKY]: read(scrobbles(90)) }],
+    ['moved to the new collection', { [OLD]: read(plays(60, 12, 0.2)), [TEAL]: read(plays(40)) }],
+    ['still writing the older one', { [TEAL]: read(plays(5, 20, 1)), [OLD]: read(plays(40)) }],
+    ['Rocksky this week over teal.fm last month', { [TEAL]: read(plays(30, 15, 0.3)), [ROCKSKY]: read(scrobbles(25)) }],
+    ['what is no record', { [TEAL]: read([null, 'x', 3, { playedTime: 'soon' }, { playedTime: ago(1) }]) }],
+  ]
+  const list = A.suggestionsFrom(full, { now })
+  const by = Object.fromEntries(list.map((s) => [s.key, s]))
+  const tracker = (uri, connection, rest = {}) => ({ uri, value: { name: 'x', connection, ...rest } })
+  const counting = [
+    ['the older collection', tracker('a', { collection: OLD, metric: 'count', dateField: 'playedTime' })],
+    ['no metric given', tracker('a', { collection: ROCKSKY })],
+    ['new artists', tracker('a', { collection: TEAL, metric: 'distinct', field: 'artistName' })],
+    ['archived', tracker('a', { collection: TEAL }, { archivedAt: ago(1) })],
+    ['only some of them', tracker('a', { collection: TEAL, filters: [{ path: 'trackName', op: 'contains', equals: 'live' }] })],
+    ['Films', tracker('f', by.films.preset.connection)],
+    ['Books', tracker('b', by.books.preset.connection)],
+    ['episodes, the operator left out', tracker('e', { collection: POPFEED, filters: [{ path: 'creativeWorkType', equals: 'tv_episode' }] })],
+    ['links', tracker('l', by.links.preset.connection)],
+    ['none', tracker('n', undefined)],
+  ]
+  const [water] = I.IDEAS
+  const ids = (ideas) => ideas.map((i) => i.id)
+  const picks = [[], [water], [by.music], [by.music, by.links, water], [by.books], [by.books, by.films], [by.music, by.books, by.links], list]
+  const empty = { substrate: 'number', inputMethod: 'value', name: '', icon: '', config: { scale: 0 }, connection: C.editableConnection(null) }
+  const filled = (draft, s, before) => {
+    const d = A.draftWithSuggestion(draft, s, before)
+    return d && { name: d.name, icon: d.icon, unit: d.config.unit, connection: { ...d.connection, filters: d.connection.filters.map(({ id, ...f }) => f) } }
+  }
+  const mine = { ...empty, name: 'Listening', icon: '\ud83c\udfa7', config: { scale: 0, unit: 'songs' } }
+  const d1 = A.draftWithSuggestion(empty, by.music)
+
+  // A private space on the last step.
+  const personal = 'at:space/did:plc:me/app.ethogram.personal/self'
+  const named = Object.fromEntries(I.IDEAS.map((i) => [i.id, i]))
+  const some = ['idea:water', 'idea:mood', 'idea:sleep', 'idea:read'].filter((id) => named[id]).map((id) => named[id])
+  const on = (evening, morning) => ({ evening: { on: evening, time: '21:00' }, morning: { on: morning, time: '08:00' } })
+  const groups = [[water], some.slice(0, 2), some, [...I.IDEAS.slice(0, 7)], [by.music, water], [by.music, by.books], list.slice(0, 5), [by.links, ...some]]
+  const joins = []
+  for (const ideas of groups) {
+    for (const times of [on(true, true), on(true, false), on(false, true), on(false, false)]) {
+      for (const apart of [[], ids(ideas).slice(0, 1), ids(ideas).slice(0, 2), ids(ideas).slice(0, 4), ids(ideas)]) {
+        const plan = F.planCheckins(ideas, times, { inSpace: (i) => apart.includes(i.id) })
+        joins.push({
+          ideas: ids(ideas),
+          times: { evening: times.evening.on, morning: times.morning.on },
+          inSpace: apart,
+          checkins: plan.checkins.map((c) => ({ id: c.id, ideas: ids(c.ideas) })),
+          left: ids(plan.left),
+          apart: ids(plan.apart),
+          sentence: F.joinSentence(plan),
+        })
+      }
+    }
+  }
+  const all = [...I.IDEAS, ...list]
+  const who = []
+  for (const idea of all) {
+    for (const spaces of [false, true]) {
+      for (const start of ['public', 'unlisted']) {
+        who.push({
+          idea: idea.id,
+          spaces,
+          default: start,
+          choices: F.whoChoices(idea, { spaces }),
+          visibility: Object.fromEntries(['', 'public', 'unlisted', 'space'].map((c) => [c || 'none', F.visibilityFor(idea, c || undefined, start, { spaces }) ?? null])),
+        })
+      }
+    }
+  }
+  const everySpace = Object.fromEntries(all.map((i) => [i.id, 'space']))
+  const seeded = (space) =>
+    F.seedItemsFor(all, everySpace, { now, space }).map((it) => ({ id: it.id, space: it.space ?? null, visibility: it.fields.visibility ?? null, past: it.past ?? null }))
+
+  return {
+    generator: GENERATOR,
+    source: 'src/utils/appSuggestions.js, firstRun.js, firstRunIdeas.js#ideaIndex, connectionForm.js#pastFromOf',
+    zone: 'Europe/London',
+    now: now.toISOString(),
+    words: { title: A.SUGGESTIONS_TITLE, note: A.SUGGESTIONS_NOTE, shown: A.SUGGESTIONS_SHOWN, pastDays: A.PAST_DAYS, more: [1, 2, 3].map((n) => A.moreSuggestionsWords(n)), spaceMeans: F.SPACE_MEANS },
+    collections: [[], ['app.bsky.feed.post', 'app.bsky.actor.profile'], ['app.bsky.feed.post', POPFEED, OLD], [DOCS, SEMBLE, POPFEED, BOOKS, ROCKSKY, OLD, TEAL]].map((has) => ({ has, reads: A.suggestionReads(has) })),
+    scenarios: scenarios.map(([name, reads]) => ({ name, reads, suggestions: A.suggestionsFrom(reads, { now }) })),
+    tracked: counting.map(([name, t]) => ({ name, tracker: t, counts: list.filter((s) => A.trackedSuggestion(s, [t])).map((s) => s.key) })),
+    shown: [{}, { picked: ['app:links'] }, { all: true }].map((opts) => {
+      const { shown, hidden } = A.shownSuggestions(list, opts)
+      return { ...opts, shown: shown.map((s) => s.key), hidden }
+    }),
+    pastLines: picks.map((ideas) => ({ ideas: ids(ideas), line: A.pastLine(ideas) })),
+    past: [...list, water].map((i) => ({ idea: i.id, past: A.pastFor(i, now) })),
+    index: { order: [...I.ideaIndex([], list).keys()].slice(0, 8), named: ['songs played', 'Books', ' films ', 'water'].map((text) => [text, I.findIdea(text, I.ideaIndex([], list))?.id ?? null, I.findIdea(text, I.ideaIndex())?.id ?? null]) },
+    drafts: {
+      empty: list.map((s) => ({ key: s.key, draft: filled(empty, s) })),
+      mine: filled(mine, by.music),
+      then: filled(d1, by.links, by.music),
+      renamed: filled({ ...d1, name: 'My plays' }, by.links, by.music),
+    },
+    joins,
+    who,
+    seeded: { personal: seeded(personal), none: seeded(null), group: seeded('at:space/did:plc:me/app.ethogram.group/3k') },
+  }
+}
+
 /**
  * Fixtures/limits.json: what src/utils/limits.js answers (D-43), for
  * LimitsTests: an oracle, each row the JS's own answer.
@@ -1437,6 +1703,10 @@ const FIXTURE_NOTES = {
   'preview-worlds-london.json': 'A4.3: what the web\'s harness says of its own build at a list of variants and moments, Europe/London, as [rows, the hash of their hashes]: the snapshot slice by slice, the AppView\'s tables and views (appview.mjs), and its answers to a list of requests, socialNet.mjs\'s and the catalogues\' (ios/Tools/preview-fixtures.mjs). PreviewWorldTests holds the app\'s own fixtures to it.',
   'preview-worlds-new-york.json': 'The same built in America/New_York, where the same wall clock is another instant.',
   'tracker-marks.json': 'D-37: the emoji a tracker wears, by the web\'s own code: GLYPH_EMOJI, SPORT_EMOJI and TROPHY_EMOJI, emojiOf over what an icon field may hold, glyphNameFor and emojiFor over a grid of substrate by input method by card kind and over a list of trackers (every preset, check-tracker-models\' sixteen, names, workouts, Books and Films, connected ones), emojiForWords and suggestEmojis, New tracker\'s emoji blocker and the emoji a template brings (pickKind, pickSport), every first-run idea\'s emoji (seedItemsFor), a challenge row\'s (challengeEmoji), and the two pickers\' words (src/utils/pickers.js: the search\'s note, the group an emoji is in, the heading, the seven, a colour drawn a shade off).',
+  'landing-features.json': 'The landing\'s words under its board: the headline\'s second line, What else it does (three cards with their sample rows, four shorter items; src/utils/landingFeatures.js) and How your data works\' three words (read out of src/screens/landing/DataLevels.jsx), for LandingFeatures, LandingNote and DataLevel.',
+  'splash.json': 'The mark\'s drawing (src/ui/brandMark.js: the tile\'s corner, the sheets and their turns, the cells, the shadow, where the stack is set) and the splash\'s motion as src/ui/splash.css declares it (its times, its spring, each animation\'s keyframes), for SplashMark and SplashMotion.',
+  'first-run.json': 'Trackers suggested from the account\'s other apps and a private space on first run\'s last step, by the web\'s own code: what appSuggestions.js reads, suggests, folds away, words and fills in over made-up reads (check-app-suggestions\' moment, 31 December 2026 in London), which tracker already counts one, the idea index with the suggestions first, and firstRun.js\'s planCheckins, joinSentence, whoChoices, visibilityFor and seedItemsFor with picks kept in a space.',
+  'terms.json': 'D-40 and D-41: the terms step and the email rows, by the web\'s own code (src/utils/terms.js, src/utils/youSettings.js): the version and date of src/constants/legal.js, when the terms are due, every sentence of the step for each account and server, and the two sheets\' words.',
   'limits.json': 'D-43: what the app lets you use without supporting it, by the web\'s own code (src/utils/limits.js): cleanLimits and cleanReading over what a server may answer, the limits in force on either side of the 30 days with the Support sheet\'s line for each, whose a challenge is, applyLimits and roomOf over lists of trackers, boards and challenges joined (check-limits\' cases), and every sentence.',
   'custom-colours.json': 'D-37: src/utils/customColor.js#customRoles over the colours scripts/design/check-tokens.mjs sweeps (every colour, one line in twenty written out, one digest over all), and what normalizeHex, isCustomColor and labelOf read. Written by ios/Tools/export-tokens.mjs, not by this tool.',
   'landing-weeks-london.json': 'src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at check-welcome\'s MOMENTS, Europe/London: the expected output of LandingSample\'s port (an oracle, not an input).',
@@ -1506,20 +1776,28 @@ async function child(part) {
   process.stdout.write(JSON.stringify(texts))
 }
 
-function parent() {
-  const files = {}
-  for (const [part, env] of Object.entries(PARTS)) {
-    const r = spawnSync(process.execPath, [SELF, '--part', part], {
-      cwd: ROOT,
-      env: { ...process.env, ...LOCALE_ENV, ...env },
-      encoding: 'utf8',
-      maxBuffer: 512 * 1024 * 1024,
+/** One part in a process of its own, in its time zone: what it wrote to stdout. */
+function runPart(part, env) {
+  return new Promise((resolve, reject) => {
+    const made = spawn(process.execPath, [SELF, '--part', part], { cwd: ROOT, env: { ...process.env, ...LOCALE_ENV, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+    const out = []
+    const err = []
+    made.stdout.on('data', (chunk) => out.push(chunk))
+    made.stderr.on('data', (chunk) => err.push(chunk))
+    made.on('error', reject)
+    made.on('close', (code) => {
+      if (code === 0) return resolve(Buffer.concat(out).toString('utf8'))
+      process.stderr.write(Buffer.concat(err))
+      reject(new Error(`the ${part} part failed (exit ${code})`))
     })
-    if (r.status !== 0) {
-      process.stderr.write(r.stderr || '')
-      throw new Error(`the ${part} part failed (exit ${r.status})`)
-    }
-    for (const [path, value] of Object.entries(JSON.parse(r.stdout))) files[path] = typeof value === 'string' ? Buffer.from(value, 'utf8') : Buffer.from(value.base64, 'base64')
+  })
+}
+
+async function parent() {
+  const files = {}
+  // Side by side, and taken in PARTS' order, so a file two parts make is the same one's each time.
+  for (const text of await Promise.all(Object.entries(PARTS).map(([part, env]) => runPart(part, env)))) {
+    for (const [path, value] of Object.entries(JSON.parse(text))) files[path] = typeof value === 'string' ? Buffer.from(value, 'utf8') : Buffer.from(value.base64, 'base64')
   }
 
   const fixtureNames = Object.keys(files)
@@ -1578,4 +1856,4 @@ function parent() {
 }
 
 if (process.argv[2] === '--part') await child(process.argv[3])
-else parent()
+else await parent()

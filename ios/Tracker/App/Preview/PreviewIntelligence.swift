@@ -65,6 +65,18 @@ import TrackerKit
         return all.first { facts.accept($0) != nil } ?? all[0]
     }
 
+    /// What the rules make of the note, which the sample's own trackers read.
+    func logs(for note: String, in catalog: LogCatalog) async throws -> LogPlan {
+        try await answer()
+        return QuickParse.plan(note, catalog)
+    }
+
+    /// Two of the week's own lines as sentences, so each of them passes.
+    func week(_ facts: WeekFacts, again: Bool) async throws -> WeekDraft {
+        try await answer()
+        return WeekDraft(notes: facts.main.prefix(2).map { "Your week of \($0.name) came to \($0.words)." }, question: "What would you like more of next week?")
+    }
+
     private func answer() async throws {
         if holds { try await Task.sleep(for: .seconds(3600)) }
         try await Task.sleep(for: delay)

@@ -92,14 +92,16 @@ import Testing
     // MARK: What is collected
 
     /// The App Privacy answers in App Store Connect are this list. Every type
-    /// is Linked but the searches, which go with no account.
+    /// is Linked but the searches, which go with no account, and for the app
+    /// to work but the email address, which the newsletter goes to as well.
     @Test func whatTheAppCollects() throws {
         let manifest = try Product.app.manifest()
-        let linked = ["Health", "Fitness", "PurchaseHistory", "UserID", "Name", "PhotosorVideos", "OtherUserContent", "Contacts", "PreciseLocation"]
+        let linked = ["Health", "Fitness", "PurchaseHistory", "UserID", "Name", "EmailAddress", "PhotosorVideos", "OtherUserContent", "Contacts", "PreciseLocation"]
         #expect(manifest.collected.map(\.type) == (linked + ["SearchHistory"]).map { "NSPrivacyCollectedDataType\($0)" })
         for one in manifest.collected {
             #expect(one.linked == (one.type != "NSPrivacyCollectedDataTypeSearchHistory"), "\(one.type)")
-            #expect(one.purposes == ["NSPrivacyCollectedDataTypePurposeAppFunctionality"], "\(one.type)")
+            let purposes = one.type == "NSPrivacyCollectedDataTypeEmailAddress" ? ["DeveloperAdvertising", "AppFunctionality"] : ["AppFunctionality"]
+            #expect(one.purposes == purposes.map { "NSPrivacyCollectedDataTypePurpose\($0)" }, "\(one.type)")
         }
     }
 

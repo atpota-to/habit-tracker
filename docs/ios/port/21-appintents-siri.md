@@ -1369,7 +1369,7 @@ refinement) in `TrackerIntents`.
 | 10 | `GetStreakIntent` | `AppIntent` | `tracker: TrackerEntity` | `ReturnsValue<Int> & ProvidesDialog` | yes | any |
 | 11 | `OpenTrackerIntent` | `@AppIntent(schema: .system.open)` `OpenIntent`, `TargetContentProvidingIntent` | `target: TrackerEntity` | `IntentResult` | no (schema + Spotlight) | `.main` |
 | 12 | `SearchTrackersIntent` | `@AppIntent(schema: .system.searchInApp)` `ShowInAppSearchResultsIntent` | `criteria: StringSearchCriteria` | `IntentResult` | no (schema) | `.main` |
-| 13 | `LogRowIntent` | `AppIntent` | `tracker` (dataset), per-field values | `ProvidesDialog` | no (Shortcuts only) | `.main` |
+| 13 | `LogRowIntent` | `AppIntent` | `tracker` (`DatasetTrackerEntity`), `values` in one line, `note`, `date` | `ProvidesDialog` | no (Shortcuts only) | `.main` |
 | 14 | `TodaySnippetIntent` | `SnippetIntent` | none | `ShowsSnippetView` | n/a | any |
 | 15 | `TrackerFocusFilter` | `SetFocusFilterIntent` | `folder: FolderEntity?` (an area), `quietSocial: Bool` | `IntentResult` | n/a | any |
 | 16 | config intents | `WidgetConfigurationIntent`, `ControlConfigurationIntent` | tracker pickers; the Today widget's area | none | n/a | any |
@@ -1962,11 +1962,24 @@ rather than the ternary shown.
 ### 7.9 Dataset row (Shortcuts only)
 
 Dataset rows have a per-tracker schema (`fields[]`), which a static intent
-parameter list can't express. Ship
-`LogRowIntent(tracker: DatasetTrackerEntity, values: String)` where `values` is
-`"reps=10, weight=60"` parsed against the tracker's fields (the MCP `log_row`
-contract). Give it no App Shortcut. A richer form would use a `@UnionValue`
-per field type [unverified usability]. Phase 2: **not built.**
+parameter list can't express, so they are named in one line:
+`LogRowIntent(tracker: DatasetTrackerEntity, values: String, note: String?,
+date: Date?)`, "Log a Form", where `values` is `"Reps=10, Weight=60 kg"` read
+against the tracker's fields (the MCP `log_row` contract). It has no App
+Shortcut. A richer form would use a `@UnionValue` per field type [unverified
+usability].
+
+**Built (2027-01-01)**, in the package, with TrackerKit's tests
+(`IntentRowTests`, `IntentLoggingTests`) run on Linux; the intent, its entity
+and its query are only parsed. `IntentLogging.resolveRow` reads the line: a
+column by its name or its key, with a comma, a semicolon or a new line between
+them, a comma inside a figure or a note left alone. Anything it can't read is
+refused whole, before any write, in words that name the form's own columns
+(`IntentLogRefusal.noColumn`, `.unreadRow`, `.unfilled`, …). It answers what
+was logged: "Logged the set to Lifts: Squat · 8 · 82.5 kg." A workout is a form,
+so it is taken here as well as by `LogWorkoutIntent`. The facade's `logRow` is
+the app's own alone, as `logWorkout` is: only the store may split a row between
+its entry and its private part.
 
 Since P8.1 and P8.3 (the MCP's `log_row` did the same at `ddecb23`):
 

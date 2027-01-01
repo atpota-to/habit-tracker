@@ -958,3 +958,18 @@ export function libraryTile(tracker, entries = [], now = new Date()) {
 export function libraryApp(tracker) {
   return libraryById(libraryOf(tracker))?.app || ''
 }
+
+/** A library's records (`{ [collection]: [{ uri, cid, value }] }`) with what a run wrote laid over them; a new record comes first. */
+export function withWritten(records, written) {
+  const next = { ...records }
+  for (const { op, uri, cid } of written || []) {
+    const held = next[op.collection]
+    if (!held) continue
+    if (op.op === 'delete') next[op.collection] = held.filter((r) => r.uri !== uri)
+    else {
+      const record = { uri, cid, value: op.record }
+      next[op.collection] = held.some((r) => r.uri === uri) ? held.map((r) => (r.uri === uri ? record : r)) : [record, ...held]
+    }
+  }
+  return next
+}

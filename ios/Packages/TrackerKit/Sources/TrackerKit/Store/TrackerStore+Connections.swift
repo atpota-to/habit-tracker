@@ -19,11 +19,13 @@ public extension TrackerStore {
     /// - Parameters:
     ///   - history: the whole collection, for "Bring in past history", rather
     ///     than from the day it was connected.
+    ///   - from: with `history`, only the days from this one on
+    ///     (`importPastFrom`).
     ///   - records: the source's values, when the caller has just read the
     ///     whole collection; `capped` when that read stopped at its limit.
     @discardableResult
-    func syncConnectedTracker(_ tracker: RepoRecord, history: Bool = false, records given: [JSONValue]? = nil,
-                              capped givenCapped: Bool = false) async -> ConnectionSyncResult {
+    func syncConnectedTracker(_ tracker: RepoRecord, history: Bool = false, from: String? = nil,
+                              records given: [JSONValue]? = nil, capped givenCapped: Bool = false) async -> ConnectionSyncResult {
         guard let did else { return ConnectionSyncResult(ok: false) }
         let current = currentTracker(tracker.uri) ?? tracker
         // One that is archived, or past the free limit, waits: its days are
@@ -73,10 +75,10 @@ public extension TrackerStore {
                                     isRecount: isRecount)
         }
         let derived = Connections.deriveEntries(read.records, connection: connection, scale: current.tracker.scale ?? 0,
-                                                since: history ? nil : connectedDay, cal: clock.cal)
+                                                since: history ? from : connectedDay, cal: clock.cal)
         var ops = AutoEntryDiff.diff(derived: derived.map { AutoEntryDiff.Derived($0, of: current.uri) },
                                      existing: entries(for: current.uri),
-                                     mode: history ? .history(cut: cut) : .forward(connectedDay: connectedDay, cut: cut))
+                                     mode: history ? .history(cut: cut, from: from) : .forward(connectedDay: connectedDay, cut: cut))
         // Disconnected meanwhile, what it counted is kept and none of it is
         // taken away: the days are the owner's now.
         if live == nil { ops.removeAll { if case .delete = $0 { true } else { false } } }
@@ -149,6 +151,17 @@ public extension TrackerStore {
         connection["backfilledAt"] = .string(nowIso)
         updateTracker(tracker, ["connection": .set(.object(connection))])
         return result
+    }
+
+    /// Counts the days from `day` on, before it was connected too, and no
+    /// earlier one: a tracker suggested from another app starts with its last
+    /// 30 (`AppSuggestions`). It isn't the whole past, so nothing says that was
+    /// brought in, and Bring in past history can still bring in the rest.
+    @discardableResult
+    func importPastFrom(_ tracker: RepoRecord, _ day: String) async -> ConnectionSyncResult {
+        // Anything but a day would read as no first day at all, the whole past.
+        guard day.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil else { return ConnectionSyncResult(ok: false) }
+        return await syncConnectedTracker(tracker, history: true, from: day)
     }
 
     /// The same, saying how it went. An import has to read its source first,
@@ -224,18 +237,63 @@ public extension TrackerStore {
         guard let did, !collection.isEmpty else { return SampleFields() }
         return await services.fetchSampleFields(did: did, collection: collection)
     }
+
+    // MARK: What the account's other apps hold (D-45)
+
+    /// The newest records of each collection `AppSuggestions` reads, by
+    /// collection. Nothing is written. Straight from the account's host, and
+    /// only the collections its repo has: an account with no such app costs one
+    /// request. One that can't be read is left out.
+    ///
+    /// - Returns: nil when the repo's collections can't be listed or the
+    ///   account changed meanwhile, which is never read as having none.
+    func readOtherApps() async -> [String: OtherAppRead]? {
+        guard let did, mayWrite(did) else { return nil }
+        let generation = generation, services = services
+        guard let collections = await services.listRepoCollections(did: did), generation == self.generation, mayWrite(did) else { return nil }
+        let asked = AppSuggestions.reads(collections).map { read in
+            Task { () -> (String, OtherAppRead)? in
+                guard let answer = try? await services.listForeignRecords(did: did, collection: read.collection, maxPages: read.pages)
+                else { return nil }
+                return (read.collection, OtherAppRead(records: answer.records, capped: answer.capped))
+            }
+        }
+        var reads: [String: OtherAppRead] = [:]
+        for task in asked { if let (collection, read) = await task.value { reads[collection] = read } }
+        guard generation == self.generation, mayWrite(did) else { return nil }
+        return reads
+    }
 }
 
 extension TrackerStore {
     /// Counts the ones just made that count another app's records, now rather
-    /// than at the next load; nothing waits for them.
-    func startConnections(_ made: [RepoRecord]) {
+    /// than at the next load; nothing waits for them. `past` is how far back
+    /// each starts, by its URI, brought in with no toast; from today without.
+    func startConnections(_ made: [RepoRecord], past: [String: SeedPast] = [:]) {
         let generation = generation
         for tracker in made where Connections.hasConnection(tracker) {
             Task {
                 guard generation == self.generation else { return }
-                await refreshConnection(tracker)
+                guard let past = past[tracker.uri] else {
+                    await refreshConnection(tracker)
+                    return
+                }
+                await onceFree(tracker.uri)
+                guard generation == self.generation else { return }
+                switch past {
+                case .all: await backfillConnectedTracker(tracker)
+                case .from(let day): await importPastFrom(tracker, day)
+                }
             }
+        }
+    }
+
+    /// A count already reading this tracker (a load's own, landing just after
+    /// it was made) would turn an import away: waits it out, ten seconds at most.
+    private func onceFree(_ uri: String) async {
+        let generation = generation
+        for _ in 0 ..< 40 where generation == self.generation && syncing.contains(uri) {
+            await withCheckedContinuation { done in _ = timers.after(.milliseconds(250)) { done.resume() } }
         }
     }
 

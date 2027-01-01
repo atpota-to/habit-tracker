@@ -1,7 +1,7 @@
 // The log sheet before a tracker is picked (docs/ios/port/
 // 11-screens-home-checkin.md §8.1; `LogSheet.jsx#Picker`): every tracker that
-// takes an entry by hand and where it stands, or why there is none and the way
-// on.
+// takes an entry by hand and where it stands, under the way to say the day in
+// words (22 §11.1), or why there is none and the way on.
 
 import SwiftUI
 import TrackerKit
@@ -64,6 +64,17 @@ struct LogTrackerPicker: View {
     }
 
     private func list(_ trackers: [TrackerRef]) -> some View {
+        VStack(alignment: .leading, spacing: Space.s3) {
+            ListRow(
+                title: IntelligenceWords.logWords, subtitle: IntelligenceWords.logWordsExample, target: .perform(model.openWords), variant: .card
+            ) {
+                RowIcon(icon: .edit, tone: .neutral)
+            }
+            trackerList(trackers)
+        }
+    }
+
+    private func trackerList(_ trackers: [TrackerRef]) -> some View {
         ConceptList(label: "Trackers") {
             ForEach(trackers, id: \.uri) { tracker in
                 ListRow(

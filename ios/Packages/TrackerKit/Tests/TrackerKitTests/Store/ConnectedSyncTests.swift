@@ -143,6 +143,22 @@ import Testing
         #expect(days(world, tracker) == ["10-13 = 1", "10-15 = 2", "10-16 = 5", "10-17 = 7"])
     }
 
+    /// A tracker suggested from another app starts with its last days: from
+    /// that one on, the days before it as they were.
+    @Test func fromADayOn() async throws {
+        await world.signIn()
+        let tracker = counting(on: world)
+        post(["12": 3, "13": 4, "15": 2, "17": 7], on: world)
+        #expect(await store.importPastFrom(tracker, "2026-10-13") == Result(ok: true, capped: false, changed: 3))
+        #expect(days(world, tracker) == ["10-13 = 4", "10-15 = 2", "10-16 = 5", "10-17 = 7"])
+        // Its whole past can still be brought in.
+        let connection = store.currentTracker(tracker.uri)?.tracker.connection
+        #expect(connection?.raw["backfilledAt"] == nil)
+        #expect(ConnectionForm.pastFrom(connection, store.entries(for: tracker.uri)) == "2026-10-13")
+        #expect(await store.importPastFrom(tracker, "2026-10-15") == Result(ok: true, capped: false, changed: 0))
+        #expect(days(world, tracker).first == "10-13 = 4")
+    }
+
     /// The newest first, as a host lists them.
     private static func newest(_ days: [String: Int]) -> [JSONValue] { posts(days).reversed() }
 

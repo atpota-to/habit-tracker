@@ -13,7 +13,7 @@
 import Foundation
 
 public struct InboxRequest: Sendable, Hashable, Codable {
-    /// Every write of `TrackerIntentService` but `logWorkout`: a row may hold
+    /// Every write of `TrackerIntentService` but `logWorkout` and `logRow`: a row may hold
     /// a private figure, so only the app logs one.
     public enum Kind: Sendable, Hashable, Codable {
         /// The integer the entry holds, worked out when it was asked for.

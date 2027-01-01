@@ -511,7 +511,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     version an edit names is the one its form was made from, never one read
     behind the open sheet, so the host refuses a save that would write over
     what the other app changed; `state/libraryStore.js#saveLibrary` shows
-    what the host says it wrote and reads them again behind it (before it
+    what the host says it wrote, an edit that landed before a later write
+    failed included, and reads them again behind it (before it
     lets go, when a write failed or an answer doesn't say), and the count
     follows from both (`syncLibraryCount`, which hands the sync the records'
     values, never the rows; a save's own count is of the days it changed

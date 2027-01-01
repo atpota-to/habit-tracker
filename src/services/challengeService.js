@@ -16,9 +16,9 @@
 // every call answers as dark for one, and its board comes from the members'
 // repos instead (hooks/useGroups).
 //
-//   loadChallengeStandings(uri)          → { rows, answered, failed }
+//   loadChallengeStandings(uri, { … })   → { rows, of, place, answered, failed }
 //   countChallengePeople(uri)            → { count, answered, failed }
-//   beginChallengeReads(uri)             those two, and who is on the board,
+//   beginChallengeReads(uri, viewerDid)  those two, and who is on the board,
 //                                        begun from a page's address while
 //                                        its record is read (headStart.js)
 //   loadOpenChallenges({ … })            → { items, answered, failed }
@@ -35,6 +35,7 @@ const LEADERBOARD = 'trackerapp_challenge_leaderboard'
 const CHALLENGES = 'trackerapp_challenge_records'
 const PARTICIPANTS = 'trackerapp_challenge_participant_records'
 const ENTRIES = 'trackerapp_entry_records'
+const STANDING_COLUMNS = 'participant_did,participant_handle,total,days_logged,rank_by'
 const CHALLENGE_COLUMNS = 'uri,did,handle,name,start_date,end_date,visibility,record'
 /** A follow list goes in the query string; past this it is read in part. */
 export const MAX_IN_LIST = 100
@@ -51,19 +52,47 @@ const dark = (uri) => !supabase || !uri || isSpaceUri(uri)
  * `total` is a base-unit integer at the dimension's scale (metres at scale
  * 3…): the view converts nothing, and leaves out a participant whose tracker
  * measures something else. Empty while dark or on an error.
+ *
+ * The first `limit` by `score` (the view's own measure, sql/025), best first
+ * (`least`: the lowest), so a long board never loses its leaders. `of` is how
+ * many the whole board ranks. When `viewerDid` is on it past the ones read,
+ * their row comes last and `place` is where it stands (ties share one); null
+ * otherwise, and when that couldn't be read (the top still stands).
  */
-export async function loadChallengeStandings(uri, { limit = 200 } = {}) {
-  if (dark(uri)) return { rows: [], answered: false, failed: false }
+export async function loadChallengeStandings(uri, { viewerDid = null, least = false, limit = 200 } = {}) {
+  const none = { rows: [], of: 0, place: null }
+  if (dark(uri)) return { ...none, answered: false, failed: false }
   try {
-    const { data, error } = await supabase
+    const { data, error, count } = await supabase
       .from(LEADERBOARD)
-      .select('participant_did,participant_handle,total,days_logged,rank_by')
+      .select(STANDING_COLUMNS, { count: 'exact' })
       .eq('challenge_uri', uri)
+      .order('score', { ascending: least, nullsFirst: false })
+      .order('participant_did', { ascending: true })
       .limit(limit)
-    if (error || !Array.isArray(data)) return { rows: [], answered: false, failed: true }
-    return { rows: data, answered: true, failed: false }
+    if (error || !Array.isArray(data)) return { ...none, answered: false, failed: true }
+    const of = Math.max(data.length, Math.trunc(Number(count)) || 0)
+    const cut = of > data.length && viewerDid && !data.some((r) => r.participant_did === viewerDid)
+    const own = cut ? await loadOwnStanding(uri, viewerDid, least) : null
+    return { rows: own ? [...data, own.row] : data, of, place: own?.place ?? null, answered: true, failed: false }
   } catch {
-    return { rows: [], answered: false, failed: true }
+    return { ...none, answered: false, failed: true }
+  }
+}
+
+// Someone's own row, and how many stand before it, on a board longer than one
+// read; null when they aren't on it, or either read failed.
+async function loadOwnStanding(uri, did, least) {
+  try {
+    const mine = await supabase.from(LEADERBOARD).select(`${STANDING_COLUMNS},score`).eq('challenge_uri', uri).eq('participant_did', did).limit(1)
+    const row = !mine.error && Array.isArray(mine.data) ? mine.data[0] : null
+    if (!row || row.score == null) return null
+    const before = supabase.from(LEADERBOARD).select('challenge_uri', { count: 'exact', head: true }).eq('challenge_uri', uri)
+    const ahead = await (least ? before.lt('score', row.score) : before.gt('score', row.score))
+    const n = Number(ahead?.count)
+    return ahead?.error || ahead?.count == null || !Number.isFinite(n) ? null : { row, place: Math.trunc(n) + 1 }
+  } catch {
+    return null
   }
 }
 
@@ -85,19 +114,21 @@ export async function countChallengePeople(uri) {
 }
 
 /** The names a challenge's two reads are begun and picked up under. */
-export const standingsKey = (uri) => `standings ${uri}`
+export const standingsKey = (uri, { viewerDid = null, least = false } = {}) => `standings ${uri} ${viewerDid || ''} ${least ? 'least' : 'most'}`
 export const peopleKey = (uri) => `people ${uri}`
 
 /**
  * Ask for a public challenge's board and how many are in it, for the page that
  * will draw them (hooks/useChallengeStandings, useChallengePeople). Nothing for
- * one in a space. Returns what lets go of both.
+ * one in a space. Returns what lets go of both. The address doesn't say which
+ * way the board ranks, so it is asked the usual way, the highest first; the
+ * page of one that ranks the lowest first asks for itself.
  */
-export function beginChallengeReads(uri) {
+export function beginChallengeReads(uri, viewerDid = null) {
   if (dark(uri)) return () => {}
   const ends = [
-    headStart(standingsKey(uri), async () => {
-      const res = await loadChallengeStandings(uri)
+    headStart(standingsKey(uri, { viewerDid }), async () => {
+      const res = await loadChallengeStandings(uri, { viewerDid })
       // Who they are is remembered (bskyService.js), so the board finds them there.
       if (res.rows.length) getProfiles(res.rows.map((r) => r.participant_did))
       return res

@@ -3,9 +3,8 @@
 // the literal sizes §5.1, §5.3 and §5.5 name. Doubles, no CGFloat: the app's
 // `DesignSystem/Tokens/Metrics.swift` and `Motion.swift` hold the same
 // numbers in SwiftUI's types (A4.1 reads them here). DesignMetricsTests
-// compares every token with `tokens.css`. Not ported: `--dur-reveal` (the
-// app has no launch update gate, §5.5), the `--z-*` layers (§5.4) and the
-// safe areas (SwiftUI's own).
+// compares every token with `tokens.css`. Not ported: the `--z-*` layers
+// (§5.4) and the safe areas (SwiftUI's own).
 
 import Foundation
 
@@ -216,6 +215,8 @@ public enum DesignMetrics {
         public static let step = 0.30
         /// Another place: a crossfade.
         public static let tab = 0.16
+        /// The splash dissolves into the app.
+        public static let reveal = 0.48
         /// The reduced-motion replacement for the slides.
         public static let fade = 0.12
         /// Press and hover feedback.

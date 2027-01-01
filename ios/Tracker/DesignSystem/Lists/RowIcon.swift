@@ -34,6 +34,8 @@ nonisolated enum RowIconTone: Sendable, CaseIterable {
     case tint
     /// For what isn't a tracker: a group.
     case neutral
+    /// A word's, quieter than the word: the landing's lists.
+    case quiet
 }
 
 struct RowIcon: View {
@@ -77,6 +79,8 @@ struct RowIcon: View {
                 glyph.foregroundStyle(label.palette.ink).background(label.palette.tint, in: shape)
             case .neutral:
                 glyph.foregroundStyle(Palette.ink).background(Palette.avatar, in: shape)
+            case .quiet:
+                glyph.foregroundStyle(Palette.ink3).background(Palette.sunken, in: shape)
             }
         }
     }
@@ -89,6 +93,7 @@ struct RowIcon: View {
         RowIcon(emoji: "🧘", color: .moss, size: .s32)
         RowIcon(emoji: "🎸", color: .ownSample)
         RowIcon(icon: .lock, tone: .neutral)
+        RowIcon(icon: .globe, size: .s36, tone: .quiet)
     }
     .padding()
     .background(Palette.page)

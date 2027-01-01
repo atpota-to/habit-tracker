@@ -16,7 +16,11 @@ struct AppEffects: ViewModifier {
         content
             .task { await container.start() }
             .task { await container.watchers.run() }
-            .onChange(of: scenePhase, initial: true) { _, phase in if phase != .background { container.cameIntoView() } }
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                // What a pass couldn't send is tried again only in view.
+                container.store.setOnScreen(phase != .background)
+                if phase != .background { container.cameIntoView() }
+            }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active: container.becameActive()

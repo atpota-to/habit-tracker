@@ -147,6 +147,7 @@ import { mainAction } from '../../utils/trackerPage.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
 import { paceLine } from '../../utils/challengeView.js'
 import { paceStandings } from '../../utils/challengeLines.js'
+import { canInviteToChallenge } from '../../utils/atgroups.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
@@ -611,7 +612,7 @@ function Page({ challenge }) {
   const unit = inDays ? '' : challengeUnit(v)
   // Days in words ("1 day", "5 days"); any other figure with the template's unit.
   const fmt = inDays ? daysFmt : fmtFor(v, 'reach')
-  const canInvite = !signedOut && (space ? owner && online : phase !== 'ended' && (joined || owner))
+  const canInvite = !signedOut && canInviteToChallenge({ space, myDid, owner, joined, ended: phase === 'ended', online })
   const counted = !notInvited(challenge, myDid)
   const open = joinable(v, now)
 
@@ -1112,7 +1113,7 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
   const cold = loading && !challenge && online !== false && !!uri && !isSpaceUri(uri) && !!splitAtUri(uri)?.did?.startsWith('did:')
   useChallengeBlocks(cold ? myDid : null)
   useHeadStart(cold ? `${uri} ${myDid || ''}` : null, () => {
-    const ends = [beginChallengeReads(uri), beginEngagement(uri, myDid, ownBlockRead())]
+    const ends = [beginChallengeReads(uri, myDid), beginEngagement(uri, myDid, ownBlockRead())]
     // Signed in, More names whoever made it.
     if (myDid) getProfiles([splitAtUri(uri).did])
     return () => ends.forEach((end) => end())

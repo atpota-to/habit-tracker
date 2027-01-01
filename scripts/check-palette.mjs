@@ -262,6 +262,11 @@ await group('items · go to', () => {
   ok(!byId(items, 'go:list').home && !byId(items, 'go:privacy').home, 'the long tail is found by a search')
   ok(byId(items, 'go:spaces') && !byId(P.paletteItems(base({ can: {} })), 'go:spaces'), 'Private spaces only where spaces work')
   ok(byId(items, 'go:trackers').run.go === nav.TRACKERS_PATH && byId(items, 'go:list').run.go === nav.LIST_PATH, 'Trackers is the board, the list its own row (D-39)')
+  const insights = byId(items, 'go:insights')
+  ok(insights && insights.title === 'Insights' && insights.run.go === nav.INSIGHTS_PATH && insights.run.go === '/trackers/insights', 'Insights, Trackers’ third view, is a row of its own (D-51)')
+  ok(!insights.home && !insights.keys, 'found by a search, as the list is: it has no key')
+  ok(eq(insights.glyph, { icon: 'trend' }), 'with the mark an area’s See insights wears')
+  ok(!byId(P.paletteItems(base({ page: { path: '/trackers/insights' } })), 'go:insights').home, 'and is never offered before a search, on its own page or off it')
 })
 
 await group('items · actions', () => {
@@ -354,6 +359,9 @@ await group('a search · ranking', () => {
   ok(found('folder').some((it) => it.title === 'New area') && found('folder').some((it) => it.title === 'Areas'), 'folder is a word for an area')
 
   ok(found('home')[0].id === 'go:home', 'home: the place')
+  ok(found('insights')[0].id === 'go:insights' && found('ins')[0].id === 'go:insights', 'insights, or the start of it: the view')
+  ok(['trends', 'charts', 'stats', 'analytics'].every((q) => found(q).some((it) => it.id === 'go:insights')), 'trends, charts, stats and analytics are words for it')
+  ok(eq(titles(search('trackers').find((g) => g.id === 'go').items), ['Trackers', 'Trackers as a list', 'Areas', 'Insights']), 'trackers: the place and its list by name, then its other views by their keywords')
   ok(found('dark')[0].id === 'do:theme:dark' && found('theme').length === 2, 'dark: the theme; theme: the two you don’t have')
   ok(found('keys')[0].id === 'do:shortcuts' && found('shortcuts')[0].id === 'do:shortcuts', 'keys and shortcuts find the sheet')
   ok(found('evening')[0].title === 'Start the Evening check-in', 'evening: start it')

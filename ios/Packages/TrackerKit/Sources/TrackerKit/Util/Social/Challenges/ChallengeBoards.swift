@@ -82,7 +82,9 @@ public struct ChallengeBoard: Sendable, Hashable {
             if joined, counted, let me, let mine, !rows.contains(where: \.you) {
                 rows.append(RankedRow(id: me, did: me, name: "You", current: mine, you: true))
             }
-            ranked = Groups.rankRows(rows, v)
+            // The people left out stand among the ones read, so before anyone past them.
+            let hidden = reading.rows.count - people.count
+            ranked = Groups.rankPage(rows, v, of: reading.of - hidden, place: reading.place.map { $0 - hidden })
         }
         if ranked.isEmpty {
             return ChallengeBoard(kind: .own, loading: reading.loading, failed: reading.failed, measure: measure,
@@ -117,6 +119,10 @@ public enum ChallengeStandings {
     /// What a read has said so far.
     public struct Reading: Sendable, Hashable {
         public private(set) var rows: [Person] = []
+        /// How many the board ranks, which a long one reads only the top of.
+        public private(set) var of = 0
+        /// Where you stand, past the ones read; nil otherwise.
+        public private(set) var place: Int?
         public private(set) var loading = false
         public private(set) var answered = false
         /// It is set up, and the read didn't come back.
@@ -129,9 +135,11 @@ public enum ChallengeStandings {
         public mutating func begin() { loading = true }
 
         /// It came back: everyone, or nobody, or an error.
-        public mutating func land(_ rows: [Person], answered: Bool, failed: Bool) {
+        public mutating func land(_ rows: [Person], of: Int = 0, place: Int? = nil, answered: Bool, failed: Bool) {
             self = Reading()
             self.rows = rows
+            self.of = of
+            self.place = place
             self.answered = answered
             self.failed = failed
         }

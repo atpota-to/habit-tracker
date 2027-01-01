@@ -4976,6 +4976,6 @@ Web D-50. §1.1, §3.1, §4.8: `app.ethogram.privateSettings` is
 `TrackerCollection.privateSettings` (a singleton, space only), `PrivateSettingsValue` and
 `CheckinTimes`; the personal space's `collections` are 16 (`checkins`, `checkin`, `timer`,
 `dashboard`, `dashboard.widget` and `privateSettings` are new); `CheckinsValue.order`;
-`PreferencesValue.inPrivateSpace` (00, C-312). The app reads and writes none of the private
+`PreferencesValue.inPrivateSpace` (00, C-319). The app reads and writes none of the private
 ones yet (00, I-148). Suites: `CollectionsTests`, `SpacesTests`, `LexiconFixtureTests`,
 `LensRoundTripTests`, `LeakRuleTests`.

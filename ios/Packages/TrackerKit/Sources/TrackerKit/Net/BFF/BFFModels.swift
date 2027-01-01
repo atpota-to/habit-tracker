@@ -41,9 +41,15 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
     /// `false` says it doesn't, a sign-in from before groups were on
     /// (`groupGrantHeld`).
     public var groupGrant: Bool = true
+    /// Whether it has somewhere to keep that an account accepted the terms.
+    public var terms: Bool = false
+    /// Whether it keeps accounts' email addresses.
+    public var email: Bool = false
 
     public init(spaces: Bool = false, accountDeletion: Bool = false, groups: Bool = false, groupHost: String? = nil,
-                groupGrant: Bool = true) {
+                groupGrant: Bool = true, terms: Bool = false, email: Bool = false) {
+        self.terms = terms
+        self.email = email
         self.spaces = spaces
         self.accountDeletion = accountDeletion
         self.groups = groups
@@ -58,6 +64,8 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
         groups = o?["groups"] == .bool(true)
         groupHost = o?["groupHost"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         groupGrant = o?["groupGrant"] != .bool(false)
+        terms = o?["terms"] == .bool(true)
+        email = o?["email"] == .bool(true)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -73,6 +81,7 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
         .object([
             .init("spaces", .bool(spaces)), .init("accountDeletion", .bool(accountDeletion)), .init("groups", .bool(groups)),
             .init("groupHost", groupHost.map(OrderedJSON.string) ?? .null), .init("groupGrant", .bool(groupGrant)),
+            .init("terms", .bool(terms)), .init("email", .bool(email)),
         ])
     }
 }
@@ -179,6 +188,15 @@ public struct AuthStatus: Sendable, Hashable {
     }
 }
 
+/// What `AuthSession` takes in of the client: its status, what the server can
+/// do, and what it said of the terms and the email address.
+struct BFFHeard: Sendable {
+    var status: AuthStatus
+    var can: BFFCapabilities
+    var termsAccepted: Int?
+    var isEmailHeld: Bool
+}
+
 /// `initialize()`'s answer. `offline` is nil when nobody is signed in.
 public struct InitializeResult: Sendable, Hashable {
     public var authenticated: Bool
@@ -210,6 +228,12 @@ struct SessionResponse: Decodable, Sendable, Hashable {
     var user: User?
     /// Where the account signs in: its authorization server (`iss`).
     var issuer: String?
+    /// The newest version of the terms it has accepted, 0 for none; nil when
+    /// the server can't say.
+    var termsAccepted: Int?
+    /// Whether the server keeps an email address for it. Never the address:
+    /// only `/account/email` says that.
+    var isEmailHeld: Bool
 
     /// This session's account had its data deleted (§4.6 of
     /// docs/design/account-deletion.md). Believed from here alone.
@@ -223,6 +247,8 @@ struct SessionResponse: Decodable, Sendable, Hashable {
         capabilities = BFFCapabilities(json: o["capabilities"])
         grants = BFFGrants(json: o["grants"])
         issuer = o["issuer"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        termsAccepted = capabilities.terms ? o["terms"]?.objectValue?["accepted"]?.intValue : nil
+        isEmailHeld = o["email"]?.objectValue?["held"] == .bool(true)
         user = o["user"]?.objectValue.map { u in
             User(did: u["did"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }, handle: u["handle"]?.stringValue,
                  displayName: u["displayName"]?.stringValue, avatar: u["avatar"]?.stringValue)

@@ -347,6 +347,8 @@ Flags
                        path the sign-in (create-account its own). The people's profiles, DIDs and
                        repos answer; the AppView stays dark unless --social. Signing in from a
                        step comes straight back signed in (the fake /oauth/login)
+  --sign-in fail       it comes back refused instead, as when it is cancelled at the account's
+                       host (implies --logged-out)
   --booting            hold /oauth/session open and shoot the boot screen in the shell
   --updating [reload]  a new build installing at launch: a fake service worker controls the page
                        and its update never finishes, so the launch update gate
@@ -550,6 +552,7 @@ function parseArgs(argv) {
     cold: null, // null: as --first-load says
     firstLoad: null,
     loggedOut: false,
+    signIn: null,
     booting: false,
     updating: false,
     shortcuts: true,
@@ -687,6 +690,11 @@ function parseArgs(argv) {
     else if (a === '--no-cold') o.cold = false
     else if (a === '--first-load') o.firstLoad = parseFirstLoad(val())
     else if (a === '--logged-out') o.loggedOut = true
+    else if (a === '--sign-in') {
+      if (val() !== 'fail') throw new Error('--sign-in takes fail')
+      o.signIn = 'fail'
+      o.loggedOut = true
+    }
     else if (a === '--booting') o.booting = true
     else if (a === '--updating') {
       // `--updating reload`: the word is the flag's, never a target.
@@ -2110,7 +2118,7 @@ async function main() {
             const notif = seenNotifications != null && (unread || location.pathname.startsWith('/notifications')) ? seenNotifications : seen
             localStorage.setItem('tracker-notif-seen-' + did, String(notif))
             for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v)
-          } else if (!signedIn && !gone && !(q.has('session') && q.has('signin'))) {
+          } else if (!signedIn && !gone && !((q.has('session') || q.has('error')) && q.has('signin'))) {
             // Signed out, every target starts as a stranger's browser: a
             // session an earlier target's sign-in round trip left (its token,
             // the hint, the snapshot its load wrote), a sign-in it started
@@ -2272,9 +2280,9 @@ async function main() {
         // The sign-in round trip: the fake /oauth/login sends the browser
         // straight back to the page it was asked to, with the session (the
         // account's host and its callback left out; flags.mjs#loginAnswer).
-        const login = bffRoute === '/oauth/login' ? loginAnswer(url.searchParams, { origin, token: SESSION_TOKEN, did: fixture.did }) : null
+        const login = bffRoute === '/oauth/login' ? loginAnswer(url.searchParams, { origin, token: SESSION_TOKEN, did: fixture.did, fail: opts.signIn === 'fail' }) : null
         if (login?.problem) once(login.problem)
-        if (login?.redirect != null) {
+        if (login?.redirect != null && opts.signIn !== 'fail') {
           trip.login = { handle: login.handle, redirect: login.redirect }
           if (opts.verbose) console.log(`    ${label} ${currentPath} signed in as ${login.handle}: back to ${login.redirect}`)
         }

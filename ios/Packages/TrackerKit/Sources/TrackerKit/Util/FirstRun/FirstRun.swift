@@ -75,15 +75,35 @@ public struct CheckinPlan: Sendable, Hashable {
     public var left: [FirstRunIdea]
     /// The picks a check-in can ask.
     public var askable: [FirstRunIdea]
+    /// The picks kept in a private space: this app's check-ins are public
+    /// records (I-148), so none asks about one.
+    public var apart: [FirstRunIdea]
     /// The picks Apple Health fills in, so no check-in asks them either
     /// (Swift only: 25 §3.1; empty on the web's path).
     public var filled: [FirstRunIdea]
 
-    public init(checkins: [PlannedCheckin], left: [FirstRunIdea], askable: [FirstRunIdea], filled: [FirstRunIdea] = []) {
+    public init(checkins: [PlannedCheckin], left: [FirstRunIdea], askable: [FirstRunIdea], apart: [FirstRunIdea] = [],
+                filled: [FirstRunIdea] = []) {
         self.checkins = checkins
         self.left = left
         self.askable = askable
+        self.apart = apart
         self.filled = filled
+    }
+}
+
+/// Who can see a pick: a tracker's two words, or your own private space.
+public enum IdeaVisibility: String, Sendable, Hashable, CaseIterable {
+    case `public`, unlisted, space
+
+    public init(_ visibility: TrackerVisibility) { self = visibility == .public ? .public : .unlisted }
+
+    public var words: TrackerVisibilityWords {
+        switch self {
+        case .public: TrackerVisibilityWords.public
+        case .unlisted: TrackerVisibilityWords.unlisted
+        case .space: TrackerVisibilityWords.space
+        }
     }
 }
 
@@ -96,11 +116,18 @@ public struct SeedItem: Sendable, Hashable {
     public var substrate: Substrate
     /// The record's fields; `createTracker` adds `$type` and `createdAt`.
     public var fields: JSONObject
+    /// The private space it is made in; nil for the public repo.
+    public var space: String?
+    /// How far back one that counts another app's records starts; nil from
+    /// today.
+    public var past: SeedPast?
 
-    public init(id: String?, substrate: Substrate, fields: JSONObject) {
+    public init(id: String?, substrate: Substrate, fields: JSONObject, space: String? = nil, past: SeedPast? = nil) {
         self.id = id
         self.substrate = substrate
         self.fields = fields
+        self.space = space
+        self.past = past
     }
 }
 
@@ -199,8 +226,10 @@ public enum FirstRun {
 
     /// `alreadyTracking(idea, trackers)`: the live tracker a replay already
     /// has under the idea's name and of its kind, so it never makes a second
-    /// Water; nil for none.
+    /// Water; nil for none. One suggested from another app is tracked by
+    /// whatever counts the same records, under any name.
     public static func alreadyTracking(_ idea: FirstRunIdea?, _ trackers: [TrackerRef]) -> TrackerRef? {
+        if let counting = AppSuggestions.tracked(idea, trackers) { return counting }
         let name = norm(idea?.label)
         guard let idea, !name.isEmpty else { return nil }
         return trackers.first {
@@ -222,20 +251,56 @@ public enum FirstRun {
         return accountDefault
     }
 
+    /// `spaceOffered(idea)`: it may be kept in a private space. Books and Films
+    /// may not (D-31): their records are Bookhive's and Popfeed's, public there
+    /// whatever the tracker says.
+    public static func spaceOffered(_ idea: FirstRunIdea?) -> Bool {
+        guard let idea else { return false }
+        return Library.libraryOfConnection(idea.preset.raw["connection"]) == nil
+    }
+
+    /// `SPACE_MEANS`: the third choice, said once over the list beside
+    /// `TrackerVisibilityWords.means`, which says the other two.
+    /// `SpaceCopy.notEncrypted` follows it.
+    public static let spaceMeans = "A private space keeps it to only you, and it can’t be moved out later."
+
+    /// `whoChoices(idea, { spaces })`: an idea's menu, in order: a private
+    /// space where spaces work here and it may go in one.
+    public static func whoChoices(_ idea: FirstRunIdea?, spaces: Bool) -> [IdeaVisibility] {
+        spaces && spaceOffered(idea) ? [.public, .unlisted, .space] : [.public, .unlisted]
+    }
+
+    /// `visibilityFor(idea, choice, accountDefault, { spaces })`: what was
+    /// chosen, else where it starts; nil for a health one nobody has answered.
+    /// A private space chosen where it isn't offered any more is nil too, for
+    /// any idea: it is asked again, never made public because that is where it
+    /// would have started.
+    public static func visibility(for idea: FirstRunIdea?, choice: IdeaVisibility?, accountDefault: TrackerVisibility,
+                                  spaces: Bool) -> IdeaVisibility? {
+        switch choice {
+        case .space?: whoChoices(idea, spaces: spaces).contains(.space) ? .space : nil
+        case let chosen?: chosen
+        case nil: startVisibility(idea, accountDefault: accountDefault).map { IdeaVisibility($0) }
+        }
+    }
+
     // MARK: Which check-in asks what
 
-    /// `planCheckins(ideas, times)`: with both check-ins on, an idea goes to
-    /// its own slot (Sleep, Meditation and Weight in the morning), and if that
-    /// leaves one empty the other asks everything; with one on, it asks
-    /// everything; with none, nothing (D-15: Trackers logs every one). An
-    /// idea no check-in can ask is `left`.
+    /// `planCheckins(ideas, times, { inSpace })`: with both check-ins on, an
+    /// idea goes to its own slot (Sleep, Meditation and Weight in the morning),
+    /// and if that leaves one empty the other asks everything; with one on, it
+    /// asks everything; with none, nothing (D-15: Trackers logs every one). An
+    /// idea no check-in can ask is `left`; one `inSpace` names, by its id, is
+    /// `apart`.
     ///
     /// `healthFilled` (Swift only: 25 §3.1) holds the ids of the picks Apple
-    /// Health fills in: they go to `filled`, never asked and never `left`.
-    public static func planCheckins(_ ideas: [FirstRunIdea?], times: StartTimes, healthFilled: Set<String> = []) -> CheckinPlan {
+    /// Health fills in: they go to `filled`, never asked, `left` or `apart`.
+    public static func planCheckins(_ ideas: [FirstRunIdea?], times: StartTimes, healthFilled: Set<String> = [],
+                                    inSpace: Set<String> = []) -> CheckinPlan {
         let picks = ideas.compactMap { $0 }
-        let filled = healthFilled.isEmpty ? [] : picks.filter { healthFilled.contains($0.id) }
-        let rest = healthFilled.isEmpty ? picks : picks.filter { !healthFilled.contains($0.id) }
+        let filled = picks.filter { healthFilled.contains($0.id) }
+        let apart = picks.filter { inSpace.contains($0.id) && !healthFilled.contains($0.id) }
+        let rest = picks.filter { !healthFilled.contains($0.id) && !inSpace.contains($0.id) }
         let askable = rest.filter(\.asked)
         let on = checkinTimes.filter { times[$0.id].on }
 
@@ -247,7 +312,7 @@ public enum FirstRun {
             return PlannedCheckin(id: def.id, name: def.name, time: time.isEmpty ? def.time : time, ideas: ideas)
         }
         return CheckinPlan(checkins: checkins.filter { !$0.ideas.isEmpty }, left: rest.filter { !$0.asked },
-                           askable: askable, filled: filled)
+                           askable: askable, apart: apart, filled: filled)
     }
 
     /// `who(ideas)`: "Sleep and Weight", or "Four" past three names.
@@ -259,7 +324,9 @@ public enum FirstRun {
 
     /// `joinSentence(plan)`: the line under the times: who joins which
     /// check-in, then what stays on Trackers. "All four join the evening
-    /// check-in. You can move any of them later." Empty with nothing picked.
+    /// check-in. You can move any of them later." With only what no check-in
+    /// can ask, that they stay there; one in a private space last, with its
+    /// reason. Empty with nothing picked.
     public static func joinSentence(_ plan: CheckinPlan?) -> String {
         guard let plan else { return "" }
         let checkins = plan.checkins
@@ -278,37 +345,67 @@ public enum FirstRun {
             parts.append("\(e.count <= 3 ? who(e) : "The other \(numberWord(e.count))") \(joins(e.count)) the \(evening.name.lowercased()) one.")
         } else if !plan.askable.isEmpty {
             parts.append("No check-in for now. Each one logs in one tap from Trackers.")
+        } else if !plan.left.isEmpty {
+            // Only what no check-in can ask: the times above make none, and
+            // the line says so.
+            let n = plan.left.count
+            parts.append("\(n <= 3 ? who(plan.left) : "All \(numberWord(n))") \(stays(n)) on Trackers, with nothing for a check-in to ask.")
         }
-        guard !checkins.isEmpty else { return parts.joined(separator: " ") }
-
-        if !plan.left.isEmpty {
-            parts.append("\(who(plan.left)) \(plan.left.count == 1 ? "stays" : "stay") on Trackers.")
+        if !checkins.isEmpty {
+            if !plan.left.isEmpty { parts.append("\(who(plan.left)) \(stays(plan.left.count)) on Trackers.") }
+            if !plan.filled.isEmpty {
+                parts.append("\(who(plan.filled)) " + (plan.filled.count == 1
+                        ? "fills in from Apple Health, so it stays on Trackers."
+                        : "fill in from Apple Health, so they stay on Trackers."))
+            }
+            parts.append(checkins.reduce(0) { $0 + $1.ideas.count } == 1 ? "You can move it later." : "You can move any of them later.")
         }
-        if !plan.filled.isEmpty {
-            parts.append("\(who(plan.filled)) " + (plan.filled.count == 1
-                    ? "fills in from Apple Health, so it stays on Trackers."
-                    : "fill in from Apple Health, so they stay on Trackers."))
+        // Last: "You can move it later" is about the check-ins, and one in a
+        // private space can't be moved out of it. Not after "No check-in for
+        // now", which already says where each is logged.
+        if !plan.apart.isEmpty, !checkins.isEmpty || plan.askable.isEmpty {
+            let n = plan.apart.count
+            parts.append("\(n <= 3 ? who(plan.apart) : "\(GoalPace.cap(numberWord(n))) of them") \(stays(n)) on Trackers: "
+                + "a public check-in can’t ask about a private tracker.")
         }
-        parts.append(checkins.reduce(0) { $0 + $1.ideas.count } == 1 ? "You can move it later." : "You can move any of them later.")
         return parts.joined(separator: " ")
     }
 
+    private static func stays(_ n: Int) -> String { n == 1 ? "stays" : "stay" }
+
     // MARK: The trackers
 
-    /// `seedItemsFor(ideas, visibility, { now, skip })`: a tracker for every
+    /// `seedItemsFor(ideas, visibility, { now, skip, space })`: a tracker for every
     /// idea, for `seedOnboarding`, each once and in the order picked, each
     /// with an emoji (the idea's own, else the one its name points at).
     /// `skip` holds the ideas already tracked. An idea with no visibility chosen has
     /// none, so `createTracker` gives it the account's default.
-    public static func seedItems(_ ideas: [FirstRunIdea?], visibility: [String: TrackerVisibility] = [:], skip: Set<String> = [],
-                                 now: Date, system: UnitSystem, cal: JSCalendar) -> [SeedItem] {
+    ///
+    /// One chosen for a private space goes to `space`, the account's own. With
+    /// none to go to, or for an idea that can't be in one, it is left out:
+    /// chosen private, it is never made in the public repo. The screen makes
+    /// the space first and doesn't get here without it.
+    public static func seedItems(_ ideas: [FirstRunIdea?], visibility: [String: IdeaVisibility] = [:], skip: Set<String> = [],
+                                 space: String? = nil, now: Date, system: UnitSystem, cal: JSCalendar) -> [SeedItem] {
         var seen = Set<CodeUnits>()
         return ideas.compactMap { idea -> SeedItem? in
             guard let idea, !skip.contains(idea.id), seen.insert(CodeUnits(idea.id)).inserted,
                   var draft = Drafts.draftFromPreset(idea.preset, now: now, system: system, cal: cal) else { return nil }
             draft.name = idea.label
             if let prompt = idea.prompt, !prompt.isEmpty { draft.prompt = prompt }
-            if let chosen = visibility[idea.id] { draft.visibility = chosen }
+            var home: String?
+            switch visibility[idea.id] {
+            case .public?: draft.visibility = .public
+            case .unlisted?: draft.visibility = .unlisted
+            case .space?:
+                guard let space, FieldPrivacy.isPersonalSpaceURI(space), spaceOffered(idea) else { return nil }
+                home = space
+                draft.space = space
+                // `createTracker` says this of anything in a space; said here
+                // too, so fields that lost their space are never public.
+                draft.visibility = .unlisted
+            case nil: break
+            }
             var fields = Drafts.buildFields(draft, now: now, system: system, cal: cal)
             // Every tracker starts with an emoji (D-37). Nobody picks one
             // here, so an idea without its own takes the one its words point
@@ -318,7 +415,8 @@ public enum FirstRun {
                 let subject = GlyphSubject(substrate: draft.substrate?.rawValue, value: TrackerValue(raw: fields))
                 fields["icon"] = .string(named.isEmpty ? TrackerGlyph.emoji(for: subject) : named)
             }
-            return SeedItem(id: idea.id, substrate: idea.preset.substrate, fields: fields)
+            return SeedItem(id: idea.id, substrate: idea.preset.substrate, fields: fields, space: home,
+                            past: jsTruthy(fields["connection"]) ? AppSuggestions.past(of: idea, now: now, cal: cal) : nil)
         }
     }
 

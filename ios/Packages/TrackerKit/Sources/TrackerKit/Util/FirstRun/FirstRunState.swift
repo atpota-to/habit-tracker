@@ -56,11 +56,13 @@ public struct FirstRunState: Sendable {
         public var hasHealth: Bool
         /// What the free limits leave (`TrackerStore.room`, D-43).
         public var room: LimitsRoom
+        /// Private spaces work on this account (`SpaceStore.supported`).
+        public var spaces: Bool
 
         public init(trackers: [TrackerRef] = [], checkins: CheckinsValue? = nil, devices: CheckinDeviceLookup = .map([:]),
                     defaultVisibility: TrackerVisibility = .public, hasProfile: Bool = false, sessionName: String = "",
                     sessionHandle: String = "", referrer: PendingReferrer? = nil, hasHealth: Bool = false,
-                    room: LimitsRoom = LimitsRoom()) {
+                    room: LimitsRoom = LimitsRoom(), spaces: Bool = false) {
             self.trackers = trackers
             self.checkins = checkins
             self.devices = devices
@@ -71,12 +73,25 @@ public struct FirstRunState: Sendable {
             self.referrer = referrer
             self.hasHealth = hasHealth
             self.room = room
+            self.spaces = spaces
         }
     }
 
     public static let skipTitle = "Skip setting up?"
     public static let skipDetail = "Your picks won’t be saved. You can set up later from Settings."
     public static let failedWords = "Couldn’t finish setting up. Your picks are still here, so try again."
+    /// `PRIVATE_SPACE_OFFLINE`: a pick is kept in a private space, which isn't
+    /// made yet, and there is no connection to make it over.
+    public static let privateSpaceOffline = "You're offline. A private space is made the first time you use one, "
+        + "so try again when you're back."
+
+    /// Where what the account's other apps suggest sits among the ideas.
+    public enum SuggestionPlace: Sendable, Hashable {
+        case top
+        /// Under the chips: it came once picking had begun, so nothing moves
+        /// under a finger.
+        case below
+    }
 
     public private(set) var step = Step.ideas
     /// The page it ends on: the link a new account arrived at, else Home.
@@ -86,6 +101,12 @@ public struct FirstRunState: Sendable {
     public private(set) var picked: [String] = []
     /// The ones typed, which join the page's chips.
     public private(set) var custom: [FirstRunIdea] = []
+    /// What the account's other apps suggest (D-45), kept as first offered,
+    /// so a pick never drops out from under Finish when its tracker lands.
+    private var offered: [FirstRunIdea] = []
+    public private(set) var suggestionsAt = SuggestionPlace.top
+    /// "Show 2 more" was pressed.
+    private var showsAllSuggestions = false
     /// What is still in "Something else?".
     public private(set) var typed = ""
     /// "You already track Water."
@@ -113,7 +134,7 @@ public struct FirstRunState: Sendable {
     /// The two boxes: the account's check-ins, until one is touched.
     public private(set) var times: StartTimes
     private var timesTouched = false
-    private var chosenVisibility: [String: TrackerVisibility] = [:]
+    private var chosenVisibility: [String: IdeaVisibility] = [:]
 
     public private(set) var busy: Way?
     /// "Skip setting up?" is up.
@@ -229,7 +250,7 @@ public struct FirstRunState: Sendable {
         }
         if index[idea.id] == nil {
             custom.append(idea)
-            index = FirstRunIdeas.ideaIndex(custom)
+            reindex()
         }
         pick(idea, true)
         type("")
@@ -240,8 +261,45 @@ public struct FirstRunState: Sendable {
     public mutating func shape(_ idea: FirstRunIdea) {
         guard let i = custom.firstIndex(where: { JSText.utf8Equal($0.id, idea.id) }) else { return }
         custom[i] = idea
-        index = FirstRunIdeas.ideaIndex(custom)
+        reindex()
     }
+
+    private mutating func reindex() { index = FirstRunIdeas.ideaIndex(custom, lead: offered) }
+
+    // MARK: - From your other apps (D-45)
+
+    /// What was found, placed once, when it arrives: over the ideas, or under
+    /// them when picking has begun.
+    public mutating func suggest(_ ideas: [FirstRunIdea]) {
+        guard offered.isEmpty, !ideas.isEmpty else { return }
+        let begun = step == .ideas && (!picked.isEmpty || !JSText.trim(typed).isEmpty)
+        suggestionsAt = begun ? .below : .top
+        offered = ideas
+        reindex()
+    }
+
+    /// The ones to offer: less what a tracker already counts.
+    public var suggestions: [FirstRunIdea] { offered.filter { !isTracked($0) } }
+    /// Three, and any picked one past them, until the rest are asked for.
+    public var shownSuggestions: (shown: [FirstRunIdea], hidden: Int) {
+        AppSuggestions.shown(suggestions, all: showsAllSuggestions, picked: picked)
+    }
+
+    public mutating func showAllSuggestions() { showsAllSuggestions = true }
+
+    /// More ideas, less what a suggestion offers under the same name: "Songs
+    /// played" is offered once, by the app that has the plays.
+    public func moreIdeas(_ groups: [IdeaGroup]) -> [IdeaGroup] {
+        let suggestions = suggestions
+        guard !suggestions.isEmpty else { return groups }
+        return groups.compactMap { group in
+            let ideas = group.ideas.filter { idea in !suggestions.contains { AppSuggestions.sameLabel($0, idea) } }
+            return ideas.isEmpty ? nil : IdeaGroup(id: group.id, label: group.label, ideas: ideas)
+        }
+    }
+
+    /// How far back the picked ones start; empty with none.
+    public var pastLine: String { AppSuggestions.pastLine(ideas.filter { !isTracked($0) }) }
 
     /// The status line under them, empty until Next found nothing, or more than
     /// there is room for (D-43).
@@ -390,7 +448,15 @@ public struct FirstRunState: Sendable {
     }
 
     /// Which check-in asks what.
-    public var plan: CheckinPlan { FirstRun.planCheckins(ideas, times: times, healthFilled: Set(filled.map(\.idea.id))) }
+    public var plan: CheckinPlan {
+        FirstRun.planCheckins(ideas, times: times, healthFilled: Set(filled.map(\.idea.id)), inSpace: Set(ideas.filter(isApart).map(\.id)))
+    }
+
+    /// Kept in a private space: one chosen for it here, or one a replay
+    /// already keeps in one. No check-in asks about it.
+    private func isApart(_ i: FirstRunIdea) -> Bool {
+        uri(tracking: i).map(SpaceURI.isSpace) ?? (visibility(of: i) == .space)
+    }
     /// "All four join the evening check-in. You can move any of them later."
     public var joinSentence: String { FirstRun.joinSentence(plan) }
 
@@ -403,11 +469,22 @@ public struct FirstRunState: Sendable {
     /// Who can see it: what was picked, else what an ordinary one starts as;
     /// nil for a health one nobody has picked for (D-35). One Apple Health
     /// fills in is a health one whatever it is called.
-    public func visibility(of i: FirstRunIdea) -> TrackerVisibility? {
-        if let chosen = chosenVisibility[i.id] { return chosen }
-        if filled.contains(where: { JSText.utf8Equal($0.idea.id, i.id) }) { return nil }
-        return FirstRun.startVisibility(i, accountDefault: reading.defaultVisibility)
+    public func visibility(of i: FirstRunIdea) -> IdeaVisibility? {
+        let chosen = chosenVisibility[i.id]
+        if chosen == nil, filled.contains(where: { JSText.utf8Equal($0.idea.id, i.id) }) { return nil }
+        return FirstRun.visibility(for: i, choice: chosen, accountDefault: reading.defaultVisibility, spaces: reading.spaces)
     }
+
+    /// Its menu: a private space where spaces work, never for Books or Films.
+    public func whoChoices(_ i: FirstRunIdea) -> [IdeaVisibility] { FirstRun.whoChoices(i, spaces: reading.spaces) }
+
+    /// A private space is offered on one row or more: `FirstRun.spaceMeans`
+    /// and `SpaceCopy.notEncrypted` go over the list.
+    public var offersSpace: Bool { ideas.contains { whoChoices($0).contains(.space) } }
+
+    /// Something Finish will make goes in the private space, which has to be
+    /// there first.
+    public var needsPrivateSpace: Bool { toMake.contains { visibility(of: $0) == .space } }
 
     /// `stillToPick`: the picks it can't finish without an answer for. One a
     /// replay tracks, or a Finish has made, isn't asked.
@@ -417,7 +494,7 @@ public struct FirstRunState: Sendable {
     /// stopped: "Pick who can see Sleep and Mood to go on."
     public var whoNote: String { stops > 0 ? HealthData.pickEachWords(stillToPick.map(\.label)) : "" }
 
-    public mutating func setVisibility(_ i: FirstRunIdea, _ to: TrackerVisibility) { chosenVisibility[i.id] = to }
+    public mutating func setVisibility(_ i: FirstRunIdea, _ to: IdeaVisibility) { chosenVisibility[i.id] = to }
 
     // MARK: - Finishing
 
@@ -435,6 +512,13 @@ public struct FirstRunState: Sendable {
 
     /// It didn’t finish: `failedWords`, and everything stays.
     public mutating func failed() { busy = nil }
+
+    /// It stopped before writing anything, and said why: everything stays, and
+    /// a pick that lost its private space is asked for again.
+    public mutating func stopped() {
+        busy = nil
+        if !stillToPick.isEmpty { stops += 1 }
+    }
 
     /// Skip was pressed: true to skip at once (`begin(.skip)`). With something
     /// to lose it asks first.

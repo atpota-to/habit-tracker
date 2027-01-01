@@ -252,6 +252,33 @@ public enum YouSettings {
     /// way. The row is one line, so its sheet says it, under the choice.
     public static let streakHonestyFull = "Check-in records are public, so anyone can still work out your streak."
 
+    // MARK: Email (D-41)
+
+    /// Email newsletter (`emailNewsChoices`).
+    public static func emailNewsChoices() -> [SettingChoice<Bool>] {
+        [
+            SettingChoice(true, "On", "Get our newsletter: tips and what’s new in the app, now and then."),
+            SettingChoice(false, "Off", "No newsletter. We’ll still email you about your account if we need to."),
+        ]
+    }
+
+    /// Email notifications (`emailNotificationChoices`).
+    public static func emailNotificationChoices() -> [SettingChoice<Bool>] {
+        [
+            SettingChoice(true, "On", "Get notifications by email as well as in the app."),
+            SettingChoice(false, "Off", "Notifications stay in the app."),
+        ]
+    }
+
+    /// Where either goes (`emailSheetWords`); "" with no address.
+    public static func emailSheetWords(_ email: String?) -> String {
+        guard let email, !email.isEmpty else { return "" }
+        return "Sent to \(email), the address your account host shares with us. Change it with your account host."
+    }
+
+    /// A choice that wasn't kept (`useEmailChoices`).
+    public static let emailChoiceFailed = "Couldn’t save your email choice. Try again."
+
     /// Show my streak on my profile, each choice with what it does here.
     public static func streakChoices() -> [SettingChoice<Bool>] {
         [

@@ -12,8 +12,8 @@
 import Foundation
 
 /// One person's place on a public challenge's board, as the
-/// `trackerapp_challenge_leaderboard` view gives it, in no order: `rankBy`
-/// says which figure ranks them.
+/// `trackerapp_challenge_leaderboard` view gives it: `rankBy` says which
+/// figure ranks them.
 public struct StandingRow: Sendable, Equatable, Codable {
     public var participantDid: String
     public var participantHandle: String?
@@ -50,6 +50,27 @@ public struct StandingRow: Sendable, Equatable, Codable {
     }
 }
 
+/// A public challenge's board as one read has it: the top of a long one, and
+/// the viewer's own row after it when they stand further down.
+public struct StandingsAnswer: Sendable, Equatable {
+    public var rows: [StandingRow] = []
+    /// How many the whole board ranks.
+    public var of = 0
+    /// Where the viewer stands, when they are past the ones read (ties share
+    /// one); nil otherwise, and when that couldn't be read.
+    public var place: Int?
+    public var answered = false
+    public var failed = false
+
+    public init(rows: [StandingRow] = [], of: Int = 0, place: Int? = nil, answered: Bool = false, failed: Bool = false) {
+        self.rows = rows
+        self.of = of
+        self.place = place
+        self.answered = answered
+        self.failed = failed
+    }
+}
+
 /// A public challenge someone could join.
 public struct OpenChallenge: Sendable, Equatable {
     public var uri: String
@@ -76,6 +97,7 @@ public struct ChallengeService: Sendable {
     public static let columns = "uri,did,handle,name,start_date,end_date,visibility,record"
 
     private static let leaderboard = "trackerapp_challenge_leaderboard"
+    private static let standingColumns = "participant_did,participant_handle,total,days_logged,rank_by"
     private static let challenges = "trackerapp_challenge_records"
     private static let participants = "trackerapp_challenge_participant_records"
     /// `CHALLENGE_SUBSTRATES`: what a challenge can count.
@@ -96,17 +118,41 @@ public struct ChallengeService: Sendable {
         return (db, uri)
     }
 
-    /// A public challenge's board, unordered. A measured challenge's `total`
-    /// is in its dimension's base unit, and nobody measuring something else is
-    /// on it.
-    public func loadChallengeStandings(_ uri: String?, limit: Int = 200) async
-        -> (rows: [StandingRow], answered: Bool, failed: Bool) {
-        guard let (db, uri) = db(for: uri) else { return ([], false, false) }
+    /// A public challenge's board: its first `limit` by the view's own measure,
+    /// best first (`least`: the lowest), so a long one never loses its leaders,
+    /// then `viewerDid`'s row where they are on it past those. A measured
+    /// challenge's `total` is in its dimension's base unit, and nobody
+    /// measuring something else is on it.
+    public func loadChallengeStandings(_ uri: String?, viewerDid: String? = nil, least: Bool = false,
+                                       limit: Int = 200) async -> StandingsAnswer {
+        guard let (db, uri) = db(for: uri) else { return StandingsAnswer() }
         let answer = await db.execute(
-            PostgRESTQuery(Self.leaderboard).select("participant_did,participant_handle,total,days_logged,rank_by")
-                .eq("challenge_uri", uri).limit(limit))
-        guard answer.error == nil else { return ([], false, true) }
-        return (answer.rows.compactMap(StandingRow.init(row:)), true, false)
+            PostgRESTQuery(Self.leaderboard).select(Self.standingColumns, count: .exact).eq("challenge_uri", uri)
+                .order("score", ascending: least, nullsFirst: false).order("participant_did").limit(limit))
+        guard answer.error == nil else { return StandingsAnswer(failed: true) }
+        let rows = answer.rows.compactMap(StandingRow.init(row:))
+        var board = StandingsAnswer(rows: rows, of: max(answer.rows.count, answer.count ?? 0), answered: true)
+        guard board.of > answer.rows.count, let viewerDid, !viewerDid.isEmpty,
+              !rows.contains(where: { $0.participantDid == viewerDid }),
+              let own = await ownStanding(db, uri, viewerDid, least: least) else { return board }
+        board.rows.append(own.row)
+        board.place = own.place
+        return board
+    }
+
+    /// Someone's own row, and where it stands, on a board longer than one read;
+    /// nil when they aren't on it, or either read failed.
+    private func ownStanding(_ db: AppViewClient, _ uri: String, _ did: String, least: Bool) async -> (row: StandingRow, place: Int)? {
+        let board = PostgRESTQuery(Self.leaderboard)
+        let mine = await db.execute(
+            board.select(Self.standingColumns + ",score").eq("challenge_uri", uri).eq("participant_did", did).limit(1))
+        guard mine.error == nil, let found = mine.rows.first, let row = StandingRow(row: found),
+              let score = found["score"], !score.isNull else { return nil }
+        let figure = jsString(score)
+        let before = board.select("challenge_uri", count: .exact, head: true).eq("challenge_uri", uri)
+        let ahead = await db.execute(least ? before.lt("score", figure) : before.gt("score", figure))
+        guard ahead.error == nil, let count = ahead.count else { return nil }
+        return (row, count + 1)
     }
 
     /// How many are in a public challenge: those who joined, whether or not

@@ -29,6 +29,19 @@ nonisolated final class AuthScreensTests: XCTestCase {
         XCTAssertTrue(app.textFields["Your handle"].waitForExistence(timeout: 10))
     }
 
+    /// Under the board: whose the data is, what else the app does, and how
+    /// the data works (web P7.7; 00, I-139 as (c)). None of it is a control.
+    @MainActor func testWhatElseItDoes() {
+        let app = open()
+        XCTAssertTrue(app.staticTexts["You own the data. Other apps can use it too."].firstMatch.waitForExistence(timeout: 60)
+            || app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'You own the data.'")).firstMatch.exists)
+        for words in ["What else it does", "Trackers that log themselves", "Posts, 12 posts this week, from Bluesky posts", "Challenges", "Groups",
+                      "Saturday Long Run, 24 members · Open to join", "How your data works"] {
+            XCTAssertTrue(app.descendants(matching: .any)[words].firstMatch.waitForExistence(timeout: 10), words)
+        }
+        XCTAssertFalse(app.buttons["Posts, 12 posts this week, from Bluesky posts"].exists)
+    }
+
     /// The sample week takes a press (web P7.6; 00, I-136 as (b), C-310):
     /// a glass of water is added, Stretch is ticked and Reading's clock,
     /// running as the landing opens, stops. Nothing is saved, so the next

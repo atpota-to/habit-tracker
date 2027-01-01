@@ -93,7 +93,7 @@ import Testing
         #expect(C.refineMeta(Self.config(["collection": "fm.teal.feed.play", "dateField": "createdAt"])) == "createdAt")
     }
 
-    /// The known ones in their own order (all eight of them), then the rest by NSID.
+    /// The known ones in their own order (all ten of them), then the rest by NSID.
     @Test func theOrderOfTheChoices() {
         #expect(C.sourceChoices(["zz.app.thing", "social.popfeed.feed.log", "app.bsky.feed.post", "buzz.bookhive.book", "app.bsky.graph.follow"])
             .map(\.value) == ["app.bsky.feed.post", "app.bsky.graph.follow", "buzz.bookhive.book", "social.popfeed.feed.log", "zz.app.thing"])
@@ -485,6 +485,26 @@ import Testing
         // Node: two conditions, one unknown; no date it was connected.
         let two = rows(["collection": "app.bsky.feed.post", "filters": [["path": "a", "equals": "b"], ["path": "c", "op": "exists"], ["path": "d", "op": "odd"]]])
         #expect(two.map(\.value) == ["Bluesky posts", "How many posts", "a is b; c exists", "It was connected", "Not brought in"])
+    }
+
+    /// "From 1 Dec", of the days a part import brought in.
+    @Test func aPastBroughtInInPart() {
+        let plays: JSONObject = ["collection": "fm.teal.feed.play", "metric": "count", "dateField": "playedTime",
+                                 "connectedAt": "2026-12-31T18:00:00.000Z"]
+        func day(_ date: String, _ more: JSONObject = ["backfill": true]) -> EntryRef {
+            StoreVectors.row("entry", date, more.merging(["date": .string(date), "value": 3, "auto": true]) { held, _ in held })
+        }
+        let entries = [day("2026-12-31", [:]), day("2026-12-12"), day("2026-12-01"), day("2026-12-20")]
+        #expect(C.pastFrom(Self.config(plays), entries) == "2026-12-01")
+        #expect(C.pastFrom(Self.config(plays), [day("2026-12-31", [:])]).isEmpty)
+        #expect(C.pastFrom(Self.config(plays), [day("2026-11-02", ["backfill": true, "auto": false])]).isEmpty, "edited by hand, it isn't its doing")
+        let whole = plays.merging(["backfilledAt": "2026-12-31T18:05:00.000Z"]) { $1 }
+        #expect(C.pastFrom(Self.config(whole), entries).isEmpty && C.pastFrom(nil as ConnectionConfig?, entries).isEmpty)
+        func past(_ c: JSONObject, _ from: String) -> String? {
+            C.summaryRows(Self.config(c), pastFrom: from, cal: Self.london, locale: Self.us).last?.value
+        }
+        #expect(past(plays, "2026-12-01") == "From Dec 1" && past(plays, "") == "Not brought in")
+        #expect(past(whole, "2026-12-01") == "Brought in Dec 31", "the whole past wins")
     }
 
     @Test func aNewSourceIsAChange() {

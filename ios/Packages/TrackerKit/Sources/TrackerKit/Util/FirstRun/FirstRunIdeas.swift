@@ -14,7 +14,8 @@ public enum IdeaSlot: String, Sendable, CaseIterable {
 
 /// Something a new person can pick to start tracking.
 public struct FirstRunIdea: Sendable, Hashable, Identifiable {
-    /// `idea:<key>`, `preset:<preset id>` or `custom:<words>`.
+    /// `idea:<key>`, `preset:<preset id>`, `custom:<words>` or `app:<key>`
+    /// (`AppSuggestions`).
     public var id: String
     /// The chip's words, and the tracker's name.
     public var label: String
@@ -30,9 +31,12 @@ public struct FirstRunIdea: Sendable, Hashable, Identifiable {
     public var asked: Bool
     /// Typed by the person.
     public var isCustom: Bool
+    /// What another app's records suggest it from (`AppSuggestions`); nil for
+    /// any other idea.
+    public var suggestion: AppSuggestion?
 
     public init(id: String, label: String, note: String? = nil, preset: OnboardingPreset, prompt: String? = nil,
-                slot: IdeaSlot, asked: Bool, isCustom: Bool = false) {
+                slot: IdeaSlot, asked: Bool, isCustom: Bool = false, suggestion: AppSuggestion? = nil) {
         self.id = id
         self.label = label
         self.note = note
@@ -41,6 +45,7 @@ public struct FirstRunIdea: Sendable, Hashable, Identifiable {
         self.slot = slot
         self.asked = asked
         self.isCustom = isCustom
+        self.suggestion = suggestion
     }
 }
 
@@ -219,8 +224,10 @@ public enum FirstRunIdeas {
         }
     }
 
-    /// `ideaIndex(extra)`: every idea first run knows, then `extra`.
-    public static func ideaIndex(_ extra: [FirstRunIdea] = []) -> IdeaIndex {
-        IdeaIndex(ideas + ideaGroups().flatMap(\.ideas) + extra)
+    /// `ideaIndex(extra, lead)`: what the account's other apps suggest
+    /// (`lead`), so typed words that name one find it rather than a preset of
+    /// the same name, every idea first run knows, then `extra`.
+    public static func ideaIndex(_ extra: [FirstRunIdea] = [], lead: [FirstRunIdea] = []) -> IdeaIndex {
+        IdeaIndex(lead + ideas + ideaGroups().flatMap(\.ideas) + extra)
     }
 }
