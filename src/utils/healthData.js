@@ -142,7 +142,7 @@ export function withHeartVisibility(value, visibility) {
  * then 'unlisted', and so for a value this app doesn't know, since a tracker
  * can be made Public later and a published one can't be taken back. And so
  * where the record says the choice is kept in the private space
- * (`inPrivateSpace`, D-48) and that couldn't be read.
+ * (`inPrivateSpace`, D-49) and that couldn't be read.
  */
 export function startsAs(preferences, { known = true } = {}) {
   const v = preferences?.defaultVisibility

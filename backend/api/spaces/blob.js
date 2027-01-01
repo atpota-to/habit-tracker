@@ -1,6 +1,6 @@
 /**
  * GET /spaces/blob?space=&repo=&cid=: a photo on an entry in a space, as its
- * bytes (D-48; lib/space-blob.js). Nothing public serves one: the signed-in
+ * bytes (D-49; lib/space-blob.js). Nothing public serves one: the signed-in
  * person's own host does, or another member's for a space they share.
  *
  * `Authorization: Bearer <session token>`, and the space answers for whether

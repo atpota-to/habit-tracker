@@ -112,7 +112,7 @@ windows and reminder choices stay on each device; a second device asks when to
 remind you there. Each tracker gets an optional `prompt` string (the question;
 public is fine). Move times into the personal space once Spaces is stable.
 
-**Since D-48 (2027-01-01)** the times are also kept in the personal space, where the
+**Since D-49 (2027-01-01)** the times are also kept in the personal space, where the
 account has one, and a check-in itself can be private.
 
 **Note (2026-10-19, reminders, P6.3).** A reminder has to be sent by a server
@@ -161,7 +161,7 @@ skipped. Streaks and "done" read from these records; entries, aggregations,
 XP and feeds are untouched. The consumer ignores the collection. These records
 are public like everything else (they show when you checked in and what you
 said no to); say so where check-ins are set up. "Later" stays on the device.
-Since D-48 a check-in can be private, and then so are its occurrences.
+Since D-49 a check-in can be private, and then so are its occurrences.
 
 Sketch (P1.1 finalises names):
 
@@ -1734,7 +1734,7 @@ spec §10.52.
 
 ---
 
-## D-48 · What else the private space keeps
+## D-49 · What else the private space keeps
 
 **Question.** The owner read the line under a check-in's times ("Anyone can look
 up when you checked in and what you said no to, but the times stay on this

@@ -44,12 +44,12 @@ export const SETUP_KINDS = [
 /**
  * The one privacy sentence beside a public check-in (spec §7): anyone can read
  * the occurrence records, when each was done and what got a no included
- * (D-2), but never the clock times set here (D-1, D-48). True with reminders
+ * (D-2), but never the clock times set here (D-1, D-49). True with reminders
  * on or off, so every screen shows this one.
  */
 export const PRIVACY_LINE = 'Anyone can see when you check in and what you skip. The times you set aren’t public.'
 
-/** The line under the list: PRIVACY_LINE, about the public ones alone where some are private (D-48), '' where all are. */
+/** The line under the list: PRIVACY_LINE, about the public ones alone where some are private (D-49), '' where all are. */
 export function listPrivacyLine(checkins) {
   const list = (checkins || []).filter(Boolean)
   if (!list.some(isPrivateCheckin)) return PRIVACY_LINE
@@ -184,13 +184,13 @@ const outOfReach = (t, apart) => !!t && (!!t.space || isSpaceUri(t.uri)) && !may
  * flow (utils/checkin.js#classify, utils/checkinFlow.js#sequenceFor):
  * present, not archived nor past the free limit (D-43), not auto-tracked (a
  * connected tracker fills itself in, so no card asks it), and not in a space,
- * unless the check-in is private (`apart`, D-48) and the space is your own.
+ * unless the check-in is private (`apart`, D-49) and the space is your own.
  */
 export const canAsk = (t, apart = false) => isLive(t) && !outOfReach(t, apart) && !hasConnection(t)
 
 /**
  * The check-ins that could ask about a tracker kept in `space` ('personal',
- * 'group', null for a public one), and, when none could, why in words (D-48).
+ * 'group', null for a public one), and, when none could, why in words (D-49).
  */
 export function checkinsOpenTo(space, checkins) {
   const list = (checkins || []).filter((c) => c && typeof c.id === 'string')
@@ -315,7 +315,7 @@ export function suggestName(usedNames = [], time = '') {
  *     times: string[] (the slots of a `times` schedule, '' = no time on this
  *     device), spare: boolean[] (beside `times`), timesCount, days:
  *     number[], draws, window: { from, to }, perPeriod, period, paused,
- *     private (D-48: kept in your private space),
+ *     private (D-49: kept in your private space),
  *     prompts: { [uri]: string } (only the questions edited on this page),
  *     original: the stored schedule (kept whole for a kind this client
  *     doesn't know) }

@@ -141,7 +141,7 @@ export function stillToPick(ideas, visibilityOf, have = () => false) {
  * (it counts itself, a project) are `left`.
  *
  * One kept in a private space (`inSpace(idea)`) makes its check-in private
- * (D-48) where that can be kept (`privateOk`) and the account's own one
+ * (D-49) where that can be kept (`privateOk`) and the account's own one
  * (`config`, on a replay) isn't public already; else it is `apart`, asked by
  * none, as one in a group's space (`inSpace` says 'group') always is.
  *

@@ -237,7 +237,7 @@ One superset `FieldDef` / `RollupDef` reads them all.
 | Name | Signature | Purpose |
 |---|---|---|
 | `NS` | `'app.ethogram'` | Namespace, the only place to rename. |
-| `TRACKER_COLLECTIONS` | `{ key: nsid }` | Registry (section 3.1): 26 keys, `entryPart` and `folderPart` added at `ddecb23`, `privateSettings` with D-48. |
+| `TRACKER_COLLECTIONS` | `{ key: nsid }` | Registry (section 3.1): 26 keys, `entryPart` and `folderPart` added at `ddecb23`, `privateSettings` with D-49. |
 | `TRACKER_SUBSTRATES` | `['number','time','list','dataset','game','project']` | Substrates with their own collection. |
 | `TRACKER_KINDS` | `= TRACKER_SUBSTRATES` | Deprecated alias. |
 | `nowIso` (private) | `() => new Date().toISOString()` | Timestamp stamp. |
@@ -971,7 +971,7 @@ export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 
   every NSID is derived from it (section 4.8). Never write an NSID literal
   elsewhere.
 - 26 keys: 25 in this order (the Swift enum's case order, 4.8), then
-  `privateSettings` (D-48). Run with node at
+  `privateSettings` (D-49). Run with node at
   `ddecb23`: `Object.keys(TRACKER_COLLECTIONS)` = `number, time, list,
   dataset, game, project, entry, entryPart, folder, folderPart, challenge,
   challengeParticipant, comment, follow, like, block, dashboard,
@@ -2710,7 +2710,7 @@ public enum TrackerCollection: String, CaseIterable, Sendable, Codable {   // or
     case preferences, progress, referral, profile, timer
     case checkins       // setup singleton (rkey "self")
     case checkin        // one occurrence
-    case privateSettings // D-48: singleton, personal space only
+    case privateSettings // D-49: singleton, personal space only
     public var nsid: String { "\(trackerNS).\(rawValue)" }
     public init?(nsid: String)                // strips "\(trackerNS)." then init(rawValue:)
     public var isSingleton: Bool { [.preferences, .progress, .referral, .profile, .timer, .checkins].contains(self) }
@@ -4972,7 +4972,7 @@ Web D-46, P21.3. §1.2, §2.2, §4.5 and §4.6: `#reached`, on the six tracker l
 
 ## Update log (2027-01-01: what else the private space keeps)
 
-Web D-48. §1.1, §3.1, §4.8: `app.ethogram.privateSettings` is
+Web D-49. §1.1, §3.1, §4.8: `app.ethogram.privateSettings` is
 `TrackerCollection.privateSettings` (a singleton, space only), `PrivateSettingsValue` and
 `CheckinTimes`; the personal space's `collections` are 16 (`checkins`, `checkin`, `timer`,
 `dashboard`, `dashboard.widget` and `privateSettings` are new); `CheckinsValue.order`;

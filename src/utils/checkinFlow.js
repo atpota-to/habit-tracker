@@ -1259,7 +1259,7 @@ const listWords = (names) => (names.length <= 1 ? names.join('') : `${names.slic
  *   "Mood and Ride’s Calories are off your profile, and Ride’s Heart rate is
  *    kept in your private space. The rest is public. A space limits who can
  *    ask for the data. It isn’t encrypted: …"
- * A private check-in's answers in your private space (D-48) are named the same
+ * A private check-in's answers in your private space (D-49) are named the same
  * way; all of them, "Your answers are kept in your private space. A space …".
  * A tracker with none reads as before. null with no trackers.
  */

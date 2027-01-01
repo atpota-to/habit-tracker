@@ -132,7 +132,7 @@ first time one is used, over the network (`spaceStore.ensurePersonalSpace`):
 New tracker's Create and first run's Finish call it before anything is
 written, say so offline, and never write the tracker to the public repo
 instead. A pick first run keeps in the space makes its check-in private where that
-can be kept (D-48), and joins none where it can't (a public one never asks about a
+can be kept (D-49), and joins none where it can't (a public one never asks about a
 space tracker, `utils/checkin.js#queueFor`); its past days from another app are written into
 the space with it, and its area lists it in the area's private part (Areas).
 
@@ -918,7 +918,7 @@ in the public record.
 - `backend/lib/config.js` needs no change: its `space:` grants name the
   space types, not collections.
 
-## Check-ins, boards, the clock and settings (D-48)
+## Check-ins, boards, the clock and settings (D-49)
 
 Six more collections are declared in the personal space, and only there:
 `checkins`, `checkin`, `timer`, `dashboard`, `dashboard.widget` (the same record
@@ -1008,7 +1008,7 @@ fails until it has one).
 
 ## What's deferred
 
-- **Check-ins, boards and a synced clock for a group's trackers.** What D-48
+- **Check-ins, boards and a synced clock for a group's trackers.** What D-49
   keeps is kept in the personal space only, where nobody else reads.
 - **Routes on a tracker in a space** (P8.6, D-28). A workout's private
   route is in its row's part (Private fields, above); a workout kept in a

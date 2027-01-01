@@ -340,7 +340,7 @@ accessibility tree).
 --spaces [off]       serve atproto Spaces (below); `--spaces off` serves none, as a plain
                      run does, and says so: where spaces don't work, for --variant
                      private-fields and --variant areas (below); `early`: a sign-in that may
-                     not keep check-ins, settings, clocks or boards there yet (D-48)
+                     not keep check-ins, settings, clocks or boards there yet (D-49)
 --social             light the AppView up with the social fixture (below)
 --appview <mode>     the AppView misbehaving, implies --social (below): hold | error | empty
 --pds <mode>[:who]   the people's PDS misbehaving, with --social or --logged-out (below):

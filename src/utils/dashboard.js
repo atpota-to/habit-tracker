@@ -8,7 +8,7 @@
 // `widgets` list of at-uris); each chart is a `…dashboard.widget` record
 // (`dashboard`, `tracker`, `type` heatmap | line | area | bar | stat,
 // `title?`, `config`), both in one repo: the public one, or your private
-// space (D-48). A public chart never names a tracker in a space (the sameRepo
+// space (D-49). A public chart never names a tracker in a space (the sameRepo
 // rule), so charting one moves its board there.
 //
 // A measured amount or column (D-24, P8.1) prints its figures in its reader's
@@ -164,7 +164,7 @@ export function archivedChartable(trackers = []) {
 /**
  * Why `tracker` can't be charted on `dashboard`, or '' when it can. The
  * sameRepo rule: a chart is a record that names its tracker, so one in your
- * private space goes only on a board kept there too (D-48), and one in a
+ * private space goes only on a board kept there too (D-49), and one in a
  * group's on none. `takes` is trackerStore.js#boardTakes' answer, which
  * knows when the board can move there. The sheet puts the not-encrypted
  * sentence after the words.

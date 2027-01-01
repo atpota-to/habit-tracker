@@ -143,7 +143,7 @@ export function trackersInSpace(trackers, space, spaceOf) {
  * `routes` counts the workouts whose routes it keeps (D-28, P8.6), listed
  * there too, so they never read empty either: "Routes of 1 workout", "1
  * tracker and routes of 1 workout", "2 columns and routes of 1 workout".
- * `checkins` and `boards` count the private ones (D-48), listed too; the
+ * `checkins` and `boards` count the private ones (D-49), listed too; the
  * settings and set times it also keeps are named only when there is nothing
  * else ("Your settings"). `forms` (a count of forms) is the older reading,
  * for a caller that lists no forms: "Private columns of 1 form", "2 trackers

@@ -964,7 +964,7 @@ Just you).
     `VISIBILITY_MEANS`, whatever is chosen: "A private space keeps it to
     only you, and it can’t be moved out later." then the not-encrypted
     sentence (`firstRun.js#SPACE_MEANS`). A pick kept there makes the
-    check-in it joins private (D-48): the sentence under the times ends "Mood
+    check-in it joins private (D-49): the sentence under the times ends "Mood
     is private, so the evening check-in is too." Where a private check-in
     can't be kept yet, or a replay finds that check-in public, the pick joins
     none: "Mood stays on Trackers: a public check-in can’t ask about a private
@@ -3664,7 +3664,7 @@ accessibility, product and privacy, a first-time user) led to:
       against a real Stripe account.
     - **Not in the iOS app** (iOS spec 00, I-146), whose sheet has StoreKit's
       prices, whose row stays where it was and whose badge is still the chip.
-53. **What the private space keeps** (D-48, the owner, 2027-01-01). Not drawn.
+53. **What the private space keeps** (D-49, the owner, 2027-01-01). Not drawn.
     What each surface says and does:
     - **A check-in's setup** (D12) has Who can see it after the name, only
       where this sign-in can keep one: Public ("Anyone can see when you check

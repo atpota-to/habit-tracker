@@ -1,4 +1,4 @@
-// Settings kept in the owner's personal space (D-48): what moves there from
+// Settings kept in the owner's personal space (D-49): what moves there from
 // the public preferences record, how the two read as one, whether this
 // sign-in may write there, and how the times set for each check-in go between
 // this device and the record. Pure: no store, no network, no DOM; asserted by

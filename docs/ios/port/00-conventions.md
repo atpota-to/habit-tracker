@@ -431,7 +431,7 @@ address, and `transitionFor` as it did for every call without `place`, so
 exporter reads `nav.js`, `pageTransition.js` or `useYouBack.js`, so none was
 run, and no Swift changed: the session was on Linux and compiled nothing.
 
-**What else the private space keeps (2027-01-01; web D-48, web spec §10.53).**
+**What else the private space keeps (2027-01-01; web D-49, web spec §10.53).**
 Carried in the core, not in the screens (I-147). On the web the personal space now
 also keeps the times set for check-ins, five settings, private check-ins, a private
 tracker's running clock, boards and photos on private entries. The package is held to
@@ -3505,7 +3505,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-308 | The boot screen's chrome (web P16.1, 2026-12-31; I-138): the web's `bootChrome` answers `'side'`, the sidebar from 1000px and no tab bar under it, for someone signed in before first run is known to be done, and for a sign-in that has just come back (`signingIn`, read from the address at page load) | `GatePhase.bootChrome(authReady:storeIdle:onboardedAt:offline:hadSession:signingIn:)` is the web's rule with its three answers. **`.side`** draws `BootingShell(hasTabs: false)`: where the layout has a sidebar, the sidebar beside the page's shapes; on a phone the shapes alone, as `.bare`, since a phone's only chrome is its tab bar. `hadSession` is `AuthSession.hadSessionAtLaunch`, read once in `init`, as the web reads it once at page load (it was read live, which a sign-in would have changed under the boot screen). **Nothing passes `signingIn`**: the app's sign-in comes back into the running app, whose session check is over, so there is no page load to draw a boot for. Owner 11 (§2.1). (`GatePhaseTests`, the web's `check-shell.mjs` vectors) | the page's shapes are the app's already, and would move by the sidebar's width when it landed |
 | C-309 | A tracker's own widget and the Log widget (the app's own, 2026-12-31; nothing of the web's to follow) | **What a tracker's widget says is its page's head**, 12's `TrackerPage.heroModel` and nothing worked out anew (`GlanceFigure(hero)`): the label, the figure, the unit, the note and the goal's bar with its plan's mark (D-30). The app works it out when it writes the snapshot, for now and for the start of each of the next 7 days, of next month and of next year (`GlanceFigure.turns`), keeping only the ones that differ, so a widget not opened for days still says "0 of 8 glasses" on the morning and never yesterday's figure; past the last one it says what it last knew. **No figure** for a tracker whose figures show only in the app (C-85): its widget says "Its figures show in the app." **Private columns**: the head is the owner's, read whole on the owner's device, as the page is; while the parts aren't read the head is the page's waiting one. **The last seven days** on a medium widget, beside the words: which have something logged (`WidgetSnapshot.loggedDays`; for a yes or no a yes), a filled round or a ring, never a colour alone; none for a project or a tracker whose figures show only in the app, none on a small widget, and none at text sizes above `xxLarge`. **A tap**: the widget has one button, the board tile's round one (12 §1.3). A yes or no is ticked where it stands (`MarkHabitDoneIntent`); anything else has a plus that opens its log sheet (`OpenLogSheetIntent`, a foreground intent, not in Shortcuts). The actions are buttons with an intent, never a `Link`, which a small widget ignores. A press anywhere else opens the tracker's log sheet (`…/log`), or its page when the widget is set up to Open its page; a project, a connected or an archived tracker has no log sheet, no button, and opens its page. A note is drawn whole or not at all, never cut short. **The Log widget** shows the trackers chosen, in the order chosen, or with none chosen every tracker logged by hand, the ones not done today first (4 on a small widget, 8 on a medium, fewer at larger text). A widget set up with a tracker that is archived, deleted or another account's says "This tracker is archived or gone. Edit the widget to choose another." and opens the list. While the phone is locked the name, the emoji and every figure are hidden (`privacySensitive`), as on the other widgets. No metric (I-92) and no route. Owner 21 (§10.4, §10.5). (`GlanceFigureTests`, `WidgetSnapshotTests`, `WidgetGlanceTests`) | one fact, one place: the widget and the page can never disagree |
 | C-310 | The web's landing takes presses (P7.6): `useLandingPlay.js` holds the presses, ticks once a second on the page's clock, and says what a press changed in a polite status; Water's tile has a plus that is the tile's own button | **The same rules and words** (`LandingPlayRules`, 05 §2.32.3), with four things the platform's way. (1) The reading clock reads the device's real clock (`Date()`, a `TimelineView`'s tick), never the store's clock or a Debug build's `-now`, which fix the sample's moment only. (2) What a press changed is posted as a VoiceOver announcement, since there is no live region. (3) The whole tile is the one button (10 §9.9), so Water's plus is a drawing beside the ring, not a second control. (4) Run and Stretch, on or off, are a toggle that is selected when on, where the web has `aria-pressed`; Reading's running note is read as `Running for …` and the tile says it updates often | I-136's option (b), the owner's. 11 §10.1a, 10 §9.9. |
-| C-311 | Once the web has moved the five settings nobody else needs into the private space (D-48), the public preferences say `inPrivateSpace: true` and hold none of them | **The app reads that as "not known here", never as the defaults**: nothing is posted to Bluesky by itself (`PreferencesValue.effectiveAutoShareEnabled`), and a new tracker starts Off your profile (`HealthData.startsAs`), until the account sets either one here, which writes the public field again and the web then moves. A chart is kept where its board is (`LeakRule.inferSpace` goes by `dashboard`), so one of a private tracker on a public board is refused, never sent to the space | The web's own rule for a device that can't read them (`trackerStore.settingsSettled`). The rest is I-147. |
+| C-311 | Once the web has moved the five settings nobody else needs into the private space (D-49), the public preferences say `inPrivateSpace: true` and hold none of them | **The app reads that as "not known here", never as the defaults**: nothing is posted to Bluesky by itself (`PreferencesValue.effectiveAutoShareEnabled`), and a new tracker starts Off your profile (`HealthData.startsAs`), until the account sets either one here, which writes the public field again and the web then moves. A chart is kept where its board is (`LeakRule.inferSpace` goes by `dashboard`), so one of a private tracker on a public board is refused, never sent to the space | The web's own rule for a device that can't read them (`trackerStore.settingsSettled`). The rest is I-147. |
 
 ---
 
@@ -3594,7 +3594,7 @@ under "You" at the end.
 **Raised by the web's Support card, priced sheet and supporter badge
 (2027-01-01): I-146**, under "Support the app" at the end.
 
-**Raised by the web's D-48 (2027-01-01): I-147**, under "The private space"
+**Raised by the web's D-49 (2027-01-01): I-147**, under "The private space"
 at the end.
 
 **Copy, identity, accounts**
@@ -4740,7 +4740,7 @@ at the end.
   with the pitch round it; once it can, (b), the badge first, so a
   supporter reads the same in both apps. Touches 13, 24.
 
-**The private space** (web D-48, 2027-01-01)
+**The private space** (web D-49, 2027-01-01)
 
 - **I-147 What else the private space keeps.** On the web since 2027-01-01 the
   personal space also keeps the times set for check-ins, five settings
@@ -4770,7 +4770,7 @@ at the end.
 
 ## Review notes
 
-**What else the private space keeps (2027-01-01; web D-48).** The front matter
+**What else the private space keeps (2027-01-01; web D-49).** The front matter
 says what the web changed and what was carried. §7: C-311 new; §8: I-147 new. 01
 was brought in line with the lexicons, 04 and 11 with the words under a check-in's
 times. The exporters were run and wrote nothing. The package was built and its

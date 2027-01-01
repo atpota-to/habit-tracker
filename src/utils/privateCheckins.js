@@ -1,4 +1,4 @@
-// Private check-ins (D-48). A check-in is kept in one of two records of the
+// Private check-ins (D-49). A check-in is kept in one of two records of the
 // same type: the public app.ethogram.checkins, or the one in the owner's
 // personal space, where a check-in and its occurrences are off the public
 // network and may ask about trackers kept there. This joins the two into the

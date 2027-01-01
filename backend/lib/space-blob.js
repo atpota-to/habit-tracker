@@ -1,6 +1,6 @@
 /**
  * An image from a record in a space: a group's picture (/groups/blob), a photo
- * on a private entry (/spaces/blob, decision D-48).
+ * on a private entry (/spaces/blob, decision D-49).
  *
  * A blob only a space's record names is served by com.atproto.space.getBlob
  * and nothing public. The person's own comes through their OAuth session;

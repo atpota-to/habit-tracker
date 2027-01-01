@@ -9,7 +9,7 @@
  * a dozen zones across DST changes, and the due logic the cron runs on: the
  * next moment, staleness, pauses and fresher records, input checks,
  * subscriptions and the notification's words, and where a check-in is read at
- * send time, a private one in its owner's space (D-48). No network, no Supabase.
+ * send time, a private one in its owner's space (D-49). No network, no Supabase.
  * If the web-push package is installed (npm install here) it also checks that
  * a generated VAPID pair signs and encrypts a push.
  *
@@ -334,7 +334,7 @@ group('the notification says the check-in, and opens it', () => {
 });
 
 /* ==========================================================================
-   Where a check-in is read: the public record, then the private space (D-48)
+   Where a check-in is read: the public record, then the private space (D-49)
    ========================================================================== */
 
 await group('a private check-in is found in its owner’s space', async () => {

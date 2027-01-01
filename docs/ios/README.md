@@ -2159,7 +2159,7 @@ stands on its default until you answer. These matter most:
   mark with no word that opens a short sheet. Not carried: the app keeps its
   row, its StoreKit sheet and the heart chip. The other choice is the port,
   the badge first, once it can be built and seen on a Mac.
-- **I-147 What else the private space keeps** (web D-48, 2027-01-01): on the web
+- **I-147 What else the private space keeps** (web D-49, 2027-01-01): on the web
   check-ins can be private, and set times, a few settings, a private tracker's clock,
   boards and photos go to the private space. Not carried but for the words and a
   holdback: where the web has moved the settings, the app posts nothing by itself and
@@ -3633,7 +3633,7 @@ What the research could not confirm without Xcode, and what the build found:
     reads those files, so none was run.
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers: C-311 and I-146.
-- 2027-01-01 (Linux cloud session, no Xcode), what else the private space keeps (web D-48, web spec §10.53):
+- 2027-01-01 (Linux cloud session, no Xcode), what else the private space keeps (web D-49, web spec §10.53):
   - Carried: the sentence under a check-in's times; the model (`privateSettings`, the personal space's six new
     collections, `order`, `inPrivateSpace`); the holdback (C-311); a chart kept where its board is.
   - Not carried: everything a person would see of it (I-147).

@@ -362,7 +362,7 @@ Flags
                        says so: a device where spaces don't work (ENABLE_SPACES off, another
                        host) for --variant private-fields, its snapshot without the parts.
                        \`--spaces early\`: a sign-in that may not keep check-ins, settings,
-                       clocks or boards there yet (D-48). The file name says -with-spaces,
+                       clocks or boards there yet (D-49). The file name says -with-spaces,
                        -spaces-off or -early
   --groups             serve Atmosphere Groups too (implies --spaces): a fake group
                        host with two groups, an invite, three groups that aren't yours (Tuesday
@@ -519,7 +519,7 @@ function parseArgs(argv) {
     expect: null,
     expectPath: null,
     spaces: false,
-    spacesEarly: false, // --spaces early: the sign-in predates D-48's collections
+    spacesEarly: false, // --spaces early: the sign-in predates D-49's collections
     spacesOff: false, // --spaces off: none served, and said so (private-fields)
     groups: false,
     groupSession: false,
@@ -1163,7 +1163,7 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
       // exactly this before it will even try listSpaces.
       capabilities: { spaces: !!spaces, accountDeletion: true, ...(extra?.groups ? { groups: true, groupHost: 'groups.test', groupGrant: true } : {}), ...said.capabilities },
       // What the sign-in may write, the personal space's collections named as
-      // its published type declares them (--spaces early: before D-48's).
+      // its published type declares them (--spaces early: before D-49's).
       ...(spaces ? { grants: { scope: personalGrant(extra?.spacesEarly), anyCollection: true, missingAppCollections: [] } } : {}),
       ...deletionSession(extra?.deletion),
       ...(said.terms ? { terms: said.terms } : {}),

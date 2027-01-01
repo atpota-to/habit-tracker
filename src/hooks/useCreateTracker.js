@@ -28,7 +28,7 @@ import { PICK_WHO, isHealthDraft } from '../utils/healthData.js'
  *   blocker     what stops Create, in words ('' when nothing)
  *   checkins, device, checkinIds, setCheckinIds
  *               (the ones that can ask about it: only private ones for one
- *               in your private space, D-48)
+ *               in your private space, D-49)
  *   checkinsBlocked  why no check-in can ask about it ('' when one can): a
  *               tracker in a group's space, a private one with no private
  *               check-in yet, or one that logs itself from another app (a

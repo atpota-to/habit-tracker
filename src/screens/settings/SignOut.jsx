@@ -6,7 +6,7 @@
 // device's check-in times, windows, reminders and Later are deleted
 // (trackerStore.resetTrackers -> checkinDevice.forgetCheckinDeviceAccount)
 // and don't come back, but for the times where the private space has them
-// (D-48). With another account signed in on this device it asks
+// (D-49). With another account signed in on this device it asks
 // too, saying who you carry on as (the reload lands as that account,
 // useAuth's accounts). With none of these it signs out at once. Signing out
 // resets the stores and reloads to the sign-in page, or to Home as the next
