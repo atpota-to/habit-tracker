@@ -1411,7 +1411,7 @@ here over the network, never the outbox or the snapshot (rule 16).
 |---|---|
 | `useLibrary(id, { load })` → `{ status: 'idle'\|'loading'\|'ready'\|'error'\|'offline', records: { [collection]: [{ uri, cid, value }] }, capped, error, loadedAt }`, `id` `'books'` or `'films'`; `load` reads them when the page or sheet opens, and again when the connection comes back | NET |
 | `loadLibrary(id, { force })`: every collection the library names, read whole (`libraryService.listAll`, at most `MAX_PAGES` pages each), one read in flight per account and library, shared but by `force`, whose read always starts its own, and only the newest read for the account signed in keeps what it read; then the count of every Books (or Films) tracker that isn't archived or in a space, from those records (`trackerStore#syncLibraryCount`) | NET |
-| `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`; a failed write takes back the creates before it), then what landed laid over the records held, from the host's own answers (each record as sent, under the cid it gave), and counted; `loadLibrary` force runs behind it and replaces that. Waited for instead where the plan failed, an answer carries no cid or no records were held; after a switch of account nothing is applied or read | NET |
+| `saveLibrary(id, ops)` → `{ ok, error }`: `libraryService.runOps` (creates, puts and deletes in order, each with `swapRecord`, or in one commit where all are creates; a failed write takes back the creates before it), then what landed laid over the records held, from the host's own answers (each record as sent, under the cid it gave), and counted; `loadLibrary` force runs behind it and replaces that. Waited for instead where the plan failed, an answer carries no cid or no records were held; after a switch of account nothing is applied or read | NET |
 | `trackerStore#syncLibraryCount(tracker, records, { capped })`: the connected sync (`syncConnectedTracker`) over the records' values (never the rows), history when the tracker has `backfilledAt`; asked for while a sync of that tracker is reading, it is made when that one ends | OFF write |
 | `trackerStore#networkAccount()` → `{ agent, did }` or null | — |
 | `resetLibraries()` on sign-out (`useAuth#signOut`; a switch reloads) | — |
@@ -1836,7 +1836,8 @@ TMDB id, `filmsFromSparql`) → `catalogFilm`[]; both under `MIN_QUERY` (2)
 letters return [] and throw on a failed read (the hook says "The search
 didn’t answer."). `libraryService`: `listAll(agent, did, collection)` →
 `{ records: [{ uri, cid, value }], capped }`, from your own host (§3.1);
-`runOps(agent, did, ops)`, through the backend;
+`runOps(agent, did, ops)`, through the backend, new records alone as one
+`applyWrites` (all land or none; one at a time where the host refuses it);
 `uploadCover(agent, url, { thumbnail })` (a book's cover from the catalogue
 as the record's blob, best effort: asked for at 800 px tall where the
 catalogue's small address says how, `sizedCovers`, else as it is); `writeWords(error, app)` (a refused swap,

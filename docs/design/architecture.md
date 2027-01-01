@@ -452,8 +452,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     every field it doesn't know, and never invents an id (a book's `hiveId`
     comes from Bookhive's search). `libraryService.runOps` writes them over
     the network, never the outbox, in order, each put and delete with
-    `swapRecord`, taking back the records it created when a later write
-    fails; `state/libraryStore.js#saveLibrary` shows what the host says it
+    `swapRecord` (new records alone in one commit), taking back the records
+    it created when a later write fails; `state/libraryStore.js#saveLibrary` shows what the host says it
     wrote and reads them again behind it (before it lets go, when a write
     failed or an answer doesn't say), and the count follows from both
     (`syncLibraryCount`, which hands the sync the records' values, never the

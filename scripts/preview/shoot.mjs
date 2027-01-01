@@ -1093,6 +1093,15 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
     case 'com.atproto.repo.deleteRecord':
       repo.del(body.collection, body.rkey)
       return ok({ commit: { cid: 'bafyreipreviewdel', rev: '1' } })
+    case 'com.atproto.repo.applyWrites': {
+      // A new film's records (Delete account's batches are deletion.mjs's).
+      const results = (body.writes || []).map((w) => {
+        if (w.$type !== 'com.atproto.repo.applyWrites#create') throw new Error(`The preview's applyWrites takes creates, not ${w.$type}`)
+        const row = repo.put(w.collection, w.rkey, w.value)
+        return { $type: 'com.atproto.repo.applyWrites#createResult', uri: row.uri, cid: row.cid, validationStatus: 'valid' }
+      })
+      return ok({ commit: { cid: 'bafyreipreviewbatch', rev: '1' }, results })
+    }
     case 'com.atproto.repo.uploadBlob':
       return ok({ blob: { $type: 'blob', ref: { $link: 'bafkreipreviewblob' }, mimeType: 'image/jpeg', size: 1 } })
     case 'app.bsky.actor.getProfile':

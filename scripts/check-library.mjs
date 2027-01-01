@@ -330,6 +330,63 @@ await group('running a plan: in order, a failure undoes this run’s creates', a
   ok(!bad.ok && bad.error.code === 'InvalidSwap' && same(calls, ['create r1', 'create r2', 'put r3 old', 'delete r2', 'delete r1']), 'the put refused: the two creates undone, newest first')
 })
 
+await group('a new film’s records go in one commit, or one at a time where the host won’t take them together', async () => {
+  const host = ({ together = null, single = null, gone = false } = {}) => {
+    const calls = []
+    const on = (name, fails) => async (p) => {
+      calls.push(name === 'together' ? `together ${p.writes.map((w) => w.rkey).join(' ')}` : `${name} ${p.rkey}`)
+      const error = typeof fails === 'function' ? fails(p) : fails
+      if (error) throw error
+      return name === 'together' ? { data: { results: p.writes.map((w) => ({ uri: `at://${DID}/${w.collection}/${w.rkey}`, cid: `c-${w.rkey}` })) }, limit: null } : { data: { uri: `at://${DID}/${p.collection}/${p.rkey}`, cid: `c-${p.rkey}` } }
+    }
+    const sent = []
+    const repo = { applyWrites: async (p) => (sent.push(p), on('together', together)(p)), createRecord: on('create', single), putRecord: on('put'), deleteRecord: on('delete', gone && new Error('offline')) }
+    return { calls, sent, agent: { com: { atproto: { repo } } } }
+  }
+  const says = (status, code) => Object.assign(new Error('x'), { status, code })
+  let n = 0
+  const ops = L.planFilmSave({ logs: [], reviews: [], items: [], lists: [] }, { ...L.filmForm({ today: TODAY }), stars: 8 }, ARRIVAL, { now: NOW, tid: () => `t${++n}` })
+  const rkeys = ops.map((o) => o.rkey)
+  ok(ops.length === 4 && ops.every((o) => o.op === 'create'), 'the first film with stars: its review, its log, the list and its item')
+
+  const good = host()
+  const res = await runOps(good.agent, DID, ops)
+  ok(same(good.calls, [`together ${rkeys.join(' ')}`]), 'one call')
+  ok(good.sent[0].repo === DID && same(good.sent[0].writes.map((w) => [w.$type, w.collection, w.value]), ops.map((o) => ['com.atproto.repo.applyWrites#create', o.collection, o.record])), 'the same records as ever')
+  ok(res.ok && same(res.written.map((w) => [w.op, w.uri, w.cid]), ops.map((o) => [o, `at://${DID}/${o.collection}/${o.rkey}`, `c-${o.rkey}`])), 'each answer with its own write')
+  const quiet = host()
+  quiet.agent.com.atproto.repo.applyWrites = async () => ({ data: { commit: { cid: 'x' } }, limit: null })
+  const unsaid = await runOps(quiet.agent, DID, ops)
+  ok(unsaid.ok && unsaid.written.every((w) => w.cid === null && w.uri), 'a host that gives no cids: saved, and read again before the sheet goes')
+
+  for (const e of [says(400, 'InvalidRequest'), says(404, 'XRPCNotSupported'), says(501, 'MethodNotImplemented')]) {
+    const no = host({ together: e })
+    const one = await runOps(no.agent, DID, ops)
+    ok(one.ok && same(no.calls.slice(1), rkeys.map((k) => `create ${k}`)), `${e.status}: one at a time, in order`)
+  }
+  const bad = host({ together: says(400, 'InvalidRecord'), single: (p) => p.rkey === rkeys[2] && says(400, 'InvalidRecord') })
+  const why = await runOps(bad.agent, DID, ops)
+  ok(!why.ok && why.error.code === 'InvalidRecord' && same(bad.calls.slice(-2), [`delete ${rkeys[1]}`, `delete ${rkeys[0]}`]), 'and one of them refused: undone as ever')
+
+  for (const e of [says(403, 'SCOPE_MISSING'), says(401, 'OAUTH_SESSION_MISSING'), says(429, 'RateLimitExceeded')]) {
+    const no = host({ together: e })
+    const out = await runOps(no.agent, DID, ops)
+    ok(!out.ok && out.error === e && no.calls.length === 1, `${e.status}: none landed, and the sheet says why`)
+  }
+  for (const e of [new TypeError('Failed to fetch'), says(503, 'UpstreamFailure'), says(408)]) {
+    for (const gone of [false, true]) {
+      const lost = host({ together: e, gone })
+      const out = await runOps(lost.agent, DID, ops)
+      ok(!out.ok && out.error === e && same(lost.calls.slice(1), [...rkeys].reverse().map((k) => `delete ${k}`)), `${e.message} ${e.status || ''}: none may be left behind by a lost answer`)
+    }
+  }
+
+  const alone = host()
+  await runOps(alone.agent, DID, ops.slice(0, 1))
+  await runOps(alone.agent, DID, [ops[0], { op: 'delete', collection: 'a.b.c', rkey: 'old', swap: 'v1' }])
+  ok(same(alone.calls, [`create ${rkeys[0]}`, `create ${rkeys[0]}`, 'delete old']), 'one record, or a plan that replaces something, goes as it did')
+})
+
 await group('a new book’s cover: a sized one, and never in the way of the save', async () => {
   // As Bookhive's search gives them (sampled 2027-01-01: 82 of 84 hits had both).
   const DIR = 'https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1609095173i/'

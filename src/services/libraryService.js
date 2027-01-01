@@ -7,9 +7,10 @@
 //
 //   listAll(agent, did, collection)   every record with its uri and cid, read
 //                                     straight from your host (ownRepo.js)
-//   runOps(agent, did, ops)           utils/library.js's plan, in order; a
-//                                     failure part way deletes what this run
-//                                     made, so a half-saved film leaves nothing
+//   runOps(agent, did, ops)           utils/library.js's plan, in order (new
+//                                     records alone in one commit); a failure
+//                                     deletes what this run made, so a
+//                                     half-saved film leaves nothing
 //   uploadCover(agent, url, opts)     a catalogue cover as a blob in your repo
 //                                     (as Bookhive does), at about 800 px tall,
 //                                     best effort
@@ -48,38 +49,74 @@ export async function listCollections(agent, did, collections) {
   return out
 }
 
+/** What a write came to: where the host put it, and the cid it gave. */
+const landed = (did, op, said) => ({ op, uri: said?.uri || `at://${did}/${op.collection}/${op.rkey}`, cid: said?.cid || null })
+
+/** Take back the creates among `ops`, newest first. */
+async function undo(repo, did, ops) {
+  for (const o of [...ops].reverse()) {
+    if (o.op !== 'create') continue
+    try {
+      await repo.deleteRecord({ repo: did, collection: o.collection, rkey: o.rkey })
+    } catch {
+      /* best effort */
+    }
+  }
+}
+
+// A host that won't take them together (or not these): one at a time it may,
+// or says which it won't.
+const NOT_TOGETHER = new Set([400, 404, 405, 501])
+
+/**
+ * New records in one commit, so all of them land or none does. Resolves
+ * runOps' answer, or null where they are to go one at a time.
+ */
+async function createTogether(repo, did, ops) {
+  try {
+    const res = await repo.applyWrites({
+      repo: did,
+      writes: ops.map((o) => ({ $type: 'com.atproto.repo.applyWrites#create', collection: o.collection, rkey: o.rkey, value: o.record })),
+    })
+    return { ok: true, written: ops.map((o, i) => landed(did, o, res?.data?.results?.[i])) }
+  } catch (error) {
+    if (NOT_TOGETHER.has(error?.status)) return null
+    // Not a no: the answer may be what was lost, and a second press would
+    // write the film twice.
+    if (!(error?.status >= 400 && error.status < 500) || error.status === 408) await undo(repo, did, ops)
+    return { ok: false, error, done: 0 }
+  }
+}
+
 /**
  * Run a plan's ops in order. Resolves `{ ok: true, written: [{ op, uri, cid }] }`
  * or `{ ok: false, error, done }` (`done`: how many landed before the
  * failure, after undoing this run's creates). An error keeps its `code`:
- * `InvalidSwap` (changed elsewhere meanwhile), `SCOPE_MISSING`, …
+ * `InvalidSwap` (changed elsewhere meanwhile), `SCOPE_MISSING`, … A plan of
+ * new records alone goes as one call; one with a put or a delete can't, since
+ * only a write on its own names the version it replaces.
  */
 export async function runOps(agent, did, ops) {
   const repo = agent.com.atproto.repo
+  if (ops.length > 1 && ops.every((o) => o.op === 'create')) {
+    const together = await createTogether(repo, did, ops)
+    if (together) return together
+  }
   const written = []
   for (const o of ops) {
+    const at = { repo: did, collection: o.collection, rkey: o.rkey }
+    const swap = o.swap ? { swapRecord: o.swap } : {}
     try {
-      if (o.op === 'create') {
-        const res = await repo.createRecord({ repo: did, collection: o.collection, rkey: o.rkey, record: o.record })
-        written.push({ op: o, uri: res?.data?.uri || `at://${did}/${o.collection}/${o.rkey}`, cid: res?.data?.cid || null })
-      } else if (o.op === 'put') {
-        const res = await repo.putRecord({ repo: did, collection: o.collection, rkey: o.rkey, record: o.record, ...(o.swap ? { swapRecord: o.swap } : {}) })
-        written.push({ op: o, uri: res?.data?.uri || `at://${did}/${o.collection}/${o.rkey}`, cid: res?.data?.cid || null })
-      } else if (o.op === 'delete') {
-        await repo.deleteRecord({ repo: did, collection: o.collection, rkey: o.rkey, ...(o.swap ? { swapRecord: o.swap } : {}) })
-        written.push({ op: o, uri: `at://${did}/${o.collection}/${o.rkey}`, cid: null })
+      if (o.op === 'create') written.push(landed(did, o, (await repo.createRecord({ ...at, record: o.record }))?.data))
+      else if (o.op === 'put') written.push(landed(did, o, (await repo.putRecord({ ...at, record: o.record, ...swap }))?.data))
+      else if (o.op === 'delete') {
+        await repo.deleteRecord({ ...at, ...swap })
+        written.push(landed(did, o))
       }
     } catch (error) {
-      // Undo what this run made (newest first); an edit or a delete that
-      // already landed stays (there is no old version to put back blind).
-      for (const w of [...written].reverse()) {
-        if (w.op.op !== 'create') continue
-        try {
-          await repo.deleteRecord({ repo: did, collection: w.op.collection, rkey: w.op.rkey })
-        } catch {
-          /* best effort */
-        }
-      }
+      // An edit or a delete that already landed stays (there is no old version
+      // to put back blind).
+      await undo(repo, did, written.map((w) => w.op))
       return { ok: false, error, done: written.filter((w) => w.op.op !== 'create').length }
     }
   }
