@@ -53,8 +53,12 @@ export const UPDATE_GATE_TIMINGS = {
   // The forced check (fetching sw.js), from when it was asked.
   CHECK_MS: 4000,
   // update() can resolve a beat before `updatefound` fires: this long from
-  // when it did.
-  FOUND_GRACE_MS: 300,
+  // when it did. A new worker is the registration's `installing` before then
+  // (the Install algorithm's order, and Chromium's, 1 to 15 ms before the
+  // event), so this only has to outlast two tasks run in the other order; one
+  // later still is held for until the app is drawn (watchLate). Every launch
+  // with no update waits it out.
+  FOUND_GRACE_MS: 100,
   // The new worker precaching the build. Workbox fetches the changed files
   // one at a time, so this is about a round trip per file, and the entry,
   // the largest, is nearly always one of them; the rest are the screens the

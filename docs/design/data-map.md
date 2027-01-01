@@ -2509,7 +2509,7 @@ with the legacy CSS.
   `registration.update()` is forced from `index.html`'s head, by an inline
   script (`UPDATE_CHECK_SCRIPT`) before the app's code is here, and the gate
   goes on from what it heard. AppRoot keeps
-  `html[data-app]` at booting while it asks (4s at most, and 300ms more once
+  `html[data-app]` at booting while it asks (4s at most, and 100ms more once
   the check is over, in case the browser names the new worker a beat late) and
   while a new build it found installs (10s), then reloads behind the boot
   screen when that build takes control, at once if it already has; the old
