@@ -1710,4 +1710,3 @@ table):
   everyone else; worth it only if the gate proves too little.
 - **Challenge, area and profile names.** They are records in people's own repos, not
   under our domain, and are held to nothing but reports.
-
