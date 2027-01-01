@@ -72,7 +72,7 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
-- **Moderators' controls (web D-54, `port/28`, C-321 to C-325), on 1 January 2027, in a cloud
+- **Moderators' controls (web D-54, `port/28`, C-322 to C-326), on 1 January 2027, in a cloud
   session with no Mac**: an account the server names can hide a record for everyone, keep an
   account off feeds or stop showing it, from the menus that carry Report and from a Moderation
   page in Settings, and nobody is told. Carried twice that day: as first written, then again
@@ -213,9 +213,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 325 rulings (§7, C-1 to C-325). §4 says where
+   concurrency rules (§6) and 326 rulings (§7, C-1 to C-326). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-326, and a new question I-153.
+   free number, C-327, and a new question I-154.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2215,7 +2215,7 @@ clean-up is its row of the account-change hub (C-129).
   deployed and N6.5.
 
 - [ ] **F7.5** Moderators' controls (web D-54; `port/28-moderation.md`, 00's
-  C-321 to C-325). **Written on 1 January 2027 on Linux, and again after
+  C-322 to C-326). **Written on 1 January 2027 on Linux, and again after
   the web's review that day; not built.**
   TrackerKit is done and tested there: `Moderator` (held to
   `src/utils/moderator.js` by `Fixtures/moderator.json`), `TakenDown`,
@@ -3854,7 +3854,7 @@ What the research could not confirm without Xcode, and what the build found:
   - The next free numbers, with what `main` had taken meanwhile (I-151, This year; I-152, Home with none to log by hand):
     C-321 and I-153.
 - 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-54, plan Phase 29: this is
-  P29.3; `port/28-moderation.md`, new; 00's C-321 to C-325). **Only TrackerKit was built and tested. The app
+  P29.3; `port/28-moderation.md`, new; 00's C-322 to C-326). **Only TrackerKit was built and tested. The app
   was only parsed: it has not been built, run or seen with any of this.** Written in two passes the same day,
   the second after the web's review changed the web and `sql/036` under it.
   - TrackerKit, new: `Util/Social/Moderator.swift` (the port of `src/utils/moderator.js`, every word) and
@@ -3884,7 +3884,7 @@ What the research could not confirm without Xcode, and what the build found:
     again after five minutes (`AppViewClient.missingFor`, the five reads and the probe), and at once where the
     older name refuses the app's key; the challenges you joined (`TakenDownList` in `ChallengeListModel`,
     `JoinedChallengeModel` and `FriendsGroupsModel`, and Remove it from your list on a taken-down challenge's
-    page, `ChallengePageModel.removeTakenDown()`; C-325); the page gate by the web's rewritten rule (C-321
+    page, `ChallengePageModel.removeTakenDown()`; C-326); the page gate by the web's rewritten rule (C-322
     reworded); the preview's fake index held to `sql/036` as the harness's is (sixteen tables, what points at a
     hidden record, a hidden tracker's check-ins, the leaderboard closed to the app's key, a limit over a stop
     answering `already`).
@@ -3913,6 +3913,6 @@ What the research could not confirm without Xcode, and what the build found:
     (none could be run here); nothing was shot. F7.5 in the build plan says what a Mac is to do.
   - Web faults found, all mended on the web the same day, before anything was released (web-faults.md): AZ (a
     moderator's page could go by the older of two answers; the web's hook was rewritten and both apps go by
-    one rule now, C-321), a short address that skipped the probe, and a list's filter that compared a record
+    one rule now, C-322), a short address that skipped the probe, and a list's filter that compared a record
     with a word.
-  - The next free numbers: C-326 and I-153. `main` took C-311 to C-320 and I-147 to I-152 while this was written, and D-49 to D-53 on the web, so what is here was renumbered before `main` was merged in again, three times: the rulings were written as C-311 to C-315, then C-320 to C-324; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58); it is D-54, Phase 29 and §10.59 now. No question was added.
+  - The next free numbers: C-327 and I-154. `main` took C-311 to C-321 and I-147 to I-153 while this was written, and D-49 to D-53 on the web, so what is here was renumbered before `main` was merged in again, four times: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, and are C-322 to C-326 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58); it is D-54, Phase 29 and §10.59 now. No question was added.

@@ -27,7 +27,7 @@
 // they last acted on that account (`touched`) is asked for again, since what
 // they did may reach further than the one record (a tracker's check-ins).
 // An answer is stamped with when it was ASKED, not when it landed: one on
-// its way while a moderator acts is older than the action (00 C-321).
+// its way while a moderator acts is older than the action (00 C-322).
 //
 // `takenDown(viewerDid:uris:)` is the same question for a LIST of other
 // people's records read from their hosts (the challenges you joined).

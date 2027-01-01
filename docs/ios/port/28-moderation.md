@@ -6,7 +6,7 @@ web's and are not repeated here: `docs/MODERATION.md` §4 is the contract,
 `docs/design/spec.md` §6 "Moderators" and §10.59 the screens and what they
 leave open, `docs/SETUP.md` §9b how it is turned on. This file says where
 each part lives in the app and what the app does its own way. `00` wins
-where the two disagree (C-321 to C-325).
+where the two disagree (C-322 to C-326).
 
 **Carried again the same day**, after a review changed the web and
 `sql/036`: what can be hidden (`canHide`), the toast for what had been done
@@ -144,7 +144,7 @@ undoes it (`standing`, `undo`), and the typed forms of the two list filters
   Undo: an Undo would lift another moderator's action. A failure is a toast
   in the server's words, and nothing changes.
 - `Store/Social/ModeratedReads.swift` and `TakenDownModel.swift`
-  (`hooks/useModerated.js`): the page gate, the web's rule (C-321):
+  (`hooks/useModerated.js`): the page gate, the web's rule (C-322):
   1. what stands in this moderator's own list is down without asking;
   2. an answer ASKED before this moderator last acted on the account that
      owns the key (`touched`) is stale and asked for again, since what they
@@ -167,7 +167,7 @@ undoes it (`standing`, `undo`), and the typed forms of the two list filters
 
 ## 5. A page that was taken down
 
-The gate is in the page models, so a screen can't forget it (C-322):
+The gate is in the page models, so a screen can't forget it (C-323):
 
 | Page | Model | State | Says |
 | --- | --- | --- | --- |
@@ -199,7 +199,7 @@ nothing (`ModeratorStoreTests.aHandleHoldsThePageAndAsksNothing`,
 `aLinkUnderAHandleHasNoAddressUntilItResolves`).
 
 **The challenges you joined** are read from their makers' hosts, so no rule
-of the index reaches them. Three list models ask `TakenDownList` (C-325):
+of the index reaches them. Three list models ask `TakenDownList` (C-326):
 
 | List | Model | A taken-down one |
 | --- | --- | --- |
@@ -248,7 +248,7 @@ Report:
 
 A hide, and every undo, is one press with Undo in its toast. Keep off feeds
 and Stop showing ask first: `router.overlays.openModerate(target, choice)`
-opens `ModerateSheet`, an app overlay (C-323), whose words are
+opens `ModerateSheet`, an app overlay (C-324), whose words are
 `confirmWords`. Never for your own things, and a moderator can't be acted
 on (the server answers `protected`: "A moderator can’t be moderated here.").
 
@@ -257,7 +257,7 @@ on (the server answers `protected`: "A moderator can’t be moderated here.").
 `Screens/Settings/ModerationView.swift`, at `/settings/moderation`
 (`AppRoute.moderation`, `Paths.moderationPath`), from a **Moderation** row
 in Settings drawn only for a moderator, after Blocked accounts
-(`SettingsRows.RowID.moderation`, C-324): its value is "4 reports" or "No
+(`SettingsRows.RowID.moderation`, C-325): its value is "4 reports" or "No
 reports" once the queue is read, nothing before.
 
 - **Reports** ("Reports 4": how many reports wait, the figure the row

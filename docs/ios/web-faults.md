@@ -288,7 +288,7 @@ rewritten the same day and the app changed to it: what stands in the
 moderator's own list is down without asking; an answer asked before they
 last acted on that account (`moderationStore.js`' `touched`) is asked for
 again; otherwise an answer is good for ten minutes, stamped with when it
-was asked (C-321). iOS: `ModeratedReads` over `ModeratorStore.touched`,
+was asked (C-322). iOS: `ModeratedReads` over `ModeratorStore.touched`,
 held by `ModeratorStoreTests`.
 
 ### A short address that skipped the probe, 1 January 2027
