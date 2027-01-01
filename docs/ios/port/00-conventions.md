@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-155; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-159; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -31,8 +31,12 @@ I-149 that of the web's Trends and Insights, I-150 that of the web's
 consistency pass, I-151 that of a yearly goal on the web, I-152 that of
 the web's Home with trackers and none to log day by day, I-153 that
 of the web's first run asking who can see a check-in, I-154 that of
-a card leaving the web's feed and I-155 that of how precise a measured
-tracker is on the web (all fourteen 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
+a card leaving the web's feed, I-155 that of how precise a measured
+tracker is on the web, I-156 that of the web's list of people with full
+access, I-157 that of the web's Friends and Bluesky follows, I-158
+that of the web's challenges of nearly any kind and I-159 that of picking
+how a tile is drawn there (all eighteen 2027-01-01).
+I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
@@ -739,6 +743,19 @@ Node 22 and wrote `first-run.json` and the fixtures' `README.md`. The
 package's first-run suites pass on Linux; `SetupStepView.swift` was only
 parsed (`swiftc -frontend -parse`), not built, run or seen.
 
+**Full access without paying (2027-01-01; web D-55, web spec §10.62).**
+Everything a supporter has also goes to people on a list admins keep and to
+every current member of Anisota (`sql/037_full_access.sql`). What the specs
+quote that changed: (1) `/api/stripe/status`'s `source` may be `anisota` or
+`grant`, only when nothing paid for counts, `sources` may hold them, and the
+answer has `admin`; (2) `limits.js#cleanReading` keeps `via` for those two
+alone and `endedWords(via)` begins `withoutSupportWords`'s sentence, which is
+as it was for everyone else; (3) the privacy policy has a paragraph and a line
+more, and `POLICY_DATE` is January 3, 2027 (`Terms.policyDate`;
+`TERMS_VERSION` is unchanged, so nobody is asked again). Carried (C-322): the
+sheet's sentence, the row's word, `SupportReading.via` and the words of what ended, held to
+the web by `limits.json`. Not carried (I-156): the page that keeps the list.
+
 **A card that leaves the feed (2027-01-01; web plan P7.13, web spec
 §10.59).** Not carried (I-154). On the web's Friends feed a check-in of
 your own that you delete, or take off your profile, from its card's More
@@ -764,6 +781,19 @@ the card on the page. `myFeedItems`, `entryOnProfile`, `mergeOwnItems` and
 fixtures hold. `scripts/check-friends.mjs` asserts the new rules.
 `export-trackerkit-data.mjs` was run with Node 22 and wrote nothing. No
 Swift changed: the session was on Linux and compiled nothing.
+
+**How a tile is drawn (2027-01-01; web D-58, plan P32.1 and P32.2, web spec
+§10.65).** Not carried (I-159). On the web's board (1) a tile whose goal adds
+up over longer than a week (`boardTiles.js#outlastsWeek`: a total for the
+month or in all, one by a date, a monthly limit) starts as the goal's
+progress, kind `progress` with `chart: { value, max, mark? }`, where 12 §4.4
+has the week's bars or boxes; (2) Edit opens the pictures a tracker can be
+drawn as, and the pick is a `tile` field on its record (all six tracker
+lexicons: `progress`, `week`, `calendar`, `year`, `figure`). Every other tile
+is as 05 and 12 say, and `tileModel`'s callers on the landing and
+`previewModel` are untouched. `export-trackerkit-data.mjs` was run with Node
+22 and wrote only the harness's new `tiles` variant (`fixture-tiles.json`, its
+name in `fixture-default.json`, its row in `preview-worlds-london.json`).
 
 **How precise a measured tracker is (2027-01-01; web D-54, plan P8.8).** Not
 carried (I-155). On the web a measured amount, and a form's measured column,
@@ -798,6 +828,26 @@ and by the queue (`refuseFigures`), for a fraction or a figure past 2^53, and a
 connected day past it left out. `trackerDraft.js#clamp6` truncates now, as the
 Swift did (05).
 
+**Challenges of nearly any kind (2027-01-01; web D-57, web plan Phase 31,
+web spec §10.64).** Not carried (I-158), but for the preview. What the specs
+quote that changed on the web: (1) New challenge's Something new has twelve
+kinds (13 §8 has the app's five), the seven new ones set up with New
+tracker's editors (`utils/challengeMake.js`, new), a Counts select for a form
+or a workout, and Count it with on the last step (`groups.js#countModel`);
+(2) the challenge lexicon's `#template` may carry a `connection`, which the
+app keeps (`ChallengeTemplate.connection`, 01) and doesn't act on: joining such
+a challenge with a new tracker makes a plain amount to log by hand, as it did; (3) in a group's challenge
+`compatibleTrackers` also gives your public trackers, and a member may be
+counting with one: the app's board has no rows for it, so that member shows
+no figure; (4) More has Count it with another tracker; (5) the join cards
+read `Your Run tracker` and `A new tracker for this`, and the refusal
+`A tracker in a private space can’t count for a challenge outside it.` where
+02 and `StoreTypes.swift` quote the older one; (6) `sql/036`'s board has one
+more column, `measure`, and rows for averages, forms, workouts and projects;
+the app asks for the columns it did, and reads such a board's totals in the
+unit it has. Carried: `PreviewAppView` computes the board as 036 does, held
+to the web's stand-in by `preview-worlds-*.json`.
+
 **Beta (2027-01-01; web spec §7 "Beta").** Not carried, on purpose, so there
 is no question to answer: the web draws a `Beta` tag beside the app's name
 and says `Ethogram is in beta, and parts of it may change.` in Settings'
@@ -821,6 +871,33 @@ with Node 22 and wrote `landing-play-london.json` (the landing's Stretch).
 The package's suite passes on Linux but the four `TypedNumberTests` checks
 that fail there only; the app's files were only parsed
 (`swiftc -frontend -parse`), not built, run or seen.
+
+**Bluesky follows from Friends, and a profile that isn't here yet
+(2027-01-01; web plan P29.1 to P29.3, D-56).** Not carried (I-157). On the
+web, Friends' "You follow them on Bluesky" no longer reads the newest 200
+follows through Bluesky's AppView (`friendsService.loadBskyFollows`, which
+is gone from the web) nor needs a public tracker: it reads the whole follow
+list from your own repo and asks the index who is here, as 27 does for the
+setting (`bskyGraphService.readBskyList`, `accountsHere`), lists whoever is
+here and not followed here yet, shows on a phone as one row that opens a
+sheet, and has `Follow all`, which turns on 27's setting for follows
+(`setBskyGraph`, blocks as they were); a Following feed with nobody in it
+says when none of them is here. A profile of an account whose own host lists
+nothing of this app's in its repo (`friendsService.loadAccountHere`,
+`com.atproto.repo.describeRepo` with no sign-in) says `{Name} isn’t on
+Ethogram yet` in place of its tabs, level and counts, with `Invite them`.
+No lexicon, SQL, consumer or backend change. What the specs quote that
+changed: 03's `loadBskyFollows` (§3.18 there) is no longer the web's, and
+13 §2.11's model is the earlier one; both stand as what the app does.
+`utils/friendsBluesky.js` keeps `midSentence`, `tracksLine`,
+`blueskySuggestions` and `SUGGEST_MAX` as they were (`blueskySuggestions`
+gained an optional `here`, absent = as before), so `FriendsBluesky.swift`
+and its tests still hold; no exporter reads that file. The harness gained
+someone on Bluesky who isn't here (Greta Lindqvist, `socialFixture.mjs`'s
+`ELSEWHERE`) and the variant `no-follows`, which the exporter carries into
+the app's sample account: `fixture-people.json` lists her,
+`fixture-no-follows.json` is new, and `fixture-default.json` and
+`preview-worlds-london.json` name the variant.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3854,6 +3931,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-319 | Once the web has moved the five settings nobody else needs into the private space (D-50), the public preferences say `inPrivateSpace: true` and hold none of them | **The app reads that as "not known here", never as the defaults**: nothing is posted to Bluesky by itself (`PreferencesValue.effectiveAutoShareEnabled`), and a new tracker starts Off your profile (`HealthData.startsAs`), until the account sets either one here, which writes the public field again and the web then moves. A chart is kept where its board is (`LeakRule.inferSpace` goes by `dashboard`), so one of a private tracker on a public board is refused, never sent to the space | The web's own rule for a device that can't read them (`trackerStore.settingsSettled`). The rest is I-148. |
 | C-320 | Which grouping Trackers opens in (web D-53, 2027-01-01): on the web the list and the board are by area unless the address says `?group=checkin`, and the choice is a word on the address that nothing else keeps | `TrackersViewState.Grouping.start` is **by area** (`.folder`): a new scene, another account, a stored word the app doesn't know, `openList()`, `openBoard(key:)` and an address that names no grouping. `Grouping(address:)` and `query` are the web's `groupFrom` and `groupQuery`: only `checkin` is by check-in, `?group=folder` and any other value are by area, and the default writes nothing. Group by lists `Grouping.choices`, Area first, in the web's words (`Area`, `Check-in`; in the toolbar `Grouped by area`, `Grouped by check-in`). **A scene still keeps the grouping it last showed** (`trackers.group`, 12 §1.3), as it keeps its view (C-307): the select is state here and not an address, so someone who picks By check-in keeps it, and an address still goes over what was kept. Owner 12 (§1.2, §1.3). (`TrackersViewStateTests` over `Fixtures/trackers-grouping.json`; `DeepLinkTests`, `AppRouterTests`, `TrackersViewModelTests`, which were only parsed) | the same first sight on both apps; a native scene keeps its state |
 | C-321 | The line about what others see of check-ins on first run's last step, and Books' reason (web spec §10.48, 2027-01-01; 11 §9.3): the web says the line in the words of the check-ins the step makes, some of which may be private there (`checkinsLine` over `listPrivacyLine`), and 11 said it "when either is on" | **`FirstRun.checkinsLine(plan)` is `CheckinSetup.privacyLine` while the plan has a check-in, and nothing with none**: the app's check-ins are all public (I-148), so the web's other two answers (nothing when every one is private, the public ones alone when mixed) can't arise, and the fixture's rows, made without `privateOk`, hold exactly these two. **`FirstRun.libraryLockLine(ideas, spaces:)` is the web's**, under the rows and before How far back. No row for the check-in itself (I-153). Owners 05, 11. (`AppSuggestionsTests.whoJoinsWhat`, `whyNoPrivateSpace`) | a line about check-ins is said only where one is made |
+| C-322 | Someone who has what supporters have and doesn't pay (web D-55, 2027-01-01): the status answers `source` and `sources` with `anisota` (an Anisota membership) or `grant` (given by an admin), which 24 §8.3 read as support on the web | The Support sheet is state `web` with no reading and no action, its description the web's `thanksWords`, word for word (`SupportWords.thanks(_:)`), and Settings' row reads `Anisota member` or `Full access`, as the web's; where Stripe, Patreon or Apple counts too, that one is named, as before. `SupportReading.via` keeps which it is (only those two words), so once it has ended `LimitsWords.without` says `Your Anisota membership has ended.` or `Your full access has ended.` where it said `Your support has ended.` (`limits.json`). No plan is offered to either, as to any supporter. Their badge, limits and 30 days are any supporter's. |
 | C-323 | The page gate for a moderator (28 §4; web D-59, `src/hooks/useModerated.js`). **Both apps go by one rule since the review of 1 January 2027**: (1) what stands in this moderator's own list is taken down without asking; (2) an answer ASKED before this moderator last acted on the account that owns the key is stale and asked for again (the store's `touched`; an answer is stamped with when it was asked, not when it landed); (3) otherwise an answer is good for ten minutes. As first written the two apps differed, the web going by the older of two answers (web-faults.md, AZ, mended), and the app keeping a moderator's own action as the newest answer | The web's rule, in `ModeratedReads` (`stands`, `fresh`, `said`, `missing`) over `ModeratorStore.touched`, which `take(_:)` stamps for the account acted on; what is asked is `Moderator.probeKeys`'. The app's own part is only how it notices: nothing re-renders a model when ten minutes pass, so an answer that aged out is asked for again when whoever shows the page next reads `TakenDownModel.state` (or `TakenDownList.down`), never after a failure, which waits for Try again or the connection; and two askers of one question at once share one read | One rule is the point: a moderator sees what everyone sees except for what they did themselves, at once. What a moderator did may reach further than the one record (a hidden tracker's check-ins), so everything of that account is asked about again rather than worked out here. Change `useModerated.js#useAnswers` and `ModeratedReads` together; `ModeratorStoreTests.aModeratorsOwnActionsAreLaidOverAtOnce` holds it |
 | C-324 | Where the gate is (28 §5): the web composes `useModerated` into each screen and draws `TakenDown` there | The gate is in the page models: `RemoteTrackerPage.State`, `ActivityPage.State` and `ChallengePageModel.State` each gain `.takenDown(stopped:)`, and `ProfilePage.Blocks` gains `down` (with `ProfileModel.isNameless`, `takenTarget`, `standingLine`). The models ask `TakenDownModel`, never about your own things, never about a tracker in a space. A challenge whose gate failed to answer is `.unavailable` with "This challenge didn’t load" and Try again | A `switch` over a page's state is exhaustive, so a screen that forgets the state doesn't compile; and the rule "a failed answer is never not hidden" is tested once, in the package, where it can run on Linux |
 | C-325 | The confirm before Keep off feeds and Stop showing (28 §6; the web's `overlays.js#openModerate`) | An app overlay: `OverlayQueue.Kind.moderate` (needs an account, like `report`), `OverlayPayload.moderate(ReportTarget, ModeratorChoice)`, `OverlayCenter.openModerate(_:_:)`, drawn by `ModerateSheet` as a `ConfirmSheet` sized by its content. The Moderation page's group sheet closes itself first, so one sheet is up at a time. A failure keeps the sheet and says why in a toast | The web's shape; the overlay queue already orders a sheet over a menu's close, and keeps it from a signed-out visitor |
@@ -3974,6 +4052,18 @@ card that leaves the feed" at the end.
 
 **Raised by the web's how precise (2027-01-01): I-155**, under "How precise
 a measured tracker is" at the end.
+
+**Raised by full access without paying (2027-01-01): I-156**, under "People
+with full access" at the end.
+
+**Raised by the web's Friends and Bluesky follows (2027-01-01): I-157**,
+under "Friends and Bluesky follows" at the end.
+
+**Raised by the web's challenges of nearly any kind (2027-01-01): I-158**,
+under "Challenges of nearly any kind" at the end.
+
+**Raised by the web's tiles (2027-01-01): I-159**, under "How a tile is
+drawn" at the end.
 
 **Copy, identity, accounts**
 
@@ -5348,6 +5438,70 @@ a measured tracker is" at the end.
   there is no Mac, since it stops the app losing what the web wrote. Touches
   04, 05, 12.
 
+**People with full access**
+
+- **I-156 The list an admin keeps.** On the web since 2027-01-01 (web D-55, web
+  spec §10.62) an admin has a row in Settings, People with full access, and a
+  page that adds, changes and removes the people who have everything supporters
+  have without paying. The app has neither: the status's `admin` is not read,
+  and its Settings shows nothing of it. Options: (a) left so, since an admin has
+  the web; (b) the port: `GET` and `POST /api/admin/access` in the BFF client,
+  the row where `admin` is true, and the page over the people search the
+  invites use. **Default: (a).** Touches 05, 13, 24.
+
+**Friends and Bluesky follows** (web plan P29.1 to P29.3, D-56, 2027-01-01)
+
+- **I-157 The people you follow on Bluesky, from Friends, and a profile
+  that isn't here yet.** On the web since 2027-01-01 (the owner asked for
+  an easier way, from Friends, to bring in your Bluesky follows or find who
+  of them is here, and for a sign on the profile of an account that has
+  never used the app). The app's card is 13 §2.11's: iPad rail only, the
+  newest 200 follows, at most three people, each needing a public tracker,
+  and no way to follow them all; a profile of someone who has never used
+  the app draws three empty tabs. Options: (a) left so; (b) the port:
+  `blueskyHere`, the words (`namesLine`, `seeAllLabel`, `moreLine`,
+  `followAllWords`, `noneHereLine`, `notHere`, `notHereWords`) and
+  `blueskySuggestions`' `here` to `FriendsBluesky.swift`, with fixtures
+  from an exporter (the D-56 cases of `scripts/check-friends.mjs`, worked
+  by hand); the card over `BskyGraphService` (27) in place of
+  `loadBskyFollows`; a row over the Following feed on iPhone with its
+  sheet; `Follow all` through 27's `setBskyGraph`; `loadAccountHere` in 03
+  and the profile's state in 13. **Default: (a)**, until it can be built
+  and seen on a Mac; once it is, (b), so Friends offers the same people in
+  both apps. Touches 03, 13, 27.
+
+**Challenges of nearly any kind** (web D-57, web plan Phase 31, 2027-01-01)
+
+- **I-158 More kinds of challenge, and which tracker counts.** On the web
+  since 2027-01-01 (the owner's ask): Start something together offers every
+  kind but a game, a challenge can say what it counts from another app so a
+  joiner's new tracker fills itself in, and you pick which of your trackers
+  counts, in a group your public ones too, changing it later from More. In
+  the app New challenge has the five kinds it had and the trackers of yours
+  that can start one; a challenge made on the web opens, and joins as the
+  front matter says. Options: (a) left so; (b) the port: `groups.js`'
+  draft and `challengeMake.js` into `Util/Social/Groups/` over the trackers'
+  own draft, `templateConnection` and the connected clone in the store,
+  `memberTrackers.js` for a group's board, and the editors New tracker has
+  on step 1; (c) first only what a web-made challenge needs: the connected
+  clone, and a member's public tracker on a group's board. **Default: (a)**
+  until a Mac session, then (c), then (b). Touches 01, 02, 06, 13.
+
+**How a tile is drawn** (web D-58, plan P32.3, 2027-01-01)
+
+- **I-159 Picking how a tile is drawn.** On the web since 2027-01-01 (the
+  owner, from a phone shot of Films and Books at "0 of 24" over seven empty
+  bars: "you should be able to edit what the default tracker visualization
+  is"): a goal longer than a week starts as its progress, and Edit on the
+  board offers each tracker's pictures, kept as `tile` on its record. The app
+  draws the week's bars for such a goal and doesn't read the field. Options:
+  (a) left so; (b) the better start alone (`tileModel`'s progress tile, in
+  the core and testable on Linux, with the bar in the tile's view); (c) both,
+  with the edit mode and its sheet. Meanwhile an edit made in the app keeps the
+  web's pick: `updateTracker` lays a patch over the record as it was read (by
+  reading it; not run). **Default: (a)** until a session takes it
+  up; then (c), and (b) first if there is no Mac. Touches 05, 10, 12.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5359,6 +5513,37 @@ a measured tracker is" at the end.
 ---
 
 ## Review notes
+
+**How a tile is drawn (2027-01-01; web D-58, plan P32.1 and P32.2).** The
+front matter says what the web changed and that none of it is carried. §8:
+I-159 new. No Swift of the app or the core changed; `PreviewWorldTests` counts
+one sample world more, and the core's preview tests were run over it on Linux.
+The next free numbers are 323
+for a ruling and 160 for an owner question.
+
+**Challenges of nearly any kind (2027-01-01; web D-57).** The front matter
+says what the web changed. Only the preview's index
+(`PreviewAppView.leaderboard`) and the template's `connection` property are carried; `export-trackerkit-data.mjs` was run and wrote
+four files. §8: I-158 new. The next free numbers are 323 for a ruling and 159
+for an owner question.
+
+**Bluesky follows from Friends, and a profile that isn't here yet
+(2027-01-01; web plan P29.1 to P29.3).** The front matter says what the web
+changed and that none of it is carried. §8: I-157 new. No spec is edited:
+03's `loadBskyFollows` and 13 §2.11 describe what the app does, which is the
+web before this. `export-trackerkit-data.mjs` was run (141 files, 4 written:
+the harness's new person and variant, above; 142 files and none written
+over the merge with `main`), and `PreviewWorldTests`' count
+of worlds moved with it (94); the package's suite passes on Linux but for
+the four `TypedNumberTests` issues, and nothing of the app was compiled.
+I-157 was written as I-152, then I-154, I-155 and I-156: `main` gave them
+to Home (with I-153), the feed's card, a tracker's precision and full access
+without paying (with C-322) while this was built and up. The next free
+numbers are 323 for a ruling and 158 for an owner question.
+**Full access without paying (2027-01-01; web D-55, plan Phase 30).** The
+front matter says what the web changed and what is carried. §7: C-322 new.
+§8: I-156 new. 24 §3.6 and §8.3 say the two new sources. The next free numbers
+are 323 for a ruling and 157 for an owner question.
 
 **How precise, and whole numbers (2027-01-01; web D-54, plan P8.8 and
 P7.15).** The front matter says what the web changed and that none of it is
@@ -5479,10 +5664,10 @@ reworded** (the web's gate was wrong and is rewritten; both apps now go by
 one rule, and the app was changed to it), **C-327 new**. §8: nothing new.
 The exporter was run (it wrote `Fixtures/moderator.json` and its line in the
 fixtures' `README.md`). Written on Linux: the package built and tested
-there, the app only parsed. `main` took C-311 to C-322 and I-147 to I-158
+there, the app only parsed. `main` took C-311 to C-322 and I-147 to I-159
 meanwhile, so these rulings, written as C-311 to C-315, are C-323 to C-327,
 and the web's decision, written as D-49, is D-59.
-The next free ruling is C-328; the next owner's question is I-159.
+The next free ruling is C-328; the next owner's question is I-160.
 
 **A page under You goes back to where it was opened (2027-01-01; web plan
 P7.9).** The front matter says what the web changed and that none of it is

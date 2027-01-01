@@ -563,7 +563,10 @@ artboard.
 - `Tile`: a board tile on the label tint, 24px radius, 140–164px tall, drawn to
   fit what it tracks: bars for a weekly amount, a ring for a daily count, day
   boxes for a yes/no streak, a line for a rating, the last session for a
-  workout, the last note for a list, a trend line for a measurement. D5, DD3.
+  workout, the last note for a list, a trend line for a measurement, and the
+  goal's progress for a total that runs longer than a week (D-58). D5, DD3.
+  Its owner may pick another picture for it ("Trackers, board" in §6).
+  `badge` is a small ink disc over its top right corner (§10.65).
   A tile with no link or action is static: a tracker's metric tiles (P8.2).
   A tracker's own tile leads its name with the tracker's emoji (`mark`; the
   artboards drew none), and its meta gives way before the name wraps. A name
@@ -578,7 +581,9 @@ artboard.
 - `ProgressBar`: a bar toward a target. The label's solid on its tint (D6's
   head, DD3's inspector), ink (the level), white on a solid hero, and the
   tint tone for a bar on a tile: the label's mark on its soft track, no ring
-  (a metric's target, P8.2). D6, DD3, D16.
+  (a metric's target, P8.2). D6, DD3, D16. A `partial` is what is under way
+  and not yet counted, a lighter stretch after the fill (the books in
+  progress toward a goal that counts finished ones, P10.4; not drawn).
 - `Ledger`: the week as a real `<table>`, one row per tracker grouped by
   check-in, days across, a "This week" summary column. Cells are 32px: the
   value on the tint, a check, a note icon, an empty outline (nothing), or a
@@ -684,7 +689,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by area (what you get without asking, D-53, where D4 draws check-ins; someone with no areas gets one plain list), or by check-in (`?group=checkin`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
+| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4); Edit, then a tile, to pick how it is drawn (D-58, not drawn: §10.65) |
 | Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.56); its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
@@ -708,6 +713,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
 | Terms and privacy | not drawn (§10.41) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-40) |
 | Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
+| People with full access | not drawn (§10.62) | `/settings/access` | For an admin alone (D-55): who has everything a supporter has without paying, and adding, changing and removing them |
 | Blocked accounts | not drawn | `/settings/blocked` | |
 | Moderation | not drawn (§10.66) | `/settings/moderation` | For a moderator alone (D-59): reports, what is hidden, the log |
 | Private spaces | not drawn | `/settings/spaces` | |
@@ -1429,8 +1435,8 @@ Just you).
     off a post, and a board's post names its tracker among those left out
     ("Bluesky posts are public, so Strength is left out.").
   - **Challenges.** A tracker whose counted column or total is private
-    isn't offered to count for a challenge (Start something together counts
-    a form's rows, never a column). One already counting whose column went
+    isn't offered to count for a challenge (Start something together offers a
+    form's rows and the columns that aren't private, D-57). One already counting whose column went
     private shows no figure, only "Heart rate is private now, so Ride
     doesn’t count here." on the challenge, Home's challenge card and the
     check-in summary. On the challenge page a stopped tracker is treated as
@@ -2021,11 +2027,19 @@ Just you).
     whatever this tracker says.
   - **The page.** The head with no goal reads the year: "This year", "5",
     "books", "1 this month." ("Nothing finished yet.", "None finished this
-    month."; Films' "watched"); a goal's head is a number tracker's. The
+    month."; Films' "watched"); a goal's head is a number tracker's. On
+    your own Books page, once the shelf is read, the head also shows the
+    books in progress (P10.4): the figure stays the books finished ("0",
+    "of 24 books"), the bar carries what is read of the others as a
+    lighter stretch after its fill (ProgressBar's `partial`; a book 35%
+    read is 0.35 of a book, one with no place adds nothing, never past
+    the goal), and the note adds "1 in progress, 35% read." for one book
+    with a place, else "1 in progress." or "3 in progress.", with no goal
+    too ("Nothing finished yet. 1 in progress, 35% read."). The
     foot is "Add a book" or "Log a film". Under it, read from the app's
     records each time the page opens (never the outbox or the snapshot):
-    Books' shelf, Reading now (each row with "Page 120 of 272" and a bar, or
-    "Started 15 Oct"), Want to read, Finished ("Finished 7 Oct · 3½ stars"),
+    Books' shelf, Reading now (each row with "Page 120 of 272" or "35%
+    read" and a bar, or "Started 15 Oct"), Want to read, Finished ("Finished 7 Oct · 3½ stars"),
     Didn’t finish, then any other shelf as On your shelf, each heading with
     its count but Reading now; Films' Want to watch, then the diary by month
     ("16 Oct · Reviewed", "Seen before", the year and the director), its
@@ -2040,6 +2054,12 @@ Just you).
     takes the history's place in the rail, and About reads "Kept in ·
     Bookhive". Month and week sections, History and Last session are left
     out: the shelf is the history.
+  - **Challenges.** A Books or Films tracker starts a challenge as well as
+    joining one (so does any tracker that fills itself in): Start something
+    together lists it under One of my trackers, where it is kept as its line
+    ("Kept in Bookhive"), and the challenge's own button keeps its words
+    ("Add a book", never "Add a book: Books"). Whoever joins with a new
+    tracker gets one that fills itself in the same way (D-57, §10.64).
   - **Adding a book.** "Add a book" opens a sheet, a SearchField ("Find a
     book", "Title, author or ISBN") over Bookhive's own catalogue, results
     as rows (the cover, "Susanna Clarke · 2020 · 272 pages", and "On your
@@ -2047,7 +2067,12 @@ Just you).
     cover, title and authors) over: Shelf (chip radios Reading, Want to
     read, Finished, Didn’t finish), Started and Finished (date fields,
     today at most, each shown by the shelf; moving a book to Finished fills
-    Finished with today), On page and Pages while reading, Your stars
+    Finished with today), while reading "Keep your place by" (chip radios
+    Percent and Page, P10.4: Percent is a Stepper, "Percent read", 0 to
+    100 in steps of 5, a typed figure kept as typed; Page is On page and
+    Pages; a new book and one with no page open by Percent, one with a
+    page by Page, and going to Percent with none fills it from the page),
+    Your stars
     (StarRating, with Clear), Review, "I own a copy", "Open in Bookhive",
     and the privacy sentence. The foot is Back and "Add to your shelf"; an
     open book's is Remove (asking "Remove Piranesi from your shelf?", "It
@@ -2055,8 +2080,11 @@ Just you).
     and Save. A book already on your shelf opens as yours, never a second
     record. Toasts: "Piranesi is on your shelf.", "Saved.", "Removed from
     your shelf." What stops a save is one line above the foot ("Choose a
-    shelf for it.", "The page is past the last one, 272.", "It finishes
-    before it starts.").
+    shelf for it.", "The page is past the last one, 272.", "The percent is
+    a whole number from 0 to 100.", "It finishes before it starts."). A
+    percent is saved as Bookhive's own `percent`; the book's pages stay,
+    and its page number goes only when its place moves from Page to
+    Percent.
   - **Logging a film.** "Log a film" opens the search ("Find a film", "A
     film’s title") over Wikidata's films with a TMDB id, rows "2016 · Denis
     Villeneuve" with "In your diary" or "On your watchlist". A film's form:
@@ -2154,8 +2182,32 @@ Just you).
   description, its kind, its goal and how it is set up, the way to its
   owner's profile, and Track this too (§10.46). A tile on a profile's
   Trackers opens the same sheet, without the way to the profile it is on.
-  DD5's "You follow them on Bluesky" card hides while there is nobody to
-  show (the AppView dark, or none of them here yet).
+  DD5's "You follow them on Bluesky" (D-56, §10.63) lists the people you
+  follow on Bluesky who are here and whom you don't follow here yet, out of
+  your whole list: on desktop the rail card, three of them with what they
+  track and Follow, See all once there are more, and Follow all at its
+  foot; on a phone one row over the Following feed, the card's title over
+  the first two by name and how many more ("Priya Nair, Tomas Kral and 2
+  more"), which opens the sheet. The sheet lists them all (100 at most, then
+  "And 23 more."), says what Follow all does that its label can't ("Follow
+  all follows everyone you follow on Bluesky who is here, and the rest as
+  they join. A change there shows here too.") and ends with Follow all.
+  Follow all is the setting of §10.38 as a button: pressed it reads
+  Following all, and a toast says what it did. In a Following feed with
+  nobody in it, when none of them is here, one line says so ("None of the 42
+  accounts you follow on Bluesky are here yet.") beside Follow them as they
+  join. All of it hides while there is nothing to say (the AppView dark or
+  unable to say who is here, your lists unread, nobody left to follow).
+- **Someone who isn't here yet** (D-56, §10.63; not drawn). A profile of an
+  account whose own host lists nothing of this app's in its repo, and of
+  whom nothing was found anywhere else, keeps its head (the face, name,
+  handle and bio, Follow, Share, More) without the level, the streak or the
+  counts, and in place of the tabs says it once: "Greta isn’t on Ethogram
+  yet", "Follow them now, and their check-ins show in Following once they
+  start.", and Invite them, which shares your invite link. Signed out it
+  says "What they track in public shows here once they start." and has no
+  button. A host that didn't answer says nothing, and the page is as it is
+  for anyone.
 - **Groups and challenges.** On desktop (D12 draws the phone) the rail puts
   Start something together above Starting soon, so Starting soon arriving
   never moves the primary; Starting soon hides while the AppView has none.
@@ -2171,7 +2223,8 @@ Just you).
   with a copy offers "Also delete my copy (12 entries)", off by default),
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
-  Start something together is three steps; New group is one page, and a
+  Start something together is three steps, and its kinds, what it is raced
+  on and Count it with are §10.64; New group is one page, and a
   group left half made offers Finish it. A new group made from Start
   something together says what is missing under its name, and Create goes on
   with that group before it makes the challenge.
@@ -2589,6 +2642,25 @@ Just you).
     Patreon"); alone, it is the button. For 30 days after support ends the
     sheet gives the day the limits apply from, over the card. Offline the
     buttons are off and a line says why.
+  - **Someone who doesn't pay** (D-55) has what a supporter has, and nothing
+    thanks them for paying. The sheet says how they came by it ("Everything a
+    supporter has comes with your Anisota membership. Thank you.", "You’ve been
+    given everything a supporter has.") and offers nothing to manage; Settings'
+    row reads "Anisota member" or "Full access" where it says "Supporter"; the
+    sheet behind their own badge doesn't say they support the app. Anyone else
+    who presses that badge reads what every supporter's says.
+  - **People with full access** (D-55; `/settings/access`), a row in Settings
+    under Support the app for an admin and nobody else, never on You. The list:
+    a row a person, admins first and then by name, with "Admin" the only value a
+    row carries, since the page says the rest. Under it Add people (the primary)
+    and how many Anisota members have it too. A press on a person opens their
+    sheet: two choice cards (Full access; Admin), Remove with what it does, and
+    Save; a change or a removal toasts with Undo. The only admin is locked, with
+    the reason in place of the buttons. Add people is the people search every
+    invite uses, the same two cards, and one line: a badge shows beside their
+    name, and they aren't told. A list that didn't load says so with Try again;
+    someone who isn't an admin, or has just taken themselves off, is told so and
+    shown none of it.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -2869,6 +2941,15 @@ Just you).
   round its hit area: round the name alone it would cut into the meta line).
 - Text colours no lighter than `--faint` (5.1:1). `--icon-dim` is for icons only.
   Control boundaries at least 3:1 (§10.1).
+- A field's text is 16px or more on a phone. iOS Safari zooms the page in
+  when a field under 16px takes focus and leaves it zoomed, cut off at both
+  sides; the viewport tag is left alone, so pinch zoom stays. Fields are
+  `--fs-row` (16px) or larger as drawn. The three that aren't are 16px where
+  the main pointer is a finger (`@media (pointer: coarse)`), and as drawn
+  with a mouse: a feed card's reply field (15px), the small SearchField
+  (15px), and the amount a long figure shrinks to fit, which stops at 16px
+  everywhere. `scripts/design/check-field-zoom.mjs` reads every field's
+  size; not yet seen on an iPhone.
 - One `h1` per screen; a `main` landmark; labelled `nav`s; lists are lists;
   tabular data is a `table`; `aria-current` for the current page, step and row
   (in the tab bar and the sidebar `"page"` on a place's own page, `"true"` on
@@ -3825,8 +3906,9 @@ accessibility, product and privacy, a first-time user) led to:
     list who you unfollow or unblock only here. Undoing one Bluesky still has
     says so in its toast ("Unfollowed Priya Nair here. You still follow them
     on Bluesky."). Blocked accounts lists those who are here and counts the
-    rest in one line. Friends' "You follow them on Bluesky" card is gone
-    while follows are on: they are in Following. Left open: whether both
+    rest in one line. Friends' "You follow them on Bluesky" card has nobody
+    left to offer while follows are on: they are in Following (its Follow
+    all is this setting's follows, D-56, §10.63). Left open: whether both
     should start on.
 
 39. **Emoji and any colour** (D-37; §3.3, §6 "Emoji and colour"). No artboard
@@ -4537,6 +4619,128 @@ accessibility, product and privacy, a first-time user) led to:
     - **Logged figures keep what they were**, so a day's 12.4 and 12.4 read
       "12" each and "25" together.
     - **Not in the iOS app** (iOS spec 00, I-155).
+62. **Full access without paying** (D-55; the owner, 2027-01-01). Not drawn:
+    the page, its two sheets, and the words of the Support sheet, its row and
+    the badge for someone who doesn't pay (§6 "Free limits and Support the
+    app"). What it leaves open:
+    - **The public badge is the only sign of it.** Nothing tells someone they
+      were added. The Support sheet says it when they open it.
+    - **Who added whom isn't shown**, nor kept: the row has when, and the role.
+    - **An Anisota member isn't on the list**, only counted under it, so an
+      admin who looks for one there finds a number. They can be added as well,
+      and then keep access when the membership ends.
+    - **A membership and its badge.** An Anisota member who has used Ethogram
+      shows as a supporter here whether or not they would choose to. The badge
+      says nothing of Anisota, and Anisota's own lists of its members are public.
+    - **Moderators are another list** where a branch has them (the backend's
+      own setting), not a role here.
+63. **The people you follow on Bluesky, from Friends, and a profile that
+    isn't here yet** (§6 "Friends", "Someone who isn't here yet"; D-56, the
+    owner's ask of 2027-01-01). No artboard draws the phone's row, the
+    sheet, Follow all, the line in an empty Following feed or the profile's
+    state; DD5 draws only the rail card, and D15 a profile of someone who is
+    here. They are built from the primitives: `Card` and `ListRow` with
+    `FollowButton`, a `ListRow` card with an `AvatarStack` of faces (which
+    takes their pictures since, `srcs`), `ResponsiveSheet` with a note and a
+    footer, `Button`, and `Empty` with one action.
+    - **Follow all is a switch drawn as a button**, as Follow is: its label
+      is its state (Follow all, Following all), its name begins with its
+      label and says the rest ("Following all the people you follow on
+      Bluesky. Stop"), and it is primary only in the sheet's foot while off.
+      Its toast says the part a label can't ("…and the rest as they join.").
+    - **Nothing moves under a press**: whoever was offered this visit stays
+      listed, their button turned to Following, through a Follow, a Follow
+      all and its undoing, and the card and the row stay with them.
+    - **A profile is "not here" only on its own host's word** (the list of
+      collections in its repo, asked with no sign-in), never on the index
+      having nothing: an index that is dark, behind or empty proves nothing
+      (§10.56's rule for counts). The tabs hold their loading shapes up to
+      2.5 s for that word, so "No public trackers yet" is not said and then
+      taken back.
+    - What it leaves open: the row and the card can't be dismissed; the
+      sheet has no search; Find people and the followers lists don't mark
+      who is here; nothing tells you when someone you follow on Bluesky
+      joins; whether an account not here should show followers it has here
+      (it shows no counts); the iOS app has none of it (iOS spec 00, I-157).
+64. **A challenge of nearly any kind, counted with the trackers you have**
+    (D-57, the owner, 2027-01-01, with two phone shots: New tracker's kinds
+    beside the five of Something new). Not drawn; built from New tracker's
+    tiles and editors and the Join sheet's cards (D14).
+    - **What will it count?** Something new lists twelve tiles in New
+      tracker's words: An amount, A count, Yes or no, Time spent, Entries, A
+      rating, A workout, A form, A project ("Same steps for all"), Books
+      ("Kept in Bookhive"), Films ("Kept in Popfeed") and From another app.
+      The first five keep their one field. Picking one of the others opens
+      its setup under the tiles, scrolled into view: a rating's range, a
+      workout's sport and columns, a form's columns, a project's steps, what
+      another app's records count. It is New tracker's editor less what is a
+      tracker's own: no name, emoji, colour, goal, privacy or question, and
+      nothing about bringing in past history, nor a measured column's Unit
+      and How precise, since everyone reads it in their own units.
+    - **How does it work?** A form or a workout has a Counts select first:
+      its rows ("Runs"), then each number column that isn't private
+      ("Distance"), a workout starting on its distance. The ways to win read
+      in that measure: "Most runs", "Most km", "Highest average" for a
+      rating, "Most films".
+    - **Who it's for** ends with Take part. Where you have a tracker that
+      can count, Count it with lists it as the Join sheet does ("Your Books
+      tracker", "What’s in Books from 1 January counts."), then "A new
+      tracker for this". The one it is built from is picked where it can
+      count as it is. With nothing that fits there is no list, only what a
+      new one is.
+    - **In a group** your public trackers are listed after the group's own,
+      each saying "It stays public, not only the group’s."
+    - **Count it with another tracker** is in a challenge's More while it
+      runs and another tracker of yours fits. It opens the Join sheet's
+      cards with the one counting now picked, Save, and no new tracker.
+      Saving the same one closes the sheet and writes nothing; another says
+      "Run counts for Crew 400 km now."
+    - **What it leaves open.** No game (D-57.1). A member's public tracker that can't be
+      read shows no figure on a group's board. Hosts keep a lexicon for up
+      to a day, so a template's connection may be refused by a strict one
+      until then. An amount of one reads "1 books", as free-text units do
+      everywhere. Web only (iOS spec 00, I-158). Seen in the preview
+      harness, never with real accounts. Preview: `/friends/groups/new`
+      with `--variant library`, `workouts` or `metrics`, and `--spaces`.
+65. **How a tile is drawn is yours to pick** (D-58, the owner, 2027-01-01,
+    with a phone shot of the board holding Films and Books, "0 of 24 films",
+    each over seven empty bars). No artboard: built from D5's and DD3's
+    tiles.
+    - **A goal longer than a week starts as its progress.** Where a tile
+      would draw the week's days and its goal is a total for the month, a
+      total in all, one by a date or a monthly limit, it draws the figure
+      against the target, what is left and a bar, with the pace's mark where
+      the goal has a date (`boardTiles.js#outlastsWeek`, `goalTile`). On a
+      phone that is a half tile. Goals for a day or a week keep their days,
+      and a journal, a form, a workout, a rating, a ring, a split by
+      category and a measurement start as they did. New tracker's preview
+      follows.
+    - **Edit** ("Edit tiles" from 1000px) is a bare text button at the end
+      of the board's tools. While it is on, the tools give way to "Press a
+      tile to change how it’s drawn." and Done; every tile wears a pencil on
+      its corner and is one button, "Films. Change how it’s drawn", and its
+      own action is put away, so a press never logs. Done or `Esc` ends it.
+      Starting it goes back to This week and closes the inspector.
+    - **The sheet** ("How Films is drawn") is a radio group of tiles, two
+      across, each the tracker's own tile with its own figures: the one it
+      starts with first, marked Default, then Progress, This week, Last 12
+      weeks, This year and Just the figure, each only where the tracker can
+      be drawn so. A pick applies at once, and shows on the board behind.
+    - **The figure never changes with the picture**, but where Progress
+      brings the goal's. Words that only made sense over the week's bars
+      gain their scope over another ("5.9 km to go this week").
+    - **A year's bars keep their month letters** at every size; a week's
+      have them on a phone only.
+    What it leaves open:
+    - **Last week is always days**, whatever was picked: it asks about one
+      week.
+    - **Only on the board.** The list has no pictures, a custom board's
+      charts are changed in their own sheet, and a tracker's settings show
+      the pick in the preview without offering it.
+    - **Nothing for a tile's size or place.** Edit picks a picture; the
+      order is the area's or the check-in's.
+    - **At 320px a half tile's twelve letters nearly touch.**
+    - **Not in the iOS app** (iOS spec 00, I-159).
 66. **Moderators' controls** (D-59; the owner, 2027-01-01: build the queue in
     the app on our own server, don't tell the person yet, controls on the
     web and in the iOS app). No artboard draws any of it; §6 "Moderators"

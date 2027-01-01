@@ -22,7 +22,9 @@ Start again (D-30); what they leave open is spec §10.32 and §10.33. P9.4
 only, iOS spec 00's I-151).
 **Phase 10** (2026-12-17) is P10.1 to P10.3, Books and Films kept in
 Bookhive and Popfeed (D-31); what it leaves open is spec §10.34 (TMDB's
-terms and posters first). **Phase 11** (2026-12-26) is Delete account on the
+terms and posters first). P10.4 (2027-01-01) is a book's place by percent
+and the books in progress on a goal's head (D-31 §7; web only, P10.5 is
+the iOS app's; a log of each update, P10.6, waits for the owner). **Phase 11** (2026-12-26) is Delete account on the
 web, iOS and the server (D-32): on in the web app since 2026-12-27, tried on
 no real account yet. What is left of its deployment, P11.4, is the owner's.
 **Phase 12** (2026-12-27) is D-35: new trackers start Public, and a health one
@@ -135,12 +137,41 @@ policy says so where it said there were no analytics. Built and checked in a
 browser against a stand-in for Vercel's script, and the real script read from
 the deployed site; no visit has been seen counted yet (P27.2).
 
+**Phase 30** (2027-01-01) is D-55: full access without paying, for people on a
+list admins keep (Settings, People with full access) and for Anisota's members.
+Built on the web and the server, with one line of it in the iOS app. **The owner
+has to apply `sql/037` before the backend goes live and make the first admin**
+(P30.4). Phase 29 was left for a branch open at the time.
+
 **Phase 28** (2027-01-01) is D-53: Trackers is grouped by area until you
 choose, on the list and on the board, and by check-in only where the address
 says `?group=checkin`. Built on the web (P28.1). In the iOS app it is written
 but was made on Linux (P28.2): the core is tested there, the app and its own
 tests were only parsed, so a Mac has to build it and run them (P28.3). What it
 leaves open is spec §10.58, first of all that the web doesn't keep the choice.
+
+**Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
+is its owner's to pick, and a goal longer than a week starts as its progress
+rather than this week's seven bars. Built on the web (P32.1, P32.2), its
+lexicon field published by the push to `main`. Not in the iOS app (P32.3, iOS
+spec 00, I-159). What it leaves open is spec §10.65.
+
+**Phase 29** (2027-01-01) is D-56, the owner's ask: Friends' "You follow them
+on Bluesky" reads your whole Bluesky follow list, shows on a phone too (a row
+that opens a sheet) and has Follow all, which turns on D-36's setting in one
+press; a Following feed with nobody in it says when none of them is here; and
+a profile of an account that has never used the app says it isn't here yet,
+with Invite them, in place of three empty tabs (P29.1 to P29.3; what it
+leaves open is spec §10.63). The counts already counted only people here
+(D-36), which the preview confirmed. Web only: no lexicon, SQL, consumer or
+backend change. Not in the iOS app (P29.4), and not seen over a real account's
+follows or a real host's answer (P29.5).
+
+**Phase 31** (2027-01-01) is D-57: a challenge can count every kind of
+tracker but a game, and you pick which of your own trackers counts for it, in a
+private group too. Built on the web (P31.1 to P31.3), and `sql/036`,
+the public board for every kind, is applied (P31.4). Left: nobody has used it
+with a real account (P31.5); and it isn't in the iOS app (P31.6).
 
 **The consistency pass** (2027-01-01, P7.10) is an audit of every screen in
 both themes and sizes and its 3 High and 16 Medium findings mended on the web
@@ -675,6 +706,11 @@ straight from the primitives if it's just rows. Note which in the PR.
   atproto hasn't got (`float`) fails `npm run lint:lexicons`; a draft's place
   count is a whole number. `check-whole-numbers` is new and `check-sync`'s
   fake host refuses what a real one does.
+- [x] **P7.16** (#250) Owner feedback, with two phone shots: tapping a check-in's
+  reply field zoomed the page in. No field is under 16px on a phone (spec
+  §8): the reply field and the small SearchField are 16px on touch, and the
+  amount's figure stops shrinking at 16px. `scripts/design/check-field-zoom.mjs`
+  is new. Not seen on an iPhone yet.
 
 ## Phase 8 · Units, metrics, Areas and workouts (D-24 to D-28)
 
@@ -791,6 +827,20 @@ Not scheduled: the native companion app itself (D-28, decision 4); its design: `
   tile and the one tap for both (`library.js#libraryRowWords`,
   `libraryTile`, `oneTap.js`'s `library`). Spec §6 "Books and films",
   §10.34. Needs: nothing server side (the step-up registers the NSIDs).
+- [x] **P10.4** Your place by percent, and books in progress on the goal
+  (D-31 §7, web; #251): the book sheet's "Keep your place by" Percent or
+  Page (`library.js#BOOK_MEASURES`, `setBookMeasure`, `bookForm`'s
+  `measure` and `percent`, `bookRecord` writing Bookhive's
+  `bookProgress.percent`), and a Books tracker's head
+  (`library.js#booksUnderWay` and `underWayWords`,
+  `libraryStore.js#useBooksUnderWay`, `heroModel`'s `ctx.underWay` and
+  `progress.partial`, `ui/ProgressBar`'s `partial`). `check-library`.
+- [ ] **P10.5** The same in the iOS app: its book sheet keeps a place by
+  page only, and its head draws no books in progress.
+- [ ] **P10.6** A log of each update to your place, if the owner wants one
+  (D-31 §7). Needs: a record of this app's own (a new lexicon, in
+  `APP_COLLECTIONS` and `authFull`, published a day before the app writes
+  it), and where it shows.
 
 ## Phase 11 · Delete account (D-32)
 
@@ -1340,6 +1390,108 @@ side changed.
   shoot the list and the board in both groupings. The UI tests' reference
   shots of a plain `/trackers` will differ, as meant.
 
+## Phase 29 · Bluesky follows from Friends, and a profile that isn't here yet (D-56)
+
+The owner's ask of 2027-01-01; how it works is D-56's numbered decisions and
+its defaults. Spec §6 "Friends", "Someone who isn't here yet", §10.63.
+
+- [x] **P29.1** Friends. `utils/friendsBluesky.js` (`blueskyHere`: who of the
+  people you follow on Bluesky is here and whom you don't follow here yet,
+  out of the whole list; `blueskySuggestions`' `here`; the words),
+  `hooks/useFriendsBluesky.js` over `useBskyGraph` (its `keep`), and
+  `screens/friends/BlueskyCard.jsx`: the rail card with See all and Follow
+  all, a phone's row, their sheet, and `BlueskyNone` in a Following feed
+  with nobody in it. Follow all is `friends/followAll.js` → `setBskyGraph`
+  (D-36's setting, your blocks as they were; no follow is written here or
+  on Bluesky). `ui/AvatarStack` takes pictures (`srcs`).
+  `friendsService.loadBskyFollows` went with the old card.
+- [x] **P29.2** A profile that isn't here yet.
+  `friendsService.loadAccountHere(did)` (its own host's `describeRepo`, no
+  sign-in; true, false, or null for no answer), `useUserProfile`'s `here`
+  and `hereAsked`, `friendsBluesky.js#notHere` and `notHereWords`, and
+  `screens/profile/Profile.jsx`: the head without level, streak or counts,
+  one state with Invite them in place of the tabs, and the tabs holding
+  their loading shapes up to 2.5 s for the host's word.
+- [x] **P29.3** The checks, the harness and the docs. `check-friends` (the
+  model, the words, Follow all writing no follow), `check-services`
+  (`loadAccountHere`), `check-preview-social` (Greta, the `no-follows`
+  variant). The harness: Greta Lindqvist, on Bluesky and not here
+  (`person:Greta`), and `--variant no-follows`. Shot in both themes and
+  sizes, with `--axe`: the card, the row, the sheet, Follow all pressed,
+  the empty feed's line and its switch, the profile signed in and out;
+  `--social --variant bluesky` for the counts (You reads 5 following: three
+  here, two from Bluesky, and not the one who isn't here).
+- [ ] **P29.4** The iOS app (iOS spec 00, I-157): its card is still the
+  earlier one (`FriendsBluesky.swift`, the newest 200 follows, a public
+  tracker needed), with no row on a phone, no Follow all, and three empty
+  tabs on a profile that isn't here.
+- [ ] **P29.5** Look at it over real data: a real account's Bluesky follows
+  on Friends (how many are here, how long the whole list takes on a phone),
+  Follow all and its undoing, and `describeRepo` asked of real hosts,
+  Bluesky's and others', for an account that is here and one that isn't.
+
+## Phase 31 · Challenges count more, with the trackers you have (D-57)
+
+No artboard (spec §10.64).
+
+- [x] **P31.1** Every kind but a game in Start something together
+  (`utils/groups.js#SCRATCH_KINDS`, `utils/challengeMake.js`), set up with New
+  tracker's editors; Counts for a form or a workout; `#template.connection` in
+  the challenge lexicon, so a joiner's new tracker fills itself in.
+- [x] **P31.2** Count it with: `groups.js#countModel` as you start one,
+  `joinModel` as you join, and Count it with another tracker in a challenge's
+  More; your public trackers in a group, its board reading them
+  (`services/memberTrackers.js`).
+- [x] **P31.3** `sql/036`: the public board scores averages, rows, columns and
+  steps, held to the app's rules by `check-challenge-board`.
+- [x] **P31.4** `sql/036` applied to production, 2027-01-01, at the owner's word
+  (`docs/SETUP.md`'s status). There was no public challenge there to look at.
+- [ ] **P31.5** See it with two real accounts: a Books challenge one starts and
+  the other joins with a new tracker, a public challenge on a workout and its
+  standings, and a private group where a member counts with a public one.
+- [ ] **P31.6** The iOS app (I-158). Games, if the owner wants them (a lexicon
+  change).
+
+## Phase 30 · Full access without paying (D-55)
+
+No artboard (spec §10.62).
+
+- [x] **P30.1** The database and the server. `sql/037_full_access.sql` (the
+  `grant` provider, `trackerapp_anisota_members`, the public view again with
+  both in it, `trackerapp_set_access`, Delete account), `backend/lib/access.js`,
+  `GET`/`POST /admin/access`, and the status, the support line and the
+  limits reading both. `check-access` (run against the real SQL).
+- [x] **P30.2** The web. `/settings/access` (`screens/settings/Access.jsx`,
+  `hooks/useFullAccess.js`, `services/accessService.js`,
+  `utils/fullAccess.js`), its row in Settings for an admin, and what the
+  Support sheet, its row, the limits and your own badge say to someone who
+  doesn't pay. The privacy policy. `check-full-access`; the harness's
+  `--access` and three more `--stripe` modes.
+- [x] **P30.3** iOS, written on Linux: the Support sheet says how they came by
+  it instead of "You support the app on the web" (iOS spec 00, C-322).
+- [ ] **P30.4** The owner: apply `sql/037`, then merge, then make the first
+  admin (`docs/SETUP.md`). Then look at the page signed in, and at the limits
+  and the badge of someone who is an Anisota member.
+- [ ] **P30.5** The page that keeps the list, in the iOS app (I-156), if it is
+  wanted there.
+
+## Phase 32 · How a tile is drawn (D-58)
+
+No artboard: built from D5's and DD3's tiles (spec §10.65). One optional field
+on the six tracker lexicons; nothing server side.
+
+- [x] **P32.1** A goal longer than a week starts as its progress.
+  `boardTiles.js#outlastsWeek` says which goals, `goalTile` is the tile: the
+  goal engine's figures in the words of a tracker's page, held to its head by
+  the check. New tracker's preview draws it too (`create/Preview.jsx#firstTile`).
+- [x] **P32.2** Edit on the board. `utils/tileViews.js` has every picture and
+  which are offered, `trackers/TileSheet.jsx` the sheet, `shared/TilePicture.jsx`
+  the drawing, `trackerStore.js#setTileView` the write; `ui/Tile` gains
+  `badge`. `check-tile-views` (new), `check-tracker-models` (the write, a copy),
+  `validate-lexicons` (the field's parity); the harness's `--variant tiles`.
+- [ ] **P32.3** iOS: the better start first, which needs no field, then the
+  pick (iOS spec 00, I-159).
+
 ## Phase 33 · Moderators' controls (D-59)
 
 `docs/MODERATION.md` §4 is the design; spec §6 "Moderators" the words.
@@ -1392,7 +1544,15 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2027-01-01 | #227, claude/sleepy-cannon-xqt8ql | P33.1 to P33.3: moderators' controls (D-59; the server, SQL, web and iOS) | **The owner asked whether a moderation queue in the app, seen by the brand account and admins, with Hide on an item's three dots and a way to keep someone off feeds, made sense, then: “let’s go ahead and build this out in app on our server. I don’t think the person should be told … I think for the moderator controls, I think it should still be in web and iOS.”** Built as asked, on our own server and index rather than a labeller (`docs/MODERATION.md` §4 is the design, D-59 the decision and its defaults). **What it is**: a moderator is a DID in the backend's `MODERATOR_DIDS`; the session only says so to draw the controls, and `/moderation/review` checks the list on every call. Three actions, each undone the same way, and Dismiss: hide one record for everyone, keep an account off feeds, stop showing an account. The items are under Report in every More menu that carries it, and a Moderation page in Settings (Reports by subject, Hidden, Log) is drawn only for a moderator. **Enforced in the index** (`sql/038`), in the read rules of sixteen tables, so every client honours it; a page read straight from someone's host and a link preview ask the index first, and a failed answer is never read as “not hidden”. **The person isn't told**, and nothing asks the index about the viewer's own account. **Defaults the owner may change** (D-59's list): one level per account; acting closes the reports about the thing; everyone else is told “It was hidden by a moderator.”; link previews fail closed while the index doesn't answer; deleting your data keeps a hide, a limit or a stop that still stands as one mark. **An independent review of the first build found ten faults, all mended and each held by a check** (among them: the two short addresses asked the index with a handle, which never matches; a list's filter compared a record with a word; a moderator's page went by the older of two answers; `docs/ios/web-faults.md` has those three). Two findings are accepted and written down (`docs/MODERATION.md`, Honest limits): “kept off feeds” can be worked out from the index by someone who reads it directly, and other people's XP reads a little lower while a hide or a stop stands. **Nothing is on.** `sql/038` was run only in PGlite and is not applied; no moderator is named. Turning it on is P33.4, the owner's, in this order (`docs/SETUP.md` §9b): deploy this, apply `038`, keep `trackerapp_private` out of the API's Exposed schemas, set `MODERATOR_DIDS`, Redeploy the backend. Until `038` is in, the apps ask each new view once, find it missing and read what they read before (one extra request a page load, then none for five minutes). **iOS**: the agent that wrote it ran out of credits part way through its second pass; the session finished it (four tests it hadn't written, its log corrected) and read its spec, `port/28-moderation.md`. Only TrackerKit was built and tested; **the app was only parsed and has never been built, run or seen with this**. **Checked**, over the last merge with `main`: `cd backend && npm run check` (check-moderation-sql 205, check-moderation 96, check-account-sql 760); `check-moderation` 43, `check-names`, `check-shell`, `check-preview-social`, `check-page-reads`, `check-link-previews`, `check-you`, `check-friends`, `check-account-deletion`, `check-terms`, `check-build`, `check-controls`, `check-tokens`, `check-selectors` and the rest this touched, all passing; the harness's `--all --moderator` and `--all --moderated "stop:Jonas,limit:Sam,hide:detail:Mira/Run,hide:activity:Mira"`, 84 routes each with no failure, and the moderator's pages read in both themes and sizes; TrackerKit's whole suite on Linux, 6,331 tests in 525 suites, only `TypedNumberTests`' four Linux-only issues failing; the exporters run, nothing left to write. **Not checked**: anything against production or a real account; a real moderator acting; the iOS app on a simulator or a device. **Numbers**: written as D-49, Phase 24 and spec §10.53, then D-52, D-53, D-54 and D-55, and renumbered each time `main` took them while this was open (`main` was merged eleven times); it is D-59, Phase 33, spec §10.66 and iOS C-323 to C-327, and its migration, written as `sql/036`, is `sql/038`, since `main` has a 036 and a 037 of its own. **Met while merging**: `main`'s ranked challenge board is read through the board's moderated view, and `check-page-reads` is held to that with a case for an index without the view; `main`'s consistency pass took `.column` out of Settings' styles, so the Moderation page wears `ui/SubColumn`; `main`'s feed lets go of your own deleted check-in at once, so the feed's rows pass that rule and the moderator's both (`hooks/useFriendsFeed.js`); a fresh checkout needs `npm install` for `@vercel/analytics` before the harness boots the app. Search and commands doesn't list the Moderation page (P33.5). Next: P33.4, the owner's. |
+| 2027-01-01 | #227, claude/sleepy-cannon-xqt8ql | P33.1 to P33.3: moderators' controls (D-59; the server, SQL, web and iOS) | **The owner asked whether a moderation queue in the app, seen by the brand account and admins, with Hide on an item's three dots and a way to keep someone off feeds, made sense, then: “let’s go ahead and build this out in app on our server. I don’t think the person should be told … I think for the moderator controls, I think it should still be in web and iOS.”** Built as asked, on our own server and index rather than a labeller (`docs/MODERATION.md` §4 is the design, D-59 the decision and its defaults). **What it is**: a moderator is a DID in the backend's `MODERATOR_DIDS`; the session only says so to draw the controls, and `/moderation/review` checks the list on every call. Three actions, each undone the same way, and Dismiss: hide one record for everyone, keep an account off feeds, stop showing an account. The items are under Report in every More menu that carries it, and a Moderation page in Settings (Reports by subject, Hidden, Log) is drawn only for a moderator. **Enforced in the index** (`sql/038`), in the read rules of sixteen tables, so every client honours it; a page read straight from someone's host and a link preview ask the index first, and a failed answer is never read as “not hidden”. **The person isn't told**, and nothing asks the index about the viewer's own account. **Defaults the owner may change** (D-59's list): one level per account; acting closes the reports about the thing; everyone else is told “It was hidden by a moderator.”; link previews fail closed while the index doesn't answer; deleting your data keeps a hide, a limit or a stop that still stands as one mark. **An independent review of the first build found ten faults, all mended and each held by a check** (among them: the two short addresses asked the index with a handle, which never matches; a list's filter compared a record with a word; a moderator's page went by the older of two answers; `docs/ios/web-faults.md` has those three). Two findings are accepted and written down (`docs/MODERATION.md`, Honest limits): “kept off feeds” can be worked out from the index by someone who reads it directly, and other people's XP reads a little lower while a hide or a stop stands. **Nothing is on.** `sql/038` was run only in PGlite and is not applied; no moderator is named. Turning it on is P33.4, the owner's, in this order (`docs/SETUP.md` §9b): deploy this, apply `038`, keep `trackerapp_private` out of the API's Exposed schemas, set `MODERATOR_DIDS`, Redeploy the backend. Until `038` is in, the apps ask each new view once, find it missing and read what they read before (one extra request a page load, then none for five minutes). **iOS**: the agent that wrote it ran out of credits part way through its second pass; the session finished it (four tests it hadn't written, its log corrected) and read its spec, `port/28-moderation.md`. Only TrackerKit was built and tested; **the app was only parsed and has never been built, run or seen with this**. **Checked**, over the last merge with `main`: `cd backend && npm run check` (check-moderation-sql 205, check-moderation 96, check-account-sql 760); `check-moderation` 43, `check-names`, `check-shell`, `check-preview-social`, `check-page-reads`, `check-link-previews`, `check-you`, `check-friends`, `check-account-deletion`, `check-terms`, `check-build`, `check-controls`, `check-tokens`, `check-selectors`, `main`'s `check-challenge-board` (14, with the backend's PGlite) and the rest this touched, all passing; the harness's `--all --moderator` and `--all --moderated "stop:Jonas,limit:Sam,hide:detail:Mira/Run,hide:activity:Mira"`, 85 routes each with no failure, and the moderator's pages read in both themes and sizes; TrackerKit's whole suite on Linux, 6,335 tests in 525 suites: `TypedNumberTests`' four Linux-only issues, and 30 in `LexiconFixtureTests` and `LensRoundTripTests` that fail on `main` alone just the same (`6dabc01a`: the lexicons' `tile`, D-58, and `precision`, D-54, have no place in the iOS model's tables yet), none of them this work's; the exporters run, nothing left to write. **Not checked**: anything against production or a real account; a real moderator acting; the iOS app on a simulator or a device. **Numbers**: written as D-49, Phase 24 and spec §10.53, then D-52, D-53, D-54 and D-55, and renumbered each time `main` took them while this was open (`main` was merged eleven times); it is D-59, Phase 33, spec §10.66 and iOS C-323 to C-327, and its migration, written as `sql/036`, is `sql/038`, since `main` has a 036 and a 037 of its own. **Met while merging**: `main`'s ranked challenge board is read through the board's moderated view, and `check-page-reads` is held to that with a case for an index without the view; `main`'s consistency pass took `.column` out of Settings' styles, so the Moderation page wears `ui/SubColumn`; `main`'s feed lets go of your own deleted check-in at once, so the feed's rows pass that rule and the moderator's both (`hooks/useFriendsFeed.js`); a fresh checkout needs `npm install` for `@vercel/analytics` before the harness boots the app. **`main`'s `sql/036`** (D-57) makes the challenge leaderboard again with a `measure` column and is applied to production, so this migration is `038` and goes in after it: the board's view is made over 036's leaderboard (its `b.*` carries `measure`), the web and link previews ask `measure` through the view with the leaderboard as the fallback, and once 038 is in a re-run of 036 is refused while the view stands (drop the view, run 036, run 038 again: both headers and `docs/SETUP.md` §9b say so, and `check-challenge-board` and `check-account-sql` do it). **`main`'s admins** (D-55, `/settings/access`) are a list in the database; moderators stay the backend's `MODERATOR_DIDS`, two lists kept apart on purpose until the owner says they are one. Search and commands doesn't list the Moderation page (P33.5). Next: P33.4, the owner's. |
+| 2027-01-01 | claude/wonderful-wozniak-u5g75q | P31.4: `sql/036` applied | Applied to production at the owner's word, as `trackerapp_036_challenge_kinds`. The body there is the file's own; the view has its `measure` column, its four indexes and its grants. No challenge was indexed yet, so its figures were only seen in `check-challenge-board`. Docs only. |
+| 2027-01-01 | #249, claude/happy-thompson-3yfb1o | P32.1, P32.2: how a tile is drawn (web) | **The owner, with a phone shot of Films and Books at "0 of 24" over seven empty bars each**: "on the tracker page … or like specifically the board view, you should be able to edit what the default tracker visualization is", and the week's bars make no sense for "a year-long goal and it just started". **Built** (D-58, spec §10.65): a tile whose goal adds up over longer than a week starts as the goal's progress; and Edit on the board turns each tile into a button that offers its pictures (Progress, This week, Last 12 weeks, This year, Just the figure), each the tracker's own tile, kept as `tile` on its record. Where a pick can't be drawn (its goal is gone), the default is drawn and the pick waits. New tracker's preview follows the better start. Two things on the way: `Preview.jsx` and `BoardTile.jsx` each had their own switch from a tile's kind to its chart, now one (`shared/TilePicture.jsx`); and a row tile's `caption` was never drawn. Merging #251 in showed `check-library` and `check-services` failing on `main`: their stand-ins for React and `src/ui/` lacked the `useMemo` and `Stepper` P10.4 uses; mended here. Shot in both themes at phone, desktop and 320px, axe and the focus walk clean. **Not seen**: a real account, Safari, a screen reader. Left for the owner: D-58's numbered details, first of all whether the pick belongs on the tracker (every device has it, and it is public with the record) |
+| 2027-01-01 | #244, claude/affectionate-cray-na1suc | P29.1 to P29.3: Bluesky follows from Friends, and a profile that isn't here yet (D-56; web) | **The owner: from Friends, an easier way to bring in your Bluesky follows if you didn't in first run, or to find the people you follow there who are already here ("I don't know exactly how that should work"); counts that only count people who use the app; and a sign on the profile of an account that has never used it.** Decided as D-56, its details defaults. **Friends**: the card read the newest 200 follows through Bluesky's AppView and needed a public tracker; it now reads the whole list as D-36 does (`useBskyGraph`, half an hour kept here) and asks the index who is here (`accountsHere`), so someone here with no public tracker is listed too. On a phone it is one row over the Following feed that opens a sheet of all of them (100 at most); on desktop the rail card with See all. **Follow all** turns on D-36's setting for follows (`friends/followAll.js` → `setBskyGraph`, blocks as they were): one write of `…preferences`, nothing copied, no follow written here or on Bluesky; it is a switch drawn as a button (Following all), with a toast for what the label can't say. Whoever was offered stays listed for the visit, buttons turned. A Following feed with nobody in it says when none of the accounts you follow on Bluesky is here, with Follow them as they join. **Counts**: nothing to change; D-36 already counts only people here, and the harness shows it (`--social --variant bluesky`: 5 following, not 6). **A profile that isn't here yet**: the index having nothing proves nothing, so the page asks the account's own host for the collections in its repo (`friendsService.loadAccountHere`, `describeRepo`, no sign-in; records from before the rename count; no answer says nothing) and, with nothing of theirs found anywhere else, drops the tabs, level and counts for one state: "Greta isn’t on Ethogram yet", what a follow does meanwhile, Invite them (your invite link); signed out, the sentence alone. The tabs hold their loading shapes up to 2.5 s for that answer. `friendsService.loadBskyFollows` removed (the iOS port keeps its own). **Harness**: Greta Lindqvist, on Bluesky and not here (`person:Greta`; the `bluesky` variant's follow of someone elsewhere is of her), and `--variant no-follows`. **Checked**: `check-friends` 86, `check-services` 63, `check-preview-social` 103, `check-bsky-graph`, `check-names`, `check-shell`, `check-page-reads`, `check-you`, `check-social-models`, `check-moderation`, `check-account-deletion`, `check-tokens`, `check-selectors`, `check-build` and the build; the harness's `--all --social`, and the new states in both themes and sizes with `--axe` (no violations; the sheet's Tab walk clean). The iOS exporter carries the harness's new person and variant into the app's sample account (`fixture-people.json`, `fixture-no-follows.json`; `PreviewWorldTests` counts 94 worlds), and TrackerKit's suite passes on Linux (6,257 tests over the merge with `main`, but the four known `TypedNumberTests` issues). Written as D-52, Phase 27, §10.57 and I-152, then as D-54 and D-55, §10.59 to §10.62 and I-154 to I-156: `main` gave each away while it was built and up. **Not checked**: no real account's follows, no real host's `describeRepo`, no real index rows; the time the whole list takes on a phone for someone following thousands. **Open** (spec §10.63): the row and card can't be dismissed; Find people and followers lists don't mark who is here; nothing tells you when someone joins. The iOS app has none of it (P29.4, I-157). |
+| 2027-01-01 | #248, claude/charming-lamport-ownpc8 | P30.1 to P30.3: full access without paying (D-55; SQL, server, web, iOS core) | **The owner: "can we make it so that … we can add people to the list of like paid supporters or members that have access to all the features? … easily add like admins, so like my own account to that list, and anyone else that I want to add, and then also be able to … automatically have all active current subscribers to Anisota paid membership given free access to Ethogram?"** Built as two more sources in the union `sql/027` already is. **The list**: a `grant` row per person, `admin` or `member`, written only by `trackerapp_set_access` (the asker checked and the last admin kept, one at a time under a lock); `/admin/access` for the page `/settings/access`. **Anisota**: both apps are in one Supabase project, so a private view reads its `membership_tiers` live; the four tiers are the ones its own server counts. **Two things worth knowing**: the public badge view is open to anyone, so it lists either kind only once the account has used this app; and Anisota can't drop or retype that table while the view stands on it (037's header says what to do). **Words**: nobody who doesn't pay is thanked for paying, offered a plan, or told their support ended; iOS says the same by the same fixture. The privacy policy says the server looks the membership up (`POLICY_DATE` moved, `TERMS_VERSION` not). **Checked**: `check-access` (129, the real SQL over PGlite), the backend's whole `npm run check`, `check-full-access` (67), `check-support`, `check-limits`, `check-referrals`, `check-you`, `check-names`, `check-shell`, `check-visits`, `check-palette`, `check-terms`, `check-account-deletion`, `check-link-previews`, `check-preview-social`, `check-page-reads`, `check-welcome`, `check-sync`, `check-build`, `check-tokens`, `check-selectors`; the harness on the page in both sizes and themes with axe and a Tab walk, and adding, changing, removing, Undo, taking yourself off, the only admin, offline, denied and failed; TrackerKit's suite on Linux. **Not checked**: the live project (037 isn't applied), a real admin, a real member's badge, the iOS sheet on a Mac. **Also**: the harness's `--stripe ended` no longer lists Alex as a supporter in the public view, as the real one wouldn't. **Next**: P30.4, the owner's: `sql/037`, the merge, the first admin, in that order. |
+| 2027-01-01 | #241, claude/wonderful-wozniak-u5g75q | P31.1 to P31.3: challenges of nearly any kind, counted with the trackers you have (D-57; web) | **The owner, with shots of New tracker's kinds beside Something new's five: challenges should take more kinds, and connect to the trackers you have.** Twelve kinds, New tracker's editors, Count it with at the start, at joining and later, public trackers in a group, and `sql/036` for the public board. **`sql/036` is not applied** (P31.4). Checked by the scripts (`check-challenge-board` is new: the SQL in PGlite against the app's own figures) and in the harness in both themes and sizes, never with a real account. The `#connection` in the challenge lexicon goes out when this is merged. |
+| 2027-01-01 | #241, claude/wonderful-wozniak-u5g75q | A challenge from a tracker that fills itself in (web; iOS core) | **The owner, from a phone shot of Start something together with One of my trackers greyed out: a Books tracker couldn't start a challenge.** `groups.js#sourceTrackers` left out every connected number tracker, though joining with one always worked (`compatibleTrackers`) and D-31 says challenges work for them; someone whose trackers are all connected had the whole card disabled. Now each is listed, Books and Films where they are kept ("Kept in Bookhive"). Seen in the harness (`--variant library`): Books started a challenge, the record's template a plain amount in books and the participant naming the tracker, the standings read from Bookhive, and the button "Add a book" (it read "Add a book: Books"). |
+| 2027-01-01 | #251, claude/books-percent-progress | P10.4: a book's place by percent, books in progress on the goal (web) | **The owner, with a phone shot of Books reading "0 of 24 books" over an empty bar and Exit Strategy under Reading now: book tracking "more compatible with not specifying necessarily a current page number", "defaulting to percentages", raised as you read, each "a new entry in your log or something", and the in-progress percentages showing on the goal "somehow".** **Found**: the sheet took On page and Pages only; Bookhive's own `bookProgress` already has `percent` (0 to 100), and the shelf's row already read "35% read" for a record with one. The owner's book held `{ totalPages: 172, updatedAt }`, no page. **Built** (D-31 §7, spec §6): the Reading shelf asks "Keep your place by" Percent or Page; Percent is a Stepper in 5s that keeps a typed figure; a new book and one with no page open by percent, one with a page by page. A percent writes `bookProgress.percent` and `updatedAt`, keeps `totalPages`, and removes `currentPage` only on a switch from Page; unchanged writes nothing. No record is migrated and no lexicon changes. The head (`heroModel`, `ctx.underWay` from `useBooksUnderWay`, the owner's own shelf): the figure stays the books finished; `progress.partial` is what is read of the books in progress (a share of a book each, one with no place adding nothing), drawn by ProgressBar's new `partial` as a lighter stretch under and past the fill, 6px at least, never past the goal; the note adds "1 in progress, 35% read." or "3 in progress.", with no goal too; Films has none. The inspector shows it only from a shelf already read (`load: false`). **Not built**: a log of each update (P10.6: Bookhive keeps only the latest place; a record of our own must be published a day ahead), the iOS app (P10.5), rows, tiles and Home. **Checks**: `check-library` 226 (41 new); `check-goal-pace`, `check-trackers`, `check-tracker-models`, `check-tracker-form`, `check-metrics`, `check-tokens`, `check-field-zoom` pass. The whole app also bundles with the `bun` already on the machine (`bun build src/main.jsx --no-install --packages external`, 843 modules: no syntax error and no import without its export). **Not checked**: in a browser or on a phone (no browser here, and the project's packages aren't installed, so Vite never built it, nothing was shot and the checks needing esbuild or Vite did not run; this branch got no Vercel preview); how Bookhive's own pages show a percent with no page. Every open PR (#227, #241, #244, #247, #248, #249) edits these docs too: keep this row and theirs. |
+| 2027-01-01 | #250, claude/no-zoom-on-focus | P7.16: no zoom when a field takes focus (web) | **The owner, with two phone shots of a friend's check-in in Safari: "can we update ethogram so that on mobile when tapping on inputs like replying to a feed item it won't zoom in the screen?"** The second shot showed the page about 7% larger with the reply field focused, cut off at both sides. **The cause**: iOS Safari zooms until a focused field's text reads at 16px, and the reply field is 15px (`--fs-body`; 16/15 is the 7%). **Built** (spec §8): where the main pointer is a finger (`@media (pointer: coarse)`, as `utils/device.js` asks) the reply field (`ui/FeedCard.module.css`) and the small SearchField (`ui/SearchField.module.css`: a connection's "Search your records", and Friends' desktop search on a tablet) are 16px; with a mouse both are 15px as drawn. `ui/AmountInput`'s figure, which shrinks to fit a long number, stops at 16px (some 20 digits on a phone's card). Every other field was 16px or more already (Field, TextArea, NoteInput, the workout form, Select's native control, the big number fields). The viewport tag is as it was: `maximum-scale=1` would stop the zoom and take pinch zoom from Android. `scripts/design/check-field-zoom.mjs` is new: it reads every `<input>`, `<textarea>` and `<select>` in `src/` and the rules that size it, and fails one under 16px on a phone or with no size of its own (13 fields; it fails on main's three). **Not checked**: on an iPhone, or in any browser (none here, and the project's packages aren't installed): the owner's phone is the proof. The iOS app draws its own fields and has no such zoom. |
 | 2027-01-01 | #245, claude/amazing-gates-i03e63 | P7.15, P8.8: whole numbers, and how precise a measured tracker is (web) | **The owner: "How do we account for the fact that floats are not allowed … Do we already account for this so that our lexicons don't accidentally save float data or try to?"** Mostly: figures were scaled integers, and the app's forms were found writing none that wasn't. But nothing checked. A fraction, or a figure past 2^53, was shown as saved, refused by the host and taken back, and a `float` in a lexicon passed the lint. **Built** (architecture rule 23): `scale.js#numberFault`, asked by the store before it changes anything (`refuseFigures`) and by the queue for every op; the lint fails a type atproto hasn't got, at any depth; `trackerDraft.js#clamp6` truncates. Found on the way and mended: a connected tracker whose source added up past 2^53 wrote that day, was refused, loaded again and wrote it again, without end; the day is left out now (`COUNTED_AS` stays 1). **Then the owner, from a phone shot of New tracker (Water, Volume, fl oz, "0.0"): "I also need to be able to like control precision of logging entries …"** (D-54): How precise beside a measured unit, for an amount and a form's column, kept as `precision: { unit, places }`, for reading and typing alone; fewer places round the goal, checkpoints, metrics' targets and picks in the form. Spec §6 "Units", §10.61. **Checked**, over the merge with `main`: the 54 quick check scripts (cases added to `check-units`, `check-tracker-form` and `check-you`; `check-whole-numbers` is new), `check-sync` (172), `check-build` (242), `check-preview-social` (102), `check-controls` (322), the backend's before the merge; New tracker, a tracker's settings, page and log sheet and a form shot in both themes and sizes and read, with axe and a Tab walk; `--all` on a phone in light and on desktop in dark. No artboard draws the control. **Left**: nothing to deploy by hand (the push to `main` publishes the two lexicons); the consumer, SQL, backend and MCP need nothing; no real account has saved one yet; iOS reads such a tracker at the unit's own places (iOS spec 00, I-155). |
 | 2027-01-01 | #246, claude/confident-turing-57emt8 | Today on a board tile (web; iOS core and views) | **The owner, with a phone shot of the board holding two yes or no trackers**: "0 days running" is confusing ("it makes it sound like they're trackers for running"), a name of two lines needs tighter lines, and the dashed border for today "needs to be finer and more number of dashes. There's only like 4 dashes". **Built** (spec §10.60): the tile says "5 day streak", as the list, Home and its own summary already did, by the goal's cadence (`boardTiles.js#streakPeriod`; a weekly goal's tile had said "days", a monthly one's row "day"), and so do New tracker's preview and the app's own link card; a tile's name is on 17px lines with the head's padding giving back the rest, so a one-line tile didn't move; and today is `ui/DashedOutline`, an SVG rect whose dashes are counted to the box (`ui/dashes.js`, held by `check-trackers`) in place of `2px dashed`, whose dash the browser picks: the day boxes, tonight's bar, a rating not given yet, the week ledger. The gallery's Tiles section holds the owner's two tiles. Carried into the iOS app and its specs (05, 10, 11, 12, 00's front matter): TrackerKit tested on Linux, the views only parsed. **Left**: nobody has seen it in Safari (only Chromium here), and the brand kit's banners still say "days running" (`scripts/brand/banners.mjs`), for the owner. |
 | 2027-01-01 | #243, claude/eloquent-shannon-m4ud1j | D-42: the tab's icon (web) | **The owner: "I think we need to update the favicon for the website maybe to have the new logo."** The file has been the new mark since #207 and production serves it; browsers that had seen the dot kept it, since they hold a tab's icon by its address and the address hadn't changed (seen in Chromium: a second visit asks for no icon at all). `index.html`'s icon links now end in `?v=` and the drawing's hash (`vite.config.js#iconMark`), so this change and any later one is fetched at the next visit. And `public/favicon.ico` (16, 32, 48, from `render-icons.mjs`) is new: without it `vercel.json` answered `/favicon.ico` with the app's page. It is left out of the precache. `check-build` holds both. Seen in Chromium over a production build: a profile holding the dot fetched the new SVG, not the `.ico`. Not seen in Safari or Firefox, nor deployed. |

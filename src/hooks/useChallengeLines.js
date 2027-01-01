@@ -61,7 +61,7 @@ export function useChallengeLines(challenge, board, { myDid = null, joined = fal
     let alive = true
     setState((s) => (s.key === key ? { ...s, loading: true } : { key, by: null, loading: true, failed: false }))
     ;(async () => {
-      const res = await loadChallengeDays(uri, others, { start: dayOf(v?.startDate) || null, end: dayOf(v?.endDate) || null })
+      const res = await loadChallengeDays(uri, others, { start: dayOf(v?.startDate) || null, end: dayOf(v?.endDate) || null, fields: v?.substrate === 'dataset' && measure === 'total' && v.goal?.basis === 'field' })
       if (!alive) return
       // Cut short (more entries than one read takes): no line is better than one that stops early.
       if (!res.answered || res.cut) setState({ key, by: null, loading: false, failed: true })

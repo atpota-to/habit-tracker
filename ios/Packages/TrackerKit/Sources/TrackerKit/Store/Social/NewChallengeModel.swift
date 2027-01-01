@@ -87,7 +87,12 @@ import Observation
     public var draft: ChallengeDraft { state.draft }
     /// Your trackers it can be built from.
     public var sources: [TrackerRef] { Groups.sourceTrackers(trackers) }
-    public func words(for source: TrackerRef) -> String? { NewChallengeState.sourceWords(source, viewer: viewer) }
+    /// What one of them is, and on the picked one what it doesn't pass on.
+    public func words(for source: TrackerRef) -> String? {
+        let words = NewChallengeState.sourceWords(source, viewer: viewer), note = Groups.sourceNote(source)
+        guard source.uri == draft.trackerUri, !note.isEmpty else { return words }
+        return [words, note].compactMap(\.self).joined(separator: ". ")
+    }
 
     /// What it counts, as everyone's tracker will be set up.
     public var metric: DraftMetric? { Groups.metricOf(draft, trackers: trackers) }

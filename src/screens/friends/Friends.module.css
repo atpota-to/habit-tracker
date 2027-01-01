@@ -531,6 +531,55 @@
   min-height: 56px;
 }
 
+/* ---- You follow them on Bluesky (D-56) ---- */
+
+/* Follow all under the card's rows (its pad is the list's: 8px at the foot). */
+.bskyFoot {
+  display: flex;
+  padding: var(--s-2) 0 var(--s-3);
+}
+
+/* The phone's row, over the Following feed. */
+.bskyRow {
+  margin-top: 14px;
+}
+
+.bskySheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+/* Both lines start where the rows' words do. */
+.bskyMore,
+.bskyNote {
+  padding: 0 6px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* In a Following feed with nobody in it: the line, then its switch. */
+.bskyNone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-1) var(--s-1) var(--s-2);
+  min-width: 0;
+}
+
+.bskyNoneWords {
+  flex: 1 1 220px;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
 .quiet {
   padding: var(--s-1) var(--s-1) var(--s-3);
   font-size: var(--fs-secondary);

@@ -279,7 +279,7 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
           <Select label="Type" lead="Type" look="outline" value={row.type || 'number'} options={TYPE_OPTIONS} onChange={(type) => onChange(withType(row, type, { timeUnit: measures }))} />
         )}
         {canMeasure && <MeasuresSelect ref={measuresRef} value={cm?.dimension || ''} note={cm ? MEASURE_FIXED_NOTE : undefined} onChange={(dim) => measure(dim)} />}
-        {cm && <MeasuredPair measure={cm} onUnit={(unit) => measure(cm.dimension, unit)} onPlaces={(places) => onPlaces?.(row.id, places)} surface="sunken" />}
+        {cm && onPlaces && <MeasuredPair measure={cm} onUnit={(unit) => measure(cm.dimension, unit)} onPlaces={(places) => onPlaces(row.id, places)} surface="sunken" />}
         {!cm && (row.type === 'number' || row.type === 'duration') && (
           <div className={s.pair}>
             {row.type === 'number' && (
@@ -430,6 +430,9 @@ function Total({ row, index, onChange, onRemove, keys, keepKey }) {
  *   each change through onMeasure (trackerForm.setColumnMeasure, so a goal
  *   bound to the column moves with it), and a duration column names its
  *   unit (min, h or s; P8.2), so a metric reads it as time;
+ *   onPlaces: a measured column's Unit and How precise are offered (D-54);
+ *   without it neither is, as for a challenge's form, which everyone reads
+ *   in their own units (D-57);
  *   privacy: a form's column says who can see it (P8.3): `{ visibility,
  *   inSpace, privateOffered }` (trackerForm.columnVisibilityChoice), none
  *   for a game; storedVisibility: a Map of each stored column's key to its

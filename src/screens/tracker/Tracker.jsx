@@ -41,6 +41,7 @@ import { useShortcuts } from '../../app/keyboard.js'
 import { trackerBindings } from '../../app/commands.js'
 import { useClock, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { useOnline } from '../../state/syncStore.js'
+import { useBooksUnderWay } from '../../state/libraryStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
@@ -243,7 +244,9 @@ function Page({ tracker }) {
   const entries = store.entriesByTracker[tracker.uri] || []
   // Only a refresh that failed: a failed first load is the app's toast.
   const notice = store.status === 'ready' ? loadNotice({ ...store, total: 1, online, stale: 'These figures may be out of date.' }) : null
-  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
+  // A Books tracker's head also shows the books being read (P10.4).
+  const underWay = useBooksUnderWay(tracker)
+  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState, underWay }
   const h = heroModel(tracker, entries, { now, ctx, liveSeconds })
   const name = tracker.value?.name || 'Untitled'
   // On a phone the foot is the page's bottom bar (D6), so the tab bar steps

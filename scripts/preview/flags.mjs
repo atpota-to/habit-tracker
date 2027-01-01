@@ -77,8 +77,52 @@ export function privateFieldsProblem({ variant, spaces, spacesOff, variantFlags 
   return "--variant private-fields needs --spaces (its heart rates are parts in the personal space, which only --spaces serves), or --spaces off for a device where spaces don't work"
 }
 
-/** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
-export const STRIPE_MODES = ['off', 'configured', 'supporter', 'ended', 'appstore', 'appstore-ending', 'patreon']
+/**
+ * --stripe <mode>: what the fake BFF's /api/stripe/status says. 'anisota' and
+ * 'granted' have full access without paying (D-55), and 'anisota-ended' had it
+ * until ten days ago.
+ */
+export const STRIPE_MODES = ['off', 'configured', 'supporter', 'ended', 'appstore', 'appstore-ending', 'patreon', 'anisota', 'granted', 'anisota-ended']
+/** What each says of this account's support, as backend/lib/supporters.js#supporterUnion words it. */
+const SUPPORT_OF = {
+  supporter: { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] },
+  ended: { active: false, tier: 'monthly', source: 'stripe', sources: [] },
+  appstore: { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] },
+  'appstore-ending': { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] },
+  patreon: { active: true, tier: null, source: 'patreon', sources: ['patreon'] },
+  anisota: { active: true, tier: 'cocoon', source: 'anisota', sources: ['anisota'] },
+  granted: { active: true, tier: 'member', source: 'grant', sources: ['grant'] },
+  'anisota-ended': { active: false, tier: 'caterpillar', source: 'anisota', sources: [] },
+}
+const supportOf = (stripe, now) => {
+  const s = SUPPORT_OF[stripe]
+  return s ? { ...s, endedAt: s.active ? null : new Date(now.getTime() - 10 * 86400000).toISOString() } : null
+}
+
+/**
+ * --access <mode>: this account keeps the list of people with full access
+ * (D-55), and what /api/admin/access answers it.
+ *   list    Alex and Mira are admins, Jonas, Priya and an account nobody knows
+ *           have full access, and 12 come through Anisota
+ *   alone   Alex is the only one on it, and the only admin
+ *   denied  the status calls it no admin and the list is refused
+ *   fail    an admin, and the list isn't answered
+ */
+export const ACCESS_MODES = ['list', 'alone', 'denied', 'fail']
+export function accessAnswer(route, { http, postData, access, me, people, state }) {
+  if (route !== '/api/admin/access' || !access) return null
+  const say = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
+  if (access === 'denied') return say({ success: false, error: 'NOT_ADMIN' }, 403)
+  if (access === 'fail') return say({ success: false, error: 'UNAVAILABLE' }, 503)
+  const list = (state.access ||= new Map([[me, 'admin'], ...(access === 'alone' ? [] : [[people.mira, 'admin'], [people.jonas, 'member'], [people.priya, 'member'], ['did:plc:previewnobodyknowsthis', 'member']])]))
+  if (http === 'POST') {
+    const b = JSON.parse(postData || '{}')
+    if (b.role !== 'admin' && list.get(b.did) === 'admin' && [...list.values()].filter((r) => r === 'admin').length === 1) return say({ success: false, error: 'LAST_ADMIN' }, 409)
+    if (b.role) list.set(b.did, b.role)
+    else list.delete(b.did)
+  }
+  return say({ success: true, people: [...list].map(([did, role]) => ({ did, role })), anisota: access === 'alone' ? 0 : 12 })
+}
 
 // What goes on billing them in each (docs/design/account-deletion.md §9.2).
 const BILLING_OF = {
@@ -443,7 +487,7 @@ export function signedOutRefusal(route, { http = 'GET', xrpc = '' } = {}) {
   if (route === '/oauth/proxy' || route === '/oauth/upload-blob') {
     return { response: unauthorized({ success: false, error: 'Missing or invalid authorization header' }), what: `${route}${xrpc ? ` (${xrpc})` : ''}` }
   }
-  if (route === '/moderation/report' || route === '/moderation/review' || route === '/spaces/read' || route === '/api/stripe/status' || (route.startsWith('/push/') && !(route === '/push/config' && verb === 'GET'))) {
+  if (route === '/moderation/report' || route === '/moderation/review' || route === '/spaces/read' || route === '/api/stripe/status' || route === '/api/admin/access' || (route.startsWith('/push/') && !(route === '/push/config' && verb === 'GET'))) {
     return { response: unauthorized({ success: false, authenticated: false, error: 'Missing authorization' }), what: `${verb} ${route}` }
   }
   if (route.startsWith('/api/stripe/')) return { response: unauthorized({ error: 'Missing session token' }), what: `${verb} ${route}` }
@@ -603,8 +647,8 @@ export function parseLimits(spec) {
  * What a run-wide flag appends to a file name, so shots with and without it
  * never overwrite each other: -accounts, -social, -appview-<mode>, -pds-<mode>[-<who>],
  * -unread, -referral, -referrals-<n>, -stripe-<mode>,
- * -limits-<trackers>-<boards> (`no` for no limit), -prices-<set>, -moderator,
- * -moderated-<marks>, -bsky-profile,
+ * -limits-<trackers>-<boards> (`no` for no limit), -prices-<set>, -access-<mode>,
+ * -moderator, -moderated-<marks>, -bsky-profile,
  * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
  * --no-cold), -fail-writes-<kind>[-<collection>], -report-<mode> (any but
  * the default, sent), -share-<tracker>[-<trigger>], and last
@@ -631,6 +675,7 @@ export function flagSuffix(sc = {}) {
     sc.stripe && `stripe-${sc.stripe}`,
     sc.limits && `limits-${sc.limits.trackers ?? 'no'}-${sc.limits.boards ?? 'no'}`,
     sc.prices && `prices-${sc.prices}`,
+    sc.access && `access-${sc.access}`,
     sc.terms && `terms-${sc.terms}`,
     sc.email && `email-${sc.email}`,
     sc.moderator && 'moderator',
@@ -716,7 +761,7 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     shoot.mjs's: the request is held)
  * `state` is per browser context ({ blobs: 0 }).
  */
-export function bffExtra(route, { http, xrpc = '', postData, query = null, stripe, limits = null, prices = null, now = new Date(), failWrites = null, report = null, state }) {
+export function bffExtra(route, { http, xrpc = '', postData, query = null, stripe, limits = null, prices = null, access = null, now = new Date(), failWrites = null, report = null, state }) {
   const failed = failedWrite(route, { http, xrpc, postData, failWrites })
   if (failed) return failed
   const refused = route === '/moderation/report' && http === 'POST' ? reportAnswer(report) : null
@@ -727,16 +772,8 @@ export function bffExtra(route, { http, xrpc = '', postData, query = null, strip
       authenticated: true,
       stripeConfigured: stripe !== 'off',
       appStoreConfigured: stripe.startsWith('appstore'),
-      supporter:
-        stripe === 'supporter'
-          ? { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }
-          : stripe === 'ended'
-          ? { active: false, tier: 'monthly', source: 'stripe', sources: [], endedAt: new Date(now.getTime() - 10 * 86400000).toISOString() }
-          : stripe.startsWith('appstore')
-            ? { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] }
-            : stripe === 'patreon'
-              ? { active: true, tier: null, source: 'patreon', sources: ['patreon'] }
-              : null,
+      supporter: supportOf(stripe, now),
+      admin: !!access && access !== 'denied',
       ...(limits ? { limits } : {}),
       // JSON leaves an undefined `prices` out: the answer of a backend from before them.
       prices: pricesOf(stripe, prices),

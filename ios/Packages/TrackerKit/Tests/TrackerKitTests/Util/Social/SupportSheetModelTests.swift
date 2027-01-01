@@ -180,6 +180,32 @@ private func through(_ sources: String...) -> SupportServerReading {
         #expect(resolve(SupportInputs(server: through("patreon", "stripe"), store: .none)).state == .web)
     }
 
+    /// Full access without paying (web D-55): never told they support it on the
+    /// web, never offered a plan, and said how they came by it.
+    @Test func withoutPaying() {
+        for (source, words, row) in [
+            ("anisota", "Everything a supporter has comes with your Anisota membership. Thank you.", "Anisota member"),
+            ("grant", "You’ve been given everything a supporter has.", "Full access"),
+        ] {
+            for store in [AppStoreReading.none, .unknown, sub(.expired)] {
+                let s = resolve(SupportInputs(server: through(source), store: store, offers: .loaded([monthly]), token: .ready(mine)))
+                #expect(s.state == .web && s.description == words && s.reading == nil && s.actions.isEmpty && s.notes.isEmpty, "\(source)")
+            }
+            let only = SupportInputs(server: through(source), store: .none)
+            #expect(SupportSheetModel.rowValue(only, supporterInHead: false) == row && SupportSheetModel.rowValue(only, supporterInHead: true) == "")
+            // Paying as well: the support that can be changed is the one named.
+            let paying = resolve(SupportInputs(server: through("stripe", source), store: .none))
+            #expect(paying.description == SupportWords.thanks && paying.reading == SupportWords.onTheWeb)
+            #expect(SupportSheetModel.rowValue(SupportInputs(server: through("stripe", source), store: .none), supporterInHead: false) == "Supporter")
+            #expect(resolve(SupportInputs(server: through("patreon", source), store: .none)).state == .patreon)
+            let apple = resolve(SupportInputs(server: through("apple", source), store: sub(), token: .ready(mine)))
+            #expect(apple.state == .active && apple.notes.isEmpty)
+            // Bought here a moment ago, the server not told yet.
+            #expect(SupportSheetModel.rowValue(SupportInputs(server: through(source), store: sub(), token: .ready(mine)), supporterInHead: false) == "Supporter")
+        }
+        #expect(resolve(SupportInputs(server: through("grant", "anisota"), store: .none)).description == SupportWords.thanks(.anisota))
+    }
+
     /// An active answer that names no provider is still a supporter's.
     @Test func activeWithNoSources() {
         for (source, state) in [("patreon", SupportSheetState.patreon), ("apple", .otherAppleAccount), ("stripe", .web), (nil, .web)] {
@@ -437,7 +463,7 @@ private func through(_ sources: String...) -> SupportServerReading {
         let all = [
             SupportWords.pitch, SupportWords.thanks, SupportWords.didNotRenew, SupportWords.renewalTerms, SupportWords.offline,
             SupportWords.billingRetry, SupportWords.refunded, SupportWords.onTheWeb, SupportWords.onPatreon,
-            SupportWords.alsoOnTheWeb, SupportWords.otherAppleAccount, SupportWords.linkedElsewhere, SupportWords.pending,
+            SupportWords.thanks(.anisota), SupportWords.thanks(.grant), SupportWords.alsoOnTheWeb, SupportWords.otherAppleAccount, SupportWords.linkedElsewhere, SupportWords.pending,
             SupportWords.cannotPay, SupportWords.unavailable, SupportWords.tokenFailed, SupportWords.thankYouToast,
             SupportWords.approvedToast, SupportWords.nothingToRestore, SupportWords.restoreFailed, SupportWords.networkFailed,
             SupportWords.notInStorefront, SupportWords.notAllowed, SupportWords.planUnavailable, SupportWords.unverified,

@@ -38,8 +38,7 @@ import { colorIdOf, emojiFor } from './trackerGlyph.js'
 import { broadcastItemFields, entryOnProfile, feedEntryText, feedItemFromRecords } from './feedItem.js'
 import { decorateOwnItem, itemReading, rowWords } from './friendsFeed.js'
 import { itemTracker } from './figureHelpers.js'
-import { boardMeasure, boardRows, challengeColor, peopleWords, rankRows, saidDay, whatWords } from './groups.js'
-import { recordScale } from './figures.js'
+import { boardFigure, boardMeasure, boardRows, challengeColor, peopleWords, rankRows, saidDay, whatWords } from './groups.js'
 import { isWorkout } from './workout.js'
 
 /* ==========================================================================
@@ -413,20 +412,13 @@ export function trackerCard({ tracker, substrate, person, entries = [], known = 
   }
 }
 
-/** One leaderboard row → its real figure, by the board's measure (hooks/useChallengeStandings.js#standingValue). */
-function standingValue(row, v) {
-  if (boardMeasure(v) === 'days') return Number(row.days_logged) || 0
-  const total = Number(row.total) || 0
-  return v?.substrate === 'number' ? fromStored(total, recordScale(v?.template || {})) : total
-}
-
 // A challenge's board rows, ranked, as `{ did, name, handle, current }`.
 function rankedStandings(v, standings, names) {
   return rankRows(
     (standings || []).map((r) => {
       const p = names.get(r.participant_did) || {}
       const handle = p.handle || r.participant_handle || ''
-      return { did: r.participant_did, name: p.displayName || handle || 'Someone', handle, current: standingValue(r, v) }
+      return { did: r.participant_did, name: p.displayName || handle || 'Someone', handle, current: boardFigure(r, v) }
     }),
     v,
   )

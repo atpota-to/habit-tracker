@@ -378,7 +378,9 @@ this work included:
   so 038 **closes it to the app's key** and the board is read only through
   `trackerapp_challenge_standings`: the one view that runs as its owner
   (Supabase's advisor will flag it; it is meant), which filters every row by
-  the same rules and adds none. `check-moderation-sql` fails if anything else
+  the same rules and adds none. It shows the board's columns as they were
+  when it was made, `sql/036`'s `measure` among them (D-57: a challenge of
+  any kind asks for that column, through this view). `check-moderation-sql` fails if anything else
   the app's key can read is neither under a rule nor a view that runs as its
   caller.
 - **Kept off feeds** can't be a read rule (the rows must still open by a
@@ -438,7 +440,7 @@ kept only as counts by reason, never who sent them or what they wrote
 ### Checked
 
 `backend/scripts/check-moderation-sql.mjs` runs `sql/038` on a real Postgres
-(PGlite) over `010` to `035`, as the roles and default grants Supabase has:
+(PGlite) over `010` to `037`, as the roles and default grants Supabase has:
 the read rules table by table, what points at what, the views, the board
 closed to the app's key, the probe, both functions, a limit over a stop, a
 deletion, and that everything the app's key can read is accounted for.
@@ -511,5 +513,9 @@ the SQL is in, the endpoint answers `not_configured`, the apps read the older
 views and nothing is hidden, so deploying first changes nothing for anyone.
 Applied first, a build from before this work could no longer read a
 challenge's board, which 038 closes to the app's key. After any re-run of an
-older migration that `sql/038`'s header names, run `038` again (a re-run of
-`020`, `022` or `025` makes the board readable around the rules until then).
+older migration that `sql/038`'s header names, run `038` again. `020`,
+`022`, `025` and `036` make the board again, readable around the rules: once
+`038` is in their `DROP` is refused while `trackerapp_challenge_standings`
+stands on the board, so nothing changes until that view is dropped, the
+older file run, and `038` run again (`scripts/check-challenge-board.mjs`
+does exactly that).

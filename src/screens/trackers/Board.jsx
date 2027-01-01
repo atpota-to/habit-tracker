@@ -7,6 +7,12 @@
 // takes the selected ring. Custom boards (D-4, P6.8) sit beside it in the
 // Board Select (`?board=<rkey>`): New board, Rename, Delete, and on a board
 // its charts as tiles with Add a chart and Arrange (screens/boards/).
+//
+// Edit (D-58; spec §10.65) turns the board's tiles into buttons, each opening
+// the pictures its tracker can be drawn as (TileSheet.jsx); Done, or Esc,
+// turns them back. It is the board's own tiles alone: a custom board's charts
+// are edited there, and last week always reads as days, so Edit goes back to
+// this week.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Board as Grid, Button, Empty, Inspector, Loading, PageBody, RowIcon, Select, Skeleton } from '../../ui'
@@ -26,6 +32,7 @@ import { PastLimitNote, TrackersHeader, TrackersPhoneTop } from './TrackersTop.j
 import { GroupSelect, ListState } from './Trackers.jsx'
 import LoadNotice, { loadNotice } from '../shared/LoadNotice.jsx'
 import BoardTile from './BoardTile.jsx'
+import TileSheet from './TileSheet.jsx'
 import { useTrackersView } from './useTrackersView.js'
 import { useDashboardBoard } from '../../hooks/useDashboardBoard.js'
 import { useBoardControls } from '../boards/BoardControls.jsx'
@@ -91,6 +98,11 @@ export default function Board() {
   const [searchOpen, setSearchOpen] = useState(false)
   const [weekOffset, setWeekOffset] = useState(0)
   const [selected, setSelected] = useState(null)
+  const [editing, setEditing] = useState(false)
+  // The tracker whose pictures are open; kept while the sheet closes over it.
+  const [drawing, setDrawing] = useState({ uri: null, open: false })
+  const editButton = useRef(null)
+  const editHintId = useId()
   const store = useTrackers()
   const online = useOnline()
   const { needsSignIn } = useAuth()
@@ -117,6 +129,8 @@ export default function Board() {
   useLoadErrorCard(store.status === 'error')
   // Every tracker archived: nothing to group or chart, so only a way to boards already made.
   const allArchived = !total && !!archivedCount && !view.query.trim()
+  const canEdit = !dashboard && !allArchived && (total > 0 || !!view.query.trim())
+  const edits = editing && canEdit
 
   const select = (uri) => {
     if (uri === selected) {
@@ -158,14 +172,40 @@ export default function Board() {
   // Esc closes the panel (app/keyboard.js leaves it alone while a sheet is open or a field has focus).
   useShortcuts({ Escape: () => (selectedTracker ? close() : false) }, { enabled: !!selectedTracker })
 
+  // Edit, and Done in its place: one button that stays put, so focus does too.
+  const edit = (on) => {
+    setEditing(on)
+    if (!on) return
+    setWeekOffset(0)
+    setSelected(null)
+  }
+  useEffect(() => {
+    // The row around it is drawn again; a browser may drop the focus with it.
+    const el = typeof document !== 'undefined' ? document.activeElement : null
+    if (edits && (!el || el === document.body)) editButton.current?.focus({ preventScroll: true })
+  }, [edits])
+  useShortcuts({ Escape: () => (edits ? edit(false) : false) }, { enabled: edits })
+  const drawn = drawing.uri ? store.trackers.find((t) => t.uri === drawing.uri) : null
+
   // The default board's tools. On desktop, one row (DD3's order: Group by,
   // then Show), the Board Select first once you have a board and New board
   // last. On a phone, D5's row (This week · Grouped by) stays as drawn: the
   // Board Select and New board get a row of their own above it, and with no
   // boards yet New board waits at the end of the board. With every tracker
   // archived there is nothing to group, show or chart: only the Board Select,
-  // once you have a board.
+  // once you have a board. While the tiles are being edited the row says what
+  // a press does and holds Done.
   const weekSelect = <Select look={phone ? 'bare' : 'outline'} label="Show" lead={phone ? undefined : 'Show'} value={weekOffset} onChange={setWeekOffset} options={WEEKS} />
+  const editHint = (
+    <p id={editHintId} className={s.editHint}>
+      Press a tile to change how it’s drawn.
+    </p>
+  )
+  const editToggle = canEdit && (
+    <Button ref={editButton} variant={edits ? 'secondary' : 'text'} size="sm" aria-describedby={edits ? editHintId : undefined} onClick={() => edit(!edits)}>
+      {edits ? 'Done' : phone ? 'Edit' : 'Edit tiles'}
+    </Button>
+  )
   const tools = allArchived ? (
     controls.select && <div className={s.boardTools}>{controls.select}</div>
   ) : phone ? (
@@ -176,17 +216,31 @@ export default function Board() {
           {controls.newButton}
         </div>
       )}
-      <div className={s.boardTools}>
-        {weekSelect}
-        <GroupSelect phone group={view.group} setGroup={view.setGroup} />
+      <div className={s.boardTools} data-edits={edits || undefined}>
+        {edits ? (
+          editHint
+        ) : (
+          <>
+            {weekSelect}
+            <GroupSelect phone group={view.group} setGroup={view.setGroup} />
+          </>
+        )}
+        {editToggle}
       </div>
     </>
   ) : (
-    <div className={s.boardTools}>
-      {controls.select}
-      <GroupSelect phone={false} group={view.group} setGroup={view.setGroup} />
-      {weekSelect}
-      {controls.newButton}
+    <div className={s.boardTools} data-edits={edits || undefined}>
+      {edits ? (
+        editHint
+      ) : (
+        <>
+          {controls.select}
+          <GroupSelect phone={false} group={view.group} setGroup={view.setGroup} />
+          {weekSelect}
+          {controls.newButton}
+        </>
+      )}
+      {editToggle}
     </div>
   )
 
@@ -238,6 +292,7 @@ export default function Board() {
                     phone={phone}
                     selected={selectedTracker?.uri === t.uri}
                     onSelect={phone ? undefined : select}
+                    onEdit={edits ? (uri) => setDrawing({ uri, open: true }) : undefined}
                   />
                 ))}
               </Grid>
@@ -287,6 +342,16 @@ export default function Board() {
                   {content}
                   {phone && !controls.select && !allArchived && <div className={b.addBelow}>{controls.newButton}</div>}
                   {controls.sheets}
+                  {drawn && (
+                    <TileSheet
+                      tracker={drawn}
+                      entries={store.entriesByTracker[drawn.uri] || []}
+                      now={now}
+                      ctx={ctx}
+                      open={drawing.open}
+                      onClose={() => setDrawing((d) => ({ ...d, open: false }))}
+                    />
+                  )}
                 </>
               ))}
           </PageBody>

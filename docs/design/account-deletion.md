@@ -136,8 +136,9 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | `…_oauth_collections` | `requested_by` | the kind of record stays (every sign-in's scopes are checked against it), who asked becomes `deleted` |
 | `…_reports` | `reporter_did` | deleted: reports they **sent** |
 | `…_moderation_actions` (sql/038: what moderators did, D-59) | `subject_did`; `actor_did`, `lifted_by` | about them: what was lifted and every dismissal is deleted, **but whatever still stands is kept** (a hide, a limit or a stop), as the DID, the action, a hide's record address, who took it and when (its note and its count of reports cleared), so deleting and coming back doesn't lift it, and nor does a deletion that keeps the records (`recordsKept`). By them, as a moderator: the rows stay and their DID becomes `deleted` |
-| `…_supporter_entitlements` | `did` | Stripe and the App Store: the account and the customer are taken off and the row stays; Patreon and 016's `legacy:<did>` rows: deleted. §9.5, §9.6 |
-| `…_supporters` (view) | | the badge goes with the above |
+| `…_supporter_entitlements` | `did` | Stripe and the App Store: the account and the customer are taken off and the row stays; Patreon, 016's `legacy:<did>` rows and full access given by an admin (sql/037, D-55): deleted. §9.5, §9.6 |
+| `…_supporters` (view) | | the badge goes with the above; an Anisota member's goes as the account is no longer here |
+| `…_anisota_members` (view, sql/037) | | nothing of ours: it reads Anisota's table, which stays Anisota's |
 | `…_supporters_016` (016's old table) | `did` | deleted |
 | `…_appstore_notifications` | none | kept: Apple's log names a purchase, never an account |
 | `…_away_accounts` (§11) | `did` | deleted |

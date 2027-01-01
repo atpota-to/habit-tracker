@@ -215,7 +215,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 327 rulings (§7, C-1 to C-327). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-328, and a new question I-159.
+   free number, C-328, and a new question I-160.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2288,6 +2288,16 @@ stands on its default until you answer. These matter most:
   Not carried: the app has no private check-ins (I-148), so it can't be.
   The row is a default on the web you haven't reviewed; if it goes there,
   this goes with it.
+- **I-157 The people you follow on Bluesky, from Friends, and a profile
+  that isn't here yet** (web plan P29.1 to P29.3, D-56, 2027-01-01): on the
+  web Friends' "You follow them on Bluesky" reads your whole Bluesky follow
+  list, lists whoever is here (a public tracker or not), shows on a phone as
+  a row that opens a sheet and has Follow all, which turns on the Bluesky
+  follows setting; and a profile of an account that has never used the app
+  says it isn't on Ethogram yet, with Invite them. Not carried: the app's
+  card is the earlier one (iPad rail, the newest 200 follows, three people
+  with a public tracker), and such a profile draws three empty tabs. Left so
+  until it can be built and seen on a Mac.
 - **I-146 The Support card, the sheet's pitch and a badge that is a mark**
   (web plan P18.8, D-47, 2027-01-01): on the web someone who isn't a
   supporter has a Support card on You and Settings, the sheet shows what is
@@ -3872,6 +3882,15 @@ What the research could not confirm without Xcode, and what the build found:
     to look at on a Mac is item 9 of [Next session](#next-session-start-here).
   - The next free numbers, with what `main` had taken meanwhile (I-151, This year; I-152, Home with none to log by hand):
     C-321 and I-153.
+- 2027-01-01 (Linux cloud session, no Xcode), a challenge from a tracker that fills itself in (carried from the web,
+  the same day):
+  - `Groups.sourceTrackers` no longer leaves out connected number trackers, so Books, Films and From another app can
+    start a challenge, as they could always join one. `Groups.sourceNote` says under the picked one that anyone who
+    joins with a new tracker logs it by hand, `takePartWords` says the same of your own copy, `sourceWords` names
+    where Books and Films are kept, and `actionWords` leaves "Add a book" and "Log a film" as they are. 06 and 13 have
+    the words.
+  - Checked on Linux: TrackerKit's suites for groups and New challenge. No app file changed, and nothing was seen on
+    a Mac.
 - 2027-01-01 (Linux cloud session, no Xcode), who can see a check-in on first run's last step:
   - The owner, from a phone shot of the web's step with Books alone: it said check-ins are public though no check-in
     was made, and Books' menu had two words with no reason. The app had both faults.
@@ -3925,6 +3944,45 @@ What the research could not confirm without Xcode, and what the build found:
     part that keeps a column's choice through a save can be built on Linux).
   - `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-152 to I-154, C-320 and C-321): C-322 and I-156.
+- 2027-01-01 (Linux cloud session, no Xcode), full access without paying (web D-55, plan Phase 30):
+  - The owner asked for a list of people with everything supporters have, and for Anisota's members to have it by
+    themselves. Both are the server's, so the app's limits and badge follow with no change.
+  - Carried (C-322): the Support sheet says how someone who doesn't pay came by it, where it would have said "You
+    support the app on the web"; what ended is said by name (`SupportReading.via`, `LimitsWords.ended`), held to the web
+    by `limits.json`, whose exporter has five more readings. `Terms.policyDate` is January 3, 2027, as the web's.
+  - Not carried (I-156): the admin's page.
+  - Checked: TrackerKit's suite on Linux. No file of the app's own changed, so nothing was left to parse; the sheet has
+    not been seen on a Mac with either source.
+  - The next free numbers, with what `main` had taken meanwhile (I-155, how precise): C-323 and I-157.
+- 2027-01-01 (Linux cloud session, no Xcode), Bluesky follows from Friends and a profile that isn't here yet on the
+  web (web plan P29.1 to P29.3, D-56):
+  - The owner asked for an easier way, from Friends, to bring in your Bluesky follows or find who of them is already
+    here, and for a sign on the profile of an account that has never used the app. On the web the card now reads the
+    whole follow list and who is here (as 27's setting does), shows on a phone, and has Follow all; such a profile
+    says `{Name} isn’t on Ethogram yet` in place of its tabs.
+  - Not carried: the app's card is 13 §2.11's, and a profile that isn't here draws three empty tabs.
+    `00-conventions.md`'s front matter says what changed (`friendsService.loadBskyFollows` is gone from the web;
+    `utils/friendsBluesky.js` keeps what `FriendsBluesky.swift` ports), and I-157 is the owner's question (default:
+    left so, until it can be built and seen on a Mac).
+  - `export-trackerkit-data.mjs` was run (141 files, 4 written): the harness gained someone on Bluesky who isn't
+    here (Greta Lindqvist) and the variant `no-follows`, so `fixture-people.json` lists her, `fixture-no-follows.json`
+    is new, and `fixture-default.json` and `preview-worlds-london.json` name the variant. Run again over the merge
+    with `main` (142 files), it wrote nothing.
+  - One Swift line changed: `PreviewWorldTests.thereAreChecks` counts the worlds (94, with `no-follows` in London).
+    The package's whole suite was run on Linux (6,255 tests; 6,257 over the merge with `main`): it passes but for
+    the same four `TypedNumberTests` issues. Nothing of the app was compiled or run.
+  - The next free numbers, with what `main` had taken meanwhile (C-320 and C-321; I-152, Home with none to log by
+    hand; I-153, first run's check-in row; I-154, a card that leaves the feed; I-155, how precise a tracker is;
+    C-322 and I-156, full access without paying): C-323 and I-158.
+- 2027-01-01 (Linux cloud session, no Xcode), the web's challenges of nearly any kind (web D-57, web plan Phase 31):
+  - Not carried (I-158): the twelve kinds, Count it with, and a joiner's new tracker that fills itself in.
+    `00-conventions.md`'s front matter says what a challenge made that way on the web does in the app.
+  - Carried: `PreviewAppView` computes the public board as `sql/036` does (averages, a form's rows or one column, a
+    project's steps, and `measure`). `export-trackerkit-data.mjs` wrote `preview-worlds-london.json`,
+    `preview-worlds-new-york.json`, `models-fixture.json` and `fixture-catalogues.json`.
+    `ChallengeTemplate.connection` reads the lexicon's new key, so a template keeps it; nothing acts on it.
+  - Checked on Linux: TrackerKit's whole suite. Nothing was seen on a Mac.
+  - The next free numbers: C-323 and I-159.
 - 2027-01-01 (Linux cloud session, no Xcode), **what a moderator can do** (web D-59, plan Phase 33: this is
   P33.3; `port/28-moderation.md`, new; 00's C-323 to C-327). **Only TrackerKit was built and tested. The app
   was only parsed: it has not been built, run or seen with any of this.** Written in two passes the same day,
@@ -3974,7 +4032,12 @@ What the research could not confirm without Xcode, and what the build found:
     The exporter wrote `preview-worlds-london.json` again, then nothing. And once more over the merge that
     brought Trackers grouped by area (C-320): **6,330 tests in 525 suites, the same 4 issues**, the exporter
     writing nothing (142 files). And over the one that brought first run's check-in line (C-321): **6,331
-    tests in 525 suites, the same 4 issues**, the exporter again writing nothing.
+    tests in 525 suites, the same 4 issues**, the exporter again writing nothing. And over the one that brought
+    full access (C-322), challenges of any kind and the tile's picture: **6,335 tests in 525 suites, 34 issues**,
+    the same 4 and 30 that `main` has by itself at `6dabc01a` (run there too, in a worktree: `LexiconFixtureTests`
+    27, `LensRoundTripTests` 3). They are the web's `tile` (D-58) and `precision` (D-54) on the lexicons with no
+    place in `Kinds.allowedKeys` or the lens tables; nothing of this work's, and left for whoever carries I-155
+    and I-159. The exporter wrote the two `preview-worlds` files again, then nothing (144 files).
   - Parsed with `swiftc -frontend -parse`, 28 files, none with a word from the compiler: the 22 app files
     changed, the 4 added, and `TrackerTests/App/DeepLinkTests.swift` and `AppRouterTests.swift`, which learned
     the new route. A parse proves only that a file is Swift: names, types and calls are unchecked. No file name
@@ -3988,4 +4051,4 @@ What the research could not confirm without Xcode, and what the build found:
     moderator's page could go by the older of two answers; the web's hook was rewritten and both apps go by
     one rule now, C-323), a short address that skipped the probe, and a list's filter that compared a record
     with a word.
-  - The next free numbers: C-328 and I-159. `main` took C-311 to C-322 and I-147 to I-158 while this was written, and D-49 to D-58 on the web, so what is here was renumbered before `main` was merged in again, nine times in all: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, then C-322 to C-326, and are C-323 to C-327 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58), then D-54 (with §10.59, §10.60 and §10.61 in turn), then D-55 (Phase 29, §10.62); it is D-59, Phase 33 and §10.66 now, and its migration, written as `sql/036`, is `sql/038`. No question was added.
+  - The next free numbers: C-328 and I-160. `main` took C-311 to C-322 and I-147 to I-159 while this was written, and D-49 to D-58 on the web, so what is here was renumbered before `main` was merged in again, nine times in all: the rulings were written as C-311 to C-315, then C-320 to C-324, then C-321 to C-325, then C-322 to C-326, and are C-323 to C-327 now; the web's decision as D-49 (plan Phase 24, spec §10.53), then D-52 (Phase 27, §10.56), then D-53 (Phase 28, §10.58), then D-54 (with §10.59, §10.60 and §10.61 in turn), then D-55 (Phase 29, §10.62); it is D-59, Phase 33 and §10.66 now, and its migration, written as `sql/036`, is `sql/038`. No question was added.

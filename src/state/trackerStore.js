@@ -12,6 +12,8 @@ import * as svc from '../services/trackerService.js'
 import { ownReads } from '../services/ownRepo.js'
 import * as connSvc from '../services/connectionService.js'
 import { hasConnection, deriveEntries, localDateOf, reachedDay, connectionDefinition } from '../utils/connection.js'
+import { libraryById, libraryOfConnection } from '../utils/library.js'
+import { GLYPH_EMOJI } from '../utils/trackerGlyph.js'
 import { suggestionReads } from '../utils/appSuggestions.js'
 import { generateRkey, deterministicEntryRkey, deterministicRkey } from '../utils/tid.js'
 import { checkGuardrail } from '../utils/guardrails.js'
@@ -40,7 +42,7 @@ import { logShareFigure } from '../utils/shareLog.js'
 import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, buildSpaceUri, isSpaceUri, rkeyOfUri } from '../utils/spaceUri.js'
 import { cleanFieldPrivacy, goalOnBroadcast, hasPrivateColumns, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, refusesEntryRoute, resplitRow, routeVisibility, splitRow, stripForTemplate, unjoinRow, writesParts } from '../utils/fieldPrivacy.js'
-import { challengeProgressFor, unpinned } from '../utils/challenge.js'
+import { challengeProgressFor, templateConnection, unpinned } from '../utils/challenge.js'
 import { SPORT_IDS, cleanRoutes, defaultMetrics, isWorkout, orderedColumns } from '../utils/workout.js'
 import { isBrokenMetric } from '../utils/trackerMetrics.js'
 import { importTimes, isRouteShape } from '../utils/route.js'
@@ -3111,7 +3113,7 @@ const LEAK_REFUSED = {
   folder: 'A tracker in a group’s space can’t be in an area.',
   widget: 'This tracker can’t go on this board.',
   milestone: 'A project can only link to a private tracker kept in the same space.',
-  challenge: 'Only a tracker kept in the same place as the challenge can join it.',
+  challenge: 'A tracker in a private space can’t count for a challenge outside it.',
   like: 'Likes aren’t available in a private space yet.',
   comment: 'Replies aren’t available in a private space yet.',
 }
@@ -5636,6 +5638,8 @@ export async function copyTracker(substrate, record, source, opts = {}) {
   // (someone else's tracker) starts with routes off, as a challenge's clone
   // does; Duplicate (your own) keeps it.
   if (foreign && 'routes' in fields) delete fields.routes
+  // So is how its tile is drawn on their board (D-58).
+  if (foreign) delete fields.tile
   // Nor is a copy linked to Apple Health until its owner links it (docs/ios/port/25).
   delete fields.health
   fields = withHeartVisibility(fields, opts.heart)
@@ -5694,6 +5698,21 @@ export async function recordReached(uri, reached) {
   if (!cur) return
   const { reached: _was, ...rest } = cur.value
   const record = reached.length ? { ...rest, reached } : rest
+  set({ trackers: state.trackers.map((t) => (t.uri === uri ? { ...t, value: record } : t)) })
+  persist()
+  await enqueuePut(svc.TRACKER_COLLECTIONS[substrateOf(cur)], cur.rkey, record, spaceOf(cur))
+}
+/**
+ * How the tracker's tile on the board is drawn (D-58: utils/tileViews.js says
+ * which pictures there are); '' goes back to the one it starts with, and the
+ * record then says nothing. `updatedAt` stays as it was, as for what was
+ * reached: choosing a picture must not move the tile being looked at.
+ */
+export async function setTileView(uri, view) {
+  const cur = noAccount() ? null : currentTracker(uri)
+  if (!cur || (cur.value?.tile || '') === (view || '')) return
+  const { tile: _was, ...rest } = cur.value
+  const record = view ? { ...rest, tile: view } : rest
   set({ trackers: state.trackers.map((t) => (t.uri === uri ? { ...t, value: record } : t)) })
   persist()
   await enqueuePut(svc.TRACKER_COLLECTIONS[substrateOf(cur)], cur.rkey, record, spaceOf(cur))
@@ -6292,10 +6311,11 @@ export async function joinChallenge({ challengeUri, trackerUri, substrate, joine
   // space the challenge lives in — otherwise it would announce on the public
   // firehose that you joined something private, and name the group's URI.
   const space = spaceOfUri(challengeUri)
-  // The record names the tracker too, so the tracker has to live where the
-  // challenge does: a space tracker bound to a public challenge would publish
-  // the space, and one from another space would show it to the group.
-  if ((spaceOfUri(trackerUri) || null) !== (space || null)) {
+  // The record names the tracker too: a space tracker bound to a public
+  // challenge would publish the space, and one from another space would show
+  // it to the group. One in your public repo may count in a group (D-57): only
+  // the group reads the record that names it.
+  if (!canReference(space, trackerUri)) {
     pushToast(LEAK_REFUSED.challenge, 'error')
     return null
   }
@@ -6305,7 +6325,8 @@ export async function joinChallenge({ challengeUri, trackerUri, substrate, joine
     challenge: challengeUri,
     tracker: trackerUri,
     trackerKind: substrate,
-    createdAt: nowIso(),
+    // Counting it with another tracker isn't joining again.
+    createdAt: state.participations.find((p) => p.value?.challenge === challengeUri)?.value?.createdAt || nowIso(),
   }
   if (joinedVia) record.joinedVia = joinedVia
   if (displayName) record.displayName = displayName
@@ -6326,13 +6347,17 @@ export async function joinChallenge({ challengeUri, trackerUri, substrate, joine
 // Join by cloning the challenge's template into a fresh PUBLIC tracker that
 // carries the challenge's goal, so everyone competes on an identical metric and
 // the entries are scored on the leaderboard. Falls back to a bare tracker when
-// the challenge has no template.
+// the challenge has no template. One that fills itself in (D-57) is connected
+// to your own records from now, and the challenge's days so far are brought in.
 export async function joinChallengeByClone(challenge, displayName) {
   if (noAccount()) return null
   const v = challenge?.value || {}
   const substrate = v.substrate
   if (!substrate) return null
   const tpl = v.template || {}
+  const connection = templateConnection(v)
+  const library = spaceOf(challenge) ? libraryById(libraryOfConnection(connection)) : null
+  if (library) return joinWithLibrary(challenge, library, { connection, displayName })
   const record = { name: v.name || 'Challenge', visibility: 'public' }
   if (v.icon || tpl.icon) record.icon = v.icon || tpl.icon
   if (substrate !== 'project') {
@@ -6376,6 +6401,7 @@ export async function joinChallengeByClone(challenge, displayName) {
     record.startDate = nowIso()
   }
   if (v.goal && v.goal.type) record.goal = v.goal
+  if (connection) record.connection = { ...connection, connectedAt: nowIso() }
   // The clone lands wherever the challenge lives: a public challenge gets a
   // public tracker (so the AppView can score it), a group challenge gets one
   // inside the group space (so only members can).
@@ -6390,7 +6416,36 @@ export async function joinChallengeByClone(challenge, displayName) {
   // Backlink to the challenge as the copy source (parity with copyTracker).
   await updateTracker(tracker, { source: { uri: challenge.uri } })
   await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate, joinedVia: 'clone', displayName })
+  if (connection) countFromStart(tracker, v.startDate)
   return tracker
+}
+
+// Books or Films in a group (D-57): never kept in a space (D-31), so the new
+// tracker is an ordinary one of yours, Off your profile, which the group's
+// record names. It says nothing of the group: not the challenge's name, its
+// goal, its icon, nor where it was copied from.
+async function joinWithLibrary(challenge, library, { connection, displayName }) {
+  const { unit, scale = 0 } = challenge.value.template
+  const fields = { name: library.name, icon: GLYPH_EMOJI[library.glyph], visibility: 'unlisted', inputMethod: 'value', unit: unit || library.many, scale, connection: { ...connection, connectedAt: nowIso() } }
+  const tracker = await createTracker('number', fields, { free: challengeOwner(challenge.uri) !== did })
+  if (!tracker) return null
+  await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate: 'number', joinedVia: 'clone', displayName })
+  countFromStart(tracker, challenge.value.startDate)
+  return tracker
+}
+
+// What a challenge's new tracker counts for the days it has already run: an
+// import from its first day, else today's count alone. In the background, and
+// said only where it didn't come.
+function countFromStart(tracker, startDate) {
+  const from = String(startDate || '').slice(0, 10)
+  const past = /^\d{4}-\d{2}-\d{2}$/.test(from) && from < svc.todayLocalDate()
+  const first = past ? onceFree(tracker.uri, () => importPastFrom(tracker, from)) : refreshConnection(tracker)
+  Promise.resolve(first)
+    .catch(() => null)
+    .then((res) => {
+      if (past && !res?.ok && currentTracker(tracker.uri)) pushToast(`The days since it started didn’t come in. Bring them in from ${tracker.value.name}’s settings.`, 'error')
+    })
 }
 
 export async function leaveChallenge(challengeUri) {

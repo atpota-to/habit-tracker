@@ -16,8 +16,8 @@
 // the feeds' entries, sql/018 referrals, sql/032 follow and block edges, where an account that counts its
 // Bluesky follows and blocks here has them; those people get no follow
 // notification for it, which production's trackerapp_settle_graph would write;
-// sql/022 challenge leaderboard: number, time and list, as sql/025
-// re-creates it, a tracker of another dimension left out; sql/035 levels);
+// sql/036 challenge leaderboard, a tracker of another dimension left out;
+// sql/035 levels);
 // the named people's XP is their artboard level (their history
 // reaches back further than the fixture), everyone else's is the SQL's sum
 // over their indexed rows, Alex's included, which is the parity the app's
@@ -79,8 +79,15 @@ export const APPVIEW_PATH = '/__appview'
 export const APPVIEW_ANON_KEY = 'preview-harness-anon-key'
 
 const BY_NSID = new Map(COLLECTIONS.map((d) => [d.nsid, d]))
-/** The substrates sql/022's challenge leaderboard sums. */
-export const BOARD_SUBSTRATES = ['number', 'time', 'list']
+/** What sql/036's challenge leaderboard scores a challenge row by, or null for one it can't. */
+function boardMeasureOf(c) {
+  const g = c.goal || {}
+  if (c.substrate === 'project') return 'steps'
+  if (!['number', 'time', 'list', 'dataset'].includes(c.substrate)) return null
+  if (g.type === 'streak') return 'days'
+  if (c.substrate === 'dataset') return g.type !== 'reach' ? null : g.basis === 'count' ? 'rows' : g.basis === 'field' && g.aggregation === 'sum' ? 'column' : null
+  return g.type === 'reach' && g.aggregation === 'mean' && c.substrate === 'number' ? 'average' : 'total'
+}
 const NOTIFICATIONS = 'trackerapp_notifications'
 const INDEX_LAG_MS = 3000
 const MAX_ROWS = 1000 // Supabase's default db-max-rows
@@ -238,15 +245,16 @@ export function computeViews(tables, social) {
   const refCounts = groupCount(T('trackerapp_referral_records'), (r) => r.referrer_did)
   const referrals = [...refCounts].map(([did, n]) => ({ referrer_did: did, handle: handles.get(did) ?? null, referrals: n }))
 
-  // ---- trackerapp_challenge_leaderboard (sql/022, which sql/023 leaves
-  // alone, as sql/025 re-creates it): number, time (seconds sum like a
-  // number) and list, one participant per (challenge, DID); entries count regardless of the tracker's visibility
-  // (enrolment is the grant). sql/025's one change (D-25): a participant
-  // counts only when their tracker measures what the challenge measures,
-  // `t.dimension IS NOT DISTINCT FROM c.dimension` over the consumer's
-  // promoted columns (NULL on both sides for free text, time and list; an
-  // unindexed tracker reads NULL, so it passes a free-text challenge and
-  // waits on a measured one).
+  // ---- trackerapp_challenge_leaderboard (sql/036, over sql/025): number,
+  // time (seconds sum like a number) and list added up, an average, a form's
+  // rows or one of its columns, a project's steps done, and the days logged of
+  // any of them; one participant per (challenge, DID); entries count regardless
+  // of the tracker's visibility (enrolment is the grant). sql/025's one change
+  // (D-25): a participant counts only when their tracker measures what the
+  // challenge measures, `t.dimension IS NOT DISTINCT FROM c.dimension` over
+  // the consumer's promoted columns (NULL on both sides for free text, time
+  // and list; an unindexed tracker reads NULL, so it passes a free-text
+  // challenge and waits on a measured one).
   const challengeByUri = new Map(T('trackerapp_challenge_records').map((c) => [c.uri, c]))
   const trackerDim = new Map(trackers.map((t) => [t.uri, t.dimension ?? null]))
   const entriesByTracker = new Map()
@@ -263,35 +271,52 @@ export function computeViews(tables, social) {
     const was = newest.get(key)
     if (!was || (p.created_at ?? '') >= (was.created_at ?? '')) newest.set(key, p)
   }
-  const board = new Map()
+  const leaderboard = []
+  const trackerByUri = new Map(trackers.map((t) => [t.uri, t]))
   for (const p of newest.values()) {
     const c = challengeByUri.get(p.challenge_uri)
-    if (!c || !BOARD_SUBSTRATES.includes(c.substrate)) continue
+    const measure = c ? boardMeasureOf(c) : null
+    if (!measure) continue
     const allow = Array.isArray(c.allowlist) ? c.allowlist : null
     if (allow && allow.length && !allow.includes(p.did)) continue
     // sql/025: another dimension (or a measured tracker on a free-text
     // challenge, or the reverse) is left out.
     if ((trackerDim.get(p.tracker_uri) ?? null) !== (c.dimension ?? null)) continue
+    const tracker = trackerByUri.get(p.tracker_uri)
+    const put = (total, days) =>
+      leaderboard.push({
+        challenge_uri: p.challenge_uri,
+        participant_did: p.did,
+        participant_handle: p.handle,
+        total,
+        rank_by: measure === 'days' ? 'days_logged' : 'total',
+        days_logged: days,
+        score: measure === 'days' ? days : total,
+        measure,
+      })
+    if (measure === 'steps') {
+      if (!tracker || tracker.did !== p.did) continue
+      put((tracker.record?.milestones || []).filter((m) => m?.done === true && !m.trackerUri).length, 0)
+      continue
+    }
+    // One column added up: the tracker's own has to be there, public still, and mean the same.
+    if (measure === 'column') {
+      const key = c.goal.key
+      const mine = (tracker?.record?.fields || []).find((f) => f?.key === key)
+      const theirs = (c.template?.fields || []).find((f) => f?.key === key)
+      const same = (k, d = '') => String(mine[k] ?? d).trim().toLowerCase() === String(theirs[k] ?? d).trim().toLowerCase()
+      if (!mine || mine.visibility === 'private') continue
+      if (theirs && !(same('type', 'number') && same('dimension') && same('unit') && same('scale', '0'))) continue
+    }
     const from = dateOnly(c.start_date)
     const to = dateOnly(c.end_date)
     const es = (entriesByTracker.get(p.tracker_uri) || []).filter((e) => e.did === p.did && (!from || e.entry_date >= from) && (!to || e.entry_date <= to))
     if (!es.length) continue // an inner join: no entries, no row
-    const key = `${p.challenge_uri}|${p.did}`
-    const row = board.get(key) || {
-      challenge_uri: p.challenge_uri,
-      participant_did: p.did,
-      participant_handle: p.handle,
-      total: null,
-      days: new Set(),
-      rank_by: c.goal?.type === 'streak' ? 'days_logged' : 'total',
-    }
-    for (const e of es) {
-      if (e.value != null) row.total = (row.total || 0) + Number(e.value)
-      row.days.add(e.entry_date)
-    }
-    board.set(key, row)
+    const figure = measure === 'column' ? (e) => (Array.isArray(e.fields) ? e.fields : []).find((f) => f?.key === c.goal.key)?.value : (e) => e.value
+    const figures = es.map(figure).filter((n) => n != null).map(Number)
+    const sum = figures.length ? figures.reduce((n, x) => n + x, 0) : null
+    put(measure === 'rows' ? es.length : measure === 'average' && sum != null ? sum / figures.length : sum, new Set(es.map((e) => e.entry_date)).size)
   }
-  const leaderboard = [...board.values()].map(({ days, ...r }) => ({ ...r, days_logged: days.size, score: r.rank_by === 'days_logged' ? days.size : r.total }))
 
   // ---- trackerapp_levels (sql/035: a day's first four trackers 20, 10, 6 and 4,
   // an app's worth half; a week with four days; the first three steps of a day;
@@ -462,7 +487,7 @@ export const VIEW_COLUMNS = {
   trackerapp_referrals: ['referrer_did', 'handle', 'referrals'],
   // sql/022_time_substrate.sql (a materialized view; sql/025_units.sql
   // re-creates it with `score`, the measure it ranks by)
-  trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by', 'score'],
+  trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by', 'score', 'measure'],
   // sql/023_game_substrate.sql
   trackerapp_levels: ['did', 'handle', 'manual_entries', 'auto_entries', 'active_days', 'milestones', 'trackers', 'folders', 'challenges_created', 'challenges_joined', 'follows', 'likes', 'equipped_badge', 'xp', 'referrals', 'full_weeks', 'reached'],
   // sql/032_bluesky_graph.sql

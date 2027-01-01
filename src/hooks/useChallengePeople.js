@@ -2,7 +2,7 @@
 // from the AppView (AV): an exact count of its participant records
 // (services/challengeService.js#countChallengePeople, which owns the dark
 // state; a challenge's page begins it with its record), the figure D14's head prints ("Public challenge · 214 people")
-// before anyone has logged inside the window, when the board (sql/022 counts
+// before anyone has logged inside the window, when the board (sql/036 counts
 // only people with entries in it) is still empty.
 //
 //   const { count, answered, failed, retry } = useChallengePeople(challenge, { enabled })

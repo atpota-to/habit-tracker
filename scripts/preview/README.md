@@ -369,7 +369,11 @@ accessibility tree).
 --stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
                      configured (no subscription), supporter (an active one), appstore
                      (an active one through the App Store only), appstore-ending (that one
-                     cancelled, not over yet), patreon or ended (over ten days ago)
+                     cancelled, not over yet), patreon or ended (over ten days ago); and who
+                     doesn't pay (D-55): anisota (an Anisota member), granted (given by an
+                     admin) or anisota-ended (a membership over ten days ago)
+--access <mode>      an admin's list of people with full access (D-55): list, alone (the only
+                     admin, and nobody through Anisota), denied or fail; brings --stripe granted
 --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers
                      and custom boards (5/1, 5, -/1); brings --stripe configured
 --prices <set>       what the plans cost in that answer (D-47): usd ($5, $50; the default with
@@ -539,6 +543,9 @@ history:Mira/Run  log:Mira/Run  settings:Mira/Run[/<section>]   its sub-pages (s
 person:Rowan[/<tab>]         anyone named in the social fixture, the group members too
                              (and blocked-one, blocked-two: the profile with the blocked banner,
                              shot as profile-blocked-one, profile-blocked-two)
+person:Greta                 someone on Bluesky who has never used the app (D-56): her repo
+                             holds nothing of it, so her profile says she isn't here yet
+                             (profile-greta; signed out too, with --logged-out)
 challenge:"100 km in November"   a challenge someone else made (Alex's resolve as above)
 challenge-link:"100 km in November"   its record permalink
 ```
@@ -567,7 +574,7 @@ starts `space-`), and `--spaces off` adds `-spaces-off`
 without it), so a signed-out run with a variant needs its own `--out`. The
 run-wide flags add theirs, in this
 order: `-social`, `-appview-<mode>`, `-pds-<mode>[-<who>]`, `-unread`, `-referral`, `-referrals-<n>`,
-`-stripe-<mode>`, `-bsky-profile`, `-pictures`, `-offline`, `-cold` (alone) or
+`-stripe-<mode>`, `-access-<mode>`, `-bsky-profile`, `-pictures`, `-offline`, `-cold` (alone) or
 `-first-load-<mode>[-warm]` (`-warm` with `--no-cold`), `-fail-writes-<kind>[-<collection>]`,
 `-report-<mode>`, `-share-<tracker>[-<trigger>]` (`friends-social-phone-light.png`, `settings-stripe-supporter-phone-light.png`,
 `friends-social-fail-writes-4xx-app-bsky-feed-post-phone-light.png`, `home-first-load-fail-phone-light.png`).
@@ -1294,7 +1301,7 @@ its 4 seconds and then presses the card's label, as `--click "A workout"`
 and `--click Run` do. After a `--type` the harness waits two frames, so what
 the typing shows (the offer) is in the shot.
 
-## `--stripe <off|configured|supporter|appstore|appstore-ending|patreon|ended>`
+## `--stripe <off|configured|supporter|appstore|appstore-ending|patreon|ended|anisota|granted|anisota-ended>`
 
 What `/api/stripe/status` says (without the flag it answers an empty success,
 which the app reads as "unknown", as before): `off` (Stripe isn't set up: the
@@ -1303,7 +1310,8 @@ Support row goes), `configured` (no subscription: a button for each plan),
 active yearly one bought in the iOS app and none through Stripe: no Manage,
 the line that says it is changed in the Apple Account's settings),
 `appstore-ending` (that one cancelled, with weeks left), `patreon` and
-`ended` (a monthly one over ten days ago, inside the 30 days). Each
+`ended` (a monthly one over ten days ago, inside the 30 days). `anisota`,
+`granted` and `anisota-ended` are the people who don't pay (D-55). Each
 answers `billing` as the server does, which Delete account's page reads
 (without the flag that page says what it says when it can't tell). Checkout and the
 billing portal are form POSTs; the fake BFF answers them 204, so the page
@@ -1313,6 +1321,20 @@ stays put, and `--verbose` prints the Stripe URL it would have opened.
 node scripts/preview/shoot.mjs --stripe supporter /settings --full
 node scripts/preview/shoot.mjs --stripe appstore /settings --click "Support the app" --tag sheet
 node scripts/preview/shoot.mjs --stripe configured --verbose /settings --click "Support the app" --click 'Support for $50 a year 2 months free' --tag checkout
+```
+
+## `--access <list|alone|denied|fail>`
+
+The account is an admin of People with full access (D-55): Settings has the
+row, and `/settings/access` answers a list (`list`: two admins, two people and
+one whose profile can't be found), only Alex with nobody through Anisota
+(`alone`), not an admin after all (`denied`) or nothing (`fail`). A change is
+kept for the run, by the server's rules.
+
+```
+node scripts/preview/shoot.mjs --social --access list /settings/access --click "Jonas Berg" --tag person
+node scripts/preview/shoot.mjs --social --access list /settings/access --click "Add people" --click "Who to add" --type row --press Enter --click "Add" --tag added
+node scripts/preview/shoot.mjs --social --access alone /settings/access --click "re:Alex Rivera" --tag last-admin
 ```
 
 ## `--limits <trackers>[/<boards>]`
@@ -1947,7 +1969,8 @@ states the artboards draw; comma-separate to combine.
 | `only:<names>` | the account keeps only the trackers named, joined by `+` (`only:Books`, `only:Posts+Kitchen reno`), with their entries. Everything else that hangs off a tracker goes, as under `no-trackers` (folders, boards, challenges, joins, occurrences, the clock), and each check-in keeps only the ones left, so one that asked only the others is there and asks nothing. The name is the tracker's, as another variant may add it (`library,only:Books`, `connected,only:Posts`); one the account doesn't have is refused, with the names it has | Home with trackers and none to log day by day (spec §10.57): Your trackers over "Nothing to log each day yet" |
 | `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line is the same either way) |
 | `metrics` | metrics on three trackers (P8.2, D-26), each a `#metric` in the record after its `goal`: **Run** "This month" (the amount, total, this month: 47.6 km) and "Longest day" (the amount, most, all time, at least 10 km: `targetValue` 100 at Run's scale 1; 10.0 km, met); **Strength** "This week’s volume" (its volume total, this week: 6,625 kg) and "Heaviest" (the weight column, most, all time: 107.5 kg); **Reading** "Fiction this week" (time in the Fiction category, this week: 2h 37m). Plus **Ride**, a dataset (`slate`, 🚴, in no check-in, folder, board or challenge) written in base units: a Distance column measuring distance (metres at scale 3) and a Moving time duration column in whole minutes, 2 to 4 rides a week on different days over the five weeks to today (16 rows, 12 to 48 km at 18 to 27 km/h, none after `now`), with four metrics: "This week’s distance" (at least 60 km, `targetValue` 60000000: 57.50 km, the bar nearly full), "Longest ride" (44.30 km), "Speed" (a ratio, distance over moving time, all time, at least 25 km/h: 6944444, m/s × 10^6; 22.5 km/h) and "Pace" (moving time over distance, this month, at most 2:30 /km: 150000, s/m × 10^6; 2:35 /km, an at-most draws no bar). Four makes Ride's list row fold "and 1 more". Reach it with `--variant metrics detail:Ride` and `settings:Ride/metrics` (named `tracker-ride-metrics`, `tracker-ride-edit-metrics-metrics`). With `measured` too the metric targets convert as the goal does (Longest day 100 → 10000000; a column's target by that column's factor, a total's by the unit's size alone, a count never; Ride is already in base) and with `--units imperial` read in miles, mph and /mi; with `legacy-extra` the running clock on Reading counts toward Fiction this week. With `--social` Mira's Run carries two (see `--social`), with `--spaces` Alex's and Rowan's Crew km one each (see `--spaces`). XP 2890 (Ride adds 20) | P8.2 |
-| `bluesky` | the account counts its Bluesky follows and blocks here (`preferences.bskyGraph`, D-36). Needs `--social` to have any: Priya and Ben, whom it follows on Bluesky, are in Following; it blocks Tomas on Bluesky; and one of each isn't here. With `first-run` it is not on yet, and the profile step offers it. `--appview empty` is a server that can't count them, which is offered nowhere | P13.2 |
+| `bluesky` | the account counts its Bluesky follows and blocks here (`preferences.bskyGraph`, D-36). Needs `--social` to have any: Priya and Ben, whom it follows on Bluesky, are in Following; it blocks Tomas on Bluesky; and one of each isn't here (the follow is of Greta, `person:Greta`). With `first-run` it is not on yet, and the profile step offers it. `--appview empty` is a server that can't count them, which is offered nowhere | P13.2 |
+| `no-follows` | the account follows nobody here (no `app.ethogram.follow`), and with `--social` nobody on Bluesky but Greta, who isn't here. Friends' Following feed has nobody in it, says "The account you follow on Bluesky isn’t here yet." and offers Follow them as they join; with `bluesky` too the setting is already on | P29.1: Friends with nobody followed (D-56) |
 | `areas` | Body, an area (P8.4, D-27), also holds **Resting pulse**, the personal space's tracker, after Weight. The public folder can't name it (the leak rule), so Body's whole order is its **private part**, an `app.ethogram.folderPart` with Body's rkey in the personal space (`fixture.mjs#areaParts`; see `--spaces`). No public record changes. With `--spaces` the part is served and the snapshot holds it (`folderParts`, the owner's cold paint); with `--spaces off` only the snapshot holds it (read on an earlier session) and no space is served, so the area page shows Body's public members and says its private trackers aren't available here; with neither the variant changes nothing. A no-op where there is no Body (`first-run`, `no-trackers`). Reach it with `--spaces --variant areas area:Body` (`folder-body-areas-with-spaces`). Combines with the rest (`areas,private-fields`) | P8.4 |
 | `private-fields` | brings `metrics` (P8.3, D-26), and needs `--spaces` (or `--spaces off`). **Ride** gains **Heart rate** (number, bpm, `visibility: 'private'`: its values never in a public entry, each row's private part a `…entryPart` in the personal space with the entry's rkey; see `--spaces`) and **Calories** (number, kcal, `'unlisted'`: in the entries, off the broadcast surfaces), and two metrics after its four: "Average heart rate" (Heart rate, the mean, this week: reads a private column) and "Calories this week" (Calories, total, this week: reads an off-your-profile one). Nothing is logged on Ride today, and it joins the **evening** check-in last (seven to ask; `evening:6` leaves its workout card to do, `evening:done` answers it at 21:14: 18.40 km, 47 min, Heart rate 136 in its part, Calories 410). **Strength** gains **RPE** (number, `'unlisted'`) with a value on every row (Squat 8, Bench 7, Row 7, Deadlift 9, Press 8, Chin-up 8). **Easy rides** (`challenge:"Easy rides"`), a public challenge of Alex's that Ride joined, reads Heart rate (`goal`: reach, `basis` field `hr`, the mean at most 140; its template Ride's columns without their visibility), so Ride has stopped counting there. The snapshot holds the parts (`entryParts`) and Ride's rows joined with them in the store's shape; `--spaces off` holds none. With `--social` Mira has **Swim** (see `--social`) | P8.3 |
 | `measured` | Run and Weight measure (`dimension` distance, metres at scale 3; mass, grams at scale 1), Strength's weight column and its volume rollup measure mass, and Autumn kilometres' template distance (no `unitOverride` anywhere), with every figure converted to base units: entries (Saturday's 6.1 km is 6100000, today's 71.4 kg 714000, Thursday's 80 kg squat 800000), picks (5000000, 10000000), the goal (20000000). Names, descriptions, notes and pick labels ("5 km") stay as written. After every other variant's builder, so `evening:*`, `depth` and the rest convert too. With `--social` the people's runs, Cycling, Night walks, the crowd's copies and the km challenges too; with `--spaces` Crew km. XP stays 4160 | P8.1, with `--units` |
@@ -1956,6 +1979,7 @@ states the artboards draw; comma-separate to combine.
 | `pace` | goals with a date to reach them by (P9.2 and P9.3, D-30), each with `startDate` and `checkpoints`. **Books** (number · value, `books`, scale 0, `mustard`, public): 24 in all by 70 days from `--now` (27 Dec at the artboards' moment), started 120 days back; checkpoints 8 (60 days ago), 12 "Halfway" (20 days ago) and 18 (30 days ahead); 15 books, one every eight days from 115 days ago, so its head reads "9 books to go, on pace for 27 Dec." with the bar's mark, Pace (To get there; At this rate left out, as its 23 would disagree) and Checkpoints (Reached, Reached, "3 books to go"). **Sketchbook** (list · note, `plum`, off your profile): 40 notes by 40 days from `--now`, started 30 days back; checkpoints 10 (15 days ago) and 20 "Half the book" (10 days ahead); 8 notes, so Pace's meta reads "8 of 40 notes", its line "4 notes behind the pace for 27 Nov." (the line bent through the 6 it had on the missed checkpoint's day) and the first checkpoint "Missed by 6 notes". Both are asked last in the evening check-in (Books' card: "15 of 24 books, on pace"), and Trackers' rows say their pace ("15 of 24 books · on pace"). **Films** (number · value, `films`, `slate`, public): 12 counting from its start (`countFrom: 'start'`) 100 days back, by 10 days ago, a checkpoint 6 (55 days ago); 9 since the start and 4 before it, so its head reads "Since 10 Jul", "9 of 12 films", "3 films to go, past 8 Oct.", and Pace offers Start again ("Started again, it would run from 9 Oct to 7 Jan 2027."). **Autumn kilometres** counts up to a target (1000 at scale 1, 100 km), so the challenge's page says its pace under your figure ("… gets you there.") and Home's card "Behind the pace, 3.7 km a day reaches 100 km.". Books and Films carry `reached` for the checkpoints they passed (D-46), so Achievements counts them. None is in a folder or a board. Reach them with `detail:Books`, `detail:Sketchbook`, `detail:Films`, `settings:Books/goal` (named `tracker-books-pace`…) and `checkin:evening` | P9.2, P9.3 |
 | `library` | Books and Films (P10, D-31), their records in Alex's repo as Bookhive and Popfeed write them. A Bookhive shelf (`buzz.bookhive.book`, `hiveId`s `bk_preview0001` on): Reading Piranesi (page 120 of 272) and The Left Hand of Darkness (started 3 days ago), three Want to read, six Finished (five this year, the newest 11 days back, with stars and one review) and Infinite Jest, Didn’t finish. A Popfeed diary: nine films over three months (`social.popfeed.feed.log` with `experiencedOn`), eight with stars and a review record (two in words), three rewatches, the Watched Movies list and an item for each, and a Movie Watchlist of three (Tokyo Story, Stalker, Close-Up). **Books** (kraft) and **Films** (plum), public, count them by the library's own connection with history brought in, and their entries are what the sync writes (so a read changes nothing): "This year", "5 books", "1 this month." and "9 films", "3 this month." at the harness's default `--now`. Reach them with `detail:Books`, `detail:Films`, `settings:Books` (named `tracker-books-library`, `tracker-films-library`…); the sheets with `--click "Add a book"` or `--click "Log a film"` (`sel:input[type=search]`, then `--type`), a row by its title (`sel:[role=dialog] button:has-text("Tokyo Story")` inside the sheet, since the page's own rows share the name). Bookhive's search (`/xrpc/buzz.bookhive.searchBooks`) and Wikidata's SPARQL are answered by fakes in `shoot.mjs` (`FAKE_BOOKS`, `FAKE_FILMS`), covers by `pictures.mjs` at the addresses the catalogue's own have (any other is a problem); `--writes` shows what a save sends. Not with `pace`, whose Books and Films share the names | P10 |
 | `colours` | Seven of the artboards' trackers in a colour of Alex's own (D-37), a hex in `color`: Water `#12A594`, Run `#C2267A` and Reading `#3E63DD` (drawn as picked, white words on them), Stretch `#FF66AA` (drawn a little lighter, ink words), Mood `#F7E36B` (pale: it wears a ring), Strength `#15161A` (near black) and Garden log `#EAF4EC` (near white), the two whose tint is held off the page. Kitchen reno has no emoji of its own, so it wears a project's. Nothing else changes: the trackers keep their rkeys, so its shots pair with the default's (`trackers-colours-…`, `tracker-mood-colours-…`). Shoot it in both themes: the roles are derived per theme (`src/utils/customColor.js`) | D-37 |
+| `tiles` | The board’s tiles as Alex has picked them (D-58), the tracker’s own `tile` field: Run and Stretch `calendar`, Water, Reading and Garden log `week`, Mood, Strength and Weight `year`, Meditate `figure`, Kitchen reno `progress`; with `pace` its Books `year`, Films `week` and Sketchbook `progress` too. Every picture at least once, on a tracker that doesn’t start with it. Nothing else changes, so its shots pair with the default’s (`trackers-board-tiles-…`) | D-58 |
 
 `no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
 `legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards`, `metrics`,
@@ -1989,6 +2013,11 @@ node scripts/preview/shoot.mjs / --variant evening:done --now 2026-10-18T21:14 -
 node scripts/preview/shoot.mjs / --variant first-run --theme both
 node scripts/preview/shoot.mjs --social --variant first-run,bluesky / --click Running --click Next   # Bluesky's follows and blocks offered
 node scripts/preview/shoot.mjs --social --variant bluesky /settings --click "Bluesky follows and blocks" --tag sheet
+node scripts/preview/shoot.mjs --social --variant connected /friends --size both --theme both   # D-56: four you follow on Bluesky are here; See all 4, Follow all
+node scripts/preview/shoot.mjs --social --variant connected /friends --size phone --click "You follow them on Bluesky" --tag sheet
+node scripts/preview/shoot.mjs --social --variant connected /friends --size desktop --click "Follow all" --writes --tag on   # one write: preferences
+node scripts/preview/shoot.mjs --social --variant no-follows /friends --size both --theme both   # nobody followed, and nobody you follow on Bluesky here
+node scripts/preview/shoot.mjs --social person:Greta --size both --theme both   # a profile that isn't here yet (add --logged-out for a visitor's)
 node scripts/preview/shoot.mjs --variant first-run,other-apps / --size both --theme both   # From your other apps, above the ideas
 node scripts/preview/shoot.mjs --variant first-run,other-apps / --click "Songs played" --click Books --click Next --click Next --click Done --writes   # the trackers and their past days
 node scripts/preview/shoot.mjs --variant other-apps "/trackers/new/details?kind=auto" --click "Show 2 more" --click "Links saved"   # New tracker's rows, one pressed

@@ -6,7 +6,8 @@
 // streak only when shown) and src/utils/friendsGroups.js (the challenge
 // list's order and figures), src/utils/friendsOccurrences.js (reading other
 // people's check-ins off their PDS, so their cards name them),
-// src/utils/friendsBluesky.js (DD5's "You follow them on Bluesky"), the
+// src/utils/friendsBluesky.js (DD5's "You follow them on Bluesky"; D-56: who
+// of them is here, Follow all's words, a profile that isn't here yet), the
 // profile tabs utils/permalinks.js routes, and the notification titles'
 // names. Uses the preview fixture
 // (scripts/preview/fixture.mjs) at the artboards' moment, Sunday 18 October
@@ -862,6 +863,87 @@ check('"You follow them on Bluesky": app users you don\'t follow here, the most 
     ['Ben Ortiz', 'Tracks guitar practice'],
   ])
   eq(B.blueskySuggestions({ follows, trackersByDid: new Map(), viewerDid: 'did:me' }), [], 'nobody shown to use the app: no card')
+})
+
+check('Friends and Bluesky (D-56): who is here and who is left to follow, never a guess', () => {
+  const read = { follows: ['did:a', 'did:b', 'did:c', 'did:a', 'did:me', 'did:blocked', 'did:gone'], blocks: [], here: ['did:a', 'did:b', 'did:blocked', 'did:me'] }
+  const ask = (over = {}) => B.blueskyHere({ read, settings: { follows: false }, following: new Set(['did:b']), blocked: new Set(['did:blocked']), viewerDid: 'did:me', ...over })
+  // Five followed there (once each, never you), two of them here and not
+  // blocked, one of those not followed here yet.
+  eq(ask(), { total: 5, here: 2, dids: ['did:a'], on: false })
+  eq(ask({ settings: { follows: true } }).on, true, 'your Bluesky follows count here')
+  eq(ask({ following: new Set() }).dids, ['did:a', 'did:b'], 'in your follow order')
+  eq(ask({ read: { follows: ['did:x', 'did:y'], here: [] } }), { total: 2, here: 0, dids: [], on: false }, 'nobody here: said, with how many')
+  // Nothing can be said: the lists unread, who is here unknown, nobody followed.
+  eq([ask({ read: null }), ask({ read: { follows: ['did:a'], here: null } }), ask({ read: { follows: [], here: [] } }), ask({ read: { follows: ['did:me'], here: ['did:me'] } })], [null, null, null, null])
+
+  // Someone the AppView says is here is listed even with no public tracker, after those with some.
+  const follows = [
+    { did: 'did:quiet', handle: 'quiet.bsky.social', displayName: 'Quiet One' },
+    { did: 'did:ben', handle: 'ben.bsky.social', displayName: 'Ben Ortiz' },
+    { did: 'did:away', handle: 'away.bsky.social' },
+  ]
+  const trackersByDid = new Map([['did:ben', [{ name: 'Guitar practice' }]]])
+  eq(
+    B.blueskySuggestions({ follows, trackersByDid, here: new Set(['did:quiet', 'did:ben']), max: B.LIST_MAX }).map((p) => [p.did, p.line]),
+    [
+      ['did:ben', 'Tracks guitar practice'],
+      ['did:quiet', ''],
+    ],
+  )
+  eq(B.blueskySuggestions({ follows, trackersByDid }).map((p) => p.did), ['did:ben'], 'without it, only by a public tracker, as before')
+  ok(B.SUGGEST_MAX === 3 && B.LIST_MAX === 100)
+})
+
+check('Friends and Bluesky (D-56): the words', () => {
+  const priya = { displayName: 'Priya Nair' }
+  const ben = { displayName: 'Ben Ortiz', handle: 'ben.bsky.social' }
+  eq(B.namesLine([priya]), 'Priya Nair')
+  eq(B.namesLine([priya, ben]), 'Priya Nair and Ben Ortiz')
+  eq(B.namesLine([priya, ben, { displayName: 'Ana Ruiz' }], 7), 'Priya Nair, Ben Ortiz and 5 more')
+  eq(B.namesLine([priya], 4), 'Priya Nair and 3 more')
+  eq(B.namesLine([{ handle: 'quiet.bsky.social' }, priya]), '@quiet.bsky.social and Priya Nair', 'a handle where there is no name')
+  eq([B.namesLine([]), B.namesLine([{}], 3)], ['', ''], 'nothing until a name is known')
+  eq([B.seeAllLabel(7), B.moreLine(23), B.moreLine(0)], ['See all 7', 'And 23 more.', ''])
+  eq([B.noneHereLine(1), B.noneHereLine(42)], ['The account you follow on Bluesky isn’t here yet.', 'None of the 42 accounts you follow on Bluesky are here yet.'])
+  // The switch as a button: four states, each read out beginning with what is seen.
+  const states = [B.followAllWords(), B.followAllWords({ on: true }), B.followAllWords({ none: true }), B.followAllWords({ on: true, none: true })]
+  eq(states.map((w) => w.label), ['Follow all', 'Following all', 'Follow them as they join', 'Following as they join'])
+  for (const w of states) ok(w.name.startsWith(w.label), `"${w.name}" begins with its label`)
+  eq(B.BLUESKY_TITLE, 'You follow them on Bluesky')
+
+  // Someone who isn't here: only on their own host's word, and only with nothing of theirs found.
+  eq(B.notHere({ here: false }), true)
+  eq([B.notHere({ here: null }), B.notHere({ here: true }), B.notHere({}), B.notHere()], [false, false, false, false], 'no answer is never a no')
+  eq([B.notHere({ here: false, trackers: 1 }), B.notHere({ here: false, checkins: 2 }), B.notHere({ here: false, custom: true })], [false, false, false], 'anything of theirs found: here')
+  eq(B.notHereWords({ who: 'Greta', app: 'Ethogram' }), { title: 'Greta isn’t on Ethogram yet', text: 'Follow them now, and their check-ins show in Following once they start.', invite: 'Invite them' })
+  eq(B.notHereWords({ who: '@greta.test', app: 'Ethogram', signedOut: true }).title, '@greta.test isn’t on Ethogram yet')
+  eq(B.notHereWords({ app: 'Ethogram', signedOut: true }), { title: 'This account isn’t on Ethogram yet', text: 'What they track in public shows here once they start.', invite: 'Invite them' }, 'a visitor is told nothing about following')
+
+  // Spec §7: plain words, no dash, the network never by its protocol's name.
+  const said = [
+    B.BLUESKY_TITLE,
+    B.FOLLOW_ALL_NOTE,
+    B.FOLLOWING_ALL,
+    B.STOPPED_ALL,
+    B.noneHereLine(1),
+    B.noneHereLine(9),
+    B.moreLine(4),
+    ...states.flatMap((w) => [w.label, w.name]),
+    ...Object.values(B.notHereWords({ who: 'Greta', app: 'Ethogram' })),
+    ...Object.values(B.notHereWords({ app: 'Ethogram', signedOut: true })),
+  ]
+  for (const w of said) ok(!/[—–]|atproto|AT Protocol|\bPDS\b|'/.test(w), `plain words: ${w}`)
+})
+
+check('Friends and Bluesky (D-56): Follow all is the setting, never a write of a follow', () => {
+  const src = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
+  const followAll = src('src/screens/friends/followAll.js')
+  ok(/setBskyGraph\(\{ follows: !!on, blocks \}/.test(followAll), 'it saves the setting, your blocks as they were')
+  ok(!/followUser|app\.bsky|putRecord|createRecord/.test(followAll), 'and writes no follow, here or on Bluesky')
+  // A profile says "isn't here yet" only through the model, on their host's word.
+  ok(/notHere\(\{ here: p\.here,/.test(src('src/screens/profile/Profile.jsx')), 'the profile asks the model')
+  ok(/loadAccountHere\(did\)/.test(src('src/hooks/useUserProfile.js')), 'and the hook their own host')
 })
 
 // ---------------------------------------------------------------- names and tabs

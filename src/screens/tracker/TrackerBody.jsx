@@ -40,6 +40,7 @@ import {
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { setGoal, trackerByUri, useCheckinConfig, useClock, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
+import { useBooksUnderWay } from '../../state/libraryStore.js'
 import { CHECKINS_PATH, checkinSetupPath, trackerSettingsPath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useReader } from '../../hooks/useReader.js'
@@ -106,7 +107,7 @@ export function TrackerFigure({ tracker, entries, now, ctx, liveSeconds }) {
           {h.unit && <span className={s.figUnit}>{h.unit}</span>}
         </span>
       )}
-      {h.progress && <ProgressBar value={h.progress.value} max={h.progress.max} mark={h.progress.mark} />}
+      {h.progress && <ProgressBar value={h.progress.value} max={h.progress.max} mark={h.progress.mark} partial={h.progress.partial} />}
       {h.note && <span className={s.figNote}>{h.note}</span>}
     </div>
   )
@@ -432,7 +433,9 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
   const { running } = useClock()
   const entries = store.entriesByTracker[tracker.uri] || []
   const partsState = usePartsState()
-  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
+  // The inspector's figure shows the books being read too (P10.4), from your shelf when it has been read.
+  const underWay = useBooksUnderWay(compact && editable ? tracker : null, { load: false })
+  const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState, underWay }
   const substrate = substrateOf(tracker)
   const workout = isWorkout(tracker)
   const library = !!libraryOf(tracker)

@@ -43,7 +43,7 @@ Trackers · Friends · You), specified in `docs/design/`:
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-59, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's and D-59's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's and D-59's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -104,7 +104,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10; `palette/`
     Search and commands and the Keyboard shortcuts sheet, P24), and `shared/` for what several draw
-    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `OrderList`, a
+    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `TilePicture`, `OrderList`, a
     list while its order is changed, `rowAction`, a tracker's row button built
     once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
@@ -156,6 +156,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   reminders), `api/moderation/report.js` (private reports) and
   `api/moderation/review.js` (a moderator's queue and actions, D-59), `api/stripe/*`
   and `api/appstore/*` (supporters through Stripe and the App Store),
+  `api/admin/access.js` (who has full access without paying, for an admin; D-55),
   `api/account/delete.js` (Delete account), `api/account/terms.js` and
   `api/account/email.js` (accepting the terms, the account's email choices),
   `api/email/*` (sending through Resend), `api/groups/*` (Atmosphere
@@ -214,7 +215,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   032's `trackerapp_account_dids` again: after any re-run of `028`, `031` or
   `032`, run `034` again). `032` is Bluesky follows and blocks, `033` the view the
   feeds read (one that adds a column to the entry table makes it again), `035`
-  the levels view under D-46's scoring, `038` what moderators hid (D-59,
+  the levels view under D-46's scoring, `036` the public challenge board for every
+  kind of challenge (D-57), `037` full access without paying
+  (D-55; it makes 027's `trackerapp_supporters` and 028's
+  `trackerapp_delete_account` again: after any re-run of `027_supporters_apple` or
+  `028`, run `037` again), `038` what moderators hid (D-59,
   Status "Moderation": a private table, the read rules of sixteen index tables
   and the feeds' views made again, five new views, the challenge leaderboard
   closed to the app's key, and the schema `trackerapp_private`, which must
@@ -229,7 +234,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `icons/` (`render-icons.mjs`, and `lib.mjs`: the
   tokens read from `tokens.css`, an SVG drawn to a PNG); `brand/`
   (`render-brand.mjs`, `banners.mjs`);
-  `design/` (`check-tokens.mjs`, `check-selectors.mjs`, `check-controls.mjs`,
+  `design/` (`check-tokens.mjs`, `check-selectors.mjs`, `check-field-zoom.mjs`, `check-controls.mjs`,
   `shoot-gallery.mjs`,
   `shoot-artboards.mjs`); `preview/`, the headless harness (`shoot.mjs` boots the
   app against a fake BFF and PDS with the artboards' sample account, `fixture.mjs`;
@@ -299,7 +304,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-trackers`, `check-tracker-form`, `check-tracker-models` (also the
   store bundled for a workout's clone, Duplicate, create and its `entryMode`
   lock, and a workout's XP; a workout's routes setting through create,
-  update, Duplicate, Track this too and a clone), `check-goal-pace` (pace
+  update, Duplicate, Track this too and a clone; picking how a tile is drawn),
+  `check-tile-views` (`utils/tileViews.js`: which goals start as their
+  progress, its figures against the page's head, what each kind of tracker
+  offers and draws, a pick that can't be drawn, the lexicons' words),
+  `check-goal-pace` (pace
   toward a goal: which goals take a date, the plan, behind and At this
   rate, the rate words, checkpoints (missed, undated goals, their marks),
   counting from the start, Start again, the head and the page's sections,
@@ -320,6 +329,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   gate's calls and limit, the backend's copy, the Caddyfile's and
   `env.example`'s lists), `check-groups` (its dates are en-GB's; a challenge's window inside one
   month runs again in processes started in en-US, ja-JP and fa-IR),
+  `check-challenge-board` (the public board, `sql/036` in PGlite, against the
+  app's own figures for every kind of challenge; says when it is skipped),
   `check-spaces` (also the space declarations' parity with
   `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
   to end, a form row's part and an area's folder part both; also an import's
@@ -411,7 +422,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   line, who is shown the card and who the row, the words of a supporter
   badge's sheet, "no ads" never up front or among what support gives, the
   privacy policy still making the promise; the service and the hook keeping
-  the prices through a failed read; the harness's `--prices`); trackers
+  the prices through a failed read; the harness's `--prices`); people with full
+  access `check-full-access` (`utils/fullAccess.js`, D-55: what an answer reads
+  as, the order, the only admin, the words; what the Support sheet, its row, your
+  badge and the limits say to someone who doesn't pay; the service and the hook
+  over a fake backend, a failed read never an empty list; the row an admin's and
+  Settings' alone); trackers
   suggested from the account's
   other apps `check-app-suggestions` (`utils/appSuggestions.js`: the
   catalogue, a suggestion by the dates inside the records, teal.fm's two
@@ -468,6 +484,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-selectors.mjs`
   (no `:has()` rule whose last part names nothing, which restyles the whole page
   at nearly every tap: put the state on the element as a class),
+  `scripts/design/check-field-zoom.mjs` (no field under 16px on a phone,
+  where iOS Safari would zoom the page in when it takes focus, spec §8: every
+  `<input>`, `<textarea>` and `<select>` and the rules that size it; run it
+  after adding a field or changing one's size),
   `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery; a sheet's fill under a
   simulated iOS keyboard) and `cd backend && npm run check`
@@ -476,7 +496,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-refresh-lock`, when a token read takes the account's lock, over the real
   OAuth library; `check-session`, `/oauth/session`'s reads and the preflight's
   two hours; `check-skip-build`, when Vercel may skip a push;
-  `check-appstore`, App Store supporters; `check-account-delete` and
+  `check-appstore`, App Store supporters; `check-access`, full access without
+  paying, `sql/037` run for real; `check-account-delete` and
   `check-account-sql`, Delete account; `check-account-terms`, accepting
   the terms, the `ENABLE_EMAIL` switch and its ladder, the address kept at
   sign-in and `withheld`; `check-moderation`, a moderator's endpoint over
@@ -492,7 +513,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   its screen key (with a `--variant` that adds records, every row with it;
   `first-run`, `no-trackers` and `no-checkins` are refused). Shortcuts look
   records up (`detail:Run`, `detail:Ride`, `settings:Run/goal`,
-  `checkin:evening`, `person:Mira`, `board:<title>`,
+  `checkin:evening`, `person:Mira`, `person:Greta` (on Bluesky, never here:
+  D-56), `board:<title>`,
   `space:Rowan/Crew km`, `challenge:Easy rides`, `detail:Mira/Swim`,
   `area:<Name>` an area's page, as `area:Body`); steps run in order (`--click`,
   which presses a choice card such as `A workout` or `Run` by its own name
@@ -512,6 +534,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `double-stop`, `journal`, `dashboards`, `connected`,
   `measured`, `metrics`, `colours` (seven trackers in colours of their own,
   a near-white and a near-black among them, and one with no emoji; D-37),
+  `tiles` (each picture of D-58 on a tracker that doesn't start with it; with
+  `pace`, Books, Films and Sketchbook too),
   `private-fields` (brings metrics; needs `--spaces` or
   `--spaces off`), `areas` (with `--spaces`, Body's private part also lists
   Resting pulse; `--spaces off`, only the snapshot holds it), `workouts`
@@ -528,6 +552,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `detail:Films`; not with `pace`, whose Books and Films share the names),
   `bluesky` (with `--social`: the account counts its Bluesky follows and
   blocks here; with `first-run`, the profile step offers them),
+  `no-follows` (with `--social`: it follows nobody here, and on Bluesky only
+  someone who isn't here: Friends' empty Following feed says so, D-56),
   `other-apps` (teal.fm plays, a Bookhive shelf, a Popfeed diary and Semble
   cards in the repo with no tracker counting them: with `first-run`, From
   your other apps; `/trackers/new/details?kind=auto`), …; `first-run` with
@@ -549,7 +575,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
   or one read: `hold:alex/listRecords` holds a page's entries while its record
   answers), `--referral`, `--share`,
-  `--stripe`, `--limits <trackers>[/<boards>]` (the free limits, D-43),
+  `--stripe` (`anisota`, `granted` and `anisota-ended` for someone who doesn't
+  pay), `--access list|alone|denied|fail` (an admin's list of people with full
+  access, D-55), `--limits <trackers>[/<boards>]` (the free limits, D-43),
   `--prices usd|cents|jpy|monthly|failed|none` (what the plans cost in that
   answer, D-47: made-up figures, the real ones are Stripe's), `--pictures`
   (faces and covers as flat colours; an address the real servers wouldn't
@@ -1135,7 +1163,7 @@ sign-in and several accounts on one device, anisota's pattern; and P9.2
 (D-30) and P9.3, its follow-up: pace toward a goal, a date to reach it by,
 checkpoints, counting from a date and Start again; and P9.4, This year, a
 yearly goal with no date to pick (web only).
-Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
+Phase 10 is Books and films (P10.1 to P10.4, D-31): trackers that keep
 their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
 is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
@@ -1159,8 +1187,18 @@ the web and the server, its lexicons published on 2027-01-01, no real host met y
 Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
 "Trends and Insights", below. Phase 27 is visits counted with Vercel Web
 Analytics (P27.1, D-52), on the web only: Privacy, "Visits are counted".
+Phase 31 is challenges of nearly any kind, counted with the trackers you have
+(P31.1 to P31.3, D-57), on the web only: "More kinds, and Count it with", below.
 Phase 28 is Trackers grouped by area until you choose (P28.1, P28.2, D-53),
 in both apps, the iOS one written on Linux.
+Phase 29 is the people you follow on Bluesky, from Friends, and a profile
+that isn't here yet (P29.1 to P29.3, D-56), on the web only: "Bluesky
+follows from Friends", below.
+Phase 30 is full access without paying (P30.1 to P30.3, D-55), for a list admins
+keep and for Anisota's members: under "Supporters", below; `sql/037` waits for
+the owner.
+Phase 32 is how a tracker's tile on the board is drawn (P32.1, P32.2, D-58), on the
+web only: Trackers, below.
 Phase 33 is moderators' controls (P33.1 to P33.3, D-59), on the server, the
 web and the iOS app, and not turned on: "Moderation", below.
 The iOS app is built too: "The iOS app", below.
@@ -1205,7 +1243,7 @@ the record permalink `/profile/:actor/:nsid/:rkey[/history|/log|/edit[/:section]
 and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry,
 and your own folder's permalink as its area's page, `screens/area/`; someone
 else's opens their profile);
-`/settings` with `/blocked`, `/spaces`, `/invites` and `/delete-account`; `/notifications`,
+`/settings` with `/blocked`, `/spaces`, `/invites`, `/access` (an admin's) and `/delete-account`; `/notifications`,
 `/achievements`, `/leaderboard`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
 `/friends/groups/new`, `/friends/groups/new-group`; `/sign-in` and
 `/create-account`, which go to `/` once signed in. The legacy paths redirect
@@ -1261,7 +1299,20 @@ first, and `?group=checkin` on the address, which the switch carries and
 nothing else keeps. `utils/boardGroups.js#groupFrom` and `groupQuery` are the
 one place that says which grouping an address names: only `checkin` is by
 check-in, so a plain address and the older `?group=folder` (`AREAS_PATH`)
-are by area. With no areas it is one group with no heading. Each row reads
+are by area. With no areas it is one group with no heading. **A tile's
+picture** (D-58, spec §10.65; web only, iOS spec 00's I-159) is drawn to fit
+(`utils/boardTiles.js#tileModel`), and a goal that adds up over longer than a
+week (`outlastsWeek`) starts as its progress (`goalTile`), not the week's
+bars. Its owner can pick another: Edit on the board (`Board.jsx`; not on a
+custom board) makes every tile a button that opens its pictures
+(`TileSheet.jsx`: Progress, This week, Last 12 weeks, This year, Just the
+figure, each only where it can be drawn), kept at once as `tile` on the
+tracker's record (`trackerStore.setTileView`, which leaves `updatedAt` alone;
+absent = drawn to fit, and picking the default takes it away). Ask
+`utils/tileViews.js#drawnTile` for a tile of your own tracker, never
+`tileModel`, and draw it with `screens/shared/TilePicture.jsx` (architecture
+rule 24). The figure is the tile's own whatever the picture, but Progress
+brings the goal's. Each row reads
 its figure and takes its one-tap action; search covers name and
 description; archived trackers wait, folded, at the foot, and only there, so
 a link to them names the list (`LIST_PATH`). A tracker's page is its
@@ -1963,7 +2014,16 @@ Health Connect) is planned, not built: `docs/design/companion-app.md`.
 rest. Preview: `--variant routes` (with `--spaces` or `--spaces off`;
 `detail:Running`, `detail:Cycling`) and `--upload`.
 
-**Books and films** (P10.1 to P10.3, D-31). Two kinds that keep their
+**Books and films** (P10.1 to P10.4, D-31). A book's place is kept by
+percent or by page (P10.4, D-31 §7, web only: the sheet's "Keep your place
+by", `library.js#setBookMeasure`; a percent is Bookhive's own
+`bookProgress.percent`, the pages kept, the page number gone only on a
+switch from Page, nothing of ours added to the record), and your own Books
+page shows the books in progress on its head: the figure stays the books
+finished, `heroModel`'s `progress.partial` (from `ctx.underWay`,
+`libraryStore.js#useBooksUnderWay`) is drawn by ProgressBar's `partial`,
+and the note says "1 in progress, 35% read.". No log of each update yet
+(plan P10.6), and not in the iOS app (P10.5). Two kinds that keep their
 records in another app: **Books** in Bookhive (`buzz.bookhive.book`) and
 **Films** in Popfeed (`social.popfeed.feed.log`, `…review`, `…list` and
 `…listItem`: the diary, and the Watched Movies and Movie Watchlist lists).
@@ -2122,7 +2182,8 @@ public entries only, `backfill` excluded, blocks dropped both ways. UI: Friends 
 `/friends` (`screens/friends/`): Following | All | Discover, one card per person
 per check-in session with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
-people, Invite, the groups strip and "You follow them on Bluesky" (`BlueskyCard`).
+people, Invite, the groups strip and "You follow them on Bluesky" (Bluesky
+follows from Friends, below).
 All also carries your own public check-ins from the store (never a space
 tracker's), and the index's rows of your own entries yield to the store
 (`utils/feedItem.js#ownRowGone`): one this page deleted this session
@@ -2159,6 +2220,38 @@ run's profile step and Settings' Bluesky follows and blocks
 read. iOS has the same (`docs/ios/port/27-bluesky-graph.md`). Preview:
 `--social --variant bluesky`.
 
+**Bluesky follows from Friends, and a profile that isn't here yet** (P29,
+D-56; web only, iOS spec 00's I-157; spec §6 "Friends", "Someone who isn't
+here yet", §10.63). Friends' "You follow them on Bluesky" lists the people
+you follow on Bluesky who are here and whom you don't follow here yet, out
+of your whole list (`hooks/useFriendsBluesky.js` over `useBskyGraph`, so the
+list is your own repo's and who is here is `accountsHere`'s word; a public
+tracker isn't needed, and nobody is listed on a guess): the rail card on
+desktop (three, See all, Follow all), one row over the Following feed on a
+phone, and the sheet both open (`screens/friends/BlueskyCard.jsx`:
+`BlueskyCard`, `BlueskyRow`, `BlueskyNone`). **Follow all is D-36's
+setting**, turned on for follows in one press
+(`screens/friends/followAll.js` → `setBskyGraph`, blocks as they were): it
+writes `…preferences` and never a follow, here or on Bluesky, so it stays
+live. It is a switch drawn as a button (Following all). Whoever was offered
+stays listed for the visit, buttons turned, so nothing moves under a press.
+In a Following feed with nobody in it, `BlueskyNone` says when none of the
+accounts you follow there is here, with Follow them as they join.
+`utils/friendsBluesky.js` holds the rules and every word (pure;
+`check-friends`): `blueskyHere`, `blueskySuggestions`, `followAllWords`,
+`notHere`, `notHereWords`. Counts were already only of people here (D-36).
+**A profile that isn't here yet**: an account is not here only on its own
+host's word, `services/friendsService.js#loadAccountHere(did)` (the
+collections `com.atproto.repo.describeRepo` lists, with no sign-in; records
+from before the rename count; null is no answer and says nothing, rule 9),
+never on the index having nothing. `useUserProfile` carries it (`here`,
+`hereAsked`), and `Profile.jsx` then drops the tabs, the level and the
+counts for one state, "Greta isn’t on Ethogram yet", with Invite them (your
+invite link); signed out, the sentence alone. Not seen over a real
+account's follows or a real host. Preview: `--social --variant connected
+/friends`, `--social --variant no-follows /friends`, `--social
+person:Greta`.
+
 **Challenges and groups.** `…challenge` + `…challengeParticipant` are
 **goal-driven and all-substrate** (`isChallengeEligible`: all six): a challenge
 embeds a `substrate`, the shared `#goal` and a cloneable `template` (the old
@@ -2172,8 +2265,10 @@ derives your own standing on-device. Invites search Bluesky
 (`app.bsky.actor.searchActorsTypeahead` on the public AppView) and build an
 advisory `allowlist` of DIDs. Public standings read the
 `trackerapp_challenge_leaderboard` matview (`services/challengeService.js`;
-number/list in `sql/020`, time added in `sql/022`); dataset, game, project and
-range/limit ordering are on-device self-progress. The public board reads what the
+`sql/036`: totals, averages, a form's rows or one column, a project's steps,
+days);
+a rollup, a latest reading, and range/limit ordering are on-device
+self-progress. The public board reads what the
 consumer indexed. A private group's board is assembled from its members'
 repos and works today (see Spaces). Notes on a challenge are `…comment` with
 `subjectCollection = …challenge`. UI: Groups and challenges at `/friends/groups`
@@ -2182,6 +2277,27 @@ repos and works today (see Spaces). Notes on a challenge are `…comment` with
 (`NewChallenge.jsx`: what it counts, the rules, who it is for, then invite), and a
 challenge at `/challenge/:did/:rkey` (`screens/challenge/`: `JoinSheet`,
 `InviteSheet`, `Notes`; the owner's edit and its locks in `utils/challengeEdit.js`).
+
+**More kinds, and Count it with** (P31, D-57; web only, iOS spec 00's I-158; no
+artboard, spec §10.64). A challenge says what is counted and each person says
+which of their trackers counts it; nothing is converted or moved. Something new
+offers every kind but a game (the lexicon's `substrate` is a closed list
+without one): the first five with their one field, the other seven
+(`groups.js#SCRATCH_KINDS`' `own`) through New tracker's editors over a New
+tracker draft (`utils/challengeMake.js`; the editors take `form.shared`, which
+hides what is a tracker's own). `groups.js#draftSource` is what it is built
+from, `draftCount` what a form or workout is raced on (its rows or one public
+column), `countModel` what the maker can count it with, `joinModel` a joiner.
+Later, More's Count it with another tracker calls `joinChallenge` again, which
+keeps the record's `createdAt`. A template on Books, Films or another app
+carries a `connection`: it is a stranger's record, so read it only through
+`utils/challenge.js#templateConnection`, and a clone of it is a connected
+tracker (`joinWithLibrary`: Books and Films in your own repo, off your profile,
+even for a group's challenge, D-31). In a group's challenge your public
+trackers count too: the participant record in the space names the public
+tracker, never the reverse, and the board reads that member's entries from the
+index, else their host (`services/memberTrackers.js`, which never says who is
+asking). A tracker off your profile is offered and never picked by itself.
 
 **Notifications.** The consumer's `notify()` hooks derive `trackerapp_notifications`
 rows: `challenge_invite`, `challenge_join`, `comment`, `follow`, `like` and
@@ -2207,7 +2323,9 @@ invite to a challenge, open on Bluesky), then Trackers | Check-ins | Badges
 (`utils/friendsProfile.js`). Everything shown is public: from the AppView
 (`feedService.loadUserFeed`, `loadPublicTrackers`, the follow lists from
 `trackerapp_follow_records` resolved through `getProfiles`) or straight off their
-PDS, and each part says it is coming online while the AppView is dark. The
+PDS, and each part says it is coming online while the AppView is dark. An
+account with nothing of this app's in its repo says it isn't here yet in
+place of the tabs (D-56: Bluesky follows from Friends, above). The
 **supporter badge** reads the public `trackerapp_supporters` view (`did` and
 `status` only, `sql/027`; `feedService.loadSupporterSet`, `hooks/useSupporters.js`) and shows after names
 on feed cards, replies, the leaderboard, You and the profile head
@@ -2647,6 +2765,26 @@ what support gives: nobody is shown one. Stripe returns to
 `/settings?support=…` (`hooks/useSupportReturn.js`); the badge is under Public
 profiles. Preview: `--stripe configured --limits 12/2`, `--prices`.
 
+**Full access without paying** (P30, D-55; `docs/SUPPORTERS.md`, "Full access
+without paying"). Two more sources in that union, `sql/037`. **`grant`**: people
+on a list admins keep, a row each of `trackerapp_supporter_entitlements`, its
+`tier` the role (`admin` may change the list, `member`), written only by
+`trackerapp_set_access`, which checks the asker and never takes the last admin
+off; the first admin is made by hand in the SQL editor. **`anisota`**: every
+current member of Anisota, read live through the private view
+`trackerapp_anisota_members` over its `public.membership_tiers` (the same
+Supabase project; nothing copied or written; a tier Anisota adds is added to the
+view). The public badge view lists either only once the account has used this
+app, so it is never a list of Anisota's members. The status's `source` names one
+of them only where nothing paid for counts, and `utils/supportPitch.js#supportVia`
+is how a screen asks: whoever doesn't pay is never thanked for paying nor told
+their support ended (`limits.js#endedWords`, the reading's `via`). `admin` in the
+status decides only what is drawn; `backend/lib/access.js` asks again on every
+call. UI: `/settings/access` (`screens/settings/Access.jsx`,
+`hooks/useFullAccess.js`, `services/accessService.js`, `utils/fullAccess.js`), a row
+in Settings for an admin, never on You; spec §6, §10.62. iOS has the words and not
+the page (iOS spec 00, C-322, I-156). Preview: `--access list`, `--stripe anisota`.
+
 **Free limits** (P18, D-43; `docs/SUPPORTERS.md`, "The free limits"). Without
 supporting the app, so many active trackers and custom boards can be used at
 once (10 and 2 as decided); no feature is paid. The numbers are the backend's
@@ -3046,9 +3184,11 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/035` is applied, 034 and 035 on 2026-12-31, and `sql/038` with
-`MODERATOR_DIDS` is the owner's to turn on, `docs/SETUP.md` §9b; the lexicons are published
-from `main` since 2027-01-01, `docs/SETUP.md` §7; `ENABLE_EMAIL` is on in
+through `sql/036` is applied, 034 and 035 on 2026-12-31, 036 on 2027-01-01;
+the lexicons are published
+from `main` since 2027-01-01, `docs/SETUP.md` §7; `sql/037` and the first admin
+are the owner's to do, `docs/SETUP.md`'s status, and so are `sql/038` and
+`MODERATOR_DIDS`, `docs/SETUP.md` §9b; `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,

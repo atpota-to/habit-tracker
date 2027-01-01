@@ -1,11 +1,14 @@
 /**
  * Supporter status for the signed-in user, across every provider (Stripe, the
- * App Store, Patreon; sql/027's entitlements, lib/supporters.js's union rule).
+ * App Store, Patreon; sql/027's entitlements, lib/supporters.js's union rule),
+ * and the two ways to have all of it without paying (sql/037): given by hand, or
+ * an active paid membership of Anisota.
  *
  * GET with the frontend session token (Bearer). Resolves the token → DID (same
  * store the OAuth session endpoint uses), then answers:
  *   200 { success, authenticated, stripeConfigured, appStoreConfigured,
  *         supporter: { active, tier, source, sources, endedAt } | null,
+ *         admin: boolean,
  *         limits: { trackers, boards } | null,
  *         prices: { monthly, yearly } | null,
  *         billing: [{ provider, renews, until }] }
@@ -20,8 +23,11 @@
  * a price id. The Support sheet words it; with none it says that Checkout
  * shows the price. Reading it never fails or holds up this answer for long.
  * `source` and `tier` are the most recently updated active entitlement's (or,
- * with none active, the latest one's); `sources` lists every provider that is
- * active now ('apple', 'patreon', 'stripe'), empty when none is.
+ * with none active, the latest one's), one that is paid for before one that
+ * isn't; `sources` lists every provider that is active now ('apple', 'patreon',
+ * 'stripe', then 'anisota', 'grant'), empty when none is.
+ * `admin` is whether this account may change who has full access
+ * (api/admin/access.js, which asks again for itself).
  * `billing` is what goes on, or may go on, billing them: every row not over, a
  * Sandbox purchase too (lib/supporters.js#billingOf), for the page that
  * deletes an account.
@@ -84,6 +90,7 @@ module.exports = async (req, res) => {
       stripeConfigured: isStripeReady(),
       appStoreConfigured: isAppStoreConfigured(),
       supporter,
+      admin: !!(row && row.admin),
       limits: freeLimits(),
       prices: await pricesRead,
       billing: row ? row.billing || [] : [],

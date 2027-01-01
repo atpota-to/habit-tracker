@@ -274,10 +274,9 @@ export const isConnectable = (t) => substrateOf(t) === 'number'
 // Challenges are goal-driven and rank via deriveGoalStatus, which supports every
 // substrate: number/time/list/dataset compete on their goal; project competes on
 // milestone completion. Time sessions carry a real duration `value`, so they
-// contribute to SUM(value) leaderboards like number. (Cross-user leaderboard SQL
-// is goal-driven for the SUM-feasible cases — number/list in sql/020, + time in
-// sql/022; dataset/project standings are on-device self-progress until a later
-// migration.)
+// contribute to SUM(value) leaderboards like number. (What the public board
+// scores is sql/036: totals, averages, a form's rows or one of its columns, a
+// project's steps, and days; a game is left out of challenges by their lexicon.)
 export const isChallengeEligible = (t) =>
   ['number', 'time', 'list', 'dataset', 'game', 'project'].includes(substrateOf(t))
 

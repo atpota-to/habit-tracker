@@ -84,7 +84,7 @@ import { THEME_KEY } from '../../src/app/theme.js'
 // --social and the other run-wide flags (README.md): the fake AppView, the
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
-import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
+import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath, ELSEWHERE } from './socialFixture.mjs'
 import { buildModeration, parseMarks } from './moderation.mjs'
 import { OWN_BSKY_PDS, OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
 import { addPictures, coverOf, faceOf, makePictures } from './pictures.mjs'
@@ -92,7 +92,9 @@ import { GROUP_PEOPLE, LONGRUN, WALKERS, addGroupDeclarations, addGroupFixture, 
 import {
   BSKY_BIO,
   REPORT_MODES,
+  ACCESS_MODES,
   STRIPE_MODES,
+  accessAnswer,
   PRICE_MODES,
   TERMS_MODES,
   EMAIL_MODES,
@@ -220,7 +222,7 @@ Targets (paths; the file is named from the path, e.g. /trackers/board -> tracker
   /  /check-ins  /check-ins/evening  /check-in/evening  /check-in/morning/done
   /trackers  /trackers/board  /trackers/new  /friends  /friends/groups
   /profile  /profile/edit  /settings  /settings/blocked  /settings/spaces  /settings/invites
-  /settings/moderation  /settings/delete-account  /notifications
+  /settings/access  /settings/moderation  /settings/delete-account  /notifications
   /achievements  /leaderboard  /profile/<did>[/<tab>]  /profile/<did>/<nsid>/<rkey>[/history|/log|/edit[/<section>]]
   Fixture shortcuts (the rkeys are generated, so these look the path up):
   detail:<Tracker>  history:<Tracker>  log:<Tracker>  settings:<Tracker>[/<section>]
@@ -287,6 +289,12 @@ Flags
                        detail:Films; --writes shows a save; not with pace), bluesky (the
                        account counts its Bluesky follows and blocks here, D-36, with
                        --social; with first-run, the profile step offers them),
+                       no-follows (with --social: the account follows nobody here, and
+                       on Bluesky only someone who isn't here, D-56: Friends' empty
+                       Following feed says so),
+                       tiles (the board's tiles as the account has picked them, D-58: every
+                       picture on a tracker that doesn't start with it; with pace, its Books,
+                       Films and Sketchbook too),
                        only:<names> (the account keeps only the trackers named, joined
                        by "+": library,only:Books is Home with trackers and none logged
                        day by day; refused with first-run, no-trackers and evening:<k>),
@@ -408,6 +416,10 @@ Flags
                        leaving the account's unset). The file name says -units-<s>
   --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter | appstore
                        | appstore-ending (cancelled, not over yet) | patreon | ended (ten days ago)
+                       | anisota | granted (full access without paying, D-55) | anisota-ended
+  --access <mode>      this account keeps the list of people with full access (D-55; brings --stripe
+                       granted unless it is given): list | alone (the only admin) | denied | fail.
+                       With --social the people have faces and names: /settings/access
   --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers and
                        custom boards, as 5/1, 5 or -/1 (brings --stripe configured unless it is given)
   --prices <set>       what each plan costs in the same answer (D-47): usd (the default with --stripe:
@@ -554,6 +566,7 @@ function parseArgs(argv) {
     limits: null,
     prices: null,
     report: null,
+    access: null,
     moderator: false, // --moderator: the account is a moderator (D-59)
     moderated: null, // --moderated: the marks as given, parsed when the fixture is built
     terms: null,
@@ -689,6 +702,9 @@ function parseArgs(argv) {
     else if (a === '--report') {
       o.report = val()
       if (!REPORT_MODES.includes(o.report)) throw new Error(`--report must be ${REPORT_MODES.join(' | ')}`)
+    } else if (a === '--access') {
+      o.access = val()
+      if (!ACCESS_MODES.includes(o.access)) throw new Error(`--access must be ${ACCESS_MODES.join(' | ')}`)
     } else if (a === '--moderator') {
       o.moderator = true
       o.social = true // the index is where it is enforced
@@ -1179,11 +1195,14 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
   if (extra?.deleting) return extra.deleting
   const route = pathname.slice(BFF_PATH.length) || '/'
   // Stripe (--stripe, and the checkout hand-off), blob uploads: flags.mjs.
-  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, query: searchParams, stripe: extra.stripe, limits: extra.limits, prices: extra.prices, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
+  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, query: searchParams, stripe: extra.stripe, limits: extra.limits, prices: extra.prices, access: extra.access, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
   if (own) return own
   // --groups: the fake group host behind /groups/* (scripts/preview/groups.mjs).
   const grp = extra?.groups ? extra.groups.handle(route, { http: method.http, postData, query: searchParams }) : null
   if (grp) return grp
+  // --access: the list of people with full access (flags.mjs).
+  const kept = extra?.access ? accessAnswer(route, { http: method.http, postData, access: extra.access, me: fixture.did, people: extra.people, state: extra.state }) : null
+  if (kept) return kept
   // --terms, --email: the terms' acceptance and the account's address (flags.mjs).
   const contact = extra ? contactAnswer(route, { http: method.http, postData, terms: extra.terms, email: extra.email, state: extra.state }) : null
   if (contact) return contact
@@ -1442,6 +1461,8 @@ const who = (actor) => {
     lower(SPACE_MEMBERS.find(is)?.displayName) ||
     // The two accounts Alex blocked: profile-blocked-one, as the target names them.
     BLOCKED.find(is)?.handle.split('.')[0] ||
+    // Someone on Bluesky who isn't here (D-56): profile-greta.
+    (is(ELSEWHERE) ? ELSEWHERE.key : '') ||
     actor
   )
 }
@@ -1748,6 +1769,7 @@ function allJobs(fixture, spaceFixture, social) {
     // For anyone who isn't a moderator it says so; --moderator has the queue.
     job('/settings/moderation', 'moderation'),
     job('/settings/delete-account', 'delete-account'),
+    job('/settings/access', 'access'),
     job('/notifications', 'notifications'),
     job('/achievements', 'achievements'),
     job('/leaderboard', 'leaderboard'),
@@ -1895,6 +1917,7 @@ async function main() {
     nameNew(targetFixture.snapshot.trackers, 'tracker')
     nameNew(targetFixture.snapshot.challenges, 'challenge')
   }
+  if (opts.access && !opts.stripe) opts.stripe = 'granted' // whoever keeps the list is on it
   if (opts.limits && !opts.stripe) opts.stripe = 'configured' // limits come only where they can be lifted
   if (opts.prices && !opts.stripe) opts.stripe = 'configured' // and prices only where a payment can be taken
   const baseSocial = opts.social || opts.loggedOut || opts.all ? buildSocialFixture(targetFixture, now, { stripe: opts.stripe, referrals: opts.referrals }) : null
@@ -1905,7 +1928,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email, moderator: opts.moderator, moderated: opts.moderated }
+  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email, moderator: opts.moderator, moderated: opts.moderated }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
   // --upload fixture:<name>: the sample built for this run's moment (and zone).
@@ -2336,7 +2359,7 @@ async function main() {
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, moderation, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, people: opts.access ? Object.fromEntries([...buildDirectory(fixture).values()].map((p) => [p.key, p.did])) : null, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, moderation, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
         // Every write the app makes lands in the fake PDS (and is echoed with
         // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })

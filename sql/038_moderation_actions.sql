@@ -2,8 +2,8 @@
 -- 038_moderation_actions.sql: what a moderator hid, who is kept off feeds and
 -- who isn't shown at all (trackerapp schema, and trackerapp_private)
 -- docs/design/decisions.md D-59, docs/MODERATION.md §4,
--- docs/design/account-deletion.md §3.2. Run after 035. Idempotent: safe to run
--- again. Deploy the backend and the web app that know this file FIRST, then
+-- docs/design/account-deletion.md §3.2. Run after 036, and before or after
+-- 037 (neither touches what the other makes). Idempotent: safe to run again. Deploy the backend and the web app that know this file FIRST, then
 -- apply it: until it is in they read what they read before, and once it is in
 -- a build from before it can no longer read a challenge's board (section 5).
 --
@@ -42,11 +42,17 @@
 -- 013, 014, 017, 018, 021, 030 or 032 (each makes a "Public read access"
 -- policy again, open; 018 its referrals view too), or of 014_tracker_discovery
 -- or 033 (each makes a feed view again, without "limit"), run this again.
--- 020, 022 and 025 drop the challenge leaderboard, which section 5's
+-- 020, 022, 025 and 036 drop the challenge leaderboard, which section 5's
 -- trackerapp_challenge_standings reads, and make it again readable by
--- everyone: drop that view first, then run this again. After any re-run of
--- 028, 031, 032 or 034, run this again: it makes trackerapp_forget_private
--- and trackerapp_account_dids again, each with the table below in it.
+-- everyone: once this file is in, their DROP is refused while that view
+-- stands, so drop the view first (DROP VIEW
+-- trackerapp.trackerapp_challenge_standings), run the older file, then run
+-- this again. The view shows the leaderboard's columns as they were when it
+-- was made (036's `measure` among them), so a file that adds one needs this
+-- run again too. After any re-run of 028, 031, 032 or 034, run this again:
+-- it makes trackerapp_forget_private and trackerapp_account_dids again, each
+-- with the table below in it. 037 touches neither, and nothing here touches
+-- what 037 makes.
 -- ============================================================================
 
 CREATE SCHEMA IF NOT EXISTS trackerapp;

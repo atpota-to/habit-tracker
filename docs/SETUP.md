@@ -84,9 +84,22 @@ on a server of its own) — plus **Supabase**.
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
   The consumer indexes `org.atgrp.declaration` since 2026-12-29 (§6); Find a
   group stays hidden until there is one.
+- ▢ **Full access without paying** (D-55, `docs/SUPPORTERS.md`): apply
+  `sql/037_full_access.sql` on `zdzjtziydmwkxbzlkwxv`, **before** the backend and
+  web that use it are merged; then make the first admin in the SQL editor
+  (`select trackerapp.trackerapp_set_access('did:plc:…', 'admin');`), who adds
+  everyone else in the app, at Settings → People with full access. Anisota's
+  members have it from the moment the backend is live, with nothing to do. In
+  the gap the wrong way round (backend first) nobody is shown as having it, and
+  nothing else changes.
 - ✅ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` was
   applied on 2026-12-28, and the consumer that fills it is live since
   2026-12-29 (§6). Nobody has turned it on yet.
+- ✅ **`sql/036_challenge_kinds.sql` is applied** (D-57, 2027-01-01, on
+  `zdzjtziydmwkxbzlkwxv`, as `trackerapp_036_challenge_kinds`), just after the
+  web app that reads it was merged. It replaces the challenge leaderboard view
+  alone, writes nothing, can be run again, and needed no change to the consumer.
+  No public challenge was indexed yet, so no real standings have been seen.
 - ✅ **`sql/035_level_scoring.sql` is applied** (D-46, 2026-12-31, on
   `zdzjtziydmwkxbzlkwxv`, as `trackerapp_035_level_scoring`), as the web app
   with the same scoring was merged. It replaces the levels view alone and can be
@@ -207,6 +220,8 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/032_bluesky_graph.sql` | `trackerapp_graph_settings`, `trackerapp_bsky_follow_records`, `trackerapp_bsky_block_records` (the Bluesky follows and blocks of accounts that count them here, D-36), the views over both sources, `trackerapp_accounts_here`, `trackerapp_settle_graph`, and 031's `trackerapp_account_dids` and `trackerapp_forget_index` again; after 031, before the consumer that writes it, and again after any re-run of 028 or 031 | on + public SELECT (public records, all of them); the settling is service-role only |
 | `sql/034_terms_and_email.sql` | `trackerapp_terms_acceptances` (who accepted which version of the terms, D-40); on `trackerapp_account_emails`, `withheld` (set by hand for someone who asked us not to keep their address; a trigger then clears the address and both choices at every write) and an address that may be empty only on such a row (D-41); 032's `trackerapp_account_dids` and 031's `trackerapp_forget_private` again, with both tables; after `027_account_email`, `028_email_sending` and 032, before the backend that reads them, and again after any re-run of 028, 031 or 032 | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/035_level_scoring.sql` | the `trackerapp_levels` view under D-46's scoring (`src/utils/leveling.js`); after 023, with the web app that has the same rules | (a view, `security_invoker`) |
+| `sql/036_challenge_kinds.sql` | `trackerapp_challenge_leaderboard` again (D-57): besides 025's totals and days it scores an average, a form's or a workout's rows or one of its columns, and a project's steps, and says which in a new column, `measure`; after 025, before or after the web app that reads it | (a materialized view, public SELECT) |
+| `sql/037_full_access.sql` | full access without paying (D-55): the `grant` provider on `…_supporter_entitlements`, `trackerapp_set_access` (the only thing that writes one), the private view `trackerapp_anisota_members` over Anisota's `public.membership_tiers`, and 027's `trackerapp_supporters` and 028's `trackerapp_delete_account` again; after 034, before the backend that reads it, and again after any re-run of 027_supporters_apple or 028_account_deletion | (views and functions; the members' view is service-role only) |
 | `sql/038_moderation_actions.sql` | `trackerapp_moderation_actions` (what moderators hid, who is kept off feeds and who isn't shown, D-59; `docs/MODERATION.md` §4) and `action_id` on `trackerapp_reports`; the schema `trackerapp_private` with the three functions the read rules ask (never expose it); the "Public read access" policy of sixteen index tables made again to leave out hidden records, stopped accounts and what points at either; the challenge leaderboard closed to the app's key, read through `…_challenge_standings` from then on; `trackerapp_feed_entries` and `trackerapp_tracker_discovery` again, less the accounts kept off feeds, and five new views (`…_profile_entries`, `…_profile_trackers`, `…_xp_leaderboard`, `…_challenge_discovery`, `…_challenge_standings`); `trackerapp_moderated`, `trackerapp_moderate`, `trackerapp_moderation_lift`; `trackerapp_forget_private` and `trackerapp_account_dids` again. After 035, and **after** the backend and the web app that know it are deployed (a build from before it can't read a challenge's board once it is in). **Not applied yet** | the table on, **no policies**, service-role only; the views `security_invoker` |
 | `sql/033_feed_view.sql` | `trackerapp_feed_entries`, what the Following and All feeds and a profile's check-ins read (D-38): public entries of trackers that are public now. After 026, before the app that reads it, and again after any migration that adds a column to `…_entry_records` | (a view, `security_invoker`) |
 
@@ -819,7 +834,8 @@ To turn it on, in this order:
    know `sql/038` are live. Until the SQL is in, the endpoint answers `503
    not_configured`, the apps read the older views, and nothing is hidden: it
    changes nothing for anyone.
-2. **Apply `sql/038_moderation_actions.sql`** (after 035). It changes who the
+2. **Apply `sql/038_moderation_actions.sql`** (after 036; before or after
+   037, which it neither needs nor touches). It changes who the
    index serves which rows to, so read its header first; it is idempotent.
    It also closes the challenge leaderboard to the app's key: a build from
    before step 1 (a tab left open since) says a challenge's board didn't load
@@ -843,8 +859,10 @@ To take someone off the list, remove their DID and Redeploy; what they did
 stands until another moderator undoes it. After any re-run of a migration
 `038`'s header names (010, 011, 013, 014, 017, 018, 021, 030, 032, 033 and
 the others there), run `038` again: each of those makes a read rule or a feed
-view again without it, and 020, 022 and 025 make the leaderboard readable
-around the rules again.
+view again without it. 020, 022, 025 and 036 make the leaderboard again,
+readable around the rules: once `038` is in, their `DROP` is refused while
+`trackerapp_challenge_standings` stands on it, so drop that view, run the
+older file, then run `038` again.
 
 Going back: `DROP POLICY` and re-create "Public read access" `USING (true)` on
 the sixteen tables (`038` §4 lists them), `GRANT SELECT ON

@@ -285,7 +285,6 @@ await check('time boards (sql/022): Read every day has rows for Mira, Sam and Al
   eq(rows.map((r) => r.participant_handle.split('.')[0]).sort(), ['alexrivera', 'miraokafor', 'samlee'])
   ok(rows.every((r) => r.days_logged > 0 && r.total > 0), 'days and seconds')
   eq([...new Set(rows.map((r) => r.rank_by))], [read.value.goal?.type === 'streak' ? 'days_logged' : 'total'], 'rank_by')
-  ok(A.BOARD_SUBSTRATES.includes('time'), 'time is summed')
 })
 
 await check('an invite-only board counts only its list (sql/020): Sunday long runs', () => {
@@ -2289,6 +2288,28 @@ await check('bluesky: the edge views over both sources, who is here, an AppView 
   eq(A.accountsHere(new Map(), asked), null, 'no settings row yet: it can’t say')
 })
 
+await check('someone on Bluesky who isn’t here, and an account that follows nobody (D-56)', async () => {
+  const BSKY_FOLLOW = 'app.bsky.graph.follow'
+  const bskyFollows = (sf) => sf.own.filter((r) => r.collection === BSKY_FOLLOW).map((r) => r.value.subject)
+  // Greta: in the directory by name, a Bluesky profile, a repo with nothing of the app's.
+  const greta = S.findPerson(social.directory, 'Greta')
+  eq([greta?.did, greta?.handle, greta?.displayName], [S.ELSEWHERE.did, S.ELSEWHERE.handle, 'Greta Lindqvist'])
+  eq(Object.values(social.repos[greta.did] || {}).flat().length, 0, 'her repo holds nothing')
+  const get = (u) => net.handle(new URL(u), 'fetch')
+  eq(JSON.parse(get(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.describeRepo?repo=${greta.did}`).body).collections, [], 'her host lists no collection')
+  ok(JSON.parse(get(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.describeRepo?repo=${MIRA}`).body).collections.some((c) => c.startsWith('app.ethogram.')), 'Mira’s lists ours')
+  eq(JSON.parse(get(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${greta.did}`).body).displayName, 'Greta Lindqvist', 'Bluesky knows her')
+  eq(A.accountsHere(av.tables, [greta.did, MIRA]), [MIRA], 'the index has never seen her')
+  // The default account doesn't follow her; `bluesky` does, and `no-follows` follows only her, and nobody here.
+  ok(!bskyFollows(social).includes(greta.did), 'not followed by default')
+  const lonely = buildFixture(PREVIEW_DID, now, { variant: 'no-follows' })
+  eq((lonely.records[FC.follow] || []).length, 0, 'no-follows: no follow here')
+  const lonelySocial = S.buildSocialFixture(lonely, now)
+  eq(bskyFollows(lonelySocial), [greta.did], 'no-follows: on Bluesky, only someone who isn’t here')
+  const both = S.buildSocialFixture(buildFixture(PREVIEW_DID, now, { variant: 'no-follows,bluesky' }), now)
+  eq(bskyFollows(both).filter((d) => d === greta.did).length, 1, 'with bluesky too, she is followed once')
+})
+
 // The default fakes as they were before P8.3 (the digests of their JSON, at
 // the artboards' moment in Europe/London): the snapshot gained only
 // `entryParts: []`, (P8.6) every AppView entry row `route: null`, and each
@@ -2328,7 +2349,8 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
     }
     const tables = [...av2.tables].filter(([t]) => !GRAPH_TABLES.includes(t)).map(([t, rows]) => [t, t === 'trackerapp_entry_records' ? rows.map(({ route: _r, ...rest }) => rest) : rows])
     // sql/025 gave each leaderboard row `score`, the measure it ranks by: the
-    // views are digested without it, and it is checked to be that measure.
+    // views are digested without it, and it is checked to be that measure. So is
+    // sql/036's `measure`, what its total is.
     const board = av2.views.trackerapp_challenge_leaderboard
     ok(board.length > 0 && board.every((r) => r.score === (r.rank_by === 'days_logged' ? r.days_logged : r.total)), `${v}: every leaderboard row's score is its rank_by measure`)
     // sql/033 (D-38) gave the feeds a view: the public entries, whose trackers
@@ -2338,7 +2360,7 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
     // sql/038's five (D-59), left out of the digest: with nobody moderated each is the view it stands beside.
     ok(pe === av2.views.trackerapp_feed_entries && pt === av2.views.trackerapp_tracker_discovery && xl === av2.views.trackerapp_levels && cs === board, `${v}: sql/038's views are the ones they stand beside`)
     eq(cd.map((r) => r.uri), (av2.tables.get('trackerapp_challenge_records') || []).filter((r) => r.visibility === 'public').map((r) => r.uri), `${v}: Starting soon's challenges`)
-    const views = { ...olderViews, trackerapp_challenge_leaderboard: board.map(({ score: _s, ...rest }) => rest) }
+    const views = { ...olderViews, trackerapp_challenge_leaderboard: board.map(({ score: _s, measure: _m, ...rest }) => rest) }
     const got = { records: h(f.records), snapshot: h(snap), storage: h(f.storage), spaces: h(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), social: h(sf.repos), socialSnap: h(ssnap), tables: h(tables), views: h(views) }
     eq(got, want, `${v} (if the change to the default fixture is deliberate, update these digests)`)
   }

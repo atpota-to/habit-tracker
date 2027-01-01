@@ -19,6 +19,7 @@ import { addDays, daysFrom, paceAlong } from './goalPace.js'
 import { challengeCountProblem } from './fieldPrivacy.js'
 import { fromStored } from './scale.js'
 import { recordScale } from './figures.js'
+import { goalStoredScale } from './figureHelpers.js'
 import { boardMeasure, challengeFigure, challengeUnit, countsWhole, dayOf, fmtFor, peopleWords, readsAsTime, targetNumber } from './groups.js'
 import { WEEKDAY_LETTERS, WEEKDAY_NAMES, niceTicks, tickDuration, timeTicks, weekdayOf } from './trend.js'
 
@@ -42,7 +43,8 @@ const words = (key, opts) => parseDayKey(key).toLocaleDateString(undefined, opts
 export function linesMeasure(v, { space = false } = {}) {
   const g = v?.goal
   if (!g?.type || v?.substrate === 'project') return null
-  if (!space) return boardMeasure(v)
+  // An average has no running total (groups.js#boardMeasure's 'mean').
+  if (!space) return boardMeasure(v) === 'mean' ? null : boardMeasure(v)
   if (g.type !== 'reach') return null
   if (countsWhole(v)) return 'total'
   return g.aggregation === 'sum' ? 'total' : null
@@ -78,12 +80,15 @@ export function memberDays(v, tracker, entries, measure = 'total') {
 }
 
 /**
- * The index's entry rows (`did`, `entry_date`, `value`, stored integers) as
- * each person's days: Map(did → Map(day → real)), measured as its board is
- * (sql/025: a sum of the stored values, or the days that hold an entry).
+ * The index's entry rows (`did`, `entry_date`, `value`, stored integers, and a
+ * form's `fields`) as each person's days: Map(did → Map(day → real)), measured
+ * as its board is (sql/036: a sum of the stored values, a form's rows or the
+ * column its goal reads, or the days that hold an entry).
  */
 export function indexDays(v, rows, measure = 'total') {
-  const scale = v?.substrate === 'number' ? recordScale(v?.template || {}) : 0
+  const form = v?.substrate === 'dataset'
+  const scale = form ? goalStoredScale(v.template || {}, v.goal) : v?.substrate === 'number' ? recordScale(v?.template || {}) : 0
+  const stored = !form ? (r) => r.value : v.goal?.basis === 'field' ? (r) => (Array.isArray(r.fields) ? r.fields : []).find((f) => f?.key === v.goal.key)?.value : () => 1
   const by = new Map()
   for (const r of rows || []) {
     const did = r?.did
@@ -92,7 +97,7 @@ export function indexDays(v, rows, measure = 'total') {
     let m = by.get(did)
     if (!m) by.set(did, (m = new Map()))
     if (measure === 'days') m.set(day, 1)
-    else m.set(day, (m.get(day) || 0) + fromStored(Number(r.value) || 0, scale))
+    else m.set(day, (m.get(day) || 0) + fromStored(Number(stored(r)) || 0, scale))
   }
   return by
 }

@@ -521,7 +521,7 @@ function Refine({ form, connection, source, onChange, tried, listId, headingLeve
 
 /* -------------------------------------------------------------- preview */
 
-function Preview({ form, connection, source, unit, color, connectedAt, backfilledAt, changed, counted, headingLevel }) {
+function Preview({ form, connection, source, unit, color, connectedAt, backfilledAt, changed, counted, shared, headingLevel }) {
   const titleId = useId()
   const H = `h${Math.min(6, headingLevel)}`
   const p = form.preview
@@ -575,7 +575,7 @@ function Preview({ form, connection, source, unit, color, connectedAt, backfille
               />
             </div>
           )}
-          {words.past && <p className={`${f.note} ${s.flush}`}>{words.past}</p>}
+          {words.past && !shared && <p className={`${f.note} ${s.flush}`}>{words.past}</p>}
           {words.capped && <p className={`${f.note} ${s.flush}`}>{words.capped}</p>}
         </>
       )}
@@ -592,6 +592,7 @@ function Preview({ form, connection, source, unit, color, connectedAt, backfille
  *   onSource?: (collection: string) => void, onMetric?: (metric: string) => void,
  *   scale?: number, unit?: string, color?: string,
  *   importPast?: boolean, onImportPast?: (on: boolean) => void,
+ *   shared?: boolean (a challenge's, D-57: the past is nobody's to bring in),
  *   connectedAt?: string|null, backfilledAt?: string|null, changed?: boolean,
  *   locked?: boolean, shapeFields?: import('react').ReactNode, counted?: boolean,
  *   mode?: 'create'|'settings', tried?: boolean, headingLevel?: number }} props
@@ -615,6 +616,7 @@ export default function ConnectionFields({
   color = 'grey',
   importPast = false,
   onImportPast,
+  shared = false,
   connectedAt = null,
   backfilledAt = null,
   changed = false,
@@ -684,6 +686,7 @@ export default function ConnectionFields({
             backfilledAt={backfilledAt}
             changed={changed}
             counted={counted}
+            shared={shared}
             headingLevel={headingLevel}
           />
           {showImport && (
@@ -722,7 +725,8 @@ export function ConnectionDraftFields({ form, tried = false, headingLevel = 2 })
         unit={draft.config?.unit || ''}
         color={colorIdOf(draft.color)}
         importPast={!!draft.connectionBackfill}
-        onImportPast={(on) => setDraft((d) => ({ ...d, connectionBackfill: on }))}
+        onImportPast={form.shared ? undefined : (on) => setDraft((d) => ({ ...d, connectionBackfill: on }))}
+        shared={!!form.shared}
         tried={tried}
         headingLevel={headingLevel}
         onPreview={form.onPreview}

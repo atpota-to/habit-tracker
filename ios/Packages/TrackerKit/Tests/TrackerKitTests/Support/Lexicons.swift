@@ -558,7 +558,7 @@ enum LensTables {
                 "vocabulary": LensProp(\ChallengeTemplate.vocabulary),
                 "categories": LensProp(\ChallengeTemplate.categories), "fields": LensProp(\ChallengeTemplate.fields),
                 "rollups": LensProp(\ChallengeTemplate.rollups), "milestones": LensProp(\ChallengeTemplate.milestones),
-                "icon": LensProp(\ChallengeTemplate.icon),
+                "connection": LensProp(\ChallengeTemplate.connection), "icon": LensProp(\ChallengeTemplate.icon),
             ]),
             "fieldValue": .of(FieldValue.self, [
                 "key": LensProp(\FieldValue.key), "value": LensProp(\FieldValue.value),

@@ -3,13 +3,14 @@
 // `template` (cloneable metric config, incl. the display `unit`).
 
 import { SUBSTRATE_ORDER, isChallengeEligible, substrateOf } from '../constants/kinds.js'
-import { spaceOfUri } from './spaceUri.js'
+import { isSpaceUri, spaceOfUri } from './spaceUri.js'
 import { astVars, rollupAstsFor } from './dataset.js'
 import { isDimension, measureFields } from './units.js'
 import { figureUnit, isMeasured, measureFor } from './figures.js'
 import { challengeCountProblem, stripForTemplate } from './fieldPrivacy.js'
 import { isWorkout, storedSportOf } from './workout.js'
 import { isReadOnly } from './limits.js'
+import { cleanConnection, looksLikeNsid } from './connection.js'
 
 // A short human label for how a challenge ranks participants, derived from its
 // substrate + goal (parallels src/utils/goals.js goal types). A measured
@@ -122,6 +123,33 @@ export function challengeStoppedWords(status, trackerName) {
   return `${label} is private now, so ${name} doesn’t count here.`
 }
 
+/**
+ * The trackers a group's challenge is counted with that aren't in the group:
+ * `[{ did, uri }]`, once each, from the field its members' repos were read
+ * into (services/spaceService.js#loadSpaceChallengeField). Only someone's own
+ * tracker, and not `except`'s (you: this device knows yours).
+ */
+export function trackersOutside(field, challenge, except = null) {
+  const out = new Map()
+  for (const p of field?.participants || []) {
+    const uri = p?.value?.tracker
+    if (p?.value?.challenge !== challenge?.uri || p.did === except) continue
+    if (typeof uri !== 'string' || isSpaceUri(uri) || !uri.startsWith(`at://${p.did}/`)) continue
+    out.set(uri, { did: p.did, uri })
+  }
+  return [...out.values()]
+}
+
+/** That field with those trackers and what they logged in it (services/memberTrackers.js); one that couldn't be read leaves it `partial`. */
+export function withOutside(field, found) {
+  return {
+    ...field,
+    trackers: [...(field?.trackers || []), ...found.trackers],
+    entriesByTracker: { ...field?.entriesByTracker, ...found.entriesByTracker },
+    partial: !!field?.partial || found.missed.length > 0,
+  }
+}
+
 /** Rank participants by progress, most-complete first. Ties keep input order. */
 export function rankParticipants(rows) {
   return [...rows].sort((a, b) => {
@@ -160,6 +188,11 @@ export function rankParticipants(rows) {
  * made from a workout clones a workout. They are not keys here: only a
  * workout carries them (a cricket game's `entryMode` never rides), so every
  * other template is as it was.
+ *
+ * One that fills itself in (From another app, Books, Films) carries its
+ * `connection` last (D-57): what is counted, never when it was connected or
+ * that its past came in, which are its owner's. Everyone who joins with a new
+ * tracker counts their own records the same way.
  */
 export const TEMPLATE_KEYS = ['inputMethod', 'unit', 'scale', 'dimension', 'rating', 'vocabulary', 'categories', 'fields', 'rollups', 'milestones']
 
@@ -193,7 +226,26 @@ function pickTemplate(v) {
   }
   // A column's visibility is its owner's (P8.3); the challenge's #field has none.
   if (Array.isArray(tpl.fields)) tpl.fields = stripForTemplate(tpl.fields)
+  const connection = cleanConnection(v?.connection)
+  if (connection) tpl.connection = connection
   return isWorkout(v) ? withWorkout(tpl, v) : tpl
+}
+
+/**
+ * What a challenge's template counts from another app, as a new tracker would
+ * store it, or null. The record may be anyone's, so nothing in it is trusted:
+ * only an amount fills itself in, from a collection that names one, and a
+ * shape this app can't read is none.
+ */
+export function templateConnection(challengeValue) {
+  const tpl = challengeValue?.template
+  if (challengeValue?.substrate !== 'number' || tpl?.inputMethod !== 'value' || !tpl.connection) return null
+  try {
+    const connection = cleanConnection(tpl.connection)
+    return connection && looksLikeNsid(connection.collection) ? connection : null
+  } catch {
+    return null
+  }
 }
 
 // A workout's template (D-28): its mode and sport after the input method.
@@ -450,10 +502,12 @@ function carriesBound(tv, tpl, bound) {
  *   it means the same: a field with the template field's type, unit and
  *   scale (or the same dimension); a rollup with the same expression over
  *   such fields;
- * - lives in the same repo as the challenge (`sameRepo`): for a public
- *   challenge it is in no space and is itself public; for a challenge inside
- *   a group space it is in that same space (visibility is moot there, and a
- *   participant record never names a URI from another repo, the leak rule);
+ * - can be named by the challenge's participant record (the leak rule): for
+ *   a public challenge it is in no space and is itself public; for one inside
+ *   a group's space it is in that same space, or it is in your public repo,
+ *   Public or Off your profile (D-57): the record naming it is the group's
+ *   alone, and its entries are public already. One in another space, your
+ *   private space too, never is. The group's own come first;
  * - keeps public what the goal reads (P8.3, D-26): a form whose column, or
  *   total, the goal is bound to is private can't count
  *   (fieldPrivacy#challengeCountProblem); an off-your-profile one can. A
@@ -478,7 +532,7 @@ export function compatibleTrackers(challenge, trackers, spaceOf = defaultSpaceOf
   const tplDim = measureFor(tpl)?.dimension || null
   const tplWorkout = substrate === 'dataset' && isWorkout(tpl)
   const tplSport = tplWorkout ? storedSportOf(tpl) : null
-  return (trackers || []).filter((t) => {
+  const fits = (trackers || []).filter((t) => {
     const tv = t?.value || {}
     if (isReadOnly(t)) return false
     if (substrateOf(t) !== substrate) return false
@@ -502,9 +556,11 @@ export function compatibleTrackers(challenge, trackers, spaceOf = defaultSpaceOf
     if (want && have && want !== have) return false
     if (bound && !carriesBound(tv, tpl, bound)) return false
     const there = spaceOf(t) || null
-    if (there !== here) return false
+    if (there && there !== here) return false
     if (!here && tv.visibility !== 'public') return false
     if (challengeCountProblem(t, goal)) return false
     return true
   })
+  if (!here) return fits
+  return [...fits.filter((t) => spaceOf(t)), ...fits.filter((t) => !spaceOf(t))]
 }
