@@ -151,7 +151,7 @@ Moderation page in Settings; the index enforces it in its own read rules, so
 every client honours it; the person isn't told. Built on the server, in SQL,
 on the web and in the iOS app (P28.1 to P28.3). **Nothing is on**: `sql/036`
 is not applied and no moderator is named (P28.4, the owner's, `docs/SETUP.md`
-§9b). What it leaves open is spec §10.57.
+§9b). What it leaves open is spec §10.58.
 
 Besides Phase 8, what is left is not code
 the plan can schedule:
@@ -1287,7 +1287,7 @@ No artboard and no screen: nothing is drawn. Web only.
   previews; undo it.
 - [ ] **P28.5** Not built: telling the person and an appeal; a note with an
   action; a count on the You tab or a push for a new report; a menu that
-  scrolls within itself on a phone (spec §10.57); the Moderation page in
+  scrolls within itself on a phone (spec §10.58); the Moderation page in
   Search and commands (D-49).
 
 ## Session log
