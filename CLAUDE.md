@@ -281,7 +281,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `src/constants/emojis.js` after bumping its data packages.
 - Check scripts, `node scripts/<name>.mjs`, each asserting pure models (run the
   ones covering what you touched): check-ins `check-checkin`, `check-checkin-flow`,
-  `check-checkin-setup`, `check-reminders`, `check-home`; trackers
+  `check-checkin-setup`, `check-reminders`, `check-home` (also Home with
+  trackers and none to log day by day); trackers
   `check-trackers`, `check-tracker-form`, `check-tracker-models` (also the
   store bundled for a workout's clone, Duplicate, create and its `entryMode`
   lock, and a workout's XP; a workout's routes setting through create,
@@ -479,7 +480,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   space's own rows keeping them on, the first-run row as it is):
   `--all --variant routes --spaces` and `--all --variant routes --spaces off`.
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
-  `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
+  `no-trackers`, `only:<names>` (the account keeps only the trackers named,
+  joined by `+`, and their entries, as `library,only:Books`: Home with none
+  to log day by day; an unknown name fails the run, and `--all` refuses it),
+  `double-stop`, `journal`, `dashboards`, `connected`,
   `measured`, `metrics`, `colours` (seven trackers in colours of their own,
   a near-white and a near-black among them, and one with no emoji; D-37),
   `private-fields` (brings metrics; needs `--spaces` or
@@ -1192,7 +1196,11 @@ setups as one (`state.checkins`, `private: true` on a private one), and what oth
 see is made of `publicOccurrences`. The consumer ignores both collections.
 Check-ins are optional (D-15): everything can be done from Trackers. UI: Home
 (`screens/home/`, `utils/homeModel.js`: the hero for the next one, the rest as rows,
-today and the week, the bell and `+ Log`), the check-in `/check-in/:id` and its
+today and the week, the bell and `+ Log`; where the account has trackers and none
+is logged by hand day by day, each counting itself, Books or Films, a project or
+past the free limit, which today's lists leave out, `nothingByHand` lists them as
+Your trackers over a card that leads to New tracker, spec §10.57, web only, iOS
+spec 00's I-152), the check-in `/check-in/:id` and its
 summary (`screens/checkin/`, `hooks/useCheckinFlow.js`, `utils/checkinFlow.js`),
 the list `/check-ins` and a setup `/check-ins/:id` (`screens/checkins/`,
 `utils/checkinSetup.js`). **Reminders** are web push, per check-in and per device

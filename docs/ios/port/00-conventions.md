@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-151; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-152; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -28,7 +28,8 @@ You going back to where they were opened, I-146 that of the web's Support
 card, priced sheet and supporter badge, I-147 that of the web's Search
 and commands, I-148 that of what the web's private space keeps,
 I-149 that of the web's Trends and Insights, I-150 that of the web's
-consistency pass and I-151 that of a yearly goal on the web (all ten
+consistency pass, I-151 that of a yearly goal on the web and I-152 that of
+the web's Home with trackers and none to log day by day (all eleven
 2027-01-01). I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -618,6 +619,28 @@ web made with This year is one the app already reads and paces; by 12
 (its `This year:` groups). `export-trackerkit-data.mjs` was run with
 Node 22 and wrote nothing. No Swift changed: the session was on Linux and
 compiled nothing.
+
+**Home with trackers and none to log day by day (2027-01-01; web plan P7.12,
+web spec §10.57).** Not carried (I-152). On the web Home has one more
+state: an account with live trackers of which none is logged by hand day by
+day (each counts itself, is Books or Films, is a project or is past the free
+limit; `homeModel.js#nothingByHand`, which gives those trackers in check-in
+order, or null). Home then lists them under `Your trackers`, drawn as
+today's rows are, each with its own button (`Add`, `Log`, `Open`, none for
+one that counts itself), and under them a card: `Nothing to log each day
+yet`, `Make a tracker for something you do most days. Then log it here in
+one tap, or let a check-in ask you about it.`, button `New tracker` (the
+words are `NOTHING_BY_HAND`). While it shows, `Set up a check-in` is not
+drawn. What the specs quote that changed: (1) the web's `Your projects` row
+and its `projectsOnly` are gone, that account being one of this state's (11
+§3.2's item 5 and its iPad paragraph); (2) `useHomeModel.js`'s model has
+`standing`, and its `counts` no longer carry `projects` or `projectNames`.
+`todayTrackers`, `steadySplit`, the one-tap rules and every other word of
+Home are as they were. The harness's new variant, `only:<names>`, is left
+out of the preview fixtures the exporter writes (`preview-fixtures.mjs`).
+`scripts/check-home.mjs` asserts the new state. `export-trackerkit-data.mjs`
+was run with Node 22 and wrote nothing. No Swift changed: the session was on
+Linux and compiled nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3753,6 +3776,9 @@ consistency pass" at the end.
 **Raised by the web's This year in a goal's Counts (2027-01-01): I-151**,
 under "A yearly goal" at the end.
 
+**Raised by the web's Home with trackers and none to log day by day
+(2027-01-01): I-152**, under "Home with none to log by hand" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -5036,6 +5062,29 @@ under "A yearly goal" at the end.
   (three segments in a phone's width, at the larger text sizes); once it
   is, (b), so a goal is set the same way in both apps. Touches 04, 12.
 
+**Home with none to log by hand** (web plan P7.12, web spec §10.57,
+2027-01-01)
+
+- **I-152 Home with trackers and none to log day by day.** On the web since
+  2027-01-01 (the owner, from a phone shot of Home for an account whose one
+  tracker is Books: a greeting and nothing else; should there be an empty
+  state that says so and leads to making a tracker or logging): Home lists
+  such an account's trackers under `Your trackers`, each with its own
+  button, over a card, `Nothing to log each day yet`, with `New tracker`,
+  and the `Your projects` row is gone. The app is as 11 §3.2 says: today's
+  lists leave those trackers out, so an account with Books alone gets the
+  header and the friends strip, and one with only projects the `Your
+  projects` row. Options: (a) left so; (b) the port: `nothingByHand` and
+  `NOTHING_BY_HAND` to `HomeDay` (the rule is `todayTrackers`' own, said
+  once: live, not a project, not connected, not read only), fixtures from
+  an exporter (the `trackers and none to log day by day` cases of
+  `scripts/check-home.mjs`, over `only:<names>` accounts), the rows through
+  `HomeTodaySections` under the new heading with `OneTapButton`, the card
+  as an `EmptyState`, `Set up a check-in` held back while it shows, and
+  `projectsLine` with its row removed. **Default: (a)**, until it can be
+  built and seen on a Mac; once it is, (b): the blank Home is the same
+  fault in both apps. Touches 05, 11.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5047,6 +5096,15 @@ under "A yearly goal" at the end.
 ---
 
 ## Review notes
+
+**Home with trackers and none to log day by day (2027-01-01; web plan
+P7.12).** The front matter says what the web changed and that none of it is
+carried. §8: I-152 new. 11 §3.2 says it where it quotes the web's `Your
+projects` row. `ios/Tools/preview-fixtures.mjs` leaves the harness's
+`only:<names>` out of the variants it writes a fixture for;
+`export-trackerkit-data.mjs` was run and wrote nothing (140 files), and no
+Swift changed or was compiled. The next free numbers are 320 for a ruling
+and 153 for an owner question.
 
 **This year in a goal's Counts (2027-01-01; web plan P9.4).** The front
 matter says what the web changed and that none of it is carried. §8: I-151
