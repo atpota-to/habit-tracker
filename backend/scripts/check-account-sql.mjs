@@ -190,6 +190,14 @@ async function seed(db, did, other, tag) {
   // sql/034: the terms they accepted, and how they can be reached.
   await insert(db, 'trackerapp_terms_acceptances', { did, version: 1, policy_date: 'December 31, 2026', client: 'web' });
   await insert(db, 'trackerapp_account_emails', { did, email: `${tag}@example.com`, email_confirmed: true, news_opt_in: tag === 'ann', notify_opt_in: tag === 'ann' });
+  // sql/036: what they did as a moderator, about the other: a record hidden,
+  // a limit they lifted again, reports dismissed, and (Ben alone: an account
+  // has one) a stop that still stands.
+  const did036 = (action, more = {}) => insert(db, 'trackerapp_moderation_actions', { action, subject_type: 'account', subject_did: other, actor_did: did, ...more });
+  await did036('hide', { subject_type: 'entry', subject_uri: `at://${other}/${NS}.entry/hidden-by-${tag}`, subject_collection: `${NS}.entry`, reports: { spam: 1 } });
+  await did036('limit', { lifted_at: '2026-02-01T00:00:00Z', lifted_by: did });
+  await did036('dismiss', { note: 'nothing in it', reports: { other: 2 } });
+  if (tag === 'ben') await did036('stop', { note: 'spam' });
 }
 
 async function seeded() {
@@ -215,6 +223,13 @@ function expected(before, did) {
     else if (rule.rule === 'ends') out[table] = rows.filter((r) => !r[rule.column].endsWith(did));
     else if (rule.rule === 'rename') out[table] = rows.map((r) => (theirs(r) ? { ...r, [rule.column]: 'deleted' } : r));
     else if (rule.rule === 'mark') out[table] = rows.map((r) => (theirs(r) ? { ...r, user_did: '', data_deleted: true, expires_at: 'a year on' } : r));
+    else if (rule.rule === 'moderation') {
+      const stands = (r) => ['hide', 'limit', 'stop'].includes(r.action) && r.lifted_at === null;
+      // What is kept about them says only that it stands: no note, no count.
+      out[table] = rows.filter((r) => r.subject_did !== did || stands(r))
+        .map((r) => (r.subject_did === did ? { ...r, note: null, reports: null } : r))
+        .map((r) => ({ ...r, actor_did: r.actor_did === did ? 'deleted' : r.actor_did, lifted_by: r.lifted_by === did ? 'deleted' : r.lifted_by }));
+    }
     else if (rule.rule === 'support') {
       out[table] = rows.filter((r) => !(theirs(r) && (r.provider === 'patreon' || r.external_id.startsWith('legacy:'))))
         .map((r) => (theirs(r) ? { ...r, did: null, customer_ref: null, updated_at: 'now' } : r));
@@ -274,11 +289,14 @@ await group('one account deleted: every row of every table as §3.2 says, the ot
   ]), `answers what was live: ${live.join(' | ')}`);
   const flat = JSON.stringify(await everything(db));
   // What still names them is other people's: Ben's own records, his report and
-  // his invitation, and the address a visitor is signing in to come back to.
+  // his invitation, the address a visitor is signing in to come back to, and
+  // the marks that are kept (sql/036): what a moderator did that still stands,
+  // here a record of hers hidden and a stop.
+  const stands = (row) => ['hide', 'stop'].includes(row.action) && row.lifted_at === null && row.subject_did === ANN && row.note === null && row.reports === null;
   for (const [table, rows] of Object.entries(await everything(db))) {
     for (const row of rows) {
       if (!JSON.stringify(row).includes(ANN)) continue;
-      ok(row.did === BEN || row.reporter_did === BEN || row.key === 'visitor-ann', `${table}: a row that isn't Ben's still names the account: ${text(row)}`);
+      ok(row.did === BEN || row.reporter_did === BEN || row.key === 'visitor-ann' || (table === 'trackerapp_moderation_actions' && stands(row)), `${table}: a row that isn't Ben's still names the account: ${text(row)}`);
     }
   }
   ok(!flat.includes('cus_ann'), 'the Stripe customer is off its rows');

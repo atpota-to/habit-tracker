@@ -9,6 +9,7 @@
 // Running". The entry's at-uri is the subject that likes and comments hang off.
 
 import { supabase } from './supabase.js'
+import { onView } from './views.js'
 import { getProfiles } from './bskyService.js'
 import { loadLevels } from './levelingService.js'
 import { primeUserLevels } from '../hooks/useUserLevel.js'
@@ -20,6 +21,13 @@ import { broadcastRoute } from '../utils/fieldPrivacy.js'
 // is public now (sql/033, D-38), so a tracker taken off its owner's profile takes
 // its old check-ins with it. Never the entry table: it can't say that.
 const FEED_VIEW = 'trackerapp_feed_entries'
+// One account's check-ins, for their profile: the same, but an account a
+// moderator keeps off the feeds is still here (sql/036, D-49). On an index
+// without it, the feed view (services/views.js).
+const PROFILE_VIEW = 'trackerapp_profile_entries'
+// Their public trackers, likewise: Discover's view leaves such an account out.
+const PROFILE_TRACKERS = 'trackerapp_profile_trackers'
+const DISCOVERY_VIEW = 'trackerapp_tracker_discovery'
 const TRACKER_TABLE = 'trackerapp_tracker_records'
 const LIKE_TABLE = 'trackerapp_like_records'
 const COMMENT_TABLE = 'trackerapp_comment_records'
@@ -149,20 +157,21 @@ function excludeAuthors(query, excludeSet) {
 // more are read in its place, so a page is short only when there is no more
 // (hooks/useFeed reads that as the end).
 const MOST_ROUNDS = 8
-async function feedRows({ narrow, exclude = new Set(), limit, before = null }) {
+async function feedRows({ narrow, exclude = new Set(), limit, before = null, profile = false }) {
   const rows = []
   let cursor = before
   for (let round = 0; round < MOST_ROUNDS; round++) {
-    let q = supabase
-      .from(FEED_VIEW)
-      .select('*')
-      .eq('visibility', 'public')
-      .or('backfill.is.null,backfill.eq.false') // keep imported history out of the feed
-      .order('indexed_at', { ascending: false })
-      .limit(limit)
-    q = narrow(q)
-    if (cursor) q = q.lt('indexed_at', cursor)
-    const { data, error } = await q
+    const ask = (from) => {
+      let q = from
+        .select('*')
+        .eq('visibility', 'public')
+        .or('backfill.is.null,backfill.eq.false') // keep imported history out of the feed
+        .order('indexed_at', { ascending: false })
+        .limit(limit)
+      q = narrow(q)
+      return cursor ? q.lt('indexed_at', cursor) : q
+    }
+    const { data, error } = await (profile ? onView(PROFILE_VIEW, FEED_VIEW, ask) : ask(supabase.from(FEED_VIEW)))
     if (error) return { rows: [], error }
     const got = data || []
     rows.push(...got.filter((r) => !exclude.has(r.did)))
@@ -257,7 +266,7 @@ export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], lo
     }
     // If the profile being viewed is on either side of a block, show nothing.
     if (exclude.has(did)) return []
-    const { rows, error } = await feedRows({ narrow: (q) => q.eq('did', did), limit, before })
+    const { rows, error } = await feedRows({ narrow: (q) => q.eq('did', did), limit, before, profile: true })
     if (error) {
       onError?.(error)
       return []
@@ -457,17 +466,14 @@ export async function loadFollowerDids(did, limit = 200, { onError = null } = {}
 }
 
 // Public trackers a user shares, for the profile sheet's Trackers tab. Reads the
-// discovery view (already filtered to visibility='public' AND not archived) so
+// profile's view (already filtered to visibility='public' AND not archived) so
 // the rows carry the full `record` needed by the save/copy card.
 export async function loadPublicTrackers(did, limit = 30, { onError = null } = {}) {
   if (!supabase || !did) return []
   try {
-    const { data, error } = await supabase
-      .from('trackerapp_tracker_discovery')
-      .select('uri,did,handle,kind,name,description,icon,unit,save_count,created_at,record')
-      .eq('did', did)
-      .order('created_at', { ascending: false })
-      .limit(limit)
+    const { data, error } = await onView(PROFILE_TRACKERS, DISCOVERY_VIEW, (from) =>
+      from.select('uri,did,handle,kind,name,description,icon,unit,save_count,created_at,record').eq('did', did).order('created_at', { ascending: false }).limit(limit),
+    )
     if (error) {
       onError?.(error)
       return []

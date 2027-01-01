@@ -97,7 +97,10 @@ import { metricShownToOthers, viewerRows } from '../../utils/fieldPrivacy.js'
 import { INPUT_WORDS } from '../../utils/goalText.js'
 import { personWords } from '../../utils/moderation.js'
 import { unblockAccountHere, useBlockedBy } from '../../hooks/useChallengeBlocks.js'
-import { reportItem } from '../moderation/items.jsx'
+import { useModerated, withTaken } from '../../hooks/useModerated.js'
+import { useModerator } from '../../hooks/useModerator.js'
+import { moderatorItems, reportItem } from '../moderation/items.jsx'
+import { TakenDown } from '../moderation/TakenDown.jsx'
 import { useModeration } from '../profile/Moderation.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import MissingRecord, { madeState } from '../shared/MissingRecord.jsx'
@@ -143,8 +146,14 @@ export default function RemoteTracker({ uri }) {
   // A blocked pair never sees each other (CLAUDE.md, Moderation): your
   // blocks (the store's, or the AppView's until it has them) and, once the
   // AppView can say, theirs of you.
-  const by = useBlockedBy(session?.did || null, p?.did || null)
+  // And one a moderator hid, or whose account isn't shown (D-49): the index
+  // says, since this page is read from its owner's own server. Never asked
+  // of a tracker in a space, which the index never sees.
+  const publicUri = space ? null : uri
+  const taken = useModerated({ viewerDid: session?.did || null, did: publicUri ? p?.did || null : null, uris: publicUri ? [publicUri] : [] })
+  const by = withTaken(useBlockedBy(session?.did || null, p?.did || null), taken)
   const online = useOnline()
+  const staff = useModerator()
   const mine = !!session?.did && p?.did === session.did
   const substrate = substrateForNsid(p?.collection)
   // A group's name, read once (spaceStore caches it), for "Who can see it".
@@ -157,13 +166,14 @@ export default function RemoteTracker({ uri }) {
   const person = { did: p?.did, handle: ownerProfile?.handle || undefined, name: ownerProfile?.displayName || undefined }
   const blocked = by.iBlocked
   const blockedBy = !blocked && by.blocked
+  const down = !blocked && !blockedBy && by.down
   // A tracker it could show waits for the block read: still out, the page
   // stays loading; failed, it says it didn't load.
   const showable = status === 'ready' && !!record?.value && !!substrate
   const blockHeld = showable && !mine && !by.known && !by.failed
   const blockFailed = showable && !mine && !by.known && !!by.failed
   // Signed out the tab is the page's h1: the tracker's name once it shows.
-  const shown = showable && !blocked && !blockedBy && !blockHeld && !blockFailed
+  const shown = showable && !blocked && !blockedBy && !down && !blockHeld && !blockFailed
   useDocumentTitle(signedOut ? `${shown ? record.value.name || 'Untitled' : 'Tracker'} · ${APP_NAME}` : null)
   // Its metrics' figures need its entries: read only for a record carrying
   // metrics (no other remote or public page reads more than it did), and
@@ -172,7 +182,7 @@ export default function RemoteTracker({ uri }) {
   // Only metrics it may show count: none reading a private column.
   const probe = { uri, substrate, space, value: record?.value }
   const wants = !!substrate && metricsOf(probe).some((m) => metricShownToOthers(probe, m))
-  const remote = useRemoteEntries(p?.did, uri, { space, enabled: wants && !blocked && !blockedBy && by.known })
+  const remote = useRemoteEntries(p?.did, uri, { space, enabled: wants && !blocked && !blockedBy && !down && by.known })
   const now = useMinute()
   const reader = useReader()
   // Until its entries are read the tiles wait (metricTiles' pending, for null).
@@ -185,6 +195,19 @@ export default function RemoteTracker({ uri }) {
     // `reader`: whose units the figures read in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wants, uri, substrate, space, record, ready, remote.entries, now, reader])
+
+  if (down) {
+    return (
+      <Screen name="tracker" labelledBy={titleId}>
+        <ScreenHeader back={back} title="Tracker" titleId={titleId} />
+        <PageBody className={s.state}>
+          <div className={s.stateInner}>
+            <TakenDown noun="tracker" target={{ type: 'tracker', uri, did: p.did, handle: person.handle, name: person.name }} stopped={by.stopped} />
+          </div>
+        </PageBody>
+      </Screen>
+    )
+  }
 
   if (blocked || blockedBy) {
     return (
@@ -274,7 +297,12 @@ export default function RemoteTracker({ uri }) {
         'Report this tracker',
       )
   const blockRow = { label: `Block ${personWords(person)}`, icon: <Icons.block size={18} />, onSelect: () => mod.block(person) }
-  const more = mine || signedOut ? null : <Menu label={`More: ${report ? `report ${name} or ` : ''}block ${personWords(person)}`} items={[report, blockRow].filter(Boolean)} />
+  // A moderator: hide it for everyone, or keep its owner off feeds (D-49). Never in a space.
+  const staffItems = mine || signedOut || space ? [] : moderatorItems(staff, { type: 'tracker', uri, did: p.did, handle: person.handle, name: person.name, label: name })
+  const more =
+    mine || signedOut ? null : (
+      <Menu label={`More: ${report ? `report ${name}, ` : ''}${staffItems.length ? 'hide it, ' : ''}block ${personWords(person)}`.replace(/, block/, ' or block')} items={[report, blockRow, ...staffItems].filter(Boolean)} />
+    )
   // Whose it is, signed out: the name, else the handle; neutral until the profile answers.
   const ownerKnown = !!(ownerProfile?.displayName?.trim() || ownerProfile?.handle)
   const eyebrow = !signedOut ? "Someone else's tracker" : ownerKnown ? `${personWords(person)}’s tracker` : 'Tracker'

@@ -24,6 +24,7 @@ import LeaveSheet from '../screens/accounts/LeaveSheet.jsx'
 
 const LogSheet = lazy(() => import('../screens/log/LogSheet.jsx'))
 const ReportSheet = lazy(() => import('../screens/moderation/ReportSheet.jsx'))
+const ModerateSheet = lazy(() => import('../screens/moderation/ModerateSheet.jsx'))
 const ImportSheet = lazy(() => import('../screens/tracker/workout/ImportSheet.jsx'))
 const AccountsSheet = lazy(() => import('../screens/accounts/AccountsSheet.jsx'))
 const LibrarySheet = lazy(() => import('../screens/library/LibrarySheet.jsx'))
@@ -69,6 +70,11 @@ const KINDS = {
   report: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <ReportSheet open={open} target={payload?.target} onClose={onClose} />
+    </Suspense>
+  ),
+  moderate: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <ModerateSheet open={open} target={payload?.target} choice={payload?.choice} onClose={onClose} />
     </Suspense>
   ),
   import: ({ open, payload, onClose }) => (

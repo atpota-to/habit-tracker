@@ -45,6 +45,7 @@ import { BackendOAuthClient, isSignInReturn } from '../../oauth-client-backend.j
 import { resetTrackers, settleLocalClock, flush, forgetAccountOnDevice, deviceClockOf } from '../state/trackerStore.js'
 import { resetSpaces, refreshSpaces, forgetSpacesCacheOf } from '../state/spaceStore.js'
 import { resetLibraries } from '../state/libraryStore.js'
+import { resetModeration } from '../state/moderationStore.js'
 import { forgetGroupsCacheOf, resetGroups } from '../state/groupStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
 import { copiesGone, sweepCopies, warmCopy } from '../state/deviceCopy.js'
@@ -115,6 +116,7 @@ let _state = {
   accounts: [],
   termsAccepted: null,
   contact: { offered: false, held: false },
+  moderator: false,
 }
 let _initPromise = null
 let _watching = false
@@ -137,6 +139,9 @@ const termsOf = (client) => ({
     offered: client.capabilities?.email === true,
     held: client.email?.held === true,
   },
+  // A moderator (D-49): the backend's MODERATOR_DIDS names this account. It
+  // only decides what is drawn; the server checks every action itself.
+  moderator: client.capabilities?.moderator === true,
 })
 
 function getClient() {
@@ -300,6 +305,7 @@ async function signOutEverywhere(opts) {
   resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn })
   resetSpaces({ forgetCache: true })
   resetLibraries()
+  resetModeration()
   resetGroups({ forgetCache: true })
   rememberSession(!!next)
   setState({ isAuthenticated: false, session: null, offline: false, needsSignIn: false, signInReason: null, accounts: client.accounts() })

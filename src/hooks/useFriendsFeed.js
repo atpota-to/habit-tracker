@@ -55,6 +55,8 @@ import { TRACKER_COLLECTIONS, buildAtUri } from '../services/trackerService.js'
 import { myFeedItems } from '../utils/feedItem.js'
 import { effectiveProfile } from '../utils/profile.js'
 import { cardGate, cardWords, clusterItems, decorateAppItem, decorateOwnItem, itemTime, mergeOwnItems, occurrenceIndex } from '../utils/friendsFeed.js'
+import { itemsShown } from '../utils/moderator.js'
+import { useModerator } from './useModerator.js'
 import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'
 import { useFriendsOccurrences } from './useFriendsOccurrences.js'
 import { useOwnGraph } from './useOwnRecords.js'
@@ -133,10 +135,12 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
 
   const nowMs = now.getTime()
   const blocked = graph.allBlocks
+  const staff = useModerator()
 
   const { items, ownOlder } = useMemo(() => {
     // A page held from the scope before is not this scope's.
-    const app = settled ? (feed.items || []).filter((i) => !blocked.has(i.actorDid)).map(decorateAppItem) : []
+    // A moderator's own actions leave the feed as they are done (D-49).
+    const app = settled ? itemsShown((feed.items || []).filter((i) => !blocked.has(i.actorDid)), staff.index, { viewerDid: viewer }).map(decorateAppItem) : []
     if (!all) return { items: app, ownOlder: false }
     // Your own entries reach as far back as the AppView's pages do (so no gap
     // opens between them), else the last `ownDays` days.
@@ -145,7 +149,7 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
     const cutoff = feed.hasMore && appOldest != null ? appOldest : Math.min(floor, appOldest ?? floor)
     const mine = own.filter((i) => (itemTime(i) ?? 0) >= cutoff)
     return { items: mergeOwnItems(app, mine), ownOlder: !feed.hasMore && own.some((i) => (itemTime(i) ?? 0) < cutoff) }
-  }, [feed.items, feed.hasMore, blocked, all, own, ownDays, nowMs, settled])
+  }, [feed.items, feed.hasMore, blocked, all, own, ownDays, nowMs, settled, staff.index, viewer])
 
   // Other people's check-ins, off their own PDSes (the AppView has none).
   const theirs = useFriendsOccurrences(items, { viewerDid: viewer, enabled: settled })

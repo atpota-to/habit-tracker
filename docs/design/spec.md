@@ -611,6 +611,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Terms and privacy | not drawn (§10.41) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-40) |
 | Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
 | Blocked accounts | not drawn | `/settings/blocked` | |
+| Moderation | not drawn (§10.53) | `/settings/moderation` | For a moderator alone (D-49): reports, what is hidden, the log |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
 | Notifications | not drawn | `/notifications` | |
@@ -621,6 +622,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Create an account | not drawn | `/create-account` (keep) | |
 | Share to Bluesky | not drawn | sheet over the current route | The composer (`app/Composer.jsx`) |
 | Report | not drawn | sheet over the current route | `screens/moderation/ReportSheet.jsx` |
+| Keep off feeds, Stop showing | not drawn (§10.53) | sheet over the current route | `screens/moderation/ModerateSheet.jsx`: a moderator's confirm (D-49) |
 | Accounts | not drawn | sheet over the current route | `screens/accounts/AccountsSheet.jsx`: switch, add, sign out of or forget an account on this device |
 | Not found | not drawn | any other address | |
 
@@ -1925,6 +1927,60 @@ Just you).
   keeps the draft. Beside every Block: "You won't see each other's check-ins,
   likes or replies here. They aren't told, but blocks are public records, as
   on Bluesky." Block has Undo.
+- **Moderators** (D-49, §10.53; `docs/MODERATION.md` §4). For an account
+  the server lists as a moderator, and nobody else:
+  - **The menus.** Every More menu that carries Report gains the
+    moderator's items under it: on a check-in, a reply, a note, a tracker or
+    a challenge, "Hide for everyone" (on a card of several, one per entry:
+    "Hide Run 8.4 km for everyone"), then "Keep Mira Okafor off feeds"; on a
+    person, "Keep off feeds" and "Stop showing this account" (named on a
+    menu that isn't their page). What stands offers its undo in the same
+    place: "Show again", "Put back in feeds", "Show this account again". The
+    menu's name says so: "More: report, block or moderate Mira Okafor".
+  - **A hide happens at once**, with a toast, "Hidden for everyone." and
+    Undo, and the item leaves the list it was in. **The two account actions
+    ask first**, in a sheet: "Keep Mira Okafor off feeds?", "Their
+    check-ins, trackers and challenges leave All, Following, Discover,
+    Starting soon and the leaderboard. Their profile and links to it still
+    open. They aren’t told."; "Stop showing Mira Okafor?", "Nothing of theirs
+    is shown to anyone else here, and their pages say they aren’t available.
+    They can still use the app. They aren’t told." Each then toasts with Undo.
+    A press the server says was done already (another moderator, another
+    tab) toasts what stands with no Undo; a limit asked for where a stop
+    stands says "Mira Okafor is already not shown to anyone."
+  - **The Moderation page**, from a Moderation row in Settings' Your account
+    (after Blocked accounts; its value "4 reports" or "No reports"). A
+    segmented control: **Reports** (with how many wait, the row's own
+    figure: "Reports 4"), **Hidden**, **Log**.
+    Reports lists the open ones grouped by what they are about, newest
+    first: "Check-in by Tomas Kral", a line of the record and the reasons
+    ("Run: Deal of the week · Spam"), "2 reports". A row opens a sheet: each
+    report's reason and day, who sent it and what they wrote, then Open it
+    (or Open their profile), the actions a menu would offer, and Dismiss. A
+    report about a record that can't be hidden (one in a space) offers the
+    account's two actions, Open their profile and Dismiss.
+    Hidden lists what stands, accounts then records, each with its undo.
+    Log lists every moderator's actions: "Hidden: tracker by Mira Okafor",
+    who did it and the day, "undone" when it was. One note under each view:
+    "Only moderators see this page. Nobody is told they were reported,
+    hidden or kept off feeds." Empty: "No open reports", "Nothing is hidden",
+    "Nothing yet". A failed read says "The reports didn’t load" with Try
+    again, never "No open reports" (rule 9).
+  - **A page that was taken down** says so to everyone else, in the page's
+    own place: "This tracker isn’t available", "It was hidden by a
+    moderator." (a check-in, a challenge the same; a profile: "This profile
+    isn’t available", "This account was hidden by a moderator.", under "An
+    account" with no name, face or handle). A moderator sees the same page
+    with the button that undoes it. A profile only kept off feeds is whole,
+    with one line for moderators, "Kept off feeds".
+  - **A challenge you joined that was taken down** keeps a row in Groups and
+    challenges, with nothing of the challenge in it: "A challenge that isn’t
+    shown", "It was hidden by a moderator. Open it to take it off your
+    list." Its page adds "Remove it from your list" ("It’s off your list."
+    with Undo). Home's card, the check-in summary and Friends' strip leave
+    it out.
+  - **The person isn't told**: no notification, and nothing on their own
+    pages, which read their own records from their own host.
 - **Invites.** Share your link (Copy your link where there is no share
   sheet) and Post the invite on Bluesky. The count comes from the AppView,
   never a made-up figure; the ladder shows only rewards that exist (D-23).
@@ -3561,3 +3617,37 @@ accessibility, product and privacy, a first-time user) led to:
       `nav.js#useBack`, as before.
     - **Not in the iOS app** (iOS spec 00, I-145): its bell still opens
       Notifications on the You tab, and Back there still shows You.
+53. **Moderators' controls** (D-49; the owner, 2027-01-01: build the queue in
+    the app on our own server, don't tell the person yet, controls on the
+    web and in the iOS app). No artboard draws any of it; §6 "Moderators"
+    has what was built, from the report sheet's and the settings pages'
+    parts (`ui/Menu`, `ui/ResponsiveSheet`, `ui/Segmented`, `ui/ListRow`,
+    `ui/Empty`).
+    What it leaves open:
+    - **The person isn't told, and that can be found out.** Signed out or
+      from another account they would see their own page say it isn't
+      available; while stopped, the follower count the index gives them
+      reads 0; and the likes and replies other people left under something
+      hidden stop showing for them too. Telling them, with a way to answer,
+      is a later pass.
+    - **It reaches other people's records.** What points at something taken
+      down isn't shown either: a reply under a hidden check-in, everyone's
+      place in a stopped account's challenge. And a like or a follow that
+      points there isn't counted toward its author's level as others see it
+      while the action stands (`docs/MODERATION.md`, Honest limits).
+    - **Kept off feeds can be worked out** from the index by someone who
+      reads it directly; no screen says it.
+    - **A visitor is told why**: "It was hidden by a moderator." Saying only
+      that a page isn't available, as a blocked one does, would say less;
+      the owner's to change.
+    - **A moderator's menu on a card of several check-ins is long** on a
+      phone: a Report and a Hide for each entry, then Block and the account's
+      two. The menu opens in the page and can be scrolled to, as every long
+      menu can; it has no height of its own to scroll within.
+    - **No note field.** The server takes a moderator's note with an action;
+      no screen writes one, so the log says who and when, not why.
+    - **No count on the You tab** and no push for a new report: the row in
+      Settings says how many wait once it has been read.
+    - **Kept off feeds doesn't reach a challenge's board** or the person's
+      profile, and an older build shows such an account's profile tabs empty
+      until it is replaced (`docs/MODERATION.md` §4).

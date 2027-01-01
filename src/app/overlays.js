@@ -11,9 +11,11 @@
 // sheet), 'report' (openReport), 'import' (a workout's Import from a file,
 // openImportSheet, P8.6), 'accounts' (switching and adding accounts,
 // openAccounts, P9.1) and 'library' (a book or a film kept in Bookhive or
-// Popfeed, openLibrarySheet, D-31), and 'support' (Support the app,
-// openSupport: Settings' row and every place a free limit is met, D-43).
-// These seven act as the account
+// Popfeed, openLibrarySheet, D-31), 'support' (Support the app,
+// openSupport: Settings' row and every place a free limit is met, D-43) and
+// 'moderate' (a moderator's confirm before an account is kept off feeds or
+// stopped showing, openModerate, D-49).
+// These eight act as the account
 // (OVERLAY_NEEDS_ACCOUNT), so signed out (a public page, D-22) OverlayHost
 // closes one at once: signed out, the sign-in page lists the accounts. And
 // 'leave' (a trip to another site would lose a change: leaveHandler, asked
@@ -110,6 +112,16 @@ export function openReport(target) {
 }
 
 /**
+ * A moderator's confirm before an account is kept off feeds or no longer
+ * shown (D-49): `target` is a report's, `choice` one of
+ * utils/moderator.js#moderatorChoices. Drawn by
+ * screens/moderation/ModerateSheet.jsx.
+ */
+export function openModerate(target, choice) {
+  return openOverlay('moderate', { target, choice })
+}
+
+/**
  * The accounts this device has signed in with: switch to one, add one, sign
  * out of another or forget one (P9.1). `intent` 'add' opens on Add an
  * account. Drawn by screens/accounts/AccountsSheet.jsx.
@@ -142,7 +154,7 @@ export function askWhoCanSee(record, { name, starts, action }) {
  * switch as you): signed out (a public page, D-22) OverlayHost closes one at
  * once.
  */
-export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'import', 'accounts', 'library', 'support', 'who'])
+export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'moderate', 'import', 'accounts', 'library', 'support', 'who'])
 
 /**
  * The newest open overlay of `kind` whose payload `same(payload)` accepts

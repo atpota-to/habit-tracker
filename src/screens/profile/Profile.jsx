@@ -86,6 +86,8 @@ import { useUserLevel } from '../../hooks/useUserLevel.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { unblockAccount, useBlockedBy, useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { useOwnGraph } from '../../hooks/useOwnRecords.js'
+import { useModerated, withTaken } from '../../hooks/useModerated.js'
+import { useModerator } from '../../hooks/useModerator.js'
 import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import { blockUser, blueskyHas, isFollowing, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -108,7 +110,9 @@ import PublicTiles from './PublicTiles.jsx'
 import FollowButton from './FollowButton.jsx'
 import { useModeration, personWords } from './Moderation.jsx'
 import MissingRecord from '../shared/MissingRecord.jsx'
-import { reportItem } from '../moderation/items.jsx'
+import { moderatorItems, reportItem } from '../moderation/items.jsx'
+import { TakenDown } from '../moderation/TakenDown.jsx'
+import { itemsShown, standingWords, trackersShown } from '../../utils/moderator.js'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { APP_NAME } from '../auth/Brand.jsx'
 import s from './Profile.module.css'
@@ -286,8 +290,10 @@ function focusLost() {
  * its Undo (the button goes with the banner: the page moves focus on);
  * `unblockRef` reaches the button (focus comes back to it after Undo).
  */
-function BlockedState({ did, p, theyBlocked, on, unblockRef }) {
+function BlockedState({ did, p, theyBlocked, down = false, on, unblockRef }) {
   const { session } = useAuth()
+  // A moderator stopped showing the account (D-49): the same for everyone.
+  if (down) return <TakenDown noun="profile" target={{ type: 'account', did, handle: p.handle, name: p.effective.displayName || undefined }} stopped />
   if (theyBlocked) {
     return (
       <Empty icon={<Icons.block size={22} />} title="This profile isn’t available" live>
@@ -392,6 +398,12 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
   const bluesky = { label: 'Open on Bluesky', icon: <Icons.globe size={18} />, onSelect: () => window.open(`https://bsky.app/profile/${encodeURIComponent(handle || did)}`, '_blank', 'noopener') }
   // Signed out, Report, Block and Invite need an account: Open on Bluesky is all that's left.
   const report = signedOut ? null : reportItem({ type: 'account', did, handle, name: displayName || undefined }, session?.did || null, `Report ${personWords(person)}`)
+  // A moderator's (D-49): keep them off feeds, stop showing them, or undo it.
+  const staff = useModerator()
+  const staffItems = signedOut ? [] : moderatorItems(staff, { type: 'account', did, handle, name: displayName || undefined })
+  // What stands against the account, for a moderator: said here only while
+  // the page is still open (kept off feeds); stopped, the page below says it.
+  const standing = staff.index.accounts.get(did)?.action === 'limit' ? 'limit' : null
   const items = signedOut
     ? [bluesky]
     : [
@@ -409,12 +421,13 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
               },
             ]
           : []),
+        ...staffItems,
         { ...bluesky, separated: true },
       ]
   // The button's name says every choice behind it.
   const menuLabel = signedOut
     ? `More for ${personWords(person)}: open on Bluesky`
-    : `More for ${personWords(person)}: ${orWords([report && 'report', iBlocked ? 'unblock' : 'block', !hidden && 'invite to a challenge', 'open on Bluesky'].filter(Boolean))}`
+    : `More for ${personWords(person)}: ${orWords([report && 'report', iBlocked ? 'unblock' : 'block', !hidden && 'invite to a challenge', staffItems.length && 'moderate', 'open on Bluesky'].filter(Boolean))}`
   const share = () => shareLink({ url: profileLink({ did, handle, name: displayName || undefined }, session), title: displayName || (handle ? `@${handle}` : 'A profile') }, 'Profile link')
   const naming = p.loading && !displayName && !handle
   return (
@@ -445,7 +458,14 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
           )}
         </h1>
         {/* The handle comes with the profile read: until it lands its place waits, never the DID. */}
-        {handle ? <p className={s.handle}>@{handle}</p> : p.loading ? <Skeleton width={150} height={14} className={s.handleSkeleton} /> : <p className={s.handle}>{did}</p>}
+        {handle ? <p className={s.handle}>@{handle}</p> : p.loading ? <Skeleton width={150} height={14} className={s.handleSkeleton} /> : p.nameless ? null : <p className={s.handle}>{did}</p>}
+        {/* Only a moderator reads this: what stands on the account (D-49). */}
+        {standing && (
+          <p className={s.standing}>
+            <Icons.eyeOff size={16} />
+            {standingWords(standing)}
+          </p>
+        )}
         {p.effective.description && !hidden && <p className={s.bio}>{p.effective.description}</p>}
         {!hidden && (
           // Two groups that wrap whole (the chips, then the counts), so a
@@ -503,6 +523,7 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
   const signedOut = useSignedOut()
   const { trackers } = useTrackers()
   const week = usePeopleWeek(did, { now, active: !p.blocked && !held })
+  const staff = useModerator()
   const copies = useMemo(() => {
     const m = new Map()
     for (const t of trackers || []) if (t.value?.source?.uri && !m.has(t.value.source.uri)) m.set(t.value.source.uri, t)
@@ -546,8 +567,10 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
     )
   }
   // Two of their trackers with one name still read apart ("Run (2)").
-  const names = tileNames(p.publicTrackers)
-  const tiles = p.publicTrackers.map((row, i) => {
+  // A moderator's own hides leave the tab as they are done (D-49).
+  const rows = trackersShown(p.publicTrackers, staff.index, { feed: false })
+  const names = tileNames(rows)
+  const tiles = rows.map((row, i) => {
     const entries = row.kind === 'list' ? [...(week.byTracker[row.uri] || []), ...(recent[row.uri] || [])] : week.byTracker[row.uri] || []
     const tile = trackerTile(row, entries, now, { partial: week.partial })
     // Report a tracker from its tile's More menu (never your own; signed out, none).
@@ -558,7 +581,12 @@ function TrackersTab({ did, p, now, who, avState, held = false, blockFailed = fa
           session?.did || null,
           'Report this tracker',
         )
-    const menu = report ? <Menu label={`More: report ${names[i]}`} items={[report]} /> : undefined
+    // A moderator can hide it from here (D-49); the account's own controls are in the head's menu.
+    const staffItems = signedOut
+      ? []
+      : moderatorItems(staff, { type: 'tracker', uri: row.uri, did, handle: p.handle || undefined, name: p.effective.displayName || undefined, label: tile.title }, { account: false })
+    const menuItems = [report, ...staffItems].filter(Boolean)
+    const menu = menuItems.length ? <Menu label={`More: ${[report && 'report', staffItems.length && 'hide'].filter(Boolean).join(' or ')} ${names[i]}`} items={menuItems} /> : undefined
     // The button over the tile is named with its figure, as Discover's is with
     // its kind; a description or a quoted note is too long to be a name.
     const said = tile.value != null ? tileLabel({ ...tile, title: names[i] }) : names[i]
@@ -602,14 +630,16 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
   }, [needsEdge, viewer, did])
   // Their cards name the check-in they were answered in, off their PDS.
   const occurrenceOf = useFriendsOccurrences(p.feed, { viewerDid: viewer })
+  const staffIndex = useModerator().index
   const cards = useMemo(
     () =>
-      clusterItems(p.feed.map(decorateAppItem), { leads: leads.current, occurrenceOf })
+      // A moderator's own hides leave the tab as they are done (D-49).
+      clusterItems(itemsShown(p.feed, staffIndex, { feed: false, viewerDid: viewer }).map(decorateAppItem), { leads: leads.current, occurrenceOf })
         .filter((c) => cardWords(c, now).shown)
         .map((c) => ({ ...c, gate: cardGate(c, { viewerDid: viewer, follows: isFollowing, edge, own }) })),
     // graph re-runs the local half of the gate
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [p.feed, viewer, edge, graph, own, occurrenceOf],
+    [p.feed, viewer, edge, graph, own, occurrenceOf, staffIndex],
   )
   useEffect(() => {
     for (const c of cards) if (c.lead?.uri) leads.current.add(c.lead.uri)
@@ -762,10 +792,12 @@ function ProfileView({ did, actor, tab, hint }) {
   // nothing of theirs is read until the block read can say. Until the store
   // has loaded your own blocks, the AppView's row of yours counts too.
   const own = useOwnGraph('block', { fresh: true })
-  const by = useBlockedBy(session?.did || null, did)
+  // And an account a moderator stopped showing reads the same way (D-49).
+  const by = withTaken(useBlockedBy(session?.did || null, did), useModerated({ viewerDid: session?.did || null, did }))
   const iBlocked = p.blocked || (own !== 'known' && by.iBlocked)
   const theyBlocked = !iBlocked && by.blocked
-  const hidden = iBlocked || theyBlocked
+  const down = !iBlocked && !theyBlocked && by.down
+  const hidden = iBlocked || theyBlocked || down
   const open = by.known && !hidden
   const lv = useUserLevel(open ? did : null)
   const level = lv.level
@@ -773,12 +805,16 @@ function ProfileView({ did, actor, tab, hint }) {
   const mod = useModeration()
   const found = p.followerCount > 0 || p.followingCount > 0 || p.feed.length > 0 || p.publicTrackers.length > 0 || Number(level?.xp) > 0
   const avState = useAvState(found)
-  const displayName = p.effective.displayName || ''
+  // An account a moderator stopped showing has no name or face here, for
+  // anyone but a moderator, who has to know whose it is to undo it.
+  const staff = useModerator({ load: false })
+  const nameless = down && !staff.moderator
+  const displayName = nameless ? '' : p.effective.displayName || ''
   // Who a sentence names: their first name, else their handle, else nobody
   // (the sentence then says "they").
-  const who = displayName ? displayName.split(' ')[0] : p.handle ? `@${p.handle}` : ''
+  const who = displayName ? displayName.split(' ')[0] : p.handle && !nameless ? `@${p.handle}` : ''
   // Signed out the tab names the page as its h1 does (Head), once it can.
-  const h1 = displayName || (p.handle ? `@${p.handle}` : p.loading ? '' : 'An account')
+  const h1 = displayName || (p.handle && !nameless ? `@${p.handle}` : p.loading && !nameless ? '' : 'An account')
   const signedOut = useSignedOut()
   useDocumentTitle(signedOut && h1 ? `${h1} · ${APP_NAME}` : null)
 
@@ -809,7 +845,7 @@ function ProfileView({ did, actor, tab, hint }) {
   }, [refocus, hidden])
   const unblockOn = { done: () => setRefocus('follow'), undo: () => setRefocus('unblock') }
   let content
-  if (hidden) content = <BlockedState did={did} p={p} theyBlocked={theyBlocked} on={unblockOn} unblockRef={unblockRef} />
+  if (hidden) content = <BlockedState did={did} p={p} theyBlocked={theyBlocked} down={down} on={unblockOn} unblockRef={unblockRef} />
   else if (tab === 'check-ins') content = <CheckinsTab did={did} p={p} now={now} desktop={desktop} mod={mod} {...tabProps} />
   else if (tab === 'badges') content = <BadgesTab lv={lv} who={who} {...tabProps} />
   else content = <TrackersTab did={did} p={p} now={now} who={who} {...tabProps} />
@@ -820,7 +856,7 @@ function ProfileView({ did, actor, tab, hint }) {
         <Head
           did={did}
           actor={actor}
-          p={p}
+          p={nameless ? { ...p, handle: null, avatarUrl: null, loading: false, nameless: true, effective: { ...p.effective, displayName: '', description: '' } } : p}
           titleId={titleId}
           level={open ? level : null}
           // The chip's place holds while the block read is on its way too.
@@ -864,10 +900,12 @@ function PeopleList({ did, actor, tab, hint }) {
   // store has loaded its own.
   const exclude = useChallengeBlocks(viewer)
   const own = useOwnGraph('block', { fresh: true })
-  const by = useBlockedBy(mine ? null : viewer, did)
+  const by = withTaken(useBlockedBy(mine ? null : viewer, did), useModerated({ viewerDid: viewer, did: mine ? null : did }))
   // Either side of a block, their lists aren't shown (their profile says why).
   const iBlocked = !mine && (p.blocked || (own !== 'known' && by.iBlocked))
   const theyBlocked = !mine && !iBlocked && by.blocked
+  // Nor an account's a moderator stopped showing (D-49).
+  const down = !mine && !iBlocked && !theyBlocked && by.down
   // Their lists wait for the block read, as their profile does: still out,
   // the list stays loading; failed, it says so (Try again reads it again).
   const blockHeld = !mine && !iBlocked && !by.known && !by.failed
@@ -903,8 +941,8 @@ function PeopleList({ did, actor, tab, hint }) {
   }, [refocus, iBlocked])
 
   let content
-  if (iBlocked || theyBlocked) {
-    content = <BlockedState did={did} p={p} theyBlocked={theyBlocked} on={{ done: () => setRefocus('list'), undo: () => setRefocus('unblock') }} unblockRef={unblockRef} />
+  if (iBlocked || theyBlocked || down) {
+    content = <BlockedState did={did} p={p} theyBlocked={theyBlocked} down={down} on={{ done: () => setRefocus('list'), undo: () => setRefocus('unblock') }} unblockRef={unblockRef} />
   } else if (blockFailed || (!blockHeld && !ownFollowing && (avState !== 'live' || p.failed.people) && !dids.length && (!p.loading || p.failed.people))) {
     content = (
       <StateEmpty

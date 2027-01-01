@@ -56,7 +56,7 @@
 // app's version.
 import { useId, useMemo, useRef, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
-import { CHECKINS_PATH, DELETE_ACCOUNT_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
+import { CHECKINS_PATH, DELETE_ACCOUNT_PATH, INVITES_PATH, MODERATION_PATH, SPACES_PATH } from '../../app/nav.js'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
@@ -68,6 +68,8 @@ import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
 import { useSupportInfo } from '../../hooks/useSupportInfo.js'
 import { useEmailChoices } from '../../hooks/useEmailChoices.js'
 import { useAuth } from '../../hooks/useAuth.js'
+import { useModerator } from '../../hooks/useModerator.js'
+import { MOD_ROW, reportsCount } from '../../utils/moderator.js'
 import { openAccounts, openSupport } from '../../app/overlays.js'
 import { accountsRowValue } from '../../utils/accounts.js'
 import {
@@ -165,6 +167,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
   const now = useMinute()
   const own = useOwnGraph('block')
   const { accounts } = useAuth()
+  const staff = useModerator({ load: full })
   const p = preferences?.value
   const bsky = graphSettings(p)
   const graphOffered = useGraphOffered(full) || bsky.follows || bsky.blocks
@@ -204,6 +207,10 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
     full && email?.email ? { id: 'emailNotify', group: 'account', title: 'Email notifications', value: onOffWord(email.notifications), ...opens('emailNotify') } : null,
     // "None" only once the blocks are known to be all of them (hooks/useOwnRecords).
     { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || graph.blocks.length ? blockedWord(graph.blocks.length) : '', href: '/settings/blocked' },
+    // For a moderator alone (D-49), on Settings: the reports waiting, once read.
+    full && staff.moderator
+      ? { id: 'moderation', group: 'account', title: MOD_ROW, value: staff.state?.loadedAt ? (staff.state.reports.length ? reportsCount(staff.state.reports.length) : 'No reports') : '', href: MODERATION_PATH }
+      : null,
     full && graphOffered ? { id: 'bskyGraph', group: 'account', title: GRAPH_ROW, value: when(graphWord(bsky)), ...opens('bskyGraph') } : null,
     { id: 'data', group: 'account', title: 'Your data', value: when('Download'), ...opens('data') },
     full ? { id: 'agent', group: 'account', title: 'Agent access', ...opens('agent') } : null,

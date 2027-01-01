@@ -57,6 +57,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-44 | What a pasted link shows | P19.1 to P19.3, `docs/OG.md` | decided |
 | D-45 | Trackers suggested from the other apps an account already uses | first run's ideas step, New tracker's From another app | decided, from a mock-up; the numbered details are defaults |
 | D-46 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
+| D-49 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -84,6 +85,9 @@ same day, from a mock-up; its numbered details are defaults chosen while
 building.
 D-46 (levels) is the owner's of the same day too, drafted for them and taken with
 one change.
+D-49 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
+server, the person not told in this first pass, the controls on the web and in
+the iOS app. Its numbered details are defaults chosen while building.
 
 ---
 
@@ -1654,3 +1658,72 @@ which making more projects gets round, so it is three steps a day instead. And i
 asked for a limit a day on goals besides one a month on each tracker; that is three
 a month across the account, which holds against the same trick and is easier to
 say. Goals reached needed no change to the consumer after all, only the view.
+
+## D-49 · Moderators act on reports in the app
+
+**Question.** Reports went into a private table that moderators read in the
+Supabase dashboard, and nothing could be done about one from the app. The
+owner asked whether a queue in the app, seen by the brand account and admins
+such as their own, with Hide on an item's three dots and a way to keep an
+account off feeds, makes sense and is feasible, or whether the pipeline
+should be set up another way.
+
+**Options weighed.** (a) In the app, on our own server and index: a list of
+moderators in the backend's settings, an endpoint that acts, the index
+refusing to serve what was hidden. (b) A labeller (Ozone): the network's own
+moderation service, whose labels other apps can read, with its own review
+tool. It needs a service of its own to run, an account for it, and every
+read surface taught to apply labels, and it publishes what was decided.
+(c) Staying in the dashboard, with SQL by hand.
+
+**Decided (2027-01-01).** (a), to the recommendation, with two answers of
+the owner's that went against it: **the person isn't told** in this first
+pass (no notification, nothing on their pages; a way for them to see it may
+come later), and **the controls are on the web and in the iOS app**, not the
+web alone. A labeller stays open for later: nothing here stands in its way.
+
+The details, defaults chosen while building (`docs/MODERATION.md` §4 has the
+whole of it):
+
+1. **Who.** The DIDs in the backend's `MODERATOR_DIDS`. The session says so,
+   to draw the controls; the server checks every call. A moderator can't be
+   acted on.
+2. **Three actions and a dismiss**, each undone the same way: hide one record
+   for everyone (a check-in, a reply or a note, a tracker, a challenge); keep
+   an account off feeds (All, Following, Discover, Starting soon, the
+   leaderboard; its profile and links still open); stop showing an account
+   (nothing of theirs shown to anyone else). One level per account.
+3. **Enforced in the index**, in the tables' own read rules, so every client
+   honours it, builds from before it too; kept off feeds in the feeds' views.
+   The list of who is hidden is private: a client can ask only whether what
+   it names is. What points at something taken down goes with it (the likes
+   and replies under a hidden check-in, everyone's place in a stopped
+   account's challenge), so other people's records stop showing too. A limit
+   never lowers a stop.
+4. **A page read from someone's host asks the index first**, and a failed
+   answer is never read as "not hidden". Link previews ask too, and **fail
+   closed**: while the index doesn't answer, a page previews as the app's own
+   card. The owner may prefer previews to keep drawing then; it is one line
+   (`og/read.js#standing`).
+5. **Where the controls are**: every More menu that carries Report, and a
+   Moderation page in Settings (reports grouped by subject, what is hidden,
+   a log), drawn only for a moderator.
+6. **Everyone else is told why** a taken-down page isn't available: "It was
+   hidden by a moderator."
+7. **Not told, but not hidden from them either.** Their own app looks the
+   same. From outside it they could find out, and so they could from the
+   replies and likes that stop showing under something hidden (§10.53).
+8. **Deleting your data** deletes what moderators kept about anything since
+   undone, but whatever still stands (a hide, a limit or a stop) is kept as
+   one mark with the DID, so deleting and coming back doesn't lift it. The
+   privacy policy says so. A moderator who deletes their data has their name
+   taken off what they did.
+9. **Acting closes the reports** about the thing; an undo from the toast
+   opens them again. Who reported is never shown to the person, and the log
+   keeps only counts by reason.
+10. **Not in it**: anything in a space or a group (the index holds none of
+    it), a note field, an appeal, labels other apps can read.
+
+Built 2027-01-01: the SQL (`sql/036`, run on a test Postgres only, **not
+applied**), the backend, the web and the iOS app (P24.1 to P24.3). Turning it
+on is the owner's (P24.4, `docs/SETUP.md` §9b).

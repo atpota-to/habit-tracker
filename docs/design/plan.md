@@ -88,6 +88,15 @@ processor where it took 250, and a deploy that changes one screen is three files
 for an installed app where it was 130 (P22.1 to P22.5). No screen changed. Not
 tried in Safari, on a phone or with a real account (P22.6). The next steps are
 P22.7's list.
+**Phase 24** (2027-01-01) is D-49: moderators act on reports in the app
+(`docs/MODERATION.md` §4). A moderator, an account the backend's
+`MODERATOR_DIDS` names, can hide a record for everyone, keep an account off
+feeds or stop showing it, from the More menus that carry Report and from a
+Moderation page in Settings; the index enforces it in its own read rules, so
+every client honours it; the person isn't told. Built on the server, in SQL,
+on the web and in the iOS app (P24.1 to P24.3). **Nothing is on**: `sql/036`
+is not applied and no moderator is named (P24.4, the owner's, `docs/SETUP.md`
+§9b). What it leaves open is spec §10.53.
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -951,6 +960,50 @@ What was measured, how, and the whole list: `docs/performance.md`.
 - [ ] **P22.7** What is left, in `docs/performance.md`'s order: the app before the
   session check, the iOS app's launch, saving a book, pictures, connected trackers.
   The database items there need the owner's word first.
+
+## Phase 24 · Moderators' controls (D-49)
+
+`docs/MODERATION.md` §4 is the design; spec §6 "Moderators" the words.
+
+- [x] **P24.1** The server. `sql/036_moderation_actions.sql`: the private
+  table of what moderators did, the read rules of sixteen index tables made
+  again to leave out hidden records, stopped accounts and what points at
+  either (through three functions in `trackerapp_private`, never exposed),
+  the feeds' views less the accounts kept off them, five new views, the
+  challenge leaderboard closed to the app's key and read through its view,
+  the probe `trackerapp_moderated`, the two functions that write (a limit
+  never lowering a stop), and account deletion knowing the table (what still
+  stands is kept). `backend/lib/moderators.js`, `api/moderation/review.js`,
+  `capabilities.moderator` in `/oauth/session`, the email digest leaving out
+  what was taken down (`lib/email-runs.js#moderatedFor`).
+  `check-moderation-sql` (the real SQL in PGlite), `check-moderation`,
+  `check-account-sql`, `check-account-delete`, `check-session`,
+  `check-oauth-scopes`.
+- [x] **P24.2** The web. `utils/moderator.js` (the model and every word),
+  `services/moderationService.js`, `state/moderationStore.js`,
+  `hooks/useModerator.js` and `useModerated.js`, the menus' items
+  (`screens/moderation/items.jsx#moderatorItems`), the confirm
+  (`ModerateSheet.jsx`, the `moderate` overlay), the taken-down states
+  (`TakenDown.jsx`) on a profile, a tracker, a check-in and a challenge,
+  `/settings/moderation` and its Settings row, the reads moved to the new
+  views with a fallback (`services/views.js`), link previews asking the probe
+  (`og/read.js#standing`), the two short addresses resolving a handle before
+  they ask (`RecordRoute.jsx#ShortRecordRoute`), and the lists of challenges
+  you joined asking too (`useTakenDown`). The harness's `--moderator` and
+  `--moderated`.
+  `check-moderation`, `check-link-previews`, `check-preview-social`,
+  `check-shell`, `check-you`.
+- [x] **P24.3** The iOS app: the same controls, model and words
+  (`docs/ios/README.md`'s session log says what was run where).
+- [ ] **P24.4** Turn it on (the owner's, `docs/SETUP.md` §9b), in this
+  order: deploy this work, apply `sql/036`, keep `trackerapp_private` out of
+  Exposed schemas, set `MODERATOR_DIDS`, Redeploy the backend. Then, signed in as a moderator on a
+  real account: hide a check-in and see it leave All for another account;
+  open its address signed out; paste a hidden tracker's link somewhere that
+  previews; undo it.
+- [ ] **P24.5** Not built: telling the person and an appeal; a note with an
+  action; a count on the You tab or a push for a new report; a menu that
+  scrolls within itself on a phone (spec §10.53).
 
 ## Session log
 
