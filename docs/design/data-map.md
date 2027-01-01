@@ -505,10 +505,11 @@ deleted tracker, and the days an import brought in that it had seen nothing of
 queued as the pass read it and none with a private part behind it; anything else
 goes one at a time. Anything but a plain yes from the host (refused, lost, not an
 answer to each) and the pass goes on with each of them alone, as if it had been
-sent once before without an answer, so it ends as it would have. A 429 ends the
-pass as it always does. With less than a tenth of the host's limit left (half,
-for an import: a create counts for three where a put counts for two) the rest of
-the pass goes one at a time.
+sent once before without an answer, so it ends as it would have. It takes every
+record's turn first (`utils/tabTurn.js#takeTurns`), as each would alone, and looks
+at the queue after that. A 429 ends the pass as it always does. With less than a
+tenth of the host's limit left (half, for an import: a create counts for three
+where a put counts for two) the rest of the pass goes one at a time.
 
 **The snapshot** (`state/deviceCopy.js`) is what the app paints at launch and
 all it has offline: the store's own slices, private parts included, on this
@@ -994,7 +995,8 @@ splits:
   (`newerGoesAgain`). Only one tab sends a record's writes at a time: the drain
   takes its turn (`utils/tabTurn.js#takeTurn`, `tracker-write::<op key>`, over the
   Web Locks API) before that look at the queue and ends it with the answer; one
-  waited for 35 s is taken, since a frozen tab may never end its own. An entry (or folder)
+  waited for 35 s is taken, with every other its tab kept, since a frozen tab may
+  never end its own. An entry (or folder)
   write refused for good decides that rkey's
   live part op before the refused op leaves the outbox (`partDecision`):
   the versions tagged at or after its `since` (or with a write this tab

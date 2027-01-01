@@ -531,13 +531,20 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 /** The browser's locks, one set for every tab of a device: one holder a name, the rest in turn. */
 class Locks {
   constructor() {
-    this.held = new Map() // name -> { drop }
+    this.held = new Map() // name -> { page, drop }
     this.line = new Map() // name -> [give]
   }
-  request(name, options, cb) {
+  /** navigator.locks, as `page` has it */
+  of(page) {
+    return {
+      request: (...asked) => this.request(page, ...asked),
+      query: async () => ({ held: [...this.held].map(([name, h]) => ({ name, clientId: h.page })) }),
+    }
+  }
+  request(page, name, options, cb) {
     return new Promise((resolve, reject) => {
       const give = () => {
-        const mine = { drop: () => reject(Object.assign(new Error('stolen'), { name: 'AbortError' })) }
+        const mine = { page, drop: () => reject(Object.assign(new Error('stolen'), { name: 'AbortError' })) }
         this.held.set(name, mine)
         Promise.resolve(cb({ name }))
           .then(resolve, reject)
@@ -598,7 +605,7 @@ class Device {
         get onLine() {
           return device.online
         },
-        locks: this.locks,
+        locks: this.locks?.of(page),
       },
       localStorage: {
         getItem: (k) => (mem.has(k) ? mem.get(k) : null),
@@ -2663,6 +2670,49 @@ check('…and another tab sends each of them once, and nothing over what is newe
   eq([Object.keys(days).length, Object.values(days).filter((v) => v !== 2)], [230, []])
   other.close()
   d.close()
+})
+
+check('…and what another tab logs over one of them waits for the answer, and stands', async () => {
+  // Twelve days cleared in one tab go in one request; while it is out, the
+  // other logs them again.
+  for (const answer of ['lands', 'never gets there', 'never comes']) {
+    const { w, uri } = await yearsOf(12)
+    const first = w.device()
+    first.locks = new Locks()
+    await first.open()
+    const tab = await tabOf(w, first)
+    first.online = false
+    for (const date of daysBack(12)) await first.store.clearDay(first.tracker(uri), date)
+    first.online = true
+    let answerNow
+    const way = new Promise((r) => (answerNow = r))
+    w.host.before = async (kind) => {
+      if (kind !== 'together') return
+      await way
+      if (answer === 'never gets there') throw xrpc(502, 'down')
+    }
+    const slow = first.store.flush()
+    await wait(60)
+    eq(w.host.together, [['delete', 12]])
+    const again = daysBack(12)
+    for (const date of again) await tab.store.logNumber(tab.tracker(uri), 9, { date })
+    const later = tab.store.flush()
+    await wait(60)
+    eq(w.host.writes.length, 0, `${answer}: they wait`)
+    // That one never: the first tab is asleep in the background. Its turns are
+    // taken from it all at once, not one in every 35 seconds.
+    if (answer === 'never comes') await tab.pass(40 * 1000)
+    else answerNow()
+    await later
+    await tab.settle()
+    if (answer !== 'never comes') await slow.then(() => first.settle())
+    eq(hostDays(w.host, uri), Object.fromEntries(again.map((date) => [date, 9]).sort()), answer)
+    eq([tab.queued(), first.locks.held.size], [[], 0], answer)
+    tab.close()
+    first.page.dead = true
+    answerNow()
+    await wait(30)
+  }
 })
 
 check('…never for a sign-in that ended, or one without the permission', async () => {

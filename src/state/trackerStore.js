@@ -63,7 +63,7 @@ import { joinCheckins, joinKept } from '../utils/privateCheckins.js'
 import { KEPT_PRIVATE, joinSettings, movedFieldsIn, reconcileTimes, splitSettings } from '../utils/privateSettings.js'
 import { isRecordMissing, isRecordNotFound } from '../utils/recordNotFound.js'
 import { isNameless } from '../utils/unclearAnswer.js'
-import { takeTurn } from '../utils/tabTurn.js'
+import { takeTurn, takeTurns } from '../utils/tabTurn.js'
 import * as deviceCopy from './deviceCopy.js'
 import { noteWrites, resetDeletedHere } from './deletedHere.js'
 import { mayWriteHere, needsQueueCheck, queueChecked } from './deletionStore.js'
@@ -2639,11 +2639,13 @@ async function sendTogether(batch, i) {
 }
 // The run of them that starts at `i`, none for fewer than are worth it. What is
 // queued now has the last word: none another tab has sent or anyone has queued
-// over, and none a private part follows.
-async function togetherFrom({ ops, skip, alone, limit }, i) {
+// over, and none a private part follows. Asked once this tab has the turn on
+// each, which it keeps until the answer, as for one that goes alone (`turn`).
+async function togetherFrom({ ops, skip, alone, limit, turn }, i) {
   const may = (op) => !skip.has(op) && !alone.has(op.id) && !_landedOps.has(op.id) && !_unclear.has(op.id) && !(op.type === 'put' && namesSpace(op.record))
   let run = plainRun(ops, i, may)
   if (run.length >= TOGETHER_MIN && hasRoom(limit, run)) {
+    turn.end = await takeTurns(run.map((op) => turnOn(op.key)))
     const queued = await outbox.getOps(run[0].did).catch(() => [])
     const live = new Map(queued.map((op) => [op.key, op.id]))
     const followed = new Set(queued.flatMap(partFollows))
@@ -2680,6 +2682,7 @@ async function mayBeOnHost(op) {
 // look at what is queued for it to the answer, so that no other tab's newer
 // write of it overtakes the one on its way and is then written over by it.
 // `turn.end` ends it: at the next op, and at the end of the pass.
+const turnOn = (key) => `tracker-write::${key}`
 async function _drainOutbox(turn) {
   if (!isOnline()) {
     setSync({ online: false })
@@ -2726,7 +2729,7 @@ async function _drainOutbox(turn) {
   const held = new Set()
   let heldBy = null
   let unclear = 0 // answers in a row that said nothing (isUnclear)
-  const batch = { ops, skip, held, gen, alone: new Set(), limit: null, turnedAway: null }
+  const batch = { ops, skip, held, gen, turn, alone: new Set(), limit: null, turnedAway: null }
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i]
     turn.end()
@@ -2739,6 +2742,7 @@ async function _drainOutbox(turn) {
       i += together - 1
       continue
     }
+    turn.end() // the turns of some that go alone after all
     // The leak rule's backstop: every writer refuses to put a space URI in a
     // public record, but an op queued before one of them learned to (the
     // outbox outlives a deploy), or a writer that forgot, would publish the
@@ -2773,7 +2777,7 @@ async function _drainOutbox(turn) {
     // Another tab sends the same queue. What it has sent since this pass read
     // it, or queued over, doesn't go from here: it would land on top of the
     // later one. One this page queued over does: the next pass sends that.
-    turn.end = await takeTurn(`tracker-write::${op.key}`)
+    turn.end = await takeTurn(turnOn(op.key))
     if (gen !== sessionGen || !mayWriteHere(did)) return
     const live = await outbox.getOp(op.key).catch(() => op)
     if (gen !== sessionGen || !mayWriteHere(did)) return
