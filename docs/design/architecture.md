@@ -190,7 +190,9 @@ src/
                         celebrationStore, loadErrorStore, notificationStore,
                         onboardingStore, shareStore, spaceStore,
                         libraryStore (Books and Films' records as read,
-                        P10), deletionStore (an account whose data is being
+                        P10), countedSources (what a connected tracker's
+                        source held when it was last counted),
+                        deletionStore (an account whose data is being
                         deleted, rule 17), limitsStore (the free limits
                         as last answered, rule 19); router.js (the
                         navigate bridge) and uiStore.js (the composer hand-off)
@@ -213,8 +215,9 @@ src/
   config/               pdsHosts.js, the hosts Create an account offers
 ```
 
-Outside `src/`: `index.html` (the pre-paint theme script; the early reads
-script and, under it, the slot `vite.config.js`'s `screenAhead` plugin fills
+Outside `src/`: `index.html` (the update check's script,
+`utils/updateGate.js#UPDATE_CHECK_SCRIPT`; the pre-paint theme script; the early
+reads script and, under it, the slot `vite.config.js`'s `screenAhead` plugin fills
 with the files of the screen a visitor arrives at; the splash's pre-paint
 script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
 `bootSplash` plugin fills from `ui/splash.js`; its title,
@@ -455,23 +458,25 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     field by hand. `library.js` builds each one from the record as read
     (a book's `bookRecord`; a film's log, review and list items inside the
     plan of its writes, `planFilmSave`, `planFilmDelete`,
-    `planUnwatchlist`; a missing system list's `listRecord`), changing only what the sheet edits and keeping
-    every field it doesn't know, and never invents an id (a book's `hiveId`
-    comes from Bookhive's search). `libraryService.runOps` writes them over
-    the network, never the outbox, in order, each put and delete with
-    `swapRecord` (new records alone in one commit), taking back the records
-    it created when a later write fails. The version an edit names is the one
-    its form was made from, never one read behind the open sheet, so the host
-    refuses a save that would write over what the other app changed; `state/libraryStore.js#saveLibrary` shows what the host says it
-    wrote and reads them again behind it (before it lets go, when a write
-    failed or an answer doesn't say), and the count follows from both
-    (`syncLibraryCount`, which hands the sync the records' values, never the
-    rows; a save's own count is of the days it changed alone, since the records
-    held may be hours old and a load have counted more since). A save waits until the
-    records are read whole (rule 9: find before create, one record per
-    book, one list item per film per list). Nothing here goes into a space
-    (the records are public in their app), and writing needs the step-up
-    grant (`useWriteAccess`), asked for in the sheet.
+    `planUnwatchlist`; a missing system list's `listRecord`), changing only
+    what the sheet edits and keeping every field it doesn't know, and never
+    invents an id (a book's `hiveId` comes from Bookhive's search).
+    `libraryService.runOps` writes them over the network, never the outbox,
+    in order, each put and delete with `swapRecord` (new records alone in one
+    commit), taking back the records it created when a later write fails. The
+    version an edit names is the one its form was made from, never one read
+    behind the open sheet, so the host refuses a save that would write over
+    what the other app changed; `state/libraryStore.js#saveLibrary` shows
+    what the host says it wrote and reads them again behind it (before it
+    lets go, when a write failed or an answer doesn't say), and the count
+    follows from both (`syncLibraryCount`, which hands the sync the records'
+    values, never the rows; a save's own count is of the days it changed
+    alone, since the records held may be hours old and a load have counted
+    more since). A save waits until the records are read whole (rule 9: find
+    before create, one record per book, one list item per film per list).
+    Nothing here goes into a space (the records are public in their app), and
+    writing needs the step-up grant (`useWriteAccess`), asked for in the
+    sheet.
 17. **An account whose data is being deleted is the run's alone** (D-32,
     `docs/design/account-deletion.md` §7). Whatever writes, queues, sends or
     reads something of an account asks `state/deletionStore.js#mayWrite(did)`
