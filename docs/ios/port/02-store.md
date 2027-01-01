@@ -747,7 +747,7 @@ is sent like the rest (iOS: C-241).
 | `deleteOpIf` | `async (key, op)` | in one readwrite transaction: get; none → nothing; `same = (op?.id != null \|\| cur.id != null) ? cur.id === op?.id : cur.ts === op?.ts`; same → delete |
 | `getOps` | `async (did) → op[]` | all ops, filtered `o.did === did`, sorted `a.ts - b.ts` (stable over IndexedDB's key order, so ties are key-ascending) |
 | `getOp` | `async (key) → op \| undefined` | |
-| `countOps` | `async (did) → n` | `(await getOps(did)).length` |
+| `countOps` | `async (did) → n` | how many `getOps(did)` would give (the web asks the database for the number, and reads the queue only while this page holds something it wouldn't store) |
 
 **`syncStore.js`**: state `{ online: navigator.onLine (true when unknown), pending: 0, syncing: false, waited: false }`; `export const WAIT_MS = 3000`; `setSync(patch)` merges + notifies; `getSync()`; `useSync()`.
 

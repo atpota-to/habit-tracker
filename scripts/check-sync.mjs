@@ -12,7 +12,8 @@
  *                 run starting with its last 30 days, or everything (D-45),
  *                 and what the account's other apps hold read a few pages deep
  *   the outbox    a write the browser won't store goes on in memory, is sent,
- *                 and holds an app update's reload; one sent while a load
+ *                 and holds an app update's reload; a long queue is read a
+ *                 few times, not once an op; one sent while a load
  *                 is out stays on screen; a stamp is later than every one
  *                 waiting, whatever the clock says
  *   nothing new   a load that brings what is held changes no slice, whatever
@@ -90,9 +91,11 @@ const day = (n, from = '2026-10-18') => {
 // ---- a browser's storage ----------------------------------------------------
 // One object store by `key`; each transaction runs whole, in turn, and its
 // writes are kept only if none of them fails.
+globalThis.IDBKeyRange = { bound: (from, to) => ({ has: (k) => k >= from && k <= to }) }
 class FakeIndexedDB {
   constructor() {
     this.rows = new Map()
+    this.read = 0 // how many rows were handed out
     this.made = false
     this.full = false // a put fails (QuotaExceededError)
     this.shut = false // no transaction opens
@@ -139,7 +142,8 @@ class FakeIndexedDB {
             }),
           delete: (k) => queue(() => void next.delete(k)),
           get: (k) => queue(() => structuredClone(next.get(k))),
-          getAll: () => queue(() => [...next.values()].map((v) => structuredClone(v))),
+          getAll: () => queue(() => [...next.values()].map((v) => (this.read++, structuredClone(v)))),
+          count: (range) => queue(() => [...next.keys()].filter((k) => range.has(k)).length),
         })
         setTimeout(() => {
           next.clear()
@@ -1142,6 +1146,21 @@ check('…and no app update reloads the page over it', async () => {
     delete globalThis.document
     if (real) Object.defineProperty(globalThis, 'navigator', real)
   }
+})
+
+check('a long queue isn’t read again for every op a pass sends', async () => {
+  const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`t${String(i).padStart(2, '0')}`, { ...WATER, name: `Water ${i}` }]))
+  const w = world({ records: { [TC.number]: many } })
+  const d = await w.device().open()
+  await d.go(false)
+  for (const rkey of Object.keys(many)) await d.store.logNumber(d.tracker(w.uri('number', rkey)), 1)
+  eq(d.queued().length, 40)
+  d.idb.read = 0
+  await d.go(true)
+  eq([d.queued().length, w.host.all(TC.entry).length], [0, 40], 'sent')
+  // Once for the pass and once for the load after it, and a little over.
+  ok(d.idb.read <= 40 * 4, `${d.idb.read} ops read to send 40`)
+  d.close()
 })
 
 check('a write an earlier page left, sent while a load is out, stays on screen', async () => {

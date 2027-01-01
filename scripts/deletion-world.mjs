@@ -494,6 +494,8 @@ export class FakeStorage {
   }
 }
 
+globalThis.IDBKeyRange = { bound: (from, to) => ({ has: (k) => k >= from && k <= to }) }
+
 /** One database, one object store by `key`; a transaction commits whole or not at all. */
 class FakeDatabase {
   constructor() {
@@ -539,6 +541,7 @@ class FakeDatabase {
             delete: (k) => queue(() => ((wrote ||= []).push(`delete ${k}`), void next.delete(k))),
             get: (k) => queue(() => structuredClone(next.get(k))),
             getAll: () => queue(() => [...next.values()].map((v) => structuredClone(v))),
+            count: (range) => queue(() => [...next.keys()].filter((k) => range.has(k)).length),
           })
           if (!db.mute)
             later(() => {
