@@ -788,7 +788,7 @@ page with the log sheet. App-wide ones are held in `app/overlays.js` and drawn
 by `app/OverlayHost.jsx`, which the root mounts above the gate: the log sheet
 (`openLogSheet`, `screens/log/LogSheet.jsx`), the report sheet (`openReport`,
 `screens/moderation/ReportSheet.jsx`), a moderator's confirm (`openModerate`,
-`screens/moderation/ModerateSheet.jsx`, D-59), a workout's import sheet
+`screens/moderation/ModerateSheet.jsx`, D-61), a workout's import sheet
 (`openImportSheet`, `screens/tracker/workout/ImportSheet.jsx`, P8.6), the
 Accounts sheet (`openAccounts`, `screens/accounts/AccountsSheet.jsx`, P9.1),
 who can see a health tracker about to be copied (`askWhoCanSee`,

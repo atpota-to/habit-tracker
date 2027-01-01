@@ -68,7 +68,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-56 | The people you follow on Bluesky, from Friends, and a profile that isn't here yet | Friends, someone's profile | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-57 | A challenge counts nearly everything a tracker can, with the trackers you have | Start something together, joining, a challenge's More, groups' boards, `sql/036` | **asked for** by the owner 2027-01-01, the design left open; built on the web; the numbered details are defaults |
 | D-58 | How a tracker's tile on the board is drawn is its owner's to pick | Trackers' board, New tracker's preview, the six tracker lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
-| D-59 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
+| D-61 | Moderators act on reports in the app, on our own server; the person isn't told | every More menu with Report, Settings, the index's read rules, the backend, link previews | **decided** 2027-01-01; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -116,7 +116,7 @@ numbered detail is a default, none yet reviewed.
 D-58 (how a tracker's tile is drawn) is the owner's of the same day too, from
 another; which pictures there are, which goals start as their progress and
 the numbered details are defaults chosen while building.
-D-59 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
+D-61 (moderators' controls) is the owner's of 2027-01-01: in the app on our own
 server, the person not told in this first pass, the controls on the web and in
 the iOS app. Its numbered details are defaults chosen while building.
 
@@ -2451,7 +2451,7 @@ record. The push to `main` publishes the lexicons.
 
 ---
 
-## D-59 · Moderators act on reports in the app
+## D-61 · Moderators act on reports in the app
 
 **Question.** Reports went into a private table that moderators read in the
 Supabase dashboard, and nothing could be done about one from the app. The
@@ -2504,7 +2504,7 @@ whole of it):
    hidden by a moderator."
 7. **Not told, but not hidden from them either.** Their own app looks the
    same. From outside it they could find out, and so they could from the
-   replies and likes that stop showing under something hidden (§10.66).
+   replies and likes that stop showing under something hidden (§10.71).
 8. **Deleting your data** deletes what moderators kept about anything since
    undone, but whatever still stands (a hide, a limit or a stop) is kept as
    one mark with the DID, so deleting and coming back doesn't lift it. The
@@ -2517,5 +2517,5 @@ whole of it):
     it), a note field, an appeal, labels other apps can read.
 
 Built 2027-01-01: the SQL (`sql/038`, run on a test Postgres only, **not
-applied**), the backend, the web and the iOS app (P33.1 to P33.3). Turning it
-on is the owner's (P33.4, `docs/SETUP.md` §9b).
+applied**), the backend, the web and the iOS app (P35.1 to P35.3). Turning it
+on is the owner's (P35.4, `docs/SETUP.md` §9b).

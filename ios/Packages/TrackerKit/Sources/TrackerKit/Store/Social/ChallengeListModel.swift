@@ -13,7 +13,7 @@ public struct ChallengeListItem: Sendable, Hashable, Identifiable {
         case missing
         /// It couldn't be read just now.
         case unreachable
-        /// A moderator hid it, or its maker isn't shown (web D-59): the row
+        /// A moderator hid it, or its maker isn't shown (web D-61): the row
         /// says so and carries no challenge.
         case down
     }

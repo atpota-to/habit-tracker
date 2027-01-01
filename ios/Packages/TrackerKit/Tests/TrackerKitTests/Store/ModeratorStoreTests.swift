@@ -1,5 +1,5 @@
 // 28-moderation.md §4 to §6: a moderator's queue, the page gate and a
-// choice carried out, over a fake backend and index (web D-59). The words
+// choice carried out, over a fake backend and index (web D-61). The words
 // are `Moderator`'s, held to the web's by `ModeratorTests`.
 
 import Foundation

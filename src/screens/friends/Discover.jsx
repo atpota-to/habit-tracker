@@ -101,14 +101,14 @@ export default function Discover({ mod, filters = DISCOVER_DEFAULTS, onFilters }
     )
   } else {
     // Several people's Run side by side: each button names whose it is.
-    // A moderator's own actions leave the list as they are done (D-59).
+    // A moderator's own actions leave the list as they are done (D-61).
     const rows = trackersShown(d.items, staff.index)
     const names = tileNames(rows, { ownerOf: (row) => (row.handle ? `@${row.handle}` : '') })
     const tiles = rows.map((row, i) => {
       const tile = discoverTile(row)
       const collection = splitAtUri(row.uri)?.collection || undefined
       const report = mod ? reportItem({ type: 'tracker', uri: row.uri, did: row.did, collection, handle: row.handle, label: tile.title }, viewerDid, 'Report this tracker') : null
-      // A moderator: hide the tracker for everyone, or keep its owner off feeds (D-59).
+      // A moderator: hide the tracker for everyone, or keep its owner off feeds (D-61).
       const staffItems = mod ? moderatorItems(staff, { type: 'tracker', uri: row.uri, did: row.did, handle: row.handle, label: tile.title }) : []
       const menuItems = [report, ...staffItems].filter(Boolean)
       const menu = menuItems.length ? <Menu label={`More: ${[report && 'report', staffItems.length && 'hide'].filter(Boolean).join(' or ')} ${names[i]}`} items={menuItems} /> : undefined

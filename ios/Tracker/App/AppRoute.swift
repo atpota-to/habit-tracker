@@ -23,7 +23,7 @@ nonisolated enum AppRoute: Hashable, Codable, Sendable {
     case area(uri: String)
     case notifications, achievements, leaderboard
     case settings, blockedAccounts, spaces, invites, deleteAccount, editProfile
-    /// A moderator's page (web D-59): nothing on it for anyone else.
+    /// A moderator's page (web D-61): nothing on it for anyone else.
     case moderation
     /// Native only: no web address (C-79).
     case acknowledgements

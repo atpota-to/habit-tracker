@@ -150,7 +150,7 @@ public enum GroupPage {
     // MARK: Groups' own rows
 
     /// A joined challenge whose record isn't here: gone, hidden by a moderator
-    /// (web D-59: nothing of it is drawn, its name neither), or not reachable
+    /// (web D-61: nothing of it is drawn, its name neither), or not reachable
     /// just now.
     public static func unread(gone: Bool, down: Bool = false, online: Bool) -> (title: String, text: String) {
         if down { return ("A challenge that isn’t shown", "It was hidden by a moderator. Open it to take it off your list.") }

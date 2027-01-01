@@ -1,6 +1,6 @@
 // 28-moderation.md §3 and §4: the index's probe, the five reads that go by a
 // view of sql/038 where there is one, and a moderator's calls to the backend
-// (`src/services/moderationService.js`, `views.js`; web D-59).
+// (`src/services/moderationService.js`, `views.js`; web D-61).
 
 import Foundation
 import Synchronization

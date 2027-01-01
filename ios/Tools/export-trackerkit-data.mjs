@@ -70,7 +70,7 @@
  *       src/utils/boardGroups.js (D-53): how Trackers is grouped until you
  *       choose, what an address's `group` asks for, and the select's words.
  *   P/Tests/TrackerKitTests/Fixtures/moderator.json
- *       src/utils/moderator.js (D-59): what a moderator may do to what, the
+ *       src/utils/moderator.js (D-61): what a moderator may do to what, the
  *       words of every control, and the queue as the Moderation page lists it.
  *   P/Tests/TrackerKitTests/Fixtures/README.md
  *       the list of fixtures above, naming this generator.
@@ -365,7 +365,7 @@ async function londonPart() {
   // ---- Fixtures/splash.json (web P7.8: the mark in motion)
   out[`${FIXTURES}/splash.json`] = await splash()
 
-  // ---- Fixtures/moderator.json (D-59: the moderator's controls)
+  // ---- Fixtures/moderator.json (D-61: the moderator's controls)
   out[`${FIXTURES}/moderator.json`] = await moderatorModel()
 
   // ---- Fixtures/preview-london-<built>.json (F-preview-london and friends)
@@ -937,7 +937,7 @@ async function freeLimits() {
 }
 
 /**
- * Fixtures/moderator.json: what src/utils/moderator.js answers (D-59), for
+ * Fixtures/moderator.json: what src/utils/moderator.js answers (D-61), for
  * ModeratorTests: an oracle, each row the JS's own answer. Nothing here is a
  * real account or a real report.
  */
@@ -2074,7 +2074,7 @@ const FIXTURE_NOTES = {
   'terms.json': 'D-40 and D-41: the terms step and the email rows, by the web\'s own code (src/utils/terms.js, src/utils/youSettings.js): the version and date of src/constants/legal.js, when the terms are due, every sentence of the step for each account and server, and the two sheets\' words.',
   'trackers-grouping.json': 'D-53: how Trackers is grouped until you choose, by the web\'s own code (src/utils/boardGroups.js): DEFAULT_GROUP, GROUP_CHOICES in the select\'s order with both sets of words, groupFrom over what an address\'s `group` may say, and groupQuery for each grouping.',
   'limits.json': 'D-43: what the app lets you use without supporting it, by the web\'s own code (src/utils/limits.js): cleanLimits and cleanReading over what a server may answer, the limits in force on either side of the 30 days with the Support sheet\'s line for each, whose a challenge is, applyLimits and roomOf over lists of trackers, boards and challenges joined (check-limits\' cases), and every sentence.',
-  'moderator.json': 'D-59: the moderator\'s controls, by the web\'s own code (src/utils/moderator.js): recordOf over addresses, who may moderate what, what can be hidden (canHide) and what the backend is sent, what a page may ask the index (probeKeys, probeOwner), standingIndex, targetState and standingLists over lists of standing actions, moderatorChoices for every target under each, the confirm, toast (doneWords, and alreadyWords where it had been done already), standing and failure words, and the Moderation page\'s queue: reportGroups, the rows, the report lines, the excerpts and the log. No real account and no real report.',
+  'moderator.json': 'D-61: the moderator\'s controls, by the web\'s own code (src/utils/moderator.js): recordOf over addresses, who may moderate what, what can be hidden (canHide) and what the backend is sent, what a page may ask the index (probeKeys, probeOwner), standingIndex, targetState and standingLists over lists of standing actions, moderatorChoices for every target under each, the confirm, toast (doneWords, and alreadyWords where it had been done already), standing and failure words, and the Moderation page\'s queue: reportGroups, the rows, the report lines, the excerpts and the log. No real account and no real report.',
   'custom-colours.json': 'D-37: src/utils/customColor.js#customRoles over the colours scripts/design/check-tokens.mjs sweeps (every colour, one line in twenty written out, one digest over all), and what normalizeHex, isCustomColor and labelOf read. Written by ios/Tools/export-tokens.mjs, not by this tool.',
   'landing-weeks-london.json': 'src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at check-welcome\'s MOMENTS, Europe/London: the expected output of LandingSample\'s port (an oracle, not an input).',
   'landing-play-london.json': 'Web P7.6: src/utils/landingPlay.js over the landing\'s sample week, Europe/London: at check-welcome\'s MOMENTS what each press has to work with and the board as it opens (the clock stopped, running, and 64 s on); then, at the first, a script of presses (check-welcome\'s, then several held at once) with, after each, the presses, what was said, every tile and the standings; playedChallenge at four runs. The expected output of LandingPlayRules, not an input.',

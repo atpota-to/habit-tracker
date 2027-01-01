@@ -1,4 +1,4 @@
-// What a page shows where a moderator took its subject down (D-59;
+// What a page shows where a moderator took its subject down (D-61;
 // docs/MODERATION.md §4): that it isn't available, and why in one line. It
 // is what everyone but its owner sees, a moderator too, who also gets the
 // button that undoes it.

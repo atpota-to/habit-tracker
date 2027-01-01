@@ -93,7 +93,7 @@ one.
 | `acceptTerms({ news? })` → `{ ok }` \| `{ ok: false, reason: 'offline' \| 'failed' }` | async, BFF, NET | POST `/account/terms` with the app's `TERMS_VERSION` and `POLICY_DATE`; `news: true` (the newsletter's tick, drawn only where `contact.held`) also turns the newsletter on; an unticked box sends nothing. `termsAccepted` moves with it. Asks `mayWrite(did)` first |
 | `contact` | `{ offered, held }` | `offered`: this backend keeps addresses (`capabilities.email`, D-41); `held`: one is kept for the account. Never the address, and never the two choices: those are `hooks/useEmailChoices.js`'s |
 
-`useAuth().moderator` (bool, D-59): this launch's session check said the
+`useAuth().moderator` (bool, D-61): this launch's session check said the
 backend's `MODERATOR_DIDS` names the account (`capabilities.moderator`). It
 only decides what is drawn; the server checks every action. Screens ask
 `hooks/useModerator.js`, not this (§3.10b).
@@ -1726,7 +1726,7 @@ words). The reporter is the session's DID alone (the body names none); the same
 open report again within a day answers with it. A private table, deliberately
 not a PDS record; the reported person is never told.
 
-### 3.10b Moderators: `services/moderationService.js` (BFF and AV, NET; D-59)
+### 3.10b Moderators: `services/moderationService.js` (BFF and AV, NET; D-61)
 
 `docs/MODERATION.md` §4. Nothing here is kept on the device, and nothing
 rides the outbox.
@@ -3609,7 +3609,7 @@ never lose an answer):
 | Level-up toast | §5.3 | OFF |
 | Goal-met and streak celebrations | §5.3 | |
 | Sync status | `useSync`, `app/SyncStatus.jsx` over `app/syncWords.js` (§5.3) | |
-| A moderator's controls (D-59; for an account the server lists, §3.10b): Hide for everyone, Keep off feeds, Stop showing this account and their undos in every More menu that carries Report; the Moderation page; a taken-down page's state for everyone else | `useModerator`, `moderatorItems`, `openModerate`, `runChoice`, `runLift`, `runDismiss`; `useModerated`, `TakenDown.jsx`; `utils/moderator.js` | BFF, AV |
+| A moderator's controls (D-61; for an account the server lists, §3.10b): Hide for everyone, Keep off feeds, Stop showing this account and their undos in every More menu that carries Report; the Moderation page; a taken-down page's state for everyone else | `useModerator`, `moderatorItems`, `openModerate`, `runChoice`, `runLift`, `runDismiss`; `useModerated`, `TakenDown.jsx`; `utils/moderator.js` | BFF, AV |
 | Report and block from any person, tracker, entry, reply, note or challenge (P6.12; never signed out, where `reportItem` has no viewer, §5.7) | `openReport` target `{ type: 'account' \| 'tracker' \| 'entry' \| 'comment' \| 'challenge', did, uri?, collection?, handle?, name?, label?, noun? }` (`noun: 'note'` for a note on a challenge; menus build it with `screens/moderation/items.jsx#reportItem`), `submitReport`; Block through `screens/moderation/block.js#blockWithUndo` (`blockUser`, Undo, focus to the toast's Undo), its words `utils/moderation.js#blockWords`, a person named by `personWords` | BFF, OFF |
 | Bluesky composer: edit message, remove mentions, link card, copy link, post, skip on first run (skips that one post only; only a post marks the tracker shared) (P6.14) | `app/Composer.jsx` over `hooks/useBskyCompose.js`: `sendComposedPost`, `markTrackerShared`; `richtext.js#postBudget`, `hostOf`; `utils/shareCompose.js` | NET |
 | Empty, loading, error, offline, syncing states (P6.18) | `status`, `retrying`, `loadedAt`/`settledAt` (`trackerPage.js#missingState`, `screens/shared/LoadNotice.jsx`, `screens/shared/MissingRecord.jsx`), `refused` (`wasRefused`, `useClaimRefused`), `useOwnRecords`, `useLoadRetry`, `useLoadErrorCard`, `useRetryFocus`, `screens/friends/ReadFailed.jsx`, `useFriendsAppView`, `useSync` and `app/syncWords.js` | |

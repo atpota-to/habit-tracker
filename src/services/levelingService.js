@@ -69,7 +69,7 @@ export async function loadLeaderboard({ limit = 50, onError = null } = {}) {
   if (!supabase) return []
   try {
     // The leaderboard's own view leaves out accounts a moderator keeps off
-    // the feeds (sql/038, D-59); on an index without it, the levels view.
+    // the feeds (sql/038, D-61); on an index without it, the levels view.
     const { data, error } = await onView(LEADERBOARD_VIEW, LEVELS_VIEW, (from) => from.select(COLS).order('xp', { ascending: false }).limit(limit))
     if (error) {
       onError?.(error)

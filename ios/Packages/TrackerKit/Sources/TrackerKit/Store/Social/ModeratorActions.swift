@@ -1,5 +1,5 @@
 // A moderator's choice, carried out, with its toast and Undo (docs/ios/port/
-// 28-moderation.md §6; `src/screens/moderation/moderate.js`; web D-59). The
+// 28-moderation.md §6; `src/screens/moderation/moderate.js`; web D-61). The
 // one way every moderator control acts: the menus' items, the confirm sheet,
 // a taken-down page's button and the Moderation page.
 //

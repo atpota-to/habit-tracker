@@ -181,7 +181,7 @@ its page the app's own words:
 - anything **in a space**: a `/space/…` address, a group address that is a
   space URI. These ask nothing of the network at all;
 - a group with **no declaration**;
-- anything **a moderator took down** (D-59, `docs/MODERATION.md` §4): a
+- anything **a moderator took down** (D-61, `docs/MODERATION.md` §4): a
   hidden tracker, check-in or challenge, a check-in on a hidden tracker, and
   every page of an account that isn't shown. An account only kept off feeds
   keeps its cards: its pages still open;
@@ -238,7 +238,7 @@ hour.
 
 **The index is asked first whether the page is taken down**
 (`og/read.js#standing`: one GET to `rpc/trackerapp_moderated` naming the
-page's account and records, D-59). Hidden or not shown: the home card,
+page's account and records, D-61). Hidden or not shown: the home card,
 settled. **When the index doesn't say, the card is the home card too,
 unsettled**: a hidden record's card is never drawn on a guess, and the cost is
 that while the index is down every page previews as the app's own card, asked

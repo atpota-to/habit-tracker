@@ -77,7 +77,7 @@ struct ChallengeNotesView: View {
         let target = ReportTarget(type: ReportType.comment.rawValue, did: did, uri: note.uri, collection: TrackerCollection.comment.nsid,
                                   handle: person.handle, name: person.name, label: note.text, noun: "note")
         let report = ReportItems.item(target: target, viewerDid: store.did, label: ChallengePage.noteReport, services: services, router: router)
-        // A moderator's items last (web D-59): the note to hide, the account.
+        // A moderator's items last (web D-61): the note to hide, the account.
         return MoreMenu(label: ChallengePage.noteMenu(Moderation.personWords(person)),
                         items: [report, moderation.blockItem(person)].compactMap(\.self) + (staff?.items(target) ?? []))
     }

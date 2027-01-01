@@ -123,7 +123,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
   const { likes, trackers, entriesByTracker } = useTrackers()
   const av = useFriendsAppView()
   const signedOut = useSignedOut()
-  // A moderator's controls (D-59): for anyone else, nothing.
+  // A moderator's controls (D-61): for anyone else, nothing.
   const staff = useModerator()
   const [threadState, setThreadState] = useState(null)
   // The entry with photos waiting on "Delete it?" (kept after close for the
@@ -227,7 +227,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
   )
   const person = { did: card.actorDid, handle: card.actorHandle, name: card.actorName || undefined }
   let more
-  // What a moderator did to it, for a moderator alone (D-59).
+  // What a moderator did to it, for a moderator alone (D-61).
   if (owns.length) {
     const setVis = async (o, what, v) => {
       const r = await setEntryVisibility(o.tracker, o.entry, v)

@@ -1,5 +1,5 @@
 // Has a moderator taken this down? (docs/ios/port/28-moderation.md §5;
-// `src/hooks/useModerated.js`; web D-59.) For a page read straight from
+// `src/hooks/useModerated.js`; web D-61.) For a page read straight from
 // someone's host (a tracker, a challenge, a profile's head), which the
 // index's own rules can't reach.
 //
@@ -27,7 +27,7 @@
 // they last acted on that account (`touched`) is asked for again, since what
 // they did may reach further than the one record (a tracker's check-ins).
 // An answer is stamped with when it was ASKED, not when it landed: one on
-// its way while a moderator acts is older than the action (00 C-323).
+// its way while a moderator acts is older than the action (00 C-325).
 //
 // `takenDown(viewerDid:uris:)` is the same question for a LIST of other
 // people's records read from their hosts (the challenges you joined).

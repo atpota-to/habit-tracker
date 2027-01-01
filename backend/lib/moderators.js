@@ -1,5 +1,5 @@
 /**
- * Who may moderate (D-59, docs/MODERATION.md §4): the accounts named in
+ * Who may moderate (D-61, docs/MODERATION.md §4): the accounts named in
  * MODERATOR_DIDS, a list of DIDs separated by commas or spaces. Unset, nobody
  * is one and the moderation endpoints answer 403 to everyone.
  *

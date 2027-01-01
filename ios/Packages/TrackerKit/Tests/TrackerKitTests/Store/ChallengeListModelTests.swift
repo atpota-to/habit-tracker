@@ -93,7 +93,7 @@ private func challenge(_ name: String, from start: String = "2026-10-01T12:00:00
         list.stop()
     }
 
-    /// One a moderator hid, or whose maker isn't shown (web D-59,
+    /// One a moderator hid, or whose maker isn't shown (web D-61,
     /// `useChallengeList`'s `down`): the row says so and carries nothing of
     /// the challenge, whose name may be what was reported.
     @Test func oneAModeratorTookDownCarriesNoChallenge() async throws {

@@ -44,7 +44,7 @@ struct AppEffects: ViewModifier {
 
 /// `useModerator`: a moderator's queue is read once a session, whatever is on
 /// screen, so every menu knows what stands and Settings' row has its count
-/// (docs/ios/port/28-moderation.md §4; web D-59). Nothing is asked for anyone
+/// (docs/ios/port/28-moderation.md §4; web D-61). Nothing is asked for anyone
 /// else. Read again for the next account: a change of account clears the
 /// caches, and the queue with them.
 private struct ModeratorQueueLoader: ViewModifier {

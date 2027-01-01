@@ -22,7 +22,7 @@
 // /challenge/:did/:rkey and /activity/:did/:rkey. The app writes a DID
 // there, but a link typed or shared by hand may carry a handle, and the
 // screen must be given the record's real address: what a moderator hid is
-// asked of the index by DID (hooks/useModerated.js, D-59), so a page that
+// asked of the index by DID (hooks/useModerated.js, D-61), so a page that
 // went by the handle would ask about nothing and show what was hidden. A DID
 // resolves at once, with no request, so the app's own links are unchanged.
 import { useLocation, useParams } from 'react-router-dom'

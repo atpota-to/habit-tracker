@@ -301,7 +301,7 @@ function focusLost() {
  */
 function BlockedState({ did, p, theyBlocked, down = false, on, unblockRef }) {
   const { session } = useAuth()
-  // A moderator stopped showing the account (D-59): the same for everyone.
+  // A moderator stopped showing the account (D-61): the same for everyone.
   if (down) return <TakenDown noun="profile" target={{ type: 'account', did, handle: p.handle, name: p.effective.displayName || undefined }} stopped />
   if (theyBlocked) {
     return (
@@ -407,7 +407,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
   const bluesky = { label: 'Open on Bluesky', icon: <Icons.globe size={18} />, onSelect: () => window.open(`https://bsky.app/profile/${encodeURIComponent(handle || did)}`, '_blank', 'noopener') }
   // Signed out, Report, Block and Invite need an account: Open on Bluesky is all that's left.
   const report = signedOut ? null : reportItem({ type: 'account', did, handle, name: displayName || undefined }, session?.did || null, `Report ${personWords(person)}`)
-  // A moderator's (D-59): keep them off feeds, stop showing them, or undo it.
+  // A moderator's (D-61): keep them off feeds, stop showing them, or undo it.
   const staff = useModerator()
   const staffItems = signedOut ? [] : moderatorItems(staff, { type: 'account', did, handle, name: displayName || undefined })
   // What stands against the account, for a moderator: said here only while
@@ -472,7 +472,7 @@ function Head({ did, actor, p, titleId, level, levelLoading = false, iBlocked = 
         </h1>
         {/* The handle comes with the profile read: until it lands its place waits, never the DID. */}
         {handle ? <p className={s.handle}>@{handle}</p> : p.loading ? <Skeleton width={150} height={14} className={s.handleSkeleton} /> : p.nameless ? null : <p className={s.handle}>{did}</p>}
-        {/* Only a moderator reads this: what stands on the account (D-59). */}
+        {/* Only a moderator reads this: what stands on the account (D-61). */}
         {standing && (
           <p className={s.standing}>
             <Icons.eyeOff size={16} />
@@ -575,7 +575,7 @@ function TrackersTab({ did, p, now, who, avState, held = false, waiting = false,
     )
   }
   // Two of their trackers with one name still read apart ("Run (2)").
-  // A moderator's own hides leave the tab as they are done (D-59).
+  // A moderator's own hides leave the tab as they are done (D-61).
   const rows = trackersShown(p.publicTrackers, staff.index, { feed: false })
   const names = tileNames(rows)
   const tiles = rows.map((row, i) => {
@@ -589,7 +589,7 @@ function TrackersTab({ did, p, now, who, avState, held = false, waiting = false,
           session?.did || null,
           'Report this tracker',
         )
-    // A moderator can hide it from here (D-59); the account's own controls are in the head's menu.
+    // A moderator can hide it from here (D-61); the account's own controls are in the head's menu.
     const staffItems = signedOut
       ? []
       : moderatorItems(staff, { type: 'tracker', uri: row.uri, did, handle: p.handle || undefined, name: p.effective.displayName || undefined, label: tile.title }, { account: false })
@@ -641,7 +641,7 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, waiting
   const staffIndex = useModerator().index
   const cards = useMemo(
     () =>
-      // A moderator's own hides leave the tab as they are done (D-59).
+      // A moderator's own hides leave the tab as they are done (D-61).
       clusterItems(itemsShown(p.feed, staffIndex, { feed: false, viewerDid: viewer }).map(decorateAppItem), { leads: leads.current, occurrenceOf })
         .filter((c) => cardWords(c, now).shown)
         .map((c) => ({ ...c, gate: cardGate(c, { viewerDid: viewer, follows: isFollowing, edge, own }) })),
@@ -829,7 +829,7 @@ function ProfileView({ did, actor, tab, hint }) {
   // nothing of theirs is read until the block read can say. Until the store
   // has loaded your own blocks, the AppView's row of yours counts too.
   const own = useOwnGraph('block', { fresh: true })
-  // And an account a moderator stopped showing reads the same way (D-59).
+  // And an account a moderator stopped showing reads the same way (D-61).
   const by = withTaken(useBlockedBy(session?.did || null, did), useModerated({ viewerDid: session?.did || null, did }))
   const iBlocked = p.blocked || (own !== 'known' && by.iBlocked)
   const theyBlocked = !iBlocked && by.blocked
@@ -949,7 +949,7 @@ function PeopleList({ did, actor, tab, hint }) {
   // Either side of a block, their lists aren't shown (their profile says why).
   const iBlocked = !mine && (p.blocked || (own !== 'known' && by.iBlocked))
   const theyBlocked = !mine && !iBlocked && by.blocked
-  // Nor an account's a moderator stopped showing (D-59).
+  // Nor an account's a moderator stopped showing (D-61).
   const down = !mine && !iBlocked && !theyBlocked && by.down
   // Their lists wait for the block read, as their profile does: still out,
   // the list stays loading; failed, it says so (Try again reads it again).

@@ -1,5 +1,5 @@
 // useModerated({ viewerDid, did, uris }): has a moderator taken this down?
-// (D-59; docs/MODERATION.md §4.) For a page read straight from someone's
+// (D-61; docs/MODERATION.md §4.) For a page read straight from someone's
 // host (a tracker, a challenge, a profile's head), which the index's own
 // rules can't reach.
 //

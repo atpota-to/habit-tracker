@@ -73,7 +73,7 @@ private struct ChallengeLoading: View {
     var body: some View { LoadingRegion(label: "Loading the challenge") { SkeletonText(lines: 3) } }
 }
 
-/// A challenge a moderator hid, for someone who joined it (web D-59): the way
+/// A challenge a moderator hid, for someone who joined it (web D-61): the way
 /// to take it off their list, as a challenge that is gone has. Nothing for
 /// anyone else.
 private struct OffYourList: View {

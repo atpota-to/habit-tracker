@@ -22,7 +22,7 @@
  *   - parity: the reasons the frontend offers are the reasons the backend
  *     takes, and the subject types match; the preview harness's --report
  *     answers give the sheet the states their names say;
- *   - the moderator's side (D-59), utils/moderator.js: who may act on what
+ *   - the moderator's side (D-61), utils/moderator.js: who may act on what
  *     (never their own, nothing in a space), a menu's items by what stands,
  *     the confirm's and the toasts' words, why an action failed, the queue
  *     grouped by subject, what stands as the Hidden view lists it, a list
@@ -473,7 +473,7 @@ check('the harness --report modes give the sheet the states they name', () => {
   ok(flags.flagSuffix({ report: 'signed-out' }) === '-report-signed-out' && flags.flagSuffix({ report: 'sent' }) === '', 'file names carry the mode, the default none')
 })
 
-/* ------------------------------------------------ the moderator's side (D-59) */
+/* ------------------------------------------------ the moderator's side (D-61) */
 
 const MD = await import('../src/utils/moderator.js')
 // The sheet's reasons, read off the service's source (it needs the build's env to import).
