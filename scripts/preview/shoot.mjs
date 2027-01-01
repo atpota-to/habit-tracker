@@ -1838,8 +1838,9 @@ async function main() {
   // where spaces don't work): every row with the space fakes on, or said
   // off; a row of the space's own (Resting pulse, the group's descriptor,
   // Body's area with its part) keeps them on either way, and the first-run
-  // row stays as it is (a new account: the space fixture's trackers would
-  // make it not empty, so first run would never open).
+  // row stays as it is (its first step draws the same with them on; a run of
+  // its own, `--variant first-run --spaces` with steps, shows the last
+  // step's A private space).
   if (opts.all && (opts.spaces || opts.spacesOff)) for (const j of jobs) if (!j.scenario.spaces && j.scenario.variant !== 'first-run') j.scenario = { ...j.scenario, spaces: opts.spaces, spacesOff: opts.spacesOff }
   for (const j of jobs) {
     j.scenario = { loggedOut: false, booting: false, variant: 'artboard', spaces: false, ...j.scenario, ...runFlags }
@@ -1932,8 +1933,15 @@ async function main() {
     // name was checked against the targets' fixture before the run.
     if (opts.share && fixture.snapshot.trackers.length) applyShare(fixture, opts.share)
     // The permissioned side, only when asked for. Off, the app sees a backend
-    // with no `space:` grant, which is every deployment today.
-    const spaceFixture = scenario.spaces ? buildSpaceFixture(PREVIEW_DID, now, { variant: scenario.variant }) : null
+    // with no `space:` grant, which is every deployment today. A new account
+    // (first-run) on a host that serves spaces has made none yet: with the
+    // sample's own (Resting pulse is a tracker) the account wouldn't be
+    // empty and first run would never open. So its last step offers A
+    // private space, and Finish makes the personal space (`createSpace`)
+    // before the tracker that goes in it. Done here and not in
+    // buildSpaceFixture, whose answer per variant ios/Tools reads too.
+    const builtSpaces = scenario.spaces ? buildSpaceFixture(PREVIEW_DID, now, { variant: scenario.variant }) : null
+    const spaceFixture = builtSpaces && String(scenario.variant || '').split(',').includes('first-run') ? { ...builtSpaces, spaces: [], members: {}, repos: {} } : builtSpaces
     // --groups: two Atmosphere Groups on a fake group host, their spaces in the same store.
     if (spaceFixture && scenario.groups) addGroupFixture(spaceFixture, now)
     // The signed-in account is in its own group, so it has to resolve too.

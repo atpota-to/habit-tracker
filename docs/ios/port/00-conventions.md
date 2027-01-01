@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-142; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-143; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -21,8 +21,9 @@ I-109 that of the update to web `7ad3c23`, I-110 to I-129 what the build
 raised (2026-12-25; I-110, deleting an account, is settled), I-130 to
 I-134 those of 26, I-135 that of emoji and any colour (web D-37,
 2026-12-28), I-136 to I-140 those of the web's changes of 2026-12-31
-that the app doesn't carry, I-141 the widgets', and I-142 that of the web's
-splash (2027-01-01). The build proceeds on each open one's RECOMMENDED default
+that the app doesn't carry, I-141 the widgets', I-142 that of the web's
+splash and I-143 that of a private space in the web's first run (both
+2027-01-01). The build proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
 
@@ -327,6 +328,36 @@ item 4): `ProfileHeader`'s actions and `ProfileBoot`'s take the leading
 step out that the tabs already took. It needed no ruling: the two apps do
 the same. The two Swift files were edited on Linux and only parsed
 (`swiftc -frontend -parse`), not built, run or seen.
+
+**A private space in the web's first run (2027-01-01).** Not carried
+(I-143). On the web, where spaces work on the device, each pick on first
+run's last step can be kept in the account's private space: the menu under
+`Who can see each one` has the third word, `A private space` (never for
+Books or Films), one lock line stands under the step's words (`A private
+space keeps it to only you, and it can’t be moved out later.` then the
+not-encrypted sentence, `firstRun.js#SPACE_MEANS`), Finish makes the
+personal space first, over the network, and a pick kept there joins no
+check-in (web spec §6 "Health trackers ask", §10.48). The app's step offers
+the two words it did (11 §9.3's `Who can see each one`), and the Swift is as
+it was. What the specs quote that changed: (1) `firstRun.js#planCheckins`
+is `(ideas, times = {}, { inSpace })` and answers `apart` beside
+`checkins`, `left` and `askable`: the picks `inSpace` names, which no
+check-in takes (05's `(ideas, times = {}) → { checkins, left, askable }`);
+(2) `joinSentence` ends, for a plan with some `apart`, `Mood stays on
+Trackers: a check-in is a public record, so it can’t ask about a tracker in
+a private space.` (`Mood and Sleep stay …`, `Five of them stay …` past
+three), after `You can move it later.` and never after `No check-in for
+now…`; (3) `seedItemsFor` is `(ideas, visibility, { now, skip, space })`:
+a pick whose visibility is `space` gets `space` on its item and
+`visibility: 'unlisted'` in its fields, and is left out when `space` isn't
+a personal space or the pick is a library tracker; (4) new:
+`spaceOffered(idea)`, `whoChoices(idea, { spaces })`, `visibilityFor(idea,
+choice, accountDefault, { spaces })` and `SPACE_MEANS`; (5)
+`trackerStore#seedOnboarding` passes an item's `space` to `createTracker`.
+Called as the app's ports are (no `inSpace`, no `space`, only the two
+words), each answers what it did, so the fixtures hold:
+`export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed:
+the session was on Linux and compiled nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3423,6 +3454,9 @@ another app" at the end.
 **Raised by the web's splash (2027-01-01): I-142**, under "The loading
 screen" at the end.
 
+**Raised by a private space in the web's first run (2027-01-01): I-143**,
+under "First run and From another app" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -4440,6 +4474,23 @@ screen" at the end.
   09's and 14's rules for what a library tracker is. **Default: (a)**, until
   it can be built and seen on a Mac; the owner asked for the web first.
   Touches 02, 04, 05, 11, 12, 14.
+- **I-143 A private space on first run's last step.** On the web since
+  2027-01-01 (the owner asked for it there, from a phone shot of the step),
+  a pick can be kept in the account's private space as it is made: the third
+  word in each menu where spaces work, one lock line with the not-encrypted
+  sentence, the personal space made at Finish before anything is written,
+  and no check-in asking about such a pick, said in the step's sentence. The
+  app's first run offers `Public` and `Off your profile`, as the web's did;
+  a tracker can be made in the private space from New tracker (12). Options:
+  (a) left so; (b) the port: `whoChoices`, `visibilityFor`, `spaceOffered`
+  and `SPACE_MEANS` to `FirstRun`, `planCheckins`' `inSpace` and `apart`
+  and `joinSentence`'s last sentence beside its `healthFilled` (05, 25
+  §3.1), `seedItems`' `space`, with fixtures from the exporter; then the
+  third choice in `WhoRow`, the lock line in `SetupStepView`, and the
+  facade's finish making the personal space first (09's
+  `ensurePersonalSpace`), staying on the step offline or when it can't.
+  **Default: (a)**, until it can be built and seen on a Mac; once it is,
+  (b), so the two apps' first runs offer the same. Touches 05, 09, 11.
 
 **Widgets** (the app's own, 2026-12-31)
 
@@ -4482,6 +4533,12 @@ screen" at the end.
 ---
 
 ## Review notes
+
+**A private space in the web's first run (2027-01-01).** The front matter
+says what the web changed and that none of it is carried. §8: I-143 new.
+`export-trackerkit-data.mjs` was run for `firstRun.js` and wrote nothing
+(the app's calls answer as they did); no Swift changed or was compiled. The
+next free numbers are 311 for a ruling and 144 for an owner question.
 
 **The web's splash (2027-01-01; plan P7.8).** The front matter says what the
 web changed and that none of it is carried. §8: I-142 new. No exporter was

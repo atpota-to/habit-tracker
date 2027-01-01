@@ -3,7 +3,12 @@
 // clock time never goes on a record), with the line saying who joins which;
 // then "Who can see each one", every pick with Public or Off your profile (a
 // health one starts on neither, and Finish waits for it: D-35) and
-// D0b's one honest sentence about what each means. The landing's "How your
+// D0b's one honest sentence about what each means. Where spaces work on this
+// account a pick's menu has a third choice, A private space (`choicesOf`:
+// never for Books or Films), and the words under the first sentence say what
+// it means, ending in the not-encrypted sentence, which follows every offer
+// of a space; what it costs, no check-in, is said by the line under the
+// times once one is picked (utils/firstRun.js#joinSentence). The landing's "How your
 // data works" isn't folded in here: it would say the same two facts again
 // (one fact, one place), and its "New trackers start here" can disagree with
 // the pickers on a replay whose default isn't Public. Under the times, the
@@ -19,18 +24,18 @@
 // says how far back it starts (`pastLine`, utils/appSuggestions.js#pastLine):
 // those past days become entries seen as the tracker is, so it is said where
 // that is chosen.
-import { Checkbox, CheckboxList, Field, Select } from '../../ui'
-import { CHECKIN_TIMES } from '../../utils/firstRun.js'
-import { VISIBILITY_MEANS } from '../../utils/trackerForm.js'
+import { Checkbox, CheckboxList, Field, PrivacyNote, Select } from '../../ui'
+import { SPACE_COPY } from '../../constants/spaces.js'
+import { CHECKIN_TIMES, SPACE_MEANS } from '../../utils/firstRun.js'
+import { VISIBILITY, VISIBILITY_MEANS } from '../../utils/trackerForm.js'
 import { PRIVACY_LINE } from '../../utils/checkinSetup.js'
 import { PRIVACY_LINE_REMINDING, deviceReminds } from '../../utils/reminders.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
 import s from './FirstRun.module.css'
 
-const VISIBILITY = [
-  { value: 'public', label: 'Public' },
-  { value: 'unlisted', label: 'Off your profile' },
-]
+// A menu's options from its values ('public', 'unlisted', 'space'), in the three words (spec 7).
+const optionsFor = (values) => values.map((value) => ({ value, label: VISIBILITY[value].title }))
+const TWO = ['public', 'unlisted']
 
 function TimeRow({ k, times, onTimes }) {
   const def = CHECKIN_TIMES[k]
@@ -58,7 +63,9 @@ function TimeRow({ k, times, onTimes }) {
   )
 }
 
-export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, areaLine, pastLine, visibilityOf, onVisibility, missing = [], missingId }) {
+export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, areaLine, pastLine, visibilityOf, onVisibility, choicesOf = () => TWO, missing = [], missingId }) {
+  // A private space is offered on one row or more: its words go over the list.
+  const spaces = ideas.some((i) => choicesOf(i).includes('space'))
   const privacyLine = deviceReminds(useCheckinDevice()) ? PRIVACY_LINE_REMINDING : PRIVACY_LINE
   return (
     <>
@@ -86,6 +93,11 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
           <p className={s.whoText}>
             {VISIBILITY_MEANS}
           </p>
+          {spaces && (
+            <PrivacyNote kind="space" tone="ink" notEncrypted={SPACE_COPY.notEncrypted} className={s.whoSpace}>
+              {SPACE_MEANS}
+            </PrivacyNote>
+          )}
           <ul className={s.whoList}>
             {ideas.map((i) => (
               <li key={i.id} className={s.whoRow}>
@@ -98,7 +110,7 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
                   label={`${i.label}: who can see it`}
                   value={visibilityOf(i)}
                   onChange={(v) => onVisibility(i, v)}
-                  options={VISIBILITY}
+                  options={optionsFor(choicesOf(i))}
                   placeholder="Choose"
                   data-unpicked={missing.includes(i) ? '' : undefined}
                   aria-describedby={missing.includes(i) ? missingId : undefined}
