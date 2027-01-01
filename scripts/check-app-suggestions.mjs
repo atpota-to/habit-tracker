@@ -9,8 +9,10 @@
  * Books and Films being the library trackers, which tracker already counts
  * one, the three rows and "Show n more", the words, how far back each
  * starts, New tracker's draft, and first run's index, seeding and "already
- * tracking" over them; a connected tracker's "The days before" row after a
- * past brought in only in part; the privacy policy's line.
+ * tracking" over them; New artists and New albums, which count the names in
+ * the same plays the first time each shows up; a connected tracker's "The
+ * days before" row after a past brought in only in part; the privacy
+ * policy's line.
  *
  *   node scripts/check-app-suggestions.mjs     → exits 0, prints a line per group
  */
@@ -22,6 +24,7 @@ const I = await import('../src/utils/firstRunIdeas.js')
 const L = await import('../src/utils/library.js')
 const C = await import('../src/utils/connectionForm.js')
 const { cleanConnection, deriveEntries, knownSource, usualDateField } = await import('../src/utils/connection.js')
+const { PRESETS } = await import('../src/constants/onboardingPresets.js')
 const { shortDate } = await import('../src/utils/dates.js')
 const { LABELS } = await import('../src/utils/labels.js')
 const { emojiOf } = await import('../src/utils/trackerGlyph.js')
@@ -63,8 +66,8 @@ const SEMBLE = 'network.cosmik.card'
 const DOCS = 'site.standard.document'
 
 /** `n` plays, newest first, one every `gap` days from `first` days ago. teal.fm's plays carry no createdAt. */
-const plays = (n, { first = 0, gap = 0.02 } = {}) => Array.from({ length: n }, (_, i) => ({ $type: TEAL, trackName: `t${i}`, artists: [{ artistName: `a${i % 9}` }], playedTime: ago(first + i * gap) }))
-const scrobbles = (n, { first = 0, gap = 0.02 } = {}) => Array.from({ length: n }, (_, i) => ({ $type: ROCKSKY, title: `t${i}`, artist: 'A', createdAt: ago(first + i * gap) }))
+const plays = (n, { first = 0, gap = 0.02 } = {}) => Array.from({ length: n }, (_, i) => ({ $type: TEAL, trackName: `t${i}`, artists: [{ artistName: `a${i % 9}` }], releaseName: `r${i % 4}`, playedTime: ago(first + i * gap) }))
+const scrobbles = (n, { first = 0, gap = 0.02 } = {}) => Array.from({ length: n }, (_, i) => ({ $type: ROCKSKY, title: `t${i}`, artist: i % 2 ? 'A' : 'B', albumArtist: 'A', album: 'Al', createdAt: ago(first + i * gap) }))
 const book = (status, finished, written = finished) => ({ $type: BOOKS, title: 'B', status: `buzz.bookhive.defs#${status}`, ...(finished == null ? {} : { finishedAt: ago(finished) }), createdAt: ago(written ?? 0) })
 const logged = (type, on) => ({ $type: POPFEED, creativeWorkType: type, experiencedOn: on, title: 'x' })
 const card = (type, days) => ({ $type: SEMBLE, type, createdAt: ago(days) })
@@ -82,7 +85,7 @@ const FULL = {
 
 group('the catalogue', () => {
   const keys = A.APP_SUGGESTIONS.map((e) => e.key)
-  eq(keys, ['music', 'books', 'films', 'episodes', 'links', 'articles'], 'what can be suggested, in the order rows show')
+  eq(keys, ['music', 'books', 'films', 'episodes', 'links', 'articles', 'artists', 'albums'], 'what can be suggested, in the order rows show')
   ok(new Set(keys).size === keys.length, 'each key once')
   for (const e of A.APP_SUGGESTIONS) {
     ok(e.label && e.unit && emojiOf(e.icon), `${e.key}: a name, a unit and an emoji`)
@@ -95,6 +98,11 @@ group('the catalogue', () => {
   const music = A.APP_SUGGESTIONS[0]
   eq(music.sources.map((s) => s.collection), [TEAL, TEAL_OLD, ROCKSKY], 'music: teal.fm as it writes now, its older collection, then Rocksky')
   ok(music.sources.slice(0, 2).every((s) => s.dateField === 'playedTime') && music.sources[2].dateField === 'createdAt', 'a play’s day is when it was played')
+  // What counts new values names the field each source keeps them in; what counts records names none.
+  for (const e of A.APP_SUGGESTIONS) {
+    if (e.metric === 'distinct') ok(e.sources.every((s) => typeof s.field === 'string' && s.field), `${e.key}: each source names the field it reads`)
+    else ok(e.metric === undefined && e.sources.every((s) => !('field' in s)), `${e.key}: counts records, and reads no field`)
+  }
   for (const id of L.LIBRARY_IDS) {
     const e = A.APP_SUGGESTIONS.find((x) => x.library === id)
     ok(e && e.label === L.LIBRARIES[id].name && e.unit === L.LIBRARIES[id].many && e.past === 'all', `${id}: the library tracker’s name and unit, starting with everything`)
@@ -126,10 +134,11 @@ group('which collections are read', () => {
 
 group('a suggestion and its tracker', () => {
   const list = from(FULL)
-  eq(list.map((s) => s.id), ['app:music', 'app:books', 'app:films', 'app:episodes', 'app:links', 'app:articles'], 'in the catalogue’s order')
+  eq(list.map((s) => s.id), ['app:music', 'app:books', 'app:films', 'app:episodes', 'app:links', 'app:articles', 'app:artists', 'app:albums'], 'in the catalogue’s order')
   for (const s of list) {
     ok(A.isSuggestion(s) && s.asked === false && s.slot === 'evening' && s.note === 'counts itself', `${s.key}: an idea that counts itself, in no check-in`)
-    ok(s.preset.substrate === 'number' && s.preset.inputMethod === 'value' && s.preset.name === s.label && s.preset.connection.metric === 'count', `${s.key}: an amount counting records`)
+    const names = s.key === 'artists' || s.key === 'albums'
+    ok(s.preset.substrate === 'number' && s.preset.inputMethod === 'value' && s.preset.name === s.label && s.preset.connection.metric === (names ? 'distinct' : 'count'), `${s.key}: an amount counting ${names ? 'new names' : 'records'}`)
     ok(s.description.endsWith(` · ${s.app}`) && !EM_DASH.test(s.description), `${s.key}: its figure, then its app`)
   }
   eq(list.map((s) => s.description), [
@@ -139,6 +148,8 @@ group('a suggestion and its tracker', () => {
     '2 in the last 30 days · Popfeed',
     '1 in the last 30 days · Semble',
     '1 in the last 90 days · standard.site',
+    '9+ played in the last 7 days · teal.fm',
+    '4+ played in the last 7 days · teal.fm',
   ], 'the lines')
   eq(one(FULL, 'music').preset.connection, { collection: TEAL, metric: 'count', dateField: 'playedTime' }, 'music counts plays, on the day each was played')
   eq(one(FULL, 'episodes').preset.connection.filters, [{ path: 'creativeWorkType', op: 'eq', equals: 'tv_episode' }], 'episodes, not films')
@@ -180,7 +191,8 @@ group('by the dates inside the records', () => {
 
 group('teal.fm twice and Rocksky, one suggestion', () => {
   const both = from({ [TEAL]: read(plays(50)), [TEAL_OLD]: read(plays(80)), [ROCKSKY]: read(scrobbles(90)) })
-  ok(both.length === 1 && both[0].collection === TEAL && both[0].app === 'teal.fm' && both[0].count === 50, 'all three in use: teal.fm’s current collection, once')
+  eq(both.map((s) => [s.key, s.collection, s.app]), [['music', TEAL, 'teal.fm'], ['artists', TEAL, 'teal.fm'], ['albums', TEAL, 'teal.fm']], 'all three in use: teal.fm’s current collection, each way of counting once')
+  ok(both[0].count === 50, 'and its plays alone')
   const old = one({ [TEAL_OLD]: read(plays(80)), [ROCKSKY]: read(scrobbles(90)) }, 'music')
   ok(old.collection === TEAL_OLD && old.preset.connection.dateField === 'playedTime', 'the older collection before Rocksky')
   const rocksky = one({ [ROCKSKY]: read(scrobbles(90)) }, 'music')
@@ -199,7 +211,7 @@ group('teal.fm twice and Rocksky, one suggestion', () => {
 
 group('Books and Films are the library trackers', () => {
   const items = F.seedItemsFor(from(FULL), {}, { now })
-  eq(items.map((it) => L.libraryOf({ substrate: it.substrate, value: it.fields })), [null, 'books', 'films', null, null, null], 'a Books or Films suggestion makes a Books or Films tracker')
+  eq(items.map((it) => L.libraryOf({ substrate: it.substrate, value: it.fields })), [null, 'books', 'films', null, null, null, null, null], 'a Books or Films suggestion makes a Books or Films tracker')
   for (const id of L.LIBRARY_IDS) {
     const s = one(FULL, id)
     eq(s.preset.connection, L.libraryConnection(id), `${id}: the library’s own connection`)
@@ -231,9 +243,9 @@ group('three rows, then Show n more', () => {
   const list = from(FULL)
   eq(A.SUGGESTIONS_SHOWN, 3, 'three')
   const first = A.shownSuggestions(list)
-  eq([first.shown.map((s) => s.key), first.hidden], [['music', 'books', 'films'], 3], 'the first three')
+  eq([first.shown.map((s) => s.key), first.hidden], [['music', 'books', 'films'], 5], 'the first three')
   const picked = A.shownSuggestions(list, { picked: ['app:links'] })
-  eq([picked.shown.map((s) => s.key), picked.hidden], [['music', 'books', 'films', 'links'], 2], 'a pick is never folded away')
+  eq([picked.shown.map((s) => s.key), picked.hidden], [['music', 'books', 'films', 'links'], 4], 'a pick is never folded away')
   eq(A.shownSuggestions(list, { all: true }), { shown: list, hidden: 0 }, 'all of them once asked')
   eq(A.shownSuggestions(list.slice(0, 3)).hidden, 0, 'three need no more')
   eq(A.shownSuggestions(null), { shown: [], hidden: 0 }, 'none')
@@ -259,11 +271,12 @@ group('the words', () => {
 
 group('how far back each starts', () => {
   const list = from(FULL)
-  eq(list.map((s) => A.pastFor(s, now)), ['2026-12-01', 'all', 'all', '2026-12-01', '2026-12-01', '2026-12-01'], 'Books and Films everything, the rest the day thirty days back')
+  eq(list.map((s) => A.pastFor(s, now)), ['2026-12-01', 'all', 'all', '2026-12-01', '2026-12-01', '2026-12-01', '2026-12-01', '2026-12-01'], 'Books and Films everything, the rest the day thirty days back')
   eq(A.pastFor(I.IDEAS[0], now), null, 'an ordinary idea has no past to bring in')
   const items = F.seedItemsFor([...list, I.IDEAS[0]], { 'app:music': 'unlisted' }, { now })
-  eq(items.map((it) => it.past ?? null), ['2026-12-01', 'all', 'all', '2026-12-01', '2026-12-01', '2026-12-01', null], 'first run’s writes carry it')
+  eq(items.map((it) => it.past ?? null), ['2026-12-01', 'all', 'all', '2026-12-01', '2026-12-01', '2026-12-01', '2026-12-01', '2026-12-01', null], 'first run’s writes carry it')
   ok(items.slice(0, 6).every((it) => it.fields.connection?.connectedAt && it.fields.connection.metric === 'count' && !it.fields.connection.backfilledAt), 'each connected from now, its past not yet marked brought in')
+  ok(items.slice(6, 8).every((it) => it.fields.connection?.connectedAt && it.fields.connection.metric === 'distinct' && !it.fields.connection.backfilledAt), 'the two that count new names too')
   eq([items[0].fields.name, items[0].fields.icon, items[0].fields.unit, items[0].fields.color, items[0].fields.visibility], ['Songs played', '🎵', 'plays', 'plum', 'unlisted'], 'the tracker’s name, emoji, unit, colour and who sees it')
   eq(items[3].fields.connection.filters, [{ path: 'creativeWorkType', op: 'eq', equals: 'tv_episode' }], 'its conditions kept')
   ok(items.every((it) => emojiOf(it.fields.icon)), 'every one with an emoji (D-37)')
@@ -313,6 +326,94 @@ group('New tracker’s draft', () => {
   ok(A.draftWithSuggestion(empty, I.IDEAS[0]) === null, 'an ordinary idea fills nothing')
   // What the form saves is what first run would have made.
   eq(cleanConnection(d2.connection), cleanConnection(links.preset.connection), 'saved, it is the connection first run stores')
+})
+
+group('New artists and New albums', () => {
+  const list = from(FULL)
+  const artists = one(FULL, 'artists')
+  const albums = one(FULL, 'albums')
+  const music = one(FULL, 'music')
+  // The same plays, counted another way: the names in them, each the first time it shows up.
+  eq(artists.preset.connection, { collection: TEAL, metric: 'distinct', field: 'artists.artistName', dateField: 'playedTime' }, 'artists: each name in a play’s list of artists')
+  eq(albums.preset.connection, { collection: TEAL, metric: 'distinct', field: 'releaseName', dateField: 'playedTime' }, 'albums: the release’s name')
+  eq([artists.label, artists.preset.unit, artists.preset.icon, albums.label, albums.preset.unit, albums.preset.icon], ['New artists', 'artists', '🎧', 'New albums', 'albums', '💿'], 'their names, units and emoji')
+  eq(C.metricTitle(artists.preset.connection), 'How many new ones', 'the form’s own way of counting')
+  const old = { [TEAL_OLD]: read(plays(80)) }
+  eq([one(old, 'artists').preset.connection.field, one(old, 'albums').preset.connection.field, one(old, 'artists').collection], ['artists.artistName', 'releaseName', TEAL_OLD], 'the older collection keeps them under the same names')
+  const rocksky = { [ROCKSKY]: read(scrobbles(90)) }
+  eq([one(rocksky, 'artists').preset.connection, one(rocksky, 'albums').preset.connection], [
+    { collection: ROCKSKY, metric: 'distinct', field: 'artist', dateField: 'createdAt' },
+    { collection: ROCKSKY, metric: 'distinct', field: 'album', dateField: 'createdAt' },
+  ], 'Rocksky keeps the artist as one text, and the album beside it')
+  eq([one(rocksky, 'artists').description, one(rocksky, 'albums').description], ['2 played in the last 7 days · Rocksky', '1 played in the last 7 days · Rocksky'], 'two artists and one album over ninety scrobbles')
+  // The row's figure: the different names played in the window, however many plays.
+  eq([music.count, artists.count, albums.count], [300, 9, 4], 'three hundred plays of nine artists and four albums')
+  ok(artists.more && albums.more, 'a read that stopped inside the window may have missed some')
+  eq(one({ [TEAL]: read(plays(40, { first: 5, gap: 1 })) }, 'artists')?.description, '2 played in the last 7 days · teal.fm', 'only the artists of this week’s two plays')
+  eq(one({ [TEAL]: read(plays(12, { first: 10, gap: 1 })) }, 'artists')?.description, '9 played in the last 30 days · teal.fm', 'nothing this week, so the month')
+  const duet = { $type: TEAL, trackName: 'd', artists: [{ artistName: 'x' }, { artistName: 'y' }], releaseName: 'R', playedTime: ago(0) }
+  eq([one({ [TEAL]: read([duet, { ...duet, playedTime: ago(1) }]) }, 'artists').count, one({ [TEAL]: read([duet, { ...duet, playedTime: ago(1) }]) }, 'albums').count], [2, 1], 'two artists on one play are two, and a second play of them adds none')
+  // A play that names no album suggests no albums, and is still a play.
+  const bare = Array.from({ length: 5 }, (_, i) => ({ $type: TEAL, trackName: `t${i}`, artists: [{ artistName: 'x' }], playedTime: ago(i) }))
+  eq(from({ [TEAL]: read(bare) }).map((s) => s.key), ['music', 'artists'], 'plays with no album name')
+  eq(from({ [TEAL]: read(bare.map(({ artists: _, ...r }) => r)) }).map((s) => s.key), ['music'], 'nor artists from plays that name none')
+  eq(from({ [TEAL]: read(plays(300, { first: 400, gap: 2 }), true) }), [], 'and old plays imported today still suggest nothing')
+  // A music-only account sees all three rows; beside other apps they come last.
+  eq(A.shownSuggestions(from({ [TEAL]: read(plays(50)) })), { shown: from({ [TEAL]: read(plays(50)) }), hidden: 0 }, 'three rows, none folded away')
+  eq(list.slice(-2).map((s) => s.key), ['artists', 'albums'], 'after what the other apps hold')
+  eq(A.pastLine([music, artists, albums]), 'Songs played, New artists and New albums start with your last 30 days.', 'the setup step’s line')
+
+  // What the tracker then counts: a name on the first day it shows up, and never again.
+  const heard = [
+    { $type: TEAL, artists: [{ artistName: 'x' }], releaseName: 'R1', playedTime: ago(0) },
+    { $type: TEAL, artists: [{ artistName: 'x' }, { artistName: 'y' }], releaseName: 'R2', playedTime: ago(1) },
+    { $type: TEAL, artists: [{ artistName: 'x' }], releaseName: 'R1', playedTime: ago(2) },
+    { $type: TEAL, artists: [{ artistName: 'z' }], releaseName: 'R3', playedTime: ago(45) },
+    { $type: TEAL, artists: [{ artistName: 'y' }], releaseName: 'R3', playedTime: ago(50) },
+  ]
+  const days = (conn, opts) => deriveEntries(heard, cleanConnection(conn), 0, opts).map((d) => [d.value.date, d.value.value])
+  eq(days(artists.preset.connection), [['2026-11-11', 1], ['2026-11-16', 1], ['2026-12-29', 1]], 'artists: y, z, then x, each once')
+  eq(days(albums.preset.connection), [['2026-11-11', 1], ['2026-12-29', 1], ['2026-12-30', 1]], 'albums: R3, R1, R2')
+  // First run brings in thirty days: an artist first heard before them isn't new inside them.
+  eq(days(artists.preset.connection, { since: A.pastFor(artists, now) }), [['2026-12-29', 1]], 'y was heard in November, so only x is new this month')
+
+  // What is already counted, each way of counting by itself.
+  const t = (uri, connection, rest = {}) => ({ uri, substrate: 'number', value: { name: 'x', connection, ...rest } })
+  const songs = t('s', { collection: TEAL, metric: 'count', dateField: 'playedTime' })
+  ok(A.trackedSuggestion(music, [songs])?.uri === 's' && A.trackedSuggestion(artists, [songs]) === null && A.trackedSuggestion(albums, [songs]) === null, 'Songs played counts the plays, not the artists or albums in them')
+  const mine = t('a', { collection: TEAL_OLD, metric: 'distinct', field: 'artists.artistName', dateField: 'playedTime' })
+  ok(A.trackedSuggestion(artists, [mine])?.uri === 'a' && A.trackedSuggestion(albums, [mine]) === null && A.trackedSuggestion(music, [mine]) === null, 'a tracker of new artists, over either of teal.fm’s collections, is New artists alone')
+  ok(A.trackedSuggestion(artists, [t('a', { collection: TEAL, metric: 'distinct', field: 'artistName' })])?.uri === 'a', 'one stored with a play’s old artistName too')
+  ok(A.trackedSuggestion(artists, [t('a', { collection: ROCKSKY, metric: 'distinct', field: 'artist' })])?.uri === 'a' && A.trackedSuggestion(artists, [t('a', { collection: ROCKSKY, metric: 'distinct', field: 'artists.artistName' })]) === null, 'Rocksky’s by Rocksky’s field')
+  ok(A.trackedSuggestion(albums, [t('b', { collection: TEAL, metric: 'distinct', field: 'releaseName' })])?.uri === 'b', 'new albums is New albums')
+  ok(A.trackedSuggestion(artists, [t('a', { collection: TEAL, metric: 'distinct', field: 'artists.artistMbId' })]) === null && A.trackedSuggestion(artists, [t('a', { collection: TEAL, metric: 'distinct', field: 'trackName' })]) === null, 'new values of another field are something else')
+  ok(A.trackedSuggestion(artists, [t('a', mine.value.connection, { archivedAt: ago(1) })]) === null, 'an archived one doesn’t count')
+  // The catalogue's own idea of new artists (More ideas), whatever it is called.
+  const idea = { id: 'preset:music-artists', label: PRESETS['music-artists'].name, note: 'counts itself', preset: PRESETS['music-artists'], slot: 'evening', asked: false }
+  ok(I.ideaIndex().has(idea.id) && A.trackedSuggestion(artists, [t('a', idea.preset.connection)])?.uri === 'a', 'the tracker that idea makes counts them already')
+  // More ideas offers a thing once: the suggestion, which reads the collection the account writes.
+  ok(A.sameIdea(artists, idea) && !A.sameIdea(albums, idea) && !A.sameIdea(music, idea), 'it is New artists, under that name or another')
+  ok(A.sameIdea(artists, { ...idea, label: 'Discover 100 new artists' }) && !A.sameIdea(artists, { ...idea, label: 'Gigs', preset: { ...idea.preset, connection: undefined } }), 'by what it counts, not only by what it is called')
+  ok(A.sameIdea(music, { label: 'songs played' }) && !A.sameIdea(music, I.IDEAS[0]) && !A.sameIdea(I.IDEAS[0], idea) && !A.sameIdea(artists, null), 'a shared name as before, and nothing else')
+
+  // First run's tracker and New tracker's draft.
+  const items = F.seedItemsFor([artists, albums], {}, { now })
+  eq(items.map((it) => [it.fields.name, it.fields.icon, it.fields.unit, it.fields.color, it.fields.connection.metric, it.fields.connection.field, it.past]), [
+    ['New artists', '🎧', 'artists', 'slate', 'distinct', 'artists.artistName', '2026-12-01'],
+    ['New albums', '💿', 'albums', 'brick', 'distinct', 'releaseName', '2026-12-01'],
+  ], 'first run makes each with its field, starting thirty days back')
+  ok(F.alreadyTracking(artists, [mine])?.uri === 'a' && F.alreadyTracking(artists, [songs]) === null, 'first run: already tracked by what counts new artists, not by Songs played')
+  const empty = { substrate: 'number', inputMethod: 'value', name: '', icon: '', config: { scale: 0 }, connection: C.editableConnection(null) }
+  const d = A.draftWithSuggestion(empty, artists)
+  eq([d.name, d.icon, d.config.unit, d.connection.collection, d.connection.metric, d.connection.field, d.connection.dateField], ['New artists', '🎧', 'artists', TEAL, 'distinct', 'artists.artistName', 'playedTime'], 'New tracker’s draft takes the way of counting and the field')
+  ok(A.draftMatchesSuggestion(d, artists) && !A.draftMatchesSuggestion(d, music) && !A.draftMatchesSuggestion(d, albums), 'so only its own card reads as picked')
+  const d2 = A.draftWithSuggestion(d, albums, artists)
+  eq([d2.name, d2.icon, d2.config.unit, d2.connection.field], ['New albums', '💿', 'albums', 'releaseName'], 'another pick replaces it')
+  const d3 = A.draftWithSuggestion(d2, music, albums)
+  eq([d3.name, d3.config.unit, d3.connection.metric, cleanConnection(d3.connection)], ['Songs played', 'plays', 'count', { collection: TEAL, metric: 'count', dateField: 'playedTime' }], 'and back to plays, the field gone from what is saved')
+  eq(cleanConnection(d.connection), cleanConnection(artists.preset.connection), 'saved, it is the connection first run stores')
+  ok(!C.connectionBlocker(d.connection), 'and the form has nothing to ask of it')
+  ok([artists, albums].every((s) => !EM_DASH.test(JSON.stringify(s))), 'no em dash')
 })
 
 group('The days before, after a past brought in only in part', () => {

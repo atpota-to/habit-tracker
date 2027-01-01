@@ -17,11 +17,12 @@
 // them when it arrived after picking had begun (`suggestionsAt`), so nothing
 // moves under a finger. An account with nothing recent elsewhere sees the
 // page as it always was. A catalogue idea with a suggestion's name ("Songs
-// played") is left out of More ideas while the suggestion is offered.
+// played"), or counting what one counts ("Discover 100 new artists" beside
+// New artists), is left out of More ideas while the suggestion is offered.
 import { useId, useState } from 'react'
 import { Button, ChipToggle, ChoiceCard, ChoiceGroup, Disclosure, Field, Icons, RowIcon } from '../../ui'
 import { IDEAS, ideaGroups } from '../../utils/firstRunIdeas.js'
-import { SUGGESTIONS_NOTE, SUGGESTIONS_TITLE, moreSuggestionsWords, sameLabel, shownSuggestions } from '../../utils/appSuggestions.js'
+import { SUGGESTIONS_NOTE, SUGGESTIONS_TITLE, moreSuggestionsWords, sameIdea, shownSuggestions } from '../../utils/appSuggestions.js'
 import TrackerGlyph from '../shared/TrackerGlyph.jsx'
 import s from './FirstRun.module.css'
 
@@ -102,9 +103,10 @@ export default function IdeasStep({ titleId, titleRef, picked, onToggle, custom,
   const moreId = useId()
   const noticeId = useId()
   const apps = suggestions.length ? <AppSuggestions suggestions={suggestions} picked={picked} onToggle={onToggle} /> : null
-  // "Songs played" is offered once: by the app that has the plays.
+  // "Songs played" is offered once: by the app that has the plays. So is
+  // "Discover 100 new artists", which New artists counts under another name.
   const groups = suggestions.length
-    ? GROUPS.map((g) => ({ ...g, ideas: g.ideas.filter((i) => !suggestions.some((x) => sameLabel(x, i))) })).filter((g) => g.ideas.length)
+    ? GROUPS.map((g) => ({ ...g, ideas: g.ideas.filter((i) => !suggestions.some((x) => sameIdea(x, i))) })).filter((g) => g.ideas.length)
     : GROUPS
   return (
     <>

@@ -1421,10 +1421,20 @@ already in the account's repo and offer trackers that count them: Songs
 played (teal.fm's `fm.teal.feed.play`, then `fm.teal.alpha.feed.play`, then
 Rocksky's scrobbles: one suggestion for the three), Books and Films (D-31's
 trackers), Episodes watched (Popfeed), Links saved (Semble's link cards) and
-Articles published (standard.site). `utils/appSuggestions.js` holds the
+Articles published (standard.site), then **New artists** and **New albums**
+(D-45 §11, 2027-01-01; web only, iOS spec 00's I-161): the same plays as
+Songs played, counted as "How many new ones" (`metric: 'distinct'`) over
+the artists' names (`artists.artistName` in a teal.fm play, `artist` in a
+Rocksky scrobble) and the album's (`releaseName`, `album`), a name on the
+first day it shows up; names and not MusicBrainz ids, which some plays
+lack; the row's figure is the different names played in the window ("12
+played in the last 7 days · teal.fm"). `utils/appSuggestions.js` holds the
 rules and words (pure; `check-app-suggestions`): the catalogue
-(`APP_SUGGESTIONS`), `suggestionReads`, `suggestionsFrom(reads, { now })`,
-`trackedSuggestion`, `shownSuggestions`, `pastLine`, `pastFor`,
+(`APP_SUGGESTIONS`; an entry's `metric` and each source's `field`),
+`suggestionReads`, `suggestionsFrom(reads, { now })`,
+`trackedSuggestion` (the same collections counted the same way),
+`sameIdea` (More ideas leaves out "Discover 100 new artists" while New
+artists is suggested), `shownSuggestions`, `pastLine`, `pastFor`,
 `draftWithSuggestion`. A suggestion goes by the dates INSIDE the records
 (`playedTime`, `finishedAt`), never by a collection being in the repo or by
 when a record was written, and one a live tracker already counts isn't

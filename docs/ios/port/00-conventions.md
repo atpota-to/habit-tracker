@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-160; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-161; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -35,8 +35,9 @@ a card leaving the web's feed, I-155 that of how precise a measured
 tracker is on the web, I-156 that of the web's list of people with full
 access, I-157 that of the web's Friends and Bluesky follows, I-158
 that of the web's challenges of nearly any kind, I-159 that of picking
-how a tile is drawn there and I-160 that of the consistency pass's Low
-findings (all nineteen 2027-01-01).
+how a tile is drawn there, I-160 that of the consistency pass's Low
+findings and I-161 that of the web's New artists and New albums (all twenty
+2027-01-01).
 I-17, I-18, I-20 and I-96 are settled as C-316 says
 (2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
@@ -882,6 +883,27 @@ table reads: `export-tokens.mjs`, `export-trackerkit-data.mjs` and
 comment changed (`FirstRunBar.swift`, where it named `useSyncFit.js`), and
 the file was only parsed: the session was on Linux and built nothing of the
 app.
+
+**New artists and New albums, from the plays (2027-01-01; web D-45's 11, web
+plan P20.7).** Not carried (I-161). The web's catalogue of suggestions (05
+§2.28a, C-314) has two more entries after Articles published: New artists and
+New albums, over the three collections Songs played reads, each a number
+tracker whose connection counts new values (`metric` `distinct`) of a name:
+`artists.artistName` and `releaseName` in a teal.fm play, `artist` and
+`album` in a Rocksky scrobble. On the web an entry now has a `metric` and a
+source a `field`; such a row's figure is the different names played in its
+window, with the verb `played` ("12 played in the last 7 days · teal.fm");
+`trackedSuggestion` asks that a tracker count the same way, and for new
+values the same field; and `sameIdea` leaves the preset `music-artists` out
+of More ideas while New artists is suggested, where `sameLabel` alone left
+out Songs played. The app's `AppSuggestions` has the six, its `tracked` asks
+for a count, and `FirstRunState` goes by `sameLabel`: all as 05 describes, so
+no spec is edited. A tracker made from either row on the web is an ordinary
+connected one, which the app counts and shows as it does any (`Connections`
+has `distinct`). `Fixtures/first-run.json` is unchanged, because none of its
+plays names an artist or an album: `export-trackerkit-data.mjs` was run with
+Node 22 and wrote nothing (143 files). No Swift changed, and the session, on
+Linux, built nothing of the app.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -4047,6 +4069,9 @@ drawn" at the end.
 **Raised by the web's consistency pass's Low findings (2027-01-01):
 I-160**, under "The consistency pass's Low findings" at the end.
 
+**Raised by the web's New artists and New albums (2027-01-01): I-161**,
+under "New artists and New albums" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -5519,6 +5544,24 @@ I-160**, under "The consistency pass's Low findings" at the end.
   it already has, and the sheet's picks. **Default: (a)**, until they can be built and seen on a Mac.
   Touches 10, 11, 12, 13.
 
+**New artists and New albums** (web D-45's 11, web plan P20.7, 2027-01-01)
+
+- **I-161 The web suggests New artists and New albums, and the app
+  doesn't.** Two more rows under From your other apps on the web, in first
+  run and in New tracker, for an account with recent teal.fm plays or
+  Rocksky scrobbles: each makes a number tracker counting the names in those
+  plays the first time each shows up (the front matter has the fields).
+  Options: (a) carry it: two entries in `AppSuggestions.catalogue`, a
+  metric on `Entry` and a field on `Source`, two more cases of
+  `AppSuggestion.Key` (and every `switch` over it), a reading that counts
+  different names through `Connections`' own counting, `tracked` by the way
+  of counting and the field, the web's `sameIdea` where `FirstRunState`
+  filters More ideas, and, in `export-trackerkit-data.mjs`'s first-run
+  scenarios, plays that name artists and albums, so `Fixtures/first-run.json`
+  holds the web's answers for them; (b) leave the app with six. **Default:
+  (a)** when a session next carries the web's changes, built and seen on a
+  Mac; (b) until then. Touches 05, 11, 12.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -5530,6 +5573,14 @@ I-160**, under "The consistency pass's Low findings" at the end.
 ---
 
 ## Review notes
+
+**New artists and New albums (2027-01-01; web D-45's 11, web plan P20.7).**
+The front matter says what the web changed and that none of it is carried.
+§8: I-161 new. No spec is edited: 05 §2.28a describes what the app does,
+which is the web before this. `export-trackerkit-data.mjs` was run and wrote
+nothing (143 files: the first-run oracle's plays name no artist or album),
+and no Swift changed or was compiled. The next free numbers are 323 for a
+ruling and 162 for an owner question.
 
 **The consistency pass's Low findings (2027-01-01; web plan P7.11, web spec
 §10.66).** The front matter says what the web changed, what the specs quote

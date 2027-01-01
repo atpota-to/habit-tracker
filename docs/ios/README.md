@@ -189,7 +189,7 @@ What to do:
    holds the layout, the targets, the core types, the renames (§5), the
    concurrency rules (§6) and 321 rulings (§7, C-1 to C-321). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-323, and a new question I-161.
+   free number, C-323, and a new question I-162.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2189,7 +2189,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 160 (I-1 to I-160), each with its options, the
+`00-conventions.md` §8 lists 161 (I-1 to I-161), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2222,6 +2222,13 @@ stands on its default until you answer. These matter most:
   Track this too in the page's foot, no tab bar on pages further in, and a
   bar under every badge still to earn. Not carried: each is a view's
   drawing, to be built and seen on a Mac.
+- **I-161 New artists and New albums under From your other apps** (web
+  D-45's 11, plan P20.7, 2027-01-01): on the web an account with recent
+  teal.fm plays or Rocksky scrobbles is offered two more trackers, which
+  count the artists' and the albums' names in those plays the first time
+  each shows up. Not carried: the app offers the six it had. A tracker made
+  from either on the web is an ordinary connected one, which the app counts
+  and shows. To be carried with the web's other changes and seen on a Mac.
 - **I-154 Your own check-in deleted, or taken off your profile, in the
   feed** (web plan P7.13, web spec §10.59, 2027-01-01): on the web the
   card leaves Friends' feed at once, whatever the index still answers,
@@ -3959,3 +3966,13 @@ What the research could not confirm without Xcode, and what the build found:
     card leaving the feed; I-155, how precise a measured tracker is; C-320, Trackers grouped by area; C-322 and I-156,
     full access without paying; I-157, Friends and Bluesky follows; I-158, challenges of nearly any kind; I-159, how a
     tile is drawn): C-323 and I-161.
+- 2027-01-01 (Linux cloud session, no Xcode), New artists and New albums on the web (web D-45's 11, plan P20.7):
+  - The owner asked whether the teal.fm and Rocksky detection could track unique artists or albums, and said to build
+    the two suggestions. They are on the web, two more rows under From your other apps.
+  - Not carried: `00-conventions.md`'s front matter says what changed on the web (a metric on a catalogue entry, a
+    field on a source, `trackedSuggestion` by the way of counting, `sameIdea`), and I-161 is the owner's question
+    (default: carried when a session next carries the web's changes).
+  - `export-trackerkit-data.mjs` was run and wrote nothing (143 files): the first-run oracle's plays name no artist
+    or album, so `Fixtures/first-run.json` and `AppSuggestionsTests` stand. No Swift changed, and nothing of the
+    package or the app was compiled or run.
+  - The next free numbers: C-323 and I-162.

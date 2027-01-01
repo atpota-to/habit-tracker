@@ -6,7 +6,8 @@
 // another app, can look at what is already there and offer a tracker that
 // counts it: the songs teal.fm or Rocksky scrobbled, the books finished in
 // Bookhive, what Popfeed logged, the links saved in Semble, the articles
-// published with standard.site.
+// published with standard.site, and the artists and albums in those plays
+// heard for the first time.
 //
 // A collection being in the repo proves little: accounts try an app once,
 // and an import writes years of old records in a day. So a suggestion goes
@@ -19,6 +20,7 @@
 //   suggestionsFrom(reads, opts)      the suggestions, each a first-run idea
 //   isSuggestion(idea)
 //   trackedSuggestion(idea, trackers) the live tracker that already counts it
+//   sameIdea(suggestion, idea)        an idea the suggestion stands in for
 //   shownSuggestions(list, opts)      the first three, the rest behind "Show n more"
 //   SUGGESTIONS_NOTE                  the one line under the heading
 //   pastLine(ideas)                   how far back the picked ones start
@@ -31,13 +33,15 @@
 //     description, preset }
 // `preset` is what draftFromPreset() takes, its connection the one a tracker
 // made in From another app would store for the same source, so the tracker is
-// no special kind. Books and Films are the library trackers (D-31): their
+// no special kind. New artists and New albums count "How many new ones"
+// (`metric: 'distinct'`, utils/connection.js#deriveEntries) over the name each
+// play carries. Books and Films are the library trackers (D-31): their
 // connection is utils/library.js's, so the page, the sheet and the one tap
 // are a Books or Films tracker's.
 //
 // No React, no store: scripts/check-app-suggestions.mjs covers it.
 
-import { connectionDefinition, matchesFilters, recordLocalDate } from './connection.js'
+import { connectionDefinition, deriveEntries, fieldPath, matchesFilters, recordLocalDate } from './connection.js'
 import { editableConnection } from './connectionForm.js'
 import { LIBRARIES, libraryConnection } from './library.js'
 import { dayKey, plusDays } from './dates.js'
@@ -49,7 +53,16 @@ export const SUGGESTIONS_SHOWN = 3
 export const PAST_DAYS = 30
 
 const TEAL = { app: 'teal.fm', dateField: 'playedTime' }
+const ROCKSKY = { collection: 'app.rocksky.scrobble', app: 'Rocksky', dateField: 'createdAt' }
 const POPFEED_LOG = LIBRARIES.films.collection
+
+// Where a play keeps its plays, in order of preference, each reading `field`
+// when what is counted is a name in it (none for a count of plays).
+const plays = (field = {}) => [
+  { collection: 'fm.teal.feed.play', ...TEAL, ...(field.teal ? { field: field.teal } : {}), pages: 3 },
+  { collection: 'fm.teal.alpha.feed.play', ...TEAL, ...(field.teal ? { field: field.teal } : {}), pages: 3 },
+  { ...ROCKSKY, ...(field.rocksky ? { field: field.rocksky } : {}), pages: 3 },
+]
 
 /**
  * What can be suggested. Each entry: the tracker (`label`, `icon`, `unit`,
@@ -63,6 +76,17 @@ const POPFEED_LOG = LIBRARIES.films.collection
  * scrobblers write now) and the older `fm.teal.alpha.feed.play`; Rocksky
  * writes its own scrobble and usually a teal.fm play beside it. They are one
  * suggestion: two trackers counting the same listening would be noise.
+ *
+ * New artists and New albums (D-45 §11) read the same plays another way:
+ * `metric: 'distinct'`, each source with the `field` holding the name. A name
+ * counts on the first day it shows up (the form's "How many new ones"), so
+ * the tracker is a count of first listens, not of how many different ones a
+ * week held. Names and not MusicBrainz ids: Rocksky's scrobbles carry an
+ * artist's id only sometimes and an album's never, and a teal.fm play that
+ * wasn't matched carries neither (about one in seven of the plays read on
+ * 2027-01-01). A play's artists are a list in teal.fm's records, each
+ * counted, and one text in Rocksky's. They come last: what another app
+ * holds is offered before a second way to count the same plays.
  */
 export const APP_SUGGESTIONS = Object.freeze([
   {
@@ -73,11 +97,7 @@ export const APP_SUGGESTIONS = Object.freeze([
     color: 'plum',
     windows: [7, 30],
     past: PAST_DAYS,
-    sources: [
-      { collection: 'fm.teal.feed.play', ...TEAL, pages: 3 },
-      { collection: 'fm.teal.alpha.feed.play', ...TEAL, pages: 3 },
-      { collection: 'app.rocksky.scrobble', app: 'Rocksky', dateField: 'createdAt', pages: 3 },
-    ],
+    sources: plays(),
   },
   {
     key: 'books',
@@ -134,7 +154,34 @@ export const APP_SUGGESTIONS = Object.freeze([
     past: PAST_DAYS,
     sources: [{ collection: 'site.standard.document', app: 'standard.site', dateField: 'publishedAt', pages: 1 }],
   },
+  {
+    key: 'artists',
+    label: 'New artists',
+    icon: '🎧',
+    unit: 'artists',
+    color: 'slate',
+    metric: 'distinct',
+    verb: 'played',
+    windows: [7, 30],
+    past: PAST_DAYS,
+    sources: plays({ teal: 'artists.artistName', rocksky: 'artist' }),
+  },
+  {
+    key: 'albums',
+    label: 'New albums',
+    icon: '💿',
+    unit: 'albums',
+    color: 'brick',
+    metric: 'distinct',
+    verb: 'played',
+    windows: [7, 30],
+    past: PAST_DAYS,
+    sources: plays({ teal: 'releaseName', rocksky: 'album' }),
+  },
 ])
+
+/** How a suggestion counts: 'count' (records), or 'distinct' (the values of each source's `field`, each once). */
+const metricOf = (entry) => entry?.metric || 'count'
 
 const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')
 const live = (t) => t && !t.value?.archivedAt
@@ -161,27 +208,43 @@ const WINDOW_WORDS = { 7: 'in the last 7 days', 30: 'in the last 30 days', 90: '
 const windowWords = (days) => WINDOW_WORDS[days] || `in the last ${days} days`
 
 /**
+ * How many different values of a source's `field` some records hold, by the
+ * tracker's own counting (deriveEntries: each value once, on the first day
+ * it shows up; a list's values each; nothing for a record without one).
+ */
+function differentIn(records, src) {
+  const days = deriveEntries(records, { collection: src.collection, metric: 'distinct', field: src.field, dateField: src.dateField }, 0)
+  return days.reduce((n, e) => n + (Number(e.value?.value) || 0), 0)
+}
+
+/**
  * One source's reading: `{ count, more, window, index }` over the first of
  * `windows` holding a record that meets its conditions, or null with none in
  * any. `more`: the read stopped at its page limit before leaving the window,
  * so the count is a floor ("300+").
+ *
+ * With `metric` 'distinct' the count is the different values played in the
+ * window ("12 played in the last 7 days"), not the new ones among them: the
+ * few pages read here can't say which were heard before, and the tracker,
+ * which reads far further back, can.
  */
-function readingOf(src, read, windows, today) {
+function readingOf(src, read, windows, today, metric = 'count') {
   const records = Array.isArray(read?.records) ? read.records : null
   if (!records) return null
-  const days = []
+  const dated = []
   for (const rec of records) {
     if (!rec || typeof rec !== 'object' || !matchesFilters(rec, src.filters)) continue
     const day = recordLocalDate(rec, src.dateField)
-    if (day && day <= today) days.push(day)
+    if (day && day <= today) dated.push({ rec, day })
   }
-  if (!days.length) return null
+  if (!dated.length) return null
   // Records list newest written first, so the last one read is where the read
   // stopped: if even it is inside the window, older ones in it went unread.
   const tail = records.length ? recordLocalDate(records[records.length - 1], src.dateField) : null
   for (let index = 0; index < windows.length; index++) {
     const start = plusDays(-(windows[index] - 1), today)
-    const count = days.filter((d) => d >= start).length
+    const inside = dated.filter((d) => d.day >= start)
+    const count = metric === 'distinct' ? differentIn(inside.map((d) => d.rec), src) : inside.length
     if (!count) continue
     return { count, more: !!read.capped && (!tail || tail >= start), window: windows[index], index }
   }
@@ -190,12 +253,13 @@ function readingOf(src, read, windows, today) {
 
 function connectionFor(entry, src) {
   if (entry.library) return libraryConnection(entry.library)
-  const c = { collection: src.collection, metric: 'count', dateField: src.dateField }
+  const metric = metricOf(entry)
+  const c = { collection: src.collection, metric, ...(metric === 'distinct' ? { field: src.field } : {}), dateField: src.dateField }
   if (src.filters?.length) c.filters = src.filters.map((f) => ({ ...f }))
   return c
 }
 
-/** "214 in the last 7 days · teal.fm", "9 finished in the last year · Bookhive". */
+/** "214 in the last 7 days · teal.fm", "9 finished in the last year · Bookhive", "12 played in the last 7 days · teal.fm". */
 function describe(entry, src, r) {
   return `${formatNum(r.count)}${r.more ? '+' : ''}${entry.verb ? ` ${entry.verb}` : ''} ${windowWords(r.window)} · ${src.app}`
 }
@@ -215,7 +279,7 @@ export function suggestionsFrom(reads, { now = new Date() } = {}) {
   for (const entry of APP_SUGGESTIONS) {
     let best = null
     for (const src of entry.sources) {
-      const r = readingOf(src, reads?.[src.collection], entry.windows, today)
+      const r = readingOf(src, reads?.[src.collection], entry.windows, today, metricOf(entry))
       if (r && (!best || r.index < best.r.index)) best = { src, r }
     }
     if (!best) continue
@@ -252,30 +316,38 @@ export function suggestionsFrom(reads, { now = new Date() } = {}) {
 
 export const isSuggestion = (idea) => !!idea?.suggestion
 
-/** Every collection that counts the same thing as a suggestion's (both of teal.fm's, and Rocksky's, for music). */
-function familyOf(idea) {
-  const entry = APP_SUGGESTIONS.find((e) => e.key === idea?.key)
-  return entry ? entry.sources : []
-}
+/** A suggestion's entry in the catalogue, whose sources are every collection counting the same thing (both of teal.fm's, and Rocksky's, for music). */
+const entryOf = (idea) => APP_SUGGESTIONS.find((e) => e.key === idea?.key) || null
 
 const conditions = (conn) => JSON.stringify((conn?.filters || []).map((f) => [f.path, f.op || 'eq', String(f.equals ?? '')]).sort())
 
 /**
+ * Does a connection count what a catalogue entry does: one of its
+ * collections, the same way (records, or new values of that source's field,
+ * a play's old `artistName` read as the path it meant), under the same
+ * conditions?
+ */
+function countsAs(conn, entry) {
+  if (!entry || !conn?.collection || (conn.metric || 'count') !== metricOf(entry)) return false
+  return entry.sources.some(
+    (src) =>
+      src.collection === conn.collection &&
+      conditions(conn) === conditions({ filters: src.filters }) &&
+      (metricOf(entry) !== 'distinct' || fieldPath(conn.collection, conn.field) === src.field),
+  )
+}
+
+/**
  * The live tracker that already counts what a suggestion would: connected to
- * one of its collections, as a count, under the same conditions (so a Films
- * tracker doesn't stand for Episodes watched, which reads the same Popfeed
- * collection). Null when none does.
+ * one of its collections, counting the same way, under the same conditions
+ * (so a Films tracker doesn't stand for Episodes watched, which reads the
+ * same Popfeed collection, nor Songs played for New artists, which reads the
+ * same plays). Null when none does.
  */
 export function trackedSuggestion(idea, trackers) {
   if (!isSuggestion(idea)) return null
-  const family = familyOf(idea)
-  return (
-    (trackers || []).find((t) => {
-      const conn = t?.value?.connection
-      if (!live(t) || !conn?.collection || (conn.metric || 'count') !== 'count') return false
-      return family.some((src) => src.collection === conn.collection && conditions(conn) === conditions({ filters: src.filters }))
-    }) || null
-  )
+  const entry = entryOf(idea)
+  return (trackers || []).find((t) => live(t) && countsAs(t?.value?.connection, entry)) || null
 }
 
 /**
@@ -359,3 +431,11 @@ export function draftMatchesSuggestion(draft, s) {
 
 /** A label two ideas share ("Songs played" is also a Music lover preset), so only one is offered. */
 export const sameLabel = (a, b) => norm(a?.label) === norm(b?.label)
+
+/**
+ * Is an idea the one a suggestion offers: under its name, or counting the
+ * same records the same way under another ("Discover 100 new artists" while
+ * New artists is suggested)? The ideas step offers only the suggestion then,
+ * which reads the collection the account really writes.
+ */
+export const sameIdea = (suggestion, idea) => sameLabel(suggestion, idea) || (isSuggestion(suggestion) && countsAs(idea?.preset?.connection, entryOf(suggestion)))
