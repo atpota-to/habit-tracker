@@ -4015,7 +4015,10 @@ Chrome:
   arrow is not drawn). The sync words sit in the row while they
   fit whole between the mark (or Back) and the count, and on a line of their
   own under the row when they don't (`useSyncFit`, the p618 fix as shipped:
-  spec §10.5's top right, so they never push the title down), never cut
+  spec §10.5's top right, so they never push the title down; the web's own
+  row changed on 2027-01-01, web spec §10.66: it carries the segmented
+  progress, its sync words are always on their own line and `useSyncFit.js`
+  is gone there, which the app doesn't follow, 00's I-160), never cut
   short: one `SyncStatusView` kept in one place in the hierarchy (moving it
   would recreate it and lose a pending connection announcement), placed by
   a `ViewThatFits` over the row's two layouts. They follow `SyncWords.shown`
@@ -5221,7 +5224,7 @@ this file.
 | §5 | page title and hidden h1 prefix; failed and unread cards; loading while unknown; missing text; reopened row focus; race row via `useJoinedChallenge` | `CheckinDone.jsx` |
 | §6, §7 | back names the real parent (shipped); `LoadRetry` Try again; ordering leaves with one row; phone actions stacked; setup's retry removed; `remindsHere` iOS rule | `Checkins.jsx`, `CheckinSetup.jsx`, `useCheckinSetup.js`, `useYouBack.js` |
 | §8 | picker's empty reasons and words (+ vectors), feet, focus after picking; form repeat words (+ vectors); the sum-goal rule decided | `LogSheet.jsx`, `trackerPageLog.js`, spec §6 |
-| §9 | sync words in the top row (`useSyncFit`); step transitions; ends on the link it opened on; foot status always mounted; disclosure dropped; Edit profile vocabulary settled | `FirstRun.jsx`, `SetupStep.jsx`, `useSyncFit.js` |
+| §9 | sync words in the top row (`useSyncFit`); step transitions; ends on the link it opened on; foot status always mounted; disclosure dropped; Edit profile vocabulary settled | `FirstRun.jsx`, `SetupStep.jsx`, `useSyncFit.js` (removed from the web on 2027-01-01, 00's I-160) |
 | §10 | rewritten: the landing as a board, `LandingModel` `{ moment, sample, tiles, challenge }` (+ vectors), iPad grid, `from` carried; `DataLevelsView` landing-only with the new space text | `Landing.jsx`, `landingModel.js`, `DataLevels.jsx`, spec §6 "Landing" |
 | §11 | AuthFrame inset; callback per A1; `returnTo`; `What is Ethogram?` carrying `from`; `NO_HANDLE` and how a problem is said; `login(…, redirectPath:)`; `returnPathFor` rules (+ vectors); host row names with the value; Create an account's Sign in always `/sign-in` | `SignIn.jsx`, `CreateAccount.jsx`, `AuthFrame.jsx`, `authWords.js` |
 | §15 | the p618 list replaced by where each shipped fix is specified | P6.18 (#158) |

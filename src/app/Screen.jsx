@@ -17,6 +17,7 @@
 // - ScreenBody: the content column (ui/PageBody: the phone gutter, the main
 //   padding and the 1120px measure from 1000px).
 // - Page: all three, for a tab page or a sub-page with a PageHeader.
+//   `tabbar` is the <main>'s data-tabbar (app/usePageFoot.js#useNoTabBar).
 import { useId } from 'react'
 import { PageBody, PageHeader } from '../ui'
 import SyncStatus from './SyncStatus.jsx'
@@ -84,10 +85,10 @@ export function ScreenBody({ wide = false, className, children }) {
   )
 }
 
-export function Page({ name, title, kicker, description, back, actions, backActions, wide, className, children }) {
+export function Page({ name, title, kicker, description, back, actions, backActions, wide, className, tabbar, children }) {
   const titleId = useId()
   return (
-    <Screen name={name} labelledBy={titleId} className={className}>
+    <Screen name={name} labelledBy={titleId} className={className} data-tabbar={tabbar}>
       <ScreenHeader
         title={title}
         kicker={kicker}

@@ -30,9 +30,9 @@ struct PreviewWorldTests {
         return (file["worlds"]?.arrayValue ?? []).compactMap(\.objectValue).map { Check(zone: file["zone"]?.stringValue ?? "", says: $0) }
     }
 
-    /// 83 in London and 11 in New York, as `preview-fixtures.mjs` wrote them.
+    /// 84 in London and 11 in New York, as `preview-fixtures.mjs` wrote them.
     @Test func thereAreChecks() {
-        #expect(Self.checks.count == 94)
+        #expect(Self.checks.count == 95)
     }
 
     /// `-clock`: the same account, read the morning after.

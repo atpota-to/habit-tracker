@@ -145,6 +145,7 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
     body = (
       <Empty
         className={s.empty}
+        icon={<Icons.trend size={22} />}
         title={`No charts on ${name} yet`}
         action={viewOnly ? null : (
           <Button ref={addRef} variant="secondary" icon={<Icons.plus size={18} />} onClick={openAdd}>
@@ -157,6 +158,7 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
     body = (
       <Empty
         className={s.empty}
+        icon={<Icons.search size={22} />}
         title="No charts match"
         live
         action={

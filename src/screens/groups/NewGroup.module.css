@@ -1,15 +1,20 @@
 /*
  * New group (not drawn): Start something together's frame
- * (NewChallenge.module.css) without the step list, so on desktop the form
- * (at most 520px) and its preview (360px) sit centred on the canvas. Phone:
- * the title, the fields with the 16px gutter, the flow foot with the primary.
+ * (NewChallenge.module.css) without the step list. On desktop the step
+ * list's column stays, empty, so the form (at most 520px) and its preview
+ * (360px) start where that flow's and New tracker's do: going from one flow
+ * to the next, the form doesn't jump 128px to the left. Phone: the title,
+ * the fields with the 16px gutter, the flow foot with the primary.
  */
 
-/* Two classes, so this wins over the frame's own flex-start whatever order
-   the two modules load in. */
+/* Two classes, so this wins over the frame's own rules whatever order the
+   two modules load in. The spacer is the step list's box (c.steps). */
 @media (min-width: 1000px) {
-  .centred.centred {
-    justify-content: center;
+  .centred.centred::before {
+    content: '';
+    flex: 1 1 180px;
+    max-width: 220px;
+    min-width: 0;
   }
 }
 

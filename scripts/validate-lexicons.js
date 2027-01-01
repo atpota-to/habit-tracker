@@ -144,6 +144,22 @@ if (JSON.stringify(readLexicon('challenge') || {}).includes('"reached"')) {
   console.error('✗ challenge: its template never carries what a tracker reached (D-46)')
   errors++
 }
+// How a tracker's tile is drawn (D-58): one field, the same on every tracker
+// lexicon, and nowhere else.
+{
+  const tileOf = (n) => readLexicon(n)?.defs?.main?.record?.properties?.tile
+  const first = JSON.stringify(tileOf('number'))
+  for (const n of ['number', 'time', 'list', 'dataset', 'game', 'project']) {
+    if (!first || JSON.stringify(tileOf(n)) !== first) {
+      console.error(`✗ ${n}: record.properties.tile must be there, the same on every tracker lexicon (D-58)`)
+      errors++
+    }
+  }
+  if (JSON.stringify(readLexicon('challenge') || {}).includes('"tile"')) {
+    console.error('✗ challenge: its template never carries how a tile is drawn (D-58)')
+    errors++
+  }
+}
 parity('metric', ['number', 'time', 'dataset'])
 for (const n of ['number', 'time', 'dataset']) {
   const m = readLexicon(n)?.defs?.main?.record?.properties?.metrics

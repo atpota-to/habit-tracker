@@ -36,7 +36,7 @@
   align-items: flex-start;
   gap: 6px;
   margin: 0;
-  padding: 0 var(--s-1);
+  padding: 0 6px;
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
   font-weight: var(--fw-bold);

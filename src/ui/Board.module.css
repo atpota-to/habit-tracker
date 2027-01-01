@@ -13,6 +13,12 @@
   list-style: none;
 }
 
+/* No hole beside a lone half tile that a two-column tile follows: the next
+   half tile is drawn there. */
+.dense {
+  grid-auto-flow: row dense;
+}
+
 @media (min-width: 1000px) {
   .board {
     --board-gap: 14px;

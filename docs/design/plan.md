@@ -139,9 +139,9 @@ the deployed site; no visit has been seen counted yet (P27.2).
 
 **Phase 30** (2027-01-01) is D-55: full access without paying, for people on a
 list admins keep (Settings, People with full access) and for Anisota's members.
-Built on the web and the server, with one line of it in the iOS app. **The owner
-has to apply `sql/037` before the backend goes live and make the first admin**
-(P30.4). Phase 29 was left for a branch open at the time.
+Built on the web and the server, with one line of it in the iOS app, and live
+since that day: `sql/037` is applied and there is an admin (P30.4). Nobody has
+looked at it signed in yet (P30.6). Phase 29 was left for a branch open at the time.
 
 **Phase 28** (2027-01-01) is D-53: Trackers is grouped by area until you
 choose, on the list and on the board, and by check-in only where the address
@@ -149,6 +149,12 @@ says `?group=checkin`. Built on the web (P28.1). In the iOS app it is written
 but was made on Linux (P28.2): the core is tested there, the app and its own
 tests were only parsed, so a Mac has to build it and run them (P28.3). What it
 leaves open is spec §10.58, first of all that the web doesn't keep the choice.
+
+**Phase 32** (2027-01-01) is D-58: how a tracker's tile on the board is drawn
+is its owner's to pick, and a goal longer than a week starts as its progress
+rather than this week's seven bars. Built on the web (P32.1, P32.2), its
+lexicon field published by the push to `main`. Not in the iOS app (P32.3, iOS
+spec 00, I-159). What it leaves open is spec §10.65.
 
 **Phase 29** (2027-01-01) is D-56, the owner's ask: Friends' "You follow them
 on Bluesky" reads your whole Bluesky follow list, shows on a phone too (a row
@@ -163,18 +169,21 @@ follows or a real host's answer (P29.5).
 
 **Phase 31** (2027-01-01) is D-57: a challenge can count every kind of
 tracker but a game, and you pick which of your own trackers counts for it, in a
-private group too. Built on the web (P31.1 to P31.3). Left: `sql/036` is
-written and not applied, so a public challenge on a rating, a form, a workout or
-a project shows only your own figure until it is (P31.4); nobody has used it
+private group too. Built on the web (P31.1 to P31.3), and `sql/036`,
+the public board for every kind, is applied (P31.4). Left: nobody has used it
 with a real account (P31.5); and it isn't in the iOS app (P31.6).
 
 **The consistency pass** (2027-01-01, P7.10) is an audit of every screen in
 both themes and sizes and its 3 High and 16 Medium findings mended on the web
-(spec §10.56 lists them and what each departs from). Its 22 Low findings are
-not done (P7.11). Three of its changes are the owner's to confirm: the
-not-encrypted sentence folded where a space is only shown, titles sized by
-how far in a page is, and one label per button size. Most of it is web only
-(iOS spec 00, I-150).
+(spec §10.56 lists them and what each departs from). Its 22 Low findings
+followed the same day (P7.11, spec §10.66). Three of P7.10's changes are the
+owner's to confirm: the not-encrypted sentence folded where a space is only
+shown, titles sized by how far in a page is, and one label per button size.
+Two of P7.11's are too: on a phone the tab bar no longer comes back on the
+pages further in from a page with its own foot (a tracker's History and
+Settings, a group's page), so another place is a Back away from there; and
+Trackers' board draws a later tile in the gap a wide one would leave, out of
+the list's order. Most of both is web only (iOS spec 00, I-150 and I-160).
 
 **Whole numbers, and how precise** (2027-01-01, P7.15 and P8.8). Nothing is
 written that atproto can't hold: the store, the queue and the lexicon lint
@@ -658,9 +667,28 @@ straight from the primitives if it's just rows. Note which in the PR.
   the running clock's strip on a page with its own foot, someone else's
   tracker's head, the folded space note, and read only past the free limit.
   Web, with three changes carried into the iOS core (I-150 has the rest).
-- [ ] **P7.11** The audit's 22 Low findings (the report the owner has; none
-  is in the repo). Not started. Ask the owner which are wanted before doing
-  any: several are taste (a label's case, an icon's weight).
+- [x] **P7.11** (#247) The audit's 22 Low findings (the report the owner has; none
+  is in the repo), which the owner asked for whole: "proceed with the 22 low
+  findings". Each is answered (spec §10.66). Mended by a change: the
+  check-in hero's edge in dark, an ink dot on a notification not seen yet,
+  an empty state's secondary button on its sunken card; one left edge for a
+  form's labels, a desktop tracker page's Log row under 1150px and a
+  session's hours kept together, even two-line titles and a line of parts
+  with no hanging dot (`ui/DotLine`), Trackers' board with no hole, a
+  tile's ring, the swatches and Home's greeting at 320px, the landing's
+  foot, Trackers' search placeholder, New group's column; a session's
+  category in the log sheet, first run's phone header and foot, a
+  profile's Share, the legal pages' headings and a sheet's title, an icon on
+  every empty state, one outline strength, a bar under every badge still
+  to earn that counts, a tracker foot's second action, Track this too in
+  the page's foot, and no tab bar on the pages further in. Answered by a
+  rule written down, with no change to the drawing: which empty state
+  offers an ink button (one a screen), bare and carded checkboxes and their
+  legends, filled controls on a phone and outlined ones on desktop, earned
+  badges as cards and the ones to earn as rows, and New group's title with
+  no progress bar. One fault was found on the way and mended: a tab page's
+  title broke a letter a line beside an open inspector from 1000 to 1250px.
+  Web only (iOS spec 00, I-160).
 - [x] **P7.12** (#237) The owner, with one tracker (Books) and a Home that
   showed a greeting and nothing else: "Should we have … an empty state that
   has some information about that and then directs people to create a
@@ -1430,11 +1458,11 @@ No artboard (spec §10.64).
   (`services/memberTrackers.js`).
 - [x] **P31.3** `sql/036`: the public board scores averages, rows, columns and
   steps, held to the app's rules by `check-challenge-board`.
-- [ ] **P31.4** Apply `sql/036` to production (the owner's go-ahead;
-  `docs/SETUP.md`), then look at a public challenge on a workout.
+- [x] **P31.4** `sql/036` applied to production, 2027-01-01, at the owner's word
+  (`docs/SETUP.md`'s status). There was no public challenge there to look at.
 - [ ] **P31.5** See it with two real accounts: a Books challenge one starts and
-  the other joins with a new tracker, and a private group where a member counts
-  with a public one.
+  the other joins with a new tracker, a public challenge on a workout and its
+  standings, and a private group where a member counts with a public one.
 - [ ] **P31.6** The iOS app (I-158). Games, if the owner wants them (a lexicon
   change).
 
@@ -1455,11 +1483,29 @@ No artboard (spec §10.62).
   `--access` and three more `--stripe` modes.
 - [x] **P30.3** iOS, written on Linux: the Support sheet says how they came by
   it instead of "You support the app on the web" (iOS spec 00, C-322).
-- [ ] **P30.4** The owner: apply `sql/037`, then merge, then make the first
-  admin (`docs/SETUP.md`). Then look at the page signed in, and at the limits
-  and the badge of someone who is an Anisota member.
+- [x] **P30.4** `sql/037` applied and the first admin made, 2027-01-01, at the
+  owner's word (`docs/SETUP.md`).
+- [ ] **P30.6** The owner: look at the page signed in, and at the limits and the
+  badge of someone who is an Anisota member.
 - [ ] **P30.5** The page that keeps the list, in the iOS app (I-156), if it is
   wanted there.
+
+## Phase 32 · How a tile is drawn (D-58)
+
+No artboard: built from D5's and DD3's tiles (spec §10.65). One optional field
+on the six tracker lexicons; nothing server side.
+
+- [x] **P32.1** A goal longer than a week starts as its progress.
+  `boardTiles.js#outlastsWeek` says which goals, `goalTile` is the tile: the
+  goal engine's figures in the words of a tracker's page, held to its head by
+  the check. New tracker's preview draws it too (`create/Preview.jsx#firstTile`).
+- [x] **P32.2** Edit on the board. `utils/tileViews.js` has every picture and
+  which are offered, `trackers/TileSheet.jsx` the sheet, `shared/TilePicture.jsx`
+  the drawing, `trackerStore.js#setTileView` the write; `ui/Tile` gains
+  `badge`. `check-tile-views` (new), `check-tracker-models` (the write, a copy),
+  `validate-lexicons` (the field's parity); the harness's `--variant tiles`.
+- [ ] **P32.3** iOS: the better start first, which needs no field, then the
+  pick (iOS spec 00, I-159).
 
 ## Session log
 
@@ -1468,6 +1514,10 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-01 | #247, claude/adoring-hopper-8p2qbe | P7.11: the consistency pass's Low findings (web) | **The owner, once #226 was merged: “merge, then proceed with the 22 low findings”.** All 22 are answered (spec §10.66 has each and what it departs from). **Contrast**: C3 the check-in hero's edge in dark (`--checkin-ring`), C4 an ink dot on a notification not seen yet, beside `New`, C5 a secondary button on a sunken card takes an outline (`Button.module.css`'s `--fill-ring`, `Empty.module.css`). **Layout**: L4 a form's labels, hints and errors start 6px in, on one edge (`Field`, `TextArea`, `ChipRadio`, `Checkbox`, `ChoiceCard` and the screens' own labels); L5 a desktop tracker page's Log row spans its column under 1150px (a container query in `Tracker.module.css`) and a session's hours stay together in History; L6 a row's two-line title breaks evenly and a line of parts wraps between them, no dot left at a line's end (the new `ui/DotLine`, in `ListRow`, `ChallengeLine`, Groups' cards and History); L7 Trackers' board leaves no hole beside a wide tile (`ui/Board`'s `dense`); L8 at 320px a tile's ring shrinks, the seven swatches fit one row (about 39px each there) and Home's greeting has a row of its own under 360px; L9 the landing's foot; L10 Trackers' search keeps its placeholder whole (204px at least); L11 New group's form starts where the flows' column does. **Components**: K9 a session's category in the log sheet is the foot's own choices, `timeTracking.js#categoryChoices`, with `No category` (`timeEntry.js#categoryOptions` stays, tested, and is what the iOS sheet lists); K10 first run on a phone has a flow's header (`ui/Progress`, the sync words on their own line, `useSyncFit.js` deleted) and one full-width button; K11 a profile's Share is Following's size and corner; K12 the legal pages' headings are section headings and a sheet's title is always `--fs-sheet`; K13 every empty state has an icon (the three the merge brought or the first scan missed too: an area's, a board's, Home's new card); K15 one outline strength (`IconButton`, `Select`); K16 a bar under every badge still to earn that counts; K17 a tracker foot's second action is always a `Pick` in its colour (`TrackerFoot`, `TimeFoot`, `GameFoot`); K18 Track this too is in the page's foot on a phone and a row under the head on desktop (`RemoteTracker.jsx`). **Structure**: U4 no tab bar on a phone on the pages further in from a page with its own foot (`<main data-tabbar="none">`, `usePageFoot.js#useNoTabBar`, `Page`'s `tabbar`; the clock's strip and a settings page's Save sit at the screen's edge there). **Answered by a rule written down, the drawing left**: which empty state offers an ink button (one a screen, K13's other half), bare and carded checkboxes and their legends (K14), filled on a phone and outlined on desktop (K15's other half), earned badges as cards and the ones to earn as rows (K16's), New group's title with no progress bar (K10's). **Found on the way and mended**: a tab page's title broke a letter a line beside an open inspector between 1000 and 1250px (`PageHeader.module.css`: the header wraps, the title never breaks inside a word). **The owner's to look at**: U4 costs a Back to reach another place from a tracker's History or Settings; the board's fill draws a later tile before the wide one it follows in the list; the swatches at 320px are about 39px, under the app's 44px target though over WCAG 2.5.8's 24px (from 360px nothing changes). Seen and left: the colour sheet at 320px wraps its seven swatches six and one, and `Use this colour` onto two lines. **Checked**, before the merges with main and again after each: every check script but `check-sync` (54 with `check-tokens` and `check-selectors`; 56 over the fourth merge, with #250's `check-field-zoom`, 57 over the fifth, with #248's `check-full-access`, and 59 over the sixth), `check-controls` (322), `check-build` (242, 244 from the third merge), and `--all --social --spaces` in both themes and sizes with `--axe` (324 shots, 332 from the second merge and 336 from the fifth, each on its screen, none with a WCAG A or AA violation); each change shot by itself, the narrow ones at 320px, U4 with `--safe-area` and a clock running. Not seen on a device. **Merged with main seven times** (#235 to #237, then #238 to #242, then #243 to #246, which between them had taken spec §10.57 to §10.61 and the iOS questions I-151 to I-155, then #250 and #251, which took none, then #248 and #244, which took spec §10.62 and §10.63, the ruling C-322 and the questions I-156 and I-157, then #241 and #249, which took §10.64 and §10.65 and the questions I-158 and I-159, then #253 and #254, docs alone): the pass's Low half is **spec §10.66 and iOS question I-160**. **Over the fourth, `check-library` and `check-services` failed on `main` itself**: #251 had `libraryStore.js` import `useMemo` and `BookSheet.jsx` import `Stepper`, and the stand-ins for React and `ui` those two scripts bundle against had neither. Both stand-ins were mended here (255 and 63 pass), and `main` made the same two mends before this merged. One conflict in code, `DesignMetricsTests.swift`, where main had made the same mend; first run's header and foot sit with #240's check-in row, Trackers' search with #238's grouping, and `ui/DotLine` beside #239's `ui/Presence`. #236 added a dependency (`@vercel/analytics`): the harness draws nothing until it is installed (`npm ci`). #242's Beta tag beside the name left first run's progress no room under 380px (at 320px the bar was gone), so there the name gives way and the mark and the tag stay (`Brand`'s `fold`). **iOS**: nothing carried, each is a drawing (iOS spec 00's front matter and I-160, 11 §9 for first run's row); the three exporters wrote nothing; TrackerKit's whole suite passed on Linux but the four `TypedNumberTests` checks that fail there only, until `main`'s D-54 (#245) came in with the third merge: **since then `LexiconFixtureTests` and `LensRoundTripTests` fail too, on `main` itself** (13 issues: the lexicons declare `precision` and the Swift lens tables and `Kinds.allowedKeys` don't know it; this branch changes nothing under `lexicons/` or `ios/Packages`), left for the session that takes up iOS spec 00's I-155; `FirstRunBar.swift`, a comment, was only parsed, and nothing of the app was built. |
+| 2027-01-01 | claude/charming-lamport-ownpc8, after #248 | P30.4: full access without paying is live (docs) | At the owner's word, `sql/037` applied to the shared project and the first admin made; what was read back is in `docs/SETUP.md`'s status. No code. Left: P30.6, the owner's look at the page signed in and at an Anisota member's app. |
+| 2027-01-01 | claude/wonderful-wozniak-u5g75q | P31.4: `sql/036` applied | Applied to production at the owner's word, as `trackerapp_036_challenge_kinds`. The body there is the file's own; the view has its `measure` column, its four indexes and its grants. No challenge was indexed yet, so its figures were only seen in `check-challenge-board`. Docs only. |
+| 2027-01-01 | #249, claude/happy-thompson-3yfb1o | P32.1, P32.2: how a tile is drawn (web) | **The owner, with a phone shot of Films and Books at "0 of 24" over seven empty bars each**: "on the tracker page … or like specifically the board view, you should be able to edit what the default tracker visualization is", and the week's bars make no sense for "a year-long goal and it just started". **Built** (D-58, spec §10.65): a tile whose goal adds up over longer than a week starts as the goal's progress; and Edit on the board turns each tile into a button that offers its pictures (Progress, This week, Last 12 weeks, This year, Just the figure), each the tracker's own tile, kept as `tile` on its record. Where a pick can't be drawn (its goal is gone), the default is drawn and the pick waits. New tracker's preview follows the better start. Two things on the way: `Preview.jsx` and `BoardTile.jsx` each had their own switch from a tile's kind to its chart, now one (`shared/TilePicture.jsx`); and a row tile's `caption` was never drawn. Merging #251 in showed `check-library` and `check-services` failing on `main`: their stand-ins for React and `src/ui/` lacked the `useMemo` and `Stepper` P10.4 uses; mended here. Shot in both themes at phone, desktop and 320px, axe and the focus walk clean. **Not seen**: a real account, Safari, a screen reader. Left for the owner: D-58's numbered details, first of all whether the pick belongs on the tracker (every device has it, and it is public with the record) |
 | 2027-01-01 | #244, claude/affectionate-cray-na1suc | P29.1 to P29.3: Bluesky follows from Friends, and a profile that isn't here yet (D-56; web) | **The owner: from Friends, an easier way to bring in your Bluesky follows if you didn't in first run, or to find the people you follow there who are already here ("I don't know exactly how that should work"); counts that only count people who use the app; and a sign on the profile of an account that has never used it.** Decided as D-56, its details defaults. **Friends**: the card read the newest 200 follows through Bluesky's AppView and needed a public tracker; it now reads the whole list as D-36 does (`useBskyGraph`, half an hour kept here) and asks the index who is here (`accountsHere`), so someone here with no public tracker is listed too. On a phone it is one row over the Following feed that opens a sheet of all of them (100 at most); on desktop the rail card with See all. **Follow all** turns on D-36's setting for follows (`friends/followAll.js` → `setBskyGraph`, blocks as they were): one write of `…preferences`, nothing copied, no follow written here or on Bluesky; it is a switch drawn as a button (Following all), with a toast for what the label can't say. Whoever was offered stays listed for the visit, buttons turned. A Following feed with nobody in it says when none of the accounts you follow on Bluesky is here, with Follow them as they join. **Counts**: nothing to change; D-36 already counts only people here, and the harness shows it (`--social --variant bluesky`: 5 following, not 6). **A profile that isn't here yet**: the index having nothing proves nothing, so the page asks the account's own host for the collections in its repo (`friendsService.loadAccountHere`, `describeRepo`, no sign-in; records from before the rename count; no answer says nothing) and, with nothing of theirs found anywhere else, drops the tabs, level and counts for one state: "Greta isn’t on Ethogram yet", what a follow does meanwhile, Invite them (your invite link); signed out, the sentence alone. The tabs hold their loading shapes up to 2.5 s for that answer. `friendsService.loadBskyFollows` removed (the iOS port keeps its own). **Harness**: Greta Lindqvist, on Bluesky and not here (`person:Greta`; the `bluesky` variant's follow of someone elsewhere is of her), and `--variant no-follows`. **Checked**: `check-friends` 86, `check-services` 63, `check-preview-social` 103, `check-bsky-graph`, `check-names`, `check-shell`, `check-page-reads`, `check-you`, `check-social-models`, `check-moderation`, `check-account-deletion`, `check-tokens`, `check-selectors`, `check-build` and the build; the harness's `--all --social`, and the new states in both themes and sizes with `--axe` (no violations; the sheet's Tab walk clean). The iOS exporter carries the harness's new person and variant into the app's sample account (`fixture-people.json`, `fixture-no-follows.json`; `PreviewWorldTests` counts 94 worlds), and TrackerKit's suite passes on Linux (6,257 tests over the merge with `main`, but the four known `TypedNumberTests` issues). Written as D-52, Phase 27, §10.57 and I-152, then as D-54 and D-55, §10.59 to §10.62 and I-154 to I-156: `main` gave each away while it was built and up. **Not checked**: no real account's follows, no real host's `describeRepo`, no real index rows; the time the whole list takes on a phone for someone following thousands. **Open** (spec §10.63): the row and card can't be dismissed; Find people and followers lists don't mark who is here; nothing tells you when someone joins. The iOS app has none of it (P29.4, I-157). |
 | 2027-01-01 | #248, claude/charming-lamport-ownpc8 | P30.1 to P30.3: full access without paying (D-55; SQL, server, web, iOS core) | **The owner: "can we make it so that … we can add people to the list of like paid supporters or members that have access to all the features? … easily add like admins, so like my own account to that list, and anyone else that I want to add, and then also be able to … automatically have all active current subscribers to Anisota paid membership given free access to Ethogram?"** Built as two more sources in the union `sql/027` already is. **The list**: a `grant` row per person, `admin` or `member`, written only by `trackerapp_set_access` (the asker checked and the last admin kept, one at a time under a lock); `/admin/access` for the page `/settings/access`. **Anisota**: both apps are in one Supabase project, so a private view reads its `membership_tiers` live; the four tiers are the ones its own server counts. **Two things worth knowing**: the public badge view is open to anyone, so it lists either kind only once the account has used this app; and Anisota can't drop or retype that table while the view stands on it (037's header says what to do). **Words**: nobody who doesn't pay is thanked for paying, offered a plan, or told their support ended; iOS says the same by the same fixture. The privacy policy says the server looks the membership up (`POLICY_DATE` moved, `TERMS_VERSION` not). **Checked**: `check-access` (129, the real SQL over PGlite), the backend's whole `npm run check`, `check-full-access` (67), `check-support`, `check-limits`, `check-referrals`, `check-you`, `check-names`, `check-shell`, `check-visits`, `check-palette`, `check-terms`, `check-account-deletion`, `check-link-previews`, `check-preview-social`, `check-page-reads`, `check-welcome`, `check-sync`, `check-build`, `check-tokens`, `check-selectors`; the harness on the page in both sizes and themes with axe and a Tab walk, and adding, changing, removing, Undo, taking yourself off, the only admin, offline, denied and failed; TrackerKit's suite on Linux. **Not checked**: the live project (037 isn't applied), a real admin, a real member's badge, the iOS sheet on a Mac. **Also**: the harness's `--stripe ended` no longer lists Alex as a supporter in the public view, as the real one wouldn't. **Next**: P30.4, the owner's: `sql/037`, the merge, the first admin, in that order. |
 | 2027-01-01 | #241, claude/wonderful-wozniak-u5g75q | P31.1 to P31.3: challenges of nearly any kind, counted with the trackers you have (D-57; web) | **The owner, with shots of New tracker's kinds beside Something new's five: challenges should take more kinds, and connect to the trackers you have.** Twelve kinds, New tracker's editors, Count it with at the start, at joining and later, public trackers in a group, and `sql/036` for the public board. **`sql/036` is not applied** (P31.4). Checked by the scripts (`check-challenge-board` is new: the SQL in PGlite against the app's own figures) and in the harness in both themes and sizes, never with a real account. The `#connection` in the challenge lexicon goes out when this is merged. |
