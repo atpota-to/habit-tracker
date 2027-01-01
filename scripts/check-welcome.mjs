@@ -54,6 +54,8 @@ const { readOccurrence } = await import('../src/utils/checkin.js')
 const U = await import('../src/utils/units.js')
 const AR = await import('../src/utils/areas.js')
 const LIB = await import('../src/utils/library.js')
+const CS = await import('../src/utils/checkinSetup.js')
+const { SPACE_COPY } = await import('../src/constants/spaces.js')
 const { buildSpaceRecordUri, buildSpaceUri } = await import('../src/utils/spaceUri.js')
 
 let failed = 0
@@ -534,6 +536,83 @@ group('plan · a private space, where spaces work', () => {
   // The words.
   ok(/^A private space /.test(F.SPACE_MEANS) && !/encrypt/i.test(F.SPACE_MEANS) && !EM_DASH.test(F.SPACE_MEANS), 'what it means, leaving "encrypted" to the one sentence that follows it')
   for (const p of [p1, p2, p3, p4, p5, q1, q2, q3]) ok(!EM_DASH.test(F.joinSentence(p)), 'no em dash')
+})
+
+// The owner, from a phone shot of the step with Books alone (2027-01-01): no
+// third choice and no reason, and a line about public check-ins where none
+// was being made. And a check-in's own Who can see it, which its settings
+// had and first run didn't (D-50: "when it is made or later").
+group('plan · who can see each check-in it makes, and Books’ reason', () => {
+  const lib = (id, label, icon) => ({ id: `app:${id}`, label, asked: false, preset: { substrate: 'number', inputMethod: 'value', name: label, icon, connection: LIB.libraryConnection(id) } })
+  const books = lib('books', 'Books', '📚')
+  const films = lib('films', 'Films', '🎬')
+  const apart = (...keys) => ({ inSpace: (i) => keys.includes(i.key) })
+  const keeps = (more = {}) => ({ privateOk: true, ...more })
+  const had = (more) => ({ value: { checkins: [{ id: 'evening', name: 'Evening', trackers: ['at://me/n/x'], schedule: { kind: 'times' }, ...more }] } })
+  const shape = (p) => p.checkins.map((c) => [c.id, c.who, c.choices, !!c.private])
+  const uris = Object.fromEntries(four.map((i) => [i.id, `at://me/n/${i.key}`]))
+  const MIXED = 'Anyone can see when you do a public check-in and what you skip. The times you set aren’t public.'
+
+  // Where a private check-in can't be kept, nothing is asked and it is Public, as before.
+  const p0 = F.planCheckins(four, times(true, false))
+  eq(shape(p0), [['evening', 'public', [], false]], 'no menu where it can’t be kept')
+  eq([F.checkinRows(p0), F.checkinsToPick(p0)], [[], []], 'so no row, and nothing to wait for')
+  // Where it can, each new check-in has the menu, Public until said.
+  const a = F.planCheckins(four, times(true, false), keeps())
+  eq(shape(a), [['evening', 'public', ['public', 'space'], false]], 'a new one: Public or A private space')
+  eq(F.checkinRows(a), [{ id: 'evening', label: 'Evening check-in', who: 'public', choices: ['public', 'space'], locked: false }], 'its row')
+  eq(F.checkinWrites(a, uris, null).map((w) => [w.op, 'private' in w, w.trackers.length]), [['create', false, 4]], 'made public')
+  const b = F.planCheckins(four, times(true, false), keeps({ chosen: { evening: 'space' } }))
+  eq(shape(b), [['evening', 'space', ['public', 'space'], true]], 'said private, it is')
+  ok(!('because' in b.checkins[0]) && b.apart.length === 0, 'with no pick to blame, and every pick still in it')
+  eq(F.joinSentence(b), F.joinSentence(a), 'the sentence under the times is the same: the menu says it')
+  eq(F.checkinWrites(b, uris, null).map((w) => [w.op, w.private, w.trackers]), [['create', true, four.map((i) => uris[i.id])]], 'made private, asking the public trackers all the same')
+  eq(shape(F.planCheckins(four, times(true, false), keeps({ chosen: { evening: 'public' } }))), shape(a), 'said Public is Public')
+  eq(shape(F.planCheckins(four, times(true, false), keeps({ chosen: { evening: 'nonsense', morning: 'space' } }))), shape(a), 'anything else, or another check-in’s answer, is nothing said')
+  const two = F.planCheckins([...four, by.sleep], times(true, true), keeps({ chosen: { morning: 'space' } }))
+  eq(shape(two), [['evening', 'public', ['public', 'space'], false], ['morning', 'space', ['public', 'space'], true]], 'each check-in for itself')
+  eq(F.checkinRows(two).map((r) => r.label), ['Evening check-in', 'Morning check-in'], 'a row each')
+  // A private pick decides it: A private space alone, locked.
+  const c = F.planCheckins([by.running, by.mood], times(true, false), keeps(apart('mood')))
+  eq(shape(c), [['evening', 'space', ['space'], true]], 'a private pick in it: private, with nothing else to choose')
+  eq([F.checkinRows(c)[0].locked, c.checkins[0].because.map((i) => i.key)], [true, ['mood']], 'locked, and the plan says by which pick')
+  ok(F.joinSentence(c).endsWith('Mood is private, so the evening check-in is too.'), 'the sentence gives the reason')
+  eq(shape(F.planCheckins([by.running, by.mood], times(true, false), keeps({ ...apart('mood'), chosen: { evening: 'public' } }))), shape(c), 'Public said earlier doesn’t undo it')
+  eq(F.planCheckins([by.running, by.mood], times(true, false), keeps({ ...apart('mood'), chosen: { evening: 'space' } })).checkins[0].because.map((i) => i.key), ['mood'], 'said private too: the reason stands')
+  // One the account already has stays as it is (a replay).
+  eq(shape(F.planCheckins([by.running], times(true, false), keeps({ config: had({}), chosen: { evening: 'space' } }))), [['evening', 'public', [], false]], 'a public Evening it has is never made private here')
+  eq(shape(F.planCheckins([by.running], times(true, false), keeps({ config: had({ private: true }) }))), [['evening', 'space', [], true]], 'a private one stays private, with no menu')
+  eq(F.checkinWrites(F.planCheckins([by.running], times(true, false), keeps({ config: had({}), chosen: { evening: 'space' } })), uris, had({})).map((w) => [w.op, 'private' in w]), [['update', false]], 'and is only added to')
+  // Said private where that can't be kept any more: asked again, never made Public.
+  const f = F.planCheckins(four, times(true, false), { chosen: { evening: 'space' } })
+  eq(shape(f), [['evening', null, ['public'], false]], 'nobody’s answer any more')
+  eq([F.checkinsToPick(f), F.checkinRows(f)], [[{ id: 'evening', label: 'the evening check-in' }], [{ id: 'evening', label: 'Evening check-in', who: null, choices: ['public'], locked: false }]], 'Finish waits, and the row asks with what is left')
+  eq(H.pickEachWords(F.checkinsToPick(f).map((x) => x.label)), 'Pick who can see the evening check-in to go on.', 'in the foot’s words')
+  eq(H.pickEachWords([...F.checkinsToPick(f), by.mood].map((x) => x.label)), 'Pick who can see the evening check-in and Mood to go on.', 'with a pick beside it')
+  eq([F.checkinsToPick(a), F.checkinsToPick(b), F.checkinsToPick(c), F.checkinsToPick(null)], [[], [], [], []], 'otherwise nothing waits')
+
+  // What anyone can see of them: only of check-ins the plan makes or adds to.
+  eq([F.checkinsLine(p0), F.checkinsLine(a)], [CS.PRIVACY_LINE, CS.PRIVACY_LINE], 'a public one: the check-in records’ own sentence')
+  eq([F.checkinsLine(b), F.checkinsLine(c)], ['', ''], 'private, by its menu or by a pick: nothing anyone can see')
+  eq(F.checkinsLine(two), MIXED, 'one of each: about the public one alone')
+  eq(F.checkinsLine(F.planCheckins([by.running], times(true, false), keeps({ config: had({ private: true }) }))), '', 'a private one it adds to')
+  const alone = F.planCheckins([books], times(true, false), keeps())
+  eq([alone.checkins.length, F.joinSentence(alone), F.checkinsLine(alone), F.checkinRows(alone)], [0, 'Books stays on Trackers, with nothing for a check-in to ask.', '', []], 'Books alone under a ticked time: no check-in is made, so no line about one and no row')
+  eq([F.checkinsLine(F.planCheckins(four, times(false, false))), F.checkinsLine(F.planCheckins([by.mood], times(true, false), apart('mood'))), F.checkinsLine(F.planCheckins([], times(true, true))), F.checkinsLine(null)], ['', '', '', ''], 'nor with no time ticked, a private pick no check-in can ask, or nothing picked')
+
+  // The lock line over the menus, by what they are.
+  const BOTH = 'A private space keeps it to only you. A tracker can’t be moved out of one later.'
+  eq([F.spaceMeans({ trackers: true }), F.spaceMeans({ trackers: true, checkins: true }), F.spaceMeans({ checkins: true }), F.spaceMeans({}), F.spaceMeans()], [F.SPACE_MEANS, BOTH, 'A private space keeps it to only you.', '', ''], 'a check-in can be made public again, so only a tracker is said to stay')
+  for (const line of [BOTH, F.spaceMeans({ checkins: true })]) ok(/^A private space /.test(line) && !/encrypt/i.test(line) && !EM_DASH.test(line) && line !== SPACE_COPY.notEncrypted, 'leaving "encrypted" to the sentence that follows it')
+
+  // Why Books and Films have no third word, said where the others do.
+  const on = { spaces: true }
+  eq(F.libraryLockLine([books], on), 'Books can’t go in a private space: it’s kept in Bookhive, where anyone can see it.', 'Books')
+  eq(F.libraryLockLine([by.mood, films, by.running], on), 'Films can’t go in a private space: it’s kept in Popfeed, where anyone can see it.', 'Films, among others')
+  eq(F.libraryLockLine([books, films], on), 'Books and Films can’t go in a private space: they’re kept in Bookhive and Popfeed, where anyone can see them.', 'both')
+  eq([F.libraryLockLine([books]), F.libraryLockLine([books], { spaces: false }), F.libraryLockLine([by.mood, by.running], on), F.libraryLockLine([], on), F.libraryLockLine(null, on)], ['', '', '', '', ''], 'nothing where no menu has the word, or with neither picked')
+  ok([books, films].every((i) => !F.whoChoices(i, on).includes('space')) && F.libraryLockLine([books, films], on) !== '', 'every pick whose menu lacks the word where spaces work has its reason')
+  for (const l of [F.libraryLockLine([books], on), F.libraryLockLine([books, films], on)]) ok(!EM_DASH.test(l) && !/encrypt/i.test(l), 'no em dash')
 })
 
 group('plan · seed items through the New tracker producer', () => {

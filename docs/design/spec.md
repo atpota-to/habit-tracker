@@ -339,7 +339,13 @@ name and your own on You. Only a sheet takes the sheet title.
   `checkinFlow.js#cardEnter`). A figure that changes after a log (a row's
   line, a tile's number, a tracker's head) fades in and rises 4px (220ms,
   `ui/Tick`); what a disclosure opens fades in and drops 4px (120ms); the
-  like's heart gives under a press and springs back. None of these runs on
+  like's heart gives under a press and springs back. A card that leaves a
+  feed (a check-in of yours deleted, or taken off your profile) fades as
+  its place closes up, the cards under it moving up with it, and one that
+  arrives among the cards shown, or comes back (Undo), has its place open
+  before it shows (240ms, `--dur-sheet`, as the toast that says so rises;
+  `ui/Presence`, §10.59); a page of older cards simply stands, and a card
+  that lost one of several entries stays where it is. None of these runs on
   a first draw. A one-tap action turning done (a row's or a tile's check) gives a
   small pop as its check draws in from the left, once, over 300ms; a
   progress bar's fill moves to a new value over 300ms (never on its first
@@ -365,11 +371,12 @@ name and your own on You. Only a sheet takes the sheet title.
   page at once. On the build an update reloaded into it is drawn settled
   from its first frame, so the reload doesn't show there either. Under
   `prefers-reduced-motion` the slides become a 120ms fade, the pop is gone,
-  the check fades in, a bar's fill jumps, the splash's mark is still (it
-  fades in, whole), and
+  the check fades in, a bar's fill jumps, a feed's card only fades as it
+  leaves or arrives (the list closing or opening at once), the splash's
+  mark is still (it fades in, whole), and
   page and step transitions and the loading screen's hand-off don't run
-  (tokens `--dur-card`, `--dur-rise`, `--dur-sink`, `--dur-push`,
-  `--dur-step`, `--dur-tab`, `--dur-reveal`, `--dur-fade`).
+  (tokens `--dur-card`, `--dur-sheet`, `--dur-rise`, `--dur-sink`,
+  `--dur-push`, `--dur-step`, `--dur-tab`, `--dur-reveal`, `--dur-fade`).
 
 **Deviations made in the tokens for contrast** (src/ui/tokens.css is the
 source of truth; `scripts/design/check-tokens.mjs` checks 520 pairs):
@@ -416,9 +423,9 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 ### 4.2 Desktop (≥ 1000px)
 
 - **Sidebar**, 232px, white with a rule on its right edge, sticky:
-  brand · **Search** (`⌘K`, `Ctrl K` off Apple's: it opens Search and
-  commands, §6) · nav (44px items, active `--fill-on`) · **New tracker**
-  (`N`) · on pages other than Home, the next check-in as a dark "6 to go ·
+  brand, with its Beta tag (§7) · **Search** (`⌘K`, `Ctrl K` off Apple's:
+  it opens Search and commands, §6) · nav (44px items, active
+  `--fill-on`) · **New tracker** (`N`) · on pages other than Home, the next check-in as a dark "6 to go ·
   Start" button · your account at the bottom.
 - **Main**, centred, max 1120px. Page title 40–44px with tools on the right.
 - **A sub-page of rows** (Settings and its pages, Check-ins and a check-in's
@@ -444,7 +451,7 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
   pages further in from it (a tracker's History and Settings, a group's
   page, a tracker or a challenge with no foot): they end at the screen's
   edge, with the running clock's strip and a sticky Save there when there
-  is one, and Back is the way out (§10.58).
+  is one, and Back is the way out (§10.60).
 - Signed out, a public page has neither tab bar nor sidebar: one bar with
   the way in, the foot on a phone and a banner on desktop (§6, "Signed-out
   public pages").
@@ -677,8 +684,8 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-ins | not drawn | `/check-ins`, `/check-ins/:id` (`new` makes one) | The list, Change the order, Pause check-ins; one check-in's name, trackers with their order and questions, schedule, this device's times, reminders on this device, pause or delete |
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
-| Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
+| Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by area (what you get without asking, D-53, where D4 draws check-ins; someone with no areas gets one plain list), or by check-in (`?group=checkin`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
+| Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles, grouped as the list is (by area unless you choose by check-in, D-53); inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
 | Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too, its head saying what its tile on their profile says ("This week", "32.1 km"; §10.56); its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
@@ -873,7 +880,7 @@ Just you).
   phone, on the bottom bar, whichever that is: the tab bar, or a page's own
   foot (a tracker's, a challenge's), which grows by the strip's height so
   the strip lies over that room, or the screen's own edge on a page with
-  neither (§4, §10.58), where it fills the home indicator's inset with its
+  neither (§4, §10.60), where it fills the home indicator's inset with its
   tint; it is sticky at the top of the content
   column on desktop; it hides on its own tracker's page. (It was at the top
   on a page with its own foot until 2027-01-01, which moved Stop from one
@@ -983,8 +990,9 @@ Just you).
     yet says which ("This area is gone" with All trackers, "This area
     didn’t load" with Try again, "This area isn’t on this device yet"),
     never reading a failed load as gone (architecture rule 9).
-  - **Trackers grouped by area** ("Group by: Check-in | Area", "Grouped by
-    area"): each area's heading is a link to its page (one focus stop, the
+  - **Trackers grouped by area** ("Group by: Area | Check-in", "Grouped by
+    area"; the grouping the list and the board open in, D-53, §10.58): each
+    area's heading is a link to its page (one focus stop, the
     heading's own words), the trackers in none come last under "In no
     area", and New area sits in the tools row (at the list's end on a
     phone). An area with nothing live in it keeps its heading with "Nothing
@@ -1086,6 +1094,32 @@ Just you).
     instead. Its area keeps it in the area's private part (Areas, above),
     and a suggestion from another app brings its past days into the space
     with it.
+  - **First run, who can see a check-in** (the owner's note of 2027-01-01,
+    with a phone shot of the step with Books alone; no artboard, §10.48).
+    The line about check-ins ("Anyone can see when you check in and what you
+    skip. The times you set aren’t public.") is said only while the step
+    makes a check-in or adds to one, and in the words of those
+    (`firstRun.js#checkinsLine` over `checkinSetup.js#listPrivacyLine`):
+    nothing with no check-in (Books alone, a ticked time with nothing to
+    ask), nothing when every one is private, the public ones alone when they
+    are mixed. Where a private check-in can be kept (D-50), each check-in the
+    step makes has a row of its own, first in the list under Who can see
+    each one: a calendar glyph, "Evening check-in", and a menu of Public and
+    A private space, Public to start. A private pick decides it: the row
+    then reads "A private space" with a lock and no menu, and the sentence
+    under the times gives the reason. A check-in the account already has has
+    no row (its own settings change it). While a check-in's menu and a
+    pick's both offer a space, the lock line reads "A private space keeps it
+    to only you. A tracker can’t be moved out of one later."
+    (`firstRun.js#spaceMeans`), since a check-in can be made public again and
+    a tracker can't; with only a check-in's, "A private space keeps it to
+    only you." A private check-in said where it can no longer be kept asks
+    again ("Pick who can see the evening check-in to go on."), never made
+    public instead. Books and Films say why their menu has two words, once,
+    under the list and only where spaces work: "Books can’t go in a private
+    space: it’s kept in Bookhive, where anyone can see it." ("Books and Films
+    … they’re kept in Bookhive and Popfeed, where anyone can see them.",
+    `firstRun.js#libraryLockLine`).
   - **New area.** The same menus, under Its trackers, for the ticked new ones
     that ask, a workout's heart rate as one of its own.
   - **Track this too and Duplicate** open a sheet, "Who can see Sleep?", with
@@ -2097,7 +2131,11 @@ Just you).
     last row pressed filled them in); Books and Films turn the draft into
     that kind. Its past is the form's own choice, Bring in past history, off
     as for any source. Nothing is drawn when there is nothing to suggest.
-- **Friends.** Pull down on a phone to read the feed again. Discover lists
+- **Friends.** Pull down on a phone to read the feed again. A check-in of
+  your own that you delete, or take off your profile, from its card's More
+  leaves the feed at once, whatever the index still answers, and its card
+  closes up where that was its only entry (§3.5, §10.59); each says so in a
+  toast with Undo, which brings it back. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. A tile leads with the tracker's emoji and name, then
   what kind of tracker it is in D7's words ("An amount", "A form", "Notes")
@@ -2139,7 +2177,8 @@ Just you).
   nothing under them (§10.49). Its rows
   beyond D16's are §10.15. The Settings page adds Post to Bluesky as you
   log, Vibrate on a tap (on a touch device that can), Bluesky follows and
-  blocks (§10.38), Agent access, Replay first run and the version.
+  blocks (§10.38), Agent access, Replay first run, that the app is in beta
+  (§7) and the version.
 - **Edit profile** uses first run's words: Picture, Choose a picture (and
   Banner, Choose a banner), About you, and offline "You're offline. A picture
   needs a connection to save. The rest saves now and syncs later." (first
@@ -2147,7 +2186,7 @@ Just you).
 - **Notifications.** Newest first, grouped by day; each line names the person
   ("Sam Lee replied") and opens what it is about. One not seen yet says
   "New" before its time and wears an ink dot on its picture's corner, the
-  bell's dot, so the new ones are found without reading each line (§10.58).
+  bell's dot, so the new ones are found without reading each line (§10.60).
   A moment after the page opens everything is marked seen; read state is
   per device. Its way back
   goes to the page it was opened from and names it: "Home" from Home's bell,
@@ -2171,7 +2210,7 @@ Just you).
   earned of each and the one worn, "11 of 38 earned" counts them all, and Still
   to earn lists only the next of each, the nearest first, with how far along it
   is where that is a count ("24 of 30"; a streak's is the one going now) and a
-  bar under each of those (under the first alone until 2027-01-01, §10.58). A level-up is a toast, never a modal ("Level 7 · Committed",
+  bar under each of those (under the first alone until 2027-01-01, §10.60). A level-up is a toast, never a modal ("Level 7 · Committed",
   with See it opening Achievements). The leaderboard sits under You, reached
   from Achievements.
 - **What a check-in earned** is one line on its summary, under the streak: "36
@@ -2747,6 +2786,17 @@ Just you).
   rounded to 24. A checkpoint is a checkpoint, never a milestone (a
   project's steps are its milestones).
 - A setting that can't change says why ("fixed once you log").
+- **Beta** (the owner's ask, 2027-01-01; not drawn). While the app is one, a
+  tag says so beside its name wherever a screen draws the name: the
+  landing's header, a public page's bar, the sign-in pages, the terms step,
+  first run's top row on a phone, and the sidebar. It is the 22px badge chip
+  (`Chip tone="badge"`), not a control, and a reader hears "Ethogram Beta"
+  on the landing, in the public bar and in the sidebar. A phone signed in
+  never draws the name, so Settings' About says it in a line over the
+  version, at every size: "Ethogram is in beta, and parts of it may change."
+  Both are `constants/app.js#APP_STAGE` (`APP_STAGE_LINE`): empty it and both
+  go. It is never part of the name: not in the tab's title, the manifest, the
+  splash, a link's card or a post. The web only (`docs/ios/app-review.md`).
 - Keep copy that changes what you do; cut copy that explains the design.
 
 ## 8. Accessibility
@@ -2996,7 +3046,7 @@ accessibility, product and privacy, a first-time user) led to:
      the title (the top right holds the page's icon buttons), a sub-page puts
      it at the right of the back row (a tracker's hero too), and first run
      puts it on a line of its own under its top row (beside the step count
-     while it fitted, until 2027-01-01, §10.58). A flow centres it under the
+     while it fitted, until 2027-01-01, §10.60). A flow centres it under the
      FocusBar at both sizes. In the page, Offline and "Can't reach the server" show at
      once, but Syncing and "3 changes to sync" only once changes have waited
      3s, so a write that lands at once never moves the page; the sidebar's
@@ -3954,6 +4004,23 @@ accessibility, product and privacy, a first-time user) led to:
       it is always a press.
     - **Not on a real host.** Checked against the harness's fake host only.
     - **iOS** has it since 2027-01-01 (iOS spec 00, C-315), not in a build yet.
+    - **Who can see a check-in** (the same day, later: the owner's phone
+      shot of the step with Books alone, which said check-ins are public
+      with no check-in made and gave Books two words with no reason). D0b
+      draws the line about check-ins under the times whenever a time is
+      ticked; it now follows the check-ins the step really makes. The
+      check-in's own row is new, and not the owner's ask in so many words:
+      D-50 says a check-in can be private "when it is made", and first run
+      made one without asking. Left open: the row's words ("Evening
+      check-in"), its place (first in the list, so it sits by the sentence
+      it answers; after three picks it was under the fold on a phone), and
+      the lock line's two forms have had no owner review; the row shows only
+      where this sign-in can keep a private check-in, so an account whose
+      sign-in can't yet sees the step as it was; Books' reason shows only
+      where spaces work, since elsewhere no menu has a third word to miss.
+      In the iOS app the line follows the check-ins and Books says its
+      reason; the check-in's row is not there, as it has no private
+      check-ins (iOS spec 00, I-148, I-153).
 49. **The badge beside your name, and one-line settings rows** (the owner's
     notes of 2027-01-01, with a phone shot of You). D16 draws no worn badge
     and no line under any row.
@@ -4286,10 +4353,88 @@ accessibility, product and privacy, a first-time user) led to:
       the iOS app still draws "Your projects" and a blank day here (iOS
       spec 00, I-152). Preview: `--variant library,only:Books`,
       `"connected,only:Posts+Kitchen reno"`, `"only:Kitchen reno"`.
-58. **The consistency pass’s Low findings** (2027-01-01; the 22 Low findings
+58. **Trackers is grouped by area until you choose** (D-53, the owner,
+    2027-01-01). D4, D5 and DD3 draw the list and the board grouped by
+    check-in ("Grouped by check-in", "Group by Check-in"), and that was what
+    both opened in. This spec wins: both open grouped by area, each area
+    with its trackers, then "In no area", and for someone with no areas one
+    plain list with no heading. By check-in, as drawn, is the select's other
+    choice ("Group by: Area | Check-in", the default first) and
+    `?group=checkin` on the address, which the List | Board | Insights
+    switch carries; a finished check-in's fold (D4's "Morning check-in ·
+    Done 07:12 · 2") is seen only there. What it leaves open:
+    - **The choice isn't kept.** It is a word on the address, so each
+      arrival from the tab bar or the sidebar is by area again. The iOS app
+      keeps the grouping its scene last showed (iOS spec 00, C-320).
+    - **Older addresses.** `/trackers?group=folder` still means by area
+      (`AREAS_PATH` says it, and an area's Back goes there). A plain
+      `/trackers` or `/trackers/board` saved before this opens by area
+      where it opened by check-in.
+    - **New area is in view** on the list without choosing a grouping
+      first (the tools row on desktop, the list's end on a phone).
+    - **Home is as drawn**: its week is still by check-in, since check-ins
+      are what Home is about.
+    - **Two rows of Search and commands open one page.** "Trackers as a
+      list" and "Areas" both land on the list grouped by area now; each is
+      still found by its own words, so both are kept.
+59. **A card that leaves the feed** (the owner, 2027-01-01, with two
+    screenshots of Friends' All: "When I delete an item in a feed like
+    this, the item doesn't optimistically go away. It should animate away,
+    and the feed should reorder nicely"). Not drawn. The toast said "Entry
+    deleted" and the card stayed: All lays the index's rows beside the
+    store's, the store let go of the entry at once, and the index went on
+    answering with its own row of it until the delete had been sent, heard
+    and indexed, and the feed read again. The card it left had no More, so
+    there was nothing more to do to it. Built instead:
+    - **Your own rows ask the store** (D-38's rule for your own items,
+      taken to the index's rows of them: `utils/feedItem.js#ownRowGone`).
+      An entry this page deleted this session (`state/deletedHere.js`, told
+      by the store's one enqueue: a delete adds its record, a put of the
+      same record takes it away, so Undo and logging the day again both
+      bring it back), one the store holds off your profile, and one whose
+      tracker is deleted here or off your profile, are left out of the feed
+      whatever the index says. An entry the store doesn't hold and this
+      page didn't delete stays: it may have been logged on another device
+      since the last load. A check-in's own page opened from a card leaves
+      the card's deleted entries out the same way.
+    - **Taking one off your profile does the same**, so its toast now has
+      Undo ("Reading 29m is off your profile. It can still be looked up."):
+      where the entry was the card's only one, the card and its "Make it
+      public" go with it, and the toast is the way back from the feed.
+    - **The card closes up** (§3.5; `ui/Presence`, `utils/listPresence.js`):
+      it fades as its place closes, the cards under it moving up, and Undo
+      opens the place again before the card shows. While it closes it is
+      inert, and focus that was in it goes to the first link of the card
+      after it (else the one before), without scrolling. The list stays
+      until its last card has closed, then the empty state takes its place.
+    - **A card that only changes stays.** One of several entries deleted
+      takes its chip and the card stands. A card with no check-in is keyed
+      by its first entry, so deleting that one gives the card a new key: it
+      is still the card on the page, neither closed nor opened, and focus
+      stays on its More.
+    - **What doesn't move**: a feed's first draw, a page of older cards
+      under the last one shown, and other people's cards regrouping as
+      their check-ins are read. A card arriving above the ones shown (a
+      refresh that brings a newer check-in) opens its place.
+    What it leaves open:
+    - **Only what this page deleted.** Another tab's or another device's
+      delete still waits for the index, as everything of other people's
+      does.
+    - **An entry leaving a card that stays isn't animated**: its chip is
+      gone at the next draw.
+    - **After the toast has gone**, an entry off your profile is brought
+      back from its own page (a notification opens it) or by nothing: no
+      list of your off-profile check-ins exists.
+    - **Other lists that lose a row** (a tracker's history, an area's Edit,
+      the journal) keep their own behaviour; `ui/Presence` is there for
+      them.
+    - **Not in the iOS app** (iOS spec 00, I-154): its feed drops the rows
+      of a tracker that is gone or off your profile, not a deleted entry's,
+      and a check-in taken off by itself keeps its card there.
+60. **The consistency pass’s Low findings** (2027-01-01; the 22 Low findings
     of §10.56's audit, which the owner asked for in full). None of it is
     drawn. Where it departs from an artboard the build wins until the owner
-    says otherwise; web only (iOS spec 00, I-153).
+    says otherwise; web only (iOS spec 00, I-155).
     - **Contrast.** In dark the check-in hero is a raised grey among dark
       cards, so it wears an edge there (`--checkin-ring`, 1.5px of
       `--line-field`; none in light, where it is the one dark thing). A

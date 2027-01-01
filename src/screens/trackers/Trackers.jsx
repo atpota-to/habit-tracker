@@ -1,15 +1,18 @@
 // Trackers, the list (plan P4.1; spec §6 "Trackers, list"; artboard D4), the
 // place's other view since D-39 (it opens on the board; this is LIST_PATH,
-// still /trackers): every tracker grouped by the check-in that asks for it (a finished check-in folds
-// into one row, "Morning check-in · Done 07:12 · 2"), then "Not in a
-// check-in"; or by area with ?group=folder (D-13, D-27: a folder is an area
-// in the UI). Each row reads its figure and takes its one-tap action; the row
-// opens the tracker's page. Search matches names and descriptions; archived
-// trackers wait, folded, at the foot. This is the direct path (D-15): someone
-// with no check-ins has the whole app here. Grouped by area, the list is
-// where areas are made (FolderTools: New area), each area's heading links to
-// its page (where its trackers, order, name and Delete are changed), and an
-// empty area keeps its heading here, under "Every tracker is archived" too.
+// still /trackers): every tracker grouped by area (D-13, D-27: a folder is an
+// area in the UI; D-53: the grouping you get without asking, where D4 drew
+// check-ins), then "In no area", or one plain list for someone with no areas;
+// or, with ?group=checkin, by the check-in that asks for it (a finished
+// check-in folds into one row, "Morning check-in · Done 07:12 · 2"), then
+// "Not in a check-in". Each row reads its figure and takes its one-tap
+// action; the row opens the tracker's page. Search matches names and
+// descriptions; archived trackers wait, folded, at the foot. This is the
+// direct path (D-15): someone with no check-ins has the whole app here.
+// Grouped by area, the list is where areas are made (FolderTools: New area),
+// each area's heading links to its page (where its trackers, order, name and
+// Delete are changed), and an empty area keeps its heading here, under
+// "Every tracker is archived" too.
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button, Disclosure, Empty, Icons, Loading, PageBody, Select, SkeletonRow } from '../../ui'
@@ -23,7 +26,7 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
-import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
+import { GROUP_CHOICES, countTrackers, filterGroups } from '../../utils/boardGroups.js'
 import { archivedTracks, matchesQuery } from '../../utils/trackers.js'
 import { areaPath } from '../../utils/areas.js'
 import { prefersReducedMotion } from '../../utils/geom.js'
@@ -38,9 +41,10 @@ import s from './Trackers.module.css'
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 /**
- * How the trackers are grouped (D-13, D-27: "Group by: Check-in | Area"; the
- * value stays `folder`). Area is always offered: grouped by area, the list
- * makes the first one.
+ * How the trackers are grouped (D-13, D-27: "Group by: Area | Check-in"; the
+ * value stays `folder`). Area comes first, being what you get without asking
+ * (D-53), and is always offered: grouped by area, the list makes the first
+ * one.
  */
 export function GroupSelect({ phone, group, setGroup }) {
   return phone ? (
@@ -50,10 +54,7 @@ export function GroupSelect({ phone, group, setGroup }) {
       label="Group trackers"
       value={group}
       onChange={setGroup}
-      options={[
-        { value: 'checkin', label: 'Grouped by check-in' },
-        { value: 'folder', label: 'Grouped by area' },
-      ]}
+      options={GROUP_CHOICES.map((c) => ({ value: c.value, label: c.phrase }))}
     />
   ) : (
     <Select
@@ -62,10 +63,7 @@ export function GroupSelect({ phone, group, setGroup }) {
       lead="Group by"
       value={group}
       onChange={setGroup}
-      options={[
-        { value: 'checkin', label: 'Check-in' },
-        { value: 'folder', label: 'Area' },
-      ]}
+      options={GROUP_CHOICES.map((c) => ({ value: c.value, label: c.label }))}
     />
   )
 }

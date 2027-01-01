@@ -1172,8 +1172,9 @@ export function watchScripts(page, origin) {
  * Runs in the page before the app does (addInitScript), for a run with steps:
  * the other screens' code never loads in the background. The app fetches it a
  * few screens at a time, each when the browser is idle
- * (src/app/screens.jsx#preloadScreens, the one caller of requestIdleCallback
- * in src/), which on the dev server goes on for up to ten seconds, and
+ * (src/app/screens.jsx#preloadScreens; the one other caller of
+ * requestIdleCallback in src/ is app/visits.js, which asks only at the app's
+ * own address), which on the dev server goes on for up to ten seconds, and
  * settleScreen waits for every script in flight: whatever shows for a few
  * seconds (a toast, from a step or from the launch) would be gone by the next
  * step or the shot. A screen a step opens loads then, and is waited for.

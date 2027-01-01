@@ -165,7 +165,7 @@ ios/Tracker/Screens/
     TrackersListView.swift        groups, folds, rows, archived, states (§2)
     TrackerListRow.swift          one TrackerRow bound to OneTapModel (§2.5)
     TrackersStateViews.swift      ListStateView: loading, error, empty, no match (§2.7)
-    GroupSelect.swift             "Grouped by check-in ⌄" / "Group by Check-in ⌄" (and "… area")
+    GroupSelect.swift             "Grouped by area ⌄" / "Group by Area ⌄" (and "… check-in"; area first, D-53)
     NewAreaSheet.swift            New area: Start from, then the area (§3.2); replaces
                                   FolderSheet.swift and FolderMenu.swift (gone at ddecb23)
     NewAreaViewModel.swift        binds TrackerKit's NewAreaDraft to the store: seedArea / createArea,
@@ -290,9 +290,9 @@ File 11 §1.2 defines `AppRoute`; this file uses and adds:
 
 | Web path | `AppRoute` / `FlowRoute` | Notes |
 |---|---|---|
-| `/trackers`, `/trackers?group=folder` | the Trackers tab root, `TrackersViewState(view: .list, group:)` | `?group=folder` sets `group = .folder` (grouped by area; `AREAS_PATH`); arriving from an area's `Open on Trackers` carries the area's folder URI as a one-shot hint (§2.8) |
+| `/trackers`, `/trackers?group=checkin`, `/trackers?group=folder` | the Trackers tab root, `TrackersViewState(view: .list, group:)` | grouped by area unless the address says `?group=checkin` (web D-53, 00 C-320: `Grouping(address:)`); `?group=folder` is by area too and is what `AREAS_PATH` still writes; arriving from an area's `Open on Trackers` carries the area's folder URI as a one-shot hint (§2.8) |
 | `/profile/:actor/app.ethogram.folder/:rkey` | `.area(uri:)` (11's `RecordRoute`) | your own area's page (§3.3); someone else's opens their profile; `openArea(folderOrUri, replace:)` (11) pushes it, and anything that isn't an area opens Trackers grouped by area |
-| `/trackers/board`, `?board=<rkey>`, `?group=folder` | the Trackers tab root with `view: .board`, `boardKey`, `group` | `/insights`, `/insights/*` redirect here; `/folder/*` to `/trackers` (`routes.jsx`) |
+| `/trackers/board`, `?board=<rkey>`, `?group=checkin` | the Trackers tab root with `view: .board`, `boardKey`, `group` (by area unless `?group=checkin`) | `/insights`, `/insights/*` redirect here; `/folder/*` to `/trackers` (`routes.jsx`) |
 | `/profile/:actor/:nsid/:rkey` and `/space/:authority/:type/:skey/:did/:nsid/:rkey` | `.tracker(uri:, suffix: nil)` | a tracker's page, yours or someone else's (§7.1) |
 | `…/history` | `.tracker(uri:, suffix: .history)` | the whole history |
 | `…/log` | `.tracker(uri:, suffix: .log)` | the page with the log sheet opened once; the route then becomes the page's (replace) |
@@ -352,7 +352,7 @@ Natively they are one screen, `TrackersScreen`, whose content switches on
 
 - the switch keeps focus by itself (no armed-focus workaround);
 - `group` and `query` are shared by both views, exactly as the web carries
-  `?group=folder` across the switch (`useTrackersView().search`);
+  `?group=checkin` across the switch (`useTrackersView().search`);
 - persist `view`, `group` and `boardKey` with `@SceneStorage` (keys
   `trackers.view`, `trackers.group`, `trackers.board`) so a relaunch returns
   to the same view (the web keeps them in the URL; this is the native
@@ -361,8 +361,29 @@ Natively they are one screen, `TrackersScreen`, whose content switches on
 - the query is **not** persisted (the web's is `useState`, reset on leaving).
 
 A deep link to `/trackers/board?board=<rkey>` sets `view = .board`,
-`boardKey = rkey`; `/trackers?group=folder` sets `view = .list`,
-`group = .folder`.
+`boardKey = rkey`; `/trackers?group=checkin` sets `view = .list`,
+`group = .checkin`, and a `/trackers` that names no grouping `group =
+.folder`.
+
+**By area first (web D-53, 2027-01-01; 00 C-320).** The web's list and board
+are grouped by area unless the address says `?group=checkin`
+(`utils/boardGroups.js#groupFrom`, `groupQuery`). Here:
+
+- `TrackersViewState.Grouping.start` is `.folder`. A new scene, the shell
+  starting over after an account change, a stored `trackers.group` that is
+  neither word, `openList()` and `openBoard(key:)` with no grouping all
+  begin there; a stored `"checkin"` stays by check-in, so a scene that was
+  left by check-in comes back to it.
+- `Grouping(address:)` reads an address's `group` as the web does: only
+  `checkin` is by check-in, and no value, `folder` and anything else are by
+  area. `Grouping.query` is what the web writes: nothing for by area,
+  `group=checkin` for the other. `DeepLink` goes through it, and an address
+  still goes over what the scene kept.
+- The select lists `Grouping.choices`, area first, in the web's words
+  (`label`: `Area`, `Check-in`; `phrase`: `Grouped by area`, `Grouped by
+  check-in`).
+- All of it is held to the web's by `Fixtures/trackers-grouping.json`
+  (`TrackersViewStateTests`).
 
 **The board first (web D-39, 2026-12-31; 00 C-307).** The web's Trackers tab
 opens the board: `TRACKERS_PATH` is `/trackers/board`, and `/trackers` is
@@ -522,7 +543,7 @@ What this slice holds itself starts over with it:
 - `TrackersViewState` (§1.3) starts over with the shell, at its row of
   02's account-change hub (02 §3.10, C-129, row 2: `leaving` with
   `.switched` or `.signedOut`), never by watching the DID
-  (`view: .list`, `group: .checkin`, `query` empty,
+  (`view: .board`, C-307; `group: .folder`, C-320; `query` empty,
   `boardKey` nil, `weekOffset` 0, no `selection`), and its three
   `@SceneStorage` values with it:
   `@SceneStorage` belongs to the scene, not the account, while the web's
@@ -576,8 +597,9 @@ Top to bottom, 16 pt gutters:
    `{n} tracker` / `{n} trackers`, or while searching `{n} match` /
    `{n} matches` (the count of matching trackers plus matching archived
    ones). Right: the group select, `SelectMenu(look: .bare, size: .sm,
-   label: "Group trackers")` with options `Grouped by check-in` and
-   `Grouped by area` (the value stays `folder`: `?group=folder`).
+   label: "Group trackers")` with options `Grouped by area` and
+   `Grouped by check-in`, in that order (`Grouping.choices`; the area
+   value stays `folder`, and the list opens by area: D-53, C-320).
 5. **Groups** (10 pt apart):
    - **A finished check-in folds** into one `ConceptDisclosure` at the top
      (D4 "✓ Morning check-in · Done 07:12 · 2"): icon a check (stroke 2.8),
@@ -630,7 +652,8 @@ Content scrolls under the large title; pull to refresh runs
   card (radius 24 = `--r-card`, padding 12/20/12, a 1 pt `fill2` ring).
 - Tools row: the count at the left; at the right, grouped by area, a text
   button `+ New area` first, then `SelectMenu(look: .outline, label:
-  "Group by", lead: "Group by")` with options `Check-in` and `Area`.
+  "Group by", lead: "Group by")` with options `Area` and `Check-in`, in
+  that order (D-53).
 - `/` focuses the search field (hardware keyboard; file 11 §2.12): on a
   phone it opens the field first.
 
@@ -7435,3 +7458,13 @@ Suites: `ConnectionTests`, `ConnectionFormTests`, `ConnectionWordsTests`,
 §10.9: From your other apps over the sources in New tracker (00 C-314), and a
 tracker that started with some of its past says from which day. Written on Linux:
 parsed, not built or run.
+
+## Update log (2027-01-01: Trackers grouped by area)
+
+Web D-53 (plan Phase 28; 00 C-320). §1 (the file list's `GroupSelect`),
+§1.2 (the two Trackers rows: by area unless `?group=checkin`), §1.3 (the
+switch carries `?group=checkin`; "By area first"), §1.6 (what the shell
+starts over with) and §2.2 (the select's order, on a phone and from 1000 pt)
+were brought in line. The expected values are the web's, through
+`Fixtures/trackers-grouping.json`. Written on Linux: TrackerKit's tests ran,
+the app and its tests were only parsed.

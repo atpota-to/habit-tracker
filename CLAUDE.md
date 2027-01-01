@@ -9,7 +9,9 @@ general-data tracker on the **AT Protocol**. The name (decision D-14) is
 `APP_NAME` in `src/constants/app.js`, the one constant the manifest,
 `index.html`, the share card, the share page and every screen read; the
 backend's `client_name` (`backend/lib/config.js`) and iOS's `AppInfo.swift`
-keep copies. "tracker" was the working title, and the code's own identifiers
+keep copies. `APP_STAGE` beside it ("Beta"; empty takes it away) is the tag
+next to the name and the line in Settings' About, on the web only and never
+part of the name (spec §7). "tracker" was the working title, and the code's own identifiers
 (`trackerapp`, package names, storage keys) still use it. The lexicons were
 `to.atpota.tracker.*` until 2026-12-27, and so were the iOS app's identities:
 its bundle id is `app.ethogram`, its App Group `group.app.ethogram`, its URL
@@ -39,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-52, all
+- `docs/design/decisions.md`: product decisions D-1 to D-53, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's and D-52's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's and D-53's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -90,7 +92,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     TabBar, Sidebar and FocusBar; `ScrollFoot` and
     `scrollEdges.js`, the scroll edges: a bar's fade and a flow's arrow, a
     box's faded edges, spec §5; `DotLine`, words joined by a middle dot that
-    wrap between their parts; `charts/`, with
+    wrap between their parts; `Presence`, a list's row arriving and
+    leaving in view, spec §3.5; `charts/`, with
     `RouteLine`, a workout's route as a line, P8.6, and the charts with an
     axis, D-51: `SeriesChart`, `LinesChart`, `MonthHeat`, `WeekdayBars`,
     `SparkPair`, `WeekGrid`; `gallery/`
@@ -301,7 +304,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   tracker's emoji and colour: its own emoji, the stand-in's
   order, a hex colour, a caller's kind never changing a tracker's mark, the
   pickers' words and rules in `utils/pickers.js`);
-  people `check-friends`,
+  people `check-friends` (also your own rows in the feed yielding to the
+  store, what was deleted here, and a list's rows arriving and leaving,
+  `utils/listPresence.js`),
   `check-group-names` (what a group may not be called under our domain, the
   gate's calls and limit, the backend's copy, the Caddyfile's and
   `env.example`'s lists), `check-groups` (its dates are en-GB's; a challenge's window inside one
@@ -350,7 +355,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `utils/palette.js` and `utils/shortcuts.js`: what is listed before a search
   and on a tracker's page, what a search finds and in which order, people
   only when asked, nothing destructive, every key listed once and each
-  place's key going to a path), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas, an emoji for every idea and a pick kept in a private space); units `check-units`
+  place's key going to a path), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas, an emoji for every idea, a pick kept in a private space, who can see each check-in it makes and Books’ reason); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
@@ -1067,7 +1072,7 @@ app counts nothing.
   data-tabbar="off">`, the foot measured by `app/usePageFoot.js`), and
   neither have the pages further in from one (a tracker's History and
   Settings, a group's page: `data-tabbar="none"`, `useNoTabBar()`), which
-  end at the screen's edge (spec §10.58).
+  end at the screen's edge (spec §10.60).
   A desktop sub-page of rows (Settings, Check-ins, Notifications) sits in
   `ui/SubColumn`, 680px at the page's left edge, and a title's size goes by
   how far in the page is (spec §3.4), not by which screen it is.
@@ -1096,7 +1101,8 @@ Where the build stands is in `docs/design/plan.md` ("Next session: start here"):
 Phases 1 to 6 of Concept D are built (P6.19, the signed-out public pages,
 last), and Phase 7 is the docs, the installed app, an accessibility pass and
 a consistency pass (P7.10: an audit's High and Medium findings, spec §10.56;
-P7.11: its Low ones, spec §10.58).
+P7.11: its Low ones, spec §10.60), and a card that leaves Friends' feed
+(P7.13, spec §10.59).
 Phase 8 (units, metrics on a tracker, Areas, and workouts with routes; D-24
 to D-28) is built: units (P8.1), metrics on a tracker (P8.2), private
 fields (P8.3), Areas (P8.4), workouts with their templates (P8.5 and P8.7),
@@ -1129,6 +1135,8 @@ the web and the server, its lexicons published on 2027-01-01, no real host met y
 Phase 26 is Trends and Insights (P26.1 to P26.5, D-51), on the web only:
 "Trends and Insights", below. Phase 27 is visits counted with Vercel Web
 Analytics (P27.1, D-52), on the web only: Privacy, "Visits are counted".
+Phase 28 is Trackers grouped by area until you choose (P28.1, P28.2, D-53),
+in both apps, the iOS one written on Linux.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1220,10 +1228,15 @@ the backend has its VAPID keys, `CRON_SECRET` and Supabase;
 it from 1000px, and the custom boards (see Boards). The switch is List ·
 Board · Insights; the third, `/trackers/insights`, is Trends and Insights',
 below. The list `/trackers`
-(`Trackers.jsx`), one press on the switch away, groups every
-tracker by the check-in that asks for it, or by area (`?group=folder`, D-13,
-D-27: each area's heading links to its page);
-each row reads its figure and takes its one-tap action; search covers name and
+(`Trackers.jsx`), one press on the switch away, and the board group every
+tracker by area (D-13, D-27: each area's heading links to its page) until you
+choose by the check-in that asks for it (D-53): the Group by select, Area
+first, and `?group=checkin` on the address, which the switch carries and
+nothing else keeps. `utils/boardGroups.js#groupFrom` and `groupQuery` are the
+one place that says which grouping an address names: only `checkin` is by
+check-in, so a plain address and the older `?group=folder` (`AREAS_PATH`)
+are by area. With no areas it is one group with no heading. Each row reads
+its figure and takes its one-tap action; search covers name and
 description; archived trackers wait, folded, at the foot, and only there, so
 a link to them names the list (`LIST_PATH`). A tracker's page is its
 public permalink (`screens/tracker/Tracker.jsx`, `TrackerBody.jsx`, `TrackerFoot.jsx`;
@@ -2083,7 +2096,15 @@ per check-in session with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
 people, Invite, the groups strip and "You follow them on Bluesky" (`BlueskyCard`).
 All also carries your own public check-ins from the store (never a space
-tracker's). Discover lists other people's public trackers, each a Track this too
+tracker's), and the index's rows of your own entries yield to the store
+(`utils/feedItem.js#ownRowGone`): one this page deleted this session
+(`state/deletedHere.js`, told by the store's one enqueue, in memory only), one
+the store holds off your profile, or one whose tracker is gone or off it, leaves
+the feed at once, whatever the index still answers, and Undo brings it back. Its
+card closes up and the cards under it move up (`ui/Presence`, `usePresence`, over
+the pure `utils/listPresence.js`; spec §3.5, §10.59; web only, iOS spec 00's
+I-154): a list that keeps a row drawn while it leaves draws each row under its
+`id`, never its key. Discover lists other people's public trackers, each a Track this too
 away (`trackToo.js` → `copyTracker`). One entry and its thread is
 `/activity/:did/:rkey` (`Activity.jsx`, `hooks/useActivityItem.js`).
 
@@ -2320,7 +2341,13 @@ work a pick can be kept in A private space, never Books or Films,
 `SPACE_MEANS`; such a pick makes its check-in private, or joins none where that
 can't be kept, and the step's sentence says which, `planCheckins`, `joinSentence`; on iOS
 it always joins none, iOS spec 00's C-315;
-spec §10.48). Finish makes the personal space first when a pick asks for it
+spec §10.48). What others see of check-ins is said there only for the check-ins the
+step really makes or adds to (`checkinsLine`: nothing with Books alone), and where a
+private check-in can be kept each one it makes has a row of its own, first in the list,
+Public or A private space (`checkinRows`, `planCheckins`' `chosen`; fixed with a lock when
+a private pick decides it; web only, iOS spec 00's I-153); Books and Films say once why
+they have no such choice (`libraryLockLine`). Finish makes the personal space first when a
+pick or a check-in asks for it
 (`ensurePersonalSpace`, over the network: offline, or when it can't be made,
 the step stays and nothing is written, and such a pick is never made public
 instead), then writes the
@@ -2913,7 +2940,8 @@ web's `349a8a6d` with D-38 carried in: the package, `TrackerTests` and
 "Status", has the counts). An unsigned release archive passes
 `ios/Tools/check-release.mjs`; nothing has been signed or uploaded. What came on
 1 January 2027 (C-311 to C-317: the terms step, the splash, suggestions, first
-run's private space, the Apple Intelligence extras) was written on Linux: its
+run's private space, the Apple Intelligence extras; C-320: Trackers grouped by
+area, D-53) was written on Linux: its
 core is tested there, and its screens have never been built. It has
 been seen only in simulators, never on a device; nobody has signed in to a
 real account with it, nothing has been bought, and its spaces and groups have

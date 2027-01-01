@@ -4016,9 +4016,9 @@ Chrome:
   fit whole between the mark (or Back) and the count, and on a line of their
   own under the row when they don't (`useSyncFit`, the p618 fix as shipped:
   spec §10.5's top right, so they never push the title down; the web's own
-  row changed on 2027-01-01, web spec §10.58: it carries the segmented
+  row changed on 2027-01-01, web spec §10.60: it carries the segmented
   progress, its sync words are always on their own line and `useSyncFit.js`
-  is gone there, which the app doesn't follow, 00's I-153), never cut
+  is gone there, which the app doesn't follow, 00's I-155), never cut
   short: one `SyncStatusView` kept in one place in the hierarchy (moving it
   would recreate it and lose a pending connection announcement), placed by
   a `ViewThatFits` over the row's two layouts. They follow `SyncWords.shown`
@@ -4152,8 +4152,12 @@ Chrome:
   Words (check-areas at `ddecb23`): `They go in two areas: Training and
   Reading.` · `They go in one area: Training.` · some picks in none: `Two
   of them go in one area: Training.` · no area, no line. Nothing else on this step names an area.
-- When either is on: `Anyone can see when you check in and what you skip. The
-  times you set aren’t public.`
+- When the step makes a check-in or adds to one (`FirstRun.checkinsLine(plan)`,
+  web `firstRun.js#checkinsLine`; 2027-01-01: it was "when either is on", which
+  said it with Books alone, where no check-in is made): `Anyone can see when you
+  check in and what you skip. The times you set aren’t public.` With none,
+  nothing. (On the web it is said in the words of the check-ins the step makes,
+  some of which may be private there: I-148, I-153.)
 - With picks: `Who can see each one` (h2), `Public puts it on your profile,
   like a Bluesky post. Off your profile keeps it out of the feed here, but
   it’s still public data, like an unlisted link.`; one row per pick: a
@@ -4177,6 +4181,13 @@ Chrome:
   can’t ask about a private tracker.` (On the web it makes its check-in private,
   D-50; the app has no private check-ins yet, I-148.) Where spaces stop working before Finish, its row is open again, never public
   because that is where it would have started.
+- **Why Books and Films have two words** (2027-01-01), one line under the
+  rows and before How far back, only where spaces work here and one of them is
+  picked (`FirstRun.libraryLockLine(ideas, spaces:)`, web
+  `firstRun.js#libraryLockLine`): `Books can’t go in a private space: it’s kept
+  in Bookhive, where anyone can see it.` / `Films … it’s kept in Popfeed …` /
+  `Books and Films can’t go in a private space: they’re kept in Bookhive and
+  Popfeed, where anyone can see them.`
 - **How far back** the picks from your other apps start, at the list's foot:
   `Books starts with everything already there, Songs played and Links saved
   with your last 30 days.` (`AppSuggestions.pastLine`).
@@ -5213,7 +5224,7 @@ this file.
 | §5 | page title and hidden h1 prefix; failed and unread cards; loading while unknown; missing text; reopened row focus; race row via `useJoinedChallenge` | `CheckinDone.jsx` |
 | §6, §7 | back names the real parent (shipped); `LoadRetry` Try again; ordering leaves with one row; phone actions stacked; setup's retry removed; `remindsHere` iOS rule | `Checkins.jsx`, `CheckinSetup.jsx`, `useCheckinSetup.js`, `useYouBack.js` |
 | §8 | picker's empty reasons and words (+ vectors), feet, focus after picking; form repeat words (+ vectors); the sum-goal rule decided | `LogSheet.jsx`, `trackerPageLog.js`, spec §6 |
-| §9 | sync words in the top row (`useSyncFit`); step transitions; ends on the link it opened on; foot status always mounted; disclosure dropped; Edit profile vocabulary settled | `FirstRun.jsx`, `SetupStep.jsx`, `useSyncFit.js` (removed from the web on 2027-01-01, 00's I-153) |
+| §9 | sync words in the top row (`useSyncFit`); step transitions; ends on the link it opened on; foot status always mounted; disclosure dropped; Edit profile vocabulary settled | `FirstRun.jsx`, `SetupStep.jsx`, `useSyncFit.js` (removed from the web on 2027-01-01, 00's I-155) |
 | §10 | rewritten: the landing as a board, `LandingModel` `{ moment, sample, tiles, challenge }` (+ vectors), iPad grid, `from` carried; `DataLevelsView` landing-only with the new space text | `Landing.jsx`, `landingModel.js`, `DataLevels.jsx`, spec §6 "Landing" |
 | §11 | AuthFrame inset; callback per A1; `returnTo`; `What is Ethogram?` carrying `from`; `NO_HANDLE` and how a problem is said; `login(…, redirectPath:)`; `returnPathFor` rules (+ vectors); host row names with the value; Create an account's Sign in always `/sign-in` | `SignIn.jsx`, `CreateAccount.jsx`, `AuthFrame.jsx`, `authWords.js` |
 | §15 | the p618 list replaced by where each shipped fix is specified | P6.18 (#158) |
