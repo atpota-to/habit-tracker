@@ -110,7 +110,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls; `ownRepo.js`, your own public records read straight from your
-    host; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
+    host; `theirEntries.js`, someone else's entries read whole the same way; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
     `libraryService.js`, Bookhive's and Wikidata's search and another app's
     records, P10), `utils/` (pure models,
@@ -119,7 +119,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     the sizes Bluesky's picture host gives; `briefMemory.js`, `headStart.js` and
     `earlyFetch.js`, a public page's reads
     begun early and someone's host remembered for five minutes; `repoRange.js`, a repo's
-    proofs read), `state/`
+    proofs read; `blockMemory.js`, who blocked whom, kept for two minutes), `state/`
     (`trackerStore.js`, `outbox.js`, `deviceCopy.js`, this device's snapshot,
     `countedSources.js`, what was last counted from a connected
     tracker's source,
@@ -1588,7 +1588,8 @@ steps and auto-share read. UI: tiles under a tracker's head
 (`screens/tracker/MetricTiles.jsx` over `utils/trackerPage.js#metricTiles`;
 rows in the inspector; someone else's and the public page read the owner's
 entries through `hooks/useRemoteEntries.js`, only when the record has
-metrics), lines under a row in Trackers (`utils/boardTiles.js#metricLines`,
+metrics or days to chart (D-51), all of them in ranges side by side and kept in
+memory for that person's next tracker, `services/theirEntries.js`), lines under a row in Trackers (`utils/boardTiles.js#metricLines`,
 `ui/TrackerRow`'s `details`), and the Metrics section after Goal in a
 tracker's settings (`settings/MetricsSection.jsx`, `MetricsEditor.jsx`,
 `utils/metricForm.js`, through `trackerDraft.js#buildFields`,
@@ -2161,8 +2162,13 @@ deterministic rkey (one per target, so they toggle cleanly) and kept optimistic 
 the store; **replies reuse `…comment`** with `subjectCollection = …entry`. The
 consumer indexes them into `trackerapp_follow_records`/`trackerapp_like_records`
 and derives `follow` + `like` notifications. The feeds read the AppView
-(`services/feedService.js`, `enrichEntries`; paged on an `indexed_at` cursor),
-public entries only, `backfill` excluded, blocks dropped both ways. UI: Friends at
+(`services/feedService.js`, `enrichEntries`; `backfill` equal to false, newest first
+by `indexed_at` then `uri`, as the index `feed_page` is kept, each page going on from
+both, and only the columns a card draws), public entries only, blocks dropped both
+ways. Home's friends open with the last page of Following, kept in memory
+(`feedService.keptFollowing`), while the last answer about who blocked you is two
+minutes old at most, and read it again behind; past that they wait, as the first
+time. UI: Friends at
 `/friends` (`screens/friends/`): Following | All | Discover, one card per person
 per check-in session with likes and replies (`FriendCard`, `FeedThread`, the
 thread inline on desktop; `utils/friendsFeed.js`, `hooks/useFriendsFeed.js`), Find
@@ -2307,8 +2313,10 @@ invite to a challenge, open on Bluesky), then Trackers | Check-ins | Badges
 (`utils/friendsProfile.js`). Everything shown is public: from the AppView
 (`feedService.loadUserFeed`, `loadPublicTrackers`, the follow lists from
 `trackerapp_follow_records` resolved through `getProfiles`) or straight off their
-PDS, and each part says it is coming online while the AppView is dark. An
-account with nothing of this app's in its repo says it isn't here yet in
+PDS, and each part says it is coming online while the AppView is dark. Each
+part is read on its own and shows as it lands (`hooks/useUserProfile.js`,
+`waiting`), and nothing of theirs but who they are is asked for until the block read
+has answered. An account with nothing of this app's in its repo says it isn't here yet in
 place of the tabs (D-56: Bluesky follows from Friends, above). The
 **supporter badge** reads the public `trackerapp_supporters` view (`did` and
 `status` only, `sql/027`; `feedService.loadSupporterSet`, `hooks/useSupporters.js`) and shows after names
@@ -2564,7 +2572,7 @@ a log counts at once, plus what private spaces earned, which only you see
 **`trackerapp_levels`** view (`sql/035`, first made in `017`; its rules mirror
 `leveling.js`, a documented parity contract like `TRACKER_COLLECTIONS`, which `check-leveling`
 runs) through `services/levelingService.js`
-(`loadLevel`/`loadLevels`/`loadLeaderboard`), and once more after 5 s where the
+(`loadLevel`/`loadLeaderboard`), and once more after 5 s where the
 server's figure is the higher. Referral XP is the one
 AppView-authoritative source (the records are other people's), injected by
 `useLeveling`. The singleton **`app.ethogram.progress`** (rkey `self`) holds
@@ -2874,9 +2882,16 @@ reply row, whose sheet says it is for new trackers. **(3) Blocks**: `app.ethogra
 blocking drops a follow; no notify; Block with Undo in
 `screens/moderation/block.js`). The consumer indexes `trackerapp_block_records`;
 enforcement lives at the read surfaces in both directions
-(`feedService.loadBlockExclusion`, seeded with local optimistic blocks): feeds,
+(`feedService.loadBlockExclusion`, seeded with local optimistic blocks; who blocked
+you is kept in memory for two minutes, `utils/blockMemory.js`, and asked for beside
+the rows): feeds,
 counts, threads, notifications and the leaderboard drop the pair, a blocked
-profile shows only that it is blocked, and a failed block read fails closed.
+profile shows only that it is blocked, and a failed block read
+fails closed: nothing in a feed, a thread or a list of people from the index (a public
+board, Starting soon, the leaderboard, Discover, your followers, "You follow them on
+Bluesky"), nor on a page about one person, shows while that answer is out or after it
+failed (`hooks/useChallengeBlocks.js`: a new list waits for its `known`). Counts and
+Bluesky's own people search go by the last answer.
 Managed at `/settings/blocked`. Deploy `sql/021` BEFORE the consumer (a missing
 column or table is a real upsert error).
 
@@ -3023,7 +3038,9 @@ State is `state/groupStore.js` over `services/groupService.js`, all over the
 network, never the outbox; a failed read keeps what was there and says so. A launch
 reads only each group's own repo and your own confirmation; everyone's are read by
 Groups and a group's page, so a member's `confirmed` is true, false or null, and null is
-never said as not confirmed (`utils/atgroups.js#membersRead`). UI:
+never said as not confirmed (`utils/atgroups.js#membersRead`). Groups takes a
+launch's read that is out or just in rather than ask again
+(`groupStore.js#rereadGroups`). UI:
 `/friends/groups` lists your groups, invites and Find a group
 (`AtGroupsSection.jsx`); a group's page at `?group=<handle or DID>`
 (`AtGroupPage.jsx`, `hooks/useAtGroups.js`) has Join, Ask to join, Confirm and
