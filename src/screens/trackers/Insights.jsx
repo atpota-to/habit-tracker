@@ -125,9 +125,10 @@ function ChangeRow({ row, drawKey, n }) {
   const color = colorIdOf(row.tracker)
   return (
     <li className={i.row} data-label={color} style={{ '--i': n }}>
-      <Link to={trackerPath(row.uri)} className={i.rowLink} aria-label={row.label}>
+      {/* One run of hidden words names the row (the name first, as it is drawn); the drawn parts are for the eye. */}
+      <Link to={trackerPath(row.uri)} className={i.rowLink}>
         <RowIcon color={color} icon={<TrackerGlyph tracker={row.tracker} />} />
-        <span className={i.rowText}>
+        <span className={i.rowText} aria-hidden="true">
           <span className={i.rowName}>
             <span className={i.rowNameWords}>{row.name}</span>
             <Mark mark={row.mark} />
@@ -139,7 +140,7 @@ function ChangeRow({ row, drawKey, n }) {
         ) : (
           <SparkPair now={row.spark.now} before={row.spark.before} lo={row.spark.lo} hi={row.spark.hi} drawKey={drawKey} className={i.rowSpark} />
         )}
-        <span className={i.rowFigure}>
+        <span className={i.rowFigure} aria-hidden="true">
           {row.pending ? (
             <Skeleton width={44} height={16} />
           ) : (
@@ -149,6 +150,7 @@ function ChangeRow({ row, drawKey, n }) {
             </>
           )}
         </span>
+        <span className="sr">{row.label}</span>
       </Link>
     </li>
   )
@@ -210,7 +212,7 @@ function YourWeek({ grid, drawKey }) {
           ),
         }))}
       />
-      <p className={i.sentence}>{grid.sentence}</p>
+      {grid.sentence && <p className={i.sentence}>{grid.sentence}</p>}
     </Card>
   )
 }

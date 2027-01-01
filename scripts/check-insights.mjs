@@ -245,6 +245,11 @@ group('insights · your week and seen together', () => {
   eq(grid.rows[0].cells.length, 7, 'seven cells, Monday first')
   ok(grid.rows.every((r) => r.cells.every((c) => c.step >= 0 && c.step <= 4)), 'each a step from 0 to 4')
   ok(/^Since /.test(grid.since), 'named from the first day when that is inside the twelve weeks')
+  // Eighteen days is under three weeks: no weekday is named yet.
+  eq(grid.sentence, '', 'no fullest day from under three weeks')
+  const long = I.weekGrid([RUN], BY, { now: NOW })
+  // Run's even days over seven weeks fall on every weekday about as often.
+  ok(long.sentence !== '' && /^(Your days are about even|\w+s are your fullest day)/.test(long.sentence), 'a sentence once there are weeks to go by')
   const t = I.seenTogether(MOOD, RUN, moodEntries, runEntries, { now: NOW })
   eq(t.ready, true, 'eighteen days of mood, nine with a run')
   eq(t.headline, 'Mood is higher on days with Run.', 'the headline')

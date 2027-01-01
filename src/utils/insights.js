@@ -513,6 +513,8 @@ export function whatChanged(trackers, entriesByTracker, period, { basisOf = (t) 
 
 /** How many weeks back Your week reads. */
 export const WEEK_GRID_WEEKS = 12
+/** The days Your week needs behind it before it names a fullest and a thinnest weekday: three weeks. */
+export const WEEK_GRID_MIN_DAYS = 21
 
 const stepOf = (share) => (share <= 0 ? 0 : share <= 0.25 ? 1 : share <= 0.5 ? 2 : share <= 0.75 ? 3 : 4)
 
@@ -572,7 +574,10 @@ export function weekGrid(trackers, entriesByTracker, { now = new Date(), weeks =
   const low = Math.min(...col)
   const best = col.indexOf(top)
   const worst = col.lastIndexOf(low)
-  const sentence = top - low < 0.12 ? 'Your days are about even across the week.' : `${WEEKDAY_PLURALS[best]} are your fullest day. ${WEEKDAY_PLURALS[worst]} are the thinnest.`
+  // A weekday is named only once there are weeks to go by: one week's Wednesday is a day, not a habit.
+  const spanDays = earliest ? daysBetween(earliest, today) + 1 : 0
+  const sentence =
+    spanDays < WEEK_GRID_MIN_DAYS ? '' : top - low < 0.12 ? 'Your days are about even across the week.' : `${WEEKDAY_PLURALS[best]} are your fullest day. ${WEEKDAY_PLURALS[worst]} are the thinnest.`
   const since = daysBetween(start, earliest) <= 0 ? `The last ${weeks} weeks` : `Since ${dayMonth(earliest, now)}`
   return { rows, since, sentence, label: `How often each day of the week held something, ${since[0].toLowerCase()}${since.slice(1)}` }
 }
