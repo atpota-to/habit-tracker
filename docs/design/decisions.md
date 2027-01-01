@@ -65,6 +65,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-53 | Trackers is grouped by area until you choose | Trackers' list and board, the Group by select, the iOS app | **decided** 2027-01-01; built; the numbered details are defaults |
 | D-54 | How precise a measured tracker is | New tracker, a tracker's settings, every figure of it, the number and dataset lexicons | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 | D-55 | Full access without paying: a list admins keep, and Anisota's members | Settings, a page for admins, the Support sheet, the badge, the privacy policy, `sql/037` | **decided** 2027-01-01 (the owner); built; the numbered details are defaults |
+| D-56 | The people you follow on Bluesky, from Friends, and a profile that isn't here yet | Friends, someone's profile | asked for by the owner 2027-01-01; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -2253,3 +2254,76 @@ and stops with it. `docs/SUPPORTERS.md`, "Full access without paying".
    subscription they can change.
 9. **The web only** for the page that keeps the list. The iOS app lifts the
    limits and shows the badge by the same answer (iOS spec 00, C-322, I-156).
+
+## D-56 · The people you follow on Bluesky, from Friends, and a profile that isn't here yet
+
+**Question.** The owner asked (2027-01-01) for three things, saying the first
+had no shape yet: an easier way, from Friends, to bring in your Bluesky
+follows if you didn't in first run, or to find the people you follow there
+who already use the app; counts that only count people who use the app; and
+some sign, on the profile of an Atmosphere account that has never used the
+app, that it isn't a user yet.
+
+What was there: D-36's setting (first run's profile step, and a row in
+Settings) and Friends' "You follow them on Bluesky" card, which was on
+desktop only, listed three people, looked only at your newest 200 follows and
+only found people with a public tracker, and went away once the setting was
+on. A profile of someone who had never used the app drew three empty tabs,
+each saying there was nothing yet.
+
+**Decided (the owner's ask; how it works is this session's).**
+
+1. **Friends looks at all of them.** The card reads your whole Bluesky follow
+   list, as D-36 does, and asks the index which of them are here: someone
+   here is listed whether or not they have a public tracker, each with what
+   they track where that is known, and Follow. Nobody is listed on a guess:
+   an index that can't say who is here, or a list that couldn't be read,
+   shows nothing.
+2. **On a phone too.** Over the Following feed, one row with the card's
+   title, the first two by name and how many more; it opens a sheet with all
+   of them. On desktop the card lists three and See all opens the same sheet.
+3. **Follow all.** One button, in the card's foot and the sheet's: it turns
+   on D-36's setting for follows, so it is live and nothing is copied, and
+   your Bluesky blocks stay as they were set. It is a switch drawn as a
+   button, as Follow is: pressed, it reads Following all, and pressing it
+   again stops. The sheet says what the label can't: everyone you follow
+   there who is here, the rest as they join, and a change there shows here.
+4. **Nobody here yet is said once.** In a Following feed with nobody in it,
+   when none of the accounts you follow on Bluesky is here: how many there
+   are, and the same switch as Follow them as they join.
+5. **Counts already count only people here** (D-36, 4): following and
+   followers, on You and on a profile, never include someone you follow on
+   Bluesky who isn't here, and the index's edges never do either. Checked
+   in the preview, nothing changed.
+6. **A profile that isn't here yet says so.** An account is not here when
+   its own host lists nothing of this app's in its repo and nothing of
+   theirs was found anywhere else. Its page then keeps the head (face, name,
+   handle, bio, Follow, Share, More) and, in place of the tabs, the level
+   and the counts, says "Greta isn't on Ethogram yet", what a follow does
+   meanwhile, and Invite them, which shares your invite link. Signed out it
+   says only that. A host that didn't answer says nothing: the page is then
+   as it is for anyone (a failed read is never read as not here).
+
+**Details that are defaults** (built this way; say if one should change):
+
+- The card, the row and the people on them stay for the visit after a
+  Follow or Follow all, their buttons turned, so nothing moves under a
+  press; they are gone at the next visit. Neither can be dismissed.
+- The sheet lists at most 100 people and says how many more there are.
+- Your lists are read at most once in half an hour on Friends.
+- With the setting already on, the card has nobody left to offer and is
+  gone, as before; turning it off is in Settings (and the button, for the
+  visit it was pressed in).
+- Friends offers follows only. Blocks stay in Settings and first run.
+- "Not here" counts records from before the rename (`to.atpota.tracker.*`)
+  as having used the app, so nobody who has is told they haven't.
+- A profile waits at most 2.5 s for the host's word before an empty tab
+  says its own words; a later answer still changes the page.
+- Find people's results and the followers lists don't mark who is here.
+
+**Not decided here.** The iOS app keeps the earlier card and the three empty
+tabs (iOS spec 00, I-157). Telling someone that an account they follow on
+Bluesky has just joined (a notification) was not asked for and is not built.
+
+Built on the web as P29.1 to P29.3; spec §6 "Friends", "Someone's profile",
+§10.63.

@@ -150,6 +150,17 @@ but was made on Linux (P28.2): the core is tested there, the app and its own
 tests were only parsed, so a Mac has to build it and run them (P28.3). What it
 leaves open is spec §10.58, first of all that the web doesn't keep the choice.
 
+**Phase 29** (2027-01-01) is D-56, the owner's ask: Friends' "You follow them
+on Bluesky" reads your whole Bluesky follow list, shows on a phone too (a row
+that opens a sheet) and has Follow all, which turns on D-36's setting in one
+press; a Following feed with nobody in it says when none of them is here; and
+a profile of an account that has never used the app says it isn't here yet,
+with Invite them, in place of three empty tabs (P29.1 to P29.3; what it
+leaves open is spec §10.63). The counts already counted only people here
+(D-36), which the preview confirmed. Web only: no lexicon, SQL, consumer or
+backend change. Not in the iOS app (P29.4), and not seen over a real account's
+follows or a real host's answer (P29.5).
+
 **The consistency pass** (2027-01-01, P7.10) is an audit of every screen in
 both themes and sizes and its 3 High and 16 Medium findings mended on the web
 (spec §10.56 lists them and what each departs from). Its 22 Low findings are
@@ -1358,6 +1369,46 @@ side changed.
   shoot the list and the board in both groupings. The UI tests' reference
   shots of a plain `/trackers` will differ, as meant.
 
+## Phase 29 · Bluesky follows from Friends, and a profile that isn't here yet (D-56)
+
+The owner's ask of 2027-01-01; how it works is D-56's numbered decisions and
+its defaults. Spec §6 "Friends", "Someone who isn't here yet", §10.63.
+
+- [x] **P29.1** Friends. `utils/friendsBluesky.js` (`blueskyHere`: who of the
+  people you follow on Bluesky is here and whom you don't follow here yet,
+  out of the whole list; `blueskySuggestions`' `here`; the words),
+  `hooks/useFriendsBluesky.js` over `useBskyGraph` (its `keep`), and
+  `screens/friends/BlueskyCard.jsx`: the rail card with See all and Follow
+  all, a phone's row, their sheet, and `BlueskyNone` in a Following feed
+  with nobody in it. Follow all is `friends/followAll.js` → `setBskyGraph`
+  (D-36's setting, your blocks as they were; no follow is written here or
+  on Bluesky). `ui/AvatarStack` takes pictures (`srcs`).
+  `friendsService.loadBskyFollows` went with the old card.
+- [x] **P29.2** A profile that isn't here yet.
+  `friendsService.loadAccountHere(did)` (its own host's `describeRepo`, no
+  sign-in; true, false, or null for no answer), `useUserProfile`'s `here`
+  and `hereAsked`, `friendsBluesky.js#notHere` and `notHereWords`, and
+  `screens/profile/Profile.jsx`: the head without level, streak or counts,
+  one state with Invite them in place of the tabs, and the tabs holding
+  their loading shapes up to 2.5 s for the host's word.
+- [x] **P29.3** The checks, the harness and the docs. `check-friends` (the
+  model, the words, Follow all writing no follow), `check-services`
+  (`loadAccountHere`), `check-preview-social` (Greta, the `no-follows`
+  variant). The harness: Greta Lindqvist, on Bluesky and not here
+  (`person:Greta`), and `--variant no-follows`. Shot in both themes and
+  sizes, with `--axe`: the card, the row, the sheet, Follow all pressed,
+  the empty feed's line and its switch, the profile signed in and out;
+  `--social --variant bluesky` for the counts (You reads 5 following: three
+  here, two from Bluesky, and not the one who isn't here).
+- [ ] **P29.4** The iOS app (iOS spec 00, I-157): its card is still the
+  earlier one (`FriendsBluesky.swift`, the newest 200 follows, a public
+  tracker needed), with no row on a phone, no Follow all, and three empty
+  tabs on a profile that isn't here.
+- [ ] **P29.5** Look at it over real data: a real account's Bluesky follows
+  on Friends (how many are here, how long the whole list takes on a phone),
+  Follow all and its undoing, and `describeRepo` asked of real hosts,
+  Bluesky's and others', for an account that is here and one that isn't.
+
 ## Phase 30 · Full access without paying (D-55)
 
 No artboard (spec §10.62).
@@ -1388,6 +1439,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2027-01-01 | #244, claude/affectionate-cray-na1suc | P29.1 to P29.3: Bluesky follows from Friends, and a profile that isn't here yet (D-56; web) | **The owner: from Friends, an easier way to bring in your Bluesky follows if you didn't in first run, or to find the people you follow there who are already here ("I don't know exactly how that should work"); counts that only count people who use the app; and a sign on the profile of an account that has never used it.** Decided as D-56, its details defaults. **Friends**: the card read the newest 200 follows through Bluesky's AppView and needed a public tracker; it now reads the whole list as D-36 does (`useBskyGraph`, half an hour kept here) and asks the index who is here (`accountsHere`), so someone here with no public tracker is listed too. On a phone it is one row over the Following feed that opens a sheet of all of them (100 at most); on desktop the rail card with See all. **Follow all** turns on D-36's setting for follows (`friends/followAll.js` → `setBskyGraph`, blocks as they were): one write of `…preferences`, nothing copied, no follow written here or on Bluesky; it is a switch drawn as a button (Following all), with a toast for what the label can't say. Whoever was offered stays listed for the visit, buttons turned. A Following feed with nobody in it says when none of the accounts you follow on Bluesky is here, with Follow them as they join. **Counts**: nothing to change; D-36 already counts only people here, and the harness shows it (`--social --variant bluesky`: 5 following, not 6). **A profile that isn't here yet**: the index having nothing proves nothing, so the page asks the account's own host for the collections in its repo (`friendsService.loadAccountHere`, `describeRepo`, no sign-in; records from before the rename count; no answer says nothing) and, with nothing of theirs found anywhere else, drops the tabs, level and counts for one state: "Greta isn’t on Ethogram yet", what a follow does meanwhile, Invite them (your invite link); signed out, the sentence alone. The tabs hold their loading shapes up to 2.5 s for that answer. `friendsService.loadBskyFollows` removed (the iOS port keeps its own). **Harness**: Greta Lindqvist, on Bluesky and not here (`person:Greta`; the `bluesky` variant's follow of someone elsewhere is of her), and `--variant no-follows`. **Checked**: `check-friends` 86, `check-services` 63, `check-preview-social` 103, `check-bsky-graph`, `check-names`, `check-shell`, `check-page-reads`, `check-you`, `check-social-models`, `check-moderation`, `check-account-deletion`, `check-tokens`, `check-selectors`, `check-build` and the build; the harness's `--all --social`, and the new states in both themes and sizes with `--axe` (no violations; the sheet's Tab walk clean). The iOS exporter carries the harness's new person and variant into the app's sample account (`fixture-people.json`, `fixture-no-follows.json`; `PreviewWorldTests` counts 94 worlds), and TrackerKit's suite passes on Linux (6,257 tests over the merge with `main`, but the four known `TypedNumberTests` issues). Written as D-52, Phase 27, §10.57 and I-152, then as D-54 and D-55, §10.59 to §10.62 and I-154 to I-156: `main` gave each away while it was built and up. **Not checked**: no real account's follows, no real host's `describeRepo`, no real index rows; the time the whole list takes on a phone for someone following thousands. **Open** (spec §10.63): the row and card can't be dismissed; Find people and followers lists don't mark who is here; nothing tells you when someone joins. The iOS app has none of it (P29.4, I-157). |
 | 2027-01-01 | #248, claude/charming-lamport-ownpc8 | P30.1 to P30.3: full access without paying (D-55; SQL, server, web, iOS core) | **The owner: "can we make it so that … we can add people to the list of like paid supporters or members that have access to all the features? … easily add like admins, so like my own account to that list, and anyone else that I want to add, and then also be able to … automatically have all active current subscribers to Anisota paid membership given free access to Ethogram?"** Built as two more sources in the union `sql/027` already is. **The list**: a `grant` row per person, `admin` or `member`, written only by `trackerapp_set_access` (the asker checked and the last admin kept, one at a time under a lock); `/admin/access` for the page `/settings/access`. **Anisota**: both apps are in one Supabase project, so a private view reads its `membership_tiers` live; the four tiers are the ones its own server counts. **Two things worth knowing**: the public badge view is open to anyone, so it lists either kind only once the account has used this app; and Anisota can't drop or retype that table while the view stands on it (037's header says what to do). **Words**: nobody who doesn't pay is thanked for paying, offered a plan, or told their support ended; iOS says the same by the same fixture. The privacy policy says the server looks the membership up (`POLICY_DATE` moved, `TERMS_VERSION` not). **Checked**: `check-access` (129, the real SQL over PGlite), the backend's whole `npm run check`, `check-full-access` (67), `check-support`, `check-limits`, `check-referrals`, `check-you`, `check-names`, `check-shell`, `check-visits`, `check-palette`, `check-terms`, `check-account-deletion`, `check-link-previews`, `check-preview-social`, `check-page-reads`, `check-welcome`, `check-sync`, `check-build`, `check-tokens`, `check-selectors`; the harness on the page in both sizes and themes with axe and a Tab walk, and adding, changing, removing, Undo, taking yourself off, the only admin, offline, denied and failed; TrackerKit's suite on Linux. **Not checked**: the live project (037 isn't applied), a real admin, a real member's badge, the iOS sheet on a Mac. **Also**: the harness's `--stripe ended` no longer lists Alex as a supporter in the public view, as the real one wouldn't. **Next**: P30.4, the owner's: `sql/037`, the merge, the first admin, in that order. |
 | 2027-01-01 | #251, claude/books-percent-progress | P10.4: a book's place by percent, books in progress on the goal (web) | **The owner, with a phone shot of Books reading "0 of 24 books" over an empty bar and Exit Strategy under Reading now: book tracking "more compatible with not specifying necessarily a current page number", "defaulting to percentages", raised as you read, each "a new entry in your log or something", and the in-progress percentages showing on the goal "somehow".** **Found**: the sheet took On page and Pages only; Bookhive's own `bookProgress` already has `percent` (0 to 100), and the shelf's row already read "35% read" for a record with one. The owner's book held `{ totalPages: 172, updatedAt }`, no page. **Built** (D-31 §7, spec §6): the Reading shelf asks "Keep your place by" Percent or Page; Percent is a Stepper in 5s that keeps a typed figure; a new book and one with no page open by percent, one with a page by page. A percent writes `bookProgress.percent` and `updatedAt`, keeps `totalPages`, and removes `currentPage` only on a switch from Page; unchanged writes nothing. No record is migrated and no lexicon changes. The head (`heroModel`, `ctx.underWay` from `useBooksUnderWay`, the owner's own shelf): the figure stays the books finished; `progress.partial` is what is read of the books in progress (a share of a book each, one with no place adding nothing), drawn by ProgressBar's new `partial` as a lighter stretch under and past the fill, 6px at least, never past the goal; the note adds "1 in progress, 35% read." or "3 in progress.", with no goal too; Films has none. The inspector shows it only from a shelf already read (`load: false`). **Not built**: a log of each update (P10.6: Bookhive keeps only the latest place; a record of our own must be published a day ahead), the iOS app (P10.5), rows, tiles and Home. **Checks**: `check-library` 226 (41 new); `check-goal-pace`, `check-trackers`, `check-tracker-models`, `check-tracker-form`, `check-metrics`, `check-tokens`, `check-field-zoom` pass. The whole app also bundles with the `bun` already on the machine (`bun build src/main.jsx --no-install --packages external`, 843 modules: no syntax error and no import without its export). **Not checked**: in a browser or on a phone (no browser here, and the project's packages aren't installed, so Vite never built it, nothing was shot and the checks needing esbuild or Vite did not run; this branch got no Vercel preview); how Bookhive's own pages show a percent with no page. Every open PR (#227, #241, #244, #247, #248, #249) edits these docs too: keep this row and theirs. |
 | 2027-01-01 | #250, claude/no-zoom-on-focus | P7.16: no zoom when a field takes focus (web) | **The owner, with two phone shots of a friend's check-in in Safari: "can we update ethogram so that on mobile when tapping on inputs like replying to a feed item it won't zoom in the screen?"** The second shot showed the page about 7% larger with the reply field focused, cut off at both sides. **The cause**: iOS Safari zooms until a focused field's text reads at 16px, and the reply field is 15px (`--fs-body`; 16/15 is the 7%). **Built** (spec §8): where the main pointer is a finger (`@media (pointer: coarse)`, as `utils/device.js` asks) the reply field (`ui/FeedCard.module.css`) and the small SearchField (`ui/SearchField.module.css`: a connection's "Search your records", and Friends' desktop search on a tablet) are 16px; with a mouse both are 15px as drawn. `ui/AmountInput`'s figure, which shrinks to fit a long number, stops at 16px (some 20 digits on a phone's card). Every other field was 16px or more already (Field, TextArea, NoteInput, the workout form, Select's native control, the big number fields). The viewport tag is as it was: `maximum-scale=1` would stop the zoom and take pinch zoom from Android. `scripts/design/check-field-zoom.mjs` is new: it reads every `<input>`, `<textarea>` and `<select>` in `src/` and the rules that size it, and fails one under 16px on a phone or with no size of its own (13 fields; it fails on main's three). **Not checked**: on an iPhone, or in any browser (none here, and the project's packages aren't installed): the owner's phone is the proof. The iOS app draws its own fields and has no such zoom. |

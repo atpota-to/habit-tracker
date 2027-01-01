@@ -1,8 +1,8 @@
 // useBskyGraph(active): who you follow and block on Bluesky as it stands now,
-// for the two places that ask about counting them here (D-36): first run's
-// profile step and Settings' sheet.
+// for the places that ask about counting them here (D-36): first run's
+// profile step, Settings' sheet, and Friends (D-56, hooks/useFriendsBluesky).
 //
-//   const { status, read, retry } = useBskyGraph(active)
+//   const { status, read, retry } = useBskyGraph(active, { keep })
 //
 // status  'checking'     still reading
 //         'found'        `read` is { follows, blocks, here }, one of the lists
@@ -14,9 +14,10 @@
 //                        nobody is offered them
 //
 // Read once per account and kept for five minutes, so Back and Next, or the
-// sheet opened twice, never read a long list again. Coming back online after
-// a failure reads again. `useGraphOffered(active)` is only the last question:
-// may Settings show its row.
+// sheet opened twice, never read a long list again; `keep` (ms) takes an
+// older reading, for a page that is opened often and only suggests (Friends).
+// Coming back online after a failure reads again. `useGraphOffered(active)`
+// is only the last question: may Settings show its row.
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useOnline } from '../state/syncStore.js'
@@ -26,9 +27,9 @@ const KEEP_MS = 5 * 60 * 1000
 const kept = new Map() // DID → { at, result }
 const reading = new Map() // DID → promise
 
-function readGraph(did) {
+function readGraph(did, keep = KEEP_MS) {
   const had = kept.get(did)
-  if (had && Date.now() - had.at < KEEP_MS) return Promise.resolve(had.result)
+  if (had && Date.now() - had.at < keep) return Promise.resolve(had.result)
   if (reading.has(did)) return reading.get(did)
   const p = (async () => {
     // Asked first: with no answer there is nothing to offer, and no list to read.
@@ -48,7 +49,7 @@ function readGraph(did) {
   return p
 }
 
-export function useBskyGraph(active = true) {
+export function useBskyGraph(active = true, { keep = KEEP_MS } = {}) {
   const { session } = useAuth()
   const online = useOnline()
   const did = session?.did || null
@@ -65,7 +66,7 @@ export function useBskyGraph(active = true) {
     }
     let alive = true
     setState((s) => (s.did === did && s.status === 'checking' ? s : { did, status: 'checking', read: null }))
-    readGraph(did).then((r) => alive && setState({ did, ...r }))
+    readGraph(did, keep).then((r) => alive && setState({ did, ...r }))
     return () => {
       alive = false
     }
