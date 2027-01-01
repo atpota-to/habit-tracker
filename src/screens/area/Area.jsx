@@ -39,7 +39,6 @@ import { SPACE_COPY } from '../../constants/spaces.js'
 import { useArea } from '../../hooks/useArea.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { AREA_WORDS, areaPrivateWords, areaReading, isAreaFolder, privateMembersLine } from '../../utils/areas.js'
 import { missingState } from '../../utils/trackerPage.js'
 import { splitAtUri } from '../../utils/permalinks.js'
@@ -223,7 +222,6 @@ function AreaPage({ uri, did, back }) {
   const store = useTrackers()
   const partsState = usePartsState()
   const { online } = useSync()
-  const { running, liveFor } = useTrackerClock()
   const area = useArea(uri, { now, did })
   const leave = useLeaveRecord(uri, AREAS_PATH)
   const { folder, model, drawn, items } = area
@@ -321,8 +319,6 @@ function AreaPage({ uri, did, back }) {
                 entries={store.entriesByTracker[m.uri] || []}
                 now={now}
                 ctx={ctx}
-                running={running}
-                liveSeconds={liveFor(m.uri)}
               />
             )
           }

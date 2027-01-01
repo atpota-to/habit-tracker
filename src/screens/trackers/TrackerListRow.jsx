@@ -4,12 +4,14 @@
 // The row opens the tracker's page. Its metrics, if it has any, sit under it
 // as read-only lines (D-26 B, boardTiles#metricLines); a line reading a
 // private column waits, left out, until the owner's private parts are read
-// (P8.3, hooks/usePrivateInputLocks.js#usePrivatePartsHold).
+// (P8.3, hooks/usePrivateInputLocks.js#usePrivatePartsHold). While the clock
+// is on this tracker the row ticks by itself, and no other row with it.
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { TrackerRow, Icons } from '../../ui'
 import { useOneTap } from '../../hooks/useOneTap.js'
-import { stopClockWithToast } from '../../hooks/useTrackerClock.js'
+import { stopClockWithToast, useLiveSeconds } from '../../hooks/useTrackerClock.js'
+import { useClock } from '../../state/trackerStore.js'
 import { trackerPath } from '../../app/nav.js'
 import { substrateOf, inputMethodOf } from '../../constants/kinds.js'
 import { metricLines, rowReading } from '../../utils/boardTiles.js'
@@ -31,8 +33,10 @@ export function stopWithToast() {
   return stopClockWithToast()
 }
 
-export default function TrackerListRow({ tracker, entries, now, ctx, running, liveSeconds = 0, as }) {
+export default function TrackerListRow({ tracker, entries, now, ctx, as }) {
   const tap = useOneTap(tracker)
+  const { running } = useClock()
+  const liveSeconds = useLiveSeconds(tracker.uri)
   const name = tracker.value?.name || 'Untitled'
   const subtitle = rowReading(tracker, entries, { now, ctx, running, liveSeconds })
   const partsHold = usePrivatePartsHold(tracker, entries)

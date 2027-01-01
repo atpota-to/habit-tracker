@@ -19,7 +19,6 @@ import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerGroups } from '../../hooks/useTrackerGroups.js'
-import { useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { countTrackers, filterGroups } from '../../utils/boardGroups.js'
 import { archivedTracks } from '../../utils/trackers.js'
 import { TrackersHeader, TrackersPhoneTop } from './TrackersTop.jsx'
@@ -95,7 +94,6 @@ export default function Board() {
   const { online } = useSync()
   const groups = useTrackerGroups(view.group)
   const now = useMinute()
-  const { liveFor } = useTrackerClock()
   const inspectorTitleId = useId()
   // Where focus goes once the panel has closed: the tile that opened it, or
   // (when that tile is gone) the page.
@@ -233,7 +231,6 @@ export default function Board() {
                     now={now}
                     weekOffset={weekOffset}
                     ctx={ctx}
-                    liveSeconds={liveFor(t.uri)}
                     phone={phone}
                     selected={selectedTracker?.uri === t.uri}
                     onSelect={phone ? undefined : select}

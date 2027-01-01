@@ -111,6 +111,7 @@ import {
   toggleMilestone,
   updateChallenge,
   updateTracker,
+  useClock,
   usePartsState,
   useTrackers,
 } from '../../state/trackerStore.js'
@@ -134,7 +135,7 @@ import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { forgetGroupChallenge } from '../../hooks/useGroups.js'
-import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
+import { startClockWithToast, stopClockWithToast } from '../../hooks/useTrackerClock.js'
 import { mainAction } from '../../utils/trackerPage.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
 import { paceLine } from '../../utils/challengeView.js'
@@ -550,7 +551,7 @@ function Page({ challenge }) {
   const { online } = useSync()
   const store = useTrackers()
   const { participations, trackers } = store
-  const { running } = useTrackerClock()
+  const { running } = useClock()
   const signedOut = useSignedOut()
   const appBack = useBack(GROUPS_PATH, 'Groups and challenges')
   const leavePage = useGoBack(GROUPS_PATH)

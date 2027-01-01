@@ -37,11 +37,11 @@ import {
   Skeleton,
 } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { setGoal, trackerByUri, useCheckinConfig, usePartsState, useTrackers } from '../../state/trackerStore.js'
+import { setGoal, trackerByUri, useCheckinConfig, useClock, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { CHECKINS_PATH, checkinSetupPath, trackerSettingsPath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { useTrackerClock } from '../../hooks/useTrackerClock.js'
+import { useLiveSeconds } from '../../hooks/useTrackerClock.js'
 import { substrateOf } from '../../constants/kinds.js'
 import {
   askedIn,
@@ -368,7 +368,7 @@ function DatasetParts({ tracker, entries, headingLevel, tiles }) {
 export default function TrackerBody({ tracker, compact = false, headingLevel = 2, editable = true, history = true, conflicts = true }) {
   const store = useTrackers()
   const now = useMinute()
-  const { running, liveFor } = useTrackerClock()
+  const { running } = useClock()
   const entries = store.entriesByTracker[tracker.uri] || []
   const partsState = usePartsState()
   const ctx = { trackers: store.trackers, entriesByTracker: store.entriesByTracker, partsState }
@@ -377,7 +377,7 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
   const library = !!libraryOf(tracker)
   const props = { tracker, entries, now, headingLevel, compact }
   // The running clock counts toward a time tracker's metrics, in its category.
-  const liveSeconds = liveFor(tracker.uri)
+  const liveSeconds = useLiveSeconds(tracker.uri)
   const live = running?.trackerUri === tracker.uri ? { seconds: liveSeconds, category: running.category ?? null } : null
   const liveCategory = live?.category
   // The private parts aren't read yet (none this session, and no row holds
