@@ -2632,7 +2632,11 @@ Built in P2.8 to P2.11 and finished by P7.2:
    `apple-touch-icon.png` (the full square), the notification badge
    `pwa-badge-96.png` (the sheet as a white silhouette) and
    `public/favicon.svg` (two sheets, to read at 16px; its tile lifts in a
-   dark scheme).
+   dark scheme), with `favicon.ico` (the same at 16, 32 and 48) for what
+   can't draw an SVG icon or asks for that address without reading the page.
+   A browser keeps a tab's icon by its address for a week or more, so
+   `index.html`'s two links end in `?v=` and the SVG's hash
+   (`vite.config.js#iconMark`): a new drawing is seen at the next visit.
 5. **`ui/tokens.css`**: light on `:root`, dark on `:root[data-theme="dark"]`
    (architecture). Components never branch on the theme.
 6. **Harness**: `shoot.mjs --theme light|dark|system|both|all` (with `--os`
