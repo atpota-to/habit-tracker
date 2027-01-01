@@ -1492,6 +1492,46 @@ check('…but counts where the source’s own didn’t come back, a save before 
   })
 })
 
+check('what the owner does to a tracker while its source is asked or read stands, and the one beside it is counted', async () => {
+  const conn = (d, uri) => d.tracker(uri).value.connection
+  const neqA = { filters: [{ path: 'artist', op: 'neq', equals: 'A' }] }
+  const fives = { ...Object.fromEntries(range('2026-10-10', '2026-10-17').map((x) => [x, 5])), '2026-10-18': 6 }
+  const news = Object.fromEntries(range('2026-10-10', '2026-10-18').map((x, i) => [x, i % 8 ? 5 : 6]))
+  const changes = {
+    'told to count another way': { act: (d, uri) => d.store.connectTracker(d.tracker(uri), { ...conn(d, uri), ...neqA }), want: fives },
+    disconnected: { act: (d, uri) => d.store.disconnectTracker(d.tracker(uri)), keeps: true },
+    archived: { act: (d, uri) => d.store.toggleArchive(d.tracker(uri)), want: full },
+    deleted: { act: (d, uri) => d.store.deleteTracker(d.tracker(uri)), want: {} },
+    'logged by hand, disconnected': {
+      act: async (d, uri) => {
+        await d.store.disconnectTracker(d.tracker(uri))
+        await d.store.logNumber(d.tracker(uri), 7, { date: '2026-10-18' })
+      },
+      want: { ...full, '2026-10-18': 7 },
+    },
+  }
+  for (const when of ['asked', 'read'])
+    for (const [what, { act, want, keeps }] of Object.entries(changes)) {
+      await whileProving(async ({ w, d, uri, artists, answer, done }) => {
+        plays(w.host, ['2026-10-18'], 1, () => 'Later')
+        const h = when === 'read' ? hold(w.host, PLAY, 'listed') : null
+        if (h) {
+          answer()
+          await h.reached
+        }
+        await act(d, uri)
+        if (h) h.release()
+        else answer()
+        await done()
+        const got = d.days(uri)
+        eq(hostDays(w.host, uri), got, `${what}, ${when}: on the host as on screen`)
+        if (keeps) eq({ ...got, '2026-10-18': 30 }, full, `${what}, ${when}: no day lost`)
+        else eq(got, want, `${what}, ${when}`)
+        eq([d.days(artists), hostDays(w.host, artists)], [news, news], `${what}, ${when}: the one beside it`)
+      })
+    }
+})
+
 check('an archived tracker isn’t synced, and catches up once it is back', async () => {
   const w = world({ records: { [TC.number]: { listens: connected({ connectedAt: '2026-10-15T08:00:00.000Z' }) } } })
   const uri = w.uri('number', 'listens')

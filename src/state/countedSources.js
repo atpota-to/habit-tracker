@@ -80,10 +80,12 @@ export const zoneHere = () => `${Intl.DateTimeFormat().resolvedOptions().timeZon
 /**
  * What counting a source for `tracker` is made of besides its records: the
  * whole connection, the precision, where its days are counted from, and the
- * days it holds now. Put into words before anything is waited for.
+ * days it holds now. Put into words before anything is waited for. Null for
+ * one that counts nothing, disconnected as its source was read.
  */
 export function trackerMark(tracker, entries) {
   const { connection, scale } = tracker.value
+  if (!connection) return null
   return deterministicRkey(
     JSON.stringify([
       COUNTED_AS,
