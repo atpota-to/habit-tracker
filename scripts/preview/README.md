@@ -1105,11 +1105,10 @@ builds it from `getFollows`), and Notifications, which names people
 |---|---|---|---|
 | D12 | 8 glasses, 30 days "Start any day · 1.2k joined" | "74 days left · 1.2k joined" | the lexicon: a challenge requires `startDate` and `endDate`, so a rolling "start any day" window has no record to say it; the fixture runs it 1 October to 31 December |
 | D12, DD5 | Read every day "17 of 18 days" | "10 of 18 days" | the base fixture: Alex reads on 10 of October's 18 days (`READING_DAYS_BEFORE` skips about a third of the days before this week; more reading days would move the 2870 XP that D16 and the checks pin) |
-| D16 | "23 days checked in · only you see this" | "24 days checked in" | `utils/youSettings.js`: the longest current streak across your check-ins (the morning's 24, where D16 drew the evening's 23); "only you see this" left out on purpose (one privacy sentence per screen, the Show my streak row says it) |
+| D16 | "23 days checked in · only you see this" | "24 days checked in" | `utils/youSettings.js`: the longest current streak across your check-ins (the morning's 24, where D16 drew the evening's 23); "only you see this" left out on purpose (the Show my streak row says who sees it, and its sheet that check-in records stay public) |
 | D16 | "12 badges" | "11 badges" | the badges this fixture earns (`BADGES` tested against the derived stats) |
 | D16 | "Check-in times · 07:00 · 20:30" | "Check-ins · 3" | `utils/youSettings.js`: the row counts the check-ins (spec §10.9) |
-| D16 | "Show my check-in streak · Only me" | "Show my streak on my profile · Off", with "Check-in records stay public." under it | `utils/youSettings.js` (D-10's words) |
-| D16 | "Who can like and reply · People you follow" | the same, with "For new trackers" under it | `utils/youSettings.js#ENGAGEMENT_SCOPE`: the default only reaches new trackers (docs/MODERATION.md §2) |
+| D16 | "Show my check-in streak · Only me" | "Show my streak on my profile · Off" | `utils/youSettings.js` (D-10's words; one line, as every settings row: spec §10.49) |
 | D16 | Settings ends at Your data | also Theme, Keyboard shortcuts, Notifications, All settings, Support the app, Invite friends, Sign out | `screens/you/You.jsx` (every settings row, data-map §6.12) |
 
 `--social` combines with everything else (`--spaces`, `--variant`, `--all`).

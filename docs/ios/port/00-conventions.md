@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-143; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-144; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -22,8 +22,8 @@ raised (2026-12-25; I-110, deleting an account, is settled), I-130 to
 I-134 those of 26, I-135 that of emoji and any colour (web D-37,
 2026-12-28), I-136 to I-140 those of the web's changes of 2026-12-31
 that the app doesn't carry, I-141 the widgets', I-142 that of the web's
-splash and I-143 that of a private space in the web's first run (both
-2027-01-01). The build proceeds on each open one's RECOMMENDED default
+splash, I-143 that of a private space in the web's first run and I-144 that
+of the badge beside your name (all three 2027-01-01). The build proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
 
@@ -366,6 +366,34 @@ Called as the app's ports are (no `inSpace`, no `space`, only the two
 words), each answers what it did, so the fixtures hold:
 `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed:
 the session was on Linux and compiled nothing.
+
+**One-line settings rows, a choice card with a title alone, and the badge
+beside your name (2027-01-01; web spec §10.49, §10.50).** Three changes the
+owner asked for from phone shots of the web. (1) A settings row is one
+line, its title and its value: `Who can like and reply` no longer reads
+`For new trackers` under its title, nor `Show my streak on my profile`
+`Check-in records stay public.`; `youSettings.js`'s `ENGAGEMENT_SCOPE` and
+`STREAK_HONESTY` are gone, and each sheet says it (`ENGAGEMENT_SHEET_WORDS`
+as the description, `STREAK_HONESTY_FULL` as the note, both as they were).
+Carried the same day (05's table and checks, 13 §11.2 and §11.3):
+`SettingsRows.Row` has no `subtitle`, `YouSettings.engagementScope` and
+`streakHonesty` are gone, and `SettingsRowsView` draws the title and the
+value. (2) A choice card in a row with a title and no description is 50 pt
+(`--row-h-min`) with its radio, title and badge centred, where it was 62 pt
+with 28 pt of nothing under the title (`ui/ChoiceCard.module.css`'s
+`.titleOnly`; New group's Who can join, a game's Who won, a sheet of bare
+words). Carried the same day (10's row layout): `ChoiceFace` takes
+`Size.rowHMin` and centres where `description == nil`. Neither needed a
+ruling: the two apps do the same. (3) On You, the badge you wear ends the
+name's last line as text, a no-break space and the badge held to the name's
+last word (`You.module.css`'s `.nameLine`, `.wornHold`), where it was a
+wrapping flex item that took a line of its own under a name that filled its
+lines. Not carried (I-144): `YouHead` still lays the name and the badge out
+in a `FlowLayout`. `export-trackerkit-data.mjs` was run and wrote nothing
+(no fixture holds the two lines). The Swift was edited on Linux: the
+package's `SettingsRowsTests` and `YouSettingsTests` pass there (48 tests),
+and the two app files (`ChoiceCard.swift`, `SettingsRowsView.swift`) were
+only parsed (`swiftc -frontend -parse`), not built, run or seen.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3465,6 +3493,9 @@ screen" at the end.
 **Raised by a private space in the web's first run (2027-01-01): I-143**,
 under "First run and From another app" at the end.
 
+**Raised by the badge beside your name on the web (2027-01-01): I-144**,
+under "You" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -4530,6 +4561,27 @@ under "First run and From another app" at the end.
   Mac: the app's launch is short (no code to fetch), so the wait it would
   fill is the session check alone. Touches 10, 11.
 
+**You** (the badge beside your name, web spec §10.49, 2027-01-01)
+
+- **I-144 The badge you wear, under a name that fills its lines.** On the
+  web the badge sat beside the name as a wrapping flex item, so under a name
+  that filled the column (two lines on a phone) it took a line of its own
+  between the name and the handle; since 2027-01-01 it is text with the
+  name, a no-break space and the badge kept with the name's last word, so
+  it ends the last line and wearing one moves nothing else. The app's
+  `YouHead` lays the name and the badge out in a `FlowLayout` (13 §13.2),
+  which has the same fault: a name as wide as its column leaves the badge
+  alone on the next line. Options: (a) left so; (b) the port: the badge
+  inside the name's text (an attachment after a no-break space in one
+  `Text`, drawn from `BadgeIcon` at the name's size, with the name still
+  the heading and the badge still read as `Wearing {On fire}`), or a layout
+  that places the badge after the name's last line's end; then the head
+  looked at with a one-line name, a two-line one and the largest text
+  sizes. **Default: (a)**, until it can be built and seen on a Mac: either
+  way of doing it changes how the head's first line is measured, which a
+  parse can't show; once it is, (b), so both heads hold the badge to the
+  name. Touches 13.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -4541,6 +4593,14 @@ under "First run and From another app" at the end.
 ---
 
 ## Review notes
+
+**One-line settings rows, a choice card with a title alone, and the badge
+beside your name (2027-01-01).** The front matter says what the web changed,
+what was carried (the rows and the card) and what wasn't (the badge). §8:
+I-144 new. 05, 10 and 13 were brought in line. `export-trackerkit-data.mjs`
+was run and wrote nothing. The package's two suites for the rows pass on
+Linux; the two app files were only parsed. The next free numbers are 311 for
+a ruling and 145 for an owner question.
 
 **A private space in the web's first run (2027-01-01).** The front matter
 says what the web changed and that none of it is carried. §8: I-143 new.
