@@ -360,6 +360,22 @@ await check('a host that isn’t answering: its own writers unread, every other 
   ok(w.took < 2500, `${w.took} ms`)
 })
 
+await check('…but one that answers for some and leaves others waiting costs those alone', async () => {
+  const { timeout } = AbortSignal
+  AbortSignal.timeout = (ms) => timeout.call(AbortSignal, Math.round(ms / 6)) // 8 s is 1.3
+  try {
+    const stuck = (url) => Number(url.searchParams.get('repo').slice('did:plc:big'.length)) % 5 === 1
+    const w = await large({ [BIG]: 40, [MID]: 20 }, { host: (at, url) => (at === BIG && stuck(url) ? 'silence' : null) })
+    eq([w.read.partial, w.unread], [true, [1, 6, 11, 16, 21, 26, 31, 36].map((n) => `did:plc:big${n}`)])
+    // And one that stops for good after a few is asked once more, not for each.
+    const dead = await large({ [BIG]: 40, [MID]: 20 }, { host: (at, _, n) => (at === BIG && n > 10 ? 'silence' : null) })
+    eq([dead.read.records.length, dead.unread.length], [31, 30])
+    ok(dead.asked.filter((a) => a.at === BIG).length <= 10 + 2 * 6, `asked ${dead.asked.filter((a) => a.at === BIG).length} times`)
+  } finally {
+    AbortSignal.timeout = timeout
+  }
+})
+
 await check('…nor do writers whose DIDs are at domains that don’t answer hold up those who were found', async () => {
   const silent = Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`https://w${i}.test`, 1]))
   const w = await large({ ...silent, [BIG]: 20, [MID]: 20 }, { until: Date.now() + 1500, did: (origin) => (silent[origin] ? `did:web:${new URL(origin).hostname}` : null), lookup: (did, signal) => (did.startsWith('did:web:') ? silence(signal) : null) })

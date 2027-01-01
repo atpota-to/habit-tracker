@@ -539,8 +539,8 @@ const restOf = ({ headers }) => Math.max(REST_MS, headers?.['retry-after'] || he
  * first, once for each DID; the directory is a host like any other, and so is
  * the domain of each did:web. Nothing more is sent to a host with requests it
  * has left waiting for QUIET_MS, and when all of them run out of time it isn't
- * answering: it is given up on, and the rest of its jobs fail there and then,
- * not after as long again.
+ * answering: it is given up on, the second time where it had answered before,
+ * and the rest of its jobs fail there and then, not after as long again.
  */
 function atTheirHosts(jobs, read, until = Infinity) {
   const results = new Array(jobs.length);
@@ -604,7 +604,10 @@ function atTheirHosts(jobs, read, until = Infinity) {
       else {
         failed(task.of, e);
         // It won't have us back in time, or nothing it was sent was answered.
-        if (e.status === 429 || (e.late && !q.out)) giveUp(q, e);
+        // One that has answered for others may be stuck on those alone: it is
+        // asked once more.
+        if (e.status === 429 || (e.late && !q.out && (!q.heard || q.again))) giveUp(q, e);
+        else if (e.late && !q.out) Object.assign(q, { heard: false, again: true });
       }
       next();
     };

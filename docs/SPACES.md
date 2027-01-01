@@ -177,11 +177,13 @@ It asks at most 28 things at once and 6 of any one host, the DID directory
 among them, in pages of 1,000 rows (100 where a host gives no more), and keeps
 which host a DID names for ten minutes, never that it couldn't be looked up. A
 host has 8 seconds for a collection and the whole read 25, of the 30 the
-function has, and one host holds nobody else up. One with nothing answered
-inside those 8 seconds isn't asked for the rest of its writers, and one that
-says it is asked too often (429) is left alone as long as it says, then asked
-by fewer at once, for 8 seconds at most; after that its writers are unread like
-any other's.
+function has, and one host holds nobody else up. One that leaves all it was sent
+unanswered for those 8 seconds isn't asked for the rest of its writers, or only
+once more when it had answered before. One that says it is asked too often (429)
+is left alone as long as it says and a second at least, then asked by fewer at
+once, for 8 seconds at most; after that its writers are unread like any other's.
+A `did:web` names its own domain, and those are asked after the reads of
+everybody already found.
 
 A writer's host is whatever their DID document says, so the backend asks only
 `https` hosts at public addresses, at the usual port, and follows no redirect
