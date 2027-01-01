@@ -37,7 +37,8 @@ import { holdCelebrations } from '../../state/celebrationStore.js'
 import { colorIdOf, emojiFor } from '../../utils/trackerGlyph.js'
 import { measuredFigure } from '../../utils/figures.js'
 import { formatFixed } from '../../utils/format.js'
-import { addDays, dayKey, hhmm } from '../../utils/checkin.js'
+import { addDays, dayKey } from '../../utils/checkin.js'
+import { clockTime } from '../../utils/timeOfDay.js'
 import { remindsHere } from '../../utils/homeModel.js'
 import {
   answerReading,
@@ -269,7 +270,7 @@ function NotAsking({ id, name, flow, titleId, onRetry, retryRef, again }) {
       const today = dayKey(new Date())
       const when = day === today ? '' : day === addDays(today, 1) ? ' tomorrow' : ` on ${weekdayName(day)}`
       const remind = remindsHere(flow.checkin, deviceSettingsFor(id), remindersLive) ? ' This device will remind you.' : ''
-      text = `It asks next at ${hhmm(at)}${when}.${remind}`
+      text = `It asks next at ${clockTime(at)}${when}.${remind}`
     }
     action = (
       <Button href={HOME_PATH} linkAs={Link}>

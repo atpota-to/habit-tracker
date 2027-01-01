@@ -81,6 +81,7 @@ import {
 // Framework-free and importable from Node (check-tokens.mjs does the same):
 // the harness seeds exactly the key the app reads.
 import { THEME_KEY } from '../../src/app/theme.js'
+import { TIME_FORMATS } from '../../src/utils/timeOfDay.js'
 // --social and the other run-wide flags (README.md): the fake AppView, the
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
@@ -416,6 +417,8 @@ Flags
                        preferences.units; signed out the device's language instead) |
                        device:metric | device:imperial (only the device's language, en-GB or en-US,
                        leaving the account's unset). The file name says -units-<s>
+  --time-format <f>    how times of day are written: 12h | 24h (the account's timeFormat, D-64;
+                       without it 12-hour, the app's default). The file name says -<f>
   --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter | appstore
                        | appstore-ending (cancelled, not over yet) | patreon | ended (ten days ago)
                        | anisota | granted (full access without paying, D-55) | anisota-ended
@@ -567,6 +570,7 @@ function parseArgs(argv) {
     referrals: 0,
     share: null,
     units: null, // --units: { system, device }
+    timeFormat: null, // --time-format
     stripe: null,
     limits: null,
     feedback: null,
@@ -695,6 +699,10 @@ function parseArgs(argv) {
       o.social = true // the count is an AppView read: only the fake one answers it
     } else if (a === '--share') o.share = parseShare(val())
     else if (a === '--units') o.units = parseUnits(val())
+    else if (a === '--time-format') {
+      o.timeFormat = val()
+      if (!TIME_FORMATS.includes(o.timeFormat)) throw new Error(`--time-format must be ${TIME_FORMATS.join(' | ')}`)
+    }
     else if (a === '--stripe') {
       o.stripe = val()
       if (!STRIPE_MODES.includes(o.stripe)) throw new Error(`--stripe must be ${STRIPE_MODES.join(' | ')}`)
@@ -1963,7 +1971,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, feedback: opts.feedback, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email }
+  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, access: opts.access, feedback: opts.feedback, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, timeFormat: opts.timeFormat, terms: opts.terms, email: opts.email }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial, baseFeedback)
   // --upload fixture:<name>: the sample built for this run's moment (and zone).
@@ -2073,7 +2081,7 @@ async function main() {
     // (private-fields; nothing else differs). `spacesMode` is the --spaces
     // word itself, for --variant areas: with either, the snapshot holds
     // Body's part; without the flag the variant changes nothing.
-    const fixture = buildFixture(PREVIEW_DID, now, { theme, variant: scenario.variant, units: opts.units && !opts.units.device ? opts.units.system : undefined, spaces: !scenario.spacesOff, spacesMode: scenario.spaces ? 'on' : scenario.spacesOff ? 'off' : undefined })
+    const fixture = buildFixture(PREVIEW_DID, now, { theme, variant: scenario.variant, units: opts.units && !opts.units.device ? opts.units.system : undefined, timeFormat: opts.timeFormat, spaces: !scenario.spacesOff, spacesMode: scenario.spaces ? 'on' : scenario.spacesOff ? 'off' : undefined })
     // --share: one tracker posts as you log, and posting isn't paused (before
     // the repo, the snapshot and the social fixture read the records). A
     // fixture with no trackers (--all's first-run row) is left as it is; the

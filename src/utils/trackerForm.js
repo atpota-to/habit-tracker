@@ -78,6 +78,7 @@ import { formatFixed, formatNum } from './format.js'
 import { fromStored, toStored } from './scale.js'
 import { labelOf } from './labels.js'
 import { isoToDate } from './dates.js'
+import { clockSpan, clockTime } from './timeOfDay.js'
 import { unitFor } from './connection.js'
 import { connectionBlocker, recordsWords, sourceOf } from './connectionForm.js'
 import { NUMERIC_FIELD_TYPES, fieldsToRows, inferRollupDimension, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
@@ -2705,7 +2706,7 @@ export function draftChanged(initial, draft) {
 const TIMES_WORD = { 1: 'Once', 2: 'Twice' }
 
 /**
- * When a check-in asks, as the row beside it says it (D10 "20:30"): this
+ * When a check-in asks, as the row beside it says it ("8:30 PM"): this
  * device's times for a `times` check-in, its window for a `random` one, the
  * count for a `count` one ("Twice a week"), "When you start it" for
  * `anytime`. Times live on the device (D-1), so a second device that has
@@ -2720,10 +2721,10 @@ export function checkinWhen(checkin, device = {}) {
   const count = Math.max(1, Math.trunc(Number(sc.count) || 1))
   const howMany = `${TIMES_WORD[count] || `${count} times`}`
   if (checkin?.paused) return 'Paused'
-  if (kind === 'times') return (device.times || []).length ? device.times.join(' · ') : 'Times not set here'
+  if (kind === 'times') return (device.times || []).length ? device.times.map((t) => clockTime(t)).join(' · ') : 'Times not set here'
   if (kind === 'random') {
-    const w = device.window
-    return w?.from && w?.to ? `${howMany} between ${w.from} and ${w.to}` : `${howMany} a day`
+    const { from, to } = clockSpan(device.window?.from, device.window?.to)
+    return from && to ? `${howMany} between ${from} and ${to}` : `${howMany} a day`
   }
   if (kind === 'count') return `${howMany} a ${sc.period === 'week' ? 'week' : 'day'}`
   return 'When you start it'

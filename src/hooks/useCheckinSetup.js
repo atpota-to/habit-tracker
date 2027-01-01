@@ -32,6 +32,7 @@ import { ensurePersonalSpace, useSpaces } from '../state/spaceStore.js'
 import { deviceSettingsFor, setCheckinDevice, useCheckinDevice } from '../state/checkinDevice.js'
 import { useOnline } from '../state/syncStore.js'
 import { usePersonalKeeps } from './usePersonalKeeps.js'
+import { useReader } from './useReader.js'
 import {
   MAX_CHECKINS,
   deviceFromDraft,
@@ -98,9 +99,11 @@ export function useCheckinSetup(id) {
   const moveNote = privateMoveNote(draft, checkin, byUri, hasPast)
   const others = useMemo(() => list.filter((c) => c.id !== checkin?.id).map((c) => c.name), [list, checkin])
   const nameHint = suggestName(others, draft?.kind === 'times' ? draft.times?.[0] : suggest)
+  // An error can hold a time ("Add a time, like 8:30 PM.").
+  const reader = useReader()
   const errors = useMemo(
     () => (showErrors && draft ? validateDraft(draft, { asked: counts.asked, missing: counts.missing, nameHint }) : {}),
-    [showErrors, draft, counts, nameHint],
+    [showErrors, draft, counts, nameHint, reader],
   )
 
   const update = useCallback((patch) => {

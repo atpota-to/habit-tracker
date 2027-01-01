@@ -11,8 +11,9 @@
 //
 // A screen whose chunk failed to load right after a deploy can't come back
 // by itself: the new service worker dropped the old chunk from its precache,
-// and the old URL is now a 404 (vercel.json keeps /assets/ out of the rule
-// that answers every other address with the app's HTML). So when a new build is
+// and the old URL is a 404 once the build is two days gone
+// (scripts/keep-files.mjs; vercel.json keeps /assets/ out of the rule that
+// answers every other address with the app's HTML). So when a new build is
 // waiting (versionService) or the import failed while online, the page
 // reloads at once, at most once per address in 30 seconds so a chunk that is
 // really missing can't loop. A file that only failed once never gets this

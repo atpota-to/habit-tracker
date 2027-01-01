@@ -1,6 +1,6 @@
 {
   "generator": "ios/Tools/export-trackerkit-data.mjs",
-  "source": "scripts/check-workout-import.mjs lines 64–161 (copied verbatim to ios/Tools/workout-import-fixture.mjs): its files, and its read (routeParse.worker.js#previewFile) for each sport and routes setting; filesFor is the first three of each",
+  "source": "scripts/check-workout-import.mjs lines 69–166 (copied verbatim to ios/Tools/workout-import-fixture.mjs): its files, and its read (routeParse.worker.js#previewFile) for each sport and routes setting; filesFor is the first three of each",
   "zone": "Europe/London",
   "now": "2026-10-17T18:00:00.000Z",
   "files": {

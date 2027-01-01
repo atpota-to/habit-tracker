@@ -6,12 +6,12 @@
 // - Your own entries name the check-in occurrence that asked for them
 //   (`occurrenceIndex` over your `app.ethogram.checkin` records: the
 //   answered trackers that day, and the exact entry URIs list, time and
-//   dataset answers carry, D-19), so a card reads "Evening check-in · 20:12".
+//   dataset answers carry, D-19), so a card reads "Evening check-in · 8:12 PM".
 //   Anyone else's do too, from their own records (hooks/useFriendsOccurrences).
 // - What no check-in asked for is grouped by time, one card per sitting
 //   (D-59): a person's entries on one day, each within 15 minutes of the one
 //   before it. Something logged later is a card of its own, with its own like
-//   and replies. A card from a single tracker reads "Run · 20:12", otherwise
+//   and replies. A card from a single tracker reads "Run · 8:12 PM", otherwise
 //   just the time.
 //
 // What a person's trackers counted by themselves in a day is a card of its own
@@ -29,7 +29,7 @@
 // "Meditate"), each note attached to its tracker ("On Run · Canal loop"),
 // never a score ("3 of 4"). A recorded miss on a yes/no tracker (a 0) is not
 // shown: a friend's card lists what they did. A tracker logged more than once
-// in a sitting has a line for each log, with its time ("On Reading 14:01 ·
+// in a sitting has a line for each log, with its time ("On Reading 2:01 PM ·
 // 25m · Light Bringer"), under one chip: their total where they add up
 // ("Reading 45m"), else its name (D-59).
 //
@@ -79,6 +79,7 @@ import { isSpaceUri } from './spaceUri.js'
 import { broadcastFields, fieldOnBroadcast } from './fieldPrivacy.js'
 import { isWorkout, routeLabel, rowFigure, rowReading } from './workout.js'
 import { countedAt, dayEnd, isDayOnly, routeDayWords } from './dates.js'
+import { clockTime } from './timeOfDay.js'
 import { canEngage, engagementBlockedReason, FOLLOWS_UNKNOWN, likeCountWithLocal, needsOwnerEdge, needsViewerEdge } from './engagement.js'
 
 /** A sitting ends once a person has logged nothing for this long (minutes). */
@@ -91,7 +92,6 @@ const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 const pad2 = (n) => String(n).padStart(2, '0')
-const hhmm = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 const dayOf = (ms) => {
   const d = new Date(ms)
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
@@ -119,13 +119,12 @@ export function itemTime(item) {
 }
 
 /**
- * "20:12" today, "Yesterday 20:12", "Sat 20:12" within the week, else
- * "12 Oct 20:12" (with the year when it differs). Times are 24-hour, as the
- * artboards draw them (spec §7).
+ * "8:12 PM" today, "Yesterday 8:12 PM", "Sat 8:12 PM" within the week, else
+ * "12 Oct 8:12 PM" (with the year when it differs).
  */
 export function whenWords(ms, now = new Date()) {
   if (!Number.isFinite(ms)) return ''
-  return [dayBefore(ms, now), hhmm(new Date(ms))].filter(Boolean).join(' ')
+  return [dayBefore(ms, now), clockTime(new Date(ms))].filter(Boolean).join(' ')
 }
 
 // The day of `ms` as whenWords says it: '' today, "Yesterday", "Sat", "12 Oct".
@@ -614,7 +613,7 @@ export function cardRoute(card, now = new Date()) {
 /**
  * What a card prints: `{ meta, chips: [{ id, text, color }], notes: [{ id,
  * tracker, color, text }], shown, route? }`. `meta` is "Evening check-in ·
- * 20:12", "Run · 20:12" (one tracker) or "20:12"; "Songs · Yesterday"
+ * 8:12 PM", "Run · 8:12 PM" (one tracker) or "8:12 PM"; "Songs · Yesterday"
  * for automatic figures whose day was over when they were last counted. Chips
  * are in the order things were logged, one per tracker; `shown` is false when
  * nothing on the card is worth showing (only recorded misses). `route`
@@ -622,7 +621,7 @@ export function cardRoute(card, now = new Date()) {
  *
  * `notes` are what was written, each on its tracker. A tracker logged more
  * than once has a line for every log, written on or not: when it was, its
- * reading, its note ("14:01 · 25m · Light Bringer"), and its chip then says
+ * reading, its note ("2:01 PM · 25m · Light Bringer"), and its chip then says
  * their total (time) or only its name. The times are left out where they would
  * all read the same (a workout's rows, answered together).
  */
@@ -640,7 +639,7 @@ export function cardWords(card, now = new Date()) {
       byTracker.set(key, chip)
       chips.push(chip)
     }
-    const log = { it, chip, reading, time: isDayOnly(it) ? '' : hhmm(new Date(itemTime(it))) }
+    const log = { it, chip, reading, time: isDayOnly(it) ? '' : clockTime(itemTime(it)) }
     chip.logs.push(log)
     logs.push(log)
   }
@@ -706,7 +705,7 @@ function logOf(it) {
  *   { id, item, trackerUri, substrate, name, color, when, figure,
  *     lines: [{ id, head, text }], route?, others, record }
  *
- * - `when`: "Evening check-in · 20:12", else the time alone: the sheet's title
+ * - `when`: "Evening check-in · 8:12 PM", else the time alone: the sheet's title
  *   says the tracker, as the card's line does where it has only one.
  * - `figure`: "8.4 km", "Done"; sessions' total where there are several; ''
  *   where nothing adds up (notes, a form's rows, several logs of a number).
@@ -727,7 +726,7 @@ export function cardLog(card, id, now = new Date()) {
   const shown = card.items.filter((i) => itemReading(i) !== null)
   const item = shown.find((i) => idOfItem(i) === chip)
   const items = shown.filter((i) => chipKey(i) === chipKey(item))
-  const logs = items.map((it) => ({ id: idOfItem(it), ...logOf(it), time: isDayOnly(it) ? '' : hhmm(new Date(itemTime(it))) }))
+  const logs = items.map((it) => ({ id: idOfItem(it), ...logOf(it), time: isDayOnly(it) ? '' : clockTime(itemTime(it)) }))
   const several = logs.length > 1
   const timed = new Set(logs.map((l) => l.time).filter(Boolean)).size > 1
   const total = item.substrate === 'time' ? formatDurationPadded(items.reduce((n, i) => n + (Number(i.value) || 0), 0)) : ''

@@ -950,7 +950,7 @@ group('notifications · pinned', () => {
   ok(same(targetFor(rowsN[2]), { kind: 'profile', did: MIRA, handle: 'mira.test' }) && targetFor(rowsN[9]) === null, 'a follow leads to the person')
   ok(same(targetFor(rowsN[0]), { kind: 'challenge', uri: CH }) && same(targetFor(rowsN[3]), { kind: 'activity', uri: ENTRY }) && same(targetFor(rowsN[6]), { kind: 'record', uri: run.uri }), 'records lead to their pages')
   ok(targetFor(rowsN[7]) === null && targetFor(null) === null, 'a row without a subject leads nowhere')
-  ok(clockFor(rowsN[0]) === '09:00' && clockFor(rowsN[8]) === '', 'clockFor')
+  ok(clockFor(rowsN[0]) === '9:00\u00a0AM' && clockFor(rowsN[8]) === '', 'clockFor')
   ok(notificationTime(rowsN[4]) === Date.parse(at(15, 10, 0)), 'created_at when not indexed')
   const days = groupByDay(rowsN, NOW)
   ok(same(days.map((d) => d.key), ['2026-10-18', '2026-10-17', '2026-10-15', '2026-10-12', 'unknown']), `newest day first, the unreadable last ${show(days.map((d) => d.key))}`)

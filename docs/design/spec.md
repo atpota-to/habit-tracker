@@ -672,7 +672,7 @@ artboard.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
   20:12" (what someone's trackers counted by themselves in a day is a card of
   its own, "Songs · 16:57", when it was last counted; one counted to its end
-  after its day was over says the day alone, "Songs · Yesterday", §10.74), the
+  after its day was over says the day alone, "Songs · Yesterday", §10.75), the
   logged items as chips on their tints (only what was logged, only
   what is public), each note attached to its tracker ("On Run · Canal loop"),
   like (`aria-pressed`) and reply counts. What no check-in asked for is a card
@@ -2963,8 +2963,10 @@ Just you).
   data is shown ("Mood is off your profile. The rest is public.").
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
 - Units after values ("5.9 km"); durations as "1h 06m"; figures, times and
-  dates follow the user's locale: "5,9 km" in German (the artboards show
-  24-hour en-GB). The figures of a post (a log's, a check-in's, a shared
+  dates follow the user's locale: "5,9 km" in German. A time of day goes by
+  the Time format setting instead (D-64, §10.74): "4:47 PM" until the account
+  picks 24-hour, in the device's time zone (the artboards show 24-hour en-GB).
+  The figures of a post (a log's, a check-in's, a shared
   chart's), written once for others, are in American English; a pace and a
   moving time are in 0 to 9, as every clock is.
 - Two days inside one month say the month once, on the side the reader's
@@ -3553,7 +3555,7 @@ accessibility, product and privacy, a first-time user) led to:
     when replayed (Settings' Replay first run, Trackers' Show me ideas).
 15. **Settings' rows beyond D16.** They were on You too until D-63 and are on
     Settings alone since. Settings adds rows D16 doesn't draw: Private spaces,
-    Theme, Units, Keyboard shortcuts (§10.8),
+    Theme, Units, Time format (§10.74), Keyboard shortcuts (§10.8),
     Notifications, Support the app (a supporter's row; for everyone else it
     is the Support card over the rows, §10.52),
     You were invited (while an invite waits), Invite friends and Sign out.
@@ -5147,7 +5149,28 @@ accessibility, product and privacy, a first-time user) led to:
     - **The loading shapes are the Trackers tab's** whichever tab the address
       names, as a profile's are.
     - **Not in the iOS app** (iOS spec 00, I-166), which still draws D16.
-74. **When an automatic figure was** (the owner, 2027-01-01, with two phone
+74. **Times of day, 12-hour or 24-hour** (D-64, the owner, 2027-01-01, with a
+    phone shot of Notifications). Every artboard draws 24-hour times, and
+    every screen did. Now:
+    - **"4:47 PM" until the account picks**, and "16:47" after. AM and PM are
+      capitals, held to the figure by a space that doesn't break, and the
+      minutes are always written. Times said together say the half of the day
+      once: "5:30 to 6:07 PM".
+    - **Time format** is a row under Units in Settings, and works
+      as Theme does: "Time format · 12-hour" opens a sheet with 12-hour
+      ("8:30 PM") and 24-hour ("20:30"), and a choice applies at once.
+      Opening and closing it writes nothing.
+    - **The time zone is the device's**, as before; there is no row for it.
+    - **Where a time is short of room** it takes the line it had. On desktop
+      Home a friend's line gives up a few more letters to the longer time.
+    What it leaves open:
+    - **The fields that take a time** (a check-in's times, a past session's
+      start and stop) are the browser's own and follow the device, so they can
+      read differently from the words beside them.
+    - **The chosen format isn't known before the account is**: signed out, the
+      public pages read 12-hour for everyone.
+    - **The iOS app** prints 24-hour still (iOS spec 00, I-163).
+75. **When an automatic figure was** (the owner, 2027-01-01, with two phone
     shots of Friends: "some peoples' activity is coming in without a
     timestamp? and the order of items in the feed is off maybe?"). A tracker
     that counts itself keeps one entry a day, stamped with its day alone

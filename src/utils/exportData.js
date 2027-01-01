@@ -42,7 +42,8 @@ function csvCell(v) {
 }
 
 // Local wall-clock time (HH:MM:SS) from an ISO timestamp, matching the date
-// column (a local civil date) and every timestamp shown in the app.
+// column (a local civil date). Always 24-hour, whatever the app shows times in
+// (utils/timeOfDay.js): a file is read by other programs.
 const localTime = (iso) => (iso ? new Date(iso).toTimeString().slice(0, 8) : '')
 
 // A measured figure in the exporter's unit (D-25), float noise stripped but

@@ -35,7 +35,7 @@
 // once, here.
 //
 // Every card names the check-in it was answered in ("Evening check-in ·
-// 20:12"): yours from the store, anyone else's off their PDS
+// 8:12 PM"): yours from the store, anyone else's off their PDS
 // (hooks/useFriendsFeed). Until a scope's first read comes back the feed
 // shows its loading state, never your own cards alone as if they were all
 // there is.

@@ -6,7 +6,8 @@
 // changing scripts/ (C-149 and C-178 in docs/ios/port/00-conventions.md §7;
 // 05 §4.2 step 0; 09 §5.6.1).
 //
-// One block, byte for byte the script's lines 64–161 at web 2ac5180, between
+// One block, byte for byte the script's lines 69–166 (64–161 at web 2ac5180,
+// until web D-64 pinned the script's times above it), between
 // the BEGIN and END markers: `const EARTH = 6371008.8` to the end of
 // `filesFor()` (then a blank line and `// Every time a point carried`): dest,
 // isoOf, DOOR, loop, gpxText, RUN_T0, RUN_TRACK, RUN_GPX, FIT_T0, at,
