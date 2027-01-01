@@ -630,6 +630,7 @@ export function flagSuffix(sc = {}) {
     sc.terms && `terms-${sc.terms}`,
     sc.email && `email-${sc.email}`,
     sc.bskyProfile && 'bsky-profile',
+    sc.pictures && 'pictures',
     sc.offline && 'offline',
     sc.updating && (sc.updating === 'reload' ? 'updating-reload' : 'updating'),
     load,
@@ -807,6 +808,7 @@ export function describeWrite(route, { http, xrpc, postData }) {
   if (route === '/oauth/proxy' && xrpc) {
     if (/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc) || /^com\.atproto\.(space\.(createSpace|updateSpace|deleteSpace)|memberspace\.(putMembers|removeMembers))$/.test(xrpc)) {
       const where = [body.space, body.collection && `${body.collection}/${body.rkey || '(new)'}`].filter(Boolean).join(' ')
+      if (Array.isArray(body.writes)) return clip(`${xrpc} ${body.writes.map((w) => `${String(w?.$type).split('#')[1]} ${w?.collection}/${w?.rkey}`).join(', ')}`)
       const keys = keyFields(body.record)
       return `${xrpc} ${where}${keys.length ? ` [${keys.join(' ')}]` : ''}${body.record ? ` ${clip(JSON.stringify(body.record))}` : ''}`
     }

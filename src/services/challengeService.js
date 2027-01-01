@@ -18,10 +18,15 @@
 //
 //   loadChallengeStandings(uri, { … })   → { rows, of, place, answered, failed }
 //   countChallengePeople(uri)            → { count, answered, failed }
+//   beginChallengeReads(uri, viewerDid)  those two, and who is on the board,
+//                                        begun from a page's address while
+//                                        its record is read (headStart.js)
 //   loadOpenChallenges({ … })            → { items, answered, failed }
 //   firstFollowedIn(uri, dids)           → did | null
 
 import { supabase } from './supabase.js'
+import { getProfiles } from './bskyService.js'
+import { headStart } from '../utils/headStart.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
 import { CHALLENGE_SUBSTRATES } from '../utils/challenge.js'
 
@@ -104,6 +109,31 @@ export async function countChallengePeople(uri) {
   } catch {
     return { count: null, answered: false, failed: true }
   }
+}
+
+/** The names a challenge's two reads are begun and picked up under. */
+export const standingsKey = (uri, { viewerDid = null, least = false } = {}) => `standings ${uri} ${viewerDid || ''} ${least ? 'least' : 'most'}`
+export const peopleKey = (uri) => `people ${uri}`
+
+/**
+ * Ask for a public challenge's board and how many are in it, for the page that
+ * will draw them (hooks/useChallengeStandings, useChallengePeople). Nothing for
+ * one in a space. Returns what lets go of both. The address doesn't say which
+ * way the board ranks, so it is asked the usual way, the highest first; the
+ * page of one that ranks the lowest first asks for itself.
+ */
+export function beginChallengeReads(uri, viewerDid = null) {
+  if (dark(uri)) return () => {}
+  const ends = [
+    headStart(standingsKey(uri, { viewerDid }), async () => {
+      const res = await loadChallengeStandings(uri, { viewerDid })
+      // Who they are is remembered (bskyService.js), so the board finds them there.
+      if (res.rows.length) getProfiles(res.rows.map((r) => r.participant_did))
+      return res
+    }),
+    headStart(peopleKey(uri), () => countChallengePeople(uri)),
+  ]
+  return () => ends.forEach((end) => end())
 }
 
 /**

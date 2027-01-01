@@ -33,25 +33,31 @@ function postForm(action, fields) {
   form.submit()
 }
 
+// The token those forms carry. The page leaves for whatever answers them, so a
+// launch still asking about its session is heard out first, and one that has
+// ended goes nowhere.
+async function tokenForForm(oauthClient) {
+  await oauthClient?.settled?.()
+  const token = oauthClient?.signInReason === 'expired' ? null : oauthClient?.sessionToken
+  if (!token) throw new Error('Not signed in.')
+  return token
+}
+
 // Begin a supporter subscription. `plan` is a plan name the backend maps to a
 // Stripe price ("monthly" | "yearly"). Redirects to Stripe Checkout. The
 // session token goes in a form field (a form POST can't set an Authorization
 // header): the backend takes the account from the session, never from the
 // form.
-export function startCheckout(oauthClient, plan) {
+export async function startCheckout(oauthClient, plan) {
   if (!BACKEND_URL) throw new Error('Support is not configured (VITE_BACKEND_URL).')
-  const token = oauthClient?.sessionToken
-  if (!token) throw new Error('Not signed in.')
-  postForm(`${BACKEND_URL}/api/stripe/create-checkout-session`, { plan, session_token: token })
+  postForm(`${BACKEND_URL}/api/stripe/create-checkout-session`, { plan, session_token: await tokenForForm(oauthClient) })
 }
 
 // Open the Stripe billing portal to manage/cancel support. The session token
 // goes in a form field (a form POST can't set an Authorization header).
-export function openBillingPortal(oauthClient) {
+export async function openBillingPortal(oauthClient) {
   if (!BACKEND_URL) throw new Error('Support is not configured (VITE_BACKEND_URL).')
-  const token = oauthClient?.sessionToken
-  if (!token) throw new Error('Not signed in.')
-  postForm(`${BACKEND_URL}/api/stripe/create-portal-session`, { session_token: token })
+  postForm(`${BACKEND_URL}/api/stripe/create-portal-session`, { session_token: await tokenForForm(oauthClient) })
 }
 
 // Read the signed-in user's support info. Returns
@@ -74,6 +80,7 @@ export function openBillingPortal(oauthClient) {
 // none (an older one, Stripe not set up, a failed read): the Support sheet
 // then says that Checkout shows the price.
 export async function fetchSupportInfo(oauthClient) {
+  await oauthClient?.settled?.() // a launch may still be asking about the session
   const token = oauthClient?.sessionToken
   const unknown = { ok: false, supporter: null, stripeConfigured: null, billing: null, limits: null, prices: null }
   if (!BACKEND_URL || !token) return unknown

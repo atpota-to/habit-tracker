@@ -3,7 +3,8 @@
 // record and entry, and `trackerapp_challenge_leaderboard` (sql/020) sums
 // each participant's entries inside the window and counts the days logged.
 // The read is services/challengeService.js#loadChallengeStandings, which
-// owns the dark state; names come from Bluesky.
+// owns the dark state, and which a challenge's page begins with its record
+// (`beginChallengeReads`); names come from Bluesky.
 //
 //   const { rows, of, place, configured, loading, measure, answered, failed, retry } = useChallengeStandings(challenge, { enabled, blocked, myDid })
 //   rows: [{ did, handle, name, current }]   current is a real number (km, days, entries);
@@ -29,10 +30,11 @@
 // challenge in a space never reaches the AppView (it is off the firehose):
 // pass `enabled: false` and use hooks/useSpaceLeaderboard instead. Never throws.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { challengeReadsConfigured, loadChallengeStandings } from '../services/challengeService.js'
+import { challengeReadsConfigured, loadChallengeStandings, standingsKey } from '../services/challengeService.js'
 import { getProfiles } from '../services/bskyService.js'
 import { fromStored } from '../utils/scale.js'
 import { recordScale } from '../utils/figures.js'
+import { pickUp } from '../utils/headStart.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
 import { boardMeasure, rankOrder } from '../utils/groups.js'
 import { useOnline } from '../state/syncStore.js'
@@ -75,7 +77,9 @@ export function useChallengeStandings(challenge, { enabled = true, blocked = nul
     let alive = true
     setState((s) => ({ ...s, loading: true }))
     ;(async () => {
-      const res = await loadChallengeStandings(uri, { viewerDid: myDid, least: rankOrder(v) === 'asc' })
+      const how = { viewerDid: myDid, least: rankOrder(v) === 'asc' }
+      const read = () => loadChallengeStandings(uri, how)
+      const res = await (nonce ? read() : pickUp(standingsKey(uri, how), read))
       if (!alive) return
       if (!res.answered || !res.rows.length) {
         setState({ ...NONE, loading: false, answered: res.answered, failed: res.failed })

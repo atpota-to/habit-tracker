@@ -175,7 +175,7 @@ scheme forces no consent page here, as it does at the main sign-in.
 | --- | --- |
 | See their groups | `com.atproto.space.listSpaces` with `spaceType=org.atgrp.members`: a group whose members space holds their repo (their confirmation) |
 | See invites | their inbox, `at:space/<them>/org.atgrp.inbox/self`, a memberspace with `publicWrite` (any group may write, only they read), made once at sign-in; the invites are records in each group's repo there, read with a credential for their own space |
-| Open a group | by handle or DID (Join a group, or a link): its `about` and `config` from the meta space, its roster from the members space |
+| Open a group | by handle or DID (Join a group, or a link): its `about` and `config` from the meta space, its roster from the members space (what the group wrote, and each member's confirmation from their own host) |
 | Join | `org.atgrp.requestJoin`, with an invite's URI when there is one. Admitted: the app writes the confirmation at once. Waiting: noted on this device, and checked again with group-host's `getJoinRequest` when the page opens |
 | Withdraw a request | `org.atgrp.cancelJoinRequest` |
 | Confirm | a membership the group wrote without a confirmation (let in by an admin) shows Confirm |
@@ -216,6 +216,12 @@ they were. One more save landing between the read and the write would still win.
 A person turns down an invite with Turn down: group-host's
 `org.atgrp.internal.declineInvite` where the host has it, and this device
 remembers either way, so the invite stays gone.
+
+At launch the app reads each group's own repo and the person's own
+confirmation, two hosts for each group whatever its size. The other members'
+confirmations are on as many hosts as the group has members on, so they are
+read when Groups or the group's page shows them, and until then the app says
+of nobody that they haven't confirmed.
 
 ## Host-specific, not the spec
 

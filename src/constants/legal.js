@@ -16,7 +16,7 @@
 
 // The date the pages take effect, printed at the top of Privacy and Terms:
 // the day they went live. Move it on with every change to their words.
-export const POLICY_DATE = 'January 1, 2027'
+export const POLICY_DATE = 'January 2, 2027'
 
 // Which terms an account is asked to accept (D-40): the app asks once, and
 // the server keeps the version and POLICY_DATE with the acceptance
@@ -108,6 +108,7 @@ export const PRIVACY = [
   ['h', 'On your device'],
   ['p', 'The app keeps a copy of your data, your session token and changes waiting to sync in your browser’s storage, so it opens quickly and works offline. It also remembers whether you support {app}. Signing out removes the session token. Deleting your {app} data clears that account from the device you do it on, and from your other devices the next time they connect while signed in. On a device you’ve signed out of, forget the account in Accounts. Clearing your browser’s data for {app} removes the rest.'],
   ['p', '**Accounts on this device.** The browser also lists the accounts you’ve signed in with on it (each one’s handle, name and picture, all public, and when it was last used there), so you can switch between them or sign back in with one press. An account you sign out of stays listed until you forget it in Accounts.'],
+  ['p', '**Pictures.** In a browser, the app also keeps public pictures it has shown there, such as photos, covers and profile pictures, for up to 30 days, so they open quickly and offline. They’re cleared when an account on that browser signs out, is forgotten or is deleted. A picture its owner has since deleted can stay on a device that showed it until then.'],
   ['p', '**Check-in times stay on your device.** Your check-in setup and each check-in are public records, but the clock times, any random window and “later” stay on the device you set them on, and in any backup of an iPhone or iPad, unless you turn on reminders in a browser (see What our server keeps).'],
   ['p', '**On iPhone and iPad,** the app keeps all this in its own storage on the device, and a session token for each account in the device’s Keychain. Signing out removes that account’s token and the device’s copy of its data, except changes that haven’t synced yet and a few small notes, such as which milestones were posted to Bluesky. The account stays listed until you forget it in Accounts. Deleting the app removes what’s left, but the device may keep a session token in its Keychain, so sign out first.'],
   ['p', 'What the app reads from Apple Health is kept on that device alone, never in iCloud or a device backup, unless you copy it into your account. Signing out removes it for that account, except copies waiting to sync and, while another account on the device uses Apple Health, a list of what was saved there, without the figures.'],
@@ -126,7 +127,7 @@ export const PRIVACY = [
     '**Apple Health** on your iPhone or iPad, only if you link a tracker to it (see Apple Health). Apple’s privacy policy covers what it keeps.',
     '**Your browser’s push service** (Google, Apple or Mozilla, depending on your browser) delivers reminders, only if you turn them on. The message is encrypted for your browser.',
     '**Group hosts:** if you join, start or run an Atmosphere Group, our server passes what you do there to that group’s host. For a group at groups.ethogram.app, that host is ours.',
-    '**Bluesky’s public services, the PLC directory and Google Public DNS:** the app looks up profiles and checks handles through these, which means they can see your IP address when it does.',
+    '**Bluesky’s public services, the PLC directory and Google Public DNS:** the app looks up profiles and checks handles through these, and loads from Bluesky’s the profile pictures and, where Bluesky hosts the account, small copies of the covers of its books and films, which means they can see your IP address when it does.',
     '**Bluesky posts:** when you share something to Bluesky, it becomes a public Bluesky post in your account.',
     '**Bookhive and Wikidata:** when you look for a book or a film, the words you type go to Bookhive’s or Wikidata’s search, and a book’s cover is loaded from where Bookhive keeps it (such as Goodreads’ image servers), which means they can see your IP address when it does.',
   ]],

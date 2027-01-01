@@ -8,6 +8,9 @@
 // (app/gate.js) asks only on what this launch's own session check said, so
 // an unknown (offline, a backend with nowhere to keep acceptances, a failed
 // read) never holds anyone, and nothing comes up over a page already drawn.
+// A launch that opened on the saved session (hooks/useAuth.js#opensAhead) has
+// its page up when the answer comes, so terms due after all are asked for at
+// the next launch.
 //
 // The email. Where the backend asks for it (ENABLE_EMAIL), the account's
 // host is asked at sign-in to let the app read the account's address, and

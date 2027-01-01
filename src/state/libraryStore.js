@@ -6,7 +6,8 @@
 //
 //   useLibrary(id)            { status, records, capped, error, loadedAt, refreshing } for 'books' or 'films'
 //   loadLibrary(id, opts)     read it (again with { force: true }); counts every tracker of it after
-//   saveLibrary(id, ops)      run a plan (utils/library.js), show what it wrote, then read again and count
+//   saveLibrary(id, ops)      run a plan (utils/library.js), show what it wrote and count,
+//                             then read again behind it
 //
 // A failed read is never read as none (architecture rule 9): `status` is
 // 'error' (or 'offline') with no records, and the page says so with Try again.
@@ -15,6 +16,7 @@ import { LIBRARIES, libraryOf, withWritten } from '../utils/library.js'
 import { listCollections, runOps } from '../services/libraryService.js'
 import { useOnline } from './syncStore.js'
 import { getTrackerState, networkAccount, syncLibraryCount } from './trackerStore.js'
+import { mayWrite } from './deletionStore.js'
 import { isReadOnly } from '../utils/limits.js'
 
 const listeners = new Set()
@@ -45,15 +47,16 @@ function entryFor(id) {
 }
 
 // Count every tracker of this library (not read only, never in a space) from
-// the records just read.
-function countAll(id, records, capped) {
+// the records just read (`began`: when that read did), or from those held with
+// what a save wrote laid over them (`was`: as they were before it).
+function countAll(id, records, capped, { was = null, began } = {}) {
   const lib = LIBRARIES[id]
   const counted = records?.[lib.collection]
   if (!counted) return
   const trackers = getTrackerState().trackers || []
   for (const t of trackers) {
     if (t.space || isReadOnly(t) || libraryOf(t) !== id) continue
-    syncLibraryCount(t, counted, { capped })
+    syncLibraryCount(t, counted, { capped, was: was && (was[lib.collection] || []), began })
   }
 }
 
@@ -78,6 +81,7 @@ export function loadLibrary(id, { force = false } = {}) {
   }
   setEntry(key, { status: cur?.records ? 'ready' : 'loading', refreshing: true, error: null })
   const read = {}
+  const began = Date.now()
   const current = () => inflight.get(key) === read && networkAccount()?.did === acct.did
   const overtaken = () => {
     const newest = inflight.get(key)
@@ -93,7 +97,7 @@ export function loadLibrary(id, { force = false } = {}) {
         capped = capped || !!byCollection[c]?.capped
       }
       setEntry(key, { status: 'ready', records, capped, error: null, loadedAt: Date.now(), refreshing: false })
-      countAll(id, records, capped)
+      countAll(id, records, capped, { began })
       return state[key]
     })
     .catch((error) => {
@@ -110,24 +114,40 @@ export function loadLibrary(id, { force = false } = {}) {
 }
 
 /**
- * Run a sheet's plan (utils/library.js's ops) and read the library again, so
- * the shelf and the count follow. What landed is on the shelf and counted
- * before that read, which may fail. Resolves runOps' answer.
+ * Run a sheet's plan (utils/library.js's ops) and resolve runOps' answer once
+ * the shelf and the count hold what was written. That is read off the host's
+ * own answers, so a save never waits for the whole library to be read again,
+ * and a saved book never leaves the shelf because that read failed (it would
+ * be found nowhere, and added a second time). The library is still read again
+ * behind it: the other app may have written meanwhile. Waited for only where
+ * the answers don't say what the host holds now: a plan that failed part way
+ * (an edit that landed shows at once all the same), a write answered with no
+ * cid, or no records held to lay it over.
  */
 export async function saveLibrary(id, ops) {
   const acct = networkAccount()
   if (!acct) return { ok: false, error: Object.assign(new Error('Signed out'), { code: 'OAUTH_SESSION_MISSING' }) }
   if (!ops.length) return { ok: true, written: [] }
   const res = await runOps(acct.agent, acct.did, ops)
+  // Another account's by now, or nobody's: what was written shows when its own is back.
+  if (networkAccount()?.did !== acct.did || !mayWrite(acct.did)) return res
   const key = keyFor(acct.did, id)
-  const held = state[key]
-  if (held?.records && res.written?.length && networkAccount()?.did === acct.did) {
-    const records = withWritten(held.records, res.written)
-    setEntry(key, { records })
-    countAll(id, records, held.capped)
+  const held = state[key]?.records
+  const landed = (res.written || []).filter((w) => w.op.op === 'delete' || w.cid)
+  // A read begun before the writes may not know them: it can't land over this.
+  const show = () => {
+    inflight.delete(key)
+    const records = withWritten(held, landed)
+    setEntry(key, { records, refreshing: false })
+    countAll(id, records, state[key].capped, { was: held })
   }
-  // Read again whatever happened: a failure part way may have left an edit.
-  await loadLibrary(id, { force: true })
+  if (!held || !res.ok || landed.length < ops.length) {
+    if (held && !res.ok && landed.length) show()
+    await loadLibrary(id, { force: true })
+    return res
+  }
+  show()
+  loadLibrary(id, { force: true })
   return res
 }
 

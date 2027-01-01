@@ -3,8 +3,8 @@
 // with the challenge as its subject (`postComment`, written through the
 // offline-first outbox):
 //
-//   - a public challenge: everyone's notes from the AppView (`loadEngagement`,
-//     dark until the consumer deploys, so empty) and your own read off your
+//   - a public challenge: everyone's notes from the AppView (`readEngagement`,
+//     begun by the page with its record) and your own read off your
 //     repo (so they show today, on any device);
 //   - a group's challenge: the note follows the challenge into its space (the
 //     group type declares comments) and every member's notes are read across
@@ -34,7 +34,7 @@ import { pushToast } from '../state/toastStore.js'
 import { useOnline } from '../state/syncStore.js'
 import { keepChallenges, keptChallenges } from '../state/challengeDevice.js'
 import { ownBlockRead } from './useOwnRecords.js'
-import { loadEngagement } from '../services/feedService.js'
+import { readEngagement } from '../services/feedService.js'
 import { readAcrossMembers } from '../services/spaceService.js'
 import { TRACKER_COLLECTIONS } from '../services/trackerService.js'
 import { splitAtUri } from '../utils/permalinks.js'
@@ -103,8 +103,8 @@ export function useChallengeNotes(challenge) {
     let alive = true
     // Try again keeps the notes it showed until the read lands.
     setRead((prev) => (nonce && prev.uri === uri ? { ...prev, loading: true } : { uri, notes: [], loading: true, partial: false, failed: false }))
-    const { blockedDids, localOutgoing } = ownBlockRead()
-    const blocked = new Set(blockedDids)
+    const blocks = ownBlockRead()
+    const blocked = new Set(blocks.blockedDids)
     let failed = false
     const heard = () => {
       failed = true
@@ -114,7 +114,10 @@ export function useChallengeNotes(challenge) {
         ? readGroup(oauthClient, space, uri)
         : Promise.resolve({ notes: [], partial: false })
       : Promise.all([
-          loadEngagement(uri, myDid, blockedDids, { localOutgoing, onError: heard }).then((e) => e.comments || []),
+          readEngagement(uri, myDid, blocks, { again: nonce > 0 }).then((e) => {
+            if (e.failed) heard()
+            return e.comments || []
+          }),
           myDid && oauthClient?.agent
             ? readOwn(oauthClient.agent, myDid, uri).catch(() => {
                 heard()

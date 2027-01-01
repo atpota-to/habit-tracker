@@ -118,6 +118,9 @@ import {
 import { openBskyCompose } from '../../state/uiStore.js'
 import { dismissToast, pushToast } from '../../state/toastStore.js'
 import { useOnline } from '../../state/syncStore.js'
+import { getProfiles } from '../../services/bskyService.js'
+import { beginChallengeReads } from '../../services/challengeService.js'
+import { beginEngagement } from '../../services/feedService.js'
 import { TRACKER_COLLECTIONS } from '../../services/trackerService.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -128,11 +131,13 @@ import { useMinute } from '../../hooks/useMinute.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useUserLevel } from '../../hooks/useUserLevel.js'
 import { useChallengeRecord } from '../../hooks/useChallengeRecord.js'
+import { useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { useChallengePeople } from '../../hooks/useChallengePeople.js'
 import { cachedChallenge } from '../../hooks/useChallengeRecord.js'
 import { useFriendsAppView } from '../../hooks/useFriendsAppView.js'
-import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { useHeadStart } from '../../hooks/useHeadStart.js'
+import { ownBlockRead, useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
 import { forgetGroupChallenge } from '../../hooks/useGroups.js'
 import { startClockWithToast, stopClockWithToast } from '../../hooks/useTrackerClock.js'
@@ -141,6 +146,7 @@ import { challengeStoppedWords } from '../../utils/challenge.js'
 import { paceLine } from '../../utils/challengeView.js'
 import { canInviteToChallenge } from '../../utils/atgroups.js'
 import { splitAtUri } from '../../utils/permalinks.js'
+import { isSpaceUri } from '../../utils/spaceUri.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { daysFmt } from '../../utils/homeModel.js'
@@ -1083,6 +1089,21 @@ export default function Challenge({ uri: given, uriStatus, retryUri }) {
   const hint = location.state?.hint?.value || null
   const { challenge, loading, missing, unreachable, members, retry } = useChallengeRecord(uri, { initial: hint })
   const { status } = useTrackers()
+  // Opened by its address alone: while the record is read, what the address
+  // already says to ask is asked beside it, for Page's hooks to take. Nothing
+  // is drawn of it until the record is here, and one in a group's space is
+  // never asked about. Who blocked whom is read with it, as the board needs it.
+  const { session } = useAuth()
+  const myDid = session?.did || null
+  const online = useOnline()
+  const cold = loading && !challenge && online !== false && !!uri && !isSpaceUri(uri) && !!splitAtUri(uri)?.did?.startsWith('did:')
+  useChallengeBlocks(cold ? myDid : null)
+  useHeadStart(cold ? `${uri} ${myDid || ''}` : null, () => {
+    const ends = [beginChallengeReads(uri, myDid), beginEngagement(uri, myDid, ownBlockRead())]
+    // Signed in, More names whoever made it.
+    if (myDid) getProfiles([splitAtUri(uri).did])
+    return () => ends.forEach((end) => end())
+  })
   // Signed out the tab is the page's h1: the challenge's name once it shows.
   useDocumentTitle(signedOut ? `${challenge?.value?.name || 'Challenge'} · ${APP_NAME}` : null)
   // A visitor's way on is the landing, unless the back slot already is that

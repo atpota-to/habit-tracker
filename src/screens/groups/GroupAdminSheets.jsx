@@ -44,6 +44,7 @@ import {
   canEditRole,
   capabilitiesOf,
   grantableCapabilities,
+  membersRead,
   metaSpaceOf,
   roleDeleteProblem,
   roleDraftOf,
@@ -216,7 +217,14 @@ export function RoleListSheet({ open, onClose, groupDid, entry, abilities, myDid
       />
     )
   }
-  const holders = (id) => (roster?.members || []).filter((m) => m.confirmed && m.roles.includes(id)).length
+  // No word while the members are read, nor where the only ones with the role
+  // are on a host that didn't answer.
+  const holders = (id) => {
+    const all = (roster?.members || []).filter((m) => m.roles.includes(id))
+    const n = all.filter((m) => m.confirmed).length
+    if (!membersRead(entry) || (!n && all.some((m) => m.confirmed == null))) return undefined
+    return n ? countOf(n, 'person', 'people') : 'Nobody'
+  }
   const list = (
     <div className={s.sheetBody}>
       <List label="Roles">
@@ -227,7 +235,7 @@ export function RoleListSheet({ open, onClose, groupDid, entry, abilities, myDid
               key={r.id}
               title={roleName(r)}
               subtitle={roleSummary(r)}
-              value={holders(r.id) ? countOf(holders(r.id), 'person', 'people') : 'Nobody'}
+              value={holders(r.id)}
               onClick={editable ? () => setEditing(r.id) : undefined}
               chevron={editable}
             />

@@ -9,6 +9,13 @@
 // records in a group (trackers, entries, challenges) live in the group's
 // tracker space and reach trackerStore the way any space's do.
 //
+// A group is read in two parts. What the group itself wrote (its roles, who it
+// let in, its spaces and rules) is in one repo, and read at launch: who may
+// let people in, and whether you were let in, come from it, and so do the
+// notifications. Who confirmed is in every member's own repo, so those are
+// read only for a screen that shows them: Groups, for its counts, and a
+// group's page.
+//
 // Reads and writes are NET. A failed read keeps what was there and says so
 // (`*State: 'error'`); a failed write toasts its reason, in the host's words
 // where it gave a code (utils/atgroups.js#groupErrorWords).
@@ -26,17 +33,22 @@ import { mayWrite } from './deletionStore.js'
 import { getSpaceState, subscribeSpaces } from './spaceStore.js'
 import { pushToast } from './toastStore.js'
 import {
+  FOUND_SHOWN,
   REFUSALS,
   abilitiesOf,
   aboutOf,
+  buildRoster,
   configOf,
-  confirmedAsIn,
+  confirmedOf,
+  findGroupRows,
   groupErrorWords,
   joinOutcome,
+  memberCount,
   memberOf,
   mergedList,
   mergedRole,
   mergedRule,
+  membersRead,
   orderRules,
   profileToKeep,
   roleDeleteProblem,
@@ -47,6 +59,9 @@ import {
   rulesStand,
   sortedRules,
   trackerSpaceOf,
+  withConfirmations,
+  withConfirmed,
+  withNewcomers,
   withPublicRead,
   withRolesTakingPart,
   metaSpaceOf,
@@ -65,10 +80,20 @@ let inboxMade = false
 // Bumped on reset (sign-out), so a read still in flight for the previous
 // account can't land in the next one's state.
 let gen = 0
-// How many times something of a group was changed here, per group DID (fresh).
+// How many times something the group keeps was changed from here, per group
+// DID (fresh).
 let changes = new Map()
 // The tracker spaces being made: group DID -> that call (setUpTracking).
 let settingUp = new Map()
+// Two reads of a group can land out of order, and after something they were
+// asked before: each read takes a number as it is asked. `landed` is the
+// newest of each part that came back, and `confirmedAt` when you last confirmed
+// from here, which no read asked before that knows of.
+let asks = 0
+const landed = new Map() // `${group} roster` | `${group} members` -> its number
+const confirmedAt = new Map() // group -> the number then
+let counting = false // loadMemberCounts is at it
+let finding = false // and loadFound
 
 const blank = () => ({
   // 'idle' | 'off' | 'waiting' | 'loading' | 'ready' | 'error'
@@ -96,7 +121,10 @@ const blank = () => ({
 
 // GroupEntry: { did, handle, profile: { about, config } | null, profileState,
 //   roster: { roles, members, spaces, rules } | null, rosterState
-//   ('idle' | 'loading' | 'ready' | 'closed' | 'error'), partial,
+//   ('idle' | 'loading' | 'ready' | 'closed' | 'error'),
+//   confirmations (utils/atgroups.js#withConfirmations) | null, membersState
+//   (the same five: the read of everyone's), partial (one of those whose host
+//   didn't answer), lastCount (how many members it had, as last read),
 //   session: { signedIn, scope } | null, requests: [...] | null, requestsState,
 //   detail: { grantable, actions } | null (the host's getGroup viewer),
 //   policies: { [space]: org.atgrp.policy }, sent: [...] | null (invites out),
@@ -125,7 +153,7 @@ export function getGroupState() {
 }
 
 function patchGroup(groupDid, patch) {
-  const prev = state.groups[groupDid] || { did: groupDid, handle: null, profile: null, profileState: 'idle', roster: null, rosterState: 'idle', partial: false, session: null, requests: null, requestsState: 'idle' }
+  const prev = state.groups[groupDid] || { did: groupDid, handle: null, profile: null, profileState: 'idle', roster: null, rosterState: 'idle', confirmations: null, membersState: 'idle', partial: false, lastCount: null, session: null, requests: null, requestsState: 'idle' }
   set({ groups: { ...state.groups, [groupDid]: { ...prev, ...patch } } })
 }
 
@@ -137,12 +165,12 @@ function readCache(d) {
   }
 }
 function writeCache() {
-  if (!did) return
+  if (!did || !mayWrite(did)) return // as spaceStore's
   try {
     const groups = {}
     for (const g of state.mine) {
       const e = state.groups[g]
-      if (e) groups[g] = { did: g, handle: e.handle || null, profile: profileToKeep(e.profile), trackerSpace: e.roster ? trackerSpaceOf(e.roster) : e.trackerSpace || null }
+      if (e) groups[g] = { did: g, handle: e.handle || null, profile: profileToKeep(e.profile), trackerSpace: e.roster ? trackerSpaceOf(e.roster) : e.trackerSpace || null, lastCount: memberCount(e) }
     }
     localStorage.setItem(CACHE_PREFIX + did, JSON.stringify({ mine: state.mine, groups, asked: state.asked, events: state.events.slice(0, 20), declined: state.declined }))
   } catch {}
@@ -195,9 +223,13 @@ export async function initGroups(oauthClient, myDid) {
   did = myDid
   // The capabilities can arrive after a boot from the cached profile, so a
   // change in them starts again.
-  const key = `${did}|${svc.groupsCapable(client)}`
+  const key = `${did}|${svc.groupsCapable(client)}|${svc.groupGrantHeld(client)}`
   if (loadedFor === key) return
   loadedFor = key
+  const g = gen
+  // A launch that didn't wait for the session's answer goes by the saved ones
+  // until it comes, and then by its own. Nothing is read before it.
+  const answer = client.settled?.()?.then(() => g === gen && initGroups(oauthClient, myDid))
   if (!svc.groupsCapable(client)) {
     set({ ...blank(), status: 'off', reason: 'backend' })
     return
@@ -206,12 +238,12 @@ export async function initGroups(oauthClient, myDid) {
   if (cached) {
     const groups = {}
     for (const [g, e] of Object.entries(cached.groups || {})) {
-      groups[g] = { did: g, handle: e.handle || null, profile: e.profile || null, profileState: e.profile ? 'ready' : 'idle', roster: null, rosterState: 'idle', partial: false, session: null, requests: null, requestsState: 'idle', trackerSpace: e.trackerSpace || null }
+      groups[g] = { did: g, handle: e.handle || null, profile: e.profile || null, profileState: e.profile ? 'ready' : 'idle', roster: null, rosterState: 'idle', confirmations: null, membersState: 'idle', partial: false, lastCount: Number.isInteger(e.lastCount) ? e.lastCount : null, session: null, requests: null, requestsState: 'idle', trackerSpace: e.trackerSpace || null }
     }
     set({ mine: cached.mine || [], groups, asked: cached.asked || {}, events: Array.isArray(cached.events) ? cached.events : [], declined: cached.declined || {} })
   }
   set({ status: 'waiting', grant: svc.groupGrantHeld(client) })
-  const g = gen
+  await answer
   if (!spacesSettled()) {
     await new Promise((resolve) => {
       const off = subscribeSpaces(() => {
@@ -222,7 +254,8 @@ export async function initGroups(oauthClient, myDid) {
       })
     })
   }
-  if (g !== gen) return
+  // Begun again meanwhile, by an answer that said more: that one goes on alone.
+  if (g !== gen || loadedFor !== key || state.status === 'off') return
   if (!getSpaceState().supported) {
     set({ status: 'off', reason: 'pds' })
     return
@@ -248,6 +281,10 @@ export function resetGroups({ forgetCache = false } = {}) {
   inboxMade = false
   changes = new Map()
   settingUp = new Map()
+  landed.clear()
+  confirmedAt.clear()
+  counting = false
+  finding = false
   state = blank()
   listeners.forEach((l) => l())
 }
@@ -275,7 +312,7 @@ export async function refreshGroups() {
     // inbox existed is only there); group-host's own method, null elsewhere.
     state.host === null ? Promise.resolve(null) : svc.hostInvites(client),
   ])
-  if (g !== gen) return
+  if (g !== gen || state.status === 'off') return
   const inGroups = new Set(mine || state.mine)
   const byGroup = new Map()
   for (const i of [...(hosted || []), ...(inbox?.invites || [])]) {
@@ -324,7 +361,7 @@ async function letIn(at, groupDid) {
   }
   // Said already, or confirmed by hand meanwhile.
   if (!holds(at) || !state.asked[groupDid]) return
-  changed(groupDid)
+  justConfirmed(groupDid)
   forgetAsked(groupDid)
   loadRoster(groupDid)
   set({ mine: [...new Set([...state.mine, groupDid])], events: [{ type: 'group_admitted', group: groupDid, at: new Date().toISOString() }, ...state.events].slice(0, 20) })
@@ -366,13 +403,31 @@ export async function loadDiscover() {
     const list = rows.filter((r) => r.did !== did)
     for (const r of list) if (r.handle && !state.groups[r.did]?.handle) patchGroup(r.did, { handle: r.handle })
     set({ discover: { state: 'ready', list: list.map((r) => r.did) } })
-    for (const r of list.slice(0, 20)) {
-      const e = state.groups[r.did]
-      if (e?.profileState !== 'ready' && e?.profileState !== 'closed') loadProfile(r.did)
-    }
   } catch {
     if (g === gen) set({ discover: { ...state.discover, state: 'error' } })
   }
+}
+
+/**
+ * The declared groups' profiles, newest group first and four at a time, until
+ * Find a group has as many rows as it draws. Called again when it has fewer
+ * (you joined one of them), it reads on. `blocked()`: whose groups never show.
+ */
+export async function loadFound(blocked) {
+  if (finding || !client || state.discover.state !== 'ready') return
+  finding = true
+  const g = gen
+  const list = state.discover.list.slice(0, 20)
+  const short = () => findGroupRows({ list, groups: state.groups, mine: state.mine, invites: state.invites, blocked: blocked() }).length < FOUND_SHOWN
+  const next = async () => {
+    while (g === gen && list.length > at && short()) {
+      const d = list[at++]
+      if (!['ready', 'closed'].includes(state.groups[d]?.profileState)) await loadProfile(d)
+    }
+  }
+  let at = 0
+  await Promise.all([next(), next(), next(), next()])
+  if (g === gen) finding = false
 }
 
 // ---- one group ----
@@ -409,32 +464,116 @@ export async function loadProfile(groupDid) {
   }
 }
 
-function holdRoster(groupDid, roster) {
-  patchGroup(groupDid, { roster, rosterState: 'ready', partial: roster.partial, trackerSpace: trackerSpaceOf(roster) })
+/** Only members read the members space: a stranger is answered as if it weren't there. */
+const closedTo = (e) => e?.code === 'SpaceNotFound' || e?.code === 'NotAuthorized' || e?.code === 'AccountNotAuthorized' || e?.status === 403
+
+// Is this read's answer older than one that is already in?
+function overtaken(part, ask) {
+  if (landed.get(part) > ask) return true
+  landed.set(part, ask)
+  return false
+}
+
+// Who is in this roster and wasn't in the one before it.
+const since = (roster, before) => (roster?.members || []).map((m) => m.did).filter((d) => !memberOf(before, d))
+
+// Who confirmed, with what `out` says of these people (null: of everyone, but
+// for the `missed`, let in after it was asked).
+function takeConfirmations(groupDid, out, dids, ask, patch = {}, missed = []) {
+  const e = { ...state.groups[groupDid], ...patch }
+  const known = withNewcomers(withConfirmations(e.confirmations, out, dids), missed)
+  // Your own word is what your repo says when it is asked by name. Everyone's
+  // is asked of those the group's host has heard from, and it may not have
+  // heard from you yet.
+  const mine = confirmedOf(e.confirmations, did)
+  if (confirmedAt.get(groupDid) > ask || (!dids && mine !== null && known.said[did] == null)) known.said[did] = mine
+  const roster = withConfirmed(e.roster, known)
+  patchGroup(groupDid, { ...patch, confirmations: known, roster, lastCount: memberCount({ roster, confirmations: known, lastCount: e.lastCount }) })
   if (state.mine.includes(groupDid)) writeCache()
 }
 
+// The roster as the group's own repo has it, unless a newer one is in. `out`
+// also asked whether you confirmed; without one (a write's own read), everyone's
+// word stays as it was last heard.
+function takeRoster(groupDid, roster, ask, out = null) {
+  if (overtaken(`${groupDid} roster`, ask)) return
+  if (landed.get(`${groupDid} members`) < ask) {
+    const e = state.groups[groupDid]
+    patchGroup(groupDid, { confirmations: withNewcomers(e.confirmations, since(roster, e.roster)) })
+  }
+  takeConfirmations(groupDid, out || {}, out ? [did] : [], ask, { roster, rosterState: 'ready', trackerSpace: trackerSpaceOf(roster) })
+}
+
+// Your confirmation is written: known here at once.
+function justConfirmed(groupDid) {
+  confirmedAt.set(groupDid, ++asks)
+  const e = state.groups[groupDid]
+  const known = withConfirmations(e?.confirmations, { records: [{ did, collection: ATGRP.confirmation, rkey: 'self' }] }, [did])
+  patchGroup(groupDid, { confirmations: known, roster: withConfirmed(e?.roster || null, known) })
+}
+
+/** What the group wrote, and whether you confirmed: enough for your roles, for letting people in and for hearing that you were let in. */
 export async function loadRoster(groupDid) {
   const at = bound()
   if (!at || !groupDid) return null
+  const ask = ++asks
   patchGroup(groupDid, { rosterState: state.groups[groupDid]?.roster ? 'ready' : 'loading' })
   try {
-    const roster = await fresh(at, groupDid, () => svc.loadRoster(at.client, groupDid))
+    const out = await fresh(at, groupDid, () => svc.loadRoster(at.client, groupDid, at.did))
     if (!holds(at)) return null
-    holdRoster(groupDid, roster)
-    return roster
+    takeRoster(groupDid, buildRoster(out?.records, groupDid), ask, out)
+    // You were let in since its page asked for the members.
+    if (state.groups[groupDid].membersState === 'closed') loadMembers(groupDid)
+    return state.groups[groupDid].roster
   } catch (e) {
     if (!holds(at)) return null
-    // Only members read the members space. This account isn't one, or was put
-    // out: what is held of it isn't theirs to go by any more.
-    const closed = e?.code === 'SpaceNotFound' || e?.code === 'NotAuthorized' || e?.code === 'AccountNotAuthorized' || e?.status === 403
-    patchGroup(groupDid, closed ? { rosterState: 'closed', roster: null, partial: false, trackerSpace: null } : { rosterState: 'error' })
-    if (closed && state.mine.includes(groupDid)) writeCache()
+    if (!closedTo(e)) patchGroup(groupDid, { rosterState: 'error' })
+    else if (!overtaken(`${groupDid} roster`, ask)) {
+      // This account isn't a member, or was put out: what is held of the
+      // members space isn't theirs to go by any more.
+      const { membersState } = state.groups[groupDid]
+      patchGroup(groupDid, { rosterState: 'closed', roster: null, confirmations: null, membersState: membersState === 'idle' ? 'idle' : 'closed', partial: false, lastCount: null, trackerSpace: null })
+      if (state.mine.includes(groupDid)) writeCache()
+    }
     return null
   }
 }
 
-/** Everything a group's page reads: profile, roster, and (for an outsider) a waiting request. */
+/** Who confirmed, out of everyone in the group: for a screen that shows its members, or how many they are. */
+export async function loadMembers(groupDid) {
+  const at = bound()
+  if (!at || !groupDid) return
+  const ask = ++asks
+  const before = state.groups[groupDid]?.roster
+  patchGroup(groupDid, { membersState: membersRead(state.groups[groupDid]) ? 'ready' : 'loading' })
+  try {
+    const out = await svc.loadConfirmations(at.client, groupDid)
+    if (!holds(at) || overtaken(`${groupDid} members`, ask)) return
+    const missed = landed.get(`${groupDid} roster`) > ask ? since(state.groups[groupDid].roster, before) : []
+    takeConfirmations(groupDid, out, null, ask, { membersState: 'ready', partial: !!out?.partial }, missed)
+  } catch (e) {
+    if (holds(at)) patchGroup(groupDid, { membersState: closedTo(e) ? 'closed' : 'error' })
+  }
+}
+
+/** The members of each of your groups not read yet, two groups at a time: for Groups, which says how many they have. */
+export async function loadMemberCounts() {
+  if (counting) return
+  counting = true
+  const g = gen
+  const asked = new Set()
+  const due = (d) => !asked.has(d) && !membersRead(state.groups[d]) && state.groups[d]?.membersState !== 'loading' && state.groups[d]?.rosterState !== 'closed'
+  const next = async () => {
+    for (let d; g === gen && (d = state.mine.find(due)); ) {
+      asked.add(d)
+      await loadMembers(d)
+    }
+  }
+  await Promise.all([next(), next()])
+  if (g === gen) counting = false
+}
+
+/** Everything a group's page reads: profile, roster, members, and (for an outsider) a waiting request. */
 export async function loadGroup(groupDid, { force = false } = {}) {
   const at = bound()
   if (!at || !groupDid) return
@@ -442,6 +581,7 @@ export async function loadGroup(groupDid, { force = false } = {}) {
   const jobs = []
   if (force || !e?.profile || e.profileState === 'error') jobs.push(loadProfile(groupDid))
   if (force || !e?.roster || e.rosterState === 'error') jobs.push(loadRoster(groupDid))
+  if (force || !membersRead(e) || e.membersState === 'error') jobs.push(loadMembers(groupDid))
   await Promise.all(jobs)
   if (!holds(at) || !state.asked[groupDid] || memberOf(state.groups[groupDid]?.roster, at.did)) return
   // A roster that couldn't be read may have them in it by now.
@@ -504,6 +644,7 @@ export async function joinGroup(groupDid, { message, invite } = {}) {
     if (outcome === 'admitted') {
       await svc.confirmMembership(agent, did, groupDid)
       changed(groupDid)
+      justConfirmed(groupDid)
       forgetAsked(groupDid)
       set({ mine: [...new Set([...state.mine, groupDid])], invites: state.invites.filter((i) => i.group !== groupDid) })
       writeCache()
@@ -540,7 +681,7 @@ export async function confirmGroup(groupDid) {
   if (!agent || !did) return false
   try {
     await svc.confirmMembership(agent, did, groupDid)
-    changed(groupDid)
+    justConfirmed(groupDid)
     set({ mine: [...new Set([...state.mine, groupDid])] })
     writeCache()
     loadRoster(groupDid)
@@ -659,13 +800,15 @@ async function ownRoster(at, groupDid) {
 /**
  * The roster as it is now, for a write over a record in it. Who has confirmed
  * is each member's to say, and their hosts may take their time, so that stays
- * as it was last heard, and what isn't known of it is read meanwhile.
+ * as it was last heard, and is asked meanwhile of anyone new.
  */
 async function rosterAgain(at, groupDid) {
+  const ask = ++asks
   const own = await ownRoster(at, groupDid)
   const held = state.groups[groupDid]?.roster || null
-  if (held) holdRoster(groupDid, confirmedAsIn(own, held))
-  if (!held || own.members.some((m) => !memberOf(held, m.did))) loadRoster(groupDid)
+  takeRoster(groupDid, own, ask)
+  if (!held) loadRoster(groupDid)
+  else if (since(own, held).length) loadMembers(groupDid)
   return own
 }
 
@@ -736,13 +879,15 @@ export async function loadRequests(groupDid) {
 
 /** Shows a membership just written (its record), or one that is gone (null). */
 function setRosterMember(groupDid, member, record) {
+  const known = state.groups[groupDid]?.confirmations
   patchRoster(groupDid, (r) => {
     if (!record) return { ...r, members: r.members.filter((m) => m.did !== member) }
     const { roles, createdAt } = record
     return memberOf(r, member)
       ? { ...r, members: r.members.map((m) => (m.did === member ? { ...m, roles, createdAt } : m)) }
-      : { ...r, members: [...r.members, { did: member, roles, createdAt, confirmed: false }] }
+      : { ...r, members: [...r.members, { did: member, roles, createdAt, confirmed: confirmedOf(known, member) }] }
   })
+  writeCache()
 }
 
 function dropRequest(groupDid, member) {

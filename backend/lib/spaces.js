@@ -35,6 +35,7 @@
 
 const crypto = require('crypto');
 const { didDocument, ownHostFetch, pdsIn, publicFetch } = require('./hosts');
+const { retryAfterOf } = require('./host-answer');
 const { TtlCache } = require('./ttl-cache');
 const config = require('./config');
 
@@ -58,15 +59,33 @@ const hostCache = new TtlCache({ ttlMs: 10 * 60 * 1000, max: 5000 });
 // function is stopped (30 s).
 const HOST_READ_MS = 8000;
 
+// How many requests one read of a space has out at once, and how many of them
+// at one host: a space's writers may be hundreds of accounts, and one host
+// keeps many of them and serves others besides.
+const READERS = 28;
+const PER_HOST = 6;
+const QUIET_MS = 1000;
+
+// A host that says it is asked too often (429) is left alone for as long as it
+// says, then asked by fewer at once. It is given up on when that takes longer
+// than one host has, from the first time it says so, or when it only says it
+// again, RESTS times over.
+const RESTS = 2;
+const REST_MS = 1000; // where it doesn't say, or says less
+
+// The rows of a list asked for at once, and what a host that won't give so many is asked for.
+const PAGE = 1000;
+const SMALL_PAGE = 100;
+
 /** That long from now, or what is left before `until`. */
 const timeFor = (until = Infinity) => AbortSignal.timeout(Math.max(0, Math.min(HOST_READ_MS, until - Date.now())));
 
-/** What `work` answers; a 504 when it was `signal` that ended it. */
+/** What `work` answers; a 504, `late`, when it was `signal` that ended it. */
 async function inTime(signal, label, work) {
   try {
     return await work();
   } catch (e) {
-    throw signal.aborted ? httpError(504, `${label}: the host took too long`) : e;
+    throw signal.aborted ? Object.assign(httpError(504, `${label}: the host took too long`), { late: true }) : e;
   }
 }
 
@@ -469,22 +488,21 @@ async function listWriters(entry, spaceUri, { until } = {}) {
 const EMPTY_REPO_ERRORS = new Set(['RepoNotFound', 'RecordNotFound']);
 
 /** Every record of one collection in one writer's space repo. */
-async function listMemberRecords(entry, spaceUri, did, collection, { until } = {}) {
+async function listMemberRecords(entry, spaceUri, { did, collection }, host, until) {
   const signal = timeFor(until);
-  const host = await inTime(signal, 'listRecords', () => resolveRepoHost(did, signal));
+  const ask = (limit, cursor) =>
+    credentialedGet(entry, did, host, 'com.atproto.space.listRecords', { space: spaceUri, repo: did, collection, limit, cursor }, signal);
   const out = [];
   const seen = new Set();
+  let limit = PAGE;
   let cursor;
   try {
     do {
-      const page = await credentialedGet(
-        entry,
-        did,
-        host,
-        'com.atproto.space.listRecords',
-        { space: spaceUri, repo: did, collection, limit: 100, cursor },
-        signal,
-      );
+      const page = await ask(limit, cursor).catch((e) => {
+        if (e.error !== 'InvalidRequest' || cursor || limit === SMALL_PAGE) throw e;
+        limit = SMALL_PAGE;
+        return ask(limit);
+      });
       for (const r of rowsOf(page, 'records')) {
         const c = r.collection || collection;
         out.push({
@@ -506,23 +524,111 @@ async function listMemberRecords(entry, spaceUri, did, collection, { until } = {
   return out;
 }
 
-/** Run `fn` over `items` with bounded concurrency; a rejection becomes `{ error }`. */
-async function pooled(items, limit, fn) {
-  const results = new Array(items.length);
-  let next = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    for (;;) {
-      const i = next++;
-      if (i >= items.length) return;
-      try {
-        results[i] = await fn(items[i]);
-      } catch (e) {
-        results[i] = { error: e.message, code: e.error, item: items[i] };
+/**
+ * How long a host that answered 429 is left alone: as long as it says, and
+ * REST_MS where it says nothing or less. It counts in whole seconds, so the
+ * one it is in reads as 0, and asking straight away uses the rests up.
+ */
+const restOf = ({ headers }) => Math.max(REST_MS, headers?.['retry-after'] || headers?.['ratelimit-reset'] ? retryAfterOf(headers) * 1000 : 0);
+
+/**
+ * `read(job, host)` for every job ({ did, … }), many at once and few at any one
+ * host, answering in the jobs' order; one that failed is `{ error, code }`.
+ *
+ * Whose host a job is for is in its DID's document, so those are looked up
+ * first, once for each DID; the directory is a host like any other, and so is
+ * the domain of each did:web. Nothing more is sent to a host with requests it
+ * has left waiting for QUIET_MS, and when all of them run out of time it isn't
+ * answering: it is given up on, the second time where it had answered before,
+ * and the rest of its jobs fail there and then, not after as long again.
+ */
+function atTheirHosts(jobs, read, until = Infinity) {
+  const results = new Array(jobs.length);
+  const failed = (of, e) => {
+    for (const i of of) results[i] = { error: e.message, code: e.error };
+  };
+  const queues = new Map();
+  const queueOf = (key, turn = 1) => {
+    if (!queues.has(key)) queues.set(key, { turn, tasks: [], out: 0, atOnce: PER_HOST, heard: false, since: 0, resting: false, rests: 0, restBy: 0, givenUp: null });
+    return queues.get(key);
+  };
+  const giveUp = (q, e) => {
+    q.givenUp = e;
+    for (const t of q.tasks.splice(0)) failed(t.of, e);
+  };
+
+  const byDid = new Map();
+  jobs.forEach(({ did }, i) => byDid.set(did, [...(byDid.get(did) || []), i]));
+  for (const [did, of] of byDid) {
+    const run = async () => {
+      const signal = timeFor(until);
+      const host = await inTime(signal, 'DID document', () => resolveRepoHost(did, signal));
+      const q = queueOf(host);
+      if (q.givenUp) return failed(of, q.givenUp);
+      for (const i of of) q.tasks.push({ of: [i], run: async () => (results[i] = await read(jobs[i], host)) });
+    };
+    const asksDomain = did.startsWith('did:web:') && !hostCache.get(did);
+    (asksDomain ? queueOf(did, 2) : queueOf('directory', 0)).tasks.push({ of, run });
+  }
+
+  // The directory before reads, since it finds the rest of the work. Then the
+  // hosts that have answered before those that may never, the one with the most
+  // left first; of those not heard from yet, the one waiting on the least. The
+  // domain of a did:web last: anybody can name ones that never answer, and each
+  // finds the work of one writer. One already known isn't asked, as the
+  // authority's is once its writers are listed: its labels still come first.
+  const sooner = (a, b) => a.turn - b.turn || b.heard - a.heard || (a.heard ? 0 : a.out - b.out) || b.tasks.length - a.tasks.length;
+
+  return new Promise((done) => {
+    let out = 0;
+    const next = () => {
+      while (out < READERS) {
+        let q = null;
+        for (const c of queues.values()) {
+          const open = !c.out || (c.out < c.atOnce && Date.now() - c.since < QUIET_MS);
+          if (c.tasks.length && open && !c.resting && (!q || sooner(c, q) < 0)) q = c;
+        }
+        if (!q) break;
+        run(q, q.tasks.shift());
       }
-    }
+      if (!out && ![...queues.values()].some((c) => c.tasks.length)) done(results);
+    };
+    const run = async (q, task) => {
+      if (!q.out) q.since = Date.now();
+      out++;
+      q.out++;
+      const e = await task.run().then(() => null, (error) => error);
+      out--;
+      q.out--;
+      if (!e?.late) Object.assign(q, { heard: true, since: Date.now() });
+      if (!e) q.rests = 0;
+      else if (e.status === 429 && !q.givenUp && mayRest(q, e)) q.tasks.unshift(task);
+      else {
+        failed(task.of, e);
+        // It won't have us back in time, or nothing it was sent was answered.
+        // One that has answered for others may be stuck on those alone: it is
+        // asked once more.
+        if (e.status === 429 || (e.late && !q.out && (!q.heard || q.again))) giveUp(q, e);
+        else if (e.late && !q.out) Object.assign(q, { heard: false, again: true });
+      }
+      next();
+    };
+    const mayRest = (q, e) => {
+      if (q.resting) return true;
+      q.restBy ||= Math.min(Date.now() + HOST_READ_MS, until);
+      const ms = restOf(e);
+      if (q.rests === RESTS || Date.now() + ms > q.restBy) return false;
+      q.rests++;
+      q.atOnce = Math.ceil(q.atOnce / 2);
+      q.resting = true;
+      setTimeout(() => {
+        q.resting = false;
+        next();
+      }, ms);
+      return true;
+    };
+    next();
   });
-  await Promise.all(workers);
-  return results;
 }
 
 const LABEL = 'com.atproto.label.record';
@@ -566,12 +672,13 @@ async function readSpace(session, userDid, spaceUri, collections, { dids, until 
   const entry = await getSpaceCredential(session, userDid, parsed.spaceUri, { until });
   const members = dids?.length ? [...new Set(dids)] : await listWriters(entry, parsed.spaceUri, { until });
 
+  // The authority's labels first: what it took down is hidden by them.
   const jobs = [];
-  for (const did of members) for (const collection of collections) jobs.push({ did, collection });
   const wantsLabels = collections.includes(LABEL);
   if (!wantsLabels) jobs.push({ did: parsed.authority, collection: LABEL, labels: true });
+  for (const did of members) for (const collection of collections) jobs.push({ did, collection });
 
-  const chunks = await pooled(jobs, 8, (job) => listMemberRecords(entry, parsed.spaceUri, job.did, job.collection, { until }));
+  const chunks = await atTheirHosts(jobs, (job, host) => listMemberRecords(entry, parsed.spaceUri, job, host, until), until);
 
   const records = [];
   const labels = [];
