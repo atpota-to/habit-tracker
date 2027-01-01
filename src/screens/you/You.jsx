@@ -3,11 +3,9 @@
 // the badge you wear beside your name (in the name's own line of text, held
 // to its last word, so a name that takes two lines still ends with it and
 // the badge never has a line to itself), the supporter badge when you support
-// the app (P6.15: D15's chip; your status from the backend, or the public
-// supporters table, so it shows as soon as either knows; beside the name on
-// desktop, on its own line under the handle on a phone, as D15's chip row,
-// so the name and handle stay a pair, and hung under the avatar's row so
-// the avatar, the pair and Edit sit exactly where they do without it), and
+// the app (P6.15, D-47: a mark in the same run, after the badge worn, which a
+// press explains; your status from the backend, or the public supporters
+// table, so it shows as soon as either knows), and
 // Edit; your followers and following under them (hooks/useYouFollows: each
 // a link to its list on your profile, /profile/<your DID>/followers; the
 // followers figure only once the AppView is known to answer, data-map §3.1);
@@ -49,12 +47,13 @@ import { badgeGallery, badgesWord, levelCardProps, stackOrder, streakNote, youNa
 import SettingsRows from '../settings/SettingsRows.jsx'
 import { BadgeIcon, BadgeStack } from './BadgeIcon.jsx'
 import LoadFailed from './LoadFailed.jsx'
+import SupportCard from './SupportCard.jsx'
 import SupporterBadge from './SupporterBadge.jsx'
 import s from './You.module.css'
 
 const NBSP = '\u00a0'
 
-function Head({ titleId, wearing, phone }) {
+function Head({ titleId, wearing }) {
   const { session } = useAuth()
   const { profile } = useTrackers()
   const p = effectiveProfile(profile?.value, session)
@@ -76,18 +75,27 @@ function Head({ titleId, wearing, phone }) {
             <h1 id={titleId} className={s.name}>
               {name}
             </h1>
-            {wearing && (
-              // Text with the name: a no-break space, then the badge, kept
-              // together, so the badge ends the name's last line.
+            {(wearing || supporter) && (
+              // Text with the name: a no-break space, then each badge, kept
+              // together, so the badges end the name's last line.
               <span className={s.wornHold}>
-                {NBSP}
-                <span className={s.worn} role="img" aria-label={`Wearing ${wearing.name}`}>
-                  <BadgeIcon id={wearing.id} size={24} />
-                </span>
+                {wearing && (
+                  <>
+                    {NBSP}
+                    <span className={s.worn} role="img" aria-label={`Wearing ${wearing.name}`}>
+                      <BadgeIcon id={wearing.id} size={24} />
+                    </span>
+                  </>
+                )}
+                {supporter && (
+                  <>
+                    {NBSP}
+                    <SupporterBadge own className={s.supporter} />
+                  </>
+                )}
               </span>
             )}
           </div>
-          {supporter && !phone && <SupporterBadge className={s.supporter} />}
         </div>
         {showHandle && <span className={s.handle}>@{session.handle}</span>}
       </div>
@@ -96,7 +104,6 @@ function Head({ titleId, wearing, phone }) {
       </Button>
       {/* After Edit in the DOM: the grid draws it under the pair, so Tab follows the rows. */}
       <div className={s.meta}>
-        {supporter && phone && <SupporterBadge />}
         {actor && (
           <span className={s.counts}>
             <Link to={profilePath(actor, 'followers')} className={s.count}>
@@ -112,7 +119,8 @@ function Head({ titleId, wearing, phone }) {
   )
 }
 
-function Progress({ leveling, earned, wear, wearing }) {
+// `children` end the stack in every branch: the Support card doesn't wait for the level.
+function Progress({ leveling, earned, wear, wearing, children }) {
   const { status } = useTrackers()
   const streak = useYouStreak()
   // The same div in every branch: once a Try again lands, focus goes to
@@ -128,6 +136,7 @@ function Progress({ leveling, earned, wear, wearing }) {
     return (
       <div ref={wrap} className={s.progress}>
         <LoadFailed key={again.attempt} again={again} />
+        {children}
       </div>
     )
   }
@@ -145,6 +154,7 @@ function Progress({ leveling, earned, wear, wearing }) {
             <Skeleton width="30%" height={16} />
           </div>
         </Loading>
+        {children}
       </div>
     )
   }
@@ -173,6 +183,7 @@ function Progress({ leveling, earned, wear, wearing }) {
         href="/achievements"
         linkAs={FromYouLink}
       />
+      {children}
     </div>
   )
 }
@@ -188,7 +199,9 @@ export default function You() {
   // Settings moves them rather than mounting them again.
   const progress = (
     <Fragment key="progress">
-      <Progress leveling={leveling} earned={earned} wear={wear} wearing={wearing} />
+      <Progress leveling={leveling} earned={earned} wear={wear} wearing={wearing}>
+        <SupportCard className={s.supportCard} />
+      </Progress>
     </Fragment>
   )
   const settings = (
@@ -206,7 +219,7 @@ export default function You() {
   return (
     <Screen name="you" labelledBy={titleId} className={s.screen}>
       <div className={s.column}>
-        <Head titleId={titleId} wearing={wearing} phone={phone} />
+        <Head titleId={titleId} wearing={wearing} />
         <div className={s.syncRow}>
           <SyncStatus layout="phone" />
         </div>

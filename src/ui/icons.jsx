@@ -309,6 +309,16 @@ export const Icons = {
     cap: null,
   }),
   heart: Heart,
+  // The supporter badge's mark (D-47): a seal with the heart cut out of it,
+  // so the heart is whatever the mark sits on. One fill, never a colour.
+  supporter: makeIcon(
+    'supporter',
+    <path
+      fillRule="evenodd"
+      d="M15.67 3.13A4.3 4.3 0 0 1 20.87 8.33A4.3 4.3 0 0 1 20.87 15.67A4.3 4.3 0 0 1 15.67 20.87A4.3 4.3 0 0 1 8.33 20.87A4.3 4.3 0 0 1 3.13 15.67A4.3 4.3 0 0 1 3.13 8.33A4.3 4.3 0 0 1 8.33 3.13A4.3 4.3 0 0 1 15.67 3.13ZM12 17.1C9.5 15.2 7.3 13.4 7.3 11.1A2.6 2.6 0 0 1 12 9.7A2.6 2.6 0 0 1 16.7 11.1C16.7 13.4 14.5 15.2 12 17.1Z"
+    />,
+    { fill: true },
+  ),
   flag: makeIcon(
     'flag',
     <>

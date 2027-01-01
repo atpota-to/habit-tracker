@@ -4089,7 +4089,11 @@ comma in a separate hidden span read "Mira Okafor , Supporter"); You's
 the containing element's label joins name and badge with ` · `. Use this look on
 someone's profile too (the web's Badges tab still shows the legacy emoji and
 Title Case catalog name, "On Fire": port it with `badgeLook` so a badge reads
-the same everywhere; §19).
+the same everywhere; §19). Since 2027-01-01 the web's supporter badge is no
+chip: a seal-shaped mark with no word, a button named `Supporter` that opens
+a sheet saying whose badge it is, and on a profile it follows the name where
+it was a chip among the chips (web spec §6, D-47). Not carried: the app
+keeps the chip described here (00's I-146).
 
 ---
 
@@ -4131,7 +4135,7 @@ print **no value** (never defaults that may not be yours).
 | `data` | Your account | `Your data` | `Download` (nothing before the first load) | data sheet | always |
 | `agent` | Your account | `Agent access` | | agent sheet (§12.11) | Settings only |
 | `deleteAccount` | Your account, last | `Delete account` | | `.deleteAccount`, a page (§12.12) | Settings only, for a sample account too |
-| `support` | Support | `Support the app` | `Supporter` (not on You, whose head wears the badge) | support sheet | web: Stripe on, a Patreon URL, or you are a supporter; iOS: 24 §8.1's `SupportSheetModel.rowShown` (§12.7) |
+| `support` | Support | `Support the app` | `Supporter` (not on You, whose head wears the badge) | support sheet | web: you are a supporter (since 2027-01-01 everyone else has the Support card over the rows instead, D-47; it was Stripe on, a Patreon URL, or you are a supporter; not carried, 00's I-146); iOS: 24 §8.1's `SupportSheetModel.rowShown` (§12.7) |
 | `referral` | Support | `You were invited` | the inviter's name | referral sheet (§14.4) | while a `?ref=` invite is unanswered |
 | `invite` | Support | `Invite friends` | | `.invites` | always |
 | `replay` | About | `Replay first run` | | `OnboardingStore.open()` | Settings only |

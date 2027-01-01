@@ -20,6 +20,9 @@
   min-height: var(--sidebar-h);
   max-height: var(--sidebar-h);
   overflow-y: auto;
+  /* A window too short for the column scrolls it: room for a focus ring at
+     either edge, so a control tabbed to is never drawn flush against it. */
+  scroll-padding-block: var(--s-2);
   align-self: flex-start;
   padding: 28px 16px 24px;
   display: flex;
@@ -234,6 +237,29 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* Support the app (D-47): a nav item's measure and weight, over the account. */
+.support {
+  min-height: var(--target);
+  padding: 0 12px;
+  border-radius: var(--r-nav);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink-3);
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-bold);
+  text-decoration: none;
+  text-align: left;
+}
+
+@media (hover: hover) {
+  .support:hover {
+    background: var(--fill);
+    color: var(--ink);
+  }
 }
 
 .account {
