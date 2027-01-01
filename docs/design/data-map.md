@@ -2505,11 +2505,15 @@ with the legacy CSS.
   back from signing in. `scripts/check-build.mjs` runs that line and holds the
   list to what the landing imports.
 - The launch update gate (`utils/updateGate.js`, started in `main.jsx`): on
-  a cold open the worker serves the last build this device saw, so the gate
-  forces `registration.update()` beside the session check, and AppRoot keeps
-  `html[data-app]` at booting while it asks (4s at most) and while a new
-  build it found installs (10s), then reloads behind the boot screen when
-  that build takes control; the old build is never drawn. It stands down at
+  a cold open the worker serves the last build this device saw, so
+  `registration.update()` is forced from `index.html`'s head, by an inline
+  script (`UPDATE_CHECK_SCRIPT`) before the app's code is here, and the gate
+  goes on from what it heard. AppRoot keeps
+  `html[data-app]` at booting while it asks (4s at most, and 300ms more once
+  the check is over, in case the browser names the new worker a beat late) and
+  while a new build it found installs (10s), then reloads behind the boot
+  screen when that build takes control, at once if it already has; the old
+  build is never drawn. It stands down at
   once with no worker, an uncontrolled page (a first visit or a hard reload),
   offline, on the OAuth trip's way back (`readCallbackQuery`), or within a
   minute of a reload it made (sessionStorage `tracker-update-reload`), and it

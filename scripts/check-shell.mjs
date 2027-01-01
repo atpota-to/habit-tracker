@@ -74,7 +74,9 @@
 //                     while a new build installs, reloads when that build
 //                     takes control, fails open on every budget (a download
 //                     it gave up on waits for a calm moment), and never
-//                     holds once sealed; the reload's mark for the build it
+//                     holds once sealed; index.html's copy of its check,
+//                     that script over the same fakes and the gate going on
+//                     from it; the reload's mark for the build it
 //                     loads (the words carried over, the reveal wanted, both
 //                     ending when the app is drawn); isUpdateSealed, and
 //                     the seal said to subscribers every time, once
@@ -2325,6 +2327,107 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
     await wait(T.FOUND_GRACE_MS + 30)
     updateGate.startUpdateGate({ sw, search: '', online: true, reload: () => r2.reloads++ })
     ok(sw.reg.updates === 1 && st() === 'clear', 'starts once: later calls change nothing')
+  })
+
+  await group('updateGate · index.html’s check, and the gate going on from it', async () => {
+    const html = readFileSync(path.join(ROOT, 'index.html'), 'utf8')
+    const head = html.slice(0, html.indexOf('</head>'))
+    ok(head.includes(`<script>${updateGate.UPDATE_CHECK_SCRIPT}</script>`), 'index.html carries UPDATE_CHECK_SCRIPT verbatim, in its head')
+    ok(head.indexOf(updateGate.UPDATE_CHECK_SCRIPT) < head.indexOf('ui-theme'), 'before the other scripts there')
+    // What the script leaves on a page, over the same fakes.
+    const early = (sw, { search = '', online = true, storage = memory() } = {}) => {
+      const window = {}
+      new Function('navigator', 'location', 'sessionStorage', 'window', updateGate.UPDATE_CHECK_SCRIPT)({ ...(sw ? { serviceWorker: sw } : {}), onLine: online }, { search }, storage, window)
+      return window[updateGate.UPDATE_CHECK_KEY] || null
+    }
+    let sw = new Container()
+    sw.controller = null
+    ok(early(sw) === null && early(null) === null, 'no worker, or a page it didn’t answer: asks nothing')
+    sw = new Container()
+    ok(early(sw, { online: false }) === null, 'nor offline')
+    for (const q of ['?signin=n1&session=t&did=did:plc:me', '?error=access_denied', '?tab=1&signin=n1', '?error'])
+      ok(early(sw, { search: q }) === null, `nor on the OAuth trip’s way back (${q})`)
+    const guarded = memory()
+    guarded.setItem('tracker-update-reload', String(Date.now() - 10_000))
+    ok(early(sw, { storage: guarded }) === null, 'nor within a minute of a reload the gate made')
+    ok(early(sw, { storage: { getItem: () => { throw new Error('denied') } } }) === null && sw.asked === 0, 'nor where the mark can’t be read') // prettier-ignore
+    guarded.setItem('tracker-update-reload', String(Date.now() - 120_000))
+    ok(early(sw, { storage: guarded }) && early(sw, { search: '?ref=error&tab=session' }), 'an old mark, or those words in another param, don’t stop it')
+
+    sw = new Container()
+    let answer
+    sw.reg.onUpdate = () => new Promise((r) => (answer = r))
+    let e = early(sw)
+    await wait(5)
+    ok(sw.reg.updates === 1 && !e.done && !e.worker, 'asks at once')
+    begin({ sw, early: e })
+    await wait(5)
+    ok(held() && sw.reg.updates === 1, 'the gate holds for that check, and asks no second one')
+    answer()
+    await wait(T.FOUND_GRACE_MS + 20)
+    ok(st() === 'clear' && e.done > 0, 'and clears once it found nothing')
+
+    sw = new Container()
+    e = early(sw)
+    await wait(T.FOUND_GRACE_MS + 15)
+    begin({ sw, early: e })
+    await wait(4)
+    ok(st() === 'clear' && sw.reg.updates === 1, 'over, and the beat after it gone by: no more waiting')
+
+    sw = new Container()
+    sw.reg.onUpdate = () => new Promise(() => {})
+    e = early(sw)
+    await wait(T.CHECK_MS / 2)
+    begin({ sw, early: e })
+    await wait(T.CHECK_MS / 2 + T.FOUND_GRACE_MS + 8)
+    ok(st() === 'clear', 'one that never answers is given CHECK_MS from when it was asked')
+
+    sw = new Container()
+    sw.reg.onUpdate = () => Promise.reject(new TypeError('Failed to fetch'))
+    e = early(sw)
+    await wait(5)
+    ok(e.done > 0, 'one that fails is over')
+    begin({ sw, early: e })
+    await wait(T.FOUND_GRACE_MS + 15)
+    ok(st() === 'clear', 'and clears')
+
+    // A new build found before the app's code ran: still installing, waiting,
+    // between the two and in charge, in charge, or dead.
+    const found = async (upTo) => {
+      const sw = new Container()
+      sw.reg.onUpdate = async () => void sw.reg.arrive()
+      const e = early(sw)
+      await wait(5)
+      const w = e.worker
+      upTo(w, sw)
+      const r = begin({ sw, early: e })
+      await wait(5)
+      return { sw, w, r }
+    }
+    const take = (w, sw) => {
+      sw.reg.installing = sw.reg.waiting = null
+      w.to('activating')
+      sw.controller = w
+      sw.emit('controllerchange')
+    }
+    for (const [what, upTo] of [
+      ['installing', () => {}],
+      ['installed and waiting', (w, sw) => ((sw.reg.installing = null), (sw.reg.waiting = w), w.to('installed'))],
+      ['activating', (w, sw) => ((sw.reg.installing = null), w.to('activating'))],
+    ]) {
+      const { sw, w, r } = await found(upTo)
+      ok(st() === 'holding' && r.reloads === 0, `${what}: held`)
+      take(w, sw)
+      ok(r.reloads === 1 && st() === 'reloading' && held(), `${what}: and reloads when it takes control`)
+    }
+    const quick = await found(take)
+    ok(quick.r.reloads === 1 && st() === 'reloading' && held() && updateGate.wantsUpdateReveal(), 'already in charge: reloads at once, the boot screen still up')
+    ok(quick.r.storage.getItem('tracker-update-reload') != null && quick.r.storage.getItem('tracker-update-reveal') != null, 'with both of the reload’s marks')
+    ok(quick.sw.reg.count('updatefound') === 1 && quick.w.count('statechange') === 0, 'and nothing of the gate’s left listening')
+    const dead = await found((w, sw) => ((sw.reg.installing = null), w.to('redundant')))
+    await wait(T.FOUND_GRACE_MS + 10)
+    ok(st() === 'clear' && dead.r.reloads === 0, 'its install failed: clear, and the old build is drawn')
+    updateGate.__resetUpdateGate()
   })
 
   await group('updateGate · a new build installs behind the boot screen', async () => {

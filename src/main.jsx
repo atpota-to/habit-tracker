@@ -39,8 +39,8 @@ initMobileAutofocusGuard()
 // Detect new deployments and refresh to apply them (deferred while busy:
 // hooks/useAppUpdater.js).
 initUpdates()
-// Ask for a new build now, beside the session check, so AppRoot can hold the
-// boot screen while one installs.
+// Go on from index.html's check for a new build, so AppRoot can hold the boot
+// screen while one installs.
 startUpdateGate()
 
 const router = withPageTransitions(() =>
