@@ -15,6 +15,9 @@
  *                 and holds an app update's reload; one sent while a load
  *                 is out stays on screen; a stamp is later than every one
  *                 waiting, whatever the clock says
+ *   nothing new   a load that brings what is held changes no slice, whatever
+ *                 is in them; a part changed elsewhere, or an edit the host
+ *                 refused (whose row has the host's cid), is taken
  *   your host     the repo read straight from it, the backend taking over when
  *                 it says anything odd; a load after the launch's asks whether
  *                 the session stands, and applies nothing when it doesn't
@@ -36,6 +39,7 @@ process.env.TZ = 'Europe/London'
 
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sameData } from '../src/utils/keepHeld.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATE = path.resolve(process.env.CHECK_SYNC_SRC || path.join(ROOT, 'src/state'))
@@ -1472,7 +1476,7 @@ check('a space whose entries won’t read keeps the ones held, however long', as
 // What the space store knows, said to the page that listens to it.
 const spacesAre = (did, over = {}) => {
   globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: personalOf(did), groups: [], ...over }
-  for (const l of globalThis.__spaceListeners) l()
+  for (const l of globalThis.__spaceListeners || []) l()
 }
 const CHECKING = { status: 'checking', supported: false, reason: null, personal: null, groups: [] }
 /** An account with a tracker in its repo and one in its private space, and each listing its loads ask for. */
@@ -1634,6 +1638,161 @@ check('…and signing in as someone else mid-read leaves nothing of it behind', 
   await d.settle()
   await wait(50)
   eq([other.names(d), other.times('entry')], [['Pills', 'Water'], 2])
+  d.close()
+})
+
+// ==== a load that brings nothing new ============================================
+// What the store holds of an account, less the stamps a load moves.
+const STAMPS = ['loadedAt', 'settledAt', 'partsAt', 'folderPartsAt']
+const slicesOf = (d) => Object.fromEntries(Object.entries(d.state).filter(([k]) => !STAMPS.includes(k)))
+const changed = (before, d) => Object.keys(before).filter((k) => before[k] !== d.state[k])
+const snapshotOf = (d) => JSON.parse(d.local.get(`tracker-cache-v2-${d.did}`))
+/** An account with something in every slice: a form with a private column, an area with its private part, a clock, a double stop, trackers past the free limits. */
+async function fullAccount() {
+  const session = (tracker, over) => ({ tracker, trackerKind: 'time', date: '2026-10-17', value: 3600, startedAt: '2026-10-17T08:00:00.000Z', endedAt: '2026-10-17T09:00:00.000Z', ...over })
+  const w = world({
+    records: {
+      [TC.number]: { water: WATER, pages: { ...WATER, name: 'Pages', createdAt: '2026-10-02T10:00:00.000Z' } },
+      [TC.time]: { focus: { name: 'Focus', inputMethod: 'clock', createdAt: '2026-10-03T10:00:00.000Z' } },
+      [TC.dataset]: { lifts: { name: 'Lifts', inputMethod: 'form', createdAt: '2026-10-04T10:00:00.000Z', fields: [{ key: 'reps', label: 'Reps', type: 'number' }, { key: 'weight', label: 'Weight', type: 'number', visibility: 'private' }] } },
+      [TC.challenge]: { swim: { name: 'Swim', substrate: 'number' } },
+      [TC.challengeParticipant]: { swim: { challenge: 'at://did:plc:other/app.ethogram.challenge/a' } },
+      [TC.follow]: { mira: { subject: 'did:plc:mira' } },
+      [TC.like]: { one: { subject: 'at://did:plc:mira/app.ethogram.entry/1' } },
+      [TC.block]: { sam: { subject: 'did:plc:sam' } },
+      [TC.dashboard]: { board: { title: 'Board', widgets: [] } },
+      [TC.preferences]: { self: { theme: 'light' } },
+      [TC.progress]: { self: { claimedLevel: 2 } },
+      [TC.referral]: { self: { referrer: 'did:plc:mira' } },
+      [TC.profile]: { self: { displayName: 'Ada' } },
+      [TC.checkins]: { self: { checkins: [{ id: 'evening', name: 'Evening', trackers: [] }] } },
+      [TC.checkin]: { 'evening-2026-10-17-1': { date: '2026-10-17', answered: [] } },
+      [TC.timer]: { self: { startedAt: '2026-10-18T09:00:00.000Z' } },
+    },
+  })
+  const uri = w.uri
+  w.host.repo.get(`${TC.timer}/self`).tracker = uri('time', 'focus')
+  for (let n = 1; n <= 9; n++) w.host.put(TC.entry, `w${n}`, { tracker: uri('number', 'water'), trackerKind: 'number', date: `2026-10-0${n}`, value: n, createdAt: `2026-10-0${n}T10:00:00.000Z` })
+  w.host.put(TC.entry, 's1', session(uri('time', 'focus')))
+  w.host.put(TC.entry, 's2', session(uri('time', 'focus'), { value: 1800, endedAt: '2026-10-17T08:30:00.000Z' }))
+  w.host.put(TC.entry, 'row', { tracker: uri('dataset', 'lifts'), trackerKind: 'dataset', date: '2026-10-17', fields: [{ key: 'reps', value: 5 }], createdAt: '2026-10-17T10:00:00.000Z' })
+  w.host.put(TC.folder, 'body', { name: 'Body', members: [uri('number', 'water')] })
+  w.host.put(TC.dashboardWidget, 'chart', { dashboard: uri('dashboard', 'board'), tracker: uri('number', 'water'), type: 'line' })
+  const space = personalOf(w.did)
+  const pulse = `${space}/${w.did}/${TC.number}/pulse`
+  w.host.spaces.set(`${space}|${TC.number}/pulse`, { $type: TC.number, ...WATER, name: 'Pulse', createdAt: '2026-10-05T10:00:00.000Z' })
+  w.host.spaces.set(`${space}|${TC.entry}/p1`, { tracker: pulse, trackerKind: 'number', date: '2026-10-17', value: 60, createdAt: '2026-10-17T10:00:00.000Z' })
+  w.host.spaces.set(`${space}|${TC.entryPart}/row`, { entry: uri('entry', 'row'), tracker: uri('dataset', 'lifts'), fields: [{ key: 'weight', value: 80 }], createdAt: '2026-10-17T10:00:00.000Z' })
+  w.host.spaces.set(`${space}|${TC.folderPart}/body`, { folder: uri('folder', 'body'), members: [pulse, uri('number', 'water')], createdAt: '2026-10-17T10:00:00.000Z' })
+  spacesAre(w.did)
+  const d = w.device()
+  d.local.set(`tracker-support-${w.did}`, JSON.stringify({ limits: { trackers: 3, boards: 0 }, active: false, endedAt: null }))
+  await d.open()
+  return { w, d, space, uri, row: () => d.rows(uri('dataset', 'lifts'))[0] }
+}
+
+check('a load that brings what is held changes nothing but its stamps, from a cold paint too', async () => {
+  const { w, d, uri, row } = await fullAccount()
+  const held = slicesOf(d)
+  const empty = Object.entries(held).filter(([k, v]) => !['error', 'bsky', 'bskyAt', 'pendingReferrer', 'levelSaid', 'refused', 'retrying', 'bskyFailed'].includes(k) && (Array.isArray(v) ? !v.length : !v)).map(([k]) => k)
+  eq(empty, [], 'every slice has something in it')
+  eq([row().value.fields.map((f) => f.value), d.state.trackers.filter((t) => t.overLimit).length, d.state.timerConflicts.length], [[5, 80], 2, 1], 'a joined row, two past the limits, a double stop')
+  const stamps = STAMPS.map((k) => d.state[k])
+  const saved = d.local.get(`tracker-cache-v2-${d.did}`)
+  at('2026-10-18T10:01:00.000Z')
+  await d.load()
+  eq(changed(held, d), [], 'slices')
+  ok(STAMPS.every((k, i) => d.state[k] > stamps[i]), 'the load is stamped')
+  eq(d.local.get(`tracker-cache-v2-${d.did}`), saved, 'the snapshot')
+  // A launch paints the snapshot; what the load brings is the same again.
+  d.close()
+  await d.open({ settle: false })
+  const painted = slicesOf(d)
+  eq([d.state.loadedAt, d.state.partsAt, painted.trackers.length], [null, null, 5])
+  await d.settle()
+  await wait(50)
+  ok(d.state.loadedAt && d.state.partsAt, 'loaded')
+  eq(changed(painted, d), [], 'from a cold paint')
+  // One row changed on another device, its value and nothing else.
+  w.host.put(TC.entry, 'w3', { ...w.host.get(TC.entry, 'w3'), value: 33 })
+  const before = { rows: d.rows(uri('number', 'water')), other: d.rows(uri('time', 'focus')), map: d.state.entriesByTracker }
+  await d.load()
+  eq(changed(painted, d), ['entriesByTracker'])
+  eq(d.days(uri('number', 'water'))['2026-10-03'], 33)
+  ok(d.state.entriesByTracker !== before.map && d.rows(uri('time', 'focus')) === before.other, 'the other lists are the held ones')
+  eq(d.rows(uri('number', 'water')).filter((r, i) => r !== before.rows[i]).map((r) => r.rkey), ['w3'], 'the other rows too')
+  // One gone, one new, and the trackers in another order.
+  w.host.repo.delete(`${TC.entry}/w9`)
+  w.host.put(TC.number, 'pages', { ...w.host.get(TC.number, 'pages'), updatedAt: '2026-10-18T10:00:30.000Z' })
+  w.host.put(TC.follow, 'noor', { subject: 'did:plc:noor', createdAt: '2026-10-18T10:00:00.000Z' })
+  const [mira] = d.state.follows
+  const focus = d.tracker(uri('time', 'focus'))
+  await d.load()
+  eq([Object.keys(d.days(uri('number', 'water'))).length, d.state.trackers[0].value.name, d.state.follows.length], [8, 'Pages', 2])
+  ok(d.state.follows.includes(mira) && d.tracker(uri('time', 'focus')) === focus, 'what moved is the same record')
+  d.close()
+})
+
+check('…the same by value: a key set to nothing is none, and nothing else is', () => {
+  const same = (a, b) => [sameData(a, b), sameData(b, a)]
+  eq([same({ a: 1, b: undefined }, { a: 1 }), same({ b: [1, { c: null }], a: 1 }, { a: 1, b: [1, { c: null }] })], [[true, true], [true, true]])
+  for (const [a, b] of [[{ a: null }, {}], [{ a: 0 }, { a: '0' }], [{ a: [] }, { a: {} }], [[1, 2], [1]], [[1, 2], [2, 1]], [null, {}], [{ a: undefined, b: 1 }, { a: 1 }]]) eq(same(a, b), [false, false], show([a, b]))
+})
+
+check('…a private part, or anything beside the value, changed elsewhere is taken', async () => {
+  const { w, d, space, uri, row } = await fullAccount()
+  const part = `${space}|${TC.entryPart}/row`
+  w.host.spaces.set(part, { ...w.host.spaces.get(part), fields: [{ key: 'weight', value: 85 }] })
+  await d.load()
+  eq(row().value.fields.map((f) => f.value), [5, 85], 'its value')
+  // A route in the part changes no value of the row.
+  w.host.spaces.set(part, { ...w.host.spaces.get(part), route: { polyline: '_p~iF~ps|U_ulLnnqC' } })
+  await d.load()
+  ok(row().part.value.route, 'its route')
+  w.host.spaces.delete(part)
+  await d.load()
+  eq([row().value.fields.map((f) => f.value), row().part], [[5], undefined], 'gone')
+  // The same value written again is another version: a swap names it.
+  const was = d.tracker(uri('number', 'water')).cid
+  w.host.put(TC.number, 'water', w.host.get(TC.number, 'water'))
+  await d.load()
+  ok(d.tracker(uri('number', 'water')).cid !== was, 'its cid')
+  d.close()
+})
+
+check('an edit the host refuses goes back to the host’s copy, on screen and in the snapshot', async () => {
+  const { w, d, uri } = await fullAccount()
+  const kinds = {
+    'a tracker': [() => d.store.updateTracker(d.tracker(uri('number', 'water')), { name: 'Tea' }), () => d.tracker(uri('number', 'water')).value.name, 'Tea', 'Water'],
+    'a number’s day': [() => d.store.editDay(d.tracker(uri('number', 'water')), '2026-10-05', 50), () => d.days(uri('number', 'water'))['2026-10-05'], 50, 5],
+    'a session': [() => d.store.editTimeEntry(d.tracker(uri('time', 'focus')), d.rows(uri('time', 'focus')).find((e) => e.rkey === 's1'), { note: 'late' }), () => d.rows(uri('time', 'focus')).find((e) => e.rkey === 's1').value.note, 'late', undefined],
+    'the preferences': [() => d.store.savePreferences({ theme: 'dark' }), () => d.state.preferences.value.theme, 'dark', 'light'],
+    'the check-ins': [() => d.store.saveCheckins({ checkins: [] }), () => d.state.checkins.value.checkins.length, 0, 1],
+    'the profile': [() => d.store.saveProfile({ displayName: 'Bea' }), () => d.state.profile.value.displayName, 'Bea', 'Ada'],
+    'an area': [() => d.store.updateFolder(d.state.folders[0], { name: 'Mind' }), () => d.state.folders[0].value.name, 'Mind', 'Body'],
+  }
+  for (const [what, [edit, reads, mine, theirs]] of Object.entries(kinds)) {
+    let refuse
+    const seen = new Promise((r) => (refuse = r))
+    w.host.before = async () => {
+      await seen
+      throw xrpc(400, 'InvalidRecord')
+    }
+    eq(reads(), theirs, `${what}, before`)
+    const done = edit()
+    await wait(20)
+    eq(reads(), mine, `${what}, until then`)
+    refuse()
+    await done
+    await d.settle()
+    await wait(50)
+    w.host.before = null
+    eq([reads(), d.queued()], [theirs, []], what)
+    const held = snapshotOf(d)
+    eq([held.trackers, held.entriesByTracker, held.preferences, held.checkins, held.profile, held.folders], [d.state.trackers, d.state.entriesByTracker, d.state.preferences, d.state.checkins, d.state.profile, d.state.folders], `${what}, in the snapshot`)
+    await d.load()
+    eq(reads(), theirs, `${what}, after the next load`)
+  }
   d.close()
 })
 

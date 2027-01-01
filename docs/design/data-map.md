@@ -126,7 +126,11 @@ Anything else: `oauthClient.proxyCall('GET'|'POST', nsid, params, body, { atprot
 
 Returns the whole store object through `useSyncExternalStore`, so every write
 re-renders every subscriber. For heavy screens add a selector hook in
-`src/hooks/` rather than more full subscriptions.
+`src/hooks/` rather than more full subscriptions. A load keeps the held
+object of whatever it brings back the same (`utils/keepHeld.js`, by value, the
+joined part included): a record, a list and the map of entries are new only
+when something in them is, so work keyed on them isn't done again. A figure
+that says today or this week has to be keyed on the day too.
 
 | Field | Type | Notes |
 |---|---|---|

@@ -60,6 +60,7 @@ import { isRecordMissing, isRecordNotFound } from '../utils/recordNotFound.js'
 import { isNameless } from '../utils/unclearAnswer.js'
 import { mayWriteHere, needsQueueCheck, queueChecked } from './deletionStore.js'
 import { forgetSupportOnDevice, getLimitsState, initLimits, subscribeLimits } from './limitsStore.js'
+import { keepList, keepLists, keepRecord, sameData } from '../utils/keepHeld.js'
 import { NO_LIMITS, applyLimits, boardReadOnlyWords, boardsFullWords, challengeOwner, isReadOnly, limitsFor, readOnlyWords, roomOf, trackersFullWords } from '../utils/limits.js'
 import { emptiedWords, isOurs } from '../utils/accountDeletion.js'
 import { accountsHere, readBskyList } from '../services/bskyGraphService.js'
@@ -157,8 +158,8 @@ function set(patch) {
   listeners.forEach((l) => l())
 }
 // Who you follow and block (D-36), worked out again only when something it is
-// made of has changed, and a new object only when its answer has: a load
-// brings new arrays every time, and a feed reads again on a new `graph`.
+// made of has changed, and a new object only when its answer has: a feed
+// reads again on a new `graph`.
 let graphFrom = []
 function syncGraph() {
   const from = [state.follows, state.blocks, state.preferences?.value?.bskyGraph, state.bsky]
@@ -900,7 +901,6 @@ export async function load({ launch = false } = {}) {
     const goneFolderParts = folderPartsRead && !partial ? partsOfGoneFolders(slices.folderParts, [...slices.folders, ...(merged.folders || [])], { did }).filter((p) => !_areasDeletedHere.has(partRkey(p))) : []
     if (goneFolderParts.length) slices.folderParts = slices.folderParts.filter((p) => !goneFolderParts.includes(p))
     const clock = resolveClock(timerRec, local.get(outbox.opKey(did, svc.TRACKER_COLLECTIONS.timer, 'self')), timerEpochAtStart, slices.entriesByTracker)
-    const timerConflicts = findSessionConflicts(slices.entriesByTracker)
     for (const k of confirmed) known.add(k)
     _trackerReads = trackersRead
     _spaceTrackerReads = spaceReads
@@ -908,7 +908,18 @@ export async function load({ launch = false } = {}) {
     if (partsRead) _partsDropped.clear()
     if (folderPartsRead) for (const k of [..._partsDecidedAway]) if (k.startsWith(C_.folderPart + '::')) _partsDecidedAway.delete(k)
     if (folderPartsRead) _areaPartsTaken.clear()
-    set({ status: 'ready', ...slices, runningTimer: clock.running, timerConflicts, partsAt: partsRead ? Date.now() : state.partsAt, folderPartsAt: folderPartsRead ? Date.now() : state.folderPartsAt, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
+    // Last, over the local writes and the joined parts: what says the same as
+    // what is held stays the held one, so a load that brings nothing new
+    // changes nothing a screen or the snapshot is made from. That it came
+    // back is in the stamps.
+    for (const [slice, brought] of Object.entries(slices)) {
+      const keep = slice === 'entriesByTracker' ? keepLists : Array.isArray(brought) ? keepList : keepRecord
+      slices[slice] = keep(state[slice], brought)
+    }
+    const running = sameData(state.runningTimer, clock.running) ? state.runningTimer : clock.running
+    const conflicts = findSessionConflicts(slices.entriesByTracker)
+    const timerConflicts = sameData(state.timerConflicts, conflicts) ? state.timerConflicts : conflicts
+    set({ status: 'ready', ...slices, runningTimer: running, timerConflicts, partsAt: partsRead ? Date.now() : state.partsAt, folderPartsAt: folderPartsRead ? Date.now() : state.folderPartsAt, loadedAt: partial ? state.loadedAt : Date.now(), settledAt: Date.now(), error: null })
     persist()
     if (goneParts.length) deleteParts(goneParts).catch(() => {})
     if (goneFolderParts.length) deleteFolderParts(goneFolderParts).catch(() => {})
