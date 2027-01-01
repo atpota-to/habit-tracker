@@ -2,6 +2,8 @@
 // Defaults to the canonical plc.directory; user-configurable via localStorage.
 // Never hardcode plc.directory at call sites — go through getPlcDirectoryUrl().
 
+import { earlyFetch } from './earlyFetch.js'
+
 const DEFAULT_PLC_DIRECTORY_URL = 'https://plc.directory'
 const PLC_KEY = 'tracker-plc-directory-url'
 
@@ -28,7 +30,7 @@ export function buildPlcDirectoryUrl(did, subPath = '') {
 
 export async function fetchFromPlcDirectory(did, { subPath = '', signal } = {}) {
   const url = buildPlcDirectoryUrl(did, subPath)
-  const res = await fetch(url, signal ? { signal } : undefined)
+  const res = await (signal ? fetch(url, { signal }) : earlyFetch(url))
   if (!res.ok) throw new Error(`PLC directory lookup failed: HTTP ${res.status}`)
   return res.json()
 }

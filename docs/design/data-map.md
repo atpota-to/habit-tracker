@@ -1511,6 +1511,7 @@ that failed fails the read it guards, since it can't say whom to leave out.
 | `loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `{ items, followingCount }` (pass `graph.follows`) | `{ items: [], followingCount: followees.length }` |
 | `loadUserFeed({ did, viewerDid, blockedDids, localOutgoing, limit = 30, before, onError })` | `FeedItem[]` (`[]` if blocked either way) | `[]` |
 | `loadEngagement(subjectUri, viewerDid, blockedDids, { localOutgoing, onError })` | `{ likeCount, likedByMe, comments: [{ uri, did, handle, text, createdAt }] }` | zeros |
+| `beginEngagement(uri, viewerDid, blocks)`, `readEngagement(uri, viewerDid, blocks, { again })` | the same read begun by a page while its record is still being read (returns what lets go of it), and its answer, with `failed` (§6.9) | nothing begun; zeros |
 | `loadRelationship(viewerDid, ownerDid)` | `{ viewerFollowsOwner, ownerFollowsViewer }` (bool \| null) | both null (deny) |
 | `loadFollowCounts(did, { onError })` | `{ followers, following }` | `{ 0, 0 }`: show "Not available yet" rather than a false 0 |
 | `loadFollowerDids(did, limit = 200, { onError })`, `loadFollowingDids(did, { onError })` | DID[] | `[]` |
@@ -1594,8 +1595,12 @@ rewards that exist).
 ### 3.7 `services/bskyService.js` (PDS; never throws)
 
 `searchActorsTypeahead(query, limit = 8, { onError })` → `[{ did, handle, displayName, avatar }]`
-(empty query → `[]`); `getProfiles(dids)` → `Map<did, { did, handle, displayName, avatar, description }>` (the Bluesky bio, the per-field fallback for `effectiveProfile`; chunks of 25,
-sequential, no cache). Wrap the typeahead in
+(empty query → `[]`); `getProfiles(dids)` → `Map<did, { did, handle, displayName, avatar, description }>` (the Bluesky bio, the per-field fallback for `effectiveProfile`; 25 to a
+question, side by side; an answer is remembered for five minutes
+(`utils/briefMemory.js`) and a question on its way is shared for three
+seconds, so one nobody answers holds up nobody else; someone it doesn't know,
+or a question that failed, is asked about again; `{ fresh: true }`, a Try
+again, always asks). Wrap the typeahead in
 `hooks/useActorSearch.js` (debounced 220 ms, stale-safe, excludes chosen);
 several profiles for a screen: `hooks/useProfiles.js`.
 
@@ -1603,11 +1608,12 @@ several profiles for a screen: `hooks/useProfiles.js`.
 
 | Call | Returns | Notes |
 |---|---|---|
-| `getRecordFromPds(handleOrDid, collection, rkey)` | `{ did, pdsEndpoint, uri, cid, value }` | throws (`err.status` set); 2 to 3 round trips, no cache. Never for space records |
-| `listRecordsFromPds(pdsEndpoint, did, collection, { cursor, limit = 100 })` | one raw `listRecords` page `{ records, cursor }` | throws (`err.status` set); one page per call, page with `cursor` yourself. The reader for someone else's whole collection (their check-in occurrences, §3.15). Get `pdsEndpoint` from `resolvePdsEndpoint` |
+| `getRecordFromPds(handleOrDid, collection, rkey)` | `{ did, pdsEndpoint, uri, cid, value }` | throws (`err.status` set); through `fromTheirHost`, so one round trip where their host is remembered; `own: true` (your own record) always asks the directory. Never for space records |
+| `listRecordsFromPds(pdsEndpoint, did, collection, { cursor, limit = 100 })` | one raw `listRecords` page `{ records, cursor }` | throws (`err.status` set); one page per call, page with `cursor` yourself. The reader for someone else's whole collection (their check-in occurrences, §3.15). Inside `fromTheirHost`, which hands it `pdsEndpoint` |
 | `resolveDidToHandle(did)` | handle \| null | via the public Bluesky AppView's `getProfile`; caches null forever, even for a transient failure |
 | `resolveHandleToDid(handle)` | DID | via the public Bluesky AppView's `resolveHandle`; throws |
-| `resolvePdsEndpoint(handleOrDid)` | `{ did, pdsEndpoint, didDoc }` | throws |
+| `resolvePdsEndpoint(handleOrDid)` | `{ did, pdsEndpoint, didDoc }` | throws; always asks the directory; asked together, it is one question (shared for three seconds, as `getProfiles`') |
+| `fromTheirHost(did, read, { fresh })` | what `read(pdsEndpoint)` answers | their host as remembered for five minutes, else the directory's word. Whatever a remembered host refuses, a missing record included, the directory is asked again before it is believed: someone who moved is read at their new host. A host that failed is forgotten |
 | `fetchDidDocument(did)`, `extractPdsEndpoint(didDoc)` | DID doc; endpoint \| null | did:plc through the PLC helper, did:web through `.well-known/did.json`; other methods throw |
 
 ### 3.9 `services/postService.js` (NET, not the outbox)
@@ -1823,7 +1829,9 @@ and participant rows. Each answers empty when the AppView is dark and says
 whether it answered, so a screen can tell "nobody yet" from "not on yet" and
 from "couldn't read it": `loadChallengeStandings(uri, { limit = 200 })` →
 `{ rows, answered, failed }`, `countChallengePeople(uri)` → `{ count,
-answered, failed }`, `loadOpenChallenges({ exclude, blocked, viewerDid,
+answered, failed }`, `beginChallengeReads(uri)` (those two, begun by the
+challenge's page while its record is read, §6.11; returns what lets go of them),
+`loadOpenChallenges({ exclude, blocked, viewerDid,
 limit = 6, page = 24, now })` → `{ items, answered, failed }` (the public
 challenges you could join), `firstFollowedIn(uri, dids)` → did \| null,
 `challengeReadsConfigured()` (`!!supabase`). A challenge in a space always
@@ -2273,7 +2281,7 @@ page's and rows' words (`libraryHero`, `libraryRowWords`, `libraryTile`,
 
 | Step | Where | What |
 |---|---|---|
-| 1 | `index.html` | `<html data-app="booting">`; the two `theme-color` metas (light and dark page colours, as `rgb()`); the favicon and apple-touch icon; the iOS metas (`black-translucent`, `viewport-fit=cover`); the title, description and `apple-mobile-web-app-title`, filled from `constants/app.js` by `vite.config.js`'s `appWords` plugin; the pre-paint script (a copy of `app/theme.js#PREPAINT_SCRIPT`, checked by `check-tokens.mjs`), which reads `ui-theme`, resolves System through `prefers-color-scheme` and sets `data-theme`, `color-scheme` and both metas before first paint. The type is self-hosted (`ui/fonts.css`) |
+| 1 | `index.html` | `<html data-app="booting">`; the two `theme-color` metas (light and dark page colours, as `rgb()`); the favicon and apple-touch icon; the iOS metas (`black-translucent`, `viewport-fit=cover`); the title, description and `apple-mobile-web-app-title`, filled from `constants/app.js` by `vite.config.js`'s `appWords` plugin; the pre-paint script (a copy of `app/theme.js#PREPAINT_SCRIPT`, checked by `check-tokens.mjs`), which reads `ui-theme`, resolves System through `prefers-color-scheme` and sets `data-theme`, `color-scheme` and both metas before first paint; `app/earlyReads.js`'s script, which begins a public page's first reads for a visitor (§5.7). The type is self-hosted (`ui/fonts.css`) |
 | 2 | `main.jsx` | `captureRefFromUrl()` first (before the router and before OAuth strips params) |
 | 3 | `main.jsx` | `initTheme()` (the System listener), `initMobileAutofocusGuard()`, `versionService.init()`, `startUpdateGate()` (§5.5) |
 | 4 | `main.jsx` | `createBrowserRouter(routes)` over `app/routes.jsx`, under StrictMode: every `init*` stays idempotent (StrictMode double effects) |
@@ -2506,12 +2514,15 @@ with the legacy CSS.
   hold its device on the bad one, after it was taken back, for as long.
   Everything else, `/app.js`, `index.html` and `sw.js` with it, is checked
   with the server every time.
-- The landing's files are asked for beside the entry instead of after it:
-  the build writes their names into `index.html` with a line that adds them
-  as `modulepreload` links (`vite.config.js`, `landingAhead`), only at `/`, on
-  a device with no session known (`tracker-had-session`) and not on the way
-  back from signing in. `scripts/check-build.mjs` runs that line and holds the
-  list to what the landing imports.
+- The files of the screen a visitor arrives at are asked for beside the entry
+  instead of after it: the build writes their names into `index.html` with a
+  line that adds them as `modulepreload` links (`vite.config.js`,
+  `screenAhead`). The landing's only at `/`, on a device with no session known
+  (`tracker-had-session`) and not on the way back from signing in; a public
+  page's (a tracker, a challenge, a check-in, a profile) where the script
+  above it has begun that page's reads (§5.7), with a connection to the
+  AppView's host. `scripts/check-build.mjs` runs that line and holds each
+  list to what the screen imports.
 - The launch update gate (`utils/updateGate.js`, started in `main.jsx`): on
   a cold open the worker serves the last build this device saw, so
   `registration.update()` is forced from `index.html`'s head, by an inline
@@ -2750,6 +2761,23 @@ viewer DID. What makes it work:
   `screens/auth/authWords.js`, which `nav.js` can import in plain Node, and
   by `screens/auth/Brand.jsx`). Signed in the same pages pass null, and the
   shell's `useHeadingTitle()` names the tab from their h1 (§1.3).
+- **The first reads are begun before the app is here.** `index.html` carries
+  `app/earlyReads.js#EARLY_READS_SCRIPT` word for word, above the stylesheet.
+  On a device that has had no account it asks, from the address alone, for the
+  handle's DID, the DID document, the record (an entry's tracker after it) and
+  whose it is on Bluesky, and leaves the answers in `window.__early`. The
+  page's own reads (`resolveHandleToDid`, `fetchFromPlcDirectory`,
+  `getRecordFromPds`, `getProfiles`) go through
+  `utils/earlyFetch.js#earlyFetch`, which hands an answer begun for exactly
+  that address over once. A refusal, an answer that never came or broke off, or
+  one over a minute old is not handed over, and one still out after three
+  seconds is asked for again beside it, so a page works the same without the
+  script, and a Try again always asks. Once the page has taken one the script
+  begins nothing more, so nothing is asked twice. Nothing for a device with an
+  account, one being deleted or a sign-in coming back; a profile's tabs, a
+  tracker's history and a did:web account wait for the app.
+  `scripts/check-page-reads.mjs` holds the copy in `index.html`, the addresses
+  to `publicPageOf` and what it asks to what the page asks.
 - **Nothing writes.** The pages draw no control that writes (the "Signed
   out" rows in §6). Behind them:
   - `state/trackerStore.js#noAccount()` (no DID bound: `initTrackers` never
@@ -2789,7 +2817,7 @@ viewer DID. What makes it work:
   space, enabled })` → `{ entries, status, busy, retry }`, status `idle`,
   `loading`, `ready`, `offline`, `failed` or `partial`. A public tracker's
   `…entry` records come off the owner's PDS with a plain fetch
-  (`utils/didResolver.js#resolvePdsEndpoint`, `listRecordsFromPds`, 100 a
+  (`utils/didResolver.js#fromTheirHost`, `listRecordsFromPds`, 100 a
   page), every page (a number entry's rkey is a hash, so no page order is
   date order), kept when `value.tracker` is the tracker; past 100 pages it
   stops at `partial` rather than work a figure out of part of the history.
@@ -3071,7 +3099,7 @@ before.
 | Card: who, check-in and time, logged items on their tints, notes on their tracker | `FeedItem`; `utils/friendsFeed.js` (`clusterItems`, `cardWords`); grouped by check-in (§3.15) | AV, PDS |
 | A form's row on a card prints only its public columns (P8.3): an off-your-profile or a private column is absent, whatever value the row holds | others' items through `feedService.js` (`feedItem.js#broadcastItemFields` over the tracker's `#field[]`); your own through `feedItem.js#myFeedItems` (`broadcastValue`); `friendsFeed.js#rowWords` (`fieldOnBroadcast`) | AV, OFF |
 | Like and unlike with your tap counted at once | `likeSubject`, `unlikeSubject`, `likeCountWithLocal` | OFF |
-| Replies (inline on desktop): read, post, keep yours until indexed | `loadEngagement`, `postComment`; `hooks/useThread.js` | AV, OFF |
+| Replies (inline on desktop): read, post, keep yours until indexed | `readEngagement`, `postComment`; `hooks/useThread.js` | AV, OFF |
 | Engagement gate and its reason | `canEngage`, `loadRelationship` when `needsOwnerEdge`; `friendsFeed.js#cardGate` | AV |
 | Older activity | paging by `indexedAt`; `useFeed` and `useFriendsFeed` return `failed` (the first page) and `moreFailed` (an older one) | AV |
 | Pull to refresh | refetch (`hooks/useFriendsPull.js`) | AV |
@@ -3079,7 +3107,7 @@ before.
 | Discover: search, filter by kind, popular or recent, Track this too (held as on a tracker's page, §6.6), report; a tile's emoji, name and kind ("An amount"), and nothing of its goal, description or figures; a press on it opens its sheet (`screens/friends/DiscoverSheet.jsx`): the description, Kind, Goal, how it is set up, Whose it is (their profile) and Track this too | `loadDiscoverTrackers`, `utils/friendsProfile.js#discoverTile` (over `kindWords`) and `discoverDetails` (over `trackerPage.js#goalRowWords`), `screens/friends/trackToo.js#trackThisToo`, `openReport` | AV |
 | Your own items while the AppView is dark | `hooks/useFriendsFeed.js#useOwnItems` over `feedItem.js#myFeedItems` (public, non-space entries; `includeUnlisted` keeps the rest), merged with `friendsFeed.js#mergeOwnItems` | OFF |
 | Your own logged entry: Public or Off your profile, delete with Undo | `setEntryVisibility`, delete per §2.3 | OFF |
-| Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS; a form's row its public columns only, P8.3: `feedItemFromRecords` through `broadcastItemFields`) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` | PDS |
+| Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS; a form's row its public columns only, P8.3: `feedItemFromRecords` through `broadcastItemFields`) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` beside the first; the page asks for the thread's likes and replies beside it too (`hooks/useHeadStart.js`, `beginEngagement`), drawn only under the card | PDS, AV |
 | Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is Ethogram?"). The tab: "<h1> · Ethogram" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
 | Dark state copy ("Not switched on yet") | `useFriendsAppView()` (§3.1): an empty answer is a fact only once the AppView is proven live | |
 | "You follow them on Bluesky" card (DD5); none while your Bluesky follows count here (D-36) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` | PDS, AV |
@@ -3114,7 +3142,7 @@ before.
 | Leave, edit (owner), delete (owner) | `leaveChallenge`, `updateChallenge`, `deleteChallenge`; `utils/challengeEdit.js` (`editModel`, `editFields`, `leaveModel`, `othersJoined`) | OFF |
 | Invite on Bluesky (public) or add members (space) | `shareText#challengeInvitePayload`, `resolveDidToHandle`, `openBskyCompose`; `addMember` | NET |
 | Invited people with their level | `resolveDidToHandle`, `useUserLevel` | PDS, AV |
-| Notes on a challenge | `hooks/useChallengeNotes.js`: everyone's from the AppView (`loadEngagement`, public) or across the group (`readAcrossMembers`, space), yours at once (`postComment({ subjectCollection: TRACKER_COLLECTIONS.challenge })`); `utils/groupsNotes.js` | OFF, AV, BFF |
+| Notes on a challenge | `hooks/useChallengeNotes.js`: everyone's from the AppView (`readEngagement`, public; begun with the board and the count while the challenge's record is read, `hooks/useHeadStart.js`) or across the group (`readAcrossMembers`, space), yours at once (`postComment({ subjectCollection: TRACKER_COLLECTIONS.challenge })`); `utils/groupsNotes.js` | OFF, AV, BFF |
 | Report a challenge | `openReport` | BFF |
 | Create from a tracker or from scratch; name, emoji, description, dates, where it runs, invitees, visibility; then compose the invite | `groups/NewChallenge.jsx`: `utils/groups.js#challengeFields` (over `challenge.js#templateFromTracker`), `draftBlocker`; `createChallenge`; `useActorSearch` | OFF |
 | Units: a scratch amount's Measures (no Unit, no precision; the target typed in your unit); a template carries `dimension` (copied from a measured tracker), never a pin; every figure in the viewer's units | `groups.js#challengeUnit`, `metricTarget`, `challengeView.js#readingFormat`; `units.recogniseUnit` for the offer; `compatibleTrackers` matches on dimension (§2.14) | OFF |
@@ -3266,7 +3294,8 @@ check scripts (`check-tracker-models.mjs`, `check-social-models.mjs`).
 |---|---|---|
 | `useActorSearch(query, { limit, minLength, exclude })` → `{ results, loading, settled }` | debounced 220 ms, drops stale answers, excludes chosen | `HandleTypeahead.jsx`, `PeopleSearch.jsx`, `landing/SignInForm.jsx` (the last has no stale guard) |
 | `useFeed(scope)` | paging, dedupe, `hasMore`, following count, blocked list in the refetch key | `FeedView.jsx` |
-| `useThread(uri, item)` | `loadEngagement`, the owner edge when needed, the gate, optimistic replies, like reconciliation | `FeedInspector.jsx` |
+| `useThread(uri, item)` | `readEngagement`, the owner edge when needed, the gate, optimistic replies, like reconciliation | `FeedInspector.jsx` |
+| `useHeadStart(key, begin)` | the reads a page's address allows, begun while its record is read and let go of when the page goes (`utils/headStart.js`) | none |
 | `useActivityItem(did, rkey)` | own entry from the store (offline) or the cold PDS read | `ActivityDetailSheet.jsx` |
 | `useUserProfile(did)`, `useProfiles(dids)` | the seven parallel reads, older paging, the count rules, the custom profile | `UserProfileBody.jsx` |
 | `useProfileDraft()` | avatar draft (`File`, `'remove'`, unchanged), preview URL lifecycle, upload on save, then `saveProfile` with null clears; whether there is a Bluesky profile to import, or that it wasn't read (Edit profile then says so, with Try again) | `EditProfileSheet.jsx`, `onboarding/ProfileStep.jsx` |

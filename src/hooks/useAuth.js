@@ -75,7 +75,7 @@ const SESSION_HINT = 'tracker-had-session'
 // that has just come back had none), so its chrome doesn't change under it.
 // Whatever else writes the hint (a sign-out, a switch) reloads the page.
 // The built page reads it too, by name, before any of this has loaded
-// (vite.config.js, landingAhead).
+// (vite.config.js, screenAhead).
 const HAD_SESSION = (() => {
   try {
     return localStorage.getItem(SESSION_HINT) === '1'

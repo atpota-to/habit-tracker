@@ -1320,6 +1320,19 @@ await check('a profile whose handle got no answer says so and asks again; an acc
     nobody.render()
     await tick()
     eq(nobody.result.status, 'missing')
+    // A record's page and the route that draws it look the handle up each for
+    // itself. Where the route's failed, the page's Try again is for both, or
+    // the page would wait for the route's address for ever.
+    status = 503
+    const route = M.React.renderHook(() => M.Who.useResolvedActor('sam.test'))
+    route.render()
+    await tick()
+    eq(route.result.status, 'failed')
+    status = 200
+    const screen = M.React.renderHook(() => M.Who.useResolvedActor('@Sam.test'))
+    screen.render()
+    await tick()
+    eq([screen.result.did, route.result.did, route.result.status], [MIRA, MIRA, 'ready'], 'the one that failed has it too')
     // The profile page has no lookup of its own, which took every failure as gone.
     const page = fs.readFileSync(path.join(ROOT, 'src/screens/profile/Profile.jsx'), 'utf8')
     if (!/useResolvedActor\(/.test(page) || !/status === 'failed' \? \(\s*<MissingRecord/.test(page)) throw new Error('the profile page doesn’t say a lookup failed')

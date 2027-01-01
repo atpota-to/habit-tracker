@@ -49,6 +49,9 @@ src/
                         setSplashWords, endPrepaint, splashShowing, over the
                         one node ui/splash.js draws; SPLASH_PREPAINT_SCRIPT
                         (index.html's copy) and splashMarkup (vite.config.js)
+    earlyReads.js       EARLY_READS_SCRIPT (index.html's copy): a public page's
+                        first reads, begun for a visitor before the app's code
+                        is here; utils/earlyFetch.js hands them to the page
     BootPlaces.jsx      the places' loading shapes (Home, Trackers, the board,
                         Friends, You, a profile, a record's page, any other)
     RouteError.jsx  SkipLink.jsx
@@ -209,8 +212,10 @@ src/
   config/               pdsHosts.js, the hosts Create an account offers
 ```
 
-Outside `src/`: `index.html` (the pre-paint theme script; the splash's
-pre-paint script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
+Outside `src/`: `index.html` (the pre-paint theme script; the early reads
+script and, under it, the slot `vite.config.js`'s `screenAhead` plugin fills
+with the files of the screen a visitor arrives at; the splash's pre-paint
+script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
 `bootSplash` plugin fills from `ui/splash.js`; its title,
 `apple-mobile-web-app-title` and description are `%APP_NAME%` and
 `%APP_DESCRIPTION%`, which `vite.config.js`'s `appWords` plugin fills in from

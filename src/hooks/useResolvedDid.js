@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useSyncExternalStore } from 'react'
 import { resolveHandleToDid } from '../utils/didResolver.js'
 import { remoteReadFailure } from '../utils/trackerPage.js'
 import { useOnline } from '../state/syncStore.js'
@@ -11,10 +11,17 @@ import { useOnline } from '../state/syncStore.js'
 // 'offline' (no lookup while offline; it resolves once back online) |
 // 'failed' (the lookup didn't answer; `retry()` asks again). Resolved
 // handles are cached for the session, and a lookup in flight is shared, so a
-// route and its screen asking for the same handle make one request.
+// route and its screen asking for the same handle make one request. Once one
+// of them has the DID they all have it, a route whose own lookup failed too:
+// its screen's Try again asks for both.
 
 const cache = new Map() // handle → did
 const inflight = new Map() // handle → Promise<did>
+const waiting = new Set() // told when a handle is resolved
+const onResolved = (l) => {
+  waiting.add(l)
+  return () => waiting.delete(l)
+}
 
 const norm = (a) => String(a || '').trim().replace(/^@/, '')
 
@@ -23,7 +30,10 @@ function lookup(handle) {
   if (inflight.has(k)) return inflight.get(k)
   const p = resolveHandleToDid(handle)
     .then((d) => {
-      if (d && String(d).startsWith('did:')) cache.set(k, d)
+      if (d && String(d).startsWith('did:')) {
+        cache.set(k, d)
+        waiting.forEach((l) => l())
+      }
       return d
     })
     .finally(() => inflight.delete(k))
@@ -33,7 +43,9 @@ function lookup(handle) {
 
 export function useResolvedActor(actor) {
   const a = norm(actor)
-  const direct = a.startsWith('did:') ? a : cache.get(a.toLowerCase()) || null
+  const resolved = () => cache.get(a.toLowerCase()) || null
+  const known = useSyncExternalStore(onResolved, resolved, resolved)
+  const direct = a.startsWith('did:') ? a : known
   const online = useOnline()
   const initial = () => (direct ? { key: a, did: direct, status: 'ready' } : { key: a, did: null, status: a ? 'resolving' : 'missing' })
   const [state, setState] = useState(initial)
