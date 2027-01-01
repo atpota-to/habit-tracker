@@ -87,7 +87,8 @@ D-46 (levels) is the owner's of the same day too, drafted for them and taken wit
 one change.
 D-49 (Search and commands, and the keys) is the owner's ask of 2027-01-01, in
 one message and with no mock-up; every numbered detail is a default chosen
-while building, none yet reviewed.
+while building, none yet reviewed. It is numbered 49 because two changes not
+merged that day each hold D-47 (#220, #222), and one of them becomes D-48.
 
 ---
 

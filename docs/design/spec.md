@@ -3652,6 +3652,8 @@ accessibility, product and privacy, a first-time user) led to:
       `nav.js#useBack`, as before.
     - **Not in the iOS app** (iOS spec 00, I-145): its bell still opens
       Notifications on the You tab, and Back there still shows You.
+52. *Held for a change not merged on 2027-01-01* (Support the app's card,
+    #220, which wrote its gap as §10.52). Nothing is here until it lands.
 53. **Search and commands, and the keys** (§6, §8; D-49). No artboard draws
     either sheet, the sidebar's Search or a key hint in a list row. What it
     leaves open:

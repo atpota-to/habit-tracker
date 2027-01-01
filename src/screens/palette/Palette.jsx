@@ -49,6 +49,16 @@ export default function Palette({ open, onClose, initialQuery = '' }) {
   const listId = `${uid}-list`
   const optId = (i) => `${uid}-opt-${i}`
   const [apple] = useState(() => isApplePlatform())
+  // The foot says what the keys do, so a touch-only device has none: the
+  // same test base.css hides key hints by, asked here so the sheet draws no
+  // empty foot (a tablet held wide).
+  const [touchOnly] = useState(() => {
+    try {
+      return typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none) and (pointer: coarse)').matches
+    } catch {
+      return false
+    }
+  })
 
   // The first option is the one Enter runs, whenever the list is another list.
   const key = options.map((o) => o.id).join('\n')
@@ -142,7 +152,7 @@ export default function Palette({ open, onClose, initialQuery = '' }) {
       }
       // What the keys do: a desktop's foot (a sheet on a phone has none).
       footer={
-        isMobile ? undefined : (
+        isMobile || touchOnly ? undefined : (
         <div className={s.hints} data-kbd="">
           <span className={s.hint}>
             <Kbd>↑</Kbd>

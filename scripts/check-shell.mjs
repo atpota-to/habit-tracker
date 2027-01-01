@@ -921,6 +921,37 @@ await group('nav · the places the keys and the palette go to (D-49)', async () 
   ok(nav.newTrackerKindPath('count') === `${nav.NEW_TRACKER_PATH}/details?kind=count`, 'New tracker on a kind: its details')
   ok(nav.newTrackerKindPath('workout') === `${nav.NEW_TRACKER_PATH}?kind=workout`, 'a workout stays on the first step, which asks its sport')
   ok(nav.newTrackerKindPath('') === nav.NEW_TRACKER_PATH, 'no kind: the flow from its start')
+  // A key or the palette goes as the movers do: a page under You is told
+  // where it was opened from, and no other page is (You itself would light
+  // Home's tab).
+  const calls = []
+  routerBridge.setNavigator((to, opts) => calls.push([to, opts]))
+  try {
+    routerBridge.setLocation({ pathname: '/', key: 'k4', state: null })
+    go.n()
+    go.c()
+    go.s()
+    go.y()
+    go.t()
+    nav.goPlace(nav.ACHIEVEMENTS_PATH)
+    routerBridge.setLocation({ pathname: '/friends', key: 'k5', state: null })
+    go.n()
+    ok(
+      eq(calls, [
+        ['/notifications', { replace: false, state: { from: 'home' } }],
+        ['/check-ins', { replace: false, state: { from: 'home' } }],
+        ['/settings', { replace: false }],
+        ['/profile', { replace: false }],
+        [nav.TRACKERS_PATH, { replace: false }],
+        ['/achievements', { replace: false, state: { from: 'home' } }],
+        ['/notifications', { replace: false }],
+      ]),
+      'G then N from Home says Home; Settings, You and Trackers say nothing; from Friends, nothing',
+    )
+  } finally {
+    routerBridge.setNavigator(null)
+    routerBridge.setLocation(null)
+  }
 })
 
 await group('uiStore · the composer registry', () => {
