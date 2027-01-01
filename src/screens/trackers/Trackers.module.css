@@ -60,18 +60,20 @@
   min-width: 0;
 }
 
+/* A group's heading, the same in the list and on the board (DD3): "Evening
+   check-in  20:30 · 6 to go", the meta beside the title, under it where the
+   two don't fit a line. */
 .groupHead {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 2px var(--s-3);
+  gap: 2px 10px;
   padding: 6px 6px 2px;
 }
 
 .groupTitle {
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: var(--fs-section);
   line-height: var(--lh-section);
   font-weight: var(--fw-heavy);
 }
@@ -108,8 +110,8 @@
 }
 
 .groupMeta {
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
   font-weight: var(--fw-semibold);
   color: var(--dim);
 }
@@ -174,28 +176,11 @@
   margin-top: var(--s-3);
 }
 
-/* DD3: "Evening check-in  20:30 · 6 to go", the meta beside the title; at
-   22px on a phone, as every heading (spec §3.5). */
+/* The board's heading is the list's (.groupHead, .groupTitle, .groupMeta),
+   at 22px on a phone as every heading (spec §3.5), with the tiles' gap under it. */
 .boardHead {
   margin: 0 0 10px 6px;
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-}
-
-.boardTitle {
-  font-family: var(--font-display);
-  font-size: var(--fs-section);
-  line-height: var(--lh-section);
-  font-weight: var(--fw-heavy);
-}
-
-.boardMeta {
-  font-size: var(--fs-secondary);
-  line-height: var(--lh-secondary);
-  font-weight: var(--fw-semibold);
-  color: var(--dim);
+  padding: 0;
 }
 
 .dashNote {

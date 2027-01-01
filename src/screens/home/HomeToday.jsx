@@ -4,21 +4,19 @@
 //                   each logged in one tap (TrackerRow + hooks/useOneTap)
 //   NewWeek         Mondays: this week so far against last week (D1b)
 //   LastNight       before noon: last night's check-in, to its summary (D1b)
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
-import { List, ListRow, PrivacyNote, RowIcon, Section, TrackerRow, Icons } from '../../ui'
+import { List, ListRow, PrivacyNote, RowIcon, Section, TrackerRow } from '../../ui'
 import { useOneTap } from '../../hooks/useOneTap.js'
-import { stopClock, useClock, usePartsState, useTrackers } from '../../state/trackerStore.js'
-import { pushToast } from '../../state/toastStore.js'
+import { usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { elapsedSeconds } from '../../utils/clock.js'
-import { formatDurationPadded } from '../../utils/duration.js'
 import { dayKey } from '../../utils/checkin.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { spaceSentence, steadySplit, trackerSubtitle } from '../../utils/homeModel.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { checkinDonePath, trackerPath } from '../../app/nav.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
+import { rowActionFor } from '../shared/rowAction.jsx'
 import s from './Home.module.css'
 
 /** "So far today": the rows D1 draws, a 32px icon, the name and "Done · 07:12". */
@@ -63,71 +61,22 @@ export function LastNight({ item, className }) {
 }
 
 /**
- * One tracker with its one-tap action (D4's row): toggle, +1, Log, Start or
- * Stop. A project's Open is the row's own link again (ui/TrackerRow: one
- * stop for the keyboard, the row).
+ * One tracker with its one-tap action (D4's row, shared/rowAction.jsx, as
+ * Trackers draws it): toggle, +1, Rate, Note or Log, Start or Stop. A
+ * project's Open is the row's own link again (ui/TrackerRow: one stop for
+ * the keyboard, the row).
  */
 function TodayRow({ tracker, now, where, onPress, offProfile }) {
   const { trackers, entriesByTracker } = useTrackers()
   const partsState = usePartsState()
   const tap = useOneTap(tracker)
-  const { running } = useClock()
-  const [stopping, setStopping] = useState(false)
   const entries = entriesByTracker?.[tracker.uri] || []
   const name = tracker.value?.name || 'Untitled'
   const subtitle = trackerSubtitle(tracker, entries, now, { trackers, entriesByTracker, partsState }, { offProfile })
   // Pressing pins the row where it is for the rest of the visit.
   const pin = () => onPress?.(tracker.uri, where)
 
-  let action
-  if (tap) {
-    const base = {
-      label: tap.ariaLabel,
-      onClick: () => {
-        pin()
-        tap.onPress()
-      },
-    }
-    switch (tap.action) {
-      case 'toggle':
-        action = { ...base, kind: 'toggle', icon: <Icons.check size={18} strokeWidth={2.8} />, pressed: tap.pressed }
-        break
-      case 'step':
-        action = tap.label === '+1' ? { ...base, icon: <Icons.plus size={18} /> } : { ...base, text: tap.label }
-        break
-      case 'start':
-        action = { ...base, wide: true, icon: <Icons.play size={12} />, text: 'Start' }
-        break
-      case 'open':
-        action = { label: tap.ariaLabel, text: tap.label, href: trackerPath(tracker.uri) }
-        break
-      case 'stop':
-        // The store pushes no success toast for a stop; every Stop says what it logged (data-map §2.8).
-        action = {
-          label: tap.ariaLabel,
-          wide: true,
-          kind: 'solid',
-          icon: <Icons.stop size={12} />,
-          text: 'Stop',
-          onClick: async () => {
-            pin()
-            if (stopping) return
-            setStopping(true)
-            const secs = running?.startedAt ? elapsedSeconds(running.startedAt) : 0
-            try {
-              const res = await stopClock()
-              if (res?.ok) pushToast(`Logged ${formatDurationPadded(secs)} of ${name}`, 'success', 2500)
-            } finally {
-              setStopping(false)
-            }
-          },
-        }
-        break
-      default:
-        action = { ...base, text: tap.label }
-    }
-  }
-
+  const action = rowActionFor(tracker, tap, { before: pin })
   return (
     <TrackerRow
       color={colorIdOf(tracker)}

@@ -24,9 +24,9 @@
 // says how far back it starts (`pastLine`, utils/appSuggestions.js#pastLine):
 // those past days become entries seen as the tracker is, so it is said where
 // that is chosen.
-import { Checkbox, CheckboxList, Field, PrivacyNote, Select } from '../../ui'
+import { Checkbox, CheckboxList, Emoji, Field, PrivacyNote, RowIcon, Select } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { CHECKIN_TIMES, SPACE_MEANS } from '../../utils/firstRun.js'
+import { CHECKIN_TIMES, SPACE_MEANS, ideaEmoji } from '../../utils/firstRun.js'
 import { VISIBILITY, VISIBILITY_MEANS } from '../../utils/trackerForm.js'
 import { PRIVACY_LINE } from '../../utils/checkinSetup.js'
 import { PRIVACY_LINE_REMINDING, deviceReminds } from '../../utils/reminders.js'
@@ -101,7 +101,7 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
           <ul className={s.whoList}>
             {ideas.map((i) => (
               <li key={i.id} className={s.whoRow}>
-                <span className={s.swatch} data-label={i.preset?.color || 'grey'} aria-hidden="true" />
+                <RowIcon size={32} color={i.preset?.color || 'grey'} icon={<Emoji size={18}>{ideaEmoji(i)}</Emoji>} />
                 <span className={s.whoName}>
                   <span className={s.whoLabel}>{i.label}</span>
                 </span>

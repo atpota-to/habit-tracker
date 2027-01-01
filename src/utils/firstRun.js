@@ -217,6 +217,16 @@ export function joinSentence(plan) {
 }
 
 /**
+ * The emoji an idea's tracker will wear (D-37), for the last step's rows: its
+ * own, else the one its words point at, else its kind's, as seedItemsFor
+ * writes it.
+ */
+export function ideaEmoji(idea) {
+  const preset = idea?.preset || {}
+  return preset.icon || emojiForWords(idea?.label || '') || emojiFor({ substrate: preset.substrate, value: preset })
+}
+
+/**
  * seedOnboarding's items, in pick order: `[{ id, substrate, fields, past?,
  * space? }]`. The fields come from the same producer as New tracker
  * (trackerDraft draftFromPreset + buildFields), each with an emoji (the

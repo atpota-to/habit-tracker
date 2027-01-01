@@ -211,15 +211,17 @@ export default function Board() {
       <div className={s.boardGroups}>
         {shown.map((g) => {
           const headId = `${titleId}-${g.key}`
-          const meta = g.state === 'done' ? `Done at ${g.doneAt || ''}`.trim() : g.meta
+          // A finished check-in says when, as the list's fold does ("Done 07:12"),
+          // without the fold's count: its tiles are all here.
+          const meta = g.state === 'done' ? `Done ${g.doneAt || ''}`.trim() : g.meta
           return (
             <section key={g.key} aria-labelledby={g.title ? headId : undefined} aria-label={g.title ? undefined : 'Your trackers'}>
               {g.title && (
-                <div className={s.boardHead}>
-                  <h2 id={headId} className={s.boardTitle}>
+                <div className={`${s.groupHead} ${s.boardHead}`}>
+                  <h2 id={headId} className={s.groupTitle}>
                     {g.title}
                   </h2>
-                  {meta && <span className={s.boardMeta}>{meta}</span>}
+                  {meta && <span className={s.groupMeta}>{meta}</span>}
                 </div>
               )}
               <Grid labelledBy={g.title ? headId : undefined} label={g.title ? undefined : 'Your trackers'}>

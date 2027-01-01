@@ -15,6 +15,7 @@ import { toStored } from '../../utils/scale.js'
 import { visibilityOf } from '../../utils/trackerPage.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import RouteFigure from '../shared/RouteFigure.jsx'
+import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 
 function Chart({ model, phone, wide }) {
   const c = model.chart
@@ -67,6 +68,7 @@ export default function BoardTile({ tracker, entries, now, weekOffset = 0, ctx, 
     <Tile
       as="li"
       color={colorIdOf(tracker)}
+      mark={<TrackerGlyph tracker={tracker} size={14} />}
       title={name}
       offProfile={visibilityOf(tracker).kind === 'off-profile'}
       meta={meta || undefined}

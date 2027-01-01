@@ -179,7 +179,7 @@ private struct GalleryDeskBoard: View {
             SectionBlock(title: "Evening check-in", headingLevel: 3, meta: "20:30 · 6 to go") {
                 Board(label: "Evening check-in") { evening }
             }
-            SectionBlock(title: "Morning check-in", headingLevel: 3, meta: "Done at 07:12") {
+            SectionBlock(title: "Morning check-in", headingLevel: 3, meta: "Done 07:12") {
                 Board(label: "Morning check-in") { morning }
             }
             if selected == "run" { inspector }
