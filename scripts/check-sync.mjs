@@ -23,7 +23,8 @@
  *                 the session stands, and applies nothing when it doesn't
  *   spaces        a space whose entries won't read keeps the ones held; a
  *                 launch reads the account once, its spaces with it, and a
- *                 set of spaces that changes after that is read too
+ *                 set of spaces that changes after that is read too; each
+ *                 space comes in one listing
  *   the clock     a tracker that didn't read is not one that is gone; a start
  *                 or a stop sent late meets another device's clock
  *   posting       a post with no connection waits out its day and goes once;
@@ -182,6 +183,7 @@ class Host {
     this.before = null // async (kind, collection, rkey, record) => {}: may throw, nothing applied
     this.after = null // the same once it is applied: throws an answer lost
     this.reads = null // async (collection) => {}: may throw
+    this.lists = null // (row) => false: one a listing of a whole space leaves out
     this.listed = null // async (collection) => {}: once the listing is made up, before it is answered
     this.home = null // its address, once the session says it: reads then come straight here
     this.odd = null // (method, query) => a Response in place of the host's own answer to one of those, or null
@@ -297,13 +299,21 @@ class Host {
             deleteRecord: write('delete'),
           },
           space: {
+            // With no collection, everything of theirs there. A case that
+            // fails or counts the reads of one (`reads`) is asked about each
+            // it holds something of, and '*' first.
             listRecords: async ({ space, collection, limit, cursor }) => {
               await reach()
-              await this.reads?.(collection, space)
               const all = [...this.spaces]
-                .filter(([k]) => k.startsWith(`${space}|${collection}/`))
-                .map(([k, value]) => ({ rkey: k.slice(space.length + collection.length + 2), cid: 'c', collection, value: structuredClone(value) }))
-              return page(all, limit, cursor)
+                .filter(([k]) => k.startsWith(`${space}|${collection ? `${collection}/` : ''}`))
+                .map(([k, value]) => {
+                  const [of, rkey] = k.slice(space.length + 1).split('/')
+                  return { rkey, cid: 'c', collection: of, value: structuredClone(value) }
+                })
+                .sort((a, b) => (a.collection < b.collection ? -1 : a.collection > b.collection ? 1 : 0))
+              this.asked.push(`space ${collection?.split('.').pop() || 'whole'}`)
+              for (const c of collection ? [collection] : ['*', ...new Set(all.map((r) => r.collection))]) await this.reads?.(c, space)
+              return page(collection || !this.lists ? all : all.filter((r) => this.lists(r)), limit, cursor)
             },
             putRecord: write('put'),
             deleteRecord: write('delete'),
@@ -1484,7 +1494,7 @@ function spaceWorld() {
   const w = world({ records: { [TC.number]: { water: WATER } } })
   const inSpace = (space, rkey, name) => w.host.spaces.set(`${space}|${TC.number}/${rkey}`, { $type: TC.number, ...WATER, name, visibility: 'unlisted', createdAt: '2026-10-01T10:00:00.000Z' })
   inSpace(personalOf(w.did), 'pills', 'Pills')
-  const asked = [] // 'entry', or 'space entry'
+  const asked = [] // 'entry'; 'space *' for a whole listing of a space, then 'space entry' for each thing it held
   w.host.reads = async (c, space, rkey) => {
     if (!rkey) asked.push(`${space ? 'space ' : ''}${c.split('.').pop()}`)
   }
@@ -1500,12 +1510,39 @@ check('a launch that knows its spaces reads the repo once, and them with it', as
   spacesAre(w.did)
   await d.settle()
   await wait(50)
-  eq([times('entry'), times('number'), times('space entry')], [1, 1, 1])
+  eq([times('entry'), times('number'), times('space *')], [1, 1, 1])
   eq(names(d), ['Pills', 'Water'])
   // The listing that follows finds the same ones.
   spacesAre(w.did)
   await d.settle()
   eq(times('entry'), 1, 'the same set again')
+  d.close()
+})
+
+check('a space comes in one listing; what it has none of, and the app holds, is asked for by name', async () => {
+  const { w, names } = spaceWorld()
+  const pills = `${personalOf(w.did)}/${w.did}/${TC.number}/pills`
+  const entry = `${personalOf(w.did)}|${TC.entry}/p1`
+  w.host.spaces.set(entry, { tracker: pills, trackerKind: 'number', date: '2026-10-17', value: 2, createdAt: '2026-10-17T10:00:00.000Z' })
+  spacesAre(w.did)
+  const d = await w.device().open()
+  const spaceReads = () => w.host.asked.splice(0).filter((x) => x.startsWith('space '))
+  eq([names(d), d.days(pills), spaceReads()], [['Pills', 'Water'], { '2026-10-17': 2 }, ['space whole']])
+  w.host.lists = () => false
+  await d.load()
+  eq([names(d), d.days(pills), spaceReads().sort()], [['Pills', 'Water'], { '2026-10-17': 2 }, ['space entry', 'space number', 'space whole']], 'a listing with none of it')
+  // Its entries won't read by any name: the ones held stay.
+  w.host.reads = async (c, space) => {
+    if (space && c === TC.entry) throw xrpc(502, 'Bad gateway')
+  }
+  await d.load()
+  eq([names(d), d.days(pills)], [['Pills', 'Water'], { '2026-10-17': 2 }], 'a listing that fails')
+  // Deleted on another device, and so it is when asked.
+  w.host.reads = null
+  w.host.lists = null
+  w.host.spaces.delete(entry)
+  await d.load()
+  eq([names(d), d.days(pills)], [['Pills', 'Water'], {}])
   d.close()
 })
 
@@ -1520,7 +1557,7 @@ check('…one that learns of them while the repo is read takes them in the same 
   }
   const d = await w.device().open()
   await wait(50)
-  eq([said, times('entry'), times('space entry')], [true, 1, 1])
+  eq([said, times('entry'), times('space *')], [true, 1, 1])
   eq(names(d), ['Pills', 'Water'])
   d.close()
 })
@@ -1530,11 +1567,11 @@ check('…and one that learns of them once the repo is read reads again', async 
   const { w, asked, times, names } = spaceWorld()
   globalThis.__spaces = CHECKING
   const d = await w.device().open()
-  eq([names(d), times('space entry')], [['Water'], 0])
+  eq([names(d), times('space *')], [['Water'], 0])
   spacesAre(w.did)
   await d.settle()
   await wait(50)
-  eq([names(d), times('entry'), times('space entry')], [['Pills', 'Water'], 2, 1])
+  eq([names(d), times('entry'), times('space *')], [['Pills', 'Water'], 2, 1])
   // None of this account's own: nothing more to read.
   asked.length = 0
   const e = spaceWorld()

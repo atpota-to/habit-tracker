@@ -336,6 +336,7 @@ await check('a 404 that doesn’t say is settled by the host’s own list, with 
 
 /* ------------------------------------------- a write the host didn't refuse */
 
+const NS = 'app.ethogram'
 const PERSONAL = `at:space/${ME}/app.ethogram.personal/self`
 
 await check('a write turned back by a server in front of the host isn’t named as the host’s refusal', async () => {
@@ -393,6 +394,83 @@ await check('your own records in a space: a page in place of an answer is a fail
   eq((await list(() => json({ records: [{ rkey: 'a', cid: 'c', value: { name: 'Run' } }] }))).map((r) => r.value.name), ['Run'])
   const out = await svc.loadSpaceBundle(agentThrough(CHECKIN_PAGE), ME, PERSONAL)
   ok(out.failed.includes('app.ethogram.number') && out.failed.includes('app.ethogram.entryPart'), 'the store is told which reads failed, and keeps what it has')
+})
+
+await check('a space is read in one listing; where a page of it fails, a collection at a time, and what didn’t read is named', async () => {
+  const col = (c) => `${NS}.${c}`
+  const row = (c, n, value = {}) => ({ collection: col(c), rkey: `${c}${n}`, cid: `c${n}`, value })
+  const many = (c, n, value) => Array.from({ length: n }, (_, i) => row(c, i, value?.(i)))
+  const mine = [
+    ...many('entry', 450, (i) => ({ tracker: 't', date: '2026-10-01', createdAt: '2026-10-01', n: i })),
+    row('entryPart', 0, { tracker: 'x' }),
+    row('folderPart', 0),
+    row('number', 0, { name: 'Pulse' }),
+    row('comment', 0),
+  ]
+  const asked = []
+  /** That host: a page of everything, or of the collection named. */
+  const from = (rows, over = {}) => (nsid, q, n) => {
+    const of = rows.filter((r) => !q.collection || r.collection === q.collection)
+    const at = Number(q.cursor) || 0
+    const end = at + Math.min(Number(q.limit), 1000)
+    return json({ records: of.slice(at, end), ...(end < of.length ? { cursor: String(end) } : {}), ...over })
+  }
+  const bundle = async (host, { space = PERSONAL, svc, held } = {}) => {
+    svc ||= await load('src/services/spaceService.js')
+    asked.length = 0
+    const agent = agentThrough((...a) => {
+      const q = Object.fromEntries(new URL(a[0]).searchParams)
+      asked.push(q)
+      return host(new URL(a[0]).pathname.split('/').pop(), q, asked.length)
+    })
+    return { svc, ...(await svc.loadSpaceBundle(agent, ME, space, held ? { held } : {})) }
+  }
+  const sizes = (b) => [b.trackers.length, b.entriesByTracker.t?.length, b.parts.length, b.folderParts.length, b.folders.length, b.challenges.length, b.failed]
+  const WHOLE = [1, 450, 1, 1, 0, 0, []]
+  const good = await bundle(from(mine))
+  eq([sizes(good), asked.map((q) => [q.collection, q.limit, q.cursor])], [WHOLE, [[undefined, '400', undefined], [undefined, '400', '400']]], 'two pages, and only what the type declares')
+  eq(good.trackers[0].uri, `${PERSONAL}/${ME}/${col('number')}/number0`)
+  eq(sizes(await bundle(from([...mine, row('challenge', 0)]))), WHOLE, 'what a personal space doesn’t declare is left')
+  eq([sizes(await bundle(from([...mine, row('challenge', 0)]), { space: GROUP })), asked.length], [[1, 450, 0, 0, 0, 1, []], 2], 'a group: its challenges, never a part')
+  eq([sizes(await bundle(from([]))), asked.length], [[0, undefined, 0, 0, 0, 0, []], 1], 'an empty space')
+  // Anything odd on a page of everything: nothing of it is kept, and the same
+  // space comes whole by its collections, now and for the session.
+  const odd = {
+    'HTML': CHECKIN_PAGE,
+    'a collection it wants named': () => json({ error: 'InvalidRequest', message: 'Params must have the property "collection"' }, 400),
+    'a space it says it doesn’t have': () => json({ error: 'SpaceNotFound', message: 'Could not find space' }, 400),
+    'too many requests': () => json({ error: 'RateLimitExceeded' }, 429),
+    'an error': () => json({ error: 'InternalServerError' }, 500),
+    'no answer': () => Promise.reject(new TypeError('fetch failed')),
+    'no list in it': () => json({}),
+    'a row that doesn’t say its collection': () => json({ records: [{ rkey: 'a', cid: 'c', value: {} }] }),
+    'the same cursor again': (nsid, q) => json({ records: mine.slice(0, 400), cursor: '400' }),
+  }
+  for (const [what, page] of Object.entries(odd)) {
+    for (const nth of what === 'the same cursor again' ? [2] : [1, 2]) {
+      const host = (nsid, q) => (!q.collection && (q.cursor ? 2 : 1) === nth ? page(nsid, q) : from(mine)(nsid, q))
+      const b = await bundle(host)
+      eq(sizes(b), WHOLE, `${what}, page ${nth}`)
+      const again = await bundle(host, { svc: b.svc })
+      eq([sizes(again), asked.filter((q) => !q.collection).length], [WHOLE, 0], `${what}: not asked for everything again`)
+    }
+  }
+  // One collection fails however it is asked: it alone is named.
+  const without = (c) => (nsid, q) => (!q.collection || q.collection === col(c) ? json({ error: 'InternalServerError' }, 500) : from(mine)(nsid, q))
+  for (const c of ['entry', 'entryPart', 'number', 'folder']) eq((await bundle(without(c))).failed, [col(c)], c)
+  eq((await bundle(() => json({ error: 'InternalServerError' }, 500))).failed.length, 12, 'the host is away')
+  // None of something the store holds is asked about before it is believed.
+  const held = new Set([col('entry'), col('number')])
+  const quiet = (nsid, q) => (q.collection ? from(mine)(nsid, q) : json({ records: mine.filter((r) => r.collection === col('number')) }))
+  eq([sizes(await bundle(quiet, { held })).slice(0, 2), asked.map((q) => q.collection)], [[1, 450], [undefined, ...Array(5).fill(col('entry'))]])
+  eq((await bundle((nsid, q) => (q.collection ? json({}, 500) : json({ records: [] })), { held })).failed.sort(), [...held].sort())
+  eq([(await bundle(from([]), { held })).failed, asked.length], [[], 3], 'none, and it is so')
+  // Two loads at once, one of them failing: each has its own rows.
+  const svc = await load('src/services/spaceService.js')
+  let n = 0
+  const flaky = (nsid, q) => (!q.collection && ++n === 2 ? json({}, 500) : from(mine)(nsid, q))
+  const two = await Promise.all([bundle(flaky, { svc }), bundle(flaky, { svc })])
+  eq(two.map(sizes), [WHOLE, WHOLE])
 })
 
 await check('a write answered with a page was not saved: it waits in the queue', async () => {
@@ -1361,7 +1439,6 @@ await check('Edit profile: a Bluesky profile that wasn’t read is not “none�
 
 /* --------------------------- your own records, straight from your host */
 
-const NS = 'app.ethogram'
 const own = (collection, rkey, value = {}) => ({ uri: `at://${ME}/${NS}.${collection}/${rkey}`, cid: BLOCK, value })
 /**
  * An account's host and our backend, each answering `(nsid, query)` with a

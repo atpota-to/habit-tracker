@@ -913,7 +913,8 @@ function makeSpaceRepo(sf) {
     removeMember(u, did) {
       members.set(u, (members.get(u) || []).filter((m) => m.did !== did))
     },
-    list: (s, d, c) => [...col(s, d, c).values()],
+    // With no collection, everything that repo holds in the space.
+    list: (s, d, c) => (c ? [c] : [...data.keys()].filter((k) => k.startsWith(K(s, d, ''))).map((k) => k.split('\u0000')[2]).sort()).flatMap((name) => [...col(s, d, name).values()].map((r) => ({ ...r, collection: name }))),
     get: (s, d, c, rkey) => col(s, d, c).get(rkey) || null,
     put(s, d, c, rkey, value) {
       const row = { rkey, cid: `bafyreipreviewspace${(++seq).toString(36)}`, collection: c, value }
@@ -994,14 +995,17 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
         return ok({ spaces: spaces.spaceList().filter((x) => !params.spaceType || x.type === params.spaceType).map((x) => ({ space: x.uri })) })
       case 'com.atproto.space.listRecords': {
         const rows = spaces.list(params.space, params.repo, params.collection)
+        const limit = Math.max(1, Math.min(1000, Number(params.limit) || 50))
+        const start = Number(params.cursor) || 0
         return ok({
-          records: rows.map((r) => ({
-            uri: `${params.space}/${params.repo}/${params.collection}/${r.rkey}`,
+          records: rows.slice(start, start + limit).map((r) => ({
+            uri: `${params.space}/${params.repo}/${r.collection}/${r.rkey}`,
             cid: r.cid,
             rkey: r.rkey,
-            collection: r.collection || params.collection,
+            collection: r.collection,
             value: r.value,
           })),
+          cursor: start + limit < rows.length ? String(start + limit) : undefined,
         })
       }
       case 'com.atproto.space.getRecord': {

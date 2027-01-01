@@ -127,7 +127,14 @@ at:// URI and every URI pointing at it, so the app doesn't offer it.
 
 Reading **your own** repo in a space needs only the OAuth grant, so it goes
 through the ordinary BFF agent (`spaceService.listSpaceRecords`, folded into
-`load()` by `trackerStore.mergeSpaceData`).
+`load()` by `trackerStore.mergeSpaceData`). `listRecords` takes the collection
+as optional, so a space is read in one listing of everything the account keeps
+there, 400 records a page, sorted by the collection each row names; only
+collections the space's type declares are taken. Where a page of that fails
+(or a row doesn't say its collection) the space is read a collection at a time,
+for the rest of the session, so `failed` still names just what didn't read. A
+collection the store holds records of and the listing had none of is asked
+about by itself before it is believed.
 
 Reading **another writer's** repo needs a *space credential*: the space host
 (the authority's PDS, its `#atproto_pds`) mints one in exchange for a

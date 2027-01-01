@@ -622,7 +622,7 @@ trackers were read whole this session (rule 9); every challenge stays (one
 you joined is read on its own). A reorder made where the part couldn't be
 read changes only the folder, so where the part is read its order wins.
 
-**Load.** `spaceService.loadSpaceBundle` reads `app.ethogram.folderPart`
+**Load.** `spaceService.loadSpaceBundle` takes `app.ethogram.folderPart`
 from a space whose type declares it (the personal space) beside `entryPart`;
 `mergeSpaceData` gathers the rows into `folderParts` and `folderPartsRead`
 stamps `folderPartsAt`. A failed part read keeps the parts held (never read
@@ -1608,10 +1608,15 @@ Called through `spaceStore` (§2.20), the store's `load()`
 (`loadSpaceBundle`) and the group hooks (`useSpaceField`,
 `useGroupsChallenges`, `useChallengeNotes`, `useSpaceRecord`); don't call it
 from a screen.
-`loadSpaceBundle(agent, did, space)` also returns `parts` (the
-`entryPart` records, `{ uri, cid, rkey, space, value }`, read only from a
+`loadSpaceBundle(agent, did, space, { held })` reads a space in one listing
+of everything the account keeps there (400 a page), or a collection at a time
+for the rest of the session once a page of that fails; `held` is the
+collections the store holds records of in it, each asked about by itself when
+the listing had none of it. `failed` names the collections that weren't read.
+It also returns `parts` (the
+`entryPart` records, `{ uri, cid, rkey, space, value }`, taken only from a
 space whose type declares the collection, the personal space; `[]`
-elsewhere), read as their own list, never through the entries' grouping.
+elsewhere), as their own list, never through the entries' grouping.
 `loadSpaceChallengeField(oauthClient, space, substrate)` is the group
 standings source; `readAcrossMembers` (BFF `/spaces/read`) reads other
 members' repos; `probeSupport`/`resetSupportCache` own the cached capability

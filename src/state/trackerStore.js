@@ -1128,6 +1128,15 @@ function readMovedSpaces() {
 const SPACE_TRACKER_COLLECTIONS = svc.TRACKER_SUBSTRATES.map((s) => svc.TRACKER_COLLECTIONS[s])
 // What the store holds of a list in any space (the held records of a failed read).
 const heldInSpaces = (list) => (list || []).filter((r) => spaceOf(r))
+/** The collections the store holds records of in a space. */
+function heldCollections(space) {
+  const here = (r) => spaceOf(r) === space
+  const held = new Set(state.trackers.filter(here).map((t) => C_[t.substrate]))
+  for (const [collection, slice] of Object.entries(LIST_SLICE)) if ((state[slice] || []).some(here)) held.add(collection)
+  if (Object.entries(state.entriesByTracker).some(([uri, entries]) => entries.length && spaceOfUri(uri) === space)) held.add(C_.entry)
+  return held
+}
+
 async function mergeSpaceData(base, read = null) {
   const spaceState = getSpaceState()
   // Not known yet whether spaces work (the probe is still out, or got no
@@ -1147,7 +1156,7 @@ async function mergeSpaceData(base, read = null) {
 
   let bundles = []
   try {
-    bundles = await Promise.all(uris.map((uri) => spaceSvc.loadSpaceBundle(agent, did, uri)))
+    bundles = await Promise.all(uris.map((uri) => spaceSvc.loadSpaceBundle(agent, did, uri, { held: heldCollections(uri) })))
     _spaceFailStreak.delete('*')
   } catch {
     const streak = (_spaceFailStreak.get('*') || 0) + 1
