@@ -62,6 +62,9 @@ export default function FilmSheet({ open, onClose, trackerUri, uri = null, film:
   const [query, setQuery] = useState('')
   const [film, setFilm] = useState(given) // the work, for a new entry
   const [form, setForm] = useState(null)
+  // The log and the review the form was made from: the versions a save
+  // replaces, whatever a read landing behind it brings (BookSheet.jsx says why).
+  const [from, setFrom] = useState(null)
   const [pick, setPick] = useState(null) // DayPicker's choice, once touched
   const [tried, setTried] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -83,8 +86,10 @@ export default function FilmSheet({ open, onClose, trackerUri, uri = null, film:
   const fresh = filmForm({ onWatchlist: !!given, today })
   useEffect(() => {
     if (form) return
-    if (uri && log) setForm(filmForm({ log, review, today }))
-    else if (!uri && film) setForm(filmForm({ onWatchlist: !!given, today }))
+    if (uri && log) {
+      setForm(filmForm({ log, review, today }))
+      setFrom({ log, review })
+    } else if (!uri && film) setForm(filmForm({ onWatchlist: !!given, today }))
   }, [form, uri, log, review, film, given, today])
 
   // catalogService answers with catalogue films already (utils/library.js#catalogFilm).
@@ -183,9 +188,13 @@ export default function FilmSheet({ open, onClose, trackerUri, uri = null, film:
     if (problem || blocked || queuedOnly) return
     const st = state()
     if (!st.did) return
-    const ops = planFilmSave(st, f, work, { log: editing ? log : null, now: new Date(), tid: generateTid })
-    const done = editing ? 'Saved.' : watched ? `${work.title} is in your diary.` : `${work.title} is on your watchlist.`
-    run(ops, done)
+    if (editing) {
+      const prev = from || { log, review }
+      const ops = planFilmSave({ ...st, reviews: prev.review ? [prev.review] : [] }, f, work, { log: prev.log, now: new Date(), tid: generateTid })
+      run(ops, 'Saved.').then((ok) => ok || setFrom(null))
+      return
+    }
+    run(planFilmSave(st, f, work, { now: new Date(), tid: generateTid }), watched ? `${work.title} is in your diary.` : `${work.title} is on your watchlist.`)
   }
   const unwatchlist = () => {
     const st = state()

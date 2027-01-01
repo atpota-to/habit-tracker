@@ -2832,5 +2832,42 @@ await check('deterministic: the same moment gives the same fixture and the same 
   eq(fresh.stdout, createHash('sha256').update(JSON.stringify([f.records, f.snapshot, buildSpaceFixture(PREVIEW_DID, now, { variant: 'routes' }), S.buildSocialFixture(f, now).repos])).digest('hex'), `routes, in a fresh process ${fresh.stderr}`)
 })
 
+await check('the two searches run by themselves, as the iOS app’s exporter runs them', () => {
+  const text = readFileSync(new URL('./preview/shoot.mjs', import.meta.url), 'utf8')
+  const block = (from, to) => text.slice(text.indexOf(from), text.indexOf(to))
+  const { books, films } = new Function(`${block('const FAKE_BOOKS = [', '// Wikidata\'s films as the harness')}${block('const FAKE_FILMS = [', '// A believable empty answer')}return { books: fakeBookSearch, films: fakeFilmSearch }`)()
+  eq([books('clarke').books.map((b) => b.title), films('mwapi:search "arrival"').results.bindings.length], [['Piranesi', 'Jonathan Strange & Mr Norrell', 'The Ladies of Grace Adieu'], 3])
+})
+
+await check('--pictures: each picture at the addresses its server knows, flat and the same at any size, and nowhere else', async () => {
+  const P = await import('./preview/pictures.mjs')
+  const { OWN_BSKY_PDS, makeSocialNet: netOf } = await import('./preview/socialNet.mjs')
+  const f = buildFixture(PREVIEW_DID, now, { variant: 'library' })
+  const people = S.buildSocialFixture(f, now)
+  P.addPictures(f, people)
+  const miraDid = [...people.directory.values()].find((p) => p.key === 'mira').did
+  const answer = P.makePictures({ faces: true, did: f.did, recordsOf: (did) => Object.values(people.repos[did] || {}) })
+  const at = (url) => answer(new URL(url))?.status ?? null
+  const book = f.records['buzz.bookhive.book'].find((r) => r.value.title === 'Piranesi').value
+  const own = people.repos[miraDid]['app.ethogram.profile'][0].value.avatar.ref.$link
+  const cover = book.cover.ref.$link
+  const face = P.faceOf(f.did)
+  eq(f.snapshot.profile.value.avatar.ref.$link, face.split('/').pop(), 'Alex’s own is the one imported from Bluesky')
+  eq([face, face.replace('/avatar/', '/avatar_thumbnail/'), `https://cdn.bsky.app/img/feed_thumbnail/plain/${f.did}/${cover}`].map(at), [200, 200, 200])
+  eq([`${OWN_BSKY_PDS}/xrpc/com.atproto.sync.getBlob?did=${f.did}&cid=${cover}`, `${S.SOCIAL_PDS}/xrpc/com.atproto.sync.getBlob?did=${miraDid}&cid=${own}`].map(at), [200, 200], 'the whole file, on its owner’s host')
+  eq(
+    [face.replace('/avatar/', '/avatar_small/'), face.replace(f.did, miraDid), `https://cdn.bsky.app/img/feed_thumbnail/plain/${miraDid}/${cover}`, `${S.SOCIAL_PDS}/xrpc/com.atproto.sync.getBlob?did=${f.did}&cid=${cover}`, 'https://i.gr-assets.com/nobody.jpg'].map(at),
+    [400, 400, 400, 400, 404],
+    'a size it hasn’t, another’s picture, another host: wrong',
+  )
+  const { thumbnail, cover: whole } = P.coverOf(3)
+  eq([thumbnail, whole, thumbnail.replace('_SY75_', '_SY800_'), thumbnail.replace('_SY75_', '_SY90_')].map(at), [200, 200, 200, 404], 'the catalogue’s own')
+  const colour = (url) => answer(new URL(url)).body.toString('latin1').split('PLTE')[1].slice(0, 3)
+  ok(colour(face) === colour(face.replace('/avatar/', '/avatar_thumbnail/')), 'a shot is the same whichever size drew it')
+  eq(P.makePictures()(new URL(face)), null, 'off, nothing but the catalogue is answered')
+  const view = async (faceOf) => JSON.parse(netOf({ directory: people.directory, repos: people.repos, did: f.did, faceOf }).handle(new URL(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${miraDid}`), 'fetch').body).avatar
+  eq([await view(P.faceOf), await view(null)], [P.faceOf(miraDid), undefined])
+})
+
 console.log(`\ncheck-preview-social: ${passed} passed${gaps ? `, ${gaps} known gap(s) against the artboards (README "Known gaps")` : ''}${failed ? `, ${failed} failed` : ''}`)
 process.exit(failed ? 1 : 0)

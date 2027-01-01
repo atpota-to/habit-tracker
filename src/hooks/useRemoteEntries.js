@@ -25,7 +25,7 @@
 // so the Try again that asked keeps focus. A read that didn't finish is
 // never an empty history (architecture rule 9).
 import { useCallback, useEffect, useState } from 'react'
-import { listRecordsFromPds, resolvePdsEndpoint } from '../utils/didResolver.js'
+import { fromTheirHost, listRecordsFromPds } from '../utils/didResolver.js'
 import { TRACKER_COLLECTIONS, byEntryTime } from '../services/trackerService.js'
 import { readAcrossMembers } from '../services/spaceService.js'
 import { useOnline } from '../state/syncStore.js'
@@ -38,8 +38,9 @@ const NONE = Object.freeze([])
 const rowOf = (r) => ({ uri: r.uri, cid: r.cid, rkey: String(r.uri || r.rkey || '').split('/').pop(), value: r.value })
 
 /** Every entry of one tracker in its owner's public repo: { entries, partial }. */
-async function readPublic(did, trackerUri) {
-  const { pdsEndpoint } = await resolvePdsEndpoint(did)
+const readPublic = (did, trackerUri) => fromTheirHost(did, (pdsEndpoint) => readAll(pdsEndpoint, did, trackerUri))
+
+async function readAll(pdsEndpoint, did, trackerUri) {
   const out = []
   let cursor
   for (let i = 0; i < MAX_PAGES; i++) {

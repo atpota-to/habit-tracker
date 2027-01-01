@@ -2682,7 +2682,8 @@ accessibility, product and privacy, a first-time user) led to:
      one); before that it is the splash, since the sign-in may come next.
      First run's loading has first run's shape. Known gap: the hint is this
      device's, so a device whose saved session is refused still boots as the
-     flow before the sign-in.
+     flow before the sign-in, or opens it under the lapsed sign-in's toast
+     (below).
    - **A failed first load** with nothing on the device is a toast that
      stays, with Try again; a screen that draws its own "didn't load" card
      holds the toast back, and the card is announced instead. Offline there
@@ -2699,7 +2700,12 @@ accessibility, product and privacy, a first-time user) led to:
      again." (when the server asks for it again, "Sign in again so your
      changes can sync. They are kept on this device until then."). Offline
      there is no Sign in: "You've been signed out. Sign in again once you're
-     back online. Your changes are kept on this device."
+     back online. Your changes are kept on this device." Sign in comes back to
+     the page it was pressed on. A launch draws the app from this device
+     before the server has answered, so it may hear this a moment after the
+     page is up; the launch after that shows the sign-in. Trackers and its
+     board then say "These may be out of date." and no more, since the server
+     did answer.
    - **An absence needs a whole load.** One of your own records the store
      doesn't hold is gone ("This tracker is gone", "This check-in isn't
      here") only after a load this session came back whole. After a failed
@@ -2919,7 +2925,8 @@ accessibility, product and privacy, a first-time user) led to:
       and returns to `/`.
     - A device whose saved session the backend then refuses boots with the
       app's chrome around a loading screen (`hadSession()`) before the
-      public page draws, as a flow's address does (item 5).
+      public page draws, as a flow's address does, or draws the page as
+      signed in, under the lapsed sign-in's toast (item 5).
     - The preview harness signs in from a public page (the round trip) but
       can't end a session, so no run goes from signed in back to signed out.
     - Opened from someone else's card on a phone, a check-in's meta reads

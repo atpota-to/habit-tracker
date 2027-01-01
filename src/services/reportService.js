@@ -63,6 +63,7 @@ export async function submitReport(oauthClient, subject, reason, details = '') {
     err.code = 'not_configured'
     throw err
   }
+  await oauthClient?.settled?.() // a launch may still be asking about the session
   const token = oauthClient?.sessionToken
   if (!token) {
     const err = new Error('You must be signed in to report.')

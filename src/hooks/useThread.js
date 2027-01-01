@@ -6,7 +6,7 @@ import {
   postComment,
   isFollowing,
 } from '../state/trackerStore.js'
-import { loadEngagement, loadRelationship, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
+import { readEngagement, loadRelationship, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 import { pushToast } from '../state/toastStore.js'
 import { getSync, useOnline } from '../state/syncStore.js'
 import { ownBlockRead, useOwnGraph, useOwnRecords } from './useOwnRecords.js'
@@ -40,7 +40,8 @@ const BLOCKED = 'You blocked this account, so you can’t like or reply.'
  * `uri` is the entry's at-uri (the like and reply subject); `item` is its
  * feed item (for the owner, the engagement mode and `live`).
  *
- * - Reads `loadEngagement` (AppView) for the URI, without blocked accounts.
+ * - Reads the AppView's likes and replies for the URI, without blocked
+ *   accounts (`readEngagement`, which the page may have begun already).
  * - The gate is the authoritative one: it fetches the owner-to-viewer follow
  *   edge when the mode needs it (`following`, `mutuals`), and an unknown edge
  *   denies. Your own entry is always open to you.
@@ -108,15 +109,8 @@ export function useThread(uri, item) {
     setEng((prev) => (nonce && prev.uri === uri ? { ...prev, reading: true } : { uri, loaded: false, failed: false, online: false, likeCount: 0, likedByMe: false, comments: [] }))
     setMine(repliesOf(viewerDid, uri))
     if (live || inSpace) return undefined
-    const { blockedDids, localOutgoing } = ownBlockRead()
     const online = getSync().online !== false
-    let failed = false
-    loadEngagement(uri, viewerDid, blockedDids, {
-      localOutgoing,
-      onError: () => {
-        failed = true
-      },
-    }).then((e) => {
+    readEngagement(uri, viewerDid, ownBlockRead(), { again: nonce > 0 }).then(({ failed, ...e }) => {
       if (!alive) return
       // A read that failed keeps the replies an earlier one showed.
       if (failed) setEng((prev) => ({ ...(prev.uri === uri ? prev : { likeCount: 0, likedByMe: false, comments: [] }), uri, loaded: true, failed: true, reading: false, online: prev.uri === uri && prev.online }))

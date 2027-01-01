@@ -90,7 +90,7 @@ export async function bundleApp() {
       },
     ],
   })
-  const names = ['window', 'document', 'navigator', 'location', 'history', 'localStorage', 'sessionStorage', 'indexedDB', 'fetch', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date', 'console', '__env']
+  const names = ['window', 'document', 'navigator', 'location', 'history', 'localStorage', 'sessionStorage', 'indexedDB', 'caches', 'fetch', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date', 'console', '__env']
   const run = new Function(...names, `${built.outputFiles[0].text}\nreturn __app`)
   return (globals) => run(...names.map((n) => globals[n]))
 }
@@ -124,6 +124,7 @@ export class World {
     this.mostCalls = 20000 // more than that is a run that never ends
     this.effects = 0
     this.fault = null
+    this.slow = null // (call) → how much longer its answer takes, in ms
     this.killAt = 0
     this.rule = null
     this.tokens = 0
@@ -232,7 +233,7 @@ export class World {
         if (kind === 'lost') return lost()
         if (kind === 'mute') return // applied, and never answered
         const out = kind === 'broken' ? { status: 500, html: true } : answer
-        this.after(4, () => {
+        this.after(4 + (this.slow?.(call) || 0), () => {
           if (gone()) return
           resolve({
             ok: out.status >= 200 && out.status < 300,
@@ -262,7 +263,8 @@ export class World {
         success: true,
         authenticated: true,
         user: { did: a.did, handle: a.handle },
-        capabilities: { spaces: a.backendSpaces, accountDeletion: a.serverCan },
+        capabilities: { spaces: a.backendSpaces, accountDeletion: a.serverCan, ...(a.terms == null ? {} : { terms: true }) },
+        ...(a.terms == null ? {} : { terms: { accepted: a.terms } }),
         grants: { collections: [], missingAppCollections: a.missing },
         ...(a.issuer ? { issuer: a.issuer } : {}),
         ...(a.pds && session.state !== 'reauth' ? { pds: a.pds } : {}),
@@ -486,13 +488,23 @@ export class FakeStorage {
     this.map = new Map()
     this.stuck = null // (key) => true: it throws instead of letting go of it
     this.full = null // (key) => true: it throws instead of keeping it
+    this.lag = 0 // how long, in ms, the other pages go on seeing what one of them has changed as it was
   }
   /** What one page sees of it. */
   for(page, name) {
     const { map } = this
     const storage = this
+    const before = new Map() // key → what this page still sees there
+    if (name === 'local') page.before = before
     const change = (key, fn) => {
       if (page.dead) return
+      if (storage.lag && name === 'local')
+        for (const p of page.device.pages)
+          if (p !== page && !p.dead && p.before && !p.before.has(key)) {
+            p.before.set(key, map.get(key) ?? null)
+            page.device.world.after(storage.lag, () => p.before.delete(key), p)
+          }
+      before.delete(key)
       fn()
       page.device.world.effect(page, { storage: name, key, value: map.get(key) ?? null })
       if (name === 'local') page.device.tell(page, key)
@@ -502,7 +514,7 @@ export class FakeStorage {
         return map.size
       },
       key: (i) => [...map.keys()][i] ?? null,
-      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      getItem: (k) => before.get(k) ?? (before.has(k) || !map.has(k) ? null : map.get(k)),
       setItem: (k, v) => {
         if (storage.full?.(k)) throw Object.assign(new Error('QuotaExceededError'), { name: 'QuotaExceededError' })
         change(k, () => map.set(k, String(v)))
@@ -596,12 +608,48 @@ class FakeDatabase {
   }
 }
 
+/** Cache Storage, by the cache's name: what the worker keeps here for every account (public/sw-pictures.js). */
+class FakeCaches {
+  constructor() {
+    this.kept = new Map()
+    this.stuck = false // one that is there won't go
+    this.mute = false // nothing answers
+  }
+  for(page) {
+    const { world } = page.device
+    const answer = (fn) =>
+      new Promise((resolve, reject) => {
+        if (this.mute) return
+        world.after(1, () => {
+          try {
+            resolve(fn())
+          } catch (e) {
+            reject(e)
+          }
+        }, page) // prettier-ignore
+      })
+    return {
+      has: (name) => answer(() => this.kept.has(name)),
+      open: (name) => answer(() => (this.kept.has(name) || this.kept.set(name, []), { keys: () => answer(() => [...(this.kept.get(name) || [])]), delete: async () => false })),
+      delete: (name) =>
+        answer(() => {
+          if (!this.kept.has(name)) return false
+          if (this.stuck) throw new Error('It won’t')
+          this.kept.delete(name)
+          world.effect(page, { cache: name })
+          return true
+        }),
+    }
+  }
+}
+
 class Device {
   constructor(world, { online = true, storage = true, locks = true } = {}) {
     this.world = world
     this.online = online
     this.local = new FakeStorage()
     this.database = new FakeDatabase()
+    this.caches = new FakeCaches()
     this.pages = []
     this.shift = 0 // how far this device's clock is out, in ms
     this.hasLocks = locks
@@ -615,7 +663,7 @@ class Device {
     return p
   }
   tell(from, key) {
-    for (const p of this.pages) if (p !== from && !p.dead && !p.asleep) this.world.after(1, () => p.fire('storage', { key }), p)
+    for (const p of this.pages) if (p !== from && !p.dead && !p.asleep) this.world.after(this.local.lag + 1, () => p.fire('storage', { key }), p)
   }
   setOnline(on) {
     this.online = on
@@ -756,6 +804,7 @@ class Page {
       localStorage: local,
       sessionStorage: session,
       indexedDB: device.database.for(this),
+      caches: device.caches.for(this),
       fetch: (to, init) => world.fetch(page, to, init),
       setTimeout,
       clearTimeout,
