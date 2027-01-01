@@ -31,6 +31,7 @@ import { DIMENSIONS, SYSTEMS, isDimension, setUnitsViewer, systemFromPreference 
 import { cleanMeasure } from '../utils/measureRecord.js'
 import { dismissToast, pushToast, toastShowing } from './toastStore.js'
 import * as outbox from './outbox.js'
+import * as sources from './countedSources.js'
 import * as shareStore from './shareStore.js'
 import { openBskyCompose } from './uiStore.js'
 import { sendComposedPost } from '../services/postService.js'
@@ -462,6 +463,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
       localStorage.removeItem(hereKey(did))
       localStorage.removeItem(bskyKey(did))
     } catch {}
+    sources.forgetNotes(did)
     forgetCheckinDeviceAccount(did, { keepSubscription: keepDeviceSubscription })
     forgetChallengesOnDevice(did)
     forgetSupportOnDevice(did)
@@ -559,6 +561,7 @@ export function forgetAccountOnDevice(didArg, { keepDeviceSubscription = true } 
     localStorage.removeItem(hereKey(didArg))
     localStorage.removeItem(bskyKey(didArg))
   } catch {}
+  sources.forgetNotes(didArg)
   forgetCheckinDeviceAccount(didArg, { keepSubscription: keepDeviceSubscription })
   forgetChallengesOnDevice(didArg)
   forgetSupportOnDevice(didArg)
@@ -1041,8 +1044,9 @@ export async function load({ launch = false } = {}) {
     // Settings referral card). No auto-attribution.
     resolvePendingReferrer().catch(() => {})
     // Then, in the background, sync every connected tracker forward: read its
-    // source collection and materialize real …entry records for any days since it
-    // was connected that we don't already have (fills gaps from time away). Writes
+    // source collection, unless nothing in it has changed since, and materialize
+    // real …entry records for any days since it was connected that we don't
+    // already have (fills gaps from time away). Writes
     // go through the offline-first outbox; failures just wait for the next resync.
     syncAllConnections(slices.trackers).catch(() => {})
     syncBskyGraph().catch(() => {})
@@ -1462,151 +1466,235 @@ const sameConnection = (a, b) => connectionDefinition(a) === connectionDefinitio
 // brought in nor taken away, and the connection isn't stamped `backfilledAt`,
 // so the rest can still be brought in from the tracker's settings.
 export async function syncConnectedTracker(tracker, { history = false, from = null, records: given = null, capped: givenCapped = false } = {}) {
-  if (!agent || !did) return { ok: false }
+  const cur = agent && did ? toSync(tracker) : null
+  if (!cur) return { ok: false }
+  _syncing.add(cur.uri)
+  try {
+    const read = Array.isArray(given) ? { records: given, capped: !!givenCapped } : await connSvc.listForeignRecords(agent, did, cur.value.connection.collection)
+    return await countIn(cur, toWrite(cur, read, { history, from }))
+  } catch {
+    return { ok: false } // transient — next resync retries
+  } finally {
+    syncOver(cur)
+  }
+}
+
+// The tracker as it is now, where its source is to be counted; null where it isn't.
+function toSync(tracker) {
   const cur = currentTracker(tracker.uri) || tracker
   // Connections are Number-only (List/Dataset are TID-many-per-day; a day-rkey
   // reconcile would corrupt them). Belt-and-suspenders — create/settings gate the
   // ConnectionForm on isConnectable, so a non-Number tracker never reaches here.
-  if (!isConnectable(cur)) return { ok: false }
-  const conn = cur.value?.connection
+  if (!isConnectable(cur)) return null
   // One that is archived, or past the free limit, waits: its days are counted
   // once it is back.
-  if (!conn?.collection || isReadOnly(cur) || _syncing.has(cur.uri)) return { ok: false }
-  _syncing.add(cur.uri)
-  let changedMeanwhile = false
-  try {
-    const scale = cur.value?.scale || 0
-    const connectedDate = localDateOf(conn.connectedAt) || svc.todayLocalDate()
-    const partFrom = history && typeof from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : null
-    const since = history ? partFrom : connectedDate
-    const { records, capped } = Array.isArray(given) ? { records: given, capped: !!givenCapped } : await connSvc.listForeignRecords(agent, did, conn.collection)
-    const edge = capped ? reachedDay(records, conn) : null
-    const derived = deriveEntries(records, conn, scale, { since }) // [{ value:{date,value} }]
-    const derivedByDate = new Map(derived.map((e) => [e.value.date, e.value.value]))
+  if (!cur.value?.connection?.collection || isReadOnly(cur) || _syncing.has(cur.uri)) return null
+  return cur
+}
 
-    // What the store's own days want of it now, or null when this read is no
-    // use any more. Asked again after each wait, so that what is queued is told
-    // from the days held at that moment.
-    const diff = () => {
-      // The tracker may have been deleted while we were reading the source — its
-      // entry deletes are already queued, and writing now would resurrect orphaned
-      // entries (our puts share the deterministic rkeys of the queued deletes).
-      const now = currentTracker(cur.uri)
-      if (!now || isReadOnly(now)) return null
-      // Told to count something else meanwhile: what was read is the old count.
-      // Disconnected, the days it read are kept and none is taken away.
-      const live = now.value?.connection
-      changedMeanwhile = !!live?.collection && !sameConnection(live, conn)
-      if (changedMeanwhile) return null
-      const recount = _recount.has(cur.uri)
+// A tracker's sync is over. One asked for because what it counts was changed
+// came while this one was out, and was turned away: it runs now.
+function syncOver(cur) {
+  _syncing.delete(cur.uri)
+  const live = currentTracker(cur.uri)?.value?.connection
+  if (live?.collection && !sameConnection(live, cur.value.connection)) syncConnectedTracker(cur).catch(() => {})
+}
 
-      // Existing entries for this tracker, split into manual (never touched) + auto.
-      const existing = state.entriesByTracker[cur.uri] || []
-      const manual = existing.filter((e) => !e.value?.auto)
-      const manualDates = new Set(manual.map((e) => e.value?.date))
-      const autoByDate = new Map(existing.filter((e) => e.value?.auto).map((e) => [e.value.date, e]))
+// What a read of its source (`{ records, capped }`) wants of the days a
+// tracker holds: a function that says so of the days held when it is called,
+// or null when this read is no use any more. Asked again after each wait, so
+// that what is queued is told from the days held at that moment.
+function toWrite(cur, { records, capped }, { history = false, from = null } = {}) {
+  const conn = cur.value.connection
+  const connectedDate = localDateOf(conn.connectedAt) || svc.todayLocalDate()
+  const partFrom = history && typeof from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(from) ? from : null
+  const since = history ? partFrom : connectedDate
+  const edge = capped ? reachedDay(records, conn) : null
+  const derived = deriveEntries(records, conn, cur.value.scale || 0, { since }) // [{ value:{date,value} }]
+  const derivedByDate = new Map(derived.map((e) => [e.value.date, e.value.value]))
 
-      // A value first seen before what a capped read reached looks new on the
-      // next day it comes up: up to the last day counted, the count made when
-      // the read still reached further is the right one.
-      const last = capped && conn.metric === 'distinct' && !recount ? [...autoByDate.keys()].sort().pop() : null
-      const countedFrom = conn.backfilledAt ? '' : connectedDate
-      const isLeft = (date, value, prev) => {
-        if (capped && !edge) return true
-        if (edge && date === edge) return true
-        if (edge && date < edge) return !history || !!prev
-        return !!last && date >= countedFrom && date < last && !(prev && value < Number(prev.value?.value))
-      }
+  return () => {
+    // The tracker may have been deleted while we were reading the source — its
+    // entry deletes are already queued, and writing now would resurrect orphaned
+    // entries (our puts share the deterministic rkeys of the queued deletes).
+    const now = currentTracker(cur.uri)
+    if (!now || isReadOnly(now)) return null
+    // Told to count something else meanwhile: what was read is the old count.
+    // Disconnected, the days it read are kept and none is taken away.
+    const live = now.value?.connection
+    if (live?.collection && !sameConnection(live, conn)) return null
+    const recount = _recount.has(cur.uri)
 
-      const puts = [] // { date, value, backfill }
-      const deletes = [] // date
-      for (const [date, value] of derivedByDate) {
-        // A manually-logged day shares the deterministic rkey — writing the derived
-        // value would silently overwrite the user's own log, so leave it alone.
-        if (manualDates.has(date)) continue
-        const prev = autoByDate.get(date)
-        if (isLeft(date, value, prev)) continue
-        if (!prev || Number(prev.value?.value) !== Number(value)) {
-          puts.push({ date, value, backfill: date < connectedDate })
-        }
-      }
-      // Deletions reconcile source removals: a forward sync's in its own window,
-      // and an import's in every day, so an auto day that no longer counts (the
-      // conditions or what it counts changed since it was brought in) goes, as
-      // it would now. A capped read takes no day away, but for one it read whole
-      // when the owner has just changed what is counted.
-      if (live?.collection && (!capped || (recount && edge))) {
-        for (const [date] of autoByDate) {
-          if (!history && date < connectedDate) continue // pre-connect history: leave alone
-          if (partFrom && date < partFrom) continue // before a part import's first day: not read, so not judged
-          if (edge && date <= edge) continue
-          if (!derivedByDate.has(date)) deletes.push(date)
-        }
-      }
-      return { now, manual, autoByDate, puts, deletes }
+    // Existing entries for this tracker, split into manual (never touched) + auto.
+    const existing = state.entriesByTracker[cur.uri] || []
+    const manual = existing.filter((e) => !e.value?.auto)
+    const manualDates = new Set(manual.map((e) => e.value?.date))
+    const autoByDate = new Map(existing.filter((e) => e.value?.auto).map((e) => [e.value.date, e]))
+
+    // A value first seen before what a capped read reached looks new on the
+    // next day it comes up: up to the last day counted, the count made when
+    // the read still reached further is the right one.
+    const last = capped && conn.metric === 'distinct' && !recount ? [...autoByDate.keys()].sort().pop() : null
+    const countedFrom = conn.backfilledAt ? '' : connectedDate
+    const isLeft = (date, value, prev) => {
+      if (capped && !edge) return true
+      if (edge && date === edge) return true
+      if (edge && date < edge) return !history || !!prev
+      return !!last && date >= countedFrom && date < last && !(prev && value < Number(prev.value?.value))
     }
 
-    const rkeys = new Map() // date -> its rkey
-    let plan
-    for (;;) {
-      plan = diff()
-      if (!plan) return { ok: false }
-      const dates = [...plan.deletes, ...plan.puts.map((p) => p.date)].filter((date) => !rkeys.has(date))
-      if (!dates.length) break
-      for (const date of dates) rkeys.set(date, await deterministicEntryRkey(cur.uri, date))
-    }
-    // From here to the queue there is no wait: a day logged, a tracker deleted
-    // or a load landing after this comes after these writes.
-    const { now, manual, autoByDate, puts, deletes } = plan
-    if (!puts.length && !deletes.length) {
-      if (_recount.delete(cur.uri)) persist()
-      return { ok: true, capped, changed: 0 }
-    }
-
-    // Build the new local entry list (optimistic) + enqueue durable ops.
-    const collection = svc.TRACKER_COLLECTIONS.entry
-    const nextAuto = new Map(autoByDate)
-    const items = deletes.map((date) => ({ type: 'delete', collection, rkey: rkeys.get(date), space: spaceOf(now) }))
-    for (const d of deletes) nextAuto.delete(d)
-    for (const { date, value, backfill } of puts) {
-      const record = {
-        $type: collection,
-        tracker: cur.uri,
-        // Connections are Number-only, so the substrate is a constant here — hardcode
-        // it rather than read a renamed field (offline-minor: no dependence on cur.substrate).
-        trackerKind: 'number',
-        date,
-        value,
-        visibility: now.value?.visibility || 'unlisted',
-        auto: true,
-        // Truthful createdAt so timelines order by the datapoint's day, not sync time.
-        createdAt: `${date}T12:00:00.000Z`,
+    const puts = [] // { date, value, backfill }
+    const deletes = [] // date
+    for (const [date, value] of derivedByDate) {
+      // A manually-logged day shares the deterministic rkey — writing the derived
+      // value would silently overwrite the user's own log, so leave it alone.
+      if (manualDates.has(date)) continue
+      const prev = autoByDate.get(date)
+      if (isLeft(date, value, prev)) continue
+      if (!prev || Number(prev.value?.value) !== Number(value)) {
+        puts.push({ date, value, backfill: date < connectedDate })
       }
-      if (backfill) record.backfill = true
-      nextAuto.set(date, { rkey: rkeys.get(date), value: record })
-      items.push({ type: 'put', collection, rkey: rkeys.get(date), record })
     }
-    const merged = [...manual, ...nextAuto.values()].sort(byEntryTime)
-    set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: merged } })
-    persist()
-    await enqueueBatch(items)
-    // Counted again once that is queued, unless told to count yet another way.
-    if (sameConnection(currentTracker(cur.uri)?.value?.connection, conn) && _recount.delete(cur.uri)) persist()
-    return { ok: true, capped, changed: puts.length + deletes.length }
-  } catch {
-    return { ok: false } // transient — next resync retries
-  } finally {
-    _syncing.delete(cur.uri)
-    // The sync asked for by the change came while this one was reading.
-    if (changedMeanwhile) syncConnectedTracker(cur).catch(() => {})
+    // Deletions reconcile source removals: a forward sync's in its own window,
+    // and an import's in every day, so an auto day that no longer counts (the
+    // conditions or what it counts changed since it was brought in) goes, as
+    // it would now. A capped read takes no day away, but for one it read whole
+    // when the owner has just changed what is counted.
+    if (live?.collection && (!capped || (recount && edge))) {
+      for (const [date] of autoByDate) {
+        if (!history && date < connectedDate) continue // pre-connect history: leave alone
+        if (partFrom && date < partFrom) continue // before a part import's first day: not read, so not judged
+        if (edge && date <= edge) continue
+        if (!derivedByDate.has(date)) deletes.push(date)
+      }
+    }
+    return { now, manual, autoByDate, puts, deletes, capped }
   }
 }
 
-// Forward-sync every connected tracker (called after each load).
+// Write what the read wants (`wanted`, from toWrite), on screen and to the queue.
+async function countIn(cur, wanted) {
+  const conn = cur.value.connection
+  const rkeys = new Map() // date -> its rkey
+  let plan
+  for (;;) {
+    plan = wanted()
+    if (!plan) return { ok: false }
+    const dates = [...plan.deletes, ...plan.puts.map((p) => p.date)].filter((date) => !rkeys.has(date))
+    if (!dates.length) break
+    for (const date of dates) rkeys.set(date, await deterministicEntryRkey(cur.uri, date))
+  }
+  // From here to the queue there is no wait: a day logged, a tracker deleted
+  // or a load landing after this comes after these writes.
+  const { now, manual, autoByDate, puts, deletes, capped } = plan
+  if (!puts.length && !deletes.length) {
+    if (_recount.delete(cur.uri)) persist()
+    return { ok: true, capped, changed: 0 }
+  }
+
+  // Build the new local entry list (optimistic) + enqueue durable ops.
+  const collection = svc.TRACKER_COLLECTIONS.entry
+  const nextAuto = new Map(autoByDate)
+  const items = deletes.map((date) => ({ type: 'delete', collection, rkey: rkeys.get(date), space: spaceOf(now) }))
+  for (const d of deletes) nextAuto.delete(d)
+  for (const { date, value, backfill } of puts) {
+    const record = {
+      $type: collection,
+      tracker: cur.uri,
+      // Connections are Number-only, so the substrate is a constant here — hardcode
+      // it rather than read a renamed field (offline-minor: no dependence on cur.substrate).
+      trackerKind: 'number',
+      date,
+      value,
+      visibility: now.value?.visibility || 'unlisted',
+      auto: true,
+      // Truthful createdAt so timelines order by the datapoint's day, not sync time.
+      createdAt: `${date}T12:00:00.000Z`,
+    }
+    if (backfill) record.backfill = true
+    nextAuto.set(date, { rkey: rkeys.get(date), value: record })
+    items.push({ type: 'put', collection, rkey: rkeys.get(date), record })
+  }
+  const merged = [...manual, ...nextAuto.values()].sort(byEntryTime)
+  set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: merged } })
+  persist()
+  await enqueueBatch(items)
+  // Counted again once that is queued, unless told to count yet another way.
+  if (sameConnection(currentTracker(cur.uri)?.value?.connection, conn) && _recount.delete(cur.uri)) persist()
+  return { ok: true, capped, changed: puts.length + deletes.length }
+}
+
+// Forward-sync every connected tracker (called after each load), a source at a
+// time: however many trackers count it, it is read once.
 async function syncAllConnections(trackers) {
   if (!mayWriteHere(did)) return
-  const connected = (trackers || []).filter((t) => hasConnection(t) && !isReadOnly(t))
-  for (const t of connected) await syncConnectedTracker(t, { history: false })
+  const gen = sessionGen
+  const bySource = new Map()
+  for (const t of trackers || []) {
+    if (!hasConnection(t) || isReadOnly(t)) continue
+    const { collection } = t.value.connection
+    bySource.set(collection, [...(bySource.get(collection) || []), t])
+  }
+  for (const [collection, list] of bySource) {
+    await syncSource(collection, list)
+    if (gen !== sessionGen || !mayWriteHere(did)) return
+  }
+  sources.keepOnlyNotes(did, [...bySource.keys()])
+}
+
+// One source, for every tracker in `list` that counts it. A long one is asked
+// first whether anything in it has changed (countedSources.js has the rules,
+// and why they are enough); otherwise, and wherever that is in any doubt, it
+// is read.
+async function syncSource(collection, list) {
+  const [via, who, gen] = [agent, did, sessionGen]
+  const gone = () => gen !== sessionGen || !mayWriteHere(who)
+  const due = list.map(toSync).filter((t) => t?.value.connection.collection === collection)
+  if (!via || !due.length) return
+  for (const t of due) _syncing.add(t.uri)
+  let note = null
+  try {
+    const last = sources.noteOf(who, collection)
+    const before = last && (await connSvc.sourceMark(via, collection))
+    if (gone()) return
+    if (sources.noteStands(last, before) && (await nothingToCount(due, last.days))) return
+    const read = await connSvc.listForeignRecords(via, who, collection)
+    if (gone()) return
+    // Asked before anything is written, which would move the repo on.
+    const long = sources.isLong(read.pages)
+    const where = long ? connSvc.sourceMark(via, collection) : null
+    const days = {}
+    for (const t of due) {
+      const wanted = toWrite(t, read)
+      const res = await countIn(t, wanted).catch(() => null)
+      // Noted only once this read wants nothing more of the days it left.
+      const rest = res?.ok && !_recount.has(t.uri) ? wanted() : null
+      if (rest && !rest.puts.length && !rest.deletes.length) days[t.uri] = await sources.trackerMark(rest.now, state.entriesByTracker[t.uri])
+      if (gone()) return
+    }
+    note = async () => (long ? sources.newNote({ before, after: await where, read: await connSvc.readMark(read), last, days }) : null)
+  } catch {
+    // Transient: read again at the next load.
+  } finally {
+    for (const t of due) syncOver(t)
+  }
+  // The trackers are counted, and an import the owner asks for needn't wait for
+  // the host's answer: a day written meanwhile isn't in `days`, so the note
+  // won't stand for that tracker.
+  const kept = await note?.().catch(() => null)
+  if (note && !gone()) sources.keepNote(who, collection, kept)
+}
+
+// Are these trackers as they were when their source was last counted (`days`,
+// its note's), none told to count another way, and nothing of theirs waiting
+// to be sent?
+async function nothingToCount(trackers, days) {
+  const theirs = new Set(trackers.map((t) => t.uri))
+  // A day to be deleted names no tracker.
+  const isTheirs = (op) => theirs.has(svc.buildAtUri(did, op.collection, op.rkey)) || (op.collection === C_.entry && (op.type === 'delete' || theirs.has(op.record?.tracker)))
+  if ((await outbox.getOps(did)).some(isTheirs)) return false
+  const marks = await Promise.all(trackers.map((t) => sources.trackerMark(currentTracker(t.uri) || t, state.entriesByTracker[t.uri])))
+  return trackers.every((t, i) => days[t.uri] === marks[i] && !_recount.has(t.uri))
 }
 
 // Recompute one connected tracker after connecting/editing (forward window).
