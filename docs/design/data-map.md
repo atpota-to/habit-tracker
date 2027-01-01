@@ -2472,7 +2472,12 @@ with the legacy CSS.
   renames nothing that imports it, and exports keep their own names, so a new
   one doesn't rename the rest. The entry sits at the root, outside `assets/`,
   because vite-plugin-pwa gives no revision to a file there and an update
-  would never be seen. An edit to one screen is then three files of the 224
+  would never be seen. One name for every build's entry also means a worker
+  installing while another deploy goes out, or the one before is put back,
+  could keep that one's file (or the HTML that answers a missing one) as its
+  own and draw a blank page, so the precache entry carries the file's hash
+  (`integrity`, `entryAsBuilt`): any other file fails the install, and the
+  device stays on the build it has until the next check. An edit to one screen is then three files of the 224
   (the page, the entry and the screen; 130 before), which
   `scripts/check-build.mjs` holds. The hold starts when the new
   worker appears (`updatefound`), not when `update()` answers: the browser's

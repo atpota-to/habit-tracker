@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { readFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { resolve } from 'node:path'
 import { APP_NAME, APP_SHORT_NAME, APP_DESCRIPTION, APP_ORIGIN } from './src/constants/app.js'
 import { splashMarkup } from './src/app/splash.js'
 
@@ -103,6 +105,19 @@ function bootSplash() {
   }
 }
 
+// The entry has one name in every build, so a worker that is installing one
+// build while another goes out, or the one before is put back, would keep that
+// one's file as its own; where the other has no such file the answer is the
+// app's HTML, and the next launch is a blank page. So the precache names what is
+// in it: a file that isn't this build's fails the install, the device stays on
+// the build it has, and the next check tries again.
+let outDir = 'dist'
+const outDirOf = () => ({ name: 'out-dir', configResolved: (c) => void (outDir = resolve(c.root, c.build.outDir)) })
+function entryAsBuilt(entries) {
+  const sha = () => `sha384-${createHash('sha384').update(readFileSync(resolve(outDir, 'app.js'))).digest('base64')}`
+  return { manifest: entries.map((e) => (e.url === 'app.js' ? { ...e, integrity: sha() } : e)), warnings: [] }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   define: {
@@ -130,6 +145,7 @@ export default defineConfig({
     appWords(),
     landingAhead(),
     bootSplash(),
+    outDirOf(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
@@ -168,6 +184,7 @@ export default defineConfig({
         // Precache the app shell and serve index.html for offline navigations
         // (SPA). The app itself reads cached data from IndexedDB/localStorage.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        manifestTransforms: [entryAsBuilt],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
         // A freshly-deployed worker activates and claims clients immediately;

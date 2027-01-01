@@ -11,7 +11,8 @@
 //                     entry, changes that screen's file and the entry and no
 //                     other; and every file the service worker takes as fixed
 //                     has its hash in its name, so a change always reaches
-//                     the people who have the app
+//                     the people who have the app; and the entry, whose name
+//                     is the same in every build, is listed with its hash
 //                     And the line it writes into index.html: the landing's
 //                     own files, asked for at / with nobody signed in and
 //                     nowhere else
@@ -189,8 +190,10 @@ async function make(name, { commit, plugins = [] }) {
   }
   // The precache as the worker has it: address -> revision, null for a file it takes as fixed.
   const sw = readFileSync(path.join(dir, 'sw.js'), 'utf8')
-  const precache = new Map([...sw.matchAll(/\{url:"([^"]+)",revision:(null|"[^"]+")\}/g)].map((m) => [m[1], JSON.parse(m[2])]))
-  return { dir, files, modules, precache, page: readFileSync(path.join(dir, 'index.html'), 'utf8') }
+  const entries = [...sw.matchAll(/\{url:"([^"]+)",revision:(null|"[^"]+")(?:,integrity:"([^"]+)")?\}/g)]
+  const precache = new Map(entries.map((m) => [m[1], JSON.parse(m[2])]))
+  const pinned = new Map(entries.filter((m) => m[3]).map((m) => [m[1], m[3]]))
+  return { dir, files, modules, precache, pinned, page: readFileSync(path.join(dir, 'index.html'), 'utf8') }
 }
 /** The files of `b` a device that has `a` fetches, by the worker's own rule. */
 const fetched = (a, b) => [...b.precache].filter(([url, rev]) => a.precache.get(url) !== rev || !a.precache.has(url)).map(([url]) => url).sort()
@@ -210,6 +213,8 @@ await group('a build', () => {
   const unhashed = fixed.filter((url) => !/^assets\/[^/]+-[\w-]{8}\.\w+$/.test(url))
   ok(fixed.length > 100 && !unhashed.length, `every file the worker takes as fixed has its hash in its name: ${unhashed}`)
   ok(/^[0-9a-f]{32}$/.test(one.precache.get('app.js') || ''), `app.js has a revision of its own: ${one.precache.get('app.js')}`)
+  const sha = `sha384-${createHash('sha384').update(readFileSync(path.join(one.dir, 'app.js'))).digest('base64')}`
+  ok(one.pinned.get('app.js') === sha && one.pinned.size === 1, `and what is in it is named, so a worker never keeps another build's as its own: ${one.pinned.get('app.js')}`)
   const asked = [...one.page.matchAll(/(?:src|href)="\/([^"]+\.(?:js|css|svg|png))"/g)].map((m) => m[1]).filter((f) => f !== 'registerSW.js')
   ok(asked.includes('app.js') && asked.every((f) => one.precache.has(f)), `what the page asks for is in the precache: ${asked}`)
 })
