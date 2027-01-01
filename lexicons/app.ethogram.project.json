@@ -27,6 +27,12 @@
           "targetDate": { "type": "string", "format": "datetime" },
           "color": { "type": "string", "maxLength": 32 },
           "icon": { "type": "string", "maxLength": 64, "description": "emoji glyph or lucide icon name" },
+          "tile": {
+            "type": "string",
+            "maxLength": 64,
+            "knownValues": ["progress", "week", "calendar", "year", "figure"],
+            "description": "how the owner has this tracker's tile drawn on their board (decision D-58): progress toward the goal, this week's days, the last twelve weeks as a calendar, this year, or the figure alone. Absent, or one the tracker can't be drawn as, is the picture that fits it. Display only: it changes no figure. Never carried by someone else's copy or a challenge's template."
+          },
           "reached": {
             "type": "array",
             "maxLength": 500,

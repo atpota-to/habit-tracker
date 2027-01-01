@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-57, all
+- `docs/design/decisions.md`: product decisions D-1 to D-58, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's and D-57's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's and D-58's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -104,7 +104,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10; `palette/`
     Search and commands and the Keyboard shortcuts sheet, P24), and `shared/` for what several draw
-    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `OrderList`, a
+    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `TilePicture`, `OrderList`, a
     list while its order is changed, `rowAction`, a tracker's row button built
     once for Home and Trackers, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
@@ -297,7 +297,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-trackers`, `check-tracker-form`, `check-tracker-models` (also the
   store bundled for a workout's clone, Duplicate, create and its `entryMode`
   lock, and a workout's XP; a workout's routes setting through create,
-  update, Duplicate, Track this too and a clone), `check-goal-pace` (pace
+  update, Duplicate, Track this too and a clone; picking how a tile is drawn),
+  `check-tile-views` (`utils/tileViews.js`: which goals start as their
+  progress, its figures against the page's head, what each kind of tracker
+  offers and draws, a pick that can't be drawn, the lexicons' words),
+  `check-goal-pace` (pace
   toward a goal: which goals take a date, the plan, behind and At this
   rate, the rate words, checkpoints (missed, undated goals, their marks),
   counting from the start, Start again, the head and the page's sections,
@@ -514,6 +518,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `double-stop`, `journal`, `dashboards`, `connected`,
   `measured`, `metrics`, `colours` (seven trackers in colours of their own,
   a near-white and a near-black among them, and one with no emoji; D-37),
+  `tiles` (each picture of D-58 on a tracker that doesn't start with it; with
+  `pace`, Books, Films and Sketchbook too),
   `private-fields` (brings metrics; needs `--spaces` or
   `--spaces off`), `areas` (with `--spaces`, Body's private part also lists
   Resting pulse; `--spaces off`, only the snapshot holds it), `workouts`
@@ -1170,6 +1176,8 @@ follows from Friends", below.
 Phase 30 is full access without paying (P30.1 to P30.3, D-55), for a list admins
 keep and for Anisota's members: under "Supporters", below; `sql/037` waits for
 the owner.
+Phase 32 is how a tracker's tile on the board is drawn (P32.1, P32.2, D-58), on the
+web only: Trackers, below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1268,7 +1276,20 @@ first, and `?group=checkin` on the address, which the switch carries and
 nothing else keeps. `utils/boardGroups.js#groupFrom` and `groupQuery` are the
 one place that says which grouping an address names: only `checkin` is by
 check-in, so a plain address and the older `?group=folder` (`AREAS_PATH`)
-are by area. With no areas it is one group with no heading. Each row reads
+are by area. With no areas it is one group with no heading. **A tile's
+picture** (D-58, spec §10.65; web only, iOS spec 00's I-159) is drawn to fit
+(`utils/boardTiles.js#tileModel`), and a goal that adds up over longer than a
+week (`outlastsWeek`) starts as its progress (`goalTile`), not the week's
+bars. Its owner can pick another: Edit on the board (`Board.jsx`; not on a
+custom board) makes every tile a button that opens its pictures
+(`TileSheet.jsx`: Progress, This week, Last 12 weeks, This year, Just the
+figure, each only where it can be drawn), kept at once as `tile` on the
+tracker's record (`trackerStore.setTileView`, which leaves `updatedAt` alone;
+absent = drawn to fit, and picking the default takes it away). Ask
+`utils/tileViews.js#drawnTile` for a tile of your own tracker, never
+`tileModel`, and draw it with `screens/shared/TilePicture.jsx` (architecture
+rule 24). The figure is the tile's own whatever the picture, but Progress
+brings the goal's. Each row reads
 its figure and takes its one-tap action; search covers name and
 description; archived trackers wait, folded, at the foot, and only there, so
 a link to them names the list (`LIST_PATH`). A tracker's page is its
