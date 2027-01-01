@@ -304,7 +304,7 @@ extension TrackerForm {
         switch kind {
         case .yesno?:
             action = "Done"
-            tile = Tile(value: "0", unit: "days in a row", chart: .boxes)
+            tile = Tile(value: "0", unit: "day streak", chart: .boxes)
         case .count?:
             card = Card(kind: .count, value: "0", unit: unit, picks: pickWords())
             action = "+\(JSFormat.formatNum(s.step, locale: locale))"

@@ -36,7 +36,7 @@ import { fromStored } from './scale.js'
 import { formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey, weekWindow, weekdayName, shortDate } from './dates.js'
-import { valuesByDate } from './metrics.js'
+import { PERIOD_LABEL, valuesByDate } from './metrics.js'
 import { countFromDay, deriveGoalStatus } from './goals.js'
 import { dayText } from './goalPace.js'
 import { durationByCategory } from './analytics.js'
@@ -69,6 +69,8 @@ const realOf = (e, scale) => {
   return Number.isFinite(v) ? fromStored(v, scale) : null
 }
 const round = (n, d = 3) => Math.round(n * 10 ** d) / 10 ** d
+/** What a streak goal counts, as its tracker's head does: 'day', 'week', 'month'. */
+const streakPeriod = (g) => PERIOD_LABEL[g?.cadence?.frequency || 'daily'] || 'day'
 
 /** The week a board shows: this week, or `weekOffset` weeks back (-1 is last week). */
 export function boardWeek(now = new Date(), weekOffset = 0) {
@@ -310,9 +312,9 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
         ...base,
         kind: 'boxes',
         value: String(n),
-        unit: n === 1 ? 'day running' : 'days running',
+        unit: `${streakPeriod(g)} streak`,
         chart: { days },
-        summary: `${name}, ${n}-day streak, ${kept} days done ${scope}`,
+        summary: `${name}, ${n}-${streakPeriod(g)} streak, ${kept} days done ${scope}`,
       }
     }
     const past = days.filter((d) => d !== 'future').length
@@ -660,7 +662,7 @@ function rowFigure(tracker, entries, { now, ctx, running, liveSeconds }) {
     const done = (todayReal || 0) >= 1
     if (g?.type === 'streak') {
       const n = Number(deriveGoalStatus(tracker, entries || [], { now })?.current) || 0
-      if (n > 0) return `${n}-${(g.cadence?.frequency || 'daily') === 'weekly' ? 'week' : 'day'} streak`
+      if (n > 0) return `${n}-${streakPeriod(g)} streak`
     }
     if (done) return 'Done today'
     const kept = week.filter((e) => (Number(e.value?.value) || 0) > 0).length

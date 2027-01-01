@@ -92,7 +92,7 @@ private struct GalleryPhoneBoard: View {
                     Ring(value: water, max: 8, size: Size.ringPhoneTile, unit: "glasses")
                 }
                 Tile(color: .moss, title: "Meditate", value: "13", unit: "days", valueSize: .lg) {
-                    DayBoxes(days: [.missed] + Array(repeating: .done, count: 13), size: .sm, label: "13 days running")
+                    DayBoxes(days: [.missed] + Array(repeating: .done, count: 13), size: .sm, label: "13 days in a row")
                 }
                 Tile(color: .plum, title: "Mood", meta: "Average 3.3 · not rated today", size: .auto, span: 2) {
                     MiniLine(
@@ -147,7 +147,7 @@ private struct GalleryTileActions: View {
                 color: .plum, title: "Mood", titleSize: .lg, more: dots("Mood"), note: "A rating", byline: "@mira.bsky.social",
                 action: TileAction(label: "Track this too: Mood", icon: .plus, text: "Track this too") { pressed += 1 }, size: .auto)
             Tile(
-                color: .moss, title: "Meditate", value: done ? "14" : "13", unit: "days running", valueSize: .sm,
+                color: .moss, title: "Meditate", value: done ? "14" : "13", unit: "day streak", valueSize: .sm,
                 action: TileAction(label: "Meditate done today", icon: .check, pressed: done) { done.toggle() }, size: .auto)
         }
         .environment(\.layoutMode, .phone)
@@ -205,7 +205,7 @@ private struct GalleryDeskBoard: View {
             Ring(value: 5, max: 8, unit: "glasses")
         }
         Tile(
-            color: .moss, title: "Stretch", value: "5", unit: "days running", target: pick("stretch"),
+            color: .moss, title: "Stretch", value: "5", unit: "day streak", target: pick("stretch"),
             selected: selected == "stretch", size: .lg
         ) {
             DayBoxes(
@@ -230,7 +230,7 @@ private struct GalleryDeskBoard: View {
 
     @ViewBuilder private var morning: some View {
         Tile(
-            color: .moss, title: "Meditate", value: "13", unit: "days running", target: pick("meditate"),
+            color: .moss, title: "Meditate", value: "13", unit: "day streak", target: pick("meditate"),
             selected: selected == "meditate"
         ) {
             DayBoxes(days: Array(repeating: .done, count: 7), label: "Done every day this week")
