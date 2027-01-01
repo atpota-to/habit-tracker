@@ -520,8 +520,8 @@ artboard.
   text ("Nothing", "Done", "Still to come tonight"). DD1.
 - `Standings`: rank, avatar, name, a bar (tint; yours in the solid), value;
   your row on the tint with `aria-current`. A row may carry a `note` under
-  its value ("2.8 km behind", D-50). D13, DD1.
-- **Charts with an axis** (D-50; not drawn, §10.54), all in the tracker's
+  its value ("2.8 km behind", D-51). D13, DD1.
+- **Charts with an axis** (D-51; not drawn, §10.55), all in the tracker's
   colour through `data-label`, on a surface, with grid lines and axis words
   in the text inks, never the series colour. `SeriesChart`: bars (thin,
   rounded at the data end, square at the baseline) or a 2px line with dots,
@@ -613,8 +613,8 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
 | Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
 | Trackers, board | D5, DD3 | `/trackers/board` | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
-| Trackers, insights | not drawn (§10.54) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-50): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
-| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-50), on someone else's too |
+| Trackers, insights | not drawn (§10.55) | `/trackers/insights` (redirect `/insights`) | The place's third view (D-51): a period and a scope, three figures, What changed, Your week ("Trends and Insights" below). Only you see it |
+| A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head; a goal's pace and checkpoints; its trends (a chart over a range, the month shaded by amount, the days of the week: D-51), on someone else's too |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
 | Log something | D4b | sheet over the current route | Today, yesterday or a picked day; opened without a tracker, it asks which first |
@@ -625,7 +625,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
 | A group | not drawn | `/friends/groups?group=<space uri>` | A private group on your account: its challenges and standings, members, delete |
 | A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, members and roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
-| A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form. How it’s going, everyone's running total against the pace, above the standings (D-50) |
+| A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form. How it’s going, everyone's running total against the pace, above the standings (D-51) |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
 | New group | not drawn | `/friends/groups/new-group` (`?kind=own`: a group of its own) | A flow on one page; with a group host set, it asks which kind first |
@@ -878,7 +878,7 @@ Just you).
     Body."). Every edit is saved at once.
   - **More** holds Edit details (Name and Description, optional; an empty
     name says "Give the area a name"), See insights (Insights showing this
-    area, D-50), Open on Trackers (Trackers grouped by
+    area, D-51), Open on Trackers (Trackers grouped by
     area, with this area's heading brought into view and focused; no smooth
     scroll under reduced motion), and Delete area,
     which asks "Delete the Body area?" ("Its 3 trackers stay, with
@@ -1723,8 +1723,8 @@ Just you).
   - **Copies.** Duplicate and Track this too keep the date and the
     checkpoints and start the plan again from the day of the copy, as
     Start again does; a challenge's template never carries them.
-- **Trends and Insights** (D-50, P25.1 to P25.5; not drawn: a mock-up of
-  seven boards, §10.54). Three places say how it has been going: a
+- **Trends and Insights** (D-51, P26.1 to P26.5; not drawn: a mock-up of
+  seven boards, §10.55). Three places say how it has been going: a
   tracker's own page, Insights for everything, and a challenge's page.
   Every figure is worked out on the device from records it already reads;
   nothing is stored, and nothing about it is sent anywhere. Built from
@@ -2817,7 +2817,7 @@ Just you).
   list, the keys) is a Tab stop itself, so the arrow keys scroll it.
 - `prefers-reduced-motion` respected (§3.5).
 - Visual-only marks (ledger cells, streak boxes, charts) carry text alternatives.
-- **A chart that takes a pick** (D-50: `SeriesChart`, `LinesChart`) is one
+- **A chart that takes a pick** (D-51: `SeriesChart`, `LinesChart`) is one
   tab stop, `role="slider"`: its name says what it charts and its summary
   ("Run, the last 3 months, by week: 163.4 km in all."), its value text is
   the picked bar or day in words, ← and → move the pick, Home and End go to
@@ -3972,10 +3972,10 @@ accessibility, product and privacy, a first-time user) led to:
       Search should give way on a short window is open.
     - **Not in the iOS app** (iOS spec 00, I-147), which has the system's
       own search and shortcuts (Spotlight, App Intents).
-54. **Trends and Insights** (§6; D-50). No artboard: the owner picked from a
+55. **Trends and Insights** (§6; D-51). No artboard: the owner picked from a
     mock-up of seven boards (a tracker's page on a phone and on desktop,
     Insights on both, a challenge, a group, and a sheet on who sees what),
-    and the build follows it but for these, each a default of D-50's:
+    and the build follows it but for these, each a default of D-51's:
     - **The scope is a Select on both sizes.** The mock-up drew chips on
       desktop; an account's areas and check-ins don't fit a row of them.
     - **The range switch sits beside the Trends heading on desktop**, under
@@ -3996,7 +3996,7 @@ accessibility, product and privacy, a first-time user) led to:
       without another, two Selects and two bars, always saying that they
       move together, not that one causes the other, and nothing before 5
       days a side; a tracker's Compare in Insights opened it. It was built
-      and checked, then taken out in one commit (plan P25.8 names it), so
+      and checked, then taken out in one commit (plan P26.8 names it), so
       Insights is three figures, What changed and Your week, and a
       tracker's Trends has one way on.
     - **A unit typed as a word** reads as typed ("1 films"), as the rest of
@@ -4008,4 +4008,4 @@ accessibility, product and privacy, a first-time user) led to:
     - **No export of a chart** as a picture, and Share to Bluesky is the
       boards' (D-4), reached through Keep on a board.
     - **The words** have had no owner review beyond the mock-up's.
-    - **Not in the iOS app** (iOS spec 00, I-148).
+    - **Not in the iOS app** (iOS spec 00, I-149).

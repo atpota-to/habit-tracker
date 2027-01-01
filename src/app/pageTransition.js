@@ -26,7 +26,7 @@ import { parseRecordRoute } from '../utils/permalinks.js'
 export const PLACE_PATHS = [HOME_PATH, TRACKERS_PATH, FRIENDS_PATH, YOU_PATH]
 
 // Trackers is one screen with three views, each at its own path (the list,
-// the board, and Insights, D-50): all are the place's page, so the list is
+// the board, and Insights, D-51): all are the place's page, so the list is
 // reached as the board is (a tab change from another place, back from deeper
 // in Trackers).
 const TRACKERS_VIEWS = [LIST_PATH, BOARD_PATH, INSIGHTS_PATH]

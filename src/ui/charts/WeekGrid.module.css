@@ -1,4 +1,4 @@
-/* WeekGrid (D-50; spec §6 "Trends and Insights"): a table whose cells are
+/* WeekGrid (D-51; spec §6 "Trends and Insights"): a table whose cells are
    shaded squares. Each row's ramp runs from its label's tint toward its
    solid (MonthHeat's steps), so it grows stronger in both themes; no text
    sits on a shade. */

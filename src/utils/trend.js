@@ -1,4 +1,4 @@
-// A tracker's trends (pure; plan P25.1, D-50; spec §6 "Trends and Insights").
+// A tracker's trends (pure; plan P26.1, D-51; spec §6 "Trends and Insights").
 //
 // What a tracker's page draws under its head: one chart over a range the
 // reader picks (4 weeks by day, 3 months by week, a year by month, all of

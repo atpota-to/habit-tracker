@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * check-insights — Trends and Insights (D-50, P25; spec §6 "Trends and
+ * check-insights — Trends and Insights (D-51, P26; spec §6 "Trends and
  * Insights"): the pure models behind a tracker's trend, the Insights view
  * and a challenge's lines.
  *

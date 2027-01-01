@@ -1,4 +1,4 @@
-// "How it's going" on a challenge (D-50; spec §6 "Trends and Insights"):
+// "How it's going" on a challenge (D-51; spec §6 "Trends and Insights"):
 // everyone's running total since the first day, yours in the challenge's
 // colour and the others in grey, against the even pace to its target, and
 // for a group what its totals come to and who logged on each day this week.

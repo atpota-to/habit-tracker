@@ -1,4 +1,4 @@
-// Trends and Insights (D-50, P25; no artboard: spec §6 "Trends and
+// Trends and Insights (D-51, P26; no artboard: spec §6 "Trends and
 // Insights"): the charts a tracker's page, the Insights view and a
 // challenge's page draw. Every figure here is made up. The models are the
 // real ones (utils/trend.js, utils/challengeLines.js), so the gallery shows

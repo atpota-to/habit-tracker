@@ -113,7 +113,7 @@ export function useSpaceLeaderboard(challenge) {
     if (!space || !uri || !challenge?.value) return []
     const score = (tracker, entries) =>
       tracker ? challengeProgressFor(challenge.value, { ...tracker, substrate }, entries || [], { substrateOf, deriveGoalStatus }) : null
-    // Each member's days, for the challenge's lines (D-50); null where they can't be read.
+    // Each member's days, for the challenge's lines (D-51); null where they can't be read.
     const measure = linesMeasure(challenge.value, { space: true })
     const daysOf = (tracker, entries) => (tracker && measure ? memberDays(challenge.value, { ...tracker, substrate }, entries || [], measure) : null)
     const byUri = new Map((field?.trackers || []).map((t) => [t.uri, t]))

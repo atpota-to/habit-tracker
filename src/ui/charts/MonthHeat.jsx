@@ -5,7 +5,7 @@ const LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 
 /**
  * MonthHeat: a month as a calendar whose days are shaded by how much each
- * held (D-50, P25; no artboard: spec §6 "Trends and Insights"). MonthGrid
+ * held (D-51, P26; no artboard: spec §6 "Trends and Insights"). MonthGrid
  * says which days have an entry; this one says how big each was, on one
  * ramp from faint to the label's solid. The day's number sits over its
  * block, never on it, so it reads at any shade in both themes.

@@ -195,7 +195,7 @@ await group('nav · paths', () => {
   // Trackers opens on its board (D-39): both views keep their addresses.
   ok(nav.TRACKERS_PATH === '/trackers/board' && nav.BOARD_PATH === nav.TRACKERS_PATH, 'the Trackers place is its board')
   ok(nav.LIST_PATH === '/trackers', 'the list keeps /trackers')
-  // Insights, the place's third view (D-50), and the links that open it narrowed.
+  // Insights, the place's third view (D-51), and the links that open it narrowed.
   ok(nav.INSIGHTS_PATH === '/trackers/insights', 'Insights is /trackers/insights')
   ok(nav.insightsPath() === nav.INSIGHTS_PATH, 'with nothing picked, the bare address')
   ok(nav.insightsPath({ scope: 'area:3kb', period: 'week' }) === '/trackers/insights?scope=area%3A3kb&period=week', 'narrowed to an area, over a week')

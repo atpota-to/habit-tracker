@@ -1,4 +1,4 @@
-// Insights, the Trackers place's third view (pure; plan P25.3, D-50; spec §6
+// Insights, the Trackers place's third view (pure; plan P26.3, D-51; spec §6
 // "Trends and Insights"): what changed against the period before, and how
 // the week usually goes.
 //

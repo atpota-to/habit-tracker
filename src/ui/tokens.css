@@ -244,7 +244,7 @@
   --dur-reveal: 480ms;      /* the boot screen an update held dissolves into the app */
   --dur-fade: 120ms;        /* the reduced-motion replacement for the slides */
   --dur-quick: 120ms;       /* press and hover feedback */
-  --dur-chart: 520ms;       /* a chart draws in: bars rise, a line wipes in (D-50) */
+  --dur-chart: 520ms;       /* a chart draws in: bars rise, a line wipes in (D-51) */
   --chart-stagger: 14ms;    /* each bar, cell or row of a chart after the one before */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);

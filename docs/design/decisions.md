@@ -60,7 +60,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-47 | Support the app: where it is, its price and what its sheet says | You, Settings, the sidebar, the Support sheet, the backend's status | asked for by the owner; the numbered details are defaults |
 | D-48 | What a group may not be called under our domain | New group, a group's edit, `group-host/`, the backend | asked for 2027-01-01; the rules and numbers are defaults |
 | D-49 | Search and commands, and a fuller set of keys | the shell, the sidebar, a tracker's page, Settings' Keyboard shortcuts | decided by the owner's ask 2027-01-01; the numbered details are defaults |
-| D-50 | Insights: trends on every tracker, a third view in Trackers, and a challenge's lines | a tracker's page, Trackers, a challenge's page, Home, an area | **decided** 2027-01-01, from a mock-up; built on the web; the numbered details are defaults |
+| D-51 | Insights: trends on every tracker, a third view in Trackers, and a challenge's lines | a tracker's page, Trackers, a challenge's page, Home, an area | **decided** 2027-01-01, from a mock-up; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -1865,7 +1865,7 @@ in Safari or Firefox, or with a screen reader.
 
 ---
 
-## D-50 · Insights: trends on every tracker, a third view in Trackers, and a challenge's lines
+## D-51 · Insights: trends on every tracker, a third view in Trackers, and a challenge's lines
 
 **Question.** The owner asked what the app had for insights and analytics
 (2027-01-01). The answer was little: board tiles with a week's small chart,
@@ -1904,7 +1904,7 @@ on someone else's tracker page is good, and seen together is good.").**
    against days with and without another, always saying that they move
    together, never that one causes the other, and nothing until each side
    had 5 days. Insights doesn't have it and nothing links to it; bringing
-   it back is plan P25.8.
+   it back is plan P26.8.
 6. **A challenge says how it's going.** Everyone's running total since its
    first day, yours in its colour and the others in grey, against the even
    pace to the target. The standings say where each row stands against that
@@ -1938,7 +1938,7 @@ on someone else's tracker page is good, and seen together is good.").**
   weeks to go by, and only where the grid shades the two differently.
 
 **Not decided here.** The iOS app doesn't carry any of this yet (iOS spec 00,
-I-148). Insights for someone else's whole profile, and a group's own page of
+I-149). Insights for someone else's whole profile, and a group's own page of
 charts beyond its challenges, were not asked for and are not built.
 
-Built on the web as P25.1 to P25.5; spec §6 "Trends and Insights", §10.54.
+Built on the web as P26.1 to P26.5; spec §6 "Trends and Insights", §10.55.
