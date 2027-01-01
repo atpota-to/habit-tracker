@@ -32,6 +32,7 @@ PNG.
 | `appview.mjs` | `--social`: `buildAppView(social, { log, warn, mode })` indexes every repo with the consumer's own registry and row mapper (`jetstream-consumer/src/collections.js`, `mapper.js`), works out the four views the way the SQL does, and answers PostgREST (`handle({ method, url, headers })`, which never throws), as strict about columns as PostgREST (`sqlColumns()` reads them from `sql/*.sql`), and the other way round: a column the consumer writes that no migration adds is reported (`missingColumns`: production's upserts would fail), and without `sql/026_routes.sql`'s `route` on `trackerapp_entry_records` (a public route's polyline, null on every other entry) it refuses to start (`assertRouteColumn`). `mode` is `--appview`'s. |
 | `pictures.mjs` | The picture servers: the catalogue's covers, and with `--pictures` Bluesky's picture host and each host's `getBlob`. A flat colour at every address the real one knows, and a problem at any other |
 | `socialNet.mjs` | `--social` and `--logged-out` (identity alone for `--referral`): the public Bluesky AppView (profiles, at most 25 a call; Bluesky follows), the PLC directory and the people's PDS (`getRecord`, `listRecords` paged on its cursor and limit, `describeRepo`; Alex's repo the live one), answered from the same fixture; under `--pds` that PDS fails or holds its reads, every read or one method. On every run, the account's own host (`OWN_PDS`, `ownHostAnswer`). |
+| `feedback.mjs` | `--feedback` (D-61): `buildFeedbackFixture(base, now, mode)` → the board's records in its owner's, the moderators' and five people's repos, and the account's own (each built by `src/utils/feedback.js`, as the app writes them); `makeFeedbackNet({ fb, liveRepo, did, under })` answers the link index, the record cache, those people's PDS and identity, and hands anything else to the social net; `feedbackGrants` is what the fake sign-in may write. `scripts/check-feedback.mjs` runs the app's own store over the same fakes. |
 | `fixtures/` | The sample workout files for `--upload` (P8.6), built by `fixtures/build.mjs` (`node scripts/preview/fixtures/build.mjs` writes them; `--check` exits 1 if a committed one differs; deterministic): `run-morning.gpx` (one run, about 36 hours before the moment: no backfill), `run-archive.gpx` (two runs, three and four weeks before: backfill), `rides.fit` (one FIT activity, two sessions: a ride, then a run) and `broken.gpx` (cut off inside a point). Every track is synthetic (`routeLoop`, from the same made-up door); the GPX by `fixture.mjs#gpxText`, the FIT bytes by `routeParse.js#encodeFitForTest`. Their times are UTC, built for the artboards' moment read as UTC (2026-10-18T20:20Z, the default here), so they read as recent only at that moment: `--upload fixture:<name>` builds them for the run's own `--now` and `--tz` instead. |
 | `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
@@ -41,7 +42,9 @@ PNG.
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness
 works entirely from outside the app. It imports seven framework-free app
-modules. Four keep its seeding and checks in step with the app:
+modules (and, for `--feedback`, `src/constants/feedback.js` and
+`src/utils/feedback.js`, so the board's records are the ones the app
+builds). Four keep its seeding and checks in step with the app:
 `src/app/theme.js` for the theme key it seeds,
 `src/app/gate.js#signedOutView` and `src/app/nav.js#publicPageOf`, which say
 what a signed-out address draws, and
@@ -399,6 +402,8 @@ accessibility tree).
                      admin) or anisota-ended (a membership over ten days ago)
 --access <mode>      an admin's list of people with full access (D-55): list, alone (the only
                      admin, and nobody through Anisota), denied or fail; brings --stripe granted
+--feedback [mode]    the feedback board over fake hosts (D-61, below): open (the bare flag) |
+                     moderator | owner | setup | closed | empty | ask | partial | error
 --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers
                      and custom boards (5/1, 5, -/1); brings --stripe configured
 --prices <set>       what the plans cost in that answer (D-47): usd ($5, $50; the default with
@@ -488,7 +493,7 @@ so it never takes the record's file.
 /trackers  /trackers/board  /trackers/insights  /trackers/new  /friends  /friends/groups
 /challenge/<did>/<rkey>  /activity/<did>/<rkey>  /profile  /profile/edit
 /profile/<actor>  /profile/<actor>/<tab>  /settings  /settings/blocked
-/notifications  /achievements  /leaderboard
+/notifications  /achievements  /leaderboard  /feedback  /feedback/<did>/<rkey>
 /profile/<did>/<nsid>/<rkey>[/history | /log | /edit[/<section>]]
 /space/<authority>/<type>/<skey>/<did>/<nsid>/<rkey>[/…]
 ```
@@ -516,6 +521,9 @@ space:Rowan/"Crew km"        a group member's own record in the group space (wit
                              Rowan or Imani), the page RemoteTracker reads through
                              /spaces/read: space-rowan-tracker-crew-km
 board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashboards)
+feedback:clock               one piece of feedback, /feedback/<did>/<rkey> (with --feedback): an id
+                             (sunday, clock, photo, zones, picture, watch, project, schedule,
+                             spam) or its title
 "/trackers/insights?scope=private&period=week"
                              Insights (D-51): ?scope= is area:<rkey>, checkin:<id> or private
                              (with --spaces), ?period= week, month or year, ?at= a period gone by
@@ -1362,6 +1370,45 @@ kept for the run, by the server's rules.
 node scripts/preview/shoot.mjs --social --access list /settings/access --click "Jonas Berg" --tag person
 node scripts/preview/shoot.mjs --social --access list /settings/access --click "Add people" --click "Who to add" --type row --press Enter --click "Add" --tag added
 node scripts/preview/shoot.mjs --social --access alone /settings/access --click "re:Alex Rivera" --tag last-admin
+```
+
+## `--feedback [open|moderator|owner|setup|closed|empty|ask|partial|error]` (D-61)
+
+The feedback board, over fakes of everything it reads: the board's record
+and the moderators' in the owner's repo, five people's feedback, replies and
+votes in theirs (Tove, Kofi, Ines, Omar, and Lena, whom the owner named a
+moderator), Alex's own in the fake PDS, the link index
+(`constellation.microcosm.blue`) and the record cache
+(`slingshot.microcosm.blue`). Nine pieces of feedback: one pinned and
+planned, one under review with two replies, one of Alex's in progress, two
+with no status, one in the backlog, one closed with its replies closed, one
+declined, one hidden.
+
+| Mode | What it shows |
+|---|---|
+| `open` (the bare flag) | the board as one of the people: vote, reply, send |
+| `moderator` | Alex is named a moderator: a status select on each row, the tools in an item's More, the hidden one listed |
+| `owner` | Alex owns the board (the dev server is started with `VITE_FEEDBACK_OWNER_DID`): also More → Moderators |
+| `setup` | Alex owns it and it isn't made yet: "Set up the feedback board" |
+| `closed` | nobody has made it: "Feedback isn’t open yet" |
+| `empty` | made, with nothing sent |
+| `ask` | the sign-in may not write feedback yet: a vote, a reply or Send opens the Allow sheet, and a write before it is answered `SCOPE_MISSING` as the real backend does |
+| `partial` | the cache fails for one person's records: "Some feedback didn’t load." |
+| `error` | the owner's host doesn't answer: "Feedback didn’t load" |
+
+The file name ends `-feedback` or `-feedback-<mode>`. `--all` lights it
+(`open`) for its own rows: `/feedback`, one piece of feedback, and signed
+out the sign-in. A write lands in the fake PDS as any does (`--writes`
+shows each whole), and the fakes answer it back: a vote is counted, a new
+piece of feedback is on the board at the next read.
+
+```
+node scripts/preview/shoot.mjs /feedback feedback:clock --feedback --size both --theme both
+node scripts/preview/shoot.mjs /feedback --feedback moderator --click "sel:[aria-label^='Status: An Apple Watch app']"
+node scripts/preview/shoot.mjs /feedback --feedback --click "Send feedback" --click "Bug" --click "sel:[role=dialog] input[type=text]" --type "The week starts on the wrong day" --click "Send" --writes
+node scripts/preview/shoot.mjs feedback:clock --feedback ask --click "sel:main button[aria-pressed]" --tag allow
+node scripts/preview/shoot.mjs /feedback --feedback owner --click "More" --click "Moderators" --tag moderators
+node scripts/preview/shoot.mjs /feedback --feedback setup
 ```
 
 ## `--limits <trackers>[/<boards>]`
