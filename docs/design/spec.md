@@ -399,9 +399,10 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 ### 4.2 Desktop (≥ 1000px)
 
 - **Sidebar**, 232px, white with a rule on its right edge, sticky:
-  brand · nav (44px items, active `--fill-on`) · **New tracker** (`N`) · on
-  pages other than Home, the next check-in as a dark "6 to go · Start" button ·
-  your account at the bottom.
+  brand · **Search** (`⌘K`, `Ctrl K` off Apple's: it opens Search and
+  commands, §6) · nav (44px items, active `--fill-on`) · **New tracker**
+  (`N`) · on pages other than Home, the next check-in as a dark "6 to go ·
+  Start" button · your account at the bottom.
 - **Main**, centred, max 1120px. Page title 40–44px with tools on the right.
 - **Two columns** where a page has context: main `flex: 999 1 560px`, rail
   `flex: 1 1 300–340px`. The rail wraps below the main column when narrow.
@@ -427,7 +428,9 @@ artboard.
 **Shell**
 - `TabBar` (phone) and `Sidebar` (desktop), driven by the same four
   destinations. `aria-current="page"` on the active one's own page,
-  `"true"` on its sub-pages. D1, DD1.
+  `"true"` on its sub-pages. D1, DD1. The sidebar's Search (D-49, not
+  drawn) is a button in the shape of the field it opens: `--fill`, 44px,
+  the search icon, "Search" in `--dim`, the keys at its right.
 - `FocusBar`: Leave/Cancel, progress or title, step count. DD2, DD4.
 - **Scroll edges** (not drawn: §10.35). Content never stops at a hard cut
   where it runs on under something. A bar the page runs on under (a flow's
@@ -645,6 +648,8 @@ the comment at the head of its file names any artboard it borrows from.
 | Share to Bluesky | not drawn | sheet over the current route | The composer (`app/Composer.jsx`) |
 | Report | not drawn | sheet over the current route | `screens/moderation/ReportSheet.jsx` |
 | Accounts | not drawn | sheet over the current route | `screens/accounts/AccountsSheet.jsx`: switch, add, sign out of or forget an account on this device |
+| Search and commands | not drawn (§10.53) | sheet over the current route | `screens/palette/Palette.jsx` (D-49): `⌘K` or `Ctrl K`, the sidebar's Search, `/` where the page has no search. Your trackers and logging each, areas, boards, check-ins, challenges, groups, the places, what can be made; people on Bluesky when asked |
+| Keyboard shortcuts | not drawn (§10.53) | sheet over the current route | `screens/palette/ShortcutsSheet.jsx`: every key, by where it works; `?`, Search and commands, Settings' Keyboard shortcuts |
 | Not found | not drawn | any other address | |
 
 Signed out (`app/gate.js#signedOutView`), `/` is the landing and
@@ -2483,6 +2488,63 @@ Just you).
     opens from its link (above); its link just has no preview of its own.
   - No status colour, no gradient, no "time left", and no figure the page
     itself wouldn't show a visitor. What it leaves open is §10.44.
+- **Search and commands** (D-49, P24; not drawn; every word is
+  `utils/palette.js` and `utils/shortcuts.js`). One field over one list,
+  from anywhere in the signed-in app: `⌘K` on Apple's keyboards, `Ctrl K`
+  elsewhere, the sidebar's Search, and `/` on a page with no search of its
+  own. A dialog from 1000px, 640px wide and pinned near the top of the
+  window so the field never moves as the list changes; a bottom sheet
+  under it. The field is a combobox that keeps the focus ("Search, or type
+  what to do"); `↑` and `↓` move through the list and wrap, Enter runs the
+  row, `Esc`, the scrim and the same keys close it. A row is a 32px mark
+  (a tracker's emoji on its tint, a place's icon, a line icon on `--fill`,
+  a face), its words, and at the right the keys that do the same without
+  the palette. The active row is `--fill-on` with the ink ring.
+  - **Before anything is typed**, four groups, an empty one left out: **On
+    this page** (on your own tracker's page: "Log Run" `L`, its clock,
+    "History of Run" `H`, "Edit Run" `E`), **Suggested** ("Start the
+    Evening check-in" with "6 to go" under it, the running clock's Stop,
+    "Log something" `L`), **Make something** (New tracker `N`, New
+    check-in, Start something together, New group where groups can be
+    made, New area, New board) and **Go to** (the places with a key, less
+    the one you are on).
+  - **A search** answers in groups, the group with the best match first:
+    Trackers, Log, Check-ins, Areas, Boards, Challenges, Groups, Make
+    something, Go to, Actions, People. A tracker is two rows, itself
+    (which opens it) and "Log Run" under Log (its log sheet; Books and
+    Films "Add a book to Books", a time tracker also "Start the clock on
+    Reading"); a tracker that takes no log by hand has no Log row.
+    "Edit Run" and "History of Run" are found only when the search names
+    the verb ("edit run"). An archived tracker is found, marked
+    "Archived". Make something also answers with each kind ("New tracker:
+    A count", straight to its details), Go to with the pages that have no
+    key (Trackers as a list, Areas, Achievements, Leaderboard, Edit
+    profile, Invite friends, Private spaces, Blocked accounts, the legal
+    pages, Delete account, as a page to go to), Actions with the theme
+    ("Use the dark theme"), Keyboard shortcuts and Switch account. Words
+    match at the start of a word, accents folded ("cafe" finds "Café"); a
+    match in a name outranks one in a description; six trackers at most,
+    four of most groups.
+  - **Nothing it lists deletes, archives or signs out.** A command that
+    can't be undone stays on the page that explains it.
+  - **People** are looked for only when asked: a search that begins with
+    `@` is a search for people on Bluesky and shows nothing else, and any
+    other search of two letters or more ends with one row, "Find “mira” on
+    Bluesky", which makes it one. What is typed to find a tracker never
+    leaves the device. A people search says "Searching…", "No one on
+    Bluesky matches “mira”.", that it needs a connection, or that it
+    couldn't search, with Try again: a failed search is never read as no
+    one (rule 9).
+  - A search that finds nothing of yours says "Nothing of yours matches
+    “x”." above that one row.
+  - It reads only what the device already holds, so it opens at once and
+    works offline (but for people). Signed out, in a flow (a check-in, New
+    tracker, first run) and while the terms are asked, there is none.
+  - **Keyboard shortcuts** is its companion sheet (`?`): every key in the
+    groups of §8's list, a label and its keys, two columns from 1000px.
+    While single-key shortcuts are off on this device it says so, with
+    "Turn them on", and the keys that are off read as secondary text.
+  - What it leaves open is §10.53.
 
 ## 7. Copy
 
@@ -2719,11 +2781,40 @@ Just you).
   darkest; it says "Saturation 80%, brightness 76%"), the hue a native
   range, and Hex the way in that needs neither. Any colour is a button, not
   a radio, named "Any colour" or "Any colour, #C2267A chosen".
-- **Keyboard model in the check-in:** 1 to 5 answer a rating; ← goes back;
-  N adds a note; L saves it for later; Esc leaves (answers are kept); Space
-  starts a check-in from Home; N opens New tracker elsewhere; / focuses search.
-  Single-key shortcuts must be switchable off (WCAG 2.1.4): a "Keyboard
-  shortcuts" row in You. They never fire while focus is in a text field.
+- **Keys** (D-17, D-49; the list is `utils/shortcuts.js#shortcutGroups`,
+  which the Keyboard shortcuts sheet draws, so the two can't drift):
+  - Anywhere in the signed-in app: `⌘K` (Apple's keyboards) or `Ctrl K`
+    opens Search and commands; `/` focuses the page's search, or opens it
+    where the page has none; `N` New tracker; `L` Log something; `?` the
+    list of keys.
+  - `G` then a letter goes to a place, within a second and a half: `H`
+    Home, `T` Trackers, `F` Friends, `Y` You, `C` Check-ins, `G` Groups
+    and challenges, `N` Notifications, `S` Settings. Anything else after
+    `G` is that key as if `G` hadn't been pressed.
+  - On your own tracker's page: `L` logs it, `E` opens its settings, `H`
+    its history.
+  - On Home: Space starts the next check-in.
+  - In the check-in: 1 to 5 answer a rating; ← goes back; N adds a note; L
+    saves it for later; Esc leaves (answers are kept).
+  - Every key but `⌘K`/`Ctrl K`, the arrows and Esc is a single character,
+    and single-key shortcuts must be switchable off (WCAG 2.1.4): the
+    "Keyboard shortcuts" row in You, and "Turn them on" on the sheet. Off,
+    Search and commands still opens and reaches everything the keys do.
+  - A single key never fires while focus is in a text field or a sheet is
+    open. The chord does fire from a text field (it opens the palette from
+    a page's search), but never over an open sheet, and only with the
+    platform's own modifier, so `Ctrl K` on a Mac stays the text field's.
+  - A key is always a second way, never the only one: every command has a
+    control on a page, and the palette lists them all. A key hint (`Kbd`)
+    is hidden from a reader; a control with a chord says it in
+    `aria-keyshortcuts`, and the sheet says each row's keys in words ("G
+    then H").
+- **Search and commands** is a combobox over a listbox: focus stays in the
+  field, `aria-activedescendant` names the active row, the groups are
+  `role="group"` named by their headings, and a `role="status"` says "6
+  results", "Nothing of yours matches “x”." or what a people search is
+  doing. A sheet body that scrolls with nothing in it to Tab to (this
+  list, the keys) is a Tab stop itself, so the arrow keys scroll it.
 - `prefers-reduced-motion` respected (§3.5).
 - Visual-only marks (ledger cells, streak boxes, charts) carry text alternatives.
 - **A chart that takes a pick** (D-50: `SeriesChart`, `LinesChart`) is one
@@ -3847,6 +3938,40 @@ accessibility, product and privacy, a first-time user) led to:
       against a real Stripe account.
     - **Not in the iOS app** (iOS spec 00, I-146), whose sheet has StoreKit's
       prices, whose row stays where it was and whose badge is still the chip.
+53. **Search and commands, and the keys** (§6, §8; D-49). No artboard draws
+    either sheet, the sidebar's Search or a key hint in a list row. What it
+    leaves open:
+    - **No way in on a phone.** Under 1000px nothing on screen opens it:
+      the tab bar has no fifth place and no page header has room for a
+      search everywhere. The chord works there with a keyboard (a tablet),
+      and the sheet is drawn. Where a phone's button would go is the
+      owner's to say.
+    - **D-49's details are defaults**: the name, the keys (`G` then a
+      letter, `L`, `?`, `E` and `H` on a tracker's page), what is listed
+      before a search and in which order, the caps, and that nothing
+      destructive is listed. None has had the owner's review.
+    - **No entries, notes or people you follow in the search.** It finds
+      what has a name: trackers, areas, boards, check-ins, challenges,
+      groups, places. A journal's text isn't searched.
+    - **No recents and no ranking by use.** The same search gives the same
+      list on every device.
+    - **No keys for moving through a list** (`J` and `K` on Trackers or
+      Friends), and none in a flow but the check-in's.
+    - **`G` then `T` opens the board** (D-39), not the list; the list is
+      "Trackers as a list" in the palette.
+    - **The platform is read from the browser** (`⌘` where it says Mac,
+      iPhone or iPad, else `Ctrl`); an iPad with a keyboard that reports
+      itself as a Mac is right by the same answer.
+    - **People search is Bluesky's**, through its public typeahead, as
+      Find people and invites use; an account that isn't on Bluesky isn't
+      found by name.
+    - **The sidebar is 52px taller.** With Search, the next check-in,
+      Support the app (D-47), the account and the sync words all drawn, the
+      column needs about 670px; a shorter window scrolls it, with room kept
+      for a focus ring at either edge (`scroll-padding-block`). Whether
+      Search should give way on a short window is open.
+    - **Not in the iOS app** (iOS spec 00, I-147), which has the system's
+      own search and shortcuts (Spotlight, App Intents).
 54. **Trends and Insights** (§6; D-50). No artboard: the owner picked from a
     mock-up of seven boards (a tracker's page on a phone and on desktop,
     Insights on both, a challenge, a group, and a sheet on who sees what),

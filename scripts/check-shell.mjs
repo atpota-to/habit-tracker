@@ -25,7 +25,10 @@
 //                     busy, needs an account, and is found by kind and
 //                     tracker, findOverlay)
 //   app/keyboard.js   keyName, isTextTarget, the layer stack (newest wins,
-//                     `false` passes down, character keys off with the setting)
+//                     `false` passes down, character keys off with the setting);
+//                     chords (chordName: ⌘K or Ctrl K, from a text field too,
+//                     never over a modal) and sequences (G then H: the wait,
+//                     what ends it, the setting), D-49
 //   app/syncWords.js  the sync status words, and when a page draws them
 //   state/syncStore.js  busySince (when changes began waiting to sync); the
 //                     online flag follows the browser's events, signed in or out
@@ -861,7 +864,10 @@ await group('overlays · the import sheet (P8.6)', async () => {
   ok(isFlowPath('/profile/did:plc:me/app.ethogram.dataset/running', { busy: overlays.overlaysBusy() }), 'the updater reads it as a flow (isFlowPath with busy)')
   overlays.setOverlayBusy(a, false)
   ok(!overlays.overlaysBusy(), 'and lets it go')
-  ok(eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'import', 'library', 'log', 'report', 'support', 'who']), 'every kind drawn needs an account, the import sheet, Accounts, the library sheet, who can see a copy and supporting the app too')
+  ok(
+    eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'import', 'library', 'log', 'newArea', 'newBoard', 'palette', 'report', 'support', 'who']),
+    'every kind drawn needs an account but the list of keys: the import sheet, Accounts, the library sheet, who can see a copy, supporting the app, Search and commands and what it makes too',
+  )
   const acc = overlays.openAccounts('add')
   ok(overlays.findOverlay('accounts', (p) => p.intent === 'add') === acc, 'Accounts opens as an overlay, with its intent (Add an account)')
   overlays.closeOverlay(acc)
@@ -894,6 +900,73 @@ await group('overlays · the import sheet (P8.6)', async () => {
   ok(/lazy\(\(\) => import\('\.\.\/screens\/tracker\/workout\/ImportSheet\.jsx'\)\)/.test(host), 'OverlayHost draws it lazily')
   ok(/new Set\(OVERLAY_NEEDS_ACCOUNT\)/.test(host), 'and closes it signed out (OVERLAY_NEEDS_ACCOUNT)')
   ok(/lazy\(\(\) => import\('\.\.\/screens\/library\/LibrarySheet\.jsx'\)\)/.test(host), 'and draws the library sheet lazily')
+})
+
+await group('overlays · Search and commands (D-49)', async () => {
+  overlays.closeAllOverlays()
+  const a = overlays.openPalette()
+  ok(overlays.getOverlays().open.find((x) => x.id === a)?.kind === 'palette', 'openPalette opens the palette')
+  ok(overlays.openPalette() === a && overlays.getOverlays().open.filter((x) => x.kind === 'palette').length === 1, 'one at a time: a second call returns the one open')
+  ok(eq(overlays.getOverlays().open.find((x) => x.id === a).payload, { query: '' }), 'searching for nothing yet')
+  overlays.closeOverlay(a)
+  const q = overlays.openPalette({ query: '@mira' })
+  ok(overlays.getOverlays().open.find((x) => x.id === q)?.payload.query === '@mira', 'or for what it was opened with')
+  overlays.closeOverlay(q)
+  const k = overlays.openShortcuts()
+  ok(overlays.getOverlays().open.find((x) => x.id === k)?.kind === 'shortcuts' && overlays.openShortcuts() === k, 'the keys are one sheet too')
+  ok(!overlays.OVERLAY_NEEDS_ACCOUNT.includes('shortcuts'), 'which reads only this device’s setting')
+  overlays.closeOverlay(k)
+  const area = overlays.openNewArea()
+  const board = overlays.openNewBoard()
+  ok(eq(overlays.getOverlays().open.map((x) => x.kind), ['newArea', 'newBoard']), 'New area and New board open from anywhere')
+  ok(!overlays.overlaysBusy(), 'none of them holds an app update')
+  ok(overlays.holdsCompose('/'), 'and the composer waits behind them, as behind any sheet')
+  overlays.closeOverlay(area)
+  overlays.closeOverlay(board)
+})
+
+await group('nav · the places the keys and the palette go to (D-49)', async () => {
+  const { GO_KEYS } = await import('../src/utils/shortcuts.js')
+  const go = nav.goBindings()
+  ok(eq(Object.keys(go).sort(), GO_KEYS.map((g) => g.key).sort()), 'G then a letter: one binding per key')
+  ok(Object.values(go).every((fn) => typeof fn === 'function'), 'each a function the key layer can run')
+  ok(GO_KEYS.every((g) => typeof nav.PLACE_PATHS[g.place] === 'string' && nav.PLACE_PATHS[g.place].startsWith('/')), 'each to a place with a path')
+  ok(nav.PLACE_PATHS.home === nav.HOME_PATH && nav.PLACE_PATHS.trackers === nav.TRACKERS_PATH && nav.PLACE_PATHS.list === nav.LIST_PATH, 'Home, Trackers (the board, D-39) and the list')
+  ok(nav.boardPath('abc') === `${nav.BOARD_PATH}?board=abc` && nav.boardPath('') === nav.BOARD_PATH, 'a board by its rkey, on Trackers')
+  ok(nav.newTrackerKindPath('count') === `${nav.NEW_TRACKER_PATH}/details?kind=count`, 'New tracker on a kind: its details')
+  ok(nav.newTrackerKindPath('workout') === `${nav.NEW_TRACKER_PATH}?kind=workout`, 'a workout stays on the first step, which asks its sport')
+  ok(nav.newTrackerKindPath('') === nav.NEW_TRACKER_PATH, 'no kind: the flow from its start')
+  // A key or the palette goes as the movers do: a page under You is told
+  // where it was opened from, and no other page is (You itself would light
+  // Home's tab).
+  const calls = []
+  routerBridge.setNavigator((to, opts) => calls.push([to, opts]))
+  try {
+    routerBridge.setLocation({ pathname: '/', key: 'k4', state: null })
+    go.n()
+    go.c()
+    go.s()
+    go.y()
+    go.t()
+    nav.goPlace(nav.ACHIEVEMENTS_PATH)
+    routerBridge.setLocation({ pathname: '/friends', key: 'k5', state: null })
+    go.n()
+    ok(
+      eq(calls, [
+        ['/notifications', { replace: false, state: { from: 'home' } }],
+        ['/check-ins', { replace: false, state: { from: 'home' } }],
+        ['/settings', { replace: false }],
+        ['/profile', { replace: false }],
+        [nav.TRACKERS_PATH, { replace: false }],
+        ['/achievements', { replace: false, state: { from: 'home' } }],
+        ['/notifications', { replace: false }],
+      ]),
+      'G then N from Home says Home; Settings, You and Trackers say nothing; from Friends, nothing',
+    )
+  } finally {
+    routerBridge.setNavigator(null)
+    routerBridge.setLocation(null)
+  }
 })
 
 await group('uiStore · the composer registry', () => {
@@ -1036,6 +1109,144 @@ await group('keyboard · layers', () => {
   uninstall2()
   uninstall2()
   ok(handlers.length === 0, 'detached once every install is released (and only once)')
+  delete globalThis.document
+})
+
+await group('keyboard · chords and sequences (D-49)', () => {
+  const handlers = []
+  let modal = false
+  globalThis.document = {
+    addEventListener: (t, fn) => t === 'keydown' && handlers.push(fn),
+    removeEventListener: (t, fn) => {
+      const i = handlers.indexOf(fn)
+      if (i >= 0) handlers.splice(i, 1)
+    },
+    querySelector: (sel) => (modal && sel === '[aria-modal="true"]' ? {} : null),
+  }
+  const uninstall = keyboard.installKeyboard()
+  const body = { nodeType: 1, tagName: 'BODY', isContentEditable: false, getAttribute: () => null, closest: () => null }
+  const input = { nodeType: 1, tagName: 'INPUT', isContentEditable: false, getAttribute: () => 'text', closest: () => null }
+  let clock = 1000
+  // A press `ms` after the last one; `mods` are the keys held with it.
+  const press = (key, { target = body, ms = 100, ...mods } = {}) => {
+    clock += ms
+    const e = {
+      key,
+      target,
+      timeStamp: clock,
+      defaultPrevented: false,
+      prevented: false,
+      ...mods,
+      preventDefault() {
+        this.prevented = true
+      },
+    }
+    handlers[0](e)
+    return e
+  }
+
+  /* the chord's name */
+  const ev = (key, mods = {}) => ({ key, ...mods })
+  ok(keyboard.chordName(ev('k', { ctrlKey: true }), false) === 'Mod+k', 'Ctrl+K is Mod+k off Apple devices')
+  ok(keyboard.chordName(ev('K', { metaKey: true }), true) === 'Mod+k', '⌘K is Mod+k on them')
+  ok(keyboard.chordName(ev('k', { metaKey: true }), false) === '', 'the Windows key is not Mod')
+  ok(keyboard.chordName(ev('k', { ctrlKey: true }), true) === '', 'Ctrl+K on a Mac is the text field’s own (it cuts a line)')
+  ok(keyboard.chordName(ev('k', { ctrlKey: true, altKey: true }), false) === '', 'never with Alt (AltGr is Ctrl+Alt)')
+  ok(keyboard.chordName(ev('k', { ctrlKey: true, shiftKey: true }), false) === '', 'nor with Shift')
+  ok(keyboard.chordName(ev('k', { ctrlKey: true, metaKey: true }), false) === '', 'nor with both modifiers')
+  ok(keyboard.chordName(ev('Enter', { ctrlKey: true }), false) === '', 'only with a single character')
+  ok(keyboard.chordName(ev('k'), false) === '', 'a bare key is no chord')
+
+  /* a chord */
+  const log = []
+  const offShell = keyboard.registerShortcuts({
+    'Mod+k': () => log.push('palette'),
+    n: () => log.push('new'),
+    '?': () => log.push('help'),
+    g: { h: () => log.push('home'), n: () => log.push('notifications'), x: () => false },
+  })
+  ok(press('k', { ctrlKey: true }).prevented && eq(log, ['palette']), 'Ctrl+K opens the palette')
+  ok(press('k', { ctrlKey: true, target: input }).prevented && log.length === 2, 'from inside a text field too')
+  device.setKeyboardShortcuts(false)
+  ok(press('k', { ctrlKey: true }).prevented && log.length === 3, 'and with single-key shortcuts off: a chord is not a single key')
+  device.setKeyboardShortcuts(true)
+  modal = true
+  ok(!press('k', { ctrlKey: true }).prevented && log.length === 3, 'never over a modal, which owns its keys')
+  modal = false
+  ok(!press('k', { ctrlKey: true, isComposing: true }).prevented && log.length === 3, 'never during IME composition')
+  ok(!press('k', { metaKey: true }).prevented && log.length === 3, 'the other modifier does nothing')
+  ok(!press('j', { ctrlKey: true }).prevented, 'a chord nothing binds is left to the browser')
+  ok(!press('n', { ctrlKey: true }).prevented && log.length === 3, 'Ctrl+N is never N')
+  ok(press('?', { shiftKey: true }).prevented && log.at(-1) === 'help', '? (Shift with /) is a key of its own')
+  log.length = 0
+
+  /* a sequence */
+  ok(press('g').prevented && log.length === 0, 'G alone does nothing yet')
+  ok(keyboard.sequencePending(), 'and waits for the second key')
+  ok(press('h').prevented && eq(log, ['home']), 'G then H goes home')
+  ok(!keyboard.sequencePending(), 'the wait is over')
+  press('h')
+  ok(eq(log, ['home']), 'H alone does nothing')
+  press('g')
+  press('n')
+  ok(eq(log, ['home', 'notifications']), 'G then N is Notifications, not New tracker')
+  press('n')
+  ok(eq(log, ['home', 'notifications', 'new']), 'N alone is still New tracker')
+  press('g')
+  press('Shift')
+  ok(keyboard.sequencePending(), 'a modifier pressed on its own doesn’t end the wait')
+  press('h')
+  ok(log.at(-1) === 'home' && log.length === 4, 'so G, Shift, H still goes home')
+  press('g')
+  press('h', { ms: 1499 })
+  ok(log.length === 5, 'the second key has a second and a half')
+  press('g')
+  press('h', { ms: 1501 })
+  ok(log.length === 5 && !keyboard.sequencePending(), 'after that the wait has ended')
+  press('g')
+  ok(press('z').prevented === false && !keyboard.sequencePending(), 'a key the sequence doesn’t name ends it')
+  press('h')
+  ok(log.length === 5, 'and the next key is an ordinary press')
+  press('g')
+  press('n', { ms: 50 })
+  ok(log.at(-1) === 'notifications', 'sanity: sequences still work')
+  log.length = 0
+  press('g')
+  press('x')
+  ok(log.length === 0, 'a second key whose handler passes is an ordinary press (nothing binds x)')
+  press('g')
+  press('h', { target: input })
+  ok(log.length === 0 && !keyboard.sequencePending(), 'a text field ends the wait')
+  press('g')
+  modal = true
+  press('h')
+  modal = false
+  ok(log.length === 0 && !keyboard.sequencePending(), 'so does a modal')
+  press('g')
+  press('k', { ctrlKey: true })
+  ok(eq(log, ['palette']) && !keyboard.sequencePending(), 'and a chord, which runs as itself')
+  log.length = 0
+  device.setKeyboardShortcuts(false)
+  ok(!press('g').prevented && !keyboard.sequencePending(), 'with the setting off, G starts nothing')
+  press('h')
+  ok(log.length === 0, 'so no sequence fires')
+  device.setKeyboardShortcuts(true)
+
+  /* layers */
+  const offScreen = keyboard.registerShortcuts({ g: () => log.push('screen g'), h: () => log.push('screen h') })
+  press('g')
+  ok(eq(log, ['screen g']) && !keyboard.sequencePending(), 'a newer layer’s G shadows the sequence')
+  offScreen()
+  const offPage = keyboard.registerShortcuts({ h: () => log.push('page h') })
+  log.length = 0
+  press('g')
+  press('h')
+  ok(eq(log, ['home']), 'the second key goes to the sequence before any layer')
+  press('h')
+  ok(eq(log, ['home', 'page h']), 'and to the page when no sequence waits')
+  offPage()
+  offShell()
+  uninstall()
   delete globalThis.document
 })
 

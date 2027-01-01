@@ -10,8 +10,11 @@
 // The shell also owns: the skip link, focus on <main> after a route change
 // (useRouteFocus; ScrollRestoration in the root does the scrolling), the
 // tab's title from the screen's h1 (useHeadingTitle; FocusLayout and
-// PublicLayout run the same), and the app-wide shortcuts (N new tracker, /
-// search; app/keyboard.js). The place you are in is aria-current="page" in
+// PublicLayout run the same), and the app-wide shortcuts (app/keyboard.js;
+// D-49): ⌘K or Ctrl K opens Search and commands, as the sidebar's Search
+// does; / focuses the page's own search, or opens it where the page has
+// none; N new tracker; L log something; G then a letter goes to a place;
+// ? lists them all. The place you are in is aria-current="page" in
 // the tab bar and the sidebar on its own page, "true" on its sub-pages
 // (Settings under You).
 //
@@ -28,6 +31,7 @@
 // own hooks in order. The same frame, without its bar, is a legal page's
 // while an account is being deleted (`HELD`, the root outlet's context then:
 // AppRoot).
+import { useState } from 'react'
 import { Link, Outlet, useLocation, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.js'
 import { useSignedOut } from '../hooks/useSignedOut.js'
@@ -40,8 +44,9 @@ import { useCheckinDevice } from '../state/checkinDevice.js'
 import { effectiveProfile } from '../utils/profile.js'
 import { DESTINATIONS, Sidebar, TabBar } from '../ui'
 import { focusSearch, useShortcuts } from './keyboard.js'
-import { NEW_TRACKER_PATH, YOU_PATH, openCreate, placeOf } from './nav.js'
-import { openSupport } from './overlays.js'
+import { NEW_TRACKER_PATH, YOU_PATH, goBindings, openCreate, placeOf } from './nav.js'
+import { openLogSheet, openPalette, openShortcuts, openSupport } from './overlays.js'
+import { PALETTE_BUTTON, isApplePlatform, paletteKeys } from '../utils/shortcuts.js'
 import RunningClock from './RunningClock.jsx'
 import SyncStatus from './SyncStatus.jsx'
 import SkipLink from './SkipLink.jsx'
@@ -65,6 +70,9 @@ function useAccount() {
     href: YOU_PATH,
   }
 }
+
+// G then a letter: the places (utils/shortcuts.js#GO_KEYS).
+const GO = goBindings()
 
 /** The root outlet's context while the account is held still (gate.js#phaseHolds). */
 export const HELD = Object.freeze({ held: true })
@@ -99,7 +107,19 @@ function AppShell({ booting, tabs, children }) {
 
   useRouteFocus()
   useHeadingTitle()
-  useShortcuts({ n: () => openCreate(), '/': () => focusSearch() }, { enabled: !booting })
+  const [apple] = useState(() => isApplePlatform())
+  useShortcuts(
+    {
+      'Mod+k': () => void openPalette(),
+      // The page's own search where it has one, else everything.
+      '/': () => focusSearch() || void openPalette(),
+      n: () => openCreate(),
+      l: () => void openLogSheet(),
+      g: GO,
+      '?': () => void openShortcuts(),
+    },
+    { enabled: !booting },
+  )
 
   const items4 = DESTINATIONS.map((d) =>
     d.id === 'you' && unread > 0
@@ -127,6 +147,7 @@ function AppShell({ booting, tabs, children }) {
           current={current}
           currentSub={currentSub}
           linkAs={Link}
+          search={booting ? undefined : { label: PALETTE_BUTTON, onClick: () => openPalette(), kbd: paletteKeys(apple), keys: apple ? 'Meta+K' : 'Control+K' }}
           newTracker={{ label: 'New tracker', href: NEW_TRACKER_PATH, kbd: keyboardShortcuts ? 'N' : null }}
           checkin={checkin}
           support={!booting && offerSupport ? { label: 'Support the app', onClick: () => openSupport(), dialog: true } : undefined}

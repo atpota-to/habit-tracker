@@ -25,8 +25,9 @@ that the app doesn't carry, I-141 the widgets', I-142 that of the web's
 splash, I-143 that of a private space in the web's first run, I-144 that
 of the badge beside your name, I-145 that of the web's pages under You
 going back to where they were opened, I-146 that of the web's Support
-card, priced sheet and supporter badge and I-148 that of the web's Trends
-and Insights (all six 2027-01-01). The build
+card, priced sheet and supporter badge, I-147 that of the web's Search
+and commands and I-148 that of the web's Trends and Insights (all seven
+2027-01-01). The build
 proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
@@ -481,6 +482,36 @@ Apple's prices on the plan buttons (24 §8), and the chip. No exporter reads
 `export-trackerkit-data.mjs` was run and wrote nothing (135 files). No Swift
 changed: the session was on Linux and compiled nothing.
 
+**The web's Search and commands, and its keys (2027-01-01).** Not carried
+(I-147). The web has a palette over the signed-in app (`⌘K` or `Ctrl K`, the
+sidebar's Search, `/` where a page has no search: web spec §6 "Search and
+commands", D-49), a sheet listing every key, and more keys (`G` then a
+letter for the places, `L` to log, `?`, and `E` and `H` on a tracker's
+page: web spec §8 "Keys"). The app has none of it: its ways in from outside
+are the system's (Spotlight, Siri and Shortcuts, 21). What the specs quote
+that changed: (1) the web's Keyboard shortcuts choices read `N makes a
+tracker, L logs, / searches, G then a letter goes to a place, and ? lists
+every key.` and `No single-key shortcuts. Search and commands, Tab and
+Enter still reach everything.` (`youSettings.js#shortcutChoices`), with
+`See every shortcut` under them; **the app keeps the words 13 §12.6
+quotes**, which are true of the keys it has (C-311); (2) `app/keyboard.js`
+also takes a chord (`Mod+k`) and a sequence (a binding that is a map of
+next keys, within `SEQUENCE_MS`), and a single key's rules are as they
+were, so 11's `KeyboardRules` still ports what it ported; (3) New tracker takes `?kind=<id>` for every kind, not only
+`auto`, `books` and `films` (`NewTracker.jsx`; 12's route takes the three);
+(4) New area and New board can open over any page
+(`overlays.js#openNewArea`, `openNewBoard`), where 11 and 12 open them from
+Trackers; (5) `app/nav.js` gained `PLACE_PATHS`, `boardPath`,
+`newTrackerKindPath`, `goPlace` (a key's or the palette's way to a page,
+which tells a page under You where it was opened from, as `fromHere()`'s
+movers do: I-145) and the path constants `LEADERBOARD_PATH`,
+`EDIT_PROFILE_PATH` and `BLOCKED_PATH`, each the address it already was; (6) a sheet's body that
+scrolls with nothing in it to Tab to is a Tab stop (`ui/Sheet.jsx`), a web
+keyboard matter with no counterpart in 10. `utils/palette.js` and
+`utils/shortcuts.js` are new and nothing in TrackerKit ports them;
+`export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed:
+the session was on Linux and compiled nothing.
+
 **Trends and Insights (2027-01-01; web D-50, plan Phase 25).** Not carried
 (I-148). On the web a tracker's page has a Trends section under its head
 (the figures for a range, a chart with an axis, the picked bar in words), a
@@ -505,7 +536,7 @@ in its options and puts `note` on a row, and `ui/Standings` draws it under
 the figure; `groups.js` also exports `readsAsTime`, `countsWhole` and
 `targetNumber`; (7) new pure modules `utils/trend.js`, `utils/insights.js`
 and `utils/challengeLines.js` (asserted by `scripts/check-insights.mjs`),
-`app/nav.js#INSIGHTS_PATH`, `insightsPath` and `boardPath`, and the tokens
+`app/nav.js#INSIGHTS_PATH` and `insightsPath`, and the tokens
 `--dur-chart` and `--chart-stagger`. Called as the app's ports are (no
 `notes`), `boardRows` answers what it did: `export-trackerkit-data.mjs`,
 `export-tokens.mjs` and `export-collation.mjs` were run with Node 22 and
@@ -3531,6 +3562,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-308 | The boot screen's chrome (web P16.1, 2026-12-31; I-138): the web's `bootChrome` answers `'side'`, the sidebar from 1000px and no tab bar under it, for someone signed in before first run is known to be done, and for a sign-in that has just come back (`signingIn`, read from the address at page load) | `GatePhase.bootChrome(authReady:storeIdle:onboardedAt:offline:hadSession:signingIn:)` is the web's rule with its three answers. **`.side`** draws `BootingShell(hasTabs: false)`: where the layout has a sidebar, the sidebar beside the page's shapes; on a phone the shapes alone, as `.bare`, since a phone's only chrome is its tab bar. `hadSession` is `AuthSession.hadSessionAtLaunch`, read once in `init`, as the web reads it once at page load (it was read live, which a sign-in would have changed under the boot screen). **Nothing passes `signingIn`**: the app's sign-in comes back into the running app, whose session check is over, so there is no page load to draw a boot for. Owner 11 (§2.1). (`GatePhaseTests`, the web's `check-shell.mjs` vectors) | the page's shapes are the app's already, and would move by the sidebar's width when it landed |
 | C-309 | A tracker's own widget and the Log widget (the app's own, 2026-12-31; nothing of the web's to follow) | **What a tracker's widget says is its page's head**, 12's `TrackerPage.heroModel` and nothing worked out anew (`GlanceFigure(hero)`): the label, the figure, the unit, the note and the goal's bar with its plan's mark (D-30). The app works it out when it writes the snapshot, for now and for the start of each of the next 7 days, of next month and of next year (`GlanceFigure.turns`), keeping only the ones that differ, so a widget not opened for days still says "0 of 8 glasses" on the morning and never yesterday's figure; past the last one it says what it last knew. **No figure** for a tracker whose figures show only in the app (C-85): its widget says "Its figures show in the app." **Private columns**: the head is the owner's, read whole on the owner's device, as the page is; while the parts aren't read the head is the page's waiting one. **The last seven days** on a medium widget, beside the words: which have something logged (`WidgetSnapshot.loggedDays`; for a yes or no a yes), a filled round or a ring, never a colour alone; none for a project or a tracker whose figures show only in the app, none on a small widget, and none at text sizes above `xxLarge`. **A tap**: the widget has one button, the board tile's round one (12 §1.3). A yes or no is ticked where it stands (`MarkHabitDoneIntent`); anything else has a plus that opens its log sheet (`OpenLogSheetIntent`, a foreground intent, not in Shortcuts). The actions are buttons with an intent, never a `Link`, which a small widget ignores. A press anywhere else opens the tracker's log sheet (`…/log`), or its page when the widget is set up to Open its page; a project, a connected or an archived tracker has no log sheet, no button, and opens its page. A note is drawn whole or not at all, never cut short. **The Log widget** shows the trackers chosen, in the order chosen, or with none chosen every tracker logged by hand, the ones not done today first (4 on a small widget, 8 on a medium, fewer at larger text). A widget set up with a tracker that is archived, deleted or another account's says "This tracker is archived or gone. Edit the widget to choose another." and opens the list. While the phone is locked the name, the emoji and every figure are hidden (`privacySensitive`), as on the other widgets. No metric (I-92) and no route. Owner 21 (§10.4, §10.5). (`GlanceFigureTests`, `WidgetSnapshotTests`, `WidgetGlanceTests`) | one fact, one place: the widget and the page can never disagree |
 | C-310 | The web's landing takes presses (P7.6): `useLandingPlay.js` holds the presses, ticks once a second on the page's clock, and says what a press changed in a polite status; Water's tile has a plus that is the tile's own button | **The same rules and words** (`LandingPlayRules`, 05 §2.32.3), with four things the platform's way. (1) The reading clock reads the device's real clock (`Date()`, a `TimelineView`'s tick), never the store's clock or a Debug build's `-now`, which fix the sample's moment only. (2) What a press changed is posted as a VoiceOver announcement, since there is no live region. (3) The whole tile is the one button (10 §9.9), so Water's plus is a drawing beside the ring, not a second control. (4) Run and Stretch, on or off, are a toggle that is selected when on, where the web has `aria-pressed`; Reading's running note is read as `Running for …` and the tile says it updates often | I-136's option (b), the owner's. 11 §10.1a, 10 §9.9. |
+| C-311 | The web's Search and commands and its fuller keys (web D-49, 2027-01-01; I-147): the web's key layer takes `⌘K` or `Ctrl K`, `G` then a letter, `L`, `?`, and `E` and `H` on a tracker's page, and its Keyboard shortcuts choices name them | **The app's keys are the ones it had** (11's `ShortcutLayer`: Space on Home, `N`, `/`, the check-in's, Esc), and `YouSettings.shortcutChoices()` keeps the words 13 §12.6 quotes (`Space starts a check-in on Home, N makes a tracker, / searches, and a check-in answers to 1 to 5, N and L.`; `No single-key shortcuts. Tab and Enter still reach everything.`), since the web's new words would name keys the app doesn't answer to. No palette, no list of keys, no `See every shortcut`. `KeyboardRules` is unchanged: what the web added is a chord and a sequence, and a single key is gated as it was. If I-147 is answered (b) or (c), the choices' words are written for the keys the app then has, not copied from the web |
 
 ---
 
@@ -3618,6 +3650,9 @@ under "You" at the end.
 
 **Raised by the web's Support card, priced sheet and supporter badge
 (2027-01-01): I-146**, under "Support the app" at the end.
+
+**Raised by the web's Search and commands (2027-01-01): I-147**, under
+"Search and the keyboard" at the end.
 
 **Raised by the web's Trends and Insights (2027-01-01): I-148**, under
 "Trends and Insights" at the end.
@@ -4765,6 +4800,26 @@ under "You" at the end.
   with the pitch round it; once it can, (b), the badge first, so a
   supporter reads the same in both apps. Touches 13, 24.
 
+**Search and the keyboard** (the web's Search and commands, plan P24,
+2027-01-01)
+
+- **I-147 A palette, and keys, on iPad and a hardware keyboard.** On the
+  web since 2027-01-01 (D-49): Search and commands over the signed-in app,
+  a sheet of every key, and keys for the places, logging and a tracker's
+  page. The app has none: on iOS a tracker is found from Spotlight, logged
+  from Siri, Shortcuts, a widget or a control (21), and the app's own
+  screens have their search fields (11, 12). Options: (a) left so; (b) the
+  keys alone, for an iPad with a keyboard: `.keyboardShortcut` on the
+  places (`⌘1` to `⌘4`, the system's convention for tabs, rather than the
+  web's `G` then a letter), `⌘N` New tracker, `⌘L` Log something, `⌘F` the
+  screen's search, which the system then lists when `⌘` is held; (c) (b)
+  and a palette of its own, a `.searchable` sheet over `paletteItems`
+  ported to TrackerKit with fixtures from a new exporter. **Default: (a)**,
+  until it can be built and seen on a Mac; then (b), which costs little and
+  is what an iPad's keyboard expects. (c) only if the owner wants the two
+  apps to match: Spotlight already does the finding. Touches 11, 12, 13,
+  21.
+
 **Trends and Insights** (web D-50, plan Phase 25, 2027-01-01)
 
 - **I-148 Trends on a tracker, Insights, and a challenge's lines.** On the
@@ -5365,3 +5420,11 @@ screen's chrome, and renumbered before it was merged). 05 §2.32.3 and
 §5.13.6, 10 §9.9 and 11 §10.1a have the rest. Built and run on a Mac (the
 README's log has the counts). The next free ruling is 311, the next owner
 question 142.
+
+**The web's Search and commands (2027-01-01).** §7: C-311 new (the app keeps
+its own keys and the words of its Keyboard shortcuts choices). §8: I-147 new
+(written as I-144; `main` gave I-144 and I-145 to the badge and to the pages
+under You while this was built, and I-146 to the Support card just after,
+so it was renumbered before `main` was merged in). Not carried: no Swift
+changed, on Linux, where nothing of the app is built. The next free ruling
+is 312, the next owner question 148.
