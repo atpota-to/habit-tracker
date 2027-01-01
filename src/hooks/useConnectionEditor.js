@@ -195,6 +195,7 @@ export function useConnectionEditor(tracker, { onSaved, entries = null, entryCou
         if (isMeasured(cur)) {
           patch.dimension = undefined
           patch.unitOverride = undefined
+          patch.precision = undefined
           const read = (stored) => toStored(storedToDisplayNumber(cur, stored, { owner: true }) ?? 0, fields.scale)
           const g = v.goal
           if (g?.type && g.basis !== 'count') {

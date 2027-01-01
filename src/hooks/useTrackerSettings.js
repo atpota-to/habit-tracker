@@ -349,6 +349,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
       if (c) {
         delete config.dimension
         delete config.unitPick
+        delete config.precision
       }
       if (fields) {
         if (fields.inputMethod) next.inputMethod = fields.inputMethod

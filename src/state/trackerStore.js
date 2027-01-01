@@ -40,7 +40,7 @@ import { logShareFigure } from '../utils/shareLog.js'
 import { getPendingRef, clearPendingRef } from '../services/referralService.js'
 import { spaceOfUri, parseSpaceUri, buildSpaceRecordUri, buildSpaceUri, isSpaceUri, rkeyOfUri } from '../utils/spaceUri.js'
 import { cleanFieldPrivacy, goalOnBroadcast, hasPrivateColumns, isPartRow, isPersonalSpaceUri, joinEntryParts, joinPart, partFor, partKeysOf, partRecordUri, privateFieldKeys, publicRow, publicValueOf, refusesEntryRoute, resplitRow, routeVisibility, splitRow, stripForTemplate, unjoinRow, writesParts } from '../utils/fieldPrivacy.js'
-import { challengeProgressFor } from '../utils/challenge.js'
+import { challengeProgressFor, unpinned } from '../utils/challenge.js'
 import { SPORT_IDS, cleanRoutes, defaultMetrics, isWorkout, orderedColumns } from '../utils/workout.js'
 import { isBrokenMetric } from '../utils/trackerMetrics.js'
 import { importTimes, isRouteShape } from '../utils/route.js'
@@ -6357,18 +6357,13 @@ export async function joinChallengeByClone(challenge, displayName) {
   if (record.fields !== undefined) record.fields = stripForTemplate(record.fields)
   // Units (D-24, D-25): a measured template's tracker stores the dimension's
   // base unit at its scale (the goal's target is already in it), and never
-  // carries a pin: each joiner reads their own system.
+  // carries a pin or how precise it is read (D-54): each joiner reads their
+  // own system, at its units' places.
   if (substrate === 'number' && record.inputMethod === 'value' && isDimension(tpl.dimension)) {
     record.unit = DIMENSIONS[tpl.dimension].base
     record.scale = DIMENSIONS[tpl.dimension].scale
   } else delete record.dimension
-  if (Array.isArray(record.fields) && record.fields.some((f) => f && f.unitOverride !== undefined)) {
-    record.fields = record.fields.map((f) => {
-      if (!f || f.unitOverride === undefined) return f
-      const { unitOverride, ...keep } = f
-      return keep
-    })
-  }
+  if (Array.isArray(record.fields)) record.fields = record.fields.map(unpinned)
   if (substrate === 'project') {
     // A cloned project starts fresh — manual milestones reset to not-done.
     record.milestones = (tpl.milestones || []).map(({ done, doneAt, ...m }) => ({ ...m, done: false }))
