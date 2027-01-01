@@ -36,6 +36,8 @@ import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, profilePath, trackerPath, trackerSettingsPath, useBack, usePublicBack } from '../../app/nav.js'
 import { openImportSheet, openLogSheet } from '../../app/overlays.js'
+import { useShortcuts } from '../../app/keyboard.js'
+import { trackerBindings } from '../../app/commands.js'
 import { useClock, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { useOnline } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
@@ -390,6 +392,9 @@ function AppTracker({ uri, suffix }) {
     openLogSheet(tracker.uri)
     navigate(trackerPath(tracker.uri), { replace: true })
   }, [suffix, tracker, navigate])
+
+  // The page's own keys (spec §8, D-49): L logs it, E opens its settings, H its history.
+  useShortcuts(trackerBindings(tracker, { suffix }), { enabled: !!tracker })
 
   const name = suffix === 'history' ? 'tracker-history' : 'tracker'
   if (!uri) {

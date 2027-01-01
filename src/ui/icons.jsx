@@ -12,7 +12,8 @@
 //
 // Tracker glyphs: run, water, mood, stretch, strength, garden, book, meditate,
 // weight, sleep, trophy, plus the kind icons (yesNo, count, amount, rating,
-// time, notes, form, project, film, plug). UI glyphs: the rest.
+// time, notes, form, project, film, plug). UI glyphs: the rest (the last
+// four, sliders, keyboard, contrast and folder, are Search and commands', P24).
 import { forwardRef } from 'react'
 
 function makeIcon(name, body, { sw = 2, fill = false, cap = 'round', join = 'round' } = {}) {
@@ -348,6 +349,36 @@ export const Icons = {
   ),
   play: makeIcon('play', <path d="M7 4.5v15l12.5-7.5z" />, { fill: true }),
   stop: makeIcon('stop', <rect x="5" y="5" width="14" height="14" rx="2.5" />, { fill: true }),
+  // Search and commands' marks (P24): settings, the keys, the theme, an area.
+  // Settings: three sliders. Not a cog: at 18px one reads as a sun, which is
+  // what `contrast`, the theme's, must never be taken for.
+  sliders: makeIcon(
+    'sliders',
+    <>
+      <path d="M4 7h8.5M17.5 7H20M4 12h2.5M11.5 12H20M4 17h9.5M18.5 17H20" />
+      <circle cx="15" cy="7" r="2.4" />
+      <circle cx="9" cy="12" r="2.4" />
+      <circle cx="16" cy="17" r="2.4" />
+    </>,
+    { sw: 2.1 },
+  ),
+  keyboard: makeIcon(
+    'keyboard',
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="2.5" />
+      <path d="M7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8 14h8" />
+    </>,
+    { sw: 2.1 },
+  ),
+  contrast: makeIcon(
+    'contrast',
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none" />
+    </>,
+    { sw: 2.1 },
+  ),
+  folder: makeIcon('folder', <path d="M3.5 7.5a2 2 0 0 1 2-2h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />, { sw: 2.1 }),
 }
 
 export default Icons

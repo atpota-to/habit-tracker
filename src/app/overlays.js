@@ -13,9 +13,12 @@
 // openAccounts, P9.1) and 'library' (a book or a film kept in Bookhive or
 // Popfeed, openLibrarySheet, D-31), and 'support' (Support the app,
 // openSupport: Settings' row and every place a free limit is met, D-43).
-// These seven act as the account
+// 'palette' (Search and commands, openPalette, D-49) and what it can make
+// without a page of its own: 'newArea' (openNewArea) and 'newBoard'
+// (openNewBoard). These act as the account
 // (OVERLAY_NEEDS_ACCOUNT), so signed out (a public page, D-22) OverlayHost
-// closes one at once: signed out, the sign-in page lists the accounts. And
+// closes one at once: signed out, the sign-in page lists the accounts.
+// 'shortcuts' (the keys, openShortcuts) only reads this device's setting. And
 // 'leave' (a trip to another site would lose a change: leaveHandler, asked
 // for through state/uiStore.js#askToLeave) and 'who' (who can see a health
 // tracker about to be copied, askWhoCanSee, D-35). A group's members
@@ -124,6 +127,31 @@ export function openSupport() {
 }
 
 /**
+ * Search and commands (D-49, P24): find a tracker, a page or a person, log,
+ * or make something, from anywhere in the signed-in app. One at a time: a
+ * second call while one is open returns it. `query` is what it opens
+ * searching for. Drawn by screens/palette/Palette.jsx.
+ */
+export function openPalette({ query = '' } = {}) {
+  return findOverlay('palette') || openOverlay('palette', { query })
+}
+
+/** The keyboard shortcuts, listed (D-49). Drawn by screens/palette/ShortcutsSheet.jsx. */
+export function openShortcuts() {
+  return findOverlay('shortcuts') || openOverlay('shortcuts')
+}
+
+/** New area, from anywhere (D-27's sheet, screens/trackers/NewArea.jsx, which opens the area it makes). */
+export function openNewArea() {
+  return openOverlay('newArea')
+}
+
+/** New board, from anywhere (screens/boards/BoardSheets.jsx#BoardNameSheet); the board it makes opens on Trackers. */
+export function openNewBoard() {
+  return openOverlay('newBoard')
+}
+
+/**
  * Before a tracker is copied (Track this too, Duplicate): a health one, or a
  * workout with heart rate, has no default for who can see it, so this asks
  * (D-35). `starts` is what the copy would be unasked, `action` the button's
@@ -142,7 +170,7 @@ export function askWhoCanSee(record, { name, starts, action }) {
  * switch as you): signed out (a public page, D-22) OverlayHost closes one at
  * once.
  */
-export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'import', 'accounts', 'library', 'support', 'who'])
+export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'import', 'accounts', 'library', 'support', 'who', 'palette', 'newArea', 'newBoard'])
 
 /**
  * The newest open overlay of `kind` whose payload `same(payload)` accepts

@@ -37,8 +37,9 @@ src/
                         or an area (a folder)
     OverlayHost.jsx     draws app/overlays.js: the composer, the log sheet,
                         the report sheet, the import sheet, Accounts, who can
-                        see a copy (D-35) and Leave the app?, each in an
-                        error boundary
+                        see a copy (D-35), Leave the app?, Search and
+                        commands, Keyboard shortcuts, New area and New board
+                        (D-49), each in an error boundary
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
@@ -64,16 +65,28 @@ src/
                         ReconcileTimerWatcher, Celebration, SignInPrompt,
                         LoadErrorPrompt; and two hooks, useBoot (the init
                         calls) and useStateToast (a toast that stands for a state)
-    nav.js              paths (trackerPath, profilePath, ...), the route helpers
+    nav.js              paths (trackerPath, profilePath, ...; PLACE_PATHS,
+                        the places the keys and the palette go to, D-49), the
+                        route helpers
                         (tabForPath, flowOf, recordTarget, publicPageOf), the
-                        open* movers that replaced uiStore's, goBack / useBack
+                        open* movers that replaced uiStore's, goBindings (G
+                        then a letter), goBack / useBack
                         (isPushed), and usePublicBack for a public page
     overlays.js         app-wide sheet and dialog state: the composer (held
                         during a check-in), the log sheet, the report sheet,
                         the import sheet (openImportSheet, P8.6), Accounts
                         (openAccounts, P9.1), who can see a health tracker's
-                        copy (askWhoCanSee, a promise of the answer, D-35)
-    keyboard.js         the shortcut layer (its on/off setting is state/checkinDevice.js)
+                        copy (askWhoCanSee, a promise of the answer, D-35),
+                        Search and commands and its Keyboard shortcuts
+                        (openPalette, openShortcuts), New area and New board
+                        from anywhere (openNewArea, openNewBoard; D-49)
+    keyboard.js         the shortcut layer: single keys (their on/off setting
+                        is state/checkinDevice.js), a chord ('Mod+k') and a
+                        sequence (a binding that is a map of next keys)
+    commands.js         what a palette row or a tracker page's key does:
+                        runCommand, pageOf, trackerBindings. Imported only by
+                        lazy chunks (the palette, a tracker's page), never
+                        by the shell (rule 20)
     useRouteFocus.js    focus <main> after a route change; on a POP (Back, Esc
                         out of a flow) the control that opened the page left
                         takes it back, else <main>
@@ -110,7 +123,10 @@ src/
     home/ checkin/ checkins/ trackers/ tracker/ area/ boards/ create/ log/
     friends/ groups/ challenge/ profile/ you/ settings/ notifications/
     achievements/ leaderboard/ moderation/ onboarding/ auth/ accounts/ landing/ notfound/
-    library/
+    library/ palette/
+    palette/            Search and commands (P24, D-49): Palette.jsx (the
+                        field and its list, over hooks/usePalette.js) and
+                        ShortcutsSheet.jsx (every key), both app overlays
     accounts/           the accounts on this device (P9.1): AccountsSheet.jsx,
                         AccountFace.jsx (an account's face and its row) and
                         useIdentityLookup.js, which auth/SignIn.jsx shares
@@ -170,7 +186,11 @@ src/
                         the import loads them); library.js (Books and
                         Films: every record they write in Bookhive and
                         Popfeed, the shelf, the diary and their words,
-                        P10, rule 16);
+                        P10, rule 16); palette.js (what Search and commands
+                        lists, how a search ranks it and its words) and
+                        shortcuts.js (every key and its words: what the
+                        bindings, the palette's hints and the Keyboard
+                        shortcuts sheet all read; P24, rule 20);
                         metricForm.js is the Metrics
                         editor's model over trackerMetrics.js (and, like
                         trackerForm.js, reads fieldPrivacy.js), and
@@ -494,6 +514,23 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `createDashboard` and an `{ ok: false }` from `toggleArchive`, and offers
     `app/overlays.js#openSupport`. Archiving, deleting, exporting and joining
     someone else's challenge are never refused.
+20. **A key and a command are declared once, and the palette costs the
+    first load nothing** (D-49). `utils/shortcuts.js` lists every key with
+    its words: a binding takes its key from there (`GO_KEYS`,
+    `TRACKER_KEYS`) or is listed there by hand, and the Keyboard shortcuts
+    sheet draws that list, so a key that is bound and not listed is a bug
+    (`check-palette` holds the two places' keys to `nav.js#PLACE_PATHS`).
+    A new single-character key goes through `app/keyboard.js`, never a
+    listener of a screen's own, so D-17's setting turns it off. What Search
+    and commands lists is `utils/palette.js#paletteItems` (pure): a new
+    thing to find or make is a row there, with a `run` that
+    `app/commands.js#runCommand` knows, and nothing that deletes, archives
+    or signs out is ever a row. The shell imports neither file: it opens
+    the palette through `app/overlays.js` and reads only the few words it
+    draws from `shortcuts.js`, so the model, the runner and the sheets
+    load with the palette's chunk. The palette reads what the device
+    holds; the one thing it asks the network for is a people search, and
+    only for a search that asks for people (`isPeopleQuery`).
 
 ## Theme
 
@@ -644,7 +681,11 @@ who can see a health tracker about to be copied (`askWhoCanSee`,
 `screens/shared/WhoCanSeeSheet.jsx`, D-35),
 the question before a trip to another site would lose a change (`leave`,
 `screens/accounts/LeaveSheet.jsx`, asked for through
-`state/uiStore.js#askToLeave`, since a hook never imports the app)
+`state/uiStore.js#askToLeave`, since a hook never imports the app),
+Search and commands (`openPalette`, `screens/palette/Palette.jsx`), its
+Keyboard shortcuts (`openShortcuts`, `ShortcutsSheet.jsx`), New area and New
+board opened from anywhere (`openNewArea`, `openNewBoard`: the sheets
+Trackers and the board draw themselves, D-49)
 and the Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
 `state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
 check-in or over another overlay is held until nothing holds it
@@ -676,7 +717,9 @@ FocusLayout's end and scroll padding and a page's own foot
 
 Signed out (a public page) the kinds that need an account (`compose` posts,
 `log` logs, `report` is sent as you, `import` writes workouts, `accounts`
-switches from the account you're in;
+switches from the account you're in, `palette` lists what is yours,
+`newArea` and `newBoard` write; the list of keys, `shortcuts`, writes
+nothing and isn't one;
 `app/overlays.js#OVERLAY_NEEDS_ACCOUNT`) never open: `OverlayHost` closes one at
 once, before it draws, so a stray control can't put a sheet over a page that
 writes nothing. A sheet drawn without its overlay's id finds its own by kind

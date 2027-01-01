@@ -65,7 +65,7 @@ import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
 import { useSupportInfo } from '../../hooks/useSupportInfo.js'
 import { useEmailChoices } from '../../hooks/useEmailChoices.js'
 import { useAuth } from '../../hooks/useAuth.js'
-import { openAccounts, openSupport } from '../../app/overlays.js'
+import { openAccounts, openShortcuts, openSupport } from '../../app/overlays.js'
 import { accountsRowValue } from '../../utils/accounts.js'
 import {
   applyEngagementToAll,
@@ -135,6 +135,7 @@ import NotLoadedNote from './NotLoadedNote.jsx'
 import PauseSheet from './PauseSheet.jsx'
 import ReferralSheet from './ReferralSheet.jsx'
 import SignOut from './SignOut.jsx'
+import { SHORTCUT_WORDS } from '../../utils/shortcuts.js'
 import s from './Settings.module.css'
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -529,7 +530,23 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         options={shortcutChoices()}
         value={keyboardShortcuts ? 'on' : 'off'}
         onChange={(v) => setKeyboardShortcuts(v === 'on')}
-      />
+      >
+        {/* The whole list (D-49): one sheet gives way to the other. */}
+        <div className={s.sheetExtra}>
+          <div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                close()
+                openShortcuts()
+              }}
+            >
+              {SHORTCUT_WORDS.seeAll}
+            </Button>
+          </div>
+        </div>
+      </ChoiceSheet>
 
       <ChoiceSheet
         open={sheet === 'haptics'}

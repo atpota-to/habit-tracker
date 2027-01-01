@@ -37,6 +37,7 @@ import { useIsMobile } from '../hooks/useIsMobile.js'
 import { APP_NAME, returnPathFor } from '../screens/auth/authWords.js'
 import { areaPath } from '../utils/areas.js'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../constants/legal.js'
+import { GO_KEYS } from '../utils/shortcuts.js'
 
 /* ==========================================================================
    Paths
@@ -334,11 +335,80 @@ export const openSpaces = () => go(SPACES_PATH)
 export const INVITES_PATH = '/settings/invites'
 export const openInvites = () => go(INVITES_PATH)
 export const DELETE_ACCOUNT_PATH = '/settings/delete-account'
-export const openNotifications = () => go('/notifications')
-export const openAchievements = () => go('/achievements')
-export const openLeaderboard = () => go('/leaderboard')
-export const openEditProfile = () => go('/profile/edit')
-export const openBlockedAccounts = () => go('/settings/blocked')
+export const NOTIFICATIONS_PATH = '/notifications'
+export const ACHIEVEMENTS_PATH = '/achievements'
+export const LEADERBOARD_PATH = '/leaderboard'
+export const EDIT_PROFILE_PATH = '/profile/edit'
+export const BLOCKED_PATH = '/settings/blocked'
+export const openNotifications = () => go(NOTIFICATIONS_PATH)
+export const openAchievements = () => go(ACHIEVEMENTS_PATH)
+export const openLeaderboard = () => go(LEADERBOARD_PATH)
+export const openEditProfile = () => go(EDIT_PROFILE_PATH)
+export const openBlockedAccounts = () => go(BLOCKED_PATH)
+
+/** A board of your own on Trackers (`?board=<rkey>`, D-4); the tiles with no key. */
+export function boardPath(rkey) {
+  return rkey ? `${BOARD_PATH}?board=${enc(rkey)}` : BOARD_PATH
+}
+
+/**
+ * New tracker with its kind already picked (`?kind=<id>`, screens/create/
+ * NewTracker.jsx): the details step, or the first step for a workout, whose
+ * sport is asked there (D-28).
+ */
+export function newTrackerKindPath(kind) {
+  if (!kind) return NEW_TRACKER_PATH
+  return `${NEW_TRACKER_PATH}${kind === 'workout' ? '' : '/details'}?kind=${enc(kind)}`
+}
+
+/**
+ * The app's paths by name: the strings, and the builders for a record's
+ * page. Search and commands lists from it (utils/palette.js, which is pure
+ * and imports no path) and the G keys go by it (utils/shortcuts.js#GO_KEYS'
+ * `place`), so a place has one address wherever it is named (D-49, P24).
+ */
+export const PLACE_PATHS = Object.freeze({
+  home: HOME_PATH,
+  trackers: TRACKERS_PATH,
+  list: LIST_PATH,
+  areas: AREAS_PATH,
+  friends: FRIENDS_PATH,
+  groups: GROUPS_PATH,
+  you: YOU_PATH,
+  checkins: CHECKINS_PATH,
+  notifications: NOTIFICATIONS_PATH,
+  settings: SETTINGS_PATH,
+  achievements: ACHIEVEMENTS_PATH,
+  leaderboard: LEADERBOARD_PATH,
+  editProfile: EDIT_PROFILE_PATH,
+  invites: INVITES_PATH,
+  spaces: SPACES_PATH,
+  blocked: BLOCKED_PATH,
+  deleteAccount: DELETE_ACCOUNT_PATH,
+  privacy: PRIVACY_PATH,
+  terms: TERMS_PATH,
+  contact: CONTACT_PATH,
+  newTracker: NEW_TRACKER_PATH,
+  newChallenge: NEW_CHALLENGE_PATH,
+  newGroup: NEW_GROUP_PATH,
+  tracker: trackerPath,
+  checkin: checkinPath,
+  checkinSetup: checkinSetupPath,
+  challenge: challengePath,
+  group: groupPagePath,
+  area: areaPath,
+  board: boardPath,
+  newTrackerKind: newTrackerKindPath,
+})
+
+/**
+ * G then a letter (D-49; utils/shortcuts.js#GO_KEYS): each place's key to
+ * the mover that goes there, as keyboard.js's sequence map. The shell binds
+ * it under `g`.
+ */
+export function goBindings() {
+  return Object.fromEntries(GO_KEYS.map((g) => [g.key, () => go(PLACE_PATHS[g.place])]))
+}
 
 /**
  * An area's page (its folder's permalink, P8.4), from the folder or its

@@ -76,6 +76,7 @@ function Desk({ start, checkin, sync, title, text, navLabel }) {
           e.preventDefault()
           setCurrent(id)
         }}
+        search={{ label: 'Search', onClick: noop, kbd: ['⌘', 'K'], keys: 'Meta+K' }}
         newTracker={{ label: 'New tracker', href: '#new', kbd: 'N', onClick: (e) => e.preventDefault() }}
         checkin={checkin}
         account={ACCOUNT}

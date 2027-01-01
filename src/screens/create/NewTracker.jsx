@@ -23,7 +23,7 @@ import { pushToast } from '../../state/toastStore.js'
 import { useRoom } from '../../state/trackerStore.js'
 import { Button, ResponsiveSheet, ScrollFoot, StepList } from '../../ui'
 import { LIBRARY_IDS } from '../../utils/library.js'
-import { EMOJI_BLOCKER, ONE_PAGE, STEPS, autoPreviewTile, heartToPick, kindOf, madeWords, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
+import { EMOJI_BLOCKER, ONE_PAGE, STEPS, autoPreviewTile, heartToPick, kindById, kindOf, madeWords, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
 import { connectionBlocker } from '../../utils/connectionForm.js'
 import { PICK_WHO } from '../../utils/healthData.js'
 import { roomNote, trackersFullWords } from '../../utils/limits.js'
@@ -50,11 +50,14 @@ export default function NewTracker() {
   const navigate = useNavigate()
   const location = useLocation()
   const isMobile = useIsMobile()
-  // ?kind=auto (a tracker's settings point here to count records): From
-  // another app, already chosen; ?kind=books or films, Books or Films (D-31).
+  // ?kind=<id>: that kind, already chosen. ?kind=auto is From another app (a
+  // tracker's settings point here to count records), books or films Books or
+  // Films (D-31), and any of the ten kinds is the one Search and commands'
+  // "New tracker: A count" opens (D-49, nav.js#newTrackerKindPath). A kind
+  // that names nothing starts the flow as it always does.
   const [initial] = useState(() => {
     const kind = new URLSearchParams(location.search).get('kind')
-    return kind === 'auto' || LIBRARY_IDS.includes(kind) ? pickKind(null, kind) : undefined
+    return kind === 'auto' || LIBRARY_IDS.includes(kind) || kindById(kind) ? pickKind(null, kind) : undefined
   })
   const c = useCreateTracker(initial)
   const room = useRoom()
