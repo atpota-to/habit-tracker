@@ -2066,8 +2066,9 @@ check('with no IndexedDB at all the copy is one value, saved at every change', a
   d.noDatabase = true
   await d.open()
   d.store.stepCounter(d.tracker(uri), 1)
-  await wait(20)
-  eq(JSON.parse(d.local.get(OLD_COPY(w.did))).entriesByTracker[uri][0].value.value, 1)
+  const kept = () => JSON.parse(d.local.get(OLD_COPY(w.did))).entriesByTracker[uri]?.[0].value.value
+  for (let n = 0; n < 200 && !kept(); n++) await wait(5)
+  eq(kept(), 1)
   d.kill()
   const go = await openHeld(w, d)
   eq(d.days(uri), { '2026-10-18': 1 })
