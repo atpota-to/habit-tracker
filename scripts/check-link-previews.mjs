@@ -379,7 +379,7 @@ await check('mayAsk: https to a name, and nothing else', () => {
   }
 })
 
-await check('what a moderator took down gets the home card, byte for byte (D-55)', async () => {
+await check('what a moderator took down gets the home card, byte for byte (D-59)', async () => {
   const { buildModeration, parseMarks } = await import('./preview/moderation.mjs')
   const SAM = social.byKey.get('sam')
   const JONAS = social.byKey.get('jonas')
@@ -427,7 +427,7 @@ await check('what a moderator took down gets the home card, byte for byte (D-55)
   // Undone, it draws again.
   moderation.lift({ actor: PREVIEW_DID, id: moderation.state.actions.find((a) => a.action === 'stop').id })
   ok(!isHome(await read(`/profile/${JONAS.handle}`, network({ moderation }))), 'shown again: the profile’s card is back')
-  // An index from before sql/036 has no such question: nothing is hidden, the card draws.
+  // An index from before sql/038 has no such question: nothing is hidden, the card draws.
   const older = (url) => {
     if (url.origin !== INDEX) return undefined
     if (url.pathname.endsWith('/rest/v1/rpc/trackerapp_moderated')) return json({ code: 'PGRST202', message: 'Could not find the function' }, 404)
@@ -436,7 +436,7 @@ await check('what a moderator took down gets the home card, byte for byte (D-55)
   }
   const before = await read(`/profile/${H}`, network({ first: older }))
   const after = await read(`/profile/${H}`)
-  eq([before.settled, JSON.stringify(before.card)], [true, JSON.stringify(after.card)], 'an index without sql/036: the same card, from the views it has')
+  eq([before.settled, JSON.stringify(before.card)], [true, JSON.stringify(after.card)], 'an index without sql/038: the same card, from the views it has')
   const boardBefore = await read(`/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`, network({ first: older }))
   eq(JSON.stringify(boardBefore.card), JSON.stringify((await read(`/challenge/${PREVIEW_DID}/${rkeyOf(AUTUMN)}`)).card), 'and the same board')
 })
@@ -451,7 +451,7 @@ await check('a host that may not be asked is never asked', async () => {
 await check('a read that fails is never read as none', async () => {
   const down = await read(pageOf('number', 'Run'), network({ pds: { mode: 'error', did: null, method: null } }))
   ok(isHome(down) && !down.settled, 'a host that is down: the home card, to be asked again')
-  // The index says whether a moderator took a page down (D-55). One that
+  // The index says whether a moderator took a page down (D-59). One that
   // doesn't answer can't say it didn't, so the card is the app's own, asked
   // again in a minute: never the page's card on a guess.
   for (const [why, address] of [

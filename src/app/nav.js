@@ -394,7 +394,7 @@ export const openSpaces = () => go(SPACES_PATH, { state: fromHere() })
 export const INVITES_PATH = '/settings/invites'
 export const openInvites = () => go(INVITES_PATH, { state: fromHere() })
 export const DELETE_ACCOUNT_PATH = '/settings/delete-account'
-/** The moderators' page (D-55): its row is drawn for a moderator alone. */
+/** The moderators' page (D-59): its row is drawn for a moderator alone. */
 export const MODERATION_PATH = '/settings/moderation'
 export const NOTIFICATIONS_PATH = '/notifications'
 export const ACHIEVEMENTS_PATH = '/achievements'

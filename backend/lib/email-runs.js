@@ -24,7 +24,7 @@ const NOTIFICATIONS = 'trackerapp_notifications';
 // count here (sql/032, D-36). The table alone where 032 isn't applied.
 const BLOCK_EDGES = 'trackerapp_block_edges';
 const BLOCKS = 'trackerapp_block_records';
-const MODERATED = 'trackerapp_moderated'; // sql/036: is this hidden?
+const MODERATED = 'trackerapp_moderated'; // sql/038: is this hidden?
 
 const RUN_BUDGET_MS = 22 * 1000; // inside the function's 30s
 const DIGEST_ACCOUNTS = 500; // accounts one digest run takes on
@@ -87,13 +87,13 @@ async function blockedFor(db, did) {
 }
 
 /**
- * What a moderator took down (sql/036, D-55), asked for these notifications.
+ * What a moderator took down (sql/038, D-59), asked for these notifications.
  * The index's own read rules keep such a row from the app; this reads with
  * the server's key, which passes them, so it asks the same question itself:
  * is the one who did it stopped, is what it is about or what it says hidden,
  * or a record of a stopped account. → a test for one row.
  *
- * Where sql/036 isn't applied (no such function) nothing is hidden. Any other
+ * Where sql/038 isn't applied (no such function) nothing is hidden. Any other
  * failure throws, so that account's digest is tried again at the next run
  * and never sent unfiltered.
  */

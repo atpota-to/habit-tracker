@@ -190,7 +190,7 @@ async function seed(db, did, other, tag) {
   // sql/034: the terms they accepted, and how they can be reached.
   await insert(db, 'trackerapp_terms_acceptances', { did, version: 1, policy_date: 'December 31, 2026', client: 'web' });
   await insert(db, 'trackerapp_account_emails', { did, email: `${tag}@example.com`, email_confirmed: true, news_opt_in: tag === 'ann', notify_opt_in: tag === 'ann' });
-  // sql/036: what they did as a moderator, about the other: a record hidden,
+  // sql/038: what they did as a moderator, about the other: a record hidden,
   // a limit they lifted again, reports dismissed, and (Ben alone: an account
   // has one) a stop that still stands.
   const did036 = (action, more = {}) => insert(db, 'trackerapp_moderation_actions', { action, subject_type: 'account', subject_did: other, actor_did: did, ...more });
@@ -290,7 +290,7 @@ await group('one account deleted: every row of every table as §3.2 says, the ot
   const flat = JSON.stringify(await everything(db));
   // What still names them is other people's: Ben's own records, his report and
   // his invitation, the address a visitor is signing in to come back to, and
-  // the marks that are kept (sql/036): what a moderator did that still stands,
+  // the marks that are kept (sql/038): what a moderator did that still stands,
   // here a record of hers hidden and a stop.
   const stands = (row) => ['hide', 'stop'].includes(row.action) && row.lifted_at === null && row.subject_did === ANN && row.note === null && row.reports === null;
   for (const [table, rows] of Object.entries(await everything(db))) {

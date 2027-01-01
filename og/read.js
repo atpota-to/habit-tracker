@@ -46,13 +46,13 @@ const BUDGET_MS = 8000
 const JSON_MAX = 600_000
 const PICTURE_MAX = 1_500_000
 const FEED = 'trackerapp_feed_entries'
-// One account's check-ins and trackers, as its pages show them (sql/036): an
+// One account's check-ins and trackers, as its pages show them (sql/038): an
 // account a moderator keeps off the feeds is still in these. On an index
 // without them, the names they stood in for.
 const PAGE_ENTRIES = 'trackerapp_profile_entries'
 const PAGE_TRACKERS = 'trackerapp_profile_trackers'
 const DISCOVERY = 'trackerapp_tracker_discovery'
-// A public challenge's board, less what a moderator took down (sql/036).
+// A public challenge's board, less what a moderator took down (sql/038).
 const STANDINGS = 'trackerapp_challenge_standings'
 const LEADERBOARD = 'trackerapp_challenge_leaderboard'
 const SUBSTRATE_OF = Object.fromEntries(TRACKER_SUBSTRATES.map((s) => [C[s], s]))
@@ -299,7 +299,7 @@ function codeOf(r) {
   }
 }
 
-// Has a moderator taken it down (D-55, sql/036)? Asked of the index about
+// Has a moderator taken it down (D-59, sql/038)? Asked of the index about
 // the account and the records a card is about to draw: an account that isn't
 // shown to anyone, or a hidden record, gets the app's own card, byte for
 // byte as anything private does, so a preview never says it is there. An

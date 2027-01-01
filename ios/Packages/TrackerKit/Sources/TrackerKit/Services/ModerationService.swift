@@ -1,10 +1,10 @@
 // Services/ModerationService.swift (docs/ios/port/28-moderation.md §3;
 // `src/services/moderationService.js`): moderation's two reads and its one
-// write (web D-55).
+// write (web D-59).
 //
 // `loadModerated` is for everyone: which of these accounts are not shown at
 // all, and which of these records are hidden, asked of the index's probe
-// (sql/036, `trackerapp_moderated`). The index already leaves hidden things
+// (sql/038, `trackerapp_moderated`). The index already leaves hidden things
 // out of every list it answers; the probe is for a page read straight from
 // someone's host (a tracker, a profile's head), which would otherwise show
 // what was hidden. It answers only about what is asked, never the whole
@@ -129,7 +129,7 @@ public struct ModerationService: Sendable {
     /// `loadModerated`: which of `dids` are not shown at all and which of
     /// `uris` are hidden. Throws when the read fails: a failed read is never
     /// read as "nothing is hidden". With no index configured, or one without
-    /// the probe (from before sql/036), nothing is; a probe found missing is
+    /// the probe (from before sql/038), nothing is; a probe found missing is
     /// asked for again five minutes on (`AppViewClient.missingFor`), so an
     /// app left open starts honouring what moderators hid soon after the
     /// migration goes in. A refusal is a failed read, never "nothing".

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * check-moderation: who is a moderator, and /moderation/review over fakes
- * (D-55, docs/MODERATION.md §4).
+ * (D-59, docs/MODERATION.md §4).
  *
  *   node scripts/check-moderation.mjs
  *
  * What it proves: MODERATOR_DIDS is read as a list of DIDs and nothing else;
  * nobody but a moderator gets past 403, and nothing is read for them; the
  * moderator an action is by is the session's, never the request's; a
- * moderator can't be acted on; a request is turned into sql/036's arguments
+ * moderator can't be acted on; a request is turned into sql/038's arguments
  * exactly; the session says `moderator` only to one. What the SQL then does
  * is check-moderation-sql.mjs.
  */
@@ -60,7 +60,7 @@ process.env.MODERATOR_DIDS = `${MOD},${BRAND}`;
 const review = require('../api/moderation/review.js');
 const { validateAct } = review;
 
-await group('a request, as what sql/036 is called with', () => {
+await group('a request, as what sql/038 is called with', () => {
   const subject = { type: 'entry', did: BEN, uri: ENTRY };
   same(validateAct({ action: 'hide', subject, note: '  spam links ' }), { args: { action: 'hide', type: 'entry', did: BEN, uri: ENTRY, collection: `${NS}.entry`, note: 'spam links' } }, 'hide');
   same(validateAct({ action: 'hide', subject: { ...subject, collection: 'app.evil.thing' } }).args.collection, `${NS}.entry`, 'the collection is the address\'s own, never the request\'s');
@@ -219,7 +219,7 @@ await group('the queue: open reports, what stands, the log, and a line of each r
   same([empty.res.statusCode, empty.res.body.reports, empty.res.body.standing, empty.res.body.log, empty.res.body.excerpts], [200, [], [], [], {}], 'nothing waiting: empty lists');
   for (const code of ['42P01', 'PGRST205']) {
     const r = await call({ db: fakeDb({ fail: { trackerapp_moderation_actions: { code } } }) });
-    same([r.res.statusCode, r.res.body.code], [503, 'not_configured'], `before sql/036 (${code}): not set up`);
+    same([r.res.statusCode, r.res.body.code], [503, 'not_configured'], `before sql/038 (${code}): not set up`);
   }
   const broken = await call({ db: fakeDb({ fail: { trackerapp_reports: { code: '57014', message: 'timeout' } } }) });
   same(broken.res.statusCode, 500, 'a read that failed is a failure, not an empty queue');
@@ -246,7 +246,7 @@ await group('acting: the moderator is the session\'s, and the answer is the acti
   same([r.res.statusCode, r.res.body.code, r.db.calls], [400, 'invalid', []], 'a request that names nothing');
   for (const code of ['PGRST202', '42883']) {
     r = await call({ method: 'POST', body, db: fakeDb({ fail: { trackerapp_moderate: { code } } }) });
-    same([r.res.statusCode, r.res.body.code], [503, 'not_configured'], `before sql/036 (${code}): not set up`);
+    same([r.res.statusCode, r.res.body.code], [503, 'not_configured'], `before sql/038 (${code}): not set up`);
   }
   r = await call({ method: 'POST', body, db: fakeDb({ fail: { trackerapp_moderate: { code: 'P0001', message: 'boom' } } }) });
   same(r.res.statusCode, 500, 'a failure is said');
@@ -263,8 +263,8 @@ await group('the session says who is a moderator, and the route is there', async
   const allowed = headers.headers.find((h) => h.key === 'Access-Control-Allow-Headers').value;
   ok(/Authorization/.test(allowed) && /Content-Type/.test(allowed), 'its preflight allows the two headers the app sends');
   // Nothing about moderation ever tells the person.
-  const sql = readFileSync(join(BACKEND, '..', 'sql', '036_moderation_actions.sql'), 'utf8');
-  ok(!/INSERT INTO trackerapp\.trackerapp_notifications/.test(sql), 'sql/036 writes no notification');
+  const sql = readFileSync(join(BACKEND, '..', 'sql', '038_moderation_actions.sql'), 'utf8');
+  ok(!/INSERT INTO trackerapp\.trackerapp_notifications/.test(sql), 'sql/038 writes no notification');
   ok(!/trackerapp_notifications/.test(readFileSync(join(BACKEND, 'api/moderation/review.js'), 'utf8')), 'nor does the endpoint');
 });
 

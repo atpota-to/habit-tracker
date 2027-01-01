@@ -1,6 +1,6 @@
 // 28-moderation.md §3 and §4: the index's probe, the five reads that go by a
-// view of sql/036 where there is one, and a moderator's calls to the backend
-// (`src/services/moderationService.js`, `views.js`; web D-55).
+// view of sql/038 where there is one, and a moderator's calls to the backend
+// (`src/services/moderationService.js`, `views.js`; web D-59).
 
 import Foundation
 import Synchronization
@@ -83,7 +83,7 @@ struct ModerationProbeTests {
         #expect(asked?.count == 200 && asked?.last == "did:plc:n199")
     }
 
-    /// An index from before sql/036 has no probe: nothing is hidden there,
+    /// An index from before sql/038 has no probe: nothing is hidden there,
     /// and it isn't asked again for five minutes (`NO_PROBE_FOR_MS`). Then it
     /// is: an app left open starts honouring what moderators hid soon after
     /// the migration goes in.
@@ -148,7 +148,7 @@ struct ModerationProbeTests {
     }
 }
 
-// MARK: - The views of sql/036
+// MARK: - The views of sql/038
 
 /// `services/views.js#onView`: the new view first, the old name where the
 /// index has none, remembered for five minutes (`MISSING_FOR_MS`).
@@ -190,7 +190,7 @@ struct ModeratedViewsTests {
         #expect(net.urls.allSatisfy { $0.contains("/trackerapp_xp_leaderboard?") })
     }
 
-    /// sql/036 closes the challenge board to the app's key. Where the older
+    /// sql/038 closes the challenge board to the app's key. Where the older
     /// name refuses inside the five minutes, the migration went in since the
     /// view was found missing: the view is asked for at once, so a board open
     /// while the migration is applied never says it didn't load.

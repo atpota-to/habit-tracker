@@ -1,6 +1,6 @@
 // A preview's moderation (docs/ios/port/28-moderation.md §9; `-moderator`,
 // `-moderated`): the fake backend's queue and the fake index's rules
-// (sql/036), asked by the app's own service as the app asks them. The web's
+// (sql/038), asked by the app's own service as the app asks them. The web's
 // fakes are `scripts/preview/moderation.mjs`; nothing here is hashed against
 // them, so what these check is the rules, not parity.
 
@@ -190,7 +190,7 @@ struct PreviewModerationTests {
         #expect(try await feed.loadPublicTrackers(Self.mira).contains { $0.uri == uri } == false)
     }
 
-    // MARK: sql/036 as it was reviewed
+    // MARK: sql/038 as it was reviewed
 
     /// A hidden tracker's check-ins are hidden with it: the probe answers
     /// hidden for a check-in's own address.
@@ -226,7 +226,7 @@ struct PreviewModerationTests {
         #expect(PreviewModeration.columns["trackerapp_challenge_participant_records"]?.records == ["challenge_uri", "tracker_uri"])
     }
 
-    /// The board is closed to the app's key once sql/036 is in, and read only
+    /// The board is closed to the app's key once sql/038 is in, and read only
     /// through its view, which also leaves out a stopped account's challenge
     /// and the place of anyone counting with a hidden tracker.
     @Test func theBoardIsReadOnlyThroughItsView() async throws {

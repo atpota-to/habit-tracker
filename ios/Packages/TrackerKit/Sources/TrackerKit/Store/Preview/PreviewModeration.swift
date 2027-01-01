@@ -1,5 +1,5 @@
 // The fakes for moderators' controls (docs/ios/README.md A4.3; docs/ios/port/
-// 28-moderation.md §7; `scripts/preview/moderation.mjs`; web D-55, sql/036):
+// 28-moderation.md §7; `scripts/preview/moderation.mjs`; web D-59, sql/038):
 // what the backend's `/moderation/review` and the index's read rules would
 // do, over the sample people.
 //
@@ -61,7 +61,7 @@ final class PreviewModeration: Sendable {
         var isEmpty: Bool { stopped.isEmpty && limited.isEmpty && hidden.isEmpty }
     }
 
-    /// `MODERATED_COLUMNS` (sql/036 §4): table → the columns an account and a
+    /// `MODERATED_COLUMNS` (sql/038 §4): table → the columns an account and a
     /// record are matched in. A row isn't served when one of its `accounts`
     /// is stopped, when one of its `records` is hidden, or when one of its
     /// `records` other than its own `uri` is a record OF a stopped account (a
@@ -85,7 +85,7 @@ final class PreviewModeration: Sendable {
         "trackerapp_notifications": (["actor_did"], ["subject_uri", "reason_uri"]),
     ]
 
-    /// `MODERATED_CLOSED` (sql/036 §5): what the app's key may no longer read
+    /// `MODERATED_CLOSED` (sql/038 §5): what the app's key may no longer read
     /// by name once the file is in.
     static let closed = ["trackerapp_challenge_leaderboard"]
     /// The table the board's view looks a place's tracker up in.
@@ -287,7 +287,7 @@ final class PreviewModeration: Sendable {
         return out
     }
 
-    /// sql/036's `trackerapp_moderate`: the row as the table now holds it.
+    /// sql/038's `trackerapp_moderate`: the row as the table now holds it.
     private static func moderate(_ state: inout State, actor: String, action: String, subject: Subject, note: String?, at: String) -> Action {
         let onAccount = action == "limit" || action == "stop"
         let account = onAccount || subject.uri == nil
@@ -334,7 +334,7 @@ final class PreviewModeration: Sendable {
         return row
     }
 
-    /// sql/036's `trackerapp_moderation_lift`.
+    /// sql/038's `trackerapp_moderation_lift`.
     private static func lift(_ state: inout State, actor: String, id: Int, reopen: Bool, at: String) -> Action? {
         guard let i = state.actions.firstIndex(where: { $0.id == id }) else { return nil }
         guard state.actions[i].stands else {
@@ -355,7 +355,7 @@ final class PreviewModeration: Sendable {
 
     // MARK: The index
 
-    /// A hidden tracker's check-ins are hidden with it (sql/036's
+    /// A hidden tracker's check-ins are hidden with it (sql/038's
     /// `moderation_hidden()`).
     private func entriesUnder(_ uri: String) -> [String] {
         guard let at = Moderator.recordOf(uri) else { return [] }
@@ -403,7 +403,7 @@ final class PreviewModeration: Sendable {
     }
 
     /// `moderatedRows`: the index's rows as a caller with the public key
-    /// reads them (sql/036 §4 and §5). `name` is a table or a view, `rows`
+    /// reads them (sql/038 §4 and §5). `name` is a table or a view, `rows`
     /// what it would answer with no moderation at all. `participants` are
     /// the participant table's rows, which the board's view looks a place's
     /// tracker up in.

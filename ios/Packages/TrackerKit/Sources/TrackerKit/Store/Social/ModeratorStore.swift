@@ -1,5 +1,5 @@
 // What a moderator's page holds this session (docs/ios/port/28-moderation.md
-// §5; `src/state/moderationStore.js`; web D-55): the queue as the server last
+// §5; `src/state/moderationStore.js`; web D-59): the queue as the server last
 // gave it, and what was done since. In memory only: reports and a moderator's
 // actions are never written to this device, so there is nothing here for a
 // sign-out or Delete account to clear but the object itself
@@ -185,7 +185,7 @@ import Observation
         self.standing = standing
         index = Moderator.standingIndex(standing)
         // The reports it answered leave the queue; a stop answers everything
-        // about the account (sql/036).
+        // about the account (sql/038).
         guard action.isLive else { return }
         let left = reports.filter { report in
             if action.action == "stop" { return report.did != action.did }

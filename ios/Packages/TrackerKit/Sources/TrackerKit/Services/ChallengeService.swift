@@ -100,7 +100,7 @@ public struct ChallengeService: Sendable {
     private static let standingColumns = "participant_did,participant_handle,total,days_logged,rank_by"
     private static let challenges = "trackerapp_challenge_records"
     /// A board's own view, which leaves out a participant a moderator stopped
-    /// showing and a hidden challenge's rows (sql/036, web D-55); on an index
+    /// showing and a hidden challenge's rows (sql/038, web D-59); on an index
     /// without it, the leaderboard itself.
     static let standings = "trackerapp_challenge_standings"
     /// Starting soon's own view, which leaves out challenges made by accounts
@@ -150,7 +150,7 @@ public struct ChallengeService: Sendable {
 
     /// Someone's own row, and where it stands, on a board longer than one read;
     /// nil when they aren't on it, or either read failed. Through the board's
-    /// own view, as the board itself (sql/036).
+    /// own view, as the board itself (sql/038).
     private func ownStanding(_ db: AppViewClient, _ uri: String, _ did: String, least: Bool) async -> (row: StandingRow, place: Int)? {
         let board = PostgRESTQuery(Self.leaderboard)
         let mine = await db.execute(

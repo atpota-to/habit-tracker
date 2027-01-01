@@ -264,8 +264,8 @@ await group('email sending: Resend, opt-ins, unsubscribe', async () => {
   ok(thrown.ok === false && thrown.status === 0 && !/@/.test(thrown.error), 'and so is an error that names it')
 
   // A fake Supabase for the runs.
-  // `moderated` is what sql/036's probe answers ({ dids, uris }), or an error;
-  // with none the function isn't there, as before sql/036.
+  // `moderated` is what sql/038's probe answers ({ dids, uris }), or an error;
+  // with none the function isn't there, as before sql/038.
   const fakeDb = (tables, { moderated = { error: { code: 'PGRST202' } } } = {}) => {
     const updates = []
     const asked = []
@@ -361,7 +361,7 @@ await group('email sending: Resend, opt-ins, unsubscribe', async () => {
   await R.runDigest({ now, db: edgesDb, config, send: async (_c, m) => { edgesOut.push(m); return { ok: true, id: 'y' } } })
   ok(edgesOut.length === 1 && !edgesOut[0].text.includes('@x') && edgesOut[0].text.includes('@bl'), 'blocks read from trackerapp_block_edges where it exists, the table alone where it does not')
   ok(R.latest('2026-12-01T00:00:00Z', '2026-12-12T00:00:00Z') === '2026-12-12T00:00:00Z' && R.latest(null, '2026-12-12T00:00:00Z') === '2026-12-12T00:00:00Z' && R.latest(null, null) === null, 'the later of two marks')
-  // What a moderator took down (sql/036, D-55) is never emailed: the digest
+  // What a moderator took down (sql/038, D-59) is never emailed: the digest
   // reads with the server's key, which passes the index's own rules.
   const E = 'at://did:plc:a/app.ethogram.entry/e1'
   const modNotes = [
@@ -388,7 +388,7 @@ await group('email sending: Resend, opt-ins, unsubscribe', async () => {
   ok(askedOf?.name === 'trackerapp_moderated' && askedOf.args.p_dids.includes('did:plc:stopped') && askedOf.args.p_dids.includes('did:plc:a') && askedOf.args.p_uris.includes(E), 'it asks about who did it, what it is about and whose that is')
   ok(askedOf.args.p_dids.length <= 200 && askedOf.args.p_uris.length <= 200, 'within what the probe reads')
   const before036 = await digestOf(undefined)
-  ok(before036.out.length === 1 && before036.out[0].text.includes('@stopped') && before036.out[0].text.includes('@rude'), 'where sql/036 isn\'t applied nothing is hidden and the digest goes as before')
+  ok(before036.out.length === 1 && before036.out[0].text.includes('@stopped') && before036.out[0].text.includes('@rude'), 'where sql/038 isn\'t applied nothing is hidden and the digest goes as before')
   const dark = await digestOf({ error: { code: '57014', message: 'timeout' } })
   ok(dark.out.length === 0 && dark.st.failed === 1 && dark.mdb.updates.length === 0, 'when the question fails nothing is sent, and the mark stays for the next run')
 

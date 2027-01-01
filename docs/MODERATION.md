@@ -2,7 +2,7 @@
 
 Moderation and safety for the app and its AppView. Four features:
 **private reports**, **who can like and reply** (engagement gates) on trackers,
-**account blocks**, and **what a moderator can do** about a report (§4, D-55).
+**account blocks**, and **what a moderator can do** about a report (§4, D-59).
 Plan item P6.12 rebuilt the surfaces for the Concept D UI; this file says where
 each part lives now.
 
@@ -113,7 +113,7 @@ the reported user. So a report is POSTed to the BFF backend and stored in a
   about them stay. So copy out what you need of a report before you act on it.
   Whether that is right is the owner's to say (§19 there).
 
-The queue is in the app since D-55: §4.
+The queue is in the app since D-59: §4.
 
 ## 2. Who can like and reply (engagement gates)
 
@@ -249,7 +249,7 @@ hides each account's content from the other **on this app's surfaces only**.
   owner blocked you says it isn't available); Settings, **Blocked accounts**
   (`/settings/blocked`) lists them with Unblock, each with Undo.
 
-## 4. What a moderator can do (D-55)
+## 4. What a moderator can do (D-59)
 
 Moderators read the reports in the app and act on them there, on the web and
 in the iOS app. It runs on our own server and index, not a labeller: nothing
@@ -343,10 +343,10 @@ list (`hooks/useModerated.js#useTakenDown`, `Challenge.jsx#OffYourList`).
   subject: { type, did, uri? }, note? }` or `{ action: 'lift', id, reopen? }`
   and answers `{ action, already }`. 401 signed out, 403 `not_moderator`, 400
   `invalid` or `protected`, 404 `not_found` (already undone), 503
-  `not_configured` (no Supabase, or `sql/036` not applied). With no
+  `not_configured` (no Supabase, or `sql/038` not applied). With no
   `MODERATOR_DIDS` everyone gets the 403. The actor is the session's DID,
   never the body's.
-- `sql/036_moderation_actions.sql`. `trackerapp_moderation_actions` is one row
+- `sql/038_moderation_actions.sql`. `trackerapp_moderation_actions` is one row
   per action, private as the reports are (RLS on, no policy, revoked from
   `anon` and `authenticated`); what stands is a row whose `lifted_at` is null.
   `trackerapp_moderate` and `trackerapp_moderation_lift` are the only writers
@@ -359,7 +359,7 @@ In the index, so every client honours it with no change, a build from before
 this work included:
 
 - **A hide and a stop** are in the read rules of the index's own tables (the
-  "Public read access" policy on sixteen tables, `sql/036` §4, one rule for
+  "Public read access" policy on sixteen tables, `sql/038` §4, one rule for
   all of them): a row isn't served to anyone but the server when it is a
   stopped account's, when it is a hidden record, or when it **points at** a
   hidden record or at any record of a stopped account (its tracker, its
@@ -371,11 +371,11 @@ this work included:
   rules see the list through three functions in **`trackerapp_private`**, a
   schema the API doesn't expose, so nobody can ask for the whole list. **Never
   add `trackerapp_private` to the project's "Exposed schemas".** Every view
-  over those tables runs as its caller (`security_invoker`; 036 sets it on
+  over those tables runs as its caller (`security_invoker`; 038 sets it on
   `trackerapp_referrals`, the last that didn't), so the views honour the
   rules too.
 - **A challenge's board** is a materialized view, which no read rule reaches,
-  so 036 **closes it to the app's key** and the board is read only through
+  so 038 **closes it to the app's key** and the board is read only through
   `trackerapp_challenge_standings`: the one view that runs as its owner
   (Supabase's advisor will flag it; it is meant), which filters every row by
   the same rules and adds none. `check-moderation-sql` fails if anything else
@@ -388,12 +388,12 @@ this work included:
   `trackerapp_profile_entries` and `trackerapp_profile_trackers`, which keep
   them, and a challenge's board reads `trackerapp_challenge_standings`. The
   apps ask the new view first and the older name where the index has no
-  `sql/036` yet (`services/views.js#onView`; a view found missing is asked
+  `sql/038` yet (`services/views.js#onView`; a view found missing is asked
   for again five minutes on, and at once where the older name starts refusing
   the app's key, so an app left open picks the migration up without a
   reload). A build from before this work reads a profile's tabs from the
   feeds' views, so there a limited account's tabs are empty until the build
-  is replaced; and it reads the board by its older name, which 036 closes, so
+  is replaced; and it reads the board by its older name, which 038 closes, so
   there a challenge's board says it didn't load until the build is replaced
   (Deploy order, below).
 - **A page read straight from an account's host** (a tracker's page, a
@@ -411,7 +411,7 @@ this work included:
   rather than ask a question whose answer is always "not hidden"
   (`moderator.js#probeKeys`). The lists of challenges you joined ask too
   (`useTakenDown`); there alone an answer that didn't come keeps the row,
-  since its page asks again before it draws. An index from before 036 has no
+  since its page asks again before it draws. An index from before 038 has no
   probe, and is asked again five minutes on.
 - **The email digest** (`backend/lib/email-runs.js#moderatedFor`) reads
   notifications with the server's key, which the rules don't bind, so it asks
@@ -437,7 +437,7 @@ kept only as counts by reason, never who sent them or what they wrote
 
 ### Checked
 
-`backend/scripts/check-moderation-sql.mjs` runs `sql/036` on a real Postgres
+`backend/scripts/check-moderation-sql.mjs` runs `sql/038` on a real Postgres
 (PGlite) over `010` to `035`, as the roles and default grants Supabase has:
 the read rules table by table, what points at what, the views, the board
 closed to the app's key, the probe, both functions, a limit over a stop, a
@@ -452,7 +452,7 @@ addresses that skipped the probe, the digest, a deletion that lifted hides,
 what pointed at hidden things, four tables and a view missed, reports that
 couldn't be dismissed, a limit lowering a stop); each is mended and held by a
 check, but two findings are accepted and listed under Honest limits. Nothing
-has been run against the production database: `sql/036` is not applied yet.
+has been run against the production database: `sql/038` is not applied yet.
 
 ### Not built
 
@@ -505,11 +505,11 @@ for the `comment` subject type, the `not_configured` answers, the repeat and
 rate answers, and the session-only reporter.
 
 For §4 the order is the other way round from `021`'s: **deploy the backend
-and the web app that know `sql/036` first, then apply it**, then set
+and the web app that know `sql/038` first, then apply it**, then set
 `MODERATOR_DIDS` on the backend and Redeploy it (`docs/SETUP.md` §9b). Until
 the SQL is in, the endpoint answers `not_configured`, the apps read the older
 views and nothing is hidden, so deploying first changes nothing for anyone.
 Applied first, a build from before this work could no longer read a
-challenge's board, which 036 closes to the app's key. After any re-run of an
-older migration that `sql/036`'s header names, run `036` again (a re-run of
+challenge's board, which 038 closes to the app's key. After any re-run of an
+older migration that `sql/038`'s header names, run `038` again (a re-run of
 `020`, `022` or `025` makes the board readable around the rules until then).

@@ -1,4 +1,4 @@
-// The moderator's side of moderation (D-55; docs/MODERATION.md §4): what a
+// The moderator's side of moderation (D-59; docs/MODERATION.md §4): what a
 // moderator may do to what, the words of every control, and the queue as the
 // Moderation page lists it. Pure, so scripts/check-moderation.mjs can test
 // it; the iOS app's Moderator.swift is held to it by a fixture.
@@ -198,7 +198,7 @@ export function doneWords(key, person) {
  * The toast when the server says it had been done already (another moderator,
  * another tab). This press did nothing, so there is nothing of it to undo:
  * the toast carries no Undo. A limit asked for where a stop stands says the
- * stop, which is what stands (sql/036 never lowers one).
+ * stop, which is what stands (sql/038 never lowers one).
  */
 export function alreadyWords(key, action, person) {
   if (key === 'limit' && action?.action === 'stop') {

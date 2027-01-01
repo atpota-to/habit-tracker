@@ -1,4 +1,4 @@
-// The moderator's side of moderation (web D-55; docs/ios/port/28-moderation.md
+// The moderator's side of moderation (web D-59; docs/ios/port/28-moderation.md
 // §2; `src/utils/moderator.js`, held to it by `Fixtures/moderator.json`): what
 // a moderator may do to what, the words of every control, and the queue as
 // the Moderation page lists it.
@@ -520,7 +520,7 @@ public enum Moderator {
     /// already (another moderator, another device). This press did nothing,
     /// so there is nothing of it to undo: the toast carries no Undo. A limit
     /// asked for where a stop stands says the stop, which is what stands
-    /// (sql/036 never lowers one).
+    /// (sql/038 never lowers one).
     public static func alreadyWords(_ key: String?, _ action: ModerationAction?, _ p: PersonRef?) -> String {
         if key == "limit", action?.action == "stop" {
             let who = Moderation.personWords(p)

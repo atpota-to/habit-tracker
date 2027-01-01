@@ -1,8 +1,8 @@
-// Moderation, the two reads and the one write (D-55; docs/MODERATION.md §4).
+// Moderation, the two reads and the one write (D-59; docs/MODERATION.md §4).
 //
 // `loadModerated` is for everyone: which of these accounts are not shown at
 // all, and which of these records are hidden, asked of the index's probe
-// (sql/036, `trackerapp_moderated`). The index already leaves hidden things
+// (sql/038, `trackerapp_moderated`). The index already leaves hidden things
 // out of every list it answers; the probe is for a page read straight from
 // someone's host (a tracker, a profile's head), which would otherwise show
 // what was hidden. It answers only about what is asked, never the whole
@@ -24,7 +24,7 @@ const GET_MOST = 20
 /** There is a backend to ask (a moderator's controls need one). */
 export const moderationEnabled = !!BACKEND_URL
 
-// An index from before sql/036 has no probe: nothing is hidden there. It is
+// An index from before sql/038 has no probe: nothing is hidden there. It is
 // asked again five minutes on, so an app left open starts honouring what
 // moderators hid soon after the migration goes in, without a reload.
 const noProbe = (error) => ['PGRST202', '42883'].includes(error?.code)

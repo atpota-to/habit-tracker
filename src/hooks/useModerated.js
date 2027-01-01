@@ -1,5 +1,5 @@
 // useModerated({ viewerDid, did, uris }): has a moderator taken this down?
-// (D-55; docs/MODERATION.md §4.) For a page read straight from someone's
+// (D-59; docs/MODERATION.md §4.) For a page read straight from someone's
 // host (a tracker, a challenge, a profile's head), which the index's own
 // rules can't reach.
 //
@@ -39,7 +39,7 @@ import { useOnline } from '../state/syncStore.js'
 import { probeKeys, probeOwner as ownerOf } from '../utils/moderator.js'
 
 const KEEP_MS = 10 * 60 * 1000
-const MOST = 200 // what the probe reads of each list (sql/036)
+const MOST = 200 // what the probe reads of each list (sql/038)
 const answers = new Map() // 'did:…' or 'at://did:…' → { hit, at }, `at` when it was asked
 
 /** For the checks and a sign-out: forget every answer. */

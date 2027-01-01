@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * check-moderation-sql: sql/036 run for real, in PGlite, and read as the app
+ * check-moderation-sql: sql/038 run for real, in PGlite, and read as the app
  * reads it (the `anon` role, through row security) and as the backend does
  * (the service role).
  *
  * What it proves: a hidden record, an account kept off feeds and an account
- * that isn't shown are each left out of exactly what sql/036 says, for every
+ * that isn't shown are each left out of exactly what sql/038 says, for every
  * client that reads the index; lifting one puts it all back; the list itself
  * can't be read or changed by the app's key; and a NULL column is never read
  * as hidden.
@@ -35,7 +35,7 @@ async function findPGlite() {
 }
 const lib = await findPGlite();
 if (!lib) {
-  console.log('sql/036 was NOT run here: PGlite isn\'t installed (npm i --no-save --no-package-lock @electric-sql/pglite).');
+  console.log('sql/038 was NOT run here: PGlite isn\'t installed (npm i --no-save --no-package-lock @electric-sql/pglite).');
   process.exit(0);
 }
 
@@ -53,7 +53,7 @@ async function group(name, fn) {
 }
 
 const FILES = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f)).sort();
-const FILE_036 = FILES.find((f) => f.startsWith('036_'));
+const FILE_038 = FILES.find((f) => f.startsWith('038_'));
 
 /** A Supabase project as the migrations find it (check-account-sql.mjs#project). */
 async function project() {
@@ -186,7 +186,7 @@ async function seen(db, role = 'anon') {
     startingSoon: await c('SELECT uri FROM trackerapp.trackerapp_challenge_discovery'),
     participants: await c('SELECT did FROM trackerapp.trackerapp_challenge_participant_records'),
     standings: await c('SELECT participant_did FROM trackerapp.trackerapp_challenge_standings'),
-    // The materialized board: the server's alone since sql/036, whoever asks here.
+    // The materialized board: the server's alone since sql/038, whoever asks here.
     board: await col(db, 'service_role', 'SELECT participant_did FROM trackerapp.trackerapp_challenge_leaderboard'),
     folders: await c('SELECT did FROM trackerapp.trackerapp_folder_records'),
     progress: await c('SELECT did FROM trackerapp.trackerapp_progress_records'),
@@ -203,14 +203,14 @@ async function seen(db, role = 'anon') {
   };
 }
 const without = (all, ...gone) => all.filter((x) => !gone.includes(x));
-/** The tables sql/036 puts a read rule on (its section 4). */
+/** The tables sql/038 puts a read rule on (its section 4). */
 const RULED = [
   'tracker_records', 'entry_records', 'challenge_records', 'challenge_participant_records', 'folder_records', 'comment_records',
   'like_records', 'follow_records', 'bsky_follow_records', 'block_records', 'bsky_block_records', 'graph_settings',
   'referral_records', 'progress_records', 'group_declarations', 'notifications',
 ].map((t) => `trackerapp_${t}`);
 
-console.log(`${(await q(new lib.PGlite(), 'SELECT version() AS v'))[0].v.split(' on ')[0]}, sql/001 to ${FILE_036}`);
+console.log(`${(await q(new lib.PGlite(), 'SELECT version() AS v'))[0].v.split(' on ')[0]}, sql/001 to ${FILE_038}`);
 
 await group('with nothing hidden, the app reads what it read before', async () => {
   const db = await seeded();
@@ -439,7 +439,7 @@ await group('what the app\'s key may read is all accounted for', async () => {
   }
   same(await col(db, 'anon', 'SELECT participant_did FROM trackerapp.trackerapp_challenge_standings'), [], 'the view over it answers, filtered');
   // Every table, view and materialized view in the schema the API serves that
-  // the app's key can read is one of: a table under sql/036's rule, a table
+  // the app's key can read is one of: a table under sql/038's rule, a table
   // with row security and no rule at all (nothing is read), a view that runs
   // as its caller (so the tables' rules hold under it), or one of the two
   // named here. A new one that is none of these fails this, on purpose.
@@ -468,7 +468,7 @@ await group('what the app\'s key may read is all accounted for', async () => {
     }
   }
   same(unruled, [], 'nothing the app\'s key reads passes the rules by');
-  same(readable.filter((r) => r.kind === 'r' && /moderation_stopped/.test(r.rules)).map((r) => r.name), [...RULED].sort(), 'the tables under the rule are the ones sql/036 lists');
+  same(readable.filter((r) => r.kind === 'r' && /moderation_stopped/.test(r.rules)).map((r) => r.name), [...RULED].sort(), 'the tables under the rule are the ones sql/038 lists');
   for (const name of Object.keys(OWNER_RUN)) ok(readable.some((r) => r.name === name), `${name} is still there to be named`);
   // No function the app's key can call runs as its owner in the served schema.
   const definers = await q(db, `
@@ -514,7 +514,7 @@ await group('run again, it changes nothing and loosens nothing', async () => {
   await moderate(db, MOD, 'limit', 'account', MIRA);
   const before = await seen(db);
   const rows = await q(db, 'SELECT to_jsonb(a) AS r FROM trackerapp.trackerapp_moderation_actions a ORDER BY id');
-  await db.exec(readFileSync(join(SQL, FILE_036), 'utf8'));
+  await db.exec(readFileSync(join(SQL, FILE_038), 'utf8'));
   same(await seen(db), before, 'the app reads the same');
   same(await q(db, 'SELECT to_jsonb(a) AS r FROM trackerapp.trackerapp_moderation_actions a ORDER BY id'), rows, 'the list is as it was');
   const open = (await q(db, `SELECT tablename AS t FROM pg_policies WHERE schemaname = 'trackerapp' AND policyname = 'Public read access' AND qual = 'true' ORDER BY 1`)).map((r) => r.t);

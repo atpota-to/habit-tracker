@@ -419,7 +419,7 @@ await check('replies begun with the entry are the thread’s only for the same r
 })
 
 await check('a challenge’s board and its people are asked for beside it, and never for one in a private space', async () => {
-  // The board is read through its own view (sql/036, D-55), which leaves out
+  // The board is read through its own view (sql/038, D-59), which leaves out
   // what a moderator took down.
   const { asked, supabase } = index((table) => (table.includes('standings') ? { data: [{ participant_did: SAM, participant_handle: 'sam.test', total: 12, days_logged: 3 }], error: null } : { count: 4, error: null }))
   globalThis.__index = supabase
@@ -475,7 +475,7 @@ await check('a challenge’s board and its people are asked for beside it, and n
 })
 
 await check('on an index without the board’s view the early read falls back to the leaderboard, and the page still asks for nothing again', async () => {
-  // An index a migration behind (no sql/036): the view is missing, so the
+  // An index a migration behind (no sql/038): the view is missing, so the
   // older name is asked, once, and the view isn't asked for again for five
   // minutes (services/views.js).
   const gone = { data: null, count: null, error: { code: 'PGRST205', message: 'Could not find the table' } }

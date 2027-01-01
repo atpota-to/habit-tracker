@@ -20,7 +20,7 @@ struct PreviewAppView: Sendable {
     /// its SELECT names them.
     let columns: [String: Set<String>]
     let mode: PreviewArguments.AppViewMode?
-    /// What moderators have done (sql/036): the rows a stopped account or a
+    /// What moderators have done (sql/038): the rows a stopped account or a
     /// hidden record no longer has for the public key, and the probe.
     let moderation: PreviewModeration?
     /// Everyone with a tracker or preferences.
@@ -84,7 +84,7 @@ struct PreviewAppView: Sendable {
             let dids = (body["p_dids"]?.arrayValue ?? []).compactMap(\.stringValue)
             return .previewJSON(accountsHere(dids).map { .array($0.map(JSONValue.string)) } ?? .null)
         }
-        // sql/036: is this hidden? Asked in the address (a body only for a
+        // sql/038: is this hidden? Asked in the address (a body only for a
         // long list). With nobody moderated, nothing is.
         if table == "rpc/\(ModerationService.probe)" {
             func asked(_ name: String) -> JSONValue? {
@@ -100,8 +100,8 @@ struct PreviewAppView: Sendable {
                 return refusal(400, "42703", "column \(table).\(missing) does not exist")
             }
             // What a moderator took down or keeps off the feeds isn't in what
-            // the public key reads (sql/036 §4 and §5), from the moment it is
-            // done. The board itself is closed to that key once sql/036 is in
+            // the public key reads (sql/038 §4 and §5), from the moment it is
+            // done. The board itself is closed to that key once sql/038 is in
             // (§5): a world with the moderation fakes answers as such an
             // index does, so a read that still goes by the old name fails
             // here as it would there.
@@ -458,7 +458,7 @@ struct PreviewAppView: Sendable {
             "trackerapp_referrals": referrals,
             "trackerapp_challenge_leaderboard": leaderboard,
             "trackerapp_levels": levels,
-            // sql/036 (web D-55): the views beside those, which differ from
+            // sql/038 (web D-59): the views beside those, which differ from
             // them only by who a moderator keeps off the feeds or took down.
             // With nobody moderated each is the one it stands beside;
             // `PreviewModeration.rows` filters both as they are read.

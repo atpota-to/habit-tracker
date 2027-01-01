@@ -22,14 +22,14 @@
  *   - parity: the reasons the frontend offers are the reasons the backend
  *     takes, and the subject types match; the preview harness's --report
  *     answers give the sheet the states their names say;
- *   - the moderator's side (D-55), utils/moderator.js: who may act on what
+ *   - the moderator's side (D-59), utils/moderator.js: who may act on what
  *     (never their own, nothing in a space), a menu's items by what stands,
  *     the confirm's and the toasts' words, why an action failed, the queue
  *     grouped by subject, what stands as the Hidden view lists it, a list
  *     leaving what was taken down; parity with the report sheet's reasons
  *     and with what backend/api/moderation/review.js accepts; the copy
  *     rules; and the harness's fakes (preview/moderation.mjs) held to
- *     sql/036: the table of columns its read rules reach, the views, and
+ *     sql/038: the table of columns its read rules reach, the views, and
  *     what acting and undoing do. The SQL itself and the endpoint are run
  *     by backend/scripts/check-moderation-sql.mjs and check-moderation.mjs.
  *
@@ -473,7 +473,7 @@ check('the harness --report modes give the sheet the states they name', () => {
   ok(flags.flagSuffix({ report: 'signed-out' }) === '-report-signed-out' && flags.flagSuffix({ report: 'sent' }) === '', 'file names carry the mode, the default none')
 })
 
-/* ------------------------------------------------ the moderator's side (D-55) */
+/* ------------------------------------------------ the moderator's side (D-59) */
 
 const MD = await import('../src/utils/moderator.js')
 // The sheet's reasons, read off the service's source (it needs the build's env to import).
@@ -664,8 +664,8 @@ check('moderator: parity with the report sheet, the backend and the copy rules',
   ok(/Nobody is told/.test(MD.MOD_NOTE), 'the page says nobody is told')
 })
 
-check('moderator: the harness’s fakes keep sql/036’s rules', () => {
-  const sql = readFileSync(join(ROOT, 'sql/036_moderation_actions.sql'), 'utf8')
+check('moderator: the harness’s fakes keep sql/038’s rules', () => {
+  const sql = readFileSync(join(ROOT, 'sql/038_moderation_actions.sql'), 'utf8')
   // Section 4's table, as the SQL has it.
   const rules = {}
   for (const m of sql.matchAll(/\('(trackerapp_\w+)',\s+ARRAY\[([^\]]*)\](?:::TEXT\[\])?,\s+ARRAY\[([^\]]*)\](?:::TEXT\[\])?\)/g)) {
@@ -801,8 +801,8 @@ check('moderator: the app asks the server, and shows nobody what stands against 
   ok((store.match(/mayWrite\(/g) || []).length >= 4, 'the store asks mayWrite before and after its calls')
   ok(!/localStorage|indexedDB|sessionStorage/.test(store + gate + file('src/services/moderationService.js')), 'nothing about moderation is kept on the device')
   // Nothing tells the person.
-  const sqlFile = file('sql/036_moderation_actions.sql')
-  ok(!/INSERT INTO trackerapp\.trackerapp_notifications/.test(sqlFile), 'sql/036 writes no notification')
+  const sqlFile = file('sql/038_moderation_actions.sql')
+  ok(!/INSERT INTO trackerapp\.trackerapp_notifications/.test(sqlFile), 'sql/038 writes no notification')
   ok(!/notif/i.test(file('backend/api/moderation/review.js').replace(/Nothing here\s+\*?\s*writes a notification[^\n]*/g, '')), 'nor does the endpoint')
   // The row and the page are for moderators.
   ok(/full && staff\.moderator/.test(file('src/screens/settings/SettingsRows.jsx')), 'the Settings row')
@@ -837,7 +837,7 @@ check('moderator: what can be hidden, and a press that did nothing', () => {
   ok(!/—|\u2014/.test(MD.alreadyWords('limit', act(7, 'stop'), person)), 'no dash')
 })
 
-// The two reads that remember an index from before sql/036, bundled with a
+// The two reads that remember an index from before sql/038, bundled with a
 // fake index in place of the client (they need the build's env to import).
 const esbuild = await import('esbuild').catch(() => null)
 async function withIndex(rel) {
@@ -872,9 +872,9 @@ async function checkAsync(name, fn) {
   }
 }
 
-if (!esbuild) console.log('skip  moderator: an index from before sql/036 is asked again (esbuild is not installed)')
+if (!esbuild) console.log('skip  moderator: an index from before sql/038 is asked again (esbuild is not installed)')
 else {
-  await checkAsync('moderator: an index from before sql/036 is asked again five minutes on', async () => {
+  await checkAsync('moderator: an index from before sql/038 is asked again five minutes on', async () => {
     const MIN = 60 * 1000
     // The view switch.
     const asked = []
@@ -909,9 +909,9 @@ else {
       return applied ? { data: null, error: { code: '42501' } } : { data: ['leaderboard'], error: null }
     }
     asked.length = 0
-    eq((await V.onView('standings', 'leaderboard', board, 0)).data, ['leaderboard'], 'before sql/036: the board by its older name')
+    eq((await V.onView('standings', 'leaderboard', board, 0)).data, ['leaderboard'], 'before sql/038: the board by its older name')
     applied = true
-    eq((await V.onView('standings', 'leaderboard', board, MIN)).data, ['standings'], 'sql/036 applied a minute later: the older name refuses, so the view is asked at once')
+    eq((await V.onView('standings', 'leaderboard', board, MIN)).data, ['standings'], 'sql/038 applied a minute later: the older name refuses, so the view is asked at once')
     eq(asked.splice(0), ['standings', 'leaderboard', 'leaderboard', 'standings'])
     eq((await V.onView('standings', 'leaderboard', board, MIN + 1)).data, ['standings'], 'and from then on')
     eq(asked.splice(0), ['standings'])
@@ -927,7 +927,7 @@ else {
     }
     const P = await withIndex('src/services/moderationService.js')
     const none = await P.loadModerated({ dids: [THEM], uris: [T_ENTRY] }, 0)
-    eq([[...none.dids], [...none.uris], calls.length], [[], [], 1], 'no probe (an index from before sql/036): nothing is hidden')
+    eq([[...none.dids], [...none.uris], calls.length], [[], [], 1], 'no probe (an index from before sql/038): nothing is hidden')
     eq([calls[0].name, calls[0].args, calls[0].get], ['trackerapp_moderated', { p_dids: [THEM], p_uris: [T_ENTRY] }, true], 'asked as a read, by DID and address')
     await P.loadModerated({ dids: [THEM] }, 4 * MIN)
     eq(calls.length, 1, 'not asked again within five minutes')

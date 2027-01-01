@@ -1,6 +1,6 @@
 /**
- * /moderation/review: the moderators' queue, and acting on it (D-55,
- * docs/MODERATION.md §4, sql/036).
+ * /moderation/review: the moderators' queue, and acting on it (D-59,
+ * docs/MODERATION.md §4, sql/038).
  *
  *   GET   what is waiting and what stands:
  *         { reports, standing, log, excerpts }
@@ -12,7 +12,7 @@
  * than 403 `not_moderator`, whatever they send, so the answer never says
  * whether there is anything in the queue.
  *
- * What an action does is sql/036's: one transaction that writes the action,
+ * What an action does is sql/038's: one transaction that writes the action,
  * lifts what it replaces and closes the reports it answers. Nothing here
  * writes a notification: the person isn't told.
  *
@@ -20,7 +20,7 @@
  * can't hide the other moderators.
  *
  * 503 `not_configured` where there is nowhere to keep it (no database, or
- * sql/036 not applied).
+ * sql/038 not applied).
  */
 const { isModerator, moderatorDids, DID_RE } = require('../../lib/moderators');
 
@@ -54,7 +54,7 @@ function reportedRecord(uri) {
 const bad = (error, code = 'invalid') => ({ error, code });
 
 /**
- * A request's body as what sql/036 is called with, or why not.
+ * A request's body as what sql/038 is called with, or why not.
  * → { lift: { id, reopen } } | { args: { action, type, did, uri, collection, note } } | { error, code }
  */
 function validateAct(body, { moderators = moderatorDids() } = {}) {
@@ -80,7 +80,7 @@ function validateAct(body, { moderators = moderatorDids() } = {}) {
   if (!RECORD_TYPES.includes(subject.type)) return bad('What kind of record?');
   if (b.action === 'dismiss') {
     // Closing reports hides nothing, so it takes any address a report may
-    // carry. It is only ever compared with the reports' own (sql/036).
+    // carry. It is only ever compared with the reports' own (sql/038).
     const reported = reportedRecord(uri);
     if (!reported) return bad('Which record?');
     if (reported.did !== did) return bad('That record isn’t theirs');
@@ -92,7 +92,7 @@ function validateAct(body, { moderators = moderatorDids() } = {}) {
   return { args: { action: b.action, type: subject.type, did, uri, collection: m[2], note } };
 }
 
-/** sql/036 isn't applied: the table, a view or a function isn't there. */
+/** sql/038 isn't applied: the table, a view or a function isn't there. */
 function missing(error) {
   const code = error && error.code;
   return code === '42P01' || code === '42883' || code === 'PGRST205' || code === 'PGRST202';

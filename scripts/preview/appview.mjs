@@ -48,11 +48,11 @@
 // checked outright: buildAppView refuses to start without it.
 //
 // `moderation` (shoot.mjs --moderator, --moderated; moderation.mjs) is what
-// moderators have done (D-55, sql/036): the rows a stopped account or a
+// moderators have done (D-59, sql/038): the rows a stopped account or a
 // hidden record reaches are left out of every table and view, an account
 // kept off the feeds out of the feeds' views, and rpc trackerapp_moderated
 // answers what it is asked about. Without it nothing is taken down, and the
-// five views sql/036 adds answer as the ones they stand beside.
+// five views sql/038 adds answer as the ones they stand beside.
 //
 // `mode` stands in for an AppView that isn't answering well (shoot.mjs
 // --appview): 'error' answers every read 500, 'empty' answers [] (count 0)
@@ -408,7 +408,7 @@ export function computeViews(tables, social) {
     trackerapp_referrals: referrals,
     trackerapp_challenge_leaderboard: leaderboard,
     trackerapp_levels: levels,
-    // sql/036 (D-55): the views beside those, which differ from them only by
+    // sql/038 (D-59): the views beside those, which differ from them only by
     // who a moderator keeps off the feeds or took down. With nobody
     // moderated each is the one it stands beside; buildAppView's
     // `moderation` filters both at read time (moderation.mjs#moderatedRows).
@@ -880,7 +880,7 @@ export function buildAppView(social, { log = null, warn = null, mode = null, mod
   }
   for (const [v, list] of Object.entries(VIEW_COLUMNS)) columns.set(v, new Set(list))
   columns.set('trackerapp_feed_entries', new Set(columns.get('trackerapp_entry_records'))) // sql/033: `e.*`
-  // sql/036's views, each `x.*` of what it reads, or the list of the view beside it.
+  // sql/038's views, each `x.*` of what it reads, or the list of the view beside it.
   columns.set('trackerapp_profile_entries', new Set(columns.get('trackerapp_entry_records')))
   columns.set('trackerapp_profile_trackers', new Set(VIEW_COLUMNS.trackerapp_tracker_discovery))
   columns.set('trackerapp_xp_leaderboard', new Set(VIEW_COLUMNS.trackerapp_levels))
@@ -923,7 +923,7 @@ export function buildAppView(social, { log = null, warn = null, mode = null, mod
       return reply(500, { code: 'XX000', details: null, hint: null, message: 'The AppView is not answering (preview --appview error)' })
     }
     if (name === 'rpc/trackerapp_accounts_here') return reply(200, mode === 'empty' ? null : accountsHere(tables, JSON.parse(postData || '{}').p_dids))
-    // sql/036: is this hidden? Asked in the address by the app's client and
+    // sql/038: is this hidden? Asked in the address by the app's client and
     // by a link preview (a body only for a long list). With nobody moderated,
     // nothing is.
     if (name === 'rpc/trackerapp_moderated') {
@@ -946,12 +946,12 @@ export function buildAppView(social, { log = null, warn = null, mode = null, mod
       return reply(400, bad.body)
     }
     // What a moderator took down or keeps off the feeds isn't in what the
-    // public key reads (sql/036 §4 and §5), from the moment it is done.
-    // The board itself is closed to that key once sql/036 is in (§5): a
+    // public key reads (sql/038 §4 and §5), from the moment it is done.
+    // The board itself is closed to that key once sql/038 is in (§5): a
     // run with the moderation fakes answers as such an index does, so a read
     // that still goes by the old name fails here as it would there.
     if (moderation && MODERATED_CLOSED.includes(name)) {
-      shout(`401 for ${method} ${name}: sql/036 closes it to the app's key; read trackerapp_challenge_standings`)
+      shout(`401 for ${method} ${name}: sql/038 closes it to the app's key; read trackerapp_challenge_standings`)
       return reply(401, { code: '42501', details: null, hint: null, message: `permission denied for materialized view ${name}` })
     }
     const rows = mode === 'empty' ? [] : moderatedRows(name, known || [], moderation?.lists(), { participants: sources.get('trackerapp_challenge_participant_records') || [] })

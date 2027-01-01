@@ -50,7 +50,7 @@ public struct AppViewClient: Sendable {
     /// `MISSING_FOR_MS`, `NO_PROBE_FOR_MS`: how long a view or a function
     /// found missing isn't asked for again. Then it is: an app left open
     /// starts reading it soon after the migration goes in. That matters for
-    /// sql/036, whose views are where "kept off feeds" is enforced.
+    /// sql/038, whose views are where "kept off feeds" is enforced.
     public static let missingFor: TimeInterval = 5 * 60
 
     /// `services/views.js`'s memory, and the probe's (`moderationService.js`).
@@ -150,7 +150,7 @@ public struct AppViewClient: Sendable {
     ///
     /// A refusal is an answer: only a name that isn't there sends the read
     /// to the older one. And where the OLDER name refuses the app's key
-    /// inside those five minutes (sql/036 closes the challenge board, which
+    /// inside those five minutes (sql/038 closes the challenge board, which
     /// is read through its view from then on), the migration went in since
     /// the view was found missing: the view is asked for at once, so a board
     /// open while the migration is applied never says it didn't load.

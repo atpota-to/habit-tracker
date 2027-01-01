@@ -1,4 +1,4 @@
-// The fakes for moderators' controls (D-55, sql/036, docs/MODERATION.md §4):
+// The fakes for moderators' controls (D-59, sql/038, docs/MODERATION.md §4):
 // what the backend's /moderation/review and the index's read rules would do,
 // over the social fixture.
 //
@@ -27,7 +27,7 @@
 //   mod.probe({ p_dids, p_uris })   -> trackerapp_moderated's answer
 //   mod.lists()                     -> { stopped, limited, hidden } as Sets
 //
-// The rules are the SQL's, a copy: sql/036's trackerapp_moderate and
+// The rules are the SQL's, a copy: sql/038's trackerapp_moderate and
 // trackerapp_moderation_lift (what an action replaces, which reports it
 // closes, `already`), and section 4's table of which column of which table a
 // stopped account or a hidden record reaches (MODERATED_COLUMNS, which the
@@ -37,7 +37,7 @@ import { TRACKER_COLLECTIONS as C } from '../../src/services/trackerService.js'
 import { findPerson, socialPath } from './socialFixture.mjs'
 
 /**
- * sql/036 §4: table -> the columns an account and a record are matched in. A
+ * sql/038 §4: table -> the columns an account and a record are matched in. A
  * row isn't served when one of its `accounts` is stopped, when one of its
  * `records` is hidden, or when one of its `records` other than its own `uri`
  * is a record OF a stopped account (a reply under their check-in, a place in
@@ -62,7 +62,7 @@ export const MODERATED_COLUMNS = {
   trackerapp_notifications: { accounts: ['actor_did'], records: ['subject_uri', 'reason_uri'] },
 }
 
-/** sql/036 §5: what the app's key may no longer read by name once the file is in. */
+/** sql/038 §5: what the app's key may no longer read by name once the file is in. */
 export const MODERATED_CLOSED = ['trackerapp_challenge_leaderboard']
 
 /** Which table each view reads through (so the rules above reach it), and what it adds. */
@@ -172,7 +172,7 @@ function sampleReports(social, now) {
 export function buildModeration(social, { marks = [], moderator = false, me, now = new Date() } = {}) {
   const state = { nextId: 1, actions: [], reports: moderator ? sampleReports(social, now) : [] }
 
-  // sql/036's trackerapp_moderate, a row as the table holds it.
+  // sql/038's trackerapp_moderate, a row as the table holds it.
   function moderate({ actor, action, type, did, uri, collection, note }, at = new Date().toISOString()) {
     const account = action === 'limit' || action === 'stop' || !uri
     const recordUri = action === 'limit' || action === 'stop' ? null : uri
@@ -201,7 +201,7 @@ export function buildModeration(social, { marks = [], moderator = false, me, now
     return row
   }
 
-  // sql/036's trackerapp_moderation_lift.
+  // sql/038's trackerapp_moderation_lift.
   function lift({ actor, id, reopen }, at = new Date().toISOString()) {
     const row = state.actions.find((a) => a.id === id)
     if (!row) return null
@@ -220,7 +220,7 @@ export function buildModeration(social, { marks = [], moderator = false, me, now
     moderate({ actor: earlier.did, action: mark.action, ...s, note: null }, iso(now, 60 * 24 * (marks.length - i)))
   })
 
-  // A hidden tracker's check-ins are hidden with it (sql/036's moderation_hidden()).
+  // A hidden tracker's check-ins are hidden with it (sql/038's moderation_hidden()).
   const entriesUnder = (uri) => {
     const m = PUBLIC_URI.exec(uri || '')
     return m ? (social.repos?.[m[1]]?.[C.entry] || []).filter((e) => e.value?.tracker === uri).map((e) => e.uri) : []
@@ -298,7 +298,7 @@ export function buildModeration(social, { marks = [], moderator = false, me, now
 }
 
 /**
- * The index's rows as a caller with the public key reads them (sql/036 §4
+ * The index's rows as a caller with the public key reads them (sql/038 §4
  * and §5): `name` a table or a view, `rows` what it would answer with no
  * moderation at all. `participants` are the participant table's rows, which
  * the board's view looks a place's tracker up in.

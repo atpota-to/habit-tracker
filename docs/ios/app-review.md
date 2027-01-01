@@ -290,7 +290,7 @@ dictionary from `ios/Tracker/Resources/PrivacyInfo.xcprivacy`, its name from
   Apple also asks for "a method for filtering objectionable material from
   being posted", and the app has none before a post: posts are records in
   people's own accounts, and what we can filter is what our index shows.
-  **Since 1 January 2027 there is a way to act on a report** (web D-55,
+  **Since 1 January 2027 there is a way to act on a report** (web D-59,
   `port/28-moderation.md`, `docs/MODERATION.md` §4): a moderator, an account
   the server names, can hide one record for everyone, keep an account off
   the feeds, or stop showing an account at all, from the same menus that
@@ -298,7 +298,7 @@ dictionary from `ios/Tracker/Resources/PrivacyInfo.xcprivacy`, its name from
   reports. It is enforced in the index, so both apps and a visitor's pages
   honour it. Guideline 1.2 asks for exactly this (reports acted on, the
   content removed, the person who posted it removed), so say it in the
-  review notes once it is on. **It is not on yet**: `sql/036` isn't applied
+  review notes once it is on. **It is not on yet**: `sql/038` isn't applied
   and no moderator is named (`docs/SETUP.md` §9b), and a build sent for
   review before then should describe only Report, Block and Contact. What it
   still isn't: a filter before posting, a promise of a time to act (Apple

@@ -67,7 +67,7 @@ export async function loadChallengeStandings(uri, { viewerDid = null, least = fa
   if (dark(uri)) return { ...none, answered: false, failed: false }
   try {
     // The board's own view leaves out a participant a moderator stopped
-    // showing, and a hidden challenge's rows (sql/036, D-55); on an index
+    // showing, and a hidden challenge's rows (sql/038, D-59); on an index
     // without it, the leaderboard itself.
     const { data, error, count } = await onView(STANDINGS, LEADERBOARD, (from) =>
       from
@@ -171,7 +171,7 @@ export async function loadOpenChallenges({ exclude = [], blocked = null, viewerD
         return !allow.length || (!!viewerDid && allow.includes(viewerDid))
       })
     // Starting soon's own view leaves out challenges made by accounts a
-    // moderator keeps off the feeds (sql/036); on an index without it, the table.
+    // moderator keeps off the feeds (sql/038); on an index without it, the table.
     const upcoming = await onView(OPEN_CHALLENGES, CHALLENGES, (from) => from.select(CHALLENGE_COLUMNS).eq('visibility', 'public').gt('start_date', nowIso).order('start_date', { ascending: true }).limit(page))
     if (upcoming.error || !Array.isArray(upcoming.data)) return { items: [], answered: false, failed: true }
     let picked = open(upcoming.data).slice(0, limit)

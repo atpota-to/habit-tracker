@@ -1,5 +1,5 @@
 // 28-moderation.md §4 to §6: a moderator's queue, the page gate and a
-// choice carried out, over a fake backend and index (web D-55). The words
+// choice carried out, over a fake backend and index (web D-59). The words
 // are `Moderator`'s, held to the web's by `ModeratorTests`.
 
 import Foundation
@@ -358,7 +358,7 @@ private final class Said: Sendable {
         social.net.mend(ModerationService.probe)
         #expect(await reads.ask(viewerDid: me, did: mira, uris: [run]))
         #expect(reads.state(viewerDid: me, did: mira, uris: [run]) == .nothing)
-        // An index from before sql/036 takes nothing down, and isn't asked
+        // An index from before sql/038 takes nothing down, and isn't asked
         // again at once (five minutes on, it is: `ModerationProbeTests`).
         let older = try await world().0
         older.net.refuse(ModerationService.probe, (404, ["code": "PGRST202", "message": "Could not find the function"]))

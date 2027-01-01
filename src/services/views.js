@@ -8,10 +8,10 @@
 // view found missing isn't asked for again for five minutes, and then is: an
 // app left open (an installed one stays open for days) starts reading the
 // view soon after the migration goes in, without a reload. That matters for
-// sql/036, whose views are where "kept off feeds" is enforced.
+// sql/038, whose views are where "kept off feeds" is enforced.
 //
 // And where the older name REFUSES the app's key inside those five minutes
-// (sql/036 closes the challenge board, which is read through its view from
+// (sql/038 closes the challenge board, which is read through its view from
 // then on), the migration went in since the view was found missing: the view
 // is asked for at once, so a board open while the migration is applied never
 // says it didn't load.
