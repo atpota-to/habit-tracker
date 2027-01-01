@@ -258,6 +258,9 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 someone who isn't here (socialFixture.mjs). With first-run
 //                 the records are there and the setting isn't: what a new
 //                 account finds in its profile step
+//   no-follows    the account follows nobody here, and with --social nobody
+//                 on Bluesky but someone who isn't here (socialFixture.mjs):
+//                 Friends' Following feed with nobody in it (D-56)
 //   other-apps    other apps' records in the repo, as those apps write them,
 //                 and no tracker counting them (D-45): a month of teal.fm
 //                 plays in the collection it writes now (about 25 a day, so
@@ -281,7 +284,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 are none of them logged day by day (Home's "Your trackers"
 //                 over "Nothing to log each day yet", spec §10.57). A name
 //                 the account doesn't have is refused
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'colours', 'sittings', 'other-apps', 'only:<names>']
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'no-follows', 'sittings', 'colours', 'other-apps', 'only:<names>']
 
 // The plain flags parseVariant accepts: every listed variant but the
 // evening ones and only:<names> (each read by its own pattern).
@@ -2649,7 +2652,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   // ----------------------------------------------------- follows and blocks
   // Deterministic rkeys, exactly as trackerStore.followUser / blockUser write.
   const follows = []
-  FOLLOWING.forEach((key, i) => {
+  ;(has('no-follows') ? [] : FOLLOWING).forEach((key, i) => {
     const subject = FRIENDS.find((f) => f.key === key).did
     const rkey = deterministicRkey(`${did}|${subject}`)
     const value = { $type: C.follow, subject, createdAt: iso(at(now, 70 - i * 9, 19)) }

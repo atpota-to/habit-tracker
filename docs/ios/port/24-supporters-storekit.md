@@ -472,6 +472,11 @@ from the app would be a link to an outside purchase mechanism outside the
 US). They are never offered an Apple plan (§8.3), so nobody pays twice by
 accident. The web keeps `Manage your support` (Stripe portal).
 
+Someone who doesn't pay (web D-55: an Anisota member, or given full access by
+an admin; sources `anisota` and `grant`) is never told they support the app on
+the web: the sheet says how they came by it, with no reading and no button
+(00 C-322).
+
 ### 3.7 Accounts and Apple Accounts
 
 - **One Apple Account, two app accounts on one device.** A subscription is
@@ -3694,6 +3699,7 @@ present from Settings.
 | `billingRetry` | billing retry, after or without grace | `Your support didn’t renew.` | `The App Store is still trying to take the payment. The badge comes back once it does.` | `Manage your support` | |
 | `linkedElsewhere` | this Apple Account's subscription carries another DID's token, or verify said so | pitch (or thanks when this DID supports another way) | `This Apple Account already supports the app for another account you use here.` | `Manage your support` | |
 | `web` | the backend says Stripe (no local subscription) | `You’re a supporter. Thank you.` | `You support the app on the web. You can change it there.` | none | |
+| `web`, without paying | the backend says `anisota` or `grant` and nothing paid for (00 C-322) | `Everything a supporter has comes with your Anisota membership. Thank you.` or `You’ve been given everything a supporter has.` | none | none | |
 | `patreon` | the backend says Patreon | `You’re a supporter. Thank you.` | `You support the app on Patreon. You can change it there.` | none | |
 | `otherAppleAccount` | the backend says Apple, this device sees none (never while this account's own subscription is held here, ended) | `You’re a supporter. Thank you.` | `You support the app through the App Store with another Apple Account.` (none until this device's StoreKit reading arrives) | none | |
 
@@ -4934,3 +4940,12 @@ Here: a purchase whose account deleted its data (§4.2, §5.7). As built:
   one line about `did`: run it again after any rerun of `027`.
 
 Restore after a deletion has only met the fakes, never Apple's sandbox.
+
+## Update log (2027-01-01: full access without paying, web D-55)
+
+`sql/037_full_access.sql` adds the provider `grant` and the view
+`trackerapp_anisota_members`; `trackerapp_supporters` has both, for accounts
+that are here. The status's `source` and `sources` may say `anisota` or
+`grant`. Here: §3.6, §8.3 and 00 C-322 (`SupportSheetModel.otherSupport`,
+`withoutPaying`, `rowValue`; `SupportReading.via`). After any rerun of `027`,
+run `037` again.

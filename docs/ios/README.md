@@ -2240,6 +2240,16 @@ stands on its default until you answer. These matter most:
   Not carried: the app has no private check-ins (I-148), so it can't be.
   The row is a default on the web you haven't reviewed; if it goes there,
   this goes with it.
+- **I-157 The people you follow on Bluesky, from Friends, and a profile
+  that isn't here yet** (web plan P29.1 to P29.3, D-56, 2027-01-01): on the
+  web Friends' "You follow them on Bluesky" reads your whole Bluesky follow
+  list, lists whoever is here (a public tracker or not), shows on a phone as
+  a row that opens a sheet and has Follow all, which turns on the Bluesky
+  follows setting; and a profile of an account that has never used the app
+  says it isn't on Ethogram yet, with Invite them. Not carried: the app's
+  card is the earlier one (iPad rail, the newest 200 follows, three people
+  with a public tracker), and such a profile draws three empty tabs. Left so
+  until it can be built and seen on a Mac.
 - **I-146 The Support card, the sheet's pitch and a badge that is a mark**
   (web plan P18.8, D-47, 2027-01-01): on the web someone who isn't a
   supporter has a Support card on You and Settings, the sheet shows what is
@@ -3877,6 +3887,36 @@ What the research could not confirm without Xcode, and what the build found:
     part that keeps a column's choice through a save can be built on Linux).
   - `export-trackerkit-data.mjs` was run and wrote nothing. No Swift changed, and nothing was compiled or run.
   - The next free numbers, with what `main` had taken meanwhile (I-152 to I-154, C-320 and C-321): C-322 and I-156.
+- 2027-01-01 (Linux cloud session, no Xcode), full access without paying (web D-55, plan Phase 30):
+  - The owner asked for a list of people with everything supporters have, and for Anisota's members to have it by
+    themselves. Both are the server's, so the app's limits and badge follow with no change.
+  - Carried (C-322): the Support sheet says how someone who doesn't pay came by it, where it would have said "You
+    support the app on the web"; what ended is said by name (`SupportReading.via`, `LimitsWords.ended`), held to the web
+    by `limits.json`, whose exporter has five more readings. `Terms.policyDate` is January 3, 2027, as the web's.
+  - Not carried (I-156): the admin's page.
+  - Checked: TrackerKit's suite on Linux. No file of the app's own changed, so nothing was left to parse; the sheet has
+    not been seen on a Mac with either source.
+  - The next free numbers, with what `main` had taken meanwhile (I-155, how precise): C-323 and I-157.
+- 2027-01-01 (Linux cloud session, no Xcode), Bluesky follows from Friends and a profile that isn't here yet on the
+  web (web plan P29.1 to P29.3, D-56):
+  - The owner asked for an easier way, from Friends, to bring in your Bluesky follows or find who of them is already
+    here, and for a sign on the profile of an account that has never used the app. On the web the card now reads the
+    whole follow list and who is here (as 27's setting does), shows on a phone, and has Follow all; such a profile
+    says `{Name} isn’t on Ethogram yet` in place of its tabs.
+  - Not carried: the app's card is 13 §2.11's, and a profile that isn't here draws three empty tabs.
+    `00-conventions.md`'s front matter says what changed (`friendsService.loadBskyFollows` is gone from the web;
+    `utils/friendsBluesky.js` keeps what `FriendsBluesky.swift` ports), and I-157 is the owner's question (default:
+    left so, until it can be built and seen on a Mac).
+  - `export-trackerkit-data.mjs` was run (141 files, 4 written): the harness gained someone on Bluesky who isn't
+    here (Greta Lindqvist) and the variant `no-follows`, so `fixture-people.json` lists her, `fixture-no-follows.json`
+    is new, and `fixture-default.json` and `preview-worlds-london.json` name the variant. Run again over the merge
+    with `main` (142 files), it wrote nothing.
+  - One Swift line changed: `PreviewWorldTests.thereAreChecks` counts the worlds (94, with `no-follows` in London).
+    The package's whole suite was run on Linux (6,255 tests; 6,257 over the merge with `main`): it passes but for
+    the same four `TypedNumberTests` issues. Nothing of the app was compiled or run.
+  - The next free numbers, with what `main` had taken meanwhile (C-320 and C-321; I-152, Home with none to log by
+    hand; I-153, first run's check-in row; I-154, a card that leaves the feed; I-155, how precise a tracker is;
+    C-322 and I-156, full access without paying): C-323 and I-158.
 - 2027-01-01 (Linux cloud session, no Xcode), a friend's card is one sitting (web D-57, web plan P31.2):
   - The owner, from a phone shot of a friend's profile on the web: one line of reading had become two. The friend's repo
     held two records of one yes, the second another app's. The app had the same rules, so the same card.
@@ -3886,4 +3926,4 @@ What the research could not confirm without Xcode, and what the build found:
   - Checked: the package's whole suite on Linux (@SWIFT@). No view
     changed; the app, its widgets and its tests were only parsed (`swiftc -frontend -parse`): not built, not run, not
     seen. To look at on a Mac: Friends and a profile with two sessions of one timer a few minutes apart.
-  - The next free numbers are still C-322 and I-156.
+  - The next free numbers are still C-323 and I-158.

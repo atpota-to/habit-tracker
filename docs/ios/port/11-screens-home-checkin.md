@@ -1977,7 +1977,7 @@ about first, and before first run.
   | | First time | After an earlier version |
   |---|---|---|
   | Title | `Terms and privacy` | `Updated terms and privacy` |
-  | To read | `Ethogram has Terms of use and a Privacy policy. Please read them before you go on.` | `The Terms of use and the Privacy policy changed on January 2, 2027. Please read them before you go on.` |
+  | To read | `Ethogram has Terms of use and a Privacy policy. Please read them before you go on.` | `The Terms of use and the Privacy policy changed on January 3, 2027. Please read them before you go on.` |
 
   with each page's name its link, opening the legal page in the Safari sheet
   (§10.3) over the step. Then the public-record line with its globe (`What you

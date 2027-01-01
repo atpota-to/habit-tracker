@@ -1,93 +1,105 @@
-// useFriendsBluesky({ enabled }): DD5's "You follow them on Bluesky" card:
-// people you follow on Bluesky who use this app and whom you don't follow
-// here yet (utils/friendsBluesky.js picks and words them).
+// useFriendsBluesky({ enabled }): the people you follow on Bluesky, on
+// Friends (D-56; DD5's "You follow them on Bluesky"): who of them uses this
+// app and whom you don't follow here yet, and whether your Bluesky follows
+// count here (D-36). utils/friendsBluesky.js says what can be offered, picks
+// the people and holds the words.
 //
-//   const { people, ready } = useFriendsBluesky({ enabled })
-//   people: [{ did, handle, displayName, avatar, line }]   line "Tracks climbing, sleep"
+//   const b = useFriendsBluesky({ enabled })
+//   b.offer   null while nothing can be said, else { total, here, dids, on }
+//   b.people  [{ did, handle, displayName, avatar, line }]   line "Tracks climbing, sleep"
+//   b.read    what the lists' reading gave ({ follows, blocks, here }), for
+//             trackerStore#setBskyGraph, or null
 //
-// Two reads, once per session per account (services/friendsService.js):
-// your Bluesky follows off the public Bluesky AppView, then which of them
-// have a public tracker in the app's AppView. While the AppView is dark
-// nobody can be shown to use the app, so `people` stays empty and the card
-// stays hidden (never a guess), as it does until the store has read your
-// own follows (hooks/useOwnRecords). Someone you follow from the card stays on
-// it for the visit, their button turned to Following, so focus never falls
-// out from under you; blocks either way leave them out.
+// The lists are your own repo's, every follow of them (hooks/useBskyGraph,
+// once in half an hour per account), and who is here is the AppView's word
+// (services/bskyGraphService.js#accountsHere). With your Bluesky follows
+// already counted here the store holds both, and nothing is read. Until the
+// AppView has said who is here nobody is shown (never a guess), as until the
+// store has read your own follows (hooks/useOwnRecords). A read that failed
+// shows nothing: this only suggests.
+//
+// Who was offered this visit stays offered, their button turned to
+// Following, through a Follow, a Follow all and its undoing, so focus never
+// falls out from under you; blocks either way leave them out.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
+import { useBskyGraph } from './useBskyGraph.js'
 import { useChallengeBlocks } from './useChallengeBlocks.js'
 import { useOwnRecords } from './useOwnRecords.js'
+import { useProfiles } from './useProfiles.js'
 import { useTrackers } from '../state/trackerStore.js'
-import { supabase } from '../services/supabase.js'
-import { loadBskyFollows, loadPublicTrackerNames } from '../services/friendsService.js'
-import { blueskySuggestions } from '../utils/friendsBluesky.js'
+import { loadPublicTrackerNames } from '../services/friendsService.js'
+import { LIST_MAX, blueskyHere, blueskySuggestions } from '../utils/friendsBluesky.js'
 import { graphSettings } from '../utils/bskyGraph.js'
 
-/** Bluesky follows looked at, at most (getFollows pages of 100). */
-const MAX_FOLLOWS = 200
-/** Of those, how many are asked about in the AppView (the newest follows first). */
-const MAX_ASKED = 100
+/** How old a reading of the lists Friends takes: it is opened often and only suggests. */
+const KEEP_MS = 30 * 60 * 1000
 
-const cache = new Map() // viewer DID → { follows, byDid }
-const inflight = new Map()
-
-function read(viewer, skip) {
-  if (cache.has(viewer)) return Promise.resolve(cache.get(viewer))
-  if (inflight.has(viewer)) return inflight.get(viewer)
-  const p = (async () => {
-    const { follows, answered } = await loadBskyFollows(viewer, { max: MAX_FOLLOWS })
-    const asked = follows.filter((f) => f.did !== viewer && !skip.has(f.did)).slice(0, MAX_ASKED)
-    const { byDid, answered: av } = await loadPublicTrackerNames(asked.map((f) => f.did))
-    const res = { follows, byDid }
-    // A read that didn't come back is asked again on the next visit.
-    if (answered && av) cache.set(viewer, res)
-    return res
-  })()
-    .catch(() => ({ follows: [], byDid: new Map() }))
-    .finally(() => inflight.delete(viewer))
-  inflight.set(viewer, p)
-  return p
-}
+const NO_LINES = new Map()
+const lines = new Map() // viewer DID → { key, byDid }: their public trackers, once a session
 
 export function useFriendsBluesky({ enabled = true } = {}) {
   const { session } = useAuth()
   const viewer = session?.did || null
-  const { graph, preferences } = useTrackers()
+  const { graph, preferences, bsky } = useTrackers()
   const blocked = useChallengeBlocks(enabled ? viewer : null)
-  const followingKey = [...graph.follows].sort().join(' ')
   // "Whom you don't follow here yet" holds only once the store has read your follows.
   const own = useOwnRecords()
-  // With your Bluesky follows counted here (D-36) there is nobody left to offer.
-  const counted = graphSettings(preferences?.value).follows
-  const on = !!(enabled && viewer && supabase && own === 'known' && !counted)
-  const [state, setState] = useState(() => (on && cache.has(viewer) ? { ...cache.get(viewer), ready: true } : { follows: [], byDid: new Map(), ready: !on }))
+  const settings = graphSettings(preferences?.value)
+  const counted = settings.follows
+  const ready = !!(enabled && viewer && own === 'known')
+  // Counted here, the store reads the lists; else this page does, and goes on
+  // doing so through a Follow all (what it read is what the store is handed).
+  const asking = useRef(false)
+  if (ready && !counted) asking.current = true
+  const g = useBskyGraph(ready && asking.current, { keep: KEEP_MS })
+  const mine = g.status === 'found' || g.status === 'none' ? g.read : null
+  const read = mine || (counted ? bsky : null)
 
+  const shown = useRef(new Set())
+  const offer = useMemo(() => {
+    if (!ready) return null
+    const following = new Set(graph.allFollows)
+    for (const d of shown.current) following.delete(d)
+    const o = blueskyHere({ read, settings: { follows: counted }, following, blocked, viewerDid: viewer })
+    if (o) for (const d of o.dids) shown.current.add(d)
+    return o
+    // `graph.key` moves when who you follow does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, read, counted, graph.key, blocked, viewer])
+
+  // Their names and faces, and what they track, for as many as the sheet lists.
+  const listed = useMemo(() => (offer ? offer.dids.slice(0, LIST_MAX) : []), [offer])
+  const rows = useProfiles(listed)
+  const key = listed.join(' ')
+  const [byDid, setByDid] = useState(() => (viewer && lines.get(viewer)?.key === key ? lines.get(viewer).byDid : NO_LINES))
   useEffect(() => {
-    if (!on) {
-      setState({ follows: [], byDid: new Map(), ready: true })
+    if (!viewer || !key) return undefined
+    const had = lines.get(viewer)
+    if (had?.key === key) {
+      setByDid(had.byDid)
       return undefined
     }
     let alive = true
-    read(viewer, new Set(followingKey ? followingKey.split(' ') : [])).then((res) => alive && setState({ ...res, ready: true }))
+    loadPublicTrackerNames(key.split(' ')).then((res) => {
+      // A read that didn't come back is asked again on the next visit.
+      if (res.answered) lines.set(viewer, { key, byDid: res.byDid })
+      if (alive) setByDid(res.byDid)
+    })
     return () => {
       alive = false
     }
-    // The follows at the first read decide who is asked about; a follow
-    // made since only changes who is listed (below).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, viewer])
+  }, [viewer, key])
 
-  // Who was listed this visit stays listed (a fresh follow flips its button).
-  const shown = useRef(new Set())
   const people = useMemo(() => {
-    const following = new Set(followingKey ? followingKey.split(' ') : [])
-    for (const d of shown.current) following.delete(d)
-    const list = blueskySuggestions({ follows: state.follows, trackersByDid: state.byDid, viewerDid: viewer, following, blocked })
-    for (const p of list) shown.current.add(p.did)
-    return list
-  }, [state, viewer, followingKey, blocked])
+    const want = new Set(listed)
+    const known = new Map(rows.filter((r) => want.has(r.did)).map((r) => [r.did, r]))
+    // Nobody is listed before their name is: a row of blanks says nothing.
+    if (known.size < listed.length) return []
+    return blueskySuggestions({ follows: listed.map((d) => known.get(d)), trackersByDid: byDid, here: want, viewerDid: viewer, max: LIST_MAX })
+  }, [listed, rows, byDid, viewer])
 
-  return { people, ready: state.ready }
+  return { offer, people, read: mine }
 }
 
 export default useFriendsBluesky
