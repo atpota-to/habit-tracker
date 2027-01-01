@@ -1,5 +1,5 @@
 // First run's first step (docs/ios/port/11-screens-home-checkin.md §9.1;
-// `src/screens/onboarding/IdeasStep.jsx`; D0a, D-59): the ideas as chips, each
+// `src/screens/onboarding/IdeasStep.jsx`; D0a, D-60): the ideas as chips, each
 // saying under its name what it will be ("8 a day", "24 a year", "counts
 // itself"), a field for one that isn't there, and More ideas: the catalogue's
 // groups as a row of chips, one chosen at a time, whose ideas show under it;

@@ -1,4 +1,4 @@
-// The ideas catalogue (D-59): a goal for the year, each idea's note, first
+// The ideas catalogue (D-60): a goal for the year, each idea's note, first
 // run's chips and groups, New tracker's idea lines and the area templates,
 // against the web's own answers, written by
 // `ios/Tools/export-trackerkit-data.mjs` into `ideas.json`

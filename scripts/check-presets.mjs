@@ -1,4 +1,4 @@
-// The ideas catalogue and what an idea says of itself (D-59): a goal for the
+// The ideas catalogue and what an idea says of itself (D-60): a goal for the
 // year (src/utils/yearGoal.js), a preset's goal as a record stores it
 // (src/utils/presetGoal.js), the few words under a chip
 // (src/utils/presetNotes.js), the line where a tracker is set up and the

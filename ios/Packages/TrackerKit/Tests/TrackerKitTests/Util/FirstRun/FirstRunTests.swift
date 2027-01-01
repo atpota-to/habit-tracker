@@ -44,7 +44,7 @@ import Testing
     /// (`ideas.json`'s `seeded`: `seedItemsFor` on this evening), ids aside.
     /// A measured one stores the same base figures whoever makes it, with no
     /// unit pinned (D-25); only a goal for the year differs, a round figure in
-    /// the maker's own unit (D-59: Running's).
+    /// the maker's own unit (D-60: Running's).
     @Test(arguments: UnitSystem.allCases) func whatEachIdeaMakes(_ system: UnitSystem) {
         let seeded = IdeasCatalogueTests.fixture["seeded"]?.objectValue?[system == .metric ? "metric" : "imperial"]?.arrayValue ?? []
         let want = seeded.compactMap(\.objectValue)

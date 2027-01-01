@@ -1,4 +1,4 @@
-// A goal for the year (D-59; pure): how a preset's "24 a year" becomes a goal.
+// A goal for the year (D-60; pure): how a preset's "24 a year" becomes a goal.
 //
 // The goal engine has no yearly period (utils/metrics.js counts over a day, a
 // week or a month). A goal for the year is D-30's pace toward a goal: a total

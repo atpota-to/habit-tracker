@@ -35,7 +35,7 @@
  *       preset's shape (presetShape.js) and glyph (trackerGlyph.js);
  *       milestone ids (random editor-row ids) stripped.
  *   P/Tests/TrackerKitTests/Fixtures/ideas.json
- *       D-59: what a goal for the year comes to (src/utils/yearGoal.js), the
+ *       D-60: what a goal for the year comes to (src/utils/yearGoal.js), the
  *       yearly presets' built goals on four days, each idea's note
  *       (presetNotes.js), first run's chips and groups (firstRunIdeas.js),
  *       New tracker's idea lines and each kind's ideas (trackerForm.js), the
@@ -362,7 +362,7 @@ async function londonPart() {
   // ---- Fixtures/first-run.json (D-45, and a private space on its last step)
   out[`${FIXTURES}/first-run.json`] = await firstRunPicks()
 
-  // ---- Fixtures/ideas.json (D-59: the catalogue's goals for the year, and its words)
+  // ---- Fixtures/ideas.json (D-60: the catalogue's goals for the year, and its words)
   out[`${FIXTURES}/ideas.json`] = await ideasCatalogue()
 
   // ---- Fixtures/landing-features.json (web P7.7: the landing under its board)
@@ -678,7 +678,7 @@ async function splash() {
 }
 
 /**
- * Fixtures/ideas.json (D-59): the ideas catalogue by the web's own code, for
+ * Fixtures/ideas.json (D-60): the ideas catalogue by the web's own code, for
  * IdeasCatalogueTests: an oracle, each row the JS's own answer. What a goal
  * for the year comes to on a run of days (yearGoal.js), every yearly preset's
  * built goal on four of them in both systems (trackerDraft.js#presetFields,
@@ -1898,7 +1898,7 @@ const FIXTURE_NOTES = {
   'tracker-marks.json': 'D-37: the emoji a tracker wears, by the web\'s own code: GLYPH_EMOJI, SPORT_EMOJI and TROPHY_EMOJI, emojiOf over what an icon field may hold, glyphNameFor and emojiFor over a grid of substrate by input method by card kind and over a list of trackers (every preset, check-tracker-models\' sixteen, names, workouts, Books and Films, connected ones), emojiForWords and suggestEmojis, New tracker\'s emoji blocker and the emoji a template brings (pickKind, pickSport), every first-run idea\'s emoji (seedItemsFor), a challenge row\'s (challengeEmoji), and the two pickers\' words (src/utils/pickers.js: the search\'s note, the group an emoji is in, the heading, the seven, a colour drawn a shade off).',
   'landing-features.json': 'The landing\'s words under its board: the headline\'s second line, What else it does (three cards with their sample rows, four shorter items; src/utils/landingFeatures.js) and How your data works\' three words (read out of src/screens/landing/DataLevels.jsx), for LandingFeatures, LandingNote and DataLevel.',
   'splash.json': 'The mark\'s drawing (src/ui/brandMark.js: the tile\'s corner, the sheets and their turns, the cells, the shadow, where the stack is set) and the splash\'s motion as src/ui/splash.css declares it (its times, its spring, each animation\'s keyframes), for SplashMark and SplashMotion.',
-  'ideas.json': 'D-59: the ideas catalogue by the web\'s own code: what a goal for the year comes to on a run of days (src/utils/yearGoal.js: the plan, its stamps, a figure\'s share, roundFigure), every yearly preset\'s built goal on four days in both systems (trackerDraft.js#presetFields), each idea\'s note for its chip (presetNotes.js), first run\'s chips and groups (firstRunIdeas.js) and what it makes of each chip (firstRun.js#seedItemsFor), an idea\'s line and each kind\'s ideas in New tracker (trackerForm.js#ideaLine, ideasForKind, kindIdeasTitle), and the area templates with what each ticks and the areas first run makes (areaTemplates.js, areas.js). Europe/London, words in en-US.',
+  'ideas.json': 'D-60: the ideas catalogue by the web\'s own code: what a goal for the year comes to on a run of days (src/utils/yearGoal.js: the plan, its stamps, a figure\'s share, roundFigure), every yearly preset\'s built goal on four days in both systems (trackerDraft.js#presetFields), each idea\'s note for its chip (presetNotes.js), first run\'s chips and groups (firstRunIdeas.js) and what it makes of each chip (firstRun.js#seedItemsFor), an idea\'s line and each kind\'s ideas in New tracker (trackerForm.js#ideaLine, ideasForKind, kindIdeasTitle), and the area templates with what each ticks and the areas first run makes (areaTemplates.js, areas.js). Europe/London, words in en-US.',
   'first-run.json': 'Trackers suggested from the account\'s other apps and a private space on first run\'s last step, by the web\'s own code: what appSuggestions.js reads, suggests, folds away, words and fills in over made-up reads (check-app-suggestions\' moment, 31 December 2026 in London), which tracker already counts one, the idea index with the suggestions first, and firstRun.js\'s planCheckins, joinSentence, checkinsLine, libraryLockLine, whoChoices, visibilityFor and seedItemsFor with picks kept in a space.',
   'terms.json': 'D-40 and D-41: the terms step and the email rows, by the web\'s own code (src/utils/terms.js, src/utils/youSettings.js): the version and date of src/constants/legal.js, when the terms are due, every sentence of the step for each account and server, and the two sheets\' words.',
   'trackers-grouping.json': 'D-53: how Trackers is grouped until you choose, by the web\'s own code (src/utils/boardGroups.js): DEFAULT_GROUP, GROUP_CHOICES in the select\'s order with both sets of words, groupFrom over what an address\'s `group` may say, and groupQuery for each grouping.',

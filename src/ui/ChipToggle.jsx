@@ -12,7 +12,7 @@
 //
 // ChipToggle props: pressed, onChange(nextPressed), sub (a second line under
 // the label saying what the chip stands for, "8 a day", "counts itself": the
-// chip is then two lines high, D-59), note (smaller words after the label on
+// chip is then two lines high, D-60), note (smaller words after the label on
 // its line), disabled; others go to the <button>.
 // ChipToggleGroup props: options [{ value, label, sub?, note? }], value (array
 // of values), onChange(array), label (aria-label) or labelledBy.

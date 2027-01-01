@@ -2,7 +2,7 @@
 // ideas as chips you can press (several), anything else typed under them,
 // and "More ideas": the catalogue's groups (constants/onboardingPresets.js
 // through utils/firstRunIdeas.js) as a row of chips, one chosen at a time,
-// whose ideas show under it (D-59). Each idea's chip says under its name
+// whose ideas show under it (D-60). Each idea's chip says under its name
 // what it will be ("8 a day", "24 a year", "a clock", "counts itself":
 // utils/presetNotes.js), and a group's chip how many of its ideas are
 // picked. On a replay, what the account already tracks shows pressed-off

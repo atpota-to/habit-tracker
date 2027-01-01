@@ -229,7 +229,7 @@ group('ideas search', () => {
   ok(d.visibility === undefined, 'an idea leaves visibility to the account default')
   // New tracker's typed ideas search SEARCH_PRESETS: no workout template and
   // no Cycling area's own. The catalogue's own workouts (Running, Cycling:
-  // D-59's fit- ideas, each with a goal) are found as any idea is.
+  // D-60's fit- ideas, each with a goal) are found as any idea is.
   ok(Object.isFrozen(SEARCH_PRESETS) && !SEARCH_PRESETS.some((p) => p.id.startsWith('workout-') || p.id === 'cycling-maintenance'), 'SEARCH_PRESETS: frozen, no workout and no bike maintenance')
   ok(SEARCH_PRESETS.length === Object.keys(PRESETS).length - 7, `…and every other preset (${SEARCH_PRESETS.length} of ${Object.keys(PRESETS).length})`)
   const typed = (q) => F.searchIdeas(q, SEARCH_PRESETS).map((p) => p.name).join(', ')

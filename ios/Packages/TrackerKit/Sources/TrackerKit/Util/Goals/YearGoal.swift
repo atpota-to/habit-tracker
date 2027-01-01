@@ -1,4 +1,4 @@
-// A goal for the year (D-59; docs/ios/port/05-utils-trackers.md §2.33.0;
+// A goal for the year (D-60; docs/ios/port/05-utils-trackers.md §2.33.0;
 // `src/utils/yearGoal.js`; vectors `Fixtures/ideas.json`): how a preset's
 // "24 a year" becomes a goal.
 //

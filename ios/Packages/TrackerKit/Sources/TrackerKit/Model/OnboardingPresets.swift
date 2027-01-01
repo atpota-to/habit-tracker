@@ -1,5 +1,5 @@
 // The ideas catalogue (docs/ios/port/05-utils-trackers.md §2.33, §3.3;
-// `src/constants/onboardingPresets.js`; D-59): 159 ready trackers, the 23
+// `src/constants/onboardingPresets.js`; D-60): 159 ready trackers, the 23
 // groups first run and New area offer them by, and the starter five. Read from
 // `Resources/onboarding-presets.json`, which
 // `ios/Tools/export-trackerkit-data.mjs` writes from the web's module with
@@ -51,7 +51,7 @@ public struct Persona: Sendable, Hashable, Identifiable {
     public let emoji: String
     public let blurb: String
     /// How many of `presetIds`, from the first, its area template ticks to
-    /// begin with (D-59); nil for all of them.
+    /// begin with (D-60); nil for all of them.
     public let starter: Int?
     public let presetIds: [String]
 

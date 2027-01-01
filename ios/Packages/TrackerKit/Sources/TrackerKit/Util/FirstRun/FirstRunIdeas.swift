@@ -1,6 +1,6 @@
 // First run's ideas (docs/ios/port/05-utils-trackers.md §2.28, §2.33.0, §3.3;
 // `src/utils/firstRunIdeas.js`; vectors §5.13.1 and `Fixtures/ideas.json`;
-// D-59). Two layers, both made of the catalogue's presets:
+// D-60). Two layers, both made of the catalogue's presets:
 //
 //   ideas         the fifteen chips the step opens on: everyday things anyone
 //                 tracks, one of nearly every kind of tracker between them.

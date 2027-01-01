@@ -113,7 +113,7 @@ public extension Areas {
     }
 
     /// `templateDraft(template, { trackers, starts })`: a template's checklist
-    /// in its order. Its first `starter` rows are checked (D-59: a few to begin
+    /// in its order. Its first `starter` rows are checked (D-60: a few to begin
     /// with), and so is a tracker you already have, which joins the area
     /// instead of a second one being made, its row saying so. A preset the
     /// catalogue doesn't hold is left out. `starts`: the account's default,

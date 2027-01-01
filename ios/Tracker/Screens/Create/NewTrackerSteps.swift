@@ -76,7 +76,7 @@ private struct IdeaRow: View {
     }
 }
 
-/// The ideas of the kind picked (D-59), under the kinds: each with the goal it
+/// The ideas of the kind picked (D-60), under the kinds: each with the goal it
 /// starts with, or with none what it is for. The first few, then the rest
 /// behind one button; another kind starts from the first few again.
 private struct KindIdeas: View {

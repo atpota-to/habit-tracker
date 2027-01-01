@@ -376,7 +376,7 @@ const PRESET_GLYPHS = {
   mood: 'gen-mood idea:mood',
   meditate: 'gen-meditate idea:meditation',
   // A workout wears its sport's glyph (SPORT_GLYPH, after the name): Rowing's 🚣 and its name pick none.
-  // The fit- ones are workouts too (D-59), and a walk is a walk whoever takes it.
+  // The fit- ones are workouts too (D-60), and a walk is a walk whoever takes it.
   run: 'gen-steps idea:steps athlete-run fit-run fit-ride fit-swim fit-walk fit-hike pets-walk idea:running workout-run workout-ride workout-swim workout-walk workout-hike workout-row',
   yesNo:
     'health-medication health-vitamins health-floss mind-outside writer-daily artist-photo musician-practice learn-language engineer-ship work-inbox money-nospend home-tidy parent-dinner social-call farmer-chores cook-home cook-prep games-puzzle less-phone',

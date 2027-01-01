@@ -15,7 +15,7 @@
 // the six as tiles, words only), so there are still four steps; choosing
 // one seeds the sport's template (trackerForm.pickSport).
 //
-// Ideas (D-59): the catalogue's ready-made trackers
+// Ideas (D-60): the catalogue's ready-made trackers
 // (constants/onboardingPresets.js). A typed word finds any of them, and the
 // kind picked lists its own under the kinds (`KindIdeas`: five, then the
 // rest behind a button; none for a workout, Books or Films, which ask their
@@ -124,7 +124,7 @@ function IdeaRow({ preset, line, now, onIdea }) {
 }
 
 /**
- * The ideas of the kind picked (D-59), under the kinds: each with the goal
+ * The ideas of the kind picked (D-60), under the kinds: each with the goal
  * it starts with, or with none what it is for. The first few, then the rest
  * behind one button; another kind starts from the first few again.
  */

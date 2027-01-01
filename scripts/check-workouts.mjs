@@ -436,13 +436,13 @@ group('the Running and Cycling areas: their members', () => {
   eq(cycling.presetIds.map((id) => PRESETS[id].name), ['Cycling', 'Resting heart rate', 'Sleep', 'Bike maintenance'], 'Cycling: the workout, resting heart rate, sleep, bike maintenance')
   eq([running.persona, cycling.persona], [null, null], 'from no persona')
   eq(AREA_TEMPLATES.slice(-2).map((t) => t.id), ['running', 'cycling'], 'after the persona templates')
-  eq(PERSONAS.find((p) => p.id === 'athlete').presetIds, ['fit-run', 'athlete-strength', 'athlete-timer', 'gen-steps', 'fit-ride', 'fit-swim', 'fit-walk', 'athlete-workout', 'fit-stretch', 'athlete-race'], 'first run’s Fitness: its four sports are workouts (D-59), never the templates')
+  eq(PERSONAS.find((p) => p.id === 'athlete').presetIds, ['fit-run', 'athlete-strength', 'athlete-timer', 'gen-steps', 'fit-ride', 'fit-swim', 'fit-walk', 'athlete-workout', 'fit-stretch', 'athlete-race'], 'first run’s Fitness: its four sports are workouts (D-60), never the templates')
 })
 
-// D-59: the ideas first run and New tracker offer for a sport are workouts
+// D-60: the ideas first run and New tracker offer for a sport are workouts
 // too, each with a goal, and with no heart rate column: first run has no
 // place to ask who sees one (D-35), and settings turn it on.
-group('the workout ideas: a sport, a goal, no heart rate (D-59)', () => {
+group('the workout ideas: a sport, a goal, no heart rate (D-60)', () => {
   const IDEAS = { 'fit-run': 'run', 'fit-ride': 'ride', 'fit-swim': 'swim', 'fit-walk': 'walk', 'fit-hike': 'hike', 'pets-walk': 'walk' }
   eq(Object.values(PRESETS).filter((p) => p.entryMode === 'workout' && !p.id.startsWith('workout-')).map((p) => p.id), Object.keys(IDEAS), 'six of them: five sports, and the dog’s walks')
   const now = new Date(2026, 9, 18, 20, 20)

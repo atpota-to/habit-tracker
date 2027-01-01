@@ -1,4 +1,4 @@
-// The catalogue of tracker ideas (D-59): ready-made trackers, grouped by
+// The catalogue of tracker ideas (D-60): ready-made trackers, grouped by
 // interest.
 //
 // First run offers a few of them as chips and the rest under "More ideas", a
@@ -26,7 +26,7 @@
 //   - game    → scorecard (roundFields[] + scoring)
 //   - project → milestones[]
 //
-// What a preset shows off is the point of it (D-59): the groups between them
+// What a preset shows off is the point of it (D-60): the groups between them
 // use every kind, a goal of every type, workouts, forms with totals, clocks
 // with categories, scorecards, trackers that count themselves and the two
 // that keep their records in another app.
@@ -69,7 +69,7 @@
 // and Cycling areas (constants/areaTemplates.js) use them, and ask who can
 // see the heart rate column a run, a ride and a row start with (D-35).
 //
-// The workouts among the ideas (`fit-run`, `fit-ride` …, D-59) are the same
+// The workouts among the ideas (`fit-run`, `fit-ride` …, D-60) are the same
 // trackers without a heart rate column, since first run has nowhere to ask
 // that question, and with a goal.
 
@@ -334,7 +334,7 @@ const num = (key, label, extra = {}) => ({ key, label, type: 'number', scale: 0,
 const pick = (key, label, vocabulary) => ({ key, label, type: 'choice', vocabulary })
 const stars = (key = 'rating', label = 'Rating') => ({ key, label, type: 'rating', min: 1, max: 5 })
 
-// A workout among the ideas (D-59): the sport's workout with the columns
+// A workout among the ideas (D-60): the sport's workout with the columns
 // named (never a heart rate: first run can't ask who sees it, D-35), its
 // default metrics, and a goal.
 const workoutIdea = (sport, keys, extra = {}) => ({

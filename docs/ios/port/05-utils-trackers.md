@@ -4968,7 +4968,7 @@ before). Swift: `EmojiSearch.emojiForWords(_:)`,
 2026-12-28: every tracker gained its `icon` and nothing else changed,
 except that first run's sample account no longer holds a
 `defaultVisibility` (D-35), which the fixture had kept. They were pressed
-again on 2027-01-01 for D-59 (2.33.0): first run's four runs pick the new
+again on 2027-01-01 for D-60 (2.33.0): first run's four runs pick the new
 chips (Running is a workout with a goal for the year, as the day of the run
 makes it), the yes or no run of New tracker is named Dishes (Vitamins is a
 health word now and would ask who can see it), and the searched Sleep is
@@ -8381,9 +8381,9 @@ Vectors in section 5.13.6.
 
 ### 2.33 `constants/onboardingPresets.js` (the full catalogue)
 
-#### 2.33.0 Since D-59 (2027-01-01): read this first
+#### 2.33.0 Since D-60 (2027-01-01): read this first
 
-The web rewrote the catalogue (web D-59, web plan Phase 33): 159 presets, 23
+The web rewrote the catalogue (web D-60, web plan Phase 34): 159 presets, 23
 personas each with a `starter`, and Essentials. Sections 2.33.1 to 2.33.4
 below describe the catalogue of before (77 presets, 15 personas). Their
 rules hold but where this section says otherwise; their lists of ids, names

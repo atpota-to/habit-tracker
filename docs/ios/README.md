@@ -3959,10 +3959,10 @@ What the research could not confirm without Xcode, and what the build found:
     card leaving the feed; I-155, how precise a measured tracker is; C-320, Trackers grouped by area; C-322 and I-156,
     full access without paying; I-157, Friends and Bluesky follows; I-158, challenges of nearly any kind; I-159, how a
     tile is drawn): C-323 and I-161.
-- 2027-01-01 (Linux cloud session, no Xcode), the ideas (web D-59, web plan Phase 33; C-323):
+- 2027-01-01 (Linux cloud session, no Xcode), the ideas (web D-60, web plan Phase 34; C-323):
   - The owner asked for the tracker ideas to be reworked on first run and in New tracker: more of them in more groups,
     showing what the app can do, many starting with a goal for the year, and a chip that says what it is. Built on the
-    web and carried here the same day. Every detail is a default the owner hasn't reviewed (web D-59).
+    web and carried here the same day. Every detail is a default the owner hasn't reviewed (web D-60).
   - The core, tested on Linux. New: `Util/Goals/YearGoal.swift` and `PresetGoal.swift` (a goal for the year, built on
     the day the tracker is made), `Util/FirstRun/PresetNotes.swift` (a chip's second line). Changed: the catalogue
     (`onboarding-presets.json`: 159 presets, 23 groups, each with a `starter`), `FirstRunIdeas` (the fifteen chips are

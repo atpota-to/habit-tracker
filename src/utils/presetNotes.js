@@ -1,4 +1,4 @@
-// What an idea will be, in a few words for its chip (D-59; pure).
+// What an idea will be, in a few words for its chip (D-60; pure).
 //
 // First run's chips are names: "Water", "Books", "Sleep". A name doesn't say
 // what pressing it makes: a count toward eight a day, a tracker kept in

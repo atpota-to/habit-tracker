@@ -324,7 +324,7 @@ group('readings and lines', () => {
 // ---- templates ------------------------------------------------------------------------------------------
 
 group('area templates: every persona, named for what it holds', () => {
-  // One per group of the ideas catalogue (D-59: 23 of them), in its order.
+  // One per group of the ideas catalogue (D-60: 23 of them), in its order.
   const NAMES = {
     athlete: 'Training', health: 'Health', mind: 'Mind', reader: 'Reading', cinephile: 'Film and TV', musiclover: 'Listening', writer: 'Writing',
     artist: 'Art', musician: 'Music', student: 'Study', engineer: 'Work', money: 'Money', home: 'Home', parent: 'Family', gardener: 'Garden',
@@ -337,7 +337,7 @@ group('area templates: every persona, named for what it holds', () => {
     eq(t.presetIds, getPreset && PERSONAS.find((p) => p.id === t.id).presetIds, `${t.id}: the persona's presets in its order`)
     eq(t.persona, t.id, `${t.id}: from its persona`)
     ok(t.presetIds.every((id) => PRESETS[id]), `${t.id}: every preset exists`)
-    // What its checklist starts ticked (D-59): the group's first few, never
+    // What its checklist starts ticked (D-60): the group's first few, never
     // the whole list of one that runs to ten, the free limit (D-43).
     eq(t.starter, PERSONAS.find((p) => p.id === t.id).starter, `${t.id}: the group's starter count`)
     ok(Number.isInteger(t.starter) && t.starter >= 2 && t.starter <= 4 && t.starter < t.presetIds.length, `${t.id}: two to four of its ${t.presetIds.length} start ticked (${t.starter})`)
@@ -426,7 +426,7 @@ group('a template’s checklist: a tracker you already have joins', () => {
   const rows = A.templateDraft(farm, { trackers: mine })
   eq(rows.map((r) => r.presetId), farm.presetIds, "the template's order")
   eq(farm.presetIds, ['farmer-chores', 'farmer-rain', 'farmer-harvest', 'farmer-eggs', 'farmer-notes', 'farmer-planting'], 'the fixture names the presets (a guard), 0')
-  // D-59: the first three (its starter set) start ticked, and the one you
+  // D-60: the first three (its starter set) start ticked, and the one you
   // already have, which only joins.
   eq(rows.map((r) => r.checked), [true, true, true, true, false, false], 'its starter rows start ticked, and a tracker you have')
   eq(A.templateDraft(farm).map((r) => r.checked), [true, true, true, false, false, false], 'with none of your own: the starter rows alone')
@@ -467,7 +467,7 @@ group('a template’s checklist: a tracker you already have joins', () => {
 // ---- first run ------------------------------------------------------------------------------------------------
 
 group('first run: the presets the chips stand for', () => {
-  // Every chip is a catalogue preset under the chip's own name (D-59).
+  // Every chip is a catalogue preset under the chip's own name (D-60).
   for (const idea of IDEAS) eq(A.presetIdOfIdea(idea), idea.preset.id, `${idea.id} stands for its preset`)
   eq(IDEAS.map((i) => A.presetIdOfIdea(i.id)), IDEAS.map((i) => i.presetId), 'by its id alone too')
   eq(A.presetIdOfIdea('idea:mood'), 'gen-mood', 'Mood stands for gen-mood')

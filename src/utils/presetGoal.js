@@ -14,7 +14,7 @@
 //   { type: 'reach', aggregation?, targetValue, period?, scope?, basis?, key?, direction? }
 //        an average, a total over a week or a month, a total in all
 //   { type: 'reach', perYear, fromStart?, basis?, key? }
-//        a total for the year (D-59): utils/yearGoal.js says how much of it
+//        a total for the year (D-60): utils/yearGoal.js says how much of it
 //        is asked for by 31 December. `fromStart` counts only from the day
 //        it is made, for a tracker that can hold older days (one that counts
 //        another app's records)

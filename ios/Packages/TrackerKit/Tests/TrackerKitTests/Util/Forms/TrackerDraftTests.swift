@@ -325,7 +325,7 @@ import Testing
         }
     }
 
-    /// A goal for the year is a plan from today to 31 December (D-59; section
+    /// A goal for the year is a plan from today to 31 December (D-60; section
     /// 5.13.7): the share of the year's figure the rest of the year asks for,
     /// its start and its finish the local day's, at noon UTC. In December it
     /// is the whole figure by the end of next year.
@@ -452,7 +452,7 @@ import Testing
     }
 
     /// Quick picks on a measured amount (none in the catalogue now: the Running
-    /// idea is a workout, D-59): the names stay as written, the figures read
+    /// idea is a workout, D-60): the names stay as written, the figures read
     /// in the owner's unit and store in metres.
     @Test func anIdeasPicks() throws {
         let raw = FormsFixture.object(#"{"id":"x-km","substrate":"number","inputMethod":"value","name":"Running","dimension":"distance","unit":"km","presets":[{"id":"easy","label":"5 km","value":5,"op":"set"},{"id":"long","label":"10 km","value":10,"op":"set"}]}"#)

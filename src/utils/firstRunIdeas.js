@@ -1,5 +1,5 @@
 // First run's ideas (pure; plan P6.2, artboard D0a; the catalogue behind them
-// D-59): what a new person can pick to start tracking, in plain words.
+// D-60): what a new person can pick to start tracking, in plain words.
 //
 // Two layers, both made of the catalogue's presets
 // (constants/onboardingPresets.js):

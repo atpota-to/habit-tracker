@@ -544,7 +544,7 @@ artboard.
   it has a second line under its name, smaller and dimmer, saying what the
   idea is ("500 km a year", "counts itself"); the chip is then 48px high
   (44px on one line), and one beside it with no second line is as tall
-  (D-59, §10.67).
+  (D-60, §10.68).
 
 **Fields**
 - `Field`: label above (13px, 700, `--dim`), 52px input, 16px radius. Focused
@@ -2123,7 +2123,7 @@ Just you).
     "Kept in · Bookhive", "Counts · Books you finish", and Count the books
     you’ve already finished while it hasn't been done. The kind, the app
     and what it counts never change.
-- **Ideas** (D-59, P33; first run's chips are D0a, the rest not drawn). The
+- **Ideas** (D-60, P34; first run's chips are D0a, the rest not drawn). The
   catalogue is `constants/onboardingPresets.js`: 159 ideas in 23 groups, each
   a whole tracker (its kind, unit, question, emoji and goal).
   - **A goal for the year.** An idea whose goal is "so much a year" is made
@@ -4840,7 +4840,7 @@ accessibility, product and privacy, a first-time user) led to:
       those pages another place is a Back away, where it was one tap. Pages
       under You (Settings, Notifications, Check-ins, Achievements) and an
       area's page keep the tab bar: the page they are opened from has it.
-67. **The ideas** (§6 "Ideas"; D-59, every detail a default the owner hasn't
+68. **The ideas** (§6 "Ideas"; D-60, every detail a default the owner hasn't
     reviewed). D0a draws first run's chips on one line and More ideas as one
     fold holding every group; New tracker's first step is not drawn with
     ideas at all.
@@ -4857,7 +4857,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **The words are in the viewer's units and locale**, so a chip reads
       "310 mi a year" to someone on miles. The chip says the year's rate
       all year; only the last step says today's real target.
-    - What it leaves open is D-59's own list: which ideas and figures, a
+    - What it leaves open is D-60's own list: which ideas and figures, a
       goal of "1 outings", and whether a chip should say the rate or the
       target.
     - **In the iOS app** the same (iOS spec 00, C-323): written on Linux,

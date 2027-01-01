@@ -422,7 +422,7 @@ An emoji drawn as a picture at a size, in the platform's emoji face (`--font-emo
 - Accessibility: `aria-hidden` (the row, heading or button around it carries the words) unless `spoken`, for a picker's cell whose button has no other words.
 
 #### ChipToggle, ChipToggleGroup (`ChipToggle.jsx`)
-Multi-select idea chips. Artboard: D0a; the second line is D-59's, with no artboard.
+Multi-select idea chips. Artboard: D0a; the second line is D-60's, with no artboard.
 - Props: `ChipToggle: forwardRef({ pressed = false, onChange(next), onClick, sub, note, className, children, type = 'button', ...rest })`; `ChipToggleGroup({ options: [{ value, label, sub?, note?, disabled? }], value: any[], onChange(array), label, labelledBy, className })`. `sub` is a second line under the label saying what the chip stands for ("8 a day", "counts itself"); `note` is smaller words after the label on its own line.
 - States: off, pressed (2px ink ring, 800 weight and a check, never colour alone), disabled. With `sub` the chip is two lines, 48px high; one in the same row without it is as tall.
 - Accessibility: buttons with `aria-pressed` in a labelled `role="group"`; Tab moves between them.

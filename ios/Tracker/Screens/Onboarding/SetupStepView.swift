@@ -85,7 +85,7 @@ struct SetupStepView: View {
     }
 }
 
-/// One pick, what it is about to be (D-59: its kind and its goal), and who can
+/// One pick, what it is about to be (D-60: its kind and its goal), and who can
 /// see it.
 private struct WhoRow: View {
     let idea: FirstRunIdea

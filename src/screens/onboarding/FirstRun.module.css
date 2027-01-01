@@ -220,7 +220,7 @@
   margin-right: -10px;
 }
 
-/* "More ideas" (D-59): a heading, the groups as chips, the chosen group's
+/* "More ideas" (D-60): a heading, the groups as chips, the chosen group's
    ideas. */
 .more {
   margin-top: var(--s-2);
@@ -444,7 +444,7 @@
   overflow-wrap: anywhere;
 }
 
-/* What the pick will be (D-59): its kind and its goal. */
+/* What the pick will be (D-60): its kind and its goal. */
 .whoLine {
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);

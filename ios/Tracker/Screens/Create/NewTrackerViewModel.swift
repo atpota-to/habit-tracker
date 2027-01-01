@@ -158,7 +158,7 @@ import TrackerKit
 
     var search: IdeaSearch { IdeaSearch(query, presets: OnboardingPresets.searchPresets) }
 
-    /// An idea's row and what it starts (D-59). Its words are its kind and the
+    /// An idea's row and what it starts (D-60). Its words are its kind and the
     /// goal it starts with ("A count · 8 times a day"); under a heading that
     /// names the kind (`underKind`), the goal alone, or with none what the idea
     /// is for.

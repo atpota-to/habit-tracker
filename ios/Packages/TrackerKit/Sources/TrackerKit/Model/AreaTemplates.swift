@@ -18,7 +18,7 @@ public struct AreaTemplate: Sendable, Hashable, Identifiable {
     /// The catalogue's ids, in the area's member order.
     public let presetIds: [String]
     /// How many of `presetIds`, from the first, New area ticks to begin with
-    /// (D-59): a group holds up to ten ideas, which is every tracker an account
+    /// (D-60): a group holds up to ten ideas, which is every tracker an account
     /// may have without supporting the app (D-43), so a template starts with a
     /// few and offers the rest unticked.
     public let starter: Int

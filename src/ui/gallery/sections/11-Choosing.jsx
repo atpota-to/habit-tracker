@@ -384,7 +384,7 @@ function Ideas() {
   )
 }
 
-// First run's chips since D-59: what pressing one makes, under its name.
+// First run's chips since D-60: what pressing one makes, under its name.
 const IDEA_LINES = [
   ['running', 'Running', '500 km a year'],
   ['water', 'Water', '8 a day'],
@@ -572,7 +572,7 @@ export function Section() {
         <Ideas />
       </Demo>
 
-      <Demo title="Ideas with a second line" note="ChipToggle's sub: what the chip stands for, under its name (D-59). One with nothing to add stays one line, as tall as the rest.">
+      <Demo title="Ideas with a second line" note="ChipToggle's sub: what the chip stands for, under its name (D-60). One with nothing to add stays one line, as tall as the rest.">
         <IdeaLines />
       </Demo>
 

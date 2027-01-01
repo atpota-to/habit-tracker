@@ -31,7 +31,7 @@ import Testing
 
     // MARK: The checklist
 
-    /// Its starter rows start ticked (D-59: the farm's first three), and the
+    /// Its starter rows start ticked (D-60: the farm's first three), and the
     /// one you already have, which only joins.
     @Test func aTrackerYouHaveJoins() {
         let draft = Areas.templateDraft(id: "farmer", trackers: Self.mine)
@@ -121,7 +121,7 @@ import Testing
         ]
         #expect(items[1].fields == rain.merging(["unitOverride": "mm"]) { $1 })
         #expect(seeds(farm, .imperial)[1].fields == rain)
-        // A goal for the year (D-59): on 3 November, the share of 500 kg the
+        // A goal for the year (D-60): on 3 November, the share of 500 kg the
         // rest of the year asks for, a round figure in the maker's own unit.
         func yield(_ target: Int) -> JSONObject {
             [
@@ -200,7 +200,7 @@ import Testing
 
     // MARK: First run
 
-    /// Every chip is a catalogue preset under the chip's own name (D-59).
+    /// Every chip is a catalogue preset under the chip's own name (D-60).
     @Test func whatTheChipsStandFor() {
         let chips = [
             "idea:running": "fit-run", "idea:water": "gen-water", "idea:mood": "gen-mood", "idea:books": "reader-books",

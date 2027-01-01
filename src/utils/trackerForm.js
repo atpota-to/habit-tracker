@@ -1397,7 +1397,7 @@ export function ideaWords(preset) {
 }
 
 /**
- * What an idea will be, in a line (D-59): its kind and its goal, "A count ·
+ * What an idea will be, in a line (D-60): its kind and its goal, "A count ·
  * 8 times a day", "A workout · 500 km in all by 31 Dec", "Kept in Bookhive ·
  * 24 books from 1 Jan to 31 Dec" (Books and Films say where they are kept:
  * their records are public there whatever else is picked). With no goal it
@@ -1440,7 +1440,7 @@ const KINDS_WITHOUT_IDEAS = new Set(['workout', ...LIBRARY_IDS])
 export const IDEAS_SHOWN = 5
 
 /**
- * The catalogue's ideas of a kind (D-59), for New tracker to list under the
+ * The catalogue's ideas of a kind (D-60), for New tracker to list under the
  * kind picked: `presets` (`onboardingPresets.SEARCH_PRESETS`) of that kind,
  * in the catalogue's order, each name once. [] for a kind that lists none
  * (a workout, Books, Films) or an unknown one.

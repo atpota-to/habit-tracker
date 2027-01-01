@@ -41,9 +41,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-59, all
+- `docs/design/decisions.md`: product decisions D-1 to D-60, all
   decided but D-43's group size (D-36's, D-43's, D-45's, D-47's, D-48's,
-  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's and D-59's numbered details are defaults). Ask the owner rather than guessing
+  D-49's, D-51's, D-52's, D-53's, D-54's, D-55's, D-56's, D-57's, D-58's and D-60's numbered details are defaults). Ask the owner rather than guessing
   an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -346,7 +346,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-account-deletion` (Delete account: every collection, storage key and
   space type in the lists a deletion goes by, its words, and whole runs
   against a fake host stopped at every step), `check-health-data` (which
-  trackers are about health, D-35), `check-presets` (the ideas, D-59: a goal
+  trackers are about health, D-35), `check-presets` (the ideas, D-60: a goal
   for the year on a run of days, `utils/yearGoal.js` and `presetGoal.js`,
   every preset built on two days in both unit systems, a chip's second line,
   `utils/presetNotes.js`, the line under a pick and a kind's ideas,
@@ -1188,7 +1188,7 @@ keep and for Anisota's members: under "Supporters", below; live since
 2027-01-01.
 Phase 32 is how a tracker's tile on the board is drawn (P32.1, P32.2, D-58), on the
 web only: Trackers, below.
-Phase 33 is the ideas (P33.1 to P33.4, D-59): a bigger catalogue, goals for
+Phase 34 is the ideas (P34.1 to P34.4, D-60): a bigger catalogue, goals for
 the year and a chip that says what it is, in both apps, the iOS one written
 on Linux: "The ideas", below.
 The iOS app is built too: "The iOS app", below.
@@ -1328,8 +1328,8 @@ made on the list grouped by area (`FolderTools.jsx`, `NewArea.jsx`), a
 folder's permalink is its area's page, and a tracker's settings and New tracker
 choose its areas.
 
-**The ideas** (P33.1 to P33.4, D-59; first run's chips are D0a, the rest has
-no artboard: spec §6 "Ideas", §10.67; in the iOS app too, iOS spec 00's
+**The ideas** (P34.1 to P34.4, D-60; first run's chips are D0a, the rest has
+no artboard: spec §6 "Ideas", §10.68; in the iOS app too, iOS spec 00's
 C-323, its screens only parsed). The tracker ideas first run and New tracker
 offer are one catalogue, `constants/onboardingPresets.js`: 159 presets in 23
 groups (`PERSONAS`, Fitness to Cutting back, each with the `starter` few an
@@ -1845,7 +1845,7 @@ refused one decides it as a row's: `partDecision`), and enqueue refuses a folder
 personal space. XP counts folders, never a part. Nothing server side: the
 consumer, SQL, AppView and MCP only ever see the folder. Templates:
 `constants/areaTemplates.js` (`AREA_TEMPLATES`, one per first-run persona but
-Essentials, 23 since D-59, named for what it holds, Training to Cutting back,
+Essentials, 23 since D-60, named for what it holds, Training to Cutting back,
 its checklist opening with the group's `starter` ticked, then its `EXTRA`
 list, `persona: null`, so first run never makes them: Running, the Running
 workout with Resting heart rate, Sleep and Race training plan, and Cycling,

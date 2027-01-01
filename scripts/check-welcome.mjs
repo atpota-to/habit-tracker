@@ -392,7 +392,7 @@ group('landing play · each press logs, adds up, and comes back', () => {
 /* ---- D0a's ideas ------------------------------------------------------ */
 
 group('ideas · D0a in its order, each a tracker', () => {
-  eq(I.IDEAS.map((i) => i.label), ['Running', 'Water', 'Mood', 'Books', 'Sleep', 'Meditation', 'Strength training', 'Steps', 'Weight', 'Journal', 'Reading', 'Films', 'Guitar practice', 'Coffee', 'Bluesky posts'], 'the chips, in order (D-59)')
+  eq(I.IDEAS.map((i) => i.label), ['Running', 'Water', 'Mood', 'Books', 'Sleep', 'Meditation', 'Strength training', 'Steps', 'Weight', 'Journal', 'Reading', 'Films', 'Guitar practice', 'Coffee', 'Bluesky posts'], 'the chips, in order (D-60)')
   ok(I.IDEAS.every((i) => i.id === `idea:${i.key}` && i.preset?.substrate), 'every idea has an id and a preset')
   // Each is a catalogue preset under the chip's own name, emoji and colour.
   ok(I.IDEAS.every((i) => PRESETS[i.presetId] && i.preset.substrate === PRESETS[i.presetId].substrate && i.preset.name === i.label), 'each stands for a catalogue preset, under its own name')
@@ -651,7 +651,7 @@ group('plan · seed items through the New tracker producer', () => {
   ok(get('idea:running').visibility === 'public' && get('idea:mood').visibility === 'unlisted', 'the chosen visibility is written')
   ok(get('idea:water').visibility === undefined, 'no choice leaves it to createTracker (the account default)')
   {
-    // Running is a workout (D-59): no question of its own, no heart rate,
+    // Running is a workout (D-60): no question of its own, no heart rate,
     // and a goal for the year on its distance. 18 October: 75 of 365 days
     // are left, 500 km × 75/365 = 102.7, so 100 km by 31 December.
     const run = get('idea:running')

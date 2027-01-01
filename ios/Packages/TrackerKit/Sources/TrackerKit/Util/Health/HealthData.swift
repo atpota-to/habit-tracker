@@ -12,7 +12,7 @@
 // - one logged by hand whose name says weight, sleep, mood, therapy, heart
 //   rate, blood pressure, cycle, symptoms, medication, vitamins, alcohol or
 //   smoking, or whose unit is bpm or mmHg (therapy, vitamins and smoking
-//   since D-59, whose ideas name them)
+//   since D-60, whose ideas name them)
 // - a workout's heart rate columns (`isHeartKey`), whatever the workout's own
 //   answer
 //

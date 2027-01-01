@@ -2447,7 +2447,7 @@ record. The push to `main` publishes the lexicons.
 
 ---
 
-## D-59 · The ideas: a bigger catalogue, goals for the year, and a chip that says what it is
+## D-60 · The ideas: a bigger catalogue, goals for the year, and a chip that says what it is
 
 **Question.** The owner asked (2027-01-01) for the tracker ideas to be
 reworked: the chips on first run and the ideas New tracker offers under each
@@ -2539,7 +2539,7 @@ confirmed.
 - Whether a chip's second line should say the year's rate or today's real
   target. It says the rate so that the chips read the same all year.
 - The artboard D0a draws one-line chips and a single More ideas fold; the
-  spec's §10.67 records the departure.
+  spec's §10.68 records the departure.
 
 **What was checked.** The web: `check-presets` (new: the year plan, the
 rounding, every idea built on two days in both unit systems, the notes, the
@@ -2549,4 +2549,4 @@ iOS app carries it (iOS spec 00, C-323): its core is held to the web by a
 fixture the web's code writes and passes its tests on Linux; its screens
 were written on Linux and only parsed, never built or seen.
 
-Built as P33.1 to P33.4; spec §6 "Ideas", §10.67.
+Built as P34.1 to P34.4; spec §6 "Ideas", §10.68.

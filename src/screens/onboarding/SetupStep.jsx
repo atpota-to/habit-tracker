@@ -31,7 +31,7 @@
 // those past days become entries seen as the tracker is, so it is said where
 // that is chosen.
 //
-// Each pick says under its name what it is about to be (D-59): its kind and
+// Each pick says under its name what it is about to be (D-60): its kind and
 // its goal as the tracker will hold it, "A count · 8 times a day", "A
 // workout · 500 km in all by 31 Dec" (a goal for the year is the share of it
 // the rest of the year asks for: utils/yearGoal.js), and for Books and Films

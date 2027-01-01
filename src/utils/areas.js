@@ -479,7 +479,7 @@ export function existingForPreset(preset, trackers) {
 /**
  * A template's checklist, in its order: `[{ presetId, name, substrate,
  * existing, checked, description }]`. The template's first `starter` rows
- * are checked (D-59: a few to begin with; all of them where it names no
+ * are checked (D-60: a few to begin with; all of them where it names no
  * starter), and so is a tracker you already have (existingForPreset), which
  * joins the area instead of a second one being made: `existing` is it, and
  * `description` says so ("You have Water: it joins the area."). A preset the

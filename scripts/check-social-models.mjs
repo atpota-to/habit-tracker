@@ -1070,7 +1070,7 @@ group('connection · the preview', () => {
 
 // What the legacy Onboarding.jsx#buildGroups made of each pick (compared
 // with it pick by pick until the swap): each chooser and how many presets it
-// suggests, in order. The counts are the catalogue's since D-59, each group
+// suggests, in order. The counts are the catalogue's since D-60, each group
 // less what an earlier chooser already suggested: Fitness's ten less Steps
 // (Essentials'), Health and body's ten less Sleep and Water, Mind's seven
 // less Mood and Meditation, Outdoors' six less Time outside (Mind's),

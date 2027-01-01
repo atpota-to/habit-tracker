@@ -214,7 +214,7 @@ extension TrackerForm {
     }
 
     /// `ideaLine(preset, { now, kind })`: what an idea will be, in a line
-    /// (D-59): its kind and its goal, "A count · 8 times a day", "A workout ·
+    /// (D-60): its kind and its goal, "A count · 8 times a day", "A workout ·
     /// 120 km in all by 31 Dec", "Kept in Bookhive · 24 books from 1 Jan to
     /// 31 Dec" (Books and Films say where they are kept: their records are
     /// public there whatever else is picked). With no goal it is `ideaWords`
@@ -257,7 +257,7 @@ extension TrackerForm {
     public static let ideasShown = 5
 
     /// `ideasForKind(kindId, presets)`: the catalogue's ideas of a kind
-    /// (D-59), for New tracker to list under the kind picked: `presets`
+    /// (D-60), for New tracker to list under the kind picked: `presets`
     /// (`OnboardingPresets.searchPresets`) of that kind, in the catalogue's
     /// order, each name once. None for a kind that lists none: a workout asks
     /// its sport, and Books and Films are one tracker each.

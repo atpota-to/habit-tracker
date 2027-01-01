@@ -8,7 +8,7 @@
 //   AREA_TEMPLATES   [{ id, name, blurb, presetIds, starter, persona }], frozen
 //   getAreaTemplate  a template by id, or null
 //
-// `starter` (D-59) is how many of `presetIds`, from the first, New area ticks
+// `starter` (D-60) is how many of `presetIds`, from the first, New area ticks
 // to begin with: a group holds up to ten ideas, which is every tracker an
 // account may have without supporting the app (D-43), so a template starts
 // with three or four and offers the rest unticked (utils/areas.js#templateDraft).

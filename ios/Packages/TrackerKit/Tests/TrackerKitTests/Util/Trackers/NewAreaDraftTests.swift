@@ -46,7 +46,7 @@ import Testing
     }
 
     /// A template fills the name and the checklist, its starter rows ticked
-    /// (D-59: the farm's first three of six); one you have already joins.
+    /// (D-60: the farm's first three of six); one you have already joins.
     @Test func fromATemplate() {
         var s = NewAreaDraft()
         s.from = .template("farmer")
@@ -98,7 +98,7 @@ import Testing
         #expect(joins("health", alex) == ["You have Water: it joins the area.", "You have Weight: it joins the area."])
         #expect(joins("gardener", alex) == ["You have Garden log: it joins the area."])
         #expect(joins("mind", alex) == ["You have Mood: it joins the area."])
-        // Water and Mood are Health's and Mind's alone now (D-59).
+        // Water and Mood are Health's and Mind's alone now (D-60).
         for id in ["farmer", "cook", "artist", "cinephile", "musiclover"] { #expect(joins(id, alex).isEmpty, "\(id)") }
         let sporty = try PreviewAccount("workouts")
         #expect(joins("athlete", sporty) == ["You have Running: it joins the area.", "You have Cycling: it joins the area."])

@@ -309,7 +309,7 @@ div.body {
 }
 
 /* Ideas, as a list of rows: the ones a search found, and under the kinds
-   the ones of the kind picked (D-59), with the button for the rest. */
+   the ones of the kind picked (D-60), with the button for the rest. */
 .ideas {
   display: flex;
   flex-direction: column;

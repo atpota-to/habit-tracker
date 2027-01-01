@@ -661,7 +661,7 @@ async function choosing() {
   await sleep.click()
   check('chip toggle: aria-pressed turns on', (await sleep.getAttribute('aria-pressed')) === 'true')
   check('chip toggle: the count follows', (await page.getByText('5 picked').count()) === 1)
-  // With a second line (D-59): the chip is named by both lines, stands 48px,
+  // With a second line (D-60): the chip is named by both lines, stands 48px,
   // and one beside it with nothing to add is as tall.
   const lined = page.getByRole('button', { name: 'Sleep 7 to 9 hrs', exact: true })
   await lined.click()

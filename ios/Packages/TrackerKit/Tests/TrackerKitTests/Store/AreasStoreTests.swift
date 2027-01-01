@@ -141,7 +141,7 @@ import Testing
         await world.step { $0.createTracker(.number, fields: ["name": "coffee ", "inputMethod": "counter"]) }
         let coffee = try #require(store.trackers.first { $0.value["name"] == "coffee " })
         let draft = Areas.templateDraft(id: "taster", trackers: store.trackers)
-        // Its starter three of five are ticked (D-59); the rest are left for the checklist.
+        // Its starter three of five are ticked (D-60); the rest are left for the checklist.
         #expect(draft.map(\.presetId) == ["coffee-cups", "coffee-log", "wine-journal", "taste-restaurants", "taste-new"])
         #expect(draft.map(\.existing?.uri) == [coffee.uri, nil, nil, nil, nil] && draft.map(\.checked) == [true, true, true, false, false])
         var seeded = AreaSeedResult(folder: nil)

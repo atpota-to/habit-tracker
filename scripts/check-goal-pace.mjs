@@ -721,7 +721,7 @@ group('the lexicons’ #goal countFrom', () => {
   ok(!ch.defs.goal?.properties?.countFrom, 'a challenge’s goal has none')
 })
 
-// D-59: a preset's goal for the year is a pace goal (a total with a date),
+// D-60: a preset's goal for the year is a pace goal (a total with a date),
 // from the day it is made to 31 December. scripts/check-presets.mjs has the
 // rule itself; here, that what it makes is a plan this file's rules run.
 group('the presets: a goal for the year is a plan to 31 December, a month’s total is none', () => {

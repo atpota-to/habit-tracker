@@ -4382,7 +4382,7 @@ if (!storeSkipped) {
     check('quiet: left out without a word', () => eq([at(A.areaQuiet, F).record.members, A.areaQuiet.said], [[RUN], []]))
     check('a description, trimmed', () => eq([at(A.areaDescribed, F).record.description, ops(A.areaDescribed).length], ['Lengths', 1]))
     check('seedArea: the new trackers, then the area in the template’s order, the one you had joining', () => {
-      // Tasting lists five; its first three start ticked (D-59), and the
+      // Tasting lists five; its first three start ticked (D-60), and the
       // Coffee you have joins in its place.
       eq(A.seedDraft, [
         ['coffee-cups', A.seedCoffee],

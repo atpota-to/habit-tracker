@@ -1,7 +1,7 @@
 // Chips of which any number are on (docs/ios/port/10-design-system.md §9.4;
 // the web's `ChipToggle.jsx`): the ideas of a first run. A chip may carry a
 // second line under its title saying what it stands for ("8 a day", "counts
-// itself": D-59); it is then 48pt high, and so are the chips beside it.
+// itself": D-60); it is then 48pt high, and so are the chips beside it.
 
 import SwiftUI
 import TrackerKit

@@ -1,4 +1,4 @@
-// A preset's goal descriptor as the goal a record stores (D-59;
+// A preset's goal descriptor as the goal a record stores (D-60;
 // docs/ios/port/05-utils-trackers.md §2.33.0; `src/utils/presetGoal.js`;
 // vectors `Fixtures/ideas.json` and the preset-fields fixture).
 //

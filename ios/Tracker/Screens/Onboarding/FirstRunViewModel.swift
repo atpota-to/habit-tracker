@@ -117,7 +117,7 @@ import UIKit
     // MARK: - The ideas
 
     /// What an idea will be, under its name on its chip ("8 a day", "24 a
-    /// year", "counts itself"; D-59), in the reader's units; nil for nothing
+    /// year", "counts itself"; D-60), in the reader's units; nil for nothing
     /// to say.
     func note(_ idea: FirstRunIdea) -> String? {
         idea.note(system: cx.store.unitsViewer.system, locale: cx.clock.locale)

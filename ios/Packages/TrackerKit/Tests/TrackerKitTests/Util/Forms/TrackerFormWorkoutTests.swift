@@ -162,7 +162,7 @@ import Testing
 
     @Test func aWorkoutIdea() throws {
         let ideas = F.searchIdeas("run", OnboardingPresets.order.compactMap(OnboardingPresets.preset))
-        // Fitness's run (D-59) is the Running a search finds; the template's own is past it.
+        // Fitness's run (D-60) is the Running a search finds; the template's own is past it.
         #expect(ideas.filter { $0.name == "Running" }.map(\.id) == ["fit-run"])
         let idea = try #require(F.draftFromIdea(OnboardingPresets.preset("workout-run"), now: Self.now, viewer: X.metric, cal: X.cal))
         #expect(F.kindOf(idea) == .workout && idea.config.sport == "run" && keys(idea) == ["distance", "moving", "elevation", "hr"])

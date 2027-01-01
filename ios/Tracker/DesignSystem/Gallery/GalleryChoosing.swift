@@ -280,7 +280,7 @@ private struct GalleryIdeas: View {
                         + [ChipOption(value: "posts", title: "Bluesky posts", note: "counts itself")],
                     selection: $picked)
                 GalleryNote("\(picked.count) picked")
-                // With a second line (D-59): what each chip stands for.
+                // With a second line (D-60): what each chip stands for.
                 ChipToggleGroup(
                     label: "Ideas with a second line",
                     options: [

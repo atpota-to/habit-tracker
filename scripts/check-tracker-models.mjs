@@ -1284,7 +1284,7 @@ group('tracker draft', () => {
   // catalogue serializes through buildFields to what the legacy builder
   // wrote, with a yes-or-no's scale 0 and a manual step's done: false spelled
   // out (both read the same everywhere), ids and the moment a connection
-  // began aside. A goal for the year (D-59) depends on the day it is made,
+  // began aside. A goal for the year (D-60) depends on the day it is made,
   // so the two are compared on the same day, its dates and its prorated
   // figure included: the middle of October, a December (next year's plan),
   // a 1 January (the whole figure) and a leap day.
@@ -1651,7 +1651,7 @@ group('units: columns, rollups, drafts and presets', () => {
       ok(runF.dimension === 'distance' && runF.unit === 'm' && runF.scale === 3 && runF.goal.targetValue === 100000000 && !('unitOverride' in runF), `${system}: athlete-run: m at 3, 100 km stored in metres: ${JSON.stringify(runF)}`)
       const rain = draftM.presetFields(PRESETS['farmer-rain'], { now: NOW })
       ok(rain.dimension === 'length' && rain.unit === 'm' && rain.scale === 4 && (system === 'metric' ? rain.unitOverride === 'mm' : !('unitOverride' in rain)), `${system}: farmer-rain: millimetres pinned on metric only: ${JSON.stringify(rain)}`)
-      // A goal for the year (D-59) is a round figure where its owner reads
+      // A goal for the year (D-60) is a round figure where its owner reads
       // it. NOW is 19 September: 104 of the year's 365 days are left. 500 kg
       // × 104/365 = 142.5, so 140 kg (1,400,000 at a tenth of a gram);
       // 1,102.3 lb × 104/365 = 314.1, so 310 lb, which is 140,613.6 g.
@@ -1675,7 +1675,7 @@ group('units: columns, rollups, drafts and presets', () => {
       const d = draftM.draftFromPreset(PRESETS['athlete-run'], { now: NOW })
       ok(d.config.dimension === 'distance' && d.config.unitPick === (system === 'metric' ? 'km' : 'mi') && !('unit' in d.config), `${system}: athlete-run's draft is measured in the owner's unit`)
       // Quick picks on a measured amount (none in the catalogue now: the
-      // Running chip as it was before it became a workout, D-59).
+      // Running chip as it was before it became a workout, D-60).
       const kmPicks = { id: 'x-km', substrate: 'number', inputMethod: 'value', name: 'Running', dimension: 'distance', unit: 'km', presets: [{ id: 'easy', label: '5 km', value: 5, op: 'set' }, { id: 'long', label: '10 km', value: 10, op: 'set' }] }
       const ideaRun = draftM.draftFromPreset(kmPicks, { now: NOW })
       const pickRows = ideaRun.config.presets
