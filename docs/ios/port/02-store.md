@@ -1788,6 +1788,8 @@ entry:
        prev = list.find(isIt); if yields(prev): skip
        entries[tracker] = [...list without isIt, rec(prev)].sort(byEntryTime)
   delete: for every tracker list containing isIt: remove it; empty list → delete the key
+  (the web's row logged on this device has no uri yet: there a row that names no
+  space is taken to be in its tracker's. The app's rows have one from the start)
 LIST_SLICE collection:
   i = list.findIndex(isIt); if put && yields(list[i]): skip
   put: i >= 0 ? list[i] = rec(list[i]) : list.unshift(rec(null))

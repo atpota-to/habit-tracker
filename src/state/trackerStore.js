@@ -773,18 +773,23 @@ function overlayLocalWrites(slices, local) {
       if (put) slices.trackers.push({ substrate, ...rec(prev) })
       trackersMoved = true
     } else if (op.collection === C_.entry) {
+      // A row logged on this device names no space (it has no `uri` yet): it is
+      // where its tracker is.
+      const isRow = (tracker) => (r) => r?.rkey === op.rkey && (spaceOf(r) || spaceOfUri(tracker) || null) === space
       if (put) {
         const tracker = op.record?.tracker
         if (!tracker) continue
         const list = slices.entriesByTracker[tracker] || []
-        const prev = list.find(isIt)
+        const mine = isRow(tracker)
+        const prev = list.find(mine)
         if (yields(prev)) continue
-        slices.entriesByTracker[tracker] = [...list.filter((e) => !isIt(e)), rec(prev)].sort(byEntryTime)
+        slices.entriesByTracker[tracker] = [...list.filter((e) => !mine(e)), rec(prev)].sort(byEntryTime)
       } else {
         // `entriesByTracker[uri]` is absent for a tracker with no entries.
         for (const [t, list] of Object.entries(slices.entriesByTracker)) {
-          if (!list.some(isIt)) continue
-          const next = list.filter((e) => !isIt(e))
+          const mine = isRow(t)
+          if (!list.some(mine)) continue
+          const next = list.filter((e) => !mine(e))
           if (next.length) slices.entriesByTracker[t] = next
           else delete slices.entriesByTracker[t]
         }

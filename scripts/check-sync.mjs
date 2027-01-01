@@ -1763,6 +1763,38 @@ check('what was only queued when the page went is painted with the copy, whateve
   }
 })
 
+check('…once: a log on a private tracker that the copy holds too, and one taken back', async () => {
+  const w = world()
+  const space = personalOf(w.did)
+  globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: space, groups: [] }
+  w.host.spaces.set(`${space}|${TC.number}/pulse`, { $type: TC.number, ...WATER, name: 'Pulse', createdAt: '2026-10-18T10:00:00.000Z' })
+  w.host.spaces.set(`${space}|${TC.list}/diary`, { $type: TC.list, name: 'Diary', inputMethod: 'note', createdAt: '2026-10-18T10:00:00.000Z' })
+  const [pulse, diary] = [[TC.number, 'pulse'], [TC.list, 'diary']].map(([c, rkey]) => `${space}/${w.did}/${c}/${rkey}`)
+  const d = await w.device().open()
+  await d.store.addListEntry(d.tracker(diary), { text: 'One' })
+  await d.settle()
+  await d.go(false)
+  await d.store.stepCounter(d.tracker(pulse), 1)
+  await d.store.addListEntry(d.tracker(diary), { text: 'Two' })
+  await wait(300)
+  eq(d.queued().length, 2)
+  // The copy has both; the first note, taken back, is still in it.
+  d.idb.bad.shut = true
+  await d.store.deleteListEntry(d.tracker(diary), d.rows(diary).find((e) => e.value.note === 'One'))
+  await wait(20)
+  d.kill()
+  d.idb.bad = {}
+  const go = await openHeld(w, d)
+  eq([d.rows(pulse).map((e) => e.value.value), d.rows(diary).map((e) => e.value.note)], [[1], ['Two']])
+  go()
+  await d.go(true)
+  const held = (c) => [...w.host.spaces].filter(([k]) => k.startsWith(`${space}|${c}/`)).map(([, v]) => v.value ?? v.note)
+  eq([d.queued(), held(TC.entry).length], [[], 2], 'sent')
+  await d.load()
+  eq([d.rows(pulse).length, d.rows(diary).length], [1, 1])
+  d.close()
+})
+
 check('…in one go: no moment shows the copy without them, and nothing is sent or read before', async () => {
   const w = world({ records: { [TC.number]: { water: WATER } } })
   const uri = w.uri('number', 'water')
