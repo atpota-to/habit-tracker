@@ -317,7 +317,10 @@ accessibility tree).
 --swipe "<css>=<dx>,<dy>"  a step: a touch drag from the middle of the element the selector
                      finds, by dx and dy px (a real touch sequence, so pointer events fire
                      as a finger's do): --swipe "[data-toast-region] > div=0,90" swipes a
-                     toast away. Takes --motion frames; not with --all
+                     toast away. A few px on a control is a finger's press, which is
+                     never still (--click is a mouse's, which is): --swipe
+                     "[data-toast-region] button:has-text('Open')=7,6" presses a toast's
+                     Open as a thumb does. Takes --motion frames; not with --all
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
 --wait <ms>          extra settle time before the shot
 --motion <ms,...>    let motion run (no reduced motion: page transitions, sheets, a flow's

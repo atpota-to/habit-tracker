@@ -2450,7 +2450,10 @@ Just you).
   least 8s; none stays unless it stands for a state (§10.5). One that can be
   closed has an 18px close button and, on a touch screen, goes with a swipe
   (sideways, or toward the edge it came from; 48px or a flick, else it
-  settles back). One confirmation at a time: a new toast takes the place of
+  settles back). A touch is a swipe once it has travelled 8px, or 16px
+  where it went down on the toast's action or its close button: a finger
+  shifts as it presses, and a press on Open or Undo must stay one
+  (`utils/toastSwipe.js`). One confirmation at a time: a new toast takes the place of
   an earlier one that only confirmed ("Logged 2 glasses"), while an Undo, an
   error and one that stands for a state stay. On a phone a toast is as wide
   as its words. A goal, a streak or a checkpoint is celebrated only for

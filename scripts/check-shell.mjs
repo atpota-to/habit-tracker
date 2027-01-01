@@ -44,6 +44,12 @@
 //                     expected)
 //   state/toastStore.js  holdToast (a held toast waits, let go it runs on),
 //                     ACTION_TTL (a toast with an action lives at least 8s)
+//   utils/toastSwipe.js  a toast pushed away with a touch: when a touch is a
+//                     drag (8px on its words, 16px where it went down on the
+//                     action or the close button, so a finger that shifts as
+//                     it presses Open still presses it), where the toast is
+//                     drawn, and when letting go sends it away; and that
+//                     app/effects/Toaster.jsx goes by them
 //   hooks/useDocumentTitle.js  headingWords and titleFor: the tab reads
 //                     "<the screen's h1> · <app>"
 //   screens/auth/authWords.js  plain words for OAuth errors, the return path
@@ -1275,6 +1281,48 @@ await group('toastStore · a toast waits while held, and an action buys time', a
   const g = pushToast('Goal reached · Water', 'success', 4000)
   ok(!toastShowing(e) && toastShowing(g), 'and so on: only the newest confirmation shows')
   for (const id of [c, undo, err, stays, g]) dismissToast(id)
+})
+
+await group('toastSwipe · a press on a toast’s action is a press, a swipe takes the toast away', async () => {
+  const { dragAxis, dragOffset, dragFar, sendsAway, SWIPE_SLOP, PRESS_SLOP, SWIPE_AWAY, FLICK, FLICK_FROM, RESIST } = await load('src/utils/toastSwipe.js')
+  // On the toast's words a touch is a drag once it has travelled SWIPE_SLOP.
+  ok(dragAxis(0, 0) === null && dragAxis(5, 5) === null, 'on its words, a touch that hardly moves is no drag')
+  ok(dragAxis(SWIPE_SLOP, 0) === 'x' && dragAxis(-SWIPE_SLOP, 0) === 'x', `${SWIPE_SLOP}px sideways, either way: a drag along x`)
+  ok(dragAxis(0, SWIPE_SLOP) === 'y' && dragAxis(3, -12) === 'y', 'up or down: a drag along y')
+  ok(dragAxis(7, 6) === 'x' && dragAxis(6, 7) === 'y', 'the axis is the way it moved most')
+  ok(dragAxis(SWIPE_SLOP - 0.1, 0) === null, 'just short of it: still no drag')
+  // The fault (seen in the harness, 2027-01-01): a finger pressing Open
+  // shifted 9px, the touch was taken for a drag and the press was lost.
+  ok(dragAxis(7, 6, true) === null, 'on Open, a finger that shifts 9px as it presses is still pressing')
+  ok(dragAxis(10, 8, true) === null && dragAxis(3, 12, true) === null && dragAxis(-9, 4, true) === null, 'and 13px, any way')
+  ok(dragAxis(PRESS_SLOP - 0.1, 0, true) === null && dragAxis(PRESS_SLOP, 0, true) === 'x' && dragAxis(0, PRESS_SLOP, true) === 'y', `on a control it is a drag from ${PRESS_SLOP}px`)
+  ok(PRESS_SLOP >= 2 * SWIPE_SLOP, `a control gives a press twice the room the words give (${PRESS_SLOP}px, ${SWIPE_SLOP}px)`)
+  ok(PRESS_SLOP < SWIPE_AWAY && PRESS_SLOP <= FLICK_FROM, 'a touch that is still a press has gone too short a way to send the toast off, flicked or not')
+
+  // Where it is drawn: along its axis only, and toward its edge.
+  ok(eq(dragOffset('x', 30, 9), { dx: 30, dy: 0 }) && eq(dragOffset('x', -30, 9, true), { dx: -30, dy: 0 }), 'sideways it follows the finger, and only sideways')
+  ok(eq(dragOffset('y', 4, 30), { dx: 0, dy: 30 }), 'at the foot of the window it follows a finger going down')
+  ok(eq(dragOffset('y', 4, -30), { dx: 0, dy: -30 * RESIST }), 'and resists one going up')
+  ok(eq(dragOffset('y', 4, -30, true), { dx: 0, dy: -30 }) && eq(dragOffset('y', 4, 30, true), { dx: 0, dy: 30 * RESIST }), 'at the top it is the other way round')
+  ok(dragFar('x', { dx: -30, dy: 0 }) === 30 && dragFar('y', { dx: 0, dy: 30 }) === 30 && dragFar('y', { dx: 0, dy: -30 }, true) === 30, 'how far it has gone the way it leaves')
+  ok(dragFar('y', { dx: 0, dy: -6 }) < 0, 'against its edge: less than nowhere')
+
+  // Letting go.
+  const slow = 2000
+  ok(sendsAway('x', { dx: SWIPE_AWAY + 1, dy: 0 }, false, slow) && sendsAway('x', { dx: -SWIPE_AWAY - 1, dy: 0 }, false, slow), `past ${SWIPE_AWAY}px sideways it goes, however slowly`)
+  ok(sendsAway('y', { dx: 0, dy: SWIPE_AWAY + 1 }, false, slow) && sendsAway('y', { dx: 0, dy: -SWIPE_AWAY - 1 }, true, slow), 'and toward its edge')
+  ok(!sendsAway('x', { dx: SWIPE_AWAY, dy: 0 }, false, slow) && !sendsAway('x', { dx: 30, dy: 0 }, false, slow), 'short of that, slowly: it settles back')
+  ok(sendsAway('x', { dx: 30, dy: 0 }, false, 30 / FLICK - 10), 'a quick flick of 30px goes')
+  ok(!sendsAway('x', { dx: FLICK_FROM, dy: 0 }, false, 5), `a flick of ${FLICK_FROM}px or less never does`)
+  ok(!sendsAway('y', { dx: 0, dy: -6 }, false, 5) && !sendsAway('y', { dx: 0, dy: 6 }, true, 5), 'nor one against its edge, however quick')
+  ok(sendsAway('x', { dx: 30, dy: 0 }, false, 0), 'a touch with no time to it divides by nothing')
+
+  // The Toaster goes by these, and reads one clock for the click a drag's release brings.
+  const toaster = readFileSync(path.join(ROOT, 'src/app/effects/Toaster.jsx'), 'utf8')
+  ok(/import \{[^}]*\bdragAxis\b[^}]*\} from '\.\.\/\.\.\/utils\/toastSwipe\.js'/.test(toaster), 'Toaster.jsx takes the rules from utils/toastSwipe.js')
+  ok(!/\bSWIPE_SLOP\s*=|\bSWIPE_AWAY\s*=|\bFLICK\s*=/.test(toaster), 'and keeps no distances of its own')
+  ok(/dragAxis\(dx, dy, drag\.onControl\)/.test(toaster) && /closest\?\.\('button, a'\)/.test(toaster), 'it says whether the touch went down on a control')
+  ok(!/timeStamp\s*[<>]=?\s*noClickUntil|noClickUntil\s*=\s*e\.timeStamp/.test(toaster) && /performance\.now\(\) > noClickUntil/.test(toaster), 'the click after a drag is timed on performance.now(), not on two events’ timeStamps')
 })
 
 await group('useDocumentTitle · the tab from the screen’s h1', async () => {

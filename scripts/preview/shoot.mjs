@@ -314,7 +314,9 @@ Flags
   --swipe <css>=<dx>,<dy>  a step: a finger's drag from the middle of the first element
                        matching the selector, dx,dy px over about 130 ms, then let go (real
                        touch events, so the page sees pointerType "touch"; --size phone):
-                       --swipe "[data-toast-region] > div=0,90" pushes a toast away
+                       --swipe "[data-toast-region] > div=0,90" pushes a toast away; a few
+                       px on a control is a finger's press, which shifts as a mouse's
+                       doesn't: --swipe "[data-toast-region] button:has-text('Open')=7,6"
   --absent <text>      a step: fail if a button/link/tab/text field/… named exactly <text> shows
                        (~<text>: a name containing it, any case; re:<pattern>: a name matching
                        that regular expression); signed out:
