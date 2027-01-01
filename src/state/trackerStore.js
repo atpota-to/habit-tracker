@@ -1172,7 +1172,8 @@ subscribeSpaces(() => {
   // Nothing to fold in on the first settle if there are no spaces: the load
   // already running covers it.
   if (first && !allSpaceUris().length) return
-  if (_resyncing) _spacesMoved = true
+  // The launch's own resync starts once its copy is up (_opening).
+  if (_resyncing || _opening) _spacesMoved = true
   else load()
 })
 // As a resync ends: the spaces changed while it was out, and what is on

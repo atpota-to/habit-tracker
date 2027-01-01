@@ -44,12 +44,36 @@
  *
  * CHECK_SYNC_SRC names another copy of `src/state` to bundle in its place
  * (each case fails against a store with its fix taken out).
+ *
+ * The cases mostly wait on timers, and each is its own world, so a whole run
+ * shares them out between PARTS processes.
  */
 process.env.TZ = 'Europe/London'
 
+import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sameData } from '../src/utils/keepHeld.js'
+
+const PARTS = 4
+const part = process.env.CHECK_SYNC_PART
+if (!part && process.argv.length < 3) {
+  const runs = Array.from({ length: PARTS }, (_, n) => new Promise((done) => {
+    let out = ''
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, CHECK_SYNC_PART: String(n) } })
+    child.stdout.on('data', (d) => (out += d))
+    child.stderr.on('data', (d) => (out += d))
+    child.on('close', (code) => {
+      const [, passed = 0, failed = 0] = out.match(/^(\d+) passed, (\d+) failed$/m) || []
+      console.log(out.replace(/\n\d+ passed, \d+ failed\n$/, '').trimEnd())
+      done({ code, passed: Number(passed), failed: Number(failed) })
+    })
+  }))
+  const all = await Promise.all(runs)
+  const sum = (k) => all.reduce((n, r) => n + r[k], 0)
+  console.log(`\n${sum('passed')} passed, ${sum('failed')} failed`)
+  process.exit(all.some((r) => r.code) ? 1 : 0)
+}
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATE = path.resolve(process.env.CHECK_SYNC_SRC || path.join(ROOT, 'src/state'))
@@ -534,18 +558,20 @@ class Device {
     }
     await this.copied()
   }
+  /** Who is signed in on it, where a case has someone else sign in. */
+  who = null
   /** What the next launch would paint, as the store has it, or null: the old value where there is one, else the rows. */
-  copy() {
-    const old = this.local.get(`tracker-cache-v2-${this.did}`)
+  copy(did = this.who || this.did) {
+    const old = this.local.get(`tracker-cache-v2-${did}`)
     if (old != null) return old ? JSON.parse(old) : null
-    const rows = [...this.idb.copy.values()].filter((r) => r.key.startsWith(`${this.did}|`))
-    const head = rows.find((r) => r.key === `${this.did}|`)
+    const rows = [...this.idb.copy.values()].filter((r) => r.key.startsWith(`${did}|`))
+    const head = rows.find((r) => r.key === `${did}|`)
     if (!head) return null
     const out = { entriesByTracker: {} }
     const text = new Map(rows.map((r) => [r.key, r.text]))
-    const lists = rows.filter((r) => r.key.startsWith(`${this.did}|e|`)).map((r) => r.key.slice(`${this.did}|e|`.length))
-    for (const uri of new Set([...JSON.parse(head.text).order.filter((u) => lists.includes(u)), ...lists])) out.entriesByTracker[uri] = JSON.parse(text.get(`${this.did}|e|${uri}`))
-    for (const r of rows) if (r.key.startsWith(`${this.did}|s|`)) Object.assign(out, JSON.parse(r.text))
+    const lists = rows.filter((r) => r.key.startsWith(`${did}|e|`)).map((r) => r.key.slice(`${did}|e|`.length))
+    for (const uri of new Set([...JSON.parse(head.text).order.filter((u) => lists.includes(u)), ...lists])) out.entriesByTracker[uri] = JSON.parse(text.get(`${did}|e|${uri}`))
+    for (const r of rows) if (r.key.startsWith(`${did}|s|`)) Object.assign(out, JSON.parse(r.text))
     return out
   }
   /** Whatever a case did, a moment later the copy is what the store holds. */
@@ -2446,6 +2472,7 @@ check('…and signing in as someone else mid-read leaves nothing of it behind', 
   d.store.resetTrackers()
   d.host = other.w.host
   globalThis.__spaces = CHECKING
+  d.who = other.w.did
   d.store.initTrackers(other.w.host.agent(d), other.w.did, 'you.example')
   await d.settle()
   await wait(50)
@@ -2462,7 +2489,6 @@ check('…and signing in as someone else mid-read leaves nothing of it behind', 
 const STAMPS = ['loadedAt', 'settledAt', 'partsAt', 'folderPartsAt']
 const slicesOf = (d) => Object.fromEntries(Object.entries(d.state).filter(([k]) => !STAMPS.includes(k)))
 const changed = (before, d) => Object.keys(before).filter((k) => before[k] !== d.state[k])
-const snapshotOf = (d) => JSON.parse(d.local.get(`tracker-cache-v2-${d.did}`))
 /** An account with something in every slice: a form with a private column, an area with its private part, a clock, a double stop, trackers past the free limits. */
 async function fullAccount() {
   const session = (tracker, over) => ({ tracker, trackerKind: 'time', date: '2026-10-17', value: 3600, startedAt: '2026-10-17T08:00:00.000Z', endedAt: '2026-10-17T09:00:00.000Z', ...over })
@@ -2514,17 +2540,24 @@ check('a load that brings what is held changes nothing but its stamps, from a co
   eq(empty, [], 'every slice has something in it')
   eq([row().value.fields.map((f) => f.value), d.state.trackers.filter((t) => t.overLimit).length, d.state.timerConflicts.length], [[5, 80], 2, 1], 'a joined row, two past the limits, a double stop')
   const stamps = STAMPS.map((k) => d.state[k])
-  const saved = d.local.get(`tracker-cache-v2-${d.did}`)
+  const saved = show(d.copy())
   at('2026-10-18T10:01:00.000Z')
   await d.load()
   eq(changed(held, d), [], 'slices')
   ok(STAMPS.every((k, i) => d.state[k] > stamps[i]), 'the load is stamped')
-  eq(d.local.get(`tracker-cache-v2-${d.did}`), saved, 'the snapshot')
+  await d.copied()
+  eq(show(d.copy()), saved, 'the snapshot')
   // A launch paints the snapshot; what the load brings is the same again.
   d.close()
+  let go
+  const out = new Promise((yes) => (go = yes))
+  w.host.reads = () => out
   await d.open({ settle: false })
+  for (let n = 0; d.state.status === 'idle' && n < 100; n++) await wait(5)
   const painted = slicesOf(d)
   eq([d.state.loadedAt, d.state.partsAt, painted.trackers.length], [null, null, 5])
+  w.host.reads = null
+  go()
   await d.settle()
   await wait(50)
   ok(d.state.loadedAt && d.state.partsAt, 'loaded')
@@ -2604,7 +2637,8 @@ check('an edit the host refuses goes back to the host’s copy, on screen and in
     await wait(50)
     w.host.before = null
     eq([reads(), d.queued()], [theirs, []], what)
-    const held = snapshotOf(d)
+    await d.copied()
+    const held = d.copy()
     eq([held.trackers, held.entriesByTracker, held.preferences, held.checkins, held.profile, held.folders], [d.state.trackers, d.state.entriesByTracker, d.state.preferences, d.state.checkins, d.state.profile, d.state.folders], `${what}, in the snapshot`)
     await d.load()
     eq(reads(), theirs, `${what}, after the next load`)
@@ -2775,6 +2809,7 @@ check('…and signing out, or in as someone else, while it is read leaves nothin
     d.store.resetTrackers()
     eq([d.state.status, d.state.trackers.length], ['idle', 0])
     d.signedOut = false
+    d.who = other.did
     d.store.initTrackers(other.host.agent(d), other.did, 'you.example')
     go(true)
     await d.settle()
@@ -3523,7 +3558,8 @@ check('a ledger that isn’t one reads as empty', async () => {
   }
 })
 
-for (const [name, fn] of cases) {
+for (const [n, [name, fn]] of cases.entries()) {
+  if (part && n % PARTS !== Number(part)) continue
   if (only.length && !only.some((o) => name.includes(o))) continue
   try {
     await fn()
