@@ -61,9 +61,28 @@
       stylesheet, which a script under it would wait for.
     -->
     <!--landing-ahead-->
+
+    <!--
+      The splash before the app's code is here: src/app/splash.js
+      SPLASH_PREPAINT_SCRIPT, copied verbatim (scripts/check-shell.mjs fails if
+      they drift). It shows the splash below (html[data-splash]) unless this
+      device had someone signed in, or this is the way back from a sign-in:
+      their loading screen is the page's own shape. After an update's reload
+      it is 'carried', drawn as the page before left it. Nothing is drawn for
+      the first 600ms, so a load that is over at once shows no splash.
+    -->
+    <script>(function(){var v='on';try{if(localStorage.getItem("tracker-had-session")==='1'||/[?&]signin=/.test(location.search))return;var m=JSON.parse(sessionStorage.getItem("tracker-update-reveal")||'null'),a=m?Date.now()-m.at:-1;if(m&&m.words===true&&a>=0&&a<60000)v='carried'}catch(e){}document.documentElement.setAttribute("data-splash",v)})();</script>
   </head>
   <body>
     <div id="root"></div>
+    <!--
+      The splash itself (the mark, the name, a line of words): written here
+      from src/ui/splash.js by vite.config.js (bootSplash), in dev and in the
+      build, so the mark is drawn from its one drawing. It sits outside the
+      root, hidden until the stylesheet shows it, and the app takes it over
+      (src/app/splash.js) rather than drawing another.
+    -->
+    <!--BOOT_SPLASH-->
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

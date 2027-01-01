@@ -7,6 +7,7 @@
 // The global stylesheets are not imported here. The app's entry imports them
 // once, in this order, before any component:
 //   import './ui/fonts.css'; import './ui/tokens.css'; import './ui/base.css'
+//   import './ui/splash.css'
 //
 // Props, states, accessibility notes and the artboard each one comes from are
 // in src/ui/README.md and in the header comment of each file.

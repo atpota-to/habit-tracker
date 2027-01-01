@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client'
 import '../fonts.css'
 import '../tokens.css'
 import '../base.css'
+import '../splash.css'
 import { initTheme, setTheme } from '../../app/theme.js'
 import Gallery from './Gallery.jsx'
 

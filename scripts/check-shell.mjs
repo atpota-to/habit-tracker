@@ -73,7 +73,21 @@
 //                     it gave up on waits for a calm moment), and never
 //                     holds once sealed; the reload's mark for the build it
 //                     loads (the words carried over, the reveal wanted, both
-//                     ending when the app is drawn)
+//                     ending when the app is drawn); isUpdateSealed, and
+//                     the seal said to subscribers every time, once
+//   app/splash.js, ui/splash.js  the splash (the animated mark while the app
+//                     loads or updates for nobody known): its markup from
+//                     the mark's one drawing (every cell, the E's days in
+//                     order, no colour of its own, hidden until styled);
+//                     index.html carries SPLASH_PREPAINT_SCRIPT verbatim and
+//                     the slot vite.config.js fills; the script over fake
+//                     storage (a session hint or a sign-in's return: none;
+//                     an update's mark with its words up: carried; anything
+//                     else, storage that throws too: on; the mark only
+//                     read); its two keys and its age held to their owners;
+//                     the switch over a fake page (a hold, a release and a
+//                     hold in one task keeping it, the pre-paint hold, the
+//                     words, splashShowing)
 //   utils/versionService.js  deferNextUpdate: that update waits like a busy
 //                     one (pending, applied by applyPendingReload), over a
 //                     fake window and service worker
@@ -133,6 +147,11 @@ const signInId = await load('src/utils/signInIdentity.js')
 const accountsModel = await load('src/utils/accounts.js')
 const share = await load('api/share.js')
 const updateGate = await load('src/utils/updateGate.js')
+const splash = await load('src/app/splash.js')
+const splashUi = await load('src/ui/splash.js')
+const brandMark = await load('src/ui/brandMark.js')
+const { APP_NAME } = await load('src/constants/app.js')
+const { UPDATING_WORDS } = await load('src/app/syncWords.js')
 const { TERMS_VERSION } = await load('src/constants/legal.js')
 
 const ME = 'did:plc:me'
@@ -2365,10 +2384,195 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
     ok(r.storage.getItem('tracker-update-reveal') == null, 'and leaves no mark')
     updateGate.sealUpdateGate()
     ok(!reveal(), 'until the app is drawn')
+
+    // The seal is always said: the splash's own reveal ends on it.
+    r = begin({ sw: new Container() })
+    await wait(T.FOUND_GRACE_MS + 30)
+    ok(st() === 'clear' && !updateGate.isUpdateSealed(), 'no update, the app not drawn yet: not sealed')
+    let heard = r.changes
+    updateGate.sealUpdateGate()
+    ok(updateGate.isUpdateSealed() && r.changes === heard + 1, 'sealed with nothing to say: subscribers hear it all the same')
+    heard = r.changes
+    updateGate.sealUpdateGate()
+    ok(r.changes === heard, 'and only once')
+    updateGate.__resetUpdateGate()
+    ok(!updateGate.isUpdateSealed(), 'a fresh gate is unsealed')
   })
 
   updateGate.__resetUpdateGate()
   Object.assign(T, real)
+
+  await group('splash · the markup, from the mark’s one drawing', () => {
+    const html = splashUi.splashHtml({ name: 'A <b> & "c"' })
+    const count = (re, t = html) => (t.match(re) || []).length
+    ok(html.startsWith(`<div id="${splashUi.SPLASH_ID}" class="splash" aria-hidden="true" hidden>`), 'one node, decorative, hidden until the stylesheet shows it')
+    ok(html.includes('A &lt;b&gt; &amp; &quot;c&quot;') && !html.includes('<b>'), 'the name is escaped')
+    ok(count(/class="splash__cell"/g) === brandMark.MARK_CELLS.length, 'every cell of the sheet is there')
+    const days = brandMark.MARK_CELLS.filter((c) => c.paint !== 'cell')
+    ok(splashUi.SPLASH_DAYS === days.length && count(/class="splash__day /g) === days.length, `a day for each filled cell (${days.length})`)
+    const order = [...html.matchAll(/class="splash__day splash__(\w+)"[^>]*style="--n:(\d+)"/g)]
+    ok(eq(order.map((m) => Number(m[2])), days.map((_, i) => i)), 'numbered in reading order, from 0')
+    ok(eq(order.map((m) => m[1]), days.map((c) => c.paint)), 'each in its own paint')
+    ok(html.includes(`--px:${brandMark.MARK_PIVOT[0]}px;--py:${brandMark.MARK_PIVOT[1]}px`), 'the sheets turn about the drawing’s pivot')
+    ok(eq([...html.matchAll(/class="splash__sheet" style="--turn:(-?[\d.]+)deg;--k:(\d)"/g)].map((m) => [Number(m[1]), Number(m[2])]), brandMark.MARK_SHEETS.map((sh, i) => [sh.turn, i])), 'each sheet by the drawing’s turn, back to front')
+    ok(html.includes(`transform="${brandMark.stackTransform()}"`), 'set on the tile as every form of the mark is')
+    ok(!/#[0-9a-f]{3,8}\b/i.test(html.replace(/url\(#[\w-]+\)/g, '')) && !/\bfill=|\bstroke=|rgb\(/.test(html), 'no colour of its own: the stylesheet paints it from the tokens')
+    ok(!html.includes('data-carried') && count(/<p class="splash__words" id="boot-splash-words"><\/p>/g) === 1, 'the words’ line is empty, and carries nothing unless asked')
+    const markup = splash.splashMarkup()
+    ok(markup.includes(`<p class="splash__name">${APP_NAME}</p>`), 'the app’s markup names the app')
+    ok(markup.includes(`data-carried="${UPDATING_WORDS}"`) && UPDATING_WORDS === 'Updating the app', 'and carries the update’s words for a page that took over from one saying them')
+    const two = splashUi.splashMarkSvg({ id: 'other' })
+    ok(two.includes('id="other-shadow"') && two.includes('url(#other-shadow)') && !two.includes('boot-splash'), 'a second mark on a page names its own shadow')
+  })
+
+  await group('splash · index.html and the pre-paint script', () => {
+    const html = readFileSync(path.join(ROOT, 'index.html'), 'utf8')
+    const head = html.slice(0, html.indexOf('</head>'))
+    ok(head.includes(`<script>${splash.SPLASH_PREPAINT_SCRIPT}</script>`), 'index.html carries SPLASH_PREPAINT_SCRIPT verbatim, in its head')
+    const slot = '<!--BOOT_SPLASH-->'
+    ok(html.split(slot).length === 2, 'and the slot, once')
+    ok(html.indexOf('<div id="root"></div>') < html.indexOf(slot) && html.indexOf(slot) < html.indexOf('<script type="module"'), 'outside the root, before the app’s code')
+    ok(readFileSync(path.join(ROOT, 'vite.config.js'), 'utf8').includes(`'${slot}'`), 'vite.config.js fills that slot')
+    // Its copies of other modules' keys.
+    const named = (file, name) => new RegExp(`const ${name} = '([^']+)'`).exec(readFileSync(path.join(ROOT, file), 'utf8'))?.[1]
+    ok(named('src/hooks/useAuth.js', 'SESSION_HINT') === splash.SPLASH_HINT_KEY, 'the session hint is useAuth’s')
+    ok(named('src/utils/updateGate.js', 'REVEAL_KEY') === splash.SPLASH_MARK_KEY, 'the mark is the update gate’s')
+    ok(splash.SPLASH_CARRY_MS === updateGate.UPDATE_GATE_TIMINGS.LOOP_MS, 'and counts for as long as the gate’s does')
+
+    const NOW = 1_800_000_000_000
+    const store = (values, { throws = false } = {}) => {
+      const m = new Map(Object.entries(values))
+      return {
+        m,
+        getItem(k) {
+          if (throws) throw new Error('denied')
+          return m.has(k) ? m.get(k) : null
+        },
+      }
+    }
+    const run = ({ local = {}, session = {}, search = '', throws = false } = {}) => {
+      const attrs = new Map()
+      const l = store(local, { throws })
+      const ss = store(session)
+      const doc = { documentElement: { setAttribute: (k, v) => attrs.set(k, v) } }
+      new Function('localStorage', 'sessionStorage', 'document', 'location', 'Date', splash.SPLASH_PREPAINT_SCRIPT)(l, ss, doc, { search }, { now: () => NOW })
+      return { value: attrs.has(splash.SPLASH_ATTR) ? attrs.get(splash.SPLASH_ATTR) : null, attrs, session: ss }
+    }
+    const mark = (age, words) => ({ [splash.SPLASH_MARK_KEY]: JSON.stringify({ at: NOW - age, words }) })
+    ok(run().value === 'on' && run().attrs.size === 1, 'nobody known, no update: the splash, and nothing else set')
+    ok(run({ local: { [splash.SPLASH_HINT_KEY]: '1' } }).value === null, 'somebody was signed in here: none (the page’s own shape is next)')
+    ok(run({ local: { [splash.SPLASH_HINT_KEY]: '1' }, session: mark(1000, true) }).value === null, 'even after an update’s reload')
+    ok(run({ local: { [splash.SPLASH_HINT_KEY]: '0' } }).value === 'on', 'a hint that isn’t 1 is no hint')
+    ok(run({ search: '?session=s&did=did:plc:me&signin=n' }).value === null && run({ search: '?signin=n' }).value === null, 'the way back from a sign-in: none (the app’s frame is next)')
+    ok(run({ search: '?ref=signin=' }).value === 'on' && run({ search: '?resignin=1' }).value === 'on', 'only a param of that name')
+    const fresh = run({ session: mark(1200, true) })
+    ok(fresh.value === 'carried', 'the build an update reloaded into, the words up before: carried')
+    ok(fresh.session.m.has(splash.SPLASH_MARK_KEY), 'the mark is only read: the gate takes it')
+    ok(run({ session: mark(1200, false) }).value === 'on', 'a reload before the words: the splash from its start')
+    ok(run({ session: mark(splash.SPLASH_CARRY_MS + 1, true) }).value === 'on' && run({ session: mark(splash.SPLASH_CARRY_MS - 1, true) }).value === 'carried', 'a mark counts for SPLASH_CARRY_MS')
+    ok(run({ session: mark(-5000, true) }).value === 'on', 'one from the future doesn’t')
+    ok(run({ session: mark(1200, 'yes') }).value === 'on', 'nor words that aren’t true')
+    ok(run({ session: { [splash.SPLASH_MARK_KEY]: 'not json' } }).value === 'on', 'a garbled mark: the splash from its start')
+    ok(run({ throws: true }).value === 'on', 'storage that throws: the splash all the same')
+  })
+
+  await group('splash · the switch', async () => {
+    const saved = Object.fromEntries(['document', 'getComputedStyle'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]))
+    const page = ({ present = true } = {}) => {
+      const attrs = new Map()
+      const words = { textContent: '', carried: true, removeAttribute: (k) => k === 'data-carried' && (words.carried = false) }
+      const inner = { opacity: '1' }
+      const el = { firstElementChild: inner, querySelector: () => words }
+      const p = { attrs, words, inner, made: [], present }
+      p.document = {
+        documentElement: { hasAttribute: (k) => attrs.has(k), setAttribute: (k, v) => attrs.set(k, String(v)), removeAttribute: (k) => attrs.delete(k) },
+        body: { insertAdjacentHTML: (where, html) => (p.made.push([where, html]), (p.present = true)) },
+        getElementById: (id) => (!p.present ? null : id === splashUi.SPLASH_ID ? el : id === splashUi.SPLASH_WORDS_ID ? words : null),
+      }
+      Object.defineProperty(globalThis, 'document', { value: p.document, configurable: true, writable: true })
+      Object.defineProperty(globalThis, 'getComputedStyle', { value: (node) => ({ opacity: node.opacity }), configurable: true, writable: true })
+      return p
+    }
+    const on = (p) => p.attrs.get(splash.SPLASH_ATTR) ?? null
+    const tick = () => new Promise((r) => setTimeout(r, 0))
+    try {
+      // A hold, and its release.
+      let p = page()
+      splash.__resetSplash(false)
+      ok(on(p) === null && !splash.splashShowing(), 'nothing held: off')
+      let release = splash.holdSplash()
+      ok(on(p) === 'on' && p.made.length === 0, 'held: on, in the node the page came with')
+      ok(splash.splashShowing(), 'on the page and faded in: showing')
+      p.inner.opacity = '0.2'
+      ok(!splash.splashShowing(), 'still inside its delay or its fade: not showing')
+      p.inner.opacity = '1'
+      splash.setSplashWords(UPDATING_WORDS)
+      ok(p.words.textContent === UPDATING_WORDS && p.words.carried === false, 'its words written, and what the page carried dropped')
+      release()
+      ok(on(p) === 'on' && !splash.splashShowing(), 'released: still drawn for this task, but no longer showing')
+      await tick()
+      ok(on(p) === null && p.words.textContent === '', 'then off, its words cleared')
+      release()
+      await tick()
+      ok(on(p) === null, 'a second release does nothing')
+
+      // The boot screen giving way to a screen's fallback: one commit.
+      release = splash.holdSplash()
+      const next = (release(), splash.holdSplash())
+      await tick()
+      ok(on(p) === 'on' && splash.splashShowing(), 'a release and a hold in one task: it never left')
+      const other = splash.holdSplash()
+      next()
+      next()
+      await tick()
+      ok(on(p) === 'on', 'two holders, one released twice: the other still holds')
+      other()
+      await tick()
+      ok(on(p) === null, 'the last one out turns it off')
+
+      // A page that came without the node.
+      p = page({ present: false })
+      splash.__resetSplash(false)
+      release = splash.holdSplash()
+      ok(p.made.length === 1 && p.made[0][0] === 'beforeend' && p.made[0][1] === splash.splashMarkup() && on(p) === 'on', 'no node on the page: made once, from the same markup')
+      splash.setSplashWords('')
+      ok(p.made.length === 1, 'and never twice')
+      release()
+      await tick()
+
+      // The pre-paint script's hold.
+      p = page()
+      p.attrs.set(splash.SPLASH_ATTR, 'carried')
+      splash.__resetSplash(true)
+      release = splash.holdSplash()
+      ok(on(p) === 'carried', 'the app’s hold over the script’s: carried stays carried')
+      splash.endPrepaint()
+      await tick()
+      ok(on(p) === 'carried', 'the first frame drawn, the boot screen holding: still on')
+      release()
+      await tick()
+      ok(on(p) === null, 'and off with the boot screen')
+
+      p = page()
+      p.attrs.set(splash.SPLASH_ATTR, 'on')
+      splash.__resetSplash(true)
+      await tick()
+      ok(on(p) === 'on', 'shown by the script, the app not drawn yet: on')
+      splash.endPrepaint()
+      ok(on(p) === 'on', 'the first frame drew something else: off, but not inside that commit')
+      await tick()
+      ok(on(p) === null, 'off once it ends')
+      splash.endPrepaint()
+      await tick()
+      ok(on(p) === null, 'ending it twice does nothing')
+    } finally {
+      splash.__resetSplash(false)
+      for (const [k, d] of Object.entries(saved)) {
+        if (d) Object.defineProperty(globalThis, k, d)
+        else delete globalThis[k]
+      }
+    }
+  })
 
   await group('versionService · an update the gate gave up on waits', async () => {
     const version = await load('src/utils/versionService.js')

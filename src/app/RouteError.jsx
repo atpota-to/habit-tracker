@@ -39,6 +39,7 @@ import { Button, Empty, Icons } from '../ui'
 import { Page } from './Screen.jsx'
 import { FocusScreen } from './FocusLayout.jsx'
 import { HOME_PATH, useGoBack } from './nav.js'
+import { endPrepaint } from './splash.js'
 import s from './RouteError.module.css'
 
 const reload = () => window.location.reload()
@@ -183,6 +184,8 @@ export function RootError() {
   useEffect(() => {
     if (error) console.warn('[root error]', error)
   }, [error])
+  // The splash index.html may have shown never stays over this page.
+  useEffect(() => endPrepaint(), [])
   return (
     <main id="main" data-screen="error" tabIndex={-1} className={s.root}>
       <div className={s.column}>

@@ -8,7 +8,7 @@ follows. `data-map.md` lists the store, service and util calls a screen makes.
 
 ```
 src/
-  main.jsx              boot: the three global stylesheets, ?ref= capture, the
+  main.jsx              boot: the global stylesheets, ?ref= capture, the
                         theme, the mobile autofocus guard (a text field that
                         mounts focused on a touch device is blurred unless a
                         tap brought it: utils/mobileAutofocus.js) and the update
@@ -43,7 +43,12 @@ src/
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
     BootScreen.jsx      the boot screen and a route's loading fallback: a
-                        flow's or first run's shape, offline, else a place's
+                        flow's or first run's shape, offline, the splash where
+                        nobody is known ('neutral'), else a place's
+    splash.js           the splash's switch, no React: holdSplash,
+                        setSplashWords, endPrepaint, splashShowing, over the
+                        one node ui/splash.js draws; SPLASH_PREPAINT_SCRIPT
+                        (index.html's copy) and splashMarkup (vite.config.js)
     BootPlaces.jsx      the places' loading shapes (Home, Trackers, the board,
                         Friends, You, a profile, a record's page, any other)
     RouteError.jsx  SkipLink.jsx
@@ -52,7 +57,8 @@ src/
                         Forward drawn as view transitions), stepTransition and
                         revealTransition (the boot screen into the app)
     useBootReveal.js    the gate's phase as drawn: the boot screen the update
-                        gate held gives way to the app, the words first
+                        gate held gives way to the app, the words first; a
+                        splash that is showing dissolves into it the same way
     effects/            the root's global effects, one file each: RouterBridge,
                         PageTransitions, PreferencesSync, Toaster, LevelWatcher, GoalWatcher,
                         ReconcileTimerWatcher, Celebration, SignInPrompt,
@@ -82,6 +88,10 @@ src/
                         transitions' motion, reduced motion, a scrolling
                         box's faded edges ([data-scroll-edges]), the .sr
                         and .sr-focusable utilities
+    splash.js           the splash's markup, a string (needed before React
+                        is): the mark from brandMark.js with its motion's hooks
+    splash.css          the splash's look and motion, global because its node
+                        is index.html's, outside the root (html[data-splash])
     <Name>.jsx + <Name>.module.css
     icons.jsx  labels.js  useIsoLayoutEffect.js  useJustDone.js
     scrollEdges.js      what is hidden at an edge, measured (ScrollFoot's
@@ -199,7 +209,9 @@ src/
   config/               pdsHosts.js, the hosts Create an account offers
 ```
 
-Outside `src/`: `index.html` (the pre-paint theme script; its title,
+Outside `src/`: `index.html` (the pre-paint theme script; the splash's
+pre-paint script and its slot, `<!--BOOT_SPLASH-->`, which `vite.config.js`'s
+`bootSplash` plugin fills from `ui/splash.js`; its title,
 `apple-mobile-web-app-title` and description are `%APP_NAME%` and
 `%APP_DESCRIPTION%`, which `vite.config.js`'s `appWords` plugin fills in from
 `constants/app.js`), `vite.config.js` (also the PWA manifest),
@@ -256,9 +268,10 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
 4. **CSS Modules.** Each primitive that draws has `Name.module.css` beside
    it (Dialog's styles live in `Sheet.module.css`); a screen folder may share
    one module (`screens/friends/Friends.module.css`). Global CSS is only
-   `fonts.css`, `tokens.css` and `base.css`, which `main.jsx` imports once in
-   that order; `base.css`'s `.sr` and `.sr-focusable` are the shared utility
-   classes. No inline style objects except computed geometry: a size or a
+   `fonts.css`, `tokens.css`, `base.css` and `splash.css` (the splash's node
+   is `index.html`'s, outside the root, so no module can reach it), which
+   `main.jsx` imports once in that order; `base.css`'s `.sr` and
+   `.sr-focusable` are the shared utility classes. No inline style objects except computed geometry: a size or a
    position, a custom property carrying a computed count or size (`--n`,
    `--cols`, `--tabs`, `--weeks`), and AvatarStack's stacking order.
 5. **Both themes, always.** Never branch on the theme in JS. Every screen is
@@ -606,7 +619,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   update gate held gives way to the app through `revealTransition` (kind
   `reveal`), driven by `app/useBootReveal.js`, which keeps the drawn phase
   booting until the words have gone and the next screen's code is loaded
-  (`gate.js#drawnPhase`; data-map §5.5). Nothing runs under reduced
+  (`gate.js#drawnPhase`; data-map §5.5). A splash that is showing when the
+  gate leaves booting (`app/splash.js#splashShowing`) gives way the same
+  way. Nothing runs under reduced
   motion or where the browser has no view transitions.
 - Each screen is its own lazy chunk under a per-layout `errorElement`
   (`ScreenError`), so one broken screen shows an error inside the layout and

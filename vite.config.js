@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { readFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { APP_NAME, APP_SHORT_NAME, APP_DESCRIPTION, APP_ORIGIN } from './src/constants/app.js'
+import { splashMarkup } from './src/app/splash.js'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url)))
 
@@ -83,6 +84,25 @@ function landingAhead() {
   }
 }
 
+// The splash (the animated mark, the name, a line of words: src/ui/splash.js)
+// is written into index.html where it says <!--BOOT_SPLASH-->, in dev and in
+// the build, so a slow first load paints it before any of the app's code is
+// here, drawn from the mark's one drawing (src/ui/brandMark.js) like every
+// other form of the mark. The app then takes that node over
+// (src/app/splash.js, which makes the same one where a page came without).
+// In dev the styles come with the code, so there it shows no sooner than
+// the app does.
+const SPLASH_SLOT = '<!--BOOT_SPLASH-->'
+function bootSplash() {
+  return {
+    name: 'boot-splash',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) => html.replace(SPLASH_SLOT, () => splashMarkup()),
+    },
+  }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   define: {
@@ -109,6 +129,7 @@ export default defineConfig({
     react(),
     appWords(),
     landingAhead(),
+    bootSplash(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],

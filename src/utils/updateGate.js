@@ -129,6 +129,11 @@ export function wantsUpdateReveal() {
   return !sealed && (heldHere || arrived)
 }
 
+/** The app has been drawn (sealUpdateGate): nothing dissolves into it any more. */
+export function isUpdateSealed() {
+  return sealed
+}
+
 /** For useSyncExternalStore. Returns the unsubscribe. */
 export function subscribeUpdateGate(cb) {
   listeners.add(cb)
@@ -375,9 +380,9 @@ export function sealUpdateGate() {
   sealed = true
   if (lateDetach) lateDetach()
   clearTimeout(carryTimer)
-  const said = carried
   carried = false
-  if (said || heldHere || arrived) emit()
+  // Always said: the splash's own reveal (app/useBootReveal.js) ends on it.
+  emit()
 }
 
 /** For the check script: back to a fresh module. */

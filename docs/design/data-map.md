@@ -2317,9 +2317,31 @@ Two standing rules:
 
 A flow's address boots by `app/gate.js#flowBootShape`: `'flow'` (BootScreen
 inside FocusLayout) once the session has resolved, or `hadSession()`, or
-`signingIn()`, `'neutral'` (a plain page) before that, `null` offline or for any other
+`signingIn()`, `'neutral'` (the splash) before that, `null` offline or for any other
 address. First run's lazy fallback is `<Lazy bootShape="first-run">`
 (spec §10.5).
+
+The splash (spec §10.5 "Loading", §3.5) is BootScreen's `'neutral'`: the
+gate's boot with nobody known (`bootChrome` `'bare'`, online), a flow's
+address before anyone is known, and the lazy fallback of the landing, the
+sign-in, Create an account, the terms step and a deletion's page. It is one
+node outside React's root (`ui/splash.js#splashHtml`, the mark from
+`brandMark.js` with its motion's hooks; `ui/splash.css`), written into
+`index.html` by `vite.config.js#bootSplash` and switched by
+`html[data-splash]` (`'on'`, or `'carried'`). `app/splash.js` is the switch:
+`holdSplash()` (BootScreen's `SplashBoot` holds it in a layout effect; a
+release and a hold in one commit leave it running), `setSplashWords()`
+("Updating the app" while `isUpdateAnnounced()`), `endPrepaint()` (AppRoot's
+first layout effect, and the root's error page) and `splashShowing()`.
+`SPLASH_PREPAINT_SCRIPT`, copied into `index.html`, shows it before the
+app's code unless this device holds the session hint
+(`tracker-had-session`) or the address carries `signin=`, and as `'carried'`
+(settled, saying the update's words) when the update gate's reload mark
+(`tracker-update-reveal`) has its words up; it only reads both. Nothing new
+is stored. `app/useBootReveal.js` asks `splashShowing()` once, as the gate
+first leaves `booting`: when it is on the page and past its fade in, the
+boot screen is held for the reveal below, as for an update, until
+`sealUpdateGate()` (which now always tells its subscribers; `isUpdateSealed`).
 
 ### 5.3 App-wide effects
 
@@ -2458,8 +2480,8 @@ with the legacy CSS.
   (`ANNOUNCE_MS`, through the reload too, which waits about a second on the
   worker activating) `isUpdateAnnounced()` is true: the sync words read
   "Updating the app" (`app/syncWords.js`, `SyncStatus`, signed out too) and
-  BootScreen's status label says it. Signed out, a held boot is the neutral
-  page (AppRoot's Gate), with the words centred. The reload it makes leaves
+  BootScreen's status label says it. Signed out, a held boot is the splash
+  (AppRoot's Gate), with the words under the name. The reload it makes leaves
   a mark for the build it loads (sessionStorage `tracker-update-reveal`:
   when, and whether the words were up), taken at start: that build's boot
   screen says the words from its first frame (`isUpdateAnnounced`, until

@@ -1,0 +1,224 @@
+/*
+ * The splash (spec 10.5 "Loading", 3.5 "Motion"): the mark, the name and a
+ * line of words, centred on the page while the app loads or updates for
+ * someone it has no page shape for. Global, like base.css, because its node
+ * is in index.html before any component is (ui/splash.js writes it,
+ * app/splash.js shows it): html[data-splash] draws it, "carried" as it was
+ * on the page this one replaced. The node carries `hidden`, so it stays
+ * undrawn until this stylesheet is here to show it.
+ *
+ * Its motion, in the order it runs, each part timed from --at:
+ *   nothing     for --at, so a wait that is over at once draws no splash
+ *   in          the tile settles up to size as the whole fades in
+ *   fan         the sheets, one on another, turn out from the foot: the far
+ *               one first, each a little past its place and back
+ *   days        the E's days are ticked in reading order, each a small pop
+ *   wave        then, for as long as the wait lasts, a wave runs through
+ *               the days (one unticked and ticked again after another) as
+ *               the sheets give a little and settle
+ * "carried" starts past all but the wave, so the page that takes over from
+ * another shows the mark as that one left it.
+ *
+ * Under reduced motion the mark is still and the splash only fades in.
+ * No colour literals: the mark's paints are the --brand-* tokens.
+ */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  place-items: center;
+  padding: var(--safe-top) var(--gutter) var(--safe-bottom);
+  pointer-events: none;
+
+  --at: 600ms;
+  --mark: 96px;
+  --fan: 720ms;
+  --fan-gap: 70ms;
+  --day: 320ms;
+  --day-gap: 50ms;
+  --days-at: 380ms;
+  --wave: 3000ms;
+  --wave-at: 2100ms;
+  --wave-gap: 60ms;
+  --spring: cubic-bezier(0.34, 1.5, 0.64, 1);
+}
+
+/* Over base.css's [hidden], which is !important too. */
+html[data-splash] .splash {
+  display: grid !important;
+}
+
+@media (min-width: 1000px) {
+  .splash {
+    --mark: 112px;
+  }
+}
+
+html[data-splash='carried'] .splash {
+  --at: -4s;
+}
+
+.splash__in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: splash-in 240ms var(--ease-out) var(--at) both;
+}
+
+.splash__tile {
+  width: var(--mark);
+  height: var(--mark);
+  border-radius: 22.37%;
+  background: var(--checkin);
+  box-shadow: inset 0 0 0 1px var(--solid-ring);
+  overflow: hidden;
+  animation: splash-tile 600ms var(--ease-settle) var(--at) both;
+}
+
+.splash__tile svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.splash__name {
+  margin: var(--s-4) 0 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--fs-button);
+  line-height: var(--lh-button);
+  font-weight: var(--fw-heavy);
+  white-space: nowrap;
+}
+
+/* The words' line is always there, so the mark doesn't move when they come. */
+.splash__words {
+  margin: var(--s-1) 0 0;
+  min-height: var(--lh-caption);
+  color: var(--dim);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+  transition: opacity var(--dur-sheet) var(--ease-out);
+}
+
+.splash__words:empty {
+  opacity: 0;
+}
+
+/* The page an update reloaded into says what the last one was saying, from
+   its first frame, before any code is here to write it (ui/splash.js). */
+html[data-splash='carried'] .splash__words[data-carried]:empty {
+  opacity: 1;
+}
+
+html[data-splash='carried'] .splash__words[data-carried]:empty::before {
+  content: attr(data-carried);
+}
+
+/* The paints (D-42: a picture, the same in both themes). */
+.splash__sheet { fill: var(--brand-sheet); }
+.splash__paper { fill: var(--brand-paper); }
+.splash__paperFar { fill: var(--brand-paper-far); }
+.splash__cell { fill: var(--brand-cell); }
+.splash__brick { fill: var(--brand-brick); }
+.splash__mustard { fill: var(--brand-mustard); }
+.splash__moss { fill: var(--brand-moss); }
+.splash__slate { fill: var(--brand-slate); }
+.splash__plum { fill: var(--brand-plum); }
+
+.splash__shadow {
+  flood-color: var(--brand-shadow);
+  flood-opacity: .5;
+}
+
+/* A sheet, turned about the stack's foot (--px, --py: the drawing's pivot). */
+.splash__turn {
+  transform: translate(var(--px), var(--py)) rotate(var(--turn)) translate(calc(-1 * var(--px)), calc(-1 * var(--py)));
+  animation:
+    splash-fan var(--fan) var(--spring) calc(var(--at) + var(--k) * var(--fan-gap)) both,
+    splash-give var(--wave) var(--ease-in-out) calc(var(--at) + var(--wave-at)) infinite;
+}
+
+/* A day of the E, over its empty cell. */
+.splash__day {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation:
+    splash-day var(--day) var(--spring) calc(var(--at) + var(--days-at) + var(--n) * var(--day-gap)) both,
+    splash-wave var(--wave) var(--ease-in-out) calc(var(--at) + var(--wave-at) + var(--n) * var(--wave-gap)) infinite;
+}
+
+@keyframes splash-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes splash-tile {
+  from {
+    transform: scale(.88);
+  }
+}
+
+@keyframes splash-fan {
+  from {
+    transform: translate(var(--px), var(--py)) rotate(0deg) translate(calc(-1 * var(--px)), calc(-1 * var(--py)));
+  }
+}
+
+/* The sheets give a quarter further as the wave sets off, and settle. */
+@keyframes splash-give {
+  0%,
+  34%,
+  100% {
+    transform: translate(var(--px), var(--py)) rotate(var(--turn)) translate(calc(-1 * var(--px)), calc(-1 * var(--py)));
+  }
+
+  12% {
+    transform: translate(var(--px), var(--py)) rotate(calc(var(--turn) * 1.25)) translate(calc(-1 * var(--px)), calc(-1 * var(--py)));
+  }
+}
+
+@keyframes splash-day {
+  from {
+    opacity: 0;
+    transform: scale(.4);
+  }
+}
+
+@keyframes splash-wave {
+  0%,
+  26%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  7% {
+    opacity: 0;
+    transform: scale(.5);
+  }
+
+  17% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash__tile,
+  .splash__turn,
+  .splash__day {
+    animation: none;
+  }
+
+  .splash__in {
+    animation: splash-in var(--dur-fade) linear var(--at) both;
+  }
+
+  .splash__words {
+    transition: none;
+  }
+}

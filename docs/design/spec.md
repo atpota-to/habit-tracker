@@ -335,9 +335,21 @@ the solid alone to be found.
   closes and what was under it moves up into place (300ms), then the loading
   shapes crossfade into the app as it settles 8px up (480ms), the tab bar and
   the sidebar holding still; the reload that brings the build in doesn't
-  show. Under
+  show. The splash (§10.5, the loading screen where nobody is known) draws
+  the mark in motion (`ui/splash.css`, its timings its own): nothing for
+  600ms, then it fades in (240ms) as the tile settles from a little small;
+  the three sheets fan out from the foot, back to front, 70ms apart, each
+  on a spring (720ms); the E's eleven days are ticked in reading order
+  (320ms each, 50ms apart); and from 2.1s a wave runs through the days
+  every 3s, each dipping and coming back in turn as the sheets give a
+  little, for as long as the wait lasts. When it is showing as the app
+  lands, it crossfades into the page as the held loading screen does
+  (480ms), its words going with it; a load over before it shows draws the
+  page at once. On the build an update reloaded into it is drawn settled
+  from its first frame, so the reload doesn't show there either. Under
   `prefers-reduced-motion` the slides become a 120ms fade, the pop is gone,
-  the check fades in, a bar's fill jumps, and
+  the check fades in, a bar's fill jumps, the splash's mark is still (it
+  fades in, whole), and
   page and step transitions and the loading screen's hand-off don't run
   (tokens `--dur-card`, `--dur-rise`, `--dur-sink`, `--dur-push`,
   `--dur-step`, `--dur-tab`, `--dur-reveal`, `--dur-fade`).
@@ -2509,11 +2521,14 @@ accessibility, product and privacy, a first-time user) led to:
      and has taken 1.5s, it reads "Updating the app" with the dot, in the
      same places (the loading shapes draw it where their pages do: You under
      its head, a profile in its back row, a tracker's hero beside the back),
-     signed out too, on the plain loading page centred; the loading screen's
+     signed out too, on the splash (below) under the app's name, with no
+     dot; the loading screen's
      status label says the same for a screen reader. When the build has
      installed the page reloads into it, and when the old one had said
      "Updating the app" the new one's loading screen says it from its first
-     frame (until the app is drawn, 4s at most), so the reload doesn't show;
+     frame (until the app is drawn, 4s at most; on the splash the page
+     carries the words itself, before the app's code is there), so the
+     reload doesn't show;
      then the loading screen gives way to the app as §3.5 says (the words go,
      then the shapes dissolve into the page). A hold that gives up draws the
      old build the same way, its words gone at once.
@@ -2534,7 +2549,23 @@ accessibility, product and privacy, a first-time user) led to:
      first run; from 1000px the sidebar is drawn all the same (owner,
      2026-12-31: the page was bare there too, so its shapes spanned the
      window and jumped aside when the app landed). With nobody known to be
-     signed in it is bare at both sizes. A tracker's or a challenge's page is its
+     signed in it is the **splash** at both sizes, whatever the address (the
+     landing or the sign-in may well be next, so there is no page shape to
+     draw): the mark on its ink tile (96px, 112px from 1000px) in motion
+     (§3.5), the app's name under it in the display face, and under that a
+     line kept for "Updating the app", all centred on the page; no artboard
+     (owner, 2027-01-01: the page was empty but for the update's words).
+     The landing, the sign-in, Create an account, the terms step and a
+     deletion's page use it too while their code comes. The page itself
+     carries the splash (`index.html`), so on a device where nobody was
+     signed in, and not on the way back from a sign-in, a slow first load
+     draws it before the app's code has arrived, and the app takes that
+     same one over without its motion starting again. Nothing is drawn for
+     the first 600ms, so a load over by then shows no splash; one that
+     shows dissolves into the page rather than cutting to it. It is
+     decorative: the page under it carries the loading label a screen
+     reader hears. Signed in, loading keeps the page's own shape, above.
+     A tracker's or a challenge's page is its
      hero band in the skeleton's neutrals (back row, glyph, name, figure)
      over the panel's rows; someone else's has an eyebrow line and no
      figure. A linked board loads as tiles. A thread and a
@@ -2549,7 +2580,7 @@ accessibility, product and privacy, a first-time user) led to:
      summary its column with Done at the foot, going home. On a phone the
      check-in's boot card has the card's own size and place. It does so only
      once someone may be signed in (the session resolved, or this device had
-     one); before that the page is plain, since the sign-in may come next.
+     one); before that it is the splash, since the sign-in may come next.
      First run's loading has first run's shape. Known gap: the hint is this
      device's, so a device whose saved session is refused still boots as the
      flow before the sign-in.

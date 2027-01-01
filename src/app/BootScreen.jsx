@@ -16,15 +16,18 @@
 // page; the summary's Done goes home, as the summary's does.
 //
 // `shape` overrides the address: 'first-run' (first run's own column and
-// chips, for its lazy fallback, whatever the address) and 'neutral' (a plain
-// page: a flow's address while nobody is known to be signed in, which may
-// well be the sign-in next, and the landing, the sign-in and Create an
-// account while their code loads).
+// chips, for its lazy fallback, whatever the address) and 'neutral' (no page
+// shape to draw: nobody is known to be signed in, so the sign-in or the
+// landing may well be next; and the landing, the sign-in, Create an account,
+// the terms and a deletion's page while their code loads). The neutral page
+// is the splash (app/splash.js: the animated mark, the name, a line of
+// words), which draws nothing for its first 600ms, so a wait that is over
+// at once is a plain page as before.
 //
 // While the launch update gate holds the boot screen for a new build and the
 // hold has lasted (utils/updateGate.js#isUpdateAnnounced), the label a screen
 // reader hears is "Updating the app", the words SyncStatus shows where the
-// sync words go; the neutral page, which has no header, shows them centred.
+// sync words go; the splash, which has no header, says them under the name.
 //
 // `offline`: signed in with nothing on this device to show yet (no
 // snapshot) and the device is offline, so the first load can't run. Rather
@@ -34,6 +37,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, Loading, Skeleton, SkeletonRow } from '../ui'
+import useIsoLayoutEffect from '../ui/useIsoLayoutEffect.js'
 import { useSync } from '../state/syncStore.js'
 import { isPeopleTab, profileTab } from '../utils/friendsProfile.js'
 import { isUpdateAnnounced, subscribeUpdateGate } from '../utils/updateGate.js'
@@ -42,7 +46,7 @@ import { FocusScreen } from './FocusLayout.jsx'
 import { useShortcuts } from './keyboard.js'
 import { Screen, ScreenHeader } from './Screen.jsx'
 import { AreaBoot, BoardBoot, FriendsBoot, HomeBoot, ProfileBoot, RecordBoot, SubBoot, TrackersBoot, YouBoot } from './BootPlaces.jsx'
-import SyncStatus from './SyncStatus.jsx'
+import { holdSplash, setSplashWords } from './splash.js'
 import { UPDATING_WORDS } from './syncWords.js'
 import s from './BootScreen.module.css'
 
@@ -96,19 +100,7 @@ export default function BootScreen({ name = 'booting', label: loadingLabel = 'Lo
   }
   if (shape === 'checkin' || shape === 'form') return <FlowBoot name={name} label={label} shape={shape} pathname={pathname} />
   if (shape === 'summary') return <SummaryBoot name={name} label={label} />
-  if (shape === 'neutral') {
-    return (
-      <Screen name={name} label={label}>
-        <h1 className="sr">{label}</h1>
-        <Loading label={label} />
-        {updating && (
-          <div className={s.neutralStatus}>
-            <SyncStatus layout="phone" />
-          </div>
-        )}
-      </Screen>
-    )
-  }
+  if (shape === 'neutral') return <SplashBoot name={name} label={label} words={updating ? UPDATING_WORDS : ''} />
   if (shape === 'first-run') {
     return (
       <Screen name={name} label={label} className={s.firstRun}>
@@ -132,6 +124,21 @@ export default function BootScreen({ name = 'booting', label: loadingLabel = 'Lo
   }
   const Place = SHAPES[shape] || SubBoot
   return <Place name={name} label={label} />
+}
+
+// The plain page under the splash. The splash is one node outside the root
+// (app/splash.js), held while this is drawn, so its motion runs on when this
+// gives way to another plain page (a screen's loading fallback); its words
+// are for the eye, the status here says the same to a screen reader.
+function SplashBoot({ name, label, words }) {
+  useIsoLayoutEffect(() => holdSplash(), [])
+  useIsoLayoutEffect(() => setSplashWords(words), [words])
+  return (
+    <Screen name={name} label={label}>
+      <h1 className="sr">{label}</h1>
+      <Loading label={label} />
+    </Screen>
+  )
 }
 
 // A check-in's summary: its light column, and Done at the foot (Esc too),

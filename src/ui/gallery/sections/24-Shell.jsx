@@ -13,6 +13,7 @@ import { SkeletonText } from '../../Skeleton.jsx'
 import ScrollFoot from '../../ScrollFoot.jsx'
 import Button from '../../Button.jsx'
 import { useScrollEdges } from '../../scrollEdges.js'
+import { splashHtml } from '../../splash.js'
 import s from './24-Shell.module.css'
 
 export const title = 'Shell'
@@ -140,6 +141,21 @@ function EdgesDemo({ axis }) {
   )
 }
 
+// The splash in a frame of the gallery's own: in the app it is one node that
+// fills the screen (app/splash.js); here each is its own, by its own ids.
+// Play again remounts the node, which starts its motion over.
+function SplashDemo({ id, words = '' }) {
+  const [run, setRun] = useState(0)
+  return (
+    <div className={s.splashDemo}>
+      <div key={run} className={s.splashFrame} dangerouslySetInnerHTML={{ __html: splashHtml({ name: 'Ethogram', words, id, wordsId: `${id}-words` }) }} />
+      <Button variant="secondary" size="sm" onClick={() => setRun((n) => n + 1)}>
+        Play again
+      </Button>
+    </div>
+  )
+}
+
 export function Section() {
   return (
     <>
@@ -153,6 +169,17 @@ export function Section() {
           </Spec>
           <Spec caption="96px">
             <BrandMark size={96} />
+          </Spec>
+        </div>
+      </Group>
+
+      <Group title="Splash" note="The plain loading screen (spec §10.5): the mark drawn so its parts can move, the app's name, and a line for the update's words. The sheets fan out from the foot, the E's days are ticked in reading order, then a wave runs through them for as long as the wait lasts. Nothing moves under reduced motion. Decorative: the page under it says what is happening.">
+        <div className={s.marks}>
+          <Spec caption="Loading">
+            <SplashDemo id="gallery-splash" />
+          </Spec>
+          <Spec caption="A new build installing">
+            <SplashDemo id="gallery-splash-updating" words="Updating the app" />
           </Spec>
         </div>
       </Group>
