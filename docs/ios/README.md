@@ -2152,7 +2152,7 @@ Trackers tab opens on the board, as the web's, C-307) and I-138 (an iPad's
 loading screen keeps its sidebar, C-308) by asking for both. Everything else
 stands on its default until you answer. These matter most:
 
-- **I-146 What else the private space keeps** (web D-47, 2027-01-01): on the web
+- **I-147 What else the private space keeps** (web D-48, 2027-01-01): on the web
   check-ins can be private, and set times, a few settings, a private tracker's clock,
   boards and photos go to the private space. Not carried but for the words and a
   holdback: where the web has moved the settings, the app posts nothing by itself and
@@ -3626,10 +3626,10 @@ What the research could not confirm without Xcode, and what the build found:
     reads those files, so none was run.
   - No Swift changed, and nothing was compiled or run.
   - The next free numbers: C-311 and I-146.
-- 2027-01-01 (Linux cloud session, no Xcode), what else the private space keeps (web D-47, web spec §10.52):
+- 2027-01-01 (Linux cloud session, no Xcode), what else the private space keeps (web D-48, web spec §10.53):
   - Carried: the sentence under a check-in's times; the model (`privateSettings`, the personal space's six new
     collections, `order`, `inPrivateSpace`); the holdback (C-311); a chart kept where its board is.
-  - Not carried: everything a person would see of it (I-146).
+  - Not carried: everything a person would see of it (I-147).
   - The package was built and its whole suite run on Linux (only `TypedNumberTests`' four known Linux checks fail).
     No file of the app itself changed. The exporters wrote nothing.
-  - The next free numbers: C-312 and I-147.
+  - The next free numbers: C-312 and I-148.

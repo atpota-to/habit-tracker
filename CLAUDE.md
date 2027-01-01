@@ -39,7 +39,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-47, all
+- `docs/design/decisions.md`: product decisions D-1 to D-48, all
   decided but D-43's group size (D-36's, D-43's and D-45's numbered details
   are defaults). Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
@@ -55,7 +55,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `lexicons/`: the `app.ethogram.*` record schemas (the data model; source of
   truth), plus the two `"type": "space"` declarations (`…personal`, `…group`) for
   atproto Spaces, and `…entryPart`, the private part of a public form row, and
-  `…folderPart`, an area's private part, and `…privateSettings` (D-47), all kept
+  `…folderPart`, an area's private part, and `…privateSettings` (D-48), all kept
   only in the personal space (P8.3, P8.4).
 - `src/`: the React app (the full layout and its rules: `docs/design/architecture.md`).
   - `main.jsx`: boot (`?ref=` capture, the theme, the data router).
@@ -124,7 +124,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `backend/`: the confidential OAuth client (`@atproto/oauth-client-node`), its own
   Vercel project: `api/oauth/*`, `api/client-metadata.js`, `api/jwks.js`,
   `api/spaces/read.js` (another member's space records) and `blob.js` (a photo in
-  a space, D-47), `api/push/*` (check-in
+  a space, D-48), `api/push/*` (check-in
   reminders), `api/moderation/report.js` (private reports), `api/stripe/*`
   and `api/appstore/*` (supporters through Stripe and the App Store),
   `api/account/delete.js` (Delete account), `api/account/terms.js` and
@@ -283,7 +283,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   a part op's versions and a refused write's decision (one that may have
   landed too), no part written blind after a refusal, the area sweep, each
   probe that once lost a value by name),
-  `check-private-space` (what else the private space keeps, D-47: settings and set
+  `check-private-space` (what else the private space keeps, D-48: settings and set
   times moved and joined, private check-ins, the clock, boards, photos, and nothing
   moved where the sign-in can't keep it),
   `check-moderation`, `check-bsky-graph` (your Bluesky follows and blocks
@@ -447,7 +447,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   control: the reload and the boot screen giving way to the app, with
   `--motion` the reveal's frames), `--spaces` (`--spaces off`: a device
   where spaces don't work, no parts in the snapshot; `--spaces early`: a sign-in
-  that may not keep D-47's collections yet), `--social` (a
+  that may not keep D-48's collections yet), `--social` (a
   fake AppView; `--appview hold|error|empty`, `--unread`, `--referrals <n>`),
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
   or one read: `hold:alex/listRecords` holds a page's entries while its record
@@ -710,7 +710,7 @@ offer 'unlisted'. Surface this honestly in user-facing copy. The UI's three word
 are **Public**, **Off your profile** (`unlisted`) and **A private space** (spec §7).
 
 The check-in setup and each occurrence are public records too, unless the check-in
-is private (D-47). A check-in's clock times and random window are never public: they
+is private (D-48). A check-in's clock times and random window are never public: they
 are on the device and, where the account can keep them there, in the private space;
 a reminder turned on also sends them to the app's server
 (`docs/design/reminders.md`). Later stays on the device. Follows, likes, blocks and referrals are public
@@ -744,7 +744,7 @@ collections in your repo, public there whatever the tracker's Who can see
 it says, so those trackers are never in a space and their sheets say where
 a book or film is saved. Their searches go to Bookhive and Wikidata.
 
-**What else the private space keeps** (D-47): the theme, haptics, what new trackers
+**What else the private space keeps** (D-48): the theme, haptics, what new trackers
 start as, who can like and reply, Post to Bluesky as you log and the times set for
 check-ins (`…privateSettings`), private check-ins, a private tracker's running clock,
 boards, and photos on private entries. Moving one there deletes the public record;
@@ -975,7 +975,7 @@ previews (P19.1, D-44): "Link previews", below. Phase 21 is levels
 (P21.1 to P21.4, D-46): "Leveling", below. Phase 22 is speed
 (P22.1 to P22.5): `docs/performance.md` has what was measured, what was done
 and what is left, in order; read it before any work on speed. Phase 23 is
-what else the private space keeps (P23.1 to P23.6, D-47): built on the web and the
+what else the private space keeps (P23.1 to P23.6, D-48): built on the web and the
 server, waiting for the lexicons to be published; `docs/SPACES.md`, "Check-ins,
 boards, the clock and settings".
 The iOS app is built too: "The iOS app", below.
@@ -1040,10 +1040,10 @@ occurrence (rkey `<id>-<YYYY-MM-DD>-<n>`: `answered`, `skipped`, `entries`,
 `…entry` records and a "No run today" skip is never an entry. Reminder
 choices, Later and Let go stay on the device (`state/checkinDevice.js`, keyed by
 DID), which also holds the clock times and random windows, kept in step with the
-private settings (`trackerStore#syncCheckinTimes`, D-47). A tracker's check-in question is its
+private settings (`trackerStore#syncCheckinTimes`, D-48). A tracker's check-in question is its
 optional `prompt`. A check-in never asks about a connected or archived
 tracker, and a public one never about one in a space (`utils/checkin.js#queueFor`).
-A **private check-in** (D-47, `utils/privateCheckins.js`) and its occurrences are in
+A **private check-in** (D-48, `utils/privateCheckins.js`) and its occurrences are in
 the personal space and may ask about your trackers there; the screens read the two
 setups as one (`state.checkins`, `private: true` on a private one), and what others
 see is made of `publicOccurrences`. The consumer ignores both collections.
@@ -1227,7 +1227,7 @@ the one running. A figure that counts the running clock ticks where it is drawn
 (`hooks/useTrackerClock.js#useLiveSeconds(uri)`), never at the root of a screen of
 trackers; `useClock()` says which clock runs and doesn't tick. A clock on a
 tracker in a space never writes the public singleton: one in your private space has
-its own there (D-47), and any other stays on this device (`isLocalClock`, "Only on
+its own there (D-48), and any other stays on this device (`isLocalClock`, "Only on
 this device"). **Double stops:** two
 devices stopping the same clock write two sessions sharing its `startedAt`;
 `analytics.findSessionConflicts` finds them, `state.timerConflicts` drives a
@@ -1261,7 +1261,7 @@ list. UI: the journal on the tracker page (`screens/tracker/journal/`: by day, t
 photo viewer, Edit through the log sheet, Delete with Undo, or a confirm without
 Undo for an entry with photos), and the composer in the log sheet
 (`screens/log/JournalBody.jsx`, `hooks/useImageDrafts.js`). Photos on an entry in your
-private space (D-47) are read through the backend (`GET /spaces/blob`,
+private space (D-48) are read through the backend (`GET /spaces/blob`,
 `services/privatePhotos.js`), since nothing public serves them; none in a group's.
 
 **Dataset** (`app.ethogram.dataset`): a typed multi-field tracker, each entry
@@ -1798,7 +1798,7 @@ title and an **ordered array of widget AT-URIs** (the folder pattern); each
 `config` (rangeDays, period, aggregation, stat, showGoal, color). Both are
 personal report records the consumer ignores, kept in the offline-first store
 (`createDashboard`/`createWidget`/`reorderWidgets`/…). A new
-board is kept in the personal space where this sign-in can (D-47); a public one moves
+board is kept in the personal space where this sign-in can (D-48); a public one moves
 there whole when a private tracker is put on it (`boardTakes`, `moveBoard`), since no
 public chart may name a space tracker. The pure `utils/analytics.js` maps entries → real (unscaled)
 series, period buckets and calendar cells, `utils/metrics.js` gives streak/rate
@@ -1926,7 +1926,7 @@ store writes it; the lexicon doesn't declare it yet), written through
 pre-paint copy of the theme (`index.html`'s inline script, `app/theme.js`); the
 record is the source of truth, applied by `app/effects/PreferencesSync.jsx`
 (theme, haptics). Five of them (`utils/privateSettings.js#PRIVATE_KEYS`) move to
-`…privateSettings` in the personal space (D-47), leaving `inPrivateSpace: true`: read
+`…privateSettings` in the personal space (D-48), leaving `inPrivateSpace: true`: read
 `state.settings`, never `state.preferences`, for one, and ask `settingsSettled()`
 before taking an absence for the default. `hand`, `scheme`, `uiStyle`, `quickLog` and `navOrder` stay in
 the lexicon, but nothing in the UI reads or sets them (D-12): there is no
@@ -2365,7 +2365,7 @@ space-related. The default is unchanged: trackers go to the public repo and onto
 declarations (`"type": "space"` lexicons, which `validate-lexicons.js` also checks):
 **`…personal`** (skey `self`, one private space per account, which also holds
 the private parts of public form rows and of areas: Private fields, Areas; and
-private check-ins, boards, settings and a clock, D-47) and
+private check-ins, boards, settings and a clock, D-48) and
 **`…group`** (skey
 TID, a space several people share: a private group on its creator's account, or
 an Atmosphere Group's tracker space, below); `constants/spaces.js` mirrors them

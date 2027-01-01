@@ -120,7 +120,7 @@ let sessionGen = 0
 // didn't come back. Screens read `graph`, isFollowing, isBlocked and
 // blockedDids; only XP, the export and Delete account count the records.
 //
-// Kept in the personal space (D-47). `checkinSetup` is the public check-in
+// Kept in the personal space (D-48). `checkinSetup` is the public check-in
 // setup and `privateCheckins` the one kept there; `checkins`, which screens
 // read, is the two joined in set() (utils/privateCheckins.js#joinCheckins),
 // each private check-in marked `private`. `settings` is `preferences` with
@@ -171,7 +171,7 @@ function set(patch) {
   syncLimits()
   listeners.forEach((l) => l())
 }
-// The check-ins and the settings, each joined from its two records (D-47),
+// The check-ins and the settings, each joined from its two records (D-48),
 // again only when one of them has changed.
 let joinedFrom = []
 function syncJoined() {
@@ -804,7 +804,7 @@ const SINGLETON_SLICE = {
   [C_.profile]: 'profile',
   [C_.checkins]: 'checkinSetup',
 }
-// The 'self' records of the personal space (D-47).
+// The 'self' records of the personal space (D-48).
 const PRIVATE_SINGLETON_SLICE = {
   [C_.checkins]: 'privateCheckins',
   [C_.privateSettings]: 'privateSettings',
@@ -1017,7 +1017,7 @@ export async function load({ launch = false } = {}) {
     // `entryParts` starts empty: the parts live only in the personal space,
     // so the merge brings them (or holds the store's, for a failed read).
     // An area's parts (`folderParts`, D-27) the same way.
-    // What is the personal space's alone (D-47) comes as `own`: its 'self'
+    // What is the personal space's alone (D-48) comes as `own`: its 'self'
     // records, each undefined when it wasn't read, and whether its occurrences
     // were.
     const { partial: spacePartial, partsRead, folderPartsRead, own = {}, ...merged } = await mergeSpaceData({ trackers, entriesByTracker, folders, challenges, participations, dashboards, widgets, checkinRecords, entryParts: [], folderParts: [] }, spaceReads)
@@ -1134,7 +1134,7 @@ export async function load({ launch = false } = {}) {
 // fall back to the PDS record only when nothing is queued for this device.
 //
 // The clock of a tracker kept in the personal space has a singleton of its own
-// there (D-47), and one on any other space tracker lives only on this device
+// there (D-48), and one on any other space tracker lives only on this device
 // (putRunningTimer). So there can be two clocks for one account, or three: the
 // latest start wins, and each earlier one stops where the next began, which is
 // what startClock does on one device. `handoffs` are the sessions to commit
@@ -1389,7 +1389,7 @@ async function mergeSpaceData(base, read = null) {
     // (architecture rule 9). A failed part read holds the parts the store has
     // until one succeeds; it never marks the load partial and never stamps
     // `partsAt` (or `folderPartsAt`).
-    // So do those of what only the personal space keeps (D-47).
+    // So do those of what only the personal space keeps (D-48).
     const partCols = [C.entryPart, C.folderPart, ...spaceSvc.OWN_COLLECTIONS].filter((c) => failed.has(c))
     const counted = failed.size - partCols.length
     const streak = counted ? (_spaceFailStreak.get(b.space) || 0) + 1 : 0
@@ -2492,7 +2492,7 @@ async function _drainOutbox() {
     // from a writer that forgot) would put private values in the public repo.
     // Dropped, never sent.
     // An area's part (D-27) the same: it names the trackers kept there.
-    // So do the private settings (D-47).
+    // So do the private settings (D-48).
     if (SPACE_ONLY.has(op.collection) && !isPersonalSpaceUri(op.space, op.did)) {
       await outbox.deleteOpIf(op.key, op).catch(() => {})
       journalFlushed(op, true)
@@ -2876,7 +2876,7 @@ function sayUnstored() {
 // Quick Log layout. A clock on a space tracker never writes the public timer
 // singleton at all (putRunningTimer). Check-ins, their occurrences, boards,
 // charts and the clock each have a private kind too, in the personal space
-// (D-47), where they may name what is public or kept there.
+// (D-48), where they may name what is public or kept there.
 const PARENT_URI_FIELDS = ['tracker', 'challenge', 'subject']
 
 // Does a record name a space anywhere: any string, at any depth?
@@ -3082,7 +3082,7 @@ export function privatePartSpace() {
 }
 
 /**
- * The personal space, where this sign-in may keep `collections` in it (D-47:
+ * The personal space, where this sign-in may keep `collections` in it (D-48:
  * spaceStore#personalKeeps), or null: then a new check-in, board or setting
  * stays public, and a clock on this device.
  */
@@ -3939,7 +3939,7 @@ export async function deleteTimeEntry(tracker, entry) {
 
 // The singleton is a public record and stores the tracker's URI, so a clock on
 // a tracker kept in a space never goes there: it would publish the space and
-// the tracker. The personal space has a singleton of its own (D-47), and the
+// the tracker. The personal space has a singleton of its own (D-48), and the
 // clock of a tracker kept there is written to it, so it syncs like any other;
 // such a clock names it (`running.space`). Where this sign-in can't write one
 // there yet, and for a tracker in a group's space (a clock is nobody else's),
@@ -6453,7 +6453,7 @@ export async function applyEngagementToAll(mode, { include } = {}) {
 // dashboard + the tracker it charts. All offline-first: optimistic local update,
 // durable outbox op, background flush.
 //
-// A new board is kept in the personal space (D-47) where this sign-in can:
+// A new board is kept in the personal space (D-48) where this sign-in can:
 // nobody else reads one, and there it may chart a tracker kept in the space
 // beside public ones. One made before that is a public record and stays so
 // until a private tracker is added to it: a public chart would name the space
@@ -6632,7 +6632,7 @@ const SINGLETON_LOADERS = {
   referral: svc.loadReferral,
   profile: svc.loadProfile,
   checkinSetup: svc.loadCheckins,
-  // The personal space's (D-47): confirmed absent only once read there.
+  // The personal space's (D-48): confirmed absent only once read there.
   privateCheckins: () => loadPrivateSelf(C_.checkins),
   privateSettings: () => loadPrivateSelf(C_.privateSettings),
 }
@@ -6691,7 +6691,7 @@ async function singletonReady(slice) {
 // ---- preferences (synced singletons) ----
 // Merge-write the user's settings so they sync across devices. Offline-first
 // like every other write: optimistic local update, durable outbox op,
-// background flush. Two records (D-47): what nobody else needs goes to the
+// background flush. Two records (D-48): what nobody else needs goes to the
 // private settings where the account can keep them (utils/privateSettings.js
 // #PRIVATE_KEYS), and the rest to the public 'self' preferences record.
 export async function savePreferences(fields = {}) {
@@ -6718,7 +6718,7 @@ function putPreferences(fields) {
   return enqueuePut(C_.preferences, 'self', record)
 }
 
-// ---- kept in the personal space (D-47) ----
+// ---- kept in the personal space (D-48) ----
 
 const privateSettingsReady = () => !!privateHome(C_.privateSettings) && singletonKnown('privateSettings')
 function putPrivateSettings(fields) {
@@ -6878,7 +6878,7 @@ subscribeCheckinDevice(() => syncCheckinTimes())
 // ordinary entries written by the logging actions above; a skip is never an
 // entry (D-2), so aggregations, XP and feeds never see it.
 //
-// A PRIVATE check-in (D-47) is kept in a second setup, in the personal space,
+// A PRIVATE check-in (D-48) is kept in a second setup, in the personal space,
 // and its occurrences there too. The lists here are of both, joined
 // (`state.checkins`), a private one marked `private`, and putCheckins cuts
 // them in two again.

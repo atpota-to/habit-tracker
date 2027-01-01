@@ -1,4 +1,4 @@
-// Can these records be kept in your private space (D-47)? `keys` name them in
+// Can these records be kept in your private space (D-48)? `keys` name them in
 // TRACKER_COLLECTIONS. False where spaces don't work here, and for a sign-in
 // whose permission doesn't list them yet (state/spaceStore.js#personalKeeps).
 // Whether the space has been made is another question: make it first.

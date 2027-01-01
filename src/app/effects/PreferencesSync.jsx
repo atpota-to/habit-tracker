@@ -1,5 +1,5 @@
 // PreferencesSync: applies the synced settings (`state.settings`: the
-// preferences record and the private settings as one, D-47) to this device
+// preferences record and the private settings as one, D-48) to this device
 // whenever they change (data-map §5.3, §5.4): the theme (System, Light or
 // Dark; absent means System) through app/theme.js, and haptics. The cached
 // theme choice in local storage is only the pre-paint copy; once the records

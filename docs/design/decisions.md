@@ -108,7 +108,7 @@ windows and reminder choices stay on each device; a second device asks when to
 remind you there. Each tracker gets an optional `prompt` string (the question;
 public is fine). Move times into the personal space once Spaces is stable.
 
-**Since D-47 (2027-01-01)** the times are also kept in the personal space, where the
+**Since D-48 (2027-01-01)** the times are also kept in the personal space, where the
 account has one, and a check-in itself can be private.
 
 **Note (2026-10-19, reminders, P6.3).** A reminder has to be sent by a server
@@ -157,7 +157,7 @@ skipped. Streaks and "done" read from these records; entries, aggregations,
 XP and feeds are untouched. The consumer ignores the collection. These records
 are public like everything else (they show when you checked in and what you
 said no to); say so where check-ins are set up. "Later" stays on the device.
-Since D-47 a check-in can be private, and then so are its occurrences.
+Since D-48 a check-in can be private, and then so are its occurrences.
 
 Sketch (P1.1 finalises names):
 
@@ -1661,7 +1661,7 @@ say. Goals reached needed no change to the consumer after all, only the view.
 
 ---
 
-## D-47 · What else the private space keeps
+## D-48 · What else the private space keeps
 
 **Question.** The owner read the line under a check-in's times ("Anyone can look
 up when you checked in and what you said no to, but the times stay on this
@@ -1710,6 +1710,6 @@ what you skip. The times you set aren’t public."), and everything on the list 
   days stay where they were done.
 
 **What this doesn't settle.** The iOS app has none of it but the holdback
-(iOS spec 00, I-146). The words have had no owner review. A group's trackers still
+(iOS spec 00, I-147). The words have had no owner review. A group's trackers still
 have no check-in, clock or board. No XP comes from a private check-in, which never
 earned any, nor from private trackers on the board others see (D-46).

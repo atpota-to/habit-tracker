@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "The owner's settings nobody else needs (decision D-47), a singleton (rkey 'self') kept only in their personal space (app.ethogram.personal, skey self), never in the public repo: the times set for each check-in, so that every device of theirs has them, and the app settings that have no use to anyone else. What others read stays in the public app.ethogram.preferences: units, showStreak, bskyGraph, onboardedAt. Where both records carry a field, this one wins unless the public one was written later. Written read-merge-write, like preferences. A space is access control, NOT encryption: the PDS and any app the owner signs in to read this record in the clear.",
+      "description": "The owner's settings nobody else needs (decision D-48), a singleton (rkey 'self') kept only in their personal space (app.ethogram.personal, skey self), never in the public repo: the times set for each check-in, so that every device of theirs has them, and the app settings that have no use to anyone else. What others read stays in the public app.ethogram.preferences: units, showStreak, bskyGraph, onboardedAt. Where both records carry a field, this one wins unless the public one was written later. Written read-merge-write, like preferences. A space is access control, NOT encryption: the PDS and any app the owner signs in to read this record in the clear.",
       "key": "literal:self",
       "record": {
         "type": "object",

@@ -8,7 +8,7 @@
 // never for Books or Films), and the words under the first sentence say what
 // it means, ending in the not-encrypted sentence, which follows every offer
 // of a space; what it does to the check-in is said by the line under the
-// times once one is picked (utils/firstRun.js#joinSentence, D-47). The landing's "How your
+// times once one is picked (utils/firstRun.js#joinSentence, D-48). The landing's "How your
 // data works" isn't folded in here: it would say the same two facts again
 // (one fact, one place), and its "New trackers start here" can disagree with
 // the pickers on a replay whose default isn't Public. Under the times, the

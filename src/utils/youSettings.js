@@ -580,7 +580,7 @@ export function signOutWarning(pending, unkept = 0) {
  * Does this device keep check-in settings for the account that signing out
  * deletes (state/checkinDevice.js snapshot: times, windows, reminders,
  * Later)? Signing back in can't bring them back, but for the times where they
- * are kept in the private space (`synced`, D-47): those aren't lost.
+ * are kept in the private space (`synced`, D-48): those aren't lost.
  */
 export function hasDeviceCheckinSettings(device, synced = false) {
   const has = (o) => !!o && typeof o === 'object' && Object.values(o).some((v) => v && (typeof v !== 'object' || Object.keys(v).length > 0))

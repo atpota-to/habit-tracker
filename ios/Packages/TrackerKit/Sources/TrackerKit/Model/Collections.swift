@@ -1,6 +1,6 @@
 // The one collection registry (docs/ios/port/01-model.md §3.1, §4.8;
 // 00-conventions.md §3.16): `TRACKER_COLLECTIONS` of
-// src/services/trackerService.js, in its key order (26 since D-47). `checkins`
+// src/services/trackerService.js, in its key order (26 since D-48). `checkins`
 // (the setup singleton) and `checkin` (one occurrence) differ by one letter:
 // always go through the cases.
 
@@ -28,7 +28,7 @@ public enum TrackerCollection: String, CaseIterable, Sendable, Codable {
     /// One check-in occurrence.
     case checkin
     /// The settings and check-in times the web keeps in the personal space
-    /// (D-47): this app neither reads nor writes them yet.
+    /// (D-48): this app neither reads nor writes them yet.
     case privateSettings
 
     /// The full NSID, `app.ethogram.<name>`.

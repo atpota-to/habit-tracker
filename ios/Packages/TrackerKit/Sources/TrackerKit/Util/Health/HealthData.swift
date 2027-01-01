@@ -147,7 +147,7 @@ public enum HealthData {
     /// so for a value this app doesn't know, since a tracker can be made
     /// Public later and a published one can't be taken back. And so where the
     /// record says the choice is kept in the private space (`inPrivateSpace`,
-    /// D-47), which this app doesn't read.
+    /// D-48), which this app doesn't read.
     public static func startsAs(_ preferences: JSONObject?, known: Bool = true) -> TrackerVisibility {
         switch preferences?["defaultVisibility"] {
         case .string("public")?: .public

@@ -18,7 +18,7 @@
 //     rate") or a workout's routes (D-28, P8.6: "Cycling", "Routes"), each
 //     opening its tracker, and the head counts them ("1 tracker and 1
 //     column", "Routes of 1 workout"). Last, the check-ins and boards kept in
-//     it (D-47), each opening its own page;
+//     it (D-48), each opening its own page;
 //   - Groups: each group space you're in, yours or someone else's, with its
 //     members, opening its page; New group;
 //   - that spaces are new, where they work, and the not-encrypted sentence
@@ -100,7 +100,7 @@ function FormColumns({ forms = [] }) {
   )
 }
 
-/** The check-ins and boards kept in it (D-47), each opening its own page. */
+/** The check-ins and boards kept in it (D-48), each opening its own page. */
 function KeptToo({ checkins = [], boards = [] }) {
   if (!checkins.length && !boards.length) return null
   return (

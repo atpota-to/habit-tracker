@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Asserts what the personal space keeps since D-47, as pure rules:
+// Asserts what the personal space keeps since D-48, as pure rules:
 // src/utils/privateSettings.js (which settings move, the two records read as
 // one, what a sign-in's scope lets the app write, the times set for each
 // check-in between this device and the record) and src/utils/privateCheckins.js

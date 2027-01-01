@@ -124,7 +124,7 @@ export function chartSharePayload({ widget, tracker, entries = [], session = nul
  * something that isn't public (`chartHeldBack`), never go in, and their
  * trackers are named in `omitted`, which only the composer shows. The link
  * lands on your profile, and the payload never names a board kept in your
- * private space (D-47). Null without a board, and when no chart on it may be
+ * private space (D-48). Null without a board, and when no chart on it may be
  * posted (there would be nothing to show anyone).
  *
  *   boardSharePayload({ dashboard, widgets, trackers, entriesByTracker, session, now })

@@ -43,7 +43,7 @@ public extension TrackerStore {
     }
 
     /// On until it is turned off, and off while what you chose is kept where
-    /// this app can't read it (`inPrivateSpace`, D-47).
+    /// this app can't read it (`inPrivateSpace`, D-48).
     var isAutoShareEnabled: Bool {
         PreferencesValue(raw: preferences?.value ?? [:]).effectiveAutoShareEnabled
     }

@@ -32,7 +32,7 @@ public struct PreferencesValue: LexiconRecord {
     /// Off-lexicon (§2.10): the Post to Bluesky as you log switch.
     public var autoShareEnabled: Bool? { get { read("autoShareEnabled") } set { write("autoShareEnabled", newValue) } }
     /// The theme, the defaults and the posting switch are kept in the private
-    /// space (D-47): absent here, they aren't what the account chose.
+    /// space (D-48): absent here, they aren't what the account chose.
     public var inPrivateSpace: Bool? { get { read("inPrivateSpace") } set { write("inPrivateSpace", newValue) } }
     public var createdAt: String? { get { read("createdAt") } set { write("createdAt", newValue) } }
     public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
@@ -62,7 +62,7 @@ public struct PreferencesValue: LexiconRecord {
 }
 
 /// `app.ethogram.privateSettings` (rkey "self", the personal space only):
-/// what the web moved out of the public preferences (D-47), and the times set
+/// what the web moved out of the public preferences (D-48), and the times set
 /// for each check-in. The model knows it; the app doesn't read it yet.
 public struct PrivateSettingsValue: LexiconRecord {
     public static let collection = TrackerCollection.privateSettings

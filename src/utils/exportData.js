@@ -208,7 +208,7 @@ function publicEntries(byTracker) {
 // `folders` are the public folder records (an area's public members), and an
 // area's private part (D-27, P8.4: its whole order, trackers kept in the
 // personal space included) is in `folderParts`, read from there too, as are
-// the private check-ins and the settings kept there (D-47: this account's
+// the private check-ins and the settings kept there (D-48: this account's
 // check-in times among them). What the app limits (D-43) is no part of a
 // record, so the store's marks stay out.
 export function exportDocument(state = {}, now = new Date()) {

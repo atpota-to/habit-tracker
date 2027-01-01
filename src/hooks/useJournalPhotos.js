@@ -9,7 +9,7 @@
 //   usePhotoUrl(did, img, space)   the display URL of one stored photo, read
 //     from its owner's PDS (utils/images.js#resolveImageUrl, cached per DID;
 //     NET); one on an entry in a space comes through the backend
-//     (services/privatePhotos.js, D-47).
+//     (services/privatePhotos.js, D-48).
 //     `{ src, failed, fail }`: `src` is null while it resolves or offline, and
 //     `fail()` is the <img>'s onError.
 import { useCallback, useEffect, useMemo, useState } from 'react'

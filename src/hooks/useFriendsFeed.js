@@ -151,7 +151,7 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
   // Other people's check-ins, off their own PDSes (the AppView has none).
   const theirs = useFriendsOccurrences(items, { viewerDid: viewer, enabled: settled })
   const occurrenceOf = useMemo(() => {
-    // A private check-in groups nothing here: the card is a public one's (D-47).
+    // A private check-in groups nothing here: the card is a public one's (D-48).
     const idx = occurrenceIndex(publicOccurrences(checkinRecords), checkinSetup)
     return (item) => (viewer && item.actorDid === viewer ? idx(item) : theirs(item))
   }, [checkinRecords, checkinSetup, viewer, theirs])

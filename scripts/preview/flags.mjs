@@ -29,7 +29,7 @@ import { SAMPLE_FILES, sampleFiles } from './fixtures/build.mjs'
  * atproto Spaces: the bare flag), 'off' (serve none, as a plain run does, and
  * say so: a device where spaces don't work, for --variant private-fields) or
  * 'early' (serve them to a sign-in whose grant lists only what the personal
- * space held before D-47), and `next` the index of the last word read. The
+ * space held before D-48), and `next` the index of the last word read. The
  * word is the flag's only when it is exactly one of them: a target is a path
  * or a shortcut, never either.
  */
@@ -709,7 +709,7 @@ export function bffExtra(route, { http, xrpc = '', postData, query = null, strip
   if ((route === '/api/stripe/create-checkout-session' || route === '/api/stripe/create-portal-session') && http === 'POST') {
     return { status: 204, contentType: 'text/plain', headers: { 'x-preview-redirect': stripeUrl(route, postData) }, body: '' }
   }
-  // A photo on a private entry (D-47): the bytes this run uploaded.
+  // A photo on a private entry (D-48): the bytes this run uploaded.
   if (route === '/spaces/blob') {
     const photo = state.photos?.get(query?.get('cid'))
     return photo ? { status: 200, contentType: photo.type, body: photo.bytes } : json({ success: false, error: 'Blob not found', code: 'BlobNotFound' }, 400)

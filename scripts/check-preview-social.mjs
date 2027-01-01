@@ -1254,7 +1254,7 @@ await check('private-fields (P8.3): a variant that brings metrics, refused with 
   ok(buildFixture(PREVIEW_DID, now, { variant: 'private-fields,measured,evening:done,journal' }).snapshot.entryParts.length > 0, 'and combines with the rest')
   // --spaces [off]: the word is the flag's only when it is on or off.
   eq([F.parseSpaces(['--spaces', 'off'], 0), F.parseSpaces(['--spaces', 'on'], 0), F.parseSpaces(['--spaces', '/friends'], 0), F.parseSpaces(['--spaces'], 0)], [{ mode: 'off', next: 1 }, { mode: 'on', next: 1 }, { mode: 'on', next: 0 }, { mode: 'on', next: 0 }])
-  eq(F.parseSpaces(['--spaces', 'early'], 0), { mode: 'early', next: 1 }, 'a sign-in from before D-47')
+  eq(F.parseSpaces(['--spaces', 'early'], 0), { mode: 'early', next: 1 }, 'a sign-in from before D-48')
   const problem = (o) => F.privateFieldsProblem({ variantFlags, ...o })
   ok(/needs --spaces .* or --spaces off/.test(problem({ variant: 'private-fields' }) || ''), 'private-fields alone is refused')
   eq([problem({ variant: 'private-fields', spaces: true }), problem({ variant: 'private-fields', spacesOff: true }), problem({ variant: 'metrics' }), problem({ variant: null }), problem({ variant: 'nonsense' })], [null, null, null, null, null], 'served, off, or not the variant (an unknown one is buildFixture’s to refuse)')

@@ -517,7 +517,7 @@ function challengeLine(challenge, part, st, rank = null) {
 // a workout's is how far ("Ran 10.2 km in 52:10"), from public columns only.
 // checkinSummaryPayload keeps only the public answers (the check-in alone
 // when none is); null when nothing was answered, and for a private check-in,
-// whose name and streak are nobody's but yours (D-47).
+// whose name and streak are nobody's but yours (D-48).
 function summarySharePayload({ checkin, occ, answered, st, date, today, streakText, session }) {
   if (isPrivateCheckin(checkin) || occ?.space) return null
   const answerOf = (x) => {

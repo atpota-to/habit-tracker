@@ -1,13 +1,13 @@
 // One check-in's setup (/check-ins/:id; `new` makes one; plan P3.9, not
 // drawn: D0b's "when", D10's checkbox rows and privacy wording, D16's rows).
-// Name · who can see it (D-47: Public or A private space, asked before the
+// Name · who can see it (D-48: Public or A private space, asked before the
 // trackers because it decides which can be picked; only where check-ins can
 // be kept in your private space) · the trackers it asks about, their order
 // (move up and down, said aloud) and each one's question · when it asks (the
 // four kinds of D-11, with its times or window) · reminders (this device, by web push:
 // Reminders.jsx, hooks/useReminders.js) · pause and delete. One Save writes the shape to the
 // setup record, the times to this device and your private space, never a
-// public record (D-1, D-47), and each question edited here to its tracker (hooks/useCheckinSetup.js). Leaving with
+// public record (D-1, D-48), and each question edited here to its tracker (hooks/useCheckinSetup.js). Leaving with
 // something unsaved asks first (Back, a tab, the N shortcut).
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router-dom'

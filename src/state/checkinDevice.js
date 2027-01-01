@@ -6,7 +6,7 @@
 //   - each check-in's clock times (a `times` schedule) and its random window (a
 //     `random` schedule), with when they were last set here (`at`): where the
 //     account has a private space the tracker store keeps them in step with its
-//     other devices through it (D-47), and everything still reads them here;
+//     other devices through it (D-48), and everything still reads them here;
 //   - whether this device reminds you;
 //   - Later: the cards put off within one check-in on one day;
 //   - Let go: last night's unfinished occurrences this device chose not to

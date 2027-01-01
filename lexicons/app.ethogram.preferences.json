@@ -55,7 +55,7 @@
           },
           "inPrivateSpace": {
             "type": "boolean",
-            "description": "True when theme, haptics, defaultVisibility, defaultEngagement and autoShareEnabled are kept in app.ethogram.privateSettings, in the owner's personal space, instead of here (decision D-47). A client that can't read that record must not take their absence for their defaults: until it can, a new tracker starts unlisted and nothing is posted by itself."
+            "description": "True when theme, haptics, defaultVisibility, defaultEngagement and autoShareEnabled are kept in app.ethogram.privateSettings, in the owner's personal space, instead of here (decision D-48). A client that can't read that record must not take their absence for their defaults: until it can, a new tracker starts unlisted and nothing is posted by itself."
           },
           "onboardedAt": {
             "type": "string",
