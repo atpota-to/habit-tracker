@@ -1,0 +1,125 @@
+/* WeekGrid (D-51; spec §6 "Trends and Insights"): a table whose cells are
+   shaded squares. Each row's ramp runs from its label's tint toward its
+   solid (MonthHeat's steps), so it grows stronger in both themes; no text
+   sits on a shade. */
+.root {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.table {
+  border-collapse: separate;
+  border-spacing: 4px;
+  margin: -4px;
+  width: calc(100% + 8px);
+  table-layout: fixed;
+}
+
+/* The row headings' column: the seven days share the rest. */
+.corner {
+  width: 42%;
+}
+
+.weekday {
+  height: 18px;
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+  text-align: center;
+}
+
+.head {
+  padding: 0 8px 0 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell {
+  padding: 0;
+}
+
+.block {
+  --s1: color-mix(in srgb, var(--l-solid) 26%, var(--l-tint));
+  --s2: color-mix(in srgb, var(--l-solid) 52%, var(--l-tint));
+  --s3: color-mix(in srgb, var(--l-solid) 76%, var(--l-tint));
+  --s4: var(--l-solid);
+  display: block;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--sunken);
+  animation: squareIn var(--dur-chart) var(--ease-out) both;
+  animation-delay: calc(var(--i) * var(--chart-stagger) * var(--motion-slide));
+}
+
+@keyframes squareIn {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 - var(--motion-slide) * 0.25));
+  }
+}
+
+.block[data-step='1'] {
+  background: var(--s1);
+}
+
+.block[data-step='2'] {
+  background: var(--s2);
+}
+
+.block[data-step='3'] {
+  background: var(--s3);
+}
+
+.block[data-step='4'] {
+  background: var(--s4);
+  box-shadow: var(--l-ring-shadow);
+}
+
+/* A day that hasn't come (or isn't one of the days counted): an outline, no fill. */
+.block[data-off] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+/* The legend: the same four steps with no hue, since each row has its own. */
+.legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: var(--fs-micro);
+  line-height: 14px;
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+.ramp {
+  display: flex;
+  gap: 3px;
+}
+
+.swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 14%, var(--sunken));
+}
+
+.swatch[data-step='2'] {
+  background: color-mix(in srgb, var(--ink) 34%, var(--sunken));
+}
+
+.swatch[data-step='3'] {
+  background: color-mix(in srgb, var(--ink) 58%, var(--sunken));
+}
+
+.swatch[data-step='4'] {
+  background: color-mix(in srgb, var(--ink) 84%, var(--sunken));
+}

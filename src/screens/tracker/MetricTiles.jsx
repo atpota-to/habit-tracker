@@ -39,6 +39,16 @@ function Pending({ size = 'md' }) {
   return <Skeleton width={88} height={PENDING_HEIGHT[size] || PENDING_HEIGHT.md} className={s.pending} />
 }
 
+/**
+ * Why figures worked out from someone else's entries aren't shown: the read
+ * failed or stopped short (with Try again), or the device is offline.
+ * Nothing for any other state. The page draws it itself where there are no
+ * tiles to say it (a tracker with trends and no metrics).
+ */
+export function FiguresHold({ hold, busy, onRetry }) {
+  return HOLD_WORDS[hold] ? <HoldLine hold={hold} busy={busy} onRetry={onRetry} /> : null
+}
+
 function HoldLine({ hold, busy, onRetry }) {
   const words = HOLD_WORDS[hold]
   // Mounted first, then filled, so the status is read when it replaces the tiles.

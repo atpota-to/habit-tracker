@@ -451,7 +451,7 @@ so it never takes the record's file.
 
 ```
 /  /check-ins  /check-ins/<id>  /check-ins/new  /check-in/<id>  /check-in/<id>/done
-/trackers  /trackers/board  /trackers/new  /friends  /friends/groups
+/trackers  /trackers/board  /trackers/insights  /trackers/new  /friends  /friends/groups
 /challenge/<did>/<rkey>  /activity/<did>/<rkey>  /profile  /profile/edit
 /profile/<actor>  /profile/<actor>/<tab>  /settings  /settings/blocked
 /notifications  /achievements  /leaderboard
@@ -482,6 +482,10 @@ space:Rowan/"Crew km"        a group member's own record in the group space (wit
                              Rowan or Imani), the page RemoteTracker reads through
                              /spaces/read: space-rowan-tracker-crew-km
 board:"Weekly review"        /trackers/board?board=<rkey> (with --variant dashboards)
+"/trackers/insights?scope=private&period=week"
+                             Insights (D-51): ?scope= is area:<rkey>, checkin:<id> or private
+                             (with --spaces), ?period= week, month or year, ?at= a period gone by
+                             (its first day)
 challenge:"Easy rides"       the challenge Ride stopped counting for (with --variant private-fields:
                              challenge-easy-rides-private-fields-with-spaces)
 detail:Running  "detail:Pool swims"  log:Running  settings:Running/input
@@ -497,6 +501,19 @@ other: `tracker-ride-metrics`, and so are the challenge private-fields adds,
 `tracker-running-workouts`, `tracker-cycling-workouts` and
 `tracker-pool-swims-workouts`). A name is found whole, so `detail:Run` is
 always Run, never Running.
+
+Trends and Insights (D-51) need no flag of their own. A tracker's trends are
+on its page (`detail:Run` bars against a weekly goal, `detail:Mood` a
+rating's line, `detail:Reading` time; `--click "4 weeks"` changes the range),
+someone else's with `--social` (`detail:Mira/Run`), and a challenge's How
+it’s going on `challenge:"Autumn kilometres"` (with `--social` the leaders'
+lines come from the fake AppView; `--variant pace` gives it a 100 km target,
+so the pace line and the standings' pace notes draw; `--appview error`
+leaves your line alone and says so). A private group's challenge has no
+shortcut: `/friends/groups --spaces --click "Morning run crew" --click "Crew
+400 km"`. A chart draws in over about half a second: `--preload --motion
+60,200,420` shoots it on the way.
+
 With `--social` or `--logged-out` (the people's repos are served under
 both), a shortcut can name someone else:
 
@@ -560,7 +577,7 @@ address it must end at:
 
 | What | Paths | Screen |
 |---|---|---|
-| the places and sub-pages | `/`, `/check-ins`, `/check-ins/evening`, `/check-ins/new`, `/trackers`, `/trackers/board`, `/friends`, `/friends/groups`, `/challenge/…`, `/activity/…`, `/profile`, `/profile/edit`, `/profile/<mira>`, `/profile/<mira>/people`, `/settings`, `/settings/blocked`, `/notifications`, `/achievements`, `/leaderboard` | their own keys |
+| the places and sub-pages | `/`, `/check-ins`, `/check-ins/evening`, `/check-ins/new`, `/trackers`, `/trackers/board`, `/trackers/insights`, `/friends`, `/friends/groups`, `/challenge/…`, `/activity/…`, `/profile`, `/profile/edit`, `/profile/<mira>`, `/profile/<mira>/people`, `/settings`, `/settings/blocked`, `/notifications`, `/achievements`, `/leaderboard` | their own keys |
 | the flows (FocusLayout) | `/check-in/evening`, `/check-in/morning/done`, `/trackers/new`, `/friends/groups/new`, `/friends/groups/new-group` | `checkin`, `checkin-done`, `create`, `new-challenge`, `new-group` |
 | record permalinks | Run, `/log`, `/history`, `/edit`, `/edit/goal`, `/edit/metrics` (P8.2; Run carries none in the default fixture, `--variant metrics` gives it two); the challenge and entry permalinks; the folder permalink, Body's area page (P8.4), and again with `--variant areas` and the space fakes on (its private part lists Resting pulse: `folder-body-areas-with-spaces`); someone else's folder permalink (Mira's, `mira-folder`: her profile, at `/profile/<mira>`); the group space's descriptor folder at its `/space/…` permalink (`space-folder-group-descriptor`: never an area); an unknown suffix and an unknown nsid; Resting pulse and its `/edit` in the personal space (with the space fakes on) | `tracker`, `tracker-history`, `tracker-settings`, `challenge`, `activity`, `area`, `profile`, `not-found` |
 | legacy addresses | `/feed`, `/challenges`, `/challenges/new` (to `/friends/groups/new`), `/insights`, `/folder/new`, `/log`, `/quick-log`, `/record`, `/sign-in` and `/create-account` while signed in | the redirect targets |
