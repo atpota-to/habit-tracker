@@ -22,6 +22,7 @@ import s from './CheckinCard.module.css'
  *   color, icon, name   the tracker: its label id, an icon (drawn at 22px),
  *                       its name
  *   offProfile          the "Off your profile" pill (`offProfileLabel`)
+ *   inSpace             the "Private space" pill instead, with a lock
  *   meta                text at the right of the header instead of the pill
  *                       ("This week: 14.1 of 20 km", "2 of 3 this week")
  *   question            the h1 (`headingLevel` to change); hint: a line under it.
@@ -123,6 +124,7 @@ const CheckinCard = forwardRef(function CheckinCard({
   name,
   offProfile = false,
   offProfileLabel = 'Off your profile',
+  inSpace = false,
   meta,
   question,
   position,
@@ -179,10 +181,10 @@ const CheckinCard = forwardRef(function CheckinCard({
             </span>
           )}
           <span className={s.name}>{name}</span>
-          {offProfile ? (
+          {inSpace || offProfile ? (
             <span className={s.pill}>
-              <Icons.eyeOff size={14} />
-              {offProfileLabel}
+              {inSpace ? <Icons.lock size={14} /> : <Icons.eyeOff size={14} />}
+              {inSpace ? 'Private space' : offProfileLabel}
             </span>
           ) : meta ? (
             <span className={s.meta}>{meta}</span>

@@ -59,6 +59,8 @@ Status key: `open` · `decided` · `deferred`.
 | D-46 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
 | D-47 | Support the app: where it is, its price and what its sheet says | You, Settings, the sidebar, the Support sheet, the backend's status | asked for by the owner; the numbered details are defaults |
 | D-48 | What a group may not be called under our domain | New group, a group's edit, `group-host/`, the backend | asked for 2027-01-01; the rules and numbers are defaults |
+| D-49 | Search and commands, and a fuller set of keys | the shell, the sidebar, a tracker's page, Settings' Keyboard shortcuts | decided by the owner's ask 2027-01-01; the numbered details are defaults |
+| D-51 | Insights: trends on every tracker, a third view in Trackers, and a challenge's lines | a tracker's page, Trackers, a challenge's page, Home, an area | **decided** 2027-01-01, from a mock-up; built on the web; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -91,6 +93,9 @@ on 2027-01-01 in one message over a phone shot; where it went and every word are
 defaults chosen while building.
 D-48 (group names under our domain) was asked for by the owner on 2027-01-01; what
 it refuses, and the five a day, are defaults chosen while building.
+D-49 (Search and commands, and the keys) is the owner's ask of 2027-01-01, in
+one message and with no mock-up; every numbered detail is a default chosen
+while building, none yet reviewed.
 
 ---
 
@@ -114,6 +119,9 @@ ordered trackers and the *shape* of its schedule (D-11). Clock times, random
 windows and reminder choices stay on each device; a second device asks when to
 remind you there. Each tracker gets an optional `prompt` string (the question;
 public is fine). Move times into the personal space once Spaces is stable.
+
+**Since D-50 (2027-01-01)** the times are also kept in the personal space, where the
+account has one, and a check-in itself can be private.
 
 **Note (2026-10-19, reminders, P6.3).** A reminder has to be sent by a server
 while the app is closed, so the server has to know when. Turning reminders on
@@ -161,6 +169,7 @@ skipped. Streaks and "done" read from these records; entries, aggregations,
 XP and feeds are untouched. The consumer ignores the collection. These records
 are public like everything else (they show when you checked in and what you
 said no to); say so where check-ins are set up. "Later" stays on the device.
+Since D-50 a check-in can be private, and then so are its occurrences.
 
 Sketch (P1.1 finalises names):
 
@@ -1711,10 +1720,15 @@ you hover or tap on a badge it brings up a sheet with the details".
    supporting removed ads; nobody is shown one, so ads are never up front and
    never among what support gives. The promise is the privacy policy's, and a
    check holds the two together.
-7. **Monthly is chosen first**, and a year says what it saves ("2 months
-   free", "Save 14%") only where it does.
-8. **One button that names its price**, "Support for $5 a month", and no Not
-   now: the sheet closes by its X, as every sheet does.
+7. **A button for each plan, each naming its price**, in the sheet's foot:
+   "Support for $5 a month", the primary, and under it "Support for $50 a
+   year", which says what a year saves ("2 months free", "Save 14%") only
+   where it does. A press goes straight to Checkout. The first build had the
+   plans as a radio group over one button; on the owner's phone the yearly
+   plan sat under the fold of the sheet and was never seen, and the owner
+   asked for two buttons instead (2027-01-01).
+8. **Monthly is the primary**, the smaller ask, and there is no Not now: the
+   sheet closes by its X, as every sheet does.
 9. **The plain symbol for every reader** ("$5" in the UK too), since the plans
    have one price in one currency and Checkout names it before anyone pays.
 10. **The badge's mark** is a seal with a heart cut out of it, in ink (people
@@ -1783,3 +1797,210 @@ table):
   everyone else; worth it only if the gate proves too little.
 - **Challenge, area and profile names.** They are records in people's own repos, not
   under our domain, and are held to nothing but reports.
+
+---
+
+## D-49 · Search and commands, and a fuller set of keys
+
+The app answered to a handful of keys (`N`, `/`, Space on Home, the
+check-in's) and had no way to reach a tracker, a page or an action without
+walking to it. The owner asked (2027-01-01) for "a command center or command
+palette that can be invoked on desktop easily", that works with keyboard
+shortcuts, lets you search things and "easily jump into creating things", and
+for "a much richer set of features and user experience for keyboard users".
+
+**Decided by the owner's ask (2027-01-01):** build it. Nothing more was
+specified, and no mock-up was shown first, so what follows are defaults.
+
+Built the same day on the web (Phase 24). Not in the iOS app (iOS spec 00,
+I-147).
+
+**Defaults, for the owner to change.**
+
+1. **Its name is Search and commands**, and the sidebar's button says Search.
+   "Command palette" is a developer's word; the field says what it is for
+   ("Search, or type what to do").
+2. **It opens with `⌘K` on Apple's keyboards and `Ctrl K` elsewhere**, with
+   the sidebar's Search button (which shows the keys), and with `/` on a page
+   that has no search of its own (`/` still focuses Trackers', Friends' and
+   New tracker's). Only the platform's own modifier opens it, so `Ctrl K` on
+   a Mac stays the text field's "delete to the end of the line".
+3. **Signed in only, and not in a flow.** A check-in, New tracker, first run
+   and the terms step keep their own keys and nothing else. Signed out there
+   is nothing of yours to find.
+4. **No button for it on a phone.** The owner asked for the desktop. Under
+   1000px the chord still opens it (a tablet with a keyboard), as a bottom
+   sheet. Whether a phone gets a way in, and where, is open (spec §10.53).
+5. **What it lists.** Before a search: what this page offers (on your own
+   tracker: log it, its clock, its history, its settings), what is suggested
+   now (the check-in that is due, the running clock, Log something), what can
+   be made, then the places. A search finds trackers (each also as "Log …"),
+   check-ins, areas, boards, challenges, groups, what can be made (each kind
+   of tracker too), pages, and a few actions (the theme, the keys, Switch
+   account). Make something comes before Go to because the sidebar already
+   lists the places and nothing else lists everything that can be made.
+6. **Nothing destructive is a command.** No Delete, Archive, Sign out or
+   Leave: each stays on the page that says what it costs. "Delete account"
+   is listed only as a page to go to.
+7. **People are searched only when asked.** The palette's field takes
+   tracker names and commands; sending every keystroke to Bluesky's search
+   would tell Bluesky what someone tracks. So a search that begins with `@`
+   is a search for people, and any other ends with one row that offers it.
+   Nothing new leaves the device unasked, so the privacy policy is unchanged
+   (it already says profiles are looked up through Bluesky's public
+   services).
+8. **The keys.** `G` then a letter for the places (`H`, `T`, `F`, `Y`, `C`,
+   `G`, `N`, `S`), `L` to log (the picker, or this tracker on its page), `?`
+   for the list, and on your own tracker's page `E` for its settings and `H`
+   for its history. All are single characters, so D-17's setting turns them
+   off (WCAG 2.1.4); the chord stays, and the palette reaches everything the
+   keys do. No `J` and `K` through lists yet.
+9. **`G` then `T` goes to the board**, where Trackers opens (D-39).
+10. **One list of keys.** `utils/shortcuts.js` is what the bindings, the
+    palette's hints and the Keyboard shortcuts sheet all read, so a key can't
+    be bound and left off the sheet. Settings' row keeps D-17's switch and
+    gains "See every shortcut".
+11. **New area and New board open from anywhere** as app sheets, so the
+    palette can make them without going to Trackers first; `New tracker: A
+    count` opens New tracker on that kind's details (`?kind=<id>`, which the
+    flow now takes for every kind).
+
+**What was and wasn't checked.** The model, the key layer and the shell's
+paths are asserted by `check-palette` and `check-shell`; both sheets, every
+command and the new keys were run in the preview harness at phone and desktop
+sizes in both themes, with axe and a Tab walk (plan, session log). It has not
+been used on a real account, on a Mac (the `⌘` path is asserted, not seen),
+in Safari or Firefox, or with a screen reader.
+
+## D-50 · What else the private space keeps
+
+**Question.** The owner read the line under a check-in's times ("Anyone can look
+up when you checked in and what you said no to, but the times stay on this
+device"), asked whether it was true, and what else should be in a private space or
+allowed there.
+
+**Decided (2027-01-01).** The words say less ("Anyone can see when you check in and
+what you skip. The times you set aren’t public."), and everything on the list goes:
+
+1. **The times set for a check-in** (D-1's clock times and random windows) go to
+   the personal space, so every browser the account signs in on has them. Later,
+   Let go and whether a device reminds you stay on the device.
+2. **Settings nobody else needs** go with them: the theme, haptics, what new
+   trackers start as, who can like and reply, and Post to Bluesky as you log
+   (`utils/privateSettings.js#PRIVATE_KEYS`), in one new record,
+   `app.ethogram.privateSettings`. Public for good: `units` (a link preview's
+   figures), `showStreak` and `bskyGraph` (others read them) and `onboardedAt`
+   (first run is decided before a space is read).
+3. **Private check-ins.** A check-in can be Public or in A private space, when it
+   is made or later. A private one is off the public network with its days, and
+   may ask about the trackers in your private space; a public one never can (the
+   leak rule). Its streak and badges are yours alone.
+4. **The running clock** of a tracker in your private space is kept there, so it
+   follows you to another device. A group's stays on the device.
+5. **Boards.** A new board is kept in the private space, so it can chart
+   anything of yours there. One that is public moves whole the first time a private
+   tracker is put on it, and the sheet says so first.
+6. **Photos on a private entry**, shown through the backend
+   (`GET /spaces/blob`), since nothing public serves them.
+
+**Rules that hold it together.**
+
+- **Nothing changes until it can.** Each kind is written to the space only where
+  spaces work and this sign-in's permission lists its collection
+  (`spaceStore.personalKeeps`), which a host adds by itself within about a day of
+  the lexicons being published. Until then the app does what it did.
+- **What is moved is never lost.** A move writes the private copy before the public
+  one is deleted, and where both are held the later word wins
+  (`joinSettings`, `joinCheckins`, `reconcileTimes`).
+- **A setting that can't be read is not a default.** The public preferences say
+  `inPrivateSpace: true` once the five are kept privately. A device, or the iOS app,
+  that can't read them posts nothing by itself and starts a tracker off your
+  profile (`trackerStore.settingsSettled`, `healthData.startsAs`).
+- **What was public was public.** The firehose keeps nothing for us to take back:
+  moving a setting or a check-in deletes the public record, and a check-in's past
+  days stay where they were done.
+
+**What this doesn't settle.** The iOS app has none of it but the holdback
+(iOS spec 00, I-148). The words have had no owner review. A group's trackers still
+have no check-in, clock or board. No XP comes from a private check-in, which never
+earned any, nor from private trackers on the board others see (D-46).
+
+---
+
+## D-51 · Insights: trends on every tracker, a third view in Trackers, and a challenge's lines
+
+**Question.** The owner asked what the app had for insights and analytics
+(2027-01-01). The answer was little: board tiles with a week's small chart,
+custom boards of five chart types, a tracker's month of ticks, and `/insights`
+redirecting to the board. No chart had an axis, nothing compared one period
+with another, and nothing read across trackers. Where should richer charts
+live, and how are they reached, given that they must hold for public
+trackers, private ones, groups, challenges and spaces?
+
+A mock-up drew three places (the tracker's own page, a view of everything,
+and a challenge or group) on seven boards, and the owner picked from it.
+
+**Decided (2027-01-01, the owner: "go with the third view in trackers. Trends
+on someone else's tracker page is good, and seen together is good.").**
+
+1. **Trends on every tracker's page.** Under the head: the figures for a
+   range (4 weeks, 3 months, 1 year, All, each offered once it shows more
+   than the one before), one chart with an axis (bars for what adds up, a
+   line for readings) against the goal, a limit or the average as one dashed
+   line, and the picked bar or point in words. The month's calendar is
+   shaded by how much each day held, and the days of the week are set
+   against each other. A project has steps, not days, and draws none.
+2. **On someone else's tracker too**, from what that person made public:
+   never a private column, never a value kept off their profile.
+3. **Insights is a third view in Trackers**, List · Board · Insights, at
+   `/trackers/insights`. Not a fifth place: the tab bar stays four. The old
+   `/insights` address, which went to the board, goes there.
+4. **What Insights holds.** A period (week, month or year, and the ones
+   before it) and a scope (Everything, an area, a check-in, or Just you: the
+   trackers in your private space). Three figures (days you logged, goals on
+   pace, check-ins done), **What changed** (each tracker against the period
+   before, up to the same day, with the two running lines) and **Your
+   week** (how often each weekday held something, the last 12 weeks).
+5. **Seen together is out for now** (the owner, 2027-01-01, once it was
+   built: "lets remove seen together for now"). It set one tracker's days
+   against days with and without another, always saying that they move
+   together, never that one causes the other, and nothing until each side
+   had 5 days. Insights doesn't have it and nothing links to it; bringing
+   it back is plan P26.8.
+6. **A challenge says how it's going.** Everyone's running total since its
+   first day, yours in its colour and the others in grey, against the even
+   pace to the target. The standings say where each row stands against that
+   pace. A private group's challenge also says what the totals come to and
+   who logged on each day this week.
+7. **Nothing is stored and nothing new is sent.** Every figure is worked out
+   on the device from records it already reads: no lexicon, no collection,
+   no SQL, no consumer change. Only you see Insights. Your private trackers
+   and private columns count there, marked with the lock. Someone else's
+   trend and a public challenge's lines read public values only; a group's
+   lines are its members'. A read that failed is never drawn as a zero or a
+   flat line. Wherever a space is mentioned, the not-encrypted sentence
+   (D-8) is there once.
+
+**Details that are defaults** (built this way; say if one should change):
+
+- The scope is a Select on both sizes (the mock-up drew chips on desktop),
+  since areas and check-ins can be many.
+- Home's This week card links to Insights on this week, where it said All
+  trackers (the tab bar already goes there).
+- An area's insights are in its More menu, See insights.
+- A tracker's Trends has one way on, for your own tracker: **Keep on a
+  board** (the one step that writes: the trend as a chart on a board, D-4).
+  Compare in Insights, which opened Seen together on that tracker, went
+  with it.
+- A public challenge draws you and its seven leaders, and says how many more
+  are in the standings. Lines are drawn for a total and for days logged; a
+  group draws them for a total. An average, a limit, a range, a group's
+  streak and a project draw none.
+- A weekday is named the fullest or the thinnest only once there are three
+  weeks to go by, and only where the grid shades the two differently.
+
+**Not decided here.** The iOS app doesn't carry any of this yet (iOS spec 00,
+I-149). Insights for someone else's whole profile, and a group's own page of
+charts beyond its challenges, were not asked for and are not built.
+
+Built on the web as P26.1 to P26.5; spec §6 "Trends and Insights", §10.55.

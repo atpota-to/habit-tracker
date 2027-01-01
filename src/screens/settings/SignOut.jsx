@@ -5,7 +5,8 @@
 // store are sent first and, when they can't be, said to be lost; this
 // device's check-in times, windows, reminders and Later are deleted
 // (trackerStore.resetTrackers -> checkinDevice.forgetCheckinDeviceAccount)
-// and, being off the PDS (D-1), don't come back. With another account signed in on this device it asks
+// and don't come back, but for the times where the private space has them
+// (D-50). With another account signed in on this device it asks
 // too, saying who you carry on as (the reload lands as that account,
 // useAuth's accounts). With none of these it signs out at once. Signing out
 // resets the stores and reloads to the sign-in page, or to Home as the next
@@ -14,7 +15,9 @@
 import { useState } from 'react'
 import { Button, ResponsiveSheet } from '../../ui'
 import { useAuth } from '../../hooks/useAuth.js'
+import { usePersonalKeeps } from '../../hooks/usePersonalKeeps.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
+import { useTrackers } from '../../state/trackerStore.js'
 import { getSync, useSync } from '../../state/syncStore.js'
 import { isStored } from '../../state/outbox.js'
 import { hasDeviceCheckinSettings, signOutMessage } from '../../utils/youSettings.js'
@@ -24,11 +27,13 @@ export default function SignOut({ handleInHead = false }) {
   const { session, logout, accounts, unkeptChanges } = useAuth()
   const { pending } = useSync()
   const device = useCheckinDevice()
+  const { privateSettings } = useTrackers()
+  const synced = usePersonalKeeps('privateSettings') && !!privateSettings
   const [asking, setAsking] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [unkept, setUnkept] = useState(0)
   const next = (accounts || []).find((a) => a.signedIn && !a.active) || null
-  const warningFor = (n, lost) => signOutMessage(n, hasDeviceCheckinSettings(device), next, lost)
+  const warningFor = (n, lost) => signOutMessage(n, hasDeviceCheckinSettings(device, synced), next, lost, synced)
   const warning = warningFor(pending, unkept)
 
   const signOut = async () => {

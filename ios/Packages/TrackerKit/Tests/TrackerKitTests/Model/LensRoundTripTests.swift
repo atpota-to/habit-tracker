@@ -622,7 +622,7 @@ extension LensRoundTripTests {
                 try check(defTable, def, "\(short)#\(name)")
             }
         }
-        #expect(records == 25)
+        #expect(records == 26)
     }
 
     // MARK: Since ddecb23 (items 15–22)

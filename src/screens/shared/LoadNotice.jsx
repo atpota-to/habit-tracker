@@ -11,9 +11,10 @@ import s from './LoadNotice.module.css'
  * load failed but some were made since ('error'), or this device's copy
  * didn't refresh (a snapshot, and no whole load this session: `settledAt`
  * without `loadedAt`): `stale` says so, in the screen's words. null when
- * there is nothing to say.
+ * there is nothing to say. `ended`: the session is over (useAuth's
+ * `needsSignIn`), so the server did answer, and the app's own toast says what.
  */
-export function loadNotice({ status, loadedAt, settledAt, total, online = true, stale = 'These may be out of date. The server didn’t answer.' }) {
+export function loadNotice({ status, loadedAt, settledAt, total, online = true, ended = false, stale = ended ? 'These may be out of date.' : 'These may be out of date. The server didn’t answer.' }) {
   if (!total) return null
   if (status === 'error') return online ? { text: 'Your other trackers didn’t load.', retry: true } : { text: 'Your other trackers load once you’re back online.', retry: false, offline: true }
   if (status === 'ready' && settledAt && !loadedAt && online) return { text: stale, retry: true }

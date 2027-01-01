@@ -8,6 +8,7 @@
 
 import { deriveEntries, flattenPaths } from '../utils/connection.js'
 import { eachCursor, rowsOf } from '../utils/eachCursor.js'
+import { deterministicRkey } from '../utils/tid.js'
 import { ownReads } from './ownRepo.js'
 
 const PAGE = 100
@@ -16,22 +17,38 @@ const PAGE = 100
 // The UI surfaces `capped` so the number can be shown honestly.
 const DEFAULT_MAX_PAGES = 40 // up to ~4000 records
 
-// Paginate a collection from the user's repo → { records: rawValues[], capped }.
+// Paginate a collection from the user's repo → { records: rawValues[], capped,
+// pages, listed }: `listed` is which records they were (each one's address and
+// version), for telling one read from another (readMark).
 export async function listForeignRecords(agent, did, collection, { maxPages = DEFAULT_MAX_PAGES } = {}) {
-  if (!collection) return { records: [], capped: false }
+  if (!collection) return { records: [], capped: false, pages: 0, listed: [] }
   const reads = ownReads(agent)
   const out = []
+  const listed = []
   let pages = 0
   let capped = false
   await eachCursor(async (cursor) => {
     const res = await reads.com.atproto.repo.listRecords({ repo: did, collection, limit: PAGE, cursor })
-    for (const r of rowsOf(res, 'records')) out.push(r.value)
+    for (const r of rowsOf(res, 'records')) {
+      out.push(r.value)
+      listed.push(`${r.uri} ${r.cid}`)
+    }
     pages++
     capped = !!res.data.cursor && pages >= maxPages
     return capped ? null : res.data.cursor
   })
-  return { records: out, capped }
+  return { records: out, capped, pages, listed }
 }
+
+/** One text for what a read listed: two reads that gave the same records have the same. */
+export const readMark = (read) => deterministicRkey(read.listed.join('\n'))
+
+/**
+ * Where a collection stands now, asked of the repo's tree and not read:
+ * `{ rev, mark }` (ownRepo.js#rangeMark), or null where the host can't be
+ * asked straight, or doesn't say.
+ */
+export const sourceMark = async (agent, collection) => (await ownReads(agent).rangeMark?.(collection)) || null
 
 // NSIDs of the collections present in the user's repo (for the connection picker).
 // describeRepo lists them; never throws — returns null when the read failed, so

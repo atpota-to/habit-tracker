@@ -23,13 +23,15 @@ import Testing
     }
 
     @Test func collectionsEqualTheLexicons() {
-        #expect(SpaceType.personal.collections.count == 10)
+        #expect(SpaceType.personal.collections.count == 16)
         #expect(SpaceType.group.collections.count == 11)
         #expect(SpaceType.personal.collections.map(\.nsid) == [
             "app.ethogram.number", "app.ethogram.time", "app.ethogram.list",
             "app.ethogram.dataset", "app.ethogram.game", "app.ethogram.project",
             "app.ethogram.entry", "app.ethogram.folder", "app.ethogram.entryPart",
-            "app.ethogram.folderPart",
+            "app.ethogram.folderPart", "app.ethogram.checkins", "app.ethogram.checkin",
+            "app.ethogram.timer", "app.ethogram.dashboard", "app.ethogram.dashboard.widget",
+            "app.ethogram.privateSettings",
         ])
         #expect(SpaceType.group.collections.map(\.nsid) == [
             "app.ethogram.challenge", "app.ethogram.challengeParticipant", "app.ethogram.number",
@@ -45,7 +47,8 @@ import Testing
         let c = { (name: String) in "app.ethogram.\(name)" }
         let rows: [(String?, String, Bool)] = [
             (personal, c("comment"), false), (group, c("comment"), true), (personal, c("entry"), true),
-            ("nope", c("entry"), false), (personal, c("timer"), false),
+            ("nope", c("entry"), false), (personal, c("timer"), true),
+            (group, c("timer"), false), (personal, c("privateSettings"), true), (group, c("checkins"), false),
             (personal, c("entryPart"), true), (personal, c("folderPart"), true),
             (group, c("entryPart"), false), (group, c("folderPart"), false),
             (personal, c("challenge"), false), ("nope", c("entryPart"), false),

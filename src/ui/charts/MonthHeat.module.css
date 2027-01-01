@@ -1,0 +1,129 @@
+/* MonthHeat (D-51; spec §6 "Trends and Insights"): seven columns; each day
+   is its number over a block, and the block's shade is the day's step. The
+   ramp runs from the label's tint toward its solid, so it grows stronger in
+   both themes; the numbers are on the page, never on a shade. */
+.root {
+  --s1: color-mix(in srgb, var(--l-solid) 26%, var(--l-tint));
+  --s2: color-mix(in srgb, var(--l-solid) 52%, var(--l-tint));
+  --s3: color-mix(in srgb, var(--l-solid) 76%, var(--l-tint));
+  --s4: var(--l-solid);
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  column-gap: 6px;
+  row-gap: 8px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: var(--fw-bold);
+}
+
+/* Five steps (a rating from 1 to 5). */
+.root[data-steps='5'] {
+  --s1: color-mix(in srgb, var(--l-solid) 20%, var(--l-tint));
+  --s2: color-mix(in srgb, var(--l-solid) 40%, var(--l-tint));
+  --s3: color-mix(in srgb, var(--l-solid) 60%, var(--l-tint));
+  --s4: color-mix(in srgb, var(--l-solid) 80%, var(--l-tint));
+  --s5: var(--l-solid);
+}
+
+.row {
+  display: contents;
+}
+
+.weekday {
+  height: 16px;
+  line-height: 16px;
+  color: var(--dim);
+}
+
+.day {
+  display: grid;
+  gap: 3px;
+  border-radius: 8px;
+  cursor: default;
+  outline-offset: 2px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.num {
+  line-height: 14px;
+  color: var(--dim);
+}
+
+.block {
+  display: block;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--sunken);
+  animation: cellIn var(--dur-chart) var(--ease-out) both;
+  animation-delay: calc(var(--i) * var(--chart-stagger) * var(--motion-slide));
+  transition:
+    transform var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) linear;
+}
+
+@keyframes cellIn {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 - var(--motion-slide) * 0.25));
+  }
+}
+
+.day[data-shade] .num {
+  color: var(--ink-2);
+}
+
+.day[data-shade='1'] .block {
+  background: var(--s1);
+}
+
+.day[data-shade='2'] .block {
+  background: var(--s2);
+}
+
+.day[data-shade='3'] .block {
+  background: var(--s3);
+}
+
+.day[data-shade='4'] .block {
+  background: var(--s4);
+}
+
+.day[data-shade='5'] .block {
+  background: var(--s5);
+}
+
+/* The strongest step is the solid, which carries the label's ring (mustard in light, every label in dark). */
+.root[data-steps='4'] .day[data-shade='4'] .block,
+.root[data-steps='5'] .day[data-shade='5'] .block {
+  box-shadow: var(--l-ring-shadow);
+}
+
+.day[data-state='future'] .num {
+  color: var(--faint);
+}
+
+.day[data-state='future'] .block {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--rule);
+}
+
+.day[data-state='today'] .num {
+  color: var(--ink);
+}
+
+.day[data-state='today'] .block {
+  box-shadow: 0 0 0 2px var(--page), 0 0 0 4px var(--ink);
+}
+
+.day[data-state='today']:not([data-shade]) .block {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.day[data-picked] .block {
+  transform: scale(1.08);
+}
+
+.day[data-picked] .num {
+  color: var(--ink);
+}

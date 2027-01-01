@@ -85,7 +85,8 @@ import { THEME_KEY } from '../../src/app/theme.js'
 // social fixture, the other hosts, and the BFF answers and steps they add.
 import { APPVIEW_ANON_KEY, APPVIEW_MODES, APPVIEW_PATH, buildAppView } from './appview.mjs'
 import { SOCIAL_PDS, buildDirectory, buildSocialFixture, findPerson, referrerRef, socialNames, socialPath } from './socialFixture.mjs'
-import { OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
+import { OWN_BSKY_PDS, OWN_PDS, makeSocialNet, ownHostAnswer } from './socialNet.mjs'
+import { addPictures, coverOf, faceOf, makePictures } from './pictures.mjs'
 import { GROUP_PEOPLE, LONGRUN, WALKERS, addGroupDeclarations, addGroupFixture, makeGroupHost } from './groups.mjs'
 import {
   BSKY_BIO,
@@ -357,11 +358,13 @@ Flags
                        app; <name>-carried-… the reloaded boot screen when the harness catches it;
                        with --motion, <name>-reveal-<ms>ms-… frames from the reveal's start: the
                        words going, then the crossfade)
-  --spaces [off]       serve atproto Spaces (the space: grant, two spaces, /spaces/read);
+  --spaces [off|early] serve atproto Spaces (the space: grant, two spaces, /spaces/read);
                        \`--spaces off\` serves none, as plain runs do (no grant, no space XRPC), and
                        says so: a device where spaces don't work (ENABLE_SPACES off, another
                        host) for --variant private-fields, its snapshot without the parts.
-                       The file name says -with-spaces or -spaces-off
+                       \`--spaces early\`: a sign-in that may not keep check-ins, settings,
+                       clocks or boards there yet (D-50). The file name says -with-spaces,
+                       -spaces-off or -early
   --groups             serve Atmosphere Groups too (implies --spaces): a fake group
                        host with two groups, an invite, three groups that aren't yours (Tuesday
                        Track Club asks people in: track.groups.test), /groups/* (scripts/preview/groups.mjs)
@@ -416,6 +419,9 @@ Flags
                        notifications rows; with --terms due the terms screen says so, and
                        offers the newsletter's tick where an address is kept
   --bsky-profile       an app.bsky.actor.profile record in the account's own repo
+  --pictures           everyone has a Bluesky picture, Mira one of her own here, and --variant
+                       library's books and films their covers; the account's host is one of
+                       Bluesky's. Each a flat colour, the same at any size (pictures.mjs)
   --offline            take the browser offline once the app has booted and loaded (implies
                        --preload)
   --preload            once loaded, import every lazy screen the route table uses (and the log
@@ -517,6 +523,7 @@ function parseArgs(argv) {
     expect: null,
     expectPath: null,
     spaces: false,
+    spacesEarly: false, // --spaces early: the sign-in predates D-50's collections
     spacesOff: false, // --spaces off: none served, and said so (private-fields)
     groups: false,
     groupSession: false,
@@ -536,6 +543,7 @@ function parseArgs(argv) {
     terms: null,
     email: null,
     bskyProfile: false,
+    pictures: false,
     accounts: false,
     offline: false,
     preload: null, // null: as --offline says
@@ -627,8 +635,9 @@ function parseArgs(argv) {
       // `--spaces off` (P8.3): the word is the flag's, never a target.
       const { mode, next } = parseSpaces(argv, i)
       i = next
-      o.spaces = mode === 'on'
+      o.spaces = mode !== 'off'
       o.spacesOff = mode === 'off'
+      o.spacesEarly = mode === 'early'
     } else if (a === '--groups') {
       o.groups = true
       o.spaces = true
@@ -670,6 +679,7 @@ function parseArgs(argv) {
       o.email = val()
       if (!EMAIL_MODES.includes(o.email)) throw new Error(`--email must be ${EMAIL_MODES.join(' | ')}`)
     } else if (a === '--bsky-profile') o.bskyProfile = true
+    else if (a === '--pictures') o.pictures = true
     else if (a === '--offline') o.offline = true
     else if (a === '--preload') o.preload = true
     else if (a === '--no-preload') o.preload = false
@@ -1098,6 +1108,15 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
     case 'com.atproto.repo.deleteRecord':
       repo.del(body.collection, body.rkey)
       return ok({ commit: { cid: 'bafyreipreviewdel', rev: '1' } })
+    case 'com.atproto.repo.applyWrites': {
+      // A new film's records (Delete account's batches are deletion.mjs's).
+      const results = (body.writes || []).map((w) => {
+        if (w.$type !== 'com.atproto.repo.applyWrites#create') throw new Error(`The preview's applyWrites takes creates, not ${w.$type}`)
+        const row = repo.put(w.collection, w.rkey, w.value)
+        return { $type: 'com.atproto.repo.applyWrites#createResult', uri: row.uri, cid: row.cid, validationStatus: 'valid' }
+      })
+      return ok({ commit: { cid: 'bafyreipreviewbatch', rev: '1' }, results })
+    }
     case 'com.atproto.repo.uploadBlob':
       return ok({ blob: { $type: 'blob', ref: { $link: 'bafkreipreviewblob' }, mimeType: 'image/jpeg', size: 1 } })
     case 'app.bsky.actor.getProfile':
@@ -1119,11 +1138,19 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
 
 const accountRepo = (other, { state, repos }) => (state.repos[other.did] ??= makeRepo({ did: other.did, records: repos?.[other.did] || {} }))
 
+const PERSONAL = createRequire(import.meta.url)('../../lexicons/app.ethogram.personal.json')
+const SINCE_D47 = /\.(checkins?|timer|dashboard(\.widget)?|privateSettings)$/
+function personalGrant(early = false) {
+  const q = new URLSearchParams()
+  for (const c of PERSONAL.defs.main.collections) if (!early || !SINCE_D47.test(c)) q.append('collection', c)
+  return `atproto space:${PERSONAL.id}?${q}`
+}
+
 function handleBff(repo, fixture, pathname, searchParams, method, postData, spaces, loggedOut = false, extra = null) {
   if (extra?.deleting) return extra.deleting
   const route = pathname.slice(BFF_PATH.length) || '/'
   // Stripe (--stripe, and the checkout hand-off), blob uploads: flags.mjs.
-  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, stripe: extra.stripe, limits: extra.limits, prices: extra.prices, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
+  const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, query: searchParams, stripe: extra.stripe, limits: extra.limits, prices: extra.prices, now: extra.now, failWrites: extra.failWrites, report: extra.report, state: extra.state })
   if (own) return own
   // --groups: the fake group host behind /groups/* (scripts/preview/groups.mjs).
   const grp = extra?.groups ? extra.groups.handle(route, { http: method.http, postData, query: searchParams }) : null
@@ -1143,13 +1170,16 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     const said = extra?.terms || extra?.email ? contactSession({ terms: extra.terms, email: extra.email, state: extra.state, version: TERMS_VERSION }) : { capabilities: {} }
     return json({
       authenticated: true,
-      user: { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, avatar: null },
+      user: { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, avatar: extra?.pictures ? faceOf(fixture.did) : null },
       // Its own host, which the app reads the account's public repo from.
-      pds: OWN_PDS,
+      pds: extra?.pictures ? OWN_BSKY_PDS : OWN_PDS,
       // Gate 1 of two (docs/SPACES.md "Turning it on"): the backend has to have
       // asked for the `space:` OAuth grants. spaceService.probeSupport reads
       // exactly this before it will even try listSpaces.
       capabilities: { spaces: !!spaces, accountDeletion: true, ...(extra?.groups ? { groups: true, groupHost: 'groups.test', groupGrant: true } : {}), ...said.capabilities },
+      // What the sign-in may write, the personal space's collections named as
+      // its published type declares them (--spaces early: before D-50's).
+      ...(spaces ? { grants: { scope: personalGrant(extra?.spacesEarly), anyCollection: true, missingAppCollections: [] } } : {}),
       ...deletionSession(extra?.deletion),
       ...(said.terms ? { terms: said.terms } : {}),
       ...(said.email ? { email: said.email } : {}),
@@ -1196,8 +1226,10 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
 
 // Bookhive's catalogue as the harness answers it: a few books, those whose
 // title or author holds the words searched (a hit's shape as
-// buzz.bookhive.searchBooks answers; covers on a host the stub serves as a
-// 1px image).
+// buzz.bookhive.searchBooks answers). The iOS app's preview has the same two
+// searches, and ios/Tools/preview-fixtures.mjs runs these by themselves, so
+// they use nothing from outside: the covers' real addresses, which pictures.mjs
+// answers, are put in where a search is answered.
 const FAKE_BOOKS = [
   ['Piranesi', 'Susanna Clarke', 2020, 272, 1],
   ['Jonathan Strange & Mr Norrell', 'Susanna Clarke', 2004, 1006, 13],
@@ -1257,7 +1289,10 @@ function stubExternal(url, resourceType, spaceMembers) {
   }
   if (url.hostname.endsWith('supabase.co')) return { status: 200, contentType: 'application/json', body: '[]' }
   // The catalogues Books and Films search (D-31): Bookhive's and Wikidata's.
-  if (url.pathname.endsWith('/xrpc/buzz.bookhive.searchBooks')) return json(fakeBookSearch(url.searchParams.get('q')))
+  if (url.pathname.endsWith('/xrpc/buzz.bookhive.searchBooks')) {
+    const found = fakeBookSearch(url.searchParams.get('q'))
+    return json({ ...found, books: found.books.map((b) => ({ ...b, ...coverOf(Number(b.id.slice(-4))) })) })
+  }
   if (url.hostname === 'query.wikidata.org') return json(fakeFilmSearch(url.searchParams.get('query')))
   if (url.pathname.includes('/xrpc/')) {
     const m = url.pathname.split('/xrpc/')[1] || ''
@@ -1659,6 +1694,7 @@ function allJobs(fixture, spaceFixture, social) {
     job('/check-ins/new', 'checkin-setup'),
     job('/trackers', 'trackers'),
     job('/trackers/board', 'trackers-board'),
+    job('/trackers/insights', 'trackers-insights'),
     job('/friends', 'friends'),
     job('/friends/groups', 'groups'),
     job(`/challenge/${me}/${autumn.rkey}`, 'challenge'),
@@ -1706,7 +1742,7 @@ function allJobs(fixture, spaceFixture, social) {
     job('/feed', 'friends', { expectPath: '/friends' }),
     job('/challenges', 'groups', { expectPath: '/friends/groups' }),
     job('/challenges/new', 'new-challenge', { expectPath: '/friends/groups/new' }),
-    job('/insights', 'trackers-board', { expectPath: '/trackers/board' }),
+    job('/insights', 'trackers-insights', { expectPath: '/trackers/insights' }),
     job('/folder/new', 'trackers', { expectPath: '/trackers' }),
     job('/log', 'home', { expectPath: '/' }),
     job('/quick-log', 'home', { expectPath: '/' }),
@@ -1828,7 +1864,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { accounts: opts.accounts, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, bskyProfile: opts.bskyProfile, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email }
+  const runFlags = { accounts: opts.accounts, spacesEarly: opts.spacesEarly, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, prices: opts.prices, bskyProfile: opts.bskyProfile, pictures: opts.pictures, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
   // --upload fixture:<name>: the sample built for this run's moment (and zone).
@@ -1970,6 +2006,9 @@ async function main() {
     // AppView stays dark unless --social lights it.
     const bskyBio = opts.bskyProfile ? BSKY_BIO : ''
     const social = opts.social || scenario.loggedOut ? buildSocialFixture(fixture, now, { stripe: opts.stripe, bskyBio, referrals: opts.referrals }) : null
+    if (opts.pictures) addPictures(fixture, social)
+    const recordsOf = (did) => (did === fixture.did ? repo.collections().flatMap((c) => repo.list(c)) : Object.values(social?.repos[did] || {}))
+    const pictureAnswer = makePictures({ faces: opts.pictures, did: fixture.did, recordsOf })
     // --groups with --social: the groups' declarations, for Find a group.
     if (social && scenario.groups) addGroupDeclarations(social, now)
     // --social adds Alex's own few (the like on Mira's Run, two Bluesky follows).
@@ -1987,7 +2026,7 @@ async function main() {
       : null
     const net =
       social || referrer
-        ? makeSocialNet({ directory: social ? social.directory : buildDirectory(fixture, { bskyBio }), repos: social?.repos || null, liveRepo: repo, did: fixture.did, counts: appview?.followCounts, pds })
+        ? makeSocialNet({ directory: social ? social.directory : buildDirectory(fixture, { bskyBio }), repos: social?.repos || null, liveRepo: repo, did: fixture.did, counts: appview?.followCounts, pds, faceOf: opts.pictures ? faceOf : null })
         : null
     // What holds a read on purpose until the shot (--appview hold, --pds
     // hold): a region still busy then is the state being shot.
@@ -2250,7 +2289,7 @@ async function main() {
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, prices: opts.prices, pictures: opts.pictures, spacesEarly: opts.spacesEarly, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
         // Every write the app makes lands in the fake PDS (and is echoed with
         // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
@@ -2308,15 +2347,22 @@ async function main() {
         const req = route.request()
         const u = new URL(req.url())
         if (visitor() && isWriteMethod(req.method())) once(`signed out, a ${req.method()} went to ${u.host}${u.pathname}; a public page writes nothing`)
+        const pic = pictureAnswer(u)
+        if (pic) {
+          if (pic.status !== 200) once(`a picture asked for at an address its server doesn't know: ${u.href}`)
+          await route.fulfill(pic).catch(() => {})
+          return
+        }
         // The account's own host: counted, held and failed (--first-load) as
         // the fake BFF's reads are.
-        if (u.origin === OWN_PDS) {
+        if (u.origin === (opts.pictures ? OWN_BSKY_PDS : OWN_PDS)) {
           const firstLoad = firstLoadAction(null, { xrpc: u.pathname.slice('/xrpc/'.length), params: u.searchParams, did: fixture.did, mode: opts.firstLoad, seen: firstLoadSeen, direct: true })
           const held = firstLoad === 'hold' ? hold : null
           if (!held) activity.inflight++
           activity.last = Date.now()
           try {
-            if (visitor()) once(`signed out, the page read ${u.pathname} off the signed-in account's host`)
+            // Under --pictures the account's DID document names this host too, so a visitor's page reads it there.
+            if (visitor() && !opts.pictures) once(`signed out, the page read ${u.pathname} off the signed-in account's host`)
             if (held) await held.promise
             const other = Object.values(ACCOUNT_TOKENS).find((p) => p.did === u.searchParams.get('repo'))
             const repoOf = (did) => (did === fixture.did ? repo : other ? accountRepo(other, { state: bffState, repos: social?.repos }) : null)

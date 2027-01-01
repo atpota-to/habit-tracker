@@ -1,0 +1,173 @@
+/* Search and commands (D-49): one field over one list. From 1000px a dialog
+   pinned near the top of the window, so the field stays where it is while
+   the list under it grows and shrinks; under it, the bottom sheet every
+   picker is. The selectors are tripled to win over Sheet.module.css's
+   `.responsive .panel`, whichever stylesheet loads last. */
+@media (min-width: 1000px) {
+  .palette.palette.palette {
+    --dialog-max: 640px;
+    align-self: flex-start;
+    margin-top: min(12vh, 120px);
+    max-height: min(620px, calc(100dvh - min(12vh, 120px) - var(--s-6)));
+    padding: var(--s-4) var(--s-4) var(--s-3);
+  }
+}
+
+/* A sheet that keeps its height while a search narrows the list. */
+@media (max-width: 999.98px) {
+  .results {
+    min-height: min(46dvh, 380px);
+  }
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The way out on a phone; from 1000px Esc, the scrim and the chord are. */
+.close {
+  flex: none;
+}
+
+@media (min-width: 1000px) {
+  .close {
+    display: none;
+  }
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.heading {
+  padding: 0 var(--s-2) var(--s-1);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+.option {
+  min-height: var(--target);
+  padding: 6px var(--s-2);
+  border-radius: var(--r-segment);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+  scroll-margin-block: var(--s-6);
+}
+
+/* The active option: the field has focus, so this is what shows where Enter
+   lands (the ring is the ink one a focused control draws). */
+.option[data-active] {
+  background: var(--fill-on);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.title {
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row-sm);
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.keys {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.note {
+  margin: 0;
+  padding: var(--s-1) var(--s-2) var(--s-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink-2);
+}
+
+.retry {
+  min-height: 28px;
+  padding: 0 var(--s-1);
+  border-radius: var(--r-kbd);
+  font: inherit;
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* The foot: what the keys do. Key hints, so gone on a touch-only device
+   (base.css hides [data-kbd]). */
+.hints {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  min-width: 0;
+  padding: 0 var(--s-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  white-space: nowrap;
+}
+
+.hint[data-end] {
+  margin-left: auto;
+  gap: 3px;
+}

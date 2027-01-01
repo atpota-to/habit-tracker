@@ -60,7 +60,7 @@ Both are declared as `"type": "space"` lexicons in `lexicons/` (with
 
 | Type | Key | What's in it |
 | --- | --- | --- |
-| `app.ethogram.personal` | `self` | One private space per account (`com.atproto.personalspace.policy`): your trackers, entries and folders, off the firehose, the private parts of your public form rows, and the private parts of your areas (both below). |
+| `app.ethogram.personal` | `self` | One private space per account (`com.atproto.personalspace.policy`): your trackers, entries and folders, off the firehose, the private parts of your public form rows, and the private parts of your areas (both below) |
 | `app.ethogram.group` | TID | A space several people share: a friends group under a person's DID (`com.atproto.memberspace.policy`), or an Atmosphere Group's tracker space under the group's DID (`org.atgrp.policy`, GROUPS.md). Trackers, entries, folders, comments, and a challenge plus its participants. |
 
 `SPACE_COLLECTIONS` in `src/constants/spaces.js` mirrors each declaration's
@@ -116,9 +116,8 @@ Two guards fall out of that design:
 - `space` is part of the outbox coalescing key, so the same `collection/rkey` in
   the public and permissioned repos can't clobber each other's queued op.
 - A record only follows its parent into a space whose type **declares** that
-  collection. A dashboard widget charting a private tracker stays a public
-  personal report record, because `dashboard.widget` isn't in the space's
-  collections and the grant wouldn't cover it.
+  collection. A chart is kept where its board is, so one on a public board stays
+  public, and a private tracker goes only on a board in the space (D-50).
 
 A tracker's destination is fixed at create. Moving one would rewrite its own
 at:// URI and every URI pointing at it, so the app doesn't offer it.
@@ -131,9 +130,9 @@ step (your own space only, never Books or Films;
 first time one is used, over the network (`spaceStore.ensurePersonalSpace`):
 New tracker's Create and first run's Finish call it before anything is
 written, say so offline, and never write the tracker to the public repo
-instead. A pick first run keeps in the space joins no check-in (a check-in
-and its setup are public records, so `utils/checkin.js#queueFor` never asks
-about a space tracker), its past days from another app are written into
+instead. A pick first run keeps in the space makes its check-in private where that
+can be kept (D-50), and joins none where it can't (a public one never asks about a
+space tracker, `utils/checkin.js#queueFor`); its past days from another app are written into
 the space with it, and its area lists it in the area's private part (Areas).
 
 ### Reading your own repo vs. reading the space
@@ -182,10 +181,21 @@ failures }`: one credential and one writer list for every collection asked
 for, `dids` naming the repos to read instead (just the authority's, for a
 group's profile). The writer set's removals are dropped, the authority is
 always read (it is implicitly a writer), and an empty or missing repo is no
-failure. `partial` is true when a writer's host didn't answer (each has 8
-seconds for a collection, and the whole read 25, so one that hangs holds nobody
-else up), and callers must surface that rather than present a short list as the
-whole group.
+failure. `partial` is true when a writer's host didn't answer, and callers must
+surface that rather than present a short list as the whole group; `failures`
+names whose, for each collection.
+
+It asks at most 28 things at once and 6 of any one host, the DID directory
+among them, in pages of 1,000 rows (100 where a host gives no more), and keeps
+which host a DID names for ten minutes, never that it couldn't be looked up. A
+host has 8 seconds for a collection and the whole read 25, of the 30 the
+function has, and one host holds nobody else up. One that leaves all it was sent
+unanswered for those 8 seconds isn't asked for the rest of its writers, or only
+once more when it had answered before. One that says it is asked too often (429)
+is left alone as long as it says and a second at least, then asked by fewer at
+once, for 8 seconds at most; after that its writers are unread like any other's.
+A `did:web` names its own domain, and one not known yet is asked after the reads
+of everybody already found.
 
 A writer's host is whatever their DID document says, so the backend asks only
 `https` hosts at public addresses, at the usual port, and follows no redirect
@@ -266,8 +276,8 @@ for the chart lexicon) and, in that account's repo, a
 writes those and every other lexicon: run it with no flag to see what would
 change, and with `--publish` and the account's app password in
 `ETHO_GRAM_PASSWORD` to write. They were published on 2026-12-27, to
-`did:plc:t6nrcpfchakxdkz7zzeahgkd`. Run it again after any change to
-`lexicons/`.
+`did:plc:t6nrcpfchakxdkz7zzeahgkd`. A change to `lexicons/` is published from
+`main` by `.github/workflows/lexicons.yml` (`docs/SETUP.md` §7).
 
 After turning the flag on, start a sign-in at a real host (pds.atpota.to and
 bsky.social) before telling anyone: a host that refuses the words says so at
@@ -918,6 +928,76 @@ in the public record.
 - `backend/lib/config.js` needs no change: its `space:` grants name the
   space types, not collections.
 
+## Check-ins, boards, the clock and settings (D-50)
+
+Six more collections are declared in the personal space, and only there:
+`checkins`, `checkin`, `timer`, `dashboard`, `dashboard.widget` (the same record
+types the public repo holds) and `privateSettings`, which exists nowhere else.
+
+| What | Where it goes | The public record |
+| --- | --- | --- |
+| A private check-in and its occurrences | `checkins/self` and `checkin/<id>-<day>-<n>` | none; a check-in made private leaves the public `checkins`, and its days already done stay public |
+| The times set for every check-in | `privateSettings/self#checkinTimes` | never had them (D-1) |
+| Theme, haptics, what new trackers start as, who can like and reply, Post to Bluesky as you log | `privateSettings/self` | the fields go, and `inPrivateSpace: true` stands in their place |
+| The clock of a tracker in the personal space | `timer/self` | none |
+| A board, with its charts | `dashboard/<tid>`, `dashboard.widget/<tid>` | none; a public board moves whole when a private tracker is put on it |
+
+**When.** Every write asks `spaceStore.personalKeeps(…collections)`
+(`trackerStore#privateHome`): spaces work, and this sign-in's scope names the
+collection (`/oauth/session`'s `grants.scope`, `privateSettings.js#spaceGrantCovers`).
+A host writes a type's declared collections into the grant when it issues a token
+and at every refresh, reading the published declaration, which it may hold for a
+day. So after the lexicons are published each account gains this by itself, and
+until then a check-in, a board and the settings stay as they were. The screens ask
+the same through `hooks/usePersonalKeeps.js`. The personal space is made, without a
+word, when there are settings or times to keep.
+
+**One record read as one.** The store holds both and joins them:
+`utils/privateSettings.js#joinSettings` (`state.settings`),
+`utils/privateCheckins.js#joinCheckins` (`state.checkins`, from `checkinSetup` and
+`privateCheckins`; a private one is marked `private: true`, never stored). The private record wins; a public one written later
+is a build or a sign-in that can't write there, and is moved again. A pause is
+written to both setups. Times go by `reconcileTimes`: for each check-in the later
+`updatedAt` wins, between this device and the record.
+
+**Moving.** After a load `tidyPrivate` writes the private copy, sends it, reads it
+back, and only then takes the public one out. A board's public records and a
+check-in's go the same way (`_leftBehind`, `settleMoves`), and a load that finds a
+record in both repos carries on a move that was cut short. A refused write leaves
+the public copy where it is.
+
+**When the private settings can't be read** (spaces off, a sign-in without the
+grant, a failed read, the iOS app), `inPrivateSpace` says that their absence isn't a
+choice: `trackerStore.settingsSettled()` is false, nothing is posted by itself, and a
+new tracker starts off your profile.
+
+**The leak rule** is as it was: the public `checkins` never names a space, so a
+public check-in can't ask about a private tracker (`privateCheckins.js#mayAskAbout`);
+a chart is kept where its board is (`inferSpace` goes by `dashboard`, never by
+`tracker`), and `createWidget` refuses a private tracker on a board that can't move.
+Nothing in the personal space names a group's. A private check-in is left out of
+what others see: the summary's share, Friends, your profile's Check-ins, your public
+streak.
+
+**Photos.** A blob only a space's record names isn't served by the public
+`com.atproto.sync.getBlob`. `GET /spaces/blob` (`backend/api/spaces/blob.js` over
+`lib/space-blob.js`, which a group's picture goes through too) reads it with
+`com.atproto.space.getBlob`: your own through your session, another member's with a
+space credential. Images only, 5 MB at most. The app holds up to 60 as object URLs
+in memory (`services/privatePhotos.js`), none offline and none after a sign-out.
+
+**Reminders.** The server reads a private check-in and whether it was done as the
+person, with their own session (`backend/lib/push.js#readPrivateRecord`). One the
+public setup doesn't list and the private one can't say isn't reminded about that
+time, and its schedule stays.
+
+**Deploy.** Done on 2027-01-01: the lexicons are published (`docs/SETUP.md`), the
+`app.ethogram.personal` declaration, `app.ethogram.privateSettings`, and the
+changed `preferences` and `checkins`. Nothing in Supabase, and the consumer sees
+none of it.
+
+**Not met yet.** No real host: everything above was checked against fakes.
+
 ## Deleting an account (D-32)
 
 What Delete account does to each space (`docs/design/account-deletion.md` §6):
@@ -939,24 +1019,8 @@ fails until it has one).
 
 ## What's deferred
 
-- **Charts of private trackers.** A chart on a board is a `dashboard.widget`,
-  a public record storing the charted tracker's URI, so charting a space
-  tracker would publish the space. The fix is boards and charts that live in
-  the space; until then the chart sheet (`screens/boards/ChartSheet.jsx`)
-  lists a space tracker but says it can't go on the board, and `createWidget`
-  refuses.
-- **Photos on private entries.** Spaces have blobs of their own: a blob a space
-  record references is fetched with `com.atproto.space.getBlob` and the space
-  credential (a group's picture is shown that way, GROUPS.md). The journal
-  still shows photos through the unauthenticated public
-  `com.atproto.sync.getBlob` URL, and the proposal doesn't say whether a PDS
-  also serves a blob only a space record references there. So, part of the
-  leak rule, the log sheet still offers no photos on a journal entry or a
-  dataset row whose tracker is in a space and says so in one line
-  (`utils/journal.js#SPACE_PHOTOS`) beside the not-encrypted sentence.
-  Lifting it means showing those photos through the backend, as the group
-  picture is. A private part (P8.3) carries no photos either: a
-  public form's row keeps its photos on the public entry, as before.
+- **Check-ins, boards and a synced clock for a group's trackers.** What D-50
+  keeps is kept in the personal space only, where nobody else reads.
 - **Routes on a tracker in a space** (P8.6, D-28). A workout's private
   route is in its row's part (Private fields, above); a workout kept in a
   space offers no routes yet (`workout.js#cleanRoutes` drops them), though

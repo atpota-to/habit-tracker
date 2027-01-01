@@ -79,6 +79,12 @@ export { default as TrendLine } from './charts/TrendLine.jsx'
 export { default as MonthGrid } from './charts/MonthGrid.jsx'
 export { default as HBar } from './charts/HBar.jsx'
 export { default as RouteLine } from './charts/RouteLine.jsx'
+export { default as SeriesChart } from './charts/SeriesChart.jsx'
+export { default as MonthHeat } from './charts/MonthHeat.jsx'
+export { default as WeekdayBars } from './charts/WeekdayBars.jsx'
+export { default as SparkPair } from './charts/SparkPair.jsx'
+export { default as WeekGrid } from './charts/WeekGrid.jsx'
+export { default as LinesChart } from './charts/LinesChart.jsx'
 export { default as ProgressBar } from './ProgressBar.jsx'
 
 // Trackers and data

@@ -42,8 +42,8 @@ const UNKNOWN_AFTER = 4
 /** The 23 collections our sign-in may delete, in the order they go. */
 export const OUR_COLLECTIONS = DELETION_STEPS.flat()
 
-/** The two kept only in the personal space, which goes whole. */
-export const SPACE_ONLY = ours('entryPart', 'folderPart')
+/** The three kept only in the personal space, which goes whole. */
+export const SPACE_ONLY = ours('entryPart', 'folderPart', 'privateSettings')
 
 /** What a deletion does to each kind of space (§6): the group's differ by who made it. */
 export const SPACE_RULES = {
@@ -85,12 +85,14 @@ export function deleteWrites(collection, rkeys) {
  *   'prefix'   anything that starts with it (session storage)
  *   'device'   no account in it: it stays
  *   'database' IndexedDB: the account's rows
+ *   'shared'   Cache Storage: one for every account here, and it goes whole
  * `last`: only after everything else has gone, in this order.
  */
 export const DEVICE_KEYS = [
   { key: 'tracker-cache-v2-', store: 'local', per: 'account' },
   { key: 'tracker-only-here-', store: 'local', per: 'account' },
   { key: 'tracker-bsky-graph-', store: 'local', per: 'account' },
+  { key: 'tracker-counted-', store: 'local', per: 'account' },
   { key: 'tracker-checkin-device-', store: 'local', per: 'account' },
   { key: 'tracker-checkin-later-', store: 'local', per: 'account' },
   { key: 'tracker-home-letgo-', store: 'local', per: 'account' },
@@ -107,6 +109,7 @@ export const DEVICE_KEYS = [
   { key: 'report-draft:', store: 'session', per: 'prefix' },
   { key: 'tracker-outbox-v2', store: 'indexed', per: 'database' },
   { key: 'tracker-snapshot-v1', store: 'indexed', per: 'database' },
+  { key: 'tracker-pictures-v1', store: 'cache', per: 'shared' },
   { key: 'tracker-backend-profile-', store: 'local', per: 'account', last: 1 },
   { key: 'tracker-backend-session-', store: 'local', per: 'account', last: 1 },
   { key: 'tracker-backend-did', store: 'local', per: 'entry', last: 1 },
@@ -268,12 +271,12 @@ export function accountCounts(state = {}) {
     list(state.follows).length +
     list(state.likes).length +
     list(state.blocks).length +
-    list(state.dashboards).length +
-    list(state.widgets).length +
-    list(state.checkinRecords).length +
+    pub(state.dashboards) +
+    pub(state.widgets) +
+    pub(state.checkinRecords) +
     one(state.referral) +
     one(state.profile) +
-    one(state.checkins) +
+    one(state.checkinSetup) +
     one(state.runningTimer && !state.runningTimer.space)
   return { whole, trackers, entries, total: whole ? things + settings : null, nothing: whole && things === 0 && trackers === 0 && entries === 0 }
 }
@@ -289,6 +292,10 @@ export function spacesNamedBy(state = {}) {
   look(state.folders)
   look(state.challenges)
   look(state.participations)
+  look(state.dashboards)
+  look(state.widgets)
+  look(state.checkinRecords)
+  look([state.privateCheckins, state.privateSettings])
   return [...out]
 }
 
