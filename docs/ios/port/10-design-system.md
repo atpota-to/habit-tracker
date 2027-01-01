@@ -1141,7 +1141,7 @@ pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
 - `subMax` 680 (`--sub-max`, 2027-01-01): the web's column for a sub-page
   of rows (Settings, Check-ins, Notifications), at the main column's
   leading edge. In `DesignMetrics.Space`; no screen of the app reads it yet
-  (00 §8, I-147).
+  (00 §8, I-148).
 
 ### 5.3 Sizes (`Size.`)
 
@@ -1168,7 +1168,7 @@ pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
 | `--dialog-max` | 520 | iPad dialog width |
 | `--fade-edge` | 24 | a box that scrolls itself fades this far in at an edge hiding more (`.scrollEdges`, §6.5); the web's tab bar fade, which iOS leaves to the system (§6.5) |
 | `--fade-foot` | 32 | the fade rising from a bar the page runs on under (`ScrollFoot`, §6.5) |
-| `--hint-w` / `--hint-h` | 56 / 26 | the web's scroll arrow, a tab on a bar's top edge since 2027-01-01 (`DesignMetrics.hintW`, `hintH`); the app draws no arrow (00 §8, I-147) |
+| `--hint-w` / `--hint-h` | 56 / 26 | the web's scroll arrow, a tab on a bar's top edge since 2027-01-01 (`DesignMetrics.hintW`, `hintH`); the app draws no arrow (00 §8, I-148) |
 | `--safe-top` / `--safe-bottom` | env insets | SwiftUI safe areas (do not add them by hand) |
 
 Literal sizes worth naming: Start button 60; check-in card foot buttons 44;
