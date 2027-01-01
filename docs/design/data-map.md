@@ -1535,7 +1535,8 @@ here over the network, never the outbox or the snapshot (rule 16).
 The sheet runs through `hooks/useLibrarySheet.js` (the tracker, its record,
 `useWriteAccess` over the library's collections, `run(plan, toast)`, the
 overlay held busy while it saves) and `hooks/useCatalogSearch.js` (350 ms
-debounce, aborted when the words change). Screens: `screens/library/`
+debounce, aborted when the words change; it runs on under the form, so Back
+has its results). Screens: `screens/library/`
 (rule 16); the overlay `library` (`app/overlays.js#openLibrarySheet(trackerUri,
 { uri, film })`); the page's `LibraryParts` in `TrackerBody.jsx`; the
 foot's and a row's Add or Log (`trackerPage.js#mainAction`'s `library`,

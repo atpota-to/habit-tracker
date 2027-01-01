@@ -71,7 +71,8 @@ export default function FilmSheet({ open, onClose, trackerUri, uri = null, film:
   const fieldRef = useRef(null)
   const problemId = useId()
   const starsId = useId()
-  const search = useCatalogSearch('films', film || uri ? '' : query)
+  // Goes on under the form, so Back has the results it was opened from. An edit has no query.
+  const search = useCatalogSearch('films', query)
   const sheet = useLibrarySheet(trackerUri, { uri, onClose, dirty: !!form })
   const { entry, online, access, needsAccess, saving, error, run, tracker } = sheet
   const r = entry.records || {}
