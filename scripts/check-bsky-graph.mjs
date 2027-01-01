@@ -625,6 +625,9 @@ else {
     const many = Array.from({ length: 120 }, (_, i) => `at://${ME}/e/${i}`)
     eq((await F.loadEngagementCounts(many, ME, [], { localOutgoing: true })).size, 120)
     ok(asked.length === 6 && asked.every((q) => q.in <= 50), 'in as many addresses as it takes')
+    const loved = Array.from({ length: 2300 }, (_, i) => ({ ...by(`did:plc:l${i}`, i % 2), uri: `at://did:plc:l${i}/l/${i}` }))
+    const H = await feeds({ ...tables, trackerapp_like_records: loved }, asked)
+    eq([...(await H.loadEngagementCounts(uris.slice(0, 2), ME, [], { localOutgoing: true })).values()].map((c) => c.likeCount), [1150, 1150], 'past the 1,000 rows one answer holds')
     for (const table of ['trackerapp_block_edges', 'trackerapp_like_records', 'trackerapp_comment_records']) {
       const G = await feeds(tables, [], (q) => {
         if (q.table === table) throw new Error('503')

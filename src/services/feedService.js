@@ -687,12 +687,17 @@ export async function loadEngagementCounts(uris, viewerDid = null, blockedDids =
   const asked = [...counts.keys()]
   const groups = []
   for (let i = 0; i < asked.length; i += SUBJECTS_IN_URL) groups.push(asked.slice(i, i + SUBJECTS_IN_URL))
-  const all = async (ask) => {
-    const pages = await Promise.all(groups.map(ask))
-    const error = pages.find((p) => p.error)?.error
-    if (error) throw error
-    return pages.flatMap((p) => p.data || [])
+  // Every row, past the 1,000 one answer holds.
+  const whole = async (ask, g) => {
+    const rows = []
+    for (;;) {
+      const { data, error } = await ask(g).order('uri').range(rows.length, rows.length + ROWS - 1)
+      if (error) throw error
+      rows.push(...(data || []))
+      if ((data || []).length < ROWS) return rows
+    }
   }
+  const all = async (ask) => (await Promise.all(groups.map((g) => whole(ask, g)))).flat()
   try {
     const [out, likes, comments] = await Promise.all([
       leftOut(viewerDid, blockedDids, { localOutgoing }).whole,
